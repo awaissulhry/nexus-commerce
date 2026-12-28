@@ -13,6 +13,7 @@ import { useEffect } from 'react'
 import { useRouter, usePathname } from '@/lib/workspaces/navigation'
 import { ShoppingCart, Tag } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import bars from '@/components/flat-file/bars.module.css'
 import { channelSwitchMessage, getFlatFileDirtyCount } from '@/components/flat-file/unsaved-guard'
 
 interface Props {
@@ -76,7 +77,7 @@ export function ChannelStrip({ channel, marketplace, familyId }: Props) {
   }
 
   return (
-    <div className="px-3 h-8 flex items-center gap-1 border-b border-slate-100 dark:border-slate-800/60 bg-slate-50/60 dark:bg-slate-900/40">
+    <div className={cn('px-3 flex items-center gap-1 border-b border-slate-100 dark:border-slate-800/60 bg-slate-50/60 dark:bg-slate-900/40', bars.bar)}>
       <span className="text-[10px] font-medium text-tertiary uppercase tracking-wider mr-1 flex-shrink-0">
         Channel
       </span>

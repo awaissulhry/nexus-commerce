@@ -13,7 +13,7 @@ import { AdsLink, marketName } from '../../../_frame'
 import { count, whenCap } from '../../../campaigns/_manager/format'
 import { plural } from '../../../_today/values'
 import { archiveHeld } from './saves'
-import { byJob, claudeFits, claudeNow, claudeSays, closedWords, fits, heldWords, JOB, KIND, mayPick, mixOf, nameOf, NONE, ORDER, picksOn, SHOP, TROUBLE, underName, WORD, type Chosen, type ClaudeLine, type Draft, type Show } from './model'
+import { AI_HIDDEN, byJob, claudeFits, claudeNow, claudeSays, closedWords, fits, heldWords, JOB, KIND, mayPick, mixOf, nameOf, NONE, ORDER, picksOn, SHOP, TROUBLE, underName, WORD, type Chosen, type ClaudeLine, type Draft, type Show } from './model'
 
 const ICON: Readonly<Record<AdsRoomJob, LucideIcon>> = { bids: Target, hours: Clock, budgets: HandCoins, places: LayoutGrid, harvest: Sprout, blocks: ShieldBan, goals: Sparkles, claude: MessageSquareText, guards: ShieldCheck }
 const NOW_WORD: Readonly<Record<AdsRoomStep, string>> = { AUTO: 'Changes ads by itself', ASK: 'Asks you', WATCH: 'Only watches', OFF: 'Off' }
@@ -66,12 +66,12 @@ export function Helpers(p: HelpersProps) {
   return (
     <div className="ads-cr-jobs">
       {picked.size > 0 && ticked.length > 0 ? (
-        <GridToolbar wrap><GridSelectionActions>
+        <div className="ads-cr-ticked"><GridToolbar wrap><GridSelectionActions>
           <b>{ticked.length} picked</b><span className="ads-sub">Put on</span>
           {ADS_ROOM_STEPS.map((s) => <Button key={s} size="sm" heldReason={p.held ?? (ticked.some((h) => mayPick(h, s)) ? null : 'None of them has this step now')} onClick={() => p.onMany(ticked, s)}>{WORD[s]}</Button>)}
           <Button size="sm" heldReason={p.held ?? noShelf} onClick={() => p.onArchive(ticked)}><Archive size={13} aria-hidden /> Archive…</Button>
           <Button size="sm" variant="link" onClick={() => setPicked(new Set())}>Clear</Button>
-        </GridSelectionActions></GridToolbar>
+        </GridSelectionActions></GridToolbar></div>
       ) : (
         <GridToolbar wrap count={<><b>{on ? `${n} of ${total}` : total}</b> helpers</>} right={<Button size="sm" variant="primary" onClick={p.onNew}><Plus size={14} aria-hidden /> New rule</Button>}>
           <span className="find"><Input size="sm" type="search" value={f.q} onChange={(e) => set({ q: e.target.value })} leadingIcon={<Search size={14} />} placeholder="Search helpers" aria-label="Search helpers" /></span>
@@ -92,7 +92,7 @@ export function Helpers(p: HelpersProps) {
           </JobRow>
         )
       })}
-      {p.claudeUnread && !claude.length && <p className="note"><AlertTriangle size={13} aria-hidden /> <span>What Claude may do could not be read. This does not mean that it does nothing.</span></p>}
+      {p.claudeUnread && !claude.length && <p className="note"><AlertTriangle size={13} aria-hidden /> <span>{p.claudeUnread === AI_HIDDEN ? `${AI_HIDDEN}.` : 'What Claude may do could not be read. This does not mean that it does nothing.'}</span></p>}
       {!jobs.length && <EmptyState title="No helper fits" description={`Take a filter away to see all ${total}.`} action={<Button onClick={clear}>Show all</Button>} />}
     </div>
   )

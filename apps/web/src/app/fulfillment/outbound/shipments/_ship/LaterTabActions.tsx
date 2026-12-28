@@ -16,14 +16,14 @@ import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { PRINTED_HELD } from './printedModel'
 import type { ShipGridContext } from './shipmentColumns'
-import type { ShipRow } from './shipmentsModel'
+import { waitHeld, type ShipRow } from './shipmentsModel'
 import s from './shipments.module.css'
 
 export function LaterTabActions({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
   const ref = row.order?.channelOrderId || 'this parcel'
   if (ctx.tab === 'label_printed') {
     // Its own reason first (being worked on, a void with no known outcome …), then "a step is running" on the page.
-    const held = ctx.heldReason ?? ctx.blocked[row.id] ?? (ctx.running ? PRINTED_HELD.running : null)
+    const held = ctx.heldReason ?? ctx.blocked[row.id] ?? waitHeld(row) ?? (ctx.running ? PRINTED_HELD.running : null)
     return (
       <span className={s.actions}>
         <Button size="sm" variant="primary" onClick={() => ctx.ship(row)} heldReason={held}>

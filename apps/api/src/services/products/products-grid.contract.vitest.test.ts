@@ -8,7 +8,7 @@ const LOOKUPS: GridLookups = {
   familyIdsByCode: new Map([['gale', 'fam_gale']]),
   stageIdsByCode: new Map([['approved', ['st_a', 'st_b']]]),
 }
-const CTX_EMPTY = { stock: [], fulfillment: [], families: [], workflowStages: [], missingChannels: [] }
+const CTX_EMPTY = { stock: [], fulfillment: [], families: [], workflowStages: [], missingChannels: [] } as unknown as ProductsGridRequest['context']['filters']
 type Over = { request?: Partial<ProductsGridRequest['request']>; context?: Partial<ProductsGridRequest['context']> }
 const body = (over: Over = {}): ProductsGridRequest => ({
   request: { startRow: 0, endRow: 100, sortModel: [], groupKeys: [], filterModel: {}, rowGroupCols: [], valueCols: [], ...(over.request ?? {}) },
@@ -69,7 +69,7 @@ describe("column filters — AG's filterModel", () => {
       productType: { filterType: 'set', values: ['COAT'] },
       tags: { filterType: 'set', values: ['Bestseller', 'Ghost'] },
     } } })
-    expect(query).toMatchObject({ status: 'ACTIVE,DRAFT', listedChannels: 'AMAZON', brands: 'XAVIA', productTypes: 'COAT', tags: 'tag_1' })
+    expect(query).toMatchObject({ status: 'ACTIVE,DRAFT', listedChannels: 'AMAZON', brands: ['XAVIA'], productTypes: ['COAT'], tags: 'tag_1' })
     expect(unsupported).toEqual(['tag:Ghost'])
   })
   it('number filters become min/max in every form AG can send', () => {
@@ -87,15 +87,27 @@ describe("column filters — AG's filterModel", () => {
     expect(q({ context: { tile: 'active' } }).query.status).toBe('ACTIVE')
     expect(q({ context: { tile: 'active' }, request: { filterModel: { status: { filterType: 'set', values: ['DRAFT'] } } } }).query.status).toBe('__none__')
     expect(q({ context: { tile: 'out-of-stock' } }).query.stockLevels).toBe('out')
+    // 🔴 The chip said 0 and showed 33 products without stock while the filter still said "In stock" (2026-12-25).
+    const with_ = (stock: string[]) => q({ context: { tile: 'out-of-stock', filters: { ...CTX_EMPTY, stock } as never } }).query.stockLevels
+    expect([with_(['in']), with_(['low', 'in']), with_(['in', 'out'])]).toEqual(['__none__', '__none__', 'out'])
     expect(q({ context: { tile: 'attention' } }).query.photos).toBe('none')
   })
 })
 
 describe('page context — the dimensions that are not columns', () => {
   it('resolves family and stage codes to ids, reports the ones it cannot, passes the rest through', () => {
-    const { query, unsupported } = q({ context: { filters: { stock: ['low'], fulfillment: ['FBA'], families: ['gale', 'null', 'nope'], workflowStages: ['approved', 'null', 'zzz'], missingChannels: ['EBAY'] } } })
+    const { query, unsupported } = q({ context: { filters: { ...CTX_EMPTY, stock: ['low'], fulfillment: ['FBA'], families: ['gale', 'null', 'nope'], workflowStages: ['approved', 'null', 'zzz'], missingChannels: ['EBAY'] } } })
     expect(query).toMatchObject({ stockLevels: 'low', fulfillment: 'FBA', families: 'fam_gale,null', workflowStages: 'st_a,st_b,null', missingChannels: 'EBAY' })
     expect(unsupported).toEqual(['family:nope', 'stage:zzz'])
+  })
+  it('market, bar code and "differs from the channel" reach the list; a word it does not know is named, and still sent', () => {
+    const { query, unsupported } = q({ context: { filters: { ...CTX_EMPTY, markets: ['AMAZON:IT', 'EBAY:DE'], barCode: ['none', 'gold'], channelDiffers: ['yes'] } } })
+    expect(query).toMatchObject({ markets: 'AMAZON:IT,EBAY:DE', barCode: 'none,gold', channelDiffers: 'yes' })
+    expect(unsupported).toEqual(['bar-code:gold'])
+  })
+  it('a page that does not know them yet asks as before', () => {
+    const { query } = q()
+    expect(query.markets).toBeUndefined(); expect(query.barCode).toBeUndefined(); expect(query.channelDiffers).toBeUndefined()
   })
 })
 
@@ -108,16 +120,16 @@ describe('row grouping — groupKeys is a group path, the server answers a level
   })
   it('an opened group narrows the list to its key, and the next column groups inside it', () => {
     const { query, grouping } = q({ request: { rowGroupCols: groupBy(['brand', 'productType']), groupKeys: ['XAVIA'] } })
-    expect(query.brands).toBe('XAVIA'); expect(grouping?.groupColId).toBe('productType')
+    expect(query.brands).toEqual(['XAVIA']); expect(grouping?.groupColId).toBe('productType')
   })
   it('the deepest level is plain rows: every key applied, no grouping', () => {
     const { query, grouping } = q({ request: { rowGroupCols: groupBy(['brand', 'productType']), groupKeys: ['XAVIA', 'COAT'], filterModel: { status: { filterType: 'set', values: ['ACTIVE'] } } } })
-    expect(grouping).toBeUndefined(); expect(query).toMatchObject({ brands: 'XAVIA', productTypes: 'COAT', status: 'ACTIVE', page: '1', limit: '100' })
+    expect(grouping).toBeUndefined(); expect(query).toMatchObject({ brands: ['XAVIA'], productTypes: ['COAT'], status: 'ACTIVE', page: '1', limit: '100' })
     expect(query.parentId).toBeUndefined()
   })
   it('a "no brand" group opens as the null literal, never as a family', () => {
     const { query, grouping } = q({ request: { rowGroupCols: groupBy(['brand']), groupKeys: ['__null__'] } })
-    expect(query.brands).toBe('__null__'); expect(grouping).toBeUndefined(); expect(query.parentId).toBeUndefined()
+    expect(query.brands).toEqual(['__null__']); expect(grouping).toBeUndefined(); expect(query.parentId).toBeUndefined()
   })
   it('sorts group rows by their key, or by an aggregate the level carries', () => {
     expect(q({ request: { rowGroupCols: groupBy(['brand']), sortModel: [{ colId: 'product', sort: 'desc' }] } }).grouping?.sort).toEqual({ by: 'key', dir: 'desc' })

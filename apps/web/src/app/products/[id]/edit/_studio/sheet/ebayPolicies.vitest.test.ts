@@ -29,7 +29,7 @@ describe('seller policy names', () => {
 
   it('turns credential failures into safe account recovery guidance', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({ error: 'Credential blob failed authentication' }) }))
-    await expect(loadEbayPolicies('IT', true, 'expired')).rejects.toThrow('Check the eBay connection in Connections')
+    await expect(loadEbayPolicies('IT', true, 'expired')).rejects.toThrow('Check the eBay login in Settings → Channels')
   })
 
   it('distinguishes malformed and network failures from an empty policy list and allows retry', async () => {

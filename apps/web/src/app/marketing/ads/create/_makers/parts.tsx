@@ -146,7 +146,7 @@ export function StartCard({ step, way, onWay, ways = ADS_START_AT, dayCents, cur
       <div className={ways.length === 2 ? 'ads-two' : 'ads-three'}>{ways.map((w) => <RadioCard key={w} name={name} checked={way === w} selected={way === w} disabled={!!held[w]} onChange={() => onWay(w)} leading={cards[w].icon} title={cards[w].title} description={held[w] ?? cards[w].says} />)}</div>
       {way === 'day' && firstDay}
       {children}
-      <div className="ads-picked-line"><Wallet size={15} aria-hidden /><span><b>{cost}</b> {dayCents == null ? 'You pay a part of the price, only when it sells.' : <>{ebay ? 'On one day eBay may spend double' : 'On one day Amazon may spend up to 25% more'}, but in a month not over <span className="ads-keep">{cash(Math.round(dayCents * MONTH), true)}</span>{campaigns > 1 ? ` for ${campaigns} campaigns` : ''}.</>}</span></div>
+      <div className="ads-picked-line"><Wallet size={15} aria-hidden /><span className="ads-grow"><b>{cost}</b> {dayCents == null ? 'You pay a part of the price, only when it sells.' : <>{ebay ? 'On one day eBay may spend double' : 'On one day Amazon may spend up to 25% more'}, but in a month not over <span className="ads-keep">{cash(Math.round(dayCents * MONTH), true)}</span>{campaigns > 1 ? ` for ${campaigns} campaigns` : ''}.</>}</span></div>
       <p className="ads-small ads-sub">Look at everything first: a start cannot be stopped in its first 20 seconds, as other changes can. {ebay ? 'After it you can pause the campaign or end it for ever.' : 'After it you can let the campaigns sleep at very low bids, pause them, or archive them for ever.'} You can close the page while it is built: it goes on.</p>
     </Card>
   )
@@ -172,6 +172,7 @@ export interface LiveProps {
 }
 const KEPT: Readonly<Record<Kept, ReactNode>> = {
   none: 'Your work is kept as you go. You find it again under “New campaign”.', keeping: 'Keeping it…', kept: 'Kept. You find it again under “New campaign”.', not: <><b>This draft could not be kept.</b> Your page still has it: Nexus tries again with your next change.</>,
+  off: 'Nothing of this is kept, because you cannot build here.',
 }
 const Line = ({ tone, children }: { tone: 'ok' | 'warn' | 'bad'; children: ReactNode }) => <span className={`ads-check ${tone === 'bad' ? 'mk-bad' : tone}`}>{tone === 'ok' ? <Check size={14} aria-hidden /> : tone === 'bad' ? <CircleX size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}<span>{children}</span></span>
 /** What comes out, what it can cost, what has to be repaired, what is checked. */

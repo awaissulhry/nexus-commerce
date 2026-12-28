@@ -14,11 +14,13 @@
  *   labelCard        the Label card's words from the bulk-rates read of this one parcel
  *   customsCard      the Customs card's words from GET …/customs-preflight (international parcels only)
  */
+import type { OrderPayment } from '@nexus/shared/orders'
 import { amountError, typedAmount } from '@/lib/typed-money'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { statusWords } from '../_lib/shipmentAnswer'
 import { moneyWords } from '../../_lib/money'
+import { standsHeld, type StandsStill } from '../../_lib/standsStill'
 import { clockWords, whenInSentence } from '../../_lib/whenWords'
 import type { FulfilmentInput } from '../_lib/outboundWords'
 import { viaWords, type RateRead } from './packHomeModel'
@@ -44,6 +46,8 @@ export interface PackShipment {
   carrierCode?: string
   pickBatchId?: string | null
   heldReason?: string | null
+  /** It lies in the trash since then: nothing is packed or bought for it. */
+  deletedAt?: string | null
   weightGrams: number | null
   /** Prisma Decimals come over the wire as strings. */
   lengthCm: number | string | null
@@ -51,6 +55,15 @@ export interface PackShipment {
   heightCm: number | string | null
   items: PackItem[]
   suggestedWeightGrams?: number | null
+  /** Goes up with every change of the parcel; the pack step says which one the packer saw. */
+  version?: number
+  /** The parcel waits (the buyer was asked, or somebody holds the order): it may be packed, but it gets no label. */
+  /** It waits until a time, or a cancel of its order is open at the channel (`until` null). */
+  wait?: StandsStill
+  /** The channel says: not paid yet, or paid at the door. */
+  payment?: OrderPayment
+  /** Why a person must look at the order before its label is bought (`_lib/askFirst.ts`). */
+  askFirst?: string
 }
 
 /** The part of GET /fulfillment/outbound/orders/:id the header reads. */
@@ -167,6 +180,27 @@ export function leftWords(items: readonly PackItem[], counts: ScanCounts): { tex
   return left > 0 ? { text: `${units(left)} to scan`, tone: 'warning' } : { text: 'Every unit is scanned', tone: 'success' }
 }
 
+// ── The parcel changed elsewhere ────────────────────────────────────────────────────────────────────────────────
+
+/** The API's answer to a pack step made on an older parcel (services/fulfillment/parcel-change.service.ts). */
+export const PARCEL_CHANGED = 'PARCEL_CHANGED'
+
+/** Other goods than the ticks were made on: a line more or less, another product on a line, another number of pieces. */
+export function linesChanged(before: readonly PackItem[], after: readonly PackItem[]): boolean {
+  const word = (items: readonly PackItem[]) => items.map((it) => JSON.stringify([it.id, it.productId, it.sku, it.quantity])).sort().join()
+  return word(before) !== word(after)
+}
+
+/** The loud line when they did (06-10): the packer has the old goods in the hand. */
+export function changedLinesNotice(before: readonly PackItem[], after: readonly PackItem[]): Notice {
+  const list = (items: readonly PackItem[]) => items.map((it) => `${it.quantity} × ${it.sku}`).join(', ') || 'nothing'
+  return {
+    tone: 'danger',
+    title: 'Stop: the goods of this parcel changed',
+    detail: `It was ${list(before)}. Now it is ${list(after)}. Take the old goods out of the box and scan again: the ticks are gone.`,
+  }
+}
+
 // ── Box ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A measurement as typed ("30,5" and "30.5" are the same): a positive number, else undefined. */
@@ -209,9 +243,13 @@ export function startForm(s: PackShipment): PackForm {
   return { weight: startWeight(s), length: measureText(s.lengthCm), width: measureText(s.widthCm), height: measureText(s.heightCm) }
 }
 
-/** What POST /fulfillment/shipments/:id/pack gets. No `packedBy`: the API reads the signed-in person (Outbound T3). */
-export function packBody(form: PackForm, items: readonly PackItem[]) {
+/**
+ * What POST /fulfillment/shipments/:id/pack gets. No `packedBy`: the API reads the signed-in person (Outbound T3).
+ * `version` is the parcel the ticks were made on: the API refuses with PARCEL_CHANGED when it is newer.
+ */
+export function packBody(form: PackForm, items: readonly PackItem[], version?: number) {
   return {
+    ...(version !== undefined ? { version } : {}),
     weightGrams: measure(form.weight) !== undefined ? Math.round(measure(form.weight)!) : undefined,
     lengthCm: measure(form.length),
     widthCm: measure(form.width),
@@ -292,7 +330,7 @@ export function customsHold(c: CustomsPreflight | null): string | null {
   const missing = c.lines.find((l) => !l.hsCode)
   const first = c.issues.find((i) => i.severity === 'error')
   if (missing) return `Customs: ${missing.sku} has no HS code. Add it to the product, or Mark packed only.`
-  return first ? `Customs: ${first.message}. Mark packed only still works.` : 'Customs: the customs check is not ready. Mark packed only still works.'
+  return first ? `Customs: ${first.message.replace(/[.\s]+$/, '')}. Mark packed only still works.` : 'Customs: the customs check is not ready. Mark packed only still works.'
 }
 
 /**
@@ -308,6 +346,7 @@ export function phoneHeld(reason: string | null): string | null {
 
 /** A buy of this parcel got "bought, not recorded" earlier: never bought again from here. */
 export interface PrintInput extends HoldInput {
+  wait?: PackShipment['wait']
   rate: RateRead | undefined
   customs: CustomsPreflight | null
   /** The customs check could not be read: a label is never bought blind on an international parcel. */
@@ -318,6 +357,8 @@ export interface PrintInput extends HoldInput {
 
 /** Why "Pack + print label · €" waits; the pack reasons first, then the label's own. */
 export function printHeld(o: PrintInput): string | null {
+  // Said first: scanning and weighing do not change it.
+  if (o.canManage && o.wait) return o.wait.until ? `The parcel waits until ${whenInSentence(o.wait.until)}: release it first` : standsHeld(o.wait)
   const pack = packOnlyHeld(o)
   if (pack) return pack
   if (o.unrecorded) return o.unrecorded

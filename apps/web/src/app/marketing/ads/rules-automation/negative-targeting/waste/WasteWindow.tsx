@@ -1,6 +1,7 @@
 'use client'
 
 /** The window of one row of Wasting: the answer in one sentence, the sum behind it, what a yes does, and every check. */
+import { keywordWords } from '../../_shared/aimWords'
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { Ban, Check, CirclePause, ShieldCheck, X } from 'lucide-react'
 import { Banner, Card, KeyValue, RecordLayout, Sparkline, SummaryTable, type TimelineStep } from '@/design-system/components'
@@ -20,6 +21,7 @@ import { ACCOUNTS, askedSaid, asker, badBlock, cash, checksOf, clashSaid, expect
 import type { WasteTasks } from './useWasteTasks'
 import { readRow, readSteps } from './wasteApi'
 import type { Opens } from './WasteList'
+import { Swap } from '../../../_parts/Swap'
 
 export interface WasteWindowProps {
   r: Row | null; loading: boolean; error?: string | null; onRetry: () => void; tab: RowTab; onTab: (t: RowTab) => void; nav?: DetailNav; all: Row[]
@@ -38,7 +40,7 @@ export function WasteWindow(p: WasteWindowProps) {
   if (!r) return <DetailModal open fixedHeight onClose={p.onClose} title="Search or keyword" loading={p.loading} error={p.loading ? undefined : p.error ?? 'It is not in this list: your filters leave it out, or it is gone.'} onRetry={p.onRetry} returnFocusTo={p.returnFocusTo} />
   const { w, group } = r, own = isOwn(w), act = t.acts[r.id] ?? null, lock = lockOf(r, held), mine = together([r], p.all), changes = w.waiting?.changes ?? w.waiting?.plan?.steps ?? 1, bad = badBlock(w), verb = `${verbWord(w)} it`, hold = group === 'held' ? holdOf(w.verb.held) : null, then = group === 'protected' ? freeHeldOf(r) : null
   const skip = mayskip(r) && group !== 'protected' && <Drop label="Skip" name="Skip this one for" held={lock} items={[...SKIPS.map((s) => ({ id: String(s.days), label: s.label, onSelect: () => void t.skip([r], s.days) })), { id: 'x', label: 'For good', disabled: true, description: NO_FOREVER }]} />
-  const another = <Button heldReason={lock ?? stopHeld(r)} onClick={() => opens.stop([r])}>{own ? 'Pause until…' : 'Block another way…'}</Button>
+  const another = <Button heldReason={lock ?? stopHeld(r)} onClick={() => opens.stop([r])}><Swap now={own ? 'Pause until…' : 'Block another way…'} all={['Pause until…', 'Block another way…']} /></Button>
   const foot = act ? <><span className="ads-grow" /><Button variant="primary" onClick={p.onClose}>Done</Button></> : <>
     {skip}<Button size="sm" heldReason={group === 'protected' ? null : p.protectHeld} onClick={() => (group === 'protected' ? p.onSafe() : opens.protect([termOf(w)]))}><ShieldCheck size={13} aria-hidden /> {group === 'protected' ? 'Protected words' : 'Protect it…'}</Button><span className="ads-grow" />
     {group === 'read' ? <Button variant="primary" asChild><AdsLink href={ACCOUNTS}>Open {marketName(w.market)}…</AdsLink></Button>
@@ -113,7 +115,7 @@ function About(p: View) {
         { label: 'Product', value: w.product && w.productCount <= 1 ? <Go href={w.product.href}>{w.product.name}</Go> : productWord(w) },
         { label: 'Where', value: <span className="ads-h-wrap">{w.portfolio && <><Go href={w.portfolio.href}>{w.portfolio.name}</Go> › </>}<Go href={w.campaign.href}>{w.campaign.name}</Go> › <Go href={w.adGroup.href}>{w.adGroup.name}</Go></span>, hint: `${w.portfolio ? 'portfolio › ' : ''}campaign › ad group` },
         { label: 'Shop', value: <span className="ads-row tight"><ChannelMark channel="amazon" size={15} />Amazon {marketName(w.market)}</span> },
-        ...(w.via ? [{ label: 'Shown through', value: <Go href={w.via.href}>{w.via.name}</Go>, hint: 'it brought your ad to this buyer' }] : []),
+        ...(w.via ? [{ label: 'Shown through', value: <Go href={w.via.href}>{keywordWords(w.via.name)}</Go>, hint: 'it brought your ad to this buyer' }] : []),
         { label: 'Who looks after it', value: o.kind === 'RULE' && o.id ? <Button variant="link" size="xs" inline wrap onClick={() => opens.rule(o.id!)}>{p.ruleName(o.id) ?? ownerWord(o)}</Button> : ownerWord(o) },
         ...(w.stillServesIn ? [{ label: 'Also costs money in', value: plural(w.stillServesIn, 'other ad group'), hint: 'see “Where it runs”' }] : []),
       ]} /></Card>

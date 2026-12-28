@@ -21,6 +21,7 @@ describe('money', () => {
     expect(eur(1234.5)).toBe(gridEur(1234.5))
     expect(formatCell(1234.5, 'money', 'EUR')).toBe('€1,234.50')
     expect(money(1234.5)).toBe('€1,234.50') // the business context panel printed €1,235
+    expect([money(undefined), businessPct(undefined)]).toEqual(['—', '—']) // hidden from this person: no zero, and no crash
   })
   it('no value is a dash, never €0', () => {
     expect(eur(undefined)).toBe('—')

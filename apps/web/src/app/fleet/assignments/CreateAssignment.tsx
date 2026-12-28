@@ -27,6 +27,7 @@ import { Drawer } from '@/design-system/components/Drawer'
 import { DateField } from '@/design-system/components/DateField'
 import { getBackendUrl } from '@/lib/backend-url'
 import { searchOptions } from '@/lib/option-search'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 interface AssignableWorker {
   key: string
@@ -782,7 +783,7 @@ function Preflight({
               onClick={measure}
               disabled={measuring}
             >
-              {measuring ? 'Reading…' : 'Show me how much there is'}
+              <SteadyWords now={measuring ? 'Reading…' : 'Show me how much there is'} all={['Show me how much there is', 'Reading…']} />
             </button>
           )}
           {!measured && (

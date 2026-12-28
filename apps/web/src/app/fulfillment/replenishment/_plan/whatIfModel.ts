@@ -13,7 +13,8 @@
  *   SUPPLIER_SWAP         "Supplier swap"  targetSupplierId
  * and for all: fromDate / toDate (RP-4c: the planner keeps to them), skuFilter (SKUs, a trailing * = prefix), horizon.
  */
-import { csvLines, dayRange, plural, signedEuros, signedUnits, whenWords } from './planWords'
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
+import { csvLines, dayRange, euros, plural, signedEuros, signedUnits, whenWords } from './planWords'
 
 export const KINDS = ['PROMOTIONAL_UPLIFT', 'LEAD_TIME_DISRUPTION', 'SUPPLIER_SWAP'] as const
 export type ScenarioKind = (typeof KINDS)[number]
@@ -35,10 +36,15 @@ export interface ScenarioParams {
 
 export interface RunSummary {
   id: string
+  /** Which scenario it belongs to: the list on the screen is for a moment the one of the scenario before. */
+  scenarioId?: string
   status: string
   recsAffected: number
   totalUnitsDelta: number
-  totalCostDeltaCents: number
+  /** No key: this person may not see what things cost us. */
+  totalCostDeltaCents?: number
+  /** SKUs whose cost nobody knows: they are missing in the cost. */
+  costNotKnown?: number
   startedAt: string
   finishedAt?: string | null
   durationMs?: number | null
@@ -64,14 +70,15 @@ export interface RecOutput {
   baselineQty: number
   scenarioQty: number
   deltaQty: number
-  baselineCostCents: number
-  scenarioCostCents: number
-  deltaCostCents: number
+  /** No key: this person may not see what things cost us. null: nobody knows it. */
+  baselineCostCents?: number | null
+  scenarioCostCents?: number | null
+  deltaCostCents?: number | null
   note?: string
 }
 
 export interface RunOutput {
-  summary: { recsAffected: number; totalUnitsDelta: number; totalCostDeltaCents: number; stockoutCount: number }
+  summary: { recsAffected: number; totalUnitsDelta: number; totalCostDeltaCents?: number; stockoutCount: number }
   recommendations: RecOutput[]
   warnings: string[]
 }
@@ -135,7 +142,9 @@ export function lastRunWords(run: RunSummary | null, now?: Date): string {
 /** "18 SKUs · +412 u · +€14,210"; a failed or missing run → "—". */
 export function resultWords(run: RunSummary | null): string {
   if (!run || run.status === 'FAILED') return '—'
-  return `${plural(run.recsAffected, 'SKU', 'SKUs')} · ${signedUnits(run.totalUnitsDelta)} u · ${signedEuros(run.totalCostDeltaCents)}`
+  const missing = run.costNotKnown ?? 0
+  const cost = isHidden(run.totalCostDeltaCents) ? 'cost hidden' : missing && !run.totalCostDeltaCents ? 'cost not known' : `${signedEuros(run.totalCostDeltaCents)}${missing ? `, ${missing} without a cost` : ''}`
+  return `${plural(run.recsAffected, 'SKU', 'SKUs')} · ${signedUnits(run.totalUnitsDelta)} u · ${cost}`
 }
 
 // ── The list's toolbar ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -161,12 +170,20 @@ export function pickScenario(list: readonly Scenario[], wanted: string | null): 
   return ran[0] ?? list[0] ?? null
 }
 
+export const NOT_KNOWN = 'Not known'
+/** A cost in a cell: "€1,159", or that nobody knows it. */
+export const costWords = (cents: number | null): string => (cents === null ? NOT_KNOWN : euros(cents))
+/** A cell of a file: whole euros, "Hidden", or "Not known". */
+const wholeEuros = (cents: number | null | undefined) => (cents === undefined ? HIDDEN_WORD : cents === null ? NOT_KNOWN : Math.round(cents / 100))
+/** The cost of these pieces. A run of before wrote 0 where nobody knew the cost. */
+const known = (cents: number | null | undefined, qty: number): number | null | undefined => (cents === 0 && qty > 0 ? null : cents)
+
 export function scenariosCsv(list: readonly Scenario[], suppliers: readonly Supplier[]): string {
   return csvLines([
     ['Scenario', 'What changes', 'Kind', 'Dates', 'Last run', 'SKUs affected', 'Units vs real', 'Cost vs real (EUR)'],
     ...list.map(s => {
       const r = lastRun(s)
-      return [s.name, scenarioLine(s, suppliers), kindWords(s.kind), scenarioDates(s), lastRunWords(r), r?.recsAffected ?? '', r?.totalUnitsDelta ?? '', r ? Math.round(r.totalCostDeltaCents / 100) : '']
+      return [s.name, scenarioLine(s, suppliers), kindWords(s.kind), scenarioDates(s), lastRunWords(r), r?.recsAffected ?? '', r?.totalUnitsDelta ?? '', r ? wholeEuros(r.totalCostDeltaCents) : '']
     }),
   ])
 }
@@ -180,32 +197,49 @@ export interface ResultSummary {
   unitsDelta: number
   baseUnits: number
   scenarioUnits: number
-  costDeltaCents: number
-  baseCostCents: number
-  scenarioCostCents: number
+  costDeltaCents?: number
+  baseCostCents?: number
+  scenarioCostCents?: number
+  /** SKUs that are missing in the costs: nobody knows theirs. */
+  costNotKnown: number
+  skus: number
   runOut: RecOutput[]
 }
 
+/** The rows with "not known" where a run of before says 0. */
+const rowsOf = (o: RunOutput): RecOutput[] => (o.recommendations ?? []).map(r => ({ ...r, baselineCostCents: known(r.baselineCostCents, r.baselineQty), scenarioCostCents: known(r.scenarioCostCents, r.scenarioQty) }))
+
 export function resultSummary(o: RunOutput): ResultSummary {
-  const recs = o.recommendations ?? []
+  const recs = rowsOf(o), whole = recs.filter(r => r.baselineCostCents !== null && r.scenarioCostCents !== null)
   const sum = (f: (r: RecOutput) => number) => recs.reduce((a, r) => a + f(r), 0)
+  // Both sums hold the same SKUs: one that is known on one side only would look like a saving, or like a loss.
+  const cost = (f: (r: RecOutput) => number | null | undefined) => (isHidden(o.summary.totalCostDeltaCents) || recs.some(r => isHidden(f(r))) ? undefined : whole.reduce((a, r) => a + (f(r) ?? 0), 0))
   return {
     affected: o.summary.recsAffected,
     unitsDelta: o.summary.totalUnitsDelta,
     baseUnits: sum(r => r.baselineQty),
     scenarioUnits: sum(r => r.scenarioQty),
     costDeltaCents: o.summary.totalCostDeltaCents,
-    baseCostCents: sum(r => r.baselineCostCents),
-    scenarioCostCents: sum(r => r.scenarioCostCents),
+    baseCostCents: cost(r => r.baselineCostCents),
+    scenarioCostCents: cost(r => r.scenarioCostCents),
+    costNotKnown: recs.length - whole.length,
+    skus: recs.length,
     runOut: recs.filter(r => isStockoutNote(r.note)),
   }
 }
 
-/** The SKUs the scenario changes, biggest change in money first; then the ones that run out though unchanged. */
+/** The tile "Cost vs real" for a person who may see it: the change, and from what to what; the SKUs without a cost are counted, never taken as €0. */
+export function costSum(sum: ResultSummary): { value: string; hint: string } {
+  const missing = sum.costNotKnown
+  if (missing && missing === sum.skus) return { value: NOT_KNOWN, hint: `the cost of ${plural(missing, 'SKU', 'SKUs')} is not known` }
+  return { value: signedEuros(sum.costDeltaCents), hint: `${euros(sum.baseCostCents)} → ${euros(sum.scenarioCostCents)}${missing ? `, without ${plural(missing, 'SKU', 'SKUs')} whose cost is not known` : ''}` }
+}
+
+/** The SKUs the scenario changes, biggest change in money first (in pieces, when the money is hidden); then the ones that run out though unchanged. */
 export function changedRows(o: RunOutput): RecOutput[] {
-  return (o.recommendations ?? [])
-    .filter(r => r.deltaQty !== 0 || r.deltaCostCents !== 0 || isStockoutNote(r.note))
-    .sort((a, b) => Math.abs(b.deltaCostCents) - Math.abs(a.deltaCostCents) || a.sku.localeCompare(b.sku))
+  return rowsOf(o)
+    .filter(r => r.deltaQty !== 0 || (r.deltaCostCents ?? 0) !== 0 || (r.deltaCostCents === null && r.scenarioCostCents !== null) || isStockoutNote(r.note))
+    .sort((a, b) => Math.abs(b.deltaCostCents ?? b.deltaQty) - Math.abs(a.deltaCostCents ?? a.deltaQty) || a.sku.localeCompare(b.sku))
 }
 
 /** "GALE-JKT-BLK-M, -L" style list of the SKUs that run out (first 3 + "and N more"). */
@@ -226,7 +260,7 @@ export function noteWords(r: RecOutput): string {
 export function resultCsv(rows: readonly RecOutput[]): string {
   return csvLines([
     ['SKU', 'Real qty', 'Scenario qty', 'Change', 'Real cost (EUR)', 'Scenario cost (EUR)', 'Note'],
-    ...rows.map(r => [r.sku, r.baselineQty, r.scenarioQty, r.deltaQty, Math.round(r.baselineCostCents / 100), Math.round(r.scenarioCostCents / 100), noteWords(r)]),
+    ...rows.map(r => [r.sku, r.baselineQty, r.scenarioQty, r.deltaQty, wholeEuros(r.baselineCostCents), wholeEuros(r.scenarioCostCents), noteWords(r)]),
   ])
 }
 

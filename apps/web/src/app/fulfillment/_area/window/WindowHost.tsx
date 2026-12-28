@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, type ReactNode } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../pageRouter'
 import { withoutWorkspace } from '@/lib/workspaces/paths'
 import { parseWindowParam, withWindow, type WindowSpec } from './windowParam'
 
@@ -41,7 +41,7 @@ export function WindowHost({ spec, lookup, render }: WindowHostProps) {
   const pathname = withoutWorkspace(usePathname() ?? '/')
   const params = useSearchParams()
   const search = params?.toString() ?? ''
-  const router = useRouter()
+  const router = usePageRouter()
   const { id, extras, tab, legacy } = parseWindowParam(spec, search)
   const legacyKey = legacy?.key
   const legacyValue = legacy?.value

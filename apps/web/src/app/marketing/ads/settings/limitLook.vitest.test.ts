@@ -22,6 +22,7 @@ describe('the look before the save, with the older limit', () => {
     expect(text(html)).not.toMatch(/Not set\s+€2\.00/)
   })
   it('🔴 an emptied number: no limit is left, and it asks too, also when nothing else is saved', () => { for (const bare of [false, true]) { const html = draw(none, { bare }); expect(text(html)).toMatch(/€0\.90\s+No limit is left\s+More/); expect(html).toContain('type="checkbox"') } })
+  it('has a place for what is said after a press that can get the focus, and it is the first thing in the window', () => expect(draw(same)).toMatch(/<section>[^<]*<div class="ads-col ads-gap"><div tabindex="-1" class="ads-news">/))
   it('🔴 without the right to let more happen it stays closed, and says why', () => { const html = draw(wider, { mayRaise: false }); expect(html).toContain('permission for security settings') })
   it('taken over as it is, and nobody has a limit of its own: no tick, and the button is open', () => { const html = draw(same); expect(text(html)).toMatch(/€0\.90\s+€0\.90\s+The same/); expect(html).not.toContain('type="checkbox"'); expect(button(html)).not.toMatch(/disabled/) })
   it('🔴 the campaigns with a limit of their own stand there by name, the first ones and how many there are', () => {

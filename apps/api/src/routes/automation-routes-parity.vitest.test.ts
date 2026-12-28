@@ -93,7 +93,8 @@ beforeAll(async () => {
   ])
   app = Fastify()
   // Every request runs inside the business, as the global workspace preHandler does in production.
-  app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
+  // The owner asks, as the sign-in says it: with business profiles on, a request without a person sees no money.
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   await app.register(ebayAdsRoutes, { prefix: '/api' })
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.register(advertisingIntelRoutes, { prefix: '/api' })

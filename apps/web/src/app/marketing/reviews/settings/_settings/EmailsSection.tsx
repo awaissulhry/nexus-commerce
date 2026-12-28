@@ -42,6 +42,7 @@ export function EmailsSection({ sender, senderError, onRetrySender, suppressions
           <>
             {sender.problem && <Banner tone="warning" title="Buyers get no review e-mail from this business yet.">{sender.problem}</Banner>}
             {sender.shopReviewHeld && <Banner tone="info" title="No review button for Shopify buyers.">{sender.shopReviewHeld}</Banner>}
+            {sender.answerMailHeld && <Banner tone="info" title="Complaints are not mailed to you.">{sender.answerMailHeld}</Banner>}
             <KeyValue
               columns={3}
               labelCase="sentence"

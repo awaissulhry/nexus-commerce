@@ -26,6 +26,11 @@
   min-width: 220px;
   flex: 0 1 320px;
 }
+/* The field fills its place: else an empty stretch stands between it and the filters. */
+.toolbarSearch > :global(.nds-field) {
+  width: 100%;
+  min-width: 0;
+}
 
 .cellStack {
   display: flex;
@@ -205,6 +210,8 @@
   gap: var(--nds-space-12);
 }
 
+.footNote { margin: 0; padding: var(--nds-space-8) var(--nds-space-12) 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+
 .footerSplit {
   display: flex;
   flex: 1;
@@ -214,8 +221,9 @@
 }
 
 @media (max-width: 760px) {
+  /* The frame has its own edge already. */
   .page {
-    padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-24);
+    padding: var(--nds-space-8) 0 var(--nds-space-24);
   }
   .twoCol,
   .later,

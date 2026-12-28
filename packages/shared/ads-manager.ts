@@ -464,3 +464,10 @@ export interface AdsManagerChoices {
   products: Array<AdsManagerRef & { sku: string; campaigns: number }>
   campaigns: Array<AdsManagerRef & { channel: string; market: string | null }>
 }
+
+/** What an automatic campaign aims at comes under a code instead of a word: here in the words of a person, for the pages and for the logs. Its four aims, under the codes of Amazon's older and of its newer lists. */
+const AUTO_WORDS: Record<string, string> = {
+  QUERY_HIGH_REL_MATCHES: 'Close match', QUERY_BROAD_REL_MATCHES: 'Loose match', ASIN_SUBSTITUTE_RELATED: 'Similar products', ASIN_ACCESSORY_RELATED: 'Products bought with it',
+  SEARCH_CLOSE_MATCH: 'Close match', SEARCH_LOOSE_MATCH: 'Loose match', PRODUCT_SUBSTITUTES: 'Similar products', PRODUCT_COMPLEMENTS: 'Products bought with it',
+}
+export const keywordWords = (name: string): string => AUTO_WORDS[name] ?? name

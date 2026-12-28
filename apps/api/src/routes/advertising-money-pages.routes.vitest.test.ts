@@ -16,7 +16,7 @@ vi.mock('../services/advertising/ads-mutation.service.js', () => ({ updateCampai
 const { log, bids, hooks } = vi.hoisted(() => ({ log: vi.fn(), bids: vi.fn(), hooks: vi.fn() }))
 vi.mock('../services/advertising/person-window.js', () => ({ pressHooks: hooks }))
 vi.mock('../services/advertising/press-record.js', () => ({ takeTurn: async () => async () => undefined }))
-vi.mock('../db.js', () => ({ default: { adMutation: { findMany: async () => [] }, advertisingActionLog: { findFirst: log }, campaign: { findUnique: async () => ({ dynamicBidding: { placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 50 }] } }) }, $queryRaw: async () => [{ id: 't1', cents: 50 }, { id: 't2', cents: 100 }] } }))
+vi.mock('../db.js', () => ({ default: { adBidPolicy: { findMany: async () => [] }, adMutation: { findMany: async () => [] }, advertisingActionLog: { findFirst: log }, campaign: { findUnique: async () => ({ dynamicBidding: { placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 50 }] } }) }, $queryRaw: async () => [{ id: 't1', cents: 50 }, { id: 't2', cents: 100 }] } }))
 vi.mock('../services/advertising/ads-create.service.js', () => ({ updatePlacementBidding: (a: never) => place(a) }))
 vi.mock('../services/advertising/campaign-guardrail.service.js', () => ({ setCampaignGuardrails: (id: string, b: never) => guardrails(id, b) }))
 vi.mock('../services/advertising/ads-cache.js', async (all) => ({ ...(await all<object>()), flushAdsCache: vi.fn(async () => undefined) }))
@@ -44,7 +44,7 @@ const post = (path: string, payload: object = {}) => app.inject({ method: 'POST'
 describe('who may', () => {
   it.each([
     ['GET', 'budgets', FEATURES.adsView], ['GET', 'runs-out', FEATURES.adsView], ['POST', 'empty-hours', FEATURES.adsView], ['GET', 'schedules/s1/effect', FEATURES.adsView], ['GET', 'schedules/s1/history', FEATURES.adsView],
-    ['GET', 'places', FEATURES.adsView], ['GET', 'places/c1/days', FEATURES.adsView], ['GET', 'rules/budget', FEATURES.adsView], ['GET', 'rules/placement/r1/days', FEATURES.adsView],
+    ['GET', 'places', FEATURES.adsView], ['GET', 'places/c1/days', FEATURES.adsView], ['GET', 'pay-less', FEATURES.adsView], ['GET', 'rules/budget', FEATURES.adsView], ['GET', 'rules/placement/r1/days', FEATURES.adsView],
     ['POST', 'set-budgets', FEATURES.adsCampaignsManage], ['POST', 'start-values', FEATURES.adsCampaignsManage], ['POST', 'set-places', FEATURES.adsCampaignsManage], ['POST', 'pay-less', FEATURES.adsCampaignsManage],
     ['GET', 'month', FEATURES.adsView], ['GET', 'month/past', FEATURES.adsView], ['GET', 'month/next-look', FEATURES.adsView], ['GET', 'month/limits', FEATURES.adsView], ['GET', 'pools', FEATURES.adsView], ['GET', 'pools/look', FEATURES.adsView], ['GET', 'pools/history', FEATURES.adsView],
     ['POST', 'pools', FEATURES.adsBudgetsEdit], ['POST', 'pools/mode', FEATURES.adsBudgetsEdit], ['POST', 'pools/remove', FEATURES.adsBudgetsEdit],

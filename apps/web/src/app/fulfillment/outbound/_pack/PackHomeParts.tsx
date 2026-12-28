@@ -14,7 +14,9 @@ import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { orderHref } from '../_lib/orderParam'
 import { outboundHref } from '../_lib/outboundRoutes'
+import { AskLine, AskWords } from '../_ui/AskLine'
 import { OrderTags } from '../_ui/OrderTags'
+import { standsLine } from '../../_lib/standsStill'
 import { whenWords } from '../../_lib/whenWords'
 import { OPEN_UNLISTED, SHELF_TITLE, heldWords, hitWords, labelWords, waitMinutes, waitRowSegments, whoWords, type PackRow, type RateRead, type ScanKind } from './packHomeModel'
 import s from './packHome.module.css'
@@ -35,8 +37,11 @@ export type Notice =
   | { kind: 'none'; words: string }
   | { kind: 'looking'; code: string }
 
+/** Why a picked parcel gets no label yet. */
+const waitsWords = (w: NonNullable<PackRow['waits']>) => standsLine(w)
+
 function RowTags({ row }: { row: PackRow }) {
-  return row.channel ? <OrderTags channel={row.channel} fulfilment={row.fulfilment} prime={row.prime} business={row.business} hideChannel /> : null
+  return row.channel ? <OrderTags channel={row.channel} fulfilment={row.fulfilment} prime={row.prime} business={row.business} payment={row.payment} hideChannel /> : null
 }
 
 /** Order: the number (opens the order popup), "Next" on the first row; sub "Amazon DE · Lukas Berger" + tags. */
@@ -49,6 +54,7 @@ export function OrderIdentity({ row, next }: { row: PackRow; next: boolean }) {
             ? <Link className="nds-cell-title-link" href={orderHref(PACK_PATH, row.orderId)} title="Open the order">{row.orderRef}</Link>
             : <span>{row.orderRef}</span>}
           {next && <> <Tag tone="info">Next</Tag></>}
+          {row.waits && <> <span title={waitsWords(row.waits)}><Tag tone="warning">Waits</Tag></span></>}
         </div>
         <div className="nds-cell-sub">
           {/* Audit V (L9): the tags never cut; the channel · buyer words give way with an ellipsis, whole in a title. */}
@@ -59,14 +65,14 @@ export function OrderIdentity({ row, next }: { row: PackRow; next: boolean }) {
   )
 }
 
-/** Label (shipping rule): "Poste Italiane Crono · €5.92" over "Amazon Buy Shipping"; no price → why. */
-export function LabelIdentity({ read }: { read: RateRead | undefined }) {
+/** Label (shipping rule): "Poste Italiane Crono · €5.92" over "Amazon Buy Shipping"; no price → why. `why`: a person must look at the order before this label is bought; it comes with the row, before the price. */
+export function LabelIdentity({ read, why }: { read: RateRead | undefined; why?: string }) {
   const w = labelWords(read)
   return (
     <div className="nds-cell-identity">
       <div className="nds-cell-identity-meta">
         <div className="nds-cell-title-row">{w.priced ? w.title : <span className="nds-cell-muted">{w.title}</span>}</div>
-        {w.sub && <div className="nds-cell-sub"><span title={w.sub}>{w.sub}</span></div>}
+        {why ? <div className="nds-cell-sub"><AskLine why={why} /></div> : w.sub && <div className="nds-cell-sub"><span className="nds-cell-value-text" title={w.sub}>{w.sub}</span></div>}
       </div>
     </div>
   )
@@ -83,11 +89,14 @@ export function PackLink({ row }: { row: PackRow }) {
 
 /** The phone row's lines: "Amazon DE · MOSS-BOOT-BRN-43", then the tags. */
 export function PhoneRowMeta({ row, wait }: { row: PackRow; wait?: ReactNode }) {
-  const first = [row.channel ? whoWords({ channel: row.channel, market: row.market, customer: null }) : null, row.lines[0]?.sku].filter(Boolean).join(' · ')
+  const channel = row.channel ? whoWords({ channel: row.channel, market: row.market, customer: null }) : null
+  const sku = row.lines[0]?.sku
   return (
     <span className={s.rowMeta}>
-      <span>{first}</span>
+      <span>{channel}{channel && sku && ' · '}{sku && <span className={s.whole}>{sku}</span>}</span>
       {wait && <span>{wait}</span>}
+      {row.waits && <span>{waitsWords(row.waits)}</span>}
+      {row.askFirst && <AskWords why={row.askFirst} />}
       <span><RowTags row={row} /></span>
     </span>
   )

@@ -23,7 +23,7 @@ interface Props {
   wizardId?: string
   open?: boolean; onClose?: () => void
 }
-const stack = { display: 'grid', gap: 'var(--nds-space-16)', minWidth: 0 } as const
+const stack = { display: 'grid', gap: 'var(--nds-space-16)', minWidth: 0, fontSize: 'var(--nds-font-size-base)' } as const
 
 /** Information action. The coordinator mounts it with the exact selected row/listing coordinate. */
 export function ProductListingPresets(props: Props) {
@@ -78,34 +78,34 @@ function ProductListingPresetsScope({ scope, productLabel, accountLabel, listing
   }
   return <>
     {controlledOpen === undefined && <Button size="sm" onClick={() => setOpen(true)}>Listing presets</Button>}
-    <Drawer open={controlledOpen ?? open} onClose={close} title="Listing defaults for this product" width={900}
+    <Drawer open={controlledOpen ?? open} onClose={close} title="Listing presets" subtitle="Fill the empty fields of a listing draft from a preset." width={900}
       footer={<>
-        <Button disabled={busy} onClick={close}>{receipt ? 'Close' : 'Cancel'}</Button>
-        {review && <Button disabled={busy || !review.changed || !canApply} variant="primary" onClick={() => void apply()}>Apply once to draft</Button>}
+        <Button heldReason={busy ? 'Wait for the answer.' : null} onClick={close}>{receipt ? 'Close' : 'Cancel'}</Button>
+        {review && <Button heldReason={busy ? 'Wait for the answer.' : !canApply ? 'You may not change listings.' : !review.changed ? 'The draft has all these values already.' : null} variant="primary" onClick={() => void apply()}>Fill the draft</Button>}
       </>}>
       <div style={stack}>
         <KeyValue items={[
           { label: 'Product / family', value: review ? `${review.product.sku} · ${review.product.name}` : productLabel }, { label: 'Channel', value: scope.channel },
-          { label: 'Account', value: `${review?.account.name ?? accountLabel} · ${scope.accountId}` }, { label: 'Market', value: scope.market },
-          { label: 'Listing', value: `${listingLabel}${scope.listingId ? ` · ${scope.listingId}` : ''}` },
+          { label: 'Account', value: review?.account.name ?? accountLabel }, { label: 'Market', value: scope.market },
+          { label: 'Listing', value: listingLabel },
         ]} />
-        <Banner tone="info" title="Apply once to a listing draft">
-          Fill missing compatible defaults for the primary connected account and primary listing. Variation themes use its product classification. An unlisted Amazon destination can also receive future parent/variant listing SKU settings. Existing choices, selected variants, product facts, existing SKUs, prices, stock and the reusable preset stay unchanged. Publishing is separate.
+        <Banner tone="info" title="Only empty fields are filled, once">
+          This is for the main account and its main listing. What you chose before, the variants, the SKUs, the prices and the stock stay as they are. Nothing is sent to the channel.
         </Banner>
-        {scope.aliasKey && <Banner tone="warning">Aliases are not supported by the listing wizard. This listing cannot receive preset defaults yet.</Banner>}
+        {scope.aliasKey && <Banner tone="warning">A preset works for the main listing only, not for a second listing.</Banner>}
         {busy && <ProgressBar indeterminate ariaLabel={review ? 'Saving preset defaults' : 'Reviewing preset'} />}
-        {error && <Banner tone="danger">{error}</Banner>}
-        {receipt ? <Banner tone="success" title={receipt.replayed ? 'Draft save already completed' : 'Listing draft saved'}>
-          The reviewed defaults are saved in this product’s listing draft. No listing was published or updated.
-          <div style={{ marginTop: 'var(--nds-space-12)' }}><Button asChild><a href={productPresetDraftHref(receipt.wizardId, scope)}>Resume this draft</a></Button></div>
-        </Banner> : review ? <section style={stack} aria-label="Review preset defaults">
-          <h3>{review.preset.name}</h3>
-          <KeyValue items={[{ label: 'Variation theme before', value: displayPresetValue(review.before) }, { label: 'Variation theme after', value: displayPresetValue(review.after) }, { label: 'Target', value: review.wizardId ? `Existing draft ${review.wizardId}` : 'New listing draft' }]} />
+        {error && <Banner tone="danger" title="That did not work">{error}</Banner>}
+        {receipt ? <Banner tone="success" title={receipt.replayed ? 'The draft was filled already' : 'The draft is filled'}>
+          The values are in the listing draft of this product. Nothing was sent to the channel.
+          <div style={{ marginTop: 'var(--nds-space-12)' }}><Button asChild><a href={productPresetDraftHref(receipt.wizardId, scope)}>Open the draft</a></Button></div>
+        </Banner> : review ? <section style={stack} aria-label="What changes">
+          <strong>{review.preset.name}</strong>
+          <KeyValue items={[{ label: 'Variation theme before', value: displayPresetValue(review.before) }, { label: 'Variation theme after', value: displayPresetValue(review.after) }, { label: 'Target', value: review.wizardId ? 'The draft that exists' : 'A new draft' }]} />
           {!!review.skuFields?.length && <KeyValue items={review.skuFields.flatMap(field => [{ label: `${field.label} before`, value: displayPresetValue(field.before) }, { label: `${field.label} after`, value: displayPresetValue(field.after) }])} />}
-          {!review.changed && <Banner tone="neutral">Existing explicit choices are preserved. There are no missing compatible defaults to apply.</Banner>}
-          {!!review.excluded.length && <Banner tone="warning" title="Excluded from this application"><ul>{review.excluded.map((item, i) => <li key={`${i}:${item}`}>{item}</li>)}</ul></Banner>}
-          <p>This is a one-time draft save. It creates no standing rule for this product or future products. Publishing from these product drafts is not available yet.</p>
-          <Button disabled={busy} onClick={() => { gate.current.cancel(); setReview(null); setError('') }}>Choose another preset</Button>
+          {!review.changed && <Banner tone="neutral">Nothing changes: the draft has a value in every field of this preset.</Banner>}
+          {!!review.excluded.length && <Banner tone="warning" title="These values are left out"><ul>{review.excluded.map((item, i) => <li key={`${i}:${item}`}>{item}</li>)}</ul></Banner>}
+          <p>It happens once. A later change of the preset does not change this draft.</p>
+          <Button heldReason={busy ? 'Wait for the answer.' : null} onClick={() => { gate.current.cancel(); setReview(null); setError('') }}>Choose another preset</Button>
         </section> : <ListingPresetsClient channel={scope.channel} market={scope.market} onChoose={row => void choose(row)} choosing={busy || !!scope.aliasKey} productContext />}
         <div><Button asChild variant="link"><a href="/channels/listing-presets" target="_blank" rel="noreferrer">Manage shared presets (all products)</a></Button></div>
       </div>

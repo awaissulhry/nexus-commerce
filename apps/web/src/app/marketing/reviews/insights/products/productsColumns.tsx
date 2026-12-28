@@ -150,12 +150,29 @@ export const ProductTreeCell = memo(function ProductTreeCell(p: Cell) {
       sub={(
         <>
           <SkuTag>{data.sku}</SkuTag>
-          {expandable && <span className={shared.sub}>{data.variantCount} {data.variantCount === 1 ? 'size or colour' : 'sizes and colours'}</span>}
+          {expandable && <span className={shared.sub}>{data.variantCount} {data.variantCount === 1 ? 'variation' : 'variations'}</span>}
         </>
       )}
     />
   )
 })
+
+/** The same name as the title of a card on a phone: the fold with the sizes and colours stands at the card's foot. */
+function ProductCardTitle({ data, context }: Pick<Cell, 'data' | 'context'>) {
+  if (!data) return null
+  const label = data.level === 1 && data.variant ? data.variant : data.name
+  const open = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    context.current.open(data.productId)
+  }
+  return (
+    <span className={shared.stack}>
+      <Link href={context.current.hrefOf(data.productId)} className={shared.cardLink} onClick={open}>{label}</Link>
+      <span><SkuTag>{data.sku}</SkuTag></span>
+    </span>
+  )
+}
 
 const RatingCell = memo(function RatingCell({ data }: Cell) {
   if (!data) return null
@@ -239,10 +256,10 @@ const SORTING = { sortable: true, comparator: KEEP_ORDER, sortingOrder: ['desc',
 export const PRODUCT_TREE_COLUMN: ColDef<ProductGridRow> = {
   colId: 'product',
   headerName: 'Product',
-  width: 300,
-  minWidth: 240,
-  pinned: 'left',
-  lockPinned: true,
+  // At 1280 beside the side menu every column stands whole in the card (928 px), so nothing has to be pinned; on a wide
+  // screen the name takes the room (a pinned column cannot: names were cut beside an empty half of the card).
+  flex: 1,
+  minWidth: 220,
   lockPosition: 'left',
   lockVisible: true,
   suppressMovable: true,
@@ -253,12 +270,15 @@ export const PRODUCT_TREE_COLUMN: ColDef<ProductGridRow> = {
   cellRenderer: ProductTreeCell,
 }
 
+/** The columns of a card on a phone: the name first, then the numbers of the table. */
+export const productCardColumns = (): ColDef<ProductGridRow>[] => [{ colId: 'product', headerName: 'Product', cellRenderer: ProductCardTitle }, ...PRODUCT_COLUMNS]
+
 export const PRODUCT_COLUMNS: ColDef<ProductGridRow>[] = [
-  { colId: 'rating', headerName: 'Rating', width: 150, minWidth: 130, ...SORTING, sortingOrder: ['asc', 'desc'], cellRenderer: RatingCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.rating ?? null },
-  { colId: 'reviews', headerName: 'Reviews', width: 120, minWidth: 110, ...SORTING, cellRenderer: ReviewsCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.count ?? null },
-  { colId: 'change', headerName: 'Change', headerTooltip: 'Average stars against the period before.', width: 100, minWidth: 90, ...SORTING, cellRenderer: ChangeCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.change ?? null },
-  { colId: 'complaint', headerName: 'Top complaint', width: 160, minWidth: 130, sortable: false, cellRenderer: ComplaintCell, cellClass: 'nds-ag-cell' },
-  { colId: 'returnRate', headerName: 'Return rate', headerTooltip: 'Returns with a reason, over orders, last 30 days.', width: 124, minWidth: 110, ...SORTING, cellRenderer: ReturnCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.returnRate?.rate ?? null },
-  { colId: 'spark', headerName: '6 weeks', headerTooltip: 'Average stars a week, last 6 weeks.', width: 124, minWidth: 110, sortable: false, cellRenderer: SparkCell, cellClass: 'nds-ag-cell' },
+  { colId: 'rating', headerName: 'Rating', width: 136, minWidth: 130, ...SORTING, sortingOrder: ['asc', 'desc'], cellRenderer: RatingCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.rating ?? null },
+  { colId: 'reviews', headerName: 'Reviews', width: 122, minWidth: 116, ...SORTING, cellRenderer: ReviewsCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.count ?? null },
+  { colId: 'change', headerName: 'Change', headerTooltip: 'Average stars against the period before.', width: 90, minWidth: 90, ...SORTING, cellRenderer: ChangeCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.change ?? null },
+  { colId: 'complaint', headerName: 'Top complaint', width: 134, minWidth: 130, sortable: false, cellRenderer: ComplaintCell, cellClass: 'nds-ag-cell' },
+  { colId: 'returnRate', headerName: 'Return rate', headerTooltip: 'Returns with a reason, over orders, last 30 days.', width: 114, minWidth: 110, ...SORTING, cellRenderer: ReturnCell, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.returnRate?.rate ?? null },
+  { colId: 'spark', headerName: '6 weeks', headerTooltip: 'Average stars a week, last 6 weeks.', width: 110, minWidth: 110, sortable: false, cellRenderer: SparkCell, cellClass: 'nds-ag-cell' },
   { colId: 'alert', headerName: 'Open alert', width: 150, minWidth: 120, sortable: false, initialHide: true, cellRenderer: AlertCell, cellClass: 'nds-ag-cell' },
 ]

@@ -177,3 +177,7 @@ export function amazonTopicsInScope(scope: { channel: string | null; market: str
   if (scope.channel && scope.channel !== 'AMAZON') return false
   return !scope.market || ['UK', 'DE', 'FR', 'IT', 'ES'].includes(scope.market)
 }
+
+/** The name of an Insights page, from its address: the words of the menu beside it. */
+const TITLES: Record<string, string> = { themes: 'Themes', products: 'Products', alerts: 'Alerts', fixes: 'Fixes', brief: 'Brief' }
+export const insightsTitle = (pathname: string): string => TITLES[/\/insights\/([a-z]+)/.exec(pathname)?.[1] ?? ''] ?? 'Insights'

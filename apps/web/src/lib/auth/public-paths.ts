@@ -2,12 +2,14 @@
  * Routes reachable without a session — the ONE list. Keep in sync with the API manifest's PUBLIC set
  * + the auth pages.
  *
- * No imports and no React: the client auth guard (AuthProvider, PageGuard) and the profile routing
+ * No React: the client auth guard (AuthProvider, PageGuard) and the profile routing
  * (lib/workspaces/paths → proxy.ts) both read it. A page reachable without a session can never need a
  * business profile, so paths.ts treats every entry here as profile-free. 2026-09-16: the two lived
  * apart, `/settings/channels/ebay-callback` was only in this one, and turning profiles on sent eBay's
  * return (code + state) to the profile picker — no eBay account could be connected.
  */
+import { isOutsidePage } from './outsidePages'
+
 export const PUBLIC_PREFIXES: readonly string[] = [
   '/login',
   '/403',
@@ -25,6 +27,7 @@ export const PUBLIC_PREFIXES: readonly string[] = [
   '/oauth/',
 ]
 
+/** Also the pages for people outside without their number or key (`/track`): they say that the link does not work, never "sign in". */
 export function isPublicPath(path: string): boolean {
-  return PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(p))
+  return PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(p)) || isOutsidePage(path)
 }

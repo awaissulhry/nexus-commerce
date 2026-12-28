@@ -12,6 +12,7 @@ import { Card, MoneyCell, Numbers } from '../_makers/parts'
 import { AUTO_WORDS, autoBid, bidWhy, dayWhy, emptyPlans, matchWords, signed, typedWords, type AutoGroup, type Block, type Plan, type Product, type Word } from '../_makers/plans'
 import { ProductPicker } from '../_makers/ProductPicker'
 import { TriTick } from '../_makers/TriTick'
+import { Swap } from '../../_parts/Swap'
 import type { MakerForm } from '../_makers/useMaker'
 import { BlocksPanel, WordsPanel } from '../_makers/WordsPanel'
 import type { Idea } from '../_makers/words'
@@ -32,7 +33,7 @@ export function Setup({ f, set, currency, market, start, ideas, reading }: { f: 
     <Card step={3} title="Campaign setup" sub={`Each campaign has one bid for all its words. Tick some lines to change them together.`} right={<Button size="sm" heldReason={f.gone.length || Object.keys(f.lines).length ? null : 'Nothing was changed'} onClick={() => { set({ gone: [], lines: {} }); setTicked([]) }}><RotateCcw size={13} aria-hidden /> Back to the start</Button>}>
       <Numbers each bid={f.bid} day={f.day} currency={currency} market={market} start={start} onBid={(bid) => set((x) => wizardNumbers(x, { bid }))} onDay={(day) => set((x) => wizardNumbers(x, { day }))} />
       <div className="ads-row">
-        <TriTick on={on.length > 0 && on.length === plans.length} some={on.length > 0} onChange={(v) => setTicked(v ? plans.map((p) => p.id) : [])} label={on.length ? `${lines(on.length)} ticked` : 'Tick all'} />
+        <TriTick on={on.length > 0 && on.length === plans.length} some={on.length > 0} onChange={(v) => setTicked(v ? plans.map((p) => p.id) : [])} label={<Swap start now={on.length ? `${lines(on.length)} ticked` : 'Tick all'} all={[`${lines(plans.length)} ticked`]} />} />
         <Menu label="Tick…" triggerProps={{ className: 'nds-btn sm' }} items={TICKS.map((t) => ({ id: t.id, label: `${t.label} (${plans.filter(t.is).length})`, onSelect: () => setTicked(plans.filter(t.is).map((p) => p.id)) }))} />
         {on.length > 0 && <><Button size="sm" heldReason={on.some((p) => p.kind === 'keyword') ? null : 'None of them has words'} onClick={() => setMany('add-words')}><Plus size={12} aria-hidden /> Words</Button><Button size="sm" onClick={() => setMany('add-blocks')}><Plus size={12} aria-hidden /> Blocked</Button><Button size="sm" heldReason={on.some((p) => p.kind === 'pat') ? null : 'None of them aims at products'} onClick={() => setMany('add-products')}><Plus size={12} aria-hidden /> Products</Button><Button size="sm" onClick={() => setMany('bid')}>Bid…</Button><Button size="sm" onClick={() => setMany('budget')}>Budget…</Button><Button size="sm" onClick={() => setMany('pct')}>Bid by %…</Button><Button size="sm" onClick={() => setMany('rename')}>Rename…</Button>
           <Menu label="Empty" triggerProps={{ className: 'nds-btn sm' }} items={[{ id: 'k', label: 'Words', onSelect: () => write(ids, () => ({ words: [] })) }, { id: 'n', label: 'Blocked words and products', onSelect: () => write(ids, () => ({ blocks: [], blockProducts: [] })) }, { id: 'p', label: 'Products', onSelect: () => write(ids, () => ({ products: [] })) }]} />

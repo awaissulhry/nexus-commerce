@@ -24,6 +24,9 @@
   top: var(--nds-space-16);
 }
 
+/* The outputs in the header. On a phone they break into a second line: the row there slides, and "Download" stood half outside. */
+.outputs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; max-width: 100%; }
+
 @media (max-width: 1100px) {
   .columns { grid-template-columns: minmax(0, 1fr); }
   .previewCard { position: static; }
@@ -398,6 +401,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-10);
+}
+
+/* A finger's stepper is wider than half a phone: Margin lay on Gap, and the page slid sideways. */
+@media (max-width: 760px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
 }
 
 .switchBlock {

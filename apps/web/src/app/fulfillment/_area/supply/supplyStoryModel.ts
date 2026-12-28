@@ -90,7 +90,7 @@ export type StoryChip = 'all' | SupplyStoryPage | 'ads'
 /** Ads changes are not in the story yet (the advertising context keeps them): the chip is held with this reason. */
 export const ADS_LATER = 'ads changes are not in the supply story yet'
 /** No per-day stock read exists yet: the chart is held with this reason. */
-export const CHART_LATER = 'units per day (own + Amazon) are not read by the server yet'
+export const CHART_LATER = 'the pieces of each day (own + Amazon)'
 
 export interface StoryChipDef { key: StoryChip; label: string; held?: string }
 
@@ -199,7 +199,7 @@ export interface StoryLink { label: string; href: string }
 /** The event's one link to its record; none when it leads back to the window's own page (`hereHref`). */
 export function eventLink(e: Pick<SupplyStoryEvent, 'page' | 'href' | 'sentence'>, hereHref?: string | null): StoryLink | null {
   if (!e.href || e.href === hereHref) return null
-  if (e.href.startsWith('/fulfillment/purchase-orders/')) {
+  if (e.href.startsWith('/fulfillment/purchase-orders/') || /^\/fulfillment\/replenishment\/purchase-orders\?(?:.*&)?po=/.test(e.href)) {
     const po = /\bPO-[\w-]+/.exec(e.sentence)?.[0]
     return { label: po ? `Open ${po}` : 'Open the PO', href: e.href }
   }

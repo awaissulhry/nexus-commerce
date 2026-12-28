@@ -352,6 +352,7 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
       reason: 'Keyword Tracker: undone by the operator',
       manual: true, // 1e — the Undo button is a person's click (isPersonEdit)
       onlyIfStillStands: true, // editing correctness (group 3) — never over a newer write ("Changed since: now …")
+      ownLimits: b.confirmOwnLimits === true ? 'yes' : 'ask',
     })
     if (!r.ok || r.reversed === 0) {
       reply.status(409)
@@ -361,7 +362,7 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
           : 'Nothing was reversed.'),
         // CM-22 — a change that left nothing to put back says so ("Nothing to undo: …"), not "undo failed".
         code: r.expired ? 'undo_window_closed' : r.nothingToUndo ? 'nothing_to_undo' : 'undo_failed',
-        reversed: r.reversed, skipped: r.skipped, failed: r.failed,
+        reversed: r.reversed, skipped: r.skipped, failed: r.failed, ...(r.needsConfirmation ? { needsConfirmation: r.needsConfirmation } : {}),
       }
     }
     // Group 3 review — a set some rows of which changed since: they were not put back, and the answer says so.

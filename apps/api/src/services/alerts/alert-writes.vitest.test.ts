@@ -8,7 +8,7 @@
  * Not recorded: a write to an id that does not exist. Those answer a 500 whose body is Prisma's message, and that
  * message quotes the calling source line, which a move changes by definition.
  */
-import { afterAll, beforeAll, describe, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 
 const state = vi.hoisted(() => ({ db: null as any }))
@@ -74,6 +74,14 @@ describe('P7 — alert rule writes: the routes answer exactly as before', () => 
     await expectGolden(app, 'rule-create-no-channels', RULES, GOLDEN, { method: 'POST', payload: { ...base, notificationChannels: [] } })
     await expectGolden(app, 'rule-create', RULES, GOLDEN, { method: 'POST', payload: { ...base, description: 'Slow calls', windowMinutes: 30, channel: 'AMAZON', enabled: false }, normalize: createdId })
     await expectGolden(app, 'rule-create-defaults', RULES, GOLDEN, { method: 'POST', payload: { ...base, name: 'Delta defaults' }, normalize: createdId })
+  })
+
+  it('🔴 13-17 — a deleted rule of the daily health checks comes back: its Undo was refused with "metric must be one of"', async () => {
+    const make = (metric: string) => app.inject({ method: 'POST', url: RULES, payload: { name: 'Orders come in', metric, operator: 'gte', threshold: 1, notificationChannels: ['log'] } })
+    const back = await make('platformHealth:orders')
+    expect([back.statusCode, back.json().metric]).toEqual([201, 'platformHealth:orders'])
+    expect((await make('platformHealth:')).statusCode).toBe(400)
+    await app.inject({ method: 'DELETE', url: `${RULES}/${back.json().id}` })
   })
 
   it('PATCH /api/sync-logs/alerts/rules/:id: the fields it takes, and nothing else', async () => {

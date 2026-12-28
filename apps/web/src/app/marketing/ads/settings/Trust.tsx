@@ -6,7 +6,8 @@ import { ArrowDownToLine, CheckCheck, RefreshCw, Send, TriangleAlert, Undo2 } fr
 import type { AdsTrustAnswer } from '@nexus/shared/ads-settings'
 import type { AdsTodayLog, AdsTodayLogHead } from '@nexus/shared/ads-today'
 import { FEATURES } from '@nexus/shared/permissions'
-import { Banner, Disclosure, EmptyState, MetricStrip, Modal, type MenuItemDef } from '@/design-system/components'
+import { Banner, Disclosure, EmptyState, Modal, type MenuItemDef } from '@/design-system/components'
+import { Tiles } from '../_parts/money/Tiles'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import type { ColDef } from '@/design-system/grid'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
@@ -70,7 +71,7 @@ export function Trust({ q, put }: { q: URLSearchParams; put: (change: AddressCha
         action={<span className="ads-row tight"><Button variant="quiet" onClick={() => setSigns(true)}>What the signs mean</Button>{takable.length > 1 && <Button heldReason={held} onClick={() => setAct({ what: 'theirs', rows: takable })}>Take theirs for {takable.length === needs.length ? `all ${needs.length}` : takable.length}</Button>}<Button variant="primary" heldReason={held ?? (running || asked ? 'Nexus compares now' : null)} onClick={() => void compare()}><RefreshCw size={13} aria-hidden /> {running || asked ? 'Compares…' : 'Compare all now'}</Button></span>} />
       {error && <Banner tone="danger" title="It did not work" onDismiss={() => setError(null)}>{error}</Banner>}
       {ebay.error && !ebay.data && <NotRead what="What differs on eBay" onRetry={() => ebay.again()}>The list below is only Amazon.</NotRead>}
-      <MetricStrip metrics={[
+      <Tiles metrics={[
         { label: 'Not the same', value: blind && !needs.length ? 'Not known' : count(needs.length), accent: blind || needs.length ? 'var(--nds-warning)' : 'var(--nds-success)', hint: needs.length ? [['theirs', 'changed at the shop'], ['not_taken', 'not taken']].flatMap(([w, s]) => { const n = needs.filter((r) => r.why === w).length; return n ? [`${n} ${s}`] : [] }).join(', ') : blind ? 'nothing was compared' : 'nothing needs you', onClick: () => put({ view: 'now' }) },
         { label: `Put right, ${t.days} days`, value: count(done.length), accent: 'var(--nds-primary)', hint: done.length ? `${count(done.filter((r) => !r.by).length)} by itself, ${count(done.filter((r) => r.by).length)} by a person` : 'nothing yet', onClick: () => put({ view: 'done' }) },
         { label: 'Our changes on the way', value: h ? count(h.onTheirWay) : head.error ? 'Not read' : '…', accent: 'var(--nds-primary)', hint: old.data ? (old.data.writes.stuckOverADay ? `${count(old.data.writes.stuckOverADay)} older than a day` : 'none older than a day') : undefined },
@@ -84,7 +85,7 @@ export function Trust({ q, put }: { q: URLSearchParams; put: (change: AddressCha
       <div className="ads-i-split"><OnTheWay held={held} /><Notes notes={old.data?.integrity?.findings ?? null} error={old.error} again={() => old.again()} /></div>
       <Feeds />
       <div className="ads-i-split">
-        <Card title="The last new campaigns" sub="After each start Nexus looks at Amazon if all is there.">{!t.launches.length ? <p className="ads-sub">No start was checked yet.</p> : <Table label="New campaigns" columns={['Start', 'The same', 'Different', 'Not there', 'Not known']} widths={['40%', '15%', '15%', '15%', '15%']} align={[undefined, 'right', 'right', 'right', 'right']} rows={t.launches.map((l) => ({ id: l.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{l.name}{l.campaigns > 1 ? ` and ${l.campaigns - 1} more` : ''}</b><em>{whenCap(l.at)}</em></span>, count(l.verified), l.differs ? <b key="d" className="ads-i-bad">{count(l.differs)}</b> : '0', l.notTaken ? <b key="t" className="ads-i-bad">{count(l.notTaken)}</b> : '0', count(l.notKnown)] }))} />}</Card>
+        <Card title="The last new campaigns" sub="After each start Nexus looks at Amazon if all is there.">{!t.launches.length ? <p className="ads-sub">No start was checked yet.</p> : <Table narrow label="New campaigns" columns={['Start', 'The same', 'Different', 'Not there', 'Not known']} widths={['40%', '15%', '15%', '15%', '15%']} align={[undefined, 'right', 'right', 'right', 'right']} rows={t.launches.map((l) => ({ id: l.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{l.name}{l.campaigns > 1 ? ` and ${l.campaigns - 1} more` : ''}</b><em>{whenCap(l.at)}</em></span>, count(l.verified), l.differs ? <b key="d" className="ads-i-bad">{count(l.differs)}</b> : '0', l.notTaken ? <b key="t" className="ads-i-bad">{count(l.notTaken)}</b> : '0', count(l.notKnown)] }))} />}</Card>
         <TechTest />
       </div>
       {act && <DoIt act={act} onClose={(changed) => { setAct(null); if (changed) { read.again(); ebay.again() } }} />}
@@ -123,7 +124,7 @@ function OnTheWay({ held }: { held: string | null }) {
   return (
     <Card title="Our changes on the way" sub="A change that Nexus makes alone waits 5 minutes. Yours waits some seconds. A stop goes at once." right={<Button size="sm" variant="link" asChild><AdsLink href={`${LOG}?went=on_its_way`}>{a && a.total > lines.length ? `All ${count(a.total)}` : 'Change log'}</AdsLink></Button>}>
       {read.error && !a ? <NotRead what="The changes on the way" onRetry={() => read.again()}>{read.error}</NotRead> : !a ? <Skeleton height={150} /> : !lines.length ? <p className="ads-sub">Nothing is on its way now.</p>
-        : <Table label="On the way" columns={['Change', 'Since', '']} widths={['60%', '20%', '20%']} align={[undefined, undefined, 'right']} rows={lines.map((c) => ({ id: c.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{titleOf(c)}</b><em>{said[c.id] ?? `${underOf(c)}, ${changeWords(c)}`}</em></span>, whenCap(c.at), c.back.can === 'stop' ? <Button key="b" size="sm" heldReason={held ?? (busy === c.id ? 'One moment…' : null)} onClick={() => void stop(c.id, (c.back as { id: string }).id)}>Stop it</Button> : <span key="b" className="ads-muted">It goes now</span>] }))} />}
+        : <Table narrow label="On the way" columns={['Change', 'Since', '']} widths={['60%', '20%', '20%']} align={[undefined, undefined, 'right']} rows={lines.map((c) => ({ id: c.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{titleOf(c)}</b><em>{said[c.id] ?? `${underOf(c)}, ${changeWords(c)}`}</em></span>, whenCap(c.at), c.back.can === 'stop' ? <Button key="b" size="sm" heldReason={held ?? (busy === c.id ? 'One moment…' : null)} onClick={() => void stop(c.id, (c.back as { id: string }).id)}>Stop it</Button> : <span key="b" className="ads-muted">It goes now</span>] }))} />}
       <SetRow title="A change that the shop did not take" sub={<>Take the value of the shop in the list above, or set yours again. <AdsLink className="ads-link" href={`${LOG}?went=bad`}>See them</AdsLink></>}><Planned><span className="ads-row tight"><Button size="sm" heldReason={AGAIN_WHY}>Send again</Button><Button size="sm" heldReason={AGAIN_WHY}>Let go</Button></span></Planned></SetRow>
     </Card>
   )
@@ -133,7 +134,7 @@ function Notes({ notes, error, again }: { notes: NonNullable<Writes['integrity']
   return (
     <Card title="Notes of Nexus" sub="What Nexus saw in its own work, and what you can do." right={<Button size="sm" asChild><AdsLink href="/marketing/ads/health">Alerts & health</AdsLink></Button>}>
       {error && !notes ? <NotRead what="The notes" onRetry={again}>{error}</NotRead> : !notes ? <Skeleton height={150} /> : !notes.length ? <p className="ads-sub">No note: every part of Nexus did its work.</p>
-        : <Table label="Notes" columns={['What', 'How bad']} widths={['78%', '22%']} rows={notes.map((n) => ({ id: n.code, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{plainWords(n.message)}</b><em>{plainWords(n.action)}</em></span>, <Tag key="t" tone={n.severity === 'CRITICAL' ? 'danger' : 'warning'}>{n.severity === 'CRITICAL' ? 'Needs you' : 'Look'}</Tag>] }))} />}
+        : <Table narrow label="Notes" columns={['What', 'How bad']} widths={['78%', '22%']} rows={notes.map((n) => ({ id: n.code, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{plainWords(n.message)}</b><em>{plainWords(n.action)}</em></span>, <Tag key="t" tone={n.severity === 'CRITICAL' ? 'danger' : 'warning'}>{n.severity === 'CRITICAL' ? 'Needs you' : 'Look'}</Tag>] }))} />}
     </Card>
   )
 }
@@ -145,7 +146,7 @@ function Feeds() {
       {read.error && !p ? <NotRead what="The reports" onRetry={() => read.again()}>{read.error}</NotRead> : !p ? <Skeleton height={300} /> : <>
         {odd.map((c) => <Banner key={`${c.kind}-${c.marketplace}-${c.date}`} tone={c.severity === 'critical' ? 'danger' : 'warning'} title={`${marketName(c.marketplace)}, ${c.date}: two reports tell different numbers`}>{plainWords(c.detail)}</Banner>)}
         <Table label="Reports" columns={['Report', 'State', 'Newest day', 'Last look', 'Lines', '']} widths={['32%', '17%', '14%', '17%', '10%', '10%']} align={[undefined, undefined, undefined, undefined, 'right', 'right']} rows={p.feeds.map((f) => { const s = feedWords(f), n = FEED[f.id]; return { id: f.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{n?.name ?? f.label}</b><em>{n?.for ?? f.source}</em></span>, <Tag key="s" tone={s.tone}>{s.words}</Tag>, f.lastDataDay ? `${f.lastDataDay.slice(8, 10)}.${f.lastDataDay.slice(5, 7)}.` : '–', <span key="l" className="ads-two-line"><span>{f.lastRunAt ? whenCap(f.lastRunAt) : '–'}</span>{f.recentFailures > 0 && <em>{plural(f.recentFailures, 'try', 'tries')} failed</em>}</span>, count(f.rows), <Button key="g" size="sm" heldReason={GET_WHY}>Get it</Button>] } })} />
-        <Disclosure summary="Numbers for the technician"><Table label="Numbers for the technician" columns={['What', '']} align={[undefined, 'right']} rows={[
+        <Disclosure summary="Numbers for the technician"><Table narrow label="Numbers for the technician" columns={['What', '']} align={[undefined, 'right']} rows={[
           ...p.jobs.reportJobs.map((j) => ({ id: j.status, cells: [`Report jobs: ${j.status.toLowerCase().replace(/_/g, ' ')}`, count(j.n)] })), { id: 'x', cells: ['Files that did not download', `${count(p.jobs.exportFailures.total)}, can still be fetched: ${count(p.jobs.exportFailures.recoverable)}`] }, { id: 'r', cells: ['Runs without a number of lines', count(p.jobs.reportRunsMissingRowCount.total)] },
         ]} /><ul className="ads-small ads-sub">{[p.jobs.exportFailures.note, p.jobs.reportRunsMissingRowCount.note, ...p.feeds.flatMap((f) => (f.note ? [`${f.label}: ${f.note}`] : []))].map((n) => <li key={n}>{plainWords(n)}</li>)}</ul></Disclosure></>}
     </Card>

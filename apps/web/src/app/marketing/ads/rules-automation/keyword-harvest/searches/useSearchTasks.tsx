@@ -4,14 +4,15 @@
  * Everything the view Searches changes: harvest, yes, no, skip, take back. What a press shows in the row and in the line above
  * the list is the same on every page of searches (`_searches/useActs.tsx`).
  */
-import { useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { StepUpModal } from '@/design-system/patterns'
 import { emitAdsChange } from '../../_shared/adsBus'
-import { useActs, type ActOf, type ActWords, type Answer, type RowSaid } from '../../_searches/useActs'
+import { useActs, type ActOf, type ActWords, type RowSaid } from '../../_searches/useActs'
 import { decideWaiting } from '../_shared/harvestApi'
 import type { SkipDays } from '../_shared/types'
-import { answered, askAgain, decideRows, harvestNow, skipAsBefore, skipRows, stopOne, undoRows, unskipRows } from './harvestCalls'
-import { nameOf, plural, questions, searches, SKIPS, type Row } from './searchModel'
+import { answered, askAgain, decideRows, harvestNow, skipAsBefore, skipRows, stopOne, undoRows, unskipRows, type Answer } from './harvestCalls'
+import { afterAnswer, linesNow, type Newer } from '../../../_shared/waitingList'
+import { nameOf, NOW, plural, questions, rowNow, searches, SKIPS, type Row } from './searchModel'
 
 export type Kind = 'harvest' | 'yes' | 'no' | 'keep' | 'undo' | 'skip' | 'unskip' | 'bid'
 export type Act = ActOf<Row, Kind>
@@ -36,11 +37,18 @@ export function useSearchTasks({ after, onLook }: {
   onLook: (rows: Row[]) => void
 }) {
   const [code, setCode] = useState<{ ids: string[]; rows: Row[]; kind: Kind; busy: boolean; error: string | null } | null>(null)
+  // What moved since the page was read stands in the list as the answer says it is, until the list is read again.
+  const [newer, setNewer] = useState<Newer<Row>>({}), rowsOf = useCallback((read: readonly Row[]) => linesNow(read, newer, NOW), [newer])
+  const renew = useCallback((rows: readonly Row[], changed: Answer['changed']) => { const n = afterAnswer(rows, (r) => rowNow(r, changed)).newer; if (Object.keys(n).length) setNewer((s) => ({ ...s, ...n })) }, [])
   const a = useActs<Row, Kind>({
     words: WORDS, nameOf: (r) => nameOf(r.c), many: searches, stopOne, late: 'You can take it back under “Harvested”.',
     after: async () => { emitAdsChange('ads.suggestion.changed'); await after() }, onCodes: (ids, rows, kind) => setCode({ ids, rows, kind, busy: false, error: null }),
   }), { acts, news, time, now, can, busy, stopping, clear, copy, stop, tell, undoSaid, dropNews, went } = a
-  const run: typeof a.run = async (kind, rows, send, more) => { const out = await a.run(kind, rows, send, more); if (out === 'look') onLook([...rows]); return out }
+  const run = async (kind: Kind, rows: readonly Row[], send: () => Promise<Answer | 'look'>, more?: Parameters<typeof a.run>[3]) => {
+    const out = await a.run(kind, rows, async () => { const said = await send(); if (said !== 'look') renew(rows, said.changed); return said }, more)
+    if (out === 'look') onLook([...rows])
+    return out
+  }
   const quiet = (rows: Record<string, RowSaid>): Answer => ({ rows, queued: [], codes: [] })
 
   const harvest = (rows: readonly Row[]) => run('harvest', rows, () => harvestNow(rows))
@@ -70,6 +78,6 @@ export function useSearchTasks({ after, onLook }: {
   }
   const node: ReactNode = code && <StepUpModal open title="The code of your authenticator app" sentence="The server asks for it before this goes to Amazon." confirmLabel="Send" busy={code.busy} error={code.error} onSubmit={(c) => void submitCode(c)} onClose={() => setCode(null)} />
 
-  return useMemo(() => ({ acts, news, time, now, can, busy, stopping, node, clear, copy, harvest, decide, keep, goBack, skip, unskip, stop, tell, run, undoSaid, dropNews, went, SKIPS }), [acts, news, time, now, busy, stopping, code]) // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => ({ acts, news, time, now, can, busy, stopping, node, clear, copy, harvest, decide, keep, goBack, skip, unskip, stop, tell, run, undoSaid, rowsOf, renew, dropNews, went, SKIPS }), [acts, news, time, now, busy, stopping, code, rowsOf]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 export type SearchTasks = ReturnType<typeof useSearchTasks>

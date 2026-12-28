@@ -166,6 +166,36 @@ describe('the start bid (B12)', () => {
   })
 })
 
+describe('the older limits of a bid (bid policies)', () => {
+  const older = (max: number | null, min: number | null = null) => ({ olderBid: () => ({ max: max === null ? null : { cents: max, label: 'Italy' }, min: min === null ? null : { cents: min, label: 'Italy' } }) })
+  const as = (actor: 'PERSON' | 'CLAUDE' | 'RULE', extra: object, req: object = {}, gs = groups()) => { const i = planItem({ req: { candidateId: 'x', to: { adGroupId: 'gx' }, ...req }, actor, product: product(gs, extra), term: term(), record: null, waiting: false, newCampaign: null, landing: none }); expect(i.refusal).toBeNull(); return i.bid! }
+  it('🔴 what Nexus proposes to a person keeps inside them, and says which one holds it', () => {
+    expect(as('PERSON', {}).cents).toBe(20)
+    for (const who of ['PERSON', 'CLAUDE'] as const) expect(as(who, older(12))).toMatchObject({ cents: 12, why: expect.stringMatching(/held by the highest bid of "Italy"$/) })
+    expect(as('PERSON', older(null, 33))).toMatchObject({ cents: 33, why: expect.stringMatching(/held by the lowest bid of "Italy"$/) })
+    expect([as('PERSON', older(50)).cents, as('PERSON', older(15, 40)).cents]).toEqual([20, 15])
+  })
+  it('a bid that the person types is theirs: the gate asks them, not this', () => expect(as('PERSON', older(12), { bidCents: 90 })).toEqual({ cents: 90, why: 'the bid you set' }))
+  it('a rule is as before: the gate refuses it', () => expect(as('RULE', older(12)).cents).toBe(20))
+  it('the own limit of the campaign speaks before them, side by side', () => {
+    const own = groups().map((g) => (g.id === 'gx' ? { ...g, campaignMaxCents: 90 } : g))
+    expect(as('PERSON', older(12), {}, own).cents).toBe(20)
+    expect(as('PERSON', older(null, 33), {}, own).cents).toBe(33)
+  })
+  it('🔴 a lowest bid never lifts it over a highest one: of the strategy, its ad group, the campaign or the older ones', () => {
+    // The click cost of the search is 20 cents.
+    const at = (o: object, campaign: number | null, facts: object) => { const i = planItem({ req: { candidateId: 'x', to: { adGroupId: 'gx' } }, actor: 'PERSON', product: product(groups().map((g) => (g.id === 'gx' ? { ...g, campaignMaxCents: campaign } : g)), o, facts), term: term(), record: null, waiting: false, newCampaign: null, landing: none }); return i.bid!.cents }
+    const strategy = (max: number | null) => ({ marketLimits: { minBidCents: null, maxBidCents: max } }), group1 = (max: number) => ({ ...strategy(null), strategyLimits: new Map([['gx', { minBidCents: null, maxBidCents: max }]]) })
+    expect([at(older(null, 40), null, strategy(22)), at(older(null, 40), null, group1(22)), at(older(null, 49), 14, strategy(90)), at(older(15, 40), null, strategy(90))]).toEqual([20, 20, 14, 15])
+    // They fit together: then it is raised, up to the highest one itself.
+    expect([at(older(null, 40), null, strategy(40)), at(older(null, 40), null, group1(41)), at(older(null, 49), 49, strategy(null))]).toEqual([40, 40, 49])
+  })
+  it('a new campaign: the limits of the market', () => {
+    const at = (max: number) => { const i = planItem({ req: { candidateId: 'x', to: { newCampaign: 'n1' } }, actor: 'PERSON', product: product(groups(), older(null, 40), { marketLimits: { minBidCents: null, maxBidCents: max } }), term: term(), record: null, waiting: false, newCampaign: { key: 'n1', productId: 'p1', match: 'EXACT', name: 'New', adGroupName: 'New', dailyBudgetCents: 1000, portfolio: null }, landing: none }); expect(i.refusal).toBeNull(); return i.bid!.cents }
+    expect([at(22), at(60)]).toEqual([20, 40])
+  })
+})
+
 describe('refusals keep an item out, named (B5: never dropped)', () => {
   it('waiting, in progress, harvested, already a keyword of the product', () => {
     expect(plan(product(groups()), term(), { bidCents: 30 }, { waiting: true }).hold).toMatchObject({ label: 'Waiting for you' })

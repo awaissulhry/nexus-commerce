@@ -7,8 +7,9 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { Banner, type MenuItemDef } from '@/design-system/components'
-import { Checkbox, Skeleton, Tag } from '@/design-system/primitives'
+import { Checkbox, Skeleton } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
+import { SaidTag } from '../../_parts/SaidTag'
 import { NotRead } from '../../_parts/states'
 import { Table } from '../../_parts/Table'
 import { valueWords } from '../../_today/values'
@@ -33,11 +34,11 @@ export function Asks({ asks, s, held, test, nameOf, nothing }: { asks: readonly 
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)} />}
       {!asks.length ? !broken && <p className="ads-sub">{nothing}</p> : <>
         {waiting.length > 1 && <Checkbox checked={all} ref={(el) => { if (el) el.indeterminate = !all && picked.length > 0 }} onChange={(e) => setOff(e.target.checked ? new Set() : new Set(waiting.map((a) => a.id)))} label={`All ${waiting.length}`} />}
-        <Table label="Questions that wait" columns={['', 'What', ...(nameOf ? ['Goal'] : []), 'Now → new', 'Why']} widths={nameOf ? ['5%', '32%', '18%', '18%', '27%'] : ['5%', '38%', '22%', '35%']}
+        <Table label="Questions that wait" columns={['', 'What', ...(nameOf ? ['Goal'] : []), 'Now → new', 'Why']} widths={nameOf ? ['5%', '32%', '18%', '18%', '27%'] : ['5%', '38%', '22%', '35%']} align={nameOf ? [undefined, undefined, undefined, undefined, 'left'] : [undefined, undefined, undefined, 'left']}
           rows={asks.map((a) => { const told = s.told.get(a.id), no = noYesWords(a); return { id: a.id, cells: [
             told?.ok ? '' : <Checkbox key="c" checked={!off.has(a.id)} aria-label={`Tick ${nameWords(a)}`} onChange={(e) => setOff((x) => { const n = new Set(x); if (e.target.checked) n.delete(a.id); else n.add(a.id); return n })} />,
-            <span key="n" className="ads-two-line ads-i-long"><b>{nameWords(a)}</b><em>{KIND_ONE[a.kind]} · {whereWords(a)}</em></span>, ...(nameOf ? [nameOf(a)] : []),
-            told && !told.fresh ? <Tag key="t" tone={told.ok ? 'positive' : 'danger'}>{told.words}</Tag> : a.next ? `${a.now ? `${valueWords(a.now, a.currency)} → ` : ''}${a.does === 'goal' ? 'about ' : ''}${nextWords(a, null)}` : '–', <span key="w" className="ads-two-line ads-i-long"><span>{whyWords(a)}</span>{told?.fresh ? <em className="ads-t-bad">{told.words}</em> : no && <em>{no}</em>}</span>] } })} />
+            <span key="n" className="ads-two-line ads-i-long"><b>{nameWords(a)}</b><em>{[...new Set([KIND_ONE[a.kind], whereWords(a)])].join(' · ')}</em></span>, ...(nameOf ? [nameOf(a)] : []),
+            told && !told.fresh ? <SaidTag key="t" ok={told.ok} words={told.words} /> : a.next ? `${a.now ? `${valueWords(a.now, a.currency)} → ` : ''}${a.does === 'goal' ? 'about ' : ''}${nextWords(a, null)}` : '–', <span key="w" className="ads-two-line ads-i-long"><span>{whyWords(a)}</span>{told?.fresh ? <em className="ads-t-bad">{told.words}</em> : no && <em>{no}</em>}</span>] } })} />
         <YesBar s={s} picked={picked} of={waiting.length} heldYes={null} held={held} test={test} onYes={(list) => { setSaid(null); void s.yes(list, () => null, true).then((t) => { const moved = [...t].flatMap(([id, x]) => (x.fresh || x.read ? [id] : [])); if (moved.length) setOff((o) => new Set([...o, ...moved])) }) }} onNo={() => say('no', picked)} quiet={quiet} onStop={() => void stop()} onUndo={() => void undo()} onGood={s.settle} />
         <p className="ads-sub">{can.some((a) => a.does === 'goal') ? '“About”: a goal counts it again at your yes. ' : ''}A no holds for 7 days. To write a number of your own: <AdsLink className="ads-link" href="/marketing/ads/suggestions?tab=ai">Suggestions</AdsLink>.</p>
       </>}

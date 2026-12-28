@@ -361,7 +361,7 @@ export async function runAmazonQtyReadback(): Promise<string> {
 
   // SC.5-fix — convergence auto-resolve (mirror of the eBay trading sweep):
   // products compared this run and mismatched in NO market clear their
-  // UNRESOLVED readback logs, so /api/health reflects open drift only.
+  // UNRESOLVED readback logs, so GET /api/admin/health counts open drift only.
   let resolved = 0
   try {
     const converged = [...comparedProducts].filter((pid) => !mismatchedProducts.has(pid))

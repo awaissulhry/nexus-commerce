@@ -39,7 +39,7 @@ describe('filterCoordinates — the scope bar FILTERS the groups; it never switc
   })
   it('an unknown channel shows nothing, and says so through the note', () => {
     expect(filterCoordinates(COORDS, { scope: 'WOOCOMMERCE', market: null })).toEqual([])
-    expect(filterNote(COORDS, { scope: 'WOOCOMMERCE', market: null })).toMatch(/hidden by the scope bar/)
+    expect(filterNote(COORDS, { scope: 'WOOCOMMERCE', market: null })).toMatch(/places are not shown/)
   })
 })
 
@@ -47,7 +47,7 @@ describe('filterNote / visibleCoordinateKeys', () => {
   it('is null when nothing is hidden', () => { expect(filterNote(COORDS, { scope: MASTER_SCOPE_ID, market: 'IT' })).toBeNull() })
   it('names the count, the channel label and the market', () => {
     const note = filterNote(COORDS, { scope: 'AMAZON', market: 'DE' }, ch => (ch === 'AMAZON' ? 'Amazon' : ch))
-    expect(note).toBe(`${COORDS.length - 2} more coordinates hidden by the scope bar — showing Amazon · DE. Choose Shared product to see them all.`)
+    expect(note).toBe(`${COORDS.length - 2} more places are not shown — this page shows Amazon · DE now. Choose Shared product to see them all.`)
   })
   it('the key set matches the filtered list exactly', () => {
     const keys = visibleCoordinateKeys(COORDS, { scope: 'EBAY', market: null })

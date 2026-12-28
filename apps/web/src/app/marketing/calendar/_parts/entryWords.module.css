@@ -1,0 +1,4 @@
+/* One line: only the name gives way. */
+.words { display: flex; flex: 0 1 auto; min-width: 0; }
+.name { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.keep { flex: none; white-space: pre; }

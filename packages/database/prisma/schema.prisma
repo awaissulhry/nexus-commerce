@@ -402,6 +402,7 @@ model Product {
   qualitySnapshots          ListingQualitySnapshot[] // PA.2: listing quality history
   fieldLinkGroups           FieldLinkGroup[] // FL.1: cross-channel/market field-sharing groups
   skuAliases                SkuAlias[] // IM.1: alternate names / codes that resolve to this product
+  buyerThreads              BuyerThread[] // Messages: chats about this product without an order
 
   // H.16 — Compliance master data. HS code = customs classification,
   // mostly 6-digit (HS) or 8-10 digit (CN/HTS); stored as text since
@@ -1148,6 +1149,12 @@ model DigitalAsset {
   // don't need localized badges.
   localeOverlays AssetLocaleOverlay[]
 
+  /// Content library 2026-12-24 — the alt text per language, as on ProductImage; `metadata.alt` stays the old single text.
+  altByLanguage  Json?
+  /// Content library — the two picture prints of the upload gate (image-hash.service.ts); null = not compared yet.
+  perceptualHash String?
+  dhash256       String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1273,10 +1280,29 @@ model AssetUsage {
 /// hours" is the canonical use case.
 model RepricingRule {
   // Business ownership comes from verified database context.
-  workspaceId String  @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id          String  @id @default(cuid())
-  productId   String
-  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  /// The one product of a rule from before; null for a rule with a target set (`markets` … `productIds`).
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  /// Auto-pricing (24 December 2026) — a rule for many prices: its name, its markets ("AMAZON:IT"), and for which products
+  /// (types and chosen products; both empty = all). Such a rule has the channel "MANY" and no range of its own: the floor
+  /// and the ceiling of each price count. `place`: two rules want one price, the lower number wins.
+  name         String?
+  markets      String[]  @default([])
+  productTypes String[]  @default([])
+  productIds   String[]  @default([])
+  /// What its strategy needs: { amount, percent, days, everyDays }.
+  params       Json?
+  place        Int       @default(100)
+  /// What the last look found, in numbers: { prices, wait }.
+  lastLook     Json?
+  createdBy    String?
+  /// Taken away by a person (Undo = empty again). Its suggestions stay as history.
+  removedAt    DateTime?
+  /// The id of the row in PricingRule it was copied from (services/pricing/old-rules.ts), once.
+  copiedFrom   String?
 
   channel     String // 'AMAZON' | 'EBAY' | 'SHOPIFY'
   marketplace String? // 'IT' | 'DE' | etc. (null = all marketplaces under the channel)
@@ -1284,8 +1310,8 @@ model RepricingRule {
   enabled Boolean @default(true)
 
   // Hard floor + ceiling. Every strategy clamps to this range.
-  minPrice Decimal @db.Decimal(10, 2)
-  maxPrice Decimal @db.Decimal(10, 2)
+  minPrice Decimal? @db.Decimal(10, 2)
+  maxPrice Decimal? @db.Decimal(10, 2)
 
   // Strategy. See file header for the enum-as-string list.
   strategy String
@@ -1320,6 +1346,7 @@ model RepricingRule {
   // marketplaces under the same channel, create separate rows
   // (with explicit marketplace values rather than null).
   @@unique([workspaceId, productId, channel, marketplace], name: "productId_channel_marketplace", map: "RepricingRule_productId_channel_marketplace_key")
+  @@unique([workspaceId, copiedFrom], name: "workspace_copiedFrom", map: "RepricingRule_workspace_copiedFrom_key")
   @@index([productId])
   @@index([channel, marketplace])
   @@index([enabled])
@@ -1357,9 +1384,107 @@ model RepricingDecision {
   applied Boolean
   capped  String? // 'floor' | 'ceiling' | null
 
+  /// Auto-pricing (24 December 2026) — the row as a suggestion that a person answers. A rule never changes a price itself.
+  /// WAITS · USED ("Use this price") · NO · GONE (the reason went away, or the rule was stopped). null = a log line from
+  /// before. `waitsFor` is the listing's id while it waits, else null: at most one waits for each price.
+  state            String?
+  channelListing   ChannelListing? @relation(fields: [channelListingId], references: [id], onDelete: Cascade)
+  channelListingId String?
+  waitsFor         String?
+  currency         String?
+  /// What stands behind the reason: { kind, seller, sellers, days … } (services/pricing/auto/rules.ts).
+  facts            Json?
+  /// The last look that still found it right.
+  seenAt           DateTime?
+  decidedAt        DateTime?
+  decidedBy        String?
+  /// The price change that "Use this price" made (AuditLog.id): its Undo.
+  changeId         String?
+
   createdAt DateTime @default(now())
 
+  @@unique([workspaceId, waitsFor], name: "workspace_waitsFor", map: "RepricingDecision_workspace_waitsFor_key")
+  @@index([channelListingId])
+  @@index([state, createdAt])
   @@index([ruleId, createdAt])
+  @@index([workspaceId])
+}
+
+/// Pricing › Sales and offers: ONE sale on any number of channels, with chosen products and days (24 December 2026). Both
+/// days are in the sale, in the time of each market. How each channel does it stands on its lines. Written only by
+/// services/pricing/sales/sale-write.ts. It is not a RetailEvent: an event raises the buying urgency of every product in its
+/// scope and knows no chosen products. A sale may belong to an event, and an event's price action becomes one when it starts.
+model PriceSale {
+  workspaceId String       @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String       @id @default(cuid())
+  name        String
+  /// PERCENT (value 20 = 20 % off) · AMOUNT (value off) · PRICE (value is the new price); AMOUNT and PRICE in `currency`.
+  how         String
+  value       Decimal      @db.Decimal(10, 2)
+  currency    String?
+  /// "End in .90": the price goes down to the next .90.
+  endsIn90    Boolean      @default(false)
+  firstDay    DateTime     @db.Date
+  /// null = no last day (a price that stays until somebody ends it).
+  lastDay     DateTime?    @db.Date
+  /// PERSON · EVENT (a price action of an event) · CLAUDE · BEFORE (a discount from before this table)
+  source      String       @default("PERSON")
+  event       RetailEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  eventId     String?
+  /// The RetailEventPriceAction or the EbayMarkdown it was made from: made once.
+  madeFrom    String?
+  createdBy   String?
+  endedAt     DateTime?
+  endedBy     String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  lines PriceSaleLine[]
+
+  @@unique([workspaceId, madeFrom], name: "workspace_madeFrom", map: "PriceSale_workspace_madeFrom_key")
+  @@index([firstDay, lastDay])
+  @@index([eventId])
+  @@index([workspaceId])
+}
+
+/// One price in a sale: what it was, what it becomes, how its channel does it, and what the channel said. SKU, market and
+/// currency stay when the listing goes away: the sale keeps its history.
+model PriceSaleLine {
+  workspaceId      String          @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id               String          @id @default(cuid())
+  sale             PriceSale       @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  saleId           String
+  channelListing   ChannelListing? @relation(fields: [channelListingId], references: [id], onDelete: SetNull)
+  channelListingId String?
+  productId        String?
+  sku              String
+  channel          String
+  marketplace      String
+  currency         String
+  /// AMAZON (its own sale price with days) · EBAY (a markdown) · SHOPIFY (Nexus puts the price in and takes it back) ·
+  /// BY_HAND (the channel lets no app do it: Nexus reminds you)
+  way              String
+  wasPrice         Decimal         @db.Decimal(10, 2)
+  salePrice        Decimal         @db.Decimal(10, 2)
+  /// The lowest price of the 30 days before the sale: the old price a buyer may see (EU rule). null = not known.
+  lowestBefore     Decimal?        @db.Decimal(10, 2)
+  /// PLANNED (Nexus acts on the first day) · SENT (the channel has it and starts and ends it by itself) · ON (Nexus put the
+  /// price in) · REFUSED · ENDED · NOT_BACK (it is over and the old price is not back)
+  state            String          @default("PLANNED")
+  /// What the channel or the price door said.
+  words            String?
+  /// Shopify: what to put back { price, override, follow, compareAt }.
+  putBack          Json?
+  /// eBay's mirror of the listing's discount (EbayMarkdown.id); the sizes of one eBay listing share it.
+  markdownId       String?
+  startedAt        DateTime?
+  endedAt          DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([saleId])
+  @@index([channelListingId, state])
+  @@index([state])
   @@index([workspaceId])
 }
 
@@ -1842,6 +1967,9 @@ model ChannelListing {
   // are discrete sale events with start/end windows.
   ebayWatcherStats EbayWatcherStats[]
   ebayMarkdowns    EbayMarkdown[]
+
+  priceSuggestions RepricingDecision[] // Auto-pricing — what a rule would set, and what a person said
+  saleLines        PriceSaleLine[] // Pricing — this listing in each sale
 
   // NN.1 — optimistic concurrency on per-channel listing edits.
   version Int @default(1)
@@ -2677,6 +2805,14 @@ model ProductImage {
   languageTag    String  @default("zxx")
   /// Images rebuild §4.8 — language versions of one photo (a size chart in IT, DE, FR…) share this id.
   versionGroupId String?
+  /// The alt text per language: `{ "it": "…", "de": "…" }`. `alt` stays the text for a language that has none here.
+  altByLanguage  Json?
+  /// Content library 2026-12-24 — the name a person gave the file; null = the name in its address.
+  fileName       String?
+  /// Content library — its folder (AssetFolder.id). No FK: a folder that is gone means "in no folder".
+  folderId       String?
+  /// Content library — its tags (Tag.id), the same tags as products, orders and library files.
+  tagIds         String[] @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2728,6 +2864,192 @@ model ProductMediaPlan {
   @@index([productId])
 }
 
+/// Images server 2026-12-24 — one photo as an Amazon ZIP takes it, made once and kept. A good JPEG goes in as it is
+/// (`asIs`, no bytes here); any other photo becomes a JPEG copy, kept in `data`. `sourceKey` = sha256 of the photo's
+/// address and the profile (SMALL | MAX), so a photo at another address is another row.
+model MediaZipPhoto {
+  workspaceId  String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String   @id @default(cuid())
+  sourceKey    String
+  sourceUrl    String
+  profile      String
+  /// READY | FAILED (`error` says why, in words for a person)
+  state        String
+  asIs         Boolean  @default(false)
+  bytes        Int?
+  width        Int?
+  height       Int?
+  sourceBytes  Int?
+  sourceWidth  Int?
+  sourceHeight Int?
+  /// CRC-32 of the bytes that go into the ZIP, 8 hex digits: the ZIP is written as a stream, its size known before.
+  crc32        String?
+  data         Bytes?
+  error        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([workspaceId, sourceKey], name: "media_zip_photo")
+  @@index([workspaceId])
+}
+
+/// Images server 2026-12-24 — one file a person gave to a family's library, from its arrival until its photo has a place.
+/// The photo stays when the page closes in the middle; the page finds here what still waits for a place (`closedAt` null).
+model MediaUpload {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  /// The family root (no FK: an upload is a record, not part of the product).
+  productId   String
+  fileName    String
+  fileSize    Int
+  contentHash String
+  /// SAVING | READY | SAME (the library has this file already) | LOOKS_ALIKE (the person decides) | FAILED
+  state       String
+  message     String?
+  assetId     String?
+  /// LOOKS_ALIKE: the library photo it looks like.
+  candidateId String?
+  /// Where the person dropped it: `{ address, set, position, language, swatch }`.
+  target      Json?
+  actorId     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  /// Its photo has a place, or the person kept it in the library only.
+  closedAt    DateTime?
+  /// The lock for the same file: family and content hash while the file is being saved, else null (one save at a time).
+  savingKey   String?
+
+  @@unique([workspaceId, savingKey], name: "media_upload_saving")
+  @@index([workspaceId])
+  @@index([workspaceId, productId, createdAt])
+}
+
+/// Images server 2026-12-24 — one press of "Publish photos". The worker does the work; the press answers at once.
+model MediaPublishRun {
+  workspaceId     String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id              String    @id @default(cuid())
+  /// The family root.
+  productId       String
+  /// The page's own key for this press: the same press twice is one run.
+  requestKey      String
+  /// WAITING | WORKING | DONE | STOPPED
+  status          String    @default("WAITING")
+  actorId         String?
+  stopRequestedAt DateTime?
+  leaseToken      String?
+  leaseUntil      DateTime?
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([workspaceId, requestKey], name: "media_publish_press")
+  @@index([workspaceId])
+  @@index([workspaceId, productId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// One SKU (Amazon) or one listing (eBay, Shopify) of a run, with the channel's own words.
+model MediaPublishLine {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  runId       String
+  productId   String
+  /// The photo plan's destination key (`LISTING:EBAY:IT:<account>:<alias>`).
+  placeKey    String
+  channel     String
+  marketplace String
+  accountId   String
+  aliasKey    String    @default("")
+  /// What is sent: the listing (ChannelListing.id), or the destination key when the channel has one listing for the family.
+  lineKey     String
+  sku         String
+  /// WAITING | SENDING | SENT | LIVE | SAME | FAILED | UNKNOWN | STOPPED
+  status      String    @default("WAITING")
+  message     String?
+  /// The photos of the press (slot → address), so a photo changed after the press is never sent unseen.
+  photos      Json
+  /// The channel's own reference (submission id, review id) and what is needed to go on after a restart.
+  reference   Json?
+  attempts    Int       @default(0)
+  /// Family, place and listing while the line waits or is sent, else null: one open send per listing.
+  openKey     String?
+  sentAt      DateTime?
+  checkedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, openKey], name: "media_publish_open")
+  @@index([workspaceId])
+  @@index([workspaceId, runId])
+  @@index([workspaceId, productId, updatedAt])
+}
+
+/// Images server 2026-12-24 — the photos a channel shows now for one place, as last read, with the time of the read.
+model MediaLiveRead {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  productId   String
+  placeKey    String
+  /// Amazon: the market read (one place holds every market of an account). "" elsewhere.
+  market      String    @default("")
+  /// READING | OK | FAILED
+  state       String
+  askedAt     DateTime
+  /// The last read that worked; the rows below are from it.
+  readAt      DateTime?
+  error       String?
+  rows        Json?
+  digest      String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, productId, placeKey, market], name: "media_live_place")
+  @@index([workspaceId])
+}
+
+/// Images server 2026-12-24 — a family's move to the photo plan by the all-products step: its numbers, and its way back.
+model MediaPlanMove {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  productId   String
+  /// MOVED | FAILED | UNDONE
+  state       String
+  /// Photos, placed, not placed, layers, places.
+  numbers     Json?
+  report      Json?
+  error       String?
+  /// Layer key → digest of the plan the move wrote: an undo is refused when somebody changed a photo after it.
+  layers      Json?
+  /// Library rows the move added (addresses the family's library did not hold yet).
+  importedIds String[]  @default([])
+  actorId     String?
+  movedAt     DateTime?
+  undoneAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, productId], name: "media_plan_move")
+  @@index([workspaceId])
+}
+
+/// Images server 2026-12-24 — a photo a person took out of the library, whole, with the places it was in: Undo.
+model MediaPhotoRemoval {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  /// The family root.
+  productId   String
+  photoId     String
+  photo       Json
+  layers      Json
+  actorId     String?
+  createdAt   DateTime  @default(now())
+  restoredAt  DateTime?
+
+  @@index([workspaceId])
+  @@index([workspaceId, productId, createdAt])
+}
+
 // (Phase 31 Image model removed 2026-05-02 — see RESTORATION_NOTES.
 // The model was orphaned: no migration created the table, and the
 // only callers — apps/api/src/services/image.service.ts and
@@ -2750,6 +3072,11 @@ model TerminologyPreference {
   preferred   String
   avoid       String[] @default([])
   context     String?
+  /// Brand kit 2026-12-24 — USE: say `preferred`, not `avoid`. AVOID: never say `avoid`; `context` is the reason and
+  /// `preferred` the word to use instead ('' = none).
+  kind        String   @default("USE")
+  /// What `preferred` (USE) or the avoided word (AVOID) means in English.
+  english     String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -2786,6 +3113,8 @@ model BrandVoice {
   /// Operator-only memo. Never surfaced to the AI — useful for
   /// "why did I write it this way" notes.
   notes String?
+  /// Brand kit 2026-12-24 — the same guidance in English, for a person who does not read `language`.
+  english String?
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -5202,6 +5531,8 @@ model AccountSettings {
   postalCode   String    @default("")
   country      String    @default("US")
   timezone     String    @default("America/New_York")
+  /// When a person chose the time zone; null = nobody did, and the time of the country counts (businessClock in @nexus/shared/business-profile).
+  timezoneSince DateTime?
   currency     String    @default("USD")
 
   // PSM.1 — primary marketplace ISO country code (e.g. "IT" for
@@ -5221,6 +5552,9 @@ model AccountSettings {
   metaCustomerListsOnAt  DateTime?
   /// Meta consent PR 2 — the name of the person who turned it on.
   metaCustomerListsOnBy  String?
+
+  /// What this business calls "pay on delivery" at its shop, beside the names that Nexus knows (services/orders/unpaid.ts).
+  payOnDeliveryNames     String[] @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -6270,6 +6604,10 @@ model Order {
   fiscalKind         String? // 'B2B' | 'B2C' | NULL = unknown
   pecEmail           String? // SDI fallback delivery
   codiceDestinatario String? // 7-char SDI routing code
+  /// The buyer on the invoice, typed by a person when the channel gave no name or address (Amazon never does):
+  /// { name, street, postalCode, city, country }. Null = the channel's own address counts (services/orders/paper-buyer.ts).
+  /// Personal data: left out of every answer that does not ask for it by name (packages/database/workspace-router.ts).
+  invoiceBuyer       Json?
 
   // D.1: Phase 28 — real customer-side timestamps. createdAt is the row
   // insert time (ingestion); these track the order's own lifecycle.
@@ -6321,9 +6659,13 @@ model Order {
   tags                  OrderTag[]
   mcfShipments          MCFShipment[] // S.24
   riskScore             OrderRiskScore? // O.22 — at most one per order
+  channelCancels        ChannelCancel[] // Orders — every try to cancel it at its channel
+  lineChanges           OrderLineChange[] // Orders — another size is sent: every try, who and why
   fiscalInvoice         FiscalInvoice? // F.2 — at most one IT invoice per order
   notes                 OrderNote[] // AU.5 — per-order operator notes
   buyerMessages         BuyerMessage[] // MCP full control 07 O11 — messages to the buyer
+  buyerThreads          BuyerThread[] // Messages — the chats about this order
+  messageRuleRuns       MessageRuleRun[] // Messages — the automatic messages of this order (planned, sent, refused)
   routingDecisions      RoutingDecision[] // CE.4 — routing audit trail
 
   // Metadata
@@ -6344,6 +6686,24 @@ model Order {
   // under Snoozed. Set and cleared only by POST /fulfillment/outbound/orders/snooze|wake; By = the signed-in user.
   shipSnoozedUntil DateTime?
   shipSnoozedBy    String?
+  /// Messages — why the parcel waits: null or PERSON = "hide until" (stops no label, as before); SIZE_CHECK, ADDRESS_CHECK
+  /// and HOLD stop the parcel until shipSnoozedUntil, and end by themselves by the time compare.
+  shipSnoozeKind   String?
+  /// Messages — the reason in words ("Waits for the size"). Never a buyer's words.
+  shipSnoozeReason String?
+  /// Messages — the MessageRuleRun that set the wait; null when a person did.
+  shipSnoozeRunId  String?
+  /// Orders — a cancel is open at the channel: ASKED (it has it, not done yet) or NOT_SURE (nobody knows). Stops the parcel
+  /// at every door of the wait; null again when the channel or a person has answered. Written only together with its
+  /// ChannelCancel row (services/order-cancellation/cancel-tries.ts).
+  cancelOpen       String?
+  /// Orders — Shopify is being asked to change the size of a line: ASKED, or NOT_SURE when nobody knows what came of it. No
+  /// label goes out meanwhile. Written only together with its OrderLineChange row (services/orders/change-size/).
+  changeOpen       String?
+
+  /// Returns: this parcel takes the place of a piece that comes back (ReturnSwap). It costs the buyer nothing, and it is no
+  /// sale: services/numbers/sales.ts leaves it out.
+  replacesReturnId String?
 
   // MAP.2a — which connected account this row belongs to.
   channelConnection   ChannelConnection? @relation(fields: [channelConnectionId], references: [id], onDelete: SetNull)
@@ -6430,6 +6790,15 @@ model Customer {
   orders    Order[]
   addresses CustomerAddress[]
   notes     CustomerNote[]
+  threads   BuyerThread[] // Messages: this buyer's chats
+
+  /// Orders › Buyers — a person joined this buyer into another one (undo = empty again). No order changes: every read
+  /// takes a buyer together with the ones joined into it, and so does a request to delete a buyer.
+  joinedInto   Customer?  @relation("CustomerJoin", fields: [joinedIntoId], references: [id], onDelete: SetNull)
+  joinedIntoId String?
+  joinedAt     DateTime?
+  joinedBy     String?
+  joined       Customer[] @relation("CustomerJoin")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -6440,6 +6809,7 @@ model Customer {
   @@index([riskFlag])
   @@index([fiscalKind]) // F.1 — drives B2B/B2C filtering on /customers
   @@index([rfmLabel]) // CI.1 — segment filter + distribution query
+  @@index([joinedIntoId])
   @@index([workspaceId])
 }
 
@@ -6547,7 +6917,8 @@ model FiscalInvoice {
   // Business ownership comes from verified database context.
   workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
   id          String @id @default(cuid())
-  order       Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Restrict: an invoice must stay ten years, so no order is deleted for good while it has one (services/orders/order-retention.ts).
+  order       Order  @relation(fields: [orderId], references: [id], onDelete: Restrict)
   orderId     String @unique
 
   issuer         String @default("XAVIA")
@@ -6566,6 +6937,14 @@ model FiscalInvoice {
 
   // F1.4 — credit notes (note di credito) tied to this invoice.
   creditNotes CreditNote[]
+
+  /// What this invoice says, line by line, kept with the number (services/fiscal-paper.ts): every later page and XML is
+  /// drawn from it, whatever happens to the order. Null = numbered while the business counted the goods only: drawn by the
+  /// rule of its moment.
+  sums Json?
+  /// Who buys and what each line is called, kept with the number (services/orders/paper-buyer.ts). Null = numbered before.
+  /// Personal data: as Order.invoiceBuyer.
+  words Json?
 
   @@unique([workspaceId, issuer, fiscalYear, sequenceNumber], name: "issuer_fiscalYear_sequenceNumber", map: "FiscalInvoice_issuer_fiscalYear_sequenceNumber_key")
   @@index([invoiceNumber])
@@ -6606,8 +6985,8 @@ model CreditNote {
   workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
   id          String @id @default(cuid())
 
-  // One credit note per refund.
-  refund   Refund @relation(fields: [refundId], references: [id], onDelete: Cascade)
+  // One credit note per refund. Restrict: as the invoice, it must stay ten years.
+  refund   Refund @relation(fields: [refundId], references: [id], onDelete: Restrict)
   refundId String @unique
 
   // Reference to the original FiscalInvoice when one was issued.
@@ -6631,6 +7010,11 @@ model CreditNote {
   // e.g. "Resa merce — RMA-2026-0001"
   causale String?
 
+  /// What this credit note says, line by line; null = drawn by the rule of its moment (as FiscalInvoice.sums).
+  sums Json?
+  /// Who buys and what each line is called (as FiscalInvoice.words).
+  words Json?
+
   sdiTransmissionId String?
   sdiStatus         String? // 'PENDING' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'NOT_APPLICABLE'
 
@@ -6649,39 +7033,430 @@ model CreditNote {
 // Distinct from CustomerNote (which persists across all the customer's
 // orders). OrderNote is about THIS order: pack instructions, fraud
 // review notes, buyer-messaged-about-gift-wrap memos, etc.
-/// MCP full control 07 O11 — one message to a buyer, written by the one buyer-message door
-/// (apps/api/src/services/comms/buyer-message.service.ts): who asked for it and through which door, the route it
-/// took (EMAIL; AMAZON and EBAY through the marketplaces' own messaging from O15), and how it ended. A message is
-/// never edited: a resend is a new row.
+/// Messages — one message of a chat with a buyer, both ways. Outgoing rows are written by the one send door
+/// (apps/api/src/services/messages/send.service.ts; MCP full control 07 O11 for "Contact buyer" and Claude), incoming rows
+/// only by thread-store.ts `upsertIncoming`. A sent message is never edited: "Send again" sends the same row once more
+/// only when the first try surely did not go out.
 model BuyerMessage {
   // Business ownership comes from verified database context.
-  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id           String    @id @default(cuid())
-  order        Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderId      String
-  /// The order's channel (AMAZON, EBAY, SHOPIFY, ETSY, WOOCOMMERCE, MANUAL).
-  channel      String
-  /// EMAIL | AMAZON | EBAY.
-  route        String
+  workspaceId       String           @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                String           @id @default(cuid())
+  /// Null for a chat without an order (a question before a sale).
+  order             Order?           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId           String?
+  /// The chat; null only on rows written before the Messages area (thread-store.ts `adoptOldMessages` gives them one).
+  thread            BuyerThread?     @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  threadId          String?
+  /// OUT (we wrote) | IN (the buyer, or the channel's own notice).
+  direction         String           @default("OUT")
+  /// The order's channel (AMAZON, EBAY, SHOPIFY, ETSY, WOOCOMMERCE, MANUAL) or INSTAGRAM, MESSENGER.
+  channel           String
+  /// EMAIL | AMAZON | AMAZON_MAIL | EBAY | ETSY | INSTAGRAM | MESSENGER.
+  route             String
+  /// The account it went through or came from (ChannelConnection id).
+  connectionId      String?
+  /// The channel's own message id: the same message read twice stays one row.
+  externalMessageId String?
+  /// One press, one message: the page's Idempotency-Key, or "run:<id>" for an automatic one.
+  sendKey           String?
+  /// Who wrote it, as the channel names them (incoming). Cleared by the 30-day rule.
+  authorName        String?
   /// The template it was made from; null for a free message.
-  template     String?
-  /// Its language (it, en, de, fr, es).
-  language     String
-  subject      String?
-  body         String
-  /// PENDING | SENT | DRY_RUN | SUPPRESSED | FAILED | DRAFT (saved by a person, not sent; Outbound "Contact buyer").
-  status       String    @default("PENDING")
-  providerRef  String?
-  error        String?
-  sentByUserId String?
-  /// The door the request came through: app, claude, fleet or system.
-  via          String
-  approvalId   String?
-  createdAt    DateTime  @default(now())
-  sentAt       DateTime?
+  template          String?
+  /// Its language (it, en, de, fr, es, or another ISO code; "und" = not known).
+  language          String
+  subject           String?
+  body              String
+  /// The same words in English, for the team, and who wrote that line (AI | PERSON).
+  bodyEn            String?
+  bodyEnBy          String?
+  /// DRAFT → QUEUED (10 s to undo) → SENDING → SENT | FAILED | SUPPRESSED | DRY_RUN (sending is off) | UNKNOWN (not sure it
+  /// went out; never sent again by itself). RECEIVED for an incoming one. PENDING: rows of older releases.
+  status            String           @default("PENDING")
+  /// The channel's time of the message; createdAt is ours.
+  channelAt         DateTime?
+  /// A queued message leaves after this moment (undo until then); sendingAt = the one claim that may call the channel.
+  sendAfter         DateTime?
+  sendingAt         DateTime?
+  attempt           Int              @default(0)
+  /// The newest incoming message the writer had seen: a newer one stops the send (NEW_MESSAGE).
+  seenMessageId     String?
+  /// Amazon's own message kind (confirmOrderDetails …), when the route has kinds.
+  channelKind       String?
+  /// What the message does beside its words (RELEASE | CANCEL_ORDER | CHANGE_SIZE) and how that ended.
+  action            String?
+  actionState       Json?
+  providerRef       String?
+  /// The channel's words when it did not go out, and our short code for it.
+  error             String?
+  errorCode         String?
+  readByBuyerAt     DateTime?
+  sentByUserId      String?
+  savedByUserId     String?
+  /// The door the request came through: app, claude, fleet, system, rule or copied.
+  via               String
+  approvalId        String?
+  messageTemplate   MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  templateId        String?
+  run               MessageRuleRun?  @relation(fields: [runId], references: [id], onDelete: SetNull)
+  runId             String?
+  createdAt         DateTime         @default(now())
+  sentAt            DateTime?
+  updatedAt         DateTime         @default(now()) @updatedAt
+  deletedAt         DateTime?
 
+  files BuyerMessageFile[]
+
+  @@unique([workspaceId, channel, externalMessageId], name: "workspace_externalMessage", map: "BuyerMessage_workspace_externalMessage_key")
+  @@unique([workspaceId, sendKey], name: "workspace_sendKey", map: "BuyerMessage_workspace_sendKey_key")
   @@index([orderId])
+  @@index([threadId, createdAt])
+  @@index([status, sendAfter])
+  @@index([templateId])
+  @@index([runId])
   @@index([workspaceId, createdAt])
+  @@index([workspaceId])
+}
+
+/// Messages — one chat with one buyer about one thing. Every row is written by apps/api/src/services/messages/thread-store.ts.
+model BuyerThread {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  /// AMAZON | EBAY | SHOPIFY | ETSY | WOOCOMMERCE | MANUAL | INSTAGRAM | MESSENGER.
+  channel          String
+  marketplace      String?
+  connection       ChannelConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  connectionId     String?
+  source           MessageSource?     @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  sourceId         String?
+  /// One chat, one row. ebay:<account>:<conversation> · mail:<source>:<hash of the sender>:<order number or "-"> ·
+  /// meta:<conversation> · order:<order id> (a chat we started). Built only in thread-store.ts.
+  threadKey        String
+  externalThreadId String?
+
+  /// The buyer as the page shows them, where an answer goes, and the subject. Cleared by the 30-day rule (purgedAt).
+  buyerName String?
+  replyTo   String?
+  subject   String?
+  /// sha256 of business + channel + name or address: finds "this buyer" without keeping the name.
+  buyerKey  String?
+
+  order             Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  orderId           String?
+  /// CHANNEL | NUMBER | ONLY_ONE | PERSON — how the order was found; null = not linked.
+  orderBasis        String?
+  customer          Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerId        String?
+  product           Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productId         String?
+  externalListingId String?
+
+  /// BUYER | SYSTEM (a notice of the channel) | SPAM.
+  kind             String    @default("BUYER")
+  /// TO_ANSWER | WAITING | DONE.
+  state            String    @default("TO_ANSWER")
+  /// DELIVERY SIZE PROBLEM RETURN QUESTION INVOICE ADDRESS CANCEL THANKS; topicBy = RULE | PERSON (a person's stays).
+  topic            String?
+  topicBy          String?
+  language         String?
+  unread           Int       @default(0)
+  hasFailed        Boolean   @default(false)
+  assignedToUserId String?
+  snoozedUntil     DateTime?
+  /// The first message of the buyer nobody answered yet, and when its clock ends (null = no clock).
+  answerSince      DateTime?
+  answerBy         DateTime?
+  /// SCORE (the channel counts it) | WINDOW (after it the channel lets nobody answer) | GOAL (our own).
+  clockKind        String?
+  firstInAt        DateTime?
+  lastInAt         DateTime?
+  lastOutAt        DateTime?
+  lastAt           DateTime  @default(now())
+  lastWords        String?
+  lastWordsEn      String?
+  /// What the buyer wants after a size question, as a person confirmed it: { kind, size?, by, at, messageId }.
+  sizeAnswer       Json?
+  doneAt           DateTime?
+  doneBy           String?
+  /// ANSWERED | NOTHING_TO_DO | DONE.
+  doneAs           String?
+  purgeAt          DateTime?
+  purgedAt         DateTime?
+  deletedAt        DateTime?
+  deletedBy        String?
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  messages BuyerMessage[]
+  runs     MessageRuleRun[]
+
+  @@unique([workspaceId, threadKey], name: "workspace_threadKey", map: "BuyerThread_workspace_threadKey_key")
+  @@index([workspaceId, kind, state, answerBy])
+  @@index([workspaceId, lastAt])
+  @@index([workspaceId, buyerKey])
+  @@index([orderId])
+  @@index([connectionId])
+  @@index([sourceId])
+  @@index([customerId])
+  @@index([productId])
+  @@index([purgeAt])
+  @@index([workspaceId])
+}
+
+/// Messages — a file of a message: its name and where to read it. Buyer files are never copied (origin BUYER: sourceRef);
+/// storageKey is set only for files we send.
+model BuyerMessageFile {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  message    BuyerMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  messageId  String
+  name       String
+  mime       String?
+  bytes      Int?
+  /// BUYER | US.
+  origin     String
+  sourceRef  String?
+  storageKey String?
+  sha256     String?
+  deletedAt  DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@index([messageId])
+  @@index([workspaceId])
+}
+
+/// Messages — one row per account that Nexus reads or answers buyers through (Settings › Channels).
+model MessageSource {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  /// AMAZON_MAIL | ETSY_MAIL | SHOP_MAIL | EBAY_API | META_API.
+  kind             String
+  connection       ChannelConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  connectionId     String?
+  /// One source per kind, account and set of markets: "<kind>:<connection or ->:<markets sorted, or ->".
+  sourceKey        String
+  label            String
+  markets          String[]           @default([])
+  /// Our reading address, in small letters. One address belongs to ONE business (unique over all of them).
+  address          String?            @unique
+  /// The address the channel must know as ours.
+  sendingAddress   String?
+  isOn             Boolean            @default(true)
+  cursorAt         DateTime?
+  lastReadAt       DateTime?
+  lastInAt         DateTime?
+  lastReadError    String?
+  /// A refused answer of this account, in the channel's words.
+  lastFailureAt    DateTime?
+  lastFailureWords String?
+  silentAfterHours Int                @default(48)
+  stepsDone        Json               @default("{}")
+  testAskedAt      DateTime?
+  testOkAt         DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  threads BuyerThread[]
+
+  @@unique([workspaceId, sourceKey], name: "workspace_sourceKey", map: "MessageSource_workspace_sourceKey_key")
+  @@index([connectionId])
+  @@index([workspaceId])
+}
+
+/// Messages › Automatic — one rule ("ask the size when the order is paid"). A saved change is a new version; AuditLog keeps
+/// before and after.
+model MessageRule {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  /// SIZE_CHECK | ADDRESS_CHECK | ORDER_RECEIVED | AFTER_DELIVERY.
+  kind         String
+  name         String
+  isOn         Boolean   @default(false)
+  /// INHERIT (the big switch decides) | DRAFT | SEND.
+  mode         String    @default("INHERIT")
+  channels     String[]  @default([])
+  markets      String[]  @default([])
+  /// PAID | ADDRESS_GAP | DELIVERED.
+  startsAt     String    @default("PAID")
+  delayMinutes Int       @default(0)
+  /// { all, types[], familyIds[], lineIds[], productIds[], never[] }.
+  scope        Json      @default("{}")
+  /// Also when one order holds two sizes of one product.
+  twoSizes     Boolean   @default(true)
+  /// The parcel waits until this many hours before ship-by; null = it does not wait.
+  waitHours    Int?
+  /// SHIP | TELL_ME.
+  onSilence    String    @default("SHIP")
+  /// SIZE_BEFORE | COMPANY.
+  skipWhen     String[]  @default([])
+  sendFrom     Int       @default(8)
+  sendTo       Int       @default(21)
+  dailyCap     Int       @default(20)
+  version      Int       @default(1)
+  createdBy    String?
+  updatedBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  texts MessageRuleText[]
+  runs  MessageRuleRun[]
+
+  @@unique([workspaceId, name], name: "workspace_name", map: "MessageRule_workspace_name_key")
+  @@index([workspaceId])
+}
+
+/// Messages › Automatic — a rule's words for one product, line, family, type or for all.
+model MessageRuleText {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  rule      MessageRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  ruleId    String
+  /// PRODUCT | LINE | FAMILY | TYPE | ALL.
+  level     String
+  /// Product id, parent id, family id or type; "" for ALL.
+  targetId  String      @default("")
+  /// { "<language>": { text, by, at, from } } — from = the hash of the text it was translated from.
+  texts     Json        @default("{}")
+  never     Boolean     @default(false)
+  updatedBy String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@unique([workspaceId, ruleId, level, targetId], name: "workspace_rule_target", map: "MessageRuleText_workspace_rule_target_key")
+  @@index([ruleId])
+  @@index([workspaceId])
+}
+
+/// Messages › Automatic — the queue AND the log: one row per order and kind of question, for ever (onceKey). It holds no
+/// buyer data, so it stays when a chat is deleted and the order is never asked twice.
+model MessageRuleRun {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  rule        MessageRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  ruleId      String?
+  kind        String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId     String
+  orderItemId String?
+  /// "<kind>:<order id>", written before the message, in the same transaction.
+  onceKey     String
+  /// PLANNED | DRAFT | SENT | SKIPPED | REFUSED.
+  state       String       @default("PLANNED")
+  reason      String?
+  reasonWords String?
+  plannedFor  DateTime?
+  lastMoment  DateTime?
+  waitUntil   DateTime?
+  thread      BuyerThread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  threadId    String?
+  /// The message it made (BuyerMessage.runId is the link the database keeps).
+  messageId   String?
+  /// RIGHT | OTHER | UNCLEAR, as read from the buyer's answer; confirmedBy = the person who agreed.
+  answer      String?
+  answerSize  String?
+  answeredAt  DateTime?
+  confirmedBy String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  messages BuyerMessage[]
+
+  @@unique([workspaceId, onceKey], name: "workspace_onceKey", map: "MessageRuleRun_workspace_onceKey_key")
+  @@index([workspaceId, state, plannedFor])
+  @@index([ruleId])
+  @@index([orderId])
+  @@index([threadId])
+  @@index([workspaceId])
+}
+
+/// Messages › Templates — a saved answer in up to five languages.
+model MessageTemplate {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  name       String
+  topic      String?
+  /// The short word typed after "/" in the write box; small letters.
+  shortcut   String?
+  /// { "<language>": { text, by, at, from } }.
+  texts      Json      @default("{}")
+  /// Empty = every channel.
+  channels   String[]  @default([])
+  usedCount  Int       @default(0)
+  lastUsedAt DateTime?
+  version    Int       @default(1)
+  createdBy  String?
+  updatedBy  String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  messages BuyerMessage[]
+
+  @@unique([workspaceId, name], name: "workspace_name", map: "MessageTemplate_workspace_name_key")
+  @@unique([workspaceId, shortcut], name: "workspace_shortcut", map: "MessageTemplate_workspace_shortcut_key")
+  @@index([workspaceId])
+}
+
+/// Messages › Settings — one row per business. No row = the defaults below (automatic messages OFF).
+model MessageSettings {
+  // Business ownership comes from verified database context.
+  workspaceId    String    @unique @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String    @id @default(cuid())
+  /// OFF | DRAFT | SEND. SEND also needs sendYesAt (a person said yes to the question) and the server switches.
+  automation     String    @default("OFF")
+  sendYesBy      String?
+  sendYesAt      DateTime?
+  pausedAt       DateTime?
+  pausedBy       String?
+  /// Own reply goals in hours per channel: { "EBAY": 24, … }.
+  goals          Json      @default("{}")
+  redBeforeHours Int       @default(4)
+  /// Who gets which topic: [{ topic, userId }].
+  owners         Json      @default("[]")
+  signatureOn    Boolean   @default(false)
+  signature      String?
+  keepMonths     Int       @default(24)
+  translateIn    Boolean   @default(true)
+  version        Int       @default(1)
+  updatedBy      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+/// Messages — the BODY sizes a size is made for (chest 97–102 cm = M), for the order panel and {size help}. Never the
+/// garment's own measurements (Product.fitGarment).
+model BodySizeTable {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  /// PRODUCT | LINE | FAMILY | TYPE.
+  level     String
+  targetId  String
+  /// { "measures": ["chest", "height"], "sizes": [{ "name": "M", "chest": [97, 102], "height": [172, 179] }] }, cm.
+  measures  Json
+  version   Int      @default(1)
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([workspaceId, level, targetId], name: "workspace_target", map: "BodySizeTable_workspace_target_key")
   @@index([workspaceId])
 }
 
@@ -6703,6 +7478,89 @@ model OrderNote {
 
   @@index([orderId])
   @@index([createdAt])
+  @@index([workspaceId])
+}
+
+// ── Orders: a cancel asked at the channel ────────────────────────────
+/// One row per TRY to cancel an order at its channel: why, what was asked, and what the channel said. A refused try stays,
+/// and the next one is a new row. At most ONE is open per order (openOrderId, unique). Nexus cancels the order only when the
+/// channel has cancelled it (services/order-cancellation/cancel-tries.ts, jobs/channel-cancel-look.job.ts).
+model ChannelCancel {
+  workspaceId String  @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String  @id @default(cuid())
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId     String
+  /// The order's id while this try is open (ASKING, ASKED, NOT_SURE), else null.
+  openOrderId String?
+  channel     String
+  /// ASKING (a press calls the channel right now) · ASKED (it has it) · NOT_SURE · REFUSED · CANCELLED
+  state         String    @default("ASKING")
+  /// The reason in the words of the person, and the channel's own word that went out.
+  reason        String
+  channelReason String?
+  /// The channel's number: eBay's cancel id, Amazon's feed id, Shopify's job id.
+  channelRef    String?
+  /// What the channel said when it refused, or why nobody knows.
+  channelWords  String?
+  askedBy       String?
+  askedAt       DateTime  @default(now())
+  /// When Nexus read the answer last, and when it reads it again (null: no more).
+  lookedAt      DateTime?
+  lookAgainAt   DateTime?
+  looks         Int       @default(0)
+  settledAt     DateTime?
+  /// The person who said Yes or No to "not sure"; null = the channel answered.
+  settledBy     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([workspaceId, openOrderId], name: "workspace_openOrderId", map: "ChannelCancel_workspace_openOrderId_key")
+  @@index([orderId, askedAt])
+  @@index([state, lookAgainAt])
+  @@index([workspaceId])
+}
+
+/// Orders — another size is sent in place of the ordered one: one row for every try, never changed into another try. At most
+/// one is open per order. NEXUS = only here (the order on the channel keeps its size); CHANNEL = the order itself changed at
+/// Shopify.
+model OrderLineChange {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId       String
+  orderItem     OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  orderItemId   String
+  /// The order's id while this try is open (ASKING, NOT_SURE), else null.
+  openOrderId   String?
+  channel       String
+  way           String
+  /// ASKING (Shopify is called right now) · NOT_SURE · REFUSED · DONE · UNDONE (a person took it back)
+  state         String    @default("ASKING")
+  fromProductId String
+  fromSku       String
+  fromSize      String?
+  toProductId   String
+  toSku         String
+  toSize        String?
+  quantity      Int
+  reason        String?
+  /// The line's own id at the channel before and after the change (Shopify gives the new size a new line).
+  fromLineRef   String?
+  toLineRef     String?
+  channelWords  String?
+  /// This row takes that one back (Undo): then that one is UNDONE.
+  undoOfId      String?
+  askedBy       String?
+  askedAt       DateTime  @default(now())
+  settledAt     DateTime?
+  settledBy     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([workspaceId, openOrderId], name: "workspace_openOrderId", map: "OrderLineChange_workspace_openOrderId_key")
+  @@index([orderId, askedAt])
+  @@index([orderItemId])
+  @@index([state])
   @@index([workspaceId])
 }
 
@@ -6769,10 +7627,19 @@ model OrderItem {
   // coexist without a partial index.
   externalLineItemId String?
 
+  /// Orders — another size is sent than the one the buyer ordered: `sku` and `productId` say what is SENT (stock, pick list,
+  /// label), these two what was ORDERED, as the channel still has it. Empty = sent as ordered. An import never writes `sku`
+  /// or `productId` of a line that has them (services/orders/change-size/).
+  orderedSku       String?
+  orderedProductId String?
+  changes          OrderLineChange[]
+
   // F.1 — per-line Italian VAT rate (22 / 10 / 4). NULL = not
   // applicable (non-IT marketplace) or legacy. F.3 PDF + F.4 SDI
   // XML default to 22 on Italian orders when NULL.
   itVatRatePct Decimal? @db.Decimal(5, 2)
+  /// Why this line has 0 % VAT: the code "Natura" of the electronic invoice (@nexus/shared/vat-reasons). Null = nobody said.
+  itVatNature  String?
 
   // Metadata
   amazonMetadata Json?
@@ -7092,6 +7959,12 @@ model BrandSettings {
   // (buildAmazonComplianceMediaColumns). Null = no manuals hosted yet.
   userManualUrls Json?
 
+  // Law papers (24 December 2026): how many days before a paper ends Nexus tells people, whom (empty = the owners), and
+  // whether by e-mail too. In the bell always.
+  paperWarnDays    Int      @default(60)
+  paperWarnUserIds String[] @default([])
+  paperWarnMail    Boolean  @default(true)
+
   // R-14 — our own FBA send quantity (R08 "Ours" and Outbound's FBA automation), one set per business.
   // Defaults are the board numbers; the maths is @nexus/shared/fba-send-qty. fbaSafetyDays is NOT
   // ReplenishmentRule.safetyStockDays (Owner N4). fbaRounding 'UP' | 'DOWN' | 'NEAREST';
@@ -7169,6 +8042,7 @@ model RetailEvent {
   // scheduler materializes ChannelListing.salePrice for the event window
   // and clears it after.
   priceActions RetailEventPriceAction[]
+  sales        PriceSale[] // Pricing — the sale made for this event
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -7326,6 +8200,61 @@ model BuyBoxHistory {
   @@index([productId, observedAt])
   @@index([channel, marketplace, observedAt])
   @@index([isOurOffer, observedAt])
+  @@index([workspaceId])
+}
+
+/// Insights — the VAT rate a person set for a country, or for a special area of it, from a day on. It wins over
+/// `Marketplace.vatRate` in Insights only (services/numbers/vat.ts, `vatPercentOn`); prices and invoices do not read it.
+model VatRate {
+  // Business ownership comes from verified database context.
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  /// Two letters; "UK" for the United Kingdom, as our markets are named.
+  country     String
+  /// A special area of the country (CANARY, LIVIGNO …); empty = the whole country.
+  area        String   @default("")
+  /// In PERCENT, as `Marketplace.vatRate`: 22.00 = 22 %. Never a fraction (that is `StockCostLayer.vatRate`).
+  ratePercent Decimal  @db.Decimal(5, 2)
+  /// The first day the rate counts. An order keeps the rate of its own day.
+  fromDay     DateTime @db.Date
+  setBy       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, country, area, fromDay], name: "country_area_fromDay", map: "VatRate_country_area_fromDay_key")
+  @@index([workspaceId])
+}
+
+/// Insights — a note on a day of the chart, for all people of the business.
+model InsightsNote {
+  // Business ownership comes from verified database context.
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  day         DateTime @db.Date
+  text        String
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  /// Taken away; Undo puts it back.
+  deletedAt   DateTime?
+
+  @@index([day])
+  @@index([workspaceId])
+}
+
+/// Insights — "The day in short": one text for each day and language, so that it is paid for once.
+model InsightsDayText {
+  // Business ownership comes from verified database context.
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  day         DateTime @db.Date
+  language    String
+  text        String
+  writtenAt   DateTime @default(now())
+  /// The person who pressed "Write again"; null = the first text of the day.
+  writtenBy   String?
+
+  @@unique([workspaceId, day, language], name: "day_language", map: "InsightsDayText_day_language_key")
   @@index([workspaceId])
 }
 
@@ -7582,6 +8511,9 @@ model ChannelConnection {
   // nulled by the cx1-credentials-backfill job once this is populated.
   credentialsEnc        String?
   credentialsKeyId      String?
+  // The secret this shop signs its messages with, when a person made them by hand in the shop (encrypted, never shown). Null: the
+  // app of Nexus signs them (services/shopify/message-secret.ts).
+  webhookSecretEnc      String?
   grantedScopes         String[]  @default([])
   accessTokenExpiresAt  DateTime?
   refreshTokenExpiresAt DateTime?
@@ -7627,6 +8559,7 @@ model ChannelConnection {
   // CX Etsy — receipt ingest state (activation time, poll cursor, lease) and durable refusals.
   etsyReceiptIngest        EtsyReceiptIngest[]
   etsyReceiptRefusals      EtsyReceiptRefusal[]
+  ordersNotTaken OrderNotTaken[]
   // Shopify order import — the start date (T0) recorded when a person switched it on for this account.
   shopifyOrderIngest       ShopifyOrderIngest[]
   /// Shopify marketing consent (2026-10-26) — the buyers' hashed e-mail consent read through this account.
@@ -7635,6 +8568,9 @@ model ChannelConnection {
   googleAccountLinks       GoogleAccountLink[]
   // Meta M1 — the Meta ad account, Facebook Page and Instagram account each business picked through this system user.
   metaAccountLinks         MetaAccountLink[]
+  // Messages — the chats of this account, and where its messages are read.
+  buyerThreads             BuyerThread[]
+  messageSources           MessageSource[]
 
   @@index([workspaceId, channelType])
   // The partial unique index `ChannelConnection_channelType_marketplace_active_key`
@@ -9242,9 +10178,42 @@ model APlusContent {
   asinAttachments   APlusContentAsin[]
   modules           APlusModule[]
   versions          APlusContentVersion[]
+  // Content 2026-12-24 — A+ and Brand Story, one table for both. A row is ONE document in ONE Amazon market: what a person
+  // writes here (`modules`, `asinAttachments`) beside what Amazon said last (`amazon…`). Only a read from Amazon writes the
+  // `amazon…` fields and a `status` other than DRAFT: `status` counts only when `amazonReadAt` is set. Rows with the same
+  // master (or the master itself) are one document in several countries.
+  /// APLUS | BRAND_STORY
+  kind              String                @default("APLUS")
+  /// "Keep as pattern": a copy to start the next document from. Never sent, never counted.
+  isPattern         Boolean               @default(false)
+  /// The Amazon account (ChannelConnection.id); null = not known yet (an old draft).
+  accountId         String?
+  /// Counts every change of the draft: two windows never overwrite each other.
+  revision          Int                   @default(0)
+  /// A person changed it after Amazon's last version; null = Nexus and Amazon hold the same.
+  changedAt         DateTime?
+  changedById       String?
+  /// English lines of the texts: `{ "<text>": "<English>" }`.
+  english           Json?
+  amazonBadges      String[]              @default([])
+  amazonUpdatedAt   DateTime?
+  /// The document as Amazon holds it (its last version, not always the one buyers see).
+  amazonDocument    Json?
+  /// Its ASINs with Amazon's badges: `[{ asin, badges, parent, title, imageUrl }]`.
+  amazonAsins       Json?
+  /// Amazon's words about it, each with its place: `[{ words, module, field }]`.
+  amazonMessages    Json?
+  amazonReadAt      DateTime?
+  /// Amazon's list did not have it any more at this read.
+  amazonGoneAt      DateTime?
+  /// Where a copied-in row comes from (`STORY:<BrandStory.id>`): copied once.
+  sourceKey         String?
+  removedAt         DateTime?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 
+  @@unique([workspaceId, accountId, marketplace, amazonDocumentId], name: "aplus_amazon_document")
+  @@unique([workspaceId, sourceKey], name: "aplus_source")
   @@index([marketplace, status])
   @@index([brand])
   @@index([masterContentId])
@@ -9515,6 +10484,78 @@ model BrandWatermarkTemplate {
 
   @@index([brand, enabled])
   @@index([workspaceId])
+}
+
+/// Content — one press of "Send to Amazon". The worker does the work; the press answers at once.
+model AplusSend {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  /// APlusContent.id
+  docId       String
+  /// The page's own key for this press: the same press twice is one send.
+  requestKey  String
+  /// WAITING | WORKING | SENT | FAILED | UNKNOWN | STOPPED. SENT = Amazon took it for its check, not "live".
+  status      String    @default("WAITING")
+  /// What was pressed: `{ revision, hash, seen }`. Anything else found at the send stops it.
+  plan        Json
+  /// The steps done, for a restart: `{ key, saved, asins, submitted }` (aplus-send.service.ts).
+  reference   Json?
+  message     String?
+  /// Amazon's words with their places, as on APlusContent.amazonMessages.
+  messages    Json?
+  /// The document while the send is open, else null: one open send per document.
+  openKey     String?
+  attempts    Int       @default(0)
+  leaseToken  String?
+  leaseUntil  DateTime?
+  actorId     String?
+  sentAt      DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, requestKey], name: "aplus_send_press")
+  @@unique([workspaceId, openKey], name: "aplus_send_open")
+  @@index([workspaceId])
+  @@index([workspaceId, docId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// Content — when the documents of one Amazon market were read last ("read from Amazon at 08:55").
+model AplusRead {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  accountId   String
+  market      String
+  /// READING | OK | FAILED
+  state       String
+  askedAt     DateTime
+  readAt      DateTime?
+  error       String?
+  documents   Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, accountId, market], name: "aplus_read_market")
+  @@index([workspaceId])
+}
+
+/// Content library — a file a person deleted, whole, with its uses, tags and text strips: the bin and Undo. (A product's
+/// photo has MediaPhotoRemoval.) "Delete for good" deletes this row and the stored file.
+model LibraryRemoval {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  assetId     String
+  asset       Json
+  usages      Json
+  tagIds      String[]  @default([])
+  overlays    Json
+  actorId     String?
+  createdAt   DateTime  @default(now())
+  restoredAt  DateTime?
+
+  @@index([workspaceId])
+  @@index([workspaceId, createdAt])
 }
 
 /// MC.6.3 — per-asset locale overlay.
@@ -10422,6 +11463,9 @@ model StockCostLayer {
   inboundShipmentId     String?
   stockMovementId       String?
   notes                 String?
+  /// The cost of these pieces is an estimate, and why: NO_RATE (no exchange rate was known), NO_PRICE (the order had no price),
+  /// NO_COST (pieces came back or were counted up, and nobody knows their cost). Null = the cost is right.
+  costUnsure            String?
   // L.1 — link a cost layer to its source lot when a receive captured
   // both. Lets the rimanenze report break down value by lot for recall
   // / compliance audits.
@@ -10702,6 +11746,10 @@ model YearEndSnapshot {
   // Optional commentary the cron / operator captures (e.g.
   // "manually replayed 2024 after late ECB rate update").
   notes              String?
+  // Written after the sum (apps/api/src/services/year-end-check.ts): the
+  // layers against the shelves, and the goods at Amazon. Null = not kept.
+  layerCheck         Json?
+  amazonFba          Json?
 
   @@unique([workspaceId, year], name: "workspace_year", map: "YearEndSnapshot_workspace_year_key")
   @@index([year])
@@ -11385,6 +12433,13 @@ model Supplier {
   leadTimeSampleCount    Int       @default(0)
   leadTimeStatsUpdatedAt DateTime?
 
+  /// Language of the mail, the PDF and the public page: en | it | zh. Null: by country.
+  language      String?
+  /// Smallest order they take, in defaultCurrency. Null: not known.
+  minOrderCents Int?
+  /// The last price list: { name, url, sizeBytes, readAt, found, rows, different, askFirst }.
+  priceList     Json?
+
   isActive Boolean @default(true)
   notes    String?
 
@@ -11568,6 +12623,47 @@ model PurchaseOrder {
   // Surfaces on the factory PDF in PO.12 as the "Ship to" block.
   shipToAddress Json?
 
+  // Buying (2026-12-24) — one press, one order: a second request with the same key gets the first order back.
+  createKey        String?
+  /// HAND | SUGGESTIONS | SUPPLIER | REPEAT | SCHEDULE | ROBOT | RULE | IMPORT | MERGE | CLAUDE | SAMPLE (null: made before)
+  source           String?
+  /// Language of the mail, the PDF and the public page: en | it | zh. Null: the supplier's.
+  language         String?
+  /// The address this order goes to, when it is not the supplier's own.
+  emailTo          String?
+  /// What the supplier reads under "Payment". Null: the supplier's terms.
+  paymentTerms     String?
+  /// Over the limit: the mail goes out by itself after the second yes.
+  sendWhenApproved Boolean?
+
+  // Buying — what the supplier did with the link of the mail.
+  supplierOpenedAt      DateTime?
+  supplierDeclinedAt    DateTime?
+  supplierDeclineReason String?
+  /// The no was dealt with: the order was cancelled for good (a changed order starts again as a draft).
+  declineSettledAt      DateTime?
+  supplierAnsweredBy    String?
+  supplierReference     String?
+  /// The supplier pressed "Send me a new link" and has not got one yet.
+  supplierLinkAskedAt   DateTime?
+
+  // Buying — the costs on top (written on the arrivals) and the supplier's invoice.
+  /// How the costs on top are split over the lines: value | pieces | weight. Null: value.
+  costSplit        String?
+  costUsedAt       DateTime?
+  invoiceNumber    String?
+  /// In the currency of the order.
+  invoiceCents     Int?
+  invoiceDate      DateTime?
+  invoiceDueAt     DateTime?
+  /// PurchaseOrderAttachment.id
+  invoiceFileId    String?
+  invoiceNote      String?
+  invoiceSavedAt   DateTime?
+  /// A person said "The invoice is right" although it differs.
+  invoiceCheckedAt DateTime?
+  invoiceCheckedBy String?
+
   supplier         Supplier?                 @relation(fields: [supplierId], references: [id])
   warehouse        Warehouse?                @relation(fields: [warehouseId], references: [id])
   items            PurchaseOrderItem[]
@@ -11578,6 +12674,7 @@ model PurchaseOrder {
   attachments      PurchaseOrderAttachment[]
   revisions        PurchaseOrderRevision[]
   comments         PoComment[]
+  mails            SupplierComm[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -11587,6 +12684,7 @@ model PurchaseOrder {
 
   @@unique([workspaceId, poNumber], name: "workspace_poNumber", map: "PurchaseOrder_workspace_poNumber_key")
   @@unique([workspaceId, supplierAckToken], name: "workspace_supplierAckToken", map: "PurchaseOrder_workspace_supplierAckToken_key")
+  @@unique([workspaceId, createKey], name: "workspace_createKey", map: "PurchaseOrder_workspace_createKey_key")
   @@unique([workspaceId, approverAckToken], name: "workspace_approverAckToken", map: "PurchaseOrder_workspace_approverAckToken_key")
   @@index([supplierId])
   @@index([status])
@@ -11612,6 +12710,9 @@ model PurchaseOrderItem {
   /// quantityOrdered − quantityReceived − quantityCancelled; Replenishment's on-order count subtracts it.
   quantityCancelled Int     @default(0)
   unitCostCents     Int     @default(0)
+  /// A person marked this line "Free of charge": its price is 0 on purpose. Without the mark a price of 0 means "not known",
+  /// and the order does not leave (services/buying/line-price.ts).
+  freeOfCharge      Boolean @default(false)
 
   // PO.1 — per-line operator note (lot code requested, defect spec,
   // colour-match reference). Surfaces in the PO.6 edit-in-place row
@@ -11692,6 +12793,8 @@ model PurchaseOrderRevision {
   supplierNotifiedAt DateTime?
   supplierAckedAt    DateTime?
   cancelledAt        DateTime?
+  /// The order took the new lines. The supplier's yes is `supplierAckedAt`, never this.
+  appliedAt          DateTime?
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
 
@@ -11794,6 +12897,8 @@ model PoTemplateItem {
   sku             String
   quantityOrdered Int
   unitCostCents   Int     @default(0)
+  /// As PurchaseOrderItem.freeOfCharge: goes along to each order the list makes.
+  freeOfCharge    Boolean @default(false)
   note            String?
   lineOrder       Int     @default(0)
 
@@ -11889,6 +12994,8 @@ model InboundShipment {
   // create-time to base EUR; landed-cost math (Commit 11) uses it.
   currencyCode String   @default("EUR")
   exchangeRate Decimal? @db.Decimal(12, 6)
+  /// The day of the stored rate that was taken for exchangeRate when the goods came in; null = a person typed the rate.
+  exchangeRateOf DateTime?
 
   // ── H.1: Shipping / customs / duties / insurance ────────────────────
   // Cents in `currencyCode`. Captured at create or update; flow into
@@ -12172,7 +13279,9 @@ model Return {
   status             ReturnStatusFlow      @default(REQUESTED)
   reason             String?
   conditionGrade     ReturnConditionGrade?
-  refundStatus       String                @default("PENDING") // PENDING | APPROVED | REFUNDED | REJECTED | CHANNEL_FAILED
+  // PENDING | APPROVED | REFUNDED | REJECTED | CHANNEL_FAILED (the channel said no) | CHANNEL_MANUAL (to be paid on the
+  // channel's own page) | CHANNEL_UNKNOWN (sent, no clear answer: money may have moved).
+  refundStatus       String                @default("PENDING")
   refundCents        Int?
   currencyCode       String                @default("EUR")
   // H.14 — channel refund traceability. channelRefundId comes back
@@ -12198,11 +13307,29 @@ model Return {
   warrantyResolution String? // REPAIR | REPLACE | REFUND | REJECTED
   defectReportedAt   DateTime?
   manufacturerRef    String? // claim ref to the manufacturer / distributor
-  // Lifecycle
+  // Lifecycle. Goods and money are two stories: each goods step has its own time, so a refund that writes
+  // status=REFUNDED loses none of them (services/returns/return-facts.ts reads them).
+  /// The day the buyer told us; null = createdAt. The refund deadline starts here.
+  requestedAt        DateTime?
+  authorizedAt       DateTime?
+  inTransitAt        DateTime?
   receivedAt         DateTime?
   inspectedAt        DateTime?
   refundedAt         DateTime?
   restockedAt        DateTime?
+  scrappedAt         DateTime?
+
+  // What the channel says, apart from our own notes.
+  /// The buyer's own words, from the channel.
+  buyerComment       String?
+  /// The channel's own state word (eBay return state, Amazon report status), as last read.
+  channelState       String?
+  /// Amazon's word for the unit it took back (SELLABLE, CUSTOMER_DAMAGED, …).
+  channelDisposition String?
+  /// The channel's own date for our next answer (eBay).
+  channelRespondBy   DateTime?
+  /// Other facts of the channel's return record: who pays the label, label cost, refunded amount, SAFE-T claim, …
+  channelData        Json?
 
   // Return label tracking. Pre-this, operators generated labels in
   // their carrier's dashboard (Sendcloud / DHL / etc.) and emailed
@@ -12215,6 +13342,32 @@ model Return {
   returnTrackingNumber   String?
   returnLabelGeneratedAt DateTime?
   returnLabelEmailedAt   DateTime?
+  /// A made-up label (the carrier switch is off): never a real parcel, never sent to a buyer.
+  returnLabelIsTest      Boolean   @default(false)
+  /// Who pays the way back: US | BUYER. Null = the rule of the channel decides (services/returns/desk/rules.ts).
+  labelPaidBy            String?
+  /// What the label cost us, in euro cents. Null = not known.
+  labelCostCents         Int?
+  /// The carrier's last scan of the parcel on its way back.
+  lastScanAt             DateTime?
+
+  // Returns desk (24 December 2026): what a person or a rule decided. Goods and money stay facts of their own.
+  /// Our word for why (packages/shared/returns.ts), set by a person. Null = worked out from the channel's words.
+  reasonId       String?
+  /// The buyer's words in English.
+  buyerCommentEn String?
+  /// Who said that the goods arrived: US (scanned here) | CARRIER | CHANNEL. Null = a row from before this column.
+  arrivalFrom    String?
+  /// Money goes back without a parcel: the buyer keeps the goods.
+  buyerKeeps     Boolean   @default(false)
+  /// Percent taken off for wear, as decided at the check.
+  offPercent     Int?
+  /// Who checked the goods (User.id).
+  checkedBy      String?
+  /// Closed without a payment, by a person, with the reason.
+  closedAt       DateTime?
+  closedBy       String?
+  closedWhy      String?
 
   notes   String?
   version Int     @default(1)
@@ -12238,6 +13391,10 @@ model Return {
   // denormalized projection of the latest POSTED Refund for fast list
   // rendering; Refund[] is the source of truth.
   refunds Refund[]
+  swaps        ReturnSwap[]
+  claims       ReturnClaim[]
+  channelSteps ReturnChannelStep[]
+  teamNotes    ReturnNote[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -12298,6 +13455,12 @@ model ReturnItem {
   // contaminated, expired, missing parts, etc.).
   scrapReason String?
 
+  /// What was wrong in the parcel: NOT_OURS | OTHER_SIZE | OTHER_PRODUCT | NOTHING | PART_MISSING | EXTRA. Such a piece never
+  /// goes into stock. Null = the right piece.
+  oddKind        String?
+  /// The product of ours that was found in place of the right one.
+  foundProductId String?
+
   // RX.6b — defect item traces back to the batch it came from, so a
   // cluster of defect returns can pinpoint a recall lot (L-series).
   lotId String?
@@ -12345,8 +13508,17 @@ model Refund {
   channelError    String?
   channelPostedAt DateTime?
 
+  /// How a refund Nexus did not see paid was closed: PERSON (somebody pressed "I have paid it") or the channel's own
+  /// record (EBAY_ORDER, EBAY_RETURN, AMAZON_RECORD, AMAZON_REPORT, SHOPIFY). Null: the channel answered at once.
+  confirmedHow String?
+  confirmedAt  DateTime?
+  /// The person who confirmed it (User.id); null for a channel record.
+  confirmedBy  String?
+
   actor String?
   notes String?
+  /// How the amount was made: { offPercent, firstShippingCents, wayBackCents, feeCents } (services/returns/desk/pay.ts).
+  breakdown Json?
 
   attempts RefundAttempt[]
 
@@ -12375,6 +13547,8 @@ enum RefundChannelStatus {
   FAILED
   MANUAL_REQUIRED
   NOT_IMPLEMENTED
+  /// Sent, but the channel gave no clear answer: the money may have moved. Never sent again without a check.
+  UNKNOWN
 }
 
 // One row per channel-API call. Lets us retry FAILED refunds with full
@@ -12388,7 +13562,8 @@ model RefundAttempt {
   refundId    String
 
   attemptedAt     DateTime @default(now())
-  outcome         String // OK | FAILED | NOT_IMPLEMENTED | OK_MANUAL_REQUIRED | SKIPPED
+  // OK | FAILED | UNKNOWN | NOT_IMPLEMENTED | OK_MANUAL_REQUIRED | SKIPPED | CONFIRMED (closed by proof, see Refund.confirmedHow)
+  outcome         String
   channelRefundId String?
   errorMessage    String?
   rawRequest      Json?
@@ -12425,6 +13600,22 @@ model ReturnPolicy {
   autoApprove             Boolean  @default(false)
   highValueThresholdCents Int?
 
+  // The page Rules (24 December 2026). Null = the rule Nexus starts with (services/returns/desk/rules.ts).
+  /// Who pays the way back when the size is wrong or the buyer changed their mind: US | BUYER. It stands above buyerPaysReturn.
+  whoPaysBack    String?
+  /// Nexus says yes by itself. A column of its own: `autoApprove` of the old page only marked rows a person then approved.
+  autoYes        Boolean?
+  autoLabel      Boolean?
+  /// The buyer keeps goods up to this price, in cents of the order's currency. 0 = never.
+  keepItMaxCents Int?
+  /// ASK | SELF: the money after the check of new or like new goods.
+  payAfterCheck  String?
+  noteOnArrival  Boolean?
+  /// The way back of a swap is free for the buyer.
+  swapFree       Boolean?
+  /// When the new size leaves: NOW | POSTED | HERE.
+  swapLeaves     String?
+
   isActive Boolean @default(true)
   notes    String?
 
@@ -12434,6 +13625,182 @@ model ReturnPolicy {
   @@unique([workspaceId, channel, marketplace, productType], name: "channel_marketplace_productType", map: "ReturnPolicy_channel_marketplace_productType_key")
   @@index([channel])
   @@index([isActive])
+  @@index([workspaceId])
+}
+
+/// Returns › Rules › Exceptions: they win over the table of the channels.
+model ReturnException {
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  name         String
+  isActive     Boolean   @default(true)
+  // Whom it is for. An empty list = all.
+  channels     String[]  @default([])
+  /// Where the buyer lives: IT, DE, UK …
+  countries    String[]  @default([])
+  productTypes String[]  @default([])
+  /// Bought from … to (both days in).
+  boughtFrom   DateTime?
+  boughtTo     DateTime?
+  companies    Boolean   @default(false)
+  // What it changes. Null or false = nothing.
+  windowDays   Int?
+  /// Back until this day, when that is later than the days of the channel.
+  backUntil    DateTime?
+  /// Never say yes by itself: a person looks first.
+  askFirst     Boolean   @default(false)
+  feePercent   Int?
+  notTaken     Boolean   @default(false)
+  createdBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([workspaceId])
+}
+
+/// Returns › Rules: what each grade does, the return addresses, our own reading of a reason, and the texts for the buyer.
+model ReturnSettings {
+  workspaceId String   @unique @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  /// { NEW: { place, offPercent }, … }; a missing grade has the rule Nexus starts with.
+  grades      Json     @default("{}")
+  /// [{ country, name, lines[], used }]
+  addresses   Json     @default("[]")
+  /// { "EBAY|does_not_fit": "small" }: a person's reading of a channel's word.
+  reasonWords Json     @default("{}")
+  /// { yes: { it: "…" }, … }: a missing text is the one Nexus starts with.
+  texts       Json     @default("{}")
+  version     Int      @default(1)
+  updatedBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Another size goes out in place of the one that comes back. One piece is kept for it at once.
+model ReturnSwap {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  return        Return    @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  returnId      String
+  /// The return's id while the swap stands (KEPT, SENT), else null: one swap for one return.
+  openReturnId  String?
+  /// KEPT (a piece is held) · SENT (its parcel is in Outbound) · STOPPED (a person took it back) · OVER (the time ran out)
+  state         String    @default("KEPT")
+  returnItemId  String
+  fromProductId String
+  fromSku       String
+  fromSize      String?
+  toProductId   String
+  toSku         String
+  toSize        String?
+  quantity      Int
+  /// NOW | POSTED (the carrier scanned the old one) | HERE (the old one is checked)
+  leaves        String    @default("POSTED")
+  reservationId String?
+  keptUntil     DateTime
+  /// The order of the new parcel (Order.replacesReturnId points back).
+  newOrderId    String?
+  askedBy       String?
+  sentAt        DateTime?
+  endedAt       DateTime?
+  endedWhy      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([workspaceId, openReturnId], name: "workspace_openReturnId", map: "ReturnSwap_workspace_openReturnId_key")
+  @@index([returnId])
+  @@index([state, keptUntil])
+  @@index([workspaceId])
+}
+
+/// What the channel has to hear about a return, one row for each try. Nothing is sent while the switch of the channel is off.
+model ReturnChannelStep {
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  return       Return    @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  returnId     String
+  channel      String
+  /// YES | NO | HERE | KEEP
+  kind         String
+  /// WAITS (Undo runs) · SENDING · DONE · BY_HAND (a person does it on the channel's page) · REFUSED · NOT_SURE · TAKEN_BACK
+  state        String    @default("WAITS")
+  sendAfter    DateTime?
+  payload      Json?
+  channelWords String?
+  askedBy      String?
+  doneAt       DateTime?
+  /// Who said "I have done it" (User.id); null = the channel answered.
+  doneBy       String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([returnId, createdAt])
+  @@index([state, sendAfter])
+  @@index([workspaceId])
+}
+
+/// Money that somebody else owes us. A person sends every claim by hand; Nexus finds it, keeps its last day and remembers.
+model ReturnClaim {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  /// What it was found by, so that it is found once: "SAFET:<return>".
+  sourceKey   String
+  /// SAFET | AMAZON_STOCK | EBAY_REPORT | CARRIER
+  kind        String
+  /// Why: WORN | WRONG_ITEM | NOTHING_INSIDE | NEVER_CAME | BROKEN_AT_AMAZON | LOST | CRUSHED | AS_DESCRIBED | BY_HAND
+  cause       String
+  return      Return?   @relation(fields: [returnId], references: [id], onDelete: SetNull)
+  returnId    String?
+  orderId     String?
+  productId   String?
+  sku         String?
+  quantity    Int       @default(1)
+  channel     String
+  marketplace String?
+  /// BRT, DHL …
+  carrier     String?
+  /// The most we can ask for. Null = not known.
+  amountCents Int?
+  currencyCode String   @default("EUR")
+  /// Too early before this day.
+  opensAt     DateTime?
+  /// The last day. Null = not known.
+  lastDay     DateTime?
+  /// When the money left us.
+  takenAt     DateTime?
+  sentAt      DateTime?
+  sentBy      String?
+  caseNumber  String?
+  /// PAID | PART | NO | LEFT ("Do not claim this")
+  result      String?
+  resultCents Int?
+  resultAt    DateTime?
+  /// PERSON | CHANNEL
+  resultFrom  String?
+  resultBy    String?
+  resultWhy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, sourceKey], name: "workspace_sourceKey", map: "ReturnClaim_workspace_sourceKey_key")
+  @@index([returnId])
+  @@index([orderId])
+  @@index([result, sentAt, lastDay])
+  @@index([workspaceId])
+}
+
+/// Notes for the team, never for the buyer.
+model ReturnNote {
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  return       Return    @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  returnId     String
+  body         String
+  authorUserId String?
+  createdAt    DateTime  @default(now())
+  deletedAt    DateTime?
+
+  @@index([returnId, createdAt])
   @@index([workspaceId])
 }
 
@@ -13613,7 +14980,7 @@ model FbaAutomationRun {
   id          String                     @id @default(cuid())
   ruleId      String
   rule        FbaAutomationRule          @relation(fields: [ruleId], references: [id], onDelete: Restrict)
-  /// SCHEDULED | MANUAL.
+  /// SCHEDULED | MANUAL | LOW_STOCK.
   kind        String
   /// The effective level at run time: OFF | OBSERVE | PROPOSE | AUTO.
   level       String
@@ -15871,6 +17238,11 @@ model SavedViewAlert {
   // baselineCount is bumped to lastCount on every fire so flapping
   // doesn't repeatedly notify.
   cooldownMinutes Int       @default(60)
+  /// By which rule the numbers above were counted (`COUNT_RULE` in saved-view-alerts/evaluator.service.ts). An older one: the next
+  /// run counts again, rings for nobody and notes that number in `quietCount`.
+  countRule       Int       @default(1)
+  /// The number at the change of the rule. The alert is quiet while its number is still this one; null = it speaks as usual.
+  quietCount      Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -16039,6 +17411,28 @@ model ProductCertificate {
   fileUrl     String?
   notes       String?
 
+  // Papers of a product (24 December 2026): Listings › one product in all markets › Papers.
+  /// Class (EN 17092: AAA … C) or level (EN 1621: 1, 2), as the paper says it.
+  level         String?
+  /// For which colours and sizes; empty = all.
+  colours       String[]  @default([])
+  sizes         String[]  @default([])
+  /// One paper for several products: their rows share this key.
+  paperKey      String?
+  /// The file in the private store (`messages/file-store.ts`), with its name, size and pages.
+  fileKey       String?
+  fileName      String?
+  fileBytes     Int?
+  filePages     Int?
+  /// A newer paper took its place: it stays in the history and counts no more.
+  replacedAt    DateTime?
+  /// "Delete": gone from every list, back with Undo, really gone after 30 days.
+  deletedAt     DateTime?
+  createdById   String?
+  createdByName String?
+  /// When people were told that it ends soon. One time for each paper.
+  toldAt        DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -16046,6 +17440,7 @@ model ProductCertificate {
   @@index([productId, certType])
   @@index([expiresAt])
   @@index([workspaceId])
+  @@index([paperKey])
 }
 
 // ── C.6: Channel publish audit log ────────────────────────────────────
@@ -17556,6 +18951,11 @@ model CatalogOrganizeSession {
   // Undo allowed up to 48 h after publish.
   undoExpiresAt DateTime
   undoneAt      DateTime?
+  /// Who pressed "Do it" (Products › Families › Last changes). Empty on the sessions of the old Organize page.
+  createdById   String?
+  createdByName String?
+  /// Parents that this session made new: Undo puts them under Deleted when nothing stands under them any more.
+  madeParentIds String[]                @default([])
   changes       CatalogOrganizeChange[]
   createdAt     DateTime                @default(now())
   updatedAt     DateTime                @updatedAt
@@ -17579,6 +18979,8 @@ model CatalogOrganizeChange {
   // Before-state snapshot for undo
   fromParentId          String?
   fromVariantAttributes Json?
+  /// IN: put under `toParentId`. OUT: taken out of `fromParentId`; `toParentId` is then empty text.
+  kind                  String  @default("IN")
 
   // Variation attributes applied on publish (axis → value)
   attributes Json?
@@ -17595,6 +18997,101 @@ model CatalogOrganizeChange {
   @@index([sessionId])
   @@index([productId])
   @@index([workspaceId])
+}
+
+/// Products › Families: "No, this is not a family". Nexus does not suggest these products together again.
+model FamilySuggestionNo {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  /// The products and the family that were suggested, sorted and joined: one answer for one suggestion.
+  key           String
+  productIds    String[]  @default([])
+  parentId      String?
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+
+  @@unique([workspaceId, key], name: "workspace_key")
+  @@index([workspaceId])
+}
+
+/// Listings › Not listed yet: "Never on this place". The product (a family counts once) leaves the list of that place.
+model ProductPlaceNo {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  /// The family's parent, or the product itself when it has no parent.
+  productId     String
+  channel       String
+  marketplace   String
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+
+  @@unique([workspaceId, productId, channel, marketplace], name: "productId_channel_marketplace")
+  @@index([workspaceId])
+}
+
+/// Products › AI texts: one press of "Write 72 texts". Its drafts are kept until `expiresAt` (30 days), then deleted.
+model AiTextRun {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  /// One press, one run.
+  requestKey    String
+  /// title | bullets | text | words
+  kinds         String[]  @default([])
+  /// EMPTY: only empty places get a text. NEXT_TO: a new one also next to an old one.
+  mode          String    @default("EMPTY")
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  expiresAt     DateTime
+  drafts        AiTextDraft[]
+
+  @@unique([workspaceId, requestKey], name: "workspace_requestKey")
+  @@index([workspaceId, createdAt])
+  @@index([expiresAt])
+}
+
+/// The texts of one product (a family counts once) for one place, written by AI and read by a person. Nothing here is a text
+/// of the product: "Take over" writes it there.
+model AiTextDraft {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  runId         String
+  run           AiTextRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  position      Int       @default(0)
+  /// The family's parent, or the product itself; the sizes are read again at each step.
+  productId     String
+  channel       String
+  marketplace   String
+  accountId     String?
+  language      String
+  kinds         String[]  @default([])
+  /// WAITS | WRITING | READY | FAILED | TAKEN | LEFT
+  state         String    @default("WAITS")
+  /// { title: { old, oldEnglish, text, english }, … }
+  texts         Json?
+  /// The facts of the product that the AI said it used: [{ key, label, value }]
+  facts         Json?
+  problem       String?
+  leaseToken    String?
+  leaseUntil    DateTime?
+  costUsd       Decimal?  @db.Decimal(12, 6)
+  seconds       Int?
+  writtenAt     DateTime?
+  answeredAt    DateTime?
+  answeredById  String?
+  takenCount    Int       @default(0)
+  leftCount     Int       @default(0)
+  /// What stood there before "Take over", for Undo.
+  undo          Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([workspaceId, runId, position])
+  @@index([runId])
+  @@index([productId])
 }
 
 // ── ES.3 — Product Read Cache ─────────────────────────────────────────
@@ -19534,9 +21031,28 @@ model SupplierComm {
   emailOk     Boolean?
   createdAt   DateTime @default(now())
 
-  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  // Buying (2026-12-24) — a mail about an order, and the supplier's answer on the public page (channel PORTAL).
+  purchaseOrderId String?
+  /// ORDER | CHANGE | CANCEL | ANSWER (null: a mail or note that belongs to no order)
+  kind            String?
+  language        String?
+  /// WAITING | SENT | FAILED | OFF | NO_ADDRESS. Written before the mail service is called.
+  mailState       String?
+  mailError       String?
+  /// The total the mail named. Kept apart from `body`: not everybody who reads the mail may see money.
+  amountCents     Int?
+  currencyCode    String?
+  messageId       String?
+  sentAt          DateTime?
+  /// SHA-256 of the link in this mail: an old link is known, and says that a newer one was sent.
+  linkHash        String?
+
+  supplier      Supplier       @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
 
   @@index([supplierId, createdAt])
+  @@index([purchaseOrderId, createdAt])
+  @@index([linkHash])
   @@index([workspaceId])
 }
 
@@ -20216,6 +21732,10 @@ model ReportSchedule {
   id            String      @id @default(cuid())
   savedReportId String
   savedReport   SavedReport @relation(fields: [savedReportId], references: [id], onDelete: Cascade)
+
+  /// Who made it, by the id of the person. The mail shows only what they may see on the day it goes out. Null: nobody
+  /// wrote it down (the mails of before), and then it shows no money.
+  createdBy String?
 
   /// Comma-separated recipients.
   recipients String
@@ -23144,6 +24664,8 @@ model CellFormula {
    * /**
    * /**
    * /**
+   * /**
+   * /**
    * #732 / PES.5 — the SHEET's market this formula was authored in, a DIFFERENT
    * axis from `marketplace` (the listing coordinate, '' on master scope). The
    * column key set a `$ref` may name is per-market: measured, GALE-JACKET master
@@ -23238,6 +24760,11 @@ model Workspace {
   name                     String
   status                   String                    @default("active")
   version                  Int                       @default(1)
+  /// "New invoices and takings count shipping and discounts" (services/paper-rule.ts). Null = not turned on, also for a business
+  /// made later: the goods only. Set = turned on by a person: new invoices from the press on, takings from this day on.
+  takingsRuleFrom          DateTime?
+  /// The times it was on before: [{from, until}]. The takings of those days keep counting what the buyers paid.
+  takingsRulePast          Json?
   createdByUserId          String
   creationKey              String
   creationFingerprint      String                    @default("")
@@ -23859,6 +25386,49 @@ model EtsyReceiptRefusal {
   @@index([workspaceId])
 }
 
+/// An order of a channel that Nexus could not take in, or a later reading of one that it could not write. Written OUTSIDE the
+/// failed write (that one is rolled back), so an order is never lost without a word: it stands in Orders › Needs you, the owners
+/// get one notice, and Nexus asks the channel for this one number again with growing pauses until it is in, or until a person
+/// says that they did it by hand. One row per order, however often it is read (services/orders/not-taken/).
+model OrderNotTaken {
+  // Business ownership comes from verified database context.
+  workspaceId    String             @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String             @id @default(cuid())
+  /// AMAZON | EBAY | SHOPIFY | ETSY
+  channel        String
+  connectionId   String?
+  connection     ChannelConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  /// The channel's own number of the order; "unknown:<account>" when the channel sent none.
+  channelOrderId String
+  /// A stable code of the reason, and the reason in words for people. Never an answer of the channel, never a buyer's data.
+  code           String
+  words          String
+  /// The order stands in Nexus, but not as the channel has it now: a line, or a later change, could not be written.
+  partly         Boolean            @default(false)
+  /// Shopify: the stored message to run again (WebhookEvent.id). Shopify sends an order only once.
+  eventId        String?
+  firstAt        DateTime           @default(now())
+  lastAt         DateTime           @default(now())
+  /// Readings that failed, the first one too.
+  times          Int                @default(1)
+  /// Nexus asks the channel for it again then; null = nothing to ask any more.
+  nextTryAt      DateTime?
+  /// When the owners were told; null = it failed once because the database was busy, and nobody has to know yet.
+  toldAt         DateTime?
+  settledAt      DateTime?
+  /// CAME_IN | BY_HAND
+  settledHow     String?
+  /// The person who did it by hand.
+  settledBy      String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([workspaceId, channel, channelOrderId], name: "channel_channelOrderId", map: "OrderNotTaken_channel_channelOrderId_key")
+  @@index([settledAt, nextTryAt])
+  @@index([connectionId])
+  @@index([workspaceId])
+}
+
 /// Work a business must do because pool stock changed: re-work its own listings for one of its
 /// own products ("recascade"), or finish its own bookkeeping for a pool movement in its ledger
 /// ("settle"). Written by database triggers and by the pool doors, so no code path can forget it;
@@ -23985,6 +25555,14 @@ model ReadinessIndex {
   sortTitle       String?
   sortDescription String?
   computedAt      DateTime
+  /// The version of the readiness RULES that wrote this row (`READINESS_RULES_VERSION`, readiness-model.ts). A row of an
+  /// older version (NULL = before versions) is not the current answer: the readiness-pending job marks it pending, the
+  /// drain rebuilds it, and until then a reader says "Checking…". So a rule change reaches every row without a person.
+  rulesVersion    Int?
+  /// Where this product stands on this destination: 'listed' | 'notListed' | 'leftOut' | 'ended' (`ListingStanding`,
+  /// @nexus/shared/listing-readiness), by the rules Publish sends with. Only a 'listed' row can block a dot. NULL on the
+  /// Shared product, on a destination that could not be read, and on every row written before this column.
+  standing        String?
   /// P2 (docs/attributes/PLAN.md §4.7) — set when a write changed this product's values but readiness was NOT rebuilt
   /// inside that write (a bulk edit spanning more families than `INLINE_READINESS_MAX_FAMILIES`). The row still holds
   /// the PREVIOUS answer; a reader must say "checking…" instead of showing it as current. The pending-readiness drain

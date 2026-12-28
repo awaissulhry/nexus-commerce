@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BidRuleRow } from '../bid/rules/bidRulesModel'
 import {
   BULK_MAX, DEFAULT_EXPIRE_MS, approveChanges, askUndoResults, routeMissing, approveHeld, approveLabel, askChange, askOf, askReason, chunks, decideCounts,
-  decideResults, expiryWindowMs, gateOf, keepSelected, matchWord, parseCents, rejectChanges, rejectHeld, rejectLabel, ruleApproveHeld, waitingOf,
+  decideResults, expiryWindowMs, gateOf, keepSelected, matchWord, parseCents, readsAll, rejectChanges, rejectHeld, rejectLabel, ruleApproveHeld, waitingOf,
   type AskContext, type WaitingAsk, type WaitingSuggestion,
 } from './waitingModel'
 
@@ -23,6 +23,10 @@ function sug(over: Partial<WaitingSuggestion> = {}): WaitingSuggestion {
 }
 const ctx = (over: Partial<AskContext> = {}): AskContext => ({ market: 'IT', owners: new Map(), ruleHeld: null, expiryMs: DEFAULT_EXPIRE_MS, now: NOW, ...over })
 const ask = (over: Partial<WaitingAsk> = {}): WaitingAsk => ({ ...askOf(sug(), ctx()), ...over })
+
+it('🔴 what was not read is not nothing: a reading from before the rules were known does not answer for them', () => {
+  expect([readsAll([], ['r1']), readsAll(['r1'], ['r1', 'r2']), readsAll(['r1', 'r2'], ['r2']), readsAll([], [])]).toEqual([false, false, true, true])
+})
 
 describe('one ask in the page’s words', () => {
   it('what it changes: the server’s now and suggested bid, else the card’s own words, in the market’s money', () => {
@@ -160,6 +164,11 @@ describe('the review, its results and its Undo', () => {
     })
   })
 
+  it('🔴 an old bid that the rule may not put back: the line says why, and leads to this bid with the old number in it', () => {
+    const back = (why: string, reason: string) => askUndoResults(['a'], { results: [{ suggestionId: 'a', restored: false, reopened: false, reason, byHand: { targetId: 'kw 1', bidCents: 142, why } }] }, () => 'EUR').a!
+    expect(back('limit', 'bid 142¢ exceeds the 70¢ ceiling (Campaign.maxBidCents on c)')).toEqual({ ok: false, verb: 'undone', words: '€1.42 is over your highest bid, €0.70. To put it back, set it by hand on Bids: Nexus asks you once.', go: { href: '/marketing/ads/rules-automation/bid?view=keywords&bid=kw%201&to=142', words: 'Set it to €1.42…' } })
+    expect(back('step', 'Not put back: the largest change of one step (10 %, the campaign) holds the way back from 60¢ to 142¢ at 66¢. Nothing was written')).toMatchObject({ words: 'Back to €1.42 is more than a rule may change in one step. To put it back, set it by hand on Bids.', go: { words: 'Set it to €1.42…' } })
+  })
   it('knows a route the server does not have from a refusal', () => {
     expect(routeMissing(404, { message: 'Route POST:/api/advertising/bid-rules/r1/asks/undo not found', error: 'Not Found' })).toBe(true)
     expect(routeMissing(404, { error: 'rule not found' })).toBe(false)

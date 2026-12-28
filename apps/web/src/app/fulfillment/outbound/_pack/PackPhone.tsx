@@ -3,14 +3,15 @@
 /**
  * Outbound › Pack station on a phone (board O17PackPhone): the floor frame with the parcel's order no. as its title;
  * channel · buyer and the tags; the scan sound's switch; ONE scan target (what is left under it); the scan ring (120 px)
- * beside the last scan; a wrong scan's notice; the lines with their scan cells; the weight, pre-filled, and its gauge; one line with the label's service, carrier and price; at the bottom, at thumb reach, Problem
- * and the ONE main button "Pack + print label · €" that says why it waits. Split, the box size and customs stay on the
+ * beside the last scan; a wrong scan's notice; the lines with their scan cells; the weight, pre-filled, and its gauge; one line with the label's service, carrier and price; at the bottom, at thumb reach,
+ * the ONE main button "Pack + print label · €" that says why it waits. Problem stands beside the sound: with both at the bottom, two
+ * rows took 200 of 844 px and the pieces to pack were below them (06-25). Split, the box size and customs stay on the
  * desktop station (not on the board).
  */
 import type { ReactNode } from 'react'
 import { Field, Thumbnail } from '@/design-system/components'
 import { FloorActionBar, FloorFrame, FloorHeader, FloorList, FloorListRow, ScanInput } from '@/design-system/floor'
-import { Input } from '@/design-system/primitives'
+import { Button, Input } from '@/design-system/primitives'
 import { measureError, productWords, ringView, type PackItem, type ScanCounts, type ScanExtras } from './packModel'
 import { LineCells, ScanHero, SoundSwitch, WeightGauge, type LastScan } from './PackStationParts'
 import s from './pack.module.css'
@@ -81,7 +82,6 @@ export function PackPhone(p: PackPhoneProps) {
           <FloorActionBar
             label="Pack"
             actions={[
-              { label: 'Problem', onPress: p.onProblem, heldReason: p.problemHeld },
               { label: p.printWord, onPress: p.onPrint, heldReason: p.printHeld },
             ]}
           />
@@ -90,7 +90,13 @@ export function PackPhone(p: PackPhoneProps) {
         <div className={s.floorMain}>
           {p.top}
           <p className={s.phoneWho}><span>{p.who}</span>{p.tags && <span className={s.tags}>{p.tags}</span>}</p>
-          {!p.ended && <SoundSwitch on={p.sound} onChange={p.onSound} />}
+          {!p.ended && (
+            <div className={s.row}>
+              <SoundSwitch on={p.sound} onChange={p.onSound} />
+              <span className={s.grow} />
+              <Button touch heldReason={p.problemHeld} onClick={p.onProblem}>Problem</Button>
+            </div>
+          )}
           {!p.ended && (
             <ScanInput
               id="pack-station-scan"

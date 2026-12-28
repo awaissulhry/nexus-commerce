@@ -64,7 +64,7 @@ export function EbaySitesDialog({ categoryId, categoryName, onClose, onChanged }
   return <Modal open title="Fill other eBay sites" subtitle={categoryName} size="xl" onClose={close} footer={footer}>
     <div className={styles.stack}>
       {error && <Banner tone="danger" title="This did not work" onDismiss={() => setError(null)}>{error}</Banner>}
-      {suggestions.error ? <Banner tone="danger" action={<Button size="sm" onClick={() => setRetry(v => v + 1)}>Retry</Button>}>{suggestions.error}</Banner>
+      {suggestions.error ? <Banner tone="danger" action={<Button size="sm" onClick={() => setRetry(v => v + 1)}>Try again</Button>}>{suggestions.error}</Banner>
         : !data ? <ProgressBar indeterminate ariaLabel="Finding categories for the other eBay sites" />
         : busy ? <JobProgress label={results ? 'Removing the assignments' : 'Checking and assigning each site'} startedAt={busySince ?? undefined} note="Each site is checked the way a single assignment is. This can take a minute." />
         : undone ? <UndoneView results={undone} />

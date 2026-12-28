@@ -43,7 +43,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { AlertTriangle, Archive, Ban, Bot, Check, Columns, Pause as PauseIcon, Plus, RefreshCw, ShieldAlert, X } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
-import { GLOSSARY, Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { GLOSSARY } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { GridToolbar } from '@/design-system/patterns'
 import {
@@ -658,7 +659,7 @@ export function WorkersClient() {
       render: (r) => (
         <div className="sbw-status">
           <span
-            className={`sbw-badge ${r.status.tone}${r.status.word === 'not-set-up' ? ' outline' : ''}`}
+            className={`sbw-badge ${r.status.tone}${r.status.word === 'not-set-up' ? ' unset' : ''}`}
           >
             <span className="dot" aria-hidden />
             {r.status.label}
@@ -688,7 +689,8 @@ export function WorkersClient() {
     },
     {
       key: 'autonomy',
-      width: 178,
+      // The four levels stand whole: the last one, AUTO, was cut away (25 December 2026).
+      width: 244,
       label: 'What it may do',
       sortable: true,
       sortValue: (r) => LEVEL_ORDER[r.charter.autonomyLevel] ?? 0,
@@ -781,7 +783,7 @@ export function WorkersClient() {
     },
     {
       key: 'findings',
-      width: 96,
+      width: 136,
       label: <Term k="finding">Open findings</Term>,
       align: 'right',
       sortable: true,
@@ -1252,7 +1254,7 @@ export function WorkersClient() {
                 {COLUMNS.map((c) => {
                   const on = cols.includes(c.key)
                   return (
-                    <label key={c.key} className={`sbw-colsrow ${c.fixed ? 'fixed' : ''}`}>
+                    <label key={c.key} className={`sbw-colsrow${c.fixed ? ' always' : ''}`}>
                       <input
                         type="checkbox"
                         checked={on}
@@ -1290,8 +1292,8 @@ export function WorkersClient() {
         </button>
         {/* Refresh stays, deliberately. Polling that removes the manual control
             leaves an operator with no way to force the question. */}
-        <button className="acr-btn" onClick={refresh} disabled={loading}>
-          <RefreshCw size={13} /> {loading ? 'Refreshing…' : 'Refresh'}
+        <button className="acr-btn" onClick={refresh} disabled={loading} aria-busy={loading}>
+          <RefreshCw size={13} className={loading ? 'acr-spin' : undefined} aria-hidden /> Refresh
         </button>
         <span className="sbw-asof" title={asOf ? asOf.toLocaleString() : undefined}>
           {asOf ? `as of ${asOf.toLocaleTimeString()}` : 'not read yet'}

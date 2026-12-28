@@ -27,12 +27,13 @@ export function SingleMaker() {
   const url = SINGLE_LAUNCH(), aim = useId()
   const sp = useSp({ maker: 'single', start: singleStart, url, body: singleBody, stops: singleStops, numbers: singleNumbers, dayCents: (x, c) => Math.round((amount(x.day) ?? 0) * unitsOf(c)), about: (x) => ({ title: x.group || 'Single campaign', step: !x.group || !x.products.length ? 'Name and products' : !x.words.length && !x.targets.length ? 'Words or products' : 'Start' }), leaves: (x) => ({ gone: [x.targets.length > 0 && `${x.targets.length} products to aim at`], form: { targets: [] } }) })
   const { f, set, currency: cur, place } = sp, units = unitsOf(cur), day = Math.round((amount(f.day) ?? 0) * units), { ideas, reading } = useIdeas(f.market, f.products, cur), top = topClick(f), name = f.group.trim() || 'No name yet'
+  const helpers = f.rules.length + (f.blockRule ? 1 : 0) + (f.goal.ask ? 1 : 0)
   const things = f.aim === 'words' ? `${f.words.length} ${f.words.length === 1 ? 'word' : 'words'}` : `${f.targets.length} products to aim at`
   return (
     <MakerShell form={sp.m} crumb="Single campaign" title="Single campaign" subtitle="One Sponsored Products campaign with every field in your hand." channel="amazon" stops={sp.stops} checking={sp.checking} run={sp.run} made={sp.made} names={[f.group.trim()]}
       save="Build the campaign" onBuild={sp.build} note={sp.note} onNote={sp.clearNote} message={<><b>{name}</b> · about {money(day, cur)} a day</>}
       aside={<BuildLive dayCents={day} currency={cur} kept={sp.m.kept} stops={sp.stops} checking={sp.checking} seen={sp.seen} onSeen={sp.setSeen}
-        lines={[<><b>1 campaign</b> with 1 ad group, {f.products.length} {f.products.length === 1 ? 'product' : 'products'} and {things}.</>, <>Bids: <b>down only</b>.{top && ` The best place gets +${top.pct}%: a click there can cost up to ${money(Math.round(top.bid * units), cur)}.`}</>, ...(f.rules.length || f.blockRule || f.goal.ask ? [<>{f.rules.length + (f.blockRule ? 1 : 0) + (f.goal.ask ? 1 : 0)} rules look after it. They <b>ask you</b> first.</>] : [])]}
+        lines={[<><b>1 campaign</b> with 1 ad group, {f.products.length} {f.products.length === 1 ? 'product' : 'products'} and {things}.</>, <>Bids: <b>down only</b>.{top && ` The best place gets +${top.pct}%: a click there can cost up to ${money(Math.round(top.bid * units), cur)}.`}</>, ...(helpers ? [<>{helpers === 1 ? '1 rule looks after it. It asks' : `${helpers} rules look after it. They ask`} <b>you</b> first.</>] : [])]}
         checks={[...goodLines(sp.checks, `Amazon takes your ${f.products.length} products in ${place}.`, 'The name is free.'), ...warnings(sp.checks)]} />}
       sections={[
         { id: 'who', label: 'Campaign', content: (

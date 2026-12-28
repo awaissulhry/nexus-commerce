@@ -337,7 +337,7 @@ export function keywordColumns(w: World, o: { phone: boolean; sort: { sort: AdsM
   const own = w.current.inside === 'campaign' || w.current.inside === 'group'
   return build([
     firstCol('Keyword', own ? 184 : 236, of<K>('keywords', (l) => own ? nameButton('open', `Open ${keywordWords(l.name)}`, keywordWords(l.name)) : h('span', 'am-rn', mark(l.channel), h('span', '', nameButton('open', `Open ${keywordWords(l.name)}`, keywordWords(l.name)), h('em', '', campaignOf(l, w)))))),
-    { id: 'match', head: 'Match', width: own ? 82 : 96, value: val<K>('keywords', (l) => l.match), draw: of<K>('keywords', (l) => matchOf(l)) }, { id: 'g', head: 'Ad group', width: own ? 126 : 150, hide: w.current.inside !== 'campaign', value: val<K>('keywords', (l) => l.group.name), draw: of<K>('keywords', (l) => link(w.current.groupHref({ channel: l.channel, campaign: l.campaign, id: l.group.id }), l.group.name, 'am-name am-small')) },
+    { id: 'match', head: 'Match', width: own ? 82 : 96, value: val<K>('keywords', (l) => l.match), draw: of<K>('keywords', (l) => matchOf(l)) }, { id: 'g', head: 'Ad group', width: own ? 104 : 150, hide: w.current.inside !== 'campaign', value: val<K>('keywords', (l) => l.group.name), draw: of<K>('keywords', (l) => link(w.current.groupHref({ channel: l.channel, campaign: l.campaign, id: l.group.id }), l.group.name, 'am-name am-small')) },
     runsCol<K>('keywords', (l) => (l.keptOff ? 'Kept off' : undefined)),
     { id: 'bid', head: 'Bid', width: 126, right: true, sort: 'bid', value: val<K>('keywords', (l) => `${l.bid?.bidCents ?? ''}|${l.bid?.lowNowCents ?? ''}|${w.current.draft[l.key]?.bid ?? ''}|${w.current.ideas?.get(l.id) ?? ''}`), draw: of<K>('keywords', (l) => bidCell(l.bid, l, `Bid of ${keywordWords(l.name)}`, w)) },
     { id: 'who', head: 'Who sets it', width: own ? 118 : 124, value: val<K>('keywords', (l) => setterWords(l.setBy)), draw: of<K>('keywords', (l) => whoCell(l.setBy)) },
@@ -375,7 +375,7 @@ export function adColumns(w: World, o: { phone: boolean; onlyEbay: boolean; sort
   })
   const small = (words: string, what: string, label: string) => { const el = stamp('xs'); el.textContent = words; return attrs(act(el, what, label), {}) }
   return build([
-    firstCol(o.onlyEbay ? 'Listing' : 'Product', 294, of<A>('ads', (l) => h('span', 'am-prod', thumb(l.product?.imageUrl ?? null), twoLines(nameWords(l.product?.name ?? l.name), [l.listing?.label, l.sku ?? l.product?.sku, l.shopItem].filter(Boolean).slice(0, 2).join(' · ') || null, false)))),
+    firstCol(o.onlyEbay ? 'Listing' : 'Product', 294, of<A>('ads', (l) => h('span', 'am-prod', thumb(l.product?.imageUrl ?? null), twoLines(o.phone ? nameButton('open', `Open ${l.product?.name ?? l.name}`, l.product?.name ?? l.name) : nameWords(l.product?.name ?? l.name), [l.listing?.label, l.sku ?? l.product?.sku, l.shopItem].filter(Boolean).slice(0, 2).join(' · ') || null, false)))),
     ...(own ? [] : [{ id: 'camp', head: 'Campaign', width: 260, value: val<A>('ads', (l) => l.campaign.name), draw: of<A>('ads', (l) => h('span', 'am-lv', mark(l.channel), link(w.current.campaignHref({ channel: l.channel, id: l.campaign.id }), l.campaign.name, 'am-name am-small'))) } satisfies ColumnIn]),
     ...(own && w.current.inside === 'campaign' && !o.onlyEbay ? [{ id: 'g', head: 'Ad group', width: 126, hide: true, value: val<A>('ads', (l) => l.group?.name ?? null), draw: of<A>('ads', (l) => (l.group ? link(w.current.groupHref({ channel: l.channel, campaign: l.campaign, id: l.group.id }), l.group.name, 'am-name am-small') : muted(DASH))) } satisfies ColumnIn] : []),
     ...(rates ? [{ id: 'rate', head: 'Rate', width: own ? 106 : 92, right: true, value: val<A>('ads', (l) => `${l.listing?.ratePct ?? ''}|${by ?? ''}`), draw: rate } satisfies ColumnIn] : []),
@@ -391,7 +391,7 @@ export function portfolioColumns(w: World, o: { phone: boolean; dock: boolean; s
   type P = AdsManagerPortfolioLine
   const sumOf = (r: Row, f: (t: { budgetsCents?: number }) => number | undefined) => (r.kind === 'total' ? f(r.total) ?? null : null)
   return build([
-    firstCol('Portfolio', 246, of<P>('portfolios', (l) => {
+    firstCol('Portfolio', 212, of<P>('portfolios', (l) => {
       const sub = h('em', '', `${l.market ? `${adsMarketName(l.market)} · ` : ''}${l.campaigns.on} of ${l.campaigns.all} campaigns on`)
       if (l.portfolio && !l.portfolio.atShop) sub.append(' · ', attrs(h('span', 'am-warnword', 'only in Nexus'), { title: 'Amazon does not know it yet' }))
       return h('span', 'am-rn', mark(l.channel), h('span', '', l.portfolio ? link(w.current.portfolioHref(l.id), l.name) : h('b', '', 'No portfolio'), sub))

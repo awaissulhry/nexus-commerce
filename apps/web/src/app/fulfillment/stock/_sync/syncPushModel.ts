@@ -177,11 +177,15 @@ export function pushable(item: TowerItem, channels: readonly string[], fba: Read
   return shownCells(item.row, channels).filter((c) => !fba.has(cellKey(productId, c.channel, c.marketplace)))
 }
 
-/** What the ticked rows push: each listing once, also when a family and its variant are both ticked. */
+/**
+ * What the ticked rows push: each listing once, also when a family and its variant are both ticked. A main product's own
+ * listings are left out: it has no stock number, its sizes have.
+ */
 export function tickedPush(items: readonly TowerItem[], ticked: ReadonlySet<string>, channels: readonly string[], fba: ReadonlySet<string>): { rows: number; listingIds: string[] } {
   const ids = new Set<string>()
   let rows = 0
-  const take = (i: TowerItem) => { rows += 1; for (const c of pushable(i, channels, fba)) ids.add(c.channelListingId) }
+  const add = (i: TowerItem) => { if (!i.row) i.kids.forEach(add); else if (!i.row.isParent) for (const c of pushable(i, channels, fba)) ids.add(c.channelListingId) }
+  const take = (i: TowerItem) => { rows += 1; add(i) }
   for (const i of items) {
     if (ticked.has(i.key)) { take(i); continue }
     for (const k of i.kids) if (ticked.has(k.key)) take(k)
@@ -189,16 +193,11 @@ export function tickedPush(items: readonly TowerItem[], ticked: ReadonlySet<stri
   return { rows, listingIds: [...ids] }
 }
 
-/** The most listings one push takes (POST /listings/bulk-action). */
+/** The most listings one push takes (POST /listings/bulk-action, in parts of 100 there). */
 export const PUSH_MAX = 1000
 const listingsWords = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'listing' : 'listings'}`
 export const pushTickWords = (t: { rows: number; listingIds: readonly string[] }): string =>
   `${t.rows} ${t.rows === 1 ? 'row' : 'rows'} ticked · ${listingsWords(t.listingIds.length)}`
-export const resyncManyWords = (n: number) => ({
-  title: `Push now · ${listingsWords(n)}?`,
-  description: `This marks ${listingsWords(n)} as PENDING and re-queues them for channel sync. The published quantities will be recalculated on the next sync run. Amazon-managed (FBA) listings are left out.`,
-})
-
 // ── Push problems by channel (the rows the filters leave, now) ──
 
 export interface ChannelProblems { channel: string; dead: number; failed: number; clamped: number; total: number }
@@ -213,6 +212,9 @@ export function problemsByChannel(rows: readonly TowerRow[], channels: readonly 
   })
 }
 
+/** A count of the strip: "…" until the list is read (a 0 there says that nothing failed), then the number. */
+export const readCount = (n: number, read: boolean): string => (read ? String(n) : '…')
+
 /** "1 dead · 3 clamped" · "1 failed" · "0". */
 export function problemWords(p: ChannelProblems): string {
   const parts = [p.dead ? `${p.dead} dead` : '', p.failed ? `${p.failed} failed` : '', p.clamped ? `${p.clamped} clamped` : ''].filter(Boolean)
@@ -220,11 +222,6 @@ export function problemWords(p: ChannelProblems): string {
 }
 
 // ── The confirms (the old page's words) ──
-
-export const resyncWords = (label: string) => ({
-  title: `Push now · ${label}?`,
-  description: 'This marks the listing as PENDING and re-queues it for channel sync. The published quantity will be recalculated on the next sync run.',
-})
 
 export const suppressWords = (label: string, activate: boolean) => ({
   title: `${activate ? 'Activate' : 'Suppress'} ${label}?`,
@@ -234,26 +231,22 @@ export const suppressWords = (label: string, activate: boolean) => ({
   note: 'It turns the offer off or on (not a stock number).',
 })
 
-export function retryWords(channel: string | null, rows: number | null) {
-  const where = channel ? ` on ${channelWord(channel)}` : ''
-  return {
-    title: `Retry failed pushes${where}?`,
-    subtitle: channel
-      ? `Re-queues every FAILED and dead-letter sync job of ${channelWord(channel)}`
-      : 'Re-queues every FAILED and dead-letter sync job, all channels',
-    description: `${rows == null ? '' : `${rows} ${rows === 1 ? 'row' : 'rows'}. `}${channel
-      ? `This re-enqueues every failed and dead-lettered ${channelWord(channel)} sync job. It is not limited to the SKUs on this page.`
-      : 'This re-enqueues every failed and dead-lettered sync job across all channels. It is not limited to the SKUs on this page.'} Held price changes are skipped and counted.`,
-    confirm: rows == null ? 'Retry failed' : `Retry ${rows}`,
-  }
+/**
+ * Retry failed: the listings on this screen whose push failed or was given up — under the search, the Channel and the
+ * Status filter, on every page. Never an FBA listing. The shared question (sync-logs `QueueRetryDialog`) counts their rows.
+ */
+export function failedListings(rows: readonly TowerRow[], channels: readonly string[], fba: ReadonlySet<string>): string[] {
+  return [...new Set(rows.flatMap((r) => shownCells(r, channels)
+    .filter((c) => (c.status === 'DEAD' || c.status === 'FAILED') && !fba.has(cellKey(r.productId, c.channel, c.marketplace)))
+    .map((c) => c.channelListingId)))]
 }
 
-/** The retry's answer, with the held rows it skipped (the old page dropped `heldSkipped`). */
-export function retryResultWords(channel: string | null, body: { count?: number; heldSkipped?: number; note?: string } | null): string {
-  const n = body?.count ?? 0
-  const base = `Re-enqueued ${n} sync job${n !== 1 ? 's' : ''}${channel ? ` · ${channelWord(channel)}` : ''}.`
-  return body?.heldSkipped ? `${base} ${body.heldSkipped} held skipped: ${body.note ?? ''}`.trim() : base
-}
+/** The button: "Retry 58 failed…" (it asks first); the number inside the words, not behind them, where it read as cut. */
+export const retryFailedWords = (listings: number): string => (listings ? `Retry ${listings.toLocaleString('en-GB')} failed…` : 'Retry failed…')
+
+/** "3 listings on this screen · eBay, Shopify" */
+export const retryScopeWords = (listings: number, channels: readonly string[]): string =>
+  `${listings} ${listings === 1 ? 'listing' : 'listings'} on this screen · ${channels.length ? channels.map(channelWord).join(', ') : 'All channels'}`
 
 // ── The preview (read only) ──
 

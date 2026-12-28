@@ -11,14 +11,13 @@
  *
  * This rebuild keeps the API contract the existing api-client + dashboard
  * UI expect (`POST /api/pricing-rules` etc) so the frontend works without
- * changes. Rule evaluation is NOT a separate endpoint — the pricing
- * engine evaluates PRICING_RULE source inline (pricing-engine.service.ts:
- * 326-384), so there's no need for the broken /evaluate path.
+ * changes. 24 December 2026 — the rules live in the one table of rules
+ * (RepricingRule) and suggest prices in Pricing › Auto-pricing.
  *
  *   POST   /api/pricing-rules                      Create rule + optional
  *                                                   productIds/variationIds
  *                                                   join writes
- *   GET    /api/pricing-rules                      List active rules
+ *   GET    /api/pricing-rules                      List rules (isActive says on / off)
  *   GET    /api/pricing-rules/variation/:vid       Rules linked to one variation
  *   PUT    /api/pricing-rules/:id                  Update rule (partial body)
  *   DELETE /api/pricing-rules/:id                  Soft delete (isActive=false);
@@ -26,8 +25,9 @@
  */
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
+import { moneyOnly } from '../lib/auth/sees-money.js'
 import { Prisma } from '@prisma/client'
-import { createPricingRule, deactivatePricingRule, listActivePricingRules, listPricingRulesForVariation, PricingRuleError, updatePricingRule } from '../services/pricing/pricing-rule.service.js'
+import { createPricingRule, deactivatePricingRule, listPricingRules, listPricingRulesForVariation, PricingRuleError, refuseEmptyProducts, updatePricingRule } from '../services/pricing/pricing-rule.service.js'
 
 const VALID_TYPES = new Set([
   'MATCH_LOW',
@@ -53,6 +53,7 @@ const pricingRulesRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/pricing-rules', async (request, reply) => {
     try {
       const body = (request.body ?? {}) as CreateRuleBody
+      refuseEmptyProducts(body)
       return await createPricingRule(body)
     } catch (error: any) {
       if (error instanceof PricingRuleError) return reply.code(error.status).send({ error: error.message })
@@ -63,7 +64,7 @@ const pricingRulesRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get('/pricing-rules', async (_request, reply) => {
     try {
-      return await listActivePricingRules()
+      return await listPricingRules()
     } catch (error: any) {
       fastify.log.error({ err: error }, '[pricing-rules GET] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -92,6 +93,7 @@ const pricingRulesRoutes: FastifyPluginAsync = async (fastify) => {
         const body = (request.body ?? {}) as CreateRuleBody & {
           isActive?: boolean
         }
+        refuseEmptyProducts(body)
         return await updatePricingRule(request.params.id, body)
       } catch (error: any) {
         if (error instanceof PricingRuleError) return reply.code(error.status).send({ error: error.message })
@@ -105,9 +107,7 @@ const pricingRulesRoutes: FastifyPluginAsync = async (fastify) => {
     '/pricing-rules/:id',
     async (request, reply) => {
       try {
-        // Soft delete: flip isActive=false. Preserves the audit trail (the
-        // engine's PRICING_RULE source path filters by isActive=true so a
-        // deactivated rule has no functional effect, just an archive entry).
+        // The rule is switched off and stays in the list.
         return await deactivatePricingRule(request.params.id)
       } catch (error: any) {
         if (error instanceof PricingRuleError) return reply.code(error.status).send({ error: error.message })
@@ -125,7 +125,8 @@ const pricingRulesRoutes: FastifyPluginAsync = async (fastify) => {
   //
   // No scope ⇒ sample of the first 100 snapshot rows (gives the operator
   // a "what would this look like across the catalog" gut check).
-  fastify.post('/pricing-rules/simulate', async (request, reply) => {
+  // Money from top to bottom: "cost plus 0 %" answers what every product costs.
+  fastify.post('/pricing-rules/simulate', { preHandler: moneyOnly }, async (request, reply) => {
     try {
       const body = (request.body ?? {}) as {
         type?: string

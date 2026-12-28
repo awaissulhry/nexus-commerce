@@ -26,6 +26,7 @@
  *     writeOffTargets(rows)         the own shelves the write-off can take from (Adjust's targets, StockBulk)
  *     binWords / writeOffFacts      "bin A-03-2 (9)" and the unit cost, beside each shelf in the dialog
  */
+import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
 import type { BulkTarget, WriteOffFacts } from '../_overview/bulkModel'
 
@@ -225,8 +226,10 @@ export function filterStockouts(rows: readonly StockoutRow[], p: InsightsParams)
 }
 
 /** A sum of the known amounts, and how many rows did not know theirs. */
-export interface Known { cents: number | null; unknown: number }
-function known(values: readonly (number | null)[]): Known {
+/** `hidden`: the server kept the numbers back; `unknown`: nobody knows them. */
+export interface Known { cents: number | null; unknown: number; hidden?: true }
+function known(values: readonly (number | null | undefined)[]): Known {
+  if (values.some(isHidden)) return { cents: null, unknown: 0, hidden: true }
   const have = values.filter((v): v is number => v != null)
   return { cents: have.length ? have.reduce((a, v) => a + v, 0) : null, unknown: values.length - have.length }
 }
@@ -252,6 +255,7 @@ export function stockoutTiles(rows: readonly StockoutRow[]): StockoutTiles {
 
 /** The tile's line under a money sum: what it is, and how many rows it leaves out. */
 export function knownHint(k: Known, what: string, missing: string): string {
+  if (k.hidden) return 'hidden for you'
   if (k.cents == null) return k.unknown ? `not known: ${missing}` : what
   return k.unknown ? `${what} · ${n(k.unknown)} unknown` : what
 }
@@ -404,7 +408,7 @@ export interface AgeBuckets { total: number; over30: number; parts: { id: string
 
 export const withoutCostWords = (k: Known): string => (k.unknown ? ` · ${n(k.unknown)} without a cost` : '')
 /** "€412 tied up", and how many products the sum misses: "€412 tied up · 2 without a cost". */
-export const tiedUpWords = (k: Known, euros: (cents: number | null) => string): string => `${euros(k.cents)} tied up${withoutCostWords(k)}`
+export const tiedUpWords = (k: Known, euros: (cents: number | null) => string): string => k.hidden ? 'value hidden' : `${euros(k.cents)} tied up${withoutCostWords(k)}`
 
 /** Own units by days since the last movement (never moved counts as over 180 d). `allUnits` = moved or not. */
 export function ageBuckets(rows: readonly SlowRow[], allUnits?: number): AgeBuckets {

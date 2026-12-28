@@ -63,8 +63,8 @@ describe('New export', () => {
   })
 
   it('a New scheduled export adds When and Delivery; the button and the notes follow the kind', () => {
-    expect(stepsFor('export').map((st) => st.label)).toEqual(['What', 'Columns', 'Which rows', 'Format', 'Name'])
-    expect(stepsFor('schedule').map((st) => st.label)).toEqual(['What', 'Columns', 'Which rows', 'Format', 'When', 'Delivery', 'Name'])
+    expect(stepsFor('export').map((st) => st.label)).toEqual(['What', 'Columns', 'Rows', 'Format', 'Name'])
+    expect(stepsFor('schedule').map((st) => st.label)).toEqual(['What', 'Columns', 'Rows', 'Format', 'When', 'Delivery', 'Name'])
     expect(nextWord('export', 0)).toBe('Next: columns')
     expect(nextWord('export', 4)).toBe('Start export')
     expect(nextWord('schedule', 3)).toBe('Next: when')

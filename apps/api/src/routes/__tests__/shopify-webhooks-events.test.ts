@@ -5,8 +5,7 @@
 //
 // We mock the prisma calls (findFirst + update + productEvent.create)
 // so dispatchShopifyWebhook runs end-to-end without a DB. The bus
-// is in-process; assertions fire synchronously after the awaited
-// dispatch.
+// is in-process; each test waits until it has handed an event over.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
@@ -17,8 +16,9 @@ const productEventCreate = vi.fn().mockResolvedValue({})
 const listingFindMany = vi.fn().mockResolvedValue([])
 const listingUpdateMany = vi.fn().mockResolvedValue({ count: 1 })
 
-vi.mock('../../db.js', () => ({
+vi.mock('../../db.js', async () => ({
   default: {
+    ...(await import('../../test-support/business.js')).openPageRows(),
     channelListing: { findMany: (...args: unknown[]) => listingFindMany(...args), updateMany: (...args: unknown[]) => listingUpdateMany(...args) },
     product: {
       findFirst: (...args: unknown[]) => productFindFirst(...args),
@@ -38,8 +38,14 @@ vi.mock('../../lib/queue.js', () => ({
   addJobSafely: vi.fn().mockResolvedValue({ enqueued: true }),
 }))
 
-import { dispatchShopifyWebhook } from '../shopify-webhooks.js'
-import { subscribeListingEvents } from '../../services/listing-events.service.js'
+import { dispatchShopifyWebhook as dispatchBare } from '../shopify-webhooks.js'
+import { publishListingEvent, subscribeListingEvents } from '../../services/listing-events.service.js'
+import { withIngressWorkspace } from '../../lib/workspace-ingress.js'
+import { eventsHandedOver, TEST_PERSON, testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness(TEST_PERSON) // the open page
+// A message of Shopify runs in the business of its shop, and nobody pressed (the receiver in shopify-webhooks.ts, inbound-retry.job.ts).
+const dispatchShopifyWebhook: typeof dispatchBare = (type, payload) => withIngressWorkspace(TEST_PERSON.workspaceId, () => dispatchBare(type, payload))
 
 describe('Shopify webhooks → SSE bus (P-RT.2)', () => {
   let received: any[]
@@ -58,6 +64,12 @@ describe('Shopify webhooks → SSE bus (P-RT.2)', () => {
     unsubscribe()
   })
 
+  it('the page of these tests does hear an event of its business (control)', async () => {
+    withIngressWorkspace(TEST_PERSON.workspaceId, () => publishListingEvent({ type: 'product.updated', productId: 'p-1', ts: Date.now() }))
+    await eventsHandedOver()
+    expect(received).toHaveLength(1)
+  })
+
   // 2026-10-15 — Shopify follows Nexus: a Shopify title never renames a Nexus product, so nothing changes and
   // nothing is published, even for a product carrying the legacy shopifyProductId.
   it('product/update on a product with the legacy shopifyProductId renames nothing and publishes nothing', async () => {
@@ -71,6 +83,7 @@ describe('Shopify webhooks → SSE bus (P-RT.2)', () => {
     expect(productFindFirst).not.toHaveBeenCalled()
     expect(productUpdate).not.toHaveBeenCalled()
     expect(productEventCreate).not.toHaveBeenCalled()
+    await eventsHandedOver()
     expect(received).toHaveLength(0)
   })
 
@@ -84,6 +97,7 @@ describe('Shopify webhooks → SSE bus (P-RT.2)', () => {
 
     expect(productUpdate).not.toHaveBeenCalled()
     expect(productEventCreate).not.toHaveBeenCalled()
+    await eventsHandedOver()
     expect(received).toHaveLength(0)
   })
   it('marks managed remote edits for review without overwriting the family master', async () => {
@@ -102,6 +116,7 @@ describe('Shopify webhooks → SSE bus (P-RT.2)', () => {
     expect(productFindFirst).not.toHaveBeenCalled()
     expect(productUpdate).not.toHaveBeenCalled()
     expect(productEventCreate).not.toHaveBeenCalled()
+    await eventsHandedOver()
     expect(received).toHaveLength(0)
   })
 
@@ -112,6 +127,7 @@ describe('Shopify webhooks → SSE bus (P-RT.2)', () => {
 
     expect(productUpdate).not.toHaveBeenCalled()
     expect(productEventCreate).not.toHaveBeenCalled()
+    await eventsHandedOver()
     expect(received).toHaveLength(0)
   })
 
@@ -119,6 +135,7 @@ describe('Shopify webhooks → SSE bus (P-RT.2)', () => {
     await expect(dispatchShopifyWebhook('product/spaghetti', {})).rejects.toThrow(
       /Unknown Shopify eventType/,
     )
+    await eventsHandedOver()
     expect(received).toHaveLength(0)
   })
 })

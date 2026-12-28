@@ -5,7 +5,7 @@
  * map of the money. A change is a draft until "Look and save"; what is ticked is changed together.
  */
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type ComponentType, useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowRightLeft, Layers, Undo2 } from 'lucide-react'
 import { Banner, EmptyState, Menu, type Metric } from '@/design-system/components'
 import { EditModeBar } from '@/design-system/patterns'
@@ -19,14 +19,14 @@ import { Name, Tiles } from '../../_parts/money/Fit'
 import { headRoom } from '../../_parts/money/room'
 import { euro, euro0, many, pct } from '../../_parts/money/format'
 import { moneyChanges, type ChangeRow } from '../../_parts/money/changes'
-import { EditNum, WhoTag } from '../../_parts/money/parts'
+import { boxOf, EditNum, WhoTag } from '../../_parts/money/parts'
 import { ListCard } from '../../_parts/ListCard'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import type { Outcome } from '../../campaigns/_manager/send'
 import { useAdsSync } from '../../rules-automation/_shared/adsBus'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
 import { relativeWords, whenSaid } from '../../rules-automation/dayparting/_model/clock'
-import { BarNum, LowTag } from '../_parts'
+import { BarNum, LowTag, Unsaved } from '../_parts'
 import { useCamps } from '../_data/useCamps'
 import { campKey, changed, daySums, faultOf, faultsOf, loses, stepsOf, valueOf, WHOS, type Camp, type CampDraft, type CampField } from '../_model/camps'
 import { changesOf, type Draft, type StagedChange } from '../_model/drafts'
@@ -74,24 +74,26 @@ export function CampaignsTab({ q, put, held, onDirty }: Pick<TabProps, 'q' | 'pu
   const toggle = (key: string): FilterDimension => ({ key, label: TESTS[key]!.label, kind: 'toggle', value: only === key, onChange: (v) => put({ f: v ? key : null }) }), clear = () => put({ ...Object.fromEntries(FILTERS.map((k) => [k, null])), f: null })
 
   const edit = (c: Camp, f: CampField, v: number | boolean | null) => setDraft((d) => changed(d, c, f, v)), show = (id: string, t?: string) => put({ open: id, t: t ?? null }), start = (kind: Win, ids: string[]) => setWin({ kind, ids })
+  /** The box of the longest number that is saved, and its column: they stand still while somebody types. */
+  const room = useMemo(() => Object.fromEntries((['budget', 'start', 'low', 'high'] as const).map((f) => [f, boxOf((camps ?? []).map((c) => valueOf<number | null>(c, f, {})), 0)])) as Record<'budget' | 'start' | 'low' | 'high', number>, [camps])
   const cols = useMemo((): ColDef<Row>[] => {
-    const box = (f: 'budget' | 'start' | 'low' | 'high', headerName: string, width: number, w: number, tip?: string): ColDef<Row> => ({ colId: f, headerName, headerTooltip: tip, width, ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data && valueOf<number | null>(p.data, f, mine), cellRenderer: ({ data: c }: { data: Row }) => (f === 'start' && c.start === undefined ? <span className="ads-muted">{c.line.channel === 'AMAZON' ? '…' : '–'}</span> : f !== 'budget' && c.line.channel !== 'AMAZON' ? <span className="ads-muted" title="eBay has no such limit in Nexus">–</span>
-      : <EditNum value={valueOf<number | null>(c, f, mine)} was={f === 'budget' ? c.budget : f === 'start' ? c.start ?? null : f === 'low' ? c.low : c.high} quiet none="None" bad={faultOf(c, f, mine)} held={c.held ?? held} unit="€" currency={c.line.currency} w={w} label={`${headerName}, ${c.line.name}`} onChange={(v) => edit(c, f, v)} />) })
-    const sw = switchColumn<Row>('mayNow', { header: 'Nexus may', label: (c) => `Nexus may change the budget of ${c.line.name}`, disabledReason: (c) => c.held ?? held, pending: (c) => campKey(c.id, 'may') in mine }), text = (colId: string, headerName: string, width: number, f: (c: Row) => string | number | null, more: ColDef<Row> = {}): ColDef<Row> => ({ colId, headerName, width, hide: true, valueGetter: (p) => p.data && f(p.data), ...more })
+    const box = (f: 'budget' | 'start' | 'low' | 'high', headerName: string, width: number, w: number, tip?: string): ColDef<Row> => ({ colId: f, headerName, headerTooltip: tip, width: Math.max(width, room[f] + 28), ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data && valueOf<number | null>(p.data, f, mine), cellRenderer: ({ data: c }: { data: Row }) => (f === 'start' && c.start === undefined ? <span className="ads-muted">{c.line.channel === 'AMAZON' ? '…' : '–'}</span> : f !== 'budget' && c.line.channel !== 'AMAZON' ? <span className="ads-muted" title="eBay has no such limit in Nexus">–</span>
+      : <EditNum value={valueOf<number | null>(c, f, mine)} was={f === 'budget' ? c.budget : f === 'start' ? c.start ?? null : f === 'low' ? c.low : c.high} quiet none="None" bad={faultOf(c, f, mine)} held={c.held ?? held} unit="€" currency={c.line.currency} w={Math.max(w, room[f])} label={`${headerName}, ${c.line.name}`} onChange={(v) => edit(c, f, v)} />) })
+    const sw = switchColumn<Row>('mayNow', { header: 'Nexus may', label: (c) => `Nexus may change the budget of ${c.line.name}`, disabledReason: (c) => c.held ?? held }), May = sw.cellRenderer as ComponentType<Record<string, unknown>>, text = (colId: string, headerName: string, width: number, f: (c: Row) => string | number | null, more: ColDef<Row> = {}): ColDef<Row> => ({ colId, headerName, width, hide: true, valueGetter: (p) => p.data && f(p.data), ...more })
     const P = (k: 'top' | 'rest' | 'page') => (c: Row) => (c.line.settings?.places ? `+${c.line.settings.places[k]}%` : '–')
     return ([
       { colId: 'name', headerName: 'Campaign', flex: 1, minWidth: 350, cellClass: CELL, valueGetter: (p) => p.data?.line.name, cellRenderer: ({ data: c }: { data: Row }) => <span className="ads-m-rn"><ChannelMark channel={c.line.channel.toLowerCase()} size={18} /><span className="ads-two-line"><b><Name full={c.line.name} /></b><em>{c.sleeps ? <span className="ads-m-lowcard"><LowTag says={`Since ${dayWord(c.sleeps.since)}`} title={`Very low bids since ${whenSaid(c.sleeps.since)}, by ${c.sleeps.by}`} /><Button size="xs" variant="link" onClick={() => start('back', [c.id])}>Give bids back…</Button></span> : <>{euro0(c.line.numbers.spendCents, c.line.currency)} spent{c.line.numbers.acos == null ? '' : ` · ACoS ${pct(c.line.numbers.acos)}`}{c.earnsTo == null ? '' : `, ${limitSaid(limitsFrom(c.earnsTo, c.earnsToTax)!)}`}</>}</em></span></span> },
-      box('budget', 'Budget a day', 118, 80), box('start', 'Start value', 112, 74, 'The budget you gave it. Every % of a rule counts from here'), box('low', 'Lowest', 100, 68), box('high', 'Highest', 100, 68),
+      box('budget', 'Budget a day', 118, 80), box('start', 'Start value', 108, 74, 'The budget you gave it. Every % of a rule counts from here'), box('low', 'Lowest', 96, 68), box('high', 'Highest', 96, 68),
       { colId: 'used', headerName: 'Used', width: 146, ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.used?.pct, cellRenderer: ({ data: c }: { data: Row }) => (c.line.status === 'paused' ? <span className="ads-muted">Paused</span> : !c.used ? <span className="ads-muted" title="The shop does not say it for this campaign">Not told</span> : <BarNum value={pct(c.used.pct)} sub={c.empty ? <span className="ads-m-bad">empty now</span> : c.used.day} part={c.used.pct} bad={c.empty || c.used.pct >= 100} />) },
       { colId: 'who', headerName: 'Who sets it', width: 184, cellClass: CELL, valueGetter: (p) => p.data?.who.word, cellRenderer: ({ data: c }: { data: Row }) => (c.who.name ? <span className="ads-two-line"><span><WhoTag who={c.who.word} /></span><em><Name full={c.who.name} /></em></span> : <WhoTag who={c.who.word} title={c.held ?? undefined} />) },
       text('low-bids', 'Very low bids', 210, (c) => (c.sleeps ? `Since ${dayWord(c.sleeps.since)}, by ${c.sleeps.by}` : 'No')),
-      { width: 112, ...SLIM, ...sw },
+      { width: 124, ...SLIM, ...sw, cellRenderer: (p: { data: Row }) => <span className="ads-m-sw"><May {...(sw.cellRendererParams as object)} {...(p as object)} />{campKey(p.data.id, 'may') in mine && <Unsaved />}</span> },
       text('last', 'Last move', 190, (c) => moveOf(c)?.last?.at ?? '', { cellClass: 'nds-ag-cell', cellRenderer: ({ data: c }: { data: Row }) => { const m = moveOf(c)?.last; return !moves ? <span className="ads-muted">…</span> : m ? <span className="ads-two-line"><b>{euro(Math.round(Number(m.from) * 100), c.line.currency)} → {euro(Math.round(Number(m.to) * 100), c.line.currency)}</b><em>{relativeWords(m.at)}, {m.who === 'You' ? 'you' : m.who}</em></span> : <span className="ads-muted">None in 7 days</span> } }),
       text('diff', 'Moved in 7 days', 140, (c) => moveOf(c)?.diff ?? 0, { type: 'rightAligned', valueFormatter: (p) => { const d = Number(p.value ?? 0); return !moves ? '…' : d ? `${d > 0 ? '+' : '−'}${euro(Math.abs(d), p.data?.line.currency)}` : '–' } }), text('times', 'Moves, 7 d', 116, (c) => moveOf(c)?.n ?? 0, { type: 'rightAligned' }),
       text('type', 'Bidding type', 130, (c) => (c.line.channel === 'AMAZON' ? { down_only: 'Down only', up_and_down: 'Up and down', fixed: 'Fixed', rule_based: 'By a rule at Amazon' }[c.line.settings?.biddingType ?? ''] ?? '–' : '–')), text('goal', 'Goal ACoS', 116, (c) => c.line.settings?.targetAcosPct ?? null, { type: 'rightAligned', valueFormatter: (p) => (p.value == null ? 'None' : pct(p.value as number)) }),
       text('top', 'Top of search', 126, P('top')), text('rest', 'Rest of search', 130, P('rest')), text('page', 'Product pages', 128, P('page')), text('portfolio', 'Portfolio', 160, (c) => c.line.portfolio?.name ?? 'None'), text('product', 'Product', 190, (c) => c.line.products.first.map((p) => p.name).join(', ') || 'Not known'), text('market', 'Market', 110, (c) => c.line.market && marketName(c.line.market)), text('status', 'Status', 100, (c) => ({ on: 'On', sleeping: 'On, very low', paused: 'Paused' } as Record<string, string>)[c.line.status] ?? c.line.status),
     ] satisfies ColDef<Row>[]).map((c): ColDef<Row> => ({ ...headRoom(c), equals: () => false }))
-  }, [mine, held, moves, moveOf]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mine, held, moves, moveOf, room]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── what is ticked ──
   const pick = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? [])

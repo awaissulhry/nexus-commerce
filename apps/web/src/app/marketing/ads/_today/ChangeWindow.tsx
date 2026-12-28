@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowRight, Undo2 } from 'lucide-react'
 import type { AdsTodayChange } from '@nexus/shared/ads-today'
+import { NotDone } from '../_parts/NotDone'
 import { Banner, KeyValue, Timeline } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Checkbox, Tag } from '@/design-system/primitives'
@@ -63,7 +64,7 @@ export function ChangeWindow({ c, ids, onGo, onClose, onDone, held, onRun }: { c
       actions={<>{maker && <Button size="sm" asChild><AdsLink href={maker}>{c.maker === 'plan' ? 'Open the plan' : c.maker === 'goal' ? 'Open the goal' : c.maker === 'budget' ? 'Open the Budget Manager' : 'Open the rule'}</AdsLink></Button>}{href && <Button size="sm" asChild><AdsLink href={href}>Open the campaign</AdsLink></Button>}</>}
       footer={foot}>
       <div className="ads-col ads-gap">
-        {bad && <Banner tone="danger" title="Not all of it is done">{bad}</Banner>}
+        {bad && <NotDone title={/^\d/.test(bad) ? 'Not all of it is done' : 'It was not done'} words={bad} />}
         {!note && <div className="ads-t-big"><span><em>Before</em><b>{was}</b></span><ArrowRight size={20} aria-hidden /><span><em>{reached ? 'After' : 'Wanted'}</em><b>{is}</b></span>{c.help ? <span className="w"><em>{helpWords(c.help) ?? 'Judged after a week'}</em><b>{c.help.v === 'better' ? 'It got better' : c.help.v === 'worse' ? 'It got worse' : c.help.v === 'same' ? 'No change' : 'Too few clicks to say'}</b></span> : <span className="w"><em>When</em><b className="ads-t-when">{whenCap(c.at)}</b></span>}</div>}
         {c.went === 'refused' && <Banner tone="danger" title="The shop refused this change">{error || 'The shop gave no reason.'} The old value is still there. <Planned>Send it again: </Planned></Banner>}
         {c.went === 'held' && <Banner tone="warning" title="Nexus held it back: nothing was sent">{error || 'A limit of yours, or the check before each change, said no.'} This is not a no of the shop.</Banner>}

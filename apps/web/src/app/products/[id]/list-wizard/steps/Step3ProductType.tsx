@@ -17,6 +17,9 @@ import { cn } from '@/lib/utils'
 import type { StepProps } from '../ListWizardClient'
 import { Button } from '@/components/ui/Button'
 import Step2GtinExemption from './Step2GtinExemption'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
+import type { BeforeLeave } from '../lib/leftovers'
+import wizard from '../wizard.module.css'
 
 // ── GTIN types (mirrored from Step1Identifiers) ───────────────────
 type GtinPath = 'have-code' | 'have-exemption' | 'apply-now'
@@ -79,6 +82,7 @@ export default function Step3ProductType({
   channels,
   product,
   marketplace,
+  setBeforeLeave,
   ...restProps
 }: StepProps) {
   // Phase K.1: every Amazon channel gets its own picker. Non-Amazon
@@ -316,18 +320,27 @@ export default function Step3ProductType({
     )
   }, [pickableChannelKeys, picks])
 
+  const identifiersNow = (): IdentifiersSlice => hasAmazon
+    ? {
+        path: gtinPath,
+        gtinValue: gtinPath === 'have-code' ? gtinValue : undefined,
+        trademarkNumber:
+          gtinPath === 'have-exemption' ? trademarkNumber : undefined,
+        exemptionApplicationId: exemptCache?.approved?.id,
+      }
+    : { path: 'have-code', gtinValue: existingGtin ?? '' }
+  // The wizard's bar takes along what is not saved yet (lib/leftovers.ts).
+  const leftovers = useRef<BeforeLeave>(() => null)
+  leftovers.current = (forward) => (gtinContinueDisabled || (!forward && !hasAmazon) ? null : { state: { identifiers: identifiersNow() } })
+  useEffect(() => {
+    setBeforeLeave((forward) => leftovers.current(forward))
+    return () => setBeforeLeave(null)
+  }, [setBeforeLeave])
+
   const onContinue = useCallback(async () => {
     if (unsatisfied.length > 0) return
     if (gtinContinueDisabled) return
-    const identifiers: IdentifiersSlice = hasAmazon
-      ? {
-          path: gtinPath,
-          gtinValue: gtinPath === 'have-code' ? gtinValue : undefined,
-          trademarkNumber:
-            gtinPath === 'have-exemption' ? trademarkNumber : undefined,
-          exemptionApplicationId: exemptCache?.approved?.id,
-        }
-      : { path: 'have-code', gtinValue: existingGtin ?? '' }
+    const identifiers = identifiersNow()
     await updateWizardState({ identifiers }, { advance: true })
   }, [
     unsatisfied.length,
@@ -459,12 +472,13 @@ export default function Step3ProductType({
                   value={gtinValue}
                   onChange={(e) => setGtinValue(e.target.value)}
                   placeholder="e.g. 1234567890123"
-                  className="flex-1 h-8 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className={cn('flex-1 h-8 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500', wizard.pick)}
                 />
                 {gtinValue.trim().length > 0 && (
                   <span
                     className={cn(
                       'text-xs',
+                      wizard.whole,
                       gtinValid
                         ? 'text-emerald-700 dark:text-emerald-300'
                         : 'text-amber-700 dark:text-amber-300',
@@ -530,6 +544,7 @@ export default function Step3ProductType({
                 onJumpToStep={restProps.onJumpToStep}
                 reportValidity={restProps.reportValidity}
                 setJumpToBlocker={restProps.setJumpToBlocker}
+                setBeforeLeave={setBeforeLeave}
                 embedded
               />
             </div>
@@ -632,12 +647,12 @@ function NonPickableRow({
   platform: string
 }) {
   return (
-    <div className="border border-default dark:border-slate-700 rounded-lg bg-slate-50/50 px-4 py-3 flex items-center justify-between">
+    <div className={cn('border border-default dark:border-slate-700 rounded-lg bg-slate-50/50 px-4 py-3 flex items-center justify-between', wizard.wrap)}>
       <div className="flex items-center gap-2 min-w-0">
         <span className="text-xs uppercase tracking-wide text-tertiary dark:text-slate-500 font-medium">
           Skipped
         </span>
-        <span className="font-mono text-base text-slate-600 dark:text-slate-400 truncate">
+        <span className={cn('font-mono text-base text-slate-600 dark:text-slate-400', wizard.whole)}>
           {channelKey}
         </span>
       </div>
@@ -719,7 +734,7 @@ function ChannelRow({
               {channelKey}
             </div>
             {hasPick ? (
-              <div className="text-sm text-slate-500 dark:text-slate-400 truncate">
+              <div className={cn('text-sm text-slate-500 dark:text-slate-400', wizard.words)}>
                 {pick.displayName ?? pick.productType}{' '}
                 <span className="text-tertiary dark:text-slate-500">
                   · {pick.productType}
@@ -1063,7 +1078,7 @@ function Picker({
             }}
             onKeyDown={onListKeyDown}
             placeholder="Search categories — e.g. jacket, helmet, gloves"
-            className="flex-1 h-7 text-md focus:outline-none bg-transparent"
+            className={cn('flex-1 h-7 text-md focus:outline-none bg-transparent', wizard.pick)}
           />
           {listLoading && (
             <Loader2 className="w-3.5 h-3.5 text-tertiary dark:text-slate-500 animate-spin" />
@@ -1105,7 +1120,7 @@ function Picker({
                 )}
               >
                 <div className="flex-1 min-w-0">
-                  <div className="text-md text-slate-900 dark:text-slate-100 truncate">
+                  <div className={cn('text-md text-slate-900 dark:text-slate-100', wizard.words)}>
                     {item.displayName}
                   </div>
                   <div className="text-sm font-mono text-slate-500 dark:text-slate-400 truncate">
@@ -1225,7 +1240,7 @@ function SuggestionsPanel({
   })()
   return (
     <div className="border border-default dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900">
-      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-default dark:border-slate-700">
+      <div className={cn('flex items-center justify-between gap-2 px-3 py-2 border-b border-default dark:border-slate-700', wizard.wrap)}>
         <div className="flex items-center gap-2 text-base font-medium text-slate-700 dark:text-slate-300">
           <Sparkles className="w-3.5 h-3.5 text-blue-500" />
           {sourceLabel}
@@ -1241,7 +1256,7 @@ function SuggestionsPanel({
           ) : (
             <RefreshCw className="w-3 h-3" />
           )}
-          {hasResults ? 'Regenerate' : 'Get suggestions'}
+          <SteadyWords now={hasResults ? 'Suggest again' : 'Get suggestions'} all={['Suggest again', 'Get suggestions']} />
         </button>
       </div>
       <div className="px-3 py-2">
@@ -1274,15 +1289,15 @@ function SuggestionsPanel({
                   )}
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className={cn('flex items-center gap-2', wizard.wrap)}>
                       <span className="text-md text-slate-900 dark:text-slate-100 font-medium">
                         {s.displayName}
                       </span>
-                      <span className="text-sm font-mono text-slate-500 dark:text-slate-400">
+                      <span className={cn('text-sm font-mono text-slate-500 dark:text-slate-400', wizard.words)}>
                         {s.productType}
                       </span>
                     </div>
-                    <div className="text-sm text-slate-500 dark:text-slate-400 truncate">
+                    <div className="text-sm text-slate-500 dark:text-slate-400">
                       {s.reason}
                     </div>
                   </div>
@@ -1342,7 +1357,7 @@ function ListErrorBanner({
           </div>
           {ctaLabel && (
             <a
-              href="/settings/channels"
+              href="/channels"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 mt-2 h-6 px-2 text-sm font-medium text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900 rounded-md bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/40"

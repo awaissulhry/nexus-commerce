@@ -6,6 +6,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { keptLong } from '@/lib/workspaces/kept'
 import {
   AlertCircle, AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
   FileSpreadsheet,
@@ -13,6 +14,7 @@ import {
   Search, Trash2, Undo2, Redo2, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import bars from './bars.module.css'
 import { useToast } from '@/components/ui/Toast'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
@@ -23,7 +25,6 @@ import { evaluateRule, TONE_CLASSES, type ConditionalRule } from '@/app/bulk-ope
 import { type FindCell } from '@/app/bulk-operations/lib/find-replace'
 import { FFFilterPanel, FF_FILTER_DEFAULT, type FFFilterState } from '@/app/products/amazon-flat-file/FFFilterPanel'
 import { FFSavedViews, type FFViewState } from '@/app/products/amazon-flat-file/FFSavedViews'
-import { AIBulkModal } from '@/app/products/amazon-flat-file/AIBulkModal'
 import { FFReplicateModal } from '@/app/products/amazon-flat-file/FFReplicateModal'
 import type {
   FlatFileGridProps, BaseRow, FlatFileColumn, FlatFileColumnGroup,
@@ -32,6 +33,7 @@ import type {
 } from './FlatFileGrid.types'
 import { normalizeCellValue } from './normalizeCellValue'
 import { computeDropdownPosition, MIN_DROPDOWN_WIDTH } from './dropdown-position'
+import { litLine, takesLine } from './enum-lit'
 import { computeAutoFitWidth } from './column-autofit'
 import { applyColumnOrder, moveColumnInGroup, canMoveColumn } from './column-prefs'
 import { FlatFileContextMenu } from './FlatFileContextMenu'
@@ -172,7 +174,7 @@ function wordBoundsAt(text: string, pos: number): [number, number] {
 
 // ── EnumDropdown ───────────────────────────────────────────────────────────
 
-function EnumDropdown({ anchor, options, optionLabels, current, enumMode, multi, initialQuery = '', onSelect, onClose }: {
+function EnumDropdown({ anchor, options, optionLabels, current, enumMode, multi, initialQuery = '', onSelect, onLeave, onClose }: {
   /** The cell (<td>) the dropdown belongs to — the portal positions off its
    *  viewport rect (UFX P7 item 2). */
   anchor: HTMLElement
@@ -190,10 +192,13 @@ function EnumDropdown({ anchor, options, optionLabels, current, enumMode, multi,
   initialQuery?: string
   /** #14 — dir is how the value was committed: Enter→'down', Tab→'right',
    *  mouse-click→undefined (stay on the cell). */
-  onSelect: (v: string, dir?: 'right' | 'down') => void; onClose: () => void
+  onSelect: (v: string, dir?: 'right' | 'down') => void
+  /** Enter or Tab without a choice: the list closes, the cell keeps its value, and the next cell comes. */
+  onLeave: (dir?: 'right' | 'down') => void
+  onClose: () => void
 }) {
   const [query, setQuery] = useState(initialQuery)
-  const [hi, setHi] = useState(0)
+  const [hi, setHi] = useState(-1)
   const listRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -267,10 +272,12 @@ function EnumDropdown({ anchor, options, optionLabels, current, enumMode, multi,
   const totalItems = visible.length + (hasCustom ? 1 : 0)
   const listId = useId()
 
-  // Focus the search box on open; if seeded with a typed char, place the caret
-  // at the end so the next keystroke appends (Excel-style type-to-replace).
-  useEffect(() => { const el = searchRef.current; if (el) { el.focus(); const n = el.value.length; el.setSelectionRange(n, n) } }, [])
-  useEffect(() => { setHi(0) }, [filtered])
+  // Focus the search box once the menu stands in its place (a hidden box takes no focus, so every key went to the page
+  // behind); if seeded with a typed char, place the caret at the end so the next keystroke appends (Excel-style type-to-replace).
+  const placed = pos !== null
+  useEffect(() => { const el = searchRef.current; if (placed && el) { el.focus(); const n = el.value.length; el.setSelectionRange(n, n) } }, [placed])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setHi(litLine({ query, many: !!multi, shown: visible, current })) }, [filtered])
   useEffect(() => { (listRef.current?.children[hi] as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' }) }, [hi])
   useEffect(() => {
     // Portaled: the menu root (not the td) owns the click-outside boundary —
@@ -290,6 +297,7 @@ function EnumDropdown({ anchor, options, optionLabels, current, enumMode, multi,
   }
 
   function commit(idx: number, dir?: 'right' | 'down') {
+    if (!takesLine({ lit: idx, many: !!multi, shown: visible, current })) { onLeave(dir); return }
     if (idx === visible.length && hasCustom) { choose(query.trim(), dir); return }
     if (visible[idx] != null) choose(visible[idx], dir)
   }
@@ -322,7 +330,7 @@ function EnumDropdown({ anchor, options, optionLabels, current, enumMode, multi,
         <input ref={searchRef} type="text" value={query} onChange={(e) => setQuery(e.target.value)}
           placeholder={enumMode === 'strict' ? 'Search eBay’s values…' : multi ? 'Search or add values…' : 'Search or type your own…'}
           role="combobox" aria-expanded={true} aria-autocomplete="list" aria-controls={listId}
-          aria-activedescendant={totalItems > 0 ? `${listId}-opt-${hi}` : undefined}
+          aria-activedescendant={hi >= 0 && totalItems > 0 ? `${listId}-opt-${hi}` : undefined}
           aria-label="Search or type a value"
           className="w-full text-xs px-1.5 py-1 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500" />
       </div>
@@ -332,7 +340,7 @@ function EnumDropdown({ anchor, options, optionLabels, current, enumMode, multi,
           return (
           <div key={opt || '_empty'} id={`${listId}-opt-${i}`} role="option" aria-selected={isOn}
             onMouseDown={(e) => { e.preventDefault(); choose(opt) }}
-            onMouseEnter={() => setHi(i)}
+            onMouseMove={(e) => { if (e.movementX || e.movementY) setHi(i) }}
             className={cn('px-3 py-1.5 text-xs cursor-pointer flex items-center gap-1.5',
               i === hi ? 'bg-blue-500 text-white'
               : isOn ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-medium'
@@ -360,7 +368,7 @@ function EnumDropdown({ anchor, options, optionLabels, current, enumMode, multi,
         {hasCustom && (
           <div id={`${listId}-opt-${visible.length}`} role="option" aria-selected={false}
             onMouseDown={(e) => { e.preventDefault(); choose(query.trim()) }}
-            onMouseEnter={() => setHi(visible.length)}
+            onMouseMove={(e) => { if (e.movementX || e.movementY) setHi(visible.length) }}
             className={cn('px-3 py-1.5 text-xs cursor-pointer border-t flex items-center gap-1.5',
               enumMode === 'strict' ? 'border-amber-200 dark:border-amber-800/60' : 'border-slate-100 dark:border-slate-700',
               hi === visible.length
@@ -711,6 +719,7 @@ function SpreadsheetCellImpl({ col, row, value, isActive, cellBg, width, cellHei
                 if (dir) onNavigate(dir); else onDeactivate()
               }
             }}
+            onLeave={(dir) => { setDropdownOpen(false); if (dir) onNavigate(dir); else onDeactivate() }}
             onClose={() => { setDropdownOpen(false); onDeactivate() }} />
         )}
       </td>
@@ -916,7 +925,7 @@ export default function FlatFileGrid({
     // Restore saved drag-drop order: reconcile saved _rowId order with current rows.
     // New rows (not in saved order) append at end; deleted ids are dropped.
     try {
-      const saved: string[] | null = JSON.parse(localStorage.getItem(`${storageKey}-row-order`) ?? 'null')
+      const saved: string[] | null = JSON.parse(keptLong.get(`${storageKey}-row-order`) ?? 'null')
       if (Array.isArray(saved) && saved.length > 0) {
         const orderMap = new Map(saved.map((id, i) => [id, i]))
         const inOrder = padded.filter((r) => orderMap.has(r._rowId))
@@ -1093,7 +1102,6 @@ export default function FlatFileGrid({
   const [showValidation,  setShowValidation]  = useState(false)
   const [searchQuery,     setSearchQuery]     = useState('')
   const [saveFlash,       setSaveFlash]       = useState(false)
-  const [aiModalOpen,     setAiModalOpen]     = useState(false)
   const [aiPanelOpen,     setAiPanelOpen]     = useState(false)
   const [replicateOpen,   setReplicateOpen]   = useState(false)
   const [matchKeys,       setMatchKeys]       = useState<Set<string>>(new Set())
@@ -2231,7 +2239,7 @@ export default function FlatFileGrid({
       const reordered = [...next.map((id) => rowMap.get(id)!).filter(Boolean), ...notDisplayed]
       // Persist row order so drag-drop survives page reload
       const ids = reordered.map((r) => r._rowId)
-      try { localStorage.setItem(`${storageKey}-row-order`, JSON.stringify(ids)) } catch {}
+      keptLong.set(`${storageKey}-row-order`, JSON.stringify(ids))
       onRowOrderChange?.(ids)  // UFX P3 — e.g. Amazon market-sync propagation
       return reordered
     })
@@ -2422,7 +2430,7 @@ export default function FlatFileGrid({
         {renderChannelStrip?.()}
 
         {/* Bar 1: menus + title + actions */}
-        <div className="px-3 h-10 flex items-center gap-2 border-b border-slate-100 dark:border-slate-800/60">
+        <div className={cn('px-3 flex items-center gap-2 border-b border-slate-100 dark:border-slate-800/60', bars.bar, bars.main)}>
           <button type="button" onClick={() => router.push('/products')}
             className="p-1 -ml-0.5 flex-shrink-0 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" aria-label="Back">
             <ChevronLeft className="w-4 h-4" />
@@ -2536,9 +2544,6 @@ export default function FlatFileGrid({
           conditionalOpen={showConditional}
           onConditionalClick={() => setShowConditional((o) => !o)}
 
-          aiBulkSelectedCount={selectedRows.size}
-          onAiBulkClick={() => setAiModalOpen(true)}
-
           aiAssistantOpen={aiPanelOpen}
           onAiAssistantClick={renderAiPanel ? () => setAiPanelOpen((o) => !o) : undefined}
 
@@ -2648,11 +2653,6 @@ export default function FlatFileGrid({
           rowCount={rows.length} selectedRowCount={selectedRows.size}
           onReplicate={async (targets, groupIds, selectedOnly) => onReplicate(targets, groupIds, selectedOnly, replicateCtx)} />
       )}
-
-      {/* AI modal */}
-      <AIBulkModal open={aiModalOpen} onClose={() => setAiModalOpen(false)}
-        selectedProductIds={[...selectedRows].flatMap((rowId) => { const row = rows.find((r) => r._rowId === rowId); return row?._productId ? [row._productId as string] : [] })}
-        marketplace={marketplace} />
 
       {/* P4 — custom groups: create popover + manage modal */}
       {groupCreate && (

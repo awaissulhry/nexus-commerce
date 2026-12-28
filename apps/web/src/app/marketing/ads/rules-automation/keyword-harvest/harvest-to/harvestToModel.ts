@@ -19,7 +19,7 @@ import { currencyOf, money, moneyText } from '../../bid/_shared/format'
 import { DEFAULT_NEW_KEY, destinationPlaces, negateAtSourceFor, suggestedTo } from '../../_shared/destinationOptions'
 import type {
   CandidateHold, HarvestCandidateRow, HarvestDestinations, HarvestMatch, HarvestTo, HistoryRow, NewCampaignInput,
-  NewPortfolioInput, PreviewAnswer, PreviewBody, PreviewItemInput, PreviewStep, Ref,
+  NewPortfolioInput, PreviewAnswer, PreviewBody, PreviewItemInput, PreviewStep, Ref, ShownHarvest,
 } from '../_shared/types'
 
 /** One change set takes at most this many terms (POST /preview `items`). */
@@ -190,6 +190,29 @@ export function termRowsOf(rows: readonly HarvestCandidateRow[], bids: Readonly<
       bidHint: [why, typeof cpc === 'number' ? `CPC now ${money(cpc, currency)}` : null].filter(Boolean).join(' · ') || null,
       moneyHidden: !('startBidCents' in r), held: rowHold(r), goesTo: suggestedPath(r),
     }
+  })
+}
+
+/** The bid that the box of a line shows: what the person typed, else the bid of the plan that goes, else what the list said. */
+export const bidInBox = (line: Pick<TermRow, 'id' | 'bidText'>, typed: Readonly<Record<string, string>>, planned: ReadonlyMap<string, number>): string =>
+  typed[line.id] === undefined && planned.has(line.id) ? moneyInput(planned.get(line.id)!) : line.bidText
+
+/** What the window shows of each search that goes, for the press: the bid in its box, its place and its blocks. The server looks once more. */
+export const shownInPlan = (plan: Pick<PreviewAnswer, 'items'>): Map<string, ShownHarvest> => new Map(plan.items.filter((i) => i.ok && i.destination).map((i) => [i.candidateId, {
+  adGroupId: i.destination!.kind === 'existing' ? i.destination!.adGroup.id : null, ...(i.bidCents === undefined ? {} : { bidCents: i.bidCents }), blocks: [...i.sources, ...i.funnel].filter((b) => b.action === 'negate').map((b) => b.adGroup.id),
+}]))
+
+/**
+ * The plan has another bid, or another place, than the list said: the list was read before something moved, so the window says it. Only
+ * what the list showed is compared: no bid yet, a number the person typed, or money that is hidden, is not a change.
+ */
+export function movedIn(rows: readonly Pick<HarvestCandidateRow, 'id' | 'startBidCents' | 'destination'>[], plan: Pick<PreviewAnswer, 'items'>, typed: Readonly<Record<string, string>> = {}): boolean {
+  const listed = new Map(rows.map((r) => [r.id, r]))
+  return plan.items.some((i) => {
+    const r = listed.get(i.candidateId), was = r?.destination, goes = i.destination
+    if (!r || !i.ok) return false
+    if (typed[r.id] === undefined && typeof r.startBidCents === 'number' && typeof i.bidCents === 'number' && i.bidCents !== r.startBidCents) return true
+    return was?.kind === 'existing' && goes?.kind === 'existing' && goes.adGroup.id !== was.adGroup.id
   })
 }
 
@@ -563,11 +586,28 @@ export function newCampaignHold(answer: Pick<PreviewAnswer, 'items'> | null, mar
 /** The new-campaign refusals no field of the window can change (R9). */
 const MARKET_HOLDS: readonly RegExp[] = [/no daily spend ceiling/i, /advertise no SKU/i, /owns no (?:Sponsored Products )?campaign/i]
 
+/** The limit that decided a bid that Nexus proposes, out of the server's reason. It names every one that held it: the last one stands. */
+export interface BidLimit { side: 'highest' | 'lowest'; of: string }
+export function limitOf(why: string | null | undefined): BidLimit | null {
+  const m = [...(why ?? '').matchAll(/held by the (?:(strategy|campaign's) )?(highest|lowest) bid(?: of "([^"]*)")?/g)].at(-1)
+  return m ? { side: m[2] as BidLimit['side'], of: m[3] ? `“${m[3]}”` : m[1] === "campaign's" ? 'the campaign' : 'your ads strategy' } : null
+}
+/** "raised to the lowest bid of “Italy”". */
+export const limitSaid = (l: BidLimit): string => `${l.side === 'lowest' ? 'raised to' : 'held at'} the ${l.side} bid of ${l.of}`
+/** The proposed bids of a plan that a limit decided, one line for each limit, the ones that went up first. A bid that the person typed is theirs. */
+export function heldBids(plan: Pick<PreviewAnswer, 'items'>, typed: Readonly<Record<string, string>>): Array<{ limit: BidLimit; n: number }> {
+  const by = new Map<string, { limit: BidLimit; n: number }>()
+  for (const i of plan.items) { const limit = i.ok && typed[i.candidateId] === undefined ? limitOf(i.bidWhy) : null; if (limit) { const k = limitSaid(limit); by.set(k, { limit, n: (by.get(k)?.n ?? 0) + 1 }) } }
+  return [...by.values()].sort((a, b) => Number(b.limit.side === 'lowest') - Number(a.limit.side === 'lowest'))
+}
+
 /** The start bid's why, in a few words (S3): never the brain's formula. */
 export function bidWhyWords(why: string | null | undefined): string | null {
   const w = (why ?? '').toLowerCase()
   if (!w) return null
   if (w.startsWith('the bid you set')) return 'Your bid'
+  const limit = limitOf(why)
+  if (limit) return limitSaid(limit).replace(/^./, (c) => c.toUpperCase())
   if (w.includes('goal bid')) return 'For your target ACoS'
   if (w.includes('cost per click')) return w.includes('held inside') ? 'Your CPC, inside your bid limits' : 'Your CPC'
   return null

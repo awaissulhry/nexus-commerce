@@ -11,7 +11,7 @@ describe('a number typed in the record', () => {
     expect(typedNumber('  ', true)).toEqual({ value: '' })
   })
   it('money that reads two ways is asked for, never guessed; a weight is the decimal it looks like', () => {
-    expect(typedNumber('1.050', true)).toHaveProperty('problem', expect.stringContaining('1050 or as 1.05'))
+    expect(typedNumber('1.050', true)).toEqual({ problem: '1.050 can be 1050 or 1,05. Type 1050 or 1,05.' })
     expect(typedNumber('1,234', false)).toEqual({ value: '1.234' })
   })
   it('words are no number, and nothing is saved', () => {

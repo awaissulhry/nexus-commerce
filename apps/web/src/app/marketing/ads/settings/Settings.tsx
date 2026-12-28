@@ -24,7 +24,7 @@ export function Settings() {
   const [q, put] = useAddress(), t = TABS.find((x) => x.id === q.get('tab')) ?? TABS[0], part = { q, put }
   return (
     <AdsPage crumb={t.id === 'start' ? undefined : t.label} title={t.title} subtitle={t.sub}>
-      <Tabs size="lg" ariaLabel="Ads settings" active={t.id} onChange={(id) => put({ tab: id === 'start' ? null : id, open: null, ltab: null, view: null, ask: null }, true)} tabs={TABS.map((x) => ({ id: x.id, label: x.label }))} />
+      <Tabs size="lg" overflow="scroll" ariaLabel="Ads settings" active={t.id} onChange={(id) => put({ tab: id === 'start' ? null : id, open: null, ltab: null, view: null, ask: null }, true)} tabs={TABS.map((x) => ({ id: x.id, label: x.label }))} />
       {t.id === 'start' ? <Start /> : t.id === 'connections' ? <Connections {...part} /> : t.id === 'trust' ? <Trust {...part} /> : t.id === 'limits' ? <Limits {...part} /> : t.id === 'automation' ? <Automation /> : t.id === 'alerts' ? <Alerts /> : <People />}
     </AdsPage>
   )

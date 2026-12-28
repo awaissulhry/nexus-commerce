@@ -138,6 +138,25 @@ describe('S9 — a new product never takes a SKU another product\'s listing hold
     expect(await count('kept-1')).toBe(0)
   })
 
+  it('a launch never makes the target cost the selling price, and its supplier is the one Replenishment orders from', async () => {
+    const db = database.client
+    const { projectId, supplierId } = await inside(async () => {
+      const supplier = await db.supplier.create({ data: { name: 'S9 Factory' } as never })
+      const project = await db.developmentProject.create({ data: { code: 'PD-S9-2', name: 'Launch glove', targetCostCents: 1200 } as never })
+      await db.developmentProjectSupplier.create({ data: { projectId: project.id, supplierId: supplier.id, isSelected: true, quotedCostCents: 1150 } as never })
+      return { projectId: project.id, supplierId: supplier.id }
+    })
+    const response = await post(`/api/fulfillment/development/projects/${projectId}/launch`, {})
+    expect(response.statusCode, response.body).toBe(200)
+    expect(response.json()).toMatchObject({ needsPrice: true })
+    const productId = response.json().linkedProductId as string
+    await inside(async () => {
+      expect(Number((await db.product.findUniqueOrThrow({ where: { id: productId } })).basePrice)).toBe(0)
+      expect(await db.supplierProduct.findFirst({ where: { productId } })).toMatchObject({ supplierId, isPrimary: true, costCents: 1150 })
+      expect(await db.replenishmentRule.findFirst({ where: { productId } })).toMatchObject({ preferredSupplierId: supplierId })
+    })
+  })
+
   it('control: a free SKU, and a SKU only another business holds as a channel SKU, are created', async () => {
     const free = await post('/api/products', { sku: 'S9-FREE-1', name: 'Free jacket', kind: 'single' })
     expect(free.statusCode, free.body).toBeLessThan(300)

@@ -417,7 +417,9 @@
     ]
   },
   "RepricingRule": {
-    "scalar": {},
+    "scalar": {
+      "copiedFrom": "workspace_copiedFrom"
+    },
     "compound": {
       "productId_channel_marketplace": [
         "productId",
@@ -439,7 +441,9 @@
     ]
   },
   "RepricingDecision": {
-    "scalar": {},
+    "scalar": {
+      "waitsFor": "workspace_waitsFor"
+    },
     "compound": {},
     "relations": [
       {
@@ -447,6 +451,16 @@
         "model": "RepricingRule",
         "from": [
           "ruleId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "channelListing",
+        "model": "ChannelListing",
+        "from": [
+          "channelListingId"
         ],
         "to": [
           "id"
@@ -1741,7 +1755,18 @@
       "email": "workspace_email"
     },
     "compound": {},
-    "relations": []
+    "relations": [
+      {
+        "field": "joinedInto",
+        "model": "Customer",
+        "from": [
+          "joinedIntoId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
   },
   "CustomerSegment": {
     "scalar": {
@@ -2320,7 +2345,16 @@
   },
   "APlusContent": {
     "scalar": {},
-    "compound": {},
+    "compound": {
+      "aplus_amazon_document": [
+        "accountId",
+        "marketplace",
+        "amazonDocumentId"
+      ],
+      "aplus_source": [
+        "sourceKey"
+      ]
+    },
     "relations": [
       {
         "field": "master",
@@ -3395,7 +3429,8 @@
     "scalar": {
       "poNumber": "workspace_poNumber",
       "supplierAckToken": "workspace_supplierAckToken",
-      "approverAckToken": "workspace_approverAckToken"
+      "approverAckToken": "workspace_approverAckToken",
+      "createKey": "workspace_createKey"
     },
     "compound": {},
     "relations": [
@@ -4743,14 +4778,51 @@
     ]
   },
   "BuyerMessage": {
-    "scalar": {},
-    "compound": {},
+    "scalar": {
+      "sendKey": "workspace_sendKey"
+    },
+    "compound": {
+      "workspace_externalMessage": [
+        "channel",
+        "externalMessageId"
+      ]
+    },
     "relations": [
       {
         "field": "order",
         "model": "Order",
         "from": [
           "orderId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "thread",
+        "model": "BuyerThread",
+        "from": [
+          "threadId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "messageTemplate",
+        "model": "MessageTemplate",
+        "from": [
+          "templateId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "run",
+        "model": "MessageRuleRun",
+        "from": [
+          "runId"
         ],
         "to": [
           "id"
@@ -6009,6 +6081,16 @@
         "to": [
           "id"
         ]
+      },
+      {
+        "field": "purchaseOrder",
+        "model": "PurchaseOrder",
+        "from": [
+          "purchaseOrderId"
+        ],
+        "to": [
+          "id"
+        ]
       }
     ]
   },
@@ -7220,6 +7302,27 @@
       }
     ]
   },
+  "OrderNotTaken": {
+    "scalar": {},
+    "compound": {
+      "channel_channelOrderId": [
+        "channel",
+        "channelOrderId"
+      ]
+    },
+    "relations": [
+      {
+        "field": "connection",
+        "model": "ChannelConnection",
+        "from": [
+          "connectionId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
   "ShopifyOrderIngest": {
     "scalar": {
       "connectionId": "workspace_connectionId"
@@ -7763,5 +7866,510 @@
     },
     "compound": {},
     "relations": []
+  },
+  "MediaZipPhoto": {
+    "scalar": {},
+    "compound": {
+      "media_zip_photo": [
+        "sourceKey"
+      ]
+    },
+    "relations": []
+  },
+  "MediaUpload": {
+    "scalar": {},
+    "compound": {
+      "media_upload_saving": [
+        "savingKey"
+      ]
+    },
+    "relations": []
+  },
+  "MediaPublishRun": {
+    "scalar": {},
+    "compound": {
+      "media_publish_press": [
+        "requestKey"
+      ]
+    },
+    "relations": []
+  },
+  "MediaPublishLine": {
+    "scalar": {},
+    "compound": {
+      "media_publish_open": [
+        "openKey"
+      ]
+    },
+    "relations": []
+  },
+  "MediaLiveRead": {
+    "scalar": {},
+    "compound": {
+      "media_live_place": [
+        "productId",
+        "placeKey",
+        "market"
+      ]
+    },
+    "relations": []
+  },
+  "MediaPlanMove": {
+    "scalar": {},
+    "compound": {
+      "media_plan_move": [
+        "productId"
+      ]
+    },
+    "relations": []
+  },
+  "MediaPhotoRemoval": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "BuyerThread": {
+    "scalar": {
+      "threadKey": "workspace_threadKey"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "connection",
+        "model": "ChannelConnection",
+        "from": [
+          "connectionId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "source",
+        "model": "MessageSource",
+        "from": [
+          "sourceId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "order",
+        "model": "Order",
+        "from": [
+          "orderId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "customer",
+        "model": "Customer",
+        "from": [
+          "customerId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "product",
+        "model": "Product",
+        "from": [
+          "productId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "BuyerMessageFile": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "message",
+        "model": "BuyerMessage",
+        "from": [
+          "messageId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "MessageSource": {
+    "scalar": {
+      "sourceKey": "workspace_sourceKey"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "connection",
+        "model": "ChannelConnection",
+        "from": [
+          "connectionId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "MessageRule": {
+    "scalar": {
+      "name": "workspace_name"
+    },
+    "compound": {},
+    "relations": []
+  },
+  "MessageRuleText": {
+    "scalar": {},
+    "compound": {
+      "workspace_rule_target": [
+        "ruleId",
+        "level",
+        "targetId"
+      ]
+    },
+    "relations": [
+      {
+        "field": "rule",
+        "model": "MessageRule",
+        "from": [
+          "ruleId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "MessageRuleRun": {
+    "scalar": {
+      "onceKey": "workspace_onceKey"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "rule",
+        "model": "MessageRule",
+        "from": [
+          "ruleId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "order",
+        "model": "Order",
+        "from": [
+          "orderId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "thread",
+        "model": "BuyerThread",
+        "from": [
+          "threadId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "MessageTemplate": {
+    "scalar": {
+      "name": "workspace_name",
+      "shortcut": "workspace_shortcut"
+    },
+    "compound": {},
+    "relations": []
+  },
+  "MessageSettings": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "BodySizeTable": {
+    "scalar": {},
+    "compound": {
+      "workspace_target": [
+        "level",
+        "targetId"
+      ]
+    },
+    "relations": []
+  },
+  "VatRate": {
+    "scalar": {},
+    "compound": {
+      "country_area_fromDay": [
+        "country",
+        "area",
+        "fromDay"
+      ]
+    },
+    "relations": []
+  },
+  "InsightsNote": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "InsightsDayText": {
+    "scalar": {},
+    "compound": {
+      "day_language": [
+        "day",
+        "language"
+      ]
+    },
+    "relations": []
+  },
+  "AplusSend": {
+    "scalar": {},
+    "compound": {
+      "aplus_send_press": [
+        "requestKey"
+      ],
+      "aplus_send_open": [
+        "openKey"
+      ]
+    },
+    "relations": []
+  },
+  "AplusRead": {
+    "scalar": {},
+    "compound": {
+      "aplus_read_market": [
+        "accountId",
+        "market"
+      ]
+    },
+    "relations": []
+  },
+  "LibraryRemoval": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "ChannelCancel": {
+    "scalar": {
+      "openOrderId": "workspace_openOrderId"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "order",
+        "model": "Order",
+        "from": [
+          "orderId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "PriceSale": {
+    "scalar": {
+      "madeFrom": "workspace_madeFrom"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "event",
+        "model": "RetailEvent",
+        "from": [
+          "eventId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "PriceSaleLine": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "sale",
+        "model": "PriceSale",
+        "from": [
+          "saleId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "channelListing",
+        "model": "ChannelListing",
+        "from": [
+          "channelListingId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "OrderLineChange": {
+    "scalar": {
+      "openOrderId": "workspace_openOrderId"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "order",
+        "model": "Order",
+        "from": [
+          "orderId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "orderItem",
+        "model": "OrderItem",
+        "from": [
+          "orderItemId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "FamilySuggestionNo": {
+    "scalar": {
+      "key": "workspace_key"
+    },
+    "compound": {},
+    "relations": []
+  },
+  "ProductPlaceNo": {
+    "scalar": {},
+    "compound": {
+      "productId_channel_marketplace": [
+        "productId",
+        "channel",
+        "marketplace"
+      ]
+    },
+    "relations": []
+  },
+  "AiTextRun": {
+    "scalar": {
+      "requestKey": "workspace_requestKey"
+    },
+    "compound": {},
+    "relations": []
+  },
+  "AiTextDraft": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "run",
+        "model": "AiTextRun",
+        "from": [
+          "runId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "ReturnException": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "ReturnSettings": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "ReturnSwap": {
+    "scalar": {
+      "openReturnId": "workspace_openReturnId"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "return",
+        "model": "Return",
+        "from": [
+          "returnId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "ReturnChannelStep": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "return",
+        "model": "Return",
+        "from": [
+          "returnId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "ReturnClaim": {
+    "scalar": {
+      "sourceKey": "workspace_sourceKey"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "return",
+        "model": "Return",
+        "from": [
+          "returnId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "ReturnNote": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "return",
+        "model": "Return",
+        "from": [
+          "returnId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
   }
 }

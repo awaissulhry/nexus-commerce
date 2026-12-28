@@ -662,7 +662,7 @@ export async function persistMapping(channel: string, code: string, current: Mar
         await tx.mappingRevision.create({ data: { channel, code, version: (last?.version ?? 0) + 1,
           snapshot: current as unknown as Prisma.InputJsonValue, reason: audit ? `Standing rule activated from impact review ${audit.impactJobId}` : 'Mapping change; stored product facts and listing overrides preserved' } })
       }, { isolationLevel: 'Serializable', timeout: 60_000 })
-      return
+      break
     } catch (error) {
       // A serialization conflict rolls the whole transaction back. Repeat every
       // input/revision check; never retry a stale snapshot or validation refusal.
@@ -670,6 +670,8 @@ export async function persistMapping(channel: string, code: string, current: Mar
       throw error
     }
   }
+  // A category or a rule changed for this destination: its dots are checked again without a person (never fails this save).
+  await (await import('./schema-change-impact.service.js')).recheckDestination(channel, code)
 }
 
 /** Upsert one field's rule, preserving every other field already in

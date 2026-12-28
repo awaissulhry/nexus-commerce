@@ -17,7 +17,7 @@ export function StockBar({ s, now = Date.now() }: { s: AdsProductFacts['stock'];
   const d = s.units <= 0 ? 0 : s.days, come = s.next ? Math.max(0, Math.round((Date.parse(`${s.next.day}T00:00:00Z`) - now) / DAY)) : null, max = Math.max(60, d ?? 0, come ?? 0), gap = d !== null && come !== null && come > d ? come - d : 0, w = (n: number) => `${Math.min(100, (n / max) * 100)}%`
   return (
     <span className="ads-p-stock"><span className="l"><b data-tone={s.units <= 0 ? 'bad' : d !== null && d < 14 ? 'warn' : undefined}>{s.units <= 0 ? 'Sold out' : d === null ? 'Not known' : d > 365 ? 'Over a year' : `${d} ${d === 1 ? 'day' : 'days'}`}</b>{(d !== null || come !== null) && <span className="bar" aria-hidden>{d !== null && d > 0 && <i className="have" data-low={d < 14 || undefined} style={{ width: w(d) }} />}{gap > 0 && <i className="gap" style={{ left: w(d!), width: w(gap) }} />}{come !== null && <i className="truck" style={{ left: w(come) }} />}</span>}</span>
-      <em>{s.next ? `Next: ${dayWords(s.next.day)}, ${s.next.units.toLocaleString('en-GB')}` : 'No delivery planned'}</em></span>
+      <em>{s.next ? `Next: ${dayWords(s.next.day)}, ${s.next.units.toLocaleString('en-GB')}` : 'None planned'}</em></span>
   )
 }
 /** One letter for each size. What is gone is crossed out, and the words say how many buyers find theirs. */

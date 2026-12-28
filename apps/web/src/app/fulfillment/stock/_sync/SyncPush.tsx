@@ -10,7 +10,7 @@
  *   Live alerts    the six SSE sync alerts, newest first, at most five, each dismissible (ControlTowerBanner)
  *   Grid           one row per product, its variants under it (Expand all / Collapse all; a filter opens every one), tick → Push now,
  *                  one column per channel: a cell per market with status, number, when, "suppressed"; Preview (the
- *                  read-only delta), Push now (= Resync), Suppress / Activate (offerActive) — none on FBA cells.
+ *                  read-only delta), Push now (PushNowDialog: the stock number, asked first), Suppress / Activate (offerActive) — none on FBA cells.
  *                  Toolbar: search SKU, Status (several), Channel, Clear · Expand all, Collapse all, Dead letters (DLQ
  *                  badge → the outbound queue), Retry failed…, Columns (+ density). Footer: count, pager, keys.
  *   Push heal      the heal job's rules (ST-1 §2.2 "Push failures") and its last run
@@ -30,6 +30,8 @@ import { useInvalidationChannel, type InvalidationType } from '@/lib/sync/invali
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
+import { QueueRetryDialog } from '@/app/_shared/queue-retry/QueueRetryDialog'
+import { usePageKeys } from '@/lib/page-keys'
 import { comingLater } from '../../_lib/heldWords'
 import { whenWords } from '../../_lib/whenWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
@@ -40,22 +42,23 @@ import { useChildRows } from '../../_ui/table/useChildRows'
 import { DENSITY_SIZE } from '../sync-control/sync-control-shared'
 import { OLD_PAGES } from './syncApi'
 import {
-  DEAD_LETTERS_URL, OUTBOUND_QUEUE_PAGE, SYNC_DIAGNOSTICS_URL, orderEventsUrl, patchOfferActive, postResync, postRetryFailed,
+  DEAD_LETTERS_URL, OUTBOUND_QUEUE_PAGE, SYNC_DIAGNOSTICS_URL, orderEventsUrl, patchOfferActive,
   readControlTower, readDelta, type WriteAnswer,
 } from './syncPushApi'
 import {
   ALERT_TYPES, PUSH_MAX, STATUS_TONE, STATUS_WORDS, addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower,
-  isNeedsYou, pct, problemWords, problemsByChannel, pushTickWords, pushable, resyncManyWords, resyncWords, retryResultWords, retryWords, rowStatus,
+  isNeedsYou, pct, problemWords, readCount, retryFailedWords, problemsByChannel, pushTickWords, pushable, failedListings, retryScopeWords, rowStatus,
   shownCells, statusChipWords, statusCounts, suppressWords, tickedPush, towerChannels, towerItems, whereWords, worstOf,
   type DeltaAnswer, type PushAlert, type TowerCell, type TowerItem, type TowerRow,
 } from './syncPushModel'
+import { PushNowDialog } from './PushNowDialog'
 import { channelWord, type Row } from './syncModel'
 import { AREA_PAGE_SIZES, DEFAULT_SYNC_PARAMS, NEEDS_YOU, PUSH_STATUSES, type PushStatus, type SyncParams } from './syncParams'
 import s from './sync.module.css'
 
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'listing.updated', 'product.updated']
 const KEY_HINTS: KeyHint[] = [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'e', label: 'Expand all' }, { keyLabel: 'r', label: 'Refresh' }, { keyLabel: 'Esc', label: 'Clear the ticks' }]
-const HEAL_LATER = comingLater('the heal job\'s server switch and its queued / skipped counts are not read by any route yet')
+const HEAL_LATER = comingLater('not shown here yet')
 const ITEM_KEY = (i: TowerItem) => i.key
 const HAS_VARIANTS = (i: TowerItem) => i.kids.length > 0
 const VARIANTS_OF = (i: TowerItem) => i.kids
@@ -63,7 +66,7 @@ const VARIANT_WORDS = (i: TowerItem) => `${i.kids.length} ${i.kids.length === 1 
 const NAME_OF = (i: TowerItem) => i.name
 const NONE: ReadonlySet<string> = new Set()
 const NOT_PUSHABLE = 'Nothing to push here: Amazon-managed (FBA), or not listed'
-const FOOT = 'Push now = the Resync route the control tower used. Suppress / Activate turns the offer off or on (not a stock number) and is never offered on FBA cells. Counts follow the filters.'
+const FOOT = 'Push now sends the stock number again, never the price. Suppress / Activate turns the offer off or on (not a stock number) and is never offered on FBA cells. Counts follow the filters.'
 
 export interface SyncPushProps {
   state: SyncParams
@@ -138,11 +141,9 @@ function useAlerts() {
   return { alerts, dismiss }
 }
 
+/** Push now is asked in its own window (PushNowDialog); this is the offer's off / on. */
 type Ask =
-  | { kind: 'resync'; cell: TowerCell; sku: string }
-  | { kind: 'resyncMany'; listingIds: string[] }
   | { kind: 'suppress'; cell: TowerCell; row: TowerRow; activate: boolean }
-  | { kind: 'retry'; channel: string | null; rows: number | null }
 
 export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone }: SyncPushProps) {
   const tower = useTower(state.q, refreshTick)
@@ -219,24 +220,9 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
   const run = useCallback(async (next: Ask) => {
     setBusy(next.kind)
     try {
-      if (next.kind === 'resync') {
-        const label = whereWords(next.cell.channel, next.cell.marketplace)
-        const a = await postResync([next.cell.channelListingId])
-        const job = typeof a.body?.jobId === 'string' ? ` · job ${a.body.jobId.slice(-6)}` : ''
-        answered(a, `Resync queued · ${next.sku} on ${label}${job}`)
-      } else if (next.kind === 'resyncMany') {
-        const a = await postResync(next.listingIds)
-        const job = typeof a.body?.jobId === 'string' ? ` · job ${a.body.jobId.slice(-6)}` : ''
-        if (answered(a, `Resync queued · ${next.listingIds.length.toLocaleString('en-GB')} ${next.listingIds.length === 1 ? 'listing' : 'listings'}${job}`)) clearTicks()
-      } else if (next.kind === 'suppress') {
-        const label = whereWords(next.cell.channel, next.cell.marketplace)
-        const a = await patchOfferActive(next.row.productId, next.cell.channel, next.cell.marketplace, next.activate)
-        answered(a, `${next.activate ? 'Activate' : 'Suppress'} · ${next.row.sku} on ${label}`)
-      } else {
-        const a = await postRetryFailed(next.channel)
-        answered(a, retryResultWords(next.channel, a.body as { count?: number; heldSkipped?: number; note?: string } | null))
-        dead.refetch()
-      }
+      const label = whereWords(next.cell.channel, next.cell.marketplace)
+      const a = await patchOfferActive(next.row.productId, next.cell.channel, next.cell.marketplace, next.activate)
+      answered(a, `${next.activate ? 'Activate' : 'Suppress'} · ${next.row.sku} on ${label}`)
     } catch (e) {
       setNotice({ tone: 'danger', text: e instanceof Error ? e.message : String(e) })
     } finally {
@@ -245,15 +231,14 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       setPreview(null)
       void tower.refresh()
     }
-  }, [answered, dead, tower, clearTicks])
+  }, [answered, tower])
+  const [push, setPush] = useState<{ listingIds: string[]; scope: string; ticked?: boolean } | null>(null)
+  const pushOne = useCallback((cell: TowerCell, sku: string) => { setPreview(null); setPush({ listingIds: [cell.channelListingId], scope: `${sku} on ${whereWords(cell.channel, cell.marketplace)}` }) }, [])
 
-  const retryChannel = state.channels.length === 1 ? state.channels[0]! : null
-  const retryRows = useMemo(() => {
-    const st = dead.data?.stats
-    if (!st) return null
-    if (retryChannel) { const c = st.byChannel?.[retryChannel]; return c ? c.failed + c.dead : null }
-    return (st.failed ?? 0) + (st.dead ?? 0)
-  }, [dead.data, retryChannel])
+  // Retry failed follows the screen: the failed listings under the search and the filters, on every page.
+  const failed = useMemo(() => failedListings(filtered, state.channels, fba), [filtered, state.channels, fba])
+  const [retrying, setRetrying] = useState(false)
+  const retryHeld = held ?? (failed.length === 0 ? 'No failed push on this screen.' : null)
   const deadLetters = dead.data?.stats?.dead ?? null
 
   // ── Keys: / search · e expand all (r refresh and Esc are the page's and the dialogs') ──
@@ -270,6 +255,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [allGroups, expanded, expandAll, collapseAll, tickedKeys, clearTicks])
+  usePageKeys(phone ? null : KEY_HINTS)
 
   // ── Columns + density (one dialog) ──
   const [colsOpen, setColsOpen] = useState(false)
@@ -318,7 +304,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       return [
         ...(cells.length > 1 ? [{ id: `${id}:h`, heading: true, label: whereWords(c.channel, c.marketplace) }] : []),
         { id: `${id}:preview`, label: 'Preview the push…', icon: <Eye size={13} aria-hidden />, onSelect: () => setPreview({ cell: c, sku: row.sku }) },
-        { id: `${id}:push`, label: 'Push now…', icon: <Send size={13} aria-hidden />, onSelect: () => setAsk({ kind: 'resync', cell: c, sku: row.sku }), ...why },
+        { id: `${id}:push`, label: 'Push now…', icon: <Send size={13} aria-hidden />, onSelect: () => pushOne(c, row.sku), ...why },
         { id: `${id}:offer`, label: c.offerActive ? 'Suppress pushes…' : 'Activate pushes…', icon: c.offerActive ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />,
           onSelect: () => setAsk({ kind: 'suppress', cell: c, row, activate: !c.offerActive }), ...why },
       ]
@@ -362,15 +348,15 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
 
   const strip = (
     <section className={s.pushStrip} aria-label="Push status, every listing">
-      <p className={s.muted}><b>Push status, every listing</b> <b className={s.num}>{tower.data ? countTotal : '…'}</b> SKUs · <span className={needYou ? s.dangerText : undefined}>{needYou} need you</span> · counts follow the filters</p>
+      <p className={s.muted}><b>Push status, every listing</b> <b className={s.num}>{readCount(countTotal, !!tower.data)}</b> SKUs · <span className={needYou ? s.dangerText : undefined}>{readCount(needYou, !!tower.data)} need you</span> · counts follow the filters</p>
       <span className={s.statusBar} aria-hidden>
         {PUSH_STATUSES.map((k) => counts[k] > 0 && <span key={k} className={s[`tone_${STATUS_TONE[k] === 'info' ? 'primary' : STATUS_TONE[k] === 'neutral' ? 'neutral' : STATUS_TONE[k]}`]} style={{ flexGrow: counts[k] }} />)}
       </span>
       <span className={s.statusChips}>
         {PUSH_STATUSES.map((k) => (
-          <Button key={k} size="xs" variant={state.pushStatus.includes(k) ? 'tonal' : 'secondary'} aria-pressed={state.pushStatus.includes(k)} title={`${STATUS_WORDS[k]}: ${counts[k]}`} onClick={() => toggleStatus(k)}>
-            {phone ? <>{STATUS_WORDS[k]} <b className={s.num}>{counts[k]}</b></>
-              : <><Pill tone={STATUS_TONE[k]} dot>{STATUS_WORDS[k]}</Pill> <b className={s.num}>{counts[k]}</b> <span className={s.sub}>{pct(counts[k], countTotal)}</span></>}
+          <Button key={k} size="xs" variant={state.pushStatus.includes(k) ? 'tonal' : 'secondary'} aria-pressed={state.pushStatus.includes(k)} title={`${STATUS_WORDS[k]}: ${tower.data ? counts[k] : 'reading'}`} onClick={() => toggleStatus(k)}>
+            {phone ? <>{STATUS_WORDS[k]} <b className={s.num}>{readCount(counts[k], !!tower.data)}</b></>
+              : <><Pill tone={STATUS_TONE[k]} dot>{STATUS_WORDS[k]}</Pill> <b className={s.num}>{readCount(counts[k], !!tower.data)}</b> {tower.data && <span className={s.sub}>{pct(counts[k], countTotal)}</span>}</>}
           </Button>
         ))}
       </span>
@@ -396,7 +382,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       <Button size="sm" variant="ghost" onClick={expandAll} heldReason={allGroups.length ? null : 'No variant group on this page'}>Expand all</Button>
       <Button size="sm" variant="ghost" onClick={collapseAll} heldReason={allGroups.length ? null : 'No variant group on this page'}>Collapse all</Button>
       <Button asChild size="sm"><Link href={OUTBOUND_QUEUE_PAGE} title="Opens the outbound queue (dead letters) in Nexus">Dead letters {deadLetters != null && <Pill tone={deadLetters > 0 ? 'danger' : 'neutral'}>{deadLetters}</Pill>}</Link></Button>
-      <Button size="sm" variant="primary" heldReason={held} onClick={() => setAsk({ kind: 'retry', channel: retryChannel, rows: retryRows })}><RotateCcw size={13} aria-hidden /> {retryChannel ? `Retry failed · ${channelWord(retryChannel)}…` : 'Retry failed…'}</Button>
+      <Button size="sm" variant="primary" heldReason={retryHeld} onClick={() => setRetrying(true)}><RotateCcw size={13} aria-hidden /> {retryFailedWords(failed.length)}</Button>
       <Button size="sm" onClick={() => { setDraftDensity(density); setColsOpen(true) }} title="Columns, order and density"><Columns3 size={13} aria-hidden /> Columns</Button>
     </span>
   )
@@ -415,9 +401,10 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
   )
   const countWords = `${isNeedsYou(state.pushStatus) ? 'Needs you' : `Status: ${statusChipWords(state.pushStatus)}`} · ${skus ?? '…'} ${skus === 1 ? 'SKU' : 'SKUs'}`
 
-  const tooMany = ticked.listingIds.length > PUSH_MAX ? `One push takes at most ${PUSH_MAX.toLocaleString('en-GB')} listings: tick fewer rows` : null
+  const tooMany = ticked.listingIds.length > PUSH_MAX ? `One push takes at most ${PUSH_MAX.toLocaleString('en-GB')} listings: tick fewer rows`
+    : ticked.listingIds.length === 0 ? 'A main product has no stock number of its own: tick its sizes' : null
   const pushTicked = (
-    <Button size="sm" touch={phone} variant="primary" heldReason={held ?? tooMany} onClick={() => setAsk({ kind: 'resyncMany', listingIds: ticked.listingIds })}><Send size={13} aria-hidden /> Push now…</Button>
+    <Button size="sm" touch={phone} variant="primary" heldReason={held ?? tooMany} onClick={() => setPush({ listingIds: ticked.listingIds, scope: pushTickWords(ticked), ticked: true })}><Send size={13} aria-hidden /> Push now…</Button>
   )
   const bulkBar = tickedKeys.size > 0 && (
     <div className={s.bulk} role="region" aria-label="Bulk actions">
@@ -431,9 +418,9 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
     <section className={s.card} aria-label="Push heal">
       <h2 className={s.cardTitle}>Push heal (every 10 min)</h2>
       <ol className={s.points}>
-        <li><span className={s.pointNo}>1</span>One fresh push per dead, stuck or stale quantity row.</li>
-        <li><span className={s.pointNo}>2</span>Refused by the channel: once per 24 h. Retryable: at most 3 per 24 h, ≥ 1 h apart.</li>
-        <li><span className={s.pointNo}>3</span>Never sends where the cascade would not: held, policy, FBA, Uncounted, draft, account off.</li>
+        <li><span className={s.pointNo}>1</span>A quantity that failed, waits too long or is old is sent again once.</li>
+        <li><span className={s.pointNo}>2</span>Refused by the channel: tried again once in 24 h. No answer: at most 3 times in 24 h, 1 h apart.</li>
+        <li><span className={s.pointNo}>3</span>Not sent for listings that are held, off by a rule, at Amazon FBA, not counted, a draft, or on an account that is off.</li>
       </ol>
       <p className={s.cardFoot}>
         Last run: {heal?.lastRunAt ? `${whenWords(heal.lastRunAt)}${heal.lastStatus ? ` (${heal.lastStatus.toLowerCase()})` : ''}` : diag.error ? 'only an admin can read it' : '—'}.{' '}
@@ -453,7 +440,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
             <span className={p.dead ? s.dangerText : s.small}>{problemWords(p)}</span>
           </span>
         ))}
-        {problems.length === 0 && <span className={s.muted}>No channel listed.</span>}
+        {problems.length === 0 && <span className={s.muted}>{tower.data ? 'No channel listed.' : tower.error ? 'Not read.' : 'Reading…'}</span>}
       </div>
       <p className={s.cardFoot}>Clamped = Nexus sent less than asked so it cannot oversell. Per source push health also shows on each channel card (Overview).</p>
     </section>
@@ -467,7 +454,23 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
 
   const dialogs = <>
     {preview && <PreviewDialog cell={preview.cell} sku={preview.sku} held={held} onClose={() => setPreview(null)}
-      onPush={() => void run({ kind: 'resync', cell: preview.cell, sku: preview.sku })} />}
+      onPush={() => pushOne(preview.cell, preview.sku)} />}
+    {push && (
+      <PushNowDialog
+        listingIds={push.listingIds} scope={push.scope} onClose={() => { setPush(null); void tower.refresh() }}
+        onDone={(words, close) => {
+          setNotice({ tone: 'info', text: words })
+          if (close) { setPush(null); if (push.ticked) clearTicks() }
+          void tower.refresh()
+        }}
+      />
+    )}
+    {retrying && (
+      <QueueRetryDialog
+        request={{ filter: { tab: 'failed', channelListingIds: failed } }} scope={retryScopeWords(failed.length, state.channels)} onClose={() => setRetrying(false)}
+        onDone={(words) => { setRetrying(false); setNotice({ tone: 'info', text: words }); dead.refetch(); void tower.refresh() }}
+      />
+    )}
     {ask && <AskDialog ask={ask} busy={!!busy} onClose={() => { if (!busy) setAsk(null) }} onConfirm={() => void run(ask)} />}
     <PreferencesModal open={colsOpen} onClose={() => setColsOpen(false)} title="Columns"
       allColumns={[{ key: 'product', label: 'Product' }, ...channelCols.map((c) => ({ key: c, label: channelWord(c) }))]}
@@ -495,7 +498,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
           selection={{ selected: [...tickedKeys], onChange: (ids) => setTicked(new Set(ids)), actions: <><span className={s.bulkLine}>{pushTickWords(ticked)}</span>{pushTicked}</> }}
           count={<span>{countWords}</span>}
           tools={<span className={s.phoneTools}><FilterBar layout="chips" dimensions={[statusDim, channelDim]} onClear={clear} activeCount={(isNeedsYou(state.pushStatus) ? 0 : 1) + state.channels.length + (state.q ? 1 : 0)} />
-            <Button touch heldReason={held} onClick={() => setAsk({ kind: 'retry', channel: retryChannel, rows: retryRows })}>Retry failed…</Button></span>}
+            <Button touch heldReason={retryHeld} onClick={() => setRetrying(true)}>{retryFailedWords(failed.length)}</Button></span>}
           state={(tower.error && !tower.data) || (tower.data && pageItems.length === 0) ? emptyState : null}
           fields={{
             name: { role: 'title', draw: (i) => <span className={s.cardName}><Link href={OLD_PAGES.productEditor(i.productId)} className="nds-cell-title-link">{i.name}</Link></span> },
@@ -581,36 +584,18 @@ function PreviewDialog({ cell, sku, held, onClose, onPush }: { cell: TowerCell; 
               ))}
             </div>
             {sentence && <Banner tone={sentence.tone} title={sentence.title}>{sentence.body}</Banner>}
-            <p className={s.muted}>Read-only preview — nothing is pushed or changed. It reflects what the next FBM sync would set. Push now marks the listing as PENDING and re-queues it for channel sync.</p>
+            <p className={s.muted}>Read-only preview — nothing is pushed or changed. It reflects what the next FBM sync would set. Push now asks first, with the number that goes.</p>
           </>}
       </div>
     </Modal>
   )
 }
 
-/** The confirms: Push now (Resync), Suppress / Activate, Retry failed — the old page's words. */
+/** The confirm of Suppress / Activate — the old page's words. */
 function AskDialog({ ask, busy, onClose, onConfirm }: { ask: Ask; busy: boolean; onClose: () => void; onConfirm: () => void }) {
-  if (ask.kind === 'retry') {
-    const w = retryWords(ask.channel, ask.rows)
-    return (
-      <Modal open onClose={onClose} size="md" title={w.title} subtitle={w.subtitle}
-        footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={onConfirm} heldReason={busy ? 'Working…' : null}><RotateCcw size={13} aria-hidden /> {w.confirm}</Button></>}>
-        <div className={s.dialogBody}><p>{w.description}</p></div>
-      </Modal>
-    )
-  }
-  if (ask.kind === 'resyncMany') {
-    const w = resyncManyWords(ask.listingIds.length)
-    return (
-      <Modal open onClose={onClose} size="sm" title={w.title}
-        footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="warning" onClick={onConfirm} heldReason={busy ? 'Working…' : null}>Push now</Button></>}>
-        <div className={s.dialogBody}><p>{w.description}</p></div>
-      </Modal>
-    )
-  }
   const label = whereWords(ask.cell.channel, ask.cell.marketplace)
-  const w = ask.kind === 'resync' ? { ...resyncWords(`${ask.sku} on ${label}`), note: null } : suppressWords(label, ask.activate)
-  const confirm = ask.kind === 'resync' ? 'Push now' : ask.activate ? 'Activate' : 'Suppress'
+  const w = suppressWords(label, ask.activate)
+  const confirm = ask.activate ? 'Activate' : 'Suppress'
   return (
     <Modal open onClose={onClose} size="sm" title={w.title}
       footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="warning" onClick={onConfirm} heldReason={busy ? 'Working…' : null}>{confirm}</Button></>}>

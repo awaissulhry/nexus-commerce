@@ -13,11 +13,21 @@
 
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
+import { seesMoney } from '../lib/auth/sees-money.js'
+import { forExcel } from '../lib/csv.js'
 import {
   evaluateSegment,
   listCustomersInSegment,
   type SegmentCondition,
+  unusableConditions,
 } from '../services/customer-segment.service.js'
+
+/** Null: every rule can be used. */
+const rulesProblem = (conditions: unknown): string | null => {
+  if (!Array.isArray(conditions)) return 'Send the rules as a list.'
+  const wrong = unusableConditions(conditions as SegmentCondition[])
+  return wrong.length ? `Nexus cannot use this rule: ${wrong.map((one) => `${one?.field} ${one?.op}`).join(', ')}. Nothing was saved.` : null
+}
 
 const customerSegmentsRoutes: FastifyPluginAsync = async (fastify) => {
   // ── List segments ─────────────────────────────────────────────────────────
@@ -26,6 +36,14 @@ const customerSegmentsRoutes: FastifyPluginAsync = async (fastify) => {
       orderBy: { updatedAt: 'desc' },
     })
     return { segments }
+  })
+
+  // ── How many buyers these rules hold: a read, nothing is saved (the page used to make a group and delete it again) ──
+  fastify.post('/customers/segments/count', async (req, reply) => {
+    const { conditions = [] } = (req.body ?? {}) as { conditions?: SegmentCondition[] }
+    const problem = rulesProblem(conditions)
+    if (problem) return reply.status(400).send({ error: problem })
+    return { count: (await evaluateSegment(prisma, conditions)).count }
   })
 
   // ── Create segment ────────────────────────────────────────────────────────
@@ -39,6 +57,8 @@ const customerSegmentsRoutes: FastifyPluginAsync = async (fastify) => {
     if (!body.name?.trim()) return reply.status(400).send({ error: 'name is required' })
 
     const conditions = body.conditions ?? []
+    const problem = rulesProblem(conditions)
+    if (problem) return reply.status(400).send({ error: problem })
     const { count } = await evaluateSegment(prisma, conditions)
 
     const segment = await prisma.customerSegment.create({
@@ -65,6 +85,8 @@ const customerSegmentsRoutes: FastifyPluginAsync = async (fastify) => {
 
     let countUpdate = {}
     if (body.conditions) {
+      const problem = rulesProblem(body.conditions)
+      if (problem) return reply.status(400).send({ error: problem })
       const { count } = await evaluateSegment(prisma, body.conditions)
       countUpdate = { customerCount: count, lastCountedAt: new Date() }
     }
@@ -149,7 +171,8 @@ const customerSegmentsRoutes: FastifyPluginAsync = async (fastify) => {
       ...customers.map((c) => [
         c.email,
         `"${(c.name ?? '').replace(/"/g, '""')}"`,
-        (Number(c.totalSpentCents) / 100).toFixed(2),
+        // A file goes past the filter of the answers. The same as the file of all buyers (customers.routes.ts).
+        seesMoney(req) ? (Number(c.totalSpentCents) / 100).toFixed(2) : '',
         c.totalOrders,
         c.lastOrderAt?.toISOString().slice(0, 10) ?? '',
         c.rfmLabel ?? '',
@@ -161,7 +184,7 @@ const customerSegmentsRoutes: FastifyPluginAsync = async (fastify) => {
     return reply
       .header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', `attachment; filename="segment-${id}.csv"`)
-      .send(lines.join('\n'))
+      .send(forExcel(lines.join('\n')))
   })
 
   // ── CI.4: Bulk tag ────────────────────────────────────────────────────────

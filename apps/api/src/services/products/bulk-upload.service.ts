@@ -27,6 +27,7 @@ import ExcelJS from 'exceljs'
 // error pointing them at .xlsx; .xlsx is universally supported by
 // every spreadsheet tool from the last decade.
 import type { PrismaClient } from '@prisma/client'
+import { isMoneyKey, moneyOfText, moneyReadsTwoWays } from '../../lib/typed-money.js'
 import {
   getAvailableFields,
   type FieldDefinition,
@@ -506,7 +507,9 @@ export function coerceForField(field: FieldDefinition, raw: string): CoerceResul
     return { value: n }
   }
   if (field.type === 'number') {
-    const n = localeNumber(v)
+    const asked = isMoneyKey(field.id) ? moneyReadsTwoWays(v) : null
+    if (asked) return { error: asked }
+    const n = isMoneyKey(field.id) ? moneyOfText(v) : localeNumber(v)
     if (Number.isNaN(n)) return { error: 'Invalid number' }
     if (n < 0) return { error: 'Must be ≥ 0' }
     return { value: n }

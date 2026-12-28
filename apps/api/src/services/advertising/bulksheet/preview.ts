@@ -111,6 +111,7 @@ const money = (raw: string): number | null => {
   return 'error' in p ? null : p.value
 }
 const fmtMoney = (n: number | null | undefined) => (n == null ? '' : n.toFixed(2))
+const MONEY_FIELDS: ReadonlySet<string> = new Set(['Daily budget', 'Bid', 'Ad Group Default Bid'])
 
 /**
  * Stable fingerprint of the plan. Apply re-computes it and refuses if it moved —
@@ -449,8 +450,11 @@ export async function buildPreview(prisma: PrismaClient, jobId: string): Promise
     // worth mentioning but is NOT a conflict with their edit — blocking on it
     // would train people to click through the warning.
     const touched = fields.filter((f) => v[f] != null && v[f] !== '')
-    const collided = baselineDrift(p.baseline ?? '', currentBaseline, touched)
-    const driftedElsewhere = baselineDrift(p.baseline ?? '', currentBaseline).filter((f) => !collided.includes(f))
+    // The file asks for what stands there already (sent before, or changed by hand to the same): that is no conflict.
+    const inFile = (f: string) => (MONEY_FIELDS.has(f) ? fmtMoney(money(v[f]!)) : v[f]!)
+    const moved = baselineDrift(p.baseline ?? '', currentBaseline, touched)
+    const collided = moved.filter((f) => inFile(f) !== (current![f] ?? ''))
+    const driftedElsewhere = baselineDrift(p.baseline ?? '', currentBaseline).filter((f) => !moved.includes(f))
 
     if (collided.length) {
       const diffs = collided.map((f) => ({ field: f, current: current![f] ?? '', next: v[f] ?? '' }))
@@ -481,7 +485,7 @@ export async function buildPreview(prisma: PrismaClient, jobId: string): Promise
       if (raw == null || raw === '') continue // absent = leave alone, not "clear it"
       const cur = current[f] ?? ''
       // Compare money numerically so "20" and "20.00" are not a change.
-      const isMoney = f === 'Daily budget' || f === 'Bid' || f === 'Ad Group Default Bid'
+      const isMoney = MONEY_FIELDS.has(f)
       const next = isMoney ? fmtMoney(money(raw)) : raw
       if (next === cur) continue
       diffs.push({ field: f, current: cur, next })

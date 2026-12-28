@@ -625,10 +625,10 @@ function stopTool(direction: 'stop' | 'resume'): AgentTool {
     category: 'automation',
     description: stop
       ? 'Stop an area at once: Amazon ads automation (the account halt), eBay ads automation (its dial halt), the agent fleet, the ' +
-        'review request mailer (pause), or every switched-on rule of one domain (area rules, with domain). Waits for a person to ' +
+        'review request mailer (pause), the automatic messages to buyers (pause), or every switched-on rule of one domain (area rules, with domain). Waits for a person to ' +
         'approve it in Nexus — a business may let Claude run it by itself, since it only stops. Resumed only by resume-automation: ' +
         'a person approves every resume in Nexus.'
-      : 'Resume an area stopped by stop-automation or the breaker: Amazon ads, eBay ads, the agent fleet, the review mailer, or ' +
+      : 'Resume an area stopped by stop-automation or the breaker: Amazon ads, eBay ads, the agent fleet, the review mailer, the automatic messages to buyers, or ' +
         'the rules a stop switched off (area rules, with domain and ruleIds). Waits for a person to approve it in Nexus — always: ' +
         'a resume after a breaker trip is a person\'s decision.',
     riskTier: stop ? 'medium' : 'high',
@@ -660,7 +660,7 @@ function stopTool(direction: 'stop' | 'resume'): AgentTool {
       },
     },
     input: z.object({
-      area: z.enum(STOP_AREAS).describe('amazon-ads, ebay-ads, agent-fleet, review-mailer, or rules (every switched-on rule of one domain)'),
+      area: z.enum(STOP_AREAS).describe('amazon-ads, ebay-ads, agent-fleet, review-mailer, buyer-messages (Messages › Automatic: planned messages and untouched drafts are dropped, waiting parcels ship as ordered), or rules (every switched-on rule of one domain)'),
       domain: z.enum(RULE_DOMAINS).optional().describe('area rules: which rules (default replenishment)'),
       ruleIds: z.array(ID).max(250).optional().describe(stop ? 'area rules: only these rules (default: every switched-on rule of the domain)' : 'area rules: the rules to switch back on (from the stop)'),
       ...(stop ? { reason: z.string().trim().min(3).max(200).describe('why: shown on the halt and in the audit') } : {}),
@@ -1066,7 +1066,8 @@ const savePriceRule: AgentTool = {
   category: 'automation',
   description:
     'Create or edit a repricing rule: the min/max range, strategy (match_buy_box, beat_lowest_by_pct, beat_lowest_by_amount, ' +
-    'fixed_to_buy_box_minus, manual) and hours the repricer prices one product on one channel and market inside. Always waits ' +
+    'fixed_to_buy_box_minus, manual) and hours in which it suggests a price for one product on one channel and market. It ' +
+    'never changes a price by itself: a person uses the suggestion in Pricing, Auto-pricing. Always waits ' +
     'for a person to approve it in Nexus. A new rule is born OFF (turn-up-automation N1 switches it on, with a person). The ' +
     'range must sit inside the product\'s own pricing floor and ceiling — refused, never clamped. The preview shows what the ' +
     'rule would pick now and applies nothing. Give priceRuleId to edit (channel, market and product never change).',
@@ -1074,7 +1075,7 @@ const savePriceRule: AgentTool = {
   alwaysAsk: true,
   readOnly: false,
   requiresApprovalDefault: true,
-  // Once switched on, a rule prices the listing on the channel (live with NEXUS_REPRICER_LIVE=1).
+  // Once switched on, a rule writes suggestions in Pricing › Auto-pricing; a person's "Use this price" sends one.
   openWorld: true,
   requires: [F.repricingRulesManage, F.pricingView],
   reversibility: 'full',

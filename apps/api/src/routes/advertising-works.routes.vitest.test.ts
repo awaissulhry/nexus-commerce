@@ -40,9 +40,15 @@ it('one lesson from the settled answers, and the changes that made it worse', as
   expect(w.worse.map((x) => x.id).sort()).toEqual(['bad', 'bad-moved']); expect(w.worse.find((x) => x.id === 'bad')).toMatchObject({ name: 'lamp stands', campaign: { id: 'camp' }, from: 40, to: 60, acosWas: 20, acosIs: 50 }); expect((await works('?markets=de')).counts).toMatchObject({ better: 0, worse: 1 })
 })
 it('the look writes nothing and says which one was touched since', async () => { const r = await back({ ids: ['bad', 'bad-moved', 'good1', 'nobody'], look: true }); expect(r.body.lines.map((l: { ok: boolean }) => l.ok)).toEqual([true, false, false, false]); expect(r.body.lines[0]).toMatchObject({ from: 60, to: 40, raises: null, actionLogId: null }); expect(JSON.stringify(r.body)).not.toMatch(/Not queued|superseded|automation-detail/); expect(await bid('stands')).toBe(60) })
+it('🔴 an old bid past a limit of the person: the look says so, without a yes to it nothing is written', async () => {
+  const limit = (maxBidCents: number | null, minBidCents: number | null = null) => withWorkspace(context(), () => db().campaign.update({ where: { id: 'camp' }, data: { maxBidCents, minBidCents } })), line = async (body: object) => (await back({ ids: ['bad'], ...body })).body.lines[0]
+  await limit(null, 50); expect(await line({ look: true })).toMatchObject({ ok: true, over: [expect.stringMatching(/^bid 40¢ is below the 50¢ floor/)] }); expect(await line({})).toMatchObject({ ok: false, actionLogId: null, error: expect.stringMatching(/40¢ is below the 50¢ floor/) }); expect(await bid('stands')).toBe(60)
+  await limit(null); expect(await line({ look: true })).not.toHaveProperty('over')
+})
 it('the press puts the old bid back once; a second press is refused; another business reaches nothing', async () => {
   here = 'other'; expect((await works()).worse).toEqual([]); expect((await back({ ids: ['bad'] })).body.lines[0].ok).toBe(false); here = 'own'; expect(await bid('stands')).toBe(60)
-  expect((await back({ ids: ['bad'] })).body.lines).toMatchObject([{ id: 'bad', ok: true, to: 40 }]); expect(await bid('stands')).toBe(40); expect((await back({ ids: ['bad'] })).body.lines[0]).toMatchObject({ ok: false, error: expect.stringMatching(/already/) }); expect((await works()).worse.map((x) => x.id)).toEqual(['bad-moved'])
+  // With the yes it goes, though it is past a limit now.
+  await withWorkspace(context(), () => db().campaign.update({ where: { id: 'camp' }, data: { minBidCents: 50 } })); expect((await back({ ids: ['bad'], confirmOwnLimits: true })).body.lines).toMatchObject([{ id: 'bad', ok: true, to: 40 }]); expect(await bid('stands')).toBe(40); expect((await back({ ids: ['bad'] })).body.lines[0]).toMatchObject({ ok: false, error: expect.stringMatching(/already/) }); expect((await works()).worse.map((x) => x.id)).toEqual(['bad-moved'])
 })
 it('without the right to see the money of the ads: how often it helped, no amount; the undo needs the right of every undo', async () => {
   vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1'); who = { isOwner: false, permissions: new Set<string>([FEATURES.adsView]) }; const w = await works(); expect(w.counts.better).toBe(9); expect(w.worse[0]).toMatchObject({ from: null, to: null, acosWas: null }); who = OWNER; vi.unstubAllEnvs()

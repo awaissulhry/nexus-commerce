@@ -10,7 +10,6 @@ export { RecordDrawer, type RecordDrawerProps } from './RecordDrawer'
 export { StudioDock, STUDIO_PANEL_SELECTOR, type StudioDockProps } from './StudioDock'
 export { useRecordDrawer, useDrawerWidth, MIN_WIDTH, MAX_WIDTH, type RecordDrawerState } from './useRecordDrawer'
 export { useDrawerConfirm, type DrawerConfirmApi, type DrawerConfirmRequest } from './DrawerConfirm'
-export { sanitize } from './fields/HtmlField'
 /** §5.4 — the shared covered-cell rule. Hosts use this rather than re-deriving the threshold. */
 export {
   isCellCovered,

@@ -14,9 +14,10 @@ import type { Counts } from './menu'
 
 export interface CountAnswer { pending?: number; families?: Record<string, number> }
 /** The two numbers of the bar on top; a part that could not be read is null, and then no number stands there. */
-export interface BarAnswer { alertsOpen?: number | null; questions?: { pending: number } | null }
+export interface BarAnswer { alertsOpen?: number | null; questions?: { pending: number; ideas?: number | null } | null }
 export function countsOf(answer: CountAnswer | null, bar: BarAnswer | null = null): Counts {
-  const more = { ...(bar?.alertsOpen ? { alerts: bar.alertsOpen } : {}), ...(bar?.questions?.pending ? { suggestions: bar.questions.pending } : {}) }
+  // While Nexus still counts its ideas no number stands there: one that is half would look like new questions a minute later.
+  const half = bar?.questions?.ideas === null, more = { ...(bar?.alertsOpen ? { alerts: bar.alertsOpen } : {}), ...(half ? { suggestions: undefined } : bar?.questions?.pending ? { suggestions: bar.questions.pending } : {}) }
   if (!answer) return more
   const n = (v: unknown) => (typeof v === 'number' && v > 0 ? v : undefined)
   const f = answer.families ?? {}

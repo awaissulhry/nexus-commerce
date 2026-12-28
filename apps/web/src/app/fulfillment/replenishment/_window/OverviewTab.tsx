@@ -21,6 +21,7 @@ import {
   type DraftOutcome, type WindowRow,
 } from './skuWindowModel'
 import type { DetailBody } from './windowTypes'
+import { PO_PAGE } from '../_orders/ordersParams'
 import styles from './skuWindow.module.css'
 
 export interface OverviewTabProps {
@@ -135,10 +136,10 @@ export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome, 
 
   const way = onTheWayRows({ openPurchaseOrders: row.openPurchaseOrders, openShipments: detail?.atp?.openShipments ?? row.openShipments, fbaInbound: row.fbaInbound })
   const wayTotal = way.reduce((a, w) => a + w.units, 0)
-  const wayHref: Partial<Record<string, string>> = { pos: '/fulfillment/purchase-orders', inbound: '/fulfillment/inbound' }
+  const wayHref: Partial<Record<string, string>> = { pos: `${PO_PAGE}?view=all`, inbound: '/fulfillment/inbound' }
   const links = (
     <div className={styles.row}>
-      <Button size="sm" variant="link" asChild><Link href="/fulfillment/purchase-orders">Purchase orders</Link></Button>
+      <Button size="sm" variant="link" asChild><Link href={`${PO_PAGE}?view=all`}>Purchase orders</Link></Button>
       <Button size="sm" variant="link" asChild><Link href="/fulfillment/inbound">Inbound</Link></Button>
       {!narrow && <Button size="sm" variant="link" asChild><Link href="/fulfillment/stock/transfers">Stock › Transfers</Link></Button>}
     </div>

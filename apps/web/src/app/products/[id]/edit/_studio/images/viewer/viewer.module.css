@@ -133,3 +133,11 @@
   flex-direction: column;
   gap: 3px;
 }
+
+/* Phone: the photo on top, what is said about it under it; the window scrolls. */
+@media (max-width: 760px) {
+  .layout { flex-direction: column; overflow-y: auto; }
+  .media { flex: 0 0 46vh; }
+  .pane { width: auto; overflow: visible; border-left: 0; border-top: 1px solid var(--nds-border); }
+  .paneActions { flex-wrap: wrap; }
+}

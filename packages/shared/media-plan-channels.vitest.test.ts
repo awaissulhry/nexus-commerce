@@ -182,6 +182,33 @@ describe('language versions (D6)', () => {
     expect(pickVersion('a-en', lib, ['it'], 'it')).toMatchObject({ assetId: 'a-it', exact: true })
     expect(pickVersion('gone', lib, ['it'], 'it')).toBeNull()
   })
+  it('a photo that has words in another language only goes to the places of that language, and the check says it (03-5)', () => {
+    const lib = library(asset('cover'), asset('only-de', { languageTag: 'de' }), asset('it', { languageTag: 'it' })), one = { shared: plan({ common: ids('cover', 'only-de', 'it') }, null) }
+    expect(pickVersion('only-de', lib, ['fr'], 'it')).toMatchObject({ elsewhere: true })
+    const french = projectEbay(one, family, lib, { ...ebayIT, market: 'FR', languages: ['fr'] })
+    // The main language of the business still stands in for a missing one (D6).
+    expect(french.gallery).toEqual(['cover', 'it']); expect(french.checks.map(c => c.code)).toEqual(expect.arrayContaining(['other-language', 'language-fallback']))
+    expect(projectEbay(one, family, lib, ebayDE).gallery).toEqual(['cover', 'only-de', 'it'])
+  })
+})
+
+describe('what a channel demands of a file (03-17)', () => {
+  it('names a wrong kind, too heavy, too large; only a missing https is an error', () => {
+    const lib = library(asset('webp', { mimeType: 'image/webp' }), asset('heavy', { fileSize: 30 * 1024 * 1024, width: 12_000, height: 9_000, mimeType: 'image/png' }), asset('plain', { url: 'http://cdn.example/plain.jpg' }))
+    const one = { shared: plan({ common: ids('webp', 'heavy', 'plain') }, null) }
+    const amazon = projectAmazon(one, family, lib, { channel: 'AMAZON', market: 'IT', languages: ['it'], mainLanguage: 'it', valueNames: {}, axisName: null })
+    expect(amazon.checks.filter(c => c.severity === 'warning').map(c => c.message)).toEqual(expect.arrayContaining(['webp is a WEBP file. Amazon takes JPG, PNG, GIF, TIFF.', 'heavy is 30 MB. Amazon takes up to 10 MB.', 'heavy is 12,000 px. Amazon takes up to 10,000 px.']))
+    expect(amazon.checks.filter(c => c.severity === 'error').map(c => c.message)).toEqual(['plain is not on a public HTTPS address.'])
+    expect(projectEbay(one, family, lib, ebayIT).checks.map(c => c.message)).toEqual(expect.arrayContaining(['heavy is 30 MB. eBay takes up to 12 MB.']))
+  })
+})
+
+describe('the main product of Amazon', () => {
+  it('shows its own set when it has one, and no size gets it', () => {
+    const out = projectAmazon({ shared: plan({ common: [], values: { 'color:black': ids('n1'), 'color:yellow': ids('g1') }, skus: { root: ids('cover', 'detail') } }, 'color') }, family, assets, { channel: 'AMAZON', market: 'IT', languages: ['it'], mainLanguage: 'it', valueNames: {}, axisName: null })
+    expect(out.parent?.slots).toEqual({ MAIN: 'cover', PT01: 'detail' })
+    expect(out.items.map(i => i.slots)).toEqual([{ MAIN: 'g1' }, { MAIN: 'n1' }, { MAIN: 'n1' }])
+  })
 })
 
 describe('channel names', () => {

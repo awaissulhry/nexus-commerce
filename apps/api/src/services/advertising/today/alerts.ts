@@ -9,6 +9,7 @@
  *   eBay           alerts-ebay.ts
  *   compared       when Nexus last compared itself with Amazon
  *
+ * A repair asks only for what Nexus can change, and never past a limit that the person set (`repair-limits.ts`).
  * A part that did not answer stands in `unread`: its troubles are not in the list, and nobody says that all is well.
  */
 import type { AdsManagerRef } from '@nexus/shared/ads-manager'
@@ -24,6 +25,8 @@ import { byWeight, groupsOf, isOn, limitOf, lowerBid, monthEnds, tooDear, troubl
 import { money, percent, word } from './asks-pure.js'
 import { limitsNow, marksNow } from './marks.js'
 import { placesOf } from './places.js'
+import { bidsWithin, higherWithin, inLimits, isOurs, leftOut, lowerWithin, type Band, type Within, takesBid } from './repair-limits.js'
+import { justMoved, movedKey, type JustMoved } from '../money-pages/just-moved.js'
 import { stockAlerts } from './stock.js'
 
 const DAY = 86_400_000, AMS = `COALESCE(p."reportRunId", '') <> 'ams-stream'`
@@ -42,7 +45,22 @@ export async function alertsNow(days: 7 | 14 | 30, now = new Date()): Promise<Ad
   // One product that is sold out has no sale for that reason: the stock says it better.
   const gone = new Set(stock.alerts.filter((a) => a.trouble === 'sold_out' && a.product).map((a) => a.product!.id))
   const all = [...numbers.alerts.filter((a) => !(a.product && gone.has(a.product.id) && (a.trouble === 'no_sale' || a.trouble === 'sales_drop'))), ...month, ...empty, ...stock.alerts, ...ebay, ...compared]
-  return { at: now.toISOString(), days, alerts: all.map((a) => ({ ...a, mark: marks?.of(a.id) ?? null })).sort(byWeight), fixed: marks?.fixed ?? [], quiet: marks?.quiet ?? [], unread, looked: { campaigns: numbers.campaigns, products: stock.products } }
+  const list = await or('kinds of ads', oursOnly(all), all)
+  return { at: now.toISOString(), days, alerts: list.map((a) => ({ ...a, mark: marks?.of(a.id) ?? null })).sort(byWeight), fixed: marks?.fixed ?? [], quiet: marks?.quiet ?? [], unread, looked: { campaigns: numbers.campaigns, products: stock.products } }
+}
+
+const WRITES: ReadonlySet<AdsTodayChoice['repair']> = new Set(['bids_low', 'bids_down', 'give_back', 'budget_more', 'budget_down'])
+/** Lines at ads that Nexus cannot change leave every repair; a repair without a line goes too. */
+async function oursOnly(alerts: Alert[]): Promise<Alert[]> {
+  const mine = (a: Alert, c: AdsTodayChoice) => a.channel === 'amazon' && WRITES.has(c.repair), ids = [...new Set(alerts.flatMap((a) => a.choices.filter((c) => mine(a, c)).flatMap((c) => c.lines.flatMap((l) => l.campaign?.id ?? []))))]
+  const other = new Set(ids.length ? (await prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, adProduct: true, type: true } })).filter((c) => !isOurs(c)).map((c) => c.id) : [])
+  return alerts.map((a) => {
+    if (!a.choices.some((c) => mine(a, c))) return a
+    const choices = a.choices.map((c) => { if (!mine(a, c)) return c; const lines = c.lines.filter((l) => !other.has(l.campaign?.id ?? '')); return { ...c, lines, ...leftOut((c.out?.other ?? 0) + c.lines.length - lines.length, c.out?.limit ?? 0, c.out?.lately ?? 0) } }), kept = choices.filter((c) => !mine(a, c) || c.lines.length > 0), more = kept.find((c) => c.repair === 'budget_more')
+    // Nothing is left to change: the way on says why.
+    const why = kept.some((c) => mine(a, c)) ? undefined : choices.find((c) => c.out)?.out, looks = kept.length ? kept : [LOOK]
+    return { ...a, choices: why ? looks.map((c) => (c.repair === 'look' ? { ...c, out: why } : c)) : looks, ...('more' in a.facts ? { facts: { ...a.facts, more: more ? more.lines.reduce((n, l) => n + Number(l.next!.v) - Number(l.now!.v), 0) : 0 } } : {}) }
+  })
 }
 
 // ── the numbers of the campaigns ────────────────────────────────────────────────────────────────
@@ -71,10 +89,13 @@ async function numberAlerts(days: number, limits: Limits, now: Date): Promise<{ 
   for (const f of facts) f.product = places.amazon(f.id).product
   const groups = groupsOf(found), dear = groups.filter((g) => g.trouble === 'too_expensive'), [series, bids, keywords, settings] = await Promise.all([
     daysOf(ids, new Date(today.getTime() - Math.max(14, days) * DAY), today), bidsOf(ids), dear.length ? keywordsOf([...new Set(dear.flatMap((g) => g.rows.map((r) => r.id)))], new Date(today.getTime() - Math.max(14, days) * DAY), today) : [],
-    prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, dailyBudget: true, liveBidWritesEnabled: true, bidsSuppressedAt: true } }),
+    prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, dailyBudget: true, bidsSuppressedAt: true, minBudgetCents: true, maxBudgetCents: true } }),
   ])
-  const set = new Map(settings.map((s) => [s.id, s]))
-  return { campaigns: rows.length, alerts: groups.map((g): Alert => ({ ...head(g, days), chart: chartOf(g, series), choices: choicesOf(g, bids, keywords, (id) => ({ budgetCents: Math.round(Number(set.get(id)?.dailyBudget ?? 0) * 100), low: !!set.get(id)?.bidsSuppressedAt })) })) }
+  const set = new Map(settings.map((s) => [s.id, s])), goals = new Map(dear.flatMap((g) => g.rows.map((r) => [r.id, r.goal] as const))), worth = keywords.filter((k) => k.ours && tooDear(k, goals.get(k.campaign.id)!))
+  const bidsAt = await bidsWithin(worth.map((k) => ({ id: k.id, adGroupId: k.adGroupId, campaignId: k.campaign.id, now: k.bidCents, next: lowerBid(k.bidCents) }))).catch((e: unknown) => { logger.warn('[ads-today] the limits of the bids could not be read, so the server asks at the send', { error: e instanceof Error ? e.message : String(e) }); return new Map<string, Within>() }), lately = await justMoved('AD_TARGET', worth.map((k) => ({ id: k.id, field: 'bid', now: k.bidCents })), now)
+  // A bid or a budget that went down in the last days is not lowered again from the numbers of before it.
+  const budgets = await justMoved('CAMPAIGN', settings.map((s) => ({ id: s.id, field: 'dailyBudget', now: Number(s.dailyBudget) })), now)
+  return { campaigns: rows.length, alerts: groups.map((g): Alert => ({ ...head(g, days), chart: chartOf(g, series), choices: choicesOf(g, bids, keywords, { at: bidsAt, lately }, (id) => { const s = set.get(id); return { budgetCents: Math.round(Number(s?.dailyBudget ?? 0) * 100), low: !!s?.bidsSuppressedAt, lately: budgets.get(movedKey(id, 'dailyBudget'))?.way === 'down', band: { min: s?.minBudgetCents ?? null, max: s?.maxBudgetCents ?? null } } }) })) }
 }
 function head(g: Group, days: number): Omit<Alert, 'chart' | 'choices'> {
   const goals = [...new Set(g.rows.map((r) => r.goal))]
@@ -99,24 +120,32 @@ function chartOf(g: Group, all: readonly Day[]): Alert['chart'] {
 interface Bids { id: string; low: number; high: number }
 const bidsOf = async (ids: string[]): Promise<Map<string, Bids>> => new Map((await read<Bids>(`SELECT g."campaignId" AS id, MIN(t."bidCents")::int AS low, MAX(t."bidCents")::int AS high FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
   WHERE g."campaignId" = ANY($1::text[]) AND t."isNegative" = false AND t.status = 'ENABLED' AND t."bidCents" > 0 GROUP BY 1`, [ids])).map((b) => [b.id, b]))
-async function keywordsOf(ids: string[], from: Date, to: Date): Promise<KeywordDays[]> {
-  const rows = await read<{ id: string; name: string; cid: string; cname: string; bid: number; cost: bigint; sales: bigint; clicks: bigint }>(`SELECT t.id, t."expressionValue" AS name, c.id AS cid, c.name AS cname, t."bidCents" AS bid, SUM(p."costMicros")::bigint AS cost, COALESCE(SUM(p."sales7dCents"), 0)::bigint AS sales, SUM(p.clicks)::bigint AS clicks
+type Word = KeywordDays & { adGroupId: string; /** Nexus can change its bid. */ ours: boolean }
+async function keywordsOf(ids: string[], from: Date, to: Date): Promise<Word[]> {
+  const rows = await read<{ id: string; name: string; gid: string; cid: string; cname: string; product: string | null; type: string | null; bid: number; cost: bigint; sales: bigint; clicks: bigint; orphanedAt: Date | null; orphanReason: string | null; kind: string }>(`SELECT t.id, t."orphanedAt", t."orphanReason", t.kind::text AS kind, t."expressionValue" AS name, g.id AS gid, c.id AS cid, c.name AS cname, c."adProduct" AS product, c.type::text AS type, t."bidCents" AS bid, SUM(p."costMicros")::bigint AS cost, COALESCE(SUM(p."sales7dCents"), 0)::bigint AS sales, SUM(p.clicks)::bigint AS clicks
     FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId" JOIN "Campaign" c ON c.id = g."campaignId" JOIN "AmazonAdsDailyPerformance" p ON p."entityType" = 'AD_TARGET' AND p."entityId" = t."externalTargetId" AND p.date >= $2 AND p.date < $3 AND ${AMS}
-    WHERE c.id = ANY($1::text[]) AND t."isNegative" = false AND t.status = 'ENABLED' AND t."suppressedFromBidCents" IS NULL GROUP BY t.id, c.id`, [ids, from, to])
-  return rows.map((r) => ({ id: r.id, name: r.name, campaign: { id: r.cid, name: r.cname }, bidCents: r.bid, costCents: Math.round(Number(r.cost) / 10_000), salesCents: Number(r.sales), clicks: Number(r.clicks) }))
+    WHERE c.id = ANY($1::text[]) AND t."isNegative" = false AND t.status = 'ENABLED' AND t."suppressedFromBidCents" IS NULL GROUP BY t.id, g.id, c.id`, [ids, from, to])
+  // What Amazon does not have any more takes no bid, so the repair does not name it.
+  return rows.filter(takesBid).map((r) => ({ id: r.id, name: r.name, campaign: { id: r.cid, name: r.cname }, adGroupId: r.gid, ours: isOurs({ adProduct: r.product, type: r.type }), bidCents: r.bid, costCents: Math.round(Number(r.cost) / 10_000), salesCents: Number(r.sales), clicks: Number(r.clicks) }))
 }
 /** The lowest bid a stop puts (ads-bid-suppression.service.ts): the ad stays on and costs almost nothing. */
 export const VERY_LOW = 2
-function choicesOf(g: Group, bids: ReadonlyMap<string, Bids>, keywords: readonly KeywordDays[], set: (id: string) => { budgetCents: number; low: boolean }): AdsTodayChoice[] {
+function choicesOf(g: Group, bids: ReadonlyMap<string, Bids>, keywords: readonly Word[], may: { at: ReadonlyMap<string, Within>; lately: ReadonlyMap<string, JustMoved> }, set: (id: string) => { budgetCents: number; low: boolean; lately: boolean; band: Band }): AdsTodayChoice[] {
   const low: AdsTodayChoice = { repair: 'bids_low', more: 'cost', held: null, lines: g.rows.filter((r) => !set(r.id).low).map((r) => { const b = bids.get(r.id); return line(r.id, r.name, { id: r.id, name: r.name }, b ? money(b.low, b.high) : null, money(VERY_LOW), money(r.costCents)) }) }
   // Which searches are waste is judged by the page Negative targeting: its lines are read when the window asks for them.
   const block: AdsTodayChoice = { repair: 'block', more: 'cost', lines: [], held: null }
   if (g.trouble === 'no_sale') return [low, block]
   if (g.trouble === 'too_expensive') {
-    const goal = new Map(g.rows.map((r) => [r.id, r.goal])), list = keywords.filter((k) => goal.has(k.campaign.id) && tooDear(k, goal.get(k.campaign.id)!)).sort((a, b) => b.costCents - a.costCents).slice(0, 200)
-    return [...(list.length ? [{ repair: 'bids_down' as const, more: 'acos' as const, held: null, lines: list.map((k) => line(k.id, k.name, k.campaign, money(k.bidCents), money(lowerBid(k.bidCents)), k.salesCents ? percent(Math.round((k.costCents / k.salesCents) * 1000) / 10) : word('no_sale'))) }] : []), block, ...(list.length ? [] : [low])]
+    const goal = new Map(g.rows.map((r) => [r.id, r.goal])), dear = keywords.filter((k) => goal.has(k.campaign.id) && tooDear(k, goal.get(k.campaign.id)!)), own = dear.filter((k) => k.ours), free = own.filter((k) => may.lately.get(movedKey(k.id, 'bid'))?.way !== 'down')
+    const { lines, limit } = inLimits(free, (k) => { const at = may.at.get(k.id); return at ? at.next : lowerBid(k.bidCents) }), list = lines.sort((a, b) => b.l.costCents - a.l.costCents).slice(0, 200)
+    // Every keyword that costs too much is lowered already, or is at a limit: then "very low" for the whole campaign is no next step.
+    const out = leftOut(dear.length - own.length, limit, own.length - free.length)
+    return [...(list.length ? [{ repair: 'bids_down' as const, more: 'acos' as const, held: null, lines: list.map(({ l: k, next }) => line(k.id, k.name, k.campaign, money(k.bidCents), money(next), k.salesCents ? percent(Math.round((k.costCents / k.salesCents) * 1000) / 10) : word('no_sale'))), ...out }] : own.length ? [{ ...LOOK, ...out }] : []), block, ...(own.length ? [] : [low])]
   }
-  if (g.trouble === 'spend_jump') return [{ repair: 'budget_down', more: 'cost', held: null, lines: g.rows.filter((r) => set(r.id).budgetCents > 100).map((r) => { const b = set(r.id).budgetCents; return line(r.id, r.name, { id: r.id, name: r.name }, money(b), money(Math.max(100, Math.round(b * 0.7))), money(r.costCents)) }) }, LOOK]
+  if (g.trouble === 'spend_jump') {
+    const rows = g.rows.filter((r) => set(r.id).budgetCents > 100), free = rows.filter((r) => !set(r.id).lately), { lines, limit } = inLimits(free, (r) => { const { budgetCents: b, band } = set(r.id); return lowerWithin(b, Math.max(100, Math.round(b * 0.7)), band) })
+    return [{ repair: 'budget_down', more: 'cost', held: null, lines: lines.map(({ l: r, next }) => line(r.id, r.name, { id: r.id, name: r.name }, money(set(r.id).budgetCents), money(next), money(r.costCents))), ...leftOut(0, limit, rows.length - free.length) }, LOOK]
+  }
   return [LOOK]
 }
 
@@ -129,12 +158,12 @@ async function monthAlerts(limits: Limits, now: Date): Promise<Alert[]> {
     if (r.spendCents == null || r.tag || !r.monthlyBudgetCents) continue
     const daily = r.daily.slice(0, bm.elapsedDays), done = daily.reduce((n, v) => n + v, 0), ends = monthEnds({ budgetCents: r.monthlyBudgetCents, daily, daysInMonth: bm.daysInMonth, overPct: limitOf(limits, 'month_budget') })
     if (!ends) continue
-    const campaigns = await prisma.campaign.findMany({ where: { marketplace: r.marketplace, status: 'ENABLED', liveBidWritesEnabled: true, dailyBudget: { gt: 1 } }, select: { id: true, name: true, dailyBudget: true, minBudgetCents: true, dailyBudgetCurrency: true }, orderBy: { dailyBudget: 'desc' }, take: 300 })
-    const down = campaigns.map((c) => { const b = Math.round(Number(c.dailyBudget) * 100); return line(c.id, c.name, { id: c.id, name: c.name }, money(b), money(Math.min(b, Math.max(c.minBudgetCents ?? 100, 100, Math.round(b * 0.7))))) }).filter((l) => l.now!.v !== l.next!.v), need = Math.ceil((r.monthlyBudgetCents + ends.missingCents) / 100) * 100
+    const campaigns = await prisma.campaign.findMany({ where: { marketplace: r.marketplace, status: 'ENABLED', liveBidWritesEnabled: true, dailyBudget: { gt: 1 } }, select: { id: true, name: true, dailyBudget: true, minBudgetCents: true, maxBudgetCents: true, dailyBudgetCurrency: true }, orderBy: { dailyBudget: 'desc' }, take: 300 })
+    const cents = (c: { dailyBudget: unknown }) => Math.round(Number(c.dailyBudget) * 100), { lines, limit } = inLimits(campaigns, (c) => lowerWithin(cents(c), Math.max(100, Math.round(cents(c) * 0.7)), { min: c.minBudgetCents, max: c.maxBudgetCents })), down = lines.map(({ l: c, next }) => line(c.id, c.name, { id: c.id, name: c.name }, money(cents(c)), money(next))), need = Math.ceil((r.monthlyBudgetCents + ends.missingCents) / 100) * 100
     out.push({
       id: `month_budget|${r.marketplace}|${bm.month}`, trouble: 'month_budget', serious: ends.day <= bm.daysInMonth - 2, channel: 'amazon', market: r.marketplace, currency: campaigns[0]?.dailyBudgetCurrency ?? 'EUR', product: null, campaigns: [], moneyCents: ends.missingCents, since: null,
       facts: { spent: done, budget: r.monthlyBudgetCents, perDay: ends.perDayCents, endDay: ends.day, month: bm.month, days: bm.daysInMonth, paced: r.autoPacing ? 1 : 0, stops: r.stopOverSpend ? 1 : 0, planId: r.id }, chart: { what: 'cost', days: r.daily.slice(0, bm.elapsedDays).map((_, i) => `${bm.month}-${String(i + 1).padStart(2, '0')}`), values: r.daily.slice(0, bm.elapsedDays).reduce<number[]>((a, v) => [...a, (a.at(-1) ?? 0) + v], []), limit: r.monthlyBudgetCents },
-      choices: [{ repair: 'budget_down', more: null, held: null, lines: down }, { repair: 'month_more', more: null, held: null, lines: [line(r.marketplace, r.marketplace, null, money(r.monthlyBudgetCents), money(need))] }],
+      choices: [{ repair: 'budget_down', more: null, held: null, lines: down, ...leftOut(0, limit) }, { repair: 'month_more', more: null, held: null, lines: [line(r.marketplace, r.marketplace, null, money(r.monthlyBudgetCents), money(need))] }],
     })
   }
   return out
@@ -147,18 +176,19 @@ async function emptyAlerts(limits: Limits, now: Date): Promise<Alert[]> {
   const { rows, days } = await runsOut({ days: 14 }, now), most = rows.filter((r) => r.days >= limitOf(limits, 'out_of_budget')), ids = most.map((r) => r.campaignId)
   if (!ids.length) return []
   const [campaigns, sold] = await Promise.all([
-    prisma.campaign.findMany({ where: { id: { in: ids }, status: 'ENABLED' }, select: { id: true, name: true, marketplace: true, dailyBudget: true, dailyBudgetCurrency: true } }),
+    prisma.campaign.findMany({ where: { id: { in: ids }, status: 'ENABLED' }, select: { id: true, name: true, marketplace: true, dailyBudget: true, maxBudgetCents: true, dailyBudgetCurrency: true } }),
     read<{ id: string; orders: number }>(`SELECT p."localEntityId" AS id, COALESCE(SUM(p."orders7d"), 0)::int AS orders FROM "AmazonAdsDailyPerformance" p WHERE p."entityType" = 'CAMPAIGN' AND p."localEntityId" = ANY($1::text[]) AND p.date >= $2 AND ${AMS} GROUP BY 1`, [ids, new Date(budgetDayStart(now).getTime() - 14 * DAY)]),
   ])
   // Only campaigns that sell: more money for one that does not is no repair.
   const sells = new Set(sold.filter((s) => s.orders > 0).map((s) => s.id)), by = new Map<string, Array<(typeof campaigns)[number]>>()
   for (const c of campaigns) if (sells.has(c.id)) { const k = `${c.marketplace}|${c.dailyBudgetCurrency}`; by.set(k, [...(by.get(k) ?? []), c]) }
   return [...by.values()].map((list): Alert => {
-    const lines = list.map((c) => { const r = most.find((x) => x.campaignId === c.id)!, b = Math.round(Number(c.dailyBudget) * 100); return { days: r.days, minute: r.minute, l: line(c.id, c.name, { id: c.id, name: c.name }, money(b), money(r.nextCents), r.minute == null ? null : word(`${String(Math.floor(r.minute / 60)).padStart(2, '0')}:${String(r.minute % 60).padStart(2, '0')}`)) } }).sort((a, b) => (a.minute ?? 1440) - (b.minute ?? 1440))
-    const c = list[0]!, times = lines.flatMap((x) => (x.minute == null ? [] : [x.minute]))
+    const cents = (x: { dailyBudget: unknown }) => Math.round(Number(x.dailyBudget) * 100), of = (x: { id: string }) => most.find((r) => r.campaignId === x.id)!, free = list.filter((x) => of(x).moved?.way !== 'up'), can = inLimits(free, (x) => higherWithin(cents(x), of(x).nextCents, { min: null, max: x.maxBudgetCents }))
+    const lines = can.lines.map(({ l: c, next }) => { const r = of(c); return { days: r.days, minute: r.minute, l: line(c.id, c.name, { id: c.id, name: c.name }, money(cents(c)), money(next), r.minute == null ? null : word(`${String(Math.floor(r.minute / 60)).padStart(2, '0')}:${String(r.minute % 60).padStart(2, '0')}`)) } }).sort((a, b) => (a.minute ?? 1440) - (b.minute ?? 1440))
+    const c = list[0]!, times = list.flatMap((x) => of(x).minute ?? [])
     return {
       id: `out_of_budget|${c.marketplace}`, trouble: 'out_of_budget', serious: false, channel: 'amazon', market: c.marketplace, currency: c.dailyBudgetCurrency, product: null, campaigns: list.map((x) => ({ id: x.id, name: x.name })), moneyCents: null, since: null, chart: null,
-      facts: { n: list.length, of: days, most: Math.max(...lines.map((x) => x.days)), first: times.length ? Math.min(...times) : null, last: times.length ? Math.max(...times) : null, more: lines.reduce((n, x) => n + Number(x.l.next!.v) - Number(x.l.now!.v), 0) }, choices: [{ repair: 'budget_more', more: 'empty_at', held: null, lines: lines.map((x) => x.l) }],
+      facts: { n: list.length, of: days, most: Math.max(...list.map((x) => of(x).days)), first: times.length ? Math.min(...times) : null, last: times.length ? Math.max(...times) : null, more: lines.reduce((n, x) => n + Number(x.l.next!.v) - Number(x.l.now!.v), 0) }, choices: [{ repair: 'budget_more', more: 'empty_at', held: null, lines: lines.map((x) => x.l), ...leftOut(0, can.limit, list.length - free.length) }],
     }
   })
 }

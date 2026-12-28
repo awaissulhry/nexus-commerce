@@ -15,6 +15,7 @@ import { mainCurrency } from './_model/numbers'
 import { asked, shopsOf, type PartProps } from './parts'
 import { seesCost } from '../campaigns/_manager/overview'
 import { NEEDS_MONEY } from '../_shared/whole'
+import { Fig } from '../_parts/money/Tiles'
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 export function Today({ where, summary, go }: PartProps) {
@@ -27,7 +28,7 @@ export function Today({ where, summary, go }: PartProps) {
       {read.error && !t ? <p className="ads-sub">The hours could not be read. <Button size="sm" variant="link" onClick={again}>Try again</Button></p> : !t ? <Skeleton width="100%" height={150} />
         : m && t.until && m.spendCents === undefined ? <><div className="ads-o-trio"><span><em>Orders</em><b>{int(t.orders)}</b><i>from {many(t.clicks, 'click')}</i></span><span><em>Seen</em><b>{int(t.views)}</b><i>times today</i></span></div><p className="ads-small ads-sub">{NEEDS_MONEY}: the cost and the sales are hidden from you.</p></>
         : !m || !t.until ? <p className="ads-sub">Amazon has told no hour of today yet. {m?.usualDayCents !== undefined ? `Last ${weekday} the whole day cost ${euro0(m.usualDayCents, m.currency)}.` : ''}</p> : <>
-          <div className="ads-o-trio"><span><em>Ads cost</em><b>{euro0(m.spendCents, m.currency)}</b><i>last {weekday} {euro0(m.usualCents, m.currency)}</i></span><span><em>Sales from ads</em><b>{euro0(m.salesCents, m.currency)}</b><i>late sales come later</i></span><span><em>Orders</em><b>{int(t.orders)}</b><i>from {many(t.clicks, 'click')}</i></span></div>
+          <div className="ads-o-trio"><span><em>Ads cost</em><b><Fig>{euro0(m.spendCents, m.currency)}</Fig></b><i>last {weekday} {euro0(m.usualCents, m.currency)}</i></span><span><em>Sales from ads</em><b><Fig>{euro0(m.salesCents, m.currency)}</Fig></b><i>late sales come later</i></span><span><em>Orders</em><b>{int(t.orders)}</b><i>from {many(t.clicks, 'click')}</i></span></div>
           <DayBars height={76} labels={{ idle: 'Point at an hour to see its cost.', idleTouch: 'Tap an hour to see its cost.' }} label={`Ads cost by hour today, ${euro0(m.spendCents, m.currency)}`} start="0:00" end="23:00" marker={nextHour(m.hours)} days={m.hours.map((h) => ({ id: `h${h.h}`, value: (h.spendCents ?? h.usualCents ?? 0) / 100, label: `${h.h}:00: ${euro(h.spendCents ?? h.usualCents, m.currency)}${h.spendCents == null ? ` last ${weekday}` : ''}` }))} />
           {others.length > 0 && <p className="ads-small ads-sub">Beside it: {others.map((o) => `${euro0(o.spendCents, o.currency)} of ads, ${euro0(o.salesCents, o.currency)} of sales`).join('; ')}.</p>}
           <p className="ads-small ads-sub">{many(t.views, 'view')}, ACoS {m.salesCents ? pct(((m.spendCents ?? 0) / m.salesCents) * 100) : 'not yet'}.{top.length > 1 && ` Views by market: ${top.map((x) => `${marketName(x.market)} ${pct(x.pct)}`).join(', ')}.`} <AdsLink className="ads-link" href="/marketing/ads/reporting">By the hour</AdsLink></p>
@@ -44,7 +45,7 @@ function Yesterday({ where, summary }: Pick<PartProps, 'where' | 'summary'>) {
     <section aria-label="The newest day">
       <div className="ads-o-hd"><h3>{d && d.date === s?.days.at(-1)?.date ? 'Yesterday' : 'The newest day'}</h3><span className="ads-small ads-sub">{names}{d ? `, ${new Date(`${d.date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}` : ''}</span></div>
       {!s ? summary.error ? <p className="ads-sub">It could not be read.</p> : <Skeleton width="100%" height={70} /> : !d ? <p className="ads-sub">No day of these places was read yet.</p>
-        : <div className="ads-o-trio"><span><em>{ebay ? 'Ad fees' : 'Ads cost'}</em><b>{euro0(spent, cur)}</b><i>{ebay ? 'can move for 72 hours' : 'as they count it'}</i></span><span><em>Sales with an ad</em><b>{sales.length === 1 ? euro0(sales[0]!.salesCents, cur) : sales.length ? sales.map((x) => euro0(x.salesCents, cur)).join(' · ') : '–'}</b><i>{sales.length > 1 ? 'one for each channel' : ebay ? 'after any click' : 'in your own shop'}</i></span><span><em>Sold</em><b>{d.numbers.orders == null ? '–' : int(d.numbers.orders)}</b><i>from {many(d.numbers.clicks ?? 0, 'click')}</i></span></div>}
+        : <div className="ads-o-trio"><span><em>{ebay ? 'Ad fees' : 'Ads cost'}</em><b><Fig>{euro0(spent, cur)}</Fig></b><i>{ebay ? 'can move for 72 hours' : 'as they count it'}</i></span><span><em>Sales with an ad</em><b>{sales.length ? sales.map((x, i) => <Fig key={i}>{`${i ? '· ' : ''}${euro0(x.salesCents, cur)}`}</Fig>) : '–'}</b><i>{sales.length > 1 ? 'one for each channel' : ebay ? 'after any click' : 'in your own shop'}</i></span><span><em>Sold</em><b>{d.numbers.orders == null ? '–' : int(d.numbers.orders)}</b><i>from {many(d.numbers.clicks ?? 0, 'click')}</i></span></div>}
       <p className="ads-sub">{names} {/ and /.test(names) ? 'tell' : 'tells'} us {/ and /.test(names) ? 'their' : 'its'} numbers one day later, and never by the hour. For Amazon you see today by the hour.</p>
     </section>
   )

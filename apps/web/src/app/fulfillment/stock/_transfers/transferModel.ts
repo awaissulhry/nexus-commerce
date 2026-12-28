@@ -378,7 +378,8 @@ export function milestones(t: ApiTransfer, now: number = Date.now()): MilestoneW
     { id: 'draft', label: 'Draft', state: 'done', date: at(t.createdAt), note: personWords(t.createdBy) },
     {
       id: 'ready', label: 'Ready',
-      state: t.readyAt ? 'done' : isInstant(t) ? 'skipped' : t.status === 'DRAFT' ? 'current' : 'todo',
+      // What was shipped was ready, also when nobody noted the hour.
+      state: t.readyAt ? 'done' : isInstant(t) ? 'skipped' : shippedDone ? 'done' : t.status === 'DRAFT' ? 'current' : 'todo',
       date: at(t.readyAt), note: t.readyAt ? `${units(row.asked)} reserved at ${from}` : isInstant(t) ? 'instant move' : null,
     },
     {

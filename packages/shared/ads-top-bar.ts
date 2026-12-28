@@ -49,7 +49,7 @@ export interface AdsTopBar {
   /** The alerts of the Alerts page now. At most two minutes old. */
   alertsOpen: number | null
   /** The questions that wait for a yes, all and by kind (bids, budget, placement, new-keywords, negatives, …). */
-  questions: { pending: number; kinds: Record<string, number> } | null
+  questions: { pending: number; kinds: Record<string, number>; /** The ideas in `pending`; null: Nexus still counts them, so `pending` is without them. */ ideas: number | null } | null
   /** The parts that could not be read. */
   unread: Array<'amazon' | 'ebay' | 'alerts' | 'questions'>
 }

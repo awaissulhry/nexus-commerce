@@ -18,8 +18,12 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
+import { scopePublicToken } from '../../lib/workspace-public-links.js'
 import {
   CODE_REASON,
+  ANSWERED_CODE,
+  TOO_LATE_CODE,
+  CHAT_OPEN_CODE,
   EBAY_ASKS_CODE,
   EBAY_RULE_WORDS,
   MAX_TRIES,
@@ -45,6 +49,7 @@ import {
 } from './review-queue-words.js'
 import { amazonLastAnswer, deliveryIsEstimate, requestTimeline, requestWindow, type AmazonTry } from './review-request-timeline.js'
 import { findReviewMailerState, pauseReviewMailer, resumeReviewMailer } from './review-mailer-state.service.js'
+import { linePrices } from '../orders/line-money.js'
 import {
   REQUEST_TEXT_LANGUAGE_NAMES,
   checkRequestText,
@@ -54,8 +59,8 @@ import {
   requestTextLanguageFor,
   ruleTextFor,
   type RequestText,
-  type RequestTextLanguage,
 } from '@nexus/shared/review-request-text'
+import { isMessageLanguage, type MessageLanguage } from '@nexus/shared/message-language'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const ACTIVE_RETURN_STATUSES = ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED', 'INSPECTING']
@@ -123,7 +128,7 @@ export function parseQueueQuery(raw: Record<string, unknown>): QueueQuery {
   }
 }
 
-const NOT_TOO_EARLY = { OR: [{ status: 'ELIGIBLE' }, { scheduledFor: null }, { providerResponseCode: null }, { providerResponseCode: { not: 'OUTSIDE_WINDOW' } }] }
+const NOT_TOO_EARLY = { OR: [{ status: 'ELIGIBLE' }, { scheduledFor: null }, { providerResponseCode: null }, { providerResponseCode: { notIn: ['OUTSIDE_WINDOW', CHAT_OPEN_CODE] } }] }
 const NOT_DUE = { OR: [{ status: 'ELIGIBLE' }, { scheduledFor: null }] }
 const CHECK_WAITING = { sentimentCheck: { is: { sentimentEmailSentAt: { not: null }, response: 'NONE' } } }
 const NO_CHECK_WAITING = { OR: [{ sentimentCheck: { is: null } }, { sentimentCheck: { is: { sentimentEmailSentAt: null } } }, { sentimentCheck: { is: { response: { not: 'NONE' } } } }] }
@@ -183,6 +188,7 @@ const NOT_SET_UP = noMessageOrNot({ OR: [em('RESEND_API_KEY'), em('api key')] })
 const REASON_WHERE: Record<Exclude<ReasonKey, 'not_asked_other'>, (now: Date) => Record<string, unknown>> = {
   due_now: (now) => ({ status: 'SCHEDULED', scheduledFor: { lte: now } }),
   amazon_too_early: (now) => ({ status: 'SCHEDULED', scheduledFor: { gt: now }, providerResponseCode: 'OUTSIDE_WINDOW' }),
+  chat_open: (now) => ({ OR: [{ status: 'SCHEDULED', scheduledFor: { gt: now }, providerResponseCode: CHAT_OPEN_CODE }, { ...NOT_ASKED, providerResponseCode: CHAT_OPEN_CODE }] }),
   check_sent: (now) => ({ AND: [{ status: { in: ['SCHEDULED', 'ELIGIBLE'] } }, { OR: [NOT_DUE, { scheduledFor: { gt: now } }] }, NOT_TOO_EARLY, CHECK_WAITING] }),
   first_try_waits: (now) => ({ AND: [{ status: { in: ['SCHEDULED', 'ELIGIBLE'] } }, { OR: [NOT_DUE, { scheduledFor: { gt: now } }] }, NOT_TOO_EARLY, NO_CHECK_WAITING] }),
   check_email_failed: () => ({ status: 'FAILED', errorMessage: { startsWith: 'sentiment_email:' } }),
@@ -201,8 +207,10 @@ const REASON_WHERE: Record<Exclude<ReasonKey, 'not_asked_other'>, (now: Date) =>
   ebay_asks: () => ({ ...NOT_ASKED, providerResponseCode: EBAY_ASKS_CODE }),
   unknown_market: () => ({ ...NOT_ASKED, providerResponseCode: 'UNKNOWN_MARKETPLACE' }),
   window_closed: () => ({ OR: [{ ...NOT_ASKED, providerResponseCode: 'OUTSIDE_WINDOW' }, notAskedBy({ NOT: { suppressedReason: { startsWith: RULE_EXCLUSION_PREFIX } } }, sr('outside'), { OR: [sr('window'), sr('4-30'), sr('4–30')] })] }),
+  too_late: () => ({ ...NOT_ASKED, providerResponseCode: TOO_LATE_CODE }),
   do_not_email: () => ({ ...NOT_ASKED, providerResponseCode: 'SUPPRESSED' }),
   unhappy_check: () => ({ ...NOT_ASKED, providerResponseCode: 'DIVERTED_NEGATIVE' }),
+  answered_check: () => ({ ...NOT_ASKED, providerResponseCode: ANSWERED_CODE }),
   no_check_answer: () => ({ ...NOT_ASKED, providerResponseCode: 'NO_RESPONSE_NO_FALLBACK' }),
   holdout: () => ({ ...NOT_ASKED, providerResponseCode: 'TIMING_TEST_HOLDOUT' }),
   refunded: () => ({ OR: [notAskedBy(exclusion('has_refund')), notAskedBy({ NOT: { suppressedReason: { startsWith: RULE_EXCLUSION_PREFIX } } }, { NOT: { AND: [sr('outside'), { OR: [sr('window'), sr('4-30'), sr('4–30')] }] } }, sr('refund'))] }),
@@ -473,7 +481,7 @@ export async function reviewQueueDetail(id: string, now = new Date()) {
       rule: { select: { id: true, name: true, scope: true, marketplace: true, minDaysSinceDelivery: true, sendDelayDays: true, exclusions: true, useSentimentDiversion: true } },
       order: {
         select: {
-          id: true, channelOrderId: true, customerName: true, customerEmail: true, deliveredAt: true, deliveredAtSource: true,
+          id: true, channel: true, channelOrderId: true, customerName: true, customerEmail: true, deliveredAt: true, deliveredAtSource: true,
           marketplace: true, status: true, purchaseDate: true, shippedAt: true, cancelledAt: true, fulfillmentMethod: true,
           totalPrice: true, currencyCode: true,
           items: { select: { sku: true, quantity: true, price: true, product: { select: { name: true, productType: true } } } },
@@ -497,7 +505,9 @@ export async function reviewQueueDetail(id: string, now = new Date()) {
   const base = toQueueRow(row as unknown as QueueRowInput, now)
   const openReturn = order.returns.find((r) => ACTIVE_RETURN_STATUSES.includes(r.status)) ?? null
   const lastReturn = order.returns[order.returns.length - 1] ?? null
-  const refund = order.financialTransactions[0] ?? null
+  // An order can be refunded in several parts: the day of the first, the money of all in its currency.
+  const first = order.financialTransactions[0] ?? null
+  const refund = first && { ...first, amount: order.financialTransactions.filter((t) => t.currencyCode === first.currencyCode).reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0) }
   const facts: HeldFacts = {
     ...factsOf(row as unknown as QueueRowInput),
     hasOpenReturn: !!openReturn,
@@ -518,6 +528,7 @@ export async function reviewQueueDetail(id: string, now = new Date()) {
     to: iso(new Date(snoozeFrom(facts, now).getTime() + days * DAY_MS)),
     held: snoozeHeldFor(facts, now, days),
   }))
+  const prices = linePrices(order)
   return {
     request: {
       ...base,
@@ -536,9 +547,9 @@ export async function reviewQueueDetail(id: string, now = new Date()) {
       fulfilment: order.fulfillmentMethod,
       total: order.totalPrice != null ? Number(order.totalPrice) : null,
       currency: order.currencyCode,
-      lines: order.items.map((i) => ({ sku: i.sku, name: i.product?.name ?? null, productType: i.product?.productType ?? null, quantity: i.quantity, price: Number(i.price) })),
+      lines: order.items.map((i, n) => ({ sku: i.sku, name: i.product?.name ?? null, productType: i.product?.productType ?? null, quantity: i.quantity, price: prices[n].price })),
       dates: { ordered: iso(order.purchaseDate), shipped: iso(order.shippedAt), delivered: iso(order.deliveredAt), cancelled: iso(order.cancelledAt) },
-      refund: refund ? { at: iso(refund.transactionDate), amount: Math.abs(Number(refund.amount)), currency: refund.currencyCode } : null,
+      refund: refund ? { at: iso(refund.transactionDate), amount: Math.round(refund.amount * 100) / 100, currency: refund.currencyCode } : null,
       return: lastReturn ? { id: lastReturn.id, rma: lastReturn.rmaNumber, status: lastReturn.status, open: !!openReturn, openedAt: iso(lastReturn.createdAt) } : null,
     },
     window: requestWindow(timelineInput),
@@ -633,6 +644,10 @@ export async function reviewSendingState(now = new Date()) {
     if (g.channel === 'AMAZON') checkFirst.amazon += g._count._all
     else if (g.channel !== 'EBAY') checkFirst.email += g._count._all
   }
+  // The buyers nobody asked because sending was switched off when their day came. None of them is asked later by itself.
+  const missed = await prisma.reviewRequest.count({
+    where: { ...NOT_ASKED, providerResponseCode: { in: ['NOT_IMPLEMENTED', 'EMAIL_OFF'] }, scheduledFor: { gte: new Date(now.getTime() - 30 * DAY_MS), lte: now } } as Prisma.ReviewRequestWhereInput,
+  })
   const paused = state?.isPaused
     ? { by: await personName(state.pausedBy), at: iso(state.pausedAt), reason: state.pausedReason ?? null }
     : null
@@ -648,6 +663,8 @@ export async function reviewSendingState(now = new Date()) {
   }
   const total = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0)
   const parsed = parseRunSummary(last?.outputSummary)
+  // The same two switches the senders read (amazon-solicitations.service.ts, email/transport.ts).
+  const off = { amazon: process.env.NEXUS_ENABLE_AMAZON_SOLICITATIONS !== 'true', email: process.env.NEXUS_ENABLE_OUTBOUND_EMAILS !== 'true' }
   // The hourly sender is known to run when it ran on its own in the last 2 hours.
   const hourlyAlive = !!lastCron && now.getTime() - lastCron.startedAt.getTime() < 2 * 60 * 60 * 1000
   return {
@@ -673,7 +690,10 @@ export async function reviewSendingState(now = new Date()) {
       email: { total: total(emailByChannel), byChannel: emailByChannel, checkFirst: checkFirst.email },
       ebay: ebayDue,
     },
-    runHeld: paused ? PAUSED_HELD : running ? RUNNING_HELD : null,
+    switchedOff: off,
+    missedWhileOff: missed,
+    // "Run now" would only mark every due request as not asked.
+    runHeld: paused ? PAUSED_HELD : running ? RUNNING_HELD : off.amazon && off.email ? 'Sending is switched off on this server.' : null,
   }
 }
 
@@ -687,7 +707,7 @@ function manualSummary(r: { sent: number; failed: number; skipped: number; tooEa
  * POST /review-queue/run — the ONE sender, now. Held (nothing runs) while sending is paused or a run is going on.
  * Recorded like the hourly run (CronRun, "manual"), so "Last run" shows it.
  */
-export async function runReviewQueueNow(opts: { onlyIds?: string[] } = {}, now = new Date()) {
+export async function runReviewQueueNow(opts: { onlyIds?: string[]; afterALook?: boolean } = {}, now = new Date()) {
   const state = await findReviewMailerState()
   if (state?.isPaused) return { held: PAUSED_HELD } as const
   if (await runningNow(now)) return { held: RUNNING_HELD } as const
@@ -777,13 +797,8 @@ const HELD_SELECT = {
 
 export async function bulkReviewQueue(body: unknown, now = new Date()) {
   const { ids, action, days } = parseQueueBulk(body)
-  const found = await prisma.reviewRequest.findMany({ where: { id: { in: ids } }, select: HELD_SELECT })
-  const rows = found.map((r) => ({
-    id: r.id, status: r.status, channel: r.channel, marketplace: r.marketplace ?? r.order.marketplace,
-    scheduledFor: r.scheduledFor, sentAt: r.sentAt, providerResponseCode: r.providerResponseCode, errorMessage: r.errorMessage,
-    suppressedReason: r.suppressedReason, attemptCount: r.attemptCount, lastAttemptAt: r.lastAttemptAt, nextRetryAt: r.nextRetryAt,
-    deliveredAt: r.order.deliveredAt, customerEmail: r.order.customerEmail, sentimentCheck: r.sentimentCheck,
-  }))
+  const found = await prisma.reviewRequest.findMany({ where: { id: { in: ids } }, select: AGAIN_SELECT })
+  const rows = found.map((r) => ({ id: r.id, ...againFactsOf(r) }))
   let heldAll: string | null = null
   if (action === 'send-now') {
     const state = await findReviewMailerState()
@@ -818,7 +833,8 @@ export async function bulkReviewQueue(body: unknown, now = new Date()) {
     where: { id: { in: plan.apply }, status: { in: ['SCHEDULED', 'ELIGIBLE', 'FAILED'] } },
     data: { status: 'SCHEDULED', scheduledFor: now, nextRetryAt: null },
   })
-  const ran = await runReviewQueueNow({ onlyIds: plan.apply }, now)
+  // One row = a person looked at it (its window says why it waits). Many ticked rows: nobody read every chat.
+  const ran = await runReviewQueueNow({ onlyIds: plan.apply, afterALook: ids.length === 1 }, now)
   if ('held' in ran) return { changed: 0, held: [...plan.held, ...plan.apply.map((id) => ({ id, words: ran.held }))] }
   return { changed: due.count, held: plan.held, result: ran.result }
 }
@@ -1011,14 +1027,12 @@ export async function exportReviewRules(idsRaw?: unknown) {
 // ── E-mail preview and test ─────────────────────────────────────────────────────────────────────────────────────
 
 export type ReviewEmailKind = 'request' | 'check'
-const CHECK_LOCALES = ['it', 'de', 'fr', 'es', 'en'] as const
-type CheckLocale = (typeof CHECK_LOCALES)[number]
 
 export interface EmailPick {
   kind: ReviewEmailKind
   channel: 'AMAZON' | 'EBAY' | 'SHOPIFY'
   market: string | null
-  locale: string
+  locale: MessageLanguage
   ruleId: string | null
   /**
    * N3 — the review request's own subject and text for this language: the rule editor's unsaved text (`draft: true`,
@@ -1031,14 +1045,14 @@ export interface EmailPick {
 }
 
 /** The rule editor's unsaved text for the language shown (null = the standard text); refused in words. */
-function draftText(raw: Record<string, unknown>, locale: string): RequestText | null {
+function draftText(raw: Record<string, unknown>, locale: MessageLanguage): RequestText | null {
   const t = raw.text
   if (t == null) return null
   if (typeof t !== 'object' || typeof (t as { subject?: unknown }).subject !== 'string' || typeof (t as { body?: unknown }).body !== 'string') {
     throw new QueueInputError('The text to preview needs a subject and a text.')
   }
   const text = cleanRequestText(t as RequestText)
-  if (isStandardRequestText(locale as RequestTextLanguage, text)) return null
+  if (isStandardRequestText(locale, text)) return null
   const issue = checkRequestText(text)[0]
   if (issue) throw new QueueInputError(`${issue.where === 'subject' ? 'The subject' : 'The text'} cannot be shown: ${issue.words}`)
   return text
@@ -1062,16 +1076,13 @@ export async function resolveEmailPick(raw: Record<string, unknown>): Promise<Em
   if (!['AMAZON', 'EBAY', 'SHOPIFY'].includes(channel)) throw new QueueInputError('Pick Amazon, eBay or Shopify.')
   // eBay buyers get no e-mail from Nexus (Owner, 2026-10-27): nothing to preview or test.
   if (channel === 'EBAY') throw new QueueInputError(EBAY_RULE_WORDS)
-  const { resolveLocaleForMarketplace } = await import('./sentiment-check-email.service.js')
   const askedLocale = text(raw.locale).toLowerCase()
-  const locale = kind === 'request'
-    ? (askedLocale === 'it' || askedLocale === 'en' ? askedLocale : requestTextLanguageFor(market))
-    : ((CHECK_LOCALES as readonly string[]).includes(askedLocale) ? askedLocale : resolveLocaleForMarketplace(market))
+  const locale = isMessageLanguage(askedLocale) ? askedLocale : requestTextLanguageFor(market)
   // N3 — the review request's text: our e-mail only (Amazon sends its own; the "How was it?" check has no own text).
   let ruleText: RequestText | null = null
   let textWords: string | null = null
   if (kind === 'request' && channel !== 'AMAZON') {
-    const lang = locale as RequestTextLanguage
+    const lang = locale
     const draft = raw.draft === true || raw.draft === 'true'
     ruleText = draft ? draftText(raw, lang) : ruleTextFor(savedText, lang)
     const language = REQUEST_TEXT_LANGUAGE_NAMES[lang]
@@ -1083,14 +1094,15 @@ export async function resolveEmailPick(raw: Record<string, unknown>): Promise<Em
 }
 
 /** A real product of a recent order on that channel / market, so the preview reads as a buyer would see it. */
-async function sampleProduct(channel: string, market: string | null): Promise<{ name: string | null; productType: string | null }> {
+async function sampleProduct({ channel, market, locale }: Pick<EmailPick, 'channel' | 'market' | 'locale'>): Promise<{ name: string | null; productType: string | null }> {
   const order = await prisma.order.findFirst({
     where: { channel: channel as any, ...(market ? { marketplace: market } : {}), items: { some: { productId: { not: null } } } },
     orderBy: { createdAt: 'desc' },
-    select: { items: { where: { productId: { not: null } }, take: 1, select: { product: { select: { name: true, productType: true } } } } },
+    select: { items: { where: { productId: { not: null } }, take: 1, select: { product: { select: { id: true, name: true, productType: true, parentId: true, parent: { select: { name: true } } } } } } },
   })
   const product = order?.items[0]?.product
-  return { name: product?.name ?? null, productType: product?.productType ?? null }
+  const { nameForBuyer } = await import('../messages/automation/compose.js')
+  return { name: await nameForBuyer(product, locale), productType: product?.productType ?? null }
 }
 
 const webBase = () => (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
@@ -1110,24 +1122,24 @@ export async function reviewEmailPreview(raw: Record<string, unknown>) {
   if (found.ok === false) throw new QueueInputError(found.reason)
   const identity = found.identity
   const { defaultFrom } = await import('../email/transport.js')
-  const product = await sampleProduct(pick.channel, pick.market)
+  const product = await sampleProduct(pick)
   const sampleTo = 'buyer@example.com'
   const link = pick.kind === 'request' ? await previewLink(pick) : null
-  const render = async (locale: string) => {
+  const render = async (locale: MessageLanguage) => {
     if (pick.kind === 'request') {
       const { renderReviewRequestEmail } = await import('./review-request-email.service.js')
       return renderReviewRequestEmail({
         to: sampleTo, customerName: null, channelOrderId: 'PREVIEW', channel: pick.channel, marketplace: pick.market,
         productName: product.name, productType: product.productType, reviewUrl: link,
-        locale: locale as 'it' | 'en',
+        locale,
         // N3 — the rule's own words for the language shown.
         ruleText: locale === pick.locale ? pick.ruleText : null,
       }, identity)
     }
     const { renderSentimentCheckEmail } = await import('./sentiment-check-email.service.js')
     return renderSentimentCheckEmail({
-      to: sampleTo, customerName: null, productName: product.name, baseUrl: `${webBase()}/r/__test__`,
-      channelOrderId: 'PREVIEW', locale: locale as CheckLocale,
+      to: sampleTo, customerName: null, productName: product.name, baseUrl: `${webBase()}/r/${scopePublicToken('__test__')}`,
+      channelOrderId: 'PREVIEW', locale,
     }, identity)
   }
   const shown = await render(pick.locale)
@@ -1160,21 +1172,21 @@ export async function sendReviewEmailTest(raw: Record<string, unknown>, to: stri
   const address = text(to)
   if (!address) throw new QueueInputError('Your account has no email address to send the test to.')
   const pick = await resolveEmailPick(raw)
-  const product = await sampleProduct(pick.channel, pick.market)
+  const product = await sampleProduct(pick)
   let sent: { ok: boolean; dryRun: boolean; error?: string; suppressed?: boolean }
   if (pick.kind === 'request') {
     const { sendReviewRequestEmail } = await import('./review-request-email.service.js')
     sent = await sendReviewRequestEmail({
       to: address, customerName: null, channelOrderId: 'TEST', channel: pick.channel, marketplace: pick.market,
       productName: product.name, productType: product.productType, reviewUrl: await previewLink(pick),
-      locale: pick.locale as 'it' | 'en',
+      locale: pick.locale,
       ruleText: pick.ruleText,
     })
   } else {
     const { sendSentimentCheckEmail } = await import('./sentiment-check-email.service.js')
     sent = await sendSentimentCheckEmail({
-      to: address, customerName: null, productName: product.name, baseUrl: `${webBase()}/r/__test__`,
-      channelOrderId: 'TEST', locale: pick.locale as CheckLocale,
+      to: address, customerName: null, productName: product.name, baseUrl: `${webBase()}/r/${scopePublicToken('__test__')}`,
+      channelOrderId: 'TEST', locale: pick.locale,
     })
   }
   return { sentTo: address, ok: sent.ok, dryRun: sent.dryRun, words: testEmailWords(sent, address) }

@@ -74,7 +74,7 @@ const ReviewCell = memo(function ReviewCell({ data, context }: Cell) {
 export const APPROVAL_COLUMNS: ColDef<ApprovalRow>[] = [
   { colId: 'rule', headerName: 'Rule', flex: 1, minWidth: 220, cellRenderer: RuleCell, valueGetter: (p) => p.data?.ruleName ?? '', sortable: true },
   { colId: 'what', headerName: 'What it will change', width: 220, cellRenderer: WhatCell, sortable: false },
-  { colId: 'products', headerName: 'Products', width: 96, type: 'rightAligned', valueGetter: (p) => (p.data ? approvalProducts(p.data) ?? '—' : ''), sortable: true },
+  { colId: 'products', headerName: 'Products', width: 96, type: 'rightAligned', valueGetter: (p) => (p.data ? approvalProducts(p.data) ?? '—' : ''), sortable: true, suppressHeaderMenuButton: true },
   { colId: 'nownew', headerName: 'Now → New', width: 200, cellRenderer: NowNewCell, sortable: false },
   { colId: 'queued', headerName: 'Queued', width: 150, cellRenderer: QueuedCell, valueGetter: (p) => p.data?.createdAt ?? '', sort: 'desc', sortable: true },
   { colId: 'review', headerName: '', headerTooltip: 'Actions', width: 96, cellRenderer: ReviewCell, sortable: false, resizable: false },

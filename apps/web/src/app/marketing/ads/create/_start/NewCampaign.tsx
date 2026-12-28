@@ -1,15 +1,18 @@
 'use client'
 
 /** "New campaign": one simple door, every maker behind the others, the drafts of the person, and ready starts. */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowRight, BadgePercent, Copy, Goal, Image as Picture, Layers, ListChecks, Megaphone, MonitorPlay, MousePointerClick, Package, Rocket, Sparkles, Trash2, WandSparkles, Zap } from 'lucide-react'
 import type { AdsMaker, AdsStart } from '@nexus/shared/ads-makers'
+import { Banner } from '@/design-system/components'
 import { Button, Tag, ToolbarButton } from '@/design-system/primitives'
 import { AdsLink, ChannelMark } from '../../_frame'
 import { NotRead } from '../../_parts/states'
-import { DRAFTS, forgetDraft, useRead, type Drafts } from '../_makers/api'
+import { Swap } from '../../_parts/Swap'
+import { DRAFTS, forgetDraft, keepDraft, useRead, type Drafts } from '../_makers/api'
 import { agoWords } from '../_makers/draft'
 import { StartedBefore } from '../_makers/LaunchWindow'
+import { letGo, useLeftDrafts, type LeftDraft } from '../_makers/leftDrafts'
 import { CREATE } from '../_makers/MakerShell'
 import { channelOf, draftWords, makerHref, mostUsed, openStart } from '../_makers/starts'
 import { Finish } from './Finish'
@@ -69,15 +72,17 @@ const EbayHero = ({ at }: { at: string }) => (
 )
 
 function DraftsCard({ only, starts, onStarts }: { only: Only; starts: readonly AdsStart[] | null; onStarts: () => void }) {
-  const read = useRead<Drafts>(DRAFTS), [gone, setGone] = useState<string[]>([]), [bad, setBad] = useState<string | null>(null), [open, setOpen] = useState<string | null>(null)
+  const read = useRead<Drafts>(DRAFTS), left = useLeftDrafts(), again = read.again, [gone, setGone] = useState<string[]>([]), [bad, setBad] = useState<string | null>(null), [open, setOpen] = useState<string | null>(null)
   const list = (read.data?.items ?? []).filter((d) => !gone.includes(d.id) && (!only || channelOf(d.maker) === only || (d.maker === 'simple' && only === 'amazon'))), last = openStart(starts ?? [])
+  useEffect(() => { if (left.kept) again() }, [left.kept]) // eslint-disable-line react-hooks/exhaustive-deps
   const drop = async (id: string) => { setGone((g) => [...g, id]); setBad(null); try { await forgetDraft(id) } catch { setGone((g) => g.filter((x) => x !== id)); setBad('The draft could not be deleted. It is still there.') } }
   return (
     <section className="ads-card" aria-label="Drafts"><div className="hd"><div className="t"><h3>Go on where you stopped</h3><p>Saved while you worked.</p></div></div>
+      {left.lost.map((l) => <NotKept key={l.key} of={l} onKept={again} />)}
       {read.state === 'notRead' ? <NotRead what="Your drafts" onRetry={read.again}>They are not lost.</NotRead> : (
         <div>
           {read.state === 'reading' ? <p className="ads-sub">Reading your drafts…</p> : !list.length && <p className="ads-sub">No drafts. What you begin and do not finish stands here.</p>}
-          {list.slice(0, 5).map((d) => <div className="mk-draft" key={d.id}><ChannelMark channel={channelOf(d.maker)} /><span className="ads-two-line"><b>{d.title || 'No name yet'}</b><em>{draftWords(d, agoWords(d.savedAt))}</em></span><Button size="sm" asChild><AdsLink href={makerHref(CREATE, d.maker, `?draft=${d.id}`)} aria-label={`Go on with ${d.title || 'this draft'}`}>Go on</AdsLink></Button><ToolbarButton size="sm" icon={<Trash2 size={14} />} label={`Delete the draft ${d.title}`} onClick={() => void drop(d.id)} /></div>)}
+          {list.slice(0, 5).map((d) => <div className="mk-draft" key={d.id}><ChannelMark channel={channelOf(d.maker)} /><span className="ads-two-line ads-wraps"><b>{d.title || 'No name yet'}</b><em>{draftWords(d, agoWords(d.savedAt))}</em></span><Button size="sm" asChild><AdsLink href={makerHref(CREATE, d.maker, `?draft=${d.id}`)} aria-label={`Go on with ${d.title || 'this draft'}`}>Go on</AdsLink></Button><ToolbarButton size="sm" icon={<Trash2 size={14} />} label={`Delete the draft ${d.title}`} onClick={() => void drop(d.id)} /></div>)}
           {list.length > 5 && <p className="ads-small ads-sub">and {list.length - 5} older. They come up when you finish or delete one.</p>}
           {bad && <p className="ads-sub mk-over" role="alert">{bad}</p>}
         </div>)}
@@ -85,4 +90,11 @@ function DraftsCard({ only, starts, onStarts }: { only: Only; starts: readonly A
       {open && <StartedBefore id={open} onClose={() => setOpen(null)} onChanged={onStarts} finish={(d) => <Finish of={d} />} />}
     </section>
   )
+}
+
+/** The last save of this draft got no answer, and its page was left. What was typed is still in this tab. */
+function NotKept({ of, onKept }: { of: LeftDraft; onKept: () => void }) {
+  const [busy, setBusy] = useState(false), [no, setNo] = useState(false), name = of.draft.title ? `“${of.draft.title}”` : 'Your last draft'
+  const save = async () => { setBusy(true); setNo(false); try { await keepDraft(of.draft); letGo(of.key); onKept() } catch { setNo(true); setBusy(false) } }
+  return <Banner tone="warning" title={`${name}: the last changes are not saved`} onDismiss={() => letGo(of.key)} action={<Button size="sm" disabled={busy} onClick={() => void save()}><Swap now={busy ? 'Saving…' : 'Save them now'} all={['Saving…']} /></Button>}>{no ? 'No answer again. ' : ''}They are kept here until you close this page.</Banner>
 }

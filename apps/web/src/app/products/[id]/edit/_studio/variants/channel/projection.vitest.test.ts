@@ -42,7 +42,7 @@ describe('channel projection progress column (2026-09-27)', () => {
     if (!('children' in group) || !('children' in progressGroup)) throw new Error('Product or Progress group is missing')
     // Its own group: inside the pinned Product group it split the header in two.
     expect(group.children).toHaveLength(1)
-    expect(progressGroup.headerName).toBe('PROGRESS')
+    expect(progressGroup.headerName).toBe('Progress')
     const [identity] = group.children
     const [progress] = progressGroup.children
     if (!('cellRenderer' in identity) || !('valueGetter' in progress)) throw new Error('Product group columns are missing')

@@ -15,6 +15,7 @@ import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { GridSheetFooter, type KeyHint } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Pill } from '@/design-system/primitives'
+import { usePageKeys } from '@/lib/page-keys'
 import { comingLater } from '../../_lib/heldWords'
 import { whenWords } from '../../_lib/whenWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
@@ -23,11 +24,11 @@ import { HISTORY_FIELDS, actorWords, historyEmptyWords, scopeWords, targetWords,
 import { HISTORY_PAGE_SIZES, HISTORY_SCOPES, type HistoryScope, type SyncParams } from './syncParams'
 import s from './sync.module.css'
 
-export const CHART_LATER = comingLater('the audit read gives no count per day and no date filter yet')
-export const ACTOR_LATER = comingLater('the audit read filters by scope and field only')
-export const WHEN_LATER = comingLater('the audit read has no date filter yet')
-export const SEARCH_LATER = comingLater('the audit read has no search yet')
-export const CSV_LATER = comingLater('History has no export yet')
+export const CHART_LATER = comingLater('the changes of each day as a chart')
+export const ACTOR_LATER = comingLater('you cannot filter by person yet')
+export const WHEN_LATER = comingLater('you cannot filter by day yet')
+export const SEARCH_LATER = comingLater('you cannot search here yet')
+export const CSV_LATER = comingLater('you cannot download this list yet')
 const KEY_HINTS: KeyHint[] = [{ keyLabel: 'r', label: 'Refresh' }]
 const STORAGE_KEY = 'stock.syncControl.history.columns'
 const ROW_KEY = (r: AuditRow) => r.id
@@ -68,6 +69,7 @@ export function SyncHistory({ read, state, set, setPage, setPageSize, phone }: S
   const actorDim: FilterDimension = { key: 'actor', label: 'Actor', kind: 'multiselect', value: [], onChange: () => undefined, options: [], heldReason: ACTOR_LATER }
   const whenDim: FilterDimension = { key: 'when', label: 'When', kind: 'multiselect', value: [], onChange: () => undefined, options: [], heldReason: WHEN_LATER }
   const filtersOn = (state.scope ? 1 : 0) + (state.field ? 1 : 0)
+  usePageKeys(phone ? null : KEY_HINTS)
 
   const data = read.data
   const total = data?.total ?? null
@@ -102,7 +104,7 @@ export function SyncHistory({ read, state, set, setPage, setPageSize, phone }: S
           customizable storageKey={STORAGE_KEY} customizeOpen={colsOpen} onCustomizeOpenChange={setColsOpen} customizeTitle="Columns"
           emptyState={emptyState} />
         <GridSheetFooter
-          count={total == null ? 'Reading…' : `${rangeWords(offset, state.pageSize, total)} changes · Columns you pick are kept`}
+          count={total == null ? 'Reading…' : `${rangeWords(offset, state.pageSize, total)} changes${phone ? '' : ' · Columns you pick are kept'}`}
           hints={phone ? null : KEY_HINTS}
           touch={phone}
           pager={{

@@ -11,6 +11,7 @@
  * Sizes come from each variant's own size axis. Nothing here writes. The same reads feed the size-guide fixes
  * (`fitFindingsFor`, review-size-guide.service.ts): every family, not only the table's first FIT_FAMILY_LIMIT.
  */
+import { variationBag } from '../pim/shared-variation-values.js'
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { visibleReviewWhere } from './review-visibility.js'
@@ -29,8 +30,7 @@ const PRODUCT_SELECT = { id: true, sku: true, name: true, parentId: true, varian
 function familyInfo(head: FitProductRow, members: readonly FitProductRow[]): FitFamilyInfo {
   const all = members.length ? members : [head]
   // The label reads the same store as the size: `categoryAttributes.variations` first, then `variantAttributes`.
-  const variations = (p: FitProductRow) => (p.categoryAttributes as { variations?: unknown } | null)?.variations
-  const variants = all.map((p) => ({ id: p.id, label: variantWords(variations(p)) ?? variantWords(p.variantAttributes) ?? sizeOfVariant(p) ?? p.sku, size: sizeOfVariant(p) }))
+  const variants = all.map((p) => ({ id: p.id, label: variantWords(variationBag(p)) ?? sizeOfVariant(p) ?? p.sku, size: sizeOfVariant(p) }))
   const sizes = [...new Map(variants.filter((v) => v.size).map((v) => [sizeKey(v.size!), v.size!])).values()]
   return { id: head.id, name: head.name, sku: head.sku, sizes, variants }
 }

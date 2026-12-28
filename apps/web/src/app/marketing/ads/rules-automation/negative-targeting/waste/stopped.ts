@@ -4,6 +4,7 @@
  * "Saved" is the server's own sum: what the row cost a day before the stop, times the days since, minus what it still cost
  * there. The first 14 days are too early. A day that nobody knows is said so, and stands at the end of the list both ways.
  */
+import { keywordWords } from '../../_shared/aimWords'
 import { dayWords } from '../../bid/_shared/format'
 import { marketName } from '../../../_where/whereModel'
 import { plainWords } from '../../../_shared/serverWords'
@@ -48,7 +49,7 @@ export function howSaid(s: StoppedRow): { a: string; b: string } {
   if (isBlock(s)) return { a: `Blocked, ${matchSaid(s.match)}`, b: s.level === 'CAMPAIGN' ? 'whole campaign' : 'in the ad group' }
   return { a: 'Paused', b: s.state === 'KEPT_PAUSED' ? (s.keptPaused?.until ? `until ${dayWords(s.keptPaused.until)}` : 'always') : s.state === 'TURNED_ON_ELSEWHERE' ? 'but it runs' : 'not kept' }
 }
-export const stopName = (s: Pick<StoppedRow, 'kind' | 'text' | 'match'>): string => (s.match === 'ASIN' && !isOwn(s) ? `Page ${termOf(s)}` : termOf(s))
+export const stopName = (s: Pick<StoppedRow, 'kind' | 'text' | 'match'>): string => (s.match === 'ASIN' && !isOwn(s) ? `Page ${termOf(s)}` : keywordWords(termOf(s)))
 /** `rule`: the name of a rule as it is called now. */
 export const stopperOf = (s: Pick<StoppedRow, 'owner' | 'keptPaused'>, rule?: (id: string) => string | null): string => { const w = (s.owner.kind === 'RULE' && s.owner.id && rule?.(s.owner.id)) || ownerWord(s.owner); return w === 'Nobody' ? s.keptPaused?.by.name?.trim() || 'Not known' : w }
 export const DAY_UNKNOWN = 'day not known'

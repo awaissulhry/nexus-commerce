@@ -212,7 +212,7 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/advertising/recommendations-muted', async (request, reply) => {
     const { buildRecommendations, recommendationsWithoutMoney } = await import('../services/advertising/ads-recommendations.service.js')
     reply.header('Cache-Control', 'private, max-age=30')
-    const all = await buildRecommendations({ includeMuted: true })
+    const all = await buildRecommendations({ includeMuted: true, pages: true })
     return rightsOf(request).adSpend ? all : recommendationsWithoutMoney(all)
   })
 

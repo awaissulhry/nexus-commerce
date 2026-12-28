@@ -1199,18 +1199,18 @@ export async function resolveBidPolicy(
     select: { grain: true, scopeId: true, label: true, minBidCents: true, maxBidCents: true },
   })
   if (rows.length === 0) return { min: null, max: null }
-  let candidates = rows
-  const lineRows = rows.filter((r) => r.grain === 'LINE')
-  if (lineRows.length > 0) {
-    const ads = await prisma.adProductAd.findMany({
-      where: { adGroup: { campaignId } },
-      select: { product: { select: { parentId: true } } },
-    })
-    const parents = new Set(ads.map((a) => a.product?.parentId).filter((x): x is string => !!x))
-    candidates = rows.filter((r) => r.grain !== 'LINE' || parents.has(r.scopeId))
-  }
+  const ads = rows.some((r) => r.grain === 'LINE') ? await prisma.adProductAd.findMany({
+    where: { adGroup: { campaignId } },
+    select: { product: { select: { parentId: true } } },
+  }) : []
+  return pickBidPolicy(rows, new Set(ads.map((a) => a.product?.parentId).filter((x): x is string => !!x)))
+}
+
+export interface BidPolicyRow { grain: string; scopeId: string; label: string; minBidCents: number | null; maxBidCents: number | null }
+/** The policy half for one campaign, of the rows that reach its portfolio, its market and any line; `parents`: the lines it advertises. Pure. */
+export function pickBidPolicy(rows: readonly BidPolicyRow[], parents: ReadonlySet<string>): { min: { cents: number; label: string } | null; max: { cents: number; label: string } | null } {
   const ORDER: Record<string, number> = { LINE: 0, PORTFOLIO: 1, MARKET: 2 }
-  candidates.sort((a, b) => (ORDER[a.grain] ?? 9) - (ORDER[b.grain] ?? 9))
+  const candidates = rows.filter((r) => r.grain !== 'LINE' || parents.has(r.scopeId)).sort((a, b) => (ORDER[a.grain] ?? 9) - (ORDER[b.grain] ?? 9))
   const min = candidates.find((r) => r.minBidCents != null)
   const max = candidates.find((r) => r.maxBidCents != null)
   return {
@@ -1346,7 +1346,7 @@ export async function authorisedIncreasesTodayCents(campaignIds: string[], since
  *
  * ── Where the day's opening value comes from ─────────────────────────────────────────────────
  * The earliest `payloadBefore.dailyBudget` logged for this campaign today — A7's ledger, read the
- * same way, with the same unit. ⚠ `payloadBefore/payloadAfter.dailyBudget` is in EUROS, not cents,
+ * same way, with the same unit, and also when that change was taken back since. ⚠ `payloadBefore/payloadAfter.dailyBudget` is in EUROS, not cents,
  * unlike every neighbouring ads money field; assuming cents inflates this 100× and produced a
  * spectacular false reading once already (BUD §2.5). No rows today ⇒ opening is the value before
  * this write (6.1 below), so the bound applies from the first write of the day.
@@ -1398,6 +1398,23 @@ export function loggedDayOpeningCents(todayOldestFirst: readonly BudgetLogStep[]
   const first = todayOldestFirst[0]
   if (!first) return null
   return budgetScheduleIdOf(first.actor) ? dayOpeningCents(todayOldestFirst, beforeTodayNewestFirst) : first.beforeCents
+}
+
+/**
+ * The day began with a change that was taken back since: then it opened at the budget from before that change. Without this the day seemed to open at the
+ * raised budget (`history` leaves out what was taken back), and the way back itself was too far for one day: "Take back" said yes and Amazon kept the
+ * raised one. A budget schedule's too, but what a schedule gave back is still no beginning of a day (dayOpeningCents). Null: today's first change stands.
+ */
+async function takenBackOpeningCents(history: Prisma.AdvertisingActionLogWhereInput, midnightUtc: Date): Promise<number | null> {
+  const { rolledBackAt: _standsOnly, ...all } = history, select = { userId: true, payloadBefore: true, payloadAfter: true, rolledBackAt: true } as const, today = { ...all, createdAt: { gte: midnightUtc } }
+  const first = await prisma.advertisingActionLog.findFirst({ where: today, orderBy: { createdAt: 'asc' }, select })
+  if (!first?.rolledBackAt) return null
+  if (!budgetScheduleIdOf(first.userId)) return budgetLogStepOf(first).beforeCents
+  const [rows, before] = await Promise.all([
+    prisma.advertisingActionLog.findMany({ where: today, orderBy: { createdAt: 'asc' }, select }),
+    prisma.advertisingActionLog.findMany({ where: { ...history, createdAt: { lt: midnightUtc } }, orderBy: { createdAt: 'desc' }, take: GIVE_BACK_LOOKBACK, select }),
+  ])
+  return dayOpeningCents(rows.map(budgetLogStepOf), before.map(budgetLogStepOf))
 }
 
 export async function budgetDayMoveDenial(args: {
@@ -1457,7 +1474,7 @@ export async function budgetDayMoveDenial(args: {
   const beforeToday = opensOnSchedule
     ? await prisma.advertisingActionLog.findMany({ where: { ...history, createdAt: { lt: midnightUtc } }, orderBy: { createdAt: 'desc' }, take: GIVE_BACK_LOOKBACK, select })
     : []
-  const loggedOpening = loggedDayOpeningCents(today.map(budgetLogStepOf), beforeToday.map(budgetLogStepOf))
+  const loggedOpening = await takenBackOpeningCents(history, midnightUtc) ?? loggedDayOpeningCents(today.map(budgetLogStepOf), beforeToday.map(budgetLogStepOf))
   const openingCents = loggedOpening ?? previousCents ?? args.currentBudgetCents
   if (openingCents <= 0) return null // nothing to measure a move against
 

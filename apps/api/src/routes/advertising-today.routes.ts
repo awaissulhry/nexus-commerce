@@ -42,6 +42,7 @@ import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { pressHooks } from '../services/advertising/person-window.js'
 import { answerWithoutLimit } from '../lib/auth/limit-words.js'
 import { DAY, answer, rightsOf } from './advertising-manager.routes.js'
+import { seesRight } from '../lib/auth/sees-money.js'
 
 const QUESTIONS = z.object({ from: z.enum(ADS_TODAY_FROM), view: z.enum(ADS_TODAY_VIEWS).default('waiting') })
 const ANSWERS = z.object({
@@ -87,6 +88,9 @@ const alertsWithoutMoney = (a: AdsTodayAlerts): AdsTodayAlerts => ({ ...a, alert
 const valueOut = (unit: string, v: string | null): string => (v === null ? '' : unit === 'money' && Number.isFinite(Number(v)) ? (Number(v) / 100).toFixed(2) : v)
 const COLUMNS = ['when', 'shop', 'market', 'who', 'name', 'what', 'about', 'campaign', 'before', 'after', 'unit', 'currency', 'changes', 'at the shop', 'why', 'error']
 
+/** What a product costs has a right of its own, beside the one of the ad spend. */
+const seesCosts = (request: FastifyRequest): boolean => rightsOf(request).adSpend && seesRight(request)(FIELDS.financialsCostsView)
+
 const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
   pressHooks(app)
   app.addHook('preSerialization', async (request, _reply, body) => { const may = rightsOf(request), said = may.margins ? body : answerWithoutLimit(body); return may.adSpend ? said : emptied(said) })
@@ -98,12 +102,12 @@ const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
   app.get('/advertising/today/limits', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return { limits: limitsList(await limitsNow()) } })
   app.put('/advertising/today/limits', (request, reply) => answer(reply, LIMITS_BODY, request.body, (b) => setLimits(b, personOf(request))))
   app.post('/advertising/today/marks', (request, reply) => answer(reply, MARKS_BODY, request.body, (b) => mark(b, personOf(request))))
-  app.get('/advertising/today/log', (request, reply) => answer(reply, LOG, request.query, (q) => logOf(q, !rightsOf(request).adSpend)))
+  app.get('/advertising/today/log', (request, reply) => answer(reply, LOG, request.query, (q) => logOf(q, !rightsOf(request).adSpend, seesCosts(request))))
   app.get('/advertising/today/log-head', (request, reply) => answer(reply, LOG, request.query, (q) => logHead(q, !rightsOf(request).adSpend)))
   app.get('/advertising/today/log.csv', async (request, reply) => {
     const q = LOG.safeParse(request.query)
     if (!q.success) return reply.code(400).send({ error: 'the query is not one this file takes' })
-    const may = rightsOf(request), all = await logLines(q.data, !may.adSpend), lines = may.margins ? all : answerWithoutLimit(all), day = (d: Date) => d.toISOString().slice(0, 10)
+    const may = rightsOf(request), all = await logLines(q.data, !may.adSpend, seesCosts(request)), lines = may.margins ? all : answerWithoutLimit(all), day = (d: Date) => d.toISOString().slice(0, 10)
     const body = csvDocument(COLUMNS, lines.map((l) => [l.at, l.channel, l.market ?? '', l.maker, l.by ?? '', l.what, l.name, l.campaign?.name ?? '', valueOut(l.unit, l.before), valueOut(l.unit, l.after), l.unit, l.currency ?? '', l.count, l.went, l.why ?? '', l.error ?? '']))
     return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="ads-changes_${day(q.data.from)}_${day(q.data.to)}.csv"`).header('Cache-Control', 'no-store').send(`\uFEFF${body}`)
   })

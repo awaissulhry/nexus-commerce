@@ -27,8 +27,15 @@ import {
   type Primitive,
   type UnionManifest,
 } from '../../../_shared/attribute-editor'
+import type { BeforeLeave } from '../lib/leftovers'
+import wizard from '../wizard.module.css'
 
 const SAVE_DEBOUNCE_MS = 600
+const WHY_NO_FIELDS: Record<string, string> = {
+  no_product_type: 'pick its product type first',
+  fetch_failed: 'its list of fields could not be read',
+  unsupported_channel: 'this channel has no list of fields',
+}
 
 export default function Step4Attributes({
   wizardState,
@@ -37,6 +44,7 @@ export default function Step4Attributes({
   channels,
   reportValidity,
   setJumpToBlocker,
+  setBeforeLeave,
   product,
 }: StepProps) {
   // AET.2 — captures the AI text the wizard wrote into a field at
@@ -431,12 +439,7 @@ export default function Step4Attributes({
     if (overrideSaveTimer.current) window.clearTimeout(overrideSaveTimer.current)
     overrideSaveTimer.current = window.setTimeout(() => {
       // Patch each channel's attributes slice via channelStates.
-      const channelStates: Record<string, Record<string, unknown>> = {}
-      for (const [chKey, slice] of Object.entries(overrides)) {
-        if (Object.keys(slice).length > 0) {
-          channelStates[chKey] = { attributes: slice }
-        }
-      }
+      const channelStates = overridesByChannel(overrides)
       if (Object.keys(channelStates).length > 0) {
         void fetchPatch(wizardId, { channelStates })
       }
@@ -447,6 +450,14 @@ export default function Step4Attributes({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overrides])
+
+  // The wizard's bar takes along what is not saved yet (lib/leftovers.ts).
+  const leftovers = useRef<BeforeLeave>(() => null)
+  leftovers.current = () => (manifest ? { state: { attributes: values, variantAttributes: variantAttrs }, channelStates: overridesByChannel(overrides) } : null)
+  useEffect(() => {
+    setBeforeLeave((forward) => leftovers.current(forward))
+    return () => setBeforeLeave(null)
+  }, [setBeforeLeave])
 
   // Fetch the union manifest.
   useEffect(() => {
@@ -815,7 +826,7 @@ export default function Step4Attributes({
 
   return (
     <div className="max-w-3xl mx-auto py-4 md:py-10 px-3 md:px-6">
-      <div className="mb-6 flex items-start justify-between gap-3">
+      <div className={wizard.head}>
         <div>
           <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
             Required Attributes
@@ -850,7 +861,7 @@ export default function Step4Attributes({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className={wizard.tools}>
           {/* C.10 — provider picker. Only renders when more than one
               configured provider is available; with a single provider
               the picker would be a no-op clutter. */}
@@ -951,8 +962,7 @@ export default function Step4Attributes({
             {manifest.channelsMissingSchema.map((m) => (
               <li key={m.channelKey}>
                 <span className="font-mono">{m.channelKey}</span> —{' '}
-                <span className="text-amber-700 dark:text-amber-300">{m.reason}</span>
-                {m.detail && <span className="text-amber-600 dark:text-amber-400"> · {m.detail}</span>}
+                <span className="text-amber-700 dark:text-amber-300">{m.detail || WHY_NO_FIELDS[m.reason] || m.reason}</span>
               </li>
             ))}
           </ul>
@@ -1210,8 +1220,8 @@ export default function Step4Attributes({
         </div>
       )}
 
-      <div className="mt-8 flex items-center justify-between gap-3">
-        <div className="text-base">
+      <div className={cn('mt-8 flex items-center justify-between gap-3', wizard.wrap)}>
+        <div className={cn('text-base', wizard.grows)}>
           {unsatisfied.length === 0 && manifest ? (
             <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1291,6 +1301,15 @@ export default function Step4Attributes({
       )}
     </div>
   )
+}
+
+/** What each channel has of its own, as the server keeps it. */
+function overridesByChannel(overrides: Record<string, Record<string, Primitive>>): Record<string, Record<string, unknown>> {
+  const channelStates: Record<string, Record<string, unknown>> = {}
+  for (const [chKey, slice] of Object.entries(overrides)) {
+    if (Object.keys(slice).length > 0) channelStates[chKey] = { attributes: slice }
+  }
+  return channelStates
 }
 
 async function fetchPatch(

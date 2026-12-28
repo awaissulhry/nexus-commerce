@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { ReviewChangesModal } from '@/design-system/patterns'
 import { afterBack, linesStand, type Answers, type Line } from '../../rules-automation/_rules/stands'
 import { useStopClock } from '../stopChange'
-import type { Queued } from '../stopTime'
+import { secondsLeft, stopSays, type Queued } from '../stopTime'
 import { Fig } from './Fit'
 
 export type Results = Answers
@@ -18,12 +18,25 @@ const STILL = 'lg ads-m-top' as 'lg'
 const keepWidth = () => { const b = document.activeElement; if (b instanceof HTMLButtonElement) b.style.minWidth = `${b.offsetWidth}px` }
 type Pass = Omit<ComponentProps<typeof ReviewChangesModal>, 'open' | 'state' | 'onSave' | 'onUndo' | 'undoing' | 'onClose' | 'onDone'>
 const NONE: readonly Queued[] = []
-export function Review({ send, atOnce, back, queued = NONE, onClose, onSent, says, ...pass }: Pass & {
+/**
+ * The line under the title says how it goes, before the press. After it: until when it can be stopped, and nothing about a wait that is
+ * over or that a "Stop" ended. Pure.
+ */
+export function afterWords(p: { before: Pass['summary']; went: number; queued: readonly Pick<Queued, 'stopAt'>[]; now: number; taken: boolean; back: boolean; stopOnly?: boolean }): Pass['summary'] {
+  if (p.taken || !p.went) return undefined
+  if (!p.queued.length) return p.before
+  const can = p.queued.filter((q) => q.stopAt > p.now)
+  if (can.length) return stopSays(1, secondsLeft(Math.max(...can.map((q) => q.stopAt)), p.now))
+  return `The time to stop it is over.${p.stopOnly ? ' The change log can take it back.' : p.back ? ' You can take it back.' : ''}`
+}
+export function Review({ send, atOnce, back, stopOnly, queued = NONE, onClose, onSent, says, ...pass }: Pass & {
   /** The window before it has shown every line already and its button said "Send": it goes now, and here stands the answer. */
   atOnce?: boolean
   send: () => Promise<Results>
   /** Take back what went; null or absent: there is no way back from here. `stop`: it still waits, and is only stopped. */
   back?: ((went: string[], stop: boolean) => Promise<Results>) | null
+  /** `back` only stops: once the time is over there is no button here. */
+  stopOnly?: boolean
   /** What of it waits, and until when: so long the button says "Stop", after that "Take back". Absent: "Undo". */
   queued?: readonly Queued[]
   /** `results`: what the server said, null when nothing was sent. */
@@ -58,7 +71,7 @@ export function Review({ send, atOnce, back, queued = NONE, onClose, onSent, say
   }
   // A sum of seven figures takes a smaller letter where its box is narrow (a phone).
   const sums = (sent ?? pass).metrics?.map((m) => (typeof m.value === 'string' ? { ...m, value: <Fig>{m.value}</Fig> } : m))
-  return <ReviewChangesModal size={STILL} doneLine={results ? (says ?? ((r: Results) => linesStand((sent ?? pass).changes, r)))(results) : undefined} {...pass} {...sent} metrics={sums} labels={{ ...(sends ? { undo: stop ? 'Stop' : 'Take back', undoing: 'One moment…' } : {}), ...pass.labels }} open onClose={() => { if (!busy || results) onClose(results) }} onSave={() => void save()} state={results ? { phase: 'done', results } : busy ? { phase: 'saving' } : { phase: 'ready' }} onUndo={results && back && went.length && taken !== 'yes' ? () => void undo() : undefined} undoing={busy && !!results} onDone={() => onClose(results)} />
+  return <ReviewChangesModal size={STILL} doneLine={results ? (says ?? ((r: Results) => linesStand((sent ?? pass).changes, r)))(results) : undefined} {...pass} {...sent} summary={results && sends ? afterWords({ before: pass.summary, went: went.length, queued, now, taken: taken === 'yes', back: !!back, stopOnly }) : pass.summary} metrics={sums} labels={{ ...(sends ? { undo: stop ? 'Stop' : 'Take back', undoing: 'One moment…' } : {}), ...pass.labels }} open onClose={() => { if (!busy || results) onClose(results) }} onSave={() => void save()} state={results ? { phase: 'done', results } : busy ? { phase: 'saving' } : { phase: 'ready' }} onUndo={results && back && went.length && taken !== 'yes' && (stop || !stopOnly || busy) ? () => void undo() : undefined} undoing={busy && !!results} onDone={() => onClose(results)} />
 }
 /** Every line of a request that failed as a whole gets the same sentence. */
 export const allFailed = (ids: readonly string[], words: string): Results => Object.fromEntries(ids.map((id) => [id, { ok: false, words }]))

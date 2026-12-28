@@ -1,8 +1,8 @@
 /** ISR v2 ST-3 — the Overview's bulk actions: targets, payloads per row, qty ≤ free, reasons, result grouping, retry set. */
 import { describe, expect, it } from 'vitest'
 import {
-  ADJUST_REASONS, WRITE_OFF_REASONS, adjustBody, adjustLines, adjustOutcome, adjustSummary, chosenShelves, costOf, expandTicked, fixableIds, mergeResults, moveBody,
-  moveCheck, moveLines, moveOutcome, outcomeUnknown, parseAmount, parseWriteOff, reasonLabel, reorderLines, reserveBody, reserveLines,
+  ADJUST_REASONS, WRITE_OFF_REASONS, allFree, countReason, countWay, keptReason, pieceWay, reasonGroups, adjustBody, adjustLines, adjustOutcome, adjustSummary, adjustWords, chosenShelves, reorderHeld, typeHeld, costOf, expandTicked, fixableIds, mergeResults, moveBody,
+  moveCheck, moveLines, moveOutcome, outcomeUnknown, parseAmount, pausedRows, parseWriteOff, reasonLabel, reorderLines, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, plural, targetOf, tickedWords, transferOutcome,
   transferSource, undoBody, undoOutcome, undoable, type BulkTarget,
 } from './bulkModel'
@@ -73,10 +73,64 @@ describe('what the ticks stand for (S02, §6.2 #6)', () => {
 })
 
 describe('Adjust (S02): the same 10 reasons, one change per row, checked writes', () => {
+  it('🔴 nothing typed: nothing is sent, the button says what to type, and the window says how many sizes and pieces will change', () => {
+    // The window opened with −1 filled in: one press took a piece from each ticked size.
+    expect([typeHeld('', null, 'delta'), typeHeld(' ', null, 'set'), typeHeld('-1', -1, 'delta')]).toEqual(['Type how many pieces', 'Type how many pieces', null])
+    expect(typeHeld('1.5', null, 'delta')).toMatch(/whole number/)
+    const lines = (amount: number | null, mode: 'set' | 'delta' = 'delta') => adjustLines(targets(), mode, amount, true)
+    expect(adjustBody(lines(null), 'DAMAGE', '').changes).toEqual([])
+    expect(adjustWords(lines(null), null)).toBe('Nothing typed yet · 7 sizes ticked')
+    expect(adjustWords(lines(-1), -1)).toBe('5 sizes change · 5 pieces go out · 2 skipped')
+    expect(adjustWords(lines(2), 2)).toBe('7 sizes change · 14 pieces come in')
+    expect(adjustWords(lines(5, 'set'), 5)).toBe('7 sizes change · 13 pieces come in, 7 go out')
+    expect(adjustWords(lines(4, 'set').slice(0, 2), 4)).toBe('1 size changes · 3 pieces come in · 1 skipped')
+  })
+
   it('offers the 10 reasons of one row, the Italian fiscal ones named', () => {
     expect(ADJUST_REASONS.map((r) => r.id).sort()).toEqual(['DAMAGE', 'DESTRUCTION', 'DETERIORATION', 'FOUND', 'INITIAL_LOAD', 'INTERNAL_USE', 'OTHER', 'RECOUNT', 'SCRAP', 'THEFT'])
     expect(ADJUST_REASONS.filter((r) => r.fiscal).map((r) => r.id).sort()).toEqual(['DESTRUCTION', 'DETERIORATION', 'INTERNAL_USE'])
     expect(reasonLabel(ADJUST_REASONS.find((r) => r.id === 'DAMAGE')!)).toBe('Damage · write-off')
+  })
+
+  it('🔴 no reason is chosen at the start; only the ones that fit the way of the pieces are there, all ten for a count', () => {
+    // "Damage · write-off" stood there, also for a person who typed +5: found pieces were written down as damage.
+    const ids = (way: ReturnType<typeof pieceWay>) => reasonGroups(way).map((g) => g.reasons.map((r) => r.id))
+    expect([pieceWay('delta', 5), pieceWay('delta', -1), pieceWay('delta', 0), pieceWay('delta', null), pieceWay('set', 5), pieceWay('set', null)]).toEqual(['in', 'out', null, null, 'count', 'count'])
+    expect(ids('in')[0]).toEqual(['FOUND', 'INITIAL_LOAD', 'RECOUNT', 'OTHER'])
+    expect(ids('out')[0].slice(0, 2)).toEqual(['DAMAGE', 'DETERIORATION'])
+    expect(ids('count')[0][0]).toBe('RECOUNT')
+    for (const way of ['count', null] as const) expect([way, ids(way).flat().sort()]).toEqual([way, ADJUST_REASONS.map((r) => r.id).sort()])
+    // "Theft" could be chosen for two pieces that come in (27 December 2026).
+    expect([ids('in').flat(), ids('out').flat().filter((id) => ['FOUND', 'INITIAL_LOAD'].includes(id))]).toEqual([['FOUND', 'INITIAL_LOAD', 'RECOUNT', 'OTHER'], []])
+  })
+
+  it('🔴 a reason that was chosen for the other way goes when the number turns; one that a person chose for this way stays', () => {
+    expect(keptReason('DAMAGE', 'out', 'in')).toBe('')
+    expect(keptReason('DAMAGE', null, 'in')).toBe('')
+    expect(keptReason('FOUND', 'in', 'out')).toBe('')
+    expect(keptReason('RECOUNT', 'in', 'out')).toBe('RECOUNT')
+    expect(keptReason('DAMAGE', 'in', 'in')).toBe('DAMAGE')
+    // The number is on its way ("-"): nothing is known yet.
+    expect(keptReason('DAMAGE', 'out', null)).toBe('DAMAGE')
+  })
+
+  it('🔴 the count of ONE row: a higher number takes no write-off, a lower one finds nothing; what no longer fits is Recount', () => {
+    const offered = (seen: number, typed: number | null) => reasonGroups(countWay(seen, typed)).flatMap((g) => g.reasons.map((r) => r.id))
+    expect([countWay(9, 12), countWay(9, 7), countWay(9, 9), countWay(9, null)]).toEqual(['in', 'out', 'count', 'count'])
+    // 9 → 12 took "Damage" and "Theft" (27 December 2026).
+    expect(offered(9, 12)).toEqual(['FOUND', 'INITIAL_LOAD', 'RECOUNT', 'OTHER'])
+    expect(offered(9, 7).filter((id) => ['FOUND', 'INITIAL_LOAD'].includes(id))).toEqual([])
+    // Nothing typed yet: all ten, Recount first.
+    expect([offered(9, 9)[0], [...offered(9, 9)].sort()]).toEqual(['RECOUNT', ADJUST_REASONS.map((r) => r.id).sort()])
+    expect([countReason('DAMAGE', 'out'), countReason('DAMAGE', 'in'), countReason('FOUND', 'out'), countReason('OTHER', 'in')]).toEqual(['DAMAGE', 'RECOUNT', 'RECOUNT', 'OTHER'])
+    // What is shown is always in the list that is offered, and it is what is sent.
+    for (const typed of [null, 0, 1, 9, 12]) for (const r of ADJUST_REASONS) expect(offered(9, typed)).toContain(countReason(r.id, countWay(9, typed)))
+    // "Found" was chosen first, then 12 is typed: the 1 on the way is lower than 9 and must not lose it.
+    expect(['1', '12'].map((x) => countReason('FOUND', countWay(9, Number(x))))).toEqual(['RECOUNT', 'FOUND'])
+  })
+
+  it('no reason that is known is never written as a write-off', () => {
+    expect(adjustBody(adjustLines(targets(), 'delta', 5, true), '', '').reason).toBe('MANUAL_ADJUSTMENT')
   })
 
   it('reads the number: Set = 0 or more; Add or remove takes a sign (a true minus too)', () => {
@@ -144,7 +198,7 @@ describe('the result (S02c): saved, not saved in the server\'s words with a fix,
 
   it('409 STALE_ON_HAND says the number now and offers "Use 8 → 7"; it is a fix, not a retry', () => {
     const stale = rows.find((r) => r.sku === 'GALE-JKT-BLK-L')!
-    expect(stale.detail).toBe('On hand changed: it is 8 now, you saw 9. Not changed (409 STALE_ON_HAND).')
+    expect(stale.detail).toBe('On hand changed: it is 8 now, you saw 9. Not changed.')
     expect(stale.fix).toEqual({ kind: 'adjust', label: 'Use 8 → 7', value: 7, expected: 8 })
     expect(fixableIds(rows)).toEqual(['gale-L:main'])
     expect(retryIds(rows)).toEqual(['vest:main'])
@@ -190,6 +244,21 @@ describe('the result (S02c): saved, not saved in the server\'s words with a fix,
   })
 })
 
+describe('Pause selling can be taken back', () => {
+  it('each shelf it set down goes back to its number, only while it still shows the number Pause left', () => {
+    const rows = pausedRows([
+      { productId: 'p1', locationId: 'main', sku: 'GALE-JKT-BLK-M', location: 'IT-MAIN', before: 9, after: 2 },
+      { productId: 'p2', locationId: 'main', sku: 'GALE-JKT-BLK-L', location: 'IT-MAIN', before: 4, after: 0 },
+    ])
+    expect(undoable(rows)).toHaveLength(2)
+    expect(undoBody(rows)).toEqual({ reason: 'INVENTORY_COUNT', notes: '[UNDO]', changes: [
+      { productId: 'p1', locationId: 'main', value: 9, expected: 2 }, { productId: 'p2', locationId: 'main', value: 4, expected: 0 },
+    ] })
+    // An older API names no shelves: then there is nothing to press.
+    expect(pausedRows(undefined)).toEqual([])
+  })
+})
+
 describe('Move (S02b): a quantity per row, never above free, own warehouses only', () => {
   const three = expandTicked([SIZES[0], SIZES[2], SIZES[3], SIZES[1]], sizesOf).targets
 
@@ -200,6 +269,15 @@ describe('Move (S02b): a quantity per row, never above free, own warehouses only
     ])
     expect(lines[3].why).toBe('Nothing free: every unit is reserved')
     expect(moveLines(three, 'main', 'IT-MAIN').every((l) => !l.offered)).toBe(true)
+  })
+
+  it('🔴 nothing is filled in: no piece moves before somebody typed, and one press fills in all that is free', () => {
+    const lines = moveLines(three, 'ric', 'IT-RICCIONE')
+    expect(moveCheck(lines, {}, 'ric')).toMatchObject({ rows: 0, units: 0, sendable: false })
+    expect(moveBody(lines, {}, 'ric').items).toEqual([])
+    const all = allFree(lines)
+    expect(all).toEqual(Object.fromEntries(lines.filter((l) => l.offered).map((l) => [l.target.id, l.target.free])))
+    expect(moveCheck(lines, all, 'ric').over).toEqual([])
   })
 
   it('more than is free is held, never sent (the board: "Only 6 free: 3 are reserved")', () => {
@@ -278,6 +356,8 @@ describe('Reserve and Set reorder point (kept from live)', () => {
   })
 
   it('reorder point: a row already at the number is not sent; empty = the product\'s number', () => {
+    // An empty field took the own number away from every ticked row: that is said with a tick now.
+    expect([reorderHeld('', false), reorderHeld('', true), reorderHeld('5', false), reorderHeld('x', false)]).toEqual(['Type a number, or tick “Use the product’s own number”.', null, null, 'A whole number of 0 or more.'])
     const lines = reorderLines(targets(), 4)
     expect(lines.filter((l) => !l.send)).toHaveLength(7)
     const set5 = reorderLines(targets(), 5)

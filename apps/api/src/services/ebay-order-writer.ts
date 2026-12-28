@@ -35,7 +35,10 @@ import { addAfter, afterOrderHoldsCommit, nothingAfter, reserveOpenOrderInTx, St
 import { fallbackSaleLocationInTx, saleLocationInTx } from './stock/sale-location.service.js'
 import { takeForOrderInTx } from './stock-pool/order-routing.js'
 import { shouldPreserveShippedStatus, shouldPreserveTerminalStatus } from './order-status-guards.js'
+import { noteNotTaken, reasonOf } from './orders/not-taken/store.js'
+import { tellUnknownWord } from './channel-word.js'
 import { ebaySellerIdentity } from './cx/ebay-identity.js'
+import { noteAddressMoved } from './orders/address-moved.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
 import { StockLocationUnresolved } from './default-stock-location.js'
 import { PooledProductError } from './stock-pool/pool-guard.js'
@@ -91,10 +94,14 @@ export function mapEbayOrderStatus(ebayStatus: string, fulfillmentStatus: string
   if (ebayStatus === 'CANCELLED' || ebayStatus === 'INACTIVE') return 'CANCELLED'
   if (fulfillmentStatus === 'FULFILLED') return 'DELIVERED'
   if (fulfillmentStatus === 'IN_PROGRESS') return 'SHIPPED'
-  if (ebayStatus === 'COMPLETED' && fulfillmentStatus === 'NOT_STARTED') return 'PROCESSING'
+  // A fulfilment word that Nexus does not know is no proof that it shipped: a new order waits for a person (2026-12-25).
+  if (ebayStatus === 'COMPLETED' && fulfillmentStatus) return 'PROCESSING'
   if (ebayStatus === 'COMPLETED') return 'SHIPPED'
   return 'PENDING'
 }
+
+/** eBay's OrderPaymentStatusEnum as ours. A part given back is a paid order that still has to go; it was PENDING until 2026-12-25. */
+const EBAY_PAYMENT: Readonly<Record<string, 'COMPLETED' | 'PENDING'>> = { PAID: 'COMPLETED', PARTIALLY_REFUNDED: 'COMPLETED', FULLY_REFUNDED: 'PENDING', PENDING: 'PENDING', FAILED: 'PENDING' }
 
 /**
  * The one thing that refuses an order: without a usable order id it has no identity to record it
@@ -161,6 +168,8 @@ export interface NormalizedEbayOrder {
   readonly totalPrice: number | null
   readonly currencyCode: string
   readonly status: EbayOrderStatus
+  /** A state of eBay that Nexus does not know: a stored order keeps its own state (channel-word.ts). */
+  readonly unknownWord: string | null
   readonly customerName: string
   readonly customerEmail: string
   readonly shippingAddress: Record<string, unknown>
@@ -169,6 +178,8 @@ export interface NormalizedEbayOrder {
     readonly fulfillmentStatus: string
     readonly orderPaymentStatus: string | null
     readonly cancelState: string | null
+    /** The buyer asked to cancel and the shop has not answered yet. */
+    readonly buyerCancels: boolean
     readonly lastModifiedDate: string | null
     /** Exactly as eBay sent it: customerName may be replaced later, this may not. */
     readonly buyer: { readonly username: string | null }
@@ -184,6 +195,12 @@ const identifier = (value: unknown): string | null =>
   typeof value === 'string' && value.length > 0 && value.length <= 1024 && value === value.trim()
     && !/[\u0000-\u001f\u007f-\u009f]/.test(value) ? value : null
 const text = (value: unknown): string | null => typeof value === 'string' ? value : null
+
+/** Pure. The buyer's own cancel request that waits for the shop's yes (Fulfillment API `cancelStatus.cancelRequests`). */
+export function buyerAsksToCancel(order: unknown): boolean {
+  const requests = object(object(order)?.cancelStatus)?.cancelRequests
+  return Array.isArray(requests) && requests.map(object).some((r) => /^BUYER$/i.test(text(r?.cancelInitiator) ?? '') && /^REQUESTED$/i.test(text(r?.cancelRequestState) ?? ''))
+}
 
 /**
  * Pure. The Fulfillment API order (live shape, and the historical fixture shapes) as the writer
@@ -240,8 +257,11 @@ export function normalizeEbayOrder(raw: unknown): NormalizedEbayOrder {
   const cancelState = text(object(order.cancelStatus)?.cancelState) ?? ''
   const orderPaymentStatus = text(order.orderPaymentStatus)
   const statusForMap = text(order.orderStatus)
-    ?? (/^CANCEL/i.test(cancelState) && !/^NONE/i.test(cancelState) ? 'CANCELLED' : orderPaymentStatus === 'PAID' ? 'COMPLETED' : 'PENDING')
+    ?? (/^CANCEL/i.test(cancelState) && !/^NONE/i.test(cancelState) ? 'CANCELLED' : EBAY_PAYMENT[orderPaymentStatus ?? ''] ?? 'PENDING')
   const fulfillmentForMap = text(order.fulfillmentStatus) ?? text(order.orderFulfillmentStatus) ?? ''
+  const unknownWord = statusForMap === 'CANCELLED' || ['FULFILLED', 'IN_PROGRESS'].includes(fulfillmentForMap) ? null
+    : fulfillmentForMap && fulfillmentForMap !== 'NOT_STARTED' ? fulfillmentForMap
+    : !text(order.orderStatus) && orderPaymentStatus && !(orderPaymentStatus in EBAY_PAYMENT) ? orderPaymentStatus : null
   const username = text(object(order.buyer)?.username)
   // Guest checkout may omit buyer.email; the schema requires one, so a placeholder kept distinct
   // from real addresses with the .invalid suffix.
@@ -254,6 +274,7 @@ export function normalizeEbayOrder(raw: unknown): NormalizedEbayOrder {
     totalPrice,
     currencyCode: ebayAmountCurrency(pricing?.total as EbayAmountLike) ?? text(pricing?.currency) ?? 'EUR',
     status: mapEbayOrderStatus(statusForMap, fulfillmentForMap),
+    unknownWord,
     customerName: username || text(shipTo?.fullName) || 'eBay Buyer',
     customerEmail,
     // shippingAddress is a REQUIRED Json column: never undefined.
@@ -264,6 +285,7 @@ export function normalizeEbayOrder(raw: unknown): NormalizedEbayOrder {
       fulfillmentStatus: fulfillmentForMap,
       orderPaymentStatus,
       cancelState: cancelState || null,
+      buyerCancels: buyerAsksToCancel(order),
       lastModifiedDate: text(order.lastModifiedDate),
       buyer: Object.freeze({ username }),
     }),
@@ -516,8 +538,9 @@ async function takePendingLinesInTx(tx: Tx, args: { pending: PendingLine[]; orde
         // (never split; none has enough → the first, which reports the shortfall). Picked under the locks above and
         // after the lines before it were taken. No answer (nothing routed): the default location, as before.
         const picked = await saleLocationInTx(tx, { productId, quantity: entry.line.quantity, channel: 'EBAY', channelConnectionId: connectionId, externalListingId: entry.line.legacyItemId })
-        // R2 — the take is the stock service's: an ORDER_PLACED movement carrying the order.
-        movements.push({ productId, result: await takeOrderUnitsInTx(tx, { orderId, productId, quantity: entry.line.quantity, actor, notes: `eBay order ${channelOrderId} line ${entry.line.lineItemId}`, locationId: picked?.locationId ?? null }) })
+        // R2 — the take is the stock service's: ORDER_PLACED movements carrying the order (one per lot).
+        const taken = await takeOrderUnitsInTx(tx, { orderId, productId, quantity: entry.line.quantity, actor, notes: `eBay order ${channelOrderId} line ${entry.line.lineItemId}`, locationId: picked?.locationId ?? null })
+        for (const result of taken) movements.push({ productId, result })
         stats.inventoryDeducted++
       } catch (error) {
         // Only typed refusals raised before the movement wrote anything: the sale is real, so it is
@@ -639,7 +662,7 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
   // which FOR UPDATE would block for no benefit. Any other writer of this row still waits here.
   await tx.$queryRaw`SELECT id FROM "Order" WHERE "workspaceId"=${workspaceId} AND channel='EBAY' AND "channelOrderId"=${order.orderId} FOR NO KEY UPDATE`
   const existing = await tx.order.findFirst({ where: { workspaceId, channel: 'EBAY', channelOrderId: order.orderId },
-    select: { id: true, status: true, shippedAt: true, channelConnectionId: true, purchaseDate: true, totalPrice: true, shipByDate: true, shipBySource: true, items: { select: { id: true, externalLineItemId: true, productId: true, sku: true, quantity: true, ebayMetadata: true } } } })
+    select: { id: true, status: true, shippedAt: true, channelConnectionId: true, purchaseDate: true, totalPrice: true, shipByDate: true, shipBySource: true, shippingAddress: true, items: { select: { id: true, externalLineItemId: true, productId: true, sku: true, quantity: true, ebayMetadata: true } } } })
 
   const link = ebayOrderConnectionLink(existing?.channelConnectionId, connectionId)
   const relation = link.conflict ? await ebaySellerRelation(tx, workspaceId, existing!.channelConnectionId!, connectionId) : 'same'
@@ -674,7 +697,8 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
     // eBay has no per-marketplace order split; EBAY-GLOBAL keeps the column honest.
     marketplace: 'EBAY-GLOBAL',
     channelOrderId: order.orderId,
-    status: (keepShipped ? existing!.status : status) as Order['status'],
+    // A word nobody knows changes nothing either.
+    status: (existing && (keepShipped || order.unknownWord) ? existing.status : status) as Order['status'],
     totalPrice: order.totalPrice ?? existing?.totalPrice ?? 0,
     currencyCode: order.currencyCode,
     customerName: order.customerName,
@@ -693,6 +717,8 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
   const dbOrder = existing
     ? await tx.order.update({ where: { id: existing.id }, data: { ...data, ...link.data } })
     : await tx.order.create({ data: { ...data, ...link.data } })
+  // The buyer changed the address after the label was printed: the parcel and the owners hear it (orders/address-moved.ts).
+  if (existing) await noteAddressMoved(tx, { id: dbOrder.id, channel: 'EBAY', channelOrderId: order.orderId, workspaceId }, existing.shippingAddress, order.shippingAddress)
   if (relation === 'unknown') {
     // MAP.2's behaviour, kept: update the order, never move its store link — and tell the owners once.
     logger.warn('ebay-orders: order is linked to an account row without a seller identity — updated, link kept', { orderId: order.orderId, linkedConnectionId: existing!.channelConnectionId, importingConnectionId: connectionId })
@@ -877,26 +903,19 @@ function failureClass(error: unknown): string {
 }
 
 /**
- * The order could not be recorded at all: tell the owners once per (account, order, failure class),
- * OUTSIDE the transaction that rolled back. Best-effort; transient contention is not reported, and
- * an inactive business cannot hold the notice either.
+ * The order could not be recorded at all: it is written down OUTSIDE the transaction that rolled back (orders/not-taken/): one row,
+ * one notice for the owners, and Nexus asks eBay for its number again, also when it is older than the days a sync reads.
+ * Contention is quiet the first time. Best-effort: the next sync reads the order again. An inactive business can hold no row either.
  */
 async function reportIngestFailure(raw: unknown, connectionId: string, error: unknown): Promise<void> {
-  if (transientFailure(error) || error instanceof EbayOrderBusinessInactive) return
-  const channelOrderId = typeof (raw as { orderId?: unknown } | null)?.orderId === 'string' ? String((raw as { orderId: string }).orderId).slice(0, 120) : 'unknown'
-  const errorClass = failureClass(error)
+  if (error instanceof EbayOrderBusinessInactive) return
+  const orderId = (raw as { orderId?: unknown } | null)?.orderId
+  const conflict = error instanceof EbayOrderAttributionConflict
+  const words = conflict ? 'It is recorded for another eBay account.' : error instanceof EbayOrderInvalid ? 'eBay sent it without a usable order number.' : reasonOf(error).words
   try {
-    const [row] = await prisma.$queryRaw<Array<{ id: string | null }>>`SELECT NULLIF(current_setting('nexus.workspace_id', true), '') AS id`
-    if (!row?.id) return
-    await raiseChannelAlertInTx(prisma, {
-      kind: 'channel-order-ingest-failed', severity: 'danger',
-      title: 'An eBay order could not be recorded',
-      body: `eBay order ${channelOrderId} could not be saved (${errorClass}). Nothing was recorded for it; Nexus tries again on every eBay order sync. If this persists, report the failure code.`,
-      entityType: 'ChannelConnection', entityId: connectionId, href: '/orders',
-      meta: { channelOrderId, errorClass },
-    }, { workspaceId: row.id, actorUserId: null, occurrenceId: `ebay-order-failed:${channelOrderId}:${errorClass}` })
-  } catch (alertError) {
-    logger.warn('ebay-orders: could not report an order that failed to record', { channelOrderId, errorClass, error: alertError instanceof Error ? alertError.name : 'unknown' })
+    await noteNotTaken({ channel: 'EBAY', connectionId, channelOrderId: typeof orderId === 'string' && orderId === orderId.trim() && orderId ? orderId : null, reason: { code: failureClass(error), words, busy: transientFailure(error) } })
+  } catch (noteError) {
+    logger.error('ebay-orders: an order that failed to record could not be written down', { errorClass: failureClass(error), error: noteError instanceof Error ? noteError.name : 'unknown' })
   }
 }
 
@@ -905,6 +924,7 @@ export async function ingestEbayOrder(raw: unknown, connectionId: string, option
   let result: EbayOrderWriteResult
   try {
     const order = normalizeEbayOrder(raw)
+    if (order.unknownWord) await tellUnknownWord({ channel: 'eBay', about: 'the state of an order', word: order.unknownWord, example: order.orderId })
     result = await prisma.$transaction(
       tx => writeEbayOrderInTx(tx, { order, connectionId, actor: options.actor ?? 'ebay-orders-sync' }),
       { isolationLevel: 'ReadCommitted', maxWait: 5_000, timeout: 30_000 },

@@ -12,6 +12,7 @@
  */
 import prisma from '../../db.js'
 import { reportMoney } from './ads-report-currency.js'
+import { maySee, type Sees } from './ads-report-rights.js'
 import { getSpec, buildFiltersFor } from './ads-report-runner.service.js'
 import { METRIC_DIRECTION, type BetterWhen, type ColumnFormat } from './ads-report-specs.js'
 import type { ReportQuery } from './ads-report-runner.service.js'
@@ -29,6 +30,8 @@ export interface KpiMetric {
   previous: number | null
   /** Fractional change. null when there is no comparison or no baseline. */
   deltaPct: number | null
+  /** The one who asks may not see it. */
+  hidden?: boolean
 }
 
 export interface SummaryResult {
@@ -116,6 +119,7 @@ const TRUNC: Record<Bucket, string> = { day: 'day', week: 'week', month: 'month'
 
 export async function reportSummary(
   asked: ReportQuery & { compare?: CompareMode; metrics?: string[]; /** Markets of two currencies: the one to tell. */ currency?: string | null },
+  sees: Sees,
 ): Promise<SummaryResult> {
   const started = Date.now()
   const spec = getSpec(asked.reportId)
@@ -132,8 +136,8 @@ export async function reportSummary(
   const custom = await resolveCustomMetrics(spec.id)
   const allMetrics = [
     ...spec.metrics,
-    ...custom.map((c) => ({ id: c.id, label: c.label, format: c.format, sql: c.sql })),
-  ]
+    ...custom.map((c) => ({ id: c.id, label: c.label, format: c.format, sql: c.sql, uses: c.uses })),
+  ].map((m) => (maySee(m, sees) ? { ...m, hidden: false } : { ...m, sql: 'NULL::numeric', hidden: true }))
   const customDirection = new Map(custom.map((c) => [c.id, c.betterWhen]))
   const byId = new Map(allMetrics.map((m) => [m.id, m]))
   const wanted = (q.metrics ?? []).filter((id) => byId.has(id))
@@ -178,7 +182,7 @@ export async function reportSummary(
     return {
       id: m.id, label: m.label, format: m.format,
       betterWhen: customDirection.get(m.id) ?? METRIC_DIRECTION[m.id] ?? null,
-      current: c, previous: p, deltaPct,
+      current: c, previous: p, deltaPct, ...(m.hidden ? { hidden: true } : {}),
     }
   })
 

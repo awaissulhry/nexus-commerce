@@ -16,6 +16,7 @@
  * Job lifecycle matches flat-file-pull.service — in-memory, polled every 3 s.
  */
 
+import { SHEET_MARKS } from './flat-file-sheet-texts.js'
 import prisma from '../../db.js'
 import { getProvider, isAiKillSwitchOn } from '../ai/providers/index.js'
 import { logUsage } from '../ai/usage-logger.service.js'
@@ -163,7 +164,8 @@ async function runPropagateJob(job: PropagateJob): Promise<void> {
     try {
       // 1. Verbatim copy
       state.phase = 'copy'
-      let rows: FlatFileRow[] = sourceRows.map((r) => ({ ...r, _dirty: true, _status: 'idle' as const }))
+      // The marks of the sheet's texts belong to the source market: the target gets its own at the save.
+      let rows: FlatFileRow[] = sourceRows.map((r) => ({ ...r, [SHEET_MARKS]: undefined, _dirty: true, _status: 'idle' as const }))
 
       // 2. Translate text fields
       if (options.translateText) {

@@ -144,7 +144,7 @@ describe('tiles, filter, counts', () => {
     expect(logCountWords(1, 1)).toBe('1 decision')
     expect(emptyWords(0).title).toBe('No routing decisions yet')
     expect(emptyWords(3).title).toBe('No decision of this kind')
-    expect(MORE_FILTERS_HELD).toBe('Coming later: the log read filters by method only.')
+    expect(MORE_FILTERS_HELD).toBe('Coming later: more filters. Today: by method only.')
   })
   it('the method tag (markup)', () => {
     expect(renderToStaticMarkup(createElement(MethodTag, { method: 'fallback' }))).toMatch(/nds-tag warning[^>]*>Fallback</)

@@ -13,6 +13,7 @@ import { useRead } from '../../rules-automation/dayparting/_data/api'
 import { hourWords } from '../_parts'
 import { countLook, daysWords, DOES, ENGINE, marketSays, nothingToDo } from '../_model/engine'
 import { dayWords, lineOf, monthName } from '../_model/month'
+import { Swap } from '../../_parts/Swap'
 
 export function EngineLine({ m, where, open, market, onLook }: { m: AdsMonthAnswer; where: Where; held: string | null; open: boolean; market: string | null; onLook: (on: boolean) => void }) {
   const look = useRead<AdsNextLook>('money-pages/month/next-look', { every: 300_000 }), [word, , tone] = ENGINE[m.engine.state], means = ENGINE[m.engine.state][1]
@@ -20,7 +21,7 @@ export function EngineLine({ m, where, open, market, onLook }: { m: AdsMonthAnsw
   const say = !c ? (look.error ? 'What comes next could not be read' : 'Reading what comes next') : nothingToDo(c) ? <>{next && <>Next look <b>{next}</b>: </>}nothing to change here</>
     : <>{next && <>Next look <b>{next}</b>: </>}<b>{c.down}</b> {c.down === 1 ? 'budget goes' : 'budgets go'} down, <b>{c.up}</b> {c.up === 1 ? 'goes' : 'go'} up, <b>{c.refused}</b> {c.refused === 1 ? 'is' : 'are'} not sent, <b>{c.stops}</b> {c.stops === 1 ? 'market stops' : 'markets stop'}</>
   return <>
-    <div className="ads-m-engine"><span title={m.engine.why ?? undefined}><Tag tone={tone}>{word}</Tag></span><span>{works ? daysWords(m, hourWords(m.engine.lastLookAt)) : means}</span><span className="ads-grow" />{works && <span>{say}</span>}<Button size="sm" onClick={() => onLook(true)}>{works ? 'Look at it…' : 'What it would do…'}</Button></div>
+    <div className="ads-m-engine"><span title={m.engine.why ?? undefined}><Tag tone={tone}>{word}</Tag></span><span>{works ? daysWords(m, hourWords(m.engine.lastLookAt)) : means}</span><span className="ads-grow" />{works && <span>{say}</span>}<Button size="sm" onClick={() => onLook(true)}><Swap now={works ? 'Look at it…' : 'What it would do…'} all={['Look at it…', 'What it would do…']} /></Button></div>
     {open && <NextWindow m={m} read={look} first={market} onClose={() => onLook(false)} />}
   </>
 }

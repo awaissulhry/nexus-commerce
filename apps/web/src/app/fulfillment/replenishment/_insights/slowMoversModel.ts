@@ -6,6 +6,7 @@
  *   POST /api/fulfillment/replenishment/slow-movers/:id/suggest-markdown  { discountPercent: 10 }  → a notification to Pricing
  * The suggestion changes no price. The write-off (D3 A) is made on Stock › Insights › Slow movers: `writeOffHref`.
  */
+import { isHidden, shownOr } from '../../../_shared/hidden/hiddenMoney'
 import { stockHref } from '../../stock/_lib/stockRoutes'
 
 export type SlowBucket = 'DORMANT' | 'SLOW' | 'OK' | 'ALL'
@@ -59,7 +60,7 @@ export function slowMoversFrom(body: unknown): SlowMoversAnswer | null {
   return b
 }
 
-const euros = (cents: number) => `€${Math.round(cents / 100).toLocaleString('en-GB')}`
+const euros = (cents: number | undefined) => shownOr(cents, (c) => `€${Math.round(c / 100).toLocaleString('en-GB')}`)
 
 const count = (n: number) => n.toLocaleString('en-GB')
 
@@ -68,7 +69,7 @@ export function slowSummaryWords(a: SlowMoversAnswer): string {
   const { rows, totalCapitalTiedUpCents, withoutCost, totalUnits } = a.totals
   return [
     `${count(rows)} ${rows === 1 ? 'SKU' : 'SKUs'}`,
-    `${rows > 0 && withoutCost === rows ? '—' : euros(totalCapitalTiedUpCents)} capital tied up`,
+    isHidden(totalCapitalTiedUpCents) ? 'capital tied up: hidden' : `${rows > 0 && withoutCost === rows ? '—' : euros(totalCapitalTiedUpCents)} capital tied up`,
     withoutCost > 0 && `${count(withoutCost)} without a cost`,
     `${count(totalUnits)} units`,
     a.rows.length > 0 && rows > a.rows.length && `the first ${count(a.rows.length)} shown`,
@@ -79,7 +80,7 @@ export function slowSummaryWords(a: SlowMoversAnswer): string {
 export function slowRowWords(r: SlowMoverRow): { stock: string; capital: string; lastMove: string; abc: string; bucket: string } {
   return {
     stock: r.totalStock.toLocaleString('en-GB'),
-    capital: r.capitalTiedUpCents == null ? '—' : euros(r.capitalTiedUpCents),
+    capital: r.capitalTiedUpCents === null ? '—' : euros(r.capitalTiedUpCents),
     lastMove: r.daysSinceLastMovement == null ? 'never' : `${r.daysSinceLastMovement} d`,
     abc: r.abcClass ?? '—',
     bucket: BUCKET_WORDS[r.bucket],

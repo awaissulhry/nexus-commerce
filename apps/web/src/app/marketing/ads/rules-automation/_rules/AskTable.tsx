@@ -18,6 +18,7 @@ import { secondsLeft, stopSays, wayBackSays, type Queued } from '../../_parts/st
 import { emitAdsChange } from '../_shared/adsBus'
 import { lostSaid, saysLost } from '../../_shared/lostWords'
 import { changedSaid, type Changed } from '../../_shared/shown'
+import { afterAnswer, keeper, linesNow, sameCard, type How, type Newer } from '../../_shared/waitingList'
 import { currencySymbol } from '../bid/_shared/format'
 import { BRAIN_MEANS, bidOf, boxProblem, boxText, countAsks, isOwn, lineWith, means, ownSaid, type AskCount, type AskLine } from './asks'
 
@@ -40,7 +41,7 @@ export interface AskCalls {
 const STOPPED = 'Stopped: it waits again'
 export interface Decided { yes: boolean; /** What went was taken back. */ back?: boolean; results: Record<string, Answered>; lines: AskLine[] }
 /** `queue`: what of this yes still waits and can be stopped. */
-export interface Answered { /** The answer was lost, and the server had the press already. */ known?: true; ok: boolean; words: string; /** It moved since the page was read: nothing was sent, and this is what it is now. */ changed?: Changed | { now: string; next: string; stamp?: string }; queue?: Queued[]; /** What asks for it back when it did not go through a queue. */ handle?: string }
+export interface Answered { /** The answer was lost, and the server had the press already. */ known?: true; ok: boolean; words: string; /** It moved since the page was read: nothing was sent, and this is what it is now. */ changed?: Changed | { now: string; next: string; stamp?: string }; queue?: Queued[]; /** What asks for it back when it did not go through a queue. */ handle?: string; /** Where the person can do it by hand. */ go?: { href: string; words: string } }
 export interface Asks {
   /** The questions as they are now: with the numbers of an answer until the list has them too. */
   lines: AskLine[] | null
@@ -57,11 +58,15 @@ export interface Asks {
   clear: () => void
 }
 
+/** The rule wrote its new number down before the value moved: the answer is newer, while the value of now (eBay: the question) is the same one. */
+const HOW: How<AskLine> = {
+  same: (l, n) => (l.ebay ? n.seen?.stamp === l.seen?.stamp && n.seen?.next === l.seen?.next : n.nowCents === l.nowCents && sameCard(n.shown?.stamp, l.shown?.stamp)), take: (l, n) => ({ ...l, now: n.now, next: n.next, nowCents: n.nowCents, nextCents: n.nextCents, shown: n.shown, seen: n.seen }),
+}
+const kept = keeper<AskLine>()
 /** The ticks, the numbers of the person, and the yes or no itself. Every line starts ticked; a later read keeps the choice. */
 export function useAsks(read: readonly AskLine[] | null, after: () => void, calls: AskCalls): Asks {
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set()), [text, setText] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [undoable, setUndoable] = useState(false), [fresh, setFresh] = useState<Readonly<Record<string, AskLine>>>({})
-  // The rule wrote its new number before the value moved: the answer of the server is newer, while the question is the same one.
-  const lines = useMemo(() => read?.map((l) => { const f = fresh[l.id]; return f && (l.ebay ? f.seen?.stamp === l.seen?.stamp && f.seen?.next === l.seen?.next : f.nowCents === l.nowCents) ? { ...l, now: f.now, next: f.next, nowCents: f.nowCents, nextCents: f.nextCents, shown: f.shown, seen: f.seen } : l }) ?? null, [read, fresh])
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set()), [text, setText] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [undoable, setUndoable] = useState(false), [newer, setNewer] = useState<Newer<AskLine>>(kept.now)
+  const lines = useMemo(() => (read ? linesNow(read, newer, HOW) : null), [read, newer])
   const yes = useMemo(() => new Set((lines ?? []).filter((l) => !off.has(l.id)).map((l) => l.id)), [lines, off])
   const flip = useCallback((ids: readonly string[], on: boolean) => setOff((s) => { const n = new Set(s); for (const id of ids) { if (on) n.delete(id); else n.add(id) } return n }), [])
   const write = useCallback((id: string, t: string) => setText((s) => ({ ...s, [id]: t })), [])
@@ -72,10 +77,9 @@ export function useAsks(read: readonly AskLine[] | null, after: () => void, call
     const results = await calls.decide(asked, say, (l) => (isOwn(l, text) ? bidOf(l, text) : null))
     const went = asked.filter((l) => results[l.id]?.ok)
     setUndoable(went.length > 0 && await calls.canGoBack(went, say))
-    // What moved stays where it stands, with its new numbers and without its tick.
-    const moved = Object.fromEntries(asked.flatMap((l) => { const n = lineWith(l, results[l.id]?.changed); return n ? [[l.id, n]] : [] }))
-    if (Object.keys(moved).length) { setFresh((s) => ({ ...s, ...moved })); flip(Object.keys(moved), false); setText((s) => Object.fromEntries(Object.entries(s).filter(([id]) => !moved[id]))) }
-    setDecided({ yes: say, results, lines: asked.map((l) => moved[l.id] ?? l) }); setBusy(null); tell(say)
+    const now = afterAnswer(asked, (l) => lineWith(l, results[l.id]?.changed))
+    if (now.moved.length) { setNewer(kept.add(now.newer)); flip(now.moved, false); setText((s) => Object.fromEntries(Object.entries(s).filter(([id]) => !now.newer[id]))) }
+    setDecided({ yes: say, results, lines: now.lines }); setBusy(null); tell(say)
   }
   const back = async () => {
     if (!decided) return
@@ -114,7 +118,7 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
   return (<>
     {!done && lines.length > 1 && <div className="ads-row"><Checkbox checked={all} ref={(el) => { if (el) el.indeterminate = some && !all }} onChange={(e) => a.flip(lines.map((l) => l.id), e.target.checked)} label={all ? `All ${lines.length} picked` : `Pick all ${lines.length}`} /></div>}
     <Grid label={label} density="roomy" stackOnPhone columns={['Pick', a.noun, 'Why', 'Now', 'New', done ? 'What happened' : 'What it means']}
-      widths={box ? ['52px', '29%', '27%', '9%', '14%', '17%'] : ['52px', undefined, '24%', '108px', '108px', '19%']} align={[undefined, undefined, undefined, 'right', 'right', undefined]}
+      widths={box ? ['52px', '29%', done ? '20%' : '27%', '9%', done ? '10%' : '14%', done ? '28%' : '17%'] : ['52px', undefined, done ? '20%' : '24%', '108px', '108px', done ? '27%' : '19%']} align={[undefined, undefined, undefined, 'right', 'right', done ? 'left' : undefined]}
       rows={lines.flatMap((l) => {
         const r = done?.results[l.id], bad = boxProblem(l, a.text), shows = !!l.also && opened.has(l.id)
         return [{ id: l.id, tone: l.held ? 'muted' as const : undefined, cells: [
@@ -125,7 +129,7 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
           l.now,
           l.own && !done ? <span key="x" className="ads-b-new" data-box={l.box ? '' : undefined} style={l.box && ({ '--w': `${Math.max(widest, boxText(l, a.text).length) + 1}ch` } as CSSProperties)}><Input size="sm" className="ads-b-own" inputMode="decimal" maxLength={l.box?.most ?? 7} prefix={l.box ? l.box.before : currencySymbol(l.currency)} suffix={l.box?.after} value={boxText(l, a.text)} aria-invalid={!!bad || undefined} title={bad ?? undefined} onChange={(e) => a.write(l.id, e.target.value)} aria-label={`${l.box?.what ?? 'New bid'} of ${l.name}, you may change it`} />{bad ? <em data-bad>{bad}</em> : isOwn(l, a.text) && <em>Nexus: {l.next}</em>}</span>
             : <b key="x">{isOwn(l, a.text) && done?.yes ? ownSaid(l, a.text) : l.next}</b>,
-          done ? r ? r.ok && r.words.length < 34 ? <Tag key="r" tone={done.yes ? 'positive' : 'neutral'}>{r.words}</Tag> : <span key="r" className={`ads-small ads-wraps${r.ok ? '' : ' ads-b-bad'}`}>{r.words}</span> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={l.held ? 'ads-muted' : undefined}>{l.effect && !l.held ? l.effect : means(l, a.text)}</span>,
+          done ? r ? r.ok && r.words.length < 34 ? <Tag key="r" tone={done.yes ? 'positive' : 'neutral'}>{r.words}</Tag> : <span key="r" className={`ads-small ads-wraps${r.ok ? '' : ' ads-b-bad'}`}>{r.words}{r.go && <> <AdsLink className="ads-link" href={r.go.href}>{r.go.words}</AdsLink></>}</span> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={l.held ? 'ads-muted' : undefined}>{l.effect && !l.held ? l.effect : means(l, a.text)}</span>,
         ] }, ...(shows && !phone ? [{ id: `${l.id}+`, tone: l.held ? 'muted' as const : undefined, cells: ['', <List key="l" lines={l.also!.lines} />, '', '', '', ''] }] : [])]
       })} />
   </>)

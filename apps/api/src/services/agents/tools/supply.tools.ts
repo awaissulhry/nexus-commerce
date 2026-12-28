@@ -19,10 +19,15 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
-import { sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../../supply/supplier.service.js'
+import { inTheirMoney, sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../../supply/supplier.service.js'
 import { createPurchaseOrder } from '../../supply/purchase-order.service.js'
 import { draftLineCosts } from '../../supply/draft-line-costs.service.js'
 import { nextStatus, transitionPo, type WorkflowTransition } from '../../po-workflow.service.js'
+import { readYesCheck, readYesRule, type YesCheck } from '../../buying/approval-limit.js'
+import { supplierMailOn } from '../../buying/send-order.js'
+import { dayIn, keepFactoryNaming } from '../../buying/edit-draft.js'
+import { BuyingError } from '../../buying/buying-error.js'
+import { assertNewDay, dayWords, isOver } from '../../buying/wish-day.js'
 import { publishPoEvent } from '../../po-events.service.js'
 import type { AgentTool, ToolResult, ToolUndo } from '../tool-types.js'
 import { PRODUCT_NOT_FOUND } from './live-product.js'
@@ -52,9 +57,11 @@ const refused = (r: unknown): r is Refusal => !!r && typeof r === 'object' && 'e
 
 /** Whether a supplier e-mail really goes out from this process (services/email/transport.ts: otherwise a dry run that only logs it). */
 const emailLive = () => process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
+/** An order's mail has its own switch on top (buying/send-order.ts). */
+const orderMailLive = () => supplierMailOn()
 const emailWhat = (to: string | null) =>
   !to ? 'The supplier has no e-mail address: the PO is marked sent and nothing is e-mailed — send it to the supplier yourself.'
-    : !emailLive() ? 'E-mail is a dry run here (outbound e-mail is off): the PO is marked sent and the e-mail is logged, not sent.'
+    : !orderMailLive() ? 'Order mail is off here: the PO is marked sent and nothing is e-mailed — send the supplier the link or the PDF yourself.'
       : !process.env.RESEND_API_KEY ? 'Outbound e-mail is on but no e-mail provider key is set: the PO is marked sent and the e-mail fails — send it yourself.'
         : 'The PO is e-mailed to the supplier with an acknowledgement link. This cannot be taken back.'
 
@@ -115,13 +122,16 @@ async function planSupplier(args: Record<string, unknown>): Promise<SupplierPlan
     : new Map<string, SupplyRow>()
   const rows: SupplierPlan['rows'] = []
   const problems: string[] = []
+  // A price without a currency is in the supplier's own money, never euro by itself.
+  const theirs = String(fields.defaultCurrency ?? current?.defaultCurrency ?? 'EUR').toUpperCase()
   for (const supply of supplies) {
     const sanitized = sanitizeSupplierProductInput(supply)
     if ('error' in sanitized) { problems.push(`${skuOf.get(supply.productId)}: ${sanitized.error}`); continue }
     const before = existing.get(supply.productId) ?? null
-    const after = { ...(before ?? rowOf({ moq: 1, isPrimary: false, currencyCode: 'EUR' })!), ...sanitized.data } as SupplyRow
+    const data = (before?.currencyCode ?? 'EUR') === theirs ? sanitized.data : inTheirMoney(sanitized.data, { defaultCurrency: theirs })
+    const after = { ...(before ?? rowOf({ moq: 1, isPrimary: false, currencyCode: theirs })!), ...data } as SupplyRow
     if (before && JSON.stringify(rowOf(after as never)) === JSON.stringify(before)) continue
-    rows.push({ productId: supply.productId, sku: skuOf.get(supply.productId)!, before, after: rowOf(after as never), data: sanitized.data })
+    rows.push({ productId: supply.productId, sku: skuOf.get(supply.productId)!, before, after: rowOf(after as never), data })
   }
   for (const productId of removals) {
     const before = existing.get(productId)
@@ -298,12 +308,17 @@ export const DRAFT_LIMITS = z.object({
   maxLines: z.number().int().min(1).max(PO_MAX_LINES).default(PO_MAX_LINES).describe('the most lines one PO has'),
 })
 export function draftWithinLimits(preview: unknown, limits: Record<string, unknown>): string | null {
-  const p = preview as { totals?: { totalCents?: unknown; lines?: unknown }; approval?: { thresholdCents?: unknown } } | null
+  const p = preview as { totals?: { totalCents?: unknown; lines?: unknown }; approval?: { thresholdCents?: unknown; totalInEuroCents?: unknown } } | null
   const total = p?.totals?.totalCents
   if (typeof total !== 'number' || typeof p?.totals?.lines !== 'number') return 'the request does not say its total'
   if (total > Number(limits.maxTotalCents)) return `the PO totals ${total / 100}, more than the ${Number(limits.maxTotalCents) / 100} allowed without a person`
+  // The limit is in euro: the total is compared in euro, and a total no rate turns into euro is never "below".
   const threshold = p.approval?.thresholdCents
-  if (typeof threshold === 'number' && total > threshold) return `the PO totals ${total / 100}, above the PO approval threshold of ${threshold / 100}`
+  if (typeof threshold === 'number') {
+    const euro = p.approval?.totalInEuroCents === undefined ? total : p.approval.totalInEuroCents
+    if (typeof euro !== 'number') return 'no exchange rate is stored for its currency, so its total cannot be compared with the PO approval threshold'
+    if (euro > threshold) return `the PO totals ${euro / 100}, above the PO approval threshold of ${threshold / 100}`
+  }
   if (p.totals.lines > Number(limits.maxLines)) return `it has ${p.totals.lines} lines, more than the ${limits.maxLines} allowed without a person`
   return null
 }
@@ -319,7 +334,7 @@ interface DraftPlan {
   header: { expectedDeliveryDate?: string | null; notes?: string | null }
   headerBefore: { expectedDeliveryDate: string | null; notes: string | null }
   thresholdCents: number | null
-  requireApproval: boolean
+  yes: YesCheck
 }
 
 const totalOf = (lines: DraftLine[]) => lines.reduce((s, l) => s + l.quantity * l.unitCostCents, 0)
@@ -343,9 +358,15 @@ async function linesFor(supplierId: string, asked: Array<{ productId: string; qu
   }
 }
 
+/** A day that is over is refused before a person is asked to approve it (buying/wish-day.ts). */
+const dayRefusal = (day: string | null | undefined, stood: Date | null = null): Refusal | null => {
+  try { assertNewDay(day ? dayIn(day) : null, stood); return null } catch (error) { if (error instanceof BuyingError) return { error: error.message }; throw error }
+}
+
 async function planDraft(args: Record<string, unknown>): Promise<DraftPlan | Refusal> {
-  const settings = await prisma.brandSettings.findFirst({ select: { requireApprovalForPo: true, poApprovalThresholdCents: true } })
-  const thresholdCents = settings?.poApprovalThresholdCents ?? null
+  const rule = await readYesRule(prisma as never)
+  const thresholdCents = rule.limitCents
+  const yes = (totalCents: number, currencyCode: string) => readYesCheck(prisma as never, { totalCents, currencyCode }, rule)
   const header: DraftPlan['header'] = {
     ...(args.expectedDeliveryDate !== undefined ? { expectedDeliveryDate: args.expectedDeliveryDate as string | null } : {}),
     ...(args.notes !== undefined ? { notes: args.notes as string | null } : {}),
@@ -361,6 +382,8 @@ async function planDraft(args: Record<string, unknown>): Promise<DraftPlan | Ref
     if (po.status !== 'DRAFT') return { error: `Only a DRAFT purchase order is edited; ${po.poNumber} is ${po.status}.` }
     if (args.version != null && Number(args.version) !== po.version) return { error: `${po.poNumber} changed since (version ${po.version}, not ${args.version}): read it again.` }
     if (!po.supplier) return { error: `${po.poNumber} has no supplier: edit it in Nexus.` }
+    const over = dayRefusal(header.expectedDeliveryDate, po.expectedDeliveryDate)
+    if (over) return over
     const linesBefore = po.items.map((i) => ({ productId: i.productId ?? '', sku: i.sku, supplierSku: i.supplierSku, quantity: i.quantityOrdered, unitCostCents: i.unitCostCents }))
     let lines: DraftLine[] | null = null
     if (asked) {
@@ -373,9 +396,11 @@ async function planDraft(args: Record<string, unknown>): Promise<DraftPlan | Ref
     return {
       action: 'edit', po: { id: po.id, poNumber: po.poNumber, status: po.status, version: po.version }, supplier: po.supplier, currencyCode: po.currencyCode,
       lines, linesBefore, header, headerBefore: { expectedDeliveryDate: dateOnly(po.expectedDeliveryDate), notes: po.notes }, thresholdCents,
-      requireApproval: (settings?.requireApprovalForPo ?? false) || (thresholdCents != null && totalOf(lines ?? linesBefore) > thresholdCents),
+      yes: await yes(totalOf(lines ?? linesBefore), po.currencyCode),
     }
   }
+  const over = dayRefusal(header.expectedDeliveryDate)
+  if (over) return over
   const supplierId = args.supplierId as string | undefined
   if (!supplierId) return { error: 'supplierId is required to draft a purchase order (or purchaseOrderId to edit one)' }
   const supplier = await prisma.supplier.findUnique({ where: { id: supplierId }, select: { id: true, name: true, email: true, isActive: true } })
@@ -396,7 +421,7 @@ async function planDraft(args: Record<string, unknown>): Promise<DraftPlan | Ref
   return {
     action: 'create', po: { id: null, poNumber: null, status: 'DRAFT', version: null }, supplier, currencyCode: built.currencyCode,
     lines: built.lines, linesBefore: null, header, headerBefore: { expectedDeliveryDate: null, notes: null }, thresholdCents,
-    requireApproval: (settings?.requireApprovalForPo ?? false) || (thresholdCents != null && total > thresholdCents),
+    yes: await yes(total, built.currencyCode),
   }
 }
 
@@ -441,7 +466,7 @@ const draftPurchaseOrder: AgentTool = {
     notes: z.string().trim().max(500).nullable().optional().describe('notes on the PO'),
   }),
   requires: [F.poCreate],
-  restrictedFields: { totalCents: FIELDS.financialsSuppliersView, lineTotalCents: FIELDS.financialsSuppliersView, thresholdCents: FIELDS.financialsSuppliersView },
+  restrictedFields: { totalCents: FIELDS.financialsSuppliersView, lineTotalCents: FIELDS.financialsSuppliersView, thresholdCents: FIELDS.financialsSuppliersView, totalInEuroCents: FIELDS.financialsSuppliersView },
   category: 'fulfillment',
   riskTier: 'medium',
   readOnly: false,
@@ -470,12 +495,12 @@ const draftPurchaseOrder: AgentTool = {
         ...(lines.length > PREVIEW_LINES ? { moreLines: lines.length - PREVIEW_LINES } : {}),
         ...(Object.keys(plan.header).length ? { header: plan.header } : {}),
         totals: { lines: lines.length, units: lines.reduce((s, l) => s + l.quantity, 0), totalCents: totalOf(lines), basis: basisOf(lines.map((l) => [l.productId, l.quantity, l.unitCostCents])) },
-        approval: { thresholdCents: plan.thresholdCents, needsApprovalWhenSubmitted: plan.requireApproval },
+        approval: { thresholdCents: plan.thresholdCents, totalInEuroCents: plan.yes.euroCents, needsApprovalWhenSubmitted: plan.yes.needsYes },
         note: `${NOT_YET} A draft stays in Nexus: nothing is sent to the supplier.${lines.some((l) => !l.unitCostCents) ? ' A line with no known price is at 0: set it before sending.' : ''}`,
       },
     }
   },
-  async execute(args): Promise<ToolResult> {
+  async execute(args, ctx): Promise<ToolResult> {
     const plan = await planDraft(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     if (plan.action === 'create') {
@@ -483,7 +508,7 @@ const draftPurchaseOrder: AgentTool = {
         supplierId: plan.supplier.id, currencyCode: plan.currencyCode, notes: plan.header.notes ?? undefined,
         expectedDeliveryDate: plan.header.expectedDeliveryDate ?? undefined,
         items: plan.lines!.map((l) => ({ productId: l.productId, sku: l.sku, supplierSku: l.supplierSku ?? undefined, quantityOrdered: l.quantity, unitCostCents: l.unitCostCents })),
-      })
+      }, { source: 'CLAUDE', createdBy: ctx.userId ?? null })
       if (!po) return { ok: false, error: 'lines are required' }
       return { ok: true, data: { purchaseOrderId: po.id, poNumber: po.poNumber, totalCents: po.totalCents }, change: { before: { action: 'create', supplierId: plan.supplier.id }, after: { purchaseOrderId: po.id, status: 'DRAFT' } } }
     }
@@ -502,8 +527,11 @@ const draftPurchaseOrder: AgentTool = {
       })
       if (claimed.count === 0) return null
       if (lines) {
+        // The names the factory uses stay on their SKU: the lines Claude writes do not carry them.
+        const stored = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: id }, orderBy: { lineOrder: 'asc' }, select: { sku: true, factoryName: true, factorySize: true, factorySpec: true } })
+        const naming = keepFactoryNaming(lines, stored)
         await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: id } })
-        await tx.purchaseOrderItem.createMany({ data: lines.map((l, i) => ({ purchaseOrderId: id, productId: l.productId, sku: l.sku, supplierSku: l.supplierSku, quantityOrdered: l.quantity, unitCostCents: l.unitCostCents, lineOrder: i })) })
+        await tx.purchaseOrderItem.createMany({ data: lines.map((l, i) => ({ purchaseOrderId: id, productId: l.productId, sku: l.sku, supplierSku: l.supplierSku, quantityOrdered: l.quantity, unitCostCents: l.unitCostCents, lineOrder: i, ...naming[i] })) })
       }
       return plan.po.version! + 1
     })
@@ -532,7 +560,7 @@ const NEEDS_APPROVE = new Set(['approve', 'send'])
 async function poForWorkflow(args: Record<string, unknown>) {
   const po = await prisma.purchaseOrder.findUnique({
     where: { id: String(args.purchaseOrderId ?? '') },
-    select: { id: true, poNumber: true, status: true, version: true, deletedAt: true, totalCents: true, currencyCode: true, supplier: { select: { name: true, email: true } }, _count: { select: { items: true } } },
+    select: { id: true, poNumber: true, status: true, version: true, deletedAt: true, totalCents: true, currencyCode: true, expectedDeliveryDate: true, supplier: { select: { name: true, email: true } }, _count: { select: { items: true } } },
   })
   if (!po || po.deletedAt) return { error: 'Purchase order not found' } as Refusal
   if (args.version != null && Number(args.version) !== po.version) return { error: `${po.poNumber} changed since (version ${po.version}, not ${args.version}): read it again.` } as Refusal
@@ -567,10 +595,10 @@ const advancePurchaseOrder: AgentTool = {
     const po = await poForWorkflow(args)
     if (refused(po)) return { ok: false, error: po.error }
     if (NEEDS_APPROVE.has(String(args.transition)) && !ctx.can(F.poApprove)) return { ok: false, error: `${po.poNumber}: to ${args.transition} a purchase order you need the permission to approve purchase orders.` }
-    const settings = await prisma.brandSettings.findFirst({ select: { requireApprovalForPo: true, poApprovalThresholdCents: true } })
-    const thresholdHit = settings?.poApprovalThresholdCents != null && po.totalCents > settings.poApprovalThresholdCents
-    const step = nextStatus({ current: po.status, transition: args.transition as WorkflowTransition, requireApproval: (settings?.requireApprovalForPo ?? false) || thresholdHit })
+    const { needsYes } = await readYesCheck(prisma as never, po)
+    const step = nextStatus({ current: po.status, transition: args.transition as WorkflowTransition, requireApproval: needsYes })
     if (step.ok === false) return { ok: false, error: `${po.poNumber}: ${step.reason}.` }
+    if (args.transition !== 'acknowledge' && isOver(po.expectedDeliveryDate)) return { ok: false, error: `${po.poNumber}: the day it asks for, ${dayWords(po.expectedDeliveryDate!)}, is over. Set a new day first (draft-purchase-order).` }
     return {
       ok: true,
       preview: {
@@ -579,7 +607,7 @@ const advancePurchaseOrder: AgentTool = {
         supplier: { name: po.supplier?.name ?? null, email: po.supplier?.email ?? null },
         totalCents: po.totalCents,
         currencyCode: po.currencyCode,
-        ...(args.transition === 'send' ? { email: { to: po.supplier?.email ?? null, live: emailLive() && !!po.supplier?.email, what: emailWhat(po.supplier?.email ?? null) } } : {}),
+        ...(args.transition === 'send' ? { email: { to: po.supplier?.email ?? null, live: orderMailLive() && !!po.supplier?.email, what: emailWhat(po.supplier?.email ?? null) } } : {}),
         note: `${NOT_YET} The person who approves is recorded as the one who ${args.transition === 'approve' ? 'approved' : args.transition === 'send' ? 'sent' : 'moved'} it.${args.transition === 'send' ? ' Sending commits the spend.' : ''}`,
       },
     }
@@ -1331,7 +1359,7 @@ const setProductCosts: AgentTool = {
       },
     }
   },
-  async execute(args): Promise<ToolResult> {
+  async execute(args, ctx): Promise<ToolResult> {
     const plan = await planCosts(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     if (plan.mode === 'landed') {
@@ -1345,7 +1373,7 @@ const setProductCosts: AgentTool = {
       }
       return { ok: true, data: { copied: plan.landed.length }, change: { before: { mode: 'landed', purchaseOrderId: plan.po!.id }, after: { landed: plan.landed.map((l) => ({ productId: l.productId, landedCostCents: l.to })) } } }
     }
-    const done = await bulkSetCosts(plan.costs.map((c) => ({ productId: c.productId, costPrice: c.to })))
+    const done = await bulkSetCosts(plan.costs.map((c) => ({ productId: c.productId, costPrice: c.to })), { userId: ctx.userId ?? null })
     return {
       ok: true,
       data: done,

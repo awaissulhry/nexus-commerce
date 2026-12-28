@@ -4,7 +4,7 @@
  *
  *   view=keywords              the keywords, not the rules (before: view=bids)
  *   rule=<id>&tab=<tab>        the window of one rule; rule=brain the Brain's
- *   bid=<targetId>&tab=<tab>   the window of one keyword
+ *   bid=<targetId>&tab=<tab>   the window of one keyword; with to=<cents> the window to change its bid opens once, with that bid in it
  *   asks=<rule id | 1>         everything that waits, at one rule or at all
  *   win=order                  who wins when two want the same bid
  *   show=a,b                   which rules or keywords; mode=a,b which modes; who=a,b who sets the bid; match=a,b
@@ -41,6 +41,8 @@ export const ruleShows = (raw: string | null | undefined): RuleShow[] => many(ra
 
 export const modesOf = (raw: string | null | undefined): BidMode[] => many(raw).map((v) => v.toUpperCase()).filter((v): v is BidMode => (MODES as readonly string[]).includes(v))
 export const ownersOf = (raw: string | null | undefined): OwnerKind[] => many(raw).map((v) => v.toUpperCase()).filter((v): v is OwnerKind => (OWNER_KINDS as readonly string[]).includes(v))
+/** A bid that a link brought, in cents; null: none, or no bid. */
+export const bidToOf = (raw: string | null | undefined): number | null => (/^[1-9]\d{0,6}$/.test(raw ?? '') ? Number(raw) : null)
 export const matchesOf = (raw: string | null | undefined): string[] => many(raw)
 
 /**

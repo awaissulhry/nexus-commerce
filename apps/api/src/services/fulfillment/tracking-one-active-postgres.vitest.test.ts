@@ -70,6 +70,8 @@ describe.skipIf(!serverUrl)(`Outbound T10b — one active tracking upload per sh
   }, 60_000)
 
   it('🔴 the migration on seeded duplicates: the newest active row stays, older active rows are retired, history and other channels untouched; then the index holds; a second run fails cleanly and changes nothing', async () => {
+    // The database as before the migration: without its key, so that duplicates can stand there.
+    await q('DROP INDEX "TrackingMessageLog_one_active_per_shipment_channel"')
     const dup = await aShipment('dup')
     const sentOld = await aLog(dup, 'EBAY', 'SUCCESS', '2026-11-01T09:00:00Z')
     const deadOld = await aLog(dup, 'EBAY', 'DEAD_LETTER', '2026-11-01T09:30:00Z')

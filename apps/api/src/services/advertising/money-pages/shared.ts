@@ -14,7 +14,7 @@ import type { MoverKind } from './pure.js'
 /** Money keys of these answers the shared registry does not name. */
 export const MONEY_PAGES_KEYS = [
   'budgetCents', 'ownBudgetCents', 'startCents', 'minCents', 'maxCents', 'setCents', 'beforeCents', 'dailyBudget', 'nextCents', 'spendCents', 'salesCents', 'middleBidCents', 'limitAcosPct', 'acosPct', 'normalCents', 'fromCents', 'toCents', 'exampleBidCents',
-  'dailySpendCents', 'settingsLimitCents', 'todayCents', 'leftCents', 'limitCents', 'dayCents', 'leastCents', 'mostCents', 'movedCents',
+  'dailySpendCents', 'settingsLimitCents', 'todayCents', 'leftCents', 'limitCents', 'dayCents', 'leastCents', 'mostCents', 'movedCents', 'atCents', 'moreCents',
 ] as const
 
 export type Program = 'sp' | 'sb' | 'sd'
@@ -85,4 +85,10 @@ export async function moverNames(movers: ReadonlyArray<{ kind: MoverKind; id: st
     plans.length ? prisma.adSchedule.findMany({ where: { id: { in: plans } }, select: { id: true, name: true } }) : [],
   ])
   return new Map([...r, ...s, ...p].map((x) => [x.id, x.name]))
+}
+/** The names of the persons behind these actors (`user:<id>`). */
+export async function peopleNames(actors: ReadonlyArray<string | null>): Promise<Map<string, string>> {
+  const users = [...new Set(actors.flatMap((a) => (a?.startsWith('user:') ? [a.slice(5)] : [])))]
+  const rows = users.length ? await prisma.userProfile.findMany({ where: { id: { in: users } }, select: { id: true, displayName: true } }) : []
+  return new Map(rows.filter((r) => r.displayName).map((r) => [`user:${r.id}`, r.displayName]))
 }

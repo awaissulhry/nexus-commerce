@@ -24,7 +24,7 @@ export function Did({ by, days = 30, per = 25, held, nothing, short }: { by: rea
   return <>
     {said && <Banner tone="success" title={said} onDismiss={() => setSaid(null)} />}
     {!a.items.length ? <p className="ads-sub">{nothing}</p>
-      : short ? <Table label="The last changes" columns={['What', '']} widths={['72%', '28%']} align={[undefined, 'right']} rows={a.items.map((c) => ({ id: c.id, cells: [what(c), look(c)] }))} />
+      : short ? <Table narrow label="The last changes" columns={['What', '']} widths={['72%', '28%']} align={[undefined, 'right']} rows={a.items.map((c) => ({ id: c.id, cells: [what(c), look(c)] }))} />
         : <Table label="What it did" columns={['What', 'When', 'Change', 'Why', 'At Amazon', '']} widths={['26%', '13%', '15%', '22%', '11%', '13%']} align={[undefined, undefined, undefined, undefined, undefined, 'right']} rows={a.items.map((c) => ({ id: c.id, cells: [what(c), whenCap(c.at), changeWords(c), whyOf(c) || '–', c.back.can === 'done' ? <Tag key="t">Taken back</Tag> : <Tag key="t" tone={WENT[c.went].tone} title={WENT[c.went].says}>{WENT[c.went].word}</Tag>, look(c)] }))} />}
     {!short && a.total > a.items.length && <AdsLink className="ads-link" href={`${LOG}?maker=goal`}>All {count(a.total)} in the Change log</AdsLink>}
     {open && <ChangeWindow c={open} ids={a.items.map((c) => c.id)} onGo={(id) => setOpen(a.items.find((c) => c.id === id) ?? null)} onClose={() => setOpen(null)} held={held} onDone={(w, words) => { setOpen(null); setSaid(w ? (w.n === 1 ? '1 change went back.' : `${w.n} changes of this look went back.`) : words); read.again() }} />}

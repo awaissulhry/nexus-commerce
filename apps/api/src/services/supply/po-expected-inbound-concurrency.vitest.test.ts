@@ -62,7 +62,7 @@ describe.skipIf(!serverUrl)(`inbound A3 — one expected line per unit owed (nee
     const productId = randomUUID()
     await q(`INSERT INTO "Product" (id, "workspaceId", sku, name, "basePrice", "updatedAt") VALUES ($1,$2,$3,'Test jacket',100,now())`, [productId, WS, `TEST-SKU-A3-RACE-${made}`])
     await q(`INSERT INTO "PurchaseOrder" (id, "workspaceId", "poNumber", status, "warehouseId", "updatedAt") VALUES ($1,$2,$3,$4,$5,now())`, [poId, WS, `TEST-PO-A3-${made}`, status, id.warehouse])
-    await q(`INSERT INTO "PurchaseOrderItem" (id, "workspaceId", "purchaseOrderId", "productId", sku, "quantityOrdered") VALUES ($1,$2,$3,$4,$5,10)`, [randomUUID(), WS, poId, productId, `TEST-SKU-A3-RACE-${made}`])
+    await q(`INSERT INTO "PurchaseOrderItem" (id, "workspaceId", "purchaseOrderId", "productId", sku, "quantityOrdered", "unitCostCents") VALUES ($1,$2,$3,$4,$5,10,500)`, [randomUUID(), WS, poId, productId, `TEST-SKU-A3-RACE-${made}`])
     return poId
   }
   const expected = async (poId: string) => (await q<{ shipments: number; units: number }>(

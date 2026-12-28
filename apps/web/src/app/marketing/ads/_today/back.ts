@@ -7,6 +7,7 @@ import { post } from '../campaigns/_manager/send'
 import { getBackendUrl } from '@/lib/backend-url'
 import { stopAll } from '../_parts/press'
 import { leavesWords, limitsFrom } from '../_shared/leaves'
+import { askedBack } from '../_shared/askedBack'
 import { leftWords } from '../_shared/leftOut'
 import { plainWords, serverWords } from '../_shared/serverWords'
 
@@ -23,7 +24,7 @@ export function notBack(status: number, b: Body, shop: 'Amazon' | 'eBay'): strin
 }
 async function tell(path: string, body: Record<string, unknown>, shop: 'Amazon' | 'eBay'): Promise<{ why: string | null; body: Body }> {
   try {
-    const { status, body: b } = await post({ method: 'POST', path: `/api${path}`, body }), got = b as Body
+    const { status, body: b } = await askedBack((yes) => post({ method: 'POST', path: `/api${path}`, body: { ...body, ...yes } })), got = b as Body
     noteChange()
     return { why: notBack(status, got, shop), body: got }
   } catch { return { why: NO, body: {} } }

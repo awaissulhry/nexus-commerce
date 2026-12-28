@@ -26,6 +26,7 @@ import { Button, Input, Pill, Textarea, Toggle, TokenChip } from '@/design-syste
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
+import { usePageKeys } from '@/lib/page-keys'
 import { whenWords } from '../../_lib/whenWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
 import { ConflictBanner } from '../../_ui/AreaStates'
@@ -131,6 +132,7 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
   }, [ignoring, reason, events])
 
   // ── Keys: / search (r refresh and Esc are the page's and the dialogs') ──
+  usePageKeys(phone ? null : KEY_HINTS)
   const searchRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

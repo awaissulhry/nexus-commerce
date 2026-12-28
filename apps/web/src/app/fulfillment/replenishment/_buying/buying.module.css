@@ -1,0 +1,160 @@
+/* Buying: the layout of Purchase orders and Suppliers. The parts are the design system's; the rhythm is that of Inbound › Arrivals. */
+.page { display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--nds-space-10); min-width: 0; font-size: var(--nds-font-size-base); }
+.phonePage { padding-inline: var(--nds-space-12); gap: var(--nds-space-12); }
+.above { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-10) var(--nds-space-16) 0; }
+.phonePage .above { padding-inline: 0; }
+.live { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.liveDot { inline-size: 8px; block-size: 8px; border-radius: var(--nds-radius-pill); background: var(--nds-viz-good); }
+
+/* Cells */
+.stack { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; line-height: 1.35; }
+.stack > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+.right { align-items: flex-end; text-align: right; font-variant-numeric: tabular-nums; }
+/* Words that a person typed, in a tag of the window's head: one line. The day before them is always whole. */
+.tagWords { display: inline-block; vertical-align: bottom; max-inline-size: min(320px, 50vw); min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strong { font-weight: var(--nds-font-weight-semibold); }
+.muted { color: var(--nds-text-muted); }
+.good { color: var(--nds-success-text); }
+.warn { color: var(--nds-warning-text); }
+.bad { color: var(--nds-danger-text); }
+.thumbs { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+.late { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
+.lateBar { display: inline-block; inline-size: 40px; block-size: 4px; border-radius: var(--nds-radius-pill); background: var(--nds-viz-bad-light); overflow: hidden; }
+.lateBar > span { display: block; block-size: 100%; background: var(--nds-viz-bad); }
+.stack > .mark, .mark { display: flex; align-items: center; gap: var(--nds-space-4); }
+.mark > svg { flex: none; }
+.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+/* Bars above a grid */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-16); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.bar > .stackLines { flex: 1 1 220px; }
+.bar h2 { margin: 0; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
+.follow { display: inline-flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.follow + .follow { padding-inline-start: var(--nds-space-16); border-inline-start: 1px solid var(--nds-border-subtle); }
+.grow { flex: 1 1 auto; }
+.searchBox { min-inline-size: 0; inline-size: 100%; max-inline-size: 100%; }
+.searchBox > input { min-inline-size: 0; text-overflow: ellipsis; }
+.stateBox { padding: var(--nds-space-48) var(--nds-space-16); background: var(--nds-surface); }
+.phoneBulk { display: flex; gap: var(--nds-space-8); align-items: center; }
+
+/* Windows */
+.body { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; font-size: var(--nds-font-size-base); }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.tools > * { max-inline-size: 100%; }
+.foot { font-size: var(--nds-font-size-base); display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); inline-size: 100%; }
+/* The words change ("Updated 10:42", "Saving…", "Not saved: …"): the buttons beside them stay where they are. */
+.footStatus { display: inline-flex; align-items: center; flex: 0 0 auto; min-inline-size: 168px; }
+.footStatus > .warn { max-inline-size: 168px; font-size: var(--nds-font-size-sm); line-height: 1.3; }
+/* What did not work, above the buttons: always in sight, and nothing beside the buttons moves. */
+.footProblem { flex: 1 1 100%; min-inline-size: 0; }
+.footSum { white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--nds-space-12); align-items: start; }
+.half { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-12); align-items: start; }
+.fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nds-space-10) var(--nds-space-12); align-items: start; }
+/* A long name in a field ends with "…"; the whole of it comes on hover (cut-words). */
+.fields :global(.nds-field) > input, .fields3 :global(.nds-field) > input, .fields :global(.nds-select) > select, .set :global(.nds-select) > select { text-overflow: ellipsis; }
+.fields3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-10) var(--nds-space-12); align-items: start; }
+.wide2 { grid-column: span 2; }
+.full { grid-column: 1 / -1; }
+.col { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.lead { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: var(--nds-space-16); align-items: center; }
+.row { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+
+/* Order dialog: one block per supplier */
+.block { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); overflow: hidden; }
+.blockHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); padding: var(--nds-space-5) var(--nds-space-12); background: var(--nds-surface-sunken); border-bottom: 1px solid var(--nds-border-subtle); }
+.blockHead h3 { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
+.blockBody { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-10); }
+.blockSet { display: flex; align-items: center; gap: var(--nds-space-14); }
+@media (max-width: 1199px) { .blockSet { flex-wrap: wrap; row-gap: var(--nds-space-8); } }
+.set { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.set > :last-child { min-width: 0; flex: 1 1 auto; }
+.w1 { flex: 0 0 170px; } .w2 { flex: 0 0 204px; } .w3 { flex: 1 1 290px; } .w4 { flex: 0 0 196px; } .w5 { flex: 0 1 162px; }
+.value { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); font-variant-numeric: tabular-nums; }
+.result { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.7fr) 336px; gap: var(--nds-space-12); align-items: center; padding: var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
+.result:first-child { border-top: 0; }
+.mail { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
+.english { padding-inline-start: var(--nds-space-10); border-inline-start: 2px solid var(--nds-border); color: var(--nds-text-muted); white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
+
+.list { display: flex; flex-direction: column; }
+.item { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) 0; border-top: 1px solid var(--nds-border-subtle); }
+.item:first-child { border-top: 0; }
+
+@media (max-width: 760px) {
+  .two, .half, .lead { grid-template-columns: minmax(0, 1fr); }
+  .fields, .fields3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .blockSet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
+  .set { flex-direction: column; align-items: stretch; gap: var(--nds-space-2); }
+  .w3, .w5 { grid-column: 1 / -1; }
+  .result { grid-template-columns: 24px minmax(0, 1fr); }
+  .result > :nth-child(3), .result > :nth-child(4) { grid-column: 2; }
+  .follow + .follow { padding-inline-start: 0; border-inline-start: 0; }
+  .bar { gap: var(--nds-space-8); }
+  .item { flex-wrap: wrap; }
+  .follow { flex: 1 1 100%; justify-content: space-between; }
+  .result .sub { white-space: normal; }
+  .blockHead > * { order: 2; }
+  .blockHead > h3 { order: 0; flex: 1 1 calc(100% - 64px); }
+  .blockHead > :last-child { order: 1; }
+  .blockHead > .grow { display: none; }
+  .strip { display: flex !important; flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--nds-space-12) * -1); padding-inline: var(--nds-space-12); scrollbar-width: none; }
+  .strip > * { flex: 0 0 auto; min-inline-size: 136px; white-space: nowrap; }
+  .foot > * { flex: 1 1 auto; }
+  .foot > .grow { display: none; }
+  /* A long name keeps the 44 px of the cross beside it: else the cross falls under the name, at the left. */
+  :global(.nds-modal.detail .nds-modal-h .t):has(.windowTitle) { max-inline-size: calc(100% - 44px); }
+  /* A held button stands in the box of its hint and fills it: it keeps its size when it is pressed. */
+  .foot > :global(.nds-tooltip) > :global(.nds-btn) { flex: 1 1 auto; }
+  /* A side button or a sentence takes its own line, so that Cancel and the main button stay together. */
+  .foot > .footAlone { flex: 1 1 100%; }
+  /* The order's foot: what is so now and the sum in one line, then "More" and the main button. */
+  .footOrder > * { order: 2; }
+  .footOrder > .footProblem { order: -1; }
+  .footOrder > .footStatus { order: 0; flex: 1 1 50%; min-inline-size: 0; }
+  .footOrder > .footSum { order: 1; flex: 0 1 auto; }
+  .footOrder > :global(.nds-menu-wrap) { flex: 0 0 auto; }
+}
+
+.sheet { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); overflow: hidden; padding: var(--nds-space-4) var(--nds-space-8); }
+.wideButton, :global(.nds-tooltip):has(> .wideButton) { inline-size: 100%; }
+.cardButtons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-8); inline-size: 100%; }
+.cardButtons > :global(.nds-tooltip) > :global(.nds-btn) { flex: 1 1 auto; }
+
+/* A pill with a whole sentence (who must say yes, which order waits too) breaks its line before it leaves its bar. */
+.blockHead :global(.nds-pill), .tools > :global(.nds-pill) { max-inline-size: 100%; white-space: normal; }
+
+/* The real window: reading, notes, another address */
+.reading { padding: var(--nds-space-48) var(--nds-space-16); color: var(--nds-text-muted); text-align: center; }
+.picker { inline-size: 260px; }
+.noteField { display: flex; flex-direction: column; gap: var(--nds-space-4); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.place { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nds-space-8); }
+.place > * { min-inline-size: 0; }
+.resultButtons { flex-wrap: wrap; justify-content: flex-end; }
+.stack > .whole { white-space: normal; overflow-wrap: anywhere; }
+.addMail { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
+.gapTop { margin-block-start: var(--nds-space-8); }
+.profit { align-items: flex-end; }
+@media (max-width: 760px) { .profit { align-items: flex-start; } }
+@media (max-width: 760px) {
+  .picker { inline-size: 100%; }
+  .place { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .resultButtons { justify-content: flex-start; }
+}
+.noteBox { min-block-size: 80px; block-size: 96px; }
+.stackLines { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.when { inline-size: 150px; }
+.fullRow { flex: 1 1 100%; }
+.updown { display: flex; flex-direction: column; }
+.item { flex-wrap: wrap; }
+/* The words of the date field on a phone: 28 + 14 + 2 = 44 px. */
+.touchDate { line-height: 28px; }
+/* A link in a sentence or a table: on a phone the finger gets 44 px around the word, and the word may wrap. */
+@media (max-width: 719px) {
+  .tap, .stack > .tap { position: relative; justify-content: flex-start; overflow: visible; white-space: normal; text-align: start; }
+  .tap::after { content: ''; position: absolute; inset: -13px -6px; }
+}
+/* The band of a phone slides: the main button stands first, Import and Export come after it. */
+@media (max-width: 719px) { .importFirst { order: 1; } .tall { min-block-size: 44px; } }
+.costBox { display: inline-flex; inline-size: 110px; }

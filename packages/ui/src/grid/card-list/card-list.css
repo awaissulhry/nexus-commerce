@@ -18,9 +18,18 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+/* Select mode keeps the height the bar had (GridCardList): its one line stands at the top, so a second tap where "Select" was hits nothing. */
+.nds-cardlist-bar.is-selecting {
+  align-content: flex-start;
+}
+/* Under 11rem a person sees eight letters of an order number, and "Search" itself is cut: then it takes a line of its own. */
 .nds-cardlist-search {
-  flex: 1 1 6rem;
+  flex: 1 1 11rem;
   min-width: 0;
+}
+/* With two controls beside it, the box has the first line, and the two stand together under it. */
+.nds-cardlist-search:first-child:nth-last-child(n + 3) {
+  flex-basis: 100%;
 }
 .nds-cardlist-all {
   flex: 1 1 auto;
@@ -101,9 +110,11 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+/* The title wraps first, but it keeps 40 % of the line: before, a wide part on its right left it a strip of a few letters. 100000, not
+   1000: with a long title the part beside it lost a twentieth of a pixel, and a state of three letters ended in "…" ("O…" for "Out"). */
 .nds-cardlist-title {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 100000 auto;
+  min-width: 40%;
   font-weight: var(--nds-font-weight-semibold);
   overflow-wrap: anywhere;
 }
@@ -130,7 +141,7 @@
    the title beside it shrinks and wraps, the meta never drops under it (390 px). */
 .nds-cardlist-cardmeta {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--nds-space-6);
   max-width: 60%;
@@ -146,6 +157,29 @@
   display: inline-flex;
   flex: none;
   align-items: center;
+}
+/* What stands beside the title gives way once the title has only its 40 %: its parts go under each other. */
+.nds-cardlist-aside {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  text-align: end;
+}
+/* Without a menu button or a meta beside it, it goes under the title as a whole when the title would get less than 7rem. */
+.nds-cardlist-top.aside-alone {
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-4);
+}
+.nds-cardlist-top.aside-alone > .nds-cardlist-title {
+  flex: 1 1 7rem;
+  /* "auto": words may break anywhere, so they need no room of their own; a number that must stay whole (white-space: nowrap) sends the
+     state under it instead of breaking in two. */
+  min-width: auto;
+}
+.nds-cardlist-top.aside-alone > .nds-cardlist-aside {
+  flex: 0 0 auto;
+  max-width: 100%;
 }
 .nds-cardlist-sub {
   min-width: 0;

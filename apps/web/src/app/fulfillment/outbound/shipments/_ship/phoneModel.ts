@@ -2,11 +2,11 @@
  * Outbound › Shipments on a phone (≤ 760 px, board O18LabelToBuyPhone) — the cards' pure logic:
  *
  *   cardCarrierLine   the card's grey line: "Sendcloud · GLS Business Parcel 0-2 kg · <tracking> · rate €6.20"
- *   cardAction        the card's one button: Buy label · € / Enter tracking / Tracking saved (Label to buy),
- *                     Mark shipped (Label printed), Open (every other tab)
+ *   cardAction        the card's one button: Buy label · € / Enter tracking / Mark shipped once a manual parcel has its number
+ *                     (Label to buy), Mark shipped (Label printed), Open (every other tab)
  *   cardsShown        the first 5 cards, then "Show n more"
  *   phoneBulkTabs     the tabs whose ticked cards have a bulk button (Select is drawn only there)
- *   phoneTicks        the select-all box ticks every card, also the ones behind "Show n more" (board `toggleAll`)
+ *   tickedWords       the select-all box ticks the cards on the screen; the words beside it say how to take the others too
  *   CARD_SORT_CHOICES the cards' own sort control (board: "Newest first / Oldest first"); cardSortOf / shipSortOf map it
  *                     to and from the page's one sort (`?sort=`), so the server's order stays the only order
  */
@@ -40,11 +40,14 @@ export function cardCarrierLine(view: Pick<ShipRowView, 'carrier' | 'service'>, 
   return parts.join(' · ')
 }
 
-export type CardAction = 'buy' | 'track' | 'tracked' | 'ship' | 'open' | null
+export type CardAction = 'buy' | 'track' | 'ship' | 'open' | null
+
+/** A manual parcel with its number typed (stored, or saved a moment ago) needs no label: it only has to leave. */
+export const hasTypedTracking = (row: Pick<ShipRow, 'trackingNumber'>, savedNow: boolean): boolean => savedNow || !!row.trackingNumber?.trim()
 
 /** The card's button (board `aBuy` · `aTrack` · `aShip` · `aOther`). */
-export function cardAction(row: Pick<ShipRow, 'carrierCode' | 'orderId'>, tab: ShipTab, tracked: boolean): CardAction {
-  if (tab === 'label_to_buy') return row.carrierCode === 'MANUAL' ? (tracked ? 'tracked' : 'track') : 'buy'
+export function cardAction(row: Pick<ShipRow, 'carrierCode' | 'orderId' | 'trackingNumber'>, tab: ShipTab, tracked: boolean): CardAction {
+  if (tab === 'label_to_buy') return row.carrierCode === 'MANUAL' ? (hasTypedTracking(row, tracked) ? 'ship' : 'track') : 'buy'
   if (tab === 'label_printed') return 'ship'
   return row.orderId ? 'open' : null
 }
@@ -56,19 +59,11 @@ export function cardsShown(loaded: number, all: boolean): { take: number; more: 
 }
 
 /**
- * The ticks after a change on the card list. The list sees only the cards shown; its select-all box (more than one card
- * added, or every shown card removed at once) reaches every loaded card, as the board's `toggleAll` does.
+ * The words beside the select-all box. It ticks only the cards on the screen (25 December 2026, as the box in a desktop head does):
+ * a label is bought for a card that a person saw. With all of them ticked and more behind "Show n more", the words say so.
  */
-export function phoneTicks(before: readonly string[], next: readonly string[], shown: readonly string[], all: readonly string[]): string[] {
-  if (shown.length === all.length) return [...next]
-  const was = new Set(before)
-  const now = new Set(next)
-  const added = next.filter((id) => !was.has(id)).length
-  const removed = before.filter((id) => !now.has(id)).length
-  if (added > 1 && shown.every((id) => now.has(id))) return [...all]
-  if (removed > 1 && shown.every((id) => !now.has(id))) return []
-  return [...next]
-}
+export const tickedWords = (ticked: number, onScreen: number, loaded: number): string =>
+  `${ticked} selected${ticked > 0 && ticked >= onScreen && loaded > onScreen ? '. Show more to take more' : ''}`
 
 /** Ticked cards have a bulk button on these tabs; In transit and Delivered have none, so no Select there. */
 export const phoneBulkTabs = (tab: ShipTab): boolean => tab !== 'in_transit' && tab !== 'delivered'

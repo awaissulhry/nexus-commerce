@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asksCount, backOf, backParts, goesCount, goesNow, goesWords, linesOf, resultOf, sentLine, tooMuch, valueWords, warningsOf, whatWords, type SentRow, type WireJob, type WireLook, type WireRow } from './look'
+import { askedOf, asksCount, backOf, backParts, goesCount, goesNow, goesWords, linesOf, noteWords, resultOf, sentLine, tooMuch, valueWords, warningsOf, whatWords, type SentRow, type WireJob, type WireLook, type WireRow } from './look'
 
 const row = (rowIndex: number, p: Partial<WireRow> & { d?: Array<[string, string, string]> }): WireRow => ({ rowIndex, entity: 'Keyword', operation: 'Update', label: 'test jacket', status: 'UPDATE', ...p, diffs: (p.d ?? []).map(([field, current, next]) => ({ field, current, next })) })
 const look = (rows: WireRow[], p: Partial<WireLook> = {}): WireLook => {
@@ -77,4 +77,13 @@ describe('after the send', () => {
     // Stopped in the middle, and sent again: never "all" while lines were not sent.
     [{ open: 2 }, '4 of 6 arrived'], [{ open: 2, way: way({ waits: 4 }) }, '4 of 6 wait'], [{ open: 2, way: null }, '4 of 6 sent'], [{ successRows: 0, open: 3, way: null }, 'Nothing sent'],
   ] as Array<[Partial<WireJob>, string]>)('the result of a file: %j', (p, words) => expect(resultOf(job(p)).words).toBe(words))
+})
+
+describe('what Nexus noticed while it read the file', () => {
+  it('says nothing about its own sheets, and nothing twice', () => expect(noteWords('1 row(s) with errors · README sheet not read — README is generated documentation, not input. · Dictionary sheet not read — Dictionary is generated documentation, not input. · _meta sheet not read — Hidden export metadata, not input.')).toBeNull())
+  it('says what was left out, in plain words', () => expect(noteWords('2 row(s) with errors · ignored unknown columns: My note, Colour · Shelf sheet not read — why · issue list capped at 5000')).toBe('Nexus does not know these columns and did not read them: My note, Colour. Nexus did not read the sheet “Shelf”. Only the first 5,000 mistakes are listed.'))
+  it('a file that waits says how many lines ask for something', () => {
+    const j = { id: 'a', filename: 'a.xlsx', status: 'PENDING_PREVIEW', totalRows: 900, successRows: 0, failedRows: 1, skippedRows: 894, errorSummary: null, createdAt: '2026-01-02T10:00:00Z', completedAt: null, way: null, open: 0, by: null }
+    expect(askedOf({ ...j, planSummary: { counts: { total: 5, errorRows: 1 } } })).toBe(6); expect(askedOf({ ...j, status: 'FAILED_PARTIAL', successRows: 3, open: 2, planSummary: { counts: { total: 5, errorRows: 1 } } })).toBe(6)
+  })
 })

@@ -296,6 +296,8 @@ async function stuckInbound(productIds: readonly string[], days: number, now: Da
 /** The products a rule may look at before the maths: null = every FBA SKU (a business rule with no filter). */
 async function scopeIds(rule: RuleRow): Promise<string[] | null> {
   if (rule.scope === 'BUSINESS' && rule.brands.length === 0 && rule.productTypes.length === 0 && rule.productIds.length === 0) return null
+  // A rule for some products, or for a brand, that names none looks at nothing, never at everything.
+  if ((rule.scope === 'SKU' && !rule.productIds.length) || (rule.scope === 'BRAND' && !rule.brands.length)) return []
   const and: Prisma.ProductWhereInput[] = []
   if (rule.productIds.length) and.push({ OR: [{ id: { in: rule.productIds } }, { parentId: { in: rule.productIds } }] })
   if (rule.scope !== 'SKU' && rule.brands.length) and.push({ OR: rule.brands.map((brand) => ({ brand: { equals: brand, mode: 'insensitive' as const } })) })
@@ -362,6 +364,10 @@ export async function runRule(ruleId: string, opts: RunOptions, deps: RunDeps = 
       })).id
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return empty('DUPLICATE', level)
+      // Without its row the run log of the page cannot show this run, so the server's log says it.
+      logger.error('fba-automation: the run was refused by the database. Nothing was planned, and the run log does not show it', {
+        ruleId, kind: opts.kind, runDay, sku: opts.lowStock?.sku ?? null, error: error instanceof Error ? error.message : String(error),
+      })
       throw error
     }
   }

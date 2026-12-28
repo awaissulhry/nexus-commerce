@@ -28,6 +28,7 @@ import { campKey, loses, startStep, stepsOf, type Camp, type CampDraft } from '.
 import { StepsReview } from './steps'
 import { WINDOW_REST } from './AllBids'
 import { limitsFrom, losesWords } from '../../_shared/leaves'
+import { Swap } from '../../_parts/Swap'
 
 const later = <P extends object>(load: () => Promise<React.ComponentType<P>>) => dynamic(load, { ssr: false })
 const LowBids = later(() => import('./LowBids').then((m) => m.LowBids)), AllBids = later(() => import('./AllBids').then((m) => m.AllBids)), RunWindow = later(() => import('../../campaigns/_manager/windows/SmallWindows').then((m) => m.RunWindow)), ChangeWindow = later(() => import('../../campaigns/_manager/windows/ChangeWindow').then((m) => m.ChangeWindow))
@@ -102,7 +103,7 @@ export function CampaignWindow({ camp: c, ids, tab: t0, held, onTab, onGo, onCha
           {amazon && <><div className="ads-two">{field('goal', 'Goal ACoS', { money: false, none: 'None', hint: 'Rules and AI look at it' })}<Field label="Bidding type" hint="Your own rule: down only"><Listbox width="100%" value={type ?? 'down_only'} onChange={() => {}} options={[{ value: 'down_only', label: 'Down only' }, { value: 'up_and_down', label: 'Up and down', heldReason: 'Your own rule: down only' }, { value: 'fixed', label: 'Fixed', heldReason: 'Your own rule: down only' }, ...(type === 'rule_based' ? [{ value: 'rule_based', label: 'By a rule at Amazon' }] : [])] as never} /></Field></div>
             {s?.places && <div><b className="ads-h">Pay more for a place</b><div className="ads-three">{LANES.map(([k, w]) => <div key={k}>{field(k, w, { money: false })}</div>)}</div></div>}</>}
           <Checkbox checked={lock} onChange={(e) => setLock(e.target.checked)} label="Lock the budget: Nexus may not change it" />
-          <div className="ads-row">{amazon && <Button size="sm" onClick={() => setWin('low')}>{low ? <><Undo2 size={13} aria-hidden /> Give bids back…</> : 'Very low bids…'}</Button>}<Button size="sm" onClick={() => setWin('onoff')}>{l.status === 'paused' ? 'Start again…' : 'Pause…'}</Button></div>
+          <div className="ads-row">{amazon && <Button size="sm" onClick={() => setWin('low')}>{low ? <><Undo2 size={13} aria-hidden /> Give bids back…</> : 'Very low bids…'}</Button>}<Button size="sm" onClick={() => setWin('onoff')}><Swap now={l.status === 'paused' ? 'Start again…' : 'Pause…'} all={['Start again…', 'Pause…']} /></Button></div>
         </div></div></Held>}
       {tab === 'groups' && <>
         <div className="ads-row"><span className="ads-sub">{groups.data ? `${many(groups.data.page.lines, 'ad group')} and ${many(words.data?.page.lines ?? 0, 'keyword')}` : 'Reading the ad groups'}</span><Button size="sm" heldReason={shut} onClick={() => setWin('bids')}>All bids ±%…</Button><Button size="sm" heldReason={shut ?? (groups.data?.lines.length ? null : 'No ad group here')} onClick={() => setWin('run-on')}>Start all…</Button><Button size="sm" heldReason={shut ?? (groups.data?.lines.length ? null : 'No ad group here')} onClick={() => setWin('run-pause')}>Pause all…</Button><span className="ads-grow" /><AdsLink className="ads-link" href={`/marketing/ads/campaigns/${l.id}`}>All of this campaign in the Ad Manager</AdsLink></div>

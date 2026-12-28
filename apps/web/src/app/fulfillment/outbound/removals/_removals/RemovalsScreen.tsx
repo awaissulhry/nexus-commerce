@@ -20,6 +20,7 @@ import { GridCard, GridSheetFooter, NexusGrid, useGridShortcuts, type ColDef, ty
 import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, InfoTip, Tag } from '@/design-system/primitives'
+import { usePageKeys } from '@/lib/page-keys'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { REMOVAL_COLUMNS, REMOVAL_DEFAULT_COLDEF, RouteCell, WhereCell } from './removalsColumns'
 import {
@@ -45,7 +46,7 @@ const CARD_FIELDS = {
   id: { role: 'title' as const, draw: (r: RemovalRow) => <span className="nds-cell-sku">{r.id}</span> },
   where: { role: 'subtitle' as const, draw: (r: RemovalRow) => <WhereCell data={r} /> },
   type: { role: 'subtitle' as const, draw: (r: RemovalRow) => <>{r.typeText} · <RouteCell data={r} /></> },
-  items: { role: 'subtitle' as const, draw: (r: RemovalRow) => <>{r.title} · {r.variant} · × {r.qty} <span className="nds-cell-sku">{r.sku}</span></> },
+  items: { role: 'subtitle' as const, draw: (r: RemovalRow) => <>{r.title} · {r.variant} · × {r.qty} <span className={`nds-cell-sku ${s.whole}`}>{r.sku}</span></> },
   route: { role: 'hidden' as const },
   created: { role: 'subtitle' as const, draw: (r: RemovalRow) => <span className={s.muted}>{r.source} · {r.created}</span> },
 }
@@ -56,11 +57,11 @@ export function RemovalsTitle() {
 }
 
 /** The header's actions: How it will work opens the steps; New removal is held. */
-export function RemovalsActions({ onSteps }: { onSteps: () => void }) {
+export function RemovalsActions({ onSteps, phone }: { onSteps: () => void; phone?: boolean }) {
   return (
     <>
       <Button size="sm" onClick={onSteps}><Eye size={13} aria-hidden /> How it will work</Button>
-      <Button size="sm" variant="primary" heldReason={NEW_REMOVAL_HELD}><Plus size={13} aria-hidden /> New removal</Button>
+      <Button size="sm" variant="primary" touch={phone} heldReason={NEW_REMOVAL_HELD} aria-label={phone ? 'New removal' : undefined}><Plus size={13} aria-hidden />{phone ? null : ' New removal'}</Button>
     </>
   )
 }
@@ -109,6 +110,7 @@ export default function RemovalsScreen() {
   const hostRef = useRef<HTMLDivElement>(null)
   const shortcuts: GridShortcut[] = REMOVALS_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setView(t.id) }))
   useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && !stepsOpen, fromPage: true })
+  usePageKeys(narrow ? null : REMOVALS_KEY_HINTS)
 
   const tabs = useMemo(() => REMOVALS_TABS.map((t) => ({ id: t.id, label: t.label })), [])
 
@@ -117,7 +119,7 @@ export default function RemovalsScreen() {
       kind="sheet"
       title={<RemovalsTitle />}
       subtitle={REMOVALS_SUBTITLE}
-      actions={<RemovalsActions onSteps={openSteps} />}
+      actions={<RemovalsActions onSteps={openSteps} phone={phone} />}
     >
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>

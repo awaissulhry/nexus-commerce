@@ -10,13 +10,14 @@
  *
  * Google (2026-10-13): Nexus signs in to Google with the Owner's own Google Cloud OAuth client. The card
  * shows the redirect URI to register there and takes the client ID + secret (`PUT /api/cx/apps/GOOGLE/
- * credentials`, only an Owner of every business profile with Google connected). The secret is write-only: once saved
+ * credentials`, only an Owner of every business with Google connected). The secret is write-only: once saved
  * it is never shown again.
  *
  * Amazon Ads (2026-10-22): the same list. The card shows the client ID Nexus uses, read-only (a different client would
  * sign every Ads account out), and takes a new secret after Reset Secret in Amazon's developer console. No redirect URI.
  */
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useState } from 'react'
 import { Banner, Card, DateField, EmptyState, Field } from '@/design-system/components'
 import { Button, Input, Pill, Skeleton } from '@/design-system/primitives'
@@ -156,7 +157,7 @@ function AppSecretItem({ row, onSaved }: { row: AppSecretRow; onSaved: () => Pro
           </Field>
         </div>
         <Button variant="secondary" size="sm" aria-disabled={busy || !dirty || undefined} onClick={() => { if (!busy && dirty) void save() }}>
-          {busy ? 'Saving…' : 'Save date'}
+          <SteadyWords now={busy ? 'Saving…' : 'Save date'} all={['Saving…', 'Save date']} />
         </Button>
       </div>
       {result && (
@@ -240,8 +241,8 @@ function AppCredentialsItem({ row, onSaved }: { row: AppCredentialsRow; onSaved:
         ) : (
           <p className="nds-app-secret-detail">
             In Google Cloud, create an OAuth client of type “Web application”, add the redirect URI below to its authorised
-            redirect URIs, then paste its client ID and secret here. They serve every business profile, so only an Owner of
-            every business profile with Google connected can save them.
+            redirect URIs, then paste its client ID and secret here. They serve every business, so only an Owner of
+            every business with Google connected can save them.
           </p>
         )}
         <div className="nds-app-secrets">
@@ -274,7 +275,7 @@ function AppCredentialsItem({ row, onSaved }: { row: AppCredentialsRow; onSaved:
           </Button>
         )}
         <Button type="submit" variant="primary" size="sm" aria-disabled={busy || undefined}>
-          {busy ? 'Saving…' : 'Save'}
+          <SteadyWords now={busy ? 'Saving…' : 'Save'} all={['Saving…', 'Save']} />
         </Button>
       </div>
       {!ads && row.redirectUriProblem && (

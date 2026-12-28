@@ -155,7 +155,7 @@ check('cron emits Notification on fire (SP.7)',
 
 console.log('\nCase 13: AB series — A/B routing')
 const promptSvc = read('apps/api/src/services/ai/prompt-template.service.ts')
-const promptsClient = read('apps/web/src/app/settings/ai/AiPromptsClient.tsx')
+const promptsClient = read('apps/web/src/app/settings/ai/Prompts.tsx')
 const listingContent = read('apps/api/src/services/ai/listing-content.service.ts')
 check('matcher splits same-scope traffic (AB.1)',
   /pickFromTier/.test(promptSvc))
@@ -164,9 +164,9 @@ check('PromptScope exposes stableSeed (AB.3)',
 check('listing-content threads stableSeed: product.id',
   /stableSeed:\s*params\.product\.id/.test(listingContent))
 check('admin shows A/B variants badge (AB.2)',
-  /A\/B · /.test(promptsClient))
+  /racesOf/.test(promptsClient))
 check('admin shows per-row traffic share (AB.4)',
-  /scopeTotalCalls/.test(promptsClient))
+  /callCount/.test(promptsClient))
 
 console.log('\nCase 14: AET series — accept-or-edit telemetry')
 const step4 = read('apps/web/src/app/products/[id]/list-wizard/steps/Step4Attributes.tsx')
@@ -184,7 +184,7 @@ check('Step 4 captures aiBaselineRef',
 check('Step 4 onContinue flushes record-edit',
   /\/api\/ai\/prompt-templates\/record-edit/.test(step4))
 check('admin shows accepted/edited badge',
-  /acceptedCount/.test(promptsClient) && /accepted/.test(promptsClient))
+  /keptWords/.test(promptsClient))
 
 console.log('\nCase 15: BV series — BrandVoice prompt-block')
 const brandVoiceSvc = (() => {
@@ -196,12 +196,12 @@ const brandVoiceSvc = (() => {
 })()
 const brandVoicesClient = (() => {
   try {
-    return read('apps/web/src/app/settings/ai/AiBrandVoicesClient.tsx')
+    return read('apps/web/src/app/settings/ai/Voices.tsx')
   } catch {
     return ''
   }
 })()
-const aiSettingsPage = read('apps/web/src/app/settings/ai/page.tsx')
+const aiSettingsPage = read('apps/web/src/app/settings/ai/AiPage.tsx')
 check('BrandVoice service present',
   brandVoiceSvc.length > 0 &&
     /resolveBrandVoice/.test(brandVoiceSvc) &&
@@ -213,10 +213,10 @@ check('seed prompts reference {brandVoiceBlock}',
 check('PromptRenderVars exposes brandVoiceBlock',
   /brandVoiceBlock\?:/.test(promptSvc))
 check('admin BrandVoices client mounted on /settings/ai',
-  /AiBrandVoicesClient/.test(aiSettingsPage))
+  /<Voices \/>/.test(aiSettingsPage))
 check('admin client present',
   brandVoicesClient.length > 0 &&
-    /\/api\/ai\/brand-voices/.test(brandVoicesClient))
+    /\/ai\/brand-voices/.test(brandVoicesClient))
 
 console.log(`\n${failures === 0 ? '✓ all checks passed' : `✗ ${failures} check(s) failed`}\n`)
 process.exit(failures === 0 ? 0 : 1)

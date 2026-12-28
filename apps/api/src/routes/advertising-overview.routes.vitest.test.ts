@@ -17,6 +17,7 @@ import type { AdsOverviewDays, AdsOverviewFlags, AdsOverviewGapLines, AdsOvervie
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
+import { countsFrom } from '../test-support/counts-from.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import { withWorkspace } from '../lib/workspace-context.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
@@ -194,6 +195,17 @@ describe('the file, and what a person may see', () => {
       await ask('movers', 403); const d = await ask<AdsOverviewDays>('days?from=2026-03-17&to=2026-03-20&sort=profit&dir=asc'); expect(d.items[0]!.date).toBe('2026-03-19'); expect(JSON.stringify(d)).not.toMatch(/Cents|marginPct/)
       expect(JSON.stringify(await ask('product?id=lamp&from=2026-03-17&to=2026-03-20'))).not.toMatch(/(revenue|cost|fees|spend|sales|ads)Cents|losesOver|acos/i); expect((await file('what=table&by=day')).body.split('\r\n')[0]).toBe('\uFEFFDay,Product,SKU,Market,Currency,Sold,Not known')
       permissions = { isOwner: false, permissions: new Set([FIELDS.financialsAdspendView]) }; expect((await file('what=table&by=campaign')).body.split('\r\n')[0]).toContain('ACoS'); expect((await file('what=table&by=day')).body.split('\r\n')[0]).toBe('\uFEFFDay,Product,SKU,Market,Currency,Sold,Ads,Not known')
+    } finally { permissions = OWNER }
+  })
+  it('🔴 with margins and without the sales of the shop: nobody can count the sales of a day or of a product, on the page or in the file', async () => {
+    const DAYS = 'days?from=2026-03-17&to=2026-03-20', PRODUCT = 'product?id=lamp&from=2026-03-17&to=2026-03-20', all = await ask<AdsOverviewDays>(DAYS), secrets = [...all.items, ...all.sums].map((d) => d.grossRevenueCents!); expect(secrets.length).toBeGreaterThan(1)
+    const heads = async () => (await file('what=table&by=day')).body.split('\r\n')[0]!; expect(await heads()).toContain('Profit of sales %')
+    permissions = { isOwner: false, permissions: new Set([FIELDS.financialsMarginsView]) }
+    try {
+      const days = await ask<AdsOverviewDays>(DAYS); for (const d of [...days.items, ...days.sums]) { expect(d.profitAfterAdsCents).toBeDefined(); expect(countsFrom(d, secrets)).toEqual([]) }
+      // No order by a number that this person does not see: the newest day first, as without an order. By the profit they may.
+      const order = async (q: string) => (await ask<AdsOverviewDays>(`${DAYS}${q}`)).items.map((d) => d.key); expect(await order('&sort=margin&dir=asc')).toEqual(await order('')); expect(await order('&sort=profit&dir=asc')).not.toEqual(await order(''))
+      const product = await ask<{ days?: unknown[] }>(PRODUCT); expect(JSON.stringify(product)).not.toContain('marginPct'); expect(await heads()).toBe('\uFEFFDay,Product,SKU,Market,Currency,Sold,Product cost,Fees and shipping,Profit,Not known')
     } finally { permissions = OWNER }
   })
   it('reads ask for the right to see ads, the file for the right to export', () => {

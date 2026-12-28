@@ -10,6 +10,8 @@ import { Suspense, useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
+import { cn } from '@/lib/utils'
+import wizard from './wizard.module.css'
 import ListWizardClient, {
   type WizardData,
   type WizardProduct,
@@ -229,7 +231,7 @@ function ListWizardPageInner() {
 function StartingView() {
   return (
     <div
-      className="min-h-screen flex items-center justify-center bg-slate-50 p-6"
+      className={cn('flex items-center justify-center p-6', wizard.wait)}
       aria-busy="true"
     >
       <div className="max-w-md w-full bg-white border border-default rounded-lg shadow-sm p-6 text-center">
@@ -255,7 +257,7 @@ function FailureView({
   detail: string
 }) {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
+    <div className={cn('flex items-center justify-center p-6', wizard.wait)}>
       <div className="max-w-md w-full bg-white border border-default rounded-lg shadow-sm p-6 text-center">
         <h1 className="text-xl font-semibold text-slate-900 mb-2">
           {title}

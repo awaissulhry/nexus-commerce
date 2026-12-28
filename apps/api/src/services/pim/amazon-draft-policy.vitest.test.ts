@@ -6,7 +6,7 @@ const provider = vi.hoisted(() => ({ read: vi.fn(), spec: vi.fn(), bound: vi.fn(
 vi.mock('../../clients/amazon-sp-api.client.js', () => ({ AmazonSpApiClient: class { constructor(account: unknown) { provider.bound(account) }; getListingsItem = provider.read } }))
 vi.mock('../../lib/amazon-sp-client.js', () => ({ getAmazonRegion: async () => 'eu' }))
 vi.mock('./channel-specs/index.js', () => ({ loadAmazonSpec: provider.spec }))
-import { amazonImmutableDraftWarning } from './amazon-draft-policy.js'
+import { amazonDraftChanged, amazonImmutableDraftWarning } from './amazon-draft-policy.js'
 import { amazonSpecFromDefinition } from './channel-specs/amazon.js'
 import { publicationChangeId } from './studio-publication-changes.js'
 import { prepareAmazonChanges, compileAmazonChanges } from './studio-publication-amazon-changes.js'
@@ -61,4 +61,16 @@ it.each([
   expect(compileAmazonChanges(plan, []).feed.messages).toEqual([])
   expect(provider.bound).toHaveBeenCalledWith({ id: 'selected-account', region: 'eu' })
   expect(provider.read).toHaveBeenCalledWith({ sellerId: 'SYNTHETIC-SELLER', sku: 'SELLER-SKU', marketplaceId: 'SYNTHETIC-MARKET', includedData: ['summaries', 'attributes'] })
+})
+
+it.each([
+  ['nobody touched it', { fieldKey: 'brand', ownValue: false, value: 'Brand', shared: ['Brand'] }, false],
+  ['an import stored the same brand', { fieldKey: 'brand', ownValue: true, value: [{ value: 'BRAND ' }], shared: [null, 'Brand'] }, false],
+  ['a new brand for this listing', { fieldKey: 'brand', ownValue: true, value: 'Other', shared: ['Brand'] }, true],
+  ['the same barcode', { fieldKey: 'externally_assigned_product_identifier', ownValue: true, value: '4006381333931', shared: ['4006381333931'] }, false],
+  ['the type of the barcode', { fieldKey: 'externally_assigned_product_identifier__type', ownValue: true, value: 'ean', shared: [] }, false],
+  ['the normal condition', { fieldKey: 'condition_type', ownValue: true, value: 'new_new', shared: [] }, false],
+  ['another condition', { fieldKey: 'condition_type', ownValue: true, value: 'used_like_new', shared: [] }, true],
+])('a live listing warns only about a real change of a locked field: %s', (_name, input, warns) => {
+  expect(amazonDraftChanged(input)).toBe(warns)
 })

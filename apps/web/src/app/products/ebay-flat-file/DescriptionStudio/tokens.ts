@@ -32,4 +32,12 @@ export const THEME_TOKEN_INFO = {
 
 export type ThemeToken = keyof typeof THEME_TOKEN_INFO
 
+/** The word on the button that puts the field into the theme. */
+export const THEME_TOKEN_NAME: Record<ThemeToken, string> = {
+  '{{title}}': 'Title', '{{subtitle}}': 'Subtitle', '{{body}}': 'Description text', '{{sku}}': 'SKU', '{{brand}}': 'Brand', '{{market}}': 'Market',
+  '{{gallery}}': 'Photo gallery', '{{gallery_shared}}': 'Shared photos', '{{gallery_hero}}': 'Big gallery', '{{gallery_groups}}': 'Photos by colour',
+  '{{specs_table}}': 'Details table', '{{specs_rows}}': 'Details rows', '{{mobile_summary}}': 'Phone summary',
+  '{{policies}}': 'All policies', '{{policy_shipping}}': 'Shipping policy', '{{policy_returns}}': 'Returns policy', '{{policy_payment}}': 'Payment policy',
+}
+
 export const THEME_TOKENS = Object.keys(THEME_TOKEN_INFO) as ThemeToken[]

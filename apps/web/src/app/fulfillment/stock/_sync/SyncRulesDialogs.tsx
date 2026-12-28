@@ -23,9 +23,10 @@ import { comingLater } from '../../_lib/heldWords'
 import { postSyncPolicy } from './syncApi'
 import { policyDialogWords, type PolicyAsk, type SellsFromRow } from './syncRulesModel'
 import type { SyncLocation } from './syncModel'
+import { numbersAgainWords } from '../sync-control/sync-control-shared'
 import s from './sync.module.css'
 
-export const WHY_LATER = comingLater('the policy write keeps no reason yet; History shows who and when')
+export const WHY_LATER = comingLater('a reason for the change. History shows who and when')
 
 export interface UsePolicyDialogOptions {
   notify: (msg: string) => void
@@ -49,7 +50,7 @@ export function usePolicyDialog({ notify, onSaved }: UsePolicyDialogOptions) {
       })
       const data = (body ?? {}) as { error?: string; recascadeQueued?: number }
       if (status < 200 || status >= 300) throw new Error(data.error ?? `HTTP ${status}`)
-      notify(`Policy saved for ${words.scope}${data.recascadeQueued ? ` — recascading ${data.recascadeQueued} product(s)` : ''}.`)
+      notify(`Policy saved for ${words.scope}${data.recascadeQueued ? `: ${numbersAgainWords(data.recascadeQueued)}` : ''}.`)
       onSaved()
     } catch (e) {
       notify(`Policy save failed: ${e instanceof Error ? e.message : String(e)}`)
@@ -102,7 +103,9 @@ export interface MarketSourcesDialogProps {
 export function MarketSourcesDialog({ row, locations, onClose, notify, onSaved }: MarketSourcesDialogProps) {
   const picker = pickerLocations(locations)
   const units = new Map(locations.map((l) => [l.code, l.stockUnits]))
-  const [draft, setDraft] = useState<string[]>(() => row.codes.filter((c) => activeWarehouses(picker).some((l) => l.code === c)))
+  // What the window opened with: a warehouse of the list that is switched off is not shown, and that alone is no change of a person.
+  const [opened] = useState<string[]>(() => row.codes.filter((c) => activeWarehouses(picker).some((l) => l.code === c)))
+  const [draft, setDraft] = useState<string[]>(opened)
   const [dry, setDry] = useState<{ answer: MarketSourcesAnswer | null; error: string | null }>({ answer: null, error: null })
   const [busy, setBusy] = useState(false)
   const body = { channel: row.channel, marketplace: row.marketplace }
@@ -123,8 +126,8 @@ export function MarketSourcesDialog({ row, locations, onClose, notify, onSaved }
     try {
       const a = await postMarketSources({ ...body, codes })
       notify(codes.length
-        ? `${marketSavedSentence(row.label, codes, a.listings)}${a.recascadeQueued ? ` — recascading ${a.recascadeQueued} product(s)` : ''}.`
-        : `${row.label}: no own list now — the location routes decide${a.recascadeQueued ? ` — recascading ${a.recascadeQueued} product(s)` : ''}.`)
+        ? `${marketSavedSentence(row.label, codes, a.listings)}${a.recascadeQueued ? `; ${numbersAgainWords(a.recascadeQueued)}` : ''}.`
+        : `${row.label}: no own list now — the location routes decide${a.recascadeQueued ? `; ${numbersAgainWords(a.recascadeQueued)}` : ''}.`)
       onSaved()
       onClose()
     } catch (e) {
@@ -134,7 +137,7 @@ export function MarketSourcesDialog({ row, locations, onClose, notify, onSaved }
     }
   }
 
-  const same = draft.join(',') === row.codes.join(',')
+  const same = draft.join(',') === opened.join(',')
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} size="sm" title={`Sells from · ${row.label}`}
       subtitle={row.groupMarkets.length ? `${row.groupMarkets.join(' · ')} · one list for the group` : 'Every product of this market'}

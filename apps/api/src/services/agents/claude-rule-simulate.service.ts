@@ -29,6 +29,7 @@ import prisma from '../../db.js'
 import { offeredOn } from './call-tool.js'
 import { strategyLevelFor, strategyMemo } from '../advertising/ads-strategy/claude.js'
 import { CLAUDE_CHARTER, claudeRuleOf, levelNotAllowed, levelsFor } from './claude-trust.service.js'
+import { askedOrders } from './person-locks.js'
 import { getTool } from './tool-registry.js'
 import { CLAUDE_TRUST_LEVELS, type ClaudeTrust } from './tool-types.js'
 
@@ -112,7 +113,7 @@ export async function simulateClaudeRule(
 
   /** Would this stored preview have run by itself under the proposed rule? The tool's own check; a throw is a no. */
   const withinOne = (preview: unknown): boolean => {
-    if (level !== 'auto' || !tool.withinLimits || !limits) return false
+    if (level !== 'auto' || !tool.withinLimits || !limits || askedOrders(preview).length) return false
     try {
       return tool.withinLimits(preview, limits) === null
     } catch {

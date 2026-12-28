@@ -159,7 +159,7 @@ describe('row words', () => {
   it('a missing shipment', () => {
     const v = missingRowView(missing(), NOW)
     expect(v.status).toEqual({ label: 'Not sent', tone: 'warning', sub: 'Delivered · no upload' })
-    expect(v.a).toEqual({ text: 'Mon 7 Dec 17:20', sub: 'shipped, no upload row' })
+    expect(v.a).toEqual({ text: 'Mon 7 Dec 17:20', sub: 'no upload yet' })
     expect(v.carrier).toBe('Manual carrier · PostNL')
     expect(v.orderSub).toBe('Shopify')
     expect(v).toMatchObject({ canSend: true, canRetry: false, hasDetails: false, lines: [] })
@@ -219,7 +219,7 @@ describe('confirms and results', () => {
   it('the retry answer in words, skips included', () => {
     expect(retryResult({ requeued: 2, skipped: [] })).toEqual({
       tone: 'success', title: '2 uploads queued again',
-      description: 'The paced job sends them within 2 minutes, a few per channel account at a time. Tries count again from 0.',
+      description: 'Nexus sends them within 2 minutes. Many go one after the other. The tries count again from 0.',
     })
     expect(retryResult({ requeued: 1, skipped: [{ id: 'x', reason: 'NOT_RETRYABLE_PENDING' }] }).description).toMatch(/sends it .* Skipped 1: not failed or stopped\.$/)
     expect(retryResult({ requeued: 0, skipped: [{ id: 'x', reason: 'ALREADY_QUEUED' }, { id: 'y', reason: 'NOT_FOUND' }] })).toEqual({
@@ -300,6 +300,11 @@ describe('words of the list', () => {
     expect(countWords('missing', 2)).toBe('2 shipments')
     expect(emptyWords('failed')).toEqual({ title: 'No failed uploads', message: 'Every tracking number reached its channel.' })
     expect(emptyWords('missing').title).toBe('Nothing missing')
+    // 27 December 2026: 58 parcels were never sent, and the empty first tab said that every number had arrived.
+    const counts = { failed: 0, dead: 0, pending: 2, inFlight: 0, sent: 0, missing: 58 } as never
+    expect(emptyWords('failed', counts).message).toBe('58 parcels were never sent: open Missing. 2 numbers still wait: open Waiting.')
+    expect(emptyWords('pending', { ...(counts as object), failed: 1 } as never).message).toBe('58 parcels were never sent: open Missing. 1 number did not arrive: open Failed.')
+    expect(emptyWords('sent', { ...(counts as object), pending: 0, missing: 0 } as never).message).toBe('Every tracking number reached its channel.')
     const words = (tab: never) => keyHints(tab).filter((h) => !h.disabled).map((h) => `${h.keyLabel} ${h.label}`).join(' · ')
     expect(`Keys: ${words('failed' as never)}`).toBe('Keys: / Search · j Next row · k Previous row · x Tick the row · Enter Open the details · r Retry · 1–4 Tabs · Esc Clear the ticks')
     expect(words('sent' as never)).toBe('/ Search · j Next row · k Previous row · Enter Open the details · 1–4 Tabs')
@@ -390,7 +395,7 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
     expect(etsy.error).toBeNull()
     expect(etsy.lastTry).toBe('No try yet')
     expect(etsy.sendingTo).toEqual({ label: 'Sending to Etsy', value: 'Dry run', tone: 'warning' })
-    expect(etsy.payloadNote).toBe('Nexus stores what it sent and what Etsy answered for each try, but no read serves it to this screen yet.')
+    expect(etsy.payloadNote).toBe('Nexus keeps what it sent and what Etsy answered for each try. You cannot see it here yet.')
 
     // A pending row's rate-limit note is not an error from the channel.
     const pending = uploadDetailView(upload({ status: 'PENDING', lastError: 'rate limited', lastErrorCode: 'RATE_LIMITED_LOCAL' }), mode, NOW)

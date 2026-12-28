@@ -74,3 +74,8 @@
   gap: var(--nds-space-12);
   min-width: 0;
 }
+/* A card that cannot be picked stands in the box of its reason: it fills its place as the others do, before it was as narrow as its words. */
+.nds-selcard-group > .nds-tooltip {
+  display: grid;
+  min-width: 0;
+}

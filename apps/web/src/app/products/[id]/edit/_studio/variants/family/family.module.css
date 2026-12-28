@@ -86,6 +86,8 @@
   color: var(--nds-text-2);
 }
 
+/* No count could be read: no thin empty frame above the message. */
+.summary:empty { padding: 0; border: 0; }
 .summary b {
   color: var(--nds-text-strong);
   font-weight: 700;
@@ -99,4 +101,18 @@
   flex: 1;
   min-height: 0;
   min-width: 0;
+}
+
+/* One line of 40 px where the axes, their count and the two verbs fit; where they do not, the verbs take the next line. On a
+   tablet "Generate combinations" lay on "Add axis" and the count was gone; on a phone "Add variant" ran off the screen. */
+.band { height: auto; min-height: var(--nds-toolbar-h); flex-wrap: wrap; row-gap: 8px; padding-block: 5px; }
+.band > :global(.nds-pageband-main) { flex: 1 1 auto; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .band { padding-block: 8px; }
+  .band > :global(.nds-pageband-main) { flex: 1 1 100%; overflow: visible; }
+  /* The thin line between the axes and the count stood alone at the end of a line. */
+  .band :global(.nds-pageband-divider) { display: none; }
+  /* The rows keep a height to work in; the page scrolls instead of cutting the footer off. */
+  .surface { overflow-y: auto; }
+  .surface > .sheet { flex: none; min-height: var(--nds-grid-sheet-min, 440px); }
 }

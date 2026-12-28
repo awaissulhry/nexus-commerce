@@ -24,6 +24,7 @@
  * artifact) is dropped to blank with a WARN wherever it appears.
  */
 
+import { amountError } from '@/lib/typed-money'
 import { truthyFlag } from './validateRows.shared'
 
 export interface CoerceColumnMeta {
@@ -127,6 +128,13 @@ export function coerceEbayImportRows(
           break
         }
         case 'number': {
+          // A price of "1.200" is asked: it went in as 1.20.
+          const asked = /(^|_)price(_|$)/.test(key) ? amountError(raw, '') : ''
+          if (asked) {
+            push({ rowIndex, columnId: key, level: 'error', message: asked, raw })
+            out[key] = raw
+            break
+          }
           const n = parseImportNumber(raw)
           if (n == null) {
             push({ rowIndex, columnId: key, level: 'error', message: `Not a number: "${raw}"`, raw })

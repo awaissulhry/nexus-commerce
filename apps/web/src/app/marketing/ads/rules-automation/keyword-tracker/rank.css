@@ -31,7 +31,8 @@
 .ads-r-name { align-items: flex-end; }
 /* What a press did, and what can be done with the picked words, stay in sight while a long list is read. */
 .ads-r-news, .ads-r-picked { position: sticky; z-index: 1; background: var(--nds-surface); }
-.ads-r-news { top: 0; }
+/* The room above it, inside the window, is covered too: no word shows through there. */
+.ads-r-news { top: 0; box-shadow: 0 calc(-1 * var(--nds-space-20)) 0 var(--nds-surface); }
 .ads-r-picked { bottom: 0; padding-block: var(--nds-space-8); border-top: 1px solid var(--nds-border-subtle); }
 .ads-r-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--nds-space-6) var(--nds-space-14); }
 @media (max-width: 760px) {

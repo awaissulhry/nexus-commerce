@@ -17,6 +17,9 @@ vi.mock('./studio-sheet.service.js', async importOriginal => {
 import prisma from '../../db.js'
 import { reconcileFamilyReadiness } from './readiness-index.service.js'
 import { applyProductBulkEdits } from '../products/bulk-edit.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 beforeEach(() => { state.sheets.length = 0 })
 

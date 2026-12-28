@@ -4,6 +4,17 @@ import { adsMarketName } from '@nexus/shared/ads-places'
 import type { HistoryVersion } from '../rules-automation/control-room/strategy/strategyApi'
 import { historyLine } from '../rules-automation/control-room/strategy/strategyWords'
 
+/** A role with the rights it gives, and how many people have it now. */
+export interface Role { id: string; name: string; permissions: string[]; isOwner: boolean; memberCount: number }
+/** The team of one business (`/workspaces/<id>/members`), or the roles of a Nexus without business profiles (`/team/roles`). */
+export type RolesAnswer = { roles: Role[] } | { members: Array<{ status: string; roles: Array<{ role: { id: string } }> }>; roles: Array<{ id: string; key: string; name: string; permissions: string[] }> }
+/** With business profiles the old address answers nobody (410): the roles are the ones of this business. */
+export const rolesAt = (business: string | null): string => (business ? `/workspaces/${encodeURIComponent(business)}/members` : '/team/roles')
+/** The roles that somebody has, and the owner's. A person whose access was taken away does not count. */
+export function rolesOf(a: RolesAnswer): Role[] {
+  const all = 'members' in a ? a.roles.map((r): Role => ({ id: r.id, name: r.name, permissions: r.permissions, isOwner: r.key === 'OWNER', memberCount: a.members.filter((m) => m.status === 'active' && m.roles.some((x) => x.role.id === r.id)).length })) : a.roles
+  return all.filter((r) => r.isOwner || r.memberCount > 0)
+}
 export interface Control { id: string; at: string; by: string; kind: string; what: string; from: string | null; to: string | null }
 export interface LogLine { id: string; at: string; by: string; where: string; what: string; href: string; /** A change of limits: it can go back as long as its line is there. */ limit: { version: HistoryVersion; row: AdsLimitRow } | null }
 const ROOM = '/marketing/ads/rules-automation/control-room'
@@ -20,7 +31,7 @@ export function settingsLog(versions: Readonly<Record<string, readonly HistoryVe
   const limits = Object.entries(versions).flatMap(([market, list]) => list.flatMap((v): LogLine[] => {
     if (!v.at || now - Date.parse(v.at) > days * 86_400_000) return []
     const row = rows.find((r) => r.market === market && r.level === v.level && (v.level === 'MARKET' || r.scopeId === v.scopeId)) ?? null, name = !row || row.level === 'MARKET' ? adsMarketName(market) : row.name, said = historyLine(v, row?.currency ?? null)
-    return [{ id: `l:${v.strategyId}:${v.version}`, at: v.at, by: v.actor, where: `Limits, ${name}`, what: said.changes.map((c) => c.replace(/ \((raise|lower)\)$/, '')).join('. ') || (v.op === 'remove' ? 'Own limits removed' : 'Saved'), href: `/marketing/ads/settings?tab=limits${row ? `&open=${encodeURIComponent(row.id)}` : ''}`, limit: row && row.version > 0 ? { version: v, row } : null }]
+    return [{ id: `l:${v.strategyId}:${v.version}`, at: v.at, by: v.actor, where: `Limits, ${name}`, what: said.changes.map((c) => c.replace(/ \((more|less)\)$/, '')).join('. ') || (v.op === 'remove' ? 'Own limits removed' : 'Saved'), href: `/marketing/ads/settings?tab=limits${row ? `&open=${encodeURIComponent(row.id)}` : ''}`, limit: row && row.version > 0 ? { version: v, row } : null }]
   }))
   const other = controls.map((c): LogLine => { const [where, href] = WHERE[c.kind] ?? ['Control room', ROOM]; return { id: c.id, at: c.at, by: c.by, where, what: `${c.what}${c.to ? `: ${c.from ? `${c.from} → ` : ''}${c.to}` : ''}`, href, limit: null } })
   return [...limits, ...other].sort((a, b) => b.at.localeCompare(a.at))

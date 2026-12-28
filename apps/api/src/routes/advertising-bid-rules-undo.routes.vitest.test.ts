@@ -224,7 +224,7 @@ describe('POST /api/advertising/bid-rules/:id/asks/undo — R4: an approved ask 
     await inA(() => db().campaign.update({ where: { id: 'c-it' }, data: { dynamicBidding: { ...(was ?? {}), maxBidChangePct: 10 } } }))
     try {
       const refused = (await undo(rid, [approved.suggestionId])).json()
-      expect(refused.results[0]).toMatchObject({ restored: false, reopened: false, reason: 'Not put back: the largest change of one step (10 %, the campaign) holds the way back from 60¢ to 40¢ at 54¢. Nothing was written; change the bid by hand if you want it back.' })
+      expect(refused.results[0]).toMatchObject({ restored: false, reopened: false, reason: 'Not put back: the largest change of one step (10 %, the campaign) holds the way back from 60¢ to 40¢ at 54¢. Nothing was written; change the bid by hand if you want it back.', byHand: { targetId: T, bidCents: 40, why: 'step' } })
       expect(await bid()).toBe(60)
       expect((await ask(approved.suggestionId)).status).toBe('applied')
     } finally {
@@ -236,6 +236,13 @@ describe('POST /api/advertising/bid-rules/:id/asks/undo — R4: an approved ask 
     await inA(() => db().adsRuleSuggestion.delete({ where: { id: approved.suggestionId } }))
   })
 
+  it('🔴 an old bid past a limit of the person stays refused, for the rule goes over no limit; the answer names the bid that a person can set by hand', async () => {
+    const approved = await approve(60), limit = (minBidCents: number | null) => inA(() => db().campaign.update({ where: { id: 'c-it' }, data: { minBidCents } })), line = async () => (await undo(rid, [approved.suggestionId])).json().results[0]
+    await limit(50); expect(await line()).toMatchObject({ restored: false, reopened: false, reason: expect.stringMatching(/bid 40¢ is below the 50¢ floor/), byHand: { targetId: T, bidCents: 40, why: 'limit' } }); expect(await bid()).toBe(60); await limit(null)
+    // Changed again since: the old bid is not the one to go back to, so nothing is offered.
+    await inA(() => db().adTarget.update({ where: { id: T }, data: { bidCents: 65 } })); await limit(50); expect(await line()).not.toHaveProperty('byHand'); await limit(null); await inA(() => db().adTarget.update({ where: { id: T }, data: { bidCents: 60 } }))
+    expect(await line()).toMatchObject({ restored: true }); expect(await bid()).toBe(40); await inA(() => db().adsRuleSuggestion.delete({ where: { id: approved.suggestionId } }))
+  })
   it('put back, but an ask too old to wait, or of an archived rule, expires instead of waiting again — and says so', async () => {
     const old = await approve(44, { lastSeenAt: ago(10) })
     const stale = (await undo(rid, [old.suggestionId])).json()

@@ -214,7 +214,7 @@ describe('a column that does not say where it writes is a CONTRACT VIOLATION, no
     const problems = verifyImportDiff(diff({
       columns: [{ key: 'amazon_title', label: 'Title' }, { key: 'manufacturer', label: 'Manufacturer', writeTarget: 'master' }],
     }) as unknown)
-    expect(problems.some((p) => /do not state where they write/.test(p))).toBe(true)
+    expect(problems.some((p) => /^1 column does not state where it writes \(amazon_title\)/.test(p))).toBe(true)
     expect(problems.some((p) => /amazon_title/.test(p))).toBe(true)
   })
 

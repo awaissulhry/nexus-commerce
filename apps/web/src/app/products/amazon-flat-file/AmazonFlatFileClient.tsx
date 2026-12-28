@@ -39,6 +39,9 @@ import { FlatFileMarketStrip } from '@/components/flat-file/FlatFileMarketStrip'
 import { ColumnGroupModal } from '@/design-system/components/ColumnGroupModal'
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
+import { keptLong, UNSAVED } from '@/lib/workspaces/kept'
+import { OldDrafts } from '@/components/flat-file/OldDrafts'
+import { oldAmazonDraft, type OldDraft } from '@/components/flat-file/oldDrafts'
 import { PublishModeBadge } from '@/components/PublishModeBadge'
 import { useOrderEventsRefresh } from '@/hooks/use-order-events-refresh'
 import { useToast } from '@/components/ui/Toast'
@@ -321,7 +324,7 @@ const manifestLsKey = (mp: string, pt: string) => `ff-manifest-${mp.toUpperCase(
 
 function loadCachedManifest(mp: string, pt: string): Manifest | null {
   try {
-    const raw = localStorage.getItem(manifestLsKey(mp, pt))
+    const raw = keptLong.get(manifestLsKey(mp, pt))
     if (!raw) return null
     const p = JSON.parse(raw) as { v?: number; savedAt?: number; manifest?: Manifest }
     if (p?.v !== MANIFEST_LS_VERSION || !p.manifest) return null
@@ -331,19 +334,9 @@ function loadCachedManifest(mp: string, pt: string): Manifest | null {
 }
 
 function saveCachedManifest(mp: string, pt: string, manifest: Manifest): void {
-  const write = () =>
-    localStorage.setItem(manifestLsKey(mp, pt), JSON.stringify({ v: MANIFEST_LS_VERSION, savedAt: Date.now(), manifest }))
-  try { write() } catch {
-    // Quota — evict other cached manifests and retry once; on failure the
-    // background refresh path still works, we just lose the instant paint.
-    try {
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const k = localStorage.key(i)
-        if (k && k.startsWith('ff-manifest-') && k !== manifestLsKey(mp, pt)) localStorage.removeItem(k)
-      }
-      write()
-    } catch { /* give up quietly */ }
-  }
+  // A full store gives up the other cached manifests first (kept.ts); on failure the
+  // background refresh path still works, we just lose the instant paint.
+  keptLong.set(manifestLsKey(mp, pt), JSON.stringify({ v: MANIFEST_LS_VERSION, savedAt: Date.now(), manifest }))
 }
 const _prefetchInFlight = new Set<string>()
 
@@ -494,13 +487,13 @@ function asinCacheKey(mp: string) {
 }
 
 function readAsinCache(mp: string): Record<string, { asin?: string; status?: string }> {
-  try { return JSON.parse(localStorage.getItem(asinCacheKey(mp)) ?? '{}') } catch { return {} }
+  try { return JSON.parse(keptLong.get(asinCacheKey(mp)) ?? '{}') } catch { return {} }
 }
 
 function writeAsinCache(mp: string, entries: Record<string, { asin?: string; status?: string }>) {
   try {
     const existing = readAsinCache(mp)
-    localStorage.setItem(asinCacheKey(mp), JSON.stringify({ ...existing, ...entries }))
+    keptLong.set(asinCacheKey(mp), JSON.stringify({ ...existing, ...entries }))
   } catch { /* quota */ }
 }
 
@@ -615,7 +608,7 @@ export default function AmazonFlatFileClient({
   const ALL_MARKETS = ['IT', 'DE', 'FR', 'ES', 'UK'] as const
   const [marketSync, setMarketSync] = useState<Record<string, boolean>>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(SYNC_STATE_KEY) ?? '{}') as Record<string, boolean>
+      const saved = JSON.parse(keptLong.get(SYNC_STATE_KEY, SYNC_STATE_KEY) ?? '{}') as Record<string, boolean>
       const result: Record<string, boolean> = {}
       for (const m of ALL_MARKETS) result[m] = m in saved ? saved[m] : true
       return result
@@ -626,7 +619,7 @@ export default function AmazonFlatFileClient({
   const marketSyncRef = useRef(marketSync)
   useEffect(() => { marketSyncRef.current = marketSync }, [marketSync])
   useEffect(() => {
-    try { localStorage.setItem(SYNC_STATE_KEY, JSON.stringify(marketSync)) } catch {}
+    keptLong.set(SYNC_STATE_KEY, JSON.stringify(marketSync))
   }, [marketSync])
 
   const [applyPanelOpen, setApplyPanelOpen] = useState(false)
@@ -642,7 +635,7 @@ export default function AmazonFlatFileClient({
   function applyOrderToMarkets(targets: string[]) {
     const ids = latestRowsRef.current.map((r) => r._rowId as string)
     for (const m of targets) {
-      try { localStorage.setItem(`ff-amazon-${m}-row-order`, JSON.stringify(ids)) } catch {}
+      keptLong.set(`ff-amazon-${m}-row-order`, JSON.stringify(ids))
       try { localStorage.setItem(`ff-amazon-${m}-sort`, JSON.stringify(sortConfigRef.current)) } catch {}
     }
   }
@@ -657,7 +650,7 @@ export default function AmazonFlatFileClient({
     if (!marketSyncRef.current[mp]) return
     for (const m of ALL_MARKETS) {
       if (m === mp || !marketSyncRef.current[m]) continue
-      try { localStorage.setItem(`ff-amazon-${m}-row-order`, JSON.stringify(ids)) } catch {}
+      keptLong.set(`ff-amazon-${m}-row-order`, JSON.stringify(ids))
     }
   }
   function propagateSort(levels: SortLevel[]) {
@@ -740,6 +733,10 @@ export default function AmazonFlatFileClient({
   // Non-null when localStorage has a draft with unsaved edits that differ from
   // the DB rows loaded on this page open.
   const [draftBanner, setDraftBanner] = useState<Row[] | null>(null)
+  // Unsaved rows from before the business stood in their name: offered with words, never restored by themselves.
+  const [oldDraft, setOldDraft] = useState<OldDraft | null>(null)
+  const readOldDraft = useCallback(() => setOldDraft(productType ? oldAmazonDraft(marketplace, productType, familyId) : null), [marketplace, productType, familyId])
+  useEffect(readOldDraft, [readOldDraft])
 
   // Scope: 'listed' = only SKUs with a ChannelListing on this Amazon market (default);
   // 'all' = full catalog. Persisted to localStorage; ignored in family drill-in view.
@@ -856,7 +853,7 @@ export default function AmazonFlatFileClient({
 
   const [imagesByAsin, setImagesByAsin] = useState<Record<string, string | null>>(() => {
     try {
-      const raw = localStorage.getItem('ff-images-cache')
+      const raw = keptLong.get('ff-images-cache')
       return raw ? JSON.parse(raw) : {}
     } catch { return {} }
   })
@@ -915,14 +912,14 @@ export default function AmazonFlatFileClient({
   const [importReport, setImportReport] = useState<ImportReport | null>(null)
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(`ff-amazon-import-report-${marketplace}`)
+      const raw = keptLong.get(`ff-amazon-import-report-${marketplace}`)
       const rep = raw ? JSON.parse(raw) as ImportReport : null
       // Reports older than 7 days quietly expire.
       setImportReport(rep && Date.now() - rep.at < 7 * 24 * 3600_000 ? rep : null)
     } catch { setImportReport(null) }
   }, [marketplace])
   const dismissImportReport = useCallback(() => {
-    try { localStorage.removeItem(`ff-amazon-import-report-${marketplace}`) } catch { /* ignore */ }
+    keptLong.drop(`ff-amazon-import-report-${marketplace}`)
     setImportReport(null)
   }, [marketplace])
   // FFT.4 — pending/failed outbound-sync strip (computed at every server load).
@@ -1194,7 +1191,7 @@ export default function AmazonFlatFileClient({
           const incoming = data.images ?? {}
           setImagesByAsin((prev) => {
             const next = { ...prev, ...incoming }
-            try { localStorage.setItem('ff-images-cache', JSON.stringify(next)) } catch {}
+            keptLong.set('ff-images-cache', JSON.stringify(next))
             return next
           })
         })
@@ -1216,37 +1213,19 @@ export default function AmazonFlatFileClient({
   // fresh rows (marketplace/product type change) or reloads rows manually.
 
   function rowStorageKey(mp: string, pt: string) {
-    const base = `ff-rows-${mp.toUpperCase()}-${pt.toUpperCase()}`
+    // `keptLong` puts the business and the person in front (25 December 2026: rows of one business came up in the next one).
+    const base = `${UNSAVED}amazon-file:${mp.toUpperCase()}-${pt.toUpperCase()}`
     // Family sessions get their own key, independent from the global file
     return familyId ? `${base}-family-${familyId}` : base
   }
   function saveRows(mp: string, pt: string, r: Row[]) {
     // GX.5 — never persist ghost (blank canvas) rows; they're re-created on load.
-    try { localStorage.setItem(rowStorageKey(mp, pt), JSON.stringify(r.filter((row) => !row._ghost))) } catch {}
+    keptLong.set(rowStorageKey(mp, pt), JSON.stringify(r.filter((row) => !row._ghost)))
   }
   function loadSavedRows(mp: string, pt: string): Row[] | null {
     try {
-      const raw = localStorage.getItem(rowStorageKey(mp, pt))
-      if (!raw) return null
-      let saved: Row[] = JSON.parse(raw)
-      // FFP.2 — one-time migration per draft key: 'full_update' used to be the
-      // inert default on every pulled row. Now that full_update maps to a real
-      // full-replace UPDATE, legacy stored defaults must not silently become
-      // one — normalize non-new rows to partial_update ONCE. An explicit
-      // full_update picked after this ships round-trips untouched.
-      const migrKey = `ff-opmigr1-${rowStorageKey(mp, pt)}`
-      if (!localStorage.getItem(migrKey)) {
-        saved = saved.map((r) =>
-          !r._isNew && !r._ghost && String(r.record_action ?? '') === 'full_update'
-            ? { ...r, record_action: 'partial_update' }
-            : r,
-        )
-        try {
-          localStorage.setItem(rowStorageKey(mp, pt), JSON.stringify(saved))
-          localStorage.setItem(migrKey, '1')
-        } catch {}
-      }
-      return saved
+      const raw = keptLong.get(rowStorageKey(mp, pt))
+      return raw ? JSON.parse(raw) as Row[] : null
     } catch { return null }
   }
 
@@ -1260,12 +1239,12 @@ export default function AmazonFlatFileClient({
     try {
       const key = sheetCompositionKey(mp, familyId)
       const val = serializeComposition(storageType)
-      if (val) localStorage.setItem(key, val)
-      else localStorage.removeItem(key)
+      if (val) keptLong.set(key, val)
+      else keptLong.drop(key)
     } catch { /* quota / private mode — pointer is best-effort */ }
   }
   function loadSheetComposition(mp: string): string[] | null {
-    try { return parseComposition(localStorage.getItem(sheetCompositionKey(mp, familyId))) } catch { return null }
+    try { return parseComposition(keptLong.get(sheetCompositionKey(mp, familyId))) } catch { return null }
   }
 
   // MT.4 — the localStorage key suffix for the CURRENT grid. A union (mixed-
@@ -1449,7 +1428,7 @@ export default function AmazonFlatFileClient({
   useEffect(() => {
     if (!productType) return
     try {
-      const raw = localStorage.getItem(submissionHistoryKey(marketplace, productType))
+      const raw = keptLong.get(submissionHistoryKey(marketplace, productType))
       setSubmissionHistory(raw ? JSON.parse(raw) : [])
     } catch { setSubmissionHistory([]) }
   }, [marketplace, productType])
@@ -1756,7 +1735,7 @@ export default function AmazonFlatFileClient({
     try {
       const params = new URLSearchParams(window.location.search)
       if (params.has('marketplace')) return
-      const last = localStorage.getItem('ff-amazon-last-market')?.toUpperCase()
+      const last = keptLong.get('ff-amazon-last-market', 'ff-amazon-last-market')?.toUpperCase()
       if (last && (MARKETPLACES as readonly string[]).includes(last) && last !== marketplace.toUpperCase()) {
         // navigateTo is declared below; the effect runs post-render, so the
         // binding is initialized by the time this executes.
@@ -1783,7 +1762,7 @@ export default function AmazonFlatFileClient({
     const nextMpU = nextMp.toUpperCase()
     const nextPtU = nextPt.toUpperCase()
     // FFP.4 — market memory: deep links without ?marketplace adopt this.
-    try { localStorage.setItem('ff-amazon-last-market', nextMpU) } catch {}
+    keptLong.set('ff-amazon-last-market', nextMpU)
     if (nextMpU !== marketplace.toUpperCase() || nextPtU !== productType.toUpperCase()) {
       switchPerfRef.current = {
         from: `${marketplace}·${productType}`,
@@ -1821,7 +1800,7 @@ export default function AmazonFlatFileClient({
     for (const m of MARKETPLACES) {
       if (m === currentMp) continue
       try {
-        const raw = localStorage.getItem(rowStorageKey(m, productType))
+        const raw = keptLong.get(rowStorageKey(m, productType))
         if (!raw) continue
         const saved = JSON.parse(raw) as Row[]
         if (!Array.isArray(saved)) continue
@@ -2200,16 +2179,16 @@ export default function AmazonFlatFileClient({
     }
     try {
       const key = versionHistoryKey(marketplace, productType)
-      const existing: VersionRecord[] = JSON.parse(localStorage.getItem(key) ?? '[]')
+      const existing: VersionRecord[] = JSON.parse(keptLong.get(key) ?? '[]')
       const trimmed = [record, ...existing].slice(0, 15)
-      localStorage.setItem(key, JSON.stringify(trimmed))
+      keptLong.set(key, JSON.stringify(trimmed))
     } catch { /* quota */ }
   }, [marketplace, productType])
 
   const saveSubmissionRecord = useCallback((record: SubmissionRecord) => {
     setSubmissionHistory((prev) => {
       const updated = [record, ...prev].slice(0, 50)
-      try { localStorage.setItem(submissionHistoryKey(marketplace, productType), JSON.stringify(updated)) } catch {}
+      keptLong.set(submissionHistoryKey(marketplace, productType), JSON.stringify(updated))
       return updated
     })
   }, [marketplace, productType])
@@ -2217,7 +2196,7 @@ export default function AmazonFlatFileClient({
   const updateSubmissionRecord = useCallback((feedId: string, patch: Partial<SubmissionRecord>) => {
     setSubmissionHistory((prev) => {
       const updated = prev.map((r) => r.id === feedId ? { ...r, ...patch } : r)
-      try { localStorage.setItem(submissionHistoryKey(marketplace, productType), JSON.stringify(updated)) } catch {}
+      keptLong.set(submissionHistoryKey(marketplace, productType), JSON.stringify(updated))
       return updated
     })
   }, [marketplace, productType])
@@ -2356,7 +2335,7 @@ export default function AmazonFlatFileClient({
     const settled = await Promise.allSettled(
       [...markets].map(async (mp) => {
         const toSend = gatherRows(mp)
-        if (!toSend.length) return { mp, feedId: '', skipped: true, dryRun: false, created: 0 }
+        if (!toSend.length) return { mp, feedId: '', skipped: true, dryRun: false, created: 0, left: [] as Array<{ sku: string; error: string }> }
         const res = await fetch(`${getBackendUrl()}/api/amazon/flat-file/submit`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2367,7 +2346,8 @@ export default function AmazonFlatFileClient({
         // PD.1 — carry the dry-run flag through so the UI never shows a gated/
         // dry-run no-op as a successful publish (it hid a 30-day outage).
         // FFC — carry the created count so one click (create + publish) is visible.
-        return { mp, feedId: data.feedId, skipped: false, dryRun: !!data.dryRun, created: Number(data.created) || 0 }
+        // Rows the server left out (closed offer, older text than the product sheet, refused by Amazon's own check).
+        return { mp, feedId: data.feedId, skipped: false, dryRun: !!data.dryRun, created: Number(data.created) || 0, left: (Array.isArray(data.skippedRows) ? data.skippedRows : []) as Array<{ sku: string; error: string }> }
       })
     )
 
@@ -2389,6 +2369,12 @@ export default function AmazonFlatFileClient({
       }
     }
     setFeedEntries(entries)
+    // A row that was left out was NOT sent: say which and why, and keep it as unsent below.
+    const leftIn = new Map(settled.flatMap((r) => (r.status === 'fulfilled' && r.value.left.length > 0 ? [[r.value.mp, r.value.left] as const] : [])))
+    for (const [mp, left] of leftIn) {
+      toast.warning(`${left.length} row${left.length === 1 ? ' was' : 's were'} not sent to ${mp}: ${left.slice(0, 2).map((l) => l.error).join(' ')}${left.length > 2 ? ` And ${left.length - 2} more.` : ''}`)
+    }
+    const wasLeft = (mp: string, row: Row) => leftIn.get(mp)?.some((l) => l.sku === String(row.item_sku ?? '').trim()) ?? false
     const isDry = (mp: string) => dryRunMarkets.includes(mp)
     // FFS.7 — explicit summary: skipped markets were silently dropped before
     // (leading to duplicate re-submits), and partial failures were invisible.
@@ -2442,7 +2428,7 @@ export default function AmazonFlatFileClient({
 
     if (markets.has(marketplace)) {
       setRows((prev) => prev.map((r) =>
-        r._dirty || r._isNew ? { ...r, _dirty: false, _isNew: false, _status: 'pending' } : r
+        wasLeft(marketplace, r) ? { ...r, _status: 'idle' } : r._dirty || r._isNew ? { ...r, _dirty: false, _isNew: false, _status: 'pending' } : r
       ))
     }
     // FFA.2 — clear _dirty/_isNew in OTHER submitted markets' localStorage too, so
@@ -2452,7 +2438,7 @@ export default function AmazonFlatFileClient({
       const saved = loadSavedRows(mp, productType)
       if (!saved) continue
       saveRows(mp, productType, saved.map((r) =>
-        r._dirty || r._isNew ? { ...r, _dirty: false, _isNew: false, _status: 'pending' } : r
+        !wasLeft(mp, r) && (r._dirty || r._isNew) ? { ...r, _dirty: false, _isNew: false, _status: 'pending' } : r
       ))
     }
     setSubmitting(false)
@@ -2822,7 +2808,7 @@ export default function AmazonFlatFileClient({
               ? latestRowsRef.current.filter((r) => !r._ghost)
               : (() => {
                   try {
-                    const raw = localStorage.getItem(rowStorageKey(entry.market, productType))
+                    const raw = keptLong.get(rowStorageKey(entry.market, productType))
                     return raw ? JSON.parse(raw) as Row[] : []
                   } catch { return [] }
                 })()
@@ -3262,7 +3248,7 @@ export default function AmazonFlatFileClient({
         deletes: result.deleteSkus?.length ?? 0,
         skus: changedSkus.slice(0, 500),
       }
-      localStorage.setItem(`ff-amazon-import-report-${marketplace}`, JSON.stringify(report))
+      keptLong.set(`ff-amazon-import-report-${marketplace}`, JSON.stringify(report))
       setImportReport(report)
     } catch { /* quota — report is best-effort */ }
     createVersion(`Import: ${result.fileName || 'file'}`)
@@ -3412,7 +3398,7 @@ export default function AmazonFlatFileClient({
     for (const mp of otherMps) {
       const key = rowStorageKey(mp, productType)
       try {
-        const raw = localStorage.getItem(key)
+        const raw = keptLong.get(key)
         if (!raw) continue
         const otherRows: Row[] = JSON.parse(raw)
         const updated = otherRows.map((row) => {
@@ -3427,7 +3413,7 @@ export default function AmazonFlatFileClient({
           }
           return changed ? updRow : row
         })
-        localStorage.setItem(key, JSON.stringify(updated))
+        keptLong.set(key, JSON.stringify(updated))
       } catch { /* quota exceeded */ }
     }
   }, [marketplace, productType, pushSnapshot])
@@ -4054,9 +4040,13 @@ export default function AmazonFlatFileClient({
 
   // ── Slot: banners under the toolbar ──────────────────────────────────────
   const renderFeedBanner = useCallback(() => {
-    if (!loadError && !draftBanner) return null
+    if (!loadError && !draftBanner && !oldDraft) return null
     return (
       <>
+        {oldDraft && (
+          <OldDrafts key={`${marketplace}-${productType}`} draft={oldDraft} skuId="item_sku" sheet={() => latestRowsRef.current as BaseRow[]} label={(id) => columnLabelMap.get(id) ?? id}
+            onPut={(next) => { pushSnapshot(); localDivergedRef.current = true; latestSetRowsRef.current?.(next) }} onChanged={readOldDraft} />
+        )}
         {/* Error — FF-MS.6 */}
         {loadError && (() => {
           const { status, mp: errMp, pt: errPt, message } = loadError
@@ -4145,7 +4135,7 @@ export default function AmazonFlatFileClient({
       </>
     )
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadError, draftBanner, loading, marketplace, productType, loadData, reloadGridFromServer])
+  }, [loadError, draftBanner, oldDraft, readOldDraft, columnLabelMap, pushSnapshot, loading, marketplace, productType, loadData, reloadGridFromServer])
 
   // ── Slot: footer actions (Add row/parent/variant · Set type · Group · Delete) ──
   const renderFooterActions = useCallback((ctx: FooterActionsCtx) => {

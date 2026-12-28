@@ -82,7 +82,7 @@ describe('the two older lists no longer decide', () => {
   const read = (path: string) => readFileSync(join(app, path), 'utf8')
 
   it('Settings › AI shows the line and calls no approve or reject route', () => {
-    const page = read('settings/ai/page.tsx')
+    const page = read('settings/ai/Agents.tsx')
     expect(page).toMatch(/<ApprovalsWaiting\b/)
     expect(page).not.toMatch(/approvals\/\$\{[^}]+\}\/(approve|reject)|AiApprovalsClient/)
   })

@@ -279,6 +279,8 @@
 .am-sublink:hover { color: var(--nds-text-link); text-decoration: underline; }
 .am-namebtn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); border-radius: var(--nds-radius-sm); }
 .am-namebtn:hover { color: var(--nds-text-link); text-decoration: underline; }
+/* On a phone the name of a card opens its window: it looks like the link it is, and breaks instead of ending in "…". */
+.am-phone .nds-cardlist-title .am-namebtn { color: var(--nds-text-link); text-decoration: underline; text-underline-offset: 2px; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .am-edit.am-left { justify-content: flex-start; }
 .am-edit.am-left > .am-num { color: var(--nds-text-link); }
 .am-x { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--nds-radius-sm); color: var(--nds-text-2); }

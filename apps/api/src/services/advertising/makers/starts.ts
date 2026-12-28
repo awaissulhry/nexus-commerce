@@ -8,7 +8,7 @@
  * ("one copy of this product at a time"), which a launch of the same name must not hold.
  */
 import { z } from 'zod'
-import { isAdsMaker, isEbayMaker, type AdsMaker, type AdsStart, type AdsStartAt, type AdsStartCampaign, type AdsStartDetail, type AdsStartPart, type AdsStartProgress } from '@nexus/shared/ads-makers'
+import { EBAY_TEST_ONLY, isAdsMaker, isEbayMaker, type AdsMaker, type AdsStart, type AdsStartAt, type AdsStartCampaign, type AdsStartDetail, type AdsStartPart, type AdsStartProgress } from '@nexus/shared/ads-makers'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import type { AdsActor } from '../ads-mutation.service.js'
@@ -170,7 +170,7 @@ async function campaignsOf(rows: Row[]): Promise<Map<string, Camp>> {
   ])
   return new Map<string, Camp>([
     ...a.map((c): [string, Camp] => [c.id, { id: c.id, name: c.name, shopId: c.externalCampaignId, status: String(c.status), low: c.bidsSuppressedAt != null, cents: cents(c.dailyBudget, c.dailyBudgetCurrency), currency: c.dailyBudgetCurrency, why: c.externalCampaignId ? null : c.lastSyncError }]),
-    ...e.map((c): [string, Camp] => [c.id, { id: c.id, name: c.name, shopId: c.externalCampaignId.startsWith('sandbox-') ? null : c.externalCampaignId, status: String(c.status), low: false, cents: cents(c.dailyBudget, c.budgetCurrency), currency: c.budgetCurrency, why: null }]),
+    ...e.map((c): [string, Camp] => [c.id, { id: c.id, name: c.name, shopId: c.externalCampaignId.startsWith('sandbox-') ? null : c.externalCampaignId, status: String(c.status), low: false, cents: cents(c.dailyBudget, c.budgetCurrency), currency: c.budgetCurrency, why: c.externalCampaignId.startsWith('sandbox-') ? EBAY_TEST_ONLY : null }]),
   ])
 }
 

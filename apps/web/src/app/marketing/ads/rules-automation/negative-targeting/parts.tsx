@@ -1,6 +1,7 @@
 'use client'
 
 /** Small pieces that more than one view of Negative targeting draws: the first cell of a row, its state, the row of sales that did not come. */
+import { keywordWords } from '../_shared/aimWords'
 import { CountMeter } from '@/design-system/charts/count-meter'
 import { Tag } from '@/design-system/primitives'
 import { ChannelMark } from '../../_frame'
@@ -8,13 +9,14 @@ import { ActCell, Go, HowTag } from '../_searches/parts'
 import { expectOf, expectSaid, isPage, isOwn, kindOf, KIND_WORD, nameOf, roundSales, termOf, type StateSaid } from './waste/rows'
 import type { Act } from './waste/useWasteTasks'
 import type { Match, Ref, RowKind, WasteRow } from './waste/wasteTypes'
+import './negatives.css'
 
 export interface Named { kind: RowKind; text: string; match: Match }
 /** What it is, with its name; under it the campaign it runs in. On a card the name is read to its end. */
 export function NameCell({ r, campaign, more, card }: { r: Named; campaign: string; /** The campaign holds it whole. */ more?: string | null; card?: boolean }) {
   const own = isOwn(r)
   if (card) return <span className="ads-h-card"><ChannelMark channel="amazon" size={16} /><span>{nameOf(r)} {own && <HowTag role={r.match} />}</span></span>
-  return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t"><span className="n">{isPage(r) && <span className="pre">Page</span>}<b>{termOf(r)}</b>{own && <HowTag role={r.match} />}</span><em><span className="ads-n-kind">{KIND_WORD[kindOf(r)]}</span><i>{campaign}</i>{more && <span>{more}</span>}</em></span></span>
+  return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t"><span className="n">{isPage(r) && <span className="pre">Page</span>}<b>{keywordWords(termOf(r))}</b>{own && <HowTag role={r.match} />}</span><em><span className="ads-n-kind">{KIND_WORD[kindOf(r)]}</span><i>{campaign}</i>{more && <span>{more}</span>}</em></span></span>
 }
 /** The state of a row: what was just done to it, or what it is, and how far one yes goes. */
 export function StateCell({ s, act, under, sent = 'now' }: { s: StateSaid; act: Act | null; under?: { words: string; /** All of it, for the pointer. */ whole?: string; bad?: true } | null; sent?: string }) {

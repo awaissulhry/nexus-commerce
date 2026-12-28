@@ -14,7 +14,7 @@ import { Button } from '@/design-system/primitives'
 import { BRAIN_SECONDS } from '../../../_parts/stopTime'
 import { Swap } from '../../../_parts/Swap'
 import { brainStopView, startBody, startCodeWords, startConfirmWords, startingHeld, startNotice, stopBody, stopConfirmWords, stopNotice, type BrainStop, type BrainStopAction, type StopNotice } from './brainStop'
-import { askBrainKill, askEnrollment, decideBrainRequest, fetchUndoPreview, undoChange, withdrawApproval, type BrainAsk } from '../../_rules/ruleApi'
+import { askBrainKill, askEnrollment, decideBrainRequest, fetchUndoPreview, undoChanges, withdrawApproval, type BrainAsk } from '../../_rules/ruleApi'
 import { say, type Results, type RuleTasks as SharedTasks } from '../../_rules/useRuleTasks'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { whenSaid } from '../_shared/plain'
@@ -36,8 +36,8 @@ export function useBidRuleTasks(shared: SharedTasks, { market, byId, after }: { 
       lines: changes.map((c) => { const f = changeFromTo(c, at), gone = f.from === '—' && f.to === '—'; return { id: c.id, where: c.campaign?.name ?? row.name, what: c.field === 'bid' ? c.target?.name ?? 'Bid' : `${c.target?.name ?? ''} · ${fieldWord(c.field)}`, now: gone ? 'changed' : f.to, next: gone ? 'as before' : f.from } }),
       ...(n === 1 && changes[0]!.changeId ? { check: async () => { const p = await fetchUndoPreview(changes[0]!.changeId!); return p.eligible ? null : p.reason ?? 'This change cannot be taken back' } } : {}),
       save: async (step) => {
-        const results: Results = {}
-        for (const c of changes) { results[c.id] = c.changeId ? say(await undoChange(c.changeId), 'Taken back') : { ok: false, words: c.undoBlocked ?? 'This change has no way back' }; step() }
+        const results: Results = {}, said = await undoChanges(changes.flatMap((c) => c.changeId ?? []), step)
+        for (const c of changes) { if (!c.changeId) step(); results[c.id] = c.changeId ? say(said.get(c.changeId)!, 'Taken back') : { ok: false, words: c.undoBlocked ?? 'This change has no way back' } }
         emitAdsChange('ads.bid.changed')
         return { results, words: `${plural(n, 'change')} taken back. The bids of before are on their way.` }
       },

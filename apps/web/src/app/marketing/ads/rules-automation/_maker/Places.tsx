@@ -161,7 +161,7 @@ function AdGroupPicker({ d, title, places, read, onRetry, used, onClose, onDone 
           <div className="rh"><b>{plural(mine.length, 'ad group')} added</b>{mine.length > 0 && <Button size="xs" variant="quiet" onClick={() => setMine([])}><Trash2 size={12} aria-hidden /> Remove all</Button>}</div>
           <ul className="ads-pick-list ads-r-tall more" data-lines={mine.length ? '' : undefined} aria-label="Added ad groups">
             {mine.length ? mine.map((g) => <Item key={g.id} program={(g.adProduct as 'SP') ?? undefined} name={g.name} campaign={g.campaignName ?? ''} state={stateSaid(g.status) !== 'Enabled' ? stateSaid(g.status) : null} action={<ToolbarButton size="sm" icon={<X size={14} />} label={`Remove ${g.name}`} onClick={() => setMine(mine.filter((x) => x.id !== g.id))} />} />)
-              : <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="Nothing added yet" description="Press Add on the left." /></li>}
+              : <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="Nothing added yet" description="Press Add in the list." /></li>}
           </ul>
         </div>
       </div></div>

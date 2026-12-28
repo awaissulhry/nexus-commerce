@@ -19,6 +19,7 @@ import { count } from '../campaigns/_manager/format'
 import { useRead } from '../campaigns/_manager/read'
 import { LetterWindow, SendWindow, type Gates } from '../changelog/windows'
 import { useWarn, WarnLines } from '../health/WarnLines'
+import { Swap } from '../_parts/Swap'
 
 const HEALTH = '/marketing/ads/health'
 const LETTER: Readonly<Record<Gates['state'], string>> = { off: 'It is switched off on the server. An admin turns it on there.', 'dry-run': 'The letter is made each Monday, but mails of Nexus are off on the server: nothing is sent.', live: 'It goes out each Monday morning.' }
@@ -32,7 +33,7 @@ export function Alerts() {
       <Card title="When to warn me" sub="Your own limits. This is the same list as on Alerts & health: change it here or there." right={<div className="ads-row tight"><Listbox size="sm" width={150} ariaLabel="Shop" value={shop} onChange={setShop} options={[{ value: '', label: 'Both shops' }, { value: 'amazon', label: 'Amazon' }, { value: 'ebay', label: 'eBay' }]} /><Button size="sm" asChild><AdsLink href={HEALTH}>{open === null ? 'Open the alerts' : `Alerts now: ${count(open)}`}</AdsLink></Button></div>}>
         <WarnLines w={w} limits={limits.data?.limits ?? null} error={limits.error} held={held} shop={(shop || null) as 'amazon' | 'ebay' | null} onRetry={() => limits.again()} />
         <p className="ads-i-note"><Info size={13} aria-hidden /><span>They look at 7 full days, today is not counted. The alerts stand on Alerts & health. The bell rings today only when Nexus stops or a helper fails. <Planned>Bell and mail for each of these: </Planned></span></p>
-        {w.changed.length > 0 && <EditModeBar message={<><b>{plural(w.changed.length, 'limit')}</b> changed, not saved</>} count={w.changed.length} applyLabel={w.busy ? 'Saving…' : 'Save'} onApply={() => { if (!held && !w.held && !w.busy) void w.save() }} onDiscard={w.reset} />}
+        {w.changed.length > 0 && <EditModeBar message={<><b>{plural(w.changed.length, 'limit')}</b> changed, not saved</>} count={w.changed.length} applyLabel={<Swap now={w.busy ? 'Saving…' : 'Save'} all={['Saving…', 'Save']} />} onApply={() => { if (!held && !w.held && !w.busy) void w.save() }} onDiscard={w.reset} />}
       </Card>
       <Card title="Always told" sub="About Nexus itself. These cannot be switched off."><div>
         <SetRow icon={<OctagonX size={16} />} tone="danger" title="The emergency brake stopped Nexus, or a helper fails again and again" sub="In the bell, at once. How you hear it, you choose in Commerce"><Tag tone="positive">Always</Tag></SetRow>
@@ -48,7 +49,7 @@ export function Alerts() {
         <Card title="Quiet, and other mails"><div>
           <SetRow icon={<Mail size={16} />} tone="neutral" title="Reports by mail" sub="Each report has its own people and days"><Button size="sm" asChild><AdsLink href="/marketing/ads/reporting?tab=reports">Open reports</AdsLink></Button></SetRow>
           <SetRow icon={<Bell size={16} />} tone="neutral" title="Alerts you put away" sub={now.data ? (quiet ? `${plural(quiet, 'alert')} on quiet now` : 'None now') : now.error ? 'Not read' : 'Reading…'}><Button size="sm" asChild><AdsLink href={`${HEALTH}?view=quiet`}>Look</AdsLink></Button></SetRow>
-          <SetRow icon={<Bell size={16} />} tone="neutral" title="How the bell and mails of Commerce reach you" sub="Orders, stock and all of Nexus"><Button size="sm" asChild><AdsLink href="/settings/notifications">In Commerce</AdsLink></Button></SetRow>
+          <SetRow icon={<Bell size={16} />} tone="neutral" title="How the bell and mails of Commerce reach you" sub="Orders, stock and all of Nexus"><Button size="sm" asChild><AdsLink href="/settings/profile">In Commerce</AdsLink></Button></SetRow>
           <SetRow icon={<Moon size={16} />} tone="neutral" title="Quiet at night" sub="No mail between two hours that you choose"><Tag>Planned</Tag></SetRow>
           <SetRow icon={<Smartphone size={16} />} tone="neutral" title="On your phone" sub="A message on your phone without a mail"><Tag>Planned</Tag></SetRow></div></Card>
       </div>

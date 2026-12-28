@@ -102,7 +102,7 @@ export const kgWords = (g: number) => `${(g / 1000).toLocaleString('en-GB', { mi
 const cm = (v: number | string | null | undefined) => (v == null || v === '' ? null : Number(v))
 
 export function weightWords(p: Pick<ParcelShipment, 'weightGrams'>): string {
-  return p.weightGrams ? kgWords(p.weightGrams) : 'Not weighed (rates use 1.5 kg)'
+  return p.weightGrams ? kgWords(p.weightGrams) : 'Not weighed yet'
 }
 
 export function sizeWords(p: Pick<ParcelShipment, 'lengthCm' | 'widthCm' | 'heightCm'>): string {
@@ -129,10 +129,9 @@ export function peopleWords(p: Pick<ParcelShipment, 'pickedByName' | 'packedByNa
 export function uploadWords(p: ParcelShipment, channel: string): { tone: Tone; word: string; hint: string } {
   if (p.trackingPushError) return { tone: 'danger', word: 'Upload failed', hint: p.trackingPushError }
   if (p.trackingPushedAt) return { tone: 'success', word: 'Uploaded', hint: `${channel} has the tracking` }
-  if (gone(p)) return { tone: 'info', word: 'Upload pending', hint: 'Queued; the paced job sends it' }
+  if (gone(p)) return { tone: 'info', word: 'Upload pending', hint: 'Nexus sends it in the next few minutes' }
   return { tone: 'neutral', word: 'Not sent yet', hint: `Sent to ${channel} when the parcel is marked shipped` }
 }
-
 
 export interface ParcelLine { key: string; title: string; sku: string; variant: string | null; image: string | null; qty: number; shipmentItemId: string | null }
 
@@ -287,7 +286,7 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
     carrier,
     carrierHint,
     tracking: p.trackingNumber || '—',
-    trackingHint: p.trackingNumber ? (manual ? 'Typed by hand' : 'From the label') : manual ? 'Enter it below' : 'Comes with the label',
+    trackingHint: p.trackingNumber ? (manual ? 'Typed by hand' : 'From the label') : manual ? (gone(p) ? 'It left without one: type it below' : 'Enter it below') : 'Comes with the label',
     cost,
     costHint,
     weight: weightWords(p),
@@ -325,6 +324,15 @@ export function rateCards(rates: readonly Rate[], chosen: number, own: { index: 
     return { key: rateKey(r), service: r.serviceName, via: `${SOURCE_WORD[r.source] ?? r.source} · ${r.carrier}`,
       price: moneyWords(r.priceEur, r.currencyCode ?? 'EUR'), badges, checked: i === chosen, aria: `${r.serviceName}, ${moneyWords(r.priceEur, r.currencyCode ?? 'EUR')}` }
   })
+}
+
+/** The button of a parcel that gets no label from Nexus. */
+export const OWN_COURIER = 'I use my own courier'
+/** What was done with a typed number. After the parcel left it goes to the channel at once; before, with "Mark shipped". */
+export function trackingSaved(body: { upload?: { queued: boolean; reason?: string } } | null, number: string, channel: string, left: boolean): { tone: 'success' | 'warning'; title: string; desc: string } {
+  if (!left) return { tone: 'success', title: 'Tracking saved', desc: `${number}. Mark the parcel shipped to send it to ${channel}.` }
+  return body?.upload?.queued === false ? { tone: 'warning', title: `Saved, but ${channel} does not hear it`, desc: `${number}: ${body.upload.reason ?? 'no message was made'}.` }
+    : { tone: 'success', title: 'Tracking saved', desc: `${number}. ${channel} hears it in the next few minutes.` }
 }
 
 /** The PATCH /shipments/:id/service body for a picked rate (the parcel's carrier is the rate's source). */
@@ -382,7 +390,7 @@ export function parcelEvents(p: ParcelShipment, channel: string, now: number = D
   const when = (iso: string | null | undefined) => { const w = whenWords(iso, { now }); return w === NO_TIME ? null : w }
   const shipped: Step = { key: 'shipped', label: 'Marked shipped', tone: 'success', when: when(p.shippedAt), detail: `Tracking queued for ${channel}` }
   // No scan yet: the board's two steps (shipped, then the wait). Scans: newest first, shipped last.
-  if (!scans.length) return [shipped, { key: 'wait', label: 'Waiting for the first carrier scan', tone: 'neutral', at: null, detail: 'Up to 50 scans are shown, newest first' }] as Step[]
+  if (!scans.length) return [shipped, { key: 'wait', label: 'Waiting for the first carrier scan', tone: 'neutral', at: null }] as Step[]
   return [...scans.map((e): Step => ({ key: e.id, label: e.description || e.code || 'Carrier scan', tone: 'info', when: when(e.occurredAt), detail: e.location ?? undefined })), shipped]
 }
 

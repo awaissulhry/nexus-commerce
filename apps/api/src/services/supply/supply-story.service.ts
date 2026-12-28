@@ -86,7 +86,7 @@ const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
 
 /* ── the sources ──────────────────────────────────────────────────────────────────────────────── */
 
-const PO_WORDS: Record<string, string> = { 'po.created': 'made', 'po.updated': 'lines changed', 'po.deleted': 'deleted', 'po.restored': 'restored', 'po.received': 'received at inbound' }
+const PO_WORDS: Record<string, string> = { 'po.created': 'made', 'po.updated': 'lines changed', 'po.deleted': 'deleted', 'po.restored': 'restored', 'po.received': 'received at inbound', 'po.reminded': 'waits for a yes: a reminder went out' }
 
 async function buyingEvents(p: StoryProduct, from: Date, to: Date): Promise<SupplyStoryEvent[]> {
   const items = await prisma.purchaseOrderItem.findMany({ where: { productId: p.id }, select: { purchaseOrderId: true, quantityOrdered: true, unitCostCents: true } })

@@ -38,6 +38,7 @@
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { createOrderShipmentInTx, isOneRootViolation, resolveShipmentWarehouse } from './fulfillment/shipment.service.js'
+import { waitRefusal, WAIT_SELECT } from './fulfillment/order-wait.js'
 import { recordRoutingDecision } from './order-routing.service.js'
 
 const BUY_SHIPPING_EXISTS = 'This order already has a shipment: buy its label from Outbound.'
@@ -149,6 +150,7 @@ export async function purchaseBuyShippingLabel(args: {
       channelOrderId: true,
       channel: true,
       fulfillmentMethod: true,
+      ...WAIT_SELECT,
       items: {
         select: {
           id: true,
@@ -194,6 +196,9 @@ export async function purchaseBuyShippingLabel(args: {
     select: { id: true },
   })
   if (liveRoot) throw new Error(BUY_SHIPPING_EXISTS)
+  // Asked before the purchase: a refusal after it would leave a paid label. The creator below asks again.
+  const waits = waitRefusal(order)
+  if (waits) throw new Error(waits.body.error)
 
   let response: LabelPurchaseResponse
   if (!ENABLED) {

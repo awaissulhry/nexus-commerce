@@ -7,7 +7,8 @@ import type { AdsPlacesAnswer, AdsPlacesSummary } from '@nexus/shared/ads-places
 import { channelLabel } from '@nexus/shared/channel-label'
 import { BarList } from '@/design-system/charts/bar-list'
 import { Waterfall } from '@/design-system/charts/waterfall'
-import { EmptyState, MetricStrip } from '@/design-system/components'
+import { EmptyState } from '@/design-system/components'
+import { Tiles } from '../_parts/money/Tiles'
 import type { SectionSpec } from '@/design-system/patterns'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { AdsLink, ChannelMark, type Where } from '../_frame'
@@ -58,7 +59,7 @@ export function Business({ q, put, where, query, days, how, read, other, places,
       {read.error && <NotRead what="The newest numbers" onRetry={() => read.again()}>These are the ones from before. {read.error}</NotRead>}
       {(others || lacks) && <p className="ads-small ads-sub">{[lacks, others.trim()].filter(Boolean).join(' ')}</p>}
       <Blocks tab="business" specs={BLOCKS} arrange={arrange}>{{
-        stats: <MetricStrip metrics={[
+        stats: <Tiles metrics={[
           { label: 'All shop sales', value: b.shop === null ? noShopWords : cash(b.shop), hint: b.hides.shop ? 'You need the permission to see the sales of the shop' : b.shop === null ? (noShop.length ? 'these ads sell in your own shop' : 'the shop sales are not read') : shopHint ?? 'with and without ads', delta: delta(d.shop, true), trend: { values: months((x) => x.shop?.find((y) => y.currency === cur)?.grossRevenueCents), label: 'Shop sales each day' } },
           one ? { label: 'Sales from ads', value: b.sales === null ? 'Not known' : cash(b.sales), hint: `${one.label}, by its own rule`, delta: delta(d.sales, true), trend: { values: months((x) => x.sales.find((y) => y.currency === cur)?.salesCents), label: 'Sales from ads each day' } }
             : { label: 'Sales from ads', value: 'No sum', hint: b.byChannel.map((c) => `${c.label} ${cash(c.sales)}`).join(' · ') || 'none', title: 'Every channel counts a sale in its own way: added up, the number would be wrong' },
@@ -78,7 +79,7 @@ export function Business({ q, put, where, query, days, how, read, other, places,
         waste: <Wasted where={where} />,
         nexus: <NexusDid amazon={where.has('amazon')} />,
         weeks: <Card title="Week by week" sub="From Monday to Sunday, as in the Monday letter" right={weeks.length > last.length ? <Tag>the last {last.length}</Tag> : undefined}><Table label="Weeks" columns={['Week', 'All sales', ...(one ? ['From ads'] : []), 'Ads cost', 'Of all sales']} widths={['36%']} align={[undefined, 'right', 'right', 'right', ...(one ? ['right' as const] : [])]} rows={[
-          ...[...last].reverse().map((w) => ({ id: w.monday, cells: [<span key="b" className="ads-lv"><b>{weekWords(w.monday, w.sunday)}</b>{!w.whole && <Tag>not complete</Tag>}</span>, w.shop === null ? noShopWords : cash(w.shop), ...(one ? [w.sales === null ? '–' : cash(w.sales)] : []), cash(w.spend), w.shop && w.whole ? percent((w.spend / w.shop) * 100) : '–'] })),
+          ...[...last].reverse().map((w) => ({ id: w.monday, cells: [<span key="b" className="ads-row tight"><b>{weekWords(w.monday, w.sunday)}</b>{!w.whole && <Tag>not complete</Tag>}</span>, w.shop === null ? noShopWords : cash(w.shop), ...(one ? [w.sales === null ? '–' : cash(w.sales)] : []), cash(w.spend), w.shop && w.whole ? percent((w.spend / w.shop) * 100) : '–'] })),
           { id: 'all', tone: 'total' as const, cells: [`${n} days`, b.shop === null ? noShopWords : cash(b.shop), ...(one ? [b.sales === null ? '–' : cash(b.sales)] : []), b.spend === null ? '–' : cash(b.spend), percent(b.tacos)] },
         ]} /></Card>,
         markets: <Card title="By market" sub="Each channel counts a sale in its own way: Amazon 7 days, eBay 30 days.">
@@ -107,7 +108,7 @@ function Free({ s, weeks, cur }: { s: AdsPlacesSummary; weeks: ReturnType<typeof
   return (
     <Card title="Sales without ads" sub="All shop sales, split in what ads claim and the rest. One scale for all weeks.">
       {!one ? <EmptyState title="Choose one channel in “Where”" description="Each channel counts a sale of an ad in its own way, so the rest can be said only for one of them." /> : !can.length ? <p className="ads-sub">{businessOf(s).hides.shop ? 'You need the permission to see the sales of the shop.' : 'The shop sales of these days are not known.'}</p>
-        : <Table label="Sales without ads by week" columns={['Week', 'Ads claim, of all sales', 'Without ads', 'Part']} widths={['28%', '40%', '18%', '14%']} align={[undefined, undefined, 'right', 'right']} rows={[...can].reverse().map((w) => { const over = w.sales! > w.shop!; return { id: w.monday, cells: [<span key="b" className="ads-lv"><b>{weekWords(w.monday, w.sunday)}</b>{!w.whole && <Tag>not complete</Tag>}</span>, over ? <span key="s" className="ads-small ads-sub">Ads claim {cash(w.sales!)}: more than the shop sold ({cash(w.shop!)})</span> : <ShareBar key="s" v={w.sales!} max={most} mark={w.shop!} text={cash(w.shop!)} />, over ? '–' : cash(w.shop! - w.sales!), over || !w.shop ? '–' : percent(((w.shop - w.sales!) / w.shop) * 100, 0)] } })} />}
+        : <Table narrow label="Sales without ads by week" columns={['Week', 'Ads claim, of all sales', 'Without ads', 'Part']} widths={['28%', '40%', '18%', '14%']} align={[undefined, undefined, 'right', 'right']} rows={[...can].reverse().map((w) => { const over = w.sales! > w.shop!; return { id: w.monday, cells: [<span key="b" className="ads-lv"><b>{weekWords(w.monday, w.sunday)}</b>{!w.whole && <Tag>not complete</Tag>}</span>, over ? <span key="s" className="ads-small ads-sub">Ads claim {cash(w.sales!)}: more than the shop sold ({cash(w.shop!)})</span> : <ShareBar key="s" v={w.sales!} max={most} mark={w.shop!} text={cash(w.shop!)} />, over ? '–' : cash(w.shop! - w.sales!), over || !w.shop ? '–' : percent(((w.shop - w.sales!) / w.shop) * 100, 0)] } })} />}
       <p className="ads-small ads-sub">Blue = from ads, the mark = all sales. The sale of an ad can come some days after its click, so a week is never exact.</p>
     </Card>
   )

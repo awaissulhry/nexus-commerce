@@ -98,3 +98,15 @@ describe('identitySecondary', () => {
     expect(identitySecondary(row('q', { axisValues: { Unrelated: 'x' } }), { mode: 'axes', axisKeys: ['color'] })).toBeNull()
   })
 })
+
+describe('2026-12-24 — one axis under another name, and a coded value', () => {
+  it('a product that stores its axes in Italian has its second line too', () => {
+    const rows = [parent, row('a', { axisValues: { Colore: 'Nero', Taglia: '48' } })]
+    expect(identitySecondary(rows[1], secondaryPlan(rows, AXES))).toBe('Nero · 48')
+  })
+  it('says the words of a coded value, as the cell does', () => {
+    const columns = [col('color', { axis: true, optionLabels: { red: 'Red' } }), col('size', { axis: true })]
+    const rows = [parent, row('a', { axisValues: { color: 'red', size: 'L' } })]
+    expect(identitySecondary(rows[1], secondaryPlan(rows, columns))).toBe('Red · L')
+  })
+})

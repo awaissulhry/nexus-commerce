@@ -12,8 +12,8 @@
  *            page). Off / no account / not read are said in their own words (S09s).
  *   Tiles    Available at Amazon · Reserved by Amazon · On the way to Amazon · Ours, own warehouses (apart, never added)
  *   Markets  one bar per FBA location (market), and the card "Amazon FBA in three places" (links out)
- *   Sheet    Product · one column per market · All FBA · Ours (apart) · What to send; search SKU / ASIN, Market and "Has
- *            stock on the way" and Brand in the address (SK-4a: the read carries the brand); Views · Columns · Export CSV; the
+ *   Sheet    Product · one column per market · All FBA · Ours (apart) · What to send; search SKU / ASIN, Market, "Has stock
+ *            on the way", "None left at Amazon" and Brand in the address (SK-4a: the read carries the brand); Views · Columns · Export CSV; the
  *            one grid footer
  *   Pan-EU   per centre, aged, unfulfillable read GET /stock/fba-pan-eu; the reader is a stub today, so they say "Not
  *            connected yet" and show nothing rather than a wrong number (no sample numbers). FBA vs Nexus: Coming later.
@@ -36,7 +36,7 @@ import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { crossLinkHref } from '../../_area/links'
 import { windowHref } from '../../_area/window/windowParam'
@@ -67,7 +67,7 @@ const SUBTITLE = 'What Amazon holds for us, per market. Read only: Amazon manage
 const INVALIDATE: InvalidationType[] = ['inventory.stock_changed', 'stock.adjusted', 'stock.transferred']
 const ROW_ID: NonNullable<NexusGridProps<FbaRow>['getRowId']> = (p) => p.data.id
 const READ_WORDS = 'The FBA numbers did not answer. Nothing was changed. Check the connection, then try again.'
-const READ_AGAIN_HELD = comingLater('asking Amazon for a fresh read is a write, and this page sends nothing; the 15-min read runs by itself')
+const READ_AGAIN_HELD = comingLater('asking Amazon at once. Nexus asks every 15 minutes by itself')
 const NOT_WIRED = 'Nexus does not read this Amazon report yet, so this list stays empty. Nexus shows nothing rather than a wrong number. When Nexus reads it, this view fills by itself.'
 const RECON_WORDS = 'Which SKUs Amazon counts differently from what we sent and received. Coming later: Nexus does not read Amazon’s ledger yet.'
 const FOOT_WORDS = 'Only the FBA read writes these numbers, and it never zeroes a SKU that Amazon’s answer leaves out.'
@@ -77,7 +77,7 @@ interface ViewPage extends Partial<Omit<FbaParams, 'page' | 'view'>> { columns?:
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 export function AmazonFbaScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { status: authStatus, has } = useAuth()
@@ -251,7 +251,7 @@ export function AmazonFbaScreen() {
       <span className={s.readWords}><b>{words.head}</b>{words.tail}</span>
       {(read === 'noAccount' || !phone) && (
         <span className={s.readEnd}>
-          {read === 'noAccount' && <Link href="/settings/channels" className={`${s.textLink} ${phone ? s.touchLink : ''}`}>Open Settings › Channels</Link>}
+          {read === 'noAccount' && <Link href="/channels" className={`${s.textLink} ${phone ? s.touchLink : ''}`}>Open Settings › Channels</Link>}
           {!phone && <Button size="sm" heldReason={READ_AGAIN_HELD}><RefreshCw size={13} aria-hidden /> Read again now</Button>}
         </span>
       )}
@@ -299,6 +299,7 @@ export function AmazonFbaScreen() {
     { key: 'market', label: 'Market', kind: 'multiselect', options: marketOptions, value: state.market, onChange: (v) => setState((q) => ({ ...q, market: v.map(marketCode), page: 1 })), heldReason: markets.length ? null : 'Reading the markets…' },
     { key: 'brand', label: 'Brand', kind: 'multiselect', options: brandOptions, value: state.brand, onChange: (brand) => setState((q) => ({ ...q, brand, page: 1 })), heldReason: allRows ? null : 'Reading the products…' },
     { key: 'onTheWay', label: 'Has stock on the way', kind: 'toggle', value: state.onTheWay, onChange: (v) => setState((q) => ({ ...q, onTheWay: v, page: 1 })) },
+    { key: 'none', label: 'None left at Amazon', kind: 'toggle', value: state.none, onChange: (v) => setState((q) => ({ ...q, none: v, page: 1 })) },
   ]
   const exportRows = () => downloadCsv(csvFileName('stock-amazon-fba', { filtered: filtersOn > 0 }), toCsv(filtered ?? [], fbaCsvColumns(markets)))
   const countWords = total == null ? undefined : <><b>{n(total)}</b> {total === 1 ? 'SKU' : 'SKUs'} at Amazon{filtersOn ? ' match' : ''}</>
@@ -494,7 +495,7 @@ export function AmazonFbaScreen() {
                     <LiveNote updatedAt={locations.updatedAt} live={connected} failed={locations.refreshFailed} reading={reading} onRefresh={refreshAll} phone />
                   </span>
                 )}
-                search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a SKU or ASIN" placeholder="Search a SKU or ASIN" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />}
+                search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a SKU or ASIN" placeholder="SKU or ASIN" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />}
                 tools={<FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn} />}
                 state={readFailed ? gridBody : filtered && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null}
               />

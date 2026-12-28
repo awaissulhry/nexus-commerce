@@ -2,6 +2,8 @@
 
 /** Where the ads stood at Amazon, and what is not set up yet. */
 import { ArrowRight, Check, CircleAlert } from 'lucide-react'
+import { FIELDS } from '@nexus/shared/permissions'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import type { AdsOverviewGap, AdsOverviewGapId, AdsOverviewGaps, AdsOverviewStands } from '@nexus/shared/ads-overview'
 import { BarList } from '@/design-system/charts/bar-list'
 import { Button, Skeleton } from '@/design-system/primitives'
@@ -11,8 +13,10 @@ import { euro0, int, many, pct } from '../_parts/money/format'
 import { NEEDS_MONEY } from '../_shared/whole'
 import { NotRead } from '../_parts/states'
 import { useRead, type Read } from '../rules-automation/dayparting/_data/api'
+import { gapShut } from './_model/gaps'
 import { asked, shopsOf, type PartProps } from './parts'
 import { leavesWords, limitsFrom } from '../_shared/leaves'
+import '../_today/today.css'
 
 const PLACE = { top: 'Top of search', rest: 'Rest of search', page: 'Product pages' } as const
 export function Stands({ where, days, go }: Pick<PartProps, 'where' | 'days' | 'go'>) {
@@ -37,11 +41,11 @@ export const GAP: Readonly<Record<AdsOverviewGapId, { title: (n: number) => stri
 }
 const names = (g: AdsOverviewGap) => (g.names.length ? `Like ${g.names.slice(0, 2).map((n) => `“${n}”`).join(' and ')}.` : '')
 export function Gaps({ where, gaps, put, held }: Pick<PartProps, 'where' | 'put'> & { gaps: Read<AdsOverviewGaps>; held: string | null }) {
-  const s = shopsOf(where), d = gaps.data, open = (d?.gaps ?? []).filter((g) => g.amazon + g.ebay > 0), rate = d?.rates
+  const s = shopsOf(where), d = gaps.data, margins = usePermission(FIELDS.financialsMarginsView), open = (d?.gaps ?? []).filter((g) => g.amazon + g.ebay > 0), rate = d?.rates
   return (
     <Card title="Not set up yet" sub="Money you do not earn, or things Nexus cannot know.">
       {!s.amazon && !s.ebay ? <p className="ads-check ok"><Check size={15} aria-hidden /><span>Nothing to set up here: Nexus only reads Google and Meta.</span></p> : gaps.error && !d ? <NotRead what="What is not set up" onRetry={() => void gaps.again()}>This does not mean that all is set up.</NotRead> : !d ? <Skeleton width="100%" height={170} /> : <>
-        {open.length > 0 ? <ul className="ads-t-short words">{open.map((g) => { const n = g.amazon + g.ebay; return <li key={g.id}><span className="big">{n}</span><ChannelMark channel={g.ebay ? 'ebay' : 'amazon'} size={15} /><span className="nm"><b>{GAP[g.id].title(n)}</b><em>{GAP[g.id].text} {names(g)}{g.amazon > 0 && g.ebay > 0 ? ` ${g.amazon} on Amazon, ${g.ebay} on eBay.` : ''}</em></span><Button size="sm" heldReason={held} onClick={() => put({ win: `gap-${g.id}` })}>{GAP[g.id].verb(n)}</Button></li> })}</ul>
+        {open.length > 0 ? <ul className="ads-t-short words">{open.map((g) => { const n = g.amazon + g.ebay; return <li key={g.id}><span className="big">{n}</span><ChannelMark channel={g.ebay ? 'ebay' : 'amazon'} size={15} /><span className="nm"><b>{GAP[g.id].title(n)}</b><em>{GAP[g.id].text} {names(g)}{g.amazon > 0 && g.ebay > 0 ? ` ${g.amazon} on Amazon, ${g.ebay} on eBay.` : ''}</em></span><Button size="sm" heldReason={gapShut(g.id, margins) ?? held} onClick={() => put({ win: `gap-${g.id}` })}>{GAP[g.id].verb(n)}</Button></li> })}</ul>
           : <p className="ads-check ok"><Check size={15} aria-hidden /><span>All is set up: each product has a cost, each listing belongs to a product, and each campaign is watched.</span></p>}
         {rate && (rate.over ? <p className="ads-check warn"><CircleAlert size={15} aria-hidden /><span><b>{rate.over === 1 ? '1 eBay rate is' : `${rate.over} eBay rates are`} over what the listing leaves for ads.</b> {rate.worst && (rate.worst.ratePct === undefined || rate.worst.earnsPct === undefined ? `Like “${rate.worst.name}”. ` : `“${rate.worst.name}”: rate ${pct(rate.worst.ratePct, 1)}. ${leavesWords(limitsFrom(rate.worst.earnsPct, rate.worst.earnsTax)!)} `)}<AdsLink className="ads-link" href="/marketing/ads/campaigns?chs=ebay&level=ads">Look at the rates</AdsLink></span></p>
           : <p className="ads-check ok"><Check size={15} aria-hidden /><span>No eBay rate is over what its listing leaves for ads.{rate.highest?.earnsPct != null && ` The highest is ${pct(rate.highest.ratePct, 1)}. ${leavesWords(limitsFrom(rate.highest.earnsPct, rate.highest.earnsTax)!)}`}</span></p>)}

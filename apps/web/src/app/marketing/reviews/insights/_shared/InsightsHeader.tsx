@@ -2,7 +2,8 @@
 
 /**
  * Reviews › Insights — the header every Insights page shows (the boards' "Shared Insights header", ruling 1): crumbs
- * "Marketing › Reviews › Insights › <page>" from the Reviews navigation, the title "Insights", the page's line, and the
+ * "Marketing › Reviews › Insights › <page>" from the Reviews navigation, the page's own name as the title (until 25 December 2026
+ * all five were called "Insights", so nobody saw which one was open), the page's line, and the
  * scope: the channel-and-market picker and the period (7 days · 30 days · 90 days · 12 months). Both stay in the
  * address (useInsights.ts). The "Reviews" button opens the sub-sidebar below 1024 px. A page adds its own actions after
  * the scope.
@@ -14,7 +15,7 @@ import { SegmentedControl } from '@/design-system/primitives'
 import { usePathname } from '@/lib/workspaces/navigation'
 import { reviewsCrumbs } from '../../_shell/reviews-crumbs'
 import { ReviewsMenuButton } from '../../_shell/ReviewsShell'
-import { PERIOD_OPTIONS, parseInsightsPeriod, scopeFromKey, scopeKey, scopeOptions, type InsightsScope, type ScopeChoice } from './insightsScope'
+import { PERIOD_OPTIONS, insightsTitle, parseInsightsPeriod, scopeFromKey, scopeKey, scopeOptions, type InsightsScope, type ScopeChoice } from './insightsScope'
 import s from './insights.module.css'
 
 export interface InsightsHeaderProps {
@@ -58,5 +59,5 @@ export function InsightsHeader({ scope, onScope, subtitle, choices, pickerLabel 
       {actions}
     </div>
   )
-  return <PageHeader eyebrow={reviewsCrumbs(pathname)} title="Insights" subtitle={subtitle} actions={header} />
+  return <PageHeader eyebrow={reviewsCrumbs(pathname)} title={insightsTitle(pathname)} subtitle={subtitle} actions={header} />
 }

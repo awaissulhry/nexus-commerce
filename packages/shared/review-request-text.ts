@@ -9,8 +9,7 @@
  * - Amazon buyers get Amazon's own standard e-mail (Solicitations API): Nexus cannot change its words.
  * - eBay buyers get no e-mail from Nexus: eBay asks them for feedback itself.
  *
- * The languages are the two the review e-mail has: Italian for buyers in Italy, English for every other market
- * (`requestTextLanguageFor`, the sender's own choice).
+ * The languages are the five of all our texts for buyers (message-language.ts). The words are polite in each of them.
  *
  * The check (`checkRequestText`) refuses, with the reason in words:
  * - anything offered or promised for a review (a discount, a gift, a refund, a free product…);
@@ -21,17 +20,17 @@
  * The standard texts pass it (review-request-text.vitest.test.ts).
  */
 
-export const REQUEST_TEXT_LANGUAGES = ['it', 'en'] as const
-export type RequestTextLanguage = (typeof REQUEST_TEXT_LANGUAGES)[number]
+import { languageOfPlace, MESSAGE_LANGUAGE_NAMES, MESSAGE_LANGUAGES, type MessageLanguage } from './message-language.js'
 
-export const REQUEST_TEXT_LANGUAGE_NAMES: Record<RequestTextLanguage, string> = { it: 'Italian', en: 'English' }
-/** Who reads each language (the sender's choice by market). */
-export const REQUEST_TEXT_LANGUAGE_WHO: Record<RequestTextLanguage, string> = { it: 'buyers in Italy', en: 'buyers in every other market' }
+export const REQUEST_TEXT_LANGUAGES = MESSAGE_LANGUAGES
+export type RequestTextLanguage = MessageLanguage
 
-/** The language of the review e-mail for an order's market: Italian for Italy, English for every other market. */
-export function requestTextLanguageFor(market: string | null | undefined): RequestTextLanguage {
-  return (market ?? 'IT').trim().toUpperCase() === 'IT' ? 'it' : 'en'
-}
+export const REQUEST_TEXT_LANGUAGE_NAMES: Record<RequestTextLanguage, string> = MESSAGE_LANGUAGE_NAMES
+/** Who reads each language. */
+export const REQUEST_TEXT_LANGUAGE_WHO: Record<RequestTextLanguage, string> = { it: 'buyers in Italy', de: 'buyers in Germany and Austria', fr: 'buyers in France', es: 'buyers in Spain', en: 'all other buyers' }
+
+/** The language for a market somebody picks for a preview; no market = Italian. A mail to a buyer takes the order's (API services/outside/buyer-language.ts). */
+export const requestTextLanguageFor = (market: string | null | undefined): RequestTextLanguage => (market?.trim() ? languageOfPlace(market) : 'it')
 
 export interface RequestText {
   subject: string
@@ -67,26 +66,53 @@ export const REQUEST_TEXT_PARTS: readonly RequestTextPart[] = [
 
 const PART_BY_TOKEN = new Map(REQUEST_TEXT_PARTS.map((p) => [p.token, p]))
 
-/**
- * Today's standard e-mail in the parts' words — what the editor shows and starts a rule's own text from. A language
- * without its own text is still sent by the standard renderer, unchanged (review-request-email.service.ts).
- */
+/** The standard e-mail in the parts' words: what a buyer gets, what the editor shows, and what a rule's own text starts from. */
 export const STANDARD_REQUEST_TEXT: Record<RequestTextLanguage, RequestText> = {
   it: {
-    subject: 'Come ti trovi con {product}? Lascia una recensione sincera',
+    subject: 'Come si trova con {product}? Lasci una recensione sincera',
     body: [
-      'Ciao {first_name},',
-      'Grazie per il tuo acquisto! Speriamo tu abbia avuto il tempo di provare {product}.',
-      'Se ti va, condividi la tua opinione sincera lasciando una recensione (per esempio su questi aspetti: {aspects}). La tua esperienza aiuta altri motociclisti a scegliere.',
+      'Buongiorno {first_name},',
+      'grazie per il suo acquisto! Speriamo che abbia avuto il tempo di provare {product}.',
+      'Se le va, condivida la sua opinione sincera con una recensione (per esempio su questi aspetti: {aspects}). La sua esperienza aiuta altri motociclisti a scegliere.',
       '{review_button}',
-      'Non vuoi più ricevere queste email? {unsubscribe_link}',
+      'Non vuole più ricevere queste e-mail? {unsubscribe_link}',
+    ].join('\n\n'),
+  },
+  de: {
+    subject: 'Ihre ehrliche Meinung über {product}',
+    body: [
+      'Guten Tag {first_name},',
+      'vielen Dank für Ihren Einkauf! Wir hoffen, dass Sie {product} schon ausprobieren konnten.',
+      'Wenn Sie möchten, schreiben Sie eine ehrliche Bewertung (zum Beispiel über {aspects}). Ihre Erfahrung hilft anderen Motorradfahrern bei der Wahl.',
+      '{review_button}',
+      'Sie möchten diese E-Mails nicht mehr bekommen? {unsubscribe_link}',
+    ].join('\n\n'),
+  },
+  fr: {
+    subject: 'Votre avis sincère sur {product}',
+    body: [
+      'Bonjour {first_name},',
+      'Merci pour votre achat ! Nous espérons que vous avez eu le temps d’essayer {product}.',
+      'Si vous le souhaitez, partagez votre avis sincère (par exemple sur {aspects}). Votre expérience aide d’autres motards à choisir.',
+      '{review_button}',
+      'Vous ne souhaitez plus recevoir ces e-mails ? {unsubscribe_link}',
+    ].join('\n\n'),
+  },
+  es: {
+    subject: 'Su opinión sincera sobre {product}',
+    body: [
+      'Hola {first_name}:',
+      '¡Gracias por su compra! Esperamos que ya haya podido probar {product}.',
+      'Si lo desea, comparta su opinión sincera en una reseña (por ejemplo, sobre {aspects}). Su experiencia ayuda a otros motoristas a elegir.',
+      '{review_button}',
+      '¿No quiere recibir más estos correos? {unsubscribe_link}',
     ].join('\n\n'),
   },
   en: {
     subject: 'How is your {product}? Share your honest review',
     body: [
-      'Hi {first_name},',
-      "Thank you for your purchase! We hope you've had the chance to try your {product}.",
+      'Hello {first_name},',
+      'Thank you for your purchase! We hope you have had the chance to try your {product}.',
       'Feel free to share your honest feedback by leaving a review (for example about {aspects}). Your experience helps other riders choose.',
       '{review_button}',
       'Don’t want these e-mails? {unsubscribe_link}',
@@ -127,6 +153,9 @@ const INCENTIVE = W([
   'incentives?', 'cash ?back', 'rebates?', 'refunds?', 'prizes?', 'giveaways?', 'free(?! to)', '\\d+ ?% off', 'in (?:exchange|return) for',
   'sconti', 'sconto', 'scontat[oaie]', 'codice (?:sconto|promozionale)', 'buon[oi] (?:sconto|regalo|acquisto)', 'omaggi(?:o)?', 'regal[oi]',
   'gratis', 'gratuit[oaie]', 'rimbors[oi]', 'premio', 'in cambio',
+  'rabatte?', 'rabattcodes?', 'gutscheine?', 'gutscheincodes?', 'geschenke?', 'kostenlos(?:e[rsnm]?)?', 'prämien?', 'erstattung', 'als dankeschön', 'im gegenzug',
+  '(?:une|votre) remise', 'réductions?', 'cadeaux?', 'bons? d[’\']achat', 'codes? promo', 'gratuit(?:e|s|es)?', 'remboursements?', 'récompenses?', 'en échange',
+  'descuentos?', 'cupón', 'cupones', 'regalos?', 'vales? (?:de|regalo)', 'reembolsos?', 'recompensas?', 'a cambio',
 ].join('|'))
 /** "Feel free to share…" is no offer: the word "free" only counts outside that phrase. */
 const FEEL_FREE = /feel\s+free/giu
@@ -136,12 +165,16 @@ const HAPPY_ONLY = W([
   'if you (?:liked|loved|enjoyed|like|love|enjoy) (?:it|them|your|the)', 'happy customers', 'satisfied customers',
   'before (?:leaving|you leave|writing|you write) (?:a|your) review', 'contact us (?:first|before)',
   'se (?:sei|sei stat[oa]|non sei) (?:soddisfatt[oa]|content[oa]|felice)', 'se ti (?:è|e\'|sono) piaciut[oaie]', 'se ti piace',
-  'clienti soddisfatti', 'prima di (?:lasciare|scrivere) (?:una|la) recensione', 'contattaci prima',
+  'clienti soddisfatti', 'prima di (?:lasciare|scrivere) (?:una|la) recensione', 'contattaci prima', 'ci contatti prima', 'se (?:è|non è) (?:soddisfatt[oa]|content[oa])', 'se le (?:è|sono) piaciut[oaie]',
+  'wenn sie (?:nicht )?(?:zufrieden|unzufrieden|glücklich)', '(?:zufriedene|glückliche) kunden', 'bevor sie (?:eine|ihre) bewertung', '(?:kontaktieren|schreiben) sie uns (?:zuerst|vorher)',
+  'si vous (?:êtes|n[’\']êtes pas) (?:satisfaite?|contente?|heureu(?:x|se))', 'clients satisfaits', 'avant de (?:laisser|publier|écrire) (?:un|votre) avis', 'contactez-nous d[’\']abord',
+  'si (?:está|no está|queda) (?:satisfech[oa]|content[oa])', 'si le ha gustado', 'clientes satisfechos', 'antes de (?:dejar|escribir) (?:una|su) reseña', 'contáctenos primero',
 ].join('|'))
 
 const FIVE_STARS = W([
   '5[ -]?stars?', 'five[ -]?stars?', '5 ?/ ?5', 'full marks', '(?:top|highest|maximum|best) rating', '(?:positive|good|great|glowing|nice) review',
   '5 stelle', 'cinque stelle', 'recensione (?:positiva|a 5 stelle|a cinque stelle)', '(?:buona|bella|ottima) recensione', 'valutazione massima', 'massimo dei voti',
+  '(?:5|fünf) sterne', '(?:positive|gute|tolle) bewertung', '(?:5|cinq) étoiles', '(?:avis|commentaire) positif', '(?:5|cinco) estrellas', '(?:reseña|valoración) positiva', 'buena reseña',
 ].join('|')) // plus the stars themselves, below
 const STAR_SIGNS = /★{4,}|⭐{4,}/u
 
@@ -303,5 +336,7 @@ export function requestTextSegments(body: string): RequestTextSegment[] {
 
 /** Fills {first_name}, {product} and {aspects} (plain text: the caller escapes for HTML). */
 export function fillRequestText(text: string, values: { firstName: string; product: string; aspects: string }): string {
-  return text.replaceAll('{first_name}', values.firstName).replaceAll('{product}', values.product).replaceAll('{aspects}', values.aspects)
+  // No name: "Guten Tag {first_name}," becomes "Guten Tag,".
+  const greeted = values.firstName ? text.replaceAll('{first_name}', values.firstName) : text.replace(/[ \u00a0]?\{first_name\}/g, '')
+  return greeted.replaceAll('{product}', values.product).replaceAll('{aspects}', values.aspects)
 }

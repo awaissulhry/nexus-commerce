@@ -22,7 +22,7 @@ import type { TermTab } from '../address'
 import { Go, HowTag, NewsLine, SearchMove } from './parts'
 import { StateCell, type Line, type Opens } from './SearchesList'
 import { helped } from './helped'
-import { ACCOUNTS, asker, askedSaid, backHeld, barOf, cash, checksOf, goesBack, goesTo, harvestedAt, isPage, isPart, isWorse, judgedIn, lockOf, makerOf, matchWord, mayskip, nameOf, pct, plural, repairOf, searches, sendHeld, SKIPS, stateOf, together, type Bar, type Row } from './searchModel'
+import { ACCOUNTS, asker, askedSaid, backHeld, barOf, bidSaid, cash, checksOf, goesBack, goesTo, harvestedAt, isPage, isPart, isWorse, judgedIn, lockOf, makerOf, matchWord, mayskip, nameOf, pct, plural, repairOf, searches, sendHeld, SKIPS, stateOf, together, type Bar, type Row } from './searchModel'
 import type { Numbers } from './useNumbers'
 import type { SearchTasks } from './useSearchTasks'
 
@@ -126,7 +126,7 @@ function About(p: ViewProps) {
     { label: 'Kind', value: isPage(c) ? 'A product page' : 'What a buyer typed' },
     { label: 'Product', value: <Go href={c.product.href}>{c.product.name}</Go> },
     ...(to ? [{ label: past ? 'It went to' : 'Goes to', value: <span className="ads-h-wrap">{to.portfolio && <><Go href={to.portfolio.href}>{to.portfolio.name}</Go> › </>}<Go href={to.campaignHref}>{to.campaign}</Go> › <Go href={to.groupHref}>{to.group}</Go></span>, hint: `${to.portfolio ? 'portfolio › ' : ''}campaign › ad group${to.isNew ? ', all new' : ''}` }] : []),
-    { label: past ? 'Bid now' : 'First bid', value: past ? (keyword === undefined ? 'Hidden' : keyword === null ? 'Not known' : cash(c, keyword)) : c.startBidCents === null ? 'None yet' : cash(c, c.startBidCents), hint: past ? undefined : c.startBidCents === null && to?.isNew ? 'you see it before you say yes' : why(c.bidWhy) },
+    { label: past ? 'Bid now' : 'First bid', value: past ? (keyword === undefined ? 'Hidden' : keyword === null ? 'Not known' : cash(c, keyword)) : c.startBidCents === null ? 'None yet' : cash(c, c.startBidCents), hint: past ? undefined : c.startBidCents === null && to?.isNew ? 'you see it before you say yes' : bidSaid(c.bidWhy) },
     { label: 'Who bids on it now', value: past ? 'Its own keyword' : `${plural(c.sources.length, 'wide place')}, no own bid` },
     { label: 'Shop', value: <span className="ads-row tight"><ChannelMark channel="amazon" size={15} />Amazon {marketName(c.market)}</span> },
     ...(mine.length > 1 ? [{ label: 'In this question', value: searches(mine.length), hint: 'One answer decides them all, with their blocks' }] : []),
@@ -140,8 +140,6 @@ function About(p: ViewProps) {
     </div>
   )
 }
-/** Why the first bid is what it is, in few words. */
-const why = (w: string | null): string | undefined => { const t = (w ?? '').toLowerCase(); return !t ? undefined : t.includes('goal bid') ? 'it fits your target ACoS, and is careful while orders are few' : t.includes('cost per click') ? 'the price of a click now' : t.startsWith('the bid') ? 'the bid of the question' : undefined }
 
 const RESULT: Readonly<Record<string, { word: string; tone: 'positive' | 'warning' | 'neutral' }>> = { landed: { word: 'Blocked', tone: 'positive' }, lifted: { word: 'Open again', tone: 'neutral' }, kept: { word: 'Keeps running', tone: 'neutral' } }
 function Where(p: ViewProps) {

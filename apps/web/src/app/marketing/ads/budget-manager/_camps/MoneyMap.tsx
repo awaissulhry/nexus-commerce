@@ -2,9 +2,10 @@
 
 /** All campaigns as tiles: big = more money, colour = does it earn (said in words too). A press picks it. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Moon } from 'lucide-react'
+import { LockKeyhole, Moon } from 'lucide-react'
 import { Button } from '@/design-system/primitives'
 import { euro, euro0, pct } from '../../_parts/money/format'
+import { widthIn } from '../../_parts/money/room'
 import { EARN, earnBand, shortName, tiles, type Camp } from '../_model/camps'
 
 interface Tile { id: string; name: string; camps: Camp[]; size: number }
@@ -29,10 +30,10 @@ export function MoneyMap({ camps, group, size, picked, onPick }: { camps: readon
     <div className="ads-m-map" ref={box} role="group" aria-label="All campaigns by money">
       {outer.map((r, i) => { const g = groups[i]!, inner = tiles(g.list.map((t) => t.size), { x: 0, y: 0, w: Math.max(0, r.w - 4), h: Math.max(0, r.h - 28) }); return (
         <div className="g" key={g.name} style={{ left: r.x, top: r.y, width: r.w, height: r.h }}>
-          <div className="h">{r.w > 60 && <><b>{g.name}</b>{r.w > 130 && <span>{euro0(g.sum, g.currency)}</span>}</>}</div>
+          <div className="h">{r.w > 60 && <><b title={g.name}>{r.w > 150 ? g.name : g.name.split(', ')[0]}</b>{r.w <= 150 && g.name.endsWith(', only read') && <LockKeyhole size={11} role="img" aria-label="Only read" style={{ flex: 'none' }} />}{r.w > 130 && <span>{euro0(g.sum, g.currency)}</span>}</>}</div>
           <div className="in">{inner.map((t, j) => { const m = g.list[j]!, worst = m.camps.reduce((a, c) => (size(c) > size(a) ? c : a), m.camps[0]!), band = EARN[earnBand(worst)], on = m.camps.every((c) => picked.includes(c.id)), say = words(m); return t.w < 2 || t.h < 2 ? null : (
             <div className="t" key={m.id} style={{ left: t.x, top: t.y, width: t.w, height: t.h }}>
-              <Button variant="ghost" className="tile" aria-pressed={on} aria-label={say} title={say} onClick={() => onPick(m.camps.map((c) => c.id))} style={{ '--c': band.c, '--m': band.m } as CSSProperties}>{t.w > 44 && t.h > 20 && <><b>{shortName(m.name, g.name)}</b>{t.h > 38 && <span>{euro0(m.size, worst.line.currency)}</span>}</>}</Button>
+              <Button variant="ghost" className="tile" aria-pressed={on} aria-label={say} title={say} onClick={() => onPick(m.camps.map((c) => c.id))} style={{ '--c': band.c, '--m': band.m } as CSSProperties}>{t.w > 44 && t.h > 20 && <><b>{shortName(m.name, g.name)}</b>{t.h > 38 && t.w - 14 >= widthIn(euro0(m.size, worst.line.currency)) * 11.5 && <span>{euro0(m.size, worst.line.currency)}</span>}</>}</Button>
               {m.camps.some((c) => c.sleeps) && t.w > 26 && t.h > 22 && <Moon className="moon" size={12} aria-hidden />}
             </div>) })}</div>
         </div>) })}

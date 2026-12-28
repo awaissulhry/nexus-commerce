@@ -15,6 +15,7 @@
  * filter them by kind, location or product, so those filters are held there with the reason (honest UI).
  */
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
+import { variantTitle } from '../../_lib/variantTitle'
 
 export const RESERVED_TABS = ['active', 'expired', 'consumed', 'released', 'all'] as const
 export type ReservedTab = (typeof RESERVED_TABS)[number]
@@ -214,7 +215,7 @@ export function reservedRow(r: ApiReservation): ReservedRow {
     settlesBy = 'Ends by itself'
   }
   const canRelease = open && !r.source && (r.reason === HAND_MADE_ORDER_HOLD || (RELEASABLE.includes(kind) && !r.orderId))
-  const title = r.product ? (r.variant && !r.product.name.endsWith(r.variant) ? `${r.product.name} · ${r.variant}` : r.product.name) : 'Product no longer in the catalog'
+  const title = r.product ? variantTitle(r.product.name, r.variant) : 'Product no longer in the catalog'
   return {
     id: r.id,
     kind,
@@ -305,7 +306,7 @@ export function refusalWords(action: 'release' | 'writeOff', code: string | null
   const said = (error ?? '').trim()
   if (code === 'ALREADY_SETTLED') return { title: 'Already done', line: `${said || 'This reservation was already settled.'} ${action === 'release' ? 'Nothing to release.' : 'Nothing to write off.'}` }
   if (code === 'pool_hold') return { title: said || 'These units are kept for another business in the shared pool.', line: `Ask them, or wait for it to end. ${nothing}` }
-  return { title: said || (action === 'release' ? 'Not released' : 'Not written off'), line: code ? `${nothing} (${code})` : nothing }
+  return { title: said || (action === 'release' ? 'Not released' : 'Not written off'), line: nothing }
 }
 
 /** The units of a row in words: "1 unit" / "5 units". */

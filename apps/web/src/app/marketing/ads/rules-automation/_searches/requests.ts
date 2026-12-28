@@ -5,15 +5,17 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
-import { lostWords } from '../../_shared/lostWords'
+import { isLost, lostWords, saysLost } from '../../_shared/lostWords'
 import { newPress, pressIn, queuedIn, sendPress, wasStopped, type PressIn } from '../../_parts/press'
 import { stopChange, type Stopped } from '../../_parts/stopChange'
-import { stopAtOf, type Queued } from '../../_parts/stopTime'
+import { STOP_LOST, stopAtOf, type Queued } from '../../_parts/stopTime'
 import type { RowSaid } from './useActs'
+import { nothingBack, whyNotBack } from '../../_shared/wentBack'
+import { serverWords } from '../../_shared/serverWords'
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 /** A write's answer: the body, or the refusal in the server's words with its status (409: something moved since the look). */
-export type Sent<T> = { ok: true; data: T } | { ok: false; status: number; words: string }
+export type Sent<T> = { ok: true; data: T } | { ok: false; status: number; words: string; /** The refusal as it came: some say what moved. */ body?: unknown }
 
 /** The server's own words from a refusal, else "HTTP <status>". Pure. */
 export function refusalOf(status: number, body: unknown): string {
@@ -22,7 +24,7 @@ export function refusalOf(status: number, body: unknown): string {
   return `HTTP ${status}`
 }
 /** The same for a write: when the server only broke, nobody knows if it is done. */
-export function noOf(status: number, body: unknown): string { const no = refusalOf(status, body); return status >= 500 && (no === `HTTP ${status}` || no === 'Internal Server Error') ? lostWords() : no }
+export function noOf(status: number, body: unknown): string { const no = refusalOf(status, body); return status >= 500 && (no === `HTTP ${status}` || /^internal server error$/i.test(no)) ? lostWords() : no }
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch(`${getBackendUrl()}${path}`, { cache: 'no-store', signal }), body = await r.json().catch(() => null)
   if (!r.ok) throw new Error(refusalOf(r.status, body))
@@ -33,14 +35,15 @@ export async function send<T>(path: string, body: unknown, once?: string, method
   try {
     const init: RequestInit = { method, cache: 'no-store', ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }) }, url = `${getBackendUrl()}${path}`
     const [r, j] = once ? await sendCommand(commandKeyFor(once), url, init).then((x) => [x.response, x.body] as const) : await fetch(url, init).then(async (x) => [x, await x.json().catch(() => null)] as const)
-    return r.ok ? { ok: true, data: j as T } : { ok: false, status: r.status, words: noOf(r.status, j) }
+    return r.ok ? { ok: true, data: j as T } : { ok: false, status: r.status, words: noOf(r.status, j), body: j }
   } catch {
     return { ok: false, status: 0, words: lostWords() }
   }
 }
 
 /** For a route that can say `ok: false` with a good status. */
-export const plainly = <T,>(out: Sent<T>): Sent<T> => (out.ok && (out.data as { ok?: unknown } | null)?.ok === false ? { ok: false, status: 409, words: refusalOf(409, out.data) } : out)
+/** An undo that put nothing back answers "ok" too (`_shared/wentBack.ts`). */
+export const plainly = <T,>(out: Sent<T>): Sent<T> => (out.ok && nothingBack(out.data) ? { ok: false, status: 409, words: serverWords(whyNotBack(out.data)) } : out.ok && (out.data as { ok?: unknown } | null)?.ok === false ? { ok: false, status: 409, words: refusalOf(409, out.data) } : out)
 
 // ── yes and no ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -111,5 +114,7 @@ export const stopWith = (drop: (approvalId: string) => Promise<{ ok: true } | { 
   const out = way === 'own' ? await drop(of) : await takeBackApproval(of)
   if (out.ok) return { ok: true, sent: false, words: way === 'own' ? 'Stopped. Nothing was sent' : 'Stopped. It waits for you again' }
   const late = LATE.test(out.words)
-  return { ok: false, sent: late, words: late ? 'Too late to stop it: Amazon gets it now' : out.words }
+  // No answer, or Nexus could not do it: nothing is decided, and Stop stays.
+  if (!late && ('status' in out ? isLost(out as { status: number }) : saysLost(out.words))) return { ok: false, sent: false, again: true, words: STOP_LOST }
+  return { ok: false, sent: late, words: late ? 'Too late to stop it: Amazon gets it now' : `Not stopped: ${out.words}` }
 }

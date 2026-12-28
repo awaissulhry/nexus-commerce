@@ -3,6 +3,7 @@
  * the bulk plan are pure (review-inbox-query.ts); this file runs the reads and writes. Every Review read goes through
  * `inboxWhere` → `visibleReviewWhere`, so fixture rows never show or count.
  */
+import { variationBag } from '../pim/shared-variation-values.js'
 import { reviewDueAt } from '@nexus/shared/review-reply-rules'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
@@ -129,7 +130,7 @@ export async function listInbox(rawQuery: Record<string, unknown>, now: Date = n
         triageStatus: true, assignee: true, channelTopics: true, channelEditedAt: true,
         _count: { select: { media: true } },
         sentiment: { select: { label: true, categories: true } },
-        product: { select: { id: true, name: true, sku: true, parentId: true, variantAttributes: true } },
+        product: { select: { id: true, name: true, sku: true, parentId: true, variantAttributes: true, categoryAttributes: true } },
       },
     }),
     prisma.review.count({ where }),
@@ -176,7 +177,7 @@ export async function listInbox(rawQuery: Record<string, unknown>, now: Date = n
       language: r.language,
       buyer: r.authorName,
       product: r.product
-        ? { id: r.product.id, name: r.product.name, sku: r.product.sku, variant: r.product.parentId ? variantWords(r.product.variantAttributes) : null }
+        ? { id: r.product.id, name: r.product.name, sku: r.product.sku, variant: r.product.parentId ? variantWords(variationBag(r.product)) : null }
         : null,
       order: order ? { id: order.id, label: order.channelOrderId } : null,
       mood: r.sentiment?.label ?? null,

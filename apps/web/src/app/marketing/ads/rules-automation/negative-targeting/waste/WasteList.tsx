@@ -4,6 +4,7 @@
  * The view Wasting: every search, keyword and product page that costs money and does not sell, in the list a person picked with
  * the chips. The saved views of the page before go on working (`ads-neg-wasting`): each column keeps the name they know.
  */
+import { keywordWords } from '../../_shared/aimWords'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Ban, Check, ShieldCheck, X } from 'lucide-react'
 import { EmptyState, Sparkline, type MenuItemDef } from '@/design-system/components'
@@ -113,7 +114,7 @@ function List(p: WasteListProps & { shape: Shape; land: boolean }) {
       num({ colId: 'acos', headerName: 'ACoS', hide: true, width: 100, valueGetter: (x) => d(x.data)?.acosPct, valueFormatter: (x) => { const v = d(x.data)?.acosPct; return v == null ? (d(x.data)?.orders ? '–' : 'No sale') : `${v.toFixed(1)}%` } }),
       num({ colId: 'spend90', headerName: 'Wasted, 90 days', hide: true, width: 152, valueGetter: (x) => x.data?.r.w.d90?.spendCents, valueFormatter: (x) => (x.data ? cash(x.data.r.w, x.data.r.w.d90 ? x.data.r.w.d90.spendCents : null) : '') }),
       num({ colId: 'stockOut', headerName: 'Days without stock', hide: true, width: 166, valueGetter: (x) => x.data?.r.w.stockOutDays }), num({ colId: 'stillServes', headerName: 'Also runs in', hide: true, width: 130, valueGetter: (x) => x.data?.r.w.stillServesIn }),
-      { colId: 'via', headerName: 'Shown through', hide: true, width: 170, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.w.via?.name ?? '–' }, { colId: 'market', headerName: 'Market', hide: true, width: 110, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && marketName(x.data.r.w.market) },
+      { colId: 'via', headerName: 'Shown through', hide: true, width: 170, cellClass: 'nds-ag-cell', valueGetter: (x) => keywordWords(x.data?.r.w.via?.name ?? '–') }, { colId: 'market', headerName: 'Market', hide: true, width: 110, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && marketName(x.data.r.w.market) },
       { colId: 'group', headerName: 'Ad group', hide: true, width: 170, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.w.adGroup.name },
     ] satisfies ColDef<Line>[]).map((c): ColDef<Line> => ({ ...c, equals: () => false }))
     // The widths are measured on the words of the list that is open, not on each press.

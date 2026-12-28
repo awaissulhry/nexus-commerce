@@ -9,7 +9,8 @@ import { SlidersHorizontal } from 'lucide-react'
 import { countRoom, type AdsRoom, type AdsRoomHelper, type AdsRoomStep } from '@nexus/shared/ads-room'
 import type { AdsOverviewGaps } from '@nexus/shared/ads-overview'
 import { claudeApi } from '@/app/settings/ai/claude/claudeApi'
-import { Banner, MetricStrip, Modal, Tabs } from '@/design-system/components'
+import { Banner, Modal, Tabs } from '@/design-system/components'
+import { Tiles } from '../../../_parts/money/Tiles'
 import type { ReviewConflict } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
@@ -38,7 +39,7 @@ import { Helpers } from './Helpers'
 import { HELPER_TABS, HelperWindow, type HelperTab } from './HelperWindow'
 import { LookAndSave, type LookLine } from './LookAndSave'
 import { looksOf, troubleOf, type Clashes } from './looks'
-import { ADS, changeOf, claudeLines, claudeNow, headOf, inPlaces, LIMITS, nameOf, NONE, pick, pickMany, tidy, WORD, type Chosen, type Draft, type Shop, type Show } from './model'
+import { ADS, AI_HIDDEN, changeOf, claudeLines, claudeNow, headOf, inPlaces, LIMITS, nameOf, NONE, pick, pickMany, tidy, WORD, type Chosen, type Draft, type Shop, type Show } from './model'
 import { archiveHeld, shelfWays, stepWays } from './saves'
 import { useRoom } from './useRoom'
 import { Next } from './Next'
@@ -50,7 +51,7 @@ const WORDS_PAGE = `${ADS}/rules-automation/negative-targeting?protected=1`
 export function ControlRoom() {
   const [q, put] = useAddress(readRoom), router = useRouter(), where = useWhere(), facts = useFrameFacts(), amazonAsk = whereAsked('amazon', where), ebayAsk = whereAsked('ebay', where), tab = tabOf(q), away = goesTo(q)
   const { room: read, claude, again } = useRoom(), room = read.data, win = q.get('win'), openId = q.get('open'), show = showOf(q.get('show'))
-  const mayRules = usePermission('ads.automation.manage'), mayCampaigns = usePermission('ads.campaigns.manage'), mayRun = usePermission('sync.manage'), mayAi = usePermission('ai.run'), maySafe = usePermission('settings.security.manage'), held = mayRules ? null : 'Needs the permission to change ads automation'
+  const mayRules = usePermission('ads.automation.manage'), mayCampaigns = usePermission('ads.campaigns.manage'), mayRun = usePermission('sync.manage'), mayAi = usePermission('ai.run'), seesAi = usePermission('ai.view'), maySafe = usePermission('settings.security.manage'), held = mayRules ? null : 'Needs the permission to change ads automation'
   const [draft, setDraft] = useState<Draft>({}), [chosen, setChosen] = useState<Chosen>(NONE), [dial, setDial] = useState<{ shop: Shop; to: AdsRoomStep } | null>(null), [claudeAsk, setClaudeAsk] = useState<boolean | null>(null), [review, setReview] = useState(false), [shelf, setShelf] = useState<readonly AdsRoomHelper[] | null>(null), [said, setSaid] = useState<{ tone: 'success' | 'danger'; title: string; more?: string } | null>(null), [campsSeen, setCampsSeen] = useState(tab === 'campaigns'), [campsDirty, setCampsDirty] = useState(0), leave = useLeave(Object.keys(draft).length + campsDirty)
   useEffect(() => { if (tab === 'campaigns') setCampsSeen(true) }, [tab])
   useEffect(() => { if (away) router.replace(away) }, [away, router])
@@ -89,9 +90,9 @@ export function ControlRoom() {
       {room?.amazon?.test && <Banner tone="info" title="Changes go to the test account of Amazon">Your real ads do not change, whatever the switches say. Only a new version of Nexus changes this.</Banner>}
       {blind && <Banner tone="danger" title={`The switch of ${listOf([!room!.amazon && 'Amazon', !room!.ebay && 'eBay'].filter((x): x is string => !!x))} could not be read`} action={<Button size="sm" onClick={again}>Try again</Button>}>Until it can, Nexus acts as if it is on Ask me. Nexus tries again every minute.</Banner>}
       {room?.noWords && <Banner tone="warning" title="No protected words yet" action={<Button size="sm" asChild><AdsLink href={WORDS_PAGE}>Protect my words</AdsLink></Button>}>Rules that block, or make searches keywords, stay on Ask me until your brand words are safe.</Banner>}
-      <Dials head={failed ? { tone: 'unread', title: 'Not sure if Nexus is on', says: 'The state could not be read. Your helpers go on as before.' } : head} room={room} claude={claude.rules?.autonomy ?? null} claudeUnread={!!claude.error && !claude.rules} held={held} heldClaude={claude.rules?.autonomy.paused ? (maySafe ? null : 'Needs the security permission') : mayAi ? null : 'Needs the permission to use the AI'}
+      <Dials head={failed ? { tone: 'unread', title: 'Not sure if Nexus is on', says: 'The state could not be read. Your helpers go on as before.' } : head} room={room} claude={claude.rules?.autonomy ?? null} claudeUnread={!!claude.error && !claude.rules} claudeHidden={!seesAi} held={held} heldClaude={claude.rules?.autonomy.paused ? (maySafe ? null : 'Needs the security permission') : mayAi ? null : 'Needs the permission to use the AI'}
         onDial={(shop, to) => { if (room?.[shop] && to !== room[shop]!.step) setDial({ shop, to }) }} onClaude={(pause) => setClaudeAsk(pause)} onStop={() => put({ win: 'stop' })} onStart={() => put({ win: 'start' })} />
-      <MetricStrip minTileWidth={180} metrics={[
+      <Tiles minTileWidth={180} metrics={[
         { label: 'Work alone', value: num(n?.alone, failed), accent: 'var(--nds-success)', hint: room?.amazon?.stopped && room.ebay?.stopped ? 'Only the guards' : 'Inside your limits', active: tab === 'helpers' && show === 'AUTO', onClick: () => flip('AUTO') },
         { label: 'Ask you first', value: num(n?.ask, failed), accent: 'var(--nds-primary)', hint: !list ? (failed ? 'Could not be read' : 'Reading…') : waits ? `${plural(waits, 'question')} ${waits === 1 ? 'waits' : 'wait'} for you` : 'No question waits', active: tab === 'helpers' && show === 'ASK', onClick: () => flip('ASK') },
         { label: 'Only watch, or off', value: num(n && n.watch + n.off, failed), accent: 'var(--nds-text-3)', hint: n ? `${n.watch} watch, ${n.off} are off` : failed ? 'Could not be read' : 'Reading…', active: tab === 'helpers' && show === 'quiet', onClick: () => flip('quiet') },
@@ -102,7 +103,7 @@ export function ControlRoom() {
       {tab === 'helpers' && (failed ? <NotRead what="The helpers" onRetry={again}>This does not mean that nobody works. Your helpers go on as before. Nexus tries again every minute.</NotRead> : !room || !list ? <ReadingLines rows={9} label="the helpers" /> : <>
         {unread.length > 0 && <NotRead what={listOf(unread)} onRetry={again}>What was not read is missing in the list. This does not mean that it does nothing.</NotRead>}
         {looks.length > 0 && <Banner tone="warning" title={`${plural(looks.length, 'thing')} to look at`}><ul className="ads-cr-looks">{looks.map((l) => <li key={l.id}><span><b>{l.title}.</b> {l.says}</span><Button size="sm" onClick={() => open(l.helper)}>{l.button}</Button></li>)}</ul></Banner>}
-        <Helpers room={room} list={list} claude={lines} claudeHeld={claudeHeld} claudeUnread={claude.error} show={show} onShow={setShow} chosen={chosen} onChosen={setChosen} draft={draft} onStep={(h, s) => setDraft((d) => pick(d, h, s))} onMany={(rows, s) => setDraft((d) => pickMany(d, rows, s))} onArchive={setShelf} held={held} onOpen={open} onClaude={(l) => put({ open: 'claude', kind: l.tools[0]!.name, in: null }, true)} onNew={() => put({ win: 'new' }, true)} />
+        <Helpers room={room} list={list} claude={lines} claudeHeld={claudeHeld} claudeUnread={seesAi ? claude.error : AI_HIDDEN} show={show} onShow={setShow} chosen={chosen} onChosen={setChosen} draft={draft} onStep={(h, s) => setDraft((d) => pick(d, h, s))} onMany={(rows, s) => setDraft((d) => pickMany(d, rows, s))} onArchive={setShelf} held={held} onOpen={open} onClaude={(l) => put({ open: 'claude', kind: l.tools[0]!.name, in: null }, true)} onNew={() => put({ win: 'new' }, true)} />
         {ids.length > 0 && <SaveBar column="step" rows={ids} count={ids.length} message={<><b>{plural(ids.length, 'helper')}</b> with a new step, not saved</>} applyLabel="Look and save…" onApply={() => setReview(true)} onDiscard={() => setDraft({})} />}
       </>)}
       {/* What is picked there and not saved stays when a person looks at another tab. */}

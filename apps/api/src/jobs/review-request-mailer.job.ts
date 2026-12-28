@@ -31,7 +31,7 @@ import { recordCronRun } from '../utils/cron-observability.js'
 import { schedulePendingOrders } from '../services/reviews/review-scheduler.service.js'
 import { readShopReviewPage, reviewLinkFor, type ShopReviewPage } from '../services/reviews/review-links.service.js'
 import { sendReviewRequestEmail } from '../services/reviews/review-request-email.service.js'
-import { requestTextLanguageFor, ruleTextFor } from '@nexus/shared/review-request-text'
+import { ruleTextFor } from '@nexus/shared/review-request-text'
 import {
   AMAZON_SOLICITATION_MAX_DAYS,
   AMAZON_SOLICITATION_MIN_DAYS,
@@ -40,9 +40,15 @@ import {
   benignSuppressedReason,
   outsideWindowUpdate,
 } from '../services/reviews/amazon-solicitations.service.js'
-import { sendSentimentCheckEmail, resolveLocaleForMarketplace } from '../services/reviews/sentiment-check-email.service.js'
+import { sendSentimentCheckEmail } from '../services/reviews/sentiment-check-email.service.js'
+import { nameForBuyer } from '../services/messages/automation/compose.js'
+import { WITH_THE_BUYER } from '../services/messages/thread-rules.js'
+import { buyerLanguageOf } from '../services/outside/buyer-language.js'
+import { readNumberForBuyer } from '../services/orders/number-for-buyer.js'
 import { readReviewMailerState } from '../services/reviews/review-mailer-state.service.js'
-import { EBAY_ASKS_CODE, EBAY_ASKS_WORDS, MAX_TRIES, RETRY_BACKOFF_HOURS } from '../services/reviews/review-queue-words.js'
+import {
+  ANSWERED_CODE, ANSWERED_WORDS, CHAT_OPEN_CODE, chatIsOpen, EBAY_ASKS_CODE, EBAY_ASKS_WORDS, MAX_TRIES, ownMailTooLate, RETRY_BACKOFF_HOURS, RULE_EXCLUSION_PREFIX, stopBeforeSend, TOO_LATE_CODE, TOO_LATE_WORDS,
+} from '../services/reviews/review-queue-words.js'
 import { nextDaySendSlot, nextSendSlot, type SendHourContext, type SendWindowRow } from '../services/reviews/review-timing.service.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
@@ -101,6 +107,8 @@ export interface MailerTickResult {
   byMarket: Record<string, MailerOutcome>
   /** Due outside their send hours: moved to the next send hour (the hourly run only). */
   waitingForSendHour?: number
+  /** Due, but the buyer's chat about a problem, a return or the size is open: looked at again tomorrow. */
+  waitingForChat?: number
 }
 
 export interface MailerRunOptions {
@@ -115,6 +123,11 @@ export interface MailerRunOptions {
    * delivery dates, nor schedules new orders, nor brings other failed requests back: it sends these, if due.
    */
   onlyIds?: string[]
+  /**
+   * A person looked at this one request and sends it all the same (the Requests page, one row): the buyer's chats do not
+   * hold it. A return, a refund and a cancel hold it always.
+   */
+  afterALook?: boolean
 }
 
 export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<MailerTickResult> {
@@ -219,10 +232,19 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
           deliveredAt: true,
           customerEmail: true,
           customerName: true,
+          // An own shop's order names no market: the country of the parcel says the buyer's language.
+          shippingAddress: true,
+          shippingAddressOverride: true,
+          // Asked again right before the send (stopBeforeSend, chatIsOpen): a return nearly always comes after the planning.
+          status: true,
+          cancelledAt: true,
+          returns: { select: { status: true, refundStatus: true } },
+          financialTransactions: { where: { transactionType: 'Refund' }, select: { id: true } },
+          buyerThreads: { where: WITH_THE_BUYER, select: { topic: true, state: true } },
           items: {
             take: 1,
             select: {
-              product: { select: { name: true, productType: true } },
+              product: { select: { id: true, name: true, productType: true, parentId: true, parent: { select: { name: true } } } },
             },
           },
         },
@@ -231,12 +253,12 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
       // its response before firing Solicitations / writing emails.
       sentimentCheck: true,
       // RX.6 — the rule's no-response fallback preference. N3 — its own e-mail text per language (null = standard).
-      rule: { select: { fallbackOnNoResponse: true, sendHourLocal: true, emailText: true } },
+      rule: { select: { fallbackOnNoResponse: true, sendHourLocal: true, sendDelayDays: true, emailText: true } },
     },
     take: 200,
   })
 
-  let sent = 0, failed = 0, skipped = 0, tooEarly = 0, waitingForSendHour = 0
+  let sent = 0, failed = 0, skipped = 0, tooEarly = 0, waitingForSendHour = 0, waitingForChat = 0
   const windows = due.length > 0 ? await readSendWindows() : []
   const DAY_MS = 24 * 60 * 60 * 1000
   let sentimentEmailsSent = 0
@@ -268,13 +290,43 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
       continue
     }
 
+    // The buyer opened a return, got the money back, or the order was cancelled since the request was planned: nobody is
+    // asked, before any e-mail (the "How was it?" check included). The reason is the one the planner writes.
+    const drop = async (data: { suppressedReason: string; providerResponseCode: string | null }) => {
+      await prisma.reviewRequest.update({ where: { id: req.id }, data: { status: 'SUPPRESSED', errorMessage: null, nextRetryAt: null, ...data } })
+      skipped += 1
+      tally(order, 'skipped')
+    }
+    const stop = stopBeforeSend(order)
+    if (stop) {
+      await drop({ suppressedReason: `${RULE_EXCLUSION_PREFIX}${stop}`, providerResponseCode: null })
+      continue
+    }
+    // Sending was off, paused or broken for long: what waited too long is not asked any more, so nothing old goes out in a
+    // wave. A person who opens ONE request and sends it decides themselves. Amazon has its own day 30, below.
+    if (!opts.afterALook && order.channel !== 'AMAZON' && ownMailTooLate(order.deliveredAt, req.rule?.sendDelayDays, new Date())) {
+      await drop({ suppressedReason: TOO_LATE_WORDS, providerResponseCode: TOO_LATE_CODE })
+      continue
+    }
+    // Messages: while the buyer's chat about a problem, a return or the size is open, the request waits. When it is done
+    // the buyer is asked like every buyer (never only the happy ones). Amazon's last day may pass meanwhile: not sent then.
+    if (!opts.afterALook && chatIsOpen(order.buyerThreads)) {
+      const tomorrow = nextDaySendSlot(new Date(), hourCtx)
+      if (latest && tomorrow > latest) await drop({ suppressedReason: 'The chat of the buyer was open until the last day', providerResponseCode: CHAT_OPEN_CODE })
+      else {
+        await prisma.reviewRequest.update({ where: { id: req.id }, data: { scheduledFor: tomorrow, providerResponseCode: CHAT_OPEN_CODE } })
+        waitingForChat += 1
+      }
+      continue
+    }
+
     // Live audit B05 — the hourly run sends only inside the request's send hours; a request due at another time (a
     // retry, a late catch-up) waits for the next one. Never past Amazon's last day: then it goes now.
     if (opts.sendHours) {
       const now = new Date()
       const slot = nextSendSlot(now, hourCtx)
       if (slot.getTime() > now.getTime() && (!latest || slot <= latest)) {
-        await prisma.reviewRequest.update({ where: { id: req.id }, data: { scheduledFor: slot } })
+        await prisma.reviewRequest.update({ where: { id: req.id }, data: { scheduledFor: slot, ...(req.providerResponseCode === CHAT_OPEN_CODE ? { providerResponseCode: null } : {}) } })
         waitingForSendHour += 1
         continue
       }
@@ -284,16 +336,17 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
     // call. State machine:
     //   - response=NONE + email never sent  → send "How was it?", defer 5d
     //   - response=NONE + email sent + 5d elapsed → fallback to Solicitations
-    //   - response=POSITIVE → proceed to Solicitations now
-    //   - response=NEGATIVE → SKIPPED (defensive; click handler already did this)
+    //   - answered, happy or not → the page after the answer showed the link to a public review, so our own mail does not
+    //     go out (defensive; the page did this already). Never only the happy ones are asked.
+    //   - Amazon asks every buyer the same way: the answer changes nothing there.
     if (sentimentCheck) {
-      if (sentimentCheck.response === 'NEGATIVE') {
+      if (sentimentCheck.response !== 'NONE' && order.channel !== 'AMAZON') {
         await prisma.reviewRequest.update({
           where: { id: req.id },
           data: {
             status: 'SKIPPED',
-            suppressedReason: 'Diverted to support (negative sentiment)',
-            providerResponseCode: 'DIVERTED_NEGATIVE',
+            suppressedReason: ANSWERED_WORDS,
+            providerResponseCode: ANSWERED_CODE,
             attemptCount,
             lastAttemptAt: new Date(),
           },
@@ -304,7 +357,8 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
       }
 
       if (sentimentCheck.response === 'NONE') {
-        if (!sentimentCheck.sentimentEmailSentAt) {
+        // Past Amazon's last day no "How was it?" goes out either: the window check below ends the request.
+        if (!sentimentCheck.sentimentEmailSentAt && !(latest && latest < new Date())) {
           // First processing — send the "How was it?" email.
           if (!order.customerEmail) {
             // Can't divert without an email. Fall back to direct Solicitations
@@ -314,15 +368,21 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
             const result = await sendSentimentCheckEmail({
               to: order.customerEmail,
               customerName: order.customerName,
-              productName: order.items[0]?.product?.name ?? null,
+              productName: await nameForBuyer(order.items[0]?.product, buyerLanguageOf(order)),
               baseUrl: `${baseUrl}/r/${sentimentCheck.token}`,
-              channelOrderId: order.channelOrderId,
-              // RV.9.3 — locale resolved from Amazon marketplace code
-              // (IT/DE/FR/ES → native; UK/IE → en; unknown → it).
-              locale: resolveLocaleForMarketplace(order.marketplace),
+              channelOrderId: await readNumberForBuyer(order),
+              // The same rule as the page behind its links (services/outside/buyer-language.ts).
+              locale: buyerLanguageOf(order),
             })
-            // Email sending switched off answers ok + dryRun: nothing went out, so it never counts as sent.
+            // Email sending switched off answers ok + dryRun: nothing went out, so it never counts as sent. Our own request
+            // ends here like every other mail then (it does not wait and pile up); Amazon's waits until its day 30.
             if (result.dryRun) {
+              if (order.channel !== 'AMAZON') {
+                await prisma.reviewRequest.update({
+                  where: { id: req.id },
+                  data: { status: 'SKIPPED', suppressedReason: 'Email sending is off', providerResponseCode: 'EMAIL_OFF', lastAttemptAt: new Date(), nextRetryAt: null },
+                })
+              }
               skipped += 1
               tally(order, 'skipped')
               continue
@@ -395,7 +455,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
         }
         // Fall through to the normal Amazon/email branch below.
       }
-      // response=POSITIVE → fall through to normal Solicitations path.
+      // Amazon, answered → its own request, as for every buyer.
     }
 
     try {
@@ -510,16 +570,16 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
           continue
         }
         const firstProduct = order.items[0]?.product ?? null
-        // Italian for Italy, English for every other market. N3 — the asking rule's own text for that language when it
-        // has one that passes the check (side B of an A/B split asks with B's); else the standard text, as before.
-        const locale = requestTextLanguageFor(order.marketplace)
+        // The language of the order, as the "How was it?" mail and the pages behind it. N3 — the asking rule's own text for that
+        // language when it has one that passes the check (side B of an A/B split asks with B's); else the standard text.
+        const locale = buyerLanguageOf(order)
         const result = await sendReviewRequestEmail({
           to: order.customerEmail,
           customerName: order.customerName,
-          channelOrderId: order.channelOrderId,
+          channelOrderId: await readNumberForBuyer(order),
           channel: order.channel,
           marketplace: order.marketplace,
-          productName: firstProduct?.name ?? null,
+          productName: await nameForBuyer(firstProduct, locale),
           productType: firstProduct?.productType ?? null,
           reviewUrl: await reviewLink(order.channel),
           locale,
@@ -622,8 +682,8 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
   const durationMs = Date.now() - startedAt
   lastRunAt = new Date()
   const retried = retriedRows.count
-  lastSummary = `deliverySwept=${deliverySwept} scheduled=${scheduleResult.scheduled} retried=${retried} due=${due.length} sent=${sent} sentimentEmails=${sentimentEmailsSent} failed=${failed} skipped=${skipped} tooEarly=${tooEarly} waitingForSendHour=${waitingForSendHour}${onlyIds ? ` only=${onlyIds.length}` : ''} durationMs=${durationMs}${pipelineWarn}`
-  return { deliverySwept, scheduled: scheduleResult.scheduled, retried, due: due.length, sent, sentimentEmails: sentimentEmailsSent, failed, skipped, tooEarly, durationMs, byChannel, byMarket, waitingForSendHour }
+  lastSummary = `deliverySwept=${deliverySwept} scheduled=${scheduleResult.scheduled} retried=${retried} due=${due.length} sent=${sent} sentimentEmails=${sentimentEmailsSent} failed=${failed} skipped=${skipped} tooEarly=${tooEarly} waitingForSendHour=${waitingForSendHour} waitingForChat=${waitingForChat}${onlyIds ? ` only=${onlyIds.length}` : ''} durationMs=${durationMs}${pipelineWarn}`
+  return { deliverySwept, scheduled: scheduleResult.scheduled, retried, due: due.length, sent, sentimentEmails: sentimentEmailsSent, failed, skipped, tooEarly, durationMs, byChannel, byMarket, waitingForSendHour, waitingForChat }
 }
 
 export async function runReviewMailerCron(): Promise<void> {

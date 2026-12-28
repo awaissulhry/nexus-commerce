@@ -38,7 +38,7 @@ const KNOWN: Readonly<Record<string, Words>> = {
   'rank-modes-no-cpc-ceiling': (n) => ({ title: `${plural(n, 'level')} of the hourly plans ${n === 1 ? 'has' : 'have'} no highest click price`, button: 'Set one', href: `${ADS}/rules-automation/dayparting` }),
   'not-delivering': (n) => ({ title: `${plural(n, 'campaign')} ${n === 1 ? 'is' : 'are'} on and ${n === 1 ? 'does' : 'do'} not run`, button: 'Show them', href: `${ADS}/health` }),
   'failed-mutations': (n) => ({ title: `${plural(n, 'change')} did not arrive at Amazon`, button: 'Look', href: `${ADS}/changelog?went=held,refused,not_known` }),
-  'no-cost-data': (n) => ({ title: `${plural(n, 'product')} with ads ${n === 1 ? 'has' : 'have'} no cost`, button: 'Enter the costs', href: '/products/costs' }),
+  'no-cost-data': (n) => ({ title: `${plural(n, 'product')} with ads ${n === 1 ? 'has' : 'have'} no cost`, button: 'Enter the costs', href: '/pricing?need=NO_COST' }),
   'coverage-gaps': (n) => ({ title: `${plural(n, 'search', 'searches')} of many people ${n === 1 ? 'has' : 'have'} no keyword`, button: 'Look at them', href: `${ADS}/analytics` }),
   'no-min-bid': (n) => ({ title: `${plural(n, 'campaign')} ${n === 1 ? 'has' : 'have'} no lowest bid`, button: 'Set one', href: `${ADS}/rules-automation/control-room?tab=campaigns` }),
 }

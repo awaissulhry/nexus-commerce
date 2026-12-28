@@ -100,6 +100,8 @@ function BoxSizesDialog({ sizes, box, onClose, onReload, onUse }: {
   const save = async () => {
     setTried(true)
     if (!check.body) return
+    // Nothing was typed: the box is taken as it is kept, nothing is sent.
+    if (size && JSON.stringify(f) === JSON.stringify(boxSizeForm(size, box))) { onUse(boxOf(check.body)); return }
     const init = (method: string, body: unknown): RequestInit => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     const ok = size
       ? await write(BOX_COPY.save, `fba-box-size:${size.id}`, `${PATH}/${encodeURIComponent(size.id)}`, init('PUT', { ...check.body, version: size.version }))

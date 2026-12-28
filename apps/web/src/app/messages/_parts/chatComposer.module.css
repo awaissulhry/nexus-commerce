@@ -1,0 +1,81 @@
+.box { --pane-h: 117px; container: composer / inline-size; flex: none; display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-12); border-top: 1px solid var(--nds-border); background: var(--nds-surface); }
+.tools, .foot { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.tools { flex-wrap: wrap; }
+.tools > * { flex: none; }
+.grow { flex: 1 1 0 !important; min-width: 0; }
+.prepared { flex: 0 100 auto; min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.presence { display: inline-flex; align-items: center; gap: var(--nds-space-5); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-warning-text); white-space: nowrap; }
+.cap b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap svg { flex: none; }
+.panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-10); }
+.panes > :only-child { grid-column: 1 / -1; }
+.pane { position: relative; display: flex; flex-direction: column; gap: var(--nds-space-4); min-width: 0; }
+.capRow { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); min-width: 0; }
+.cap { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); line-height: 16px; color: var(--nds-text-2); }
+.area { flex: 1; field-sizing: content; max-height: 32dvh; }
+.suggest { position: absolute; z-index: 5; inset-inline: 0; bottom: calc(100% - 16px); max-height: 252px; margin: 0; padding: var(--nds-space-4); overflow-y: auto; list-style: none; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); box-shadow: var(--nds-shadow-pop); }
+.suggest li { display: flex; flex-direction: column; padding: var(--nds-space-6) var(--nds-space-8); border-radius: var(--nds-radius-sm); font-size: var(--nds-font-size-base); line-height: 17px; color: var(--nds-text); cursor: pointer; }
+.suggest li b { font-weight: var(--nds-font-weight-semibold); }
+.suggest li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
+.suggest li[data-on] { background: var(--nds-wash-primary); }
+.files { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
+.files li { display: inline-flex; align-items: center; gap: var(--nds-space-5); max-width: 100%; padding-inline-start: var(--nds-space-8); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text); }
+.files svg { flex: none; }
+.files a, .files li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+.files small { flex: none; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
+.reason { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-6) var(--nds-space-8); padding: var(--nds-space-6) var(--nds-space-8) var(--nds-space-6) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
+.why { flex: 1 1 200px; display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; font-size: var(--nds-font-size-sm-plus); line-height: 17px; color: var(--nds-text); }
+.why svg { flex: none; color: var(--nds-text-3); }
+.notKept { display: flex; align-items: center; gap: var(--nds-space-6); margin: 0; font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); color: var(--nds-danger-text); }
+.notKept svg { flex: none; }
+.check { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; font-size: var(--nds-font-size-sm-plus); line-height: 17px; color: var(--nds-success-text); }
+.check svg { flex: none; }
+.check[data-tone='empty'] { color: var(--nds-text-muted); }
+.check[data-tone='warn'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-semibold); }
+.check[data-tone='bad'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
+.sides, .short { display: none; }
+.sending { display: flex; align-items: center; gap: var(--nds-space-14); }
+.sendingWords { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-2); font-size: var(--nds-font-size-base); font-variant-numeric: tabular-nums; color: var(--nds-text); }
+.sendingWords span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
+
+/* The list of saved answers is as wide as both boxes: a name stands in one line. */
+.pane:not(:only-child) .suggest { width: calc(200% + var(--nds-space-10)); }
+.pane:not(:only-child)[data-pane='local'] .suggest { inset-inline-start: auto; }
+/* Beside the list and the order: the reason and the check line have a line of their own, so that other words in a button move nothing. */
+@container composer (max-width: 660px) {
+  .box > * { --pane-h: 100px; }
+  .why { flex-basis: 100%; }
+  .reason { justify-content: flex-end; }
+  .foot { flex-wrap: wrap; justify-content: flex-end; }
+  .check { flex: 1 0 100%; }
+  .foot > .grow { display: none; }
+}
+
+/* On a phone the tools slide: the soft edge says that more stand there, and the room at the end lets the last one stand clear of it.
+   A narrow column of a tablet has the height for a second line, so there no tool is out of sight. */
+@media (max-width: 760px) {
+  @container composer (max-width: 480px) {
+    .tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-inline-end: var(--nds-space-24); mask-image: linear-gradient(to left, transparent, black var(--nds-space-24)); }
+  }
+}
+/* A narrow column (a phone, or a small window): one text at a time, the buttons take their own row. */
+@container composer (max-width: 480px) {
+  .tools .grow, .prepared { display: none; }
+  .sides { display: flex; gap: var(--nds-space-6); }
+  .panes { grid-template-columns: minmax(0, 1fr); }
+  .panes[data-side='local'] [data-pane='en'], .panes[data-side='en'] [data-pane='local'] { display: none; }
+  .capRow { display: none; }
+  .pane:not(:only-child) .suggest { bottom: calc(100% + 4px); width: auto; }
+  .pane:not(:only-child)[data-pane='local'] .suggest { inset-inline-start: 0; }
+  .long { display: none; }
+  .short { display: inline; }
+  .foot > :global(.nds-btn), .foot > :global(.nds-tooltip) { display: flex; flex: 1 1 auto; justify-content: center; }
+  .foot > :global(.nds-tooltip) > :global(.nds-btn) { flex: 1; justify-content: center; }
+  .check[data-tone='empty'] { display: none; }
+}
+@media (max-width: 760px) {
+  .box { --pane-h: 96px; padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-12); }
+  /* Small while a person reads the chat; it grows with the words while they write. */
+  .area { max-height: var(--pane-h); }
+  .area:focus { max-height: 26dvh; }
+}

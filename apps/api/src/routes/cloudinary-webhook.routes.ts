@@ -31,6 +31,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
+import { markPhotoGone } from '../services/images/cloudinary-gone.js'
 import { registerRawJsonParser, type RawBodyRequest } from '../utils/webhook.js'
 
 interface CloudinaryNotification {
@@ -104,18 +105,7 @@ const cloudinaryWebhookRoutes: FastifyPluginAsync = async (fastify) => {
 
     if (notificationType === 'delete' && publicId) {
       try {
-        await prisma.digitalAsset.updateMany({
-          where: {
-            storageProvider: 'cloudinary',
-            storageId: publicId,
-          },
-          data: {
-            metadata: {
-              cloudinaryDeletedAt: new Date().toISOString(),
-              cloudinaryDeletedRequestId: body.request_id ?? null,
-            } as never,
-          },
-        })
+        await markPhotoGone(publicId, body.request_id ?? null)
       } catch (err) {
         request.log.error(
           { err, publicId },

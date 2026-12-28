@@ -1,8 +1,8 @@
 import Fastify from 'fastify'
 import { beforeEach, expect, it, vi } from 'vitest'
-const calls = vi.hoisted(() => ({ legacy: vi.fn(), yesterday: vi.fn(), compare: vi.fn(), probe: vi.fn() }))
+const calls = vi.hoisted(() => ({ legacy: vi.fn(), lastDays: vi.fn(), compare: vi.fn(), probe: vi.fn() }))
 vi.mock('../services/amazon-financial-events.service.js', async original => ({
-  ...await original<object>(), syncFinancialEvents: calls.legacy, syncYesterdayFinancialEvents: calls.yesterday,
+  ...await original<object>(), syncFinancialEvents: calls.legacy, syncLastDaysFinancialEvents: calls.lastDays,
   syncFinancialTransactions: calls.compare, probeFinancialTransactionsEnvelope: calls.probe,
 }))
 const routes = (await import('./amazon-financials.routes.js')).default
@@ -30,6 +30,6 @@ it('threads a probe account through the actual route', async () => {
 })
 it('preserves the deliberate legacy default for a valid empty request', async () => {
   expect((await post({})).statusCode).toBe(200)
-  expect(calls.yesterday).toHaveBeenCalledTimes(1)
+  expect(calls.lastDays).toHaveBeenCalledTimes(1)
   expect(calls.compare).not.toHaveBeenCalled()
 })

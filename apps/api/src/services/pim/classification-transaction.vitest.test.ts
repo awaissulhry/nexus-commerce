@@ -5,6 +5,10 @@ const { tx, event } = vi.hoisted(() => ({
 vi.mock('../../db.js', () => ({ default: { $transaction: (fn: (client: typeof tx) => unknown) => fn(tx) } }))
 vi.mock('../product-event.service.js', () => ({ productEventService: { emitTx: event } }))
 import { updateProductClassification } from './product-classification.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
+
 const change = { version: 4, familyId: 'jackets', categoryIds: ['clothing'], primaryId: 'clothing' }
 beforeEach(() => {
   vi.clearAllMocks()

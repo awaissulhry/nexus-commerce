@@ -5,8 +5,13 @@
  * uploaded file, plus the cell addressing that makes an error message something
  * an operator can navigate to rather than just read.
  */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
-import { looksLikeXlsx, assertNotZipBomb, columnLetter, MAX_ISSUES, MAX_ROWS } from './import-validate.js'
+import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
+import { looksLikeXlsx, assertNotZipBomb, columnLetter, validateBulksheetStreaming, MAX_ISSUES, MAX_ROWS } from './import-validate.js'
 import { isExcelJsStreamOrderingBug } from './spreadsheet-adapter.js'
 
 /** Minimal but structurally valid ZIP: one stored entry, real EOCD. */
@@ -112,5 +117,32 @@ describe('documented caps', () => {
   it('are the ones the README and the error messages promise', () => {
     expect(MAX_ROWS).toBe(100_000)
     expect(MAX_ISSUES).toBe(5_000)
+  })
+})
+
+describe('a file kept by another program than Excel', () => {
+  const book = async (change: (xml: string) => string, part: string) => {
+    const wb = new ExcelJS.Workbook()
+    wb.addWorksheet('README').addRows([['Nexus — Amazon Ads bulksheet'], ['Read this first']])
+    wb.addWorksheet('Sponsored Products Campaigns').addRows([['Product', 'Entity', 'Operation', 'Keyword ID', 'Bid'], ['Sponsored Products', 'Keyword', 'Update', '8000000000001', 0.4]])
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer())
+    zip.file(part, change(await zip.file(part)!.async('string')))
+    const dir = mkdtempSync(join(tmpdir(), 'bulksheet-')), file = join(dir, 'file.xlsx'), rows: unknown[] = []
+    try {
+      writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+      const read = await validateBulksheetStreaming(file, async (batch) => { rows.push(...batch) })
+      return { error: read.structuralError, sheet: read.sheet, rows: rows.length }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  const good = { error: undefined, sheet: 'Sponsored Products Campaigns', rows: 1 }
+
+  it('is read, also when its sheets stand under addresses that the streaming reader does not know', async () => {
+    expect(await book((x) => x.replaceAll('Target="worksheets/', 'Target="/xl/worksheets/'), 'xl/_rels/workbook.xml.rels')).toEqual(good)
+  })
+
+  it('as Excel writes it: a sheet that can be seen says nothing about that', async () => {
+    expect(await book((x) => x.replaceAll(' state="visible"', ''), 'xl/workbook.xml')).toEqual(good)
   })
 })

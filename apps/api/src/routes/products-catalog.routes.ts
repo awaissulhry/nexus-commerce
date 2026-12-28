@@ -3,6 +3,10 @@ import { cancelScheduledChange, createScheduledChange, listScheduledChanges, res
 import { OPERATIONAL_IMPACT_TARGET_CAP, parseOperationalImpact, readHardDeletePreflight, readOperationalImpact } from '../services/products/operational-impact.service.js'
 import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import prisma from '../db.js'
+import { sizesLeftBehind } from '../services/products/purge-products.service.js'
+import { whatStays } from '../services/products/stays-under-deleted.js'
+import { DeleteProductsError, moveProductsToDeleted } from '../services/products/soft-delete-products.service.js'
+import { DuplicateProductsError, duplicateProducts } from '../services/products/duplicate-products.service.js'
 import { MasterPricePermissionError, MasterPriceRefusedError, masterPriceService } from '../services/master-price.service.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
 import { BULK_FULFILMENT_REFUSAL } from '../lib/amazon-fulfillment.js'
@@ -683,8 +687,13 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
       // family against 3 tags was 123 sequential round trips, and with `includeChildren` that is
       // the normal case rather than the extreme one.
       let touched = 0
+      // What this press really changes, so an Undo puts back exactly that: a size that had the tag already keeps it.
+      const had = await prisma.productTag.findMany({ where: { productId: { in: targetIds }, tagId: { in: tagIds } }, select: { productId: true, tagId: true } })
+      let changes = had
       if (mode === 'add') {
         const rows = targetIds.flatMap((productId) => tagIds.map((tagId) => ({ productId, tagId })))
+        const held = new Set(had.map((t) => `${t.productId} ${t.tagId}`))
+        changes = rows.filter((r) => !held.has(`${r.productId} ${r.tagId}`))
         const res = await prisma.productTag.createMany({ data: rows, skipDuplicates: true })
         touched = res.count
       } else {
@@ -695,7 +704,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
       }
       // `products` is what the caller asked for expanded to what was actually written, so a
       // client can say "tagged 41 products" instead of guessing.
-      return { ok: true, mode, touched, products: targetIds.length }
+      return { ok: true, mode, touched, products: targetIds.length, changes }
     } catch (err: any) {
       fastify.log.error({ err }, '[products/bulk-tag] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
@@ -902,6 +911,8 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
       const errors: Array<{ id: string; error: string }> = []
       let updated = 0
       let cascadedListings = 0
+      // The status each changed product had, so an Undo puts back exactly that (a size may have had another one).
+      const changes: Array<{ id: string; from: string | null }> = []
       const queuedSyncIds: string[] = []
 
       // Cap N to keep one transaction reasonable. With 50 products at
@@ -933,6 +944,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
             })
             if (r.changed) {
               updated++
+              changes.push({ id, from: r.oldStatus })
               cascadedListings += r.cascadedListingIds.length
               queuedSyncIds.push(...r.queuedSyncIds)
             }
@@ -956,6 +968,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
       return {
         ok: errors.length === 0,
         updated,
+        changes,
         cascadedListings,
         queuedSyncCount: queuedSyncIds.length,
         errors: errors.length > 0 ? errors : undefined,
@@ -965,68 +978,18 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // Copies of products (what is copied, and where it goes: duplicate-products.service.ts).
   fastify.post('/products/bulk-duplicate', async (request, reply) => {
     try {
       const body = request.body as { productIds?: string[]; includeChildren?: boolean }
       const productIds = Array.isArray(body.productIds) ? body.productIds : []
       if (productIds.length === 0) return reply.code(400).send({ error: 'productIds[] required' })
-
-      const sources = await prisma.product.findMany({ where: { id: { in: productIds } } })
-      // Children of the selected PARENTS, so a family can be cloned as a family. Fetched up
-      // front so the cap below counts what will actually be written, not what was selected.
-      const kids = body.includeChildren
-        ? await prisma.product.findMany({
-            where: { parentId: { in: sources.filter((p) => p.parentId === null).map((p) => p.id) }, deletedAt: null },
-          })
-        : []
-      if (sources.length + kids.length > 50) {
-        return reply.code(400).send({
-          error: `that would create ${sources.length + kids.length} products — max 50 per call`,
-        })
-      }
-
-      const stampFor = () => `${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 4)}`
-      // One shape for both passes, so a clone of a variation and a clone of a parent cannot
-      // drift apart in what they carry.
-      const cloneData = (src: typeof sources[number], parentId: string | null) => ({
-        sku: `${src.sku}-COPY-${stampFor()}`,
-        name: `${src.name} (copy)`,
-        basePrice: src.basePrice,
-        totalStock: 0,
-        status: 'DRAFT' as const,
-        brand: src.brand,
-        productType: src.productType,
-        fulfillmentMethod: src.fulfillmentMethod,
-        description: src.description,
-        bulletPoints: src.bulletPoints,
-        keywords: src.keywords,
-        categoryAttributes: (src.categoryAttributes as any) ?? null,
-        // Both were dropped before, so duplicating a parent produced a standalone product that
-        // was not even flagged as a parent — the copy could never hold variations, and a copied
-        // VARIATION was silently promoted out of its family.
-        isParent: src.isParent,
-        parentId,
-      })
-
-      const cloned = []
-      const newIdBySourceParent = new Map<string, string>()
-      // Parents first: a child clone needs its new parent's id to point at.
-      for (const src of sources) {
-        const row = await prisma.product.create({ data: cloneData(src, src.parentId) })
-        if (src.parentId === null) newIdBySourceParent.set(src.id, row.id)
-        cloned.push(row)
-      }
-      for (const kid of kids) {
-        const newParent = newIdBySourceParent.get(kid.parentId as string)
-        if (!newParent) continue
-        cloned.push(await prisma.product.create({ data: cloneData(kid, newParent) }))
-      }
-      // F.1 — keep ProductReadCache in sync so the new rows appear
-      // on /products immediately. Without this the create commits but
-      // the grid (which reads from cache) keeps showing the old list.
-      await refreshCacheRows(cloned.map((c) => c.id))
-      return { ok: true, created: cloned.length, products: cloned.map((c) => ({ id: c.id, sku: c.sku })) }
+      const { products, withoutFamily } = await duplicateProducts(productIds, body.includeChildren === true)
+      // F.1 — keep ProductReadCache in sync so the new rows appear on /products immediately: the grid reads the cache.
+      await refreshCacheRows(products.map((p) => p.id))
+      return { ok: true, created: products.length, products, withoutFamily }
     } catch (err: any) {
+      if (err instanceof DuplicateProductsError) return reply.code(400).send({ error: err.message })
       fastify.log.error({ err }, '[bulk-duplicate] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
@@ -1503,20 +1466,18 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ═══════════════════════════════════════════════════════════════════
-  // F.1 — SOFT DELETE + RESTORE
+  // F.1 — SOFT DELETE
   //
   // POST /api/products/bulk-soft-delete  body: { productIds: string[] }
-  // POST /api/products/bulk-restore      body: { productIds: string[] }
   //
-  // Soft-delete sets Product.deletedAt = now() on each id; restore
-  // clears it back to null. Both write AuditLog rows so the recycle
-  // bin has a who-deleted-when trail. Cascading channel teardown is
+  // Soft-delete sets Product.deletedAt = now() on each id and writes one
+  // AuditLog row each, so the list of deleted products can say who and
+  // when. The way back is `POST /api/products/bulk-restore`
+  // (products-deleted.routes.ts). Cascading channel teardown is
   // intentionally NOT triggered here — operators may restore within
   // minutes; we keep ChannelListings dormant rather than tearing
-  // them down + needing to recreate. The hard-purge job
-  // (jobs/purge-soft-deleted-products.job.ts) cleans up rows with
-  // deletedAt > 30 days old; registered in cron-registry as
-  // 'purge-soft-deleted-products'.
+  // them down + needing to recreate. A deleted product stays until a
+  // person deletes it for good; nothing removes it by itself.
   //
   // Cap: 200 ids per call, mirroring bulk-status.
   // ═══════════════════════════════════════════════════════════════════
@@ -1543,107 +1504,22 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
    *  caller should work in batches rather than have us silently do a partial job. */
   const FAMILY_MAX = 1000
 
-  const flipDeletedAt = async (
-    productIds: string[],
-    target: Date | null,
-    request: any,
-    reply: any,
-    maxProducts = 200,
-  ) => {
-    if (productIds.length === 0) {
-      return reply.code(400).send({ error: 'productIds[] required' })
-    }
-    if (productIds.length > maxProducts) {
-      return reply.code(400).send({
-        error: `max ${maxProducts} products per call (got ${productIds.length})`,
-      })
-    }
-    const actor = userIdFor(request)
-    const action = target ? 'soft-delete' : 'restore'
-
-    const result = await prisma.$transaction(async (tx) => {
-      // Read the current state so the AuditLog before/after snapshot
-      // captures what actually flipped (skips no-op rows where the
-      // bin state already matches the target).
-      const rows = await tx.product.findMany({
-        where: { id: { in: productIds } },
-        select: { id: true, sku: true, deletedAt: true },
-      })
-      const eligible = rows.filter((r) =>
-        target ? r.deletedAt === null : r.deletedAt !== null,
-      )
-      if (eligible.length === 0) {
-        await productReadCacheService.refreshInTransaction(tx, productIds)
-        return { changed: 0, skipped: rows.length }
-      }
-      const updated = await tx.product.updateMany({
-        where: { id: { in: eligible.map((r) => r.id) } },
-        data: { deletedAt: target },
-      })
-      // AuditLog one row per product so the recycle bin can render a
-      // per-row "deleted by X at Y" footer cheaply.
-      await tx.auditLog.createMany({
-        data: eligible.map((r) => ({
-          userId: actor,
-          entityType: 'Product',
-          entityId: r.id,
-          action,
-          before: { deletedAt: r.deletedAt?.toISOString() ?? null },
-          after: { deletedAt: target?.toISOString() ?? null },
-          metadata: { sku: r.sku, source: 'products-bulk' },
-        })),
-      })
-      // Commit the bin state and its grid projection together. Parallel per-row refreshes
-      // conflicted and left deleted rows visible while the live count had already shrunk.
-      await productReadCacheService.refreshInTransaction(tx, productIds)
-      return { changed: updated.count, skipped: rows.length - updated.count }
-    }, { timeout: 30_000 })
-
-    return result
-  }
-
   fastify.post('/products/bulk-soft-delete', {
     preHandler: allowApiKeyScope('products:write'),
   }, async (request, reply) => {
     try {
       const body = request.body as { productIds?: string[]; includeChildren?: boolean }
-      const productIds = Array.isArray(body.productIds) ? body.productIds : []
-      if (productIds.length > 200) return reply.code(400).send({ error: 'max 200 selected products per call' })
-      // Without this a soft-deleted parent leaves its variations alive but unreachable: the grid
-      // lists `parentId: null` only, so they vanish from view while still existing, still
-      // counted, still syncing. Zero such rows exist today, which is luck rather than design.
-      const targetIds = await expandToFamily(productIds, body.includeChildren)
-      if (targetIds.length > FAMILY_MAX) {
-        return reply.code(400).send({
-          error: `that selection expands to ${targetIds.length} products — work in smaller batches`,
-        })
-      }
-      const r = await flipDeletedAt(targetIds, new Date(), request, reply, FAMILY_MAX)
-      // The helper sends its own 400 on validation; if we got here with
-      // an undefined return, the reply is already mailed.
-      if (r === undefined) return
-      return { ok: true, ...r }
+      // `includeChildren`: a main product takes its variations along (`soft-delete-products.service.ts` says why).
+      const { changed, skipped } = await moveProductsToDeleted(Array.isArray(body.productIds) ? body.productIds : [],
+        { withSizes: body.includeChildren === true, actor: userIdFor(request) })
+      return { ok: true, changed, skipped }
     } catch (err: any) {
-      return reply.code(500).send({ error: err?.message ?? String(err) })
+      return reply.code(err instanceof DeleteProductsError ? err.status : 500).send({ error: err?.message ?? String(err) })
     }
   })
 
-  fastify.post('/products/bulk-restore', async (request, reply) => {
-    try {
-      const body = request.body as { productIds?: string[] }
-      const productIds = Array.isArray(body.productIds) ? body.productIds : []
-      const r = await flipDeletedAt(productIds, null, request, reply)
-      if (r === undefined) return
-      return { ok: true, ...r }
-    } catch (err: any) {
-      return reply.code(500).send({ error: err?.message ?? String(err) })
-    }
-  })
-
-  // F.1 — manual hard-delete from the recycle bin. Mirrors the cron
-  // purge-soft-deleted-products.job cascade exactly, but operator-
-  // initiated for rows that should be wiped sooner than the 30-day
-  // window. Two safety rails: (1) row must already be in the bin —
+  // F.1 — "Delete for good" from the recycle bin, operator-initiated.
+  // Two safety rails: (1) row must already be in the bin —
   // either Product.deletedAt is set, or it's a ghost cache row whose
   // Product was already purged but the ProductReadCache entry leaked;
   // (2) the same 200-id cap as the other bulk endpoints.
@@ -1771,7 +1647,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
             // Step 1.2 — the same keys on every path, so a caller never has to test for their
             // presence to know whether anything was refused.
             refused: 0,
-            outcomes: [] as Array<{ productId: string; sku: string | null; outcome: 'deleted' | 'refused'; reasons: string[] }>,
+            outcomes: [] as Array<{ productId: string; sku: string | null; outcome: 'deleted' | 'refused'; reasons: string[]; way?: { label: string; href: string } }>,
             channelCascadeEnqueued: 0,
             channelSkipped: [],
             dependents: {
@@ -1845,7 +1721,14 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
           })
         }
 
+        // A product whose stock still counts stays, and one that is the proof of a transfer or a recall.
+        const held = await whatStays(eligibleIds, tx)
+        for (const [productId, { reason }] of held) orphanWould.push({ productId, reason })
+
         const refusedReasons = new Map<string, string[]>()
+        // Deleting a main product deletes its sizes too (the key cascades): one with sizes that are not going stays.
+        const goingNow = eligibleIds.filter((id) => !orphanWould.some((entry) => entry.productId === id))
+        for (const [productId, reason] of await sizesLeftBehind(goingNow, tx)) orphanWould.push({ productId, reason })
         for (const entry of orphanWould) {
           const existing = refusedReasons.get(entry.productId)
           if (existing) existing.push(entry.reason)
@@ -1977,6 +1860,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
               sku: r.sku,
               outcome: 'refused' as const,
               reasons: refusedReasons.get(r.id) ?? [],
+              ...(held.get(r.id)?.way && refusedReasons.get(r.id)?.[0] === held.get(r.id)?.reason ? { way: held.get(r.id)!.way } : {}),
             })),
           ],
           channelCascadeEnqueued,

@@ -12,6 +12,7 @@
  */
 import type { SheetColumn } from './sheet-columns.service.js'
 import { finding, type FindingRule, type ValueFinding } from './value-verdict.js'
+import { isMoneyKey, moneyReadsTwoWays } from '../../lib/typed-money.js'
 
 export type MeasureValue = { value: number | null; unit: string | null }
 
@@ -318,6 +319,9 @@ function coerceShape(facts: ShapeWriteFacts | undefined, raw: unknown, findings:
   let value = typeof raw === 'string' ? raw.trim() : raw
   if (value === '') return { ok: true, value: null }
   if (facts?.kind === 'number') {
+    // A price of a file or a program: "1.200" is asked, `Number()` made 1.20 of it.
+    const asked = isMoneyKey(facts.key) ? moneyReadsTwoWays(value) : null
+    if (asked) return { ok: false, error: `${named(facts)}: ${asked}` }
     if (typeof value === 'boolean' || !Number.isFinite(Number(value))) return { ok: false, error: `${named(facts)} needs a number` }
     value = Number(value)
   }

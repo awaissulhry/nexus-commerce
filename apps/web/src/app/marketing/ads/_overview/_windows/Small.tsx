@@ -16,6 +16,7 @@ import { Planned } from '../../_parts/Planned'
 import { everyLine } from '../../budget-manager/_data/useCamps'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call, useRead } from '../../rules-automation/dayparting/_data/api'
+import { serverWords } from '../../_shared/serverWords'
 
 /** The only thing that really stops the cost on eBay: its ads have a rate and no bid, so there is no "very low". Each campaign is asked for itself, at once. */
 export function EbayPause({ query, onDone, onClose }: { query: Record<string, string>; onDone: () => void; onClose: () => void }) {
@@ -23,7 +24,7 @@ export function EbayPause({ query, onDone, onClose }: { query: Record<string, st
   const asks = JSON.stringify(query), [got, setGot] = useState<{ lines: AdsManagerCampaignLine[]; all: number } | null>(null), [error, setError] = useState(false), [round, setRound] = useState(0), again = useCallback(() => { setError(false); setRound((n) => n + 1) }, [])
   useEffect(() => { const stop = new AbortController(); everyLine(JSON.parse(asks) as Record<string, string>, stop.signal, { channels: 'ebay', status: 'on,sleeping', sets: 'delivery', fresh: '1' }).then(setGot).catch(() => { if (!stop.signal.aborted) setError(true) }); return () => stop.abort() }, [asks, round])
   const lines = useMemo(() => (got?.lines ?? []).filter((l) => l.channel === 'EBAY'), [got]), over = got ? Math.max(0, got.all - got.lines.length) : 0, [go, setGo] = useState(false), [fixed, setFixed] = useState(lines)
-  const each = async (xs: readonly AdsManagerCampaignLine[], action: 'pause' | 'resume', good: Results[string]): Promise<Results> => { const out: Results = {}; for (const l of xs) { const a = await call<{ ok?: boolean; error?: string }>('POST', `../ebay-ads/campaigns/${encodeURIComponent(l.id)}/action`, { action }); out[l.key] = a.ok && a.body?.ok !== false ? good : { ok: false, words: a.body?.error ?? a.error ?? 'eBay did not take it' } } emitAdsChange('ads.budget.changed'); onDone(); return out }
+  const each = async (xs: readonly AdsManagerCampaignLine[], action: 'pause' | 'resume', good: Results[string]): Promise<Results> => { const out: Results = {}; for (const l of xs) { const a = await call<{ ok?: boolean; error?: string }>('POST', `../ebay-ads/campaigns/${encodeURIComponent(l.id)}/action`, { action }); out[l.key] = a.ok && a.body?.ok !== false ? good : { ok: false, words: serverWords(a.body?.error ?? a.error, { shop: 'eBay' }) } } emitAdsChange('ads.budget.changed'); onDone(); return out }
   if (go) return <Review size={'xl ads-m-top' as 'xl'} atOnce title={`Pause ${many(fixed.length, 'eBay campaign')}`} saveLabel={`Pause ${fixed.length}`} summary="It goes to eBay at once, one campaign after the other." labels={{ undo: 'Start them again', undoing: 'One moment…' }} changes={fixed.map((l) => ({ id: l.key, where: l.name, what: 'Status', now: 'On', next: 'Paused', note: l.market ? marketName(l.market) : undefined }))} send={() => each(fixed, 'pause', { ok: true, words: 'Paused' })} back={(went) => each(fixed.filter((l) => went.includes(l.key)), 'resume', { ok: true, words: 'On again', verb: 'started again' })} onClose={onClose} />
   return (
     <Modal open onClose={onClose} size="md" title={got ? `Pause ${lines.length === 1 ? 'the eBay campaign' : over ? `${lines.length} of ${lines.length + over} eBay campaigns` : `all ${lines.length} eBay campaigns`}?` : 'Pause the eBay campaigns?'} subtitle="This is the only thing that really stops the cost on eBay." footer={<><span className="ads-grow" /><Button onClick={onClose}>Keep them on</Button><Button variant="danger" heldReason={!got ? 'Reading the campaigns' : lines.length ? null : 'No eBay campaign is on'} onClick={() => { setFixed(lines); setGo(true) }}><CirclePause size={14} aria-hidden /> Pause {many(lines.length, 'campaign')}</Button></>}>
@@ -55,8 +56,8 @@ export function StartGuide() {
   const step = (n: number, title: string, sub: string, right: ReactNode) => <Card key={n} step={n} title={title} sub={sub} right={right} />
   return <>
     <Banner tone="info" title="No ads are read yet" icon={<Rocket size={18} aria-hidden />}>Four steps, about 10 minutes. After the first step Nexus reads the last 60 days, and this page fills up by itself.</Banner>
-    {step(1, 'Connect Amazon or eBay', 'You sign in at the shop. Nexus only reads until you say more.', <Button variant="primary" asChild><AdsLink href="/settings/channels">Connect</AdsLink></Button>)}
-    {step(2, 'Say what your products cost', 'Without the costs we cannot show profit.', <Button asChild><AdsLink href="/products/costs">Enter costs</AdsLink></Button>)}
+    {step(1, 'Connect Amazon or eBay', 'You sign in at the shop. Nexus only reads until you say more.', <Button variant="primary" asChild><AdsLink href="/channels">Connect</AdsLink></Button>)}
+    {step(2, 'Say what your products cost', 'Without the costs we cannot show profit.', <Button asChild><AdsLink href="/pricing?need=NO_COST">Enter costs</AdsLink></Button>)}
     {step(3, 'Set your limits', 'The highest bid, the most money a month, the words that are never blocked.', <Button asChild><AdsLink href="/marketing/ads/settings?tab=limits">Set limits</AdsLink></Button>)}
     {step(4, 'Let Nexus ask you', 'It starts at “Ask me”: every change waits for your yes. Later you can say “Auto”.', <Button asChild><AdsLink href="/marketing/ads/suggestions">See how it asks</AdsLink></Button>)}
   </>

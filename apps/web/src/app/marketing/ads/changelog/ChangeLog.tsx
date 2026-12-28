@@ -8,7 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Clock, FileDown, NotebookPen, Undo2 } from 'lucide-react'
 import { ADS_TODAY_MAKERS, type AdsTodayChange, type AdsTodayLog, type AdsTodayLogHead, type AdsTodayMaker, type AdsTodayRun, type AdsTodayStep } from '@nexus/shared/ads-today'
-import { Banner, EmptyState, MetricStrip } from '@/design-system/components'
+import { Banner, EmptyState } from '@/design-system/components'
+import { Tiles } from '../_parts/money/Tiles'
 import { GridPager, type ColDef } from '@/design-system/grid'
 import type { FilterDimension } from '@/design-system/patterns'
 import { Button, Pill, Tag } from '@/design-system/primitives'
@@ -49,7 +50,7 @@ const runCols = (open: Hand<AdsTodayRun>): ColDef<AdsTodayRun>[] => [
 ]
 const controlHref = (c: Control): string => (c.kind === 'rule-level' && c.ruleId ? `/marketing/ads/rules-automation/automations?rule=${encodeURIComponent(c.ruleId)}` : c.kind === 'campaign-allowed' ? '/marketing/ads/campaigns' : c.kind === 'brakes' ? '/marketing/ads/settings?tab=limits' : '/marketing/ads/rules-automation/control-room')
 const controlCols = (back: Hand<Control>): ColDef<Control>[] => [
-  { colId: 'what', headerName: 'What', flex: 1, minWidth: 280, cellClass: cell, valueGetter: (p) => p.data?.what, cellRenderer: (p: { data: Control }) => <b title={p.data.what}>{p.data.what}</b> }, { colId: 'when', headerName: 'When', width: 160, cellClass: cell, valueGetter: (p) => p.data?.at, cellRenderer: (p: { data: Control }) => whenCap(p.data.at) }, { colId: 'who', headerName: 'Who', width: 170, cellClass: cell, valueGetter: (p) => p.data?.by },
+  { colId: 'what', headerName: 'What', flex: 1, minWidth: 280, cellClass: cell, valueGetter: (p) => p.data?.what, cellRenderer: (p: { data: Control }) => <b title={p.data.what}>{p.data.what}</b> }, { colId: 'when', headerName: 'When', width: 160, cellClass: cell, valueGetter: (p) => p.data?.at, cellRenderer: (p: { data: Control }) => whenCap(p.data.at) }, { colId: 'who', headerName: 'Who', width: 208, cellClass: cell, valueGetter: (p) => p.data?.by },
   { colId: 'change', headerName: 'From → to', width: 220, cellClass: cell, valueGetter: (p) => `${p.data?.from ?? ''} ${p.data?.to ?? ''}`, cellRenderer: (p: { data: Control }) => <span className="ads-t-ba">{p.data.from ? `${p.data.from} → ` : ''}<b>{p.data.to ?? '–'}</b></span> },
   { colId: 'more', headerName: 'Nexus may now', width: 150, cellClass: cell, valueGetter: (p) => (p.data ? { true: 'Do more', false: 'Do less', null: '' }[String(doesMore(p.data)) as 'true'] : ''), cellRenderer: (p: { data: Control }) => { const m = doesMore(p.data); return m === null ? <span className="ads-muted">–</span> : <Tag tone={m ? 'info' : 'neutral'}>{m ? 'Do more' : 'Do less'}</Tag> } },
   { colId: 'back', headerName: '', width: 160, sortable: false, cellClass: cell, cellRenderer: (p: { data: Control }) => (p.data.kind === 'rule-level' && p.data.from && p.data.ruleId ? <Button size="xs" onClick={() => back.current(p.data)}><Undo2 size={12} aria-hidden /> Set it back{doesMore(p.data) === false ? '…' : ''}</Button> : <Button size="xs" asChild><AdsLink href={controlHref(p.data)}>Open it…</AdsLink></Button>) },
@@ -99,7 +100,7 @@ export function ChangeLog() {
       {facts.state?.halted && <Banner tone="danger" title={`Everything is stopped ${sinceWords(facts.state.haltedAt)}`} action={<Button size="sm" onClick={() => setStarting(true)}>Start again</Button>}>Nexus changes nothing alone now. You can still take a change back.</Banner>}
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner>}
       {view === 'weeks' ? <Weeks where={where} views={VIEWS} asked={q.get('week')} onWeek={(week) => put({ week })} onView={setView} held={held} /> : <>
-        <MetricStrip minTileWidth={200} metrics={[
+        <Tiles minTileWidth={200} metrics={[
           { label: 'Changes today', value: h ? count(h.today) : head.error ? '–' : '…', accent: 'var(--nds-primary)', hint: h ? (h.newest ? `Newest ${whenCap(h.newest).toLowerCase().replace(/^today /, '')}` : 'Nothing in these days') : head.error ? 'Could not be read' : 'Reading…', trend, onClick: () => put({ ...CLEAR, view: null }) },
           { label: 'By hand', value: h ? count(h.byYou) : head.error ? '–' : '…', accent: 'var(--nds-viz-cat-4)', hint: h?.people ? `By ${plural(h.people, 'person', 'people')}, in these days` : 'In these days', onClick: () => choose({ maker: c.maker.includes('you') ? null : 'you', view: null }), active: c.maker.includes('you') },
           { label: 'On their way', value: h ? count(h.onTheirWay) : head.error ? '–' : '…', accent: 'var(--nds-viz-cat-1)', hint: h?.onTheirWay ? 'What has not left can be stopped' : 'Nothing is on its way', onClick: () => flip('on_its_way'), active: only('on_its_way') },

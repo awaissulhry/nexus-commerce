@@ -14,7 +14,9 @@ describe('the numbers on the menu', () => {
   it('a failed read has no numbers, not zeros', () => { expect(countsOf(null)).toEqual({}); expect(countsOf(null, { alertsOpen: null, questions: null })).toEqual({}) })
   it('all questions as the page counts them, and the alerts that nobody has seen; one failed read does not hide the other', () => {
     expect(countsOf({ pending: 7, families: { bids: 4 } }, { alertsOpen: 5, questions: { pending: 12 } })).toMatchObject({ suggestions: 12, alerts: 5, bids: 4 })
-    expect(countsOf(null, { alertsOpen: 0, questions: { pending: 12 } })).toEqual({ suggestions: 12 })
+    expect(countsOf(null, { alertsOpen: 0, questions: { pending: 12, ideas: 4 } })).toEqual({ suggestions: 12 })
+    // The ideas are still being counted: no number, for the half of one looks like new questions a minute later.
+    expect(countsOf({ pending: 7 }, { alertsOpen: null, questions: { pending: 12, ideas: null } }).suggestions).toBeUndefined()
     expect(countsOf({ pending: 7 }, { alertsOpen: null, questions: null }).suggestions).toBe(7)
   })
 })

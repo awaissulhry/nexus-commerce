@@ -150,7 +150,9 @@ export type AdsOneBackState =
 export const ADS_ONE_KINDS = [
   'budget', 'bid', 'start_bid', 'status', 'name', 'portfolio', 'place_top', 'place_rest', 'place_page', 'places', 'bidding_type', 'first_day', 'last_day', 'target_acos', 'locks', 'limits_bid', 'limits_budget', 'limit_own', 'cap', 'currency', 'found',
   'campaign_new', 'group_new', 'keyword_new', 'product_new', 'ad_new', 'portfolio_new', 'block', 'block_gone', 'kept_off', 'kept_off_over', 'kept_off_no', 'page_one_saw', 'checked', 'harvest_place', 'picture', 'note',
-  'rate', 'rate_cap', 'keywords', 'listings_in', 'listings_out', 'copied', 'accepted', 'matched', 'rule_switch', 'cost', 'other',
+  'rate', 'rate_cap', 'keywords', 'listings_in', 'listings_out', 'copied', 'accepted', 'matched', 'rule_switch', 'cost',
+  // These stand on no campaign: a switch, a stop, a rule, a schedule, a limit, a protected word.
+  'may', 'stop_start', 'rule_level', 'helper', 'rule', 'schedule', 'limit', 'protected', 'other',
 ] as const
 export type AdsOneKind = (typeof ADS_ONE_KINDS)[number]
 
@@ -167,6 +169,8 @@ export interface AdsOneChange {
   before: string | null
   after: string | null
   currency: string | null
+  /** Of a limit of a market, which stands on no campaign. */
+  market?: string
   why: string | null
   /** arrived · on_its_way · refused · nexus (it ends in Nexus) · not_by_us · test */
   /** `stopped`: a person (or Nexus) stopped it before it was sent. The shop never heard of it, so nobody refused it. */

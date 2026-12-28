@@ -11,3 +11,21 @@
   --nds-pill-success-fg: var(--nds-success-text);
   --nds-pill-success-bg: var(--nds-success-soft);
 }
+
+/* A phone's header has ONE row of buttons that slides (DS `phoneCompact`). The main button comes first there: at the end of the
+   row it stood half outside the screen ("Dow…", "New remov…"). */
+@media (max-width: 760px) {
+  .nds-pagehdr.phone-compact > .nds-pagehdr-actions > .nds-btn.primary {
+    order: -1;
+  }
+}
+
+/*
+ * An area with a phone bottom bar (Stock): a bar that sticks to the bottom of the screen ("Adjust · Move · Reserve", "New location") stands
+ * ON that bar. It stood under it: none of its buttons could be pressed. The bottom bar is its 56 px tab, its 1 px rule and the safe area.
+ */
+@media (max-width: 719px) {
+  .nds-area-frame.has-bottombar {
+    --area-foot: calc(var(--nds-space-48) + var(--nds-space-8) + 1px + env(safe-area-inset-bottom));
+  }
+}

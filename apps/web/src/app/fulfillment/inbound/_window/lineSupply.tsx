@@ -82,7 +82,7 @@ function PillFace({ status }: { status: SupplyStatus }) {
   return (
     <>
       <SupplyLevelPill level={status.level} />
-      <span className={s.supplyCover}>{pillCover(status)}</span>
+      <span className={s.supplyCover} title={pillCover(status)}>{pillCover(status)}</span>
     </>
   )
 }

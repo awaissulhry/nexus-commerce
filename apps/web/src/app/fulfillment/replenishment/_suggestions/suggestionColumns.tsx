@@ -22,11 +22,12 @@ import Link from '@/lib/workspaces/Link'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../_ui/table/useChildRows'
 import {
-  coverWords, draftHoldWords, euros, foreignWords, moneyOrDash, noSupplier, openDraftOf, orderByDay, orderByWords, orderStepOf,
+  costHidden, coverWords, draftHoldWords, euros, foreignWords, moneyOrDash, noSupplier, openDraftOf, orderByDay, orderByWords, orderStepOf,
   qtyReason, raiseWords, round1, rowValueCents, speedWords, supplierWords, whyEventNote, whyLines,
   type DisplayRow, type Family, type OrderStep, type SuggestionRow,
 } from './suggestionsModel'
 import { SuggestionSupplyCell } from './supplyParts'
+import { poHref } from '../_orders/ordersParams'
 import s from './suggestions.module.css'
 
 export interface RowVerbs {
@@ -116,6 +117,7 @@ function ProductCell({ data, verbs }: Cell) {
           <span className={s.mono}>{r.sku}</span>
           <Tag tone={r.fulfillmentMethod === 'FBA' ? 'info' : 'neutral'}>{short}</Tag>
           <span className={s.productChannels}>{channelsWords(r)}</span>
+          {channelsWords(r) && <span className={s.productMore} aria-hidden>…</span>}
         </span>
       )}
     />
@@ -159,7 +161,7 @@ function comingWords(r: SuggestionRow) {
   const coming = Math.max(0, r.effectiveStock - r.currentStock)
   if (po) {
     return (
-      <>+{po.remainingUnits || coming} · <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(po.purchaseOrderId)}`} className="nds-cell-title-link" title={`Open ${po.poNumber}`} onClick={own}>{po.poNumber}</Link></>
+      <>+{po.remainingUnits || coming} · <Link href={poHref(po.purchaseOrderId)} className="nds-cell-title-link" title={`Open ${po.poNumber}`} onClick={own}>{po.poNumber}</Link></>
     )
   }
   if (coming > 0) return `+${coming} · inbound`
@@ -202,7 +204,7 @@ function SuggestedCell({ data, verbs }: Cell) {
   if (!data || !v) return null
   if (data.kind === 'family') {
     const f = data.family
-    return <Stack num main={<span className={s.strong}>{f.orderQty}</span>} sub={`${euros(f.valueCents)}${f.noCost ? ` + ${f.noCost} no cost` : ''} · sum to order`} />
+    return <Stack num main={<span className={s.strong}>{f.orderQty}</span>} sub={Number.isNaN(f.valueCents) ? 'cost hidden · sum to order' : f.noCost ? `${euros(f.valueCents)} + ${f.noCost} no cost` : `${euros(f.valueCents)} · sum to order`} />
   }
   const r = data.row
   const held = draftHoldWords(r)
@@ -212,7 +214,7 @@ function SuggestedCell({ data, verbs }: Cell) {
     <Stack
       num
       main={<span className={s.qtyLine}><span className={s.strong}>{r.reorderQuantity}</span><WhyButton r={r} href={v.windowHref(r.sku, 'overview')} /></span>}
-      sub={held ?? (value == null ? `no cost · ${qtyReason(r)}` : `${moneyOrDash(value)} landed${foreign ? ` ${foreign}` : ''} · ${qtyReason(r)}`)}
+      sub={held ?? (value == null ? `${costHidden(r) ? 'cost hidden' : 'no cost'} · ${qtyReason(r)}` : `${moneyOrDash(value)} landed${foreign ? ` ${foreign}` : ''} · ${qtyReason(r)}`)}
     />
   )
 }
@@ -222,11 +224,11 @@ function SupplierCell({ data }: ICellRendererParams<DisplayRow>) {
   if (data.kind === 'family') return <Stack main={data.family.mixedSuppliers ? 'Several suppliers' : data.family.supplierName ?? '—'} />
   const r = data.row
   if (noSupplier(r)) return <Stack main={<Pill tone="warning">No supplier</Pill>} sub="pick one in the window" />
-  // R01: the supplier's whole name, on two lines when it needs them (never "Shenzhen…").
+  // One line: with the days under it, a name on two lines ran out of its row. The whole name is in the hint.
   const name = supplierWords(r)
   return (
     <div className={s.cellStack} title={name}>
-      <span className={s.clamp2}>{name}</span>
+      <span className={s.cellMain}>{name}</span>
       <span className={s.cellSub}>{r.isManufactured ? 'work order' : `lead time ${r.leadTimeDays} d`}</span>
     </div>
   )
@@ -257,13 +259,11 @@ function rowVerb(r: SuggestionRow, v: RowVerbs): RowVerb<DisplayRow> {
   }
 }
 
-const poHref = (id: string) => `/fulfillment/purchase-orders/${encodeURIComponent(id)}`
 
-/** The words of the press that orders: "Raise PO-2655 1 → 22" · "Draft PO · 22" · "Work order · 22". */
+/** The words of the press that orders: "Raise PO-2655 1 → 22" · "Order · 22" · "Work order · 22". */
 function orderWords(r: SuggestionRow, step: Exclude<OrderStep, { kind: 'open' | 'supplier' }>): { label: string; aria: string } {
   if (step.kind === 'raise') return { label: raiseWords(step.raise), aria: `${raiseWords(step.raise)} for ${r.sku}` }
-  const what = step.kind === 'make' ? 'Work order' : 'Draft PO'
-  return { label: `${what} · ${step.ask}`, aria: `${what} for ${step.ask} × ${r.sku}` }
+  return step.kind === 'make' ? { label: `Work order · ${step.ask}`, aria: `Work order for ${step.ask} × ${r.sku}` } : { label: `Order · ${step.ask}`, aria: `Order ${step.ask} × ${r.sku}` }
 }
 
 /** Button words that wrap on a narrow card, with the PO number kept in one piece. */
@@ -324,8 +324,8 @@ const actionColumn = (verbs: RefObject<RowVerbs>): ColDef<DisplayRow> => ({
         }]
       }
       return [{
-        id: 'family', label: `Draft PO · ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'}`, onClick: () => v.draftFamily(f),
-        ariaLabel: () => `Draft PO for ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'} of ${f.name}`,
+        id: 'family', label: `Order · ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'}`, onClick: () => v.draftFamily(f),
+        ariaLabel: () => `Order ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'} of ${f.name}`,
         disabled: () => (f.needing ? v.heldReason : 'No size of this family needs an order'),
       }]
     },
@@ -366,7 +366,7 @@ export function suggestionColumns(verbs: RefObject<RowVerbs>): ColDef<DisplayRow
     { colId: 'cover', headerName: 'Cover · sales', width: 128, cellRenderer: CoverCell, cellRendererParams: p, sortable: false },
     { colId: 'stock', headerName: 'Stock · coming', width: 178, cellRenderer: StockCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'suggested', headerName: 'Suggested · value', width: 150, cellRenderer: SuggestedCell, cellRendererParams: p, sortable: false, headerClass: 'ag-right-aligned-header' },
-    { colId: 'supplier', headerName: 'Supplier', minWidth: 170, flex: 1, cellRenderer: SupplierCell, sortable: false },
+    { colId: 'supplier', headerName: 'Supplier', minWidth: 200, flex: 1, cellRenderer: SupplierCell, sortable: false },
     { colId: 'math', headerName: 'Safety stock · EOQ', width: 180, cellRenderer: MathCell, sortable: false, hide: true },
     { colId: 'asin', headerName: 'ASIN', width: 130, cellRenderer: AsinCell, sortable: false, hide: true },
   ]

@@ -69,6 +69,8 @@ export interface AdsStart {
 
 export interface AdsStartProgress { done: number; total: number; campaign: string | null; startId: string }
 
+/** Why a campaign of eBay has no id of the shop while eBay is in test mode: it was made, and nobody has to repair it. */
+export const EBAY_TEST_ONLY = 'Test mode: it is only in Nexus, nothing went to eBay'
 export interface AdsStartCampaign {
   id: string
   name: string

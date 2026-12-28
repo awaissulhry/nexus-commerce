@@ -98,9 +98,9 @@ async function keyedPost<T>(slot: CommandKey, url: string, body: unknown): Promi
 
 const id = (batchId: string) => encodeURIComponent(batchId)
 
-/** Mark batch picked: `POST …/:id/picked { version }`, keyed. */
-export function markBatchPicked<T>(slot: CommandKey, batchId: string, version: number): Promise<CommandResponse<T>> {
-  return keyedPost<T>(slot, `${getBackendUrl()}/api/fulfillment/pick-batches/${id(batchId)}/picked`, { version })
+/** Mark batch picked: `POST …/:id/picked { version, along }`, keyed. `along`: shipments whose order waits for a person first, and that the person takes along. */
+export function markBatchPicked<T>(slot: CommandKey, batchId: string, version: number, along: readonly string[] = []): Promise<CommandResponse<T>> {
+  return keyedPost<T>(slot, `${getBackendUrl()}/api/fulfillment/pick-batches/${id(batchId)}/picked`, { version, ...(along.length ? { along } : {}) })
 }
 
 /** Take shipments out (they go back to To pick): `POST …/:id/remove { shipmentIds, version }`, keyed. */

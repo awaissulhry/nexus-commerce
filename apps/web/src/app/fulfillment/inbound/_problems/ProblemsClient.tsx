@@ -36,7 +36,8 @@ import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { withLock } from '../../../_shared/hidden/Hidden'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { withWindow } from '../../_area/window/windowParam'
 import { needsPermission } from '../../_lib/heldWords'
@@ -60,7 +61,7 @@ import { PROBLEM_COLUMN_SPECS, PROBLEM_DEFAULT_COLUMNS, problemColumns, type Pro
 import {
   CSV_COLUMNS, PAGE_MOVE_WORDS, answerOf, bulkBody, bulkWords, clearProblemFilters, emptyWords, euros, foreignShipments, hasProblemFilters,
   mergeOpen, moveHeld, movable, parseProblemsParams, problemRow, problemsApiQueries, reasonBars, reopenBody, rowLine, selectionWords,
-  serializeProblemsParams, stakeOf, supplierBars, tabOf, tabTotalOf, tilesOf, arrivedProblems,
+  serializeProblemsParams, stakeOf, stakeSaid, supplierBars, tabOf, tabTotalOf, tilesOf, arrivedProblems,
   type PageMove, type ProblemKpis, type ProblemRow, type ProblemSort, type ProblemsAnswer, type ProblemsParams, type ProblemStatusPick,
 } from './problemsModel'
 import s from './problems.module.css'
@@ -112,7 +113,7 @@ function useProblemsRead(query: string | null) {
 }
 
 function Problems() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { toast } = useToast()
   const narrow = useNarrow()
@@ -474,13 +475,13 @@ function Problems() {
     </span>
   ) : null
   const metrics = tiles.map((t) => ({
-    label: t.label, value: t.value, hint: t.hint, title: t.status ? `Show ${t.label.toLowerCase()}` : undefined,
+    label: t.label, value: withLock(t.value), hint: t.hint, title: t.status ? `Show ${t.label.toLowerCase()}` : undefined,
     onClick: t.status ? () => pickStatus(t.status!) : undefined,
     active: t.id === 'open' ? state.status === 'open' : t.id === 'disputed' ? state.status === 'disputed' : t.id === 'closed' ? state.status === 'closed' : false,
   }))
   const reasonList = (
     <div>
-      <p className={s.barHead}>{narrow ? 'By reason' : 'Open problems by reason'} <span>{openRows ? `${openRows.length} open · ${euros(openStake!.cents)} at stake` : 'Reading…'}</span></p>
+      <p className={s.barHead}>{narrow ? 'By reason' : 'Open problems by reason'} <span>{openRows ? `${openRows.length} open · ${stakeSaid(openStake!.cents, 'at stake')}` : 'Reading…'}</span></p>
       <BarList label="Open problems by reason" format={(n) => String(n)} items={byReason} onPick={(id) => setState((q) => ({ ...q, status: 'open', reason: q.reason === id ? '' : id, page: 1 }))} active={state.reason || null} />
     </div>
   )
@@ -548,7 +549,7 @@ function Problems() {
       type="search"
       fieldClassName={phone ? s.phoneSearch : undefined}
       aria-label="Search reference, PO number, SKU or words"
-      placeholder={phone ? 'Search ref, PO, SKU' : 'Search ref, PO, SKU, words'}
+      placeholder={phone ? 'Ref, PO or SKU' : 'Search ref, PO, SKU, words'}
       leadingIcon={<Search size={phone ? 15 : 13} aria-hidden />}
       value={searchDraft}
       onChange={(e) => setSearchDraft(e.target.value)}
@@ -570,7 +571,7 @@ function Problems() {
         <div className={s.above}>
           <RefreshFailedBanner thing="the problems" error={refreshFailed ? errorWords : null} at={updatedAt} onRetry={refreshAll} reading={loading} />
           <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refreshAll() }} reading={loading} />
-          {readOnly && <ReadOnlyBanner />}
+          {readOnly && !noAccess && <ReadOnlyBanner />}
           <ArrivedBanner
             rows={arrivals}
             touch={narrow}
@@ -794,6 +795,7 @@ function AddProblemPicker({ onClose, onPick }: { onClose: () => void; onPick: (s
         </>
       )}
     >
+      <div className={s.dialog}>
       <Field label="Shipment" htmlFor="add-problem-shipment">
         <Select id="add-problem-shipment" data-autofocus value={picked} onChange={(e) => setPicked(e.target.value)}>
           {list === null ? <option value="">Reading…</option> : list.length === 0 ? <option value="">No shipments</option> : null}
@@ -802,6 +804,7 @@ function AddProblemPicker({ onClose, onPick }: { onClose: () => void; onPick: (s
       </Field>
       <p className={s.muted}>The shipment opens over this list. Close it to come back here.</p>
       <Link href={INBOUND_ROOT} className={s.muted}>Or find it in Arrivals</Link>
+      </div>
     </Modal>
   )
 }

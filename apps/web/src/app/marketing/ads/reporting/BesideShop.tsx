@@ -11,20 +11,23 @@ import { NotRead } from '../_parts/states'
 import { Table } from '../_parts/Table'
 import { money, percent, readNumber } from '../campaigns/_manager/format'
 import { serverWords } from '../_shared/serverWords'
+import { NEEDS_MONEY } from '../_shared/whole'
 import { curOf } from '../rules-automation/_searches/words'
 import type { Days } from './address'
 import { fetchBusinessContext, type BusinessContext } from './business-api'
 
-const cash = (v: number, currency: string) => money(Math.round(v * 100), currency, true), part = (v: number | null, digits?: number) => (v === null ? '–' : percent(v * 100, digits))
+/** Absent: hidden from this person, and never a zero. */
+const cash = (v: number | undefined, currency: string) => (v === undefined ? '–' : money(Math.round(v * 100), currency, true)), part = (v: number | null | undefined, digits?: number) => (v == null ? '–' : percent(v * 100, digits))
 export function BesideShop({ days, markets }: { days: Days; markets: readonly string[] }) {
   const [a, setA] = useState<BusinessContext | null>(null), [error, setError] = useState<string | null>(null), [round, setRound] = useState(0), of = markets.join()
   useEffect(() => { const stop = new AbortController(); fetchBusinessContext({ ...days, marketplaces: of ? of.split(',') : [] }, stop.signal).then((x) => { setA(x); setError(null) }, (e: unknown) => { if (!stop.signal.aborted) setError((e as Error).message) }); return () => stop.abort() }, [days.from, days.to, of, round]) // eslint-disable-line react-hooks/exhaustive-deps
-  const t = a?.totals, cur = a?.currency ?? 'EUR', rows = a?.byMarket.filter((m) => m.totalSales || m.adSpend) ?? []
+  const t = a?.totals, hides = !!t && (t.adSpend === undefined || t.totalSales === undefined), cur = a?.currency ?? 'EUR', rows = a?.byMarket.filter((m) => m.totalSales || m.adSpend) ?? []
   return (
-    <Card title="Beside all shop sales" sub={t && t.adShare !== null ? `Amazon: ads are ${part(t.adShare, 0)} of all sales. Ads cost ${part(t.tacos)} of all sales.` : 'Amazon, with and without ads'}>
-      {error && !a ? <NotRead what="The shop sales" onRetry={() => setRound((x) => x + 1)}>{error}</NotRead> : !a ? <Skeleton height={200} /> : !rows.length ? <p className="ads-sub">Nexus has no shop sales of these days.</p>
+    <Card title="Beside all shop sales" sub={t && t.adShare != null ? `Amazon: ads are ${part(t.adShare, 0)} of all sales. Ads cost ${part(t.tacos)} of all sales.` : 'Amazon, with and without ads'}>
+      {error && !a ? (error.startsWith(NEEDS_MONEY) ? <p className="ads-sub">{error}</p> : <NotRead what="The shop sales" onRetry={() => setRound((x) => x + 1)}>{error}</NotRead>) : !a ? <Skeleton height={200} /> : !rows.length ? <p className="ads-sub">Nexus has no shop sales of these days.</p>
         : <Table label="Beside all sales" columns={['Market', 'Ads cost', 'All sales', 'ACoS', 'Of all sales', 'From ads']} widths={['22%', '16%', '18%', '13%', '16%', '15%']} align={[undefined, 'right', 'right', 'right', 'right', 'right']} rows={rows.map((m) => { const c = m.currency ?? cur; return { id: m.marketplace, cells: [<b key="b">{marketName(m.marketplace)}</b>, cash(m.adSpend, c), cash(m.totalSales, c), part(m.acos), part(m.tacos), part(m.adShare, 0)] } })} />}
-      {a && a.wasted.terms > 0 && <div className="ads-row"><span className="ads-sub ads-grow">{a.wasted.terms} searches cost {cash(a.wasted.amount, cur)} and brought no order (from {a.wasted.minClicks} clicks on).</span><Button size="sm" asChild><AdsLink href="/marketing/ads/rules-automation/negative-targeting">See them</AdsLink></Button></div>}
+      {hides && <p className="ads-small ads-sub">{NEEDS_MONEY}: {t!.totalSales === undefined ? 'all sales of the shop, and what is made of them,' : 'what the ads cost and sold, and what is made of it,'} are hidden.</p>}
+      {a && a.wasted.terms > 0 && a.wasted.amount !== undefined && <div className="ads-row"><span className="ads-sub ads-grow">{a.wasted.terms} searches cost {cash(a.wasted.amount, cur)} and brought no order (from {a.wasted.minClicks} clicks on).</span><Button size="sm" asChild><AdsLink href="/marketing/ads/rules-automation/negative-targeting">See them</AdsLink></Button></div>}
     </Card>
   )
 }

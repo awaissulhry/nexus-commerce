@@ -112,7 +112,8 @@ export function SkuWindow({ open, sku, view, loading, error, onRetry, nav, onClo
     <DetailModal
       open={open}
       onClose={onClose}
-      title={<span className={s.titleWrap}>{view?.title ?? sku ?? ''}</span>}
+      fixedHeight
+      title={<span className={s.titleWrap}>{view ? <>{view.title.slice(0, -view.sku.length)}<span className={s.whole}>{view.sku}</span></> : sku ?? ''}</span>}
       subtitle={view?.subtitle}
       nav={nav}
       tabs={view ? windowTabs(runs ? runs.length : null) : undefined}

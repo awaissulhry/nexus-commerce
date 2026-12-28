@@ -24,8 +24,9 @@ import { makerHref } from '../_maker/kinds'
 import { OpenMaker, useSavedRule, type SavedKind } from '../_maker/OpenMaker'
 import { useRead } from '../dayparting/_data/api'
 import { whereAsked } from '../../_parts/whereAsked'
-import { brainTabOf, keywordShows, matchesOf, modernAddress, modesOf, ownersOf, ruleShows, ruleTabOf, viewOf } from './address'
+import { bidToOf, brainTabOf, keywordShows, matchesOf, modernAddress, modesOf, ownersOf, ruleShows, ruleTabOf, viewOf } from './address'
 import { KeywordsList, ROOM, useKeywords } from './bids/KeywordsList'
+import { changeHeld } from './bids/adjustModel'
 import { KeywordWindow, keywordTabOf } from './bids/KeywordWindow'
 import { useBidTasks } from './bids/useBidTasks'
 import { AskWindow } from '../_rules/AskWindow'
@@ -120,7 +121,7 @@ function Page() {
   const bidTasks = useBidTasks({ market, canGoal: canCampaigns && canAutomation, ideaOf: k.ideaOf, after: k.load, onSaid: setSaid, clearMay: useCallback((ids: string[]) => setMay((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !ids.includes(id)))), []) })
   const setPaused = read.setPaused
   useEffect(() => { setPaused(ruleTasks.busy || brainTasks.busy || making) }, [setPaused, ruleTasks.busy, brainTasks.busy, making])
-  const tab = ruleTabOf(q.get('tab')), wait = useWaiting({ rules: plain, ebayAsks: eb.asks, market, markets: several, on: asksAt !== null || (!!ruleId && ruleId !== BRAIN_ID) || (view === 'keywords' && !!bidId && plain.some((r) => r.waiting > 0)), heldOf: decideHeldFor })
+  const tab = ruleTabOf(q.get('tab')), wait = useWaiting({ rules: plain, known: !!rules && where.ready && where.list.state !== 'reading' && !eb.reading, ebayAsks: eb.asks, market, markets: several, on: asksAt !== null || (!!ruleId && ruleId !== BRAIN_ID) || (view === 'keywords' && !!bidId && plain.some((r) => r.waiting > 0)), heldOf: decideHeldFor })
 
   const brainMenu = (row: BidRuleRow, no: string | null): MenuItemDef[] => {
     const at = (id: string, label: string, t: string): MenuItemDef => ({ id, label, onSelect: () => openRule(row.id, t) }), stop = brainTasks.stopView(row, no)
@@ -167,7 +168,10 @@ function Page() {
   const brainLine = useMemo(() => (brain && !archived ? lineOf(bidPage, brain, {}, null, pageBlock) : null), [brain, archived, pageBlock]), rule = ruleId ? byId.get(ruleId) ?? null : null, ruleTab = tab ?? (rule?.waiting && saved?.id !== rule.id ? 'waiting' : 'what'), brainTab = brainTabOf(q.get('tab'))
   const nav = (order: () => string[], current: string, onGo: (id: string) => void, noun: string) => { const ids = order(); return { ids: ids.includes(current) ? ids : [current], current, onGo, noun } }
   const cell = (id: string | null) => () => (id ? document.querySelector<HTMLElement>(`.ag-row[row-id="${CSS.escape(id)}"] :is([col-id="rule"], [col-id="keyword"])`) : null)
-  const bid = bidId ? k.byId.get(bidId) ?? null : null, viewSwitch = { views: VIEWS, view, onView: (v: string) => goView(v) }
+  const bid = bidId ? k.byId.get(bidId) ?? null : null, bidTo = bidToOf(q.get('to')), askTask = bidTasks.ask
+  // "Set it by hand" of a take-back that the rule may not do: the window to change this bid opens once, with the old number in it. Nothing is sent by that.
+  useEffect(() => { if (!bid || bidTo === null) return; if (!changeHeld([bid], canBids)) askTask({ kind: 'change', rows: [bid], to: bidTo }); put({ to: null }) }, [bid, bidTo, canBids, askTask, put])
+  const viewSwitch = { views: VIEWS, view, onView: (v: string) => goView(v) }
 
   // What was just saved, with the way back: in the open window, else above the list.
   const news = said && <div ref={newsAt} className="ads-b-line" role="status" data-tone={said.tone}><span>{said.words}</span>{said.back && <Button size="xs" variant="link" heldReason={backing ? 'Taking back…' : null} onClick={() => void (async () => { setBacking(true); const r = await said.back!(); setBacking(false); setSaid(r) })()}><Swap now={backing ? 'Taking back…' : 'Take back'} all={['Taking back…']} /></Button>}<Button size="xs" variant="link" onClick={() => setSaid(null)}>Close</Button></div>

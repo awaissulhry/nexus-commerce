@@ -18,7 +18,7 @@ export function PublishMenu({ waiting }: {
   const product = useStudioProduct()
   const photos = usePhotoPublish()
   const [open, setOpen] = useState(false)
-  if (photos) return <Button size="sm" variant="primary" disabled={!!product.deletedAt} onClick={photos.open}><Send size={14} aria-hidden />Publish photos</Button>
+  if (photos) return <Button size="sm" variant="primary" disabled={!!product.deletedAt} onClick={photos.open}><Send size={14} aria-hidden />{photos.words}</Button>
   const words = publishButtonWords(waiting)
   return <>
     <Button size="sm" variant="primary" disabled={!!product.deletedAt} onClick={() => setOpen(true)} title={words.title} aria-label={words.ariaLabel}><Send size={14} aria-hidden />{words.label}</Button>

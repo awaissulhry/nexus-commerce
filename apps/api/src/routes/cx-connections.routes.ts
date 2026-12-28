@@ -4,6 +4,8 @@
  *   POST /api/cx/connections/:id/refresh   force a leased refresh; returns expiry, never the token
  *   POST /api/cx/connections/:id/revoke    revoke at the channel + null credentials (one disconnect path)
  *   POST /api/cx/connections/:id/heartbeat run the catalogue heartbeat now (Diagnostics "Test")
+ *   PUT  /api/cx/connections/:id/message-secret   the secret a Shopify shop signs hand-made messages with (write-only);
+ *                                          null takes it away
  *   GET  /api/cx/connections/:id/events    the ledger for this connection
  *   GET  /api/cx/connections/:id/calls     P3.3: this account's OUTGOING calls, its rate
  *                                          headroom and its last error
@@ -31,6 +33,8 @@ import { listAppSecrets, setAppSecretExpiry } from '../services/cx/app-secret-ex
 import { AppCredentialsError, appCredentialsRefusal, listAppCredentials, ownerRequiredSentence, setAppCredentials } from '../services/cx/app-credentials.service.js'
 import { ensureLoaded } from '../lib/auth/guards.js'
 import { resolvePermissions } from '../lib/auth/rbac.js'
+import { setMessageSecret } from '../services/shopify/message-secret.js'
+import { auditLogService } from '../services/audit-log.service.js'
 import { accountCallsById } from '../services/cx/account-calls.service.js'
 import { channelHealth, callsForTrace, DEFAULT_WINDOW_HOURS } from '../services/cx/channel-health.service.js'
 import cxQuarantineRoutes from './cx-quarantine.routes.js'
@@ -126,6 +130,17 @@ export default async function cxConnectionsRoutes(app: FastifyInstance): Promise
     if (!row) return reply.code(404).send({ success: false, error: 'Connection not found' })
     const result = await runHeartbeatFor(row, actorOf(request))
     return reply.send({ success: result.ok, ...result })
+  })
+
+  app.put<{ Params: { id: string }; Body: { secret?: unknown } | null }>('/cx/connections/:id/message-secret', async (request, reply) => {
+    const given = request.body?.secret
+    if (given !== null && typeof given !== 'string') return reply.code(400).send({ error: 'Paste the secret of the shop first.' })
+    const secret = typeof given === 'string' ? given.trim() : null
+    const refused = await setMessageSecret(request.params.id, secret)
+    if (refused) return reply.code(refused.startsWith('This is too short') ? 400 : 404).send({ error: refused })
+    // The change is written down, the secret is not.
+    void auditLogService.write({ userId: request.authUser?.id ?? null, ip: request.ip ?? null, entityType: 'ChannelConnection', entityId: request.params.id, action: secret === null ? 'message-secret-removed' : 'message-secret-set', metadata: { channel: 'SHOPIFY' } })
+    return { ok: true, ownSecret: secret !== null }
   })
 
   app.get<{ Params: { id: string }; Querystring: { take?: string } }>('/cx/connections/:id/events', async (request, reply) => {

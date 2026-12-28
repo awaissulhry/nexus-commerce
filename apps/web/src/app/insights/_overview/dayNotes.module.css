@@ -1,0 +1,12 @@
+.root { position: relative; padding-top: 38px; }
+.root[data-lanes='0'] { padding-top: 0; }
+.root[data-lanes='1'] { padding-top: 20px; }
+.notes { position: absolute; inset: 0 54px auto 46px; height: calc(38px + var(--n-height) - 34px); margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.root[data-lanes='1'] .notes { height: calc(20px + var(--n-height) - 34px); }
+.note { position: absolute; top: 0; bottom: 0; left: calc(var(--n-at) * 100%); width: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.note b { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.note[data-lane='1'] { top: 19px; }
+.stem { position: absolute; inset: 0 auto 0 0; width: 0; border-left: 1px dashed var(--nds-border-strong); }
+.words { position: absolute; top: 0; padding: 0 var(--nds-space-5); background: var(--nds-surface); line-height: 17px; white-space: nowrap; pointer-events: auto; }
+.note[data-side='start'] .words { left: 1px; }
+.note[data-side='end'] .words { right: 1px; }

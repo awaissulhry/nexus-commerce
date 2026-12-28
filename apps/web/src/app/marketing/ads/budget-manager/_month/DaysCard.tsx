@@ -6,6 +6,7 @@
  */
 import { adsMonthFirstWeekday, adsMonthPlus, type AdsMonthAnswer, type AdsMonthRow } from '@nexus/shared/ads-month'
 import { Button, NumberStepper, SegmentedControl } from '@/design-system/primitives'
+import { Fig } from '../../_parts/money/Tiles'
 import { euro0, many } from '../../_parts/money/format'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
 import { quietName, restParts, weekdayOf, WEEKDAYS, weightsOf, withDay, type Shape } from '../_model/calendar'
@@ -31,8 +32,8 @@ export function DaysCard({ m, row, budgetCents, value, onChange, held, day, onDa
         {Array.from({ length: adsMonthFirstWeekday(m.month) }, (_, i) => <span key={`b${i}`} />)}
         {Array.from({ length: m.days }, (_, i) => {
           const d = i + 1, over = past || d <= m.done
-          return over ? <span className="d past" key={d} style={past ? ({ '--p': Math.round(((costs[i] ?? 0) / top) * 30) } as never) : undefined}><em>{d}</em>{say(costs[i] ?? null)}</span>
-            : <Button variant="ghost" key={d} className="d" aria-pressed={at === d} onClick={() => onDay(d)} aria-label={`${dayWords(m.month, d)}: ${say(money(d))}`} style={{ '--p': Math.round((parts[i]! / top) * 30) } as never}><em>{d}{m.kind === 'now' && d === m.done + 1 ? ' today' : ''}</em><b>{say(money(d))}</b></Button>
+          return over ? <span className="d past" key={d} style={past ? ({ '--p': Math.round(((costs[i] ?? 0) / top) * 30) } as never) : undefined}><em>{d}</em>{costs[i] == null ? say(null) : <Fig>{say(costs[i]!)}</Fig>}</span>
+            : <Button variant="ghost" key={d} className="d" aria-pressed={at === d} onClick={() => onDay(d)} aria-label={`${dayWords(m.month, d)}: ${say(money(d))}`} style={{ '--p': Math.round((parts[i]! / top) * 30) } as never}><em>{d}{m.kind === 'now' && d === m.done + 1 ? ' today' : ''}</em><b><Fig>{say(money(d))}</Fig></b></Button>
         })}
       </div>
       {!past && budgetCents != null && <div className="ads-row ads-picked-line"><b>{WEEKDAYS[weekdayOf(m.month, at)]} {dayWords(m.month, at)}</b><NumberStepper size="sm" value={Number(parts[at - 1]!.toFixed(1))} min={0} max={100} step={1} suffix="%" disabled={held} aria-label="Part of what is left" onChange={(v) => onChange({ shape: null, weights: withDay(value.weights, m.done, at, Number(v)) })} /><span>= <b>{say(money(at))}</b></span><span className="ads-sub">of {m.kind === 'now' ? 'what is left' : 'the month'}. Nexus fits the other days, so that it stays 100%.</span></div>}

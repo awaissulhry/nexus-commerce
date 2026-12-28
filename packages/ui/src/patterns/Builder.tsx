@@ -143,6 +143,15 @@ export function Builder({
     }
   }, [page, sectionKey, stripHeight])
 
+  // On a phone the strip is wider than the screen: the open section stays in sight, also when the page is scrolled.
+  useEffect(() => {
+    const strip = page ? stripRef.current : null
+    const on = strip?.querySelector<HTMLElement>('.nds-builder-navitem.on')
+    if (!strip || !on || strip.scrollWidth <= strip.clientWidth) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    strip.scrollTo({ left: on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2, behavior: reduce ? 'auto' : 'smooth' })
+  }, [page, active])
+
   const goToPageSection = useCallback((id: string) => {
     const node = pageRef.current?.querySelector<HTMLElement>(`[data-builder-section="${CSS.escape(id)}"]`)
     if (!node) return

@@ -31,6 +31,7 @@ import { Banner, useToast, type MenuItemDef } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { exportGridCsv } from '@/design-system/grid/export/exportGrid'
 import { useHeaderPaste } from '@/design-system/grid/sheet/headerPaste'
+import { withoutClipboardEnd } from '@/app/_shared/paste/withoutClipboardEnd'
 import { productSheetRowKey, filterProductSheetRows } from '@/design-system/grid/sheet/sheetRows'
 import { carryShownCell } from '@/design-system/grid/sheet/sheetStamps'
 import { inheritedCell } from '@/design-system/grid/sheet/sheetUndo'
@@ -49,7 +50,7 @@ import { useProductSheetInteraction } from '@/app/products/[id]/edit/_studio/she
 import { useUnpinOnNarrowSheet } from '@/app/products/[id]/edit/_studio/sheet/useNarrowSheet'
 import { useSheetColumns } from '@/app/products/[id]/edit/_studio/sheet/useSheetColumns'
 import { useSheetControl } from '@/app/products/[id]/edit/_studio/sheet/useSheetControl'
-import { useSheetGeometry } from '@/app/products/[id]/edit/_studio/sheet/useSheetGeometry'
+import { useBandForDensity, useSheetGeometry } from '@/app/products/[id]/edit/_studio/sheet/useSheetGeometry'
 import { useSheetGridBindings } from '@/app/products/[id]/edit/_studio/sheet/useSheetGridBindings'
 import { useSheetPreferences } from '@/app/products/[id]/edit/_studio/sheet/useSheetPreferences'
 import { flaggedColumnKeys, IDENTITY_COLUMN, orderColumnKeys, rankOfColumn, RESERVED_COLUMN_IDS } from '@/app/products/[id]/edit/_studio/sheet/views'
@@ -72,6 +73,7 @@ import { ProductsPublishDialog } from '@/app/products/_publication/dialog/Produc
 import { publicationScopeKey } from '@/app/products/_publication/dialog/model'
 import type { CellFormulas } from '@/app/products/[id]/edit/_studio/useCellFormulas'
 import { getBackendUrl } from '@/lib/backend-url'
+import { refusedCells } from '@/lib/refused-cells'
 import Link from '@/lib/workspaces/Link'
 import { BulkActions } from '../_bulk/BulkActions'
 import type { CatalogueReadFacts } from './useCatalogueSheetAdapter'
@@ -154,6 +156,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
   const { apiRef, gridReady, getGridApi, bindGridApi, releaseGrid, refusalReason, onCellFocused, onCellDoubleClicked, onCellKeyDown,
     onSelectionChanged, clearSelection, rowSelection, selectedRows, setSelectedRows, showRefusedOnly, setShowRefusedOnly, announceRefusals } = useProductSheetInteraction<ChannelSheetRow>('channel')
   const { toast } = useToast()
+  const onValueRefused = useMemo(() => refusedCells((words) => toast(words, 'danger')), [toast])
   const scopeLabel = publishDestinationLabel(channel, market)
 
   /* A title saved here is this listing's own and goes with Publish: the footer says so once the save is confirmed. */
@@ -333,6 +336,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
       applyPageState: () => undefined,
     },
   })
+  useBandForDensity(sheetColumns.density, remeasureSoon)
   const { onGridReady, onGridPreDestroyed } = useSheetGridBindings({ apiRef, sheetColumns, bindGridApi, releaseGrid, clearRows: () => setSelectedRows([]) })
   const { preferences, columnDialog, openCustomise, openNewView } = useSheetPreferences({ scope: 'channel', sheetColumns, getGridApi, bandWidthRef, bandDerivedRef, revealCell })
   useUnpinOnNarrowSheet(getGridApi, gridReady)
@@ -378,7 +382,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
     const gridColumns = withSheetGroups(boardColumns).filter((col) => !RESERVED_COLUMN_IDS.includes(col.key as never))
     const built = control.decorate(buildSheetColumns('channel', {
       data: scopePage, gridColumns, formulaWiring, accountId: accountId ?? undefined, productLevelOnly: false, aliasLabelOf: () => null,
-      refusedReasonFor: (rowId, key) => formulas.errorFor(rowId, key), tracker, activeCellsRef, viewCtx,
+      refusedReasonFor: (rowId, key) => formulas.errorFor(rowId, key), onValueRefused, tracker, activeCellsRef, viewCtx,
       mediaEditor: NO_MEDIA_EDITOR as never, shopifyEditor: NO_SHOPIFY_EDITOR as never, shopifySchema: null,
       auth,
     }))
@@ -392,7 +396,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
         : (p) => !formulaOf(p.data, colId) && !!own
       return colId === TITLE_KEY ? { ...def, editable, flex: 1, minWidth: TITLE_MIN_WIDTH } : { ...def, editable }
     })
-  }, [scopePage, boardColumns, formulaWiring, accountId, formulas, tracker, viewCtx, auth, control.decorate])
+  }, [scopePage, boardColumns, formulaWiring, accountId, formulas, onValueRefused, tracker, viewCtx, auth, control.decorate])
 
   /* Listing status: the selling state Nexus holds for the row's listing here (read; it changes with Publish). */
   const notListed = `Not listed on ${scopeLabel}. Use Publish… to start listings.`
@@ -462,6 +466,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
   useEffect(() => { if (sheetColumns.landed) readShownColumns() }, [sheetColumns.landed, readShownColumns])
 
   const headerPaste = useHeaderPaste<ChannelSheetRow>(schemaColumns.map((c) => ({ colId: c.key, headerName: c.label, formerNames: c.formerNames })), (message, tone) => toast(message, tone))
+  const pasteBlock = useMemo(() => withoutClipboardEnd(headerPaste.processDataFromClipboard), [headerPaste.processDataFromClipboard])
   const defaultColDef = useMemo<ColDef<ChannelSheetRow>>(() => ({ sortable: true, resizable: true, ...headerPaste.defaultColDef }), [headerPaste.defaultColDef])
 
   const cellMenuRef = useRef(control.cellMenuItems)
@@ -481,7 +486,6 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
     reload()
   }, [writer, refused, reload, reloadConfirm])
 
-  const [exportNote, setExportNote] = useState<string | null>(null)
   const onExport = useCallback(() => {
     const api = getGridApi()
     if (!api || api.isDestroyed() || !data) return
@@ -491,11 +495,11 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
         leading: [{ colId: '__sku', header: 'SKU', value: (row) => row.sku }],
         narrowed: !!props.search,
       })
-      setExportNote(`${r.rows} rows · ${r.columns} columns → ${r.fileName} · this page, for review`)
+      toast(`Exported this page: ${r.rows} ${r.rows === 1 ? 'row' : 'rows'} · ${r.columns} columns to ${r.fileName}`, 'success')
     } catch (e) {
-      setExportNote(e instanceof GridExportRefused ? e.message : 'Could not build the file.')
+      toast(e instanceof GridExportRefused ? e.message : 'Could not build the file.', 'danger')
     }
-  }, [getGridApi, data, channel, market, page, sheetColumns.orderedKeys, props.search])
+  }, [getGridApi, data, channel, market, page, sheetColumns.orderedKeys, props.search, toast])
 
   /* Find and replace in the titles (DS-5): ONE operation, one save, one ⌘Z; each title becomes this listing's own. */
   const [findOpen, setFindOpen] = useState(false)
@@ -593,9 +597,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
     </> : null,
     footerNote: <SheetFooterNote showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed() }} source={saveStatus} layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} />,
     footerBefore: <>{reloadConfirm.element}{discardConfirm.element}</>,
-    footerExtra: <>
-      {exportNote && <span className="nds-cell-muted">{exportNote}</span>}
-    </>,
+    footerExtra: null,
     notice: <>
       {notes.map((note) => <Banner key={note} tone="info" title={note} />)}
       {fieldsBanner}
@@ -623,7 +625,8 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
       onGridPreDestroyed,
       onCellValueChanged,
       ...undo.gridProps,
-      processDataFromClipboard: headerPaste.processDataFromClipboard,
+      processDataFromClipboard: pasteBlock,
+      suppressLastEmptyLineOnPaste: true,
       loading: firstLoad,
       columnDialog,
       initialState: sheetColumns.initialState,

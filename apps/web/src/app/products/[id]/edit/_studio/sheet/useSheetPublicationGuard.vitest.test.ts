@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const lifecycle = vi.hoisted(() => ({
   cleanup: null as (() => void) | null,
-  scopeGuard: null as (() => boolean) | null,
+  scopeGuard: null as (() => boolean | string) | null,
 }))
 
 vi.mock('react', () => ({
@@ -12,7 +12,7 @@ vi.mock('react', () => ({
 vi.mock('../contracts', () => ({
   usePublicationBarrier: () => () => vi.fn(),
   useStudioScope: () => ({
-    registerScopeChangeGuard: (guard: () => boolean) => {
+    registerScopeChangeGuard: (guard: () => boolean | string) => {
       lifecycle.scopeGuard = guard
       return vi.fn()
     },
@@ -20,6 +20,7 @@ vi.mock('../contracts', () => ({
 }))
 
 import { CellSaveTracker } from '@/design-system/grid/editors/roundTrip'
+import { PLACE_WORDS } from '../placeChange'
 import { useSheetPublicationGuard } from './useSheetPublicationGuard'
 
 describe('sheet scope-change guard', () => {
@@ -29,9 +30,9 @@ describe('sheet scope-change guard', () => {
     lifecycle.scopeGuard = null
   })
 
-  it.each(['saving', 'waiting', 'refused', 'unknown'] as const)(
-    'keeps a %s cell on its current destination for review',
-    (state) => {
+  it.each([['saving', PLACE_WORDS.saving], ['waiting', PLACE_WORDS.saving], ['refused', PLACE_WORDS.refused], ['unknown', PLACE_WORDS.saving]] as const)(
+    'keeps a %s cell on its current destination for review, and says why',
+    (state, words) => {
       const tracker = new CellSaveTracker()
       tracker.set('row-1', 'title', state, state === 'refused' ? 'The server refused this value.' : undefined)
 
@@ -41,7 +42,7 @@ describe('sheet scope-change guard', () => {
         () => ({ getEditingCells: () => [] }),
       )
 
-      expect(lifecycle.scopeGuard?.()).toBe(false)
+      expect(lifecycle.scopeGuard?.()).toBe(words)
     },
   )
 

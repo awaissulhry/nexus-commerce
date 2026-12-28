@@ -7,7 +7,7 @@
  *            shell's flow strip (the old tiles live there now).
  *   Close    Close the day (visual pass, board O34): the three steps (MilestoneTracker) and "Day closed", held until every
  *            printed parcel shipped and every carrier with parcels has a pickup; under them the today bar (GET /today).
- *            Pressed: the EndState "Day closed · n shipped today" (this visit; nothing is stored).
+ *            Pressed: the EndState "Day closed · n shipped today", with who closed it and when (kept: one line in the history).
  *   Pickups  PickupsCard: one lane per carrier, 08:00–20:00, the next pickup with a Countdown, Book / Cancel; Amazon
  *            Buy Shipping's lane: Mark picked up (R-V12, Nexus only; it counts toward Day closed).
  *   Carriers one card per carrier with parcels: the parcels as icons, Mark n shipped (that carrier's parcels, the same
@@ -36,14 +36,17 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { aloneKeys, useScanGuard } from '../../_lib/useScanGuard'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { needsPermission } from '../../../_lib/heldWords'
 import { keyHintWords } from '../../../_lib/keyHintWords'
 import { orderHref } from '../../_lib/orderParam'
 import { outboundHref } from '../../_lib/outboundRoutes'
+import { AskWords } from '../../_ui/AskLine'
 import { CountConfirm } from '../../_ui/CountConfirm'
 import { ReadError } from '../../../_ui/ReadError'
 import { OrderTags } from '../../_ui/OrderTags'
@@ -54,10 +57,11 @@ import { SHIP_CELLS, type ShipGridContext } from '../../shipments/_ship/shipment
 import { bulkMarkShipped } from '../../shipments/_ship/shipmentsApi'
 import { shipRowView, type ShipListAnswer, type ShipRow } from '../../shipments/_ship/shipmentsModel'
 import { bulkShipOutcomes, shipTrackingLine, stepResultWords, type StepOutcome } from '../../shipments/_ship/printedModel'
-import { readPickups, readPrinted, readToday, readWarehouses, type PickupsByCarrier, type Read } from './endOfDayApi'
+import { whenInSentence } from '../../../_lib/whenWords'
+import { closeDay, readPickups, readPrinted, readToday, readWarehouses, type PickupsByCarrier, type Read } from './endOfDayApi'
 import {
   BOOK_ONLY_SENDCLOUD, CLOSED_BODY, HANDOVER_HELD, KEYS_WORDS, NOTHING_PRINTED, NOTHING_TODAY, PAGE_TITLE, PHONE_ROWS, POLL_MS, STEP_WORDS,
-  byCarrier, carrierCards, closeView, closedTitle, daySubtitle, lanes as lanesOf, parcelWords, phoneMoreWords, printedView, shipAsides,
+  byCarrier, carrierCards, closeView, closedTitle, daySubtitle, lanes as lanesOf, parcelWords, phoneMoreWords, printedView, shipAsides, shipAsks,
   shipHeld, shipPlan, shippedTitle, todayBar, todayPickups, type PrintedFilter, type TodayAnswer,
 } from './endOfDayModel'
 import { PickupsCard } from './PickupsCard'
@@ -97,7 +101,7 @@ const CARD_COLUMNS: ColDef<ShipRow>[] = [
 interface PageRead { printed: Read<ShipListAnswer>; today: Read<TodayAnswer> }
 
 export default function EndOfDayScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const narrow = useNarrow()
   const { status: authStatus, has } = useAuth()
   const authed = authStatus === 'authed'
@@ -192,7 +196,7 @@ export default function EndOfDayScreen() {
   const ctxRef = useRef<ShipGridContext>(null as unknown as ShipGridContext)
   ctxRef.current = {
     tab: 'label_printed', now, rates: {}, blocked: {}, tracked: new Set(), heldReason: null, running, orderLink,
-    buy: noop, track: noop, ship: noop, reprint: noop, voidOne: noop, openOrder: noop, retry: noop, release: noop, contact: noop, openTracking: noop, restore: noop,
+    buy: noop, track: noop, ship: noop, reprint: noop, voidOne: noop, ownCourier: noop, labelSettled: noop, labelRight: noop, openOrder: noop, retry: noop, release: noop, contact: noop, openTracking: noop, restore: noop,
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   const apiRef = useRef<GridApi<ShipRow> | null>(null)
@@ -233,7 +237,10 @@ export default function EndOfDayScreen() {
     { key: 's', label: KEYS_WORDS.ship, run: openAsk },
   ]
   // The keys the Outbound way (R3): lower-case letters, through the area's one word list.
-  const hints = keyHintWords(useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && allowed, fromPage: true }))
+  // A scan while nothing has the focus: no letter of the code is a key (06-11).
+  const alone = useScanGuard({ enabled: !narrow && allowed })
+  const hints = keyHintWords(useGridShortcuts(hostRef, aloneKeys(alone, shortcuts), { enabled: !narrow && allowed, fromPage: true }))
+  usePageKeys(narrow || !allowed ? null : hints)
 
   // ── Step 2 ──
   const pickupRowsToday = useMemo(() => {
@@ -251,8 +258,19 @@ export default function EndOfDayScreen() {
   const subtitle = daySubtitle(now, warehouses)
   // Close the day: step 1 from the printed count, step 2 from the lanes of the carriers with parcels.
   const close = closeView(now, answer ? (total ?? rows.length) : null, pickups?.data && canCarriers ? laneViews.filter((l) => l.parcels > 0).map((l) => ({ name: l.name, booked: !!l.pickup })) : null)
-  const [closed, setClosed] = useState(false)
-  const isClosed = closed && !close.held
+  // Closed today, here or on another computer: it stays so after a reload. A parcel printed later opens it again.
+  const [closed, setClosed] = useState<TodayAnswer['closed']>(null)
+  const closedNow = closed ?? page?.today.data?.closed ?? null
+  const isClosed = !!closedNow && !close.held
+  const [closing, setClosing] = useState(false)
+  const [closeFailed, setCloseFailed] = useState(false)
+  const pressClose = useCallback(async () => {
+    setClosing(true)
+    const answer = await closeDay()
+    setClosing(false)
+    setCloseFailed(!answer)
+    if (answer) setClosed(answer)
+  }, [])
   const today = page?.today.data ? todayBar(page.today.data) : null
   const todayStatus = !page ? 'loading' : today ? 'ready' : 'failed'
   // R9: every control 44 px on a phone (board O34EndOfDayPhone draws 28 px; the KIT wins).
@@ -332,7 +350,7 @@ export default function EndOfDayScreen() {
         fields={{
           // Board O34EndOfDayPhone: the fulfilment tag (FBM) at the top right, beside the order number; the channel line under it.
           fulfilment: { role: 'aside', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.channel && w.fulfilment ? <OrderTags channel={w.channel} fulfilment={w.fulfilment} hideChannel /> : null } },
-          channel: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.channel ? <OrderTags channel={w.channel} market={w.market} prime={w.prime} business={w.business} /> : 'No channel' } },
+          channel: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return <>{r.askFirst && <div><AskWords why={r.askFirst} /></div>}{w.channel ? <OrderTags channel={w.channel} market={w.market} prime={w.prime} business={w.business} /> : 'No channel'}</> } },
           items: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.lines.length ? <CardLine lines={w.lines} /> : null } },
           carrier: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return <>{[w.carrier, w.service].filter(Boolean).join(' · ')}{w.tracking && <> · <span className="nds-cell-sku">{w.tracking}</span></>}</> } },
         }}
@@ -390,6 +408,8 @@ export default function EndOfDayScreen() {
     )
   }
 
+  const asks = shipAsks(ask?.rows ?? [])
+  const answerShip = (list: ShipRow[]) => { setAsk(null); void runShip(list) }
   const resultWords = result ? stepResultWords('ship', result) : null
 
   return (
@@ -399,7 +419,9 @@ export default function EndOfDayScreen() {
           <EndState
             tone="success"
             title={closedTitle(page?.today.data?.done.shipped ?? null)}
-            body={CLOSED_BODY}
+            // Only right after the press: a day that was closed before does not pull the focus (and its ring) to a heading.
+            focusOnMount={!!closed}
+            body={`${CLOSED_BODY}${closedNow ? ` Closed ${whenInSentence(closedNow.at, { now })}${closedNow.by ? ` by ${closedNow.by}` : ''}.` : ''}`}
             actions={[{ label: 'See In transit', onClick: () => router.push(IN_TRANSIT_TAB) }]}
           />
         ) : (
@@ -407,8 +429,8 @@ export default function EndOfDayScreen() {
             header={close.title}
             headingLevel={2}
             headerAction={(
-              <Button size="sm" variant="primary" className={touch} onClick={() => setClosed(true)} heldReason={close.held}>
-                <Check size={13} aria-hidden /> Day closed
+              <Button size="sm" variant="primary" className={touch} onClick={() => void pressClose()} heldReason={close.held ?? (closing ? 'Closing…' : null)}>
+                <Check size={13} aria-hidden /> Close the day
               </Button>
             )}
             aria-label="Close the day"
@@ -425,7 +447,7 @@ export default function EndOfDayScreen() {
                 noun="orders"
                 status={todayStatus}
                 summary={today ? (
-                  <><b>{today.shipped}</b> shipped · <b>{today.labelled}</b> labelled · <b>{today.toGo}</b> to go of {today.due} due{today.lateBefore > 0 && <> · <span className={s.lateWords}>{today.lateBefore} late from before</span></>}</>
+                  <><b>{today.shipped}</b> shipped · <b>{today.labelled}</b> labelled · <b>{today.toGo}</b> to go of {today.due} due{today.otherDays > 0 && <> · <b>{today.otherDays}</b> more shipped, due on other days</>}{today.lateBefore > 0 && <> · <span className={s.lateWords}>{today.lateBefore} late from before</span></>}</>
                 ) : todayStatus === 'failed' ? <>Not read · {page?.today.error}</> : undefined}
                 segments={today?.segments ?? []}
                 labels={{ empty: 'Nothing due today' }}
@@ -433,6 +455,7 @@ export default function EndOfDayScreen() {
             </div>
           </Card>
         )}
+        {closeFailed && <Banner tone="warning" title="The day could not be closed" onDismiss={() => setCloseFailed(false)}>Nexus did not answer. Nothing is lost: press “Close the day” again.</Banner>}
         {refreshError}
         {cutNote}
         {doneBanner}
@@ -494,7 +517,8 @@ export default function EndOfDayScreen() {
         busy={running}
         busyWords="Marking…"
         onCancel={() => setAsk(null)}
-        onConfirm={() => { const list = ask?.rows; setAsk(null); if (list) void runShip(list) }}
+        waits={{ rows: asks.rows, onLeaveOut: () => answerShip(asks.rest) }}
+        onConfirm={() => answerShip(ask?.rows ?? [])}
       />
       <StepResultModal
         words={resultWords}

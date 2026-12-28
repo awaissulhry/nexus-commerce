@@ -12,12 +12,14 @@ import { channelSkuCreateRefusal } from "../services/listings/channel-sku-rename
 import { assertCanDeleteRelationshipProduct, ProductRelationshipError, relationshipParent, relationshipProduct, relationshipTransaction } from '../services/pim/product-relationship.service.js'
 import { copySiblingListings, type SkippedListingCopy } from '../services/pim/variant-listing-copy.service.js'
 
-import { importEbayCatalog, getEbayImportStats } from "../services/ebay-import.service.js";
+import { importEbayCatalog, getEbayImportStats, previewEbayImport } from "../services/ebay-import.service.js";
 import { channelSyncQueue } from "../lib/queue.js";
 import { logger } from "../utils/logger.js";
 import { MasterPricePermissionError, MasterPriceRefusedError, masterPriceService } from "../services/master-price.service.js";
 import { permissionCheckerFor } from "./studio-matrix.routes.js";
 import { applyStockMovement } from "../services/stock-movement.service.js";
+import { bulkActorOf } from "../services/bulk-action-actor.js";
+import { DeleteProductsError, moveProductsToDeleted } from "../services/products/soft-delete-products.service.js";
 import { replaceCategoryAttributesKeepingVariations } from "../services/pim/category-attributes-write.js";
 
 // ── Request/Response Types ───────────────────────────────────────────────
@@ -787,6 +789,7 @@ export async function catalogRoutes(app: FastifyInstance) {
             variationAxes: true,
             variantAttributes: true,
             children: {
+              where: { deletedAt: null },
               orderBy: { sku: "asc" },
               select: {
                 id: true,
@@ -1077,138 +1080,28 @@ export async function catalogRoutes(app: FastifyInstance) {
 
   /**
    * DELETE /api/catalog/products/:id
-   * Delete a product and all associated data (cascading delete)
+   * Move one product, with its sizes, to Deleted (the bin). It used to delete the whole family for good, with photos and
+   * listing rows, past the bin. `POST /api/products/bulk-restore` brings it back; deleting for good is
+   * `POST /api/products/bulk-hard-delete`, which needs its own right and refuses what still sells.
    */
   app.delete<{ Params: { id: string } }>(
     "/products/:id",
     async (request, reply) => {
+      const id = request.params.id?.trim();
+      if (!id) {
+        return reply.status(400).send({ success: false, error: { code: "INVALID_REQUEST", message: "Product ID is required" } });
+      }
       try {
-        const { id } = request.params;
-
-        if (!id || id.trim() === "") {
-          return reply.status(400).send({
-            success: false,
-            error: {
-              code: "INVALID_REQUEST",
-              message: "Product ID is required",
-            },
-          });
+        const { changed, moved, skipped } = await moveProductsToDeleted([id], { withSizes: true, actor: bulkActorOf(request as never) });
+        if (changed === 0 && skipped === 0) {
+          return reply.status(404).send({ success: false, error: { code: "NOT_FOUND", message: "Product not found" } });
         }
-
-        // Execute cascading delete in a transaction
-        const result = await prisma.$transaction(async (tx) => {
-          // 1. Find the product to check if it's a parent
-          const product = await tx.product.findUnique({
-            where: { id },
-            include: {
-              children: { select: { id: true } },
-            },
-          });
-
-          if (!product) {
-            throw new Error("Product not found");
-          }
-
-          // 2. If product is a parent, delete all children's related data first
-          if (product.isParent && product.children.length > 0) {
-            const childIds = product.children.map((c) => c.id);
-
-            // Delete child offers (via ChannelListings)
-            const childListings = await tx.channelListing.findMany({
-              where: { productId: { in: childIds } },
-              select: { id: true },
-            });
-            const childListingIds = childListings.map((l) => l.id);
-
-            if (childListingIds.length > 0) {
-              await tx.offer.deleteMany({
-                where: { channelListingId: { in: childListingIds } },
-              });
-            }
-
-            // Delete child ChannelListingImages
-            await tx.channelListingImage.deleteMany({
-              where: { channelListingId: { in: childListingIds } },
-            });
-
-            // Delete child ChannelListings
-            await tx.channelListing.deleteMany({
-              where: { productId: { in: childIds } },
-            });
-
-            // Delete child ProductImages
-            await tx.productImage.deleteMany({
-              where: { productId: { in: childIds } },
-            });
-
-            // Delete child Products
-            await tx.product.deleteMany({
-              where: { id: { in: childIds } },
-            });
-          }
-
-          // 3. Delete parent's ChannelListings and related data
-          const parentListings = await tx.channelListing.findMany({
-            where: { productId: id },
-            select: { id: true },
-          });
-          const parentListingIds = parentListings.map((l) => l.id);
-
-          if (parentListingIds.length > 0) {
-            // Delete parent offers
-            await tx.offer.deleteMany({
-              where: { channelListingId: { in: parentListingIds } },
-            });
-
-            // Delete parent ChannelListingImages
-            await tx.channelListingImage.deleteMany({
-              where: { channelListingId: { in: parentListingIds } },
-            });
-
-            // Delete parent ChannelListings
-            await tx.channelListing.deleteMany({
-              where: { id: { in: parentListingIds } },
-            });
-          }
-
-          // 4. Delete parent ProductImages
-          await tx.productImage.deleteMany({
-            where: { productId: id },
-          });
-
-          // 5. Delete parent Product
-          const deletedProduct = await tx.product.delete({
-            where: { id },
-          });
-
-          return deletedProduct;
-        });
-
-        return reply.send({
-          success: true,
-          data: result,
-          message: `Product "${result.sku}" and all associated data deleted successfully`,
-        });
+        return reply.send({ success: true, data: { id, changed }, message: moved.length ? "Moved to Deleted. Restore brings it back." : "It was in Deleted already." });
       } catch (error: any) {
-        console.error("Error deleting product:", error);
-
-        // Check if it's a Prisma error
-        if (error.code === "P2025") {
-          return reply.status(404).send({
-            success: false,
-            error: {
-              code: "NOT_FOUND",
-              message: "Product not found",
-            },
-          });
-        }
-
-        return reply.status(500).send({
+        logger.error("Moving a product to Deleted failed", { productId: id, error: error?.message ?? String(error) });
+        return reply.status(error instanceof DeleteProductsError ? error.status : 500).send({
           success: false,
-          error: {
-            code: "INTERNAL_ERROR",
-            message: error.message || "Failed to delete product",
-          },
+          error: { code: "INTERNAL_ERROR", message: error?.message || "Failed to delete product" },
         });
       }
     }
@@ -1896,6 +1789,7 @@ export async function catalogRoutes(app: FastifyInstance) {
 
         // Fetch all products
         const allProducts = await prisma.product.findMany({
+          where: { deletedAt: null }, // never send a product that is in the bin
           select: {
             id: true,
             sku: true,
@@ -1969,30 +1863,37 @@ export async function catalogRoutes(app: FastifyInstance) {
   );
 
   /**
-   * POST /api/catalog/ebay/import
-   * Phase 25: Import eBay catalog and save as Master Products
+   * GET /api/catalog/ebay/import/preview
+   * What an import would do: new products, facts it fills, and every fact it would write over. Changes nothing.
    */
-  app.post("/ebay/import", async (request, reply) => {
+  app.get("/ebay/import/preview", async (_request, reply) => {
     try {
-      console.log("[EBAY IMPORT] Starting import...");
+      return reply.send({ success: true, data: await previewEbayImport() });
+    } catch (error: any) {
+      logger.error("[EBAY IMPORT] The look before the import failed", { error: error?.message ?? String(error) });
+      return reply.status(500).send({ success: false, error: { code: "PREVIEW_FAILED", message: error?.message || "eBay's list could not be read" } });
+    }
+  });
 
-      // Call the import service
-      const result = await importEbayCatalog();
-
-      console.log("[EBAY IMPORT] Import complete:", result);
-
+  /**
+   * POST /api/catalog/ebay/import   { overwrite?: Array<{ sku, field, from, to }> }
+   * Makes the products Nexus does not have and fills empty facts. A fact Nexus has stays, unless `overwrite` names it with
+   * the two values the preview showed (`ebay-import.service.ts`).
+   */
+  app.post<{ Body: { overwrite?: unknown } | null }>("/ebay/import", async (request, reply) => {
+    try {
+      const said = request.body?.overwrite;
+      const overwrite = (Array.isArray(said) ? said : []).filter(
+        (o): o is { sku: string; field: string; from: string; to: string } => !!o && ["sku", "field", "from", "to"].every((key) => typeof o[key] === "string"),
+      );
+      const result = await importEbayCatalog({ overwrite });
       return reply.status(201).send({
         success: true,
-        data: {
-          created: result.created,
-          updated: result.updated,
-          total: result.total,
-          products: result.products,
-        },
-        message: `Successfully imported ${result.total} products from eBay (${result.created} created, ${result.updated} updated)`,
+        data: result,
+        message: `Read ${result.total} products from eBay: ${result.created} made, ${result.updated} changed, ${result.leftAlone} facts left as they are in Nexus`,
       });
     } catch (error: any) {
-      console.error("[EBAY IMPORT] Error:", error);
+      logger.error("[EBAY IMPORT] Import failed", { error: error?.message ?? String(error) });
 
       return reply.status(500).send({
         success: false,

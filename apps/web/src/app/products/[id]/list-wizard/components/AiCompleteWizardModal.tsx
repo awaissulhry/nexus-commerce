@@ -37,6 +37,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { getBackendUrl } from '@/lib/backend-url'
 import { cn } from '@/lib/utils'
+import { stepNumber } from '../lib/steps'
 
 interface BudgetSnapshot {
   limits: {
@@ -625,10 +626,10 @@ function ResultView({
               <span className="text-slate-700 dark:text-slate-300">
                 {s.status === 'skipped'
                   ? t('listWizard.aiComplete.resultStepSkipped', {
-                      n: s.stepId,
+                      n: stepNumber(s.stepId),
                     })
                   : t('listWizard.aiComplete.resultStepWired', {
-                      n: s.stepId,
+                      n: stepNumber(s.stepId),
                       action: s.action,
                       status: s.status,
                     })}

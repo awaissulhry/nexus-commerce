@@ -1,9 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import Fastify from 'fastify'
-import cookie from '@fastify/cookie'
-import { createSession } from '../../../lib/auth/session.js'
-import { sessionCookieName } from '../../../lib/auth/cookies.js'
-import { rbacHook } from '../../../lib/auth/rbac-hook.js'
+import Fastify, { type InjectOptions } from 'fastify'
 const fixture = vi.hoisted(() => ({ database: null as any }))
 vi.mock('@nexus/database', async () => {
   const { formulaDatabase } = await import('../../../test-support/formula-database.js')
@@ -18,10 +14,17 @@ import productRoutes from '../../../routes/products.routes.js'
 import formulaRoutes from '../../../routes/cell-formula.routes.js'
 import globalRoutes from '../../../routes/pim-global.routes.js'
 import { inDatabaseTransaction, afterDatabaseCommit } from '../../../lib/database-context.js'
+import { testsInBusiness } from '../../../test-support/business.js'
+import { realGates, signInOwner } from '../../../test-support/signed-in-owner.js'
+
+testsInBusiness()
+
 const app = Fastify()
+let browser: Record<string, string> = {}
+const inject = (request: InjectOptions) => app.inject({ ...request, headers: { ...browser, ...request.headers } })
 const coordinate = { scope: 'master', market: 'IT', locale: 'it', fieldKey: 'manufacturer' }
-const post = async (path: string, payload?: any) => { const response = await app.inject({ method: 'POST', url: `/api/pim/formulas/bulk/${path}`, ...(payload ? { payload } : {}) }); expect(response.statusCode, response.body).toBe(200); return response.json() }
-const get = async (path: string) => { const response = await app.inject({ method: 'GET', url: `/api/pim/formulas/bulk${path}` }); expect(response.statusCode, response.body).toBe(200); return response.json() }
+const post = async (path: string, payload?: any) => { const response = await inject({ method: 'POST', url: `/api/pim/formulas/bulk/${path}`, ...(payload ? { payload } : {}) }); expect(response.statusCode, response.body).toBe(200); return response.json() }
+const get = async (path: string) => { const response = await inject({ method: 'GET', url: `/api/pim/formulas/bulk${path}` }); expect(response.statusCode, response.body).toBe(200); return response.json() }
 const preview = async (ids = ['one'], expr = '$brand', fieldKey = 'manufacturer') => post('preview', { ...coordinate, fieldKey, expr, mode: 'once', rows: ids.map(productId => ({ productId })) })
 const apply = async (ids = ['one'], expr = '$brand', extra = {}) => {
   const checked = await preview(ids, expr)
@@ -29,9 +32,9 @@ const apply = async (ids = ['one'], expr = '$brand', extra = {}) => {
   const input = { ...coordinate, expr, mode: 'once', operationId: crypto.randomUUID(), rows: checked.rows.map((row: any) => ({ productId: row.productId, expectedState: row.expectedState, expectedValue: row.value })), ...extra }
   return { input, result: await post('apply', input) }
 }
-beforeAll(async () => { await app.register(cookie); app.addHook('preHandler', rbacHook); if (process.env.FORMULA_BROWSER_FIXTURE === '1') await app.register(import('@fastify/cors'), { origin: 'http://localhost:3101', credentials: true }); await prisma.marketplace.create({ data: { id: 'fixture-market', channel: 'AMAZON', code: 'IT', name: 'Fixture Italy', region: 'EU', currency: 'EUR', language: 'it' } }); await app.register(productRoutes, { prefix: '/api' }); await app.register(globalRoutes, { prefix: '/api' }); await app.register(formulaRoutes, { prefix: '/api' }); await app.ready() }, 60_000)
+beforeAll(async () => { await realGates(app); browser = await signInOwner('formula-owner'); if (process.env.FORMULA_BROWSER_FIXTURE === '1') await app.register(import('@fastify/cors'), { origin: 'http://localhost:3101', credentials: true }); await prisma.marketplace.create({ data: { id: 'fixture-market', channel: 'AMAZON', code: 'IT', name: 'Fixture Italy', region: 'EU', currency: 'EUR', language: 'it' } }); await app.register(productRoutes, { prefix: '/api' }); await app.register(globalRoutes, { prefix: '/api' }); await app.register(formulaRoutes, { prefix: '/api' }); await app.ready() }, 60_000)
 beforeEach(async () => {
-  await prisma.auditLog.deleteMany(); await prisma.cellFormula.deleteMany(); await prisma.bulkOperation.deleteMany()
+  await fixture.database.db.exec('TRUNCATE "AuditLog"'); await prisma.cellFormula.deleteMany(); await prisma.bulkOperation.deleteMany()
   await prisma.productTranslation.deleteMany(); await prisma.productEvent.deleteMany(); await prisma.channelListing.deleteMany(); await prisma.product.deleteMany()
   await prisma.product.createMany({ data: ['one', 'two'].map(id => ({ id, sku: `fixture-${id}`, name: `${id} jacket`, basePrice: 10, brand: 'Nexus', manufacturer: 'Original' })) })
 })
@@ -89,7 +92,7 @@ describe('formula recovery through the real product API and PostgreSQL', { timeo
     const { result } = await apply(['two'])
     await post(`${result.operationId}/undo`)
     expect(await prisma.product.findUniqueOrThrow({ where: { id: 'two' } })).toMatchObject({ manufacturer: null, cascadedFields: ['manufacturer'] })
-    const set = await app.inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper($brand)' } })
+    const set = await inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper($brand)' } })
     expect(set.json().ok, set.body).toBe(true)
     const next = await apply()
     await post(`${next.result.operationId}/undo`)
@@ -97,7 +100,7 @@ describe('formula recovery through the real product API and PostgreSQL', { timeo
     expect((await prisma.product.findUniqueOrThrow({ where: { id: 'one' } })).manufacturer).toBe('NEXUS')
   })
   it('re-evaluates a restored linked formula against newer source values', async () => {
-    const saved = await app.inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper($brand)' } })
+    const saved = await inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper($brand)' } })
     expect(saved.json().ok, saved.body).toBe(true)
     const { result } = await apply()
     await prisma.product.update({ where: { id: 'one' }, data: { brand: 'Changed source' } })
@@ -149,7 +152,7 @@ describe('formula recovery through the real product API and PostgreSQL', { timeo
     const result = await post('apply', input)
     expect(result.status).toBe('PARTIAL')
     expect(result.rows[0]).toMatchObject({ ok: false, status: 'failed' })
-    const replay = await app.inject({ method: 'POST', url: '/api/pim/formulas/bulk/apply', payload: { ...input, expr: '"Different"' } })
+    const replay = await inject({ method: 'POST', url: '/api/pim/formulas/bulk/apply', payload: { ...input, expr: '"Different"' } })
     expect(replay.statusCode).toBe(400)
     expect((await prisma.product.findUniqueOrThrow({ where: { id: 'one' } })).manufacturer).toBe('Original')
   })
@@ -182,7 +185,7 @@ describe('formula recovery through the real product API and PostgreSQL', { timeo
     const checked = (await post('preview', { ...scope, expr: '"Channel title"', mode: 'once', rows: [{ productId: 'one' }] })).rows[0]
     expect(checked.ok, JSON.stringify(checked)).toBe(true)
     const input = { ...scope, expr: '"Channel title"', mode: 'once', operationId: crypto.randomUUID(), rows: [{ productId: 'one', expectedState: checked.expectedState, expectedValue: checked.value }] }
-    const rejected = await app.inject({ method: 'POST', url: '/api/pim/formulas/bulk/apply', payload: { ...input, operationId: crypto.randomUUID(), aliasKey: 'another-alias' } })
+    const rejected = await inject({ method: 'POST', url: '/api/pim/formulas/bulk/apply', payload: { ...input, operationId: crypto.randomUUID(), aliasKey: 'another-alias' } })
     expect(rejected.statusCode, rejected.body).toBe(200)
     expect(rejected.json(), rejected.body).toMatchObject({ status: 'FAILED', rows: [expect.objectContaining({ ok: false })] })
     const result = await post('apply', input)
@@ -197,14 +200,14 @@ describe('formula recovery through the real product API and PostgreSQL', { timeo
     const legacyContent = { de: { description: 'Vorher' }, it: { description: 'Italiano' } }
     await prisma.product.update({ where: { id: 'one' }, data: { localizedContent: legacyContent } })
     const input = { scope: 'master', market: 'IT', locale: 'de', fieldKey: 'description', expr: 'upper($brand)' }
-    const checked = await app.inject({ method: 'POST', url: '/api/pim/formulas/preview', payload: { ...input, productId: 'one' } })
+    const checked = await inject({ method: 'POST', url: '/api/pim/formulas/preview', payload: { ...input, productId: 'one' } })
     expect(checked.json()).toMatchObject({ ok: true, value: 'NEXUS' })
-    const saved = await app.inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: input })
+    const saved = await inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: input })
     expect(saved.json()).toMatchObject({ error: expect.stringContaining('ContentAddress') })
     const product = await prisma.product.findUniqueOrThrow({ where: { id: 'one' } })
     expect(product.localizedContent).toEqual(legacyContent)
     expect(product.description).toBeNull()
-    const changed = await app.inject({ method: 'PATCH', url: '/api/products/bulk', payload: { changes: [{ id: 'one', field: 'brand', value: 'New brand' }] } })
+    const changed = await inject({ method: 'PATCH', url: '/api/products/bulk', payload: { changes: [{ id: 'one', field: 'brand', value: 'New brand' }] } })
     expect(changed.statusCode, changed.body).toBe(200)
     expect((await prisma.product.findUniqueOrThrow({ where: { id: 'one' } })).localizedContent).toEqual(legacyContent)
     expect(await prisma.productTranslation.count()).toBe(0)
@@ -223,7 +226,7 @@ describe('formula recovery through the real product API and PostgreSQL', { timeo
         for (const locale of ['en', 'de']) {
           const title = `${account} listing ${position} ${locale}`
           const coordinate = { scope: 'channel', channel: 'ETSY', marketplace: 'GLOBAL', market: 'GLOBAL', channelConnectionId: account, aliasKey, locale, fieldKey: 'name' }
-          const response = await app.inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, contentAddress: { tier: 'pin', language: locale, coordinate: { channel: 'ETSY', market: 'GLOBAL', accountId: account, ...(aliasKey ? { aliasId: aliasKey } : {}) } }, contentAcknowledged: true, expr: JSON.stringify(title) } })
+          const response = await inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, contentAddress: { tier: 'pin', language: locale, coordinate: { channel: 'ETSY', market: 'GLOBAL', accountId: account, ...(aliasKey ? { aliasId: aliasKey } : {}) } }, contentAcknowledged: true, expr: JSON.stringify(title) } })
           expect(response.json().ok, `${JSON.stringify(coordinate)}: ${response.body}`).toBe(true)
           targets.push({ coordinate, title, listingId: `${account}-${position}` })
         }
@@ -231,7 +234,7 @@ describe('formula recovery through the real product API and PostgreSQL', { timeo
     }
     expect(await prisma.cellFormula.count()).toBe(12)
     for (const { coordinate, title, listingId } of targets) {
-      const response = await app.inject({ method: 'POST', url: '/api/pim/formulas/batch', payload: { ...coordinate, productIds: ['one'] } })
+      const response = await inject({ method: 'POST', url: '/api/pim/formulas/batch', payload: { ...coordinate, productIds: ['one'] } })
       expect(JSON.stringify(response.json())).toContain(title)
       const listing = await prisma.channelListing.findUniqueOrThrow({ where: { id: listingId } })
       expect(await prisma.channelListingTranslation.findFirstOrThrow({ where: { channelListingId: listingId, language: coordinate.locale } })).toMatchObject({ name: title })
@@ -241,19 +244,14 @@ describe('formula recovery through the real product API and PostgreSQL', { timeo
     expect((await prisma.product.findUniqueOrThrow({ where: { id: 'one' } })).name).toBe('one jacket')
   })
   it('retains authentication through the ordinary writer and records the real actor', async () => {
-    await prisma.userProfile.create({ data: { id: 'formula-owner', email: 'formula-owner@example.test', displayName: 'Formula owner', status: 'active' } })
-    await prisma.role.create({ data: { id: 'formula-owner-role', key: 'OWNER', name: 'Owner' } })
-    await prisma.userRole.create({ data: { userId: 'formula-owner', roleId: 'formula-owner-role' } })
-    const session = await createSession({ userId: 'formula-owner' })
-    const headers = { cookie: `${sessionCookieName()}=${session.rawToken}` }
     const prior = process.env.NEXUS_RBAC_MODE
     process.env.NEXUS_RBAC_MODE = 'enforce'
     try {
-      const response = await app.inject({ method: 'POST', url: '/api/pim/formulas/bulk/preview', headers, payload: { ...coordinate, expr: '$brand', mode: 'once', rows: [{ productId: 'one' }] } })
+      const response = await inject({ method: 'POST', url: '/api/pim/formulas/bulk/preview', payload: { ...coordinate, expr: '$brand', mode: 'once', rows: [{ productId: 'one' }] } })
       expect(response.statusCode, response.body).toBe(200)
       const checked = response.json().rows[0]
       expect(checked.ok, JSON.stringify(checked)).toBe(true)
-      const saved = await app.inject({ method: 'POST', url: '/api/pim/formulas/bulk/apply', headers, payload: { ...coordinate, expr: '$brand', mode: 'once', operationId: crypto.randomUUID(), rows: [{ productId: 'one', expectedState: checked.expectedState, expectedValue: checked.value }] } })
+      const saved = await inject({ method: 'POST', url: '/api/pim/formulas/bulk/apply', payload: { ...coordinate, expr: '$brand', mode: 'once', operationId: crypto.randomUUID(), rows: [{ productId: 'one', expectedState: checked.expectedState, expectedValue: checked.value }] } })
       expect(saved.json().status, saved.body).toBe('SUCCESS')
       expect(await prisma.auditLog.count({ where: { entityId: 'one', userId: 'formula-owner' } })).toBeGreaterThan(0)
       expect((await prisma.bulkOperation.findUniqueOrThrow({ where: { id: saved.json().operationId } })).userId).toBe('formula-owner')
@@ -280,17 +278,17 @@ describe('a formula save answers the row version it left', { timeout: 30_000 }, 
   const versionOf = async () => (await prisma.product.findUniqueOrThrow({ where: { id: 'one' } })).version
   it('PUT …/product/:id answers the version it was made over and the one the row holds now', async () => {
     const before = await versionOf()
-    const saved = await app.inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper($brand)' } })
+    const saved = await inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper($brand)' } })
     const now = await versionOf()
     expect(now).toBeGreaterThan(before)
     expect(saved.json(), saved.body).toMatchObject({ ok: true, value: 'NEXUS', versionOf: 'product', versionBefore: before, currentVersion: now })
   })
   it('PUT …/value answers it too, and a save sent at that version is taken', async () => {
-    await app.inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper($brand)' } })
+    await inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper($brand)' } })
     const before = await versionOf()
-    const replaced = await app.inject({ method: 'PUT', url: '/api/pim/formulas/product/one/value', payload: { ...coordinate, value: 'Zeta' } })
+    const replaced = await inject({ method: 'PUT', url: '/api/pim/formulas/product/one/value', payload: { ...coordinate, value: 'Zeta' } })
     expect(replaced.json(), replaced.body).toMatchObject({ ok: true, versionOf: 'product', versionBefore: before, currentVersion: await versionOf() })
-    const next = await app.inject({ method: 'PATCH', url: '/api/products/bulk', payload: { expectedVersion: replaced.json().currentVersion,
+    const next = await inject({ method: 'PATCH', url: '/api/products/bulk', payload: { expectedVersion: replaced.json().currentVersion,
       changes: [{ id: 'one', field: 'brand', value: 'Next brand' }], marketplaceContexts: [{ marketplace: 'IT', locale: 'it' }] } })
     expect(next.statusCode, next.body).toBe(200)
     expect((await prisma.product.findUniqueOrThrow({ where: { id: 'one' } })).brand).toBe('Next brand')

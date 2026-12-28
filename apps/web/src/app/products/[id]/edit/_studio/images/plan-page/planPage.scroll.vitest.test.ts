@@ -34,6 +34,15 @@ describe('the Media tab always scrolls', () => {
   it('the tab\'s tooltips draw in a portal, so a hidden one cannot make the scroll area wider than the page', () => {
     expect(read('../ImagesTabRoute.tsx')).toMatch(/<TooltipPortalProvider><MediaPlanRoute /)
   })
+  it('on a phone the frame scrolls the page together with the head: the frame has the scroll area when the page gives it away', () => {
+    const phone = (css: string) => [...css.matchAll(/@media \(max-width: 760px\) \{([\s\S]*?\n?)\}\s*(?=\n[^\s}]|$)/g)].map(m => m[1]).join('\n').replace(/\s+/g, ' ')
+    expect(phone(read('./planPage.module.css'))).toContain('.page[data-scrolls-with-head] { flex: none; overflow: visible; }')
+    const frame = phone(read('../../studio.module.css'))
+    expect(frame).toMatch(/\.shell:has\(\[data-scrolls-with-head\]\) \{[^}]*overflow-x: hidden; overflow-y: auto;/)
+    expect(frame).toMatch(/\.shell:has\(\[data-scrolls-with-head\]\) :is\(\.body, \.tabBody, \.tabPanel\) \{ overflow: visible; \}/)
+    // Both faces of the page say it: the slots and "Edit library".
+    expect(read('./MediaPlanPage.tsx').match(/className=\{page\.page\} data-scrolls-with-head=""/g)?.length).toBe(2)
+  })
   it('the studio frame scrolls a tab that forgets its own scroll area, instead of cutting it off', () => {
     const panel = rule(read('../../studio.module.css'), '.tabPanel')
     expect(panel).toMatch(/overflow-y: auto;/)

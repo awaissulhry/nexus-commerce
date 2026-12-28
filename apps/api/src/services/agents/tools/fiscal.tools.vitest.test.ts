@@ -31,6 +31,7 @@ vi.mock('../../fattura-pa.service.js', async (importOriginal) => ({
 }))
 
 import { callTool, executeTool, type UserPrincipal } from '../call-tool.js'
+import { dayOf } from '../../numbers/period.js'
 import { getTool } from '../tool-registry.js'
 
 const SECOND = 'test_o14_second_business'
@@ -70,6 +71,9 @@ afterAll(async () => {
   await database?.close()
 }, 30_000)
 
+/** The year of a new number: the one in Italy, also in the hour when the server still says December. */
+const thisYear = () => Number(dayOf(new Date(), 'Europe/Rome').slice(0, 4))
+
 describe('issue-fiscal-document (07 O14)', () => {
   it('refused without the company\'s P.IVA and full address: no number is taken', async () => {
     const id = await order()
@@ -86,13 +90,13 @@ describe('issue-fiscal-document (07 O14)', () => {
     const args = { orderIds: [first, second], refundIds: [credited] }
     const asked = await dryRun(args)
     expect(asked.preview).toMatchObject({
-      series: { issuer: 'XAVIA', fiscalYear: new Date().getFullYear() }, newNumbers: 3,
+      series: { issuer: 'XAVIA', fiscalYear: thisYear() }, newNumbers: 3,
       invoices: [{ orderId: first, outcome: 'new number' }, { orderId: second, outcome: 'new number' }],
       creditNotes: [{ refundId: credited, outcome: 'new number', amount: 15, currencyCode: 'EUR' }],
     })
     const done = await run(args, asked.preview)
     expect(done.ok, done.error).toBe(true)
-    const year = new Date().getFullYear()
+    const year = thisYear()
     expect(done.data).toMatchObject({
       invoices: [{ orderId: first, number: `00001/${year}`, newlyAssigned: true }, { orderId: second, number: `00002/${year}`, newlyAssigned: true }],
       creditNotes: [{ refundId: credited, number: `NC-00001/${year}`, newlyAssigned: true }],
@@ -111,7 +115,7 @@ describe('issue-fiscal-document (07 O14)', () => {
     await company(SECOND, { companyName: 'Second Test Srl', piva: 'IT11111111111', addressLines: ['Via Altra 2', '00200 Envtown'] })
     const own = await order(SECOND)
     const done = await approved({ orderIds: [own] }, principal(SECOND))
-    expect(done.data.invoices[0]).toMatchObject({ number: `00001/${new Date().getFullYear()}`, issuer: `BUSINESS-${SECOND}` })
+    expect(done.data.invoices[0]).toMatchObject({ number: `00001/${thisYear()}`, issuer: `BUSINESS-${SECOND}` })
     expect(await dryRun({ orderIds: [own] })).toEqual({ ok: false, error: `Order not found: ${own}. Nothing was queued.` })
   })
 
@@ -122,6 +126,19 @@ describe('issue-fiscal-document (07 O14)', () => {
     expect((await dryRun({})).error).toMatch(/Name the orders .* or the refunds/)
   })
 
+  it('🔴 what a number cannot be taken for is refused in the preview, before any number of the list is taken', async () => {
+    const [good, lost] = [await order(), await order(LEGACY_WORKSPACE_ID, { totalPrice: '0.00' })]
+    const count = () => inside(LEGACY_WORKSPACE_ID, () => database.client.fiscalInvoice.count())
+    const before = await count()
+    // An eBay order to another country: nobody knows its VAT.
+    const abroad = await order(LEGACY_WORKSPACE_ID, { channel: 'EBAY', marketplace: 'EBAY-GLOBAL', shippingAddress: { countryCode: 'DE' } })
+    expect((await dryRun({ orderIds: [good, abroad] })).error).toContain('goes to Germany')
+    // Without a total, without a name: the same reasons as on the page (services/invoice-refusal.ts).
+    expect((await dryRun({ orderIds: [good, lost] })).error).toMatch(/paid nothing|sent no total/)
+    const nameless = await order(LEGACY_WORKSPACE_ID, { channel: 'AMAZON', customerName: 'Amazon customer' })
+    expect((await dryRun({ orderIds: [good, nameless] })).error).toContain('does not give Nexus the name')
+    expect(await count()).toBe(before)
+  })
   it('always waits for a person in Nexus; cannot be undone', () => {
     expect(getTool('issue-fiscal-document')).toMatchObject({ alwaysAsk: true, maxClaudeTrust: 'ask', reversibility: 'none', openWorld: false })
     expect(getTool('issue-fiscal-document')!.undo).toBeUndefined()

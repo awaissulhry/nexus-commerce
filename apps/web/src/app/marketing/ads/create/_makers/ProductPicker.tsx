@@ -14,6 +14,7 @@ import { addProducts, MOST_TYPED, plain, refused, variationName, type Family, ty
 import type { Product } from './plans'
 import { forgetSet, listSets, openSet, ROWS, saveSet, SORTS, useProducts, type ProductSet, type Search } from './useProducts'
 import './makers.css'
+import { Swap } from '../../_parts/Swap'
 
 const TONE = { yes: ['positive', Check], warn: ['warning', TriangleAlert], no: ['danger', CircleX], ask: ['neutral', HelpCircle] } as const
 const HOVER: Partial<Record<Word, string>> = { ask: 'Amazon gave no answer. It does not mean “yes”', no: 'Amazon does not take it now' }
@@ -88,7 +89,7 @@ export function ProductPicker({ market, marketWords, value, onChange, most, each
         {tab === 'find' ? <>
           <div className="ads-pick-tools">
             <Input size="sm" type="search" leadingIcon={<Glass size={14} />} placeholder="Name, SKU or ASIN" aria-label="Find products" value={s.q} onChange={(e) => find({ q: e.target.value })} />
-            <Listbox size="sm" width={122} ariaLabel="Kind" value={s.kind} onChange={(kind) => find({ kind })} options={[{ value: '', label: 'All kinds' }, ...data.kinds.map((k) => ({ value: k, label: k.charAt(0) + k.slice(1).toLowerCase().replace(/_/g, ' ') }))]} />
+            <Listbox size="sm" width={140} ariaLabel="Kind" value={s.kind} onChange={(kind) => find({ kind })} options={[{ value: '', label: 'All kinds' }, ...data.kinds.map((k) => ({ value: k, label: k.charAt(0) + k.slice(1).toLowerCase().replace(/_/g, ' ') }))]} />
             <Listbox size="sm" width={134} ariaLabel="Can it be shown?" value={word} onChange={setWord} options={[...SHOWN]} />
             <Listbox size="sm" width={122} ariaLabel="State" value={s.status} onChange={(status) => find({ status })} options={[{ value: '', label: 'Any state' }, ...data.states.map((x) => ({ value: x, label: STATE_WORDS[x] ?? x.toLowerCase() }))]} />
             <Listbox size="sm" width={124} ariaLabel="Sort" value={s.sort} onChange={(sort) => find({ sort })} options={[...SORTS, { value: 'sold', label: 'Sells best', disabled: true, title: 'Planned: the search does not know the sales yet' }]} />
@@ -99,7 +100,7 @@ export function ProductPicker({ market, marketWords, value, onChange, most, each
         </> : (
           <div className="mk-paste">
             <Textarea rows={9} value={text} onChange={(e) => setText(e.target.value)} placeholder={`One name, SKU or ASIN on each line, at most ${MOST_TYPED}`} aria-label="Products to add" />
-            <div className="do"><Button size="sm" variant="primary" heldReason={!market ? 'Pick a market first' : !text.trim() ? 'Type something first' : busy ? 'Looking…' : null} onClick={() => void paste()}>{busy ? 'Looking…' : 'Add these products'}</Button><span className="ads-small ads-sub">Nexus looks in {marketWords || 'your market'} only.</span></div>
+            <div className="do"><Button size="sm" variant="primary" heldReason={!market ? 'Pick a market first' : !text.trim() ? 'Type something first' : busy ? 'Looking…' : null} onClick={() => void paste()}><Swap now={busy ? 'Looking…' : 'Add these products'} all={['Looking…', 'Add these products']} /></Button><span className="ads-small ads-sub">Nexus looks in {marketWords || 'your market'} only.</span></div>
           </div>
         )}
       </div>
@@ -127,7 +128,7 @@ function Sets({ market, value, onOpen, onSaid }: { market: string; value: readon
   const keep = async () => { setBusy(true); setBad(null); try { const r = await saveSet(market, name.trim(), value.map((p) => p.id)); setAsk(null); onSaid(`Kept as “${name.trim()}”, ${r.count} products.`); setName(''); setRound((n) => n + 1) } catch (e) { setBad((e as Error).message) } finally { setBusy(false) } }
   const forget = async (x: ProductSet) => { setBusy(true); try { await forgetSet(x.id); setSets((all) => (all ?? []).filter((y) => y.id !== x.id)) } catch (e) { setBad((e as Error).message) } finally { setBusy(false) } }
   return <>
-    <Listbox size="xs" width={108} ariaLabel="My sets" value="" emptyIsPlaceholder placeholder="My sets" emptyLabel="No sets for this market" disabled={!market} onChange={(id) => void open(id)} options={(sets ?? []).map((x) => ({ value: x.id, label: `${x.name} (${x.count})` }))} actions={sets?.length ? [{ id: 'gone', label: 'Take a set away…', onSelect: () => { setBad(null); setAsk('gone') } }] : undefined} />
+    <Listbox size="xs" width={116} ariaLabel="My sets" value="" emptyIsPlaceholder placeholder="My sets" emptyLabel="No sets" disabled={!market} onChange={(id) => void open(id)} options={(sets ?? []).map((x) => ({ value: x.id, label: `${x.name} (${x.count})` }))} actions={sets?.length ? [{ id: 'gone', label: 'Take a set away…', onSelect: () => { setBad(null); setAsk('gone') } }] : undefined} />
     <Button size="xs" heldReason={!value.length ? 'Add products first' : null} onClick={() => { setBad(null); setAsk('keep') }}>Keep as a set…</Button>
     {ask === 'keep' && <Modal open onClose={() => setAsk(null)} size="sm" title="Keep these products as a set" subtitle={`${value.length} products. You find them again under “My sets”.`} busy={busy} footer={<><Button onClick={() => setAsk(null)}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={busy ? 'One moment…' : !name.trim() ? 'Give it a name' : null} onClick={() => void keep()}>Keep it</Button></>}><Field label="Name" error={bad ?? undefined}><Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} data-autofocus /></Field></Modal>}
     {ask === 'gone' && <Modal open onClose={() => setAsk(null)} size="sm" title="Take a set away" subtitle="Only the set goes. The products and your campaigns stay." footer={<><span className="ads-grow" /><Button variant="primary" onClick={() => setAsk(null)}>Done</Button></>}><div className="ads-col">{(sets ?? []).map((x) => <div className="mk-draft" key={x.id}><span className="ads-two-line ads-wraps"><b>{x.name}</b><em>{x.count} products</em></span><Button size="sm" heldReason={busy ? 'One moment…' : null} onClick={() => void forget(x)}>Take away</Button></div>)}{!sets?.length && <p className="ads-sub">No sets for this market.</p>}{bad && <p className="ads-sub mk-over">{bad}</p>}</div></Modal>}

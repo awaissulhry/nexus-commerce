@@ -15,6 +15,7 @@
 import { exprOf, isFormulaDraft, type SheetCellOutcome } from '@/design-system/grid'
 
 import type { FormulaWriteResult } from '../formulaWrites'
+import { literalOf } from './moneyFields'
 import type { SheetCellChange } from '@/design-system/grid/sheet/sheetUndo'
 
 /** How the history holds a formula: as it is typed, so its replay takes the formula road. */
@@ -47,6 +48,8 @@ export interface FormulaEdit {
   before: unknown
   /** AG's source: an undo's or redo's own write-back is no step (`useSheetUndo().edit`). */
   source?: string
+  /** The cell's column, when the value comes from the cell editor itself and no setter has read it (`literalOf`). */
+  column?: { key: string; kind: string }
 }
 
 /**
@@ -55,8 +58,11 @@ export interface FormulaEdit {
  * the formula; on a refusal the cell shows exactly it). The history keeps it only when the write reports it stored.
  */
 export function sendFormulaEdit(edit: FormulaEdit, formulas: FormulaEditSender, record: RecordSheetEdit): Promise<FormulaWriteResult> {
-  const { rowId, colId, value } = edit
-  const typed = typeof value === 'string' && isFormulaDraft(value) ? exprOf(value) : null
+  const { rowId, colId } = edit
+  const typed = typeof edit.value === 'string' && isFormulaDraft(edit.value) ? exprOf(edit.value) : null
+  const literal = typed === null && edit.column ? literalOf(edit.column, edit.value) : { value: edit.value }
+  if ('refusal' in literal) return Promise.resolve({ ok: false, error: literal.refusal })
+  const { value } = literal
   const held = formulas.exprFor(rowId, colId)
   const onOutcome = typed !== null || held
     ? record({ rowId, colId, before: held ? formulaHistoryValue(held) : edit.before, after: value }, edit.source)
