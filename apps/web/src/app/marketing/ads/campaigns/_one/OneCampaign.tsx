@@ -203,7 +203,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
 
   // ── the tab ──
   const counts = head?.counts, tabWords = (t: Tab) => (ebay && t === 'products' ? 'Listings' : general && t === 'settings' ? 'Rate and settings' : TAB_WORDS[t]), onSteps = (steps: Step[]) => open({ kind: 'review', own: true, steps })
-  const allHref = `${ADS}/changelog${line ? `?campaign=${encodeURIComponent(line.id)}${ebay ? '&chs=ebay' : ''}` : ebay ? '?chs=ebay' : ''}`
+  const allHref = `${ADS}/changelog${line ? `?campaign=${encodeURIComponent(line.id)}${ebay ? '&chs=ebay&mks=all' : ''}` : ebay ? '?chs=ebay' : ''}`
   const body = (): ReactNode => {
     if (level) return <>
       {ebayIdeas.error && level === 'keywords' && <Banner tone="info" title="No ideas from eBay">{ebayIdeas.error}</Banner>}

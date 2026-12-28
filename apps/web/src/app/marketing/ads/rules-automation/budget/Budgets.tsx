@@ -59,7 +59,12 @@ export function Budgets() {
   const log = <Button size="sm" asChild><AdsLink href="/marketing/ads/changelog"><History size={13} aria-hidden /> Change log</AdsLink></Button>, page = { title: TITLE, subtitle: SUB, where: { only: ['amazon', 'ebay'] }, actions: log }
   if (modern !== null || !where.ready) return <AdsPage {...page}><ReadingLines rows={8} label="the budgets" /></AdsPage>
   if (where.only('ebay')) return <AdsPage {...page}><EbayBudgets where={where} held={may ? null : LOOK_ONLY} /></AdsPage>
-  return <AdsPage {...page}><AmazonBudgets held={may ? null : LOOK_ONLY} /></AdsPage>
+  return (
+    <AdsPage {...page}>
+      {where.has('ebay') && <p className="ads-sub">You see Amazon here. The keyword campaigns of eBay have their own list, because eBay has no schedules: <Button variant="link" inline onClick={() => where.set({ channels: ['ebay'], places: null })}>show eBay</Button>.</p>}
+      <AmazonBudgets held={may ? null : LOOK_ONLY} />
+    </AdsPage>
+  )
 }
 
 const START_VIEWS: readonly StartView[] = ['moved', 'none', 'all']

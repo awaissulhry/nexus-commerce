@@ -198,13 +198,13 @@ async function ebayAsks(view: AdsTodayView, now: Date, back: number | null): Pro
   if (!rows.length) return NOTHING
   const ref = (r: { entityRef: unknown }) => (r.entityRef ?? {}) as { campaignId?: string; listingId?: string }, items = [...new Set(rows.flatMap((r) => (ref(r).listingId ? [ref(r).listingId!] : [])))]
   const [places, rules, titles, people] = await Promise.all([
-    placesOf({ amazon: [], ebay: rows.map((r) => ref(r).campaignId) }), prisma.ebayAdsRule.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => (r.ruleId ? [r.ruleId] : [])))] } }, select: { id: true, name: true } }),
+    placesOf({ amazon: [], ebay: rows.map((r) => ref(r).campaignId), items }), prisma.ebayAdsRule.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => (r.ruleId ? [r.ruleId] : [])))] } }, select: { id: true, name: true } }),
     prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, title: true } }), peopleOf(rows.map((r) => r.decidedBy)),
   ])
   const rule = new Map(rules.map((r) => [r.id, r.name])), title = new Map(titles.map((t) => [t.itemId, t.title]))
   return {
     total, items: rows.map((r): AdsTodayAsk => {
-      const ask = ebayAsk(asSaid(r) as unknown as EbayAskRow, title.get(ref(r).listingId ?? '') ?? null, rule.get(r.ruleId ?? '') ?? null, places.ebay(ref(r).campaignId))
+      const ask = ebayAsk(asSaid(r) as unknown as EbayAskRow, title.get(ref(r).listingId ?? '') ?? null, rule.get(r.ruleId ?? '') ?? null, places.ebay(ref(r).campaignId, ref(r).listingId ? [ref(r).listingId!] : []))
       if (view === 'waiting') return ask
       // "For good" is ten years there: a date that far is no date a person set.
       if (view === 'quiet') return { ...ask, quiet: { until: r.expiresAt && r.expiresAt.getTime() - now.getTime() < 5 * 365 * DAY ? r.expiresAt.toISOString() : null, by: people(r.decidedBy), id: r.id } }

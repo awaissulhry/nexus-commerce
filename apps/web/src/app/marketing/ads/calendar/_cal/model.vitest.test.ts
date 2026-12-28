@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsCalDate } from '@nexus/shared/ads-calendar'
-import { agendaOf, checkWords, clashWords, hrefOf, inDays, monday, placeIn, saysOf, spanWords, weekName, weekOf } from './model'
+import { isNear, readyFor, agendaOf, checkWords, clashWords, hrefOf, inDays, monday, placeIn, saysOf, spanWords, weekName, weekOf } from './model'
 
 const d = (id: string, from: string, to = from, o: Partial<AdsCalDate> = {}): AdsCalDate => ({ id, kind: 'plan', name: id, from, to, markets: null, products: [], n: null, up: false, off: false, soft: false, lift: null, note: null, ...o })
 describe('a week', () => {
@@ -15,3 +15,15 @@ it('what a date says, and where it leads', () => {
 })
 it('a clash and a check in words; not known is not ready', () => { expect(clashWords({ id: '1', date: 'budget:s', name: 'Sale week', product: { id: 'p', name: 'Lamp' }, gap: { from: '2026-05-16', to: '2026-05-21' }, free: '2026-05-22', schedule: 's' })).toBe('Lamp has nothing to sell from 16 May until new goods land on 22 May. But “Sale week” gives its ads more money on these days.'); const x = { from: '2026-06-01', to: '2026-06-03' }; expect(checkWords({ id: 'stock', ok: false, n: 3, of: 5 }, x).says).toBe('3 of 5 products have pieces on these days'); expect(checkWords({ id: 'stock', ok: false, n: null, of: null }, x).says).toBe('Not known'); expect(checkWords({ id: 'budget', ok: false, n: 1, of: null }, x).says).toContain('no more money'); expect(checkWords({ id: 'budget', ok: false, n: 0, of: null }, x).fix!.href).toContain('from=2026-06-01&to=2026-06-03'); expect([inDays(x, '2026-05-30'), inDays(x, '2026-06-02')]).toEqual(['in 2 days', 'now']) })
 it('a place in the year', () => expect([placeIn('2026-01-01', '2026-01-01', '2027-01-01'), placeIn('2026-07-02', '2026-01-01', '2027-01-01'), placeIn('2030-01-01', '2026-01-01', '2027-01-01')].map(Math.round)).toEqual([0, 50, 100]))
+
+describe('the places of the bar "Where"', () => {
+  const only = (...places: string[]) => (channel: string, market?: string | null) => (market ? places.includes(`${channel}-${market}`) : places.some((p) => p.startsWith(channel)))
+  it('a plan by date is one of Amazon: with only eBay chosen it does not stand there', () => {
+    const plan = { kind: 'plan' as const, markets: ['DE'] }, sale = { kind: 'sale' as const, markets: ['DE'] }
+    expect([isNear(plan, only('EBAY-DE')), isNear(sale, only('EBAY-DE')), isNear(plan, only('AMAZON-DE')), isNear({ kind: 'plan', markets: null }, only('EBAY-DE')), isNear({ kind: 'goods', markets: null }, only('EBAY-DE'))]).toEqual([false, true, true, false, true])
+  })
+  it('is a sale day ready: only the days of these places, and on eBay no check of an Amazon plan', () => {
+    const check = (id: 'stock' | 'budget' | 'hours') => ({ id, ok: false, n: null, of: null }), ready = [{ id: 'a', checks: [check('stock'), check('budget'), check('hours')] }, { id: 'b', checks: [] }]
+    expect(readyFor(ready, [{ id: 'a' }], false)).toEqual([{ id: 'a', checks: [check('stock')] }]); expect(readyFor(ready, [{ id: 'a' }], true)[0]!.checks).toHaveLength(3)
+  })
+})

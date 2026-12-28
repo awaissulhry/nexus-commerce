@@ -25,6 +25,8 @@ import { NotRead, ReadingLines } from '../../_parts/states'
 import type { Step } from '../../campaigns/_manager/changes'
 import type { Outcome } from '../../campaigns/_manager/send'
 import { useAdsSync } from '../../rules-automation/_shared/adsBus'
+import type { AdsTopBar } from '@nexus/shared/ads-top-bar'
+import { goesTo, testModeOf } from '../../_today/testMode'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
 import { relativeWords, whenSaid } from '../../rules-automation/dayparting/_model/clock'
 import { BarNum, LowTag, Unsaved } from '../_parts'
@@ -58,6 +60,8 @@ export function CampaignsTab({ q, put, held, onDirty }: Pick<TabProps, 'q' | 'pu
   const view = q.get('view') === 'map' ? 'map' : 'table', open = q.get('open')
 
   // ── who moved a budget in 7 days: read after the list ──
+  // The board tells it of Amazon; the bar of the frame tells it of both shops.
+  const bar = useRead<AdsTopBar>('top-bar'), goes = goesTo({ amazon: read.board?.test ?? testModeOf(bar.data).amazon, ebay: testModeOf(bar.data).ebay }, { amazon: where.has('AMAZON'), ebay: where.has('EBAY') })
   const [from] = useState(() => new Date(Math.floor(Date.now() / 60_000) * 60_000 - WEEK).toISOString()), changesRead = useRead<{ items: ChangeRow[] }>(read.camps && where.has('AMAZON') ? `changes?field=dailyBudget&from=${encodeURIComponent(from)}&entityType=CAMPAIGN&limit=500` : null)
   useAdsSync(['ads.budget.changed', 'ads.rule.changed'], useCallback(() => void changesRead.again(), [changesRead.again]))
   const moves = useMemo(() => {
@@ -135,7 +139,7 @@ export function CampaignsTab({ q, put, held, onDirty }: Pick<TabProps, 'q' | 'pu
 
   return (<>
     <Tiles metrics={tiles} linkAs={AdsLink} />
-    {camps && <div className="ads-m-engine">{read.board?.test ? <Tag tone="info">Only a test</Tag> : <Tag tone="positive">Changes go to {where.only('ebay') ? 'eBay' : where.has('EBAY') ? 'Amazon and eBay' : 'Amazon'}</Tag>}<span>{read.board?.test && 'Your changes are saved and noted here. Nothing goes to Amazon. '}Nexus may write to {live.length - readOnly - closed} of {many(live.length, 'campaign')}.{readOnly > 0 && ` ${readOnly} ${readOnly === 1 ? 'is' : 'are'} only read.`}{closed > 0 && ` ${closed} ${closed === 1 ? 'is' : 'are'} closed: only you change ${closed === 1 ? 'it' : 'them'}.`} Your changes wait until “Look and save”.</span><span className="ads-grow" />{where.has('AMAZON') && <AdsLink className="ads-link" href="/marketing/ads/budget-manager?tab=moves">{last ? `Last change ${whenSaid(last.at)}, ${today} today` : changesRead.error ? 'The last change could not be read' : changesRead.data ? 'No change in 7 days' : 'Reading the last change'}</AdsLink>}</div>}
+    {camps && <div className="ads-m-engine"><Tag tone={goes.test ? 'info' : 'positive'}>{goes.says}</Tag><span>{goes.note && `${goes.note} `}Nexus may write to {live.length - readOnly - closed} of {many(live.length, 'campaign')}.{readOnly > 0 && ` ${readOnly} ${readOnly === 1 ? 'is' : 'are'} only read.`}{closed > 0 && ` ${closed} ${closed === 1 ? 'is' : 'are'} closed: only you change ${closed === 1 ? 'it' : 'them'}.`} Your changes wait until “Look and save”.</span><span className="ads-grow" />{where.has('AMAZON') && <AdsLink className="ads-link" href="/marketing/ads/budget-manager?tab=moves">{last ? `Last change ${whenSaid(last.at)}, ${today} today` : changesRead.error ? 'The last change could not be read' : changesRead.data ? 'No change in 7 days' : 'Reading the last change'}</AdsLink>}</div>}
     {read.boardError && !read.board && camps && <Banner tone="warning" title="The start values could not be read" action={<Button size="sm" onClick={read.again}>Try again</Button>}>Everything else here is right.</Banner>}
     {read.cut > 0 && <Banner tone="info" title={`${many(read.cut, 'campaign')} more ${read.cut === 1 ? 'is' : 'are'} not in this list`}>It holds the 2,000 that cost most. Pick fewer places above to see the others.</Banner>}
     {said && <Banner tone="success" title={said} onDismiss={() => setSaid(null)} />}

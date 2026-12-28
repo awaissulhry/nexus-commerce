@@ -6,7 +6,7 @@ vi.mock('../../../db.js', () => ({ default: {} }))
 import { digestWeek } from '../ads-weekly-digest.service.js'
 import { spanOf } from '../../../routes/advertising-today.routes.js'
 import { strongest, troubleOf } from './helpers.js'
-import { fits, goalOf, headOf, inPlaces, makerOf, romeDay, sortedLog, wentOf, withHelp, type LogLine, type LogQuery } from './log.js'
+import { fits, goalOf, headOf, inPlaces, makerOf, romeDay, sortedLog, wentOf, wholeFrom, withHelp, type LogLine, type LogQuery } from './log.js'
 import { movesOf } from './weeks.js'
 
 const job = { source: 'automation', origin: { kind: 'job', id: null, name: null } } as never, rule = { source: 'automation', origin: { kind: 'rule', id: 'r1', name: 'Too dear' } } as never
@@ -70,6 +70,15 @@ describe('did it help', () => {
     expect([a!.help, b!.help, c!.help]).toEqual([{ v: 'worse', was: 31, is: 47.5 }, undefined, undefined])
     expect([fits(a!, { ...all, help: ['worse'] }), fits(b!, { ...all, help: ['worse'] })]).toEqual([true, false])
   })
+  it('🔴 who may not see money reads that it got worse, and no ACoS', () => expect(withHelp([line({ lever: 't1|bid' })], [judged], true)[0]!.help).toEqual({ v: 'worse', was: null, is: null }))
+})
+describe('more changes than are read', () => {
+  const lines = [line({ id: 'amazon:2', at: '2026-03-10T09:00:00.000Z' }), line({ id: 'amazon:1', at: '2026-03-09T09:00:00.000Z' }), line({ id: 'ebay:1', channel: 'ebay', at: '2026-03-10T12:00:00.000Z' }), line({ id: 'ebay:0', channel: 'ebay', at: '2026-02-01T09:00:00.000Z' })]
+  it('🔴 the other sources end where Amazon ends, so the time that is read is the time all of them are read', () => {
+    const cut = wholeFrom(lines, new Date('2026-03-09T09:00:00Z'))
+    expect([cut.lines.map((l) => l.id), cut.older]).toEqual([['ebay:1', 'amazon:2', 'amazon:1'], '2026-03-09T09:00:00.000Z'])
+  })
+  it('all of it is read: every line stays, and no date is named', () => { const whole = wholeFrom(lines, null); expect([whole.lines.length, whole.lines.at(-1)!.id, whole.older]).toEqual([4, 'ebay:0', null]) })
 })
 describe('the tiles', () => {
   it('count changes, not notes and not what the shop did; one line can be many changes', () => {

@@ -1,12 +1,19 @@
 /** One change of the log in the words of a person: what, who, from what to what, and what became of it. Pure (`change.vitest.test.ts`). */
 import type { AdsOneChange } from '@nexus/shared/ads-one'
-import type { AdsTodayChange, AdsTodayHelp, AdsTodayMaker, AdsTodayWent } from '@nexus/shared/ads-today'
+import { ADS_TODAY_FATE, type AdsTodayChange, type AdsTodayHelp, type AdsTodayMaker, type AdsTodayWent } from '@nexus/shared/ads-today'
 import { fromTo, whatWords } from '../campaigns/_one/history'
 import { keywordWords } from '../campaigns/_manager/levels'
 import { whyWords } from '../campaigns/_manager/why'
 import { evidenceValue, isThin, type Evidence } from '../changelog/evidence'
 import { dayWords, money, percent } from '../campaigns/_manager/format'
 import { serverWords } from '../_shared/serverWords'
+
+/** What a list of changes could not read: lines that are missing, or only what became of them. Null: all was read. Pure. */
+export function notReadOf(unread: readonly string[]): { what: string; more: string } | null {
+  const gone = unread.filter((x) => x !== ADS_TODAY_FATE), fate = gone.length < unread.length
+  if (gone.length) return { what: `The changes of ${gone.join(', ')}`, more: `They are not in this list. This does not mean that nothing changed there.${fate ? ' For the others it is not known what became of them.' : ''}` }
+  return fate ? { what: 'What became of the changes', more: 'The changes are all here, but not whether they arrived. What is on its way and what did not arrive is not known now.' } : null
+}
 
 export const MAKER: Readonly<Record<AdsTodayMaker, string>> = { you: 'By hand', rule: 'Rule', plan: 'Hourly plan', brain: 'Brain', schedule: 'Schedule', budget: 'Budget Manager', goal: 'AI goal', claude: 'Claude', engine: 'Nexus', shop: 'The shop' }
 /** Under who did it: the person, the rule or the plan. */

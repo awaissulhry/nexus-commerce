@@ -18,6 +18,8 @@ import { Swap } from '../../_parts/Swap'
 export function EngineLine({ m, where, open, market, onLook }: { m: AdsMonthAnswer; where: Where; held: string | null; open: boolean; market: string | null; onLook: (on: boolean) => void }) {
   const look = useRead<AdsNextLook>('money-pages/month/next-look', { every: 300_000 }), [word, , tone] = ENGINE[m.engine.state], means = ENGINE[m.engine.state][1]
   const mine = new Set(m.rows.filter((r) => where.has(r.channel, r.market)).map((r) => r.place)), c = look.data ? countLook(look.data, mine) : null, next = hourWords(m.engine.nextLookAt), works = m.engine.state === 'on'
+  // The two helpers are of Amazon. With only eBay chosen their state says nothing about these months.
+  if (where.only('ebay')) return <div className="ads-m-engine"><Tag>Not on eBay</Tag><span>“Keep the pace” and “Stop at the limit” work on Amazon. When the month of one eBay market is spent, all eBay rules of Nexus stop. The ads go on until you stop them.</span></div>
   const say = !c ? (look.error ? 'What comes next could not be read' : 'Reading what comes next') : nothingToDo(c) ? <>{next && <>Next look <b>{next}</b>: </>}nothing to change here</>
     : <>{next && <>Next look <b>{next}</b>: </>}<b>{c.down}</b> {c.down === 1 ? 'budget goes' : 'budgets go'} down, <b>{c.up}</b> {c.up === 1 ? 'goes' : 'go'} up, <b>{c.refused}</b> {c.refused === 1 ? 'is' : 'are'} not sent, <b>{c.stops}</b> {c.stops === 1 ? 'market stops' : 'markets stop'}</>
   return <>

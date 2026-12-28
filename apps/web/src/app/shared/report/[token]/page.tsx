@@ -19,7 +19,7 @@
 import { useEffect, useState } from 'react'
 import { use } from 'react'
 import { AlertTriangle } from 'lucide-react'
-import { fetchSharedReport } from '@/app/marketing/ads/reporting/shares-api'
+import { dayInWords, fetchSharedReport, linesInWords, NO_LINK } from '@/app/marketing/ads/reporting/shares-api'
 import './shared-report.css'
 
 type Data = Awaited<ReturnType<typeof fetchSharedReport>>
@@ -55,7 +55,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
         <div className="shr-empty" role="alert">
           <AlertTriangle size={20} aria-hidden />
           <h1>{err}</h1>
-          <p>Ask whoever sent it for a new link.</p>
+          {err === NO_LINK && <p>Ask whoever sent it for a new link.</p>}
         </div>
       </div>
     )
@@ -71,8 +71,8 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
       <header className="shr-head">
         <h1>{data.label || data.title}</h1>
         <p>
-          {result.total.toLocaleString()} row{result.total === 1 ? '' : 's'}
-          {' · '}read-only{' · '}link expires {data.expiresAt.slice(0, 10)}
+          {linesInWords(result.rows.length, result.total, !!result.totals)}
+          {' · '}read-only{' · '}link expires {dayInWords(data.expiresAt)}
         </p>
       </header>
 

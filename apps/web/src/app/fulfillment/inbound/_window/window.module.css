@@ -122,11 +122,8 @@
 .fileRow { grid-template-columns: 112px minmax(0, 2fr) minmax(0, 1.3fr) 32px; }
 .fileName { font-weight: 600; overflow-wrap: anywhere; }
 .fileLink { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-text-link); font-weight: 600; overflow-wrap: anywhere; }
-.dropHeld {
-  display: flex; gap: 6px; justify-content: center; align-items: baseline; text-align: center;
-  padding: 16px; border: 1px dashed var(--nds-border-subtle); border-radius: var(--nds-radius-md);
-  background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-sm);
-}
+.fileCard { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fileCard > span { min-width: 0; }
 
 /* I17 History */
 .history { list-style: none; margin: 0; padding: 0; }

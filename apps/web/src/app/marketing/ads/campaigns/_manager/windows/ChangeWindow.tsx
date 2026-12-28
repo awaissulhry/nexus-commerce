@@ -8,7 +8,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Archive, ArrowUpDown, Bot, BriefcaseBusiness, Gauge, HandCoins, Info, LayoutGrid, Moon, Pause, Play, Power, Ruler, SlidersHorizontal, Sparkles, Target, Users, Workflow } from 'lucide-react'
 import type { AdsManagerAdLine, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { Banner, Field, Listbox, Modal, SummaryTable } from '@/design-system/components'
-import { Button, Checkbox, Input, NumberStepper, RadioCard, SegmentedControl, Tag, TokenChip } from '@/design-system/primitives'
+import { Button, Checkbox, Input, RadioCard, SegmentedControl, Tag, TokenChip } from '@/design-system/primitives'
+import { PercentStepper } from '../../../_parts/PercentStepper'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import type { BudgetMode } from '../../../_shared/budgetInput'
@@ -174,7 +175,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged, onKeep }: Chan
                 {plan.length > 0 && <Banner tone="warning" title={one ? 'A plan writes these numbers every hour' : `${plan.length} of ${lines.length} campaigns follow a plan`} action={<Button size="sm" onClick={() => router.push('/marketing/ads/rules-automation/dayparting')}>Open the plans</Button>}>The hourly plan or the Brain writes the places again each hour. Your number is gone in the next hour.</Banner>}
                 <div className="am-places">
                   {LANES.map(([k, words]) => { const on = places[k] != null, start0 = first.settings?.places?.[k] ?? 0; return (
-                    <div key={k} className="pl" data-on={on}><Checkbox checked={on} onChange={(e) => { const next = { ...places }; if (e.target.checked) next[k] = start0; else delete next[k]; put(setPlaces, 'places')(next) }} label={<b>{words}</b>} />{on ? <><NumberStepper size="sm" value={places[k]!} min={0} max={900} step={5} suffix="%" onChange={(v) => put(setPlaces, 'places')({ ...places, [k]: v })} aria-label={`${words}, percent`} /><span className="am-sub">on top of the bid</span></> : <span className="am-sub">stays as it is</span>}</div>
+                    <div key={k} className="pl" data-on={on}><Checkbox checked={on} onChange={(e) => { const next = { ...places }; if (e.target.checked) next[k] = start0; else delete next[k]; put(setPlaces, 'places')(next) }} label={<b>{words}</b>} />{on ? <><PercentStepper size="sm" value={places[k]!} min={0} max={900} step={5} suffix="%" onChange={(v) => put(setPlaces, 'places')({ ...places, [k]: v })} aria-label={`${words}, percent`} /><span className="am-sub">on top of the bid</span></> : <span className="am-sub">stays as it is</span>}</div>
                   ) })}
                   {[['Video ads', 'More for video ads'], ['Business buyers', 'More on Amazon Business'], ['Groups of buyers', 'More for one of 3 audiences']].map(([a, b]) => <div key={a} className="pl" data-on={false}><Checkbox checked={false} disabled onChange={() => {}} label={a} /><span className="am-sub">{b} · <Planned /> Amazon does not get this from Nexus yet</span></div>)}
                 </div>

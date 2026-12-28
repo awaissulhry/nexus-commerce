@@ -65,6 +65,10 @@ describe('what came back', () => {
 })
 describe('names, families, addresses', () => {
   it('an idea for the name, never over 80 letters', () => { expect(nameIdea('general', form('general'), ['Alfa', 'Alfa'], 'general-cps-all-IT-012')).toBe('Alfa | IT | eBay General 012'); expect(nameIdea('general', form('general', { tpl: 'clear' }), ['A', 'B'], null)).toBe('2 products | IT | eBay clear stock'); expect(nameIdea('smart', form('smart'), ['x'.repeat(200)], null)).toHaveLength(80) })
+  it('two listings of one product stand together, also when each one names another size; the product gives the name', () => {
+    const family = { id: 'coat', name: 'Coat' }, f = families([l('1', { productId: 'coat-s', productName: 'Coat S', family }), l('2', { productId: 'coat-m', productName: 'Coat M', family }), l('3', { productId: 'p2', productName: 'Beta', family: null })])
+    expect(f.map((x) => [x.key, x.name, x.list.length]).sort()).toEqual([['coat', 'Coat', 2], ['p2', 'Beta', 1]])
+  })
   it('the best of each family; one that sold nothing has no best', () => {
     const f = families([l('1'), l('2', { trailingSales30dCents: 50 }), l('3', { productId: 'p2', productName: 'Beta', trailingSales30dCents: 0 }), l('4', { productId: 'p2', trailingSales30dCents: 0 }), l('5', { productId: null, title: 'Alone' })])
     expect(f.map((x) => bestOf(x)?.itemId ?? null)).toEqual(['1', null, null]); expect(bests(f).map((x) => x.itemId).sort()).toEqual(['1', '5'])

@@ -5,7 +5,7 @@
  *     payload without committing; returns decision + score breakdown.
  *
  *   GET /api/orders/routing-log — recent RoutingDecision rows with method
- *     + score breakdown, rule name and warehouse code/name
+ *     + score breakdown, rule name and warehouse code/name; ?method= &channel= &warehouseId= &from= &to= &limit=
  *     (services/orders/routing-log-read.service.ts).
  */
 
@@ -15,7 +15,7 @@ import {
   resolveWarehouseForOrder,
   type RouteOrderInput,
 } from '../services/order-routing.service.js'
-import { routingLog } from '../services/orders/routing-log-read.service.js'
+import { RoutingLogQueryError, routingLog } from '../services/orders/routing-log-read.service.js'
 
 const ordersRoutingRoutes: FastifyPluginAsync = async (fastify) => {
   // ── Simulate routing ───────────────────────────────────────────────────────
@@ -57,9 +57,14 @@ const ordersRoutingRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── Routing log ────────────────────────────────────────────────────────────
-  fastify.get('/orders/routing-log', async (req) => {
-    const { limit, method } = req.query as { limit?: string; method?: string }
-    return routingLog({ limit, method })
+  fastify.get('/orders/routing-log', async (req, reply) => {
+    const { limit, method, channel, warehouseId, from, to } = req.query as Record<string, string | undefined>
+    try {
+      return await routingLog({ limit, method, channel, warehouseId, from, to })
+    } catch (error) {
+      if (error instanceof RoutingLogQueryError) return reply.code(400).send({ error: error.message })
+      throw error
+    }
   })
 }
 

@@ -4,6 +4,7 @@
  * the value of the shop, and take that back. Nothing here sends a change to a shop.
  */
 import type { AdsDiffer, AdsDifferWhy, AdsLaunchCheck, AdsTakeAnswer, AdsTrustAnswer } from '@nexus/shared/ads-settings'
+import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import prisma from '../../../db.js'
 import type { DriftClass } from '../../ads-core/drift.js'
 import { currencyOf } from '../places/amazon.js'
@@ -112,10 +113,16 @@ async function lastLaunches(): Promise<AdsLaunchCheck[]> {
 
 /** Starts the comparison in the background and answers at once. One at a time for a business: a second press finds the first. It repairs nothing. */
 export async function startCompare(run: () => Promise<void>, now = new Date()): Promise<{ started: boolean }> {
-  const going = await prisma.cronRun.findFirst({ where: { jobName: COMPARE_JOB, status: 'RUNNING', startedAt: { gte: new Date(now.getTime() - RUN_MS) } }, select: { id: true } })
-  if (going) return { started: false }
-  void run().catch(() => undefined) // the run writes its own end, also a bad one
-  return { started: true }
+  // The run writes its own row, a moment after it starts. The lock is held until that row is there: a second press at the same moment finds it.
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify([COMPARE_JOB, workspaceIdForQuery()])}, 0))`
+    const going = () => tx.cronRun.findFirst({ where: { jobName: COMPARE_JOB, status: 'RUNNING', startedAt: { gte: new Date(now.getTime() - RUN_MS) } }, select: { id: true } })
+    if (await going()) return { started: false }
+    let over = false
+    void run().catch(() => undefined).finally(() => { over = true }) // the run writes its own end, also a bad one
+    for (let i = 0; i < 30 && !over && !(await going()); i++) await new Promise((r) => setTimeout(r, 100))
+    return { started: true }
+  }, { maxWait: 10_000, timeout: 15_000 })
 }
 
 // ── take theirs, take back ─────────────────────────────────────────────

@@ -127,6 +127,8 @@ export interface AdsOverviewGapLine {
   acos?: number | null
   /** cost: what the other sizes of the same product cost. */
   nearCents?: number | null
+  /** cost, eBay: how many live items sell this product. They share its cost. */
+  listings?: number
 }
 export interface AdsOverviewGap {
   id: AdsOverviewGapId

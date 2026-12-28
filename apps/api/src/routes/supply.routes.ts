@@ -6,6 +6,8 @@
  *                                                    &parentIds=a,b (≤200): + families[] (each parent's worst size,
  *                                                    its sizes per level); &idsOnly=1: { ids (≤5,000), total, capped,
  *                                                    counts } with no row bodies (FB-3b)
+ *                                                    &actsIn=inbound,outbound (the page of the next step) &brand=A&brand=B
+ *                                                    (own or the product's; '' = none) &brands=1: + brands[] to pick from
  *   GET /api/fulfillment/supply/badges               { countsByPage, outByPage }: the menu numbers, from the stored levels
  *   GET /api/fulfillment/supply/:productId           one SKU (404 NOT_FOUND / NOT_JUDGED)
  *   GET /api/fulfillment/supply/:productId/story     the supply story: ?range=30|90|365&cursor= (50 a page), ahead,

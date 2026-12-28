@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bubbleAt, endsInDots, type CutBox } from './cutNames'
+import { bubbleAt, endsInDots, saidIn, type CutBox } from './cutNames'
 
 const box = (over: Partial<CutBox> = {}): CutBox => ({ scrollWidth: 300, clientWidth: 120, scrollHeight: 20, clientHeight: 20, overflow: 'hidden', textOverflow: 'ellipsis', lineClamp: 'none', ...over })
 
@@ -21,5 +21,17 @@ describe('its bubble', () => {
   it('stays in the window at its edges, and goes under the name when there is no room above', () => {
     expect(bubbleAt({ left: 380, width: 20, top: 300, bottom: 320 }, bubble, view)).toMatchObject({ left: 192, arrow: 190 })
     expect(bubbleAt({ left: 0, width: 30, top: 10, bottom: 30 }, bubble, view)).toMatchObject({ left: 8, top: 38, below: true })
+  })
+})
+
+describe('two bubbles for the same focus', () => {
+  it('this one keeps still when another one says all of its words', () => {
+    expect(saidIn(['Winter jacket\n  for men, black'], ['Winter jacket for men, black'])).toBe(true)
+    expect(saidIn(['Winter jacket\nWinter in Italy'], ['Winter in Italy'])).toBe(true)
+  })
+  it('and speaks when there is none, or when the other one says something else or less', () => {
+    expect(saidIn([], ['Winter jacket'])).toBe(false)
+    expect(saidIn(['Nothing is changed yet'], ['Winter jacket'])).toBe(false)
+    expect(saidIn(['Winter jacket'], ['Winter jacket', 'B0TEST0001'])).toBe(false)
   })
 })

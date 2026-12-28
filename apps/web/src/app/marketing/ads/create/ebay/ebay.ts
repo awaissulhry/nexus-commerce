@@ -31,6 +31,8 @@ export const PACKS: Readonly<Record<Kind, ReadonlyArray<{ key: string; title: st
 
 export interface Listing {
   itemId: string; title: string | null; priceCents: number | null; quantity: number | null; imageUrl: string | null; productId: string | null; productName: string | null
+  /** The product with all its sizes. */
+  family?: { id: string; name: string } | null
   /** What a sale earns before ads, as a part of the price: a rate over it loses money. null: no cost is known. */
   breakEvenPct: number | null
   trailingSales30dCents: number
@@ -203,7 +205,7 @@ export interface Family { key: string; name: string; imageUrl: string | null; li
 /** Listings that share a product stand under it: the same thing for sale under several titles. */
 export function families(list: readonly Listing[]): Family[] {
   const by = new Map<string, Family>()
-  for (const l of list) { const key = l.productId ?? l.itemId, f = by.get(key) ?? { key, name: l.productId ? l.productName ?? l.title ?? l.itemId : l.title ?? l.itemId, imageUrl: l.imageUrl, list: [] }; f.list.push(l); f.imageUrl ??= l.imageUrl; by.set(key, f) }
+  for (const l of list) { const key = l.family?.id ?? l.productId ?? l.itemId, f = by.get(key) ?? { key, name: l.family ? l.family.name : l.productId ? l.productName ?? l.title ?? l.itemId : l.title ?? l.itemId, imageUrl: l.imageUrl, list: [] }; f.list.push(l); f.imageUrl ??= l.imageUrl; by.set(key, f) }
   return [...by.values()].sort((a, b) => b.list.reduce((s, l) => s + l.trailingSales30dCents, 0) - a.list.reduce((s, l) => s + l.trailingSales30dCents, 0) || a.name.localeCompare(b.name))
 }
 /** The one of a family that sold the most in 30 days; none when nothing sold, or when there is no other. */

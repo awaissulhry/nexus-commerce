@@ -178,6 +178,25 @@ describe('the second menu', () => {
   })
 })
 
+describe('with only eBay chosen', () => {
+  const draw = { icon: () => createElement('i'), href: (r: AdsRow) => r.href }, menu = (counts = {}, onlyEbay = true) => secondMenu('/marketing/ads/rules-automation/bid', counts, draw, onlyEbay)!
+  it('the second menu says what works there, and below what only Amazon has', () => {
+    const { title, groups } = menu()
+    expect(title).toBe('Rules & automation, eBay')
+    expect(groups.slice(0, 2).map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([['Works on eBay', ['Control room', 'Rates and bids', 'Budgets', 'Keyword harvest', 'Negative targeting']], ['Only on Amazon', ['Hourly bids', 'Placements', 'Rank & share']]])
+  })
+  it('no page is lost, and the page a person is on stays marked', () => {
+    const ids = (onlyEbay: boolean) => menu({}, onlyEbay).groups.flatMap((g) => g.items.map((i) => i.id)).sort()
+    expect(ids(true)).toEqual(ids(false)); expect(menu().groups.flatMap((g) => [...g.items]).filter((i) => i.active).map((i) => i.id)).toEqual(['bid'])
+  })
+  it('the questions of the Amazon rules are not counted beside a page of eBay', () => {
+    const badge = (onlyEbay: boolean) => menu({ bids: 141 }, onlyEbay).groups.flatMap((g) => [...g.items]).find((i) => i.id === 'bid')!.badge
+    expect([badge(false), badge(true)]).toEqual([141, undefined])
+  })
+  it('the crumbs say the name of the page', () => { expect(crumbsAt('/marketing/ads/rules-automation/bid', undefined, true).at(-1)!.label).toBe('Rates and bids'); expect(crumbsAt('/marketing/ads/rules-automation/budget', undefined, true).at(-1)!.label).toBe('Budgets') })
+  it('a part without such pages has the menu of before', () => { expect(secondMenu('/marketing/ads/settings', {}, draw, true)!.title).toBe('Ads settings') })
+})
+
 describe('the frame and the pages fit together', () => {
   const pages: string[] = []
   const walk = (dir: string, at: string) => { for (const n of readdirSync(dir)) { const f = join(dir, n); if (statSync(f).isDirectory()) walk(f, `${at}/${n}`); else if (n === 'page.tsx') pages.push(at) } }

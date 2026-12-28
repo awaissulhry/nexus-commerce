@@ -25,6 +25,12 @@ import s from './boxSizePicker.module.css'
 const PATH = '/api/fba/box-sizes'
 const NEW = 'new'
 
+/** The saved box sizes: here for the draft's box, and at the Pack station for the size of a parcel (`_pack/SavedBoxes.tsx`). */
+export async function loadBoxSizes(signal: AbortSignal): Promise<ReturnType<typeof readBoxSizes>> {
+  const res = await fetch(`${getBackendUrl()}${PATH}`, { cache: 'no-store', signal })
+  return readBoxSizes(res.status, await res.json().catch(() => null))
+}
+
 export function BoxSizePicker({ box, disabled, onBox }: { box: FbaMixedBox; disabled: boolean; onBox: (box: FbaMixedBox) => void }) {
   const [sizes, setSizes] = useState<BoxSizeView[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -34,11 +40,8 @@ export function BoxSizePicker({ box, disabled, onBox }: { box: FbaMixedBox; disa
 
   useEffect(() => {
     const ac = new AbortController()
-    fetch(`${getBackendUrl()}${PATH}`, { cache: 'no-store', signal: ac.signal })
-      .then(async (res) => {
-        const read = readBoxSizes(res.status, await res.json().catch(() => null))
-        if (read.ok) { setSizes(read.sizes); setError(null) } else setError(read.message)
-      })
+    loadBoxSizes(ac.signal)
+      .then((read) => { if (read.ok) { setSizes(read.sizes); setError(null) } else setError(read.message) })
       .catch((e: unknown) => { if (!ac.signal.aborted) setError(e instanceof Error ? e.message : String(e)) })
     return () => ac.abort()
   }, [tick])

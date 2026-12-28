@@ -21,7 +21,7 @@
  *
  * Values are made up (public repo).
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
@@ -270,6 +270,8 @@ describe('the arrival log\'s own ceiling', () => {
 
 describe('the arrival time', () => {
   it('runs from when the record left the queue (its SQS SentTimestamp, else the caller\'s), not from when it was read', async () => {
+    // A queue keeps a message 14 days, so an older sent time counts for nothing: the clock stands on the day of the records.
+    vi.useFakeTimers({ toFake: ['Date'], now: AT })
     // Read at 12:20, but sent at 11:05 (the 10:00 hour ended at 11:00): age 0 h, not 1 h.
     const sent = new Date('2026-10-08T11:05:00Z')
     await ingest([traffic({ SentTimestamp: String(sent.getTime()) })])
@@ -278,6 +280,7 @@ describe('the arrival time', () => {
     await ingest([conversion()], new Date('2026-10-08T13:30:00Z'))
     expect((await arrivals()).find((a) => a.kind === 'conversion')!.ageHours).toBe(2)
   })
+  afterEach(() => { vi.useRealTimers() })
 })
 
 describe('a throw inside the grain', () => {

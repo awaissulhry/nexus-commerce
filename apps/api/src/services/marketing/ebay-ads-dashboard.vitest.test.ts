@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { projectMonthEnd, budgetUtilizationPct } from './ebay-ads-dashboard.service.js'
+import { projectMonthEnd, budgetUtilizationPct, cpcPlaces } from './ebay-ads-dashboard.service.js'
 
 // ER3.3 — protects the pacing maths shown on the dashboard.
 
@@ -30,4 +30,15 @@ describe('budgetUtilizationPct', () => {
   it('can exceed 100% (eBay may spend 2× a day)', () => {
     expect(budgetUtilizationPct(15_000, 10_000)).toBe(150)
   })
+})
+
+describe('cpcPlaces — keyword campaigns by market', () => {
+  const c = (marketplace: string, currency: string, budgetCents: number, ydayFeesCents: number) => ({ marketplace, currency, budgetCents, ydayFeesCents })
+  it('keeps each market with its own money, so euro and pound are never one number', () => {
+    expect(cpcPlaces([c('EBAY_IT', 'EUR', 1_000, 950), c('EBAY_GB', 'GBP', 1_200, 200), c('EBAY_IT', 'EUR', 2_000, 0)])).toEqual([
+      { marketplace: 'EBAY_IT', currency: 'EUR', campaigns: 2, dailyBudgetCents: 3_000, ydayFeesCents: 950, limitedCount: 1 },
+      { marketplace: 'EBAY_GB', currency: 'GBP', campaigns: 1, dailyBudgetCents: 1_200, ydayFeesCents: 200, limitedCount: 0 },
+    ])
+  })
+  it('no campaign, no market', () => { expect(cpcPlaces([])).toEqual([]) })
 })

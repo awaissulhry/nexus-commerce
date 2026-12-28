@@ -28,6 +28,7 @@ import { Table } from '../_parts/Table'
 import { serverWords } from '../_shared/serverWords'
 import { NEEDS_MONEY } from '../_shared/whole'
 import { StepIs, stepWord } from '../_today/Step'
+import { allInTest, isInTest, testModeOf, testWords } from '../_today/testMode'
 import { useAddress } from '../_today/useAddress'
 import { listOf, plural, sumWords } from '../_today/values'
 import { AlertRow } from './AlertRow'
@@ -50,7 +51,7 @@ export function Health() {
   const [q, put] = useAddress(), where = useWhere(), facts = useFrameFacts(), ready = where.ready && where.list.state !== 'reading'
   const seesMoney = usePermission('financials.adspend.view'), mayCampaigns = usePermission('ads.campaigns.manage'), mayRules = usePermission('ads.automation.manage'), held = mayCampaigns ? null : 'Needs the permission to change campaigns', heldRules = mayRules ? null : 'Needs the permission to change ads automation'
   const days = (['7', '14', '30'].includes(q.get('days') ?? '') ? q.get('days')! : '7') as '7' | '14' | '30', view: View = q.get('view') === 'quiet' || q.get('view') === 'fixed' ? (q.get('view') as View) : 'open', win = q.get('win'), openId = q.get('open')
-  const { read, mark, no, setNo, all, listed, open, here } = useAlerts(where, days), healthRead = useRead<AdsTodayHealth>('/advertising/today/health'), limitsRead = useRead<{ limits: AdsTodayLimit[] }>(win === 'settings' ? '/advertising/today/limits' : null), bar = useRead<AdsTopBar>('/advertising/top-bar'), test = bar.data?.channels.amazon?.testMode === true
+  const { read, mark, no, setNo, all, listed, open, here } = useAlerts(where, days), healthRead = useRead<AdsTodayHealth>('/advertising/today/health'), limitsRead = useRead<{ limits: AdsTodayLimit[] }>(win === 'settings' ? '/advertising/today/limits' : null), bar = useRead<AdsTopBar>('/advertising/top-bar'), testing = testModeOf(bar.data), test = (a: { channel: string }) => isInTest(testing, a.channel), inTest = testWords(testing, { amazon: where.has('AMAZON'), ebay: where.has('EBAY') })
   const health = healthRead.data, [starting, setStarting] = useState(false), halted = facts.state?.halted === true
 
   // ── the list ──
@@ -66,7 +67,7 @@ export function Health() {
   return (
     <AdsPage where title="Alerts & health" subtitle="What goes wrong, what it costs, and the button that repairs it." actions={<Button size="sm" onClick={() => put({ win: 'settings' }, true)}><SlidersHorizontal size={13} aria-hidden /> When to warn me…</Button>}>
       {halted && <Banner tone="danger" title={`Everything is stopped ${sinceWords(facts.state!.haltedAt)}`} action={<Button size="sm" onClick={() => setStarting(true)}>Start again</Button>}>Nexus repairs nothing alone now. Your own repairs still work.</Banner>}
-      {test && <Banner tone="warning" title="Test mode: nothing goes to Amazon">A repair is only written down, so that you can try everything.</Banner>}
+      {inTest && <Banner tone="warning" title={`Test mode: nothing goes to ${inTest}`}>A repair is only written down, so that you can try everything.</Banner>}
       {no && <NotDone title="Not saved" words={no} onDismiss={() => setNo(null)} />}
       {goneId && <Banner tone="info" title="This alert is over" onDismiss={() => put({ open: null })}>It is not true any more, or it is older than the days you look at.</Banner>}
       <Tiles minTileWidth={200} metrics={[
@@ -86,7 +87,7 @@ export function Health() {
             {view === 'open' && repairs.length > 1 && <Button variant="primary" heldReason={held} onClick={() => put({ win: 'all' }, true)}><Check size={14} aria-hidden /> {repairs.length === left.length ? `Repair all ${repairs.length}…` : `Repair ${repairs.length} of ${left.length}…`}</Button>}
           </div>
           {read.data.unread.length > 0 && <div className="ads-t-pad"><NotRead what={listOf(read.data.unread).replace(/^./, (x) => x.toUpperCase())} onRetry={() => read.again()}>Its troubles are not in this list. This does not mean that there are none.</NotRead></div>}
-          {view === 'open' && (rows.length ? <>{rows.slice(0, many).map((a) => <AlertRow key={a.id} a={a} days={Number(days)} held={held} test={test} onOpen={(pick) => put({ open: a.id, pick }, true)} onMark={mark} onLimits={() => put({ win: 'settings' }, true)} />)}
+          {view === 'open' && (rows.length ? <>{rows.slice(0, many).map((a) => <AlertRow key={a.id} a={a} days={Number(days)} held={held} test={test(a)} onOpen={(pick) => put({ open: a.id, pick }, true)} onMark={mark} onLimits={() => put({ win: 'settings' }, true)} />)}
             <div className="ads-t-note">{rows.length > many && <Button size="sm" onClick={() => setMany(many + SHOWN)}>Show {Math.min(SHOWN, rows.length - many)} more of {rows.length}</Button>}<span>{days === '7' ? <>You look at 7 days. <Button size="xs" variant="link" onClick={() => put({ days: '30' })}>Look back 30 days</Button> to see small sums that add up.</> : <>With {days} days you also see small sums that add up. <Button size="xs" variant="link" onClick={() => put({ days: null })}>Back to 7 days</Button></>}</span><span>Read {whenCap(read.data.at)}: {count(read.data.looked.campaigns)} campaigns, {count(read.data.looked.products)} products.</span></div></>
             : <EmptyState icon={<CircleCheckBig size={28} aria-hidden />} title={kind.length + sev.length ? 'No alert of this kind now' : read.data.unread.length ? 'No alert in what was read' : wide ? 'Nothing is wrong' : 'Nothing is wrong here'} description={kind.length + sev.length ? 'Take the choice away, or look back 14 or 30 days.' : `Nexus looked at ${count(read.data.looked.campaigns)} campaigns and ${count(read.data.looked.products)} products.${wide ? '' : ` Other places have ${read.data.alerts.filter((a) => !a.mark && !here(a)).length} alerts.`}`} action={kind.length + sev.length ? <Button size="sm" onClick={() => { setKind([]); setSev([]) }}>Show all alerts</Button> : wide ? <Button size="sm" onClick={() => put({ win: 'settings' }, true)}>When to warn me…</Button> : <Button size="sm" onClick={where.clear}>Show all places</Button>} />)}
           {view === 'quiet' && (quiet.length ? <ul className="ads-t-short ads-t-pad">{quiet.map((x) => lineOf(x, undefined, <VolumeX size={16} aria-hidden />, `${x.until ? `Quiet until ${dayWords(x.until.slice(0, 10))}` : 'Quiet for good'}, by ${x.by ?? 'somebody'}`, 'Wake it up'))}</ul> : <EmptyState title="Nothing is on quiet" description="An alert that you put on quiet waits here until its day, or until you wake it up." />)}
@@ -119,11 +120,11 @@ export function Health() {
           {fixed.length > 0 && <><h4 className="ads-h">Repaired lately</h4><ul className="ads-t-short words">{fixed.slice(0, 3).map((x) => <li key={x.id}><Check size={15} aria-hidden /><span className="nm"><b>{x.title}</b><em>By {x.by ?? 'somebody'}, {whenCap(x.at)}</em></span></li>)}</ul></>}
         </Card>
       </div>
-      {one && <AlertWindow a={one} days={Number(days)} ids={(rows.some((a) => a.id === one.id) ? rows : all).map((a) => a.id)} pick={q.get('pick')} held={held} test={test} onGo={(id) => put({ open: id, pick: null })} onClose={() => put({ open: null, pick: null })} onMark={mark} onLimits={() => put({ open: null, pick: null, win: 'settings' })} />}
-      {win === 'all' && read.data && <RepairAll alerts={left} held={held} test={test} onClose={() => put({ win: null })} onMark={mark} />}
+      {one && <AlertWindow a={one} days={Number(days)} ids={(rows.some((a) => a.id === one.id) ? rows : all).map((a) => a.id)} pick={q.get('pick')} held={held} test={test(one)} onGo={(id) => put({ open: id, pick: null })} onClose={() => put({ open: null, pick: null })} onMark={mark} onLimits={() => put({ open: null, pick: null, win: 'settings' })} />}
+      {win === 'all' && read.data && <RepairAll alerts={left} held={held} test={allInTest(testing, left)} onClose={() => put({ win: null })} onMark={mark} />}
       {win === 'settings' && <AlertSettings limits={limitsRead.data?.limits ?? null} error={limitsRead.error} held={heldRules} onRetry={() => limitsRead.again()} onClose={() => put({ win: null })} onSaved={() => { read.again(); healthRead.again() }} />}
       {win === 'score' && score && <ScoreWindow h={score} onClose={() => put({ win: null })} />}
-      {hold && holdAlert && <HoldWindow h={hold} alert={holdAlert} held={held} test={test} onClose={() => put({ win: null })} onMark={mark} />}
+      {hold && holdAlert && <HoldWindow h={hold} alert={holdAlert} held={held} test={test(holdAlert)} onClose={() => put({ win: null })} onMark={mark} />}
       {starting && <StopWindow mode="start" onClose={() => setStarting(false)} onDone={facts.readState} />}
     </AdsPage>
   )

@@ -8,6 +8,8 @@
  *   old       a page of today that has no row in the plan. It keeps its place here until the new page does its job; then
  *             the row goes away with the page. No page of the old menu may be missing (the test holds this).
  *   where     the page follows the choice of channels and markets, so links to it take the choice along.
+ *   ebay      what the row is for eBay, when only eBay is chosen: `works` (perhaps under another name), or `amazon`: the page is
+ *             there and says why eBay has none of it. The second menu shows them in two groups then.
  *
  * Addresses are without the business (`/w/<id>`): the links add it.
  */
@@ -39,6 +41,7 @@ export interface AdsRow {
   count?: CountKey
   planned?: true
   where?: true
+  ebay?: { works: true; label?: string } | 'amazon'
   /** A page of Commerce: it opens in a new tab. */
   commerce?: true
 }
@@ -63,14 +66,14 @@ export const PARTS: readonly AdsPart[] = [
   { id: 'calendar', label: 'Calendar', href: `${ADS_ROOT}/calendar`, icon: CalendarDays, where: true },
   { id: 'rules', label: 'Rules & automation', href: `${RULES}/control-room`, icon: WandSparkles, where: true, also: [RULES], listsItself: true, groups: [
     { id: 'rules', label: 'Rules & automation', hideLabel: true, rows: [
-      { id: 'control', label: 'Control room', href: `${RULES}/control-room`, icon: SlidersHorizontal, where: true, also: [`${RULES}/apply-rules`, `${RULES}/automations`, `${RULES}/builder`, `${ADS_ROOT}/autopilot`] },
-      { id: 'bid', label: 'Bids', href: `${RULES}/bid`, icon: Target, count: 'bids', where: true },
-      { id: 'hourly', label: 'Hourly bids', href: `${RULES}/dayparting`, icon: Clock, where: true },
-      { id: 'budgets', label: 'Budgets', href: `${RULES}/budget`, icon: CalendarClock, count: 'budget', where: true, also: [`${RULES}/budget-schedules`] },
-      { id: 'placements', label: 'Placements', href: `${RULES}/placement`, icon: LayoutGrid, count: 'placement', where: true },
-      { id: 'keyword-harvest', label: 'Keyword harvest', href: `${RULES}/keyword-harvest`, icon: Sprout, count: 'new-keywords', where: true },
-      { id: 'negative-targeting', label: 'Negative targeting', href: `${RULES}/negative-targeting`, icon: ShieldBan, count: 'negatives', where: true },
-      { id: 'rank', label: 'Rank & share', href: `${RULES}/keyword-tracker`, icon: Radar, where: true, also: [`${RULES}/share-of-voice`] },
+      { id: 'control', label: 'Control room', href: `${RULES}/control-room`, icon: SlidersHorizontal, where: true, ebay: { works: true }, also: [`${RULES}/apply-rules`, `${RULES}/automations`, `${RULES}/builder`, `${ADS_ROOT}/autopilot`] },
+      { id: 'bid', label: 'Bids', href: `${RULES}/bid`, icon: Target, count: 'bids', where: true, ebay: { works: true, label: 'Rates and bids' } },
+      { id: 'hourly', label: 'Hourly bids', href: `${RULES}/dayparting`, icon: Clock, where: true, ebay: 'amazon' },
+      { id: 'budgets', label: 'Budgets', href: `${RULES}/budget`, icon: CalendarClock, count: 'budget', where: true, ebay: { works: true }, also: [`${RULES}/budget-schedules`] },
+      { id: 'placements', label: 'Placements', href: `${RULES}/placement`, icon: LayoutGrid, count: 'placement', where: true, ebay: 'amazon' },
+      { id: 'keyword-harvest', label: 'Keyword harvest', href: `${RULES}/keyword-harvest`, icon: Sprout, count: 'new-keywords', where: true, ebay: { works: true } },
+      { id: 'negative-targeting', label: 'Negative targeting', href: `${RULES}/negative-targeting`, icon: ShieldBan, count: 'negatives', where: true, ebay: { works: true } },
+      { id: 'rank', label: 'Rank & share', href: `${RULES}/keyword-tracker`, icon: Radar, where: true, ebay: 'amazon', also: [`${RULES}/share-of-voice`] },
     ] },
     old([
       { id: 'ebay-rules', label: 'eBay rules', href: `${ADS_ROOT}/ebay/automation`, icon: ShoppingBag },
@@ -141,15 +144,18 @@ export function followsWhere(href: string): boolean {
 }
 
 export interface AdsCrumb { label: string; href: string }
+/** The name of a row; with only eBay chosen some have another one ("Rates and bids"). */
+export const labelOf = (row: AdsRow, onlyEbay: boolean): string => (onlyEbay && typeof row.ebay === 'object' ? row.ebay.label : undefined) ?? row.label
+
 /** "Advertising › Rules & automation › Bids", then the page's own name when it is not a row ("New rule"). */
-export function crumbsAt(path: string, own?: string): AdsCrumb[] {
+export function crumbsAt(path: string, own?: string, onlyEbay = false): AdsCrumb[] {
   const at = rowAt(path)
   const out: AdsCrumb[] = [{ label: 'Advertising', href: PARTS[0]!.href }]
   if (at && at.part !== PARTS[0]) {
     out.push({ label: at.part.label, href: at.part.href })
   }
-  if (at && at.row !== at.part && at.row.href !== at.part.href) out.push({ label: at.row.label, href: at.row.href })
-  else if (at?.part.listsItself && at.row !== at.part) out.push({ label: at.row.label, href: at.row.href })
+  if (at && at.row !== at.part && at.row.href !== at.part.href) out.push({ label: labelOf(at.row, onlyEbay), href: at.row.href })
+  else if (at?.part.listsItself && at.row !== at.part) out.push({ label: labelOf(at.row, onlyEbay), href: at.row.href })
   if (own && own !== out.at(-1)!.label) out.push({ label: own, href: path })
   return out
 }
@@ -187,17 +193,24 @@ export function railItems(counts: Counts, commerceHref: string): RailNavItem[] {
   ]
 }
 
-/** The second menu of the part a page is in, or null when the part has none. `icon` and `href` are the app's. */
-export function secondMenu(path: string, counts: Counts, draw: { icon: (Icon: LucideIcon) => WorkspaceNavGroup['items'][number]['icon']; href: (row: AdsRow) => string }): { title: string; groups: WorkspaceNavGroup[] } | null {
+/** With only eBay chosen: the groups that hold pages of it become "Works on eBay" and, under it, "Only on Amazon". Other groups stay. */
+export function groupsFor(groups: readonly AdsRowGroup[], onlyEbay: boolean): readonly AdsRowGroup[] {
+  return !onlyEbay ? groups : groups.flatMap((g) => (!g.rows.some((r) => r.ebay) ? [g] : [
+    { id: `${g.id}-ebay`, label: 'Works on eBay', rows: g.rows.filter((r) => r.ebay !== 'amazon') }, { id: `${g.id}-amazon`, label: 'Only on Amazon', rows: g.rows.filter((r) => r.ebay === 'amazon') },
+  ]))
+}
+
+/** The second menu of the part a page is in, or null when the part has none. `icon` and `href` are the app's. `onlyEbay`: eBay is the only channel chosen; the numbers beside the rows are those of Amazon's rules, so none stands there then. */
+export function secondMenu(path: string, counts: Counts, draw: { icon: (Icon: LucideIcon) => WorkspaceNavGroup['items'][number]['icon']; href: (row: AdsRow) => string }, onlyEbay = false): { title: string; groups: WorkspaceNavGroup[] } | null {
   const at = rowAt(path)
   if (!at?.part.groups) return null
   return {
-    title: at.part.label,
-    groups: at.part.groups.map((g) => ({
+    title: onlyEbay && at.part.groups.some((g) => g.rows.some((r) => r.ebay)) ? `${at.part.label}, eBay` : at.part.label,
+    groups: groupsFor(at.part.groups, onlyEbay).map((g) => ({
       id: g.id, label: g.label, hideLabel: g.hideLabel,
       items: g.rows.map((r) => ({
-        id: r.id, label: r.label, href: draw.href(r), icon: draw.icon(r.icon), active: r === at.row,
-        badge: countOf(counts, r.count) ?? (r.planned ? 'Planned' : undefined),
+        id: r.id, label: labelOf(r, onlyEbay), href: draw.href(r), icon: draw.icon(r.icon), active: r === at.row,
+        badge: (onlyEbay && r.ebay ? undefined : countOf(counts, r.count)) ?? (r.planned ? 'Planned' : undefined),
         badgeTone: r.count ? 'yellow' as const : undefined,
         ...(r.commerce ? { target: '_blank' as const, targetLabel: 'opens in a new tab' } : {}),
       })),

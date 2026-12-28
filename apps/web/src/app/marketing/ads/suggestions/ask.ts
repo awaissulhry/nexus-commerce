@@ -52,6 +52,12 @@ const NO_YES: Readonly<Record<string, string>> = {
   ebay_has_no_way: 'Nexus cannot change this at eBay yet. Do it there, or say no', needs_code: 'It needs your code: answer it in Approvals', not_yours: 'Somebody else has to say yes to this', no_money: 'You may not see the money, so you cannot say yes',
 }
 /** Why there is no yes; null: there is one. */
+/**
+ * Why a person may not press, before the press. "No", "Quiet" and "Ask again" to a rule need the right of the rules, for both shops
+ * (`/advertising/today/answers`); a yes to eBay needs it too, because eBay's own door asks for it. Null: free. Pure.
+ */
+export const heldOf = (asks: readonly Pick<AdsTodayAsk, 'from'>[], what: 'yes' | 'no', held: string | null, heldRules: string | null): string | null =>
+  held ?? (asks.some((a) => a.from === 'ebay' || (what === 'no' && a.from === 'rule')) ? heldRules : null)
 export const noYesWords = (a: AdsTodayAsk): string | null => (a.from === 'asked' ? NO_YES[a.noYes ?? ''] ?? 'This one is answered in Approvals' : a.noYes ? NO_YES[a.noYes] ?? serverWords(a.noYes, { currency: a.currency }) : null)
 
 /** The month: the number, and the word under it. */
