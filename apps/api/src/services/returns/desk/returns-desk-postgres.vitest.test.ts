@@ -65,6 +65,27 @@ describe.skipIf(!concurrentDatabaseUrl())(`Returns, at the same moment (needs ${
     expect((await q('SELECT id FROM "AuditLog" WHERE "entityId" = $1 AND action = \'check\'', [id]))).toHaveLength(1)
   })
 
+  it('🔴 a return is claimed once: five presses of "Make a claim" at once, and the finder after a person', async () => {
+    const { claimForReturn, makeClaim } = await import('./claims.js')
+    const { id } = await aReturn('RECEIVED', { receivedAt: new Date(), authorizedAt: new Date() })
+    // An Amazon return that came back broken: the finder has a ground for a SAFE-T claim of its own.
+    await q(`UPDATE "Return" SET channel = 'AMAZON', "inspectedAt" = now() WHERE id = $1`, [id])
+    await q(`UPDATE "Order" SET channel = 'AMAZON' WHERE id = (SELECT "orderId" FROM "Return" WHERE id = $1)`, [id])
+    await q(`UPDATE "ReturnItem" SET "conditionGrade" = 'DAMAGED' WHERE "returnId" = $1`, [id])
+    const claims = () => q<{ id: string; cause: string; result: string | null }>('SELECT id, cause, result FROM "ReturnClaim" WHERE "returnId" = $1 ORDER BY "createdAt"', [id])
+    const answers = await Promise.all([...FIVE.map(() => inside(() => makeClaim(id, { kind: 'SAFET', why: 'broken zip' }, null))), inside(() => claimForReturn(id))])
+    expect(new Set(answers.slice(0, 5).map((a) => (a as { id: string }).id)).size).toBe(1)
+    expect(await claims()).toHaveLength(1)
+    await inside(() => claimForReturn(id))
+    expect(await claims()).toHaveLength(1)
+    // "Do not claim this" on a claim by hand leaves the goods free: the finder may then make its own.
+    await q('DELETE FROM "ReturnClaim" WHERE "returnId" = $1', [id])
+    const by = await inside(() => makeClaim(id, { kind: 'SAFET' }, null)) as { id: string }
+    await q(`UPDATE "ReturnClaim" SET result = 'LEFT' WHERE id = $1`, [by.id])
+    await inside(() => claimForReturn(id))
+    expect((await claims()).map((c) => c.cause)).toEqual(['BY_HAND', 'WORN'])
+  })
+
   it('🔴 two buyers, the last L: one gets it, the other a clear no; nothing is below zero', async () => {
     const { makeSwap } = await import('./swap.js')
     const all = [await aReturn('REQUESTED'), await aReturn('REQUESTED'), await aReturn('REQUESTED')]

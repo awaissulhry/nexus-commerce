@@ -58,4 +58,9 @@ export function whyHeld(f: RuleForm): string | null {
 }
 /** A stored rule that nobody changed is not sent again. */
 export const sameRule = (r: AlertRule, f: RuleForm): boolean => JSON.stringify(bodyOf(formOf(r))) === JSON.stringify(bodyOf(f))
+/** Only what this person changed goes to the server: what somebody else changed meanwhile in the same rule stays. What is measured never changes. */
+export function changesOf(r: AlertRule, f: RuleForm): Partial<ReturnType<typeof bodyOf>> {
+  const was = bodyOf(formOf(r)), now = bodyOf(f)
+  return Object.fromEntries((['name', 'threshold', 'windowMinutes', 'channel', 'notificationChannels'] as const).filter((k) => JSON.stringify(was[k]) !== JSON.stringify(now[k])).map((k) => [k, now[k]]))
+}
 export const bodyOf = (f: RuleForm) => ({ name: f.name.trim(), metric: f.metric, operator: f.operator, threshold: (typedAmount(f.threshold) ?? 0) / (metricOf(f.metric).share ? 100 : 1), windowMinutes: Number(f.minutes), channel: f.channel || null, notificationChannels: channelsOf(f.ways) })

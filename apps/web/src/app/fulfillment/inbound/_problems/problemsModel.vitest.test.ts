@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  bulkBody, bulkWords, changeWords, euroCentsOf, foreignShipments, mergeOpen, moveHeld, movable, parseProblemsParams, problemRow,
+  CSV_COLUMNS, bulkBody, bulkWords, changeWords, euroCentsOf, foreignShipments, mergeOpen, moveHeld, movable, parseProblemsParams, problemRow,
   problemsApiQueries, problemsPageHref, reasonBars, reopenBody, rowMove, serializeProblemsParams, supplierBars, tabOf, tilesOf,
   type ProblemItem, type ProblemsAnswer,
 } from './problemsModel'
@@ -76,6 +76,32 @@ describe('one row', () => {
   })
 })
 
+describe('claims about several lines, and the notes', () => {
+  it('🔴 a claim of three products says how many and which; it is found in the CSV by every SKU', () => {
+    const line = (sku: string, quantity: number) => ({ itemId: sku, sku, quantity, product: { title: sku, variant: null, thumbnailUrl: sku === 'B' ? 'https://p/b.jpg' : null } })
+    const r = problemRow(item({ line: null, inboundShipmentItemId: null, reasonCode: 'QUALITY_ISSUE', expectedValue: null, actualValue: null, quantityImpact: 6, lines: [line('A', 3), line('B', 2), line('C', 1)] }), new Map(), NOW)
+    expect(r.product).toEqual({ title: '3 products', sku: 'A, B and 1 more', variant: null, photo: 'https://p/b.jpg' })
+    expect([r.change, r.skus]).toEqual(['6 units', ['A', 'B', 'C']])
+    expect(CSV_COLUMNS.find((c) => c.key === 'sku')!.value(r)).toBe('A B C')
+    // A late delivery names no line and stays "Whole shipment".
+    expect(problemRow(item({ line: null, reasonCode: 'LATE_ARRIVAL', lines: [] }), new Map(), NOW).product).toBeNull()
+  })
+  it('🔴 a problem that was opened again says why, and every earlier note stays readable', () => {
+    const steps = [
+      { id: 's3', from: 'RESOLVED', to: 'REPORTED', note: 'The credit note was for another order', at: '2026-12-13T09:00:00Z', by: 'u1', byName: 'Test Person' },
+      { id: 's2', from: 'DISPUTED', to: 'RESOLVED', note: 'Credit note 12', at: '2026-12-12T09:00:00Z', by: 'me', byName: null },
+      { id: 's1:before', from: null, to: 'DISPUTED', note: 'They say it was the carrier', at: null },
+    ]
+    const r = problemRow(item({ resolutionNotes: 'Credit note 12', steps }), new Map(), NOW, 'me')
+    expect(r.again).toBe('Opened again: The credit note was for another order')
+    expect(r.steps.map((s) => [s.what.split(' · ')[0], s.what.split(' · ').at(-1), s.note])).toEqual([
+      ['Reopened', 'Test Person', 'The credit note was for another order'], ['Resolved', 'You', 'Credit note 12'], ['Earlier note', 'Earlier note', 'They say it was the carrier'],
+    ])
+    expect(problemRow(item({ status: 'RESOLVED', resolutionNotes: 'Credit note 12', steps: steps.slice(1) }), new Map(), NOW).again).toBeNull()
+    expect(problemRow(item({ resolutionNotes: 'An old note' }), new Map(), NOW).steps).toEqual([{ id: 'note', what: 'Note', note: 'An old note' }])
+  })
+})
+
 describe('tiles and bars', () => {
   it('Open = New + Acknowledged everywhere; bars count open problems by reason and supplier', () => {
     const open = [item(), item({ id: 'p2', reasonCode: 'QUALITY_ISSUE', costImpactCents: null }), item({ id: 'p3', supplier: { id: 'sup2', name: 'Moto Textil' } })].map((p) => problemRow(p, new Map(), NOW))
@@ -103,8 +129,12 @@ describe('status moves', () => {
     expect(bulkBody([{ id: 'a', status: 'REPORTED' }, { id: 'b', status: 'ACKNOWLEDGED' }], 'RESOLVED', ' CN-2240 ')).toEqual({
       status: 'RESOLVED', resolutionNotes: 'CN-2240', rows: [{ id: 'a', fromStatus: 'REPORTED' }, { id: 'b', fromStatus: 'ACKNOWLEDGED' }],
     })
-    expect(bulkBody([{ id: 'a', status: 'WAIVED' }], 'REPORTED', 'x')).toEqual({ status: 'REPORTED', rows: [{ id: 'a', fromStatus: 'WAIVED' }] })
+    // A reopen can say why (28 December 2026): the reason goes along, blank = left out.
+    expect(bulkBody([{ id: 'a', status: 'WAIVED' }], 'REPORTED', ' x ')).toEqual({ status: 'REPORTED', resolutionNotes: 'x', rows: [{ id: 'a', fromStatus: 'WAIVED' }] })
+    expect(reopenBody('RESOLVED', ' The credit note was for another order ')).toEqual({ status: 'REPORTED', fromStatus: 'RESOLVED', resolutionNotes: 'The credit note was for another order' })
     expect(reopenBody('RESOLVED')).toEqual({ status: 'REPORTED', fromStatus: 'RESOLVED' })
+    // A waived claim whose pieces stand in another claim now says so, in the server's words.
+    expect(bulkWords({ changed: [], skipped: [{ id: 'b', current: 'WAIVED', why: 'GALE-L: its pieces stand in another claim to the supplier now, so this one cannot be opened again. Work on that one.' }] }, 'REPORTED', new Map([['b', 'PO-1']])).skipped).toContain('PO-1 was skipped: GALE-L: its pieces stand in another claim')
     const w = bulkWords({ changed: ['a'], skipped: [{ id: 'b', current: 'DISPUTED' }] }, 'RESOLVED', new Map([['b', 'PO-1 · Short']]))
     expect(w.done).toBe('1 problem resolved.')
     expect(w.skipped).toBe('PO-1 · Short was skipped: someone disputed it meanwhile. Resolved 1 of 2; that one went through. Load the new numbers and resolve it from Disputed if it still applies.')

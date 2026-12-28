@@ -47,5 +47,5 @@ export const forecastDays = (trend: ForecastReport['trend']) => trend.map((one) 
 export const goneTone = (days: number | null): 'bad' | 'warn' | null => (days === null ? null : days <= 7 ? 'bad' : days <= 21 ? 'warn' : null)
 const SIGNAL: Record<string, string> = { holiday: 'holidays', weather: 'weather', retail: 'sales days', season: 'season' }
 export const signalWords = (key: string): string => SIGNAL[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase()
-const WAY: Record<string, string> = { COLD_START: 'New product, few sales', TRAILING_MEAN_FALLBACK: 'Average of the last weeks', TRAILING_MEAN: 'Average of the last weeks', HOLT_LINEAR: 'With the trend', HOLT_WINTERS: 'With trend and season' }
+const WAY: Record<string, string> = { COLD_START: 'New product, few sales', TRAILING_MEAN_FALLBACK: 'Average of the last weeks', TRAILING_MEAN: 'Average of the last weeks', HOLT_LINEAR: 'With the trend', HOLT_WINTERS: 'With trend and season', CROSTON: 'Sells now and then', SBA: 'Sells now and then, in uneven sizes' }
 export const wayWords = (regime: string): string => WAY[regime] ?? regime.toLowerCase().replace(/_/g, ' ')

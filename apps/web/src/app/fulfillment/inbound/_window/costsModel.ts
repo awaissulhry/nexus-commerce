@@ -249,6 +249,11 @@ export function byName(by: WindowHistoryRow['by']): string | null {
   return by.name?.trim() || null
 }
 
+/** How shipping, customs, duty and insurance come into the cost of the stock: only through the order (services/buying/order-costs.ts). */
+export const extrasWords = (s: Pick<WindowShipment, 'purchaseOrderId'>): string => (s.purchaseOrderId
+  ? 'Shipping, customs, duty and insurance come into the stock value with "Use the new cost" on the Costs tab of the purchase order.'
+  : 'Shipping, customs, duty and insurance stay outside the stock value: this shipment has no purchase order that brings them in.')
+
 /** "How stock is costed": the first priced line as the example (€42.50 = $46.15 × 0.9210). */
 export function costingWords(d: CostsDraft, s: WindowShipment): string {
   const r = rateValue(d)
@@ -259,5 +264,5 @@ export function costingWords(d: CostsDraft, s: WindowShipment): string {
     const eur = centsWords(Math.round(c * r), 'EUR')
     example = d.currency === 'EUR' ? `: ${eur}` : `: ${eur} (= ${centsWords(c, d.currency)} × ${r.toFixed(4)})`
   }
-  return `Each received unit carries its line cost into stock${example}. Without a rate, Nexus uses the product cost price and marks the receipt "Cost estimated". Shipping, customs, duty and insurance are not in stock value yet.`
+  return `Each received unit carries its line cost into stock${example}. Without a rate, Nexus uses the product cost price and marks the receipt "Cost estimated". ${extrasWords(s)}`
 }

@@ -18,7 +18,7 @@ import { HIDDEN_WHY, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../_lib/money'
 import { Product } from './linesTab'
 import {
-  EXTRAS, costingWords, costsBody, costsDirty, costsDraftOf, currencyOptions, landedFormat, landedSteps, lineEuroWords,
+  EXTRAS, costingWords, costsBody, costsDirty, costsDraftOf, currencyOptions, extrasWords, landedFormat, landedSteps, lineEuroWords,
   rateWords, splitOf, versusPo, type CostsDraft, type ExtraKey, type SplitMode,
 } from './costsModel'
 import type { WindowSend } from './windowWrite'
@@ -178,7 +178,7 @@ export function CostsTab({ shipment, state, held }: CostsTabProps) {
               ? (split.pct == null ? 'No line costs yet: nothing to split by value.' : <>By value (+{split.pct} %): {split.byValue.map((x, i) => <span key={x.name}>{i ? ' · ' : ''}{x.name} {i === 0 ? <b>{centsWords(x.cents, 'EUR')}</b> : centsWords(x.cents, 'EUR')}</span>)}.</>)
               : <>By quantity: <b>{split.perUnit == null ? '—' : centsWords(split.perUnit, 'EUR')}</b> each ({split.units} units).</>}
           </p>
-          <p className={s.note}>The screen's own sum: nothing is saved, and these extras are not in stock value yet.</p>
+          <p className={s.note}>The screen's own sum: nothing is saved. {extrasWords(shipment)}</p>
         </div>
       </Card>
     </div>

@@ -5,6 +5,10 @@
  *                        (routes/fulfillment.routes.ts, purchase-orders/:id/attachments): the same store, the same rule who opens it
  *   removeDeliveryFile   DELETE /fulfillment/inbound/:id/attachments/:fileId        the shipment's history says who took it off
  *
+ *   papersFor            the papers and the history of a shipment as one person may see them (GET /fulfillment/inbound/:id)
+ *
+ * A customs paper names the value of the goods, so on a delivery it is closed like an invoice. The person who added a customs paper keeps it
+ * open: they have read it already. A closed paper stays in the list by its kind; its name goes too when the name itself says an amount.
  * A paper that says what we pay (order-files.ts) opens only for people who may see that. Such a person's paper is not taken off by
  * somebody who cannot even open it; who added it can always take it off: a wrong file is put right by the one who chose it.
  */
@@ -24,6 +28,33 @@ async function openShipment(id: string): Promise<void> {
   const shipment = await prisma.inboundShipment.findUnique({ where: { id }, select: { deletedAt: true } })
   if (!shipment) throw new BuyingError('NOT_FOUND', 'This shipment is not there any more.', 404)
   if (shipment.deletedAt) throw new BuyingError('IN_TRASH', 'This shipment is in the trash. Restore it first.')
+}
+
+/** The papers of a delivery that say what we pay: those of an order, and the customs papers (the value of the goods stands on them). */
+export const deliveryPaperShowsWhatWePay = (kind: string) => paperShowsWhatWePay(kind) || kind.trim().toUpperCase() === 'CUSTOMS'
+
+/** "Invoice 4200 EUR.pdf", "€4,200.00": a file name that itself says an amount. A number alone is the number of a paper. */
+const AMOUNT = /[€$£¥]|(?<![a-z])(eur|euros?|usd|dollars?|gbp|cny|rmb|chf|pln|sek|try)(?![a-z])|\d[.,]\d{2}(?!\d)/i
+export const nameSaysMoney = (name: string | null | undefined) => !!name && AMOUNT.test(name.replace(/\.[a-z0-9]{2,5}$/i, ''))
+
+type Paper = { kind: string; url: string; filename: string | null; uploadedBy: string | null }
+type HistoryLine = { action: string; before: unknown }
+/** The shipment as this person may see it: a closed paper has no address, and no name that says an amount. */
+export function papersFor<S extends { attachments: Paper[]; history: HistoryLine[] }>(shipment: S, who: { mayMoney: boolean; actor: string | null }) {
+  if (who.mayMoney) return shipment
+  const own = (p: Paper) => who.actor !== null && p.uploadedBy === who.actor
+  return {
+    ...shipment,
+    attachments: shipment.attachments.map((p) => {
+      if (!deliveryPaperShowsWhatWePay(p.kind) || (!paperShowsWhatWePay(p.kind) && own(p))) return p
+      return { ...p, url: null, filename: nameSaysMoney(p.filename) && !own(p) ? null : p.filename }
+    }),
+    history: shipment.history.map((h) => {
+      const file = (h.before ?? {}) as { kind?: unknown; filename?: unknown }
+      const closed = h.action === 'file-removed' && typeof file.kind === 'string' && deliveryPaperShowsWhatWePay(file.kind) && typeof file.filename === 'string' && nameSaysMoney(file.filename)
+      return closed ? { ...h, before: { ...file, filename: null } } : h
+    }),
+  }
 }
 
 /** The last part of the name, without what a path or a line break would do to a list. */
@@ -54,7 +85,7 @@ export async function removeDeliveryFile(shipmentId: string, fileId: string, who
     const file = await tx.inboundShipmentAttachment.findFirst({ where: { id: fileId, inboundShipmentId: shipmentId }, select: { kind: true, filename: true, uploadedBy: true } })
     if (!file) throw gone()
     const own = who.actor !== null && file.uploadedBy === who.actor
-    if (paperShowsWhatWePay(file.kind) && !who.mayMoney && !own) throw new BuyingError('NO_RIGHT', 'This file can show what we pay. You may not see that, so you cannot remove it.', 403)
+    if (deliveryPaperShowsWhatWePay(file.kind) && !who.mayMoney && !own) throw new BuyingError('NO_RIGHT', 'This file can show what we pay. You may not see that, so you cannot remove it.', 403)
     // Two presses at once: the second one finds nothing to take off and writes no second line.
     if ((await tx.inboundShipmentAttachment.deleteMany({ where: { id: fileId, inboundShipmentId: shipmentId } })).count !== 1) throw gone()
     await tx.auditLog.create({
