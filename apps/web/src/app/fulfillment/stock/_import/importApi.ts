@@ -130,6 +130,8 @@ export async function searchProducts(q: string, signal?: AbortSignal): Promise<P
 
 export type ExportFormat = 'csv' | 'xlsx'
 export const stockExportPath = (locationCode: string, format: ExportFormat) => `/api/stock/export?${new URLSearchParams({ locationCode, format })}`
+/** Every own warehouse in one file, beside each other: to read, not to import. */
+export const allStockExportPath = (format: ExportFormat) => `/api/stock/export?${new URLSearchParams({ all: '1', format })}`
 export const jobExportPath = (jobId: string, scope: 'failed' | 'all', format: ExportFormat) =>
   `${BASE}/history/${encodeURIComponent(jobId)}/export?${new URLSearchParams({ scope, format })}`
 export const movementsExportPath = (locationId: string | null) => `/api/stock/movements/export.csv${locationId ? `?${new URLSearchParams({ locationId })}` : ''}`

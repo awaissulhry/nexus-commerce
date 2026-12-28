@@ -57,14 +57,15 @@ const day = (n: number) => new Date(Date.UTC(2026, 3, n, 10))
 const ids: Record<string, string> = {}
 
 /** Personal data no answer may hold (O-1). */
-const SECRETS = ['Rossi', 'Via Segreta 7', '00123', '+39 333 0000000', 'mario.rossi@example.test', 'RSSMRA80A01H501U']
+// The postcode has capitals: a plain 00123 can stand by chance in an id of a row (cuid: number 0001, then 23ov…).
+const SECRETS = ['Rossi', 'Via Segreta 7', 'CAP-00123', '+39 333 0000000', 'mario.rossi@example.test', 'RSSMRA80A01H501U']
 
 beforeAll(async () => {
   database = await formulaDatabase()
   const db = database.client
   await db.workspace.create({ data: { id: SECOND, name: 'Second test business', createdByUserId: 'test', creationKey: 'test-o4-second' } })
   await withWorkspace(business(LEGACY_WORKSPACE_ID), async () => {
-    const address = { name: 'Mario Rossi', line1: 'Via Segreta 7', postalCode: '00123', city: 'Testville', countryCode: 'IT', phone: '+39 333 0000000' }
+    const address = { name: 'Mario Rossi', line1: 'Via Segreta 7', postalCode: 'CAP-00123', city: 'Testville', countryCode: 'IT', phone: '+39 333 0000000' }
     const make = async (key: string, data: Record<string, unknown>) => {
       const order = await db.order.create({
         data: {

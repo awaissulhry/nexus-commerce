@@ -3,7 +3,8 @@
 /** The simple new campaign: products → goal and budget → what will be built → start. One form for both shops, one press. */
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Banner, Field, SummaryTable } from '@/design-system/components'
-import { Button, CheckboxCard, Input, NumberStepper, RadioCard, SegmentedControl, Tag } from '@/design-system/primitives'
+import { Button, CheckboxCard, Input, RadioCard, SegmentedControl, Tag } from '@/design-system/primitives'
+import { PercentStepper } from '../../_parts/PercentStepper'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { ChannelMark } from '../../_frame'
 import { currencySymbol, MARKET_NAME } from '../../_shell/adsMarkets'
@@ -90,7 +91,7 @@ export function SimpleMaker() {
             {closed && <OwnNumber why={closed} losing={losing} value={readNumber(f.acos)} min={5} max={100} onChange={(n) => set({ acos: n === null ? '' : String(n) })} sure={isTicked(f)} onSure={(on) => set({ sure: on ? tickOf(f) : '' })} />}
             {f.products.length > 0 && !shut && <Sub>{[countedFrom(earns, NEEDS_LEAVES, leavesWords), ...losing].join(' ')}</Sub>}
             {eb && ebayPart(f, be) && <Sub>{ebayPart(f, be)}</Sub>}
-            {f.amazon && <div className="mk-setbox"><Field label="Budget a day on Amazon" error={own.find((x) => x.id === 'day')?.words}><NumberStepper size="sm" value={readNumber(f.day) ?? ''} min={4} max={500} step={1} suffix={currencySymbol(cur)} onChange={(v) => set({ day: String(v), own: Object.fromEntries(Object.entries(f.own).map(([k, o]) => [k, { bid: o.bid }])) })} aria-label="Budget a day" /></Field><SegmentedControl size="sm" ariaLabel="Quick budgets" value={f.day} onChange={(v) => set({ day: v })} options={['6', '12', '20', '30'].map((v) => ({ value: v, label: `${currencySymbol(cur)}${v}` }))} /><span className="ads-sub say">Not over {money(Math.round((day ?? 0) * 30.4), cur, true)} a month.{eb && ' eBay needs no budget.'}</span></div>}
+            {f.amazon && <div className="mk-setbox"><Field label="Budget a day on Amazon" error={own.find((x) => x.id === 'day')?.words}><PercentStepper size="sm" value={readNumber(f.day) ?? ''} min={4} max={500} step={1} suffix={currencySymbol(cur)} onChange={(v) => set({ day: String(v), own: Object.fromEntries(Object.entries(f.own).map(([k, o]) => [k, { bid: o.bid }])) })} aria-label="Budget a day" /></Field><SegmentedControl size="sm" ariaLabel="Quick budgets" value={f.day} onChange={(v) => set({ day: v })} options={['6', '12', '20', '30'].map((v) => ({ value: v, label: `${currencySymbol(cur)}${v}` }))} /><span className="ads-sub say">Not over {money(Math.round((day ?? 0) * 30.4), cur, true)} a month.{eb && ' eBay needs no budget.'}</span></div>}
           </Card>) },
         { id: 'build', label: 'What will be built', content: (
           <Card step={3} done={!own.some((x) => x.step === 'build') && f.products.length > 0} title="What will be built" sub="Ready to use. Change a name, a bid or a budget if you want." right={f.amazon && <Button size="sm" disabled={opening} onClick={() => void guided()}><Swap now={opening ? 'Opening…' : 'Change more in “Guided”'} all={['Change more in “Guided”']} /></Button>}>

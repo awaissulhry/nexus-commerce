@@ -61,7 +61,7 @@ export function useWindowRead<T>(path: string | null): WindowRead<T> {
 }
 
 /** A write of the window: JSON in, `{ status, body }` out; `status` null when Nexus did not answer. */
-export async function sendJson(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number | null; body: unknown }> {
+export async function sendJson(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number | null; body: unknown }> {
   try {
     const res = await fetch(`${getBackendUrl()}${path}`, {
       method,

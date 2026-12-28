@@ -1,14 +1,15 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
 import { assertRequestPermission, sessionActor } from '../lib/auth/request-permission.js'
 import { databaseAnswer, FAILED_WORDS } from '../lib/busy-answer.js'
 import { businessPlace, dayOf } from '../services/numbers/period.js'
 import { matchLayers, MATCH_MAX, readLayerCheck, undoMatches, type MatchAsk } from '../services/stock/layer-check.service.js'
+import { allocationGaps } from '../services/stock/allocation-gaps.service.js'
 import { applyStockMovement, ProtectedLocationError } from '../services/stock-movement.service.js'
 import { readStockAsOf, StockQueryError } from '../services/stock/stock-as-of.service.js'
-import { exportStockMovements, listStockMovementsPage, MovementsExportTooLarge } from '../services/stock/stock-movement-query.service.js'
+import { exportStockMovements, listStockMovementsPage, MovementsExportTooLarge, stockMovementDays, stockMovementPeople } from '../services/stock/stock-movement-query.service.js'
 import { LocationAdjustmentError } from '../services/location-adjustment.js'
 import { listStockLocations, listStockReservations, listStockRows, listStockTransfers, readProductStock } from '../services/stock/stock-read.service.js'
 import { adjustOneLocation, adjustReasonOf, changeLevelChecked, isAllowedAdjustReason, levelNow, NoLocationError, pauseOwnStock, PauseTooLargeError } from '../services/stock/location-adjust.service.js'
@@ -42,7 +43,7 @@ import {
   requestImportCancel,
   isImportCancelRequested,
 } from '../services/stock-import-progress.js'
-import { buildCsv, buildXlsx, buildJobResultsExport, buildStockExport } from '../services/stock-import-export.js'
+import { buildAllStockExport, buildCsv, buildXlsx, buildJobResultsExport, buildStockExport } from '../services/stock-import-export.js'
 import { detectFileKind, parseCsv, parseJson, parseXlsx, sniffDelimiterSmart } from '../services/import/parsers.js'
 import { transferStock } from '../services/stock-level.service.js'
 import { amazonInventoryService } from '../services/amazon-inventory.service.js'
@@ -54,6 +55,7 @@ import { stockBuckets, type BucketLevel } from '../services/stock-summary.js'
 import { isStockStatus, STOCK_IDS_TOO_MANY, stockIdsParam, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
 import { PRODUCT_PHOTO } from '../services/stock/product-photo.js'
 import { readStockKpis } from '../services/stock/stock-kpis.service.js'
+import { writeOffMarks } from '../services/stock/write-off-marks.service.js'
 import { inTransitForRows } from '../services/stock/stock-transfer.service.js'
 import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from '../services/stock/variant-words.js'
 import { listLayers, recomputeWac } from '../services/cost-layers.service.js'
@@ -590,10 +592,12 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   //                     is at zero or critical (transfer candidate; WAREHOUSE only)
   //   syncConflicts   — recent SYNC_RECONCILIATION movements (last 24h)
   //                     where the FBA cron found a delta vs Nexus
-  fastify.get('/stock/insights', async (_request, reply) => {
+  // `?gaps=<n>` asks for more moves between warehouses than the 8 that the Overview's panel shows (Transfers › Suggested moves).
+  fastify.get('/stock/insights', async (request, reply) => {
     try {
       const STOCKOUT_LIMIT = 10
       const ALLOC_LIMIT = 8
+      const MOST_GAPS = 200
       const CONFLICT_LIMIT = 10
       const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000)
 
@@ -627,69 +631,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         .slice(0, STOCKOUT_LIMIT)
 
       // ── Allocation gaps ─────────────────────────────────────────
-      // Find products with ≥2 locations where one is at ≤ 5 units and
-      // another has > 4× the threshold. Strong signal that a transfer
-      // would rebalance without touching reorder cadence.
-      // ISR v2 K (SK-4a) — own warehouses only, BEFORE the cap: a transfer runs WAREHOUSE → WAREHOUSE, never from or
-      // to Amazon FBA, a Shopify location or a channel mirror. Filtering after the cap left 0 suggestions when the
-      // first 8 gaps all touched FBA / Shopify.
-      const ownWarehouse = { type: 'WAREHOUSE', isActive: true }
-      const productsWithMultipleLocations = await prisma.stockLevel.groupBy({
-        by: ['productId'],
-        where: { location: ownWarehouse },
-        having: { productId: { _count: { gt: 1 } } },
-        _count: { productId: true },
-      })
-      const candidateProductIds = productsWithMultipleLocations.map((p) => p.productId)
-
-      const allocationGaps: Array<{
-        productId: string; sku: string; name: string; thumbnailUrl: string | null
-        surplusLocation: { id: string; code: string; quantity: number }
-        deficitLocation: { id: string; code: string; quantity: number }
-        suggestedTransfer: number
-      }> = []
-
-      if (candidateProductIds.length > 0) {
-        const productsWithLevels = await prisma.product.findMany({
-          where: { id: { in: candidateProductIds } },
-          select: {
-            id: true, sku: true, name: true, lowStockThreshold: true,
-            images: { select: { url: true }, take: 1 },
-            stockLevels: {
-              where: { location: ownWarehouse },
-              include: { location: { select: { id: true, code: true } } },
-            },
-          },
-          orderBy: { sku: 'asc' },
-          take: 200,
-        })
-
-        for (const p of productsWithLevels) {
-          if (p.stockLevels.length < 2) continue
-          const sorted = [...p.stockLevels].sort((a, b) => b.quantity - a.quantity)
-          const surplus = sorted[0]
-          const deficit = sorted[sorted.length - 1]
-          if (deficit.quantity > 5) continue
-          if (surplus.quantity <= 4 * p.lowStockThreshold) continue
-          // Suggest a transfer that brings deficit up to threshold
-          // without dropping surplus below 2× threshold (cap to half
-          // the surplus when in doubt).
-          const targetLift = p.lowStockThreshold - deficit.quantity
-          const safeSurplusGive = Math.max(0, surplus.quantity - 2 * p.lowStockThreshold)
-          const suggested = Math.min(targetLift, safeSurplusGive, Math.floor(surplus.quantity / 2))
-          if (suggested <= 0) continue
-          allocationGaps.push({
-            productId: p.id,
-            sku: p.sku,
-            name: p.name,
-            thumbnailUrl: p.images?.[0]?.url ?? null,
-            surplusLocation: { id: surplus.location.id, code: surplus.location.code, quantity: surplus.quantity },
-            deficitLocation: { id: deficit.location.id, code: deficit.location.code, quantity: deficit.quantity },
-            suggestedTransfer: suggested,
-          })
-          if (allocationGaps.length >= ALLOC_LIMIT) break
-        }
-      }
+      const gaps = await allocationGaps(Math.min(MOST_GAPS, Math.max(1, Math.floor(safeNum((request.query as { gaps?: string }).gaps, ALLOC_LIMIT) ?? ALLOC_LIMIT))))
 
       // ── Sync conflicts ──────────────────────────────────────────
       // Recent SYNC_RECONCILIATION rows from the FBA cron — these mean
@@ -728,7 +670,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           costPrice: p.costPrice == null ? null : Number(p.costPrice),
           thumbnailUrl: p.images?.[0]?.url ?? null,
         })),
-        allocationGaps,
+        allocationGaps: gaps,
         syncConflicts: conflicts.map((c) => {
           const p = productById.get(c.productId)
           return {
@@ -748,6 +690,17 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/insights] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // ── GET /api/stock/write-off-marks ───────────────────────────────
+  // The products somebody marked for write-off on Stock › Insights, with who, when and why.
+  fastify.get('/stock/write-off-marks', async (_request, reply) => {
+    try {
+      return { marks: await writeOffMarks() }
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[stock/write-off-marks] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
@@ -2374,6 +2327,21 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // ── GET /api/stock/movements/days · /people ─────────────────────
+  // Units in and out of our own warehouses per day of the last 14 days, for the list's filters (its days left out);
+  // and who made movements, for the By filter.
+  const movementRead = (what: string, read: (query: Record<string, unknown>) => Promise<unknown>) => async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      return await read(request.query as Record<string, unknown>)
+    } catch (error: any) {
+      if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
+      fastify.log.error({ err: error }, `[stock/movements/${what}] failed`)
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  }
+  fastify.get('/stock/movements/days', movementRead('days', (query) => stockMovementDays(query)))
+  fastify.get('/stock/movements/people', movementRead('people', () => stockMovementPeople()))
+
   // ── GET /api/stock/movements/export.csv ─────────────────────────
   // The list's filters (cursor and limit ignored) as one CSV, at most 50,000 rows; above it 400 with the count.
   fastify.get('/stock/movements/export.csv', async (request, reply) => {
@@ -3090,13 +3058,15 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // ── GET /api/stock/export ───────────────────────────────────────
   // IM.3.5 — current stock as an import-ready file (round-trip: export →
   // edit in Excel → re-import with mode SET). sku/ean text-typed in XLSX.
-  fastify.get<{ Querystring: { locationCode?: string; format?: string } }>(
+  // `?all=1` = every own warehouse in one file, beside each other (to read, not to import).
+  fastify.get<{ Querystring: { locationCode?: string; format?: string; all?: string } }>(
     '/stock/export',
     async (request, reply) => {
       try {
-        const locationCode = request.query.locationCode ?? (await (await import('../services/default-stock-location.js')).defaultStockLocation())?.code ?? 'IT-MAIN'
+        const all = request.query.all === '1'
+        const locationCode = all ? 'all-locations' : request.query.locationCode ?? (await (await import('../services/default-stock-location.js')).defaultStockLocation())?.code ?? 'IT-MAIN'
         const format = request.query.format === 'xlsx' ? 'xlsx' : 'csv'
-        const data = await buildStockExport(locationCode)
+        const data = all ? await buildAllStockExport() : await buildStockExport(locationCode)
         if (!data) return reply.code(404).send({ error: `Location ${locationCode} not found` })
         const stamp = new Date().toISOString().slice(0, 10)
         const base = `stock-${locationCode}-${stamp}`
@@ -3104,7 +3074,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           return reply
             .header('Content-Type', 'text/csv; charset=utf-8')
             .header('Content-Disposition', `attachment; filename="${base}.csv"`)
-            .send(buildCsv(data.headers, data.rows))
+            // The file of all is read in Excel: the mark makes it read é as é. The file of one goes back into the import, as it was.
+            .send(`${all ? '\uFEFF' : ''}${buildCsv(data.headers, data.rows)}`)
         }
         const buf = await buildXlsx(data.headers, data.rows, data.textCols)
         return reply

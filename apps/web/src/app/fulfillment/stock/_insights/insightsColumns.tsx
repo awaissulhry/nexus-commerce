@@ -21,7 +21,7 @@ import { Hidden } from '../../../_shared/hidden/Hidden'
 import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { centsWords, NO_MONEY } from '../../_lib/money'
 import {
-  GROUP_WORDS, daysWords, foundWords, lastMoveWords, missingWhy, n, outWords, paceWords, writeOffWhy, type SlowRow, type StockoutRow,
+  GROUP_WORDS, daysWords, foundWords, lastMoveWords, markWords, missingWhy, n, outWords, paceWords, writeOffWhy, type SlowRow, type StockoutRow,
 } from './insightsModel'
 import s from './insights.module.css'
 
@@ -32,7 +32,6 @@ export interface InsightsGridContext {
   onMarkdown: (row: SlowRow) => void
   onMark: (row: SlowRow) => void
   onWriteOff: (row: SlowRow) => void
-  marked: ReadonlySet<string>
 }
 
 type Ctx = { ref: RefObject<InsightsGridContext> }
@@ -91,7 +90,7 @@ const SlowProduct = memo(function SlowProduct({ data, context }: SlowCell) {
           <SkuTag>{data.sku}</SkuTag>
           <span className={s.chips}>
             {data.abc && <Tag tone="neutral" title={`ABC class ${data.abc} (Replenishment)`}>{data.abc}</Tag>}
-            {ctx.marked.has(data.id) && <Tag tone="warning">Marked for write-off</Tag>}
+            {data.mark && <Tag tone="warning" title={markWords(data.mark)}>Marked for write-off</Tag>}
           </span>
         </>
       )}

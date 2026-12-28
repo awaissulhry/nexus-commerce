@@ -5,8 +5,9 @@
  *                   it goes to, what arrived, one row per problem, the amount to claim. The PDF itself is the server's
  *                   (GET /fulfillment/inbound/:id/discrepancies/report.pdf): one PDF per shipment, every problem.
  *   reportPick      which shipment the ticked problems belong to (one PDF per shipment).
+ *   supplierMail    where a person writes to the supplier: the messages of the order. No mail from here carries the PDF.
  *   scorecardRow    GET /fulfillment/suppliers/:id/scorecard?windowDays= → one row of the scorecard. A number the server
- *                   does not send is never made up: fill rate waits for BE-in-6 ("Coming later").
+ *                   does not know is "—", never made up.
  */
 import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../_lib/money'
@@ -14,6 +15,7 @@ import { dayWords } from '../../_lib/whenWords'
 import type { WindowProblem } from '../_window/problemsModel'
 import { allProblems, isOpen, moneyPair, reasonWords, statusPill, toEuroCents } from '../_window/problemsModel'
 import type { WindowShipment } from '../_window/windowModel'
+import { poHref } from '../../replenishment/_orders/ordersParams'
 import { changeWords, euros, type ProblemRow } from './problemsModel'
 
 // ── The supplier report (I38) ──
@@ -117,6 +119,18 @@ export function reportPick(rows: ReadonlyArray<Pick<ProblemRow, 'item'>>): { shi
   return { shipmentId: ids[0], supplier: rows[0].item.supplier?.name ?? null, held: null }
 }
 
+/** Beside "Write to the supplier": the mail of an order is words only (services/supply/supplier-email.service.ts). */
+export const MAIL_WITHOUT_PDF = 'Opens the messages of the order. That mail cannot carry the PDF: download it and send it from your own mail.'
+export const NO_ORDER_TO_WRITE = 'This shipment has no purchase order, and a mail to a supplier is written on the order. Download the PDF and send it from your own mail.'
+export const ORDERS_CLOSED = 'You cannot open purchase orders, and a mail to a supplier is written there. Download the PDF and send it from your own mail.'
+
+/** "Write to the supplier": the messages of the shipment's order, or why there is no way there. */
+export function supplierMail(s: Pick<WindowShipment, 'purchaseOrderId'>, mayOpen: (href: string) => boolean): { href: string; held: null } | { href: null; held: string } {
+  if (!s.purchaseOrderId) return { href: null, held: NO_ORDER_TO_WRITE }
+  const href = poHref(s.purchaseOrderId, 'messages')
+  return mayOpen(href) ? { href, held: null } : { href: null, held: ORDERS_CLOSED }
+}
+
 /** The PDF read failed (I39 "Supplier report · PDF failed"). */
 export function pdfFailedWords(status: number | null): string {
   return `${status ? `Nexus answered ${status} while building the PDF.` : 'Nexus did not answer while building the PDF.'} Nothing was sent. Try again.`
@@ -146,7 +160,7 @@ export interface ScorecardAnswer {
     /** IB-7: the POs in euro (× their shipments' rates) and what had no rate, in its own currency. */
     eurCents?: number; unconverted?: Array<{ currencyCode: string; cents: number; poCount?: number }>
   }
-  /** IB-7 (BE-in-6): units received ÷ units expected on received and closed shipments; absent on an older API. */
+  /** IB-7 (BE-in-6): units received ÷ units expected on received and closed shipments. */
   fillRate?: { percent?: number | null; unitsExpected?: number; unitsReceived?: number; shipmentCount?: number }
 }
 
@@ -168,8 +182,8 @@ export interface ScorecardRow {
   defect: string
   spend: string
   spendSub: string | null
-  /** "93 %" · "—" (nothing received and closed yet) · null = the server does not send it (Coming later). */
-  fill: string | null
+  /** "93 %" · "—" (nothing received and closed yet). */
+  fill: string
   fillSub: string | null
   open: number
 }
@@ -204,7 +218,7 @@ export function scorecardRow(a: ScorecardAnswer, openProblems: number): Scorecar
     defect: pct(a.defectRate?.percent),
     spend: a.spend && isHidden(a.spend.totalCents) && isHidden(a.spend.eurCents) ? HIDDEN_WORD : money?.main ?? '—',
     spendSub: money?.original ?? null,
-    fill: fr === undefined ? null : pct(fr.percent),
+    fill: pct(fr?.percent),
     fillSub: fr && fr.unitsExpected ? `${fr.unitsReceived ?? 0} of ${fr.unitsExpected} units` : null,
     open: openProblems,
   }
@@ -221,6 +235,3 @@ export function scorecardSuppliers(open: readonly ProblemRow[], others: readonly
   for (const r of open) { const s = r.item.supplier; if (s?.id) map.get(s.id)!.open += 1 }
   return [...map.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name))
 }
-
-export const FILL_RATE_LATER = 'Coming later: fill rate (units received ÷ units ordered).'
-export const EMAIL_LATER = 'Coming later: Nexus does not send e-mail to suppliers yet. Download the PDF and send it from your own mail.'

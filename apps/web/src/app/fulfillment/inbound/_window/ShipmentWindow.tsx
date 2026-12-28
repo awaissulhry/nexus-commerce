@@ -46,7 +46,7 @@ import { ConflictBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
 import { liveNoteWords } from '../_arrivals/arrivalsModel'
 import { receiveHref as receiveDeskHref } from '../_lib/inboundParams'
-import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
+import { INBOUND_ROOT } from '../_lib/inboundRoutes'
 import { qcHref as qcPage } from '../_qc/qcModel'
 import { COSTS_FOOT, CostsTab, saveCosts, useCostsDraft } from './costsTab'
 import { CloseShortDialog } from '../_closeShort/CloseShortDialog'
@@ -101,7 +101,6 @@ type Flash = WindowFlash
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 const EVENTS: InvalidationType[] = ['inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled']
 const MANAGE = needsPermission('Manage inbound', 'receive or change inbound shipments')
-const PROBLEMS_HELD = 'Coming later: the Problems page.'
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; status: number; body: any }> {
   const res = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
@@ -221,7 +220,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
   const qcHref = qcPage({ shipment: shipmentId })
   const decidedHref = qcPage({ tab: 'decided' })
   // All problems → the Problems page searched by this shipment's PO number or reference (`?shipment=` opens this window).
-  const problemsHref = inboundRoute('problems').live ? problemsPageHref(data) : null
+  const problemsHref = problemsPageHref(data)
   const receivable = !!data && canReceive(data)
   const receiveHeld = !canManage ? MANAGE : busy ? 'Working…' : null
   // The Receive desk (IN-7) with this shipment open; a line's "Receive n" adds `&line=` (linesTab).
@@ -254,7 +253,8 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
   const send = useCallback(async (ask: WriteAsk): Promise<ExpectedEditOutcome> => {
     let outcome: ExpectedEditOutcome = 'refused'
     await run(async () => {
-      const res = await fetch(api(ask.path), { method: ask.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ask.body ?? {}) })
+      const sent: RequestInit = ask.body instanceof FormData ? { body: ask.body } : ask.body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ask.body) }
+      const res = await fetch(api(ask.path), { method: ask.method, ...sent })
       const body = await res.json().catch(() => null)
       if (!res.ok) {
         if (res.status === 409) { outcome = 'conflict'; setConflict(refusalWords(body, res.status)); return null }
@@ -493,11 +493,11 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
         )}
         {flash && <Banner tone={flash.tone} title={flash.title} onDismiss={() => note({ type: 'dismiss' })}>{flash.desc}</Banner>}
         {oldFba ? (
-          tab === 'history' ? <HistoryTab shipment={data} decidedHref={decidedHref} showQcNote={false} /> : <OldFbaLinesTab shipment={data} />
+          tab === 'history' ? <HistoryTab shipment={data} decidedHref={null} /> : <OldFbaLinesTab shipment={data} />
         ) : tab === 'receipts' ? (
           <ReceiptsTab shipment={data} undo={undo} undoHeld={receiveHeld} onUndo={() => setUndoOpen(true)} onLot={setLot} />
         ) : tab === 'problems' ? (
-          <ProblemsTab shipment={data} reportHref={reportHref} allHref={problemsHref} allHeld={PROBLEMS_HELD} held={writeHeld} send={send} meId={user?.id ?? null} />
+          <ProblemsTab shipment={data} reportHref={reportHref} allHref={problemsHref} held={writeHeld} send={send} meId={user?.id ?? null} />
         ) : tab === 'costs' ? (
           costs ? <CostsTab shipment={data} state={costs} held={writeHeld} /> : null
         ) : tab === 'files' ? (

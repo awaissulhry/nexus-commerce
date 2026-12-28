@@ -3,7 +3,7 @@
  * import it in Node. Words: "Reserved" here; "On hold" stays Inbound's QC hold (RULING L2).
  *
  *   parseReservedParams / serializeReservedParams   ?kind=active|expired|consumed|released|all (the tabs), ?q= ?type=
- *                                  ?location= ?page= ?pageSize= (defaults left out; the window's keys kept)
+ *                                  ?location= ?source= ?page= ?pageSize= (defaults left out; the window's keys kept)
  *   reservedRow(api, now)          one reservation in words: kind, source, for (order + link / transfer / FBA plan),
  *                                  product, where, units, ends (ticks: amber under 1 h, red when past), state, and what
  *                                  may be done here (Release a person's hold, Write off damaged or quarantined units)
@@ -11,11 +11,12 @@
  *   refusalWords(code, error)      a refused release / write-off in the server's words (pool_hold 409, ALREADY_SETTLED …)
  *
  * The open reservations (Active, Expired) are read whole (every page of the API, cursor paging past 200 — ST-1 §6.3), so
- * their filters, tiles and tab counts are exact. Consumed / Released / All are paged by the server; the read cannot
- * filter them by kind, location or product, so those filters are held there with the reason (honest UI).
+ * their filters, tiles and tab counts are exact. Consumed / Released / All are paged by the server, and filtered there by the
+ * same four: kind, location, source and search.
  */
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
 import { variantTitle } from '../../_lib/variantTitle'
+import { actorWords } from '../_window/productWindowModel'
 
 export const RESERVED_TABS = ['active', 'expired', 'consumed', 'released', 'all'] as const
 export type ReservedTab = (typeof RESERVED_TABS)[number]
@@ -52,6 +53,18 @@ export const HAND_MADE_ORDER_HOLD = 'PENDING_ORDER'
 /** Units kept off sale on the shelf: they may leave stock as a write-off (POST /stock/holds/:id/write-off). */
 const WRITE_OFF: readonly KindId[] = ['damaged', 'quarantine']
 
+// ── Sources ──
+
+/** Where a reservation comes from: the channel of its order, a person, or the flow that made it. */
+export type SourceId = 'AMAZON' | 'EBAY' | 'SHOPIFY' | 'ETSY' | 'HAND' | 'TRANSFER' | 'OUTBOUND' | 'INBOUND'
+export const SOURCE_WORDS: Record<SourceId, string> = {
+  AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', HAND: 'By hand', TRANSFER: 'Transfer', OUTBOUND: 'Outbound (to Amazon FBA)', INBOUND: 'Inbound',
+}
+export const SOURCE_IDS = Object.keys(SOURCE_WORDS) as readonly SourceId[]
+const SOURCE_OF_KIND: Partial<Record<KindId, SourceId>> = {
+  manual: 'HAND', promotion: 'HAND', damaged: 'HAND', quarantine: 'HAND', transfer: 'TRANSFER', fbaSend: 'OUTBOUND', qc: 'INBOUND',
+}
+
 // ── The address ──
 
 export const RESERVED_PAGE_SIZES = [25, 50, 100, 200] as const
@@ -62,11 +75,12 @@ export interface ReservedParams {
   q: string
   type: KindId[]
   location: string[]
+  source: SourceId[]
   page: number
   pageSize: number
 }
 
-export const DEFAULT_RESERVED_PARAMS: ReservedParams = { kind: 'active', q: '', type: [], location: [], page: 1, pageSize: DEFAULT_RESERVED_PAGE_SIZE }
+export const DEFAULT_RESERVED_PARAMS: ReservedParams = { kind: 'active', q: '', type: [], location: [], source: [], page: 1, pageSize: DEFAULT_RESERVED_PAGE_SIZE }
 
 const list = (v: string | null) => [...new Set((v ?? '').split(',').map((x) => x.trim()).filter(Boolean))]
 function positive(value: string | null, fallback: number): number {
@@ -84,12 +98,13 @@ export function parseReservedParams(search: SearchInput): ReservedParams {
     q: (p.get('q') ?? '').trim(),
     type: KIND_IDS.filter((k) => type.includes(k)),
     location: list(p.get('location')),
+    source: SOURCE_IDS.filter((id) => list(p.get('source')?.toUpperCase() ?? null).includes(id)),
     page: positive(p.get('page'), 1),
     pageSize: (RESERVED_PAGE_SIZES as readonly number[]).includes(pageSize) ? pageSize : DEFAULT_RESERVED_PAGE_SIZE,
   }
 }
 
-const OWN_KEYS = ['kind', 'q', 'type', 'location', 'page', 'pageSize'] as const
+const OWN_KEYS = ['kind', 'q', 'type', 'location', 'source', 'page', 'pageSize'] as const
 
 export function serializeReservedParams(s: ReservedParams, keep: SearchInput = ''): string {
   const p = toParams(keep)
@@ -98,23 +113,31 @@ export function serializeReservedParams(s: ReservedParams, keep: SearchInput = '
   if (s.q) p.set('q', s.q)
   if (s.type.length) p.set('type', s.type.join(','))
   if (s.location.length) p.set('location', s.location.join(','))
+  if (s.source.length) p.set('source', s.source.join(','))
   if (s.page > 1) p.set('page', String(s.page))
   if (s.pageSize !== DEFAULT_RESERVED_PAGE_SIZE) p.set('pageSize', String(s.pageSize))
   return p.toString()
 }
 
 export function reservedFiltersOn(s: ReservedParams): number {
-  return [s.q, s.type.length, s.location.length].filter(Boolean).length
+  return [s.q, s.type.length, s.location.length, s.source.length].filter(Boolean).length
 }
 
 export function clearedReserved(s: ReservedParams): ReservedParams {
-  return { ...s, q: '', type: [], location: [], page: 1 }
+  return { ...s, q: '', type: [], location: [], source: [], page: 1 }
 }
 
-/** GET /api/stock/reservations: the open set (active, expired inside) or one settled tab. */
-export function reservationsQuery(tab: ReservedTab, limit: number, cursor: string | null): string {
-  const status = OPEN_TABS.includes(tab) ? 'active' : tab
-  return `status=${status}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
+type Filters = Pick<ReservedParams, 'q' | 'type' | 'location' | 'source'>
+
+/** GET /api/stock/reservations: the open set (active, expired inside) or one settled tab, that one with the filters. */
+export function reservationsQuery(tab: ReservedTab, limit: number, cursor: string | null, filters?: Filters): string {
+  const p = new URLSearchParams({ status: OPEN_TABS.includes(tab) ? 'active' : tab, limit: String(limit) })
+  if (filters?.type.length) p.set('kind', filters.type.join(','))
+  if (filters?.location.length) p.set('location', filters.location.join(','))
+  if (filters?.source.length) p.set('source', filters.source.join(','))
+  if (filters?.q) p.set('q', filters.q)
+  if (cursor) p.set('cursor', cursor)
+  return p.toString()
 }
 
 // ── Rows ──
@@ -137,6 +160,8 @@ export interface ApiReservation {
     | { kind: 'transfer'; transferId: string; number: string; status: string }
     | { kind: 'fbaSend'; planId: string; shipments: Array<{ id: string; shipmentId: string; status: string }> }
     | null
+  /** Who made it by hand and the note they wrote (absent from an older API). */
+  madeBy?: { actor: string | null; name: string | null; note: string | null } | null
 }
 
 export interface ReservationsAnswer { reservations: ApiReservation[]; count: number; total?: number; nextCursor: string | null }
@@ -147,8 +172,9 @@ export interface ReservedRow {
   id: string
   kind: KindId
   kindWord: string
-  /** Who or which channel: "Amazon IT", "Outbound", "Transfer". */
+  /** Who or which channel: "Amazon IT", "Outbound", "Transfer", "By hand". */
   source: string
+  sourceId: SourceId | null
   /** What it is for: the order number, the transfer, the FBA shipment; else the kind in words. */
   forWords: string
   forLine: string | null
@@ -184,6 +210,9 @@ export function reservedRow(r: ApiReservation): ReservedRow {
   let forLine: string | null = null
   let settlesBy: string | null = null
   let transferNumber: string | null = null
+  // An old hold made by hand kept no person: then only its note is said, never "by System".
+  const who = r.madeBy ? actorWords(r.madeBy.name ?? r.madeBy.actor) : 'System'
+  const byHand = [who === 'System' ? null : `by ${who}`, r.madeBy?.note].filter(Boolean).join(' · ') || null
   if (r.order) {
     source = `${r.order.channelLabel}${MARKET(r.order.marketplace)}`
     forWords = r.order.number ?? 'Order'
@@ -213,7 +242,10 @@ export function reservedRow(r: ApiReservation): ReservedRow {
     settlesBy = 'Released on Inbound › QC'
   } else if (kind === 'cart') {
     settlesBy = 'Ends by itself'
+  } else if (SOURCE_OF_KIND[kind] === 'HAND') {
+    source = 'By hand'
   }
+  forLine ??= byHand
   const canRelease = open && !r.source && (r.reason === HAND_MADE_ORDER_HOLD || (RELEASABLE.includes(kind) && !r.orderId))
   const title = r.product ? variantTitle(r.product.name, r.variant) : 'Product no longer in the catalog'
   return {
@@ -221,6 +253,7 @@ export function reservedRow(r: ApiReservation): ReservedRow {
     kind,
     kindWord: KIND_WORDS[kind],
     source,
+    sourceId: r.order ? SOURCE_IDS.find((id) => id === r.order!.channel) ?? null : r.orderId ? null : SOURCE_OF_KIND[kind] ?? null,
     forWords,
     forLine,
     orderId: r.orderId,
@@ -269,6 +302,7 @@ export function openRows(rows: readonly ReservedRow[], s: ReservedParams): Reser
   return rows.filter((r) => (s.kind === 'expired' ? r.state === 'expired' : r.state === 'active')
     && (!s.type.length || s.type.includes(r.kind))
     && (!s.location.length || s.location.includes(r.locationCode))
+    && (!s.source.length || (r.sourceId != null && s.source.includes(r.sourceId)))
     && (!q || r.sku.toLowerCase().includes(q) || r.title.toLowerCase().includes(q) || r.forWords.toLowerCase().includes(q)))
 }
 

@@ -6,10 +6,8 @@
  *   HeldBanners     one amber banner per held channel policy: "Stock sync held: Etsy (all markets)", what it means, how
  *                   many rows it holds, who held it; Release… (the policy release with its confirm words) · Open policies
  *   ChannelTable    one row per channel: accounts, Push health / Policies, publish mode · stock sync (Hold… / Release),
- *                   rows by mode, last push · failures 24 h, markets · new listings, note
+ *                   rows by mode, the last stock number that arrived · failures 24 h (→ Push health), markets · new listings, note
  *   NumbersFold     the 8 old tiles, folded into one line ("Numbers  Listed SKUs 64 · Rows 212 · …")
- *
- * Publish mode and last push · failures 24 h have no read yet: drawn "Coming later" with the reason (RULINGS L6).
  */
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Pause, Play } from 'lucide-react'
@@ -17,16 +15,12 @@ import { Banner, MetricStrip, type Metric } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { comingLater } from '../../_lib/heldWords'
 import { whenInSentence } from '../../_lib/whenWords'
 import { TipText } from '../sync-control/SyncTip'
 import { CONTROL_HELP } from '../sync-control/sync-control-shared'
 import { ModeBar } from './syncColumns'
-import { type ChannelCard, type HeldBanner, type NumberTile } from './syncModel'
+import { lastPushWords, publishSaid, sendingWords, type ChannelCard, type HeldBanner, type NumberTile, type PushStatus } from './syncModel'
 import s from './sync.module.css'
-
-export const PUBLISH_LATER = comingLater('you cannot see here yet if a channel is live or only a dry run')
-export const LAST_PUSH_LATER = comingLater('you cannot see here yet when stock was last sent to each channel')
 
 export const HOW_CHOSEN =
   'How each listing’s number is chosen, first rule wins: FBA is never pushed; a held channel policy holds it; a held listing holds it; a pin sends the pinned number; Follow sends what is available in the warehouses that feed that channel and market, minus the buffer, never below 0. No warehouse feeds it: Uncounted, nothing is sent (never a made-up 0).'
@@ -63,6 +57,7 @@ export function HeldBanners({ banners, policiesHref, onRelease, heldReason, phon
 
 export interface ChannelTableProps {
   cards: readonly ChannelCard[]
+  pushes: readonly PushStatus[] | undefined
   pushHref: string
   policiesHref: string
   onHold: (card: ChannelCard) => void
@@ -73,7 +68,7 @@ export interface ChannelTableProps {
 
 const CARD_KEY = (c: ChannelCard) => c.channel
 
-export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease, heldReason, reading }: ChannelTableProps) {
+export function ChannelTable({ cards, pushes, pushHref, policiesHref, onHold, onRelease, heldReason, reading }: ChannelTableProps) {
   // Together 1,144 px: whole on a 1280 screen (its box is 1,146). On a wider one every column grows by its share.
   const columns = useMemo<Array<Column<ChannelCard>>>(() => [
     {
@@ -86,18 +81,30 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
       ),
     },
     {
-      key: 'state', label: <TipText help={PUBLISH_LATER}>Publish · stock sync</TipText>, width: 158,
-      render: (c) => (
-        <span className={s.chanState}>
-          <TipText help={PUBLISH_LATER}><Tag tone="neutral">Publish: coming later</Tag></TipText>
-          {c.held
-            ? <Pill tone="warning" dot>Stock sync held</Pill>
-            : <Pill tone={c.partlyHeld ? 'warning' : 'info'} dot>{c.partlyHeld ? 'Sending · part held' : 'Sending'}</Pill>}
-        </span>
-      ),
+      key: 'state', label: 'Publish · stock sync', width: 158,
+      render: (c) => {
+        const push = pushes?.find((p) => p.channel === c.channel)
+        const publish = publishSaid(push)
+        return (
+          <span className={s.chanState}>
+            <TipText help={publish.help}><Tag tone={publish.tone}>{publish.words}</Tag></TipText>
+            {c.held
+              ? <Pill tone="warning" dot>Stock sync held</Pill>
+              : <Pill tone={c.partlyHeld || (push && push.mode !== 'live') ? 'warning' : 'info'} dot>{sendingWords(push, c.partlyHeld)}</Pill>}
+          </span>
+        )
+      },
     },
     { key: 'modes', label: 'Rows by mode', width: 168, render: (c) => <ModeBar byMode={c.byMode} /> },
-    { key: 'push', label: 'Last push · failures 24 h', width: 156, render: () => <TipText help={LAST_PUSH_LATER}><span className={s.later}>Coming later</span></TipText> },
+    { key: 'push', label: 'Last push · failures 24 h', width: 156, render: (c) => {
+      const w = lastPushWords(pushes?.find((p) => p.channel === c.channel))
+      return (
+        <span className={s.twoLine}>
+          <span className={s.small}>{w.last}</span>
+          {w.bad ? <Link href={pushHref} className={`nds-cell-title-link ${s.dangerText}`}>{w.failed}</Link> : <span className={s.sub}>{w.failed}</span>}
+        </span>
+      )
+    } },
     {
       key: 'markets', label: 'Markets · new listings', width: 166,
       render: (c) => (
@@ -122,7 +129,7 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
         </span>
       ),
     },
-  ], [pushHref, policiesHref, onHold, onRelease, heldReason])
+  ], [pushes, pushHref, policiesHref, onHold, onRelease, heldReason])
   return (
     <div className={s.channels}>
       <DataGrid<ChannelCard> size="sm" headerMenus={false} columns={columns} rows={[...cards]} rowKey={CARD_KEY}

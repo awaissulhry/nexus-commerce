@@ -7,7 +7,8 @@ import type { AdsOverviewProduct } from '@nexus/shared/ads-overview'
 import type { AdsProductFacts, AdsProductMoney, AdsProductPieceAt, AdsProductPlan } from '@nexus/shared/ads-products'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Banner, EmptyState, Listbox } from '@/design-system/components'
-import { Button, NumberStepper, RadioCard } from '@/design-system/primitives'
+import { Button, RadioCard } from '@/design-system/primitives'
+import { PercentStepper } from '../../_parts/PercentStepper'
 import { FIELDS } from '@nexus/shared/permissions'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, marketName } from '../../_frame'
@@ -82,7 +83,7 @@ function Try({ at }: { at: AdsProductPieceAt }) {
   if (at.piece.leftCents === null) return null
   return (
     <Card title="Try another price" sub="Only a look. Prices are changed in Commerce, and nothing is saved here." right={<Button size="sm" onClick={() => setPrice(was)}>Back to {money(at.piece.priceCents, at.currency)}</Button>}>
-      <div className="ads-p-try"><NumberStepper value={price} min={1} max={Math.round(was * 3)} step={was > 60 ? 5 : 1} onChange={(v) => setPrice(Number(v) || was)} aria-label="Price to try" />
+      <div className="ads-p-try"><PercentStepper value={price} min={1} max={Math.round(was * 3)} step={was > 60 ? 5 : 1} onChange={(v) => setPrice(Number(v) || was)} aria-label="Price to try" />
         <div className="r"><span><em>Left before ads</em><b data-bad={(t?.leftCents ?? 0) < 0 || undefined}>{t ? money(t.leftCents, at.currency) : '–'}</b><small>now {money(at.piece.leftCents, at.currency)}</small></span><span><em>A sale leaves for ads</em><b>{t ? percent(t.leaves.first, 0) : '–'}</b><small>{t && secondWords(t.leaves)}{t && now ? '. ' : ''}{now && `Now ${percent(now.first, 0)}`}</small></span></div></div>
       <p className="ads-sub">{shopName(at)}, one piece. Nobody can say how many more you sell at another price, so Nexus does not guess it{at.piece.missing.includes('returns') ? '. Returns are not known, so they are not taken off' : ''}.</p>
     </Card>

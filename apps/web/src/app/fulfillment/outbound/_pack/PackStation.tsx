@@ -12,8 +12,8 @@
  *              The lines (GridCard): Item · Scanned (a cell per unit); the toolbar "2 lines · 3 units". Scan log.
  *   Right      Label: the service the shipping rule chose and its price (POST /shipments/bulk-rates for this parcel),
  *              Compare rates (the order popup's Parcels), the ONE primary "Pack + print label · €" and Mark packed only.
- *              Box: weight (the gauge: the products' weight ± 25 %, the typed weight the needle), size, Box presets
- *              (Coming later). Customs: international parcels only (GET …/customs-preflight); a missing HS code holds
+ *              Box: weight (the gauge: the products' weight ± 25 %, the typed weight the needle), size, Saved boxes
+ *              (fills the size). Customs: international parcels only (GET …/customs-preflight); a missing HS code holds
  *              the label, never Mark packed only.
  *
  * Pack + print label = POST …/pack, then the keyed POST …/print-label with the rate on screen (the Shipments buy: one
@@ -64,13 +64,14 @@ import { AUTO_NEXT_MS, REPRINT_WORDS, autoNextStatus, nextParcel, refusedBody, t
 import { stationHref } from './PackHomeParts'
 import { PackPhone } from './PackPhone'
 import {
-  BOX_PRESETS_HELD, HOLD_REASONS, KEYS, MANAGE, SCANNER_HINT, SPLIT_INFO,
+  HOLD_REASONS, KEYS, MANAGE, SCANNER_HINT, SPLIT_INFO,
   PARCEL_CHANGED, SOUND_KEY, addExtra, canSplit, changedLinesNotice, countScan, holdReasonText, holdToast, leftWords, linesChanged, linesWords, logLine, packBody, packOnlyHeld, packedToast,
   measureError, notPickedNotice, parcelRef, phoneHeld, printHeld as printHeldReason, problemHeld, ringView, scanFlash, scanNotice, soundOn, splitPlan,
-  splitToast, startForm, statusBlock, printWord, stepMove, whoWords,
+  splitToast, startForm, statusBlock, printWord, stepMove, whoWords, withBox,
   type CustomsPreflight, type Notice, type PackForm, type PackItem, type PackOrder, type PackShipment, type ScanCounts, type ScanExtras,
 } from './packModel'
 import { CustomsCard, ItemIdentity, LabelCard, LineCells, MoveControl, PackEndView, ScanHero, ScanLog, SoundSwitch, WeightGauge, type LastScan } from './PackStationParts'
+import { SavedBoxes } from './SavedBoxes'
 import s from './pack.module.css'
 import { readFailedTitle } from '../../_lib/readErrorWords'
 import { whenInSentence } from '../../_lib/whenWords'
@@ -872,7 +873,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
                   <Field label="Width" error={measureError(form.width)}><Input inputMode="decimal" value={form.width} onChange={set('width')} suffix="cm" /></Field>
                   <Field label="Height" error={measureError(form.height)}><Input inputMode="decimal" value={form.height} onChange={set('height')} suffix="cm" /></Field>
                 </div>
-                <span><Button size="sm" variant="link" heldReason={BOX_PRESETS_HELD}>Box presets</Button></span>
+                <span><SavedBoxes onPick={(box) => setForm((f) => withBox(f, box))} /></span>
               </div>
             </Card>
 
