@@ -1,0 +1,25 @@
+/* Save as preset: the name, what goes in (each value in words), the places it counts for, and old → new when it replaces one. */
+.body { display: flex; flex-direction: column; gap: var(--nds-space-16); min-block-size: 260px; color: var(--nds-text); font-size: var(--nds-font-size-base); }
+.body h3 { margin: 0 0 var(--nds-space-6); overflow-wrap: anywhere; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
+.body b { font-weight: var(--nds-font-weight-semibold); }
+.quiet, .note { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; }
+/* Room for its sentence before it stands there: nothing under it moves. */
+.said { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: var(--nds-space-10); min-block-size: 24px; margin-block-start: var(--nds-space-6); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; overflow-wrap: anywhere; }
+.said > * { min-inline-size: 0; }
+.lines + .quiet { padding-block-start: var(--nds-space-6); }
+.note { min-block-size: 22px; padding-block-start: var(--nds-space-4); }
+.lines, .changes { margin: 0; padding: 0; list-style: none; }
+.lines li, .changes li { display: grid; align-items: center; gap: var(--nds-space-10); min-block-size: 44px; padding-block: var(--nds-space-6); border-block-start: 1px solid var(--nds-border-subtle); }
+.lines li { grid-template-columns: minmax(140px, 0.7fr) minmax(0, 1.3fr); }
+.changes li { grid-template-columns: minmax(130px, 0.8fr) minmax(0, 1fr) 14px minmax(0, 1fr); }
+.lines li > *, .changes li > * { min-inline-size: 0; overflow-wrap: anywhere; }
+.lines small { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.changes svg, .was { color: var(--nds-text-2); }
+.places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-8) var(--nds-space-14); overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .said { min-block-size: 48px; }
+  .lines li { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-2); }
+  .changes li { grid-template-columns: 14px minmax(0, 1fr); }
+  .changes li > b, .changes .was { grid-column: 1 / -1; }
+  .places { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

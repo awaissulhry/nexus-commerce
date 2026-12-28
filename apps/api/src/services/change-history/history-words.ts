@@ -6,7 +6,7 @@ export type HistoryKind = (typeof HISTORY_KINDS)[number]
 /** The things that the audit log names, by kind. Names in capitals are the ads' own (CAMPAIGN, AD_TARGET, …). */
 const THINGS: Partial<Record<HistoryKind, readonly string[]>> = {
   texts: ['Product', 'ProductImage', 'DigitalAsset', 'BrandStory', 'APlusContent', 'AplusDocument', 'Terminology', 'ProductTranslation', 'MediaPlan', 'BrandKit', 'BrandVoice'],
-  listings: ['ChannelListing', 'ProductListingAlias', 'ListingWizard', 'LISTING', 'AmazonCockpit', 'CatalogLink', 'PublishAction', 'ChannelListingClaim'],
+  listings: ['ChannelListing', 'ProductListingAlias', 'ListingWizard', 'LISTING', 'AmazonCockpit', 'CatalogLink', 'PublishAction', 'ChannelListingClaim', 'WizardTemplate'],
   prices: ['PriceChange', 'RepricingRule', 'PriceSale', 'RepricerRun', 'RetailEvent', 'PricingRule'],
   stock: ['Lot', 'StockPoolGrant', 'ReplenishmentRule', 'FbaAutomationProposal', 'ProductPackage', 'ProductCaseSize'],
   orders: ['Order', 'OrderNotTaken', 'Shipment', 'Return', 'Refund', 'InboundShipment', 'InboundDiscrepancy', 'PurchaseOrder', 'Customer', 'BuyerThread', 'BuyerMessage', 'ChannelCancel', 'Supplier', 'FbaInboundClaim', 'PickupSchedule', 'Review', 'ReturnPolicy'],
@@ -100,6 +100,7 @@ export function changesOf(row: { entityType?: string; action: string; before: un
 /** A thing that was made: its number or its days, not the first field of the many it was made with ("Last: 2027-01-08"). */
 const MADE: Record<string, { label: string; to: (after: Record<string, unknown>) => string | null }> = {
   'Product·create': { label: 'Made', to: (a) => valueWords(a.sku) },
+  'WizardTemplate·create': { label: 'Preset saved for', to: (a) => valueWords(a.places) },
   'PriceSale·make': { label: 'Sale made', to: (a) => [valueWords(a.first), valueWords(a.last)].filter(Boolean).join(' – ') || null },
 }
 /** Steps that read as words alone: what their line keeps are numbers for the machine ("Failed: 0", "Pieces: 1 line"). */

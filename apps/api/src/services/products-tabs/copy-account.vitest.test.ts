@@ -7,7 +7,9 @@ const shop = vi.hoisted(() => ({
   saved: [] as Array<{ account: string; market: string; value: unknown }>,
   listings: [] as Array<{ channel: string; market: string; accountId: string | null; status: string }>,
 }))
-vi.mock('../../db.js', () => ({ default: {
+vi.mock('../../db.js', () => { const db = {
+  $transaction: async (work: (tx: unknown) => unknown) => work(db),
+  channelListing: { findMany: async () => [] },
   marketplace: { findMany: async () => [
     { channel: 'EBAY', code: 'IT', name: 'eBay Italy', currency: 'EUR', languages: ['it'], language: 'it', isParticipating: false },
     { channel: 'EBAY', code: 'DE', name: 'eBay Germany', currency: 'EUR', languages: ['de'], language: 'de', isParticipating: false },
@@ -16,11 +18,11 @@ vi.mock('../../db.js', () => ({ default: {
     { id: 'first', channelType: 'EBAY', isPrimary: true, displayName: 'test_shop_one' },
     { id: 'second', channelType: 'EBAY', isPrimary: false, displayName: 'test_shop_two' },
   ] },
-  auditLog: { create: async () => ({}) },
-} }))
+  auditLog: { create: async () => ({ id: 'line' }) },
+}; return { default: db } })
 vi.mock('../content/content-ai.js', async (original) => ({ ...(await original<object>()), contentAiProblem: async () => null }))
-vi.mock('./units.js', () => ({ readUnits: async () => [{ kind: 'one', id: 'p', name: 'Jacket', sizes: [], listings: shop.listings }] }))
-vi.mock('../pim/draft-listing.service.js', () => ({ ensureDraftListingsInTransaction: async () => [] }))
+vi.mock('./units.js', () => ({ readUnits: async () => [{ kind: 'loose', id: 'p', name: 'Jacket', sizes: [], listings: shop.listings }] }))
+vi.mock('../pim/draft-listing.service.js', () => ({ ensureDraftListingsInTransaction: async () => [{ id: 'l', productId: 'p', version: 1, created: false }] }))
 vi.mock('../pim/studio-sheet.service.js', () => ({ getStudioSheet: async ({ channel, market, accountId }: { channel: string; market: string; accountId: string }) => ({
   columns: [{ key: 'material', label: 'Material', group: 'Product Details' }],
   rows: [{ id: 'p', parentId: null, values: { material: { value: shop.material[`${channel}:${market}:${accountId}`] ?? null, pinned: true, writeField: 'attr_material', writeTarget: 'channelListing' } } }],
