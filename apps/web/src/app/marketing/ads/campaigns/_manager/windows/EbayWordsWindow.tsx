@@ -9,10 +9,11 @@ import { AddWordsWindow } from '../../_one/windows/AddWordsWindow'
 import { shopHeldWhy } from '../changes'
 import { NotRead, Reading } from '../parts'
 import { useRead } from '../read'
+import { campaignOf } from '../searchUse'
 import type { WindowProps } from './Windows'
 
 export function EbayWordsWindow({ act, lines, days, onClose, onChanged }: Pick<WindowProps, 'days' | 'onClose' | 'onChanged'> & { act: 'keyword' | 'block'; lines: AdsManagerSearchLine[] }) {
-  const first = lines[0]!, id = first.campaign!.id, read = useRead<AdsManagerAnswer>(`/advertising/manager/lines?${new URLSearchParams({ level: 'campaigns', channels: 'ebay', campaign: id, size: '20', status: 'on,sleeping,paused,draft,ended,archived' })}`)
+  const first = lines[0]!, id = first.campaign!.id, read = useRead<AdsManagerAnswer>(campaignOf(id))
   const camp = read.data?.lines.find((l): l is AdsManagerCampaignLine => l.level === 'campaigns' && l.id === id) ?? null
   const start = useMemo(() => ({ group: first.group?.id ?? null, words: lines.map((l) => ({ word: l.name, bidCents: l.numbers.cpcCents })) }), [first, lines])
   const no = !camp ? (read.data ? 'This campaign is not here any more.' : null) : camp.kind === 'ebay_smart' ? 'In a smart campaign eBay finds the searches: you cannot bid on one or block one.' : camp.status === 'ended' || camp.status === 'archived' ? 'This campaign is over: it takes no words any more.' : shopHeldWhy(camp)
