@@ -14,6 +14,7 @@ import { FEATURES, FIELDS, SYSTEM_ROLES } from '@nexus/shared/permissions'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { withWorkspace } from '../lib/workspace-context.js'
+import { installAdsSavesForReader } from '../services/advertising/saves-for-reader.js'
 import { patchOf } from '../../../web/src/lib/testing/patched.js'
 import { asker, fillMoneyWorld, moneySeen, NOBODY, NOW, OWNER, PRICE, reads, SPEND, type Allowed, type Asked, type Says } from '../test-support/ads-money-rights.js'
 import { fillMorePages } from '../test-support/ads-money-rights-more.js'
@@ -201,7 +202,7 @@ beforeAll(async () => {
   app = Fastify()
   app.addHook('onRoute', (r) => { if (r.method === 'GET') found.push(r.url.replace(/^\/api/, '')) })
   app.addHook('onRequest', (request, _reply, done) => { (request as any).__rbacResolved = who; (request as any).authUser = { id: 'u1', roleKeys: [], permissionsVersion: 1 }; void inside(async () => done()) })
-  app.addHook('preSerialization', financialFilterHook)
+  app.addHook('preSerialization', financialFilterHook); installAdsSavesForReader(app)
   for (const f of FILES) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   for (const f of ['advertising', 'advertising-intel', 'ebay-ads']) await app.register((await import(/* @vite-ignore */ `./${f}.routes.js`)).default, { prefix: '/api' })
   // Their reads stand in the lists of their own tests; the pages that are drawn below ask them, too.

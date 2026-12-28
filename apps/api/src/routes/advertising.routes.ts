@@ -118,7 +118,6 @@ import { keptValues, WHOLE_PLAN } from '../services/advertising/hourly-plans/val
 import { makersMoney } from '../services/advertising/makers/money.js'
 import { olderMoney } from '../services/advertising/older-money.js'
 import { adMoneyOnly, seesRight } from '../lib/auth/sees-money.js'
-import { limitsForReader } from '../services/advertising/limits-for-reader.js'
 
 /**
  * The older reads that the pages of one portfolio, of the limits and of page one use: what the server's list of money names does not know
@@ -282,7 +281,6 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // Phase 4 — invalidate the ads read cache after any successful write so an
   // operator never sees a stale number right after an edit. Scoped to this
   // plugin's routes; GETs and failures are ignored.
-  fastify.addHook('preSerialization', limitsForReader)
   fastify.addHook('onResponse', async (request, reply) => {
     if (request.method === 'GET' || request.method === 'HEAD') return
     if (reply.statusCode >= 400) return

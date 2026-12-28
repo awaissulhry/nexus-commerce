@@ -5,6 +5,7 @@
  *   The order for one campaign: closing it for Nexus first (a brake), then its limits and locks, its rules, its status, and opening it
  *   last, and only when nothing before it was refused.
  */
+import { isAlone } from '@nexus/shared/ads-manager'
 import type { AdsRoomCampaigns, AdsRoomStep } from '@nexus/shared/ads-room'
 import { roomRank } from '@nexus/shared/ads-room'
 import type { ReviewChange } from '@/design-system/patterns'
@@ -164,9 +165,11 @@ export const statusHeld = (list: readonly Camp[]): string | null => { const why 
 
 // ── the filters and the groups ───────────────────────────────────────────────────────────────────────
 
-export const GAPS = { none: 'No helper', lo: 'No lowest bid', hi: 'No highest bid', both: 'No bid limit at all', low: 'Bids held low', locked: 'Something locked' } as const
+/** `none`: the number on top of the page and this filter ask the same question (`ALONE`). */
+export const GAPS = { none: 'Nobody sets the bids', lo: 'No lowest bid', hi: 'No highest bid', both: 'No bid limit at all', low: 'Bids held low', locked: 'Something locked' } as const
+export const ALONE_SAYS = 'No plan, goal, rule or person sets them. A rule that only watches, or asks you first, does not count.'
 export type Gap = keyof typeof GAPS
-export const hasGap = (c: Camp, g: Gap): boolean => (g === 'none' ? c.helpers.length === 0 && c.line.status !== 'archived' : g === 'low' ? !!c.low : g === 'locked' ? !!lockWords(c.locks) : c.ebay || c.hidden ? false : g === 'lo' ? c.lo === null : g === 'hi' ? c.hi === null : c.lo === null && c.hi === null)
+export const hasGap = (c: Camp, g: Gap): boolean => (g === 'none' ? isAlone(c.line) : g === 'low' ? !!c.low : g === 'locked' ? !!lockWords(c.locks) : c.ebay || c.hidden ? false : g === 'lo' ? c.lo === null : g === 'hi' ? c.hi === null : c.lo === null && c.hi === null)
 export const mayWord = (c: Camp): 'yes' | 'no' | 'read' => (c.held ? 'read' : c.may ? 'yes' : 'no')
 
 export type GroupBy = 'portfolio' | 'product' | 'market'
