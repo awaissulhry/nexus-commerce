@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { commandConflictMessage } from '@/lib/command-key'
-import { NO_LINE, addedWords, codesWords, datesIn, limitsWords, plainWords, serverWords } from './serverWords'
+import { NO_LINE, addedWords, codesWords, datesIn, limitsWords, plainWords, serverWords, notBackSaid } from './serverWords'
 
 const eur = { currency: 'EUR' }
 /** What a person must never read: a field, a snake_case code, an id, a cent sign, a bracket with code. */
@@ -50,8 +50,25 @@ describe('a refusal', () => {
     expect(serverWords('Changed since: now bid 45¢ (the screen showed bid 40¢). Nothing was written, so the newer value stands.', eur)).toBe('Somebody changed it meanwhile. It is €0.45 now, and that stays')
     // Who may not see money gets the sentence without its amounts.
     expect(serverWords('Changed since: now … (the screen showed …). Nothing was written, so the newer value stands.', eur)).toBe('Somebody changed it meanwhile, and that stays')
+    const since = (now: string, by = '') => serverWords(`Changed since: now ${now}${by && `, set by ${by}`}. Undo would overwrite that newer change, so nothing was put back.`, eur)
+    expect(since('normal bid €0.50', 'Lee')).toBe('Lee changed it meanwhile. The normal bid is €0.50 now, and that stays')
+    expect(since('bid €0.45', 'the rule “Too dear”')).toBe('The rule “Too dear” changed it meanwhile. The bid is €0.45 now, and that stays')
+    expect(since('daily budget €12.00', '“Hourly bid plans”')).toBe('“Hourly bid plans” changed it meanwhile. The budget a day is €12.00 now, and that stays')
+    expect(since('normal bid SEK\u00a012.00')).toBe('Somebody changed it meanwhile. The normal bid is SEK\u00a012.00 now, and that stays')
+    expect(since('ad rate 15%')).toBe('Somebody changed it meanwhile. The ad rate is 15% now, and that stays')
+    expect(since('bid €0.45, status paused', 'the Brain')).toBe('The Brain changed it meanwhile. What stands there now stays: bid €0.45, status paused')
+    for (const hidden of ['…', 'normal bid …', 'something else']) expect(since(hidden, 'Lee')).toBe('Lee changed it meanwhile, and that stays')
+    expect(serverWords('Changed since. Undo would overwrite that newer change, so nothing was put back.')).toBe('Somebody changed it meanwhile, and that stays')
+    expect(serverWords('1 of 3 changes not undone. Changed since: now bid €0.45. Undo would overwrite that newer change, so nothing was put back.')).toBe('Somebody changed it meanwhile. The bid is €0.45 now, and that stays')
     expect(serverWords('rate 62% exceeds break-even 38% (pass an explicit override with a reason to force)')).toBe('62% is over what a sale earns, 38%. Say why you want it')
     expect(serverWords('not_found')).toBe('It is not in Nexus any more. Read the page again')
+  })
+  it('a bid of an hour that does not go back: one "not", and what to do', () => {
+    const old = (stays: string) => `Not put back: this change is older than Nexus' note of the normal bid from before it, and it stands in an hour with bids of its own. Only the bid of this hour would go back; the normal bid would stay ${stays}. Set the bid you want, then both change.`
+    expect(notBackSaid(serverWords(old('€0.45'), eur))).toBe('Not taken back: Nexus does not know the normal bid from before this change. Only the bid of this hour would go back, and your normal bid would stay €0.45. Set the bid you want by hand: then both change')
+    expect(serverWords(old('…'))).toBe('Nexus does not know the normal bid from before this change. Only the bid of this hour would go back, and your normal bid would stay as it is. Set the bid you want by hand: then both change')
+    expect(notBackSaid(serverWords('Not put back: a stop is on, and the Brain runs the bids of this campaign. It gives them back from its own log. Set the bid you want: the Brain keeps that one.'))).toBe('Not taken back: A stop is on, and the Brain runs the bids of this campaign: it gives them back itself. Set the bid you want: the Brain keeps that one')
+    expect(notBackSaid(serverWords('Not put back: it was changed after this yes, now bid €0.60. Nothing was written.'))).toBe('Not taken back: it was changed after this yes, now bid €0.60. Nothing was written')
   })
   it('the server says a stopped eBay in these words already: they stay as they are', () => {
     for (const why of ['spend ceiling breached for EBAY_DE', 'Stopped with Stop all', 'eBay stopped in the Control room', 'Prices are wrong today (see the list)', null]) expect(serverWords(ebayStoppedWords(why))).toBe(ebayStoppedWords(why))

@@ -29,7 +29,7 @@ import type { HELD } from '../../../_parts/stopTime'
 import { adsWrite, SEND_NOW, writeOnce, type WriteResult } from '../../../_shared/adsWrite'
 import { askedBacks } from '../../../_shared/askedBack'
 import { normalBackWords } from '../../../_shared/normalBack'
-import { serverWords } from '../../../_shared/serverWords'
+import { notBackSaid, serverWords } from '../../../_shared/serverWords'
 import { lostWords } from '../../../_shared/lostWords'
 import { askSendAnyway, notSentPastLimits, type Gone } from '../../../_shared/sendAnyway'
 import { bidsQuery, keywordSaid, type BidGridRow, type BidRow, type BidsAnswer } from './bidsModel'
@@ -101,7 +101,7 @@ export async function readCampaignLock(campaign: { id: string; name: string }, m
 /** The old bids of these changes go back; one question when some of them are past a limit of the person now. `note`: only the normal bid went back, and who does the rest. */
 export async function undoChanges(ids: readonly string[]): Promise<Map<string, WriteResult & { note?: string | null }>> {
   const said = await askedBacks([...new Set(ids)], (id, yes) => writeOnce(`/api/advertising/changes/${encodeURIComponent(id)}/undo`, { reason: 'Bid page', ...yes }, 'POST'), { inTurn: true })
-  return new Map([...said].map(([id, { result: r, body }]) => [id, r.ok ? { ...r, note: normalBackWords(body) } : { ...r, reason: `Not taken back: ${serverWords(r.reason)}` }]))
+  return new Map([...said].map(([id, { result: r, body }]) => [id, r.ok ? { ...r, note: normalBackWords(body) } : { ...r, reason: notBackSaid(serverWords(r.reason)) }]))
 }
 
 export const setBidLock = (campaignId: string, locked: boolean): Promise<WriteResult> =>

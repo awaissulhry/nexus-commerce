@@ -22,6 +22,13 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** Dates as a person writes them: "15 Jan 2027". */
 export const datesIn = (text: string): string => text.replace(/\b(\d{4})-(\d{2})-(\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?/g, (all, y: string, m: string, d: string) => (MONTHS[Number(m) - 1] ? `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}` : all))
 
+/** ", and that stays": the newer value, when the answer holds it ("normal bid €0.50"); several of them in a list. */
+const standsNow = (now: string | undefined): string => {
+  if (!now || now.includes('…') || now === 'something else') return ', and that stays'
+  const one = /^([a-z][a-z ]*) (\S+(?:\s[\d.,]+)?)$/.exec(now)
+  return one ? `. The ${one[1] === 'daily budget' ? 'budget a day' : one[1]} is ${datesIn(one[2]!)} now, and that stays` : `. What stands there now stays: ${datesIn(now)}`
+}
+
 /** The browser found no way to Nexus. */
 export const NO_LINE = 'No answer from Nexus. Look at your internet, then try again'
 const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
@@ -140,6 +147,10 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/match the listing to a product first/, 'Match the listing to a product first'],
   [/Priority is not available on eBay Spain/, 'eBay has no Priority ads in Spain'],
   // ── taking back ──
+  // "Undo would overwrite …": who, and what stands there now. A normal bid stays named so: the bid of an hour can be another one.
+  [/Changed since(?:: now (.+?))?(?:, set by (.+?))?\. Undo would overwrite/, (m) => `${(m[2] ?? 'somebody').replace(/^[a-z]/, (x) => x.toUpperCase())} changed it meanwhile${standsNow(m[1])}`],
+  [/^Not put back: this change is older than Nexus' note.*?the normal bid would stay (.+?)\. Set the bid/, (m) => `Nexus does not know the normal bid from before this change. Only the bid of this hour would go back, and your normal bid would stay ${m[1] === '…' ? 'as it is' : m[1]}. Set the bid you want by hand: then both change`],
+  [/^Not put back: a stop is on, and the Brain runs the bids/, 'A stop is on, and the Brain runs the bids of this campaign: it gives them back itself. Set the bid you want: the Brain keeps that one'],
   [/Already undone|undone already/, 'It is taken back already'],
   [/^internal server error$/i, 'Nexus did not answer. Look at it again before you send it once more'],
   [/older than the (.+?) undo window|rollback_window_expired/i, (m) => (m[1] ? `It is too late: this can go back for ${m[1].replace(/^(\d+)-(hour|day)$/, '$1 $2s')}` : 'It is too late to take it back')],
@@ -210,6 +221,8 @@ export function serverWords(said: unknown, o: Told & { status?: number } = {}): 
   // A whole sentence was written for a person; a note of the log was not.
   return /^[A-Z“"].*[.!?]$/.test(text) && !hasCode(text) ? rest : `${who} said no. ${rest}`
 }
+/** The reason behind "Not taken back": a sentence of the server that begins with "Not put back" says it only once. */
+export const notBackSaid = (words: string): string => `Not taken back: ${words.replace(/^Not put back: /, '')}`
 /** The answer to something new: added, kept in Nexus only (and why), or refused (and why). */
 export const addedWords = (r: { added: boolean; savedOnly?: boolean; reason?: string | null }, o: Told = {}): string => (r.added ? '–' : r.savedOnly ? plainWords(r.reason, o) || `${shopOf(o)} does not have it yet` : serverWords(r.reason, o))
 /** Why the shop shows an ad or not: Amazon gives a list of codes. */
