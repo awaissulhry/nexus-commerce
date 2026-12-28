@@ -11,7 +11,8 @@
  *                "Draft PO · n sizes" (the family's SKUs that need an order, in the bulk dialog; a SKU row counts units)
  *   SKU row      Draft PO · 22 (one press, one draft) · Work order · 22 (made in-house) · Set supplier (opens the window on
  *                its Supplier tab) · Raise PO-2655 1 → 22 (on a draft that holds too little) · Open PO-2655 (the drafts
- *                cover the need: the decision sticks, the row is dimmed) + "…" (which also opens a draft that is too small)
+ *                cover the need: the decision sticks, the row is dimmed) + "…" (which also opens a draft that is too small).
+ *                With too much stock (Over): Open, and how many pieces are too many. A new SKU has the tag "New" at its speed
  */
 import { Fragment, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { AlertTriangle, Clock, MoreHorizontal, ShoppingCart, Undo2, Wrench } from 'lucide-react'
@@ -22,8 +23,8 @@ import Link from '@/lib/workspaces/Link'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../_ui/table/useChildRows'
 import {
-  costHidden, coverWords, draftHoldWords, euros, foreignWords, moneyOrDash, noSupplier, openDraftOf, orderByDay, orderByWords, orderStepOf,
-  qtyReason, raiseWords, round1, rowValueCents, speedWords, supplierWords, whyEventNote, whyLines,
+  costHidden, coverWords, draftHoldWords, euros, foreignWords, holdsTooMuch, moneyOrDash, newWords, noSupplier, openDraftOf, orderByDay, orderByWords, orderStepOf,
+  piecesTooMany, qtyReason, raiseWords, round1, rowValueCents, speedWords, supplierWords, tooManyWords, whyEventNote, whyLines,
   type DisplayRow, type Family, type OrderStep, type SuggestionRow,
 } from './suggestionsModel'
 import { SuggestionSupplyCell } from './supplyParts'
@@ -95,7 +96,7 @@ function ProductCell({ data, verbs }: Cell) {
         row={data}
         image={f.thumbnailUrl}
         title={<span className={s.familyName} title={f.name}>{f.name}</span>}
-        sub={<>{f.sku && <SkuTag>{f.sku}</SkuTag>}<span>{f.needing} of {f.variations} need stock</span></>}
+        sub={<>{f.sku && <SkuTag>{f.sku}</SkuTag>}<span>{f.tooMuch && !f.needing ? `${f.tooMuch} of ${f.variations} over cover` : `${f.needing} of ${f.variations} need stock`}</span></>}
       />
     )
   }
@@ -153,7 +154,11 @@ function CoverCell({ data, verbs }: Cell) {
     return <Stack main={`${round1(f.velocity)} a day`} sub={`${f.childIds.length} sizes · ${f.sold} in 30 d`} />
   }
   const r = data.row
-  return <Stack main={coverWords(r)} sub={speedWords(r.velocity, soldOf(v, r), v.sales ? v.salesDays : 30)} />
+  const days = v.sales ? v.salesDays : 30
+  const speed = speedWords(r.velocity, soldOf(v, r), days)
+  // A new SKU: the tag stands where the speed stands, because that number can be too low (the hint has it).
+  if (r.isNew) return <Stack main={coverWords(r)} sub={<span className={s.newSpeed} title={`${speed}. ${newWords(r.isNew)}`}><Tag tone="success">New</Tag> {soldOf(v, r)} in {days} d</span>} />
+  return <Stack main={coverWords(r)} sub={speed} />
 }
 
 function comingWords(r: SuggestionRow) {
@@ -204,9 +209,11 @@ function SuggestedCell({ data, verbs }: Cell) {
   if (!data || !v) return null
   if (data.kind === 'family') {
     const f = data.family
+    if (f.tooMuch && !f.needing) return <Stack num main={<span className={s.strong}>0</span>} sub={tooManyWords(f.tooMany)} />
     return <Stack num main={<span className={s.strong}>{f.orderQty}</span>} sub={Number.isNaN(f.valueCents) ? 'cost hidden · sum to order' : f.noCost ? `${euros(f.valueCents)} + ${f.noCost} no cost` : `${euros(f.valueCents)} · sum to order`} />
   }
   const r = data.row
+  if (holdsTooMuch(r)) return <Stack num main={<span className={s.strong}>0</span>} sub={tooManyWords(piecesTooMany(r))} />
   const held = draftHoldWords(r)
   const value = rowValueCents(r)
   const foreign = foreignWords(r)
@@ -248,6 +255,7 @@ function AsinCell({ data }: ICellRendererParams<DisplayRow>) {
 /** The row's one action (the grid's; `RowAction` draws the same on a phone card). */
 function rowVerb(r: SuggestionRow, v: RowVerbs): RowVerb<DisplayRow> {
   if (r.dismissed) return { id: 'bringBack', label: 'Bring back', ariaLabel: () => `Bring back ${r.sku}`, onClick: () => v.bringBack([r]), disabled: () => (v.busy.has(r.productId) ? 'Working…' : v.heldReason) }
+  if (holdsTooMuch(r)) return { id: 'window', label: 'Open', ariaLabel: () => `Open ${r.sku}`, onClick: () => v.open(r.sku) }
   const step = orderStepOf(r)
   if (step.kind === 'open') return { id: 'open', label: `Open ${step.draft.poNumber}`, href: () => v.scoped(poHref(step.draft.purchaseOrderId)) }
   if (step.kind === 'supplier') return { id: 'supplier', label: 'Set supplier', ariaLabel: () => `Set supplier for ${r.sku}`, onClick: () => v.open(r.sku, 'supplier') }
@@ -277,6 +285,7 @@ export function RowAction({ r, v }: { r: SuggestionRow; v: RowVerbs }) {
   const step = orderStepOf(r)
   const held = v.busy.has(r.productId) ? 'Working…' : v.heldReason
   if (r.dismissed) return <Button touch heldReason={held} onClick={() => v.bringBack([r])} aria-label={`Bring back ${r.sku}`}><Undo2 size={13} aria-hidden /> Bring back</Button>
+  if (holdsTooMuch(r)) return <Button touch asChild><Link href={v.windowHref(r.sku)} scroll={false}>Open {r.sku}</Link></Button>
   if (step.kind === 'open') return <Button touch wrap asChild><Link href={poHref(step.draft.purchaseOrderId)}><WholePo text={`Open ${step.draft.poNumber}`} po={step.draft.poNumber} /></Link></Button>
   if (step.kind === 'supplier') return <Button touch asChild><Link href={v.windowHref(r.sku, 'supplier')} scroll={false}>Set supplier</Link></Button>
   const words = orderWords(r, step)
@@ -323,6 +332,7 @@ const actionColumn = (verbs: RefObject<RowVerbs>): ColDef<DisplayRow> => ({
           ariaLabel: () => `Bring back ${f.dismissed} ${f.dismissed === 1 ? 'size' : 'sizes'} of ${f.name}`, disabled: () => v.heldReason,
         }]
       }
+      if (f.tooMuch && !f.needing) return []
       return [{
         id: 'family', label: `Order · ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'}`, onClick: () => v.draftFamily(f),
         ariaLabel: () => `Order ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'} of ${f.name}`,

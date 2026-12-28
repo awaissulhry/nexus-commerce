@@ -19,7 +19,6 @@
 .muted { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .right { margin-left: auto; }
 .held { margin: var(--nds-space-8) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
-.tileLabel { display: inline-flex; align-items: center; gap: 6px; }
 
 .band { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: var(--nds-space-12); align-items: stretch; }
 .chartCard { min-width: 0; }

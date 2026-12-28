@@ -25,6 +25,21 @@ describe('formula entry uses the actual reactive editor contract', () => {
     expect(formulaCellEditorSelector(wiring, { key: 'name', formulaWritable: false }, { component: 'original' }, () => 'p1').cellEditorSelector({ data: {}, eventKey: '=' }).component).toBe('original')
     expect(formulaCellEditorSelector({ ...wiring, canEditRow: () => false }, { key: 'name', formulaWritable: true }, { component: 'original' }, () => 'p1').cellEditorSelector({ data: {}, eventKey: '=' }).component).toBe('original')
   })
+  it('🔴 a sum in a field that does not calculate saves nothing: "10*2" was a price of 102 (27 December 2026)', () => {
+    vi.stubGlobal('window', { innerWidth: 1200 }); vi.stubGlobal('requestAnimationFrame', () => 0)
+    const onValueChange = vi.fn()
+    renderToStaticMarkup(React.createElement(FormulaCellEditor, { value: 169.9, commitKind: 'number', formulas: false, eventKey: '1', candidates: [], preview: vi.fn(),
+      column: { getColId: () => 'basePrice', getActualWidth: () => 120 }, node: { id: 'p1' }, onValueChange } as any))
+    const type = (value: string) => capture.input.onChange({ target: { value, selectionStart: value.length } })
+    type('10'); expect(onValueChange).toHaveBeenLastCalledWith(10)
+    type('10*'); expect(onValueChange).toHaveBeenLastCalledWith(169.9); expect(capture.lifecycle.isCancelAfterEnd()).toBe(true)
+    // The digit after the sign does not go in.
+    type('102'); expect(onValueChange).toHaveBeenLastCalledWith(169.9); expect(capture.lifecycle.isCancelAfterEnd()).toBe(true)
+    // Something taken away: it is a number again.
+    type('1'); type('12'); expect(onValueChange).toHaveBeenLastCalledWith(12); expect(capture.lifecycle.isCancelAfterEnd()).toBe(false)
+    // A stray letter in the middle is only left out, as before.
+    type('12q'); type('125'); expect(onValueChange).toHaveBeenLastCalledWith(125)
+  })
   it('reports each typed formula synchronously, while opening an existing formula makes no change', () => {
     vi.stubGlobal('window', { innerWidth: 1200 })
     const onValueChange = vi.fn()
@@ -133,6 +148,7 @@ describe('suppressFormulaKeys — Tab on a FORMULA is the editor\'s, so a broken
     expect(press('Tab', { 'data-formula': 'false', 'data-completions': 'false' })).toBe(false)
   })
   it('takes Tab on a formula, and while completions are open', () => {
+    expect(press('Tab', { 'data-formula': 'false', 'data-completions': 'false', 'data-sum': 'true' })).toBe(true)
     expect(press('Tab', { 'data-formula': 'true', 'data-completions': 'false' })).toBe(true)
     expect(press('Tab', { 'data-formula': 'false', 'data-completions': 'true' })).toBe(true)
   })

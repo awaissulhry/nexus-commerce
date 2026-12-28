@@ -25,7 +25,7 @@ import { scopeDims } from '../_shared/scopeDims'
 import { readBids, readEbayKeywords } from './bidsApi'
 import { autoHeld, gridRowOf, matchWord, normalBid, OWNER_KINDS, type BidGridRow, type BidsAnswer, type OwnerKind } from './bidsModel'
 import { ebayKeywordRow, isEbayRow } from './ebayKeywords'
-import { keywordColumns, type KeywordDoing, type KeywordRow } from './keywordCells'
+import { columnsFor, keywordColumns, type KeywordDoing, type KeywordRow } from './keywordCells'
 import { keeps, noSwitchWhy, SETTER, SHOW_WORDS, showsIt, wordsOf } from './keywordLines'
 import { inFlight, inFlightSince } from './liveModel'
 import { applyHeld, applyPlan, suggestedCellOf, type SuggestedCell } from './suggestedModel'
@@ -65,8 +65,8 @@ export function useKeywords({ on, amazon, ebay, market, markets, ebayMarkets, fi
     } catch (e) { if (current()) setError((e as Error).message) }
   }, [amazon, beginRead])
   useEffect(() => { if (on) { setAnswer(null); setError(null); void load() } }, [on, key, load])
-  // eBay has no portfolio and no product line of the shared filter: with one of them picked its keywords are not in the choice.
-  const wantEbay = on && ebay && !filter.active, places = ebayMarkets?.join() ?? null
+  // eBay has no portfolio and no product line of the shared filter: with one of them picked its keywords are not in the choice. With eBay alone that filter is not there.
+  const wantEbay = on && ebay && !(amazon && filter.active), places = ebayMarkets?.join() ?? null
   const loadEbay = useCallback(async () => {
     const current = beginEbay()
     try {
@@ -111,6 +111,8 @@ const EMPTY = { bids: 0, shown: 0, owners: { BRAIN: 0, RULE: 0, PLAN: 0, PERSON:
 export interface KeywordsListProps {
   k: Keywords; clashes: ReadonlySet<string>
   viewSwitch: { views: { value: string; label: string }[]; view: string; onView: (v: string) => void }
+  /** eBay alone is chosen: no column, filter or button that only Amazon has. */
+  onlyEbay: boolean
   filter: ScopeFilter; who: OwnerKind[]; shows: KeywordShow[]; match: string[]; q: string
   put: (next: Record<string, string | null>) => void; clearAll: () => void
   tasks: BidTasks; may: Readonly<Record<string, 'AUTO' | 'MANUAL'>>; setMay: (f: (m: Readonly<Record<string, 'AUTO' | 'MANUAL'>>) => Readonly<Record<string, 'AUTO' | 'MANUAL'>>) => void
@@ -123,7 +125,7 @@ export const ROOM = ['88,888 keywords', '8,888 of 88,888']
 export function KeywordsList(p: KeywordsListProps) {
   const { k } = p, canBids = usePermission('ads.bids.edit'), phone = useNarrow(), rows = k.rows, f = useMemo(() => ({ who: p.who, shows: p.shows, match: p.match }), [p.who, p.shows, p.match])
   const shown = useMemo(() => (rows ? rows.filter((r) => keeps(r, f, p.clashes)) : null), [rows, f, p.clashes])
-  const picks = useMemo(() => columnsBefore('ads-bid-bids', BEFORE.hidden, BEFORE.all), []), cols = useMemo(() => keywordColumns(picks), [picks])
+  const picks = useMemo(() => columnsBefore('ads-bid-bids', BEFORE.hidden, BEFORE.all), []), cols = useMemo(() => columnsFor(keywordColumns(picks), p.onlyEbay), [picks, p.onlyEbay])
   const flip = (list: readonly KeywordRow[], next: 'AUTO' | 'MANUAL') => p.setMay((m) => {
     const out: Record<string, 'AUTO' | 'MANUAL'> = { ...m }
     for (const r of list) { if (r.auto === 'NONE' || !r.auto || r.writeBlock) continue; if (r.auto === next) delete out[r.id]; else out[r.id] = next }
@@ -132,7 +134,8 @@ export function KeywordsList(p: KeywordsListProps) {
   const page = useRef<Page>({}); page.current = { show: p.shows.join(',') || null, who: p.who.join(',') || null, match: p.match.join(',') || null }
   const restoring = useRef(false)
   const views = useGridState<Page>({
-    surface: 'ads-bid-bids:2', viewsSurface: 'ads-bid-bids', landOnLateDefault: true, baseUrl: getBackendUrl(), persistKeys: KEEP, getPageState: () => page.current,
+    // The list of eBay has fewer columns: a memory of its own, so that it never forgets a choice made for the whole list.
+    surface: p.onlyEbay ? 'ads-bid-ebay' : 'ads-bid-bids:2', viewsSurface: p.onlyEbay ? 'ads-bid-ebay' : 'ads-bid-bids', landOnLateDefault: true, baseUrl: getBackendUrl(), persistKeys: KEEP, getPageState: () => page.current,
     // A view saved on the page before holds only columns: it leaves the filters as they are.
     applyPageState: (g) => { if (!restoring.current && g && ('show' in g || 'who' in g || 'match' in g)) p.put({ show: g.show ?? null, who: g.who ?? null, match: g.match ?? null }) },
   })
@@ -154,19 +157,19 @@ export function KeywordsList(p: KeywordsListProps) {
   const draft = Object.keys(p.may).filter((id) => k.byId.has(id)), cut = k.answer?.totals.truncated
   return (<>
     {k.error && k.rows && <NotRead what="The bids" onRetry={() => void k.load()}>You see the bids of before. {k.error}</NotRead>}
-    {k.ebayError && <NotRead what="The keywords of eBay" onRetry={() => void k.load()}>The list shows Amazon only. {k.ebayError}</NotRead>}
+    {k.ebayError && <NotRead what="The keywords of eBay" onRetry={() => void k.load()}>{p.onlyEbay ? '' : 'The list shows Amazon only. '}{k.ebayError}</NotRead>}
     {cut && <div className="ads-b-line"><span>You see the <b>5,000 highest bids</b>. Pick a market, a campaign or a product to see the rest.</span></div>}
     {k.ebayMore > 0 && <div className="ads-b-line"><span>You see 2,000 keywords of eBay, those that cost most. {k.ebayMore.toLocaleString('en-GB')} more stand in the <b>Ad Manager</b>.</span></div>}
     <ListCard<KeywordRow> noun="keywords" room={ROOM} unread={!!k.error && !k.rows} rows={k.error && !k.rows ? [] : shown} total={all.length} cols={cols} searchIn={wordsOf} remember="bids" saved={saved} kind="two-line" order={p.order} onSeen={k.seen}
       {...p.viewSwitch} q={p.q} onQ={(q) => p.put({ q: q || null })} onClear={p.clearAll}
-      filters={[list('who', 'Who sets it', p.who, OWNER_KINDS.filter((o) => owners.get(o) || p.who.includes(o)).map((o) => ({ value: o, label: SETTER[o], count: owners.get(o) ?? 0 }))), list('show', 'Show', p.shows, KEYWORD_SHOWS.map((s) => ({ value: s, label: SHOW_WORDS[s], count: showCounts.get(s) ?? 0 }))), dims.portfolio]}
-      more={[dims.product, dims.campaign, dims.adGroup, list('match', 'Match', p.match, matches.map((m) => ({ value: m, label: m })))]}
+      filters={[list('who', 'Who sets it', p.who, OWNER_KINDS.filter((o) => owners.get(o) || p.who.includes(o)).map((o) => ({ value: o, label: SETTER[o], count: owners.get(o) ?? 0 }))), list('show', 'Show', p.shows, KEYWORD_SHOWS.map((s) => ({ value: s, label: SHOW_WORDS[s], count: showCounts.get(s) ?? 0 }))), ...(p.onlyEbay ? [] : [dims.portfolio])]}
+      more={[...(p.onlyEbay ? [] : [dims.product, dims.campaign, dims.adGroup]), list('match', 'Match', p.match, matches.map((m) => ({ value: m, label: m })))]}
       handlers={handlers} onOpen={(r) => p.open(r.id)} rowMenu={menu} rowMenuName={(r) => `More for ${r.text}`}
       nothing={k.error && !k.rows ? <NotRead what="The bids" onRetry={() => void k.load()}>{k.error}</NotRead> : p.nothing ?? <EmptyState title={all.length ? 'No keyword here' : 'No live bid here'} description={all.length ? 'Nothing fits your search and your filters.' : 'In the places you picked no keyword is on.'} action={all.length ? <Button size="sm" onClick={p.clearAll}>Clear all</Button> : undefined} />}
       actions={<GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} />}
       bulk={(rs, clear) => {
         const open = rs.filter((r) => !r.writeBlock && normalBid(r) !== null), shut = !canBids ? NO_HANDS : open.length ? null : rs[0]?.writeBlock ?? 'Bids are hidden for you', idea = applyHeld(applyPlan(rs, k.ideaOf)), able = rs.filter((r) => r.auto !== 'NONE' && r.auto && !r.autoLock), none = !canBids ? NO_HANDS : able.length ? null : rs[0]?.autoLock ?? 'No helper is here'
-        return <><Button size="sm" variant="primary" heldReason={shut} onClick={() => p.tasks.ask({ kind: 'change', rows: rs })}>Change bid of {rs.length}…</Button><Button size="sm" heldReason={shut ?? idea} onClick={() => p.tasks.ask({ kind: 'change', rows: rs, how: 'idea' })}>Use Amazon’s idea…</Button><Button size="sm" heldReason={none} onClick={() => { flip(able, 'AUTO'); clear() }}>Nexus may set them</Button><Button size="sm" heldReason={none} onClick={() => { flip(able, 'MANUAL'); clear() }}>Only I set them</Button></>
+        return <><Button size="sm" variant="primary" heldReason={shut} onClick={() => p.tasks.ask({ kind: 'change', rows: rs })}>Change bid of {rs.length}…</Button>{!p.onlyEbay && <><Button size="sm" heldReason={shut ?? idea} onClick={() => p.tasks.ask({ kind: 'change', rows: rs, how: 'idea' })}>Use Amazon’s idea…</Button><Button size="sm" heldReason={none} onClick={() => { flip(able, 'AUTO'); clear() }}>Nexus may set them</Button><Button size="sm" heldReason={none} onClick={() => { flip(able, 'MANUAL'); clear() }}>Only I set them</Button></>}</>
       }}
       card={{ campaign: { role: 'hidden' } }} cardSub={(r) => `${matchWord(r.match)}, ${r.campaign.name}`} />
     {draft.length > 0 && <SaveBar column="auto" rows={draft} message={<><b>{draft.length} {draft.length === 1 ? 'keyword' : 'keywords'}</b> changed, not saved</>} count={draft.length} applyLabel="Look and save…" onApply={() => p.tasks.ask({ kind: 'may', fromList: true, items: draft.map((id) => ({ row: k.byId.get(id)!, next: p.may[id]! })) })} onDiscard={() => p.setMay(() => ({}))} />}

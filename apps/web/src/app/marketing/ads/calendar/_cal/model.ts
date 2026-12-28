@@ -64,3 +64,14 @@ export function checkWords(c: Check, d: Pick<AdsCalDate, 'from' | 'to'>): { name
   }
 }
 export const inDays = (d: Pick<AdsCalDate, 'from' | 'to'>, today: string): string => (d.from <= today && d.to >= today ? 'now' : `in ${plural(Math.round((at(d.from) - at(today)) / DAY), 'day')}`)
+
+type Has = (channel: string, market?: string | null) => boolean
+/** Is this date one of the chosen places? A date without a market belongs to all of them. A plan by date sets budgets and bids of Amazon only: eBay has none. */
+export const isNear = (d: Pick<AdsCalDate, 'kind' | 'markets'>, has: Has): boolean => {
+  const shops = d.kind === 'plan' ? ['AMAZON'] : ['AMAZON', 'EBAY']
+  return d.markets ? d.markets.some((m) => shops.some((s) => has(s, m))) : d.kind !== 'plan' || has('AMAZON')
+}
+/** The sale days of the chosen places, each with the checks that mean something there: extra budget and hours are plans of Amazon. */
+export function readyFor(ready: readonly AdsCalReady[], near: ReadonlyArray<Pick<AdsCalDate, 'id'>>, amazon: boolean): AdsCalReady[] {
+  return ready.filter((r) => near.some((d) => d.id === r.id)).map((r) => (amazon ? r : { ...r, checks: r.checks.filter((c) => c.id !== 'budget' && c.id !== 'hours') }))
+}

@@ -58,6 +58,20 @@ export async function ebayFamilies(): Promise<Array<{ id: string; campaignId: st
   return ads.map((a) => { const link = linkOf(a.marketplace, a.listingId); return { id: a.id, campaignId: a.campaignId, family: link.linked ? link.productId : (a.productId && root.get(a.productId)) || null } })
 }
 
+/** The family each eBay item sells, by its number: main listing or alias, with an ad or without. An item that no listing names goes by the products the sync found. */
+export async function ebayItemFamilies(items: readonly string[]): Promise<Map<string, string>> {
+  if (!items.length) return new Map()
+  const rows = await prisma.ebayListingIndex.findMany({ where: { itemId: { in: [...items] } }, select: { itemId: true, marketplace: true, productIds: true } })
+  const [linkOf, products] = await Promise.all([
+    ebayListingLinks(rows.map((r) => ({ marketplace: r.marketplace, listingId: r.itemId }))), prisma.product.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => r.productIds))] } }, select: { id: true, parentId: true } }),
+  ])
+  const root = new Map(products.map((p) => [p.id, p.parentId ?? p.id]))
+  return new Map(rows.flatMap((r) => {
+    const link = linkOf(r.marketplace, r.itemId), found = new Set(r.productIds.flatMap((id) => root.get(id) ?? [])), family = link.linked ? link.productId : found.size === 1 ? [...found][0]! : null
+    return family ? [[r.itemId, family] as const] : []
+  }))
+}
+
 /** What advertises these products (families, or one variation), as ids for the other levels. */
 export async function productIds(products: string[]): Promise<{ campaigns: string[]; groups: string[]; ads: string[]; ebayCampaigns: string[] }> {
   const [amazon, ebay] = await Promise.all([

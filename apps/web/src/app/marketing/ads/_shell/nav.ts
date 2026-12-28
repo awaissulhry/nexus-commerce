@@ -59,7 +59,7 @@ export const EBAY_ADS_NAV: NavItem[] = [
  */
 export const GOOGLE_ADS_NAV: NavItem[] = [
   { label: 'Ad Manager', route: 'google', Icon: Table },
-  { label: 'Settings', route: 'google-settings', href: '/settings/channels/google', Icon: Settings },
+  { label: 'Settings', route: 'google-settings', href: '/channels?type=google&part=connection', Icon: Settings },
 ]
 
 /**
@@ -68,7 +68,7 @@ export const GOOGLE_ADS_NAV: NavItem[] = [
  */
 export const META_ADS_NAV: NavItem[] = [
   { label: 'Ad Manager', route: 'meta', Icon: Table },
-  { label: 'Settings', route: 'meta-settings', href: '/settings/channels/meta', Icon: Settings },
+  { label: 'Settings', route: 'meta-settings', href: '/channels?type=meta&part=connection', Icon: Settings },
 ]
 
 export type AdChannel = 'amazon' | 'ebay' | 'google' | 'meta'

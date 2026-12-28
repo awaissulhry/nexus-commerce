@@ -45,7 +45,8 @@ import { RuleDetailPending } from '../bid/rules/RulePanel'
 import { useBidRuleTasks } from '../bid/rules/useBidRuleTasks'
 import { ACCOUNTS } from '../negative-targeting/waste/rows'
 import { AboutWindow } from './AboutWindow'
-import { adDaysOf, modernAddress, ruleShowOf, ruleTabOf, showOf, viewOf, weekOf, winOf, wordTabOf, type RuleShow, type View, type Win } from './address'
+import { useLastPart } from '../../_today/useLastPart'
+import { adDaysOf, LAND, modernAddress, ruleShowOf, ruleTabOf, showOf, viewOf, VIEWS as VIEW_NAMES, weekOf, winOf, wordTabOf, type RuleShow, type View, type Win } from './address'
 import { BidWindow } from './BidWindow'
 import { FileWindow } from './FileWindow'
 import { ListsWindow } from './ListsWindow'
@@ -84,9 +85,11 @@ function Page() {
     if (push) router.push(href, { scroll: false }); else router.replace(href, { scroll: false })
   }, [router])
 
+  const keepPart = useLastPart('rank-share', 'view', VIEW_NAMES.slice(1), put)
+
   // ── where: a share belongs to one market ──
   const { on: amazon, markets } = useMemo(() => whereAsked('amazon', where), [where]), onlyEbay = !amazon && whereAsked('ebay', where).on, { readMarkets, ready: accounts, error: accountsUnread } = useAdsMarketplace(), noAccount = accounts && !accountsUnread && !readMarkets.length
-  const codes = useMemo(() => (markets?.length ? readMarkets.filter((m) => markets.includes(m)) : readMarkets), [markets, readMarkets]), asksAt0 = q.get('at')?.toUpperCase() ?? '', market = codes.includes(asksAt0) ? asksAt0 : codes[0] ?? '', on = amazon && !noAccount && !!market
+  const codes = useMemo(() => (markets?.length ? readMarkets.filter((m) => markets.includes(m)) : readMarkets), [markets, readMarkets]), landAsked = q.get(LAND)?.toUpperCase() ?? '', market = codes.includes(landAsked) ? landAsked : codes[0] ?? '', on = amazon && !noAccount && !!market
   const ruleMarket = markets?.length === 1 ? markets[0]! : 'all', several = markets && markets.length !== 1 ? markets : null, land = marketName(market)
 
   // ── who may do what ──
@@ -162,7 +165,7 @@ function Page() {
   ]
 
   // ── small pieces of the page ──
-  const viewSwitch = { views: VIEWS, view, onView: (n: string) => goView(n as View) }, dims = scopeDims(filter), one = (k: 'product' | 'portfolio' | 'campaign'): FilterDimension => ({ key: k, label: dims[k].label, kind: 'listbox', options: (dims[k] as { options: { value: string; label: string }[] }).options, value: filter.picks[k][0] ?? '', onChange: (n: string) => filter.clear(n ? { [k]: n } : {}), searchable: true, heldReason: (dims[k] as { heldReason?: string }).heldReason }) as FilterDimension
+  const viewSwitch = { views: VIEWS, view, onView: (n: string) => { keepPart(n === 'keywords' ? null : n); goView(n as View) } }, dims = scopeDims(filter), one = (k: 'product' | 'portfolio' | 'campaign'): FilterDimension => ({ key: k, label: dims[k].label, kind: 'listbox', options: (dims[k] as { options: { value: string; label: string }[] }).options, value: filter.picks[k][0] ?? '', onChange: (n: string) => filter.clear(n ? { [k]: n } : {}), searchable: true, heldReason: (dims[k] as { heldReason?: string }).heldReason }) as FilterDimension
   const listDim: FilterDimension = { key: 'list', label: 'List', kind: 'listbox', value: isMarket ? (listAt && listAt !== 'all' ? list?.id ?? '' : '') : listAt === 'all' ? 'all' : list?.id ?? '', onChange: (n: string) => { clearActs(); put({ list: n || null }) }, options: [...(isMarket ? [] : lists && lists.length > 1 ? [{ value: 'all', label: 'All my lists' }] : []), ...(lists ?? []).map((l) => ({ value: l.id, label: l.name, count: l.words.length }))] } as FilterDimension
   const fresh = rulesRead.error && rulesRead.a && view === 'rules' ? { tone: 'danger' as const, word: 'Not updating' } : d.error && d.rows ? { tone: 'danger' as const, word: 'Not updating' } : d.reading ? { tone: 'info' as const, word: 'Reading…' } : d.at ? { tone: 'success' as const, word: `Checked ${relWords(new Date(d.at).toISOString())}` } : null, pill = fresh && <span title={fresh.tone === 'danger' ? 'The last try failed. You see the numbers of before.' : undefined}><Pill tone={fresh.tone} dot size="sm">{fresh.word}</Pill></span>
   const saidLine = said && <div className="ads-h-news"><Banner tone={said.tone} title={<Wraps>{said.words}</Wraps>} onDismiss={() => setSaid(null)} action={said.back && <Button size="sm" heldReason={backing ? 'Taking back…' : null} onClick={() => void (async () => { setBacking(true); const r = await said.back!(); setBacking(false); setSaid(r) })()}><Undo2 size={13} aria-hidden /> Take back</Button>}>{said.back ? 'It counts from the next check.' : undefined}</Banner></div>
@@ -192,7 +195,7 @@ function Page() {
   const newRules = [{ label: 'Rule about our share', note: 'Bid more where buyers do not see us, less where we lead', href: makerHref('sov', { market: ruleMarket }) }, { label: 'Rule about searches', note: 'Bid more when more people search for a word', href: makerHref('keyword-tracker', { market: ruleMarket }) }]
 
   return (
-    <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<>{amazon && codes.length > 1 && view !== 'rules' && <SegmentedControl size="sm" ariaLabel="Every market has its own words: which one?" value={market} onChange={(m) => { clearActs(); setWords(''); put({ at: m === codes[0] ? null : m, list: null, week: null, q: null, ...SHUT }) }} options={codes.map((m) => ({ value: m, label: marketName(m) }))} />}<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button></>}>
+    <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<>{amazon && codes.length > 1 && view !== 'rules' && <SegmentedControl size="sm" ariaLabel="Every market has its own words: which one?" value={market} onChange={(m) => { clearActs(); setWords(''); put({ [LAND]: m === codes[0] ? null : m, list: null, week: null, q: null, ...SHUT }) }} options={codes.map((m) => ({ value: m, label: marketName(m) }))} />}<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button></>}>
       {onlyEbay ? <EmptyState icon={<Radar size={26} aria-hidden />} title="eBay tells nobody how often you are seen" description="eBay has no report about searches in the market and no number for your share or your place. So Nexus shows nothing here, and guesses nothing. These pages work for eBay:" action={<div className="ads-row"><Button asChild><AdsLink href="/marketing/ads/rules-automation/keyword-harvest?chs=ebay">Searches that sold on eBay</AdsLink></Button><Button asChild><AdsLink href="/marketing/ads/rules-automation/bid?chs=ebay&view=keywords">Your eBay keywords</AdsLink></Button><Button onClick={() => where.set({ channels: ['amazon'], places: null })}>Show Amazon</Button></div>} /> : <>
         <Tiles minTileWidth={tileWidth(tiles)} metrics={tiles} />
         {mayAds && !noAccount && <Banner tone="info" icon={<Eye size={18} aria-hidden />} title="You can see ads here, not change them">To set a bid, to watch a word or to answer a rule, you need the permission “Manage campaigns”. The owner of the business gives it.</Banner>}

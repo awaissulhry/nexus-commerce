@@ -370,11 +370,12 @@ export function LocationsScreen() {
           : shopRows.length === 0 ? <GridNoRowsOverlay title="No Shopify locations yet" message={shopify.data?.discoverHeld ?? 'Discover reads them from the connected Shopify store.'} />
             : phone
               ? <GridCardList<ShopifyRow> touch className={s.phoneList} label="Shopify locations" rows={shopRows} rowId={(r) => r.id} linkAs={Link}
-                  columns={[{ colId: 'name', headerName: 'Location' }, { colId: 'mirror', headerName: 'Mirror' }, { colId: 'units', headerName: 'Units' }, { colId: 'switch', headerName: '' }]}
+                  columns={[{ colId: 'name', headerName: 'Location' }, { colId: 'mirror', headerName: 'Mirror' }, { colId: 'units', headerName: 'Units' }, { colId: 'looked', headerName: 'From Shopify' }, { colId: 'switch', headerName: '' }]}
                   fields={{
                     name: { role: 'title', draw: (r) => r.name },
                     mirror: { role: 'aside', draw: (r) => <Tag tone={r.isActive ? 'success' : 'neutral'}>{r.isActive ? 'On' : 'Off'}</Tag> },
                     units: { role: 'field', label: 'Units', draw: (r) => `${r.units.toLocaleString('en-GB')} · ${r.skus} SKUs` },
+                    looked: { role: 'subtitle', draw: (r) => r.reported },
                     switch: { role: 'footer', draw: (r) => <Button touch block heldReason={held} onClick={() => ctxRef.current.onShopifySwitch(r, !r.isActive)}>{r.isActive ? 'Switch off' : 'Switch on'}</Button> },
                   }} />
               : <div className={s.cardGrid}><NexusGrid<ShopifyRow> domLayout="autoHeight" rows="two-line" density="compact" rowData={shopRows} getRowId={ROW_ID} columnDefs={SHOPIFY_COLUMNS} defaultColDef={LOCATIONS_DEFAULT_COLDEF} context={context} suppressCellFocus={false} onGridReady={onOtherGrid as never} /></div>}

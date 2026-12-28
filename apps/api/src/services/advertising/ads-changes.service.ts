@@ -20,6 +20,7 @@
  */
 
 import prisma from '../../db.js'
+import { logger } from '../../utils/logger.js'
 import { STOPPED_PLACES, type StoppedNote } from './stop-writes.js'
 import { GIVE_BACK_NOT_UNDONE, isGiveBackLog, rollbackWindowMsFor, rollbackWindowLabel } from './rollback.service.js'
 import { notTakenBack } from './take-back-end.js'
@@ -446,7 +447,12 @@ export function opMatchesField(
   return false
 }
 
-export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: ChangeRow[]; count: number; from: Date; to: Date; members: Array<{ campaignId: string; name: string }> }> {
+/**
+ * `readFrom`, only for a reader of a whole time (`most`): the time from which on every line is here. Null: all of the time asked.
+ * Each of the two tables gives its newest lines, so where one of them ended, the other one still goes on without it.
+ * `deliveryUnread`: what became of the changes could not be read, so a line without it is not one that waits.
+ */
+export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: ChangeRow[]; count: number; from: Date; to: Date; members: Array<{ campaignId: string; name: string }>; readFrom?: Date | null; deliveryUnread?: true }> {
   // A group scope resolves to its members' actor strings up front, so the DB filters on
   // changedBy rather than post-filtering a wide read.
   let groupActors: string[] | null = null
@@ -699,6 +705,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
   // then NEAREST IN TIME — taking the newest instead would stamp last night's failure onto this
   // morning's successful write of the same value.
   const fieldEntityIds = [...new Set(fieldRows.map((r) => r.entity.id))]
+  let deliveryUnread = false
   if (fieldEntityIds.length) {
     try {
       const muts = await prisma.adMutation.findMany({
@@ -717,9 +724,10 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
         r.delivery = { state: best.state, attempts: best.attempts, lastError: best.lastError }
         if (best.state === 'PENDING' && best.outboundQueueId) r.queueId = best.outboundQueueId
       }
-    } catch { /* best-effort — delivery enrichment must never blank the feed */ }
+    } catch (e) { deliveryUnread = true; logger.warn('[ads-changes] what became of the changes could not be read', { error: e instanceof Error ? e.message : String(e) }) } // it must never blank the feed
   }
-  for (const [r, delivery] of unsettled) if (!r.delivery) r.delivery = delivery
+  // The log row says "on its way" until somebody asks the queue: without that answer it would say it for ever.
+  if (!deliveryUnread) for (const [r, delivery] of unsettled) if (!r.delivery) r.delivery = delivery
   // W4-12 — a change that never reached Amazon (refused, cancelled, replaced before it was sent, failed) offers no undo,
   // whatever its op's status says: an older op stayed PENDING when its write was refused or cancelled.
   for (const r of items) {
@@ -738,6 +746,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
   if (opts.deliveryState) items = items.filter((r) => r.delivery?.state === opts.deliveryState)
 
   await resolveOrigins(items.slice(0, limit))
+  const ends = [hist.length === fetchN ? hist.at(-1)!.changedAt : null, logged.length === fetchN ? logged.at(-1)!.createdAt : null, items.length > limit ? items[limit - 1]!.at : null].filter((d) => d !== null)
   items = items.slice(0, limit)
 
   await giveCampaigns(items)
@@ -765,7 +774,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
   // `members` rides along only on a group scope. A client offering a per-campaign filter needs the
   // group's FULL membership, not just the campaigns that happen to appear in this page of rows —
   // otherwise narrowing to one campaign empties the picker you would need to widen it again.
-  return { items, count: items.length, from, to, members: groupMembers }
+  return { items, count: items.length, from, to, members: groupMembers, ...(opts.most ? { readFrom: ends.length ? new Date(Math.max(...ends.map((d) => d.getTime()))) : null } : {}), ...(deliveryUnread ? { deliveryUnread: true as const } : {}) }
 }
 
 /** The op states of a write that did not land: it failed, was refused or cancelled, or was replaced before it was sent. */

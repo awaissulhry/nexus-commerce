@@ -297,10 +297,12 @@ async function goesToMemory(args: { person: boolean; reversal?: boolean; force?:
  * The memory saved with this bid: the caller's, and — for a bid a stop gave back whose memory still waits for Amazon — the
  * new bid itself. Whatever sets that bid now (the hour's change, a rule, a person) is what a give-back asked again must put
  * back, not the bid from before it. Never an engine's bid at a stop's level: below 5¢ no engine sets a normal bid, and the
- * bid brain's forced lowering is a floor of its own (a Min-bid hour, a stock stop) whatever its height.
+ * bid brain's forced lowering is a floor of its own (a Min-bid hour, a stock stop) whatever its height. But an hour that gives
+ * its baseline back does set the normal bid, also one of 2 to 4¢: left out, the memory kept the hour's bid (a fixed 90¢ over a
+ * default bid of 3¢), and the stop gave that back for good.
  */
 function memoryToSave(args: { lowBid?: LowBidWrite | null; remember?: BidMemoryToSave | null; force?: boolean; actor?: string | null }, person: boolean, now: number, want: number | null | undefined, remembered: number | null): BidMemoryToSave {
-  const aStops = want != null && !person && (want < ENGINE_BID_FLOOR_CENTS || (args.force === true && want < now && (args.actor ?? '').startsWith(BID_BRAIN_ACTOR)))
+  const aStops = want != null && !person && args.lowBid !== 'base-back' && (want < ENGINE_BID_FLOOR_CENTS || (args.force === true && want < now && (args.actor ?? '').startsWith(BID_BRAIN_ACTOR)))
   const follows = want != null && args.lowBid !== 'stop' && !aStops && remembered != null && now >= remembered && want !== remembered
   return { ...(follows ? { suppressedFromBidCents: want } : {}), ...(args.remember ?? {}) }
 }
@@ -1374,8 +1376,11 @@ export async function claimEntityWrite(
       })
       if (blockers.some((b) => isBlockingWrite(b, now))) return false
 
+      // Its own rows may be IN_FLIGHT already while the queue row still waits: a process that ended between this claim and
+      // the taking of the queue row left them so. Not claimed again, such a write was put off every 20 seconds for a day.
+      // Of two workers that both come this far only one takes the queue row (compare-and-set in the worker), so none is sent twice.
       const claimed = await tx.adMutation.updateMany({
-        where: { outboundQueueId, state: 'PENDING' },
+        where: { outboundQueueId, state: { in: ['PENDING', 'IN_FLIGHT'] } },
         data: { state: 'IN_FLIGHT', attempts: { increment: 1 } },
       })
       // A queue row enqueued before ZD.1 has no typed rows, so there is nothing

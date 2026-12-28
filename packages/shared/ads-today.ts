@@ -303,13 +303,15 @@ export interface AdsTodayChange {
   /** What the judge found a week later, with the ACoS of the days before and after (percent points). Only for what Nexus did alone. */
   help?: { v: AdsTodayHelp; was: number | null; is: number | null }
 }
+/** In `unread`: the lines are all here, but not what became of them (on its way, held back, refused). */
+export const ADS_TODAY_FATE = 'what became of the changes'
 export interface AdsTodayLog {
   items: AdsTodayChange[]
   /** All lines of this choice, not only this page. */
   total: number
   from: string
   to: string
-  /** For the next page. */
+  /** Not all of the time is read: from here on every line is. Null: all of it. */
   older: string | null
   unread: string[]
 }
@@ -325,6 +327,8 @@ export interface AdsTodayLogHead {
   withReason: { n: number; all: number }
   takenBack: number
   hourly: number
+  /** The numbers count only from here on: there are more changes in this time than are read. Null: all of it. */
+  older: string | null
   makers: Record<AdsTodayMaker, number>
   /** By rule or plan, the ones with trouble first. */
   by: Array<{ maker: AdsTodayMaker; id: string | null; name: string; n: number; bad: number }>

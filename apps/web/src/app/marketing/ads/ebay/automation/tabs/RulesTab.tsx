@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { MoreHorizontal } from 'lucide-react'
 import { postEbayAds, getEbayAds } from '../../_lib'
-import { type AutomationRule, conditionSentence, actionSentence, scopeLabel } from '../_lib/rules'
+import { type AutomationRule, conditionSentence, actionSentence, ruleCurrency, scopeLabel } from '../_lib/rules'
 import { pressRule } from '../_lib/press'
 import { Button, Pill, Toggle } from '@/design-system/primitives'
 import type { BidMode } from '../../../rules-automation/bid/rules/bidRulesModel'
@@ -34,8 +34,8 @@ function RuleMenu({ rule, busy, onRun, onDelete }: { rule: AutomationRule; busy:
       {open && (
         <span className="h10-statusmenu eb-statusfix">
           <button type="button" onClick={() => { setOpen(false); router.push(`/marketing/ads/ebay/automation/rules/${rule.id}`) }}>Edit…</button>
-          <button type="button" onClick={() => { setOpen(false); router.push(`/marketing/ads/ebay/automation/rules/new?from=${rule.id}`) }}>Duplicate…</button>
-          <button type="button" disabled={busy || !rule.enabled} title={rule.enabled ? undefined : "Enable the rule first — disabled rules don't evaluate"} onClick={() => { setOpen(false); onRun() }}>Run now</button>
+          <button type="button" onClick={() => { setOpen(false); router.push(`/marketing/ads/ebay/automation/rules/new?from=${rule.id}`) }}>Copy…</button>
+          <button type="button" disabled={busy || !rule.enabled} title={rule.enabled ? undefined : 'Switch the rule on first: a rule that is off does not look'} onClick={() => { setOpen(false); onRun() }}>Look now</button>
           <button type="button" className="danger" disabled={busy} onClick={() => { setOpen(false); onDelete() }}>Delete…</button>
         </span>
       )}
@@ -61,21 +61,21 @@ export function RulesTab({ busy, act, bump }: { busy: boolean; act: (fn: () => P
     if (asks) { const { now, next } = asks.up; setUp({ ...higher(r, now, next), save: () => to(next), back: () => to(now) }) }
   })
 
-  if (error) return <div className="nds-card h10-cardstack" style={{ padding: 24 }}><p className="eb-be-hint">Rules failed to load: {error}</p></div>
+  if (error) return <div className="nds-card h10-cardstack" style={{ padding: 24 }}><p className="eb-be-hint">The rules could not be read. {error}</p></div>
   if (rules == null) return <div className="nds-card h10-cardstack" style={{ padding: 24 }}><p className="eb-be-hint">Loading rules…</p></div>
 
   return (
     <div className="nds-card h10-cardstack" style={{ padding: '6px 0' }}>
       {up && <StepUp up={up} onChanged={() => void reload()} onClose={() => setUp(null)} />}
       <div className="eb-rules-toolbar">
-        <span className="eb-be-hint">{rules.length} rule{rules.length === 1 ? '' : 's'} · conditions AND together — for OR, duplicate the rule</span>
+        <span className="eb-be-hint">{rules.length} rule{rules.length === 1 ? '' : 's'}. All conditions of a rule must fit at once. For “one or the other”, copy the rule.</span>
         <span style={{ flex: 1 }} />
-        <Button variant="primary" size="sm" onClick={() => router.push('/marketing/ads/ebay/automation/rules/new')}>+ New rule</Button>
+        <Button variant="primary" size="sm" onClick={() => router.push('/marketing/ads/ebay/automation/rules/new')}>New rule</Button>
       </div>
       {rules.length === 0 ? (
         <div style={{ padding: '28px 18px', textAlign: 'center' }}>
-          <p className="eb-empty-note">No rules yet. The starter pack ships six documented rules — fee creep-down, click-bleeder removal, break-even repair, restock re-promote, keyword bleeder pause, keyword bid-down — all disabled, all PROPOSE. Or build your own.</p>
-     <Button variant="primary" disabled={busy} onClick={() => void act(() => postEbayAds('/automation/presets/starter-pack', {}), 'starter pack installed')}>Install starter rule-pack</Button>
+          <p className="eb-empty-note">No rule yet. There are 6 ready ones: the rate goes down when it costs too much, never over what a sale earns, take out clicks without a sale, back in stock, stop a keyword that only costs, lower the bid of one nobody presses. They come switched off, and they ask you first.</p>
+     <Button variant="primary" disabled={busy} onClick={() => void act(() => postEbayAds('/automation/presets/starter-pack', {}), '6 ready rules are here. All are off.')}>Bring the 6 ready rules</Button>
      <Button style={{ marginLeft: 8 }} onClick={() => router.push('/marketing/ads/ebay/automation/rules/new')}>New rule…</Button>
         </div>
       ) : rules.map((r) => {
@@ -86,44 +86,44 @@ export function RulesTab({ busy, act, bump }: { busy: boolean; act: (fn: () => P
               <Toggle
                 checked={r.enabled}
                 disabled={busy}
-                aria-label={r.enabled ? `Disable ${r.name}` : `Enable ${r.name}`}
+                aria-label={r.enabled ? `Switch ${r.name} off` : `Switch ${r.name} on`}
                 onChange={() => press(r, { enabled: !r.enabled })}
               />
-              <Button variant="link" inline className="eb-rule-name" onClick={() => router.push(`/marketing/ads/ebay/automation/rules/${r.id}`)} title="Edit rule">{r.name}</Button>
+              <Button variant="link" inline className="eb-rule-name" onClick={() => router.push(`/marketing/ads/ebay/automation/rules/${r.id}`)} title="Open the rule">{r.name}</Button>
               <Pill
                 tone={r.mode === 'AUTOPILOT' ? 'success' : 'neutral'}
                 pressed={r.mode === 'AUTOPILOT'}
                 disabled={busy}
-                title="Click to toggle PROPOSE ↔ AUTOPILOT (autopilot applies within guardrails when the dial is on Auto)"
+                title="Press to change it. On Auto it works alone inside your limits, while the switch of eBay stands on Auto too"
                 // A rule that is off only learns which step it will have: switching it on asks.
                 onClick={() => press(r, { mode: r.mode === 'AUTOPILOT' ? 'PROPOSE' : 'AUTOPILOT' })}
               >
-                {r.mode}
+                {r.mode === 'AUTOPILOT' ? 'Auto' : 'Ask me'}
               </Pill>
-              <Pill tone="neutral" title={r.scope?.campaignIds?.length ? 'Evaluates only the campaigns bound to this rule' : 'Evaluates every eligible campaign on the marketplace'}>{scopeLabel(r)}</Pill>
-              <span className="eb-chip">{r.trigger.scope === 'CPS_AD' ? 'CPS ads' : 'CPC keywords'}</span>
-              {r.version != null && <span className="eb-chip" title="Config version — every definition edit snapshots immutably; restore any prior version from the editor's History">v{r.version}</span>}
+              <Pill tone="neutral" title={r.scope?.campaignIds?.length ? 'It looks only at the campaigns you picked' : 'It looks at every campaign of this kind'}>{scopeLabel(r)}</Pill>
+              <span className="eb-chip">{r.trigger.scope === 'CPS_AD' ? 'Rates of listings' : 'Keywords'}</span>
+              {r.version != null && <span className="eb-chip" title="Each change of the rule is kept: you can bring an older one back in its window, under “History”">version {r.version}</span>}
               <span style={{ flex: 1 }} />
               <RuleMenu rule={r} busy={busy}
                 onRun={() => void act(async () => {
                   const rep = await postEbayAds<{ evaluated: number; matched: number; proposed: number; applied: number }>('/automation/evaluate', { ruleId: r.id })
                   return rep
-                }, `run: ${r.name}`)}
+                }, `“${r.name}” looked.`)}
                 onDelete={() => setConfirmDelete(r)} />
             </div>
             <p className="eb-rule-sentence">
-              <b>When</b> {r.trigger.all.map(conditionSentence).join(' AND ')} → <b>{actionSentence(r.action)}</b> · cooldown {r.cooldownHours}h
+              <b>When</b> {r.trigger.all.map((c) => conditionSentence(c, ruleCurrency(r.marketplace))).join(', and ')}: <b>{actionSentence(r.action)}</b>. Then it waits {r.cooldownHours} hours.
             </p>
             <p className="eb-rule-last">
-              {last ? `last run: ${last.evaluated} evaluated · ${last.matched} matched · ${last.proposed} proposed · ${last.applied} applied${last.ruleVersion != null ? ` · ran v${last.ruleVersion}` : ''}` : 'never run'}
+              {last ? `Last look: ${last.evaluated} looked at, ${last.matched} fit, ${last.proposed} asked, ${last.applied} done${last.ruleVersion != null ? `, with version ${last.ruleVersion}` : ''}` : 'It never looked'}
               {r.lastEvaluatedAt && ` · ${new Date(r.lastEvaluatedAt).toLocaleString('en-GB')}`}
             </p>
             {confirmDelete?.id === r.id && (
               <p className="eb-rule-confirm" role="alert">
-                Delete “{r.name}”? Its execution history goes with it; past proposals stay.
+                Delete “{r.name}”? What it did goes with it. Its questions stay.
                 <Button size="sm" disabled={busy} onClick={() => setConfirmDelete(null)}>Cancel</Button>
                 <Button variant="danger" size="sm" disabled={busy}
- onClick={() => { setConfirmDelete(null); void act(() => postEbayAds(`/automation/rules/${r.id}`, {}, 'DELETE'), 'rule deleted') }}>
+ onClick={() => { setConfirmDelete(null); void act(() => postEbayAds(`/automation/rules/${r.id}`, {}, 'DELETE'), 'The rule is deleted.') }}>
                   Delete
                 </Button>
               </p>

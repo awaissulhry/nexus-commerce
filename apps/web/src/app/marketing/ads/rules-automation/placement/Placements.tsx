@@ -56,7 +56,7 @@ export function Placements() {
   useEffect(() => { if (modern !== null) router.replace(`${PATH}${modern ? `?${modern}` : ''}`, { scroll: false }) }, [modern, router])
   const page = { title: TITLE, subtitle: SUB, where: { only: ['amazon'] } }
   if (modern !== null || !where.ready) return <AdsPage {...page}><ReadingLines rows={8} label="the places" /></AdsPage>
-  if (where.only('ebay')) return <AdsPage {...page} where><Card title="Places on eBay"><EmptyState title="eBay has no places" description="eBay does not let you pay more for the top. There you set a rate, or a bid for a keyword: eBay decides where the ad stands. Both stand on the page Bids." action={<span className="ads-row tight"><Button variant="primary" asChild><AdsLink href="/marketing/ads/rules-automation/bid">Open rates and bids</AdsLink></Button><Button onClick={() => where.set({ channels: ['amazon'], markets: null, places: null })}>Show Amazon</Button></span>} /></Card></AdsPage>
+  if (where.only('ebay')) return <AdsPage {...page} where><Card title="Places on eBay"><EmptyState title="eBay has no places" description="eBay does not let you pay more for the top. There you set a rate, or a bid for a keyword: eBay decides where the ad stands. Both stand on the page Rates and bids." action={<span className="ads-row tight"><Button variant="primary" asChild><AdsLink href="/marketing/ads/rules-automation/bid">Open rates and bids</AdsLink></Button><Button onClick={() => where.set({ channels: ['amazon'], markets: null, places: null })}>Show Amazon</Button></span>} /></Card></AdsPage>
   return <Amazon held={may ? null : LOOK_ONLY} />
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_INSIGHTS, ageBuckets, cleared, filterSlow, filterStockouts, filtersOn, knownHint, marginByWarehouse, parseInsightsParams,
-  serializeInsightsParams, slowRows, slowTiles, stockoutRows, stockoutTiles, stockoutWeeks, tiedUpWords, writeOffByReason, writeOffFacts,
+  DEFAULT_INSIGHTS, ageBuckets, cleared, filterSlow, filterStockouts, filtersOn, knownHint, marginByWarehouse, markWords, parseInsightsParams,
+  serializeInsightsParams, slowRows, slowTiles, stockoutRows, stockoutTiles, stockoutWeeks, tiedUpWords, toggleMarked, writeOffByReason, writeOffFacts,
   writeOffTargets, writeOffWhy,
   type ApiSlowMover, type ApiStockout,
 } from './insightsModel'
@@ -78,6 +78,17 @@ describe('slow movers', () => {
     expect(filterSlow(rows, DEFAULT_INSIGHTS).map((r) => r.id)).toEqual(['b', 'a', 'd'])
     expect(filterSlow(rows, { ...DEFAULT_INSIGHTS, idle: 30 }).map((r) => r.id)).toContain('c')
     expect(filterSlow(rows, { ...DEFAULT_INSIGHTS, group: ['dormant'] }).map((r) => r.id)).toEqual(['a', 'd'])
+  })
+  it('marked for write-off: the filter stands in the address; the tile shows every marked one', () => {
+    const marks = [{ productId: 'c', at: '2026-12-14T08:20:00Z', by: 'Anna Test', reason: 'mould' }]
+    const all = slowRows([api({ id: 'b' }), api({ id: 'c', daysSinceLastMovement: 40, bucket: 'OK' })], marks)
+    const p = parseInsightsParams('view=slow-movers&marked=1&group=dormant')
+    expect(filterSlow(all, p)).toEqual([])
+    const tile = toggleMarked(parseInsightsParams('view=slow-movers&group=dormant'))
+    expect(filterSlow(all, tile).map((r) => r.id)).toEqual(['c'])
+    expect(toggleMarked(tile)).toEqual(parseInsightsParams('view=slow-movers'))
+    expect(markWords(all[1]!.mark!, { now: NOW, timeZone: 'Europe/Rome' })).toBe('marked today 09:20 by Anna Test · mould')
+    expect([filtersOn(p), cleared(p).marked, serializeInsightsParams(p)]).toEqual([2, false, 'view=slow-movers&group=dormant&marked=1'])
   })
   it('tiles and the age buckets', () => {
     const t = slowTiles(filterSlow(rows, DEFAULT_INSIGHTS), 1000)

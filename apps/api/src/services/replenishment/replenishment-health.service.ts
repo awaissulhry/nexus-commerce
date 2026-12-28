@@ -32,6 +32,7 @@
 import parser from 'cron-parser'
 import prisma from '../../db.js'
 import { readFlag, readLiveProcesses, type LiveProcesses, type UnknownValue } from '../../lib/runtime-status/process-snapshot.js'
+import { readFailedSkus, type FailedSkus } from './failed-skus.js'
 import { CRON_JOBS, flagIs, readCronJobStatus, schedulerFlagEnabled, type CronJobSpec } from '../runtime-status/cron-status.service.js'
 
 export type GateRule = 'on_unless_0' | 'only_when_1'
@@ -86,6 +87,8 @@ export interface ReplenishmentJobHealth {
     outcome: RunOutcome
     ok: boolean | null
     summary: string | null
+    /** The SKUs this run failed on, when it named them (failed-skus.ts). */
+    failedSkus: FailedSkus | null
     triggeredBy: string
   } | null
   lastSuccessAt: Date | null
@@ -150,6 +153,7 @@ async function jobHealth(spec: ReplenishmentJobSpec, live: LiveProcesses, now: D
   const schedule = scheduleOf(spec, env)
   const mayRun = flag.value !== false && status.scheduled !== false
   const run = status.lastRun
+  const { summary, failed } = readFailedSkus(run?.outputSummary ?? null)
   return {
     key: spec.key,
     label: spec.label,
@@ -165,7 +169,8 @@ async function jobHealth(spec: ReplenishmentJobSpec, live: LiveProcesses, now: D
           finishedAt: run.finishedAt,
           outcome: outcomeOf(run.status),
           ok: run.status === 'RUNNING' ? null : run.status === 'SUCCESS',
-          summary: run.outputSummary,
+          summary,
+          failedSkus: failed,
           triggeredBy: run.triggeredBy,
         }
       : null,

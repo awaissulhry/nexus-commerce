@@ -9,7 +9,7 @@
  *   │ Dongguan Riders Gear Co.                             │   Every problem on this shipment, open and closed.
  *   │ PO-2026-0412 · Expected from PO-2026-0412            │   One PDF per shipment.
  *   │ Arrived 9 Dec at IT-MAIN: 56 of 60 units received.   │   Language  [Theirs | English | Italiano]
- *   │ Reason · SKU · What · Expected → found · Amount · St │   Send      [E-mail to supplier (Coming later)]
+ *   │ Reason · SKU · What · Expected → found · Amount · St │   Send      [Write to the supplier] → the order's messages
  *   │ To claim €127.50                                     │
  *   └──────────────────────────────────────────────────────┘                     Close · Download PDF
  *
@@ -19,11 +19,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { Download, Mail } from 'lucide-react'
 import { Banner, Modal, SummaryTable, useNarrow } from '@/design-system/components'
 import { Button, Pill, SegmentedControl, Skeleton } from '@/design-system/primitives'
+import { useMayOpen } from '@/lib/auth/use-may-open'
 import { getBackendUrl } from '@/lib/backend-url'
+import Link from '@/lib/workspaces/Link'
 import { dayWords } from '../../_lib/whenWords'
 import { readErrorOf } from '../_arrivals/arrivalsExtras'
 import { euros } from './problemsModel'
-import { EMAIL_LATER, pdfFailedWords, reportOf, type ReportShipment } from './reportModel'
+import { MAIL_WITHOUT_PDF, pdfFailedWords, reportOf, supplierMail, type ReportShipment } from './reportModel'
 import s from './problems.module.css'
 
 const COLUMNS = ['Reason', 'SKU', 'What', 'Expected → found', 'Amount', 'Status'] as const
@@ -38,6 +40,7 @@ const LANGUAGES = [
 
 export function SupplierReport({ shipmentId, supplierName, onClose }: { shipmentId: string; supplierName?: string | null; onClose: () => void }) {
   const narrow = useNarrow()
+  const mayOpen = useMayOpen()
   const [ship, setShip] = useState<ReportShipment | null>(null)
   const [readFailed, setReadFailed] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -59,6 +62,7 @@ export function SupplierReport({ shipmentId, supplierName, onClose }: { shipment
   }, [shipmentId, tries])
 
   const report = ship ? reportOf(ship, Date.now(), supplierName) : null
+  const mail = ship ? supplierMail(ship, mayOpen) : null
 
   const download = useCallback(async () => {
     if (!report || busy) return
@@ -147,7 +151,10 @@ export function SupplierReport({ shipmentId, supplierName, onClose }: { shipment
           <p className={s.barHead}>Language</p>
           <SegmentedControl ariaLabel="Language of the report" size="sm" value={language} options={LANGUAGES} onChange={setLanguage} />
           <p className={s.barHead}>Send</p>
-          <Button size="sm" touch={narrow} heldReason={EMAIL_LATER}><Mail size={13} aria-hidden /> E-mail to supplier</Button>
+          {mail?.href
+            ? <Button size="sm" touch={narrow} asChild><Link href={mail.href}><Mail size={13} aria-hidden /> Write to the supplier</Link></Button>
+            : <Button size="sm" touch={narrow} heldReason={mail?.held ?? 'Reading the shipment…'}><Mail size={13} aria-hidden /> Write to the supplier</Button>}
+          <p className={s.muted}>{mail?.held ?? MAIL_WITHOUT_PDF}</p>
         </div>
       </div>
     </Modal>

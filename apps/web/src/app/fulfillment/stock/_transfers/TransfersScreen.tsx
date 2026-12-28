@@ -65,6 +65,7 @@ import { CUTOVER_READ_URL, TRANSFERS_READ_URL, create, findProducts, readTransfe
 import { newRun } from '../_overview/bulkApi'
 import { CutoverDialog } from './CutoverDialog'
 import { CloseShortDialog, ReceiveDialog } from './ReceiveDialogs'
+import { INSIGHTS_READ_URL } from '../_lib/insightsRead'
 import { SuggestedMoves } from './SuggestedMoves'
 import { NewTransferDialog, type NewTransferDone, type NewTransferStart, type Warehouse } from './NewTransferDialog'
 import { TransferWindow } from './TransferWindow'
@@ -140,7 +141,7 @@ export function TransfersScreen() {
     () => (locations.data?.locations ?? []).filter((l) => l.type === 'WAREHOUSE' && l.isActive !== false).map((l) => ({ id: l.id, code: l.code, name: l.name })),
     [locations.data],
   )
-  const insights = usePolledList<InsightsAnswer>({ url: canView ? '/api/stock/insights' : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
+  const insights = usePolledList<InsightsAnswer>({ url: canView ? INSIGHTS_READ_URL : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
   const inboundLeft = usePolledList<CutoverAnswer>({ url: canView ? CUTOVER_READ_URL : null, intervalMs: 120_000, invalidationTypes: INVALIDATE })
   const reading = live.loading
   const refreshAll = useCallback(() => { live.refresh(); searched.refresh(); locations.refetch(); insights.refetch(); inboundLeft.refetch() }, [live, searched, locations, insights, inboundLeft])

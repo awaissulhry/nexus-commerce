@@ -23,6 +23,7 @@ import { Wraps } from '../../_parts/Wraps'
 import { useAdsMarketplace } from '../../_shell/MarketplaceContext'
 import { useWriteBlock, useWriteBlockOf } from '../../_shell/WriteBlocked'
 import { OpenMaker, useSavedRule, type SavedKind } from '../_maker/OpenMaker'
+import { EbaySearches } from '../_shared/EbaySearches'
 import { makerHref } from '../_maker/kinds'
 import { AskWindow } from '../_rules/AskWindow'
 import { retidyModes, type ModeDraft } from '../_rules/ruleChanges'
@@ -199,11 +200,11 @@ function Page() {
 
   return (
     <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=block"><History size={13} aria-hidden /> Change log</AdsLink></Button>}>
-      {onlyEbay ? <EmptyState icon={<Store size={26} aria-hidden />} title="eBay is planned here" description="Nexus cannot list on this page yet what wastes money on eBay, and no rule blocks there. In an eBay priority campaign you can block a search by hand." action={<div className="ads-row"><Button variant="primary" onClick={() => where.set({ channels: ['amazon'], places: null })}>Show Amazon</Button><Button asChild><AdsLink href="/marketing/ads/campaigns?chs=ebay">Open the eBay campaigns</AdsLink></Button></div>} /> : <>
+      {onlyEbay ? <EbaySearches job="clicks_no_sale" /> : <>
         <Tiles minTileWidth={tileWidth(tiles)} metrics={tiles} />
         {mayAds && !noAccount && <Banner tone="info" icon={<Eye size={18} aria-hidden />} title="You can see ads here, not change them">To say yes, stop, switch on or protect, you need the permission “Manage campaigns”.{!seesMoney && ' Money is hidden: that is the permission “See ad spend”.'} The owner of the business gives them.</Banner>}
         {noWords && !mayAds && <Banner tone="warning" title="You have no protected words yet, so a rule could block your own name" action={<Button size="sm" onClick={() => openSafe()}><ShieldCheck size={13} aria-hidden /> Protect my words</Button>}>Give Nexus your brand and your product names first. Then no rule, no Brain and no Claude can block them.</Banner>}
-        {!noAccount && view !== 'rules' && <div className="ads-dataline"><Info size={14} aria-hidden /><span className="say">{say}{where.has('ebay') && ' eBay is not in this list yet.'}</span>{freshPill}</div>}
+        {!noAccount && view !== 'rules' && <div className="ads-dataline"><Info size={14} aria-hidden /><span className="say">{say}{where.has('ebay') && <> eBay has its own list: <Button variant="link" inline onClick={() => where.set({ channels: ['ebay'], places: null })}>show eBay</Button>.</>}</span>{freshPill}</div>}
         {others > 0 && view === 'rules' && markets && <div className="ads-b-line"><span><b>{plural(others, 'rule')}</b> {others === 1 ? 'works' : 'work'} only in other markets</span><Button size="sm" variant="link" onClick={() => where.set({ markets: null, places: null })}>Show all markets</Button></div>}
         {shut && <Banner tone="info" title={`Nexus may only read Amazon ${codes.map(marketName).join(', ')}`} action={<Button size="sm" asChild><AdsLink href={ACCOUNTS}>{codes.length === 1 ? `Open ${marketName(codes[0]!)}…` : 'Open them…'}</AdsLink></Button>}>You see everything here. Nexus cannot block or pause there until you open it.</Banner>}
         {filter.state === 'failed' && <NotRead what="The lists of the filters" onRetry={filter.retry}>You can work without them.</NotRead>}

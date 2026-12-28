@@ -6,7 +6,8 @@ import { Check, Plus, Search, Trash2, X } from 'lucide-react'
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { Banner, Field, Modal, Thumbnail, ToolbarButton } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/lib/density'
-import { Button, Input, NumberStepper, SegmentedControl, Textarea } from '@/design-system/primitives'
+import { Button, Input, SegmentedControl, Textarea } from '@/design-system/primitives'
+import { PercentStepper } from '../../../_parts/PercentStepper'
 import { isTest, type Step } from '../../_manager/changes'
 import { listingGroups, type EbayListing, type WireListings } from '../../_manager/ebayListings'
 import { count, money, percent } from '../../_manager/format'
@@ -35,7 +36,7 @@ export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManag
       footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesTo to={test ? 'Nexus' : 'eBay'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={!list.length ? 'Pick a listing first' : over.length && !why.trim() ? 'Write why first: this rate loses money' : null} onClick={() => flow.start(steps)}>Add {list.length || ''} {list.length === 1 ? 'listing' : 'listings'}</Go></>}>
       {done ? <Results outcomes={flow.outcomes} noun="Listing" /> : (
         <div className="am-col am-gap">
-          {general && (shopRate ? <p className="am-sub">eBay sets the rate of each listing, every day, up to your limit.</p> : <div className="am-setbox"><Field label="Rate" hint="Each one can get its own rate later"><NumberStepper size="sm" value={rate} min={2} max={100} step={0.5} suffix="%" onChange={setRate} aria-label="Rate" /></Field></div>)}
+          {general && (shopRate ? <p className="am-sub">eBay sets the rate of each listing, every day, up to your limit.</p> : <div className="am-setbox"><Field label="Rate" hint="Each one can get its own rate later"><PercentStepper size="sm" value={rate} min={2} max={100} step={0.5} suffix="%" onChange={setRate} aria-label="Rate" /></Field></div>)}
           {over.length > 0 && <><Banner tone="warning" title="This rate loses money">{over.length === 1 ? `“${over[0]!.name}” loses money over ${percent(over[0]!.losesOver, 0)}.` : `${over.length} of these listings lose money at this rate.`}</Banner><Field label="Why do you want this?"><Input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="For example: a push of two weeks" /></Field></>}
           {general && !shopRate && <BlindReason list={list} why={why} onChange={setWhy} />}
           <div className="am-pick">

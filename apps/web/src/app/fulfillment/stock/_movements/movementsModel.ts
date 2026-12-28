@@ -2,10 +2,11 @@
  * ISR v2 ST-5 — Stock › Movements as pure functions (boards S04Movements, S04bAsOf, S04MovementsPhone, S14States). No
  * React: the tests import it in Node.
  *
- *   parseMovementsParams / serializeMovementsParams   the address is the state: ?q= ?sku= ?document= ?reason= ?location= ?from= ?to=
+ *   parseMovementsParams / serializeMovementsParams   the address is the state: ?q= ?sku= ?document= ?reason= ?location= ?by= ?from= ?to=
  *                                  ?asOf= ?fba=1 ?gaps=1 ?page= ?pageSize=  (defaults left out; other keys kept)
  *   REASON_GROUPS                  the Reason chip: words → the ledger's reasons (`?reason=fba` = Amazon FBA reads, the
  *                                  Overview's "FBA changes" chip)
+ *   byOptions / byParam            the By chip: one choice per name that the By column writes, and the stored names behind it
  *   movementsQuery(...)            GET /api/stock/movements (cursor paging, `total` on the first page)
  *   movementRow(api)               one ledger row in words: when, product, where · bin, signed change, after, reason with
  *                                  its sub-reason (the Italian fiscal ones named), by, reference, lot, note; FBA reads
@@ -58,6 +59,8 @@ export interface MovementsParams {
   reason: string[]
   /** A location code (IT-MAIN …); '' = all. */
   location: string
+  /** Who: the names as the By column writes them ("Anna Rossi", "System", "Amazon"). */
+  by: string[]
   /** Calendar days YYYY-MM-DD, both inclusive; '' = open. */
   from: string
   to: string
@@ -72,7 +75,7 @@ export interface MovementsParams {
 }
 
 export const DEFAULT_MOVEMENTS_PARAMS: MovementsParams = {
-  q: '', sku: '', document: '', reason: [], location: '', from: '', to: '', asOf: '', fba: false, gaps: false, page: 1, pageSize: DEFAULT_MOVEMENT_PAGE_SIZE,
+  q: '', sku: '', document: '', reason: [], location: '', by: [], from: '', to: '', asOf: '', fba: false, gaps: false, page: 1, pageSize: DEFAULT_MOVEMENT_PAGE_SIZE,
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -108,6 +111,7 @@ export function parseMovementsParams(search: SearchInput): MovementsParams {
     document: (p.get('document') ?? '').trim(),
     reason: reasonGroups(p.get('reason')),
     location: (p.get('location') ?? '').trim(),
+    by: [...new Set((p.get('by') ?? '').split(',').map((v) => v.trim()).filter(Boolean))],
     from: day(p.get('from')),
     to: day(p.get('to')),
     asOf: day(p.get('asOf')),
@@ -118,7 +122,7 @@ export function parseMovementsParams(search: SearchInput): MovementsParams {
   }
 }
 
-const OWN_KEYS = ['q', 'sku', 'document', 'reason', 'location', 'from', 'to', 'asOf', 'fba', 'gaps', 'page', 'pageSize'] as const
+const OWN_KEYS = ['q', 'sku', 'document', 'reason', 'location', 'by', 'from', 'to', 'asOf', 'fba', 'gaps', 'page', 'pageSize'] as const
 
 /** The query for `state` on top of `keep` (the window's keys stay). Defaults left out; '' when empty. */
 export function serializeMovementsParams(state: MovementsParams, keep: SearchInput = ''): string {
@@ -129,6 +133,7 @@ export function serializeMovementsParams(state: MovementsParams, keep: SearchInp
   if (state.document) p.set('document', state.document)
   if (state.reason.length) p.set('reason', state.reason.join(','))
   if (state.location) p.set('location', state.location)
+  if (state.by.length) p.set('by', state.by.join(','))
   if (state.from) p.set('from', state.from)
   if (state.to) p.set('to', state.to)
   if (state.asOf) p.set('asOf', state.asOf)
@@ -139,13 +144,13 @@ export function serializeMovementsParams(state: MovementsParams, keep: SearchInp
   return p.toString()
 }
 
-/** The ledger's filters on (search, product, document, reason, location, date). */
+/** The ledger's filters on (search, product, document, reason, location, person, date). */
 export function movementFiltersOn(s: MovementsParams): number {
-  return [s.q, s.sku, s.document, s.reason.length, s.location, s.from || s.to].filter(Boolean).length
+  return [s.q, s.sku, s.document, s.reason.length, s.location, s.by.length, s.from || s.to].filter(Boolean).length
 }
 
 export function clearedMovements(s: MovementsParams): MovementsParams {
-  return { ...s, q: '', sku: '', document: '', reason: [], location: '', from: '', to: '', page: 1 }
+  return { ...s, q: '', sku: '', document: '', reason: [], location: '', by: [], from: '', to: '', page: 1 }
 }
 
 /** Today in the operator's zone (the API's days are Europe/Rome), YYYY-MM-DD. */
@@ -160,11 +165,12 @@ export function daysBefore(iso: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-/** "1–14 Dec" / "from 1 Dec" / "to 14 Dec" / "" (S14 "No movements 1–14 Dec"). */
+/** "1–14 Dec" / "8 Dec" / "from 1 Dec" / "to 14 Dec" / "" (S14 "No movements 1–14 Dec"). */
 export function rangeWords(from: string, to: string): string {
   const w = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
   if (from && to) {
     const [f, t] = [w(from), w(to)]
+    if (f === t) return f
     const sameMonth = from.slice(0, 7) === to.slice(0, 7)
     return sameMonth ? `${f.split(' ')[0]}–${t}` : `${f} – ${t}`
   }
@@ -180,8 +186,8 @@ export function dayWords(iso: string, year = false): string {
 
 // ── Reads ──
 
-/** GET /api/stock/movements?… for the state (location as its id), at `cursor`. */
-export function movementsQuery(s: MovementsParams, locationId: string | null, limit: number, cursor: string | null): string {
+/** GET /api/stock/movements?… for the state (location as its id, the people as `byParam` gives them), at `cursor`. */
+export function movementsQuery(s: MovementsParams, locationId: string | null, limit: number, cursor: string | null, actor: string | null = null): string {
   const p = new URLSearchParams()
   const q = s.sku || s.q
   if (q) p.set('q', q)
@@ -189,6 +195,7 @@ export function movementsQuery(s: MovementsParams, locationId: string | null, li
   const reasons = apiReasons(s.reason)
   if (reasons.length) p.set('reason', reasons.join(','))
   if (locationId) p.set('locationId', locationId)
+  if (actor) p.set('actor', actor)
   if (s.from) p.set('from', s.from)
   if (s.to) p.set('to', s.to)
   p.set('limit', String(limit))
@@ -197,10 +204,54 @@ export function movementsQuery(s: MovementsParams, locationId: string | null, li
 }
 
 /** The export: the same filters, every matching row (the server caps at 50,000 and says so). */
-export function exportQuery(s: MovementsParams, locationId: string | null): string {
-  const p = new URLSearchParams(movementsQuery(s, locationId, 1, null))
+export function exportQuery(s: MovementsParams, locationId: string | null, actor: string | null = null): string {
+  const p = new URLSearchParams(movementsQuery(s, locationId, 1, null, actor))
   p.delete('limit')
   return p.toString()
+}
+
+/** The chart of the last 14 days: the same filters without the days, so a picked day does not empty it. */
+export const daysQuery = (s: MovementsParams, locationId: string | null, actor: string | null): string => exportQuery({ ...s, from: '', to: '' }, locationId, actor)
+
+// ── The By chip ──
+
+/** GET /api/stock/movements/people: each stored name once, and if any change was made at Amazon FBA. */
+export interface PeopleAnswer { people: Array<{ actor: string | null; actorName: string | null }>; amazon: boolean }
+export interface ByOption { value: string; label: string; actors: string[] }
+
+const AMAZON = 'Amazon', NOBODY_WRITTEN = '-', NO_SUCH = '__none__'
+
+/** One choice per name that the By column writes: a person's id and their e-mail are one person, every job of ours is "System". */
+export function byOptions(answer: PeopleAnswer | null, picked: readonly string[]): ByOption[] {
+  const byName = new Map<string, string[]>()
+  for (const p of answer?.people ?? []) {
+    const name = actorWords(p.actorName ?? p.actor).replace(/,/g, ' ')
+    byName.set(name, [...(byName.get(name) ?? []), p.actor ?? NOBODY_WRITTEN])
+  }
+  if (answer?.amazon) byName.set(AMAZON, ['amazon'])
+  // A name from an old link stays in the list, or nobody could take it off; it finds nothing rather than everything.
+  for (const name of picked) if (!byName.has(name)) byName.set(name, [NO_SUCH])
+  const last = (name: string) => Number(name === 'System' || name === AMAZON)
+  return [...byName].map(([value, actors]) => ({ value, label: value, actors })).sort((a, b) => last(a.value) - last(b.value) || a.label.localeCompare(b.label))
+}
+
+/** The stored names behind the picked ones, for the server; null = everybody. */
+export function byParam(options: readonly ByOption[], picked: readonly string[]): string | null {
+  return picked.length ? options.filter((o) => picked.includes(o.value)).flatMap((o) => o.actors).join(',') : null
+}
+
+// ── In and out per day ──
+
+export interface DaysAnswer { days: Array<{ day: string; in: number; out: number }> }
+
+/** The bars of the chart, each day in words, and the sums over the days. */
+export function inOutDays(days: DaysAnswer['days']): { bars: Array<{ id: string; value: number; parts: { in: number; out: number }; label: string }>; in: number; out: number } {
+  const n = (v: number) => v.toLocaleString('en-GB')
+  return {
+    bars: days.map((d) => ({ id: d.day, value: d.in + d.out, parts: { in: d.in, out: d.out }, label: `${dayWords(d.day)}: ${n(d.in)} in, ${n(d.out)} out` })),
+    in: days.reduce((sum, d) => sum + d.in, 0),
+    out: days.reduce((sum, d) => sum + d.out, 0),
+  }
 }
 
 // ── Rows ──

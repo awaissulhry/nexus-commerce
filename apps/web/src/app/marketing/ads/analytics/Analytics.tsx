@@ -15,6 +15,7 @@ import { Card } from '../_parts/Card'
 import { ReadingLines } from '../_parts/states'
 import { whereAsked } from '../_parts/whereAsked'
 import { useAddress } from '../_today/useAddress'
+import { useLastPart } from '../_today/useLastPart'
 import { useWriteBlockOf } from '../_shell/WriteBlocked'
 import { useRead } from '../campaigns/_manager/read'
 import { useAdsSync } from '../rules-automation/_shared/adsBus'
@@ -29,10 +30,12 @@ import '../_insight/insight.css'
 
 const SUB = { market: 'What buyers search, how much of it you get, and what to do about it.', ours: 'Searches where two of your own campaigns want the same buyer.', audiences: 'Show ads to a group of people, not only to a search.' } as const
 type Tab = keyof typeof SUB
+const LATER = ['ours', 'audiences']
 const NOTE = { full: undefined, thin: 'Amazon sent too little', broken: 'Read in a wrong way', none: undefined } as const
 
 export function Analytics() {
   const [q, put] = useAddress(fromOld), where = useWhere(), amazon = whereAsked('amazon', where), ebay = where.has('ebay'), ready = where.ready && where.list.state !== 'reading', raw = q.get('tab') ?? 'market', tab: Tab = raw in SUB ? (raw as Tab) : 'market', week = q.get('week')
+  const keepPart = useLastPart('analytics', 'tab', LATER, put)
   const held = usePermission('ads.campaigns.manage') ? null : 'Needs the permission to change campaigns', on = ready && amazon.on, of = amazon.markets?.length ? `markets=${amazon.markets.join(',')}` : ''
   const market = useRead<AdsMarketAnswer>(on && tab !== 'ours' ? `/advertising/insight/market?${of}${week ? `&week=${week}` : ''}` : null, { strict: true }), clashes = useRead<AdsClashesAnswer>(on ? `/advertising/insight/clashes?${of}` : null, { strict: true })
   const again = useRef<() => void>(() => {}); again.current = () => { market.again(); clashes.again() }
@@ -45,7 +48,7 @@ export function Analytics() {
     <AdsPage where title="Analytics" subtitle={SUB[tab]} actions={<>
       {tab === 'market' && on && weeks.length > 0 && <Listbox size="sm" width={204} ariaLabel="Week" value={shown ?? ''} onChange={(w) => put({ week: w, open: null })} options={weeks.map((w) => ({ value: w.week, label: `Week ${weekWords(w.week)}`, ...(NOTE[w.state] ? { note: NOTE[w.state] } : {}) }))} />}
       <ToolbarButton icon={<RefreshCw size={14} />} label="Read again" onClick={() => again.current()} /></>}>
-      <Tabs size="lg" overflow="scroll" ariaLabel="Parts of Analytics" tabs={[{ id: 'market', label: 'Market' }, { id: 'ours', label: 'We against ourselves', ...(n ? { count: n } : {}) }, { id: 'audiences', label: 'Audiences (AMC)' }]} active={tab} onChange={(id) => put({ tab: id === 'market' ? null : id, open: null, view: null })} />
+      <Tabs size="lg" overflow="scroll" ariaLabel="Parts of Analytics" tabs={[{ id: 'market', label: 'Market' }, { id: 'ours', label: 'We against ourselves', ...(n ? { count: n } : {}) }, { id: 'audiences', label: 'Audiences (AMC)' }]} active={tab} onChange={(id) => { const part = id === 'market' ? null : id; keepPart(part); put({ tab: part, open: null, view: null }) }} />
       {ready && amazon.on && ebay && tab !== 'audiences' && <p className="ads-small ads-sub">You see Amazon here: eBay does not say what all buyers search.</p>}
       {!ready ? <ReadingLines rows={8} label="where you look" />
         : !amazon.on && tab !== 'audiences' ? <Card title="Only Amazon has these numbers"><EmptyState icon={<PackageSearch size={24} aria-hidden />} title="eBay does not show what all buyers search" description="eBay gives numbers only for your own listings and keywords. You find them in the Ad Manager." action={<span className="ads-row"><Button asChild><AdsLink href="/marketing/ads/campaigns?chs=ebay">Open eBay in the Ad Manager</AdsLink></Button><Button variant="primary" onClick={() => where.set({ channels: ['amazon'], markets: null, places: null })}>Show Amazon</Button></span>} /></Card>

@@ -24,7 +24,7 @@ describe('the Google channel (Google Ads step 1a)', () => {
   it('has a read-only rail: its Ad Manager and the place its accounts are chosen', () => {
     expect(GOOGLE_ADS_NAV.map((n) => [n.label, n.route, n.href ?? null])).toEqual([
       ['Ad Manager', 'google', null],
-      ['Settings', 'google-settings', '/settings/channels/google'],
+      ['Settings', 'google-settings', '/channels?type=google&part=connection'],
     ])
   })
 
@@ -70,7 +70,7 @@ describe('the Meta channel (Meta ads step 2)', () => {
   it('has a read-only rail: its Ad Manager and the place its connection and ad account are set', () => {
     expect(META_ADS_NAV.map((n) => [n.label, n.route, n.href ?? null])).toEqual([
       ['Ad Manager', 'meta', null],
-      ['Settings', 'meta-settings', '/settings/channels/meta'],
+      ['Settings', 'meta-settings', '/channels?type=meta&part=connection'],
     ])
     expect(navFor('meta')).toBe(META_ADS_NAV)
   })

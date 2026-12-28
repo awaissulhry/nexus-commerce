@@ -66,7 +66,7 @@ export function Reporting({ reports }: { /** How many reports there are. */ repo
           : tab === 'brand' ? (amazon.on ? <Brand q={q} put={put} markets={amazon.markets} arrange={arrange} round={round} again={again} /> : <OnlyAmazon title="Only Amazon has brand numbers" says="Only Amazon compares your brand with others. Choose Amazon in “Where”." />)
             : tab === 'explorer' ? <Explorer q={q} put={put} where={where} query={query} days={days} campaigns={campaigns} />
               : tab === 'hours' ? (!amazon.on || !market ? <OnlyAmazon title="No hours here" says={amazon.on ? 'No market you chose has ads on Amazon.' : 'Only Amazon sends numbers of each hour. Choose Amazon in “Where”.'} /> : <Hours q={q} put={put} read={hours} market={market} markets={markets} arrange={arrange} />)
-                : <Reports q={q} put={put} />}</Part>
+                : <Reports q={q} put={put} onlyEbay={where.only('ebay')} />}</Part>
     </AdsPage>
   )
 }

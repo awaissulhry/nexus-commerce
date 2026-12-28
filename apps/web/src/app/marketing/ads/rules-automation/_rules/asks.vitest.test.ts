@@ -30,5 +30,8 @@ describe('what a yes does', () => {
     const at = Date.parse('2026-01-02T10:00:00Z'), base = { status: 'PENDING', createdAt: '2026-01-02T08:00:00Z', expiresAt: null }
     expect(ebayLine({ ...base, id: 'p', kind: 'bid_down_keyword', entityRef: { keywordText: 'boots', campaignName: 'Boots', campaignId: 'c1', marketplace: 'EBAY_IT' }, proposedAction: { from: 46, to: 39 }, reasoning: { windowDays: 14, facts: { clicks: 11, soldQty: 0 } } }, 'ebay:r', at)).toMatchObject({ name: 'boots', now: '€0.46', next: '€0.39', own: false, why: '11 clicks, 0 sold, 14 days' })
     expect(ebayLine({ ...base, id: 'q', kind: 'adjust_ad_rate', entityRef: { listingId: '123' }, proposedAction: { from: 8, to: 7.2 } }, 'ebay:r', at)).toMatchObject({ name: 'Listing 123', now: '8%', next: '7.2%', nextCents: null })
+    // The name of the listing stands there when it is known; a bid of the United Kingdom is in pounds.
+    expect(ebayLine({ ...base, id: 'q', kind: 'adjust_ad_rate', title: 'Boots for snow', entityRef: { listingId: '123' }, proposedAction: { from: 8, to: 7.2 } }, 'ebay:r').name).toBe('Boots for snow')
+    expect(ebayLine({ ...base, id: 'u', kind: 'bid_down_keyword', entityRef: { keywordText: 'boots', marketplace: 'EBAY_GB' }, proposedAction: { from: 50, to: 40 } }, 'ebay:r').currency).toBe('GBP')
   })
 })

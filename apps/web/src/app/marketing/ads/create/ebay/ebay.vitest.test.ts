@@ -16,6 +16,14 @@ describe('rates', () => {
     expect(sumOf(f, all)).toMatchObject({ stays: [{ itemId: '2' }], over: [{ itemId: '1' }], blind: [{ itemId: '3' }], soldCents: 20_000, monthCents: 5_500 }); expect(sumOf({ ...f, moves: ['2'] }, all).mine).toHaveLength(3)
     expect(sumOf({ ...f, way: 'dyn', cap: '41', rates: {} }, all).over.map((x) => x.itemId)).toEqual(['1'])
   })
+  it('one rate for all picked listings, also the ones that are picked later; a rate of its own is stronger', () => {
+    const f = form('general', { same: '6', rates: { 3: '9,5' } })
+    expect([l('1'), l('2', { breakEvenPct: null }), l('3')].map((x) => rateText(f, x))).toEqual(['6', '6', '9,5'])
+    expect((ebayBody('general', f, [l('1')]) as { items: Array<{ ratePct: number }> }).items[0]!.ratePct).toBe(6)
+    expect(ebayStops('general', { ...f, name: 'Lamps', market: 'IT', same: '1' }, [l('1')], { today: '2026-03-10', account: '', many: false, seen: false }).map((x) => x.id)).toEqual(['rates'])
+    // The draft of the page before kept one rate for all of them.
+    expect(fromOld('general', JSON.stringify({ v: 1, selected: ['1'], globalRate: '7' }))).toMatchObject({ same: '7' })
+  })
   it('the steps of the rate finder', () => { expect(ladderOf({ from: '2', to: '8', step: '1', days: '7' })).toEqual({ steps: 7, days: 49 }); expect(ladderOf({ from: '2', to: '8', step: '4', days: '1' })).toEqual({ steps: 3, days: 3 }); expect(ladderOf({ from: '8', to: '8', step: '1', days: '7' })).toBeNull() })
 })
 describe('what holds the start', () => {
@@ -57,6 +65,10 @@ describe('what came back', () => {
 })
 describe('names, families, addresses', () => {
   it('an idea for the name, never over 80 letters', () => { expect(nameIdea('general', form('general'), ['Alfa', 'Alfa'], 'general-cps-all-IT-012')).toBe('Alfa | IT | eBay General 012'); expect(nameIdea('general', form('general', { tpl: 'clear' }), ['A', 'B'], null)).toBe('2 products | IT | eBay clear stock'); expect(nameIdea('smart', form('smart'), ['x'.repeat(200)], null)).toHaveLength(80) })
+  it('two listings of one product stand together, also when each one names another size; the product gives the name', () => {
+    const family = { id: 'coat', name: 'Coat' }, f = families([l('1', { productId: 'coat-s', productName: 'Coat S', family }), l('2', { productId: 'coat-m', productName: 'Coat M', family }), l('3', { productId: 'p2', productName: 'Beta', family: null })])
+    expect(f.map((x) => [x.key, x.name, x.list.length]).sort()).toEqual([['coat', 'Coat', 2], ['p2', 'Beta', 1]])
+  })
   it('the best of each family; one that sold nothing has no best', () => {
     const f = families([l('1'), l('2', { trailingSales30dCents: 50 }), l('3', { productId: 'p2', productName: 'Beta', trailingSales30dCents: 0 }), l('4', { productId: 'p2', trailingSales30dCents: 0 }), l('5', { productId: null, title: 'Alone' })])
     expect(f.map((x) => bestOf(x)?.itemId ?? null)).toEqual(['1', null, null]); expect(bests(f).map((x) => x.itemId).sort()).toEqual(['1', '5'])

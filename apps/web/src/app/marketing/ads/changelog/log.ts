@@ -16,13 +16,17 @@ export const WENT_CHOICE: ReadonlyArray<{ id: string; label: string }> = [
 ]
 const list = (v: string | null) => [...new Set((v ?? '').split(',').map((x) => x.trim()).filter(Boolean))]
 
-export interface LogChoice { from: string; to: string; maker: AdsTodayMaker[]; what: string[]; went: string[]; by: string | null; product: string | null; campaign: string | null; portfolio: string | null; q: string; hourly: boolean; back: boolean; noname: boolean; noreason: boolean; page: number; per: number }
+/** The columns the server can sort by, over all pages. Nothing chosen: the newest first. */
+export const LOG_SORTS = ['when', 'who', 'name', 'market', 'shop'] as const
+export type LogSort = (typeof LOG_SORTS)[number]
+export interface LogChoice { from: string; to: string; maker: AdsTodayMaker[]; what: string[]; went: string[]; by: string | null; product: string | null; campaign: string | null; portfolio: string | null; q: string; hourly: boolean; back: boolean; noname: boolean; noreason: boolean; page: number; per: number; sort: LogSort; dir: 'asc' | 'desc' }
 const DAY = 86_400_000
 export function choiceOf(p: URLSearchParams, now = new Date()): LogChoice {
   const day = (k: string) => { const v = p.get(k); return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null }, on = (k: string) => p.get(k) === '1', n = (k: string, d: number, most: number) => { const v = Number(p.get(k)); return Number.isInteger(v) && v >= 1 && v <= most ? v : d }
   return {
     from: day('from') ?? ymd(new Date(now.getTime() - 6 * DAY)), to: day('to') ?? ymd(now), maker: list(p.get('maker')).filter((m): m is AdsTodayMaker => (ADS_TODAY_MAKERS as readonly string[]).includes(m)), what: list(p.get('what')).filter((w) => WHAT.some((x) => x.id === w)), went: list(p.get('went')).filter((w) => WENT_CHOICE.some((x) => x.id === w)),
     by: p.get('by'), product: p.get('product'), campaign: p.get('campaign'), portfolio: p.get('portfolio'), q: p.get('q') ?? '', hourly: on('hourly') || list(p.get('maker')).includes('plan'), back: on('back'), noname: on('noname'), noreason: on('noreason'), page: n('page', 1, 1000), per: n('per', 50, 200),
+    sort: LOG_SORTS.find((s) => s === p.get('sort')) ?? 'when', dir: p.get('dir') === 'asc' ? 'asc' : 'desc',
   }
 }
 /** The question to the server: the places of the bar "Where" and this choice. `head`: only the time and the places. */
@@ -32,6 +36,7 @@ export function queryOf(c: LogChoice, where: Record<string, string>, head = fals
   const put = (k: string, v: string | null) => { if (v) p.set(k, v) }
   put('maker', c.maker.join(',')); put('what', c.what.flatMap((w) => WHAT.find((x) => x.id === w)?.kinds ?? []).join(',')); put('went', c.went.join(',')); put('by', c.by); put('product', c.product); put('campaign', c.campaign); put('portfolio', c.portfolio); put('q', c.q.trim())
   put('back', c.back ? '1' : null); put('noname', c.noname ? '1' : null); put('noreason', c.noreason ? '1' : null); p.set('page', String(c.page)); p.set('per', String(c.per))
+  if (c.sort !== 'when' || c.dir !== 'desc') { p.set('sort', c.sort); p.set('dir', c.dir) }
   return p.toString()
 }
 export const isNarrowed = (c: LogChoice): boolean => c.maker.length > 0 || c.what.length > 0 || c.went.length > 0 || !!(c.by || c.product || c.campaign || c.portfolio || c.q.trim()) || c.back || c.noname || c.noreason

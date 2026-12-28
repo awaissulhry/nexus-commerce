@@ -10,6 +10,9 @@
  *   from, to        calendar days YYYY-MM-DD in the operator's zone, both inclusive
  *   q               SKU or product name contains (case ignored)
  *   document        every line of one document, by the `document.key` a row carries (movement-document.ts)
+ *   actor           who did it: one or several `actor` values as stored, comma separated; `-` = nobody is written there; `amazon` =
+ *                   every change at an Amazon FBA location (the page writes "Amazon" there, whoever read it). The others leave
+ *                   Amazon FBA out, so a filter shows exactly the rows that name that person
  *   cursor          the `nextCursor` of the previous page
  *
  * Each row also carries `product` ({ id, sku, name, thumbnailUrl }) and `location` ({ id, code, name, type }) so a list can show
@@ -21,11 +24,14 @@
  * lines that document has), null when the movement stands alone.
  * The first page (no cursor) also carries `total`: every row the filters match. `count` stays the page length.
  * `exportStockMovements` writes the same filtered rows as CSV (GET /api/stock/movements/export.csv).
+ * `stockMovementDays` adds up what came in and went out per day of the last 14 days for the same filters, from and to left out
+ * (GET /api/stock/movements/days). `stockMovementPeople` lists who made movements, for the By filter (GET …/movements/people).
  */
 import { StockMovementReason, type Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { spreadsheetSafe } from '../pim/listing-readiness-export.service.js'
 import { buildCsv } from '../stock-import-export.js'
+import { lastDays, listOf } from './day-counts.js'
 import { documentWhere, withMovementDocuments } from './movement-document.js'
 import { withMovementNames } from './movement-names.js'
 import { PRODUCT_PHOTO, photoUrl } from './product-photo.js'
@@ -83,6 +89,9 @@ export async function movementWhere(query: Record<string, unknown>): Promise<Pri
     and.push(where)
   }
 
+  const actors = listOf(query.actor)
+  if (actors.length) and.push(byWhere(actors))
+
   const q = text(query.q)
   if (q) {
     const matched = await prisma.product.findMany({
@@ -94,6 +103,22 @@ export async function movementWhere(query: Record<string, unknown>): Promise<Pri
     and.push({ productId: { in: matched.map((p: { id: string }) => p.id) } })
   }
   return and
+}
+
+/** Every change at an Amazon FBA location reads "Amazon"; nobody written there reads "-". */
+const BY_AMAZON = 'amazon', BY_NOBODY = '-'
+const NOT_AMAZON: Prisma.StockMovementWhereInput = { OR: [{ locationId: null }, { location: { type: { not: 'AMAZON_FBA' } } }] }
+
+function byWhere(actors: readonly string[]): Prisma.StockMovementWhereInput {
+  const named = actors.filter((a) => a !== BY_AMAZON && a !== BY_NOBODY)
+  const own: Prisma.StockMovementWhereInput[] = [
+    ...(named.length ? [{ actor: { in: named } }] : []),
+    ...(actors.includes(BY_NOBODY) ? [{ actor: null }] : []),
+  ]
+  return { OR: [
+    ...(own.length ? [{ AND: [NOT_AMAZON, { OR: own }] }] : []),
+    ...(actors.includes(BY_AMAZON) ? [{ location: { type: 'AMAZON_FBA' as const } }] : []),
+  ] }
 }
 
 /** Newest first, then by id: the keyset the cursor walks. */
@@ -155,6 +180,30 @@ async function readMovementRows(where: Prisma.StockMovementWhereInput, take: num
     bin: m.bin ?? null,
     product: productById.get(m.productId) ?? null,
   }))
+}
+
+/* ── The chart and the By filter ─────────────────────────────────────── */
+
+/** Units in and out of our own warehouses per day (holds change nothing, so they add 0). A transfer is out at one and in at the other. */
+export async function stockMovementDays(query: Record<string, unknown>, now: Date = new Date()): Promise<{ days: Array<{ day: string; in: number; out: number }> }> {
+  const days = lastDays(now)
+  const filters = await movementWhere({ ...query, from: null, to: null })
+  const rows = filters === null ? [] : await prisma.stockMovement.findMany({
+    where: { AND: [...filters, { createdAt: { gte: days.start } }, { change: { not: 0 } }, { location: { type: 'WAREHOUSE' } }] },
+    select: { createdAt: true, change: true },
+  })
+  for (const r of rows) days.add(r.createdAt, r.change > 0 ? { in: r.change } : { out: -r.change })
+  return { days: days.list((sum) => ({ in: sum.in ?? 0, out: sum.out ?? 0 })) }
+}
+
+/** Who made movements away from Amazon FBA: each stored `actor` once with the person's name when it is one; null = nobody is written there. */
+export async function stockMovementPeople(): Promise<{ people: Array<{ actor: string | null; actorName: string | null }>; amazon: boolean }> {
+  const [actors, amazon] = await Promise.all([
+    prisma.stockMovement.groupBy({ by: ['actor'], where: NOT_AMAZON }),
+    prisma.stockMovement.findFirst({ where: { location: { type: 'AMAZON_FBA' } }, select: { id: true } }),
+  ])
+  const named = await withMovementNames(actors.map((a: { actor: string | null }) => ({ actor: a.actor })))
+  return { people: named.map((p) => ({ actor: p.actor, actorName: p.actorName })), amazon: amazon !== null }
 }
 
 /* ── CSV export (GET /api/stock/movements/export.csv) ─────────────────────────────────────── */

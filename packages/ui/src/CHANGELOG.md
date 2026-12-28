@@ -1,3 +1,10 @@
+## a-sum-in-a-number-field — 2026-12-28
+
+No new prop; nothing to change in a feature.
+- **FormulaCellEditor** (number cells of a column without formulas): a sum ("=10*2", "10+5") saves nothing. The field keeps its value and says
+  that it does not calculate. Before, only the sign was left out: "=10*2" became 102, and Tab saved it. Taking something away makes it a
+  number again. New in `grid/editors`: `startsSum`, `NO_SUMS_MESSAGE`.
+
 ## five-small-repairs — 2026-12-27
 
 No new prop; nothing to change in a feature.

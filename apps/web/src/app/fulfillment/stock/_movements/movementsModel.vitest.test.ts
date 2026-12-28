@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_MOVEMENTS_PARAMS, REASON_GROUPS, apiReasons, asOfFile, asOfMatches, asOfRows, clearedMovements, cursorStep, daysBefore, documentLines, linesQuery, otherLinesWords,
+  DEFAULT_MOVEMENTS_PARAMS, REASON_GROUPS, apiReasons, asOfFile, asOfMatches, asOfRows, byOptions, byParam, clearedMovements, cursorStep, daysBefore, daysQuery, documentLines, inOutDays, linesQuery, otherLinesWords,
   exportQuery, movementFiltersOn, movementRow, movementsQuery, parseMovementsParams, rangeWords, referenceWords,
   serializeMovementsParams, subReason, type ApiMovement,
 } from './movementsModel'
@@ -57,6 +57,28 @@ describe('reads', () => {
     const s = parseMovementsParams('q=jacket&sku=GALE-JKT&reason=count&from=2026-12-01')
     expect(movementsQuery(s, 'loc1', 50, 'c1')).toBe('q=GALE-JKT&reason=INVENTORY_COUNT&locationId=loc1&from=2026-12-01&limit=50&cursor=c1')
     expect(exportQuery(s, null)).toBe('q=GALE-JKT&reason=INVENTORY_COUNT&from=2026-12-01')
+  })
+
+  it('by person: one choice per name the By column writes, sent as the names are stored; an unknown one finds nothing', () => {
+    const answer = { people: [{ actor: 'cmabcdefghijklmnopqrstuvw', actorName: 'Anna Test' }, { actor: 'anna@example.test', actorName: 'Anna Test' }, { actor: 'system:orders', actorName: null }, { actor: 'cycle-count-cron', actorName: null }, { actor: null, actorName: null }], amazon: true }
+    const options = byOptions(answer, ['Bruno'])
+    expect(options.map((o) => o.label)).toEqual(['Anna Test', 'Bruno', 'Amazon', 'System'])
+    expect(byParam(options, ['Anna Test'])).toBe('cmabcdefghijklmnopqrstuvw,anna@example.test')
+    expect(byParam(options, ['System', 'Amazon'])).toBe('amazon,system:orders,cycle-count-cron,-')
+    expect(byParam(options, ['Bruno'])).toBe('__none__')
+    expect(byParam(options, [])).toBeNull()
+    const s = parseMovementsParams('by=Anna Test,System&from=2026-12-01&to=2026-12-01&reason=count')
+    expect([s.by, movementFiltersOn(s), clearedMovements(s).by]).toEqual([['Anna Test', 'System'], 3, []])
+    expect(parseMovementsParams(serializeMovementsParams(s))).toEqual(s)
+    expect(exportQuery(s, null, 'a,b')).toBe('reason=INVENTORY_COUNT&actor=a%2Cb&from=2026-12-01&to=2026-12-01')
+    // The chart keeps the filters and leaves the picked day out.
+    expect(daysQuery(s, 'loc1', 'a')).toBe('reason=INVENTORY_COUNT&locationId=loc1&actor=a')
+  })
+
+  it('in and out per day: the words of a day, the parts and the sums', () => {
+    const v = inOutDays([{ day: '2026-12-08', in: 1200, out: 3 }, { day: '2026-12-09', in: 0, out: 0 }])
+    expect(v.bars[0]).toEqual({ id: '2026-12-08', value: 1203, parts: { in: 1200, out: 3 }, label: '8 Dec: 1,200 in, 3 out' })
+    expect([v.in, v.out]).toEqual([1200, 3])
   })
 
   it('finds the cursor of a page, or the nearest one to walk from', () => {
@@ -125,6 +147,7 @@ describe('as of a date', () => {
   it('words for a range and a day count back', () => {
     expect(rangeWords('2026-12-01', '2026-12-14')).toBe('1–14 Dec')
     expect(rangeWords('2026-11-20', '2026-12-14')).toBe('20 Nov – 14 Dec')
+    expect(rangeWords('2026-12-08', '2026-12-08'), 'a day picked in the chart').toBe('8 Dec')
     expect(rangeWords('', '')).toBe('')
     expect(daysBefore('2026-12-14', 90)).toBe('2026-09-15')
   })

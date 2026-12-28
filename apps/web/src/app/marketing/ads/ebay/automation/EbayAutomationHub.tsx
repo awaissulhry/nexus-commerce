@@ -18,10 +18,11 @@ import { Banner, Tabs } from '@/design-system/components'
 import { AdsLink } from '../../_frame'
 import { StepUp, type Higher } from '../../rules-automation/_rules/StepUp'
 import { ebayWrite, haltNow } from './_lib/press'
+import { haltWords } from './_lib/rules'
 
 const TABS = [
   { key: 'rules', label: 'Rules' },
-  { key: 'drift', label: 'Drift' },
+  { key: 'drift', label: 'Changed at eBay' },
 ]
 
 export function EbayAutomationHub() {
@@ -68,16 +69,16 @@ export function EbayAutomationHub() {
     <div className="h10-rules-page eb-root">
       <AdsPageHeader
         channel="ebay"
-        title="eBay Rules & Automation"
-        subtitle="Rules propose; you approve — or grant autopilot within hard margin guardrails. Everything is audited and reversible."
+        title="eBay rules"
+        subtitle="A rule asks you, or works alone inside your limits. You see each change, and you can take it back."
         markets={['EBAY_IT']} market="EBAY_IT" onMarketChange={() => {}}
         showDataSync={false} showDateRange={false}
-        primaryAction={{ label: 'Evaluate now', onClick: () => void act(() => postEbayAds('/automation/evaluate', {}), 'evaluation run') }}
+        primaryAction={{ label: 'Evaluate now', onClick: () => void act(() => postEbayAds('/automation/evaluate', {}), 'The rules looked.') }}
       />
       <SandboxBanner mode={writeMode} />
 
       {state?.state.halted && (
-        <div className="eb-halted"><Banner tone="danger" title="Automation HALTED" action={<Button size="sm" onClick={resume}>Resume…</Button>}>{state.state.haltReason ?? 'no reason recorded'}</Banner></div>
+        <div className="eb-halted"><Banner tone="danger" title="All eBay rules are stopped" action={<Button size="sm" onClick={resume}>Start again…</Button>}>{haltWords(state.state.haltReason)}</Banner></div>
       )}
       {up && <StepUp up={up} onChanged={() => {}} onClose={() => { setUp(null); setBump((b) => b + 1) }} />}
 

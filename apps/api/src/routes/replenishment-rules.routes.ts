@@ -5,14 +5,19 @@
  *   GET /api/fulfillment/replenishment/rules/:productId                      one product (defaults when none stored)
  *   PUT /api/fulfillment/replenishment/rules/:productId                      { expectedUpdatedAt, source?, ...fields }
  *   PUT /api/fulfillment/replenishment/rules                                 { rows: [{ productId, expectedUpdatedAt, ...fields }] }
+ *   GET /api/fulfillment/replenishment/old-reorder-points                    points typed on the old Stock page that differ
+ *   GET /api/fulfillment/replenishment/automation/rules/:id/on-sku?productId=   one automation rule on one SKU (rule-test.service.ts)
  *
  * Permissions: the /api/fulfillment/replenishment prefix (view to read, run to save). Who saved comes from the session.
  * A stale token answers 409 STALE_RULE with what is stored now.
  */
 import type { FastifyInstance, FastifyReply } from 'fastify'
+import { FIELDS } from '@nexus/shared/permissions'
 import { sessionActor } from '../lib/auth/request-permission.js'
+import { seesPart } from '../lib/auth/sees-money.js'
+import { RuleTestError, testRuleOnSku } from '../services/replenishment/rule-test.service.js'
 import {
-  RuleError, listRules, parseExpectedUpdatedAt, parseRulePatch, readRule, saveRule, saveRules, type RuleSource,
+  RuleError, listOldPoints, listRules, parseExpectedUpdatedAt, parseRulePatch, readRule, saveRule, saveRules, type RuleSource,
 } from '../services/replenishment/rules.service.js'
 
 const BULK_MAX = 500
@@ -63,5 +68,21 @@ export default async function replenishmentRulesRoutes(app: FastifyInstance) {
       const r = await saveRules({ rows: rows as never, actor: sessionActor(request) ?? null })
       return { ok: r.notSaved.length === 0, ...r }
     } catch (err) { return fail(reply, err, 'bulk save', request.log) }
+  })
+
+  app.get('/fulfillment/replenishment/old-reorder-points', async (request, reply) => {
+    try {
+      return await listOldPoints()
+    } catch (err) { return fail(reply, err, 'old points', request.log) }
+  })
+
+  app.get<{ Params: { id: string }; Querystring: { productId?: string } }>('/fulfillment/replenishment/automation/rules/:id/on-sku', async (request, reply) => {
+    try {
+      if (!request.query.productId) throw new RuleError(400, 'PRODUCT_REQUIRED', 'Pick a SKU first.')
+      return await testRuleOnSku(request.params.id, request.query.productId, seesPart(request, FIELDS.financialsCostsView))
+    } catch (err) {
+      if (err instanceof RuleTestError) return reply.code(404).send({ ok: false, code: err.code, error: err.message })
+      return fail(reply, err, 'test on a SKU', request.log)
+    }
   })
 }

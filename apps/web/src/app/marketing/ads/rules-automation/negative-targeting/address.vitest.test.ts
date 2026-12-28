@@ -6,7 +6,7 @@ describe('old addresses', () => {
   const now = (s: string) => modernAddress(s)
   it('the lists keep their meaning in new words', () => {
     expect(now('show=turned-on')).toBe('show=on')
-    expect(now('show=clashes&market=IT')).toBe('show=clash&market=IT')
+    expect(now('show=clashes&market=IT')).toBe('show=clash&mks=IT')
     expect(now('view=stopped&show=turned-on')).toBe('view=stopped&show=on')
     expect(now('view=stopped&show=kept')).toBe('view=stopped&show=paused')
     expect(now('view=stopped&show=negated')).toBe('view=stopped&show=blocked')

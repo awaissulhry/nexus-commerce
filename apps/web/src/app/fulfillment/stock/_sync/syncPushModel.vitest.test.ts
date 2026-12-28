@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower, isNeedsYou, pct, problemWords, problemsByChannel,
+  addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower, healWords, isNeedsYou, pct, problemWords, problemsByChannel,
   pushTickWords, pushable, readCount, retryFailedWords, failedListings, retryScopeWords, rowStatus, statusChipWords, statusCounts, suppressWords, towerChannels, tickedPush, towerItems, whereWords, worstOf,
   type PushAlert, type TowerCell, type TowerRow,
 } from './syncPushModel'
@@ -151,5 +151,14 @@ describe('Push health — the old words (ST-15)', () => {
     let list: PushAlert[] = []
     for (let n = 0; n < 7; n++) list = addAlert(list, { id: String(n), type: 't', tone: 'info', title: '', body: '', at: n })
     expect(list.map((a) => a.id)).toEqual(['6', '5', '4', '3', '2'])
+  })
+})
+
+describe('push heal', () => {
+  it('says what the last run sent again and left, from the line the run wrote', () => {
+    expect(healWords('mode=on candidates=5 healed=2 skipped: newer_row=1 error=2 durationMs=912')).toBe('2 sent again · 3 left as they are')
+    expect(healWords('mode=on candidates=0 healed=0 durationMs=9')).toBe('0 sent again')
+    expect(healWords('mode=count candidates=4 wouldHeal=4 listings=a,b durationMs=9')).toBe('4 would be sent again (it only counts now)')
+    expect(healWords(null)).toBe('')
   })
 })

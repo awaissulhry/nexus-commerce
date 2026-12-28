@@ -36,7 +36,8 @@ const NEAR = 3
 const SIZE = 25
 const SORTS: Record<'spend' | 'sales' | 'orders' | 'clicks' | 'views', (l: EbayListing) => number> = { spend: (l) => l.feesCents ?? 0, sales: (l) => l.salesCents ?? 0, orders: (l) => l.orders, clicks: (l) => l.clicks, views: (l) => l.views }
 
-export function EbayListings({ q, onWords, markets, days, phone, testMode, tools, onChanged }: { q: string; onWords: (q: string) => void; markets: ReadonlySet<string> | null; days: Days; phone: boolean; testMode: boolean; tools: ReactNode; onChanged: (o: readonly Outcome[]) => void }) {
+/** `start`: the filters it opens with (a tile of another page that counted these listings). */
+export function EbayListings({ q, onWords, markets, days, phone, testMode, tools, start, onChanged }: { q: string; start?: Record<string, string[]>; onWords: (q: string) => void; markets: ReadonlySet<string> | null; days: Days; phone: boolean; testMode: boolean; tools: ReactNode; onChanged: (o: readonly Outcome[]) => void }) {
   const router = useRouter(), inBusiness = useWorkspaceHref()
   const read = useRead<WireListings>(`/ebay-ads/products?${new URLSearchParams({ startDate: days.from, endDate: days.to, marketplace: 'all' })}`)
   // The rates stand with the ads: two pages of 200, then a rate is a dash with its reason.
@@ -44,7 +45,7 @@ export function EbayListings({ q, onWords, markets, days, phone, testMode, tools
   const ads = useRead<AdsPage>(adsPath(1)), ads2 = useRead<AdsPage>((ads.data?.page.pages ?? 1) > 1 ? adsPath(2) : null)
   const groups = useMemo(() => (read.data ? listingGroups(read.data, ratesOf([...(ads.data?.lines ?? []), ...(ads2.data?.lines ?? [])])) : null), [read.data, ads.data, ads2.data])
 
-  const [picks, setPicks] = useState<Record<string, string[]>>({}), [ranges, setRanges] = useState<Record<string, string>>({}), [page, setPage] = useState(1), [size, setSize] = useState(SIZE), [sort, setSort] = useState<{ sort: 'spend' | 'sales' | 'orders' | 'clicks' | 'views' | 'name'; dir: 'asc' | 'desc' }>({ sort: 'spend', dir: 'desc' })
+  const [picks, setPicks] = useState<Record<string, string[]>>(start ?? {}), [ranges, setRanges] = useState<Record<string, string>>({}), [page, setPage] = useState(1), [size, setSize] = useState(SIZE), [sort, setSort] = useState<{ sort: 'spend' | 'sales' | 'orders' | 'clicks' | 'views' | 'name'; dir: 'asc' | 'desc' }>({ sort: 'spend', dir: 'desc' })
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set()), [wide, setWide] = useState<ReadonlySet<string>>(new Set()), [picked, setPicked] = useState<Row[]>([]), [win, setWin] = useState<Win | null>(null), [menu, setMenu] = useState<MenuAt<Row> | null>(null)
   useEffect(() => { setPage(1); setPicked([]) }, [q, picks, ranges, markets, size])
   const fits = useMemo(() => {

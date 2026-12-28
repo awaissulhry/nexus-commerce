@@ -16,7 +16,7 @@ import {
   type Applied, type CommitKind, type FormulaCandidate,
 } from './formulaEditing'
 import { EDITOR_KEY_HINT } from './editorHint'
-import { acceptNumberEdit, NUMBER_ONLY_MESSAGE, numberCommitText, numberStart } from './numberEntry'
+import { acceptNumberEdit, NO_SUMS_MESSAGE, NUMBER_ONLY_MESSAGE, numberCommitText, numberStart, startsSum } from './numberEntry'
 import { assignRefColours, colourFor } from './formulaPalette'
 import { errorMarkAt, functionHint, previewLine, unknownRefNames, type FormulaFunctionDoc, type FormulaPreviewResponse } from './formulaPreview'
 import { callAt, refsOf, tokenizeForDisplay, type Token } from './formulaTokens'
@@ -99,7 +99,7 @@ export function suppressFormulaKeys({ event, editing, api, column, node }:
   if (!editor) return false
   return event.key === 'Enter' || event.key === 'Escape' ||
     (editor.getAttribute('data-completions') === 'true' && ['Tab', 'ArrowUp', 'ArrowDown'].includes(event.key)) ||
-    (editor.getAttribute('data-formula') === 'true' && event.key === 'Tab')
+    ((editor.getAttribute('data-formula') === 'true' || editor.getAttribute('data-sum') === 'true') && event.key === 'Tab')
 }
 
 /** The class that tells `grid.css` this cell's editor sits UNDER it, so its value stays painted (#769 is for `over`). */
@@ -141,6 +141,8 @@ export const FormulaCellEditor = forwardRef<unknown, FormulaEditorParams>(functi
   const textRef = useRef(initial)
   const touched = useRef(start.touched)
   const [numberMessage, setNumberMessage] = useState(start.refused ? NUMBER_ONLY_MESSAGE : '')
+  /** A sum was typed into a field that does not calculate: nothing more goes in and nothing is saved, until the person takes something away. */
+  const sum = useRef(false)
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null)
   const overlayRef = useRef<HTMLDivElement | null>(null)
   const formula = formulasOn && isFormulaDraft(text)
@@ -183,13 +185,16 @@ export const FormulaCellEditor = forwardRef<unknown, FormulaEditorParams>(functi
        text not a number is refused, the text stays, and the caret goes back to where the edit began. */
     if (commitKind === 'number') {
       const prev = textRef.current
-      if (acceptNumberEdit(prev, next.text, formulasOn).refused) {
-        setNumberMessage(NUMBER_ONLY_MESSAGE)
+      const more = sum.current && next.text.length > prev.length
+      if (more || acceptNumberEdit(prev, next.text, formulasOn).refused) {
+        if (startsSum(prev, next.text)) { sum.current = true; onValueChange?.(original) }
+        setNumberMessage(sum.current ? NO_SUMS_MESSAGE : NUMBER_ONLY_MESSAGE)
         const at = Math.max(0, Math.min(prev.length, next.caret - (next.text.length - prev.length)))
         requestAnimationFrame(() => { inputRef.current?.setSelectionRange(at, at) })
         return
       }
     }
+    sum.current = false
     setNumberMessage('')
     textRef.current = next.text
     touched.current = true
@@ -201,9 +206,9 @@ export const FormulaCellEditor = forwardRef<unknown, FormulaEditorParams>(functi
     setPickMessage('')
     // updateValue is synchronous: even an immediate Enter reads the latest keystroke.
     report(next.text)
-  }, [report, commitKind, formulasOn])
+  }, [report, commitKind, formulasOn, onValueChange, original])
   useEffect(() => { if (touched.current) report(initial) }, [])
-  useGridCellEditor({ isCancelAfterEnd: () => !touched.current || (formula && !exprOf(text).trim()) })
+  useGridCellEditor({ isCancelAfterEnd: () => !touched.current || sum.current || (formula && !exprOf(text).trim()) })
 
   const focusAt = useCallback((position: number) => {
     requestAnimationFrame(() => {
@@ -322,6 +327,7 @@ export const FormulaCellEditor = forwardRef<unknown, FormulaEditorParams>(functi
       if (move === 'next') props.api.tabToNextCell()
       else if (move === 'previous') props.api.tabToPreviousCell()
     }
+    if (sum.current) { focusAt(textRef.current.length); return }
     if (!touched.current || (formula && !expr.trim())) { props.api.stopEditing(true); leave(); return }
     if (submitting) return
     if (formula) {
@@ -374,8 +380,8 @@ export const FormulaCellEditor = forwardRef<unknown, FormulaEditorParams>(functi
       e.preventDefault(); e.stopPropagation(); cancel()
     } else if (e.key === 'Enter' && !(multiline && !formula && e.shiftKey)) {
       e.preventDefault(); e.stopPropagation(); void save()
-    } else if (e.key === 'Tab' && formula) {
-      // `suppressFormulaKeys` handed Tab to this editor on a formula: check it like Enter, then move like AG would.
+    } else if (e.key === 'Tab' && (formula || sum.current)) {
+      // `suppressFormulaKeys` handed Tab to this editor on a formula (or a sum that was refused): check it like Enter, then move like AG would.
       e.preventDefault(); e.stopPropagation(); void save(e.shiftKey ? 'previous' : 'next')
     }
   }
@@ -423,7 +429,7 @@ export const FormulaCellEditor = forwardRef<unknown, FormulaEditorParams>(functi
   }
   const hasContext = !!(context.aiDraft || context.history || context.inherited)
   return (
-    <div className={`nds-formula-editor nds-readable${opensDark(props.eGridCell) ? ' dark' : ''}`} data-completions={open} data-formula={formula}
+    <div className={`nds-formula-editor nds-readable${opensDark(props.eGridCell) ? ' dark' : ''}`} data-completions={open} data-formula={formula} data-sum={numberMessage === NO_SUMS_MESSAGE}
       style={{ width: box.width, maxWidth: box.width }} onKeyDownCapture={keyboard}>
       <div ref={body} className="nds-formula-body">
         <div className="nds-formula-line">

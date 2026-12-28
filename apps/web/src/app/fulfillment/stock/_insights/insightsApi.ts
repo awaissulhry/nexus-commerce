@@ -18,6 +18,7 @@ export const INSIGHTS_READS = {
   sweepStatus: '/api/fulfillment/replenishment/stockouts/status',
   slowMovers: `/api/fulfillment/replenishment/slow-movers?bucket=ALL&minDays=${IDLE_DAYS[0]}&limit=${READ_LIMIT}`,
   kpis: '/api/stock/kpis',
+  marks: '/api/stock/write-off-marks',
 } as const
 
 /** Pages of 500 write-off movements read; past it the section says the count is cut. */

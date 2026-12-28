@@ -8,7 +8,7 @@ import { RowIdentity } from '../../fulfillment/_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../fulfillment/_ui/table/useChildRows'
 import type { ProfitNumbers, ProfitProduct, ProfitSize } from '../_lib/answers'
 import { count, euros, NOT_KNOWN, pct, plural, shortTitle } from '../_lib/words'
-import { Euros, productHref } from '../_parts/parts'
+import { Euros, NameTo, productHref } from '../_parts/parts'
 import f from '../_parts/insights.module.css'
 import s from './profit.module.css'
 
@@ -35,7 +35,7 @@ export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: numbe
         const href = productHref(size ? size.productId : product.productId)
         const name = size ? `Size ${size.size ?? size.sku}` : shortTitle(product.name)
         return (
-          <RowIdentity tree={o.tree} row={p.data!} image={product.photo} noPhoto={!!size} title={href && !size ? <Link className={f.name} href={href} title={product.name}>{name}</Link> : <span className={f.name} title={size?.sku}>{name}</span>}
+          <RowIdentity tree={o.tree} row={p.data!} image={product.photo} noPhoto={!!size} title={<NameTo href={size ? null : href} title={size ? size.sku : product.name}>{name}</NameTo>}
             sub={<span className="nds-cell-value-text">{size ? (size.why ? <span className={s.why}>{size.why}</span> : undefined) : product.why ? <span className={s.why}>{product.why}</span> : product.sizesWithoutCost > 0 && product.profit !== null ? <span className={f.unknown} title={product.sku ?? undefined}>{plural(product.sizesWithoutCost, 'size')} without a cost</span> : <span className={f.quiet}>{[product.sub, product.sku === product.name ? 'not a product in Nexus' : product.sku].filter(Boolean).join(' · ')}</span>}</span>} />
         )
       },

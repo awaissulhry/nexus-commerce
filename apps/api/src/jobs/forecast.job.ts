@@ -14,6 +14,7 @@ import cron from '../lib/cron/clustered.js'
 import { generateForecastsForAll } from '../services/forecast.service.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
+import { failedSkusTail } from '../services/replenishment/failed-skus.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 
@@ -29,7 +30,11 @@ async function runForecastTick(): Promise<void> {
         byRegime: result.byRegime,
         errorCount: result.errors.length,
       })
-      return `series=${result.seriesProcessed} rows=${result.rowsWritten} errors=${result.errors.length}`
+      // A series that failed keeps its old forecast. The run says which SKUs (identity = "sku|channel|market"), and that it is not whole.
+      return {
+        summary: `series=${result.seriesProcessed} rows=${result.rowsWritten} errors=${result.errors.length}${failedSkusTail(result.errors.map((e) => e.identity.split('|').slice(0, -2).join('|')))}`,
+        cronStatus: result.errors.length ? 'PARTIAL' as const : 'SUCCESS' as const,
+      }
     })
   } catch (err) {
     logger.error('forecast cron: top-level failure', {

@@ -1,0 +1,179 @@
+/**
+ * The low hours of an hourly plan by the calendar: over midnight, over the change of the summer hour (both ways), over New
+ * Year, in three clocks at once — with the real write gate, engine lock, hourly job, queue, worker and watch
+ * (test-support/low-bid-calendar.ts). Whatever happens in between, each bid that comes back is the one its person wants.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { amazonMock, closeWorld, db, dbMock, inside, openWorld, queueMock } from '../test-support/low-bid-world.js'
+import { HOUR, MINUTE, campaign, clockAt, emptyAccount, liveServer, nothingLeft, standsAtAmazon, wanted } from '../test-support/low-bid-calendar.js'
+
+/** The process ends after this many more questions to the database: from then on it asks nothing, and sends nothing. */
+const life = vi.hoisted(() => ({ endsIn: -1, over: false }))
+vi.mock('../db.js', async () => {
+  const { default: real } = await dbMock() as { default: Record<PropertyKey, unknown> }
+  const alive = (ask: (...a: unknown[]) => unknown) => (...a: unknown[]) => {
+    if (life.over || (life.endsIn >= 0 && life.endsIn-- === 0)) { life.over = true; return Promise.reject(new Error('process ended')) }
+    return ask(...a)
+  }
+  return { default: new Proxy({}, { get: (_t, model) => {
+    const table = real[model]
+    if (typeof table === 'function') return alive(table as never)
+    return !table || typeof table !== 'object' ? table : new Proxy({}, { get: (_m, p) => { const ask = Reflect.get(table, p); return typeof ask === 'function' ? alive(ask.bind(table)) : ask } })
+  } }) }
+})
+vi.mock('../lib/queue.js', () => queueMock())
+vi.mock('../services/advertising/ads-api-client.js', (original) => amazonMock(original as never))
+vi.setConfig({ testTimeout: 120_000 })
+
+const { runRankDefendCron } = await import('./ad-rank-defend.job.js')
+const { runLowBidWatchOnce } = await import('./ads-low-bid-watch.job.js')
+const { drainAdsSyncOnce } = await import('../workers/ads-sync.worker.js')
+const { deleteRankScheduleGroup, saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
+const { patchRankScheduleGroup } = await import('../services/advertising/rank-schedule-group.service.js')
+const { restoreCampaignBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
+
+const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6], PERSON = 'user:u-1' as const, BUDGET = 'automation:budget-manager-cron' as const
+const level = (key: string, over: object = {}) => inside(() => db().rankTarget.create({ data: { key, name: key, placement: 'PLACEMENT_TOP', biasPct: 0, ...over } as never }))
+const low = (startHour: number, endHour: number, targetKey = 'min') => ({ days: EVERY_DAY, startHour, endHour, targetKey })
+const plan = (name: string, campaignIds: string[], windows: object[], timezone = 'Europe/Rome', defaultTargetKey = 'hold') =>
+  inside(() => saveRankScheduleGroup({ name, campaignIds, windows, defaultTargetKey, timezone, enabled: true, userId: PERSON } as never))
+
+let now = 0
+const at = (when: string | number) => { now = typeof when === 'number' ? when : Date.parse(when); clockAt(now) }
+const drain = () => inside(() => drainAdsSyncOnce(300))
+/** A quarter of an hour as the server lives it: the hourly job on the quarter, the queue each minute, the watch at its own. */
+async function quarter(): Promise<void> {
+  await inside(() => runRankDefendCron()); await drain()
+  at(now + 7 * MINUTE); await inside(() => runLowBidWatchOnce()); await drain()
+  at(now + 8 * MINUTE)
+}
+/** The full hours (UTC) in which every bid of a campaign was low at Amazon; between them every bid is the one its person wants. */
+async function lowHours(until: string, ...ids: string[]): Promise<Record<string, string[]>> {
+  const seen: Record<string, string[]> = Object.fromEntries(ids.map((id) => [id, []])), end = Date.parse(until)
+  for (let hour = now; hour < end; hour += HOUR) {
+    at(hour); await quarter()
+    for (const id of ids) {
+      const stands = standsAtAmazon(id), low = JSON.stringify(stands) === JSON.stringify(LOW(id))
+      if (low) seen[id]!.push(new Date(hour).toISOString().slice(5, 13))
+      else expect({ hour: new Date(hour).toISOString(), ...stands }).toEqual({ hour: new Date(hour).toISOString(), ...wanted(id) })
+    }
+  }
+  return seen
+}
+/** `03-28T00`, `03-28T01`, …: so many full hours from this one on. */
+const hoursFrom = (first: string, n: number) => Array.from({ length: n }, (_, i) => new Date(Date.parse(`${first}:00:00Z`) + i * HOUR).toISOString().slice(5, 13))
+const entries = (id: string) => inside(() => db().advertisingActionLog.count({ where: { entityId: id, actionType: 'custom_event' } }))
+const LOW = (...ids: string[]) => Object.fromEntries(Object.entries(wanted(...ids)).map(([id, b]) => [id, Math.min(b!, 2)]))
+
+beforeAll(async () => { liveServer(); await openWorld() }, 180_000)
+afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await closeWorld() }, 30_000)
+beforeEach(() => { life.endsIn = -1; life.over = false })
+
+async function account(start: string, markets: string[] = ['IT']): Promise<void> {
+  at(start)
+  await emptyAccount(['IT', 'DE', 'ES'])
+  for (const [i, m] of markets.entries()) await campaign(`c${i + 1}`, m, 40 + i, [35, 60, 141])
+  await level('hold', { biasPct: 20 }); await level('min', { pause: true, floorBidCents: 2 })
+}
+
+describe('a server that ends in the middle', () => {
+  it('between the claim of a write and the taking of its line: sent at the next minute, not a day later', async () => {
+    await account('2026-12-31T21:45:00Z')
+    await plan('Night', ['c1'], [low(23, 24), low(0, 7)])
+    await quarter()
+    for (const minute of ['2026-12-31T22:00:00Z', '2027-01-01T06:00:00Z']) {
+      at(minute)
+      await inside(() => runRankDefendCron())
+      // The worker claims the first line, and ends before it takes it.
+      const claimed = async () => inside(() => db().adMutation.count({ where: { state: 'IN_FLIGHT' } }))
+      for (let n = 1; (await claimed()) === 0; n++) { life.endsIn = n; await drain().catch(() => undefined); life.endsIn = -1; life.over = false }
+      expect(await inside(() => db().outboundSyncQueue.count({ where: { syncStatus: 'IN_PROGRESS' } }))).toBe(0)
+      at(now + MINUTE); await drain()
+      expect({ minute, ...standsAtAmazon() }).toEqual({ minute, ...(minute.startsWith('2026') ? LOW() : wanted()) })
+    }
+    await nothingLeft('the morning')
+  })
+})
+
+describe('two low levels one after the other', () => {
+  it('a Min-bid hour at 5 cents, then an hour with "bids as low as possible": the bids go down to 2 cents, and come back', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await level('min5', { pause: true, floorBidCents: 5 }); await level('lowest', { bidMode: 'suppress', biasPct: 30 })
+    await plan('Two lows', ['c1'], [low(11, 12, 'min5'), low(12, 13, 'lowest')])
+    await quarter()
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 5, 'c1-k1': 5, 'c1-k2': 5, 'c1-k3': 5 })
+    at('2026-12-28T11:00:00Z'); await quarter()
+    expect(standsAtAmazon()).toEqual(LOW())
+    at('2026-12-28T12:00:00Z'); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after both')
+  })
+})
+
+describe('a plan that goes while somebody else holds its campaign low', () => {
+  it.each(['deleted', 'switched off', 'saved without the campaign'])('%s in an hour with its own bids, under a stop of a person: Restore brings the normal bids, not those of the hour', async (how) => {
+    await account('2026-12-28T10:00:00Z', ['IT', 'IT'])
+    await level('own', { bidMode: 'absolute', bidValueCents: 90 }); await level('plus', { bidMode: 'deltaPct', bidDeltaPct: 40 })
+    const p = await plan('Own bids', ['c1', 'c2'], [low(11, 12, 'own'), low(12, 13, 'plus')])
+    await quarter()
+    expect(standsAtAmazon('c1')).toEqual({ ...wanted('c1'), 'c1-g': 90 })
+    at('2026-12-28T11:00:00Z'); await quarter()
+    expect(standsAtAmazon('c1')).toEqual({ 'c1-g': 56, 'c1-k1': 49, 'c1-k2': 84, 'c1-k3': 197 })
+    await inside(() => suppressCampaignBids('c1', { actor: PERSON, manual: true })); await drain()
+    expect(standsAtAmazon('c1')).toEqual(LOW('c1'))
+    if (how === 'deleted') await inside(() => deleteRankScheduleGroup(p.id, { actor: PERSON }))
+    else if (how === 'switched off') await inside(() => patchRankScheduleGroup(p.id, { enabled: false }, PERSON))
+    else await inside(() => saveRankScheduleGroup({ id: p.id, name: 'Own bids', campaignIds: ['c2'], windows: [], defaultTargetKey: 'hold', timezone: 'Europe/Rome', enabled: true, userId: PERSON } as never))
+    await drain()
+    expect(standsAtAmazon('c1')).toEqual(LOW('c1')) // the stop is the person's: nothing goes up yet
+    at('2026-12-28T11:20:00Z')
+    await inside(() => restoreCampaignBids('c1', { actor: PERSON, manual: true })); await drain()
+    at('2026-12-28T11:30:00Z'); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after Restore')
+  })
+
+  it('a budget stop came beside its low hour, and it is deleted: when the budget lets go, the normal bids come back', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await level('own', { bidMode: 'absolute', bidValueCents: 90 })
+    const p = await plan('Own bids', ['c1'], [low(11, 12, 'own'), low(12, 13)])
+    await quarter(); at('2026-12-28T11:00:00Z'); await quarter()
+    await inside(() => suppressCampaignBids('c1', { actor: BUDGET })); await drain()
+    await inside(() => deleteRankScheduleGroup(p.id, { actor: PERSON })); await drain()
+    expect(standsAtAmazon()).toEqual(LOW()) // the budget holds it now
+    at('2026-12-28T11:30:00Z')
+    await inside(() => restoreCampaignBids('c1', { actor: BUDGET })); await drain(); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the budget')
+  })
+})
+
+describe('the calendar', () => {
+  it('over New Year\'s night, on its weekdays only, in three clocks: low from 23:00 to 07:00 by each plan\'s own clock', async () => {
+    await account('2026-12-31T18:00:00Z', ['IT', 'DE', 'ES'])
+    // 31 December 2026 is a Thursday, 1 January 2027 a Friday.
+    const night = [{ ...low(23, 24), days: [4] }, { ...low(0, 7), days: [5] }]
+    await plan('Rome', ['c1'], night); await plan('London', ['c2'], night, 'Europe/London'); await plan('New York', ['c3'], night, 'America/New_York')
+    expect(await lowHours('2027-01-01T18:00:00Z', 'c1', 'c2', 'c3')).toEqual({
+      c1: hoursFrom('2026-12-31T22', 8), c2: hoursFrom('2026-12-31T23', 8), c3: hoursFrom('2027-01-01T04', 8),
+    })
+    expect(standsAtAmazon()).toEqual(wanted())
+    expect(await entries('c1')).toBe(1)
+    await nothingLeft('New Year\'s evening')
+  })
+
+  it('the summer hour begins: an hour that does not exist is not low, the rest of the night is, and no bid stays low', async () => {
+    await account('2027-03-27T22:00:00Z', ['IT', 'IT'])
+    await plan('One to four', ['c1'], [low(1, 4)]); await plan('Only two', ['c2'], [low(2, 3)])
+    expect(await lowHours('2027-03-29T04:00:00Z', 'c1', 'c2')).toEqual({ c1: [...hoursFrom('2027-03-28T00', 2), ...hoursFrom('2027-03-28T23', 3)], c2: hoursFrom('2027-03-29T00', 1) })
+    await nothingLeft('after the change')
+  })
+
+  it('the winter hour begins: the hour that comes twice is low twice, as one stop', async () => {
+    await account('2027-10-30T21:00:00Z', ['IT', 'IT'])
+    await plan('One to four', ['c1'], [low(1, 4)]); await plan('Only two', ['c2'], [low(2, 3)])
+    expect(await lowHours('2027-10-31T06:00:00Z', 'c1', 'c2')).toEqual({ c1: hoursFrom('2027-10-30T23', 4), c2: hoursFrom('2027-10-31T00', 2) })
+    expect([await entries('c1'), await entries('c2')]).toEqual([1, 1])
+    await nothingLeft('after the change')
+  })
+})

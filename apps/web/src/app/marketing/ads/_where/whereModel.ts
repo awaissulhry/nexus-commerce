@@ -82,12 +82,23 @@ export function withWhere(query: string | URLSearchParams, choice: WhereChoice):
   return rest ? `${rest}&${mine}` : mine
 }
 
-/** A link to another page of the platform that takes the choice along. A link that says its own "where" keeps it. */
+/**
+ * The markets a link takes along that names only channels (`?chs=ebay`): those chosen for these channels, so "eBay" on a page
+ * about Germany leads to eBay Germany. None when it names its markets itself, or when these channels are not in the choice.
+ */
+function marketsAlong(link: URLSearchParams, choice: WhereChoice): string[] {
+  const channels = channelsOf(link.get('chs'))
+  if (!channels.length || isAll(link.get('chs')) || link.has('mks') || link.has('at')) return []
+  if (choice.places) return list(choice.places.filter((p) => channels.includes(p.split('-')[0]!)).map((p) => p.split('-')[1] ?? '').join(','), (v) => v || null)
+  return choice.markets && channels.every((c) => !choice.channels || choice.channels.includes(c)) ? [...choice.markets] : []
+}
+/** A link to another page of the platform that takes the choice along. A link that says its own "where" keeps it; one that names only channels keeps the chosen markets too (`mks=all`: every market on purpose). */
 export function hrefWithWhere(href: string, choice: WhereChoice): string {
   const hashAt = href.indexOf('#')
   const hash = hashAt < 0 ? '' : href.slice(hashAt)
   const [path = '', query = ''] = (hashAt < 0 ? href : href.slice(0, hashAt)).split('?')
-  if (whereFromAddress(new URLSearchParams(query))) return href
+  const own = new URLSearchParams(query)
+  if (whereFromAddress(own)) { const markets = marketsAlong(own, choice); return markets.length ? `${path}?${query}&mks=${markets.join(',')}${hash}` : href }
   return `${path}?${withWhere(query, choice)}${hash}`
 }
 
@@ -210,6 +221,9 @@ export function resolveWhere(asked: WhereChoice, all: readonly AdsPlace[]): Wher
       ],
   }
 }
+
+/** Does the choice name this channel alone? Known without the list of places. */
+export const onlyThis = (choice: WhereChoice, channel: string): boolean => (choice.places ? choice.places.length > 0 && choice.places.every((p) => p.split('-')[0] === channel) : choice.channels?.length === 1 && choice.channels[0] === channel)
 
 /** Is this place in the choice? A market of null is a channel's row for every market. */
 export function hasPlace(now: Pick<WhereNow, 'places'>, channel: string, market?: string | null): boolean {

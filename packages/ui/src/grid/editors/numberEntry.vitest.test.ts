@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { acceptNumberEdit, isNumberDraft, NUMBER_ONLY_MESSAGE, numberCommitText, numberStart } from './numberEntry'
+import { acceptNumberEdit, isNumberDraft, NO_SUMS_MESSAGE, NUMBER_ONLY_MESSAGE, numberCommitText, numberStart, startsSum } from './numberEntry'
 
 /* R-47 (2026-09-23) — a number cell never loses its value to a stray letter. The rule is pure; the editor wires it. */
 describe('numberStart — how a number editor opens', () => {
@@ -88,6 +88,12 @@ describe('thousands separators (a price typed as 1.234,56 was stored as 1.23456)
     expect(acceptNumberEdit('1.234,5', '1.234,5.', false).refused).toBe(true)
     expect(numberCommitText('1.234.5')).toBe('1.234.5')
   })
+})
+
+it('a sign of a sum is told apart from a stray letter, in a keystroke and in a paste', () => {
+  expect([['10', '10*'], ['10', '10+'], ['105', '=105'], ['10', '10-5'], ['', '=10*2'], ['20', '20%']].map(([prev, next]) => startsSum(prev!, next!))).toEqual([true, true, true, true, true, true])
+  expect([['10', '10q'], ['1.2', '1.2.'], ['1-2', '1-2a']].map(([prev, next]) => startsSum(prev!, next!))).toEqual([false, false, false])
+  expect(NO_SUMS_MESSAGE).toMatch(/does not calculate/)
 })
 
 it('the refusal is stated in one sentence', () => {

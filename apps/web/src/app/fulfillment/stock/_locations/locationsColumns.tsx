@@ -5,7 +5,7 @@
  *   Locations  Code (default warehouse marked) · Type · Address · Active (the switch opens Edit, where the guard is said) ·
  *              On hand · Reserved · Available · Bins · Sync routes (→ Stock sync) · Edit. FBA: lock, "Amazon-managed",
  *              no Edit (read only here).
- *   Shopify    Location · Mirror (On/Off; Off asks first) · SKUs · Units · Last looked (Coming later)
+ *   Shopify    Location · Mirror (On/Off; Off asks first) · SKUs · Units · From Shopify (when it last sent a number)
  *   Bins       Bin · Zone · Units · SKUs · Active · Edit · Move units… (a switched-off bin: Switch on)
  */
 import { memo, type RefObject } from 'react'
@@ -13,7 +13,6 @@ import { ArrowLeftRight, Lock, Pencil, Play } from 'lucide-react'
 import { numericColumn, rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { comingLater } from '../../_lib/heldWords'
 import type { BinRow, LocationRow, ShopifyRow } from './locationsModel'
 import s from './locations.module.css'
 
@@ -123,8 +122,8 @@ const MirrorCell = memo(function MirrorCell({ data, context }: Cell<ShopifyRow>)
     </span>
   )
 })
-const LastLookedCell = memo(function LastLookedCell() {
-  return <span className={s.muted} title={comingLater('when Shopify was last read for each location')}>Last looked · Coming later</span>
+const LastNumberCell = memo(function LastNumberCell({ data }: Cell<ShopifyRow>) {
+  return data ? <span className={s.muted} title="Shopify sends each change of a number by itself. This is the last one that came for this location.">{data.reported}</span> : null
 })
 
 export const SHOPIFY_COLUMNS: ColDef<ShopifyRow>[] = [
@@ -132,7 +131,7 @@ export const SHOPIFY_COLUMNS: ColDef<ShopifyRow>[] = [
   { colId: 'mirror', headerName: 'Mirror', cellRenderer: MirrorCell, width: 110, suppressKeyboardEvent: rendererOwnsKeyboard },
   { colId: 'skus', headerName: 'SKUs', valueGetter: (p) => (p.data ? n(p.data.skus) : ''), width: 80, ...numericColumn },
   { colId: 'units', headerName: 'Units', valueGetter: (p) => (p.data ? n(p.data.units) : ''), width: 80, ...numericColumn },
-  { colId: 'looked', headerName: '', cellRenderer: LastLookedCell, minWidth: 180, flex: 1 },
+  { colId: 'looked', headerName: 'From Shopify', cellRenderer: LastNumberCell, minWidth: 180, flex: 1 },
 ]
 
 // ── Bins ──

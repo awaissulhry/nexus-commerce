@@ -11,6 +11,19 @@ import { NEEDS_YOU, PUSH_STATUSES, type PushStatus } from './syncParams'
 
 export type { PushStatus }
 
+/**
+ * The last run of the push heal, from what it wrote down ("mode=on candidates=5 healed=2 skipped: newer_row=1 budget=2 durationMs=9"):
+ * "2 sent again · 3 left as they are". On the count-only switch nothing is sent, and the line says so. '' = nothing to read.
+ */
+export function healWords(summary: string | null | undefined): string {
+  const [head = '', left = ''] = (summary ?? '').split(' skipped:')
+  const count = (key: string) => { const m = new RegExp(`\\b${key}=(\\d+)`).exec(head); return m ? Number(m[1]) : null }
+  const skipped = [...left.matchAll(/\w+=(\d+)/g)].filter((m) => !m[0].startsWith('durationMs')).reduce((sum, m) => sum + Number(m[1]), 0)
+  const [sent, would] = [count('healed'), count('wouldHeal')]
+  if (sent == null && would == null) return ''
+  return [sent == null ? `${would} would be sent again (it only counts now)` : `${sent} sent again`, skipped ? `${skipped} left as they are` : ''].filter(Boolean).join(' · ')
+}
+
 export interface TowerCell {
   channelListingId: string
   channel: string

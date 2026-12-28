@@ -10,6 +10,7 @@
  *
  * Before: other words in `show`, `kind=term`, tab=terms, `archived=1`, and a list that kept its order and page (`sort`, `page`).
  */
+import { marketToWhere } from '../../_where/oldMarket'
 import { modesOf, ruleTabOf, type RuleTab } from '../bid/address'
 import { SHOWS, type Show } from './waste/rows'
 import { STOP_SHOWS, type StopShow } from './waste/stopped'
@@ -47,7 +48,7 @@ const KIND_WAS: Readonly<Record<string, string>> = { term: 'search,page', all: '
 /** The kinds a list keeps; none: every kind. */
 export const kindsOf = (raw: string | null | undefined): string[] => (raw ?? '').split(',').filter((x) => (KINDS as readonly string[]).includes(x))
 
-/** An address of the page before, in the words of this one; null when it is one of now. The market is read by the bar "Where". */
+/** An address of the page before, in the words of this one; null when it is one of now. Its market is the one of the bar "Where". */
 export function modernAddress(search: string): string | null {
   const q = new URLSearchParams(search), was = q.toString(), view = viewOf(q.get('view'))
   if (q.get('view') === 'wasting') q.delete('view')
@@ -58,6 +59,7 @@ export function modernAddress(search: string): string | null {
   if (view === 'words' && q.get('tab') === 'terms') q.set('tab', 'searches')
   if (view === 'stopped' && q.get('tab') === 'overview') q.delete('tab')
   if (q.has('archived')) { if (view === 'rules' && q.get('archived') === '1') q.set('show', 'arch'); q.delete('archived') }
+  marketToWhere(q)
   const now = q.toString()
   return now === was ? null : now
 }

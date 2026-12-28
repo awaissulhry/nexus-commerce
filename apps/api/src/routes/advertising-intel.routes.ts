@@ -15,7 +15,7 @@ import { FIELDS } from '@nexus/shared/permissions'
  * under the same /api prefix.
  */
 
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { answer } from '../services/automation/service-outcome.js'
@@ -1594,8 +1594,16 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // PUBLIC — see permissions-manifest. Unauthenticated by design.
+  // Each opening counts a whole report, and anybody can ask for one: at most 60 a minute for one link, and 60 for one address. Counted beside the
+  // limit of the whole server, and off with it (NEXUS_DISABLE_RATE_LIMIT).
+  const opened = (keyGenerator: (request: FastifyRequest) => string) => (fastify.hasDecorator('createRateLimit') ? fastify.createRateLimit({ max: 60, timeWindow: '1 minute', keyGenerator }) : null)
+  const eachLink = opened((r) => (r.params as { token: string }).token), eachAddress = opened((r) => r.ip)
   fastify.get('/advertising/reporting/public/share/:token', async (request, reply) => {
     const { token } = request.params as { token: string }
+    for (const count of [eachAddress, eachLink]) {
+      const seen = await count?.(request)
+      if (seen?.isAllowed === false && seen.isExceeded) return reply.code(429).header('Retry-After', String(seen.ttlInSeconds)).send({ error: 'This page was opened too often. Wait a minute, then open it again.' })
+    }
     const svc = await import('../services/advertising/ads-report-shares.service.js')
     try {
       const out = await svc.resolveShareLink(token)
@@ -1607,9 +1615,10 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       reply.header('X-Robots-Tag', 'noindex, nofollow')
       return out
     } catch (e) {
-      const err = e as { status?: number; message?: string }
-      // Same response for missing, expired and revoked — see the service.
-      return reply.code(err.status ?? 404).send({ error: err.message ?? 'This link is not valid, or has expired' })
+      // Same response for missing, expired and revoked — see the service. The words of anything else that breaks are for us, not for a stranger.
+      if (e instanceof svc.ShareLinkError) return reply.code(e.status).send({ error: e.message })
+      request.log.error({ err: e }, 'a shared report could not be made')
+      return reply.code(503).send({ error: 'This report cannot be shown now. Try again in a few minutes.' })
     }
   })
 

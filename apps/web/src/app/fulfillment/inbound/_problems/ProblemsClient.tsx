@@ -746,7 +746,7 @@ function MoveDialog({ rows, to: first, held, conflict, onReload, onClose, onSend
           </div>
         )}
         {to === 'DISPUTED' && (
-          <p className={s.info}><b>The supplier is not told by Nexus.</b> Nexus keeps the dispute and its note. Send the supplier report (PDF) yourself; e-mail from Nexus is Coming later.</p>
+          <p className={s.info}><b>Nexus does not tell the supplier.</b> It keeps the dispute and its note. Send the supplier report (PDF) from your own mail, or write to the supplier in the messages of the order.</p>
         )}
         {words.note === 'later' ? (
           <p className={s.info}>Coming later: a note on a reopen. The server keeps notes on Resolved, Disputed and Waived only; the earlier note stays on the problem.</p>

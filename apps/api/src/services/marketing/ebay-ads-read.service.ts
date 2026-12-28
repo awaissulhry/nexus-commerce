@@ -25,12 +25,19 @@ import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
 import { ebayListingLinks } from './ebay-ad-listing-links.service.js'
 
+/** `marketplace`: one market (EBAY_DE), several with commas between, or `all`. */
 export interface WindowQuery { preset?: string; startDate?: string; endDate?: string; marketplace?: string }
+
+/** The markets a read is for: none named, or `all`, is every one. */
+export function inMarketplaces(marketplace: string | undefined): { marketplace?: string | { in: string[] } } {
+  const named = [...new Set((marketplace ?? '').split(',').map((m) => m.trim()).filter(Boolean))]
+  return !named.length || named.includes('all') ? {} : { marketplace: named.length === 1 ? named[0]! : { in: named } }
+}
 
 export function factWhere(q: WindowQuery, r: ResolvedRange, entityType?: string) {
   return {
     ...(entityType ? { entityType } : {}),
-    ...(q.marketplace && q.marketplace !== 'all' ? { marketplace: q.marketplace } : {}),
+    ...inMarketplaces(q.marketplace),
     date: { gte: r.since, lte: r.until },
   }
 }
@@ -113,7 +120,7 @@ export async function ebayAdsSummary(q: WindowQuery) {
     cmp?.todayLeftOut ? byCcy(cmp.current) : Promise.resolve(null),
     byCcy(p),
     // AM-15 — the campaign count follows the market picker like the money beside it.
-    prisma.ebayCampaign.groupBy({ by: ['status'], where: q.marketplace && q.marketplace !== 'all' ? { marketplace: q.marketplace } : {}, _count: { _all: true } }),
+    prisma.ebayCampaign.groupBy({ by: ['status'], where: inMarketplaces(q.marketplace), _count: { _all: true } }),
     prisma.ebayListingEconomics.groupBy({ by: ['dataStatus'], _count: { _all: true } }),
     freshness(),
     prisma.ebayListingIndex.count({ where: { endedAt: null } }),
@@ -205,7 +212,7 @@ export async function ebayAdsCampaigns(q: WindowQuery) {
   const yday = new Date(); yday.setUTCDate(yday.getUTCDate() - 1); yday.setUTCHours(0, 0, 0, 0)
   const [camps, facts, adCounts, hiddenCounts, policies, allRules, ydayFacts] = await Promise.all([
     prisma.ebayCampaign.findMany({
-      where: q.marketplace && q.marketplace !== 'all' ? { marketplace: q.marketplace } : {},
+      where: inMarketplaces(q.marketplace),
       orderBy: [{ status: 'asc' }, { startDate: 'desc' }],
     }),
     prisma.ebayAdsDailyPerformance.groupBy({

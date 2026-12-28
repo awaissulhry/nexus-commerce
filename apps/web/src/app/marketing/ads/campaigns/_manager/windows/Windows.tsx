@@ -19,7 +19,7 @@ export type Opening =
   | { kind: 'archive'; lines: AdsManagerPortfolioLine[] }
   | { kind: 'where'; portfolio?: { id: string; name: string }; campaign?: { id: string; name: string }; rule?: string }
   | { kind: 'syncPortfolios' }
-  | { kind: 'keyword' | 'block'; lines: AdsManagerSearchLine[] }
+  | { kind: 'keyword' | 'block'; /** Of Amazon, or of one campaign of eBay (`searchUse.ts`). */ lines: AdsManagerSearchLine[] }
   | { kind: 'run'; to: RunTo; lines: SmallLine[] }
   | { kind: 'kept'; line: AdsManagerKeywordLine }
   | { kind: 'mode'; to: 'MANUAL' | 'AUTO'; lines: AdsManagerKeywordLine[] }
@@ -60,6 +60,7 @@ const ArchiveWindow = later(() => import('./PortfolioWindows').then((m) => m.Arc
 const WhereWindow = later(() => import('./PortfolioWindows').then((m) => m.WhereWindow))
 const SyncWindow = later(() => import('./PortfolioWindows').then((m) => m.SyncWindow))
 const SearchWindow = later(() => import('./SearchWindow').then((m) => m.SearchWindow))
+const EbayWordsWindow = later(() => import('./EbayWordsWindow').then((m) => m.EbayWordsWindow))
 const RunWindow = later(() => import('./SmallWindows').then((m) => m.RunWindow))
 const KeptWindow = later(() => import('./SmallWindows').then((m) => m.KeptWindow))
 const ModeWindow = later(() => import('./SmallWindows').then((m) => m.ModeWindow))
@@ -85,7 +86,7 @@ export function Windows({ opening: o, ...p }: WindowProps & { opening: Opening }
     case 'archive': return <ArchiveWindow {...p} lines={o.lines} />
     case 'where': return <WhereWindow portfolio={o.portfolio} campaign={o.campaign} ruleId={o.rule} onClose={() => { p.onChanged([]); p.onClose() }} />
     case 'syncPortfolios': return <SyncWindow {...p} />
-    case 'keyword': case 'block': return <SearchWindow {...p} act={o.kind} lines={o.lines} />
+    case 'keyword': case 'block': return o.lines[0]?.channel === 'EBAY' ? <EbayWordsWindow act={o.kind} lines={o.lines} days={p.days} onClose={p.onClose} onChanged={p.onChanged} /> : <SearchWindow {...p} act={o.kind} lines={o.lines} />
     case 'run': return <RunWindow {...p} to={o.to} lines={o.lines} />
     case 'kept': return <KeptWindow {...p} line={o.line} />
     case 'mode': return <ModeWindow {...p} to={o.to} lines={o.lines} />

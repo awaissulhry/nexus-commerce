@@ -86,6 +86,12 @@ export const modesWords = (goals: readonly AdsGoalLine[]): string => (['AUTO', '
 // ── the days ─────────────────────────────────────────────────────────────────
 
 export interface DayPoint { day: string; spend: number; sales: number; orders: number; acos: number | null }
+/** The numbers of the picture this browser kept, as before. Nothing kept: all four stand there. One or two of them: two. */
+export const PICTURE_KEY = 'aiad-chart-metrics'
+export const FOUR = ['spend', 'sales', 'acos', 'orders'] as const
+export function fourKept(raw: string | null): boolean {
+  try { const v: unknown = JSON.parse(raw ?? 'null'), n = Array.isArray(v) ? FOUR.filter((k) => v.includes(k)).length : 0; return n === 0 || n > 2 } catch { return true }
+}
 /** The days of some goals in one currency, up to the newest day that was read: a day without a line cost nothing. ACoS without a sale is a gap. `units`: cents of one unit. */
 export function daysOf(a: Pick<AdsGoalsAnswer, 'days' | 'window' | 'through'>, currency: string, ids: ReadonlySet<string> | null, units: number): DayPoint[] {
   const by = new Map<string, { spend: number; sales: number; orders: number }>()

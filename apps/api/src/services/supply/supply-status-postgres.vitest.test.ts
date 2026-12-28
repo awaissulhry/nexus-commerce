@@ -157,6 +157,43 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     await expect(inBusiness(() => status.listSupplyStatuses({ level: 'HIGH' }))).rejects.toMatchObject({ code: 'BAD_QUERY', status: 400 })
   }, 60_000)
 
+  it('the page that acts and the brand filter the whole list, not one page of it, and the numbers beside them stay true', async () => {
+    const parent = randomUUID()
+    await q(`INSERT INTO "Product" (id, "workspaceId", sku, name, "basePrice", "isParent", brand, "updatedAt") VALUES ($1,$2,'SUP-BRAND-FAM','Family',10,true,'Gale, Sons',now())`, [parent, WS])
+    await q(`UPDATE "Product" SET "parentId" = $1 WHERE id = $2`, [parent, ids.out])
+    await q(`UPDATE "Product" SET brand = 'Norte' WHERE id = ANY($1)`, [[ids.fba, ids.over]])
+    await q(`UPDATE "Product" SET brand = 'Elsewhere' WHERE id = $1`, [ids.other])
+    try {
+      const list = async (query: Parameters<typeof status.listSupplyStatuses>[0]) => {
+        const answer = await inBusiness(() => status.listSupplyStatuses({ ...query, idsOnly: null }))
+        return answer as unknown as import('./supply-status.service.js').SupplyListAnswer
+      }
+      const all = await list({ brands: '1' })
+      // SKUs at risk only (SUP-OVER is not), a size takes the brand of its product, no brand last, never another business's brand.
+      expect(all.brands).toEqual([{ name: 'Gale, Sons', count: 1 }, { name: 'Norte', count: 1 }, { name: '', count: 2 }])
+      expect(await list({})).not.toHaveProperty('brands')
+
+      const acts = await list({ actsIn: 'outbound', pageSize: '1' })
+      expect([acts.rows.map((r) => r.sku), acts.total, acts.counts.CRITICAL, acts.counts.OUT]).toEqual([['SUP-FBA'], 1, 1, 0])
+      expect(acts.countsByPage, 'the cards keep the count of every page').toEqual(all.countsByPage)
+      expect(acts.countsByWhere).toEqual({ OWN: 0, FBA: 1, BOTH: 0 })
+      const pages = await list({ actsIn: 'replenishment,inbound' })
+      expect(pages.total).toBe(all.countsByPage.replenishment + all.countsByPage.inbound)
+
+      expect((await list({ brand: 'Gale, Sons' })).rows.map((r) => r.sku), 'a comma is part of the name').toEqual(['SUP-OUT'])
+      expect((await list({ brand: ['Norte', 'Gale, Sons'], level: 'OUT,CRITICAL,LOW' })).rows.map((r) => r.sku)).toEqual(['SUP-OUT', 'SUP-FBA'])
+      expect((await list({ brand: '', level: 'OUT,CRITICAL,LOW', sort: 'sku' })).rows.map((r) => r.sku)).toEqual(['SUP-LOW', 'SUP-NOSALE'])
+      const gale = await list({ brand: 'Gale, Sons', brands: '1' })
+      expect([gale.countsByPage.outbound, gale.countsByWhere.FBA, gale.brands?.length]).toEqual([0, 0, 3])
+      expect((await list({ brand: 'Norte', actsIn: 'replenishment' })).total).toBe(0)
+      await expect(list({ actsIn: 'mars' })).rejects.toMatchObject({ code: 'BAD_QUERY', status: 400 })
+    } finally {
+      await q(`UPDATE "Product" SET "parentId" = NULL WHERE id = $1`, [ids.out])
+      await q(`UPDATE "Product" SET brand = NULL WHERE id = ANY($1)`, [[ids.fba, ids.over, ids.other]])
+      await q(`DELETE FROM "Product" WHERE id = $1`, [parent])
+    }
+  }, 60_000)
+
   it('FB-3b: idsOnly answers the matching ids in the sort order, the counts, no row bodies', async () => {
     const risk = await inBusiness(() => status.listSupplyStatuses({ idsOnly: '1', level: 'OUT,CRITICAL' }))
     expect(risk).toEqual({

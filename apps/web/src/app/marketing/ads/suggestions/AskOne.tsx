@@ -5,7 +5,8 @@ import { ArrowRight, Check, CheckCircle2, CircleAlert, Ellipsis, VolumeX, Zap } 
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { Banner, KeyValue, Menu, Timeline, type MenuItemDef } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
-import { Button, NumberStepper, Tag } from '@/design-system/primitives'
+import { Button, Tag } from '@/design-system/primitives'
+import { PercentStepper } from '../_parts/PercentStepper'
 import Link from '@/lib/workspaces/Link'
 import { AdsLink, channelName, marketName } from '../_frame'
 import { count, money, percent, whenCap } from '../campaigns/_manager/format'
@@ -18,7 +19,7 @@ import { NEEDS_MONEY } from '../_shared/whole'
 import { DaysGraph } from '../_today/DaysGraph'
 import { valueWords } from '../_today/values'
 import { acosOf, boxStart, byWords, hiddenNext, KIND_LABEL, monthWords, nameWords, nextWords, noYesWords, ownOf, proofOf, shopName, volumeOf, whereWords, yesDoes, yesNotes, yesWord } from './ask'
-import { APPROVALS, askerHref, placeHref } from './links'
+import { APPROVALS, askerHref, groupHref, placeHref } from './links'
 import type { Told } from './send'
 
 export interface AskOneProps {
@@ -39,11 +40,11 @@ const BEFORE: Readonly<Partial<Record<AdsTodayAsk['does'], string>>> = { bid: 'B
 export function AskOne({ a, ids, onGo, onClose, tab, onTab, text, onText, heldYes, held, told: said, onYes, onNo, quiet, onAlone, more }: AskOneProps) {
   // It moved: nothing was sent, so the question is open again, with its new numbers.
   const told = said?.fresh ? undefined : said, quick = a.atOnce || a.channel === 'ebay'
-  const { own, bad } = ownOf(a, text), no = noYesWords(a), month = monthWords(a), volume = volumeOf(a), n = a.numbers, proof = proofOf(a), who = askerHref(a), at = placeHref(a), eur = a.next?.unit === 'money', start = Number(boxStart(a)), value = Number((text ?? boxStart(a)).replace(',', '.')), asked = a.from === 'asked'
+  const { own, bad } = ownOf(a, text), no = noYesWords(a), month = monthWords(a), volume = volumeOf(a), n = a.numbers, proof = proofOf(a), who = askerHref(a), at = placeHref(a), inGroup = groupHref(a), eur = a.next?.unit === 'money', start = Number(boxStart(a)), value = Number((text ?? boxStart(a)).replace(',', '.')), asked = a.from === 'asked'
   return (
     <DetailModal open onClose={onClose} title={nameWords(a)} subtitle={whereWords(a)} nav={{ ids, current: a.id, onGo, noun: 'question' }} activeTab={tab} onTabChange={onTab}
       meta={<><Tag tone="info">{KIND_LABEL[a.kind]}</Tag><Tag>{channelName(a.channel, [])}{a.market ? ` ${marketName(a.market)}` : ''}</Tag><Tag>{byWords(a)}</Tag>{a.strong === 'high' && <Tag tone="warning">High</Tag>}</>}
-      actions={<>{who && <Button size="sm" asChild><AdsLink href={who}>{a.by.kind === 'goal' ? 'Open the goal' : 'Open the rule'}</AdsLink></Button>}{at && <Button size="sm" asChild><AdsLink href={at}>Open the campaign</AdsLink></Button>}</>}
+      actions={<>{who && <Button size="sm" asChild><AdsLink href={who}>{a.by.kind === 'goal' ? 'Open the goal' : 'Open the rule'}</AdsLink></Button>}{at && <Button size="sm" asChild><AdsLink href={at}>Open the campaign</AdsLink></Button>}{inGroup && <Button size="sm" asChild><AdsLink href={inGroup}>Open the ad group</AdsLink></Button>}</>}
       tabs={[{ id: 'why', label: 'The question' }, { id: 'numbers', label: 'All numbers' }, { id: 'before', label: 'Earlier' }]}
       footer={asked ? <><span className="ads-sub">{no}</span><span className="ads-grow" /><Button variant="primary" asChild><Link href={APPROVALS} target="_blank">Open Approvals</Link></Button></> : told ? <><span className={told.ok ? 'ads-sub' : 'ads-t-bad'}>{told.words}{told.note ? `. ${told.note}` : ''}</span><span className="ads-grow" /><Button variant="primary" onClick={onClose}>Close</Button></> : <>
         <Menu triggerProps={{ className: 'nds-btn', disabled: !!held }} label={<><VolumeX size={14} aria-hidden /> Quiet</>} items={quiet} />
@@ -57,7 +58,7 @@ export function AskOne({ a, ids, onGo, onClose, tab, onTab, text, onText, heldYe
         <div className="ads-t-big">
           {a.now && <><span><em>{BEFORE[a.does] ?? 'Now'}</em><b>{valueWords(a.now, a.currency, a.does === 'place')}</b></span><ArrowRight size={20} aria-hidden /></>}
           <span><em>{hiddenNext(a) ? 'New' : a.does === 'goal' ? 'New, about' : a.own ? 'New, you may change it' : 'New'}</em>
-            {a.own && a.next && !told && Number.isFinite(start) ? <NumberStepper value={Number.isFinite(value) ? value : start} min={eur ? 0.01 : 0} max={eur ? 100_000 : 900} step={!eur ? 5 : a.does === 'budget' ? 0.5 : 0.01} suffix={eur ? currencySymbol(a.currency ?? 'EUR') : '%'} onChange={(x) => onText(eur ? x.toFixed(2) : String(Math.round(x)))} aria-label="New value" /> : <b title={hiddenNext(a) ? NEEDS_MONEY : undefined}>{hiddenNext(a) ? '–' : a.next ? nextWords(a, own) : a.does === 'look' ? 'Nothing to send' : 'Set by the rule'}</b>}</span>
+            {a.own && a.next && !told && Number.isFinite(start) ? <PercentStepper value={Number.isFinite(value) ? value : start} min={eur ? 0.01 : 0} max={eur ? 100_000 : 900} step={!eur ? 5 : a.does === 'budget' ? 0.5 : 0.01} suffix={eur ? currencySymbol(a.currency ?? 'EUR') : '%'} onChange={(x) => onText(eur ? x.toFixed(2) : String(Math.round(x)))} aria-label="New value" /> : <b title={hiddenNext(a) ? NEEDS_MONEY : undefined}>{hiddenNext(a) ? '–' : a.next ? nextWords(a, own) : a.does === 'look' ? 'Nothing to send' : 'Set by the rule'}</b>}</span>
           {month && <span className="w"><em>{a.money!.way === 'move' ? 'This money moves with it' : a.money!.way === 'less' ? 'About, less a month' : 'More a month, at most'}</em><b>{month.sum}</b></span>}
         </div>
         {said?.fresh && <p className="ads-check warn" role="status"><CircleAlert size={15} aria-hidden /><span><b>It changed since you looked.</b> Nothing was sent. These are the new numbers: look, and say yes again.{own !== null && ` Your ${nextWords(a, own)} still stands in the field.`}</span></p>}

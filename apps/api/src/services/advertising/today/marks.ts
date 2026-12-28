@@ -7,6 +7,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import { z } from 'zod'
 import { ADS_TODAY_TROUBLES, type AdsTodayAlert, type AdsTodayMarked, type AdsTodayTrouble } from '@nexus/shared/ads-today'
 import { JUST_MOVED_DAYS } from '../money-pages/just-moved.js'
+import { onceMore } from '../once-more.js'
 import prisma from '../../../db.js'
 import { limitsList, NEXUS_LIMITS, type Limits } from './alerts-pure.js'
 import { peopleOf } from './people.js'
@@ -26,7 +27,7 @@ export async function mark(b: z.infer<typeof MARKS_BODY>, by: string): Promise<{
   if (b.state === 'open') { const { count } = await prisma.adsAlertMark.deleteMany({ where: { key: { in: b.items.map((i) => i.key) } } }); return { ok: true, count } }
   for (const { key, ...said } of b.items) {
     const data = { ...said, until, markedBy: by, markedAt: new Date() }
-    await prisma.adsAlertMark.upsert({ where: { workspace_key_state: workspaceKey({ key, state: b.state }) }, create: { key, state: b.state, ...data }, update: data })
+    await onceMore(() => prisma.adsAlertMark.upsert({ where: { workspace_key_state: workspaceKey({ key, state: b.state }) }, create: { key, state: b.state, ...data }, update: data }))
   }
   return { ok: true, count: b.items.length }
 }
@@ -55,7 +56,7 @@ export async function limitsNow(): Promise<Limits> {
 export async function setLimits(b: z.infer<typeof LIMITS_BODY>, by: string) {
   for (const { trouble, on, n } of b.limits) {
     const data = { enabled: on, number: n === NEXUS_LIMITS[trouble].n ? null : n, setBy: by, setAt: new Date() }
-    await prisma.adsAlertLimit.upsert({ where: { workspace_trouble: workspaceKey({ trouble }) }, create: { trouble, ...data }, update: data })
+    await onceMore(() => prisma.adsAlertLimit.upsert({ where: { workspace_trouble: workspaceKey({ trouble }) }, create: { trouble, ...data }, update: data }))
   }
   return { limits: limitsList(await limitsNow()) }
 }

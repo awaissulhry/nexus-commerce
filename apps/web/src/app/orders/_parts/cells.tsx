@@ -3,7 +3,7 @@
 /** The cells of an order, the same in "Needs you", "All orders", the phone cards, the window and Today. */
 import type { ReactNode } from 'react'
 import { AlertTriangle, Clock, FileText, Lock, MailWarning, MapPin, MessageSquare, PackageX, PauseCircle, Ruler, ShieldAlert, Tag as TagIcon, Unlink, XCircle, type LucideIcon } from 'lucide-react'
-import type { Need, NeedKind } from '@nexus/shared/order-needs'
+import { NEED_CHIPS, type Need, type NeedKind } from '@nexus/shared/order-needs'
 import { ORDER_PAYMENT_WORDS, type AllOrdersRow, type OrderRow } from '@nexus/shared/orders'
 import { IdentityCell } from '@/design-system/grid'
 import { Pill, Tag } from '@/design-system/primitives'
@@ -45,7 +45,15 @@ export function WhyCell({ row }: { row: OrderRow }) {
 export function OrderCell({ row, now, marks }: { row: OrderRow; now: Date; marks?: boolean }) {
   return <IdentityCell noImage title={<span className={`${s.strong} ${s.cut}`} title={row.number}>{row.number}</span>} sub={<span className={s.line}><ChannelMark channel={row.channel} market={row.market} /><span className={s.keep}>{boughtWords(row.boughtAt, now)}</span>{marks && <Marks row={row} />}</span>} />
 }
-export const StateCell = ({ row }: { row: OrderRow }) => <IdentityCell noImage title={<StatePill row={row} />} sub={marksOf(row) ? <Marks row={row} /> : undefined} />
+/** What an order that is to ship waits for: "Another size", with the whole reason behind it. "To ship" alone, beside a grey "Print label", said nothing. */
+export function WaitWords({ row, whole }: { row: OrderRow; whole?: boolean }) {
+  const need = row.state === 'TO_SHIP' ? row.need : null
+  return need ? <span className={`${s.due} ${whole ? s.wrap : s.keep}`} data-tone={need.tone} title={`${need.title}. ${need.short}`}>{whole ? need.title : NEED_CHIPS.find((one) => one.id === need.chip)?.label ?? need.title}</span> : null
+}
+export const StateCell = ({ row }: { row: OrderRow }) => {
+  const waits = row.state === 'TO_SHIP' && !!row.need
+  return <IdentityCell noImage title={<StatePill row={row} />} sub={waits || marksOf(row) ? <span className={s.line}><WaitWords row={row} /><Marks row={row} /></span> : undefined} />
+}
 
 export function ProductCell({ row }: { row: OrderRow }) {
   const line = row.lines[0]

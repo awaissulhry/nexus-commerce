@@ -3,7 +3,7 @@
  * (`numbers.vitest.test.ts`). Ads cost, clicks, views and orders add up over channels. Sales and ACoS stand for each channel, because
  * each shop counts a sale in its own way. Two currencies are two amounts; a chart draws the biggest one and says so.
  */
-import type { AdsOverviewFlag, AdsOverviewGaps, AdsOverviewProfit } from '@nexus/shared/ads-overview'
+import type { AdsOverviewDaySort, AdsOverviewFlag, AdsOverviewGaps, AdsOverviewProfit } from '@nexus/shared/ads-overview'
 import type { AdsChannelPart, AdsPlace, AdsPlacesDay, AdsPlacesSummary, AdsSalesRule } from '@nexus/shared/ads-places'
 import { euro, euro0, int, many, pct } from '../../_parts/money/format'
 import { listOf, sideBySide } from '../../_parts/words'
@@ -17,6 +17,12 @@ export const colorOf = (channel: string): string => COLOR[channel] ?? 'var(--nds
 export const COST = 'var(--nds-viz-cat-3)'
 
 export type ChartView = 'money' | 'share' | 'clicks' | 'views' | 'profit'
+/** The orders of the list "Each product each day": the server sorts it, by every number it shows. */
+export const DAY_ORDERS: ReadonlyArray<{ value: `${AdsOverviewDaySort}.${'asc' | 'desc'}`; label: string }> = [
+  { value: 'date.desc', label: 'Newest day first' }, { value: 'date.asc', label: 'Oldest day first' }, { value: 'profit.asc', label: 'Least profit first' }, { value: 'profit.desc', label: 'Most profit first' },
+  { value: 'margin.asc', label: 'Lowest margin first' }, { value: 'margin.desc', label: 'Highest margin first' }, { value: 'sales.desc', label: 'Most sales first' }, { value: 'units.desc', label: 'Most sold first' },
+  { value: 'ads.desc', label: 'Most ads cost first' }, { value: 'product.desc', label: 'Most product cost first' }, { value: 'fees.desc', label: 'Most fees first' },
+]
 export const CHARTS: ReadonlyArray<{ value: ChartView; label: string }> = [{ value: 'money', label: 'Sales' }, { value: 'share', label: 'Cost of 100 €' }, { value: 'clicks', label: 'Clicks' }, { value: 'views', label: 'Views' }, { value: 'profit', label: 'Profit' }]
 export interface Delta { value: string; /** null: neither good nor bad. */ good: boolean | null }
 export interface Tile { key: string; label: string; tip?: string; value: string; hint: string; accent: string; delta: Delta | null; chart: ChartView | null; trend?: number[]; win?: string }

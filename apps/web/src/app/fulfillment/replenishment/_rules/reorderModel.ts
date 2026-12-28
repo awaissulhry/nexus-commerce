@@ -133,6 +133,12 @@ export function familySupplier(rows: readonly ReorderRow[]): string {
 
 // ── Cells ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** A reorder point typed on the old Stock page, per warehouse (GET …/old-reorder-points). */
+export interface OldPoint { productId: string; sku: string; name: string; places: Array<{ code: string; point: number }> }
+
+/** "IT-MAIN: 12 · IT-2: 5" */
+export const oldPointWords = (o: Pick<OldPoint, 'places'>): string => o.places.map(p => `${p.code}: ${p.point.toLocaleString('en-GB')}`).join(' · ')
+
 /** Override precedence: the number set by hand wins over the worked-out one; the tag says which it is. */
 export const pointCell = (r: ReorderRow) => ({ value: r.pointByHand ? r.stored!.reorderPoint! : r.reorderPoint, by: r.pointByHand ? 'by hand' as const : 'auto' as const })
 export const qtyCell = (r: ReorderRow) => ({ value: r.qtyByHand ? r.stored!.reorderQuantity! : r.reorderQuantity, by: r.qtyByHand ? 'by hand' as const : 'auto' as const })

@@ -9,7 +9,7 @@
  *   Stockouts   Window 7–365 d · "Last sweep 06:00 · every night"; 5 tiles counted from the rows the filters keep; new
  *               stockouts per week (stacked by warehouse); where the margin went (by warehouse: the read has no brand);
  *               the sheet (search a SKU, Status · Warehouse · Found by in the address, Columns · Export CSV, one footer)
- *   Slow movers 4 tiles (Marked for write-off: Coming later — the marks are notes nobody reads back yet); own units by
+ *   Slow movers 4 tiles (Marked for write-off: the marks people left; a press lists them); own units by
  *               days since the last movement; the sheet with "Suggest a markdown…", "Write off…" (also for the
  *               ticked rows: Overview's Adjust as a write-off, D3 A) and ⋯ (Mark for write-off); then the Write-offs
  *               section
@@ -40,7 +40,7 @@ import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { centsWords, NO_MONEY } from '../../_lib/money'
 import { replHref } from '../../replenishment/_lib/replRoutes'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
@@ -58,17 +58,16 @@ import { INSIGHTS_DEFAULT_COLDEF, SLOW_COLUMNS, STOCKOUT_COLUMNS, specsOf, type 
 import { MarkDialog, MarkdownDialog } from './InsightsDialogs'
 import {
   FOUND_BY, GROUP_WORDS, IDLE_DAYS, INSIGHTS_VIEWS, READ_LIMIT, SLOW_GROUPS, VIEW_WORDS, WINDOWS, ageBuckets, cleared, dayWords,
-  filterSlow, filterStockouts, filtersOn, foundWords, knownHint, lastMoveWords, marginByWarehouse, n, parseInsightsParams, plural,
-  serializeInsightsParams, slowRows, slowTiles, stockoutLine, stockoutRows, stockoutTiles, stockoutWarehouses, stockoutWeeks, tiedUpWords, windowFrom,
+  filterSlow, filterStockouts, filtersOn, foundWords, knownHint, lastMoveWords, marginByWarehouse, markWords, n, parseInsightsParams, plural,
+  serializeInsightsParams, slowRows, slowTiles, toggleMarked, stockoutLine, stockoutRows, stockoutTiles, stockoutWarehouses, stockoutWeeks, tiedUpWords, windowFrom,
   withoutCostWords, writeOffByReason, writeOffFacts, writeOffTargets, writeOffWhy, type ApiMovement, type InsightsParams, type InsightsView, type KpisAnswer, type SlowAnswer, type SlowRow,
-  type StockoutRow, type StockoutStatus, type StockoutsAnswer,
+  type StockoutRow, type StockoutStatus, type StockoutsAnswer, type WriteOffMark,
 } from './insightsModel'
 import s from './insights.module.css'
 
 const PATH = stockHref('insights')
 const SUBTITLE = 'What ran out, what does not move, what was written off.'
 const READ_WORDS = 'The server did not answer. Nothing was changed.'
-const MARKED_HELD = comingLater('a list of what you marked. Today a mark is a note in your notifications')
 const VALUE_HELD = 'Coming later: needs the cost per write-off kept on the movement. Units are exact today.'
 const BRAND_HELD = 'By brand: Coming later — the stockout read carries no brand.'
 const OUT_ID: NonNullable<NexusGridProps<StockoutRow>['getRowId']> = (p) => p.data.id
@@ -96,6 +95,7 @@ const SLOW_CSV: CsvColumn<SlowRow>[] = [
   { header: 'SKU', value: (r) => r.sku }, { header: 'Product', value: (r) => r.title }, { header: 'ABC', value: (r) => r.abc ?? '' },
   { header: 'Days since last movement', value: (r) => r.days ?? 'never' }, { header: 'Group', value: (r) => GROUP_WORDS[r.group] },
   { header: 'Own units', value: (r) => r.units }, { header: 'Capital at cost (EUR)', value: (r) => eur(r.capital) },
+  { header: 'Marked for write-off', value: (r) => r.mark?.at ?? '' }, { header: 'Marked by', value: (r) => r.mark?.by ?? '' }, { header: 'Why marked', value: (r) => r.mark?.reason ?? '' },
 ]
 
 interface ViewPage extends Partial<Omit<InsightsParams, 'page' | 'view'>> { hiddenOut?: string[]; hiddenSlow?: string[]; density?: GridDensityName }
@@ -133,6 +133,7 @@ export function InsightsScreen() {
   const sweep = useAreaLive<StockoutStatus>({ url: wantOut ? INSIGHTS_READS.sweepStatus : null, stream: 'none', intervalMs: 120_000 })
   const slow = useAreaLive<SlowAnswer>({ url: wantSlow ? INSIGHTS_READS.slowMovers : null, stream: 'none', invalidationTypes: ['inventory.stock_changed'], intervalMs: 60_000 })
   const kpis = useAreaLive<KpisAnswer>({ url: wantSlow ? INSIGHTS_READS.kpis : null, stream: 'none', intervalMs: 300_000 })
+  const marks = useAreaLive<{ marks: WriteOffMark[] }>({ url: wantSlow ? INSIGHTS_READS.marks : null, stream: 'none', invalidationTypes: ['inventory.stock_changed'], intervalMs: 120_000 })
   const showWriteOffs = canView && state.view !== 'stockouts'
   const [woRead, setWoRead] = useState<{ moves: ApiMovement[]; cut: boolean } | null>(null)
   const [woFailed, setWoFailed] = useState(false)
@@ -150,9 +151,9 @@ export function InsightsScreen() {
 
   const main = state.view === 'stockouts' ? outs : slow
   const refreshAll = useCallback(() => {
-    if (stateRef.current.view === 'stockouts') { outs.refresh(); sweep.refresh() } else { slow.refresh(); kpis.refresh() }
+    if (stateRef.current.view === 'stockouts') { outs.refresh(); sweep.refresh() } else { slow.refresh(); kpis.refresh(); marks.refresh() }
     if (stateRef.current.view !== 'stockouts') setWoTick((x) => x + 1)
-  }, [outs, sweep, slow, kpis])
+  }, [outs, sweep, slow, kpis, marks])
 
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t) }, [])
@@ -160,7 +161,7 @@ export function InsightsScreen() {
   // ── Rows ──
   const outAll = useMemo(() => (outs.data ? stockoutRows(outs.data.items ?? [], now) : null), [outs.data, now])
   const outRows = useMemo(() => (outAll ? filterStockouts(outAll, state) : null), [outAll, state])
-  const slowAll = useMemo(() => (slow.data ? slowRows(slow.data.rows ?? []) : null), [slow.data])
+  const slowAll = useMemo(() => (slow.data ? slowRows(slow.data.rows ?? [], marks.data?.marks) : null), [slow.data, marks.data])
   const slowList = useMemo(() => (slowAll ? filterSlow(slowAll, state) : null), [slowAll, state])
   const shown: readonly (StockoutRow | SlowRow)[] | null = state.view === 'stockouts' ? outRows : state.view === 'slow-movers' ? slowList : null
   const total = shown ? shown.length : null
@@ -180,7 +181,6 @@ export function InsightsScreen() {
 
   // ── Writes ──
   const [pending, setPending] = useState<Pending>(null)
-  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
   const [sweeping, setSweeping] = useState<string | null>(null)
   const sweepNow = useCallback(async () => {
     if (sweeping) return
@@ -217,7 +217,7 @@ export function InsightsScreen() {
   const searchRef = useRef<HTMLInputElement | null>(null)
   const ctxRef = useRef<InsightsGridContext>(null as unknown as InsightsGridContext)
   ctxRef.current = {
-    productHref, writeHeld, marked,
+    productHref, writeHeld,
     onMarkdown: (row) => setPending({ kind: 'markdown', row }),
     onMark: (row) => setPending({ kind: 'mark', row }),
     onWriteOff: (row) => askWriteOff([row]),
@@ -361,11 +361,15 @@ export function InsightsScreen() {
   ]
 
   // Slow movers
+  const markedCount = slowAll && marks.data ? slowAll.filter((r) => r.mark).length : null
   const slowMetrics: Metric[] = [
     { label: 'Dormant · no movement in 180 d', value: sTiles ? n(sTiles.dormant) : dash, hint: sTiles ? tiedUpWords(sTiles.dormantCapital, whole) : 'not read', accent: 'var(--nds-danger)' },
     { label: 'Slow · no movement in 90 d', value: sTiles ? n(sTiles.slow) : dash, hint: sTiles ? tiedUpWords(sTiles.slowCapital, whole) : 'not read', accent: 'var(--nds-warning)' },
     { label: 'Capital tied up', value: sTiles ? (sTiles.capital.hidden ? <Hidden /> : whole(sTiles.capital.cents)) : dash, hint: sTiles ? (sTiles.share != null && sTiles.stockValueCents != null ? `at cost · ${sTiles.share.toLocaleString('en-GB')} % of stock value (${whole(sTiles.stockValueCents)})${withoutCostWords(sTiles.capital)}` : knownHint(sTiles.capital, 'at cost', 'no unit cost')) : undefined },
-    { label: <span className={s.tileLabel}>Marked for write-off <Tag tone="neutral">Coming later</Tag></span>, value: marked.size ? n(marked.size) : dash, hint: marked.size ? 'marked on this screen' : MARKED_HELD },
+    {
+      label: 'Marked for write-off', value: markedCount == null ? dash : n(markedCount), active: state.marked, onClick: () => setState(toggleMarked),
+      hint: marks.readFailed ? 'not read' : markedCount ? 'a note of a person: no stock is booked yet' : 'mark one with ⋯ in its row',
+    },
   ]
   const ageCard = ages && (
     <Card padded className={s.ageCard}>
@@ -381,6 +385,7 @@ export function InsightsScreen() {
   const slowDims: FilterDimension[] = [
     { key: 'group', label: 'Group', kind: 'multiselect', options: SLOW_GROUPS.map((g) => ({ value: g, label: GROUP_WORDS[g] })), value: state.group, onChange: (v) => setState((q) => ({ ...q, group: v, page: 1 })) },
     { key: 'idle', label: 'No movement in', kind: 'select', options: IDLE_DAYS.map((d) => ({ value: String(d), label: `${d} d` })), value: String(state.idle), onChange: (v) => setState((q) => ({ ...q, idle: Number(v) || 90, page: 1 })) },
+    { key: 'marked', label: 'Marked for write-off', kind: 'toggle', value: state.marked, onChange: (v) => setState((q) => ({ ...q, marked: v, page: 1 })) },
   ]
 
   // Toolbar, grid, footer
@@ -482,7 +487,7 @@ export function InsightsScreen() {
   const dialogs = pending && (
     pending.kind === 'markdown'
       ? <MarkdownDialog row={pending.row} userId={user?.id ?? null} onClose={() => setPending(null)} onDone={(w) => { setPending(null); toast(w, 'success') }} />
-      : <MarkDialog row={pending.row} userId={user?.id ?? null} onClose={() => setPending(null)} onDone={(w) => { const id = pending.row.id; setPending(null); setMarked((m) => new Set([...m, id])); toast(w, 'success') }} />
+      : <MarkDialog row={pending.row} userId={user?.id ?? null} onClose={() => setPending(null)} onDone={(w) => { setPending(null); marks.refresh(); toast(w, 'success') }} />
   )
 
   const headerActions = phone
@@ -577,14 +582,15 @@ export function InsightsScreen() {
                 columns={[{ colId: 'product', headerName: 'Product', valueGetter: (p) => p.data?.title ?? '' }, { colId: 'group', headerName: 'Group' }, { colId: 'line', headerName: 'Last move' }, { colId: 'capital', headerName: 'Capital' }]}
                 fields={{
                   group: { role: 'aside', draw: (r: SlowRow) => <Tag tone={r.group === 'dormant' ? 'danger' : r.group === 'slow' ? 'warning' : 'neutral'}>{GROUP_WORDS[r.group]}</Tag> },
-                  line: { role: 'subtitle', draw: (r: SlowRow) => <span className={s.cardLine}>{r.sku} · {n(r.units)} own · last move {lastMoveWords(r.days)}</span> },
+                  line: { role: 'subtitle', draw: (r: SlowRow) => <span className={s.cardLine}>{r.sku} · {n(r.units)} own · last move {lastMoveWords(r.days)}{r.mark ? ` · ${markWords(r.mark)}` : ''}</span> },
                   capital: { role: 'footer', draw: (r: SlowRow) => <span className={s.cardMoney}><span>Capital at cost</span><b>{isHidden(r.capital) ? <Hidden /> : whole(r.capital)}</b></span> },
                 }}
                 hrefOf={(r) => productHref(r.sku)}
                 linkAs={Link}
                 count={(
                   <span className={s.phoneMeta}>
-                    <span><b>{n(slowPage.length)}</b> of {n(total ?? 0)} · most capital first</span>
+                    <span><b>{n(slowPage.length)}</b> of {n(total ?? 0)}{state.marked ? ' · marked for write-off' : ''} · most capital first</span>
+                    {state.marked && <Button touch variant="link" onClick={() => setState(toggleMarked)}>Show all</Button>}
                     <LiveNote updatedAt={main.updatedAt} live={false} failed={main.refreshFailed} reading={main.loading} onRefresh={refreshAll} phone />
                   </span>
                 )}

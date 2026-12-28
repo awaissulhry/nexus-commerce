@@ -17,9 +17,10 @@ import { Got } from './parts'
 import { wordTip, wordTiles } from './words'
 
 const STAGES = [['seenPct', 'Seen'], ['clickedPct', 'Clicked'], ['boughtPct', 'Bought']] as const
-export function WordsTab({ id, read, market, markets, onMarket }: { id: string; read: Read<AdsProductWords>; market: string | null; markets: readonly string[]; onMarket: (m: string) => void }) {
+export function WordsTab({ id, read, amazon, market, markets, onMarket }: { id: string; read: Read<AdsProductWords>; /** Amazon is chosen in the bar "Where". */ amazon: boolean; market: string | null; markets: readonly string[]; onMarket: (m: string) => void }) {
   const [q, setQ] = useState(''), [many, setMany] = useState(25), words = read.data?.words, fit = useMemo(() => (words ?? []).filter((w) => w.word.toLowerCase().includes(q.trim().toLowerCase())), [words, q])
   if (!market) return <Card title="No words yet"><EmptyState title="It has no Amazon market" description="Words come from Amazon. eBay promotes the whole listing." /></Card>
+  if (!amazon) return <Card title="Words come from Amazon"><EmptyState title="eBay does not say the words of one product" description="It gives the searches of a keyword campaign, for all its listings together." action={<Button asChild><AdsLink href={`${ADS}/campaigns?chs=ebay&level=searches`}>The searches of eBay</AdsLink></Button>} /></Card>
   const at = (w: AdsProductWord) => `${ADS}/campaigns?level=searches&product=${encodeURIComponent(id)}&q=${encodeURIComponent(w.word)}`
   return (
     <Got read={read} what="its words" rows={9}>{(d) => { const t = wordTiles(d.words); return (

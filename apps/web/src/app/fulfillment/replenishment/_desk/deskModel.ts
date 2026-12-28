@@ -2,7 +2,7 @@
  * FBA v3 FW-3 — Replenishment › Supply desk (boards X19 desktop, X20 phone), as pure functions. No React, no Next: the
  * tests import it in Node.
  *
- *   deskAddress / deskQuery     the page's state in the address: level, where, q, sort, page, pageSize
+ *   deskAddress / deskQuery     the page's state in the address: level, where, acts, brand, q, sort, page, pageSize
  *   deskListUrl / whereCountUrl the reads: the paged list (GET /api/fulfillment/supply, at-risk levels only) and the three
  *                               Where counts (pageSize=1, one per lane; All = their sum: a SKU has exactly one `which`)
  *   atRiskSummary / whereChips  "44 SKUs · 23 out or critical · own 26 · Amazon 9 · both 9" and All · Own only · …
@@ -12,7 +12,7 @@
  * Read only: nothing here writes, and never an Amazon FBA quantity. The API (supply.routes.ts) is lane F's; the words of
  * the supply parts are F's (`@/design-system/viz/supply`), this file only lays them out for the desk.
  */
-import { isAtRisk, supplySeverity, type SupplyLevel, type SupplyListRow, type SupplyPage, type SupplyStatus, type SupplyWhich } from '@nexus/shared/supply-status'
+import { SUPPLY_PAGES, isAtRisk, supplySeverity, type SupplyLevel, type SupplyListRow, type SupplyPage, type SupplyStatus, type SupplyWhich } from '@nexus/shared/supply-status'
 import { SUPPLY_LABELS } from '@/design-system/viz/supply/SupplyLabels'
 import { coverDaysText } from '@/design-system/viz/supply/supplyModel'
 import { needPress } from '../../outbound/fba/send/fromNeed'
@@ -41,16 +41,20 @@ export interface DeskState {
   /** The pressed ladder parts; empty = all three at-risk levels. */
   levels: AtRiskLevel[]
   where: SupplyWhich | null
+  /** The pages that take the next step; empty = all. */
+  actsIn: SupplyPage[]
+  /** Brand names; '' = the SKUs without a brand. */
+  brands: string[]
   q: string
   sort: DeskSort
   page: number
   pageSize: number
 }
 
-export const DEFAULT_DESK: DeskState = { levels: [], where: null, q: '', sort: 'level', page: 1, pageSize: DEFAULT_PAGE_SIZE }
+export const DEFAULT_DESK: DeskState = { levels: [], where: null, actsIn: [], brands: [], q: '', sort: 'level', page: 1, pageSize: DEFAULT_PAGE_SIZE }
 
 /** The address keys this page owns (the `?sku=` window keys are not among them). */
-export const DESK_KEYS = ['level', 'where', 'q', 'sort', 'page', 'pageSize'] as const
+export const DESK_KEYS = ['level', 'where', 'acts', 'brand', 'q', 'sort', 'page', 'pageSize'] as const
 
 const posInt = (v: string | null, fallback: number) => {
   const n = Number(v)
@@ -63,9 +67,12 @@ export function deskAddress(query: string): DeskState {
   const where = (p.get('where') ?? '').trim().toUpperCase()
   const sort = (p.get('sort') ?? '').trim().toLowerCase()
   const size = posInt(p.get('pageSize'), DEFAULT_PAGE_SIZE)
+  const acts = (p.get('acts') ?? '').split(',').map((v) => v.trim().toLowerCase())
   return {
     levels: AT_RISK_LEVELS.filter((l) => named.includes(l)),
     where: (WHERE_LANES as readonly string[]).includes(where) ? (where as SupplyWhich) : null,
+    actsIn: SUPPLY_PAGES.filter((x) => acts.includes(x)),
+    brands: [...new Set(p.getAll('brand').map((b) => b.trim()))],
     q: (p.get('q') ?? '').trim(),
     sort: (DESK_SORTS as readonly string[]).includes(sort) ? (sort as DeskSort) : 'level',
     page: posInt(p.get('page'), 1),
@@ -78,6 +85,9 @@ export function deskQuery(s: DeskState): string {
   const p = new URLSearchParams()
   if (s.levels.length) p.set('level', AT_RISK_LEVELS.filter((l) => s.levels.includes(l)).join(','))
   if (s.where) p.set('where', s.where)
+  if (s.actsIn.length) p.set('acts', s.actsIn.join(','))
+  // One key for each brand: a name may hold a comma.
+  for (const b of s.brands) p.append('brand', b)
   if (s.q.trim()) p.set('q', s.q.trim())
   if (s.sort !== 'level') p.set('sort', s.sort)
   if (s.page > 1) p.set('page', String(s.page))
@@ -91,12 +101,15 @@ export const addressHasDeskKeys = (query: string): boolean => {
   return DESK_KEYS.some((k) => p.has(k))
 }
 
-export const hasFilters = (s: DeskState): boolean => s.levels.length > 0 || s.where !== null || s.q.trim() !== ''
+export const hasFilters = (s: DeskState): boolean => s.levels.length > 0 || s.where !== null || s.actsIn.length > 0 || s.brands.length > 0 || s.q.trim() !== ''
 
 /** The paged list: at-risk levels only (the pressed ones, else all three). */
 export function deskListUrl(s: DeskState): string {
   const p = new URLSearchParams({ level: (s.levels.length ? AT_RISK_LEVELS.filter((l) => s.levels.includes(l)) : AT_RISK_LEVELS).join(',') })
   if (s.where) p.set('where', s.where)
+  if (s.actsIn.length) p.set('actsIn', s.actsIn.join(','))
+  for (const b of s.brands) p.append('brand', b)
+  p.set('brands', '1')
   if (s.q.trim()) p.set('q', s.q.trim())
   p.set('sort', s.sort)
   p.set('page', String(s.page))
@@ -200,6 +213,20 @@ export function pageCards(answer: Pick<SupplyListAnswer, 'countsByPage'> & { out
 export function pageCardsLine(cards: readonly PageCard[]): string | null {
   if (cards.some((c) => c.count == null)) return null
   return cards.map((c) => `${DESK_PAGE_SHORT[c.page]} ${c.count}`).join(' · ')
+}
+
+/** The Acts in filter: each page with its count, as on its card. */
+export const actsInOptions = (cards: readonly PageCard[]): Array<{ value: SupplyPage; label: string; count?: number }> =>
+  cards.map((c) => ({ value: c.page, label: c.name, ...(c.count != null ? { count: c.count } : {}) }))
+
+/** The Brand filter: the brands of the SKUs at risk; a brand that is chosen stays in the list when no SKU of it is at risk now. */
+export function brandOptions(brands: ReadonlyArray<{ name: string; count: number }> | undefined, chosen: readonly string[]): Array<{ value: string; label: string; count?: number }> {
+  const known = brands ?? []
+  const gone = chosen.filter((b) => !known.some((k) => k.name === b))
+  return [
+    ...known.map((b) => ({ value: b.name, label: b.name || 'No brand', count: b.count })),
+    ...gone.map((b) => ({ value: b, label: b || 'No brand', ...(brands ? { count: 0 } : {}) })),
+  ]
 }
 
 // ── Sizes under their product (table rules R5) ──────────────────────────────────────────────────────────────────────

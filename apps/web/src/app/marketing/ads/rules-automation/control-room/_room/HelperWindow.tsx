@@ -9,7 +9,8 @@ import { nowOf, roomRank } from '@nexus/shared/ads-room'
 import type { AdsTodayLog } from '@nexus/shared/ads-today'
 import { Banner, Disclosure, KeyValue, Modal } from '@/design-system/components'
 import { DetailModal, type DetailNav, type ReviewConflict } from '@/design-system/patterns'
-import { Button, Checkbox, Input, NumberStepper, SegmentedControl, Skeleton, Tag, Tooltip } from '@/design-system/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Skeleton, Tag, Tooltip } from '@/design-system/primitives'
+import { PercentStepper } from '../../../_parts/PercentStepper'
 import { FIELDS } from '@nexus/shared/permissions'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, marketName } from '../../../_frame'
@@ -81,7 +82,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
           <div className="ads-cr-gate"><Test v={o.proof.days} max={o.proof.daysNeeded} w="days old" /><Test v={o.proof.checks} max={o.proof.checksNeeded} w="looks" /><Test v={o.proof.finds} max={o.proof.findsNeeded} w={o.proof.finds === 1 || o.proof.findsNeeded === 1 ? 'find' : 'finds'} /></div>
           {o.proof.other.length > 0 && <p className="ads-check warn"><TriangleAlert size={14} aria-hidden /><span>Also missing: {o.proof.other.map((x) => plainWords(x)).join(', ')}.</span></p>}
           {h.ready ? step !== 'AUTO' && <span><Button size="sm" heldReason={held} onClick={() => setStep('AUTO')}><Zap size={13} aria-hidden /> Put it on Auto</Button></span> : <p className="say ads-muted">Days on Watch count too. After that you decide: nothing goes to Auto by itself.</p>}</section>}
-        {rule && <section><h4>Who wins</h4><div className="ads-cr-order"><NumberStepper size="sm" min={1} max={999} disabled={!!held} value={order ?? h.order ?? 100} onChange={setOrder} aria-label="Its place in the order" /><span>When two rules want the same thing, the lower number goes first. 100 is normal.</span></div></section>}
+        {rule && <section><h4>Who wins</h4><div className="ads-cr-order"><PercentStepper size="sm" min={1} max={999} disabled={!!held} value={order ?? h.order ?? 100} onChange={setOrder} aria-label="Its place in the order" /><span>When two rules want the same thing, the lower number goes first. 100 is normal.</span></div></section>}
       </div>
       <div className="ads-cr-box">
         <section><h4>Where it may act</h4>

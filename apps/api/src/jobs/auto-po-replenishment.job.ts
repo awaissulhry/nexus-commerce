@@ -16,6 +16,7 @@ import cron from '../lib/cron/clustered.js'
 import { logger } from '../utils/logger.js'
 import { runAutoPoSweep } from '../services/auto-po.service.js'
 import { recordCronRun } from '../utils/cron-observability.js'
+import { failedSkusTail } from '../services/replenishment/failed-skus.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 let lastRunAt: Date | null = null
@@ -35,7 +36,11 @@ export async function runAutoPoCronOnce(): Promise<void> {
           runLogId: r.runLogId,
         })
       }
-      return `${r.posCreated} POs from ${r.eligibleCount} eligible recs (errors=${r.errorCount})`
+      const failed = r.suppliers.filter((s) => s.decision === 'FAILED').flatMap((s) => s.lines.map((l) => l.sku))
+      return {
+        summary: `${r.posCreated} POs from ${r.eligibleCount} eligible recs (errors=${r.errorCount})${failedSkusTail(failed)}`,
+        cronStatus: r.errorCount ? 'PARTIAL' as const : 'SUCCESS' as const,
+      }
     })
   } catch (err) {
     logger.error('auto-po cron: failure', {

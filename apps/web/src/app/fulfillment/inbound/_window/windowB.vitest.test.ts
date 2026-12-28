@@ -4,7 +4,7 @@ import {
   storedAsWords, suggestedCost, type WindowProblem,
 } from './problemsModel'
 import { centsOf, costingWords, costsBody, costsDirty, costsDraftOf, landedFormat, landedSteps, rateWords, splitOf } from './costsModel'
-import { addFileBody, EMPTY_FILE, emptyFile, fileRows, shortUrl, type WindowFile } from './filesModel'
+import { addFileBody, dropHint, EMPTY_FILE, emptyFile, fileRows, removePath, shortUrl, uploadPath, type WindowFile } from './filesModel'
 import { historyFilter, historyRows } from './historyModel'
 import { isOldFba, oldFbaLines, oldFbaMilestones, oldFbaSubtitle } from './oldFbaModel'
 import { actorWords, type WindowLine, type WindowShipment } from './windowModel'
@@ -202,6 +202,19 @@ describe('Files (I16)', () => {
       ['DRG-INV-88119.pdf', null, 'You may not see what we pay.'],
     ])
   })
+  it('🔴 what cannot be taken off says why: a photo from Receive, and a paper that says what we pay for who may not see that; their own they can', () => {
+    const s = po0412()
+    s.items[0] = { ...s.items[0], photoUrls: ['https://photos.example/blk-s.jpg'] } as WindowLine
+    s.attachments = [{ ...s.attachments![0], url: null, uploadedBy: 'u-sara' }, { ...s.attachments![0], id: 'f8', url: null, uploadedBy: 'u-me' }, s.attachments![2]]
+    expect(Object.fromEntries(fileRows(s, NOW, 'u-me').map((r) => [r.id, r.removeHeld]))).toEqual({
+      f1: 'This file can show what we pay. You may not see that, so you cannot remove it.', f8: null, f2: null, 'l1:photo:0': 'This photo was taken at Receive. It stays with its line.',
+    })
+    expect(removePath('s/1', 'f 2')).toBe('/fulfillment/inbound/s%2F1/attachments/f%202')
+  })
+  it('a file from the computer goes with the kind that is chosen, and the drop zone says so', () => {
+    expect(uploadPath('s1', 'PACKING')).toBe('/fulfillment/inbound/s1/attachments/upload?kind=PACKING')
+    expect(dropHint('PACKING')).toBe('Any file up to 20 MB. It is added as: Packing list.')
+  })
   it('the form of a person who may not see what we pay starts with a packing list: an invoice would close itself for them', () => {
     expect([emptyFile(true).kind, emptyFile(false).kind]).toEqual(['INVOICE', 'PACKING'])
     expect(emptyFile(false)).toEqual({ ...EMPTY_FILE, kind: 'PACKING' })
@@ -233,6 +246,24 @@ describe('History (I17)', () => {
     expect(historyRows(s, 'receipts', NOW)).toHaveLength(1)
     expect(historyFilter('edits')).toBe('edits')
     expect(historyFilter('x')).toBe('all')
+  })
+  it('🔴 what Quality check decided stands between the receipts: who, how many, from where and why', () => {
+    const s = po0412()
+    s.qcDecisions = [
+      { id: 'q2', sku: 'GALE-JKT-BLK-L', action: 'scrapped', from: 'FAILED', quantity: 1, reason: 'Left sleeve seam open', at: '2026-12-10T11:00:00.000Z', by: 'u1', byName: 'Sara Conti' },
+      { id: 'q1', sku: 'GALE-JKT-BLK-L', action: 'passed', from: 'HELD', quantity: 3, reason: null, at: '2026-12-10T10:00:00.000Z', by: null, byName: null },
+    ]
+    expect(historyRows(s, 'qc', NOW)).toMatchObject([
+      { title: 'Sara Conti scrapped 1 × GALE-JKT-BLK-L', sub: 'Quality check · had failed · Left sleeve seam open', kind: 'scrapped' },
+      { title: 'Someone passed 3 × GALE-JKT-BLK-L into stock', sub: 'Quality check · was on hold', kind: 'passed' },
+    ])
+    expect(historyRows(s, 'all', NOW).map((r) => r.group).slice(0, 4)).toEqual(['receipts', 'qc', 'qc', 'status'])
+  })
+  it('a file that was taken off: who and which one', () => {
+    const s = po0412()
+    s.items = []
+    s.history = [{ id: 'x', action: 'file-removed', before: { kind: 'PACKING', filename: 'wrong.pdf' }, at: '2026-12-13T10:00:00.000Z', by: { id: 'u', name: 'Sara' } }]
+    expect(historyRows(s, 'edits', NOW)).toMatchObject([{ title: 'Sara removed the file wrong.pdf', sub: 'Files · Packing list', kind: 'trash' }])
   })
   it('cost edits and late flags in words', () => {
     const s = po0412()

@@ -4,7 +4,8 @@
 import { useRef, useState } from 'react'
 import { Field, Listbox } from '@/design-system/components'
 import { Modal } from '@/design-system/components'
-import { Button, NumberStepper } from '@/design-system/primitives'
+import { Button } from '@/design-system/primitives'
+import { PercentStepper } from '../../_parts/PercentStepper'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { Table } from '../../_parts/money/Fit'
 import { euro, pct } from '../../_parts/money/format'
@@ -46,7 +47,7 @@ export function MoveMoney({ camps, from: f0, onSent, onClose }: { camps: readonl
     <Modal open onClose={onClose} size="lg" title="Move money" subtitle="From a campaign that does not use it, to one that runs out. All together stays the same." footer={<><span className="ads-sub">Two changes, one way back. If Amazon refuses the second, Nexus takes the first one back too.</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={x && y ? null : 'Two campaigns are needed, in one kind of money'} onClick={() => { was.current = { x: x!.budget, y: y!.budget }; setGo(true) }}>Move {euro(n * 100, x?.line.currency)} a day</Button></>}>
       {!givers.length ? <p className="ads-sub">No campaign of Amazon here has money to give.</p> : <div className="ads-col ads-gap">
         <Field label="From" hint="First: campaigns that use little of their budget"><Listbox searchable width="100%" value={x?.id ?? ''} onChange={setA} options={givers.slice(0, 200).map(opt)} /></Field><Field label="To" hint="First: campaigns that run out"><Listbox searchable width="100%" value={y?.id ?? ''} onChange={setB} options={others.slice(0, 200).map(opt)} /></Field>
-        <div className="ads-row"><span>Move</span><NumberStepper size="sm" value={n} min={1} max={most} step={1} aria-label="How much a day" onChange={(z) => setV(Number(z) || 1)} /><span>{x?.line.currency ?? ''} a day</span></div>
+        <div className="ads-row"><span>Move</span><PercentStepper size="sm" value={n} min={1} max={most} step={1} aria-label="How much a day" onChange={(z) => setV(Number(z) || 1)} /><span>{x?.line.currency ?? ''} a day</span></div>
         {x && y && <Table label="After" density="roomy" stackOnPhone columns={['Campaign', 'Now', 'After']} align={[undefined, 'right', 'right']} widths={['60%', '20%', '20%']} rows={[{ id: 'a', cells: [x.line.name, euro(x.budget, x.line.currency), <b key="b">{euro(x.budget - n * 100, x.line.currency)}</b>] }, { id: 'b', cells: [y.line.name, euro(y.budget, y.line.currency), <b key="b">{euro(y.budget + n * 100, y.line.currency)}</b>] }, { id: 's', tone: 'total', cells: ['Together', euro(x.budget + y.budget, x.line.currency), euro(x.budget + y.budget, x.line.currency)] }]} />}
       </div>}
     </Modal>

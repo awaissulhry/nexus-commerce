@@ -7,12 +7,13 @@
  *   brand    1: my brand words too                     q       the words of the search box
  *   word     the window of a search · tab              rule    the window of a rule · tab
  *   asks     the questions of the rules: 1, or a rule  win     about · lists · places
- *   at       the market of the list, when the bar "Where" holds several
+ *   land     the market of the list, when the bar "Where" holds several (`at` is a word of the bar: single places)
  *   product, portfolio, campaign: one of them
  *
  * Before: `kw=`, `row=<search>@<market>`, `period`, `adWindow`, `branded`, `measured`, `signal`, `view=unbid`, `line`, `weeks`, and a
  * list that kept its order and page.
  */
+import { marketToWhere } from '../../_where/oldMarket'
 import { modesOf, ruleTabOf, type RuleTab } from '../bid/address'
 import { SHOWS, type Show } from './rank'
 
@@ -33,9 +34,11 @@ export const AD_DAYS = ['7', '14', '30'] as const
 export const adDaysOf = (raw: string | null | undefined): string => ((AD_DAYS as readonly string[]).includes(raw ?? '') ? raw! : '30')
 export const weekOf = (raw: string | null | undefined): string | null => (/^\d{4}-\d{2}-\d{2}$/.test(raw ?? '') ? raw! : null)
 export { ruleTabOf, type RuleTab }
+/** The word for the market that you press on the page. Never a word of the bar "Where": that would throw its places away. */
+export const LAND = 'land'
 
 const SIGNAL: Readonly<Record<string, Show>> = { outbid: 'outbid', 'weak-relevance': 'noclick', cannibalized: 'two' }
-/** An address of before, in the words of this page; null when it is one of now. The market is read by the bar "Where". */
+/** An address of before, in the words of this page; null when it is one of now. Its market is the one of the bar "Where". */
 export function modernAddress(search: string): string | null {
   const q = new URLSearchParams(search), was = q.toString(), move = (from: string, to: string, say: (v: string) => string | null = (v) => v) => { const v = q.get(from); if (v === null) return; q.delete(from); const now = say(v); if (now) q.set(to, now) }
   for (const k of ['sort', 'dir', 'page', 'pageSize', 'limit', 'offset', 'weeks', 'kind']) q.delete(k)
@@ -51,6 +54,7 @@ export function modernAddress(search: string): string | null {
   const row = q.get('row')
   if (row !== null) { q.delete('row'); const at = row.lastIndexOf('@'), word = at > 0 ? row.slice(0, at) : row; if (word) q.set('word', word); if (at > 0 && !q.has('market')) q.set('market', row.slice(at + 1).toUpperCase()) }
   if (q.has('archived')) { if (q.get('view') === 'rules' && q.get('archived') === '1') q.set('show', 'arch'); q.delete('archived') }
+  marketToWhere(q)
   const now = q.toString()
   return now === was ? null : now
 }

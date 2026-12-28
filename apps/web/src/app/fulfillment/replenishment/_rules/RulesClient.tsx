@@ -144,7 +144,7 @@ function RulesPage() {
   }
 
   const ctx: RulesContext = { tab, narrow, canRun, heldReason, frame }
-  if (tab === 'automation') return <AutomationTab ctx={ctx} read={rules} list={ruleList} />
+  if (tab === 'automation') return <AutomationTab ctx={ctx} read={rules} list={ruleList} skus={Array.isArray(suggestions.data?.suggestions) ? suggestions.data!.suggestions : null} />
   if (tab === 'auto-po') return <AutoPoTab ctx={ctx} enabled={on} suggestions={suggestions} />
   return <ReorderTab ctx={ctx} enabled={on} stored={stored} read={suggestions} />
 }

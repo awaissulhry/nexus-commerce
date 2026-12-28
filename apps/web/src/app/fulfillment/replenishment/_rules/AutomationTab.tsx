@@ -8,12 +8,12 @@
  *             (POST …/automation/emergency-disable-all: every replenishment rule off; their settings stay)
  *   List      Rule · When → does · On · mode · Per day · Last run · Action (Test, Runs, ⋯ Edit / Delete)
  *             toolbar = count · search · State · Trigger · Clear | Add templates · Views · Export CSV
- *   Below     Test · <rule> (Coming later: one suggestion's facts) · Runs · <rule> (GET …/rules/:id/executions)
+ *   Below     Test · <rule> (RuleTest: one SKU, the numbers of now; nothing is saved) · Runs · <rule> (GET …/rules/:id/executions)
  *   Form      RuleModal (POST …/automation/rules, PATCH / DELETE …/rules/:id); one Idempotency-Key per press
  *
  * Header: Run now (POST …/automation/run) · New rule.
  */
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { History, MoreHorizontal, OctagonX, Play, Plus, Search, Settings } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, Modal, SummaryTable, useToast } from '@/design-system/components'
 import { GridCard, csvFileName, downloadCsv } from '@/design-system/grid'
@@ -30,12 +30,13 @@ import { PlanFooter } from '../_plan/PlanFooter'
 import { answerError, conflictOf, csvLines, plural, readFailedWords, whenWords } from '../_plan/planWords'
 import { replRoute } from '../_lib/replRoutes'
 import {
-  LEVEL_LATER, TEST_LATER, TRIGGERS, capsWords, executionWords, filterRules, filterWords, isFiltered,
-  lastRunWords, modeOf, ruleBody, rulesCsvRows, triggerWords, whenDoes,
+  LEVEL_LATER, TRIGGERS, capsWords, executionWords, filterRules, filterWords, isFiltered,
+  lastRunWords, modeOf, ruleBody, rulesCsvRows, whenDoes,
   type AutoRule, type RuleExecution, type RuleFilters, type RuleForm, type RuleState,
 } from './automationModel'
 import { useEmergencyStop } from './EmergencyStop'
 import { RuleModal } from './RuleModal'
+import { RuleTest, type RuleTestProps } from './RuleTest'
 import { RULES_API, type RulesContext } from './rulesShared'
 import s from './rules.module.css'
 
@@ -53,9 +54,11 @@ export interface AutomationTabProps {
   ctx: RulesContext
   read: UsePolledListResult<{ rules: AutoRule[] }>
   list: AutoRule[] | null
+  /** The SKUs a rule can be tested on; null = not read. */
+  skus: RuleTestProps['skus']
 }
 
-export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
+export function AutomationTab({ ctx, read, list, skus }: AutomationTabProps) {
   const { toast } = useToast()
   const [filters, setFilters] = useState<RuleFilters>(NO_FILTERS)
   const [offset, setOffset] = useState(0)
@@ -83,6 +86,10 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
   const refresh = useCallback(() => { read.refetch(); cron.refetch(); executions.refetch() }, [read, cron, executions])
   const setF = (patch: Partial<RuleFilters>) => { setFilters(f => ({ ...f, ...patch })); setOffset(0) }
   const view = VIEWS.find(v => v.states.join() === filters.states.join() && !filters.triggers.length && !filters.q.trim())?.id ?? ''
+
+  // Test and Runs stand under the list: a press brings them into view.
+  const below = useRef<HTMLDivElement | null>(null)
+  const showBelow = (id: string) => { setPicked(id); requestAnimationFrame(() => below.current?.scrollIntoView({ block: 'nearest' })) }
 
   const mark = (id: string, on: boolean) => setBusy(b => { const n = new Set(b); if (on) n.add(id); else n.delete(id); return n })
 
@@ -227,8 +234,8 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
     {
       key: 'action', label: 'Action', width: 190, render: r => (
         <span className={s.actions}>
-          <Button size="sm" touch={ctx.narrow} onClick={() => setPicked(r.id)}><Play size={13} aria-hidden /> Test</Button>
-          <Button size="sm" variant="quiet" className="icon" touch={ctx.narrow} aria-label={`Runs of ${r.name}`} title="Runs" onClick={() => setPicked(r.id)}><History size={14} aria-hidden /></Button>
+          <Button size="sm" touch={ctx.narrow} onClick={() => showBelow(r.id)}><Play size={13} aria-hidden /> Test</Button>
+          <Button size="sm" variant="quiet" className="icon" touch={ctx.narrow} aria-label={`Runs of ${r.name}`} title="Runs" onClick={() => showBelow(r.id)}><History size={14} aria-hidden /></Button>
           <Menu
             align="right"
             touch={ctx.narrow}
@@ -365,17 +372,8 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
       </GridCard>
 
       {pickedRule && (
-        <div className={s.two}>
-          <Card header={`Test · ${pickedRule.name}`} description="Against one suggestion, today's numbers. A preview: no run is saved, the daily counter does not move." headerAction={<Tag tone="neutral">Coming later</Tag>}>
-            <div className={s.cardBody}>
-              <span className={s.row}>
-                <Select size="sm" aria-label="Suggestion to test against" disabled title={TEST_LATER}><option>Pick a suggestion</option></Select>
-                <Button size="sm" variant="primary" heldReason={TEST_LATER}><Play size={13} aria-hidden /> Test</Button>
-              </span>
-              <p className={s.muted}>{TEST_LATER}</p>
-              <p className={s.muted}>Trigger: {triggerWords(pickedRule.trigger)}.</p>
-            </div>
-          </Card>
+        <div ref={below} className={s.two}>
+          <RuleTest rule={pickedRule} skus={skus} narrow={ctx.narrow} />
           <Card header={`Runs · ${pickedRule.name}`} description="The latest 20 runs, newest first">
             {executions.error && !executions.data
               ? <ReadError thing="the runs" error={readFailedWords(executions.error)} shown={false} onRetry={executions.refetch} reading={executions.loading} />
