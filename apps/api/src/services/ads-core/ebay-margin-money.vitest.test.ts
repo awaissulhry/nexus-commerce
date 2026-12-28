@@ -27,6 +27,18 @@ it('🔴 the cost, and the fixed part of the fee, come off in the money of the l
   expect([await limit('IT'), await limit('UK'), await limit('PL')]).toEqual([55.43, 54.2, 55.13])
   expect(await row('PL')).toMatchObject({ currency: 'PLN', priceCents: 52_000, cogsCents: 17_200, ebayFeesCents: 6_131, contributionMarginCents: 28_669, dataStatus: 'ESTIMATED' })
 })
+it('🔴 other money and the tax together: both numbers stand in the money of the listing, and the switch takes the lower one', async () => {
+  for (const [code, vatRate] of [['UK', '20.00'], ['PL', '23.00']]) await db().marketplace.updateMany({ where: { code }, data: { vatRate, taxInclusive: true } })
+  await listing('UK', 'GBP', '100.00'); await listing('PL', 'PLN', '520.00'); await listing('CZ', 'CZK', '3000.00')
+  const both = async (marketplace: string) => { const r = await row(marketplace); return [r.breakEvenAdRatePct, r.breakEvenTodayPct, r.breakEvenWithoutTaxPct].map((x: unknown) => (x === null ? null : Number(x))) }
+  try {
+    // £100 with £16.67 of tax inside, less £34 and £11.80; 520 zł with 97.24 zł inside, less 172 zł and 61.31 zł.
+    await rebuildEbayListingEconomics(); expect([await both('UK'), await both('PL'), await both('CZ')]).toEqual([[54.2, 54.2, 37.53], [55.13, 55.13, 36.43], [null, null, null]])
+    await db().marketingAutomationState.create({ data: { channel: 'EBAY', globalMode: 'OFF', taxOutAt: new Date(), taxOutBy: 'user:test', taxOutMarkets: ['UK', 'PL', 'CZ'], taxOutRates: { UK: { pct: 20 }, PL: { pct: 23 } } } })
+    await rebuildEbayListingEconomics(); expect([await both('UK'), await both('PL'), await both('CZ')]).toEqual([[37.53, 54.2, 37.53], [36.43, 55.13, 36.43], [null, null, null]])
+    expect(await row('PL')).toMatchObject({ currency: 'PLN', cogsCents: 17_200, contributionMarginCents: 18_945, dataStatus: 'ESTIMATED' }); expect(await row('CZ')).toMatchObject({ dataStatus: 'MISSING_RATE' })
+  } finally { await db().marketingAutomationState.deleteMany({}); await db().marketplace.updateMany({ data: { vatRate: null } }) }
+})
 it('a listing that does not say its money has the one of its market', async () => {
   await listing('PL', null, '520.00'); await listing('IT', null, '122.00'); await rebuildEbayListingEconomics()
   expect([await limit('PL'), await limit('IT'), (await row('PL')).currency]).toEqual([55.13, 55.43, 'PLN'])
