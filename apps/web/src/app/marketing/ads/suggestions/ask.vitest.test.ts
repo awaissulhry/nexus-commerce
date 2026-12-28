@@ -6,6 +6,8 @@ import { switchedOn } from './columnsBefore'
 import { afterAnswer, linesNow } from '../_shared/waitingList'
 import { stayWords } from './LimitsWindow'
 import { groupHref } from './links'
+import { quietWords } from './cols'
+import { questionsPath } from './useQuestions'
 import { worth } from './YesBar'
 import { ebayWith, freshAsk, HOW, readPress, requestsOf, shownWith, stillFresh, type AskLine } from './send'
 
@@ -181,4 +183,13 @@ describe('the keys and the links of the list', () => {
     expect(groupHref(ask({ group: { id: 'g1', name: 'Red' } }))).toBe('/marketing/ads/campaigns/c1/ad-groups/g1?tab=targets')
     expect([groupHref(ask()), groupHref(ask({ channel: 'ebay', group: { id: 'g1', name: 'Red' } }))]).toEqual([null, null])
   })
+})
+
+it('older answers are asked for only in the lists that end after 30 days', () => {
+  expect(questionsPath('rule', 'no', true)).toBe('/advertising/today/questions?from=rule&view=no&older=1')
+  expect([questionsPath('rule', 'no', false), questionsPath('goal', 'waiting', true), questionsPath('ebay', 'quiet', true)].every((p) => !p.includes('older'))).toBe(true)
+})
+it('quiet says until when, or that it waits for you', () => {
+  expect(quietWords(ask({ quiet: { until: '2026-04-02T09:00:00Z', by: 'Ada', id: 'm1' } }))).toMatch(/^Quiet until 2 Apr/)
+  expect(quietWords(ask({ quiet: { until: null, by: 'Ada', id: 'm1' } }))).toBe('Quiet until you wake it up')
 })

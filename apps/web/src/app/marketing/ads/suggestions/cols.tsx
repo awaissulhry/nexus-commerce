@@ -98,7 +98,7 @@ export const SHOP: Readonly<Record<AdsTodayShop, { word: string; tone: 'positive
   arrived: { word: 'Arrived', tone: 'positive' }, on_its_way: { word: 'On its way', tone: 'info' }, held: { word: 'Held back', tone: 'warning' }, refused: { word: 'Refused', tone: 'danger' }, skipped: { word: 'Skipped', tone: 'neutral' }, not_known: { word: 'Not known', tone: 'neutral' }, test: { word: 'Test, not sent', tone: 'neutral' },
 }
 export const shopHint = (a: AdsTodayAsk): string | undefined => (a.done?.shop === 'skipped' ? 'When you said yes, it was right already. Nothing was sent.' : a.done?.shop === 'not_known' ? 'Nobody wrote down if the shop took it.' : a.done?.error ? serverWords(a.done.error, { currency: a.currency, shop: shopName(a) }) : undefined)
-export const quietWords = (a: AdsTodayAsk): string => (a.quiet?.until ? `Quiet until ${whenCap(a.quiet.until).replace(/ \d\d:\d\d$/, '')}` : 'Quiet for good')
+export const quietWords = (a: AdsTodayAsk): string => (a.quiet?.until ? `Quiet until ${whenCap(a.quiet.until).replace(/ \d\d:\d\d$/, '')}` : 'Quiet until you wake it up')
 /** A no, too old or quiet: what happens next. */
 export const nextFor = (a: AdsTodayAsk, view: string): string => (view === 'quiet' ? quietWords(a) : view === 'old' ? (a.from === 'goal' ? 'Its goal was switched off. It asks again when the goal is on' : 'It is not true any more') : 'Asks again after 7 days, if it is still true')
 
