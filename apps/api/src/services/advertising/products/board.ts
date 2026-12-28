@@ -25,7 +25,7 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ?
 const COLOUR = /^(colou?r|colore|farbe|couleur)$/i
 /** The colour of a size, from the one store of its values (`variationBag`). */
 export function colourOf(p: { variantAttributes?: unknown; categoryAttributes?: unknown }): string | null {
-  for (const [k, v] of Object.entries(variationBag({ categoryAttributes: null, variantAttributes: null, ...p }))) if (COLOUR.test(k.trim()) && text(v)) return text(v)
+  for (const [k, v] of Object.entries(variationBag(p as Parameters<typeof variationBag>[0]))) if (COLOUR.test(k.trim()) && text(v)) return text(v)
   return null
 }
 
