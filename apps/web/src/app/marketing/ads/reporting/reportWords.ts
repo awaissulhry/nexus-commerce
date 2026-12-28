@@ -220,3 +220,9 @@ export function sumSaid(error: string | null | undefined): string {
   for (const [is, words] of SUM) if (is.test(said)) return said.replace(is, words)
   return 'The sum is not complete'
 }
+/** "1 Mar to 31 Mar". */
+export const daysSaid = (d: { from: string; to: string }): string => (d.from === d.to ? dayWords(d.from) : `${dayWords(d.from)} to ${dayWords(d.to)}`)
+/** Files that were read in: a line with one sum for more days than the ones that are chosen. */
+export const notWholeSaid = (n: { lines: number; from: string; to: string }): string => n.lines === 1
+  ? `1 line of your files has one sum for ${daysSaid(n)}. That is more than the days you chose, so it is not in the numbers.`
+  : `${count(n.lines)} lines of your files have one sum each for days from ${dayWords(n.from)} to ${dayWords(n.to)}. That is more than the days you chose, so they are not in the numbers.`

@@ -13,8 +13,8 @@
 import prisma from '../../db.js'
 import { reportMoney } from './ads-report-currency.js'
 import { maySee, type Sees } from './ads-report-rights.js'
-import { getSpec, buildFiltersFor } from './ads-report-runner.service.js'
-import { METRIC_DIRECTION, SHARED_DAYS, type BetterWhen, type ColumnFormat } from './ads-report-specs.js'
+import { getSpec, buildFiltersFor, consoleDays, type DaysOfFiles } from './ads-report-runner.service.js'
+import { METRIC_DIRECTION, type BetterWhen, type ColumnFormat } from './ads-report-specs.js'
 import type { ReportQuery } from './ads-report-runner.service.js'
 import { lastCompleteDay } from '../ads-core/date-range.js'
 import { amazonDaysSent } from './places/amazon.js'
@@ -59,7 +59,9 @@ export interface SummaryResult {
    */
   comparedWindow: ComparedWindow | null
   /** Files that were read in: these days stand in more than one line of the same thing, so the sums count them twice. */
-  sharedDays?: { lines: number; from: string; to: string } | null
+  sharedDays?: DaysOfFiles | null
+  /** The same files: these lines have some of the chosen days and others too. They have one sum, so they are not in the numbers. */
+  notWhole?: DaysOfFiles | null
   metrics: KpiMetric[]
   /** Empty when the report has no meaningful timeline. */
   series: Array<Record<string, number | string | null>>
@@ -158,11 +160,6 @@ export function pairDays(now: Span, before: Span, read: ReadonlyMap<string, Read
 
 /** Postgres date_trunc unit for a bucket. */
 const TRUNC: Record<Bucket, string> = { day: 'day', week: 'week', month: 'month' }
-
-async function sharedDays(from: string, to: string): Promise<SummaryResult['sharedDays']> {
-  const [x] = await prisma.$queryRawUnsafe<Array<{ lines: number; from: string; to: string }>>(SHARED_DAYS, from, to)
-  return x?.lines ? x : null
-}
 
 export async function reportSummary(
   asked: ReportQuery & { compare?: CompareMode; metrics?: string[]; /** Markets of two currencies: the one to tell. */ currency?: string | null; /** Also the sums of all days before (`before`). */ wholeBefore?: boolean },
@@ -283,7 +280,7 @@ export async function reportSummary(
     window: { from: q.from ?? null, to: q.to ?? null },
     comparisonWindow: before0,
     comparedWindow: compared,
-    ...(spec.id === 'console-import' && q.from && q.to ? { sharedDays: await sharedDays(q.from, q.to) } : {}),
+    ...(await consoleDays(q)),
     metrics: kpis,
     series,
     bucket,

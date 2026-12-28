@@ -400,6 +400,10 @@ export interface ReportSpec {
   from: string
   /** Date column used by the range filter, qualified. */
   dateCol: string
+  /** A line can have one sum for several days: this is its last one. It counts only when all its days are chosen. */
+  lastDayCol?: string
+  /** What else must hold for a line in the chosen days: they come as they stand in the question (`$1::date`), or null when none are chosen. */
+  whereIn?: (from: string | null, to: string | null) => string
   /** Marketplace column, qualified. Null when the table has none. */
   marketCol: string | null
   /** Ad-product column, qualified, when the table distinguishes them. */
@@ -883,22 +887,31 @@ export const REPORT_SPECS: Record<string, ReportSpec> = {
 export const CONSOLE_THING = ['campaignId', 'adGroupId', 'adId', 'targetId', 'searchTerm', 'placement', 'marketplace'] as const
 /** The same line: the same days of the same thing. `previewImport` compares by these words. */
 export const CONSOLE_LINE = ['windowStart', 'windowEnd', ...CONSOLE_THING] as const
-const SAME_THING = CONSOLE_THING.map((c) => `COALESCE(a."${c}", '') = COALESCE(b."${c}", '')`).join(' AND ')
-const READ_IN = `SELECT r.*, i."committedAt" AS "readAt" FROM "AdsConsoleRow" r JOIN "AdsConsoleImport" i ON i."id" = r."importId" WHERE i."status" = 'COMMITTED'`
+const sameThing = (a: string, b: string): string => CONSOLE_THING.map((c) => `COALESCE(${a}."${c}", '') = COALESCE(${b}."${c}", '')`).join(' AND ')
+const READ_IN = `(SELECT r.*, i."committedAt" AS "readAt" FROM "AdsConsoleRow" r JOIN "AdsConsoleImport" i ON i."id" = r."importId" WHERE i."status" = 'COMMITTED')`
 /**
- * The lines that count. A file can be read in twice, a newer one can have corrected numbers, and a later one can reach further: a line goes
- * away when a newer line of the same thing holds all its days. Nothing is deleted.
+ * A file can be read in twice, a newer one can have corrected numbers, and a later one can reach further: a line steps back when a newer
+ * line of the same thing holds all its days, but only for one that is shown in the chosen days itself. A line has one sum for all its days,
+ * so it is shown only when all of them are chosen (`lastDayCol`). Nothing is deleted.
  */
-const LINES_THAT_COUNT = `(WITH read_in AS (${READ_IN}) SELECT a.* FROM read_in a WHERE NOT EXISTS (SELECT 1 FROM read_in b WHERE ${SAME_THING}
-  AND b."windowStart" <= a."windowStart" AND b."windowEnd" >= a."windowEnd" AND (b."readAt", b."importId") > (a."readAt", a."importId")))`
-/** Lines of several days that share only some of them: both count, or a day would be lost, so these days stand in the sums twice. The page says it. `b` is what a line shares days with. */
-export const SHARED_DAYS = `WITH t AS (SELECT * FROM ${LINES_THAT_COUNT} x) SELECT COUNT(DISTINCT a."id")::int AS lines, TO_CHAR(MIN(GREATEST(a."windowStart", b."windowStart")), 'YYYY-MM-DD') AS "from", TO_CHAR(MAX(LEAST(a."windowEnd", b."windowEnd")), 'YYYY-MM-DD') AS "to"
-  FROM t a JOIN t b ON ${SAME_THING} AND a."id" <> b."id" AND a."windowStart" <= b."windowEnd" AND a."windowEnd" >= b."windowStart" WHERE a."windowStart" >= $1::date AND a."windowStart" <= $2::date`
+const notReplaced = (from: string | null, to: string | null): string => `NOT EXISTS (SELECT 1 FROM ${READ_IN} n WHERE ${sameThing('p', 'n')} AND n."windowStart" <= p."windowStart" AND n."windowEnd" >= p."windowEnd"
+  AND (n."readAt", n."importId") > (p."readAt", p."importId")${from ? ` AND n."windowStart" >= ${from}` : ''}${to ? ` AND n."windowEnd" <= ${to}` : ''})`
+const IN_MARKETS = `($3::text[] IS NULL OR p."marketplace" = ANY($3::text[]))`, SPAN = (first: string, last: string): string => `TO_CHAR(MIN(${first}), 'YYYY-MM-DD') AS "from", TO_CHAR(MAX(${last}), 'YYYY-MM-DD') AS "to"`
+/** What a reader of the files must know of the days they chose ($1 to $2, markets $3). Read by `consoleDays`. */
+export const CONSOLE_DAYS = {
+  /** Shown lines of several days that share only some of them: both count, or a day would be lost, so these days are in the sums twice. */
+  shared: `WITH t AS (SELECT p.* FROM ${READ_IN} p WHERE p."windowStart" >= $1::date AND p."windowEnd" <= $2::date AND ${IN_MARKETS} AND ${notReplaced('$1::date', '$2::date')})
+    SELECT COUNT(DISTINCT a."id")::int AS lines, ${SPAN('GREATEST(a."windowStart", b."windowStart")', 'LEAST(a."windowEnd", b."windowEnd")')} FROM t a JOIN t b ON ${sameThing('a', 'b')} AND a."id" <> b."id" AND a."windowStart" <= b."windowEnd" AND a."windowEnd" >= b."windowStart"`,
+  /** Lines that have some of the chosen days and others too: their one sum cannot be split, so they are not shown. */
+  notWhole: `SELECT COUNT(*)::int AS lines, ${SPAN('p."windowStart"', 'p."windowEnd"')} FROM ${READ_IN} p WHERE p."windowStart" <= $2::date AND p."windowEnd" >= $1::date AND NOT (p."windowStart" >= $1::date AND p."windowEnd" <= $2::date) AND ${IN_MARKETS} AND ${notReplaced(null, null)}`,
+} as const
 REPORT_SPECS['console-import'] = {
   id: 'console-import',
   title: 'Imported Amazon console report',
-  from: `${LINES_THAT_COUNT} p`,
+  from: `${READ_IN} p`,
   dateCol: 'p."windowStart"',
+  lastDayCol: 'p."windowEnd"',
+  whereIn: notReplaced,
   marketCol: 'p."marketplace"',
   adProductCol: 'p."adProduct"',
   fixedWhere: [],

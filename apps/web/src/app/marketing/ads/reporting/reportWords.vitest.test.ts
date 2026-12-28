@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ReportingCoverage } from './coverage'
 import type { SavedReport } from './saved-api'
 import type { Schedule } from './schedules-api'
-import { notMade, ofEbay, reportSaid, columnSaid, dateSaid, fileReport, fileSaid, leftOutSaid, linesSaid, oneOf, staleSaid, sumSaid, versionSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid, planOf } from './reportWords'
+import { notMade, ofEbay, reportSaid, columnSaid, dateSaid, fileReport, fileSaid, leftOutSaid, notWholeSaid, linesSaid, oneOf, staleSaid, sumSaid, versionSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid, planOf } from './reportWords'
 
 const day = (rows: number, lag: number, over = {}) => ({ rows, firstDay: '2026-09-01', lastDay: '2026-12-24', days: 115, spanDays: 115, lagDays: lag, byMarket: rows ? [{ marketplace: 'IT', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag }, { marketplace: 'DE', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag + 6 }] : [], ...over })
 const coverage = (reports: Record<string, unknown>, enabled = 5): ReportingCoverage => ({ asOf: '', reports, campaigns: [{ adProduct: 'SPONSORED_PRODUCTS', enabled, paused: 2, other: 0 }], ebayEconomicsStatus: [{ status: 'MISSING_COGS', rows: 12 }], pipeline: { reportJobs: [{ status: 'DONE', jobs: 7, rowsIngested: 1 }], reportTypes: [], exportJobFailures: 0, dataKioskJobs: 0 }, warnings: [] }) as unknown as ReportingCoverage
@@ -86,4 +86,8 @@ it('🔴 one line is said as one', () => {
 it('🔴 what is wrong with a sum of their own, in words of a person', () => {
   expect(['"ordrs" is not a metric on this report (at position 8)', 'The formula ends unexpectedly', 'Missing a closing bracket (at position 8)', 'Unexpected closing bracket (at position 3)', 'Unexpected character "%" (at position 5)', 'A formula must reference at least one metric — a constant is not a metric', null].map(sumSaid))
     .toEqual(['There is no number “ordrs” here. Take one from “Put in”', 'The sum is not complete', 'A bracket “)” is missing', 'There is one bracket “)” too much', '“%” cannot stand in a sum', 'Put in one number of the report at least', 'The sum is not complete'])
+})
+it('🔴 a file that knows only the whole month says so when a part of it is chosen', () => {
+  expect([notWholeSaid({ lines: 1, from: '2026-03-01', to: '2026-03-31' }), notWholeSaid({ lines: 40, from: '2026-03-01', to: '2026-04-02' })]).toEqual([
+    '1 line of your files has one sum for 1 Mar to 31 Mar. That is more than the days you chose, so it is not in the numbers.', '40 lines of your files have one sum each for days from 1 Mar to 2 Apr. That is more than the days you chose, so they are not in the numbers.'])
 })

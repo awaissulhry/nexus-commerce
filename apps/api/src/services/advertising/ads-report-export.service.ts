@@ -22,7 +22,7 @@
  *    made confidently.
  */
 import ExcelJS from 'exceljs'
-import { runReport, reportFreshness, type ReportQuery, type ReportResult } from './ads-report-runner.service.js'
+import { consoleDays, runReport, reportFreshness, type ReportQuery, type ReportResult } from './ads-report-runner.service.js'
 import type { Sees } from './ads-report-rights.js'
 import type { ColumnFormat } from './ads-report-specs.js'
 
@@ -79,6 +79,9 @@ export interface ExportManifest {
   search: string
   groupedBy: string
   sortedBy: string
+  /** Files of the ads console: lines with more days than this file, and days that are in it twice. Null: there are none. */
+  notWhole: string | null
+  sharedDays: string | null
   freshness: Array<{ marketplace: string; lastDay: string | null; rows: number }>
   columns: Array<{ label: string; id: string; kind: string; unit: string }>
 }
@@ -87,8 +90,9 @@ function buildManifest(
   result: ReportResult,
   fresh: Awaited<ReturnType<typeof reportFreshness>>,
   truncated: boolean,
+  files: Awaited<ReturnType<typeof consoleDays>>,
 ): ExportManifest {
-  const a = result.applied
+  const a = result.applied, no = files?.notWhole, twice = files?.sharedDays
   return {
     report: result.title,
     reportId: result.reportId,
@@ -105,6 +109,8 @@ function buildManifest(
     search: a.search ?? 'none',
     groupedBy: a.groupBy.join(' + '),
     sortedBy: `${a.sort.col} ${a.sort.dir}`,
+    notWhole: no ? `${no.lines} ${no.lines === 1 ? 'line has' : 'lines have'} one sum for ${no.from} → ${no.to}. That is more than the days of this file, so it is not in it` : null,
+    sharedDays: twice ? `${twice.lines} lines share the days ${twice.from} → ${twice.to}, and each has one sum for all its days. These days are in this file twice` : null,
     freshness: fresh.byMarket,
     columns: result.columns.map((c) => ({
       label: c.label,
@@ -205,6 +211,8 @@ async function buildXlsx(result: ReportResult, manifest: ExportManifest): Promis
   kv('Currency', manifest.currency)
 
   heading('Filters applied')
+  if (manifest.notWhole) kv('⚠ Not in it', manifest.notWhole)
+  if (manifest.sharedDays) kv('⚠ Twice in it', manifest.sharedDays)
   kv('Requested window', manifest.requestedWindow)
   kv('Actual data window', manifest.actualDataWindow)
   kv('Markets', manifest.markets)
@@ -248,12 +256,13 @@ const ROW_CAP = 100_000
 /** What the one who asks may not see is no column of the file. */
 export async function exportReport(q: ReportQuery, format: ExportFormat, sees: Sees): Promise<ExportOutput> {
   // page: null is the export path through the SAME runner the grid uses.
-  const [whole, fresh] = await Promise.all([
+  const [whole, fresh, files] = await Promise.all([
     runReport({ ...q, page: null }, sees),
     reportFreshness(q),
+    consoleDays(q),
   ])
   const result = { ...whole, columns: whole.columns.filter((c) => !c.hidden) }, truncated = result.rows.length >= ROW_CAP
-  const manifest = buildManifest(result, fresh, truncated)
+  const manifest = buildManifest(result, fresh, truncated, files)
 
   // Filename states the report and the window it covers, so a folder of these
   // stays readable months later without opening any of them.

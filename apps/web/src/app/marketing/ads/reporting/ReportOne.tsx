@@ -27,7 +27,7 @@ import { BesideShop, OnlyByAds } from './BesideShop'
 import { REPORT_CATALOGUE } from './catalogue'
 import { Graph } from './Graph'
 import { downloadReport, runReport, type ColumnMeta, type ReportParams, type ReportResult } from './report-api'
-import { ANY_CHANNEL, columnSaid, leftOutSaid, linesSaid, notMade, numberSaid, oneOf, reportSaid, valueSaid, planOf } from './reportWords'
+import { ANY_CHANNEL, columnSaid, leftOutSaid, daysSaid, linesSaid, notMade, notWholeSaid, numberSaid, oneOf, reportSaid, valueSaid, planOf } from './reportWords'
 import { DeleteWindow, MailWindow, NumbersWindow, RenameWindow, SaveWindow, ShareWindow, VersionsWindow } from './reportWindows'
 import { archiveSaved, listSaved, paramsToQuery, queryDiffers, queryToParams, updateSaved, type SavedQuery, type SavedReport } from './saved-api'
 import { fetchSummary, type KpiMetric, type SummaryResult } from './summary-api'
@@ -105,7 +105,7 @@ function Made({ reportId }: { reportId: string }) {
               <Button size="sm" onClick={() => open('save')}><Swap now={active ? 'Save as a new one…' : 'Save as…'} all={['Save as a new one…', 'Save as…']} /></Button>
               <span className="ads-grow" /><Listbox size="sm" width={226} ariaLabel="Compare with" value={how} onChange={(v) => put({ cmp: v === 'before' ? null : v })} options={COMPARES(n)} /><Button size="sm" onClick={() => setRound((x) => x + 1)}><RefreshCw size={13} aria-hidden /> Read again</Button><Button size="sm" onClick={() => open('numbers')}><Sigma size={13} aria-hidden /> Your numbers…</Button></div>
             {(!ready || waitsForSaved) && <Skeleton height={104} />}
-            {reads && <Numbers summary={summary} error={noTiles} again={() => setRound((x) => x + 1)} noun={said.weekly ? 'Week by week' : 'Day by day'} onCurrency={setCur} />}
+            {reads && <Numbers summary={summary} error={noTiles} again={() => setRound((x) => x + 1)} noun={said.weekly ? 'Week by week' : 'Day by day'} onCurrency={setCur} onDays={(d) => put({ ...daysWords(d), win: null })} />}
             {reads && (error && !result ? <NotRead what="The report" onRetry={() => setRound((x) => x + 1)}>{error}</NotRead> : <>
               {error && <NotRead what="The newest lines" onRetry={() => setRound((x) => x + 1)}>These are the ones from before. {error}</NotRead>}
               <Lines key={reportId} result={result} busy={busy} noun={said.noun} reportId={reportId} text={text} onText={setText} own={own} markets={markets} onChange={change} asksToday={params.to >= new Date().toISOString().slice(0, 10)} /></>)}
@@ -123,7 +123,7 @@ function Made({ reportId }: { reportId: string }) {
 }
 
 /** The tiles, and the picture of the ones that are pressed: two in one, more than two each in its own. */
-function Numbers({ summary: s, error, again, noun, onCurrency }: { summary: SummaryResult | null; error: string | null; again: () => void; noun: string; onCurrency: (c: string) => void }) {
+function Numbers({ summary: s, error, again, noun, onCurrency, onDays }: { summary: SummaryResult | null; error: string | null; again: () => void; noun: string; onCurrency: (c: string) => void; onDays: (d: { from: string; to: string }) => void }) {
   const [pick, setPick] = useState<string[] | null>(null), needs = useNeeds()
   if (error && !s) return <NotRead what="The sums and the picture" onRetry={again}>The lines below are right. {error}</NotRead>
   if (!s) return <><Skeleton height={104} /><Skeleton height={300} /></>
@@ -135,6 +135,7 @@ function Numbers({ summary: s, error, again, noun, onCurrency }: { summary: Summ
     <>
       {(s.currencies?.length ?? 0) > 1 && <div className="ads-row"><span className="ads-sub">Your markets pay in {s.currencies!.length} currencies, which are never one sum. The numbers on top are in</span><Listbox size="sm" width={96} ariaLabel="Currency" value={s.currency} onChange={onCurrency} options={s.currencies!.map((c) => ({ value: c, label: c }))} /></div>}
       <Tiles metrics={metrics.map((m) => (m.hidden ? { label: label(m.id), value: '–', hint: needs } : { label: label(m.id), value: m.current == null ? 'None' : numberSaid(m.current, m.id, m.format, s.currency, true), accent: on.includes(m.id) ? color(m.id) : undefined, ...(by(m) ? { delta: { value: by(m), tone: tone(m) } } : {}), ...(m.previous != null ? { hint: `${m.counted == null ? '' : `${numberSaid(m.counted, m.id, m.format, s.currency, true)}, `}before ${numberSaid(m.previous, m.id, m.format, s.currency, true)}` } : {}), trend: { values: s.series.map((r) => (typeof r[m.id] === 'number' ? (r[m.id] as number) : null)).filter((v): v is number => v !== null), label: `${label(m.id)}, ${title.toLowerCase()}` }, active: on.includes(m.id), title: 'Press to show it in the picture below', onClick: () => setPick(on.includes(m.id) ? (on.length > 1 ? on.filter((x) => x !== m.id) : on) : [...on, m.id]) }))} />
+      {s.notWhole && <Banner tone="warning" title="Some numbers are there only for more days" action={<Button size="sm" onClick={() => onDays({ from: s.notWhole!.from, to: s.notWhole!.to })}>{`Show ${daysSaid(s.notWhole)}`}</Button>}>{notWholeSaid(s.notWhole)}</Banner>}
       {s.sharedDays && <Banner tone="warning" title="Some days stand in two files">{`${plural(s.sharedDays.lines, 'line')} of your files share the days ${dayWords(s.sharedDays.from)} to ${dayWords(s.sharedDays.to)}, and each line has only one sum for all its days. So the numbers above count these days twice.`}</Banner>}
       <Card title={title} sub={on.length <= 2 ? 'Press a number above to add it or take it away.' : 'More than two: each one gets its own small picture.'}>
         {!on.length ? <EmptyState title="No picture" description={`${needs}: all numbers of this report are money.`} /> : !rows.length ? <EmptyState title="No picture" description={s.timeSeries ? 'No line in these days.' : `A line of this report covers its own days, so there is no day by day.${s.sharedDays ? '' : ' The sums above are exact.'}`} />
