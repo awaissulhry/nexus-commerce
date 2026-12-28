@@ -226,6 +226,8 @@ describe('an hourly plan', () => {
   })
   it('🔴 an hour with a fixed bid: the answer does not promise the next look of the plan', async () => {
     const line = await set('g', 45); await hour('fixed'); expect((await back(line)).normalBack).toEqual({ plan: 0, fixed: 1, schedule: 0, stop: 0, normalBidCents: 40, currency: 'EUR' }); await hour('fixed'); expect((await row('g')).bid).toBe(90); expect(await inTheEnd('g')).toBe(40)
+    // The plan of a product does the same, and signs as `rank-plan-…`.
+    const other = await set('g', 45); await hour('fixed'); await inside(() => db().adMutation.updateMany({ where: { entityId: 'g', actor: { startsWith: 'automation:rank-' } }, data: { actor: 'automation:rank-plan-p1' } })); expect((await back(other)).normalBack).toMatchObject({ fixed: 1, plan: 0 }); expect(await inTheEnd('g')).toBe(40)
     await hour('plus'); const next = await set('g', 45); await hour('plus'); expect((await back(next)).normalBack).toMatchObject({ plan: 1 })
   })
   it('🔴 the answer says where only the normal bid went back, and who does the rest', async () => {

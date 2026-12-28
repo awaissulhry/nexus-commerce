@@ -99,8 +99,8 @@ async function lastWrite(entity: BidEntity, id: string, by?: string): Promise<un
 }
 /** It gives the hour's baseline back: the hour is over, also when that write has not arrived. */
 const givesHourBack = async (entity: BidEntity, id: string): Promise<boolean> => lowBidWriteOf(await lastWrite(entity, id)) === 'base-back'
-/** The plan's own write of this hour is a fixed bid (ad-rank-defend.job.ts, an ad group only): its next look sets the same one again. */
-const isFixed = async (entity: BidEntity, id: string): Promise<boolean> => entity === 'AD_GROUP' && String((await lastWrite(entity, id, 'automation:rank-defend') as { reason?: unknown } | null)?.reason).startsWith('rank base-bid (absolute)')
+/** The plan's own write of this hour is a fixed bid (ad-rank-defend.job.ts, an ad group only; the plan of a product signs with a name of its own): its next look sets the same one again. */
+const isFixed = async (entity: BidEntity, id: string): Promise<boolean> => entity === 'AD_GROUP' && String((await lastWrite(entity, id, 'automation:rank-') as { reason?: unknown } | null)?.reason).startsWith('rank base-bid (absolute)')
 export async function holdersOf(entity: BidEntity, id: string, now: BidNow, runs: RunsHours): Promise<Holders> {
   const stops = { id: true, bidsSuppressedAt: true } as const
   const group = entity === 'AD_GROUP' ? await prisma.adGroup.findUnique({ where: { id }, select: { ...stops, campaign: { select: stops } } }) : (await prisma.adTarget.findUnique({ where: { id }, select: { adGroup: { select: { ...stops, campaign: { select: stops } } } } }))?.adGroup
