@@ -1,5 +1,5 @@
 /**
- * "Take back" of a bid that was set in an hour with bids of its own (+20 %, a fixed bid, a classic multiplier).
+ * "Take back" of a bid that was set in an hour with bids of its own (+20 %, a fixed bid, a classic multiplier), or that such an hour or a stop holds now.
  *
  * Such a change moves two bids: the one in force (42 → 45) and the normal one, which comes back after the hour (35 → 45). The line of the change keeps
  * both (`normalBidCents`, ads-mutation.service.ts). Put back was only the first, so after the hour the bid that was taken back became the bid for good.
@@ -8,13 +8,15 @@
  * theirs from it. So the normal bid goes back, and the bid in force only where it is this change's too. The rest is done by whoever holds it:
  * the plan at its next look, the stop when it ends. But only if there is such a one (`Holders`): the hour's bid of a plan that was deleted a minute ago, or
  * that nobody runs any more, would stand for good. Then the old normal bid itself is sent, as the plan would have given it back.
+ *
+ * A bid that was set outside such an hour is the normal bid itself. While nothing holds it, it goes back as every other change does, not from here.
  */
 import prisma from '../../db.js'
 import { bidFieldOf, lowBidWriteOf, type BidEntity } from './low-bid-memory.js'
 import { isHeldLow, isStopped, normalBidCents } from './normal-bid.js'
 
-/** The bid in force before and after, and the normal bid before and after. */
-export interface HourChange { from: number; to: number; was: number; set: number }
+/** The bid in force before and after, and the normal bid before and after. `hour`: such an hour was on; else both are the same bid. */
+export interface HourChange { from: number; to: number; was: number; set: number; hour: boolean }
 /** The bid now, what a stop remembers of it, and the baseline of an hour. */
 export interface BidNow { bid: number; low: number | null; base: number | null }
 export type WayBack =
@@ -33,6 +35,9 @@ export const normalNow = (now: BidNow): number => normalBidCents({ bidCents: now
 /** Who still does something with this bid by himself: a stop in force gives it back when it ends, a plan sets the bid of its hour at the next look. */
 export interface Holders { stop: boolean; hour: boolean; /** The Brain runs the bids under that stop: it gives them back from its own log, and does not read what Nexus remembers. */ brain?: boolean }
 
+/** No hour with bids of its own is on, and no stop holds the bid: the bid in force is the normal one. */
+export const nothingHolds = (now: BidNow): boolean => now.base == null && !isHeldLow({ bidCents: now.bid, suppressedFromBidCents: now.low, baseBidFromCents: null })
+
 /** Pure. */
 export function wayBackInHour(c: HourChange, now: BidNow, who: Holders): WayBack {
   if (normalNow(now) !== c.set) return { do: 'moved' }
@@ -44,7 +49,7 @@ export function wayBackInHour(c: HourChange, now: BidNow, who: Holders): WayBack
   if (now.base == null) return { do: 'send', bid: c.was, base: null, low: rest, over: false }
   if (!hour) return { do: 'send', bid: c.was, base: c.was, low: rest, over: !who.stop }
   if (low) return { do: 'send', bid: c.was, base: c.was, low: rest, over: false }
-  return now.bid === c.to ? { do: 'send', bid: c.from, base: c.was, low: null, over: false } : { do: 'remember', low: now.low, base: c.was }
+  return c.hour && now.bid === c.to ? { do: 'send', bid: c.from, base: c.was, low: null, over: false } : { do: 'remember', low: now.low, base: c.was }
 }
 
 const HOUR_MS = 3_600_000
@@ -106,7 +111,7 @@ const columnOf = (entityType: string): 'bidCents' | 'defaultBidCents' | null => 
 const num = (p: unknown, key: string): number | null => { const v = (p as Record<string, unknown> | null)?.[key]; return typeof v === 'number' ? v : null }
 
 /**
- * What a line changed, when it was in such an hour. Null: it was not, or it is no bid. 'unknown': a line of a person from before the note of the normal bid,
+ * What a line changed of the normal bid. Null: nothing (an engine's bid, a stop's), or it is no bid. 'unknown': a line of a person from before the note of the normal bid,
  * and its queue row does not say it either.
  */
 export async function hourChangeOf(line: Line): Promise<HourChange | 'unknown' | null> {
@@ -122,15 +127,13 @@ export async function hourChangeOf(line: Line): Promise<HourChange | 'unknown' |
     if (!moved) return 'unknown'
     was = moved.was; set = moved.set
   }
-  return was == null || set == null ? null : { from, to, was, set }
+  return { from, to, was: was ?? from, set: set ?? to, hour: was != null }
 }
 /** The normal bid that a line left; null: it set none. Also a bid that was kept for the end of a stop. */
 export async function normalSetBy(line: Line & { amazonResponseStatus?: string | null }): Promise<number | null> {
   if (line.amazonResponseStatus === 'SKIPPED') return num(line.payloadAfter, 'baseBidFromCents') ?? num(line.payloadAfter, 'suppressedFromBidCents')
-  const c = await hourChangeOf(line), column = columnOf(line.entityType)
-  if (c && c !== 'unknown') return c.set
-  // No hour was on: the bid itself is the normal one.
-  return column && (line.payloadAfter as { normalBidCents?: unknown } | null)?.normalBidCents === null ? num(line.payloadAfter, column) : null
+  const c = await hourChangeOf(line)
+  return c && c !== 'unknown' ? c.set : null
 }
 
 export async function bidNow(entityType: string, id: string): Promise<BidNow | null> {

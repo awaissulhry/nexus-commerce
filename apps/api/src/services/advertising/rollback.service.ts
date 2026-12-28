@@ -35,7 +35,7 @@ import { asksFirst, oldValueOf, type AsksFirst, type OldValue } from './undo-own
 import { whoSet } from './who-set.js'
 import { changedSinceSaid } from './yes-shown.js'
 import { takeBackStands } from './take-back-end.js'
-import { BRAIN_HOLDS, NOT_KNOWN, bidNow, holdersOf, hourChangeOf, isBidEntity, normalNow, normalSetBy, rememberBack, runsHours, wayBackInHour, type BidNow, type RunsHours, type WayBack } from './take-back-hour.js'
+import { BRAIN_HOLDS, NOT_KNOWN, bidNow, holdersOf, hourChangeOf, isBidEntity, normalNow, normalSetBy, nothingHolds, rememberBack, runsHours, wayBackInHour, type BidNow, type RunsHours, type WayBack } from './take-back-hour.js'
 
 const ROLLBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Surfaced to the UI so the button can explain itself rather than no-op. */
@@ -207,7 +207,7 @@ const aPersons = (args: { onlyIfStillStands?: boolean; manual?: boolean; ownLimi
 type HourWay = { now: BidNow; way: Exclude<WayBack, { do: 'moved' }> }
 /** The mutation layer's word for a stop that came while a bid was given back. */
 const STOPPED_MEANWHILE = 'stopped_again'
-/** A bid that was set in an hour with bids of its own: its way back from how it stands now (take-back-hour.ts). `no`: only half of it would go back. Null: no such line. */
+/** A bid that was set in an hour with bids of its own, or that such an hour or a stop holds now: its way back (take-back-hour.ts). `no`: only half of it would go back. Null: it goes back as every change. */
 async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payloadBefore' | 'payloadAfter' | 'outboundQueueId' | 'userId'>, runs: RunsHours = runsHours()): Promise<HourWay | 'moved' | { no: string } | null> {
   const c = isBidEntity(log.entityType) ? await hourChangeOf(log) : null, now = c && await bidNow(log.entityType, log.entityId)
   if (!c || !now || !isBidEntity(log.entityType)) return null
@@ -216,6 +216,7 @@ async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payl
     const to = Number((log.payloadAfter as Payload)[log.entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'])
     return now.base === to ? { no: NOT_KNOWN(money(to / 100, (await currentValues(log.entityType, log.entityId))?.currency)) } : null
   }
+  if (!c.hour && nothingHolds(now)) return null
   const who = await holdersOf(log.entityType, log.entityId, now, runs), way = wayBackInHour(c, now, who)
   if (way.do === 'moved') return 'moved'
   return who.brain && way.do === 'remember' ? { no: BRAIN_HOLDS } : { now, way }
@@ -813,24 +814,24 @@ function changedSinceWords(log: AdLog, fields: readonly string[]): Promise<strin
 }
 
 /**
- * Bids that were set in an hour with bids of its own stand while the normal bid is the one that the newest of them set (take-back-hour.ts): the bid in force
- * is the plan's or a stop's by then. `no`: why they do not go back. Null: the newest bid of these rows is not such a one, so its value is judged.
+ * Bids that were set in an hour with bids of its own, or that such an hour or a stop holds now, stand while the normal bid is the one that the newest of them
+ * set (take-back-hour.ts): the bid in force is the plan's or the stop's by then. `no`: why they do not go back. Null: the value itself is judged.
  */
 async function judgedByNormalBid(entityType: string, entityId: string, rows: readonly StandRow[]): Promise<{ no: string | null } | null> {
   if (entityType !== 'AD_TARGET' && entityType !== 'AD_GROUP') return null
   const field = entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
-  let inHour = false, set: number | null = null, newest: StandRow | null = null
+  let set: number | null = null, hour = false, newest: StandRow | null = null
   for (const r of rows) {
     const c = await hourChangeOf(r)
     const way = c === 'unknown' ? await hourWayBack(r) : null
     if (way && way !== 'moved' && 'no' in way) return { no: way.no }
-    if (c && c !== 'unknown') { inHour = true; set = c.set; newest = r }
-    else if (undoFieldsOf(r).includes(field)) { inHour = false; set = null }
+    if (c && c !== 'unknown') { hour ||= c.hour; set = c.set; newest = r }
+    else if (undoFieldsOf(r).includes(field)) set = null
     // A newer bid of the same press that a stop only remembers: that one is the normal bid now, and it goes back first.
-    else if (inHour && isMemoryEdit(r as AdLog)) set = await normalSetBy(r)
+    else if (set != null && isMemoryEdit(r as AdLog)) set = await normalSetBy(r)
   }
-  const now = inHour ? await bidNow(entityType, entityId) : null
-  if (!now) return null
+  const now = set != null ? await bidNow(entityType, entityId) : null
+  if (!now || (!hour && nothingHolds(now))) return null
   if (normalNow(now) !== set) return { no: await normalMoved(entityType, entityId) }
   // It stands, but who holds the bid low may not read what goes back.
   const way = newest && now.bid < normalNow(now) ? await hourWayBack(newest) : null
