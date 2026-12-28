@@ -107,7 +107,7 @@ const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
   app.put('/advertising/today/limits', (request, reply) => answer(reply, LIMITS_BODY, request.body, (b) => setLimits(b, personOf(request))))
   app.post('/advertising/today/marks', (request, reply) => answer(reply, MARKS_BODY, request.body, (b) => mark(b, personOf(request))))
   app.get('/advertising/today/log', (request, reply) => answer(reply, LOG, request.query, (q) => logOf(q, !rightsOf(request).adSpend, seesCosts(request))))
-  app.get('/advertising/today/log-head', (request, reply) => answer(reply, LOG, request.query, (q) => logHead(q, !rightsOf(request).adSpend)))
+  app.get('/advertising/today/log-head', (request, reply) => answer(reply, LOG, request.query, (q) => logHead(q, !rightsOf(request).adSpend, seesCosts(request))))
   app.get('/advertising/today/log.csv', async (request, reply) => {
     const q = LOG.safeParse(request.query)
     if (!q.success) return reply.code(400).send({ error: 'the query is not one this file takes' })

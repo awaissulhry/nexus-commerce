@@ -15,7 +15,8 @@ let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
 vi.mock('../services/advertising/ads-cache.js', () => ({ cached: async (_k: string, _t: number, work: () => Promise<unknown>) => work(), peekCached: async () => undefined, putCached: () => undefined, flushAdsCache: async () => undefined }))
 // The log is kept for half a minute, so that its page and its tiles read once. Here each request reads by itself.
-vi.mock('../services/advertising/today/shared-read.js', () => ({ sharedRead: async (_k: string, _s: number, work: () => Promise<unknown>) => work() }))
+const { read } = vi.hoisted(() => ({ read: [] as string[] }))
+vi.mock('../services/advertising/today/shared-read.js', () => ({ sharedRead: async (key: string, _s: number, work: () => Promise<unknown>) => { read.push(key); return work() } }))
 const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
 const db = () => database.client
 let app: FastifyInstance, sees: string[] = []
@@ -115,6 +116,13 @@ describe('the change log', () => {
     expect([l.total, l.unread, new Set(l.items.map((x) => x.channel)), h.hourly, h.makers.plan]).toEqual([2, [], new Set(['amazon', 'ebay']), 1, 0])
     expect(l.items.find((x) => x.channel === 'amazon')).toMatchObject({ maker: 'you', what: 'budget', before: '1000', after: '1200', unit: 'money', campaign: { id: 'c1' } })
     expect((await ask<AdsTodayLog>('GET', 'log?hourly=1')).total).toBe(3)
+  })
+  it('🔴 the list and the tiles beside it are one read, whatever a person may see', async () => {
+    for (const rights of [MONEY, ['financials.adspend.view', 'financials.costs.view'], ['financials.adspend.view'], []]) {
+      sees = rights; read.length = 0
+      await ask('GET', 'log'); await ask('GET', 'log-head')
+      expect([read.length, new Set(read).size]).toEqual([2, 1])
+    }
   })
   it('filters, searches and turns the pages over all of them', async () => {
     for (let i = 0; i < 12; i++) await change({ changedAt: new Date(Date.now() - i * 60_000), reason: i === 11 ? 'Too few buyers' : null })
