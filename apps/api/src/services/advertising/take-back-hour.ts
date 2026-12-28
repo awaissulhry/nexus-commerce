@@ -15,8 +15,8 @@ import prisma from '../../db.js'
 import { bidFieldOf, lowBidWriteOf, type BidEntity } from './low-bid-memory.js'
 import { isHeldLow, isStopped, normalBidCents } from './normal-bid.js'
 
-/** The bid in force before and after, and the normal bid before and after. `hour`: such an hour was on; else both are the same bid. */
-export interface HourChange { from: number; to: number; was: number; set: number; hour: boolean }
+/** The bid in force before and after, and the normal bid before and after. `hour`: such an hour was on; else both are the same bid. `stuck`: the bid stood at a stop's 2 cents. */
+export interface HourChange { from: number; to: number; was: number; set: number; hour: boolean; stuck: boolean }
 /** The bid now, what a stop remembers of it, and the baseline of an hour. */
 export interface BidNow { bid: number; low: number | null; base: number | null }
 export type WayBack =
@@ -127,7 +127,9 @@ export async function hourChangeOf(line: Line): Promise<HourChange | 'unknown' |
     if (!moved) return 'unknown'
     was = moved.was; set = moved.set
   }
-  return { from, to, was: was ?? from, set: set ?? to, hour: was != null }
+  // The bid stood low when it was set: a stop was over, and Amazon had refused what it gave back. Its 2 cents were nobody's bid, so what the stop remembered counts.
+  const low = num(line.payloadBefore, 'suppressedFromBidCents'), stuck = num(line.payloadBefore, 'lowNowCents') != null || (low != null && low > from), start = stuck ? low ?? to : from
+  return { from: start, to, was: was ?? start, set: set ?? to, hour: was != null, stuck }
 }
 /** The normal bid that a line left; null: it set none. Also a bid that was kept for the end of a stop. */
 export async function normalSetBy(line: Line & { amazonResponseStatus?: string | null }): Promise<number | null> {

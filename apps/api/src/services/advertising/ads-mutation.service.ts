@@ -2145,7 +2145,7 @@ export async function updateAdGroupWithSync(args: {
   // replaces is kept in the action log (both payloads), so an Undo of this edit puts the memory back too.
   const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && !args.force)) && args.patch.defaultBidCents != null
     && existing.suppressedFromBidCents != null && existing.suppressedFromBidCents !== args.patch.defaultBidCents
-  const notes = args.patch.defaultBidCents != null && kept == null && notesNormalBid(args, person)
+  const notes = args.patch.defaultBidCents != null && kept == null && notesNormalBid(args, person), lowNow = notes ? lowNowOf({ ...existing, bidCents: existing.defaultBidCents }) : {}
   const payloadBefore = {
     name: existing.name,
     defaultBidCents: existing.defaultBidCents,
@@ -2223,7 +2223,7 @@ export async function updateAdGroupWithSync(args: {
     entityType: 'AD_GROUP',
     evidence: withSentPast(args.evidence, past, args.actor),
     entityId: args.adGroupId,
-    payloadBefore,
+    payloadBefore: { ...payloadBefore, ...lowNow },
     payloadAfter,
     outboundQueueId,
   })
@@ -2628,7 +2628,7 @@ export async function updateAdTargetWithSync(args: {
   // replaces is kept in the action log (both payloads), so an Undo of this edit puts the memory back too.
   const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && !args.force)) && args.patch.bidCents != null
     && existing.suppressedFromBidCents != null && existing.suppressedFromBidCents !== args.patch.bidCents
-  const notes = args.patch.bidCents != null && kept == null && notesNormalBid(args, person)
+  const notes = args.patch.bidCents != null && kept == null && notesNormalBid(args, person), lowNow = notes ? lowNowOf(existing) : {}
   const payloadBefore = {
     bidCents: existing.bidCents,
     status: existing.status,
@@ -2713,7 +2713,7 @@ export async function updateAdTargetWithSync(args: {
     entityType: 'AD_TARGET',
     evidence: withStrategyEvidence(withSentPast(args.evidence, past, args.actor), sources, warnings),
     entityId: args.adTargetId,
-    payloadBefore,
+    payloadBefore: { ...payloadBefore, ...lowNow },
     payloadAfter,
     outboundQueueId,
   })
@@ -2781,6 +2781,8 @@ const setsNormalBid = (args: { asNormalBid?: boolean }, person: boolean): boolea
  * after the hour, which gives the baseline back itself.
  */
 const notesNormalBid = (args: { asNormalBid?: boolean; force?: boolean; reversal?: boolean; lowBid?: LowBidWrite | null }, person: boolean): boolean => setsNormalBid(args, person) && !args.force && (!args.lowBid || (args.reversal === true && args.lowBid === 'base-back'))
+/** The bid stands low though no stop holds it (its way back was refused): the line says so, or its "Take back" would read the stop's 2 cents as a bid of somebody. */
+const lowNowOf = (row: { bidCents: number; suppressedFromBidCents: number | null; baseBidFromCents: number | null }): { lowNowCents?: number } => (isHeldLow(row) ? { lowNowCents: row.bidCents } : {})
 /**
  * The bid a step limit measures this write from: the bid in force — but the normal bid when that is what the write sets. So on
  * a row held low (the bid in force is a stop's), and in an hour with bids of its own (the bid in force is the hour's), unless

@@ -218,7 +218,8 @@ async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payl
     const to = Number((log.payloadAfter as Payload)[log.entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'])
     return now.base === to ? { no: NOT_KNOWN(money(to / 100, (await currentValues(log.entityType, log.entityId))?.currency)) } : null
   }
-  if (!c.hour && nothingHolds(now)) return null
+  // It is the normal bid itself, and goes back as every change. But not to the 2 cents of a stop: the memory that would bring the old bid back is gone once Amazon took the new one.
+  if (!c.hour && !c.stuck && nothingHolds(now)) return null
   const who = await holdersOf(log.entityType, log.entityId, now, runs), way = wayBackInHour(c, now, who)
   if (way.do === 'moved') return 'moved'
   if (who.brain && way.do === 'remember') return { no: BRAIN_HOLDS }

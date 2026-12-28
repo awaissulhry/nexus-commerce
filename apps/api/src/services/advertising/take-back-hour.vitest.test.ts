@@ -143,6 +143,22 @@ describe('an hourly plan', () => {
     })
   })
 
+  describe('a bid that stood at the 2 cents of a stop that is over (Amazon had refused what the stop gave back) when the person set theirs', () => {
+    const stuck = async (id: Id, cents = 55) => { await stop(); world.refuses.set(`X-${id}`, (n) => (n === NORMAL[id] || n === PLUS[id] ? 'HTTP 400 INVALID_ARGUMENT bid' : null)); await start(); expect((await row(id)).bid).toBe(2); world.refuses.clear(); return set(id, cents) }
+    it.each(BOTH)('🔴 %s: taken back at once: the bid from before the stop is sent', async (id) => { const line = await stuck(id); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [NORMAL[id]] }); expect(await inTheEnd(id)).toBe(NORMAL[id]) })
+    it.each(BOTH)('🔴 %s: after a later hour, and while a new stop holds it', async (id) => {
+      const one = await stuck(id); await hour('plus'); await hour('hold'); expect(await back(one)).toMatchObject({ ok: true, reversed: 1, sent: [NORMAL[id]] }); const two = await stuck(id); await stop(); expect(await back(two)).toMatchObject({ ok: true, reversed: 1, sent: [] })
+      expect(await row(id)).toEqual({ bid: 2, low: NORMAL[id], base: null }); await start(); expect(await inTheEnd(id)).toBe(NORMAL[id])
+    })
+    it.each(BOTH)('🔴 %s: taken back in an hour that began since: the normal bid is the one from before the stop, never 2 cents', async (id) => {
+      const line = await stuck(id); await hour('plus'); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [] }); expect(await row(id)).toMatchObject({ base: NORMAL[id] }); await hour('plus'); expect((atAmazon() as Record<Id, number>)[id]).toBe(PLUS[id]); expect(await inTheEnd(id)).toBe(NORMAL[id])
+    })
+    it.each(BOTH)('🔴 %s: set inside such an hour: what the stop remembered goes back, not 2 cents, and the plan does the rest', async (id) => {
+      await hour('plus'); const line = await stuck(id); expect((await row(id)).base).toBe(55); const r = await back(line); expect(r).toMatchObject({ ok: true, reversed: 1 }); expect([[NORMAL[id]], [PLUS[id]]]).toContainEqual(r.sent)
+      await hour('plus'); expect((atAmazon() as Record<Id, number>)[id]).toBe(PLUS[id]); expect(await inTheEnd(id)).toBe(NORMAL[id])
+    })
+    it.each(BOTH)('🔴 %s: the same number as before the stop: there is nothing to put back', async (id) => { const line = await stuck(id, NORMAL[id]); expect(await back(line)).toMatchObject({ ok: true, sent: [] }); expect(await inTheEnd(id)).toBe(NORMAL[id]) })
+  })
   it('🔴 the answer says where only the normal bid went back, and who does the rest', async () => {
     const waits = (what: 'plan' | 'stop', id: Id) => ({ plan: 0, schedule: 0, stop: 0, [what]: 1, normalBidCents: NORMAL[id], currency: 'EUR' })
     for (const id of BOTH) {
