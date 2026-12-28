@@ -5,7 +5,7 @@
  * ledger's first screen: every change to stock, newest first.
  *
  *   Header   "Movements", "Every change to stock, newest first"; right: "Updated 10:42 · live" + Refresh
- *   Card     "In and out · 14 days": the chart waits for a daily in/out read (Coming later, with the reason)
+ *   Card     "In and out · 14 days": units in and out of our own warehouses per day, for the filters without the days; a press on a day shows it
  *   Sheet    Product (→ the product window; chevron = the other lines of its document, read when opened) · When · Where · bin · Change · After · Reason (sub-reason, Italian fiscal
  *            named) · By · Reference · Lot · Note; an Amazon FBA read grey with a lock. Search, Reason, Location, Product
  *            (`?sku=`), Document (`?document=`), Date and By chips, all in the address; "As of a date…" (S04b) · Views · Columns · Export CSV (the
@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
+import { DayBars } from '@/design-system/charts/day-bars'
 import { EmptyState, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, useGridShortcuts, useGridState,
@@ -36,7 +37,7 @@ import Link from '@/lib/workspaces/Link'
 import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
@@ -52,9 +53,9 @@ import { usePublishProductList } from '../_window/productList'
 import { AsOfView } from './AsOfView'
 import { MOVEMENT_COLUMNS, MOVEMENT_COLUMN_SPECS, MOVEMENT_DEFAULT_COLDEF, MOVEMENT_DEFAULT_VISIBLE, type MovementsGridContext } from './movementsColumns'
 import {
-  LINES_MAX, REASON_GROUPS, clearedMovements, cursorStep, daysBefore, documentLines, exportQuery, linesQuery, movementFiltersOn,
-  movementRow, movementsQuery, otherLinesWords, parseMovementsParams, rangeWords, serializeMovementsParams, todayIn,
-  type MovementRow, type MovementsAnswer, type MovementsParams,
+  LINES_MAX, REASON_GROUPS, byOptions, byParam, clearedMovements, cursorStep, dayWords, daysBefore, daysQuery, documentLines, exportQuery, inOutDays,
+  linesQuery, movementFiltersOn, movementRow, movementsQuery, otherLinesWords, parseMovementsParams, rangeWords, serializeMovementsParams, todayIn,
+  type DaysAnswer, type MovementRow, type MovementsAnswer, type MovementsParams, type PeopleAnswer,
 } from './movementsModel'
 import s from './movements.module.css'
 
@@ -67,8 +68,7 @@ const NEVER = () => false
 const LINES_WORDS = (r: MovementRow) => (r.others < LINES_MAX ? otherLinesWords(r.others) : `first ${LINES_MAX - 1} of ${otherLinesWords(r.others)}`)
 const LINES_OF = (r: MovementRow) => (r.reference && r.reference !== '—' ? r.reference : r.title)
 const READ_WORDS = 'The movements read did not answer. Check the connection, then try again.'
-const CHART_LATER = comingLater('the chart of the last 14 days. The list below is complete')
-const BY_LATER = comingLater('you cannot filter by person yet')
+const IN_OUT = [{ id: 'in', label: 'In', tone: 'good' }, { id: 'out', label: 'Out', tone: 'neutral' }] as const
 const PRODUCT_HELD = 'Open Movements from a product (its window or the Overview row menu), or search by SKU.'
 
 export interface StockLocationLite { id: string; code: string; name: string; type: string; isActive?: boolean }
@@ -110,13 +110,17 @@ export function MovementsScreen() {
   const allLocations = useMemo(() => locations.data?.locations ?? [], [locations.data])
   const locationId = state.location ? allLocations.find((l) => l.code === state.location)?.id ?? null : null
   // A location filter waits for the locations read (its id); an unknown code reads nothing rather than everything.
-  const locationReady = !state.location || locations.data != null
   const locationParam = state.location ? (locationId ?? '__none__') : null
+  // A picked person waits for the names in the same way: the server asks for the names as they are stored.
+  const people = usePolledList<PeopleAnswer>({ url: canView && !state.asOf ? '/api/stock/movements/people' : null, intervalMs: 300_000 })
+  const byList = useMemo(() => byOptions(people.data, state.by), [people.data, state.by])
+  const actorParam = useMemo(() => byParam(byList, state.by), [byList, state.by])
+  const locationReady = (!state.location || locations.data != null) && (!state.by.length || people.data != null)
 
   // ── Paging by cursor: the cursor after N rows, learnt as pages are read ──
   const ledger = !state.asOf
   const offset = (state.page - 1) * state.pageSize
-  const signature = movementsQuery({ ...state, page: 1 }, locationParam, state.pageSize, null)
+  const signature = movementsQuery({ ...state, page: 1 }, locationParam, state.pageSize, null, actorParam)
   const known = useRef<{ sig: string; map: Map<number, string | null> }>({ sig: '', map: new Map([[0, null]]) })
   if (known.current.sig !== signature) known.current = { sig: signature, map: new Map([[0, null]]) }
   const [, setTick] = useState(0)
@@ -128,7 +132,7 @@ export function MovementsScreen() {
     const sig = signature
     void (async () => {
       try {
-        const res = await fetch(`${getBackendUrl()}/api/stock/movements?${movementsQuery(stateRef.current, locationParam, step.step, step.cursor)}`, { cache: 'no-store', signal: ctl.signal })
+        const res = await fetch(`${getBackendUrl()}/api/stock/movements?${movementsQuery(stateRef.current, locationParam, step.step, step.cursor, actorParam)}`, { cache: 'no-store', signal: ctl.signal })
         if (!res.ok) { setWalkFailed(true); return }
         const body = (await res.json()) as MovementsAnswer
         if (known.current.sig !== sig) return
@@ -139,24 +143,29 @@ export function MovementsScreen() {
       } catch { if (!ctl.signal.aborted) setWalkFailed(true) }
     })()
     return () => ctl.abort()
-  }, [ledger, canView, locationReady, step.ready, step.ready ? 0 : step.from, step.ready ? 0 : step.step, signature, locationParam, setState]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ledger, canView, locationReady, step.ready, step.ready ? 0 : step.from, step.ready ? 0 : step.step, signature, locationParam, actorParam, setState]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const main = useAreaLive<MovementsAnswer>({
-    url: ledger && canView && locationReady && step.ready ? `/api/stock/movements?${movementsQuery(state, locationParam, state.pageSize, step.cursor)}` : null,
+    url: ledger && canView && locationReady && step.ready ? `/api/stock/movements?${movementsQuery(state, locationParam, state.pageSize, step.cursor, actorParam)}` : null,
     stream: 'none', invalidationTypes: INVALIDATE,
   })
   // The total comes with the first page; another page asks for it with a one-row read.
   const count = useAreaLive<MovementsAnswer>({
-    url: ledger && canView && locationReady && offset > 0 ? `/api/stock/movements?${movementsQuery(state, locationParam, 1, null)}` : null,
+    url: ledger && canView && locationReady && offset > 0 ? `/api/stock/movements?${movementsQuery(state, locationParam, 1, null, actorParam)}` : null,
     stream: 'none', invalidationTypes: INVALIDATE,
+  })
+  const perDay = useAreaLive<DaysAnswer>({
+    url: ledger && canView && locationReady && !phone ? `/api/stock/movements/days?${daysQuery(state, locationParam, actorParam)}` : null,
+    stream: 'none', invalidationTypes: INVALIDATE, intervalMs: 120_000,
   })
   useEffect(() => {
     const next = main.data?.nextCursor
-    if (next && !known.current.map.has(offset + state.pageSize)) known.current.map.set(offset + state.pageSize, next)
+    // The newest answer wins: right after a filter changed, the rows of the old one still stand here.
+    if (next) known.current.map.set(offset + state.pageSize, next)
   }, [main.data, offset, state.pageSize])
   const total = offset === 0 ? main.data?.total ?? null : count.data?.total ?? null
   const reading = main.loading || (!step.ready && !walkFailed)
-  const refreshAll = useCallback(() => { setWalkFailed(false); main.refresh(); count.refresh(); locations.refetch() }, [main, count, locations])
+  const refreshAll = useCallback(() => { setWalkFailed(false); main.refresh(); count.refresh(); perDay.refresh(); locations.refetch(); people.refetch() }, [main, count, perDay, locations, people])
 
   const rows = useMemo(() => (main.data?.movements ?? []).map((m) => movementRow(m)), [main.data])
   usePublishProductList('Movements', useMemo(() => rows.filter((r) => r.sku !== '—').map((r) => ({ sku: r.sku, productId: r.productId, parentId: null, title: r.title })), [rows]))
@@ -266,7 +275,7 @@ export function MovementsScreen() {
   const exportAll = useCallback(async () => {
     setExporting(true)
     try {
-      const res = await fetch(`${getBackendUrl()}/api/stock/movements/export.csv?${exportQuery(stateRef.current, locationParam)}`, { cache: 'no-store' })
+      const res = await fetch(`${getBackendUrl()}/api/stock/movements/export.csv?${exportQuery(stateRef.current, locationParam, actorParam)}`, { cache: 'no-store' })
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null
         toast(body?.error ?? `The export did not run (Nexus answered ${res.status}).`, 'danger')
@@ -287,7 +296,7 @@ export function MovementsScreen() {
     } finally {
       setExporting(false)
     }
-  }, [locationParam, toast])
+  }, [locationParam, actorParam, toast])
 
   // ── Toolbar ──
   const today = todayIn(Date.now())
@@ -317,7 +326,10 @@ export function MovementsScreen() {
       key: 'date', label: 'Date', kind: 'dateRange', from: state.from, to: state.to,
       onChange: (from, to) => setState((q) => ({ ...q, from, to, page: 1 })),
     },
-    { key: 'by', label: 'By', kind: 'multiselect', options: [], value: [], onChange: () => undefined, heldReason: BY_LATER },
+    {
+      key: 'by', label: 'By', kind: 'multiselect', options: byList.map((o) => ({ value: o.value, label: o.label })), value: state.by, onChange: (by) => setState((q) => ({ ...q, by, page: 1 })),
+      heldReason: byList.length ? null : people.error ? 'The names could not be read. Press Refresh.' : people.data ? 'No movement has a name yet.' : 'Reading who made movements…',
+    },
   ]
   const searchBox = (
     <GridSearchSlot>
@@ -375,6 +387,8 @@ export function MovementsScreen() {
       hints={hints ? keyHints : null}
     />
   )
+
+  const inOut = inOutDays(perDay.data?.days ?? [])
 
   // ── States (S14) ──
   const range = rangeWords(state.from, state.to)
@@ -475,9 +489,14 @@ export function MovementsScreen() {
           {main.refreshFailed && <RefreshFailedBanner thing="the movements" error={READ_WORDS} at={main.updatedAt} onRetry={refreshAll} reading={reading} />}
           <section className={s.card} aria-label="In and out · 14 days">
             <span className={s.cardTitle}>In and out · 14 days</span>
-            <span className={s.cardNote}>{CHART_LATER}</span>
+            <span className={s.cardNote}>{perDay.data ? `${inOut.in.toLocaleString('en-GB')} units in · ${inOut.out.toLocaleString('en-GB')} out` : perDay.readFailed ? 'The days could not be read. Press Refresh.' : 'Reading…'}</span>
             <span className={s.grow} />
-            <span className={s.cardNote}>Own warehouses. FBA reads shown apart in the list.</span>
+            <span className={s.cardNote}>Own warehouses. A transfer is out at one and in at the other. FBA reads are shown apart in the list.</span>
+            {inOut.in + inOut.out > 0 && (
+              <DayBars className={s.cardChart} label={`Units in and out per day, ${inOut.in} in and ${inOut.out} out in 14 days`} days={inOut.bars} keys={IN_OUT} height={44}
+                start={dayWords(inOut.bars[0]!.id)} end="Today" active={state.from && state.from === state.to ? state.from : null}
+                onPick={(d) => setState((q) => ({ ...q, from: d ?? '', to: d ?? '', page: 1 }))} />
+            )}
           </section>
         </div>
         <div className={s.sheet}>

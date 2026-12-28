@@ -31,10 +31,10 @@ export async function recordStatusChanges(
   })
 }
 
-/** The newest 50 history rows of a shipment (status changes, bin moves, detail, expected-qty, cost and lot/expiry edits, late flags), with the person's name. */
+/** The newest 50 history rows of a shipment (status changes, bin moves, detail, expected-qty, cost and lot/expiry edits, late flags, files taken off), with the person's name. */
 export async function readStatusHistory(shipmentId: string) {
   const rows = await prisma.auditLog.findMany({
-    where: { entityType: 'InboundShipment', entityId: shipmentId, action: { in: ['status', 'soft-delete', 'restore', 'details', 'expected-qty', 'cost-estimated', 'cost-set', 'costs', 'compliance', 'late-flag'] } },
+    where: { entityType: 'InboundShipment', entityId: shipmentId, action: { in: ['status', 'soft-delete', 'restore', 'details', 'expected-qty', 'cost-estimated', 'cost-set', 'costs', 'compliance', 'late-flag', 'file-removed'] } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 50,
     select: { id: true, action: true, before: true, after: true, metadata: true, userId: true, createdAt: true },
@@ -54,4 +54,14 @@ export async function readStatusHistory(shipmentId: string) {
     at: r.createdAt,
     by: r.userId ? { id: r.userId, name: nameOf.get(r.userId) ?? r.userId } : null,
   }))
+}
+
+/** What Quality check decided on this shipment, newest first (at most 200): the same rows as Quality check › Decided (inbound-qc-decided.ts). */
+export async function readQcDecisions(shipmentId: string) {
+  return prisma.inboundQcAction.findMany({
+    where: { inboundShipmentItem: { inboundShipmentId: shipmentId } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 200,
+    select: { id: true, action: true, fromBucket: true, quantity: true, reason: true, actor: true, createdAt: true, inboundShipmentItem: { select: { sku: true } } },
+  })
 }

@@ -12,7 +12,7 @@
  *   EOQ      GET /stock/analytics/eoq — Product · Yearly units · Order cost · Unit cost · EOQ · Reorder qty now · Note;
  *            toolbar = what it is · search · Note · Export CSV; "Use as reorder qty" is Coming later (it writes the reorder
  *            setting: Rules › Reorder settings, R17)
- *   Signals  Coming later (the detector events are not read by any route yet)
+ *   Signals  GET …/replenishment/sales-jumps (the finder of the automation rules) + a link to the late purchase orders
  *   Slow movers      SlowMoversSection (kept until the list moves to Stock › Analytics and markdowns to Pricing)
  *   Cannibalization  GET …/replenishment/cannibalization (read)
  *   New listing      GET …/replenishment/products/:id/new-listing-demand (on Estimate)
@@ -21,7 +21,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Info, RefreshCw, Search } from 'lucide-react'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
-import { Card, EmptyState, Modal, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { Card, EmptyState, Modal, SummaryTable, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import { GridCard, csvFileName, downloadCsv } from '@/design-system/grid'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { FilterBar, GridToolbar, LiveNote } from '@/design-system/patterns'
@@ -35,6 +35,7 @@ import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
 import { SKU_WINDOW } from '../_lib/replParams'
 import { REPL_ROOT } from '../_lib/replRoutes'
+import { PO_PAGE } from '../_orders/ordersParams'
 import { PlanFooter } from '../_plan/PlanFooter'
 import { readFailedWords } from '../_plan/planWords'
 import { ReplFrame } from '../_shell/ReplShell'
@@ -44,8 +45,8 @@ import { SlowMoversSection } from './SlowMoversSection'
 import s from '../_health/health.module.css'
 import {
   ABC_MEANING, ABC_TONE, EOQ_NOTE_WORDS, KEPT_ON_STOCK, abcView, cannibalRows, eoqCsv, eoqFootWords, eoqRows, filterEoq,
-  newListingChoices, newListingWords, recomputeWords, unitEuros,
-  type AbcSnapshot, type CannibalFinding, type CannibalRow, type EoqAnswer, type EoqNote, type EoqRow, type NewListingEstimate,
+  jumpRows, newListingChoices, newListingWords, recomputeWords, unitEuros,
+  type AbcSnapshot, type CannibalFinding, type CannibalRow, type EoqAnswer, type EoqNote, type EoqRow, type NewListingEstimate, type SalesJumpsAnswer,
 } from './insightsModel'
 
 export const INSIGHTS_PATH = `${REPL_ROOT}/insights`
@@ -56,7 +57,6 @@ const SUBTITLE = 'ABC classes, order sizes (EOQ) and demand signals'
 const ABC_HELD = 'You can look, not change: a recompute needs the "Adjust inventory" permission.'
 const SUGGEST_HELD = 'Recomputing suggestions now needs the Admin role ("Manage sync"); they pick the new classes up at 04:30.'
 const USE_QTY_HELD = 'Coming later: this size is for one SKU in one place, and Rules › Reorder settings keeps one reorder quantity per SKU. Until then, type the quantity there.'
-const SIGNALS_HELD = 'Coming later: Nexus tells you when sales jump or fall, or when a supplier is late.'
 const SLOW_HELD = 'You can look, not change: this needs the "Run replenishment" permission.'
 const XYZ_HELD = 'Coming later: ABC × XYZ (how steady each SKU sells) needs its own measure.'
 
@@ -80,6 +80,8 @@ function InsightsPage() {
   const eoq = usePolledList<EoqAnswer>({ url: on ? '/api/stock/analytics/eoq' : null, intervalMs: 600_000 })
   const cannibal = usePolledList<{ findings: CannibalFinding[] }>({ url: on ? `${API}/cannibalization` : null, intervalMs: 600_000 })
 
+  const jumps = usePolledList<SalesJumpsAnswer>({ url: on ? `${API}/sales-jumps` : null, intervalMs: 600_000 })
+
   const [recomputeOpen, setRecomputeOpen] = useState(false)
   const [alsoSuggest, setAlsoSuggest] = useState(false)
   const [recomputing, setRecomputing] = useState(false)
@@ -100,11 +102,12 @@ function InsightsPage() {
   const shown = useMemo(() => (rows ? filterEoq(rows, { q, notes }) : []), [rows, q, notes])
   const page = shown.slice(offset, offset + pageSize)
   const filtered = !!(q.trim() || notes.length)
+  const faster = useMemo(() => jumpRows(jumps.data), [jumps.data])
   const pairs = useMemo(() => cannibalRows(cannibal.data), [cannibal.data])
   const choices = useMemo(() => newListingChoices(rows), [rows])
   const picked = pick || choices[0]?.productId || ''
 
-  const refresh = useCallback(() => { abc.refetch(); eoq.refetch(); cannibal.refetch() }, [abc, eoq, cannibal])
+  const refresh = useCallback(() => { abc.refetch(); eoq.refetch(); cannibal.refetch(); jumps.refetch() }, [abc, eoq, cannibal, jumps])
   const windowHref = useCallback((sku: string) => areaWindowHref(SKU_WINDOW, INSIGHTS_PATH, sku, undefined, null), [])
 
   const recompute = useCallback(async () => {
@@ -268,8 +271,33 @@ function InsightsPage() {
         <SlowMoversSection enabled={on} narrow={narrow} heldReason={slowHeld} />
 
         <div className={s.pair}>
-          <Card padded header="Signals · last 7 days" description="Things that change a suggestion before the numbers show it" headerAction={<Tag tone="neutral">Coming later</Tag>}>
-            <p className={s.muted}>{SIGNALS_HELD}</p>
+          <Card padded header="Signals · last 7 days" description="SKUs that sell at least twice as fast as in the last 30 days" headerAction={<Button size="sm" variant="link" touch={narrow} asChild><Link href={`${PO_PAGE}?view=late`}>Late orders</Link></Button>}>
+            {!faster && jumps.error
+              ? <ReadError thing="the sales jumps" error={readFailedWords(jumps.error)} shown={false} onRetry={() => jumps.refetch()} reading={jumps.loading} />
+              : !faster
+                ? <div className={s.skeleton} aria-busy="true" aria-label="Reading the sales jumps">{[0, 1].map(i => <Skeleton key={i} height={24} />)}</div>
+                : faster.length
+                  ? (
+                    <div className={s.cardBody}>
+                      <SummaryTable
+                        label="Sales jumps"
+                        density="roomy"
+                        columns={['Product', 'Sells', 'Faster']}
+                        align={[undefined, 'right', 'right']}
+                        widths={[undefined, '132px', '64px']}
+                        rows={faster.map(r => ({ id: r.id, cells: [
+                          <span key="p" className={s.cellStack}>
+                            <Link href={areaWindowHref(SKU_WINDOW, INSIGHTS_PATH, r.sku, undefined, 'forecast')} scroll={false} className="nds-cell-title-link">{r.name}</Link>
+                            <span className={s.cellSub}>{r.sku} · {r.where}</span>
+                          </span>,
+                          r.speed,
+                          <strong key="t">{r.times}</strong>,
+                        ] }))}
+                      />
+                      {jumps.data!.total > faster.length && <p className={s.muted}>The {faster.length} biggest of {jumps.data!.total} are shown.</p>}
+                    </div>
+                  )
+                  : <p className={s.muted}>None found: no SKU sells twice as fast as before.</p>}
           </Card>
           <Card padded header="Cannibalization" description="When one SKU sells more, which sells less">
             {!pairs && cannibal.error

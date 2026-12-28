@@ -16,7 +16,7 @@
  */
 import type { OrderPayment } from '@nexus/shared/orders'
 import { amountError, typedAmount } from '@/lib/typed-money'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { statusWords } from '../_lib/shipmentAnswer'
 import { moneyWords } from '../../_lib/money'
@@ -235,13 +235,27 @@ export function startWeight(s: Pick<PackShipment, 'status' | 'weightGrams' | 'su
   return BEFORE_PACK.has(s.status) ? products || stored : stored || products
 }
 
-export const BOX_PRESETS_HELD = comingLater('your saved box sizes are only used for sends to Amazon (Outbound › FBA). Type the size of this box here')
-
 export interface PackForm { weight: string; length: string; width: string; height: string }
 
 export function startForm(s: PackShipment): PackForm {
   return { weight: startWeight(s), length: measureText(s.lengthCm), width: measureText(s.widthCm), height: measureText(s.heightCm) }
 }
+
+/** A box size the business saved (GET /api/fba/box-sizes: the same list as a send to Amazon). */
+export interface SavedBox { id: string; name: string; lengthCm: number; widthCm: number; heightCm: number }
+export type SavedBoxesRead = { ok: true; sizes: readonly (SavedBox & { emptyKg: number; maxKg: number })[] } | { ok: false } | null
+export const SAVED_BOXES = 'Saved boxes'
+
+/** Why there is nothing to pick; null: there is. */
+export function savedBoxesHeld(read: SavedBoxesRead): string | null {
+  if (!read) return 'Reading the box sizes…'
+  if (!read.ok) return 'The box sizes could not be read. Type the size of this box.'
+  return read.sizes.length ? null : 'No box size is saved yet. Save yours in Outbound › FBA, in a send: Box sizes.'
+}
+
+/** The size of the box in the fields; what was weighed stays. */
+export const withBox = (form: PackForm, box: Pick<SavedBox, 'lengthCm' | 'widthCm' | 'heightCm'>): PackForm =>
+  ({ ...form, length: measureText(box.lengthCm), width: measureText(box.widthCm), height: measureText(box.heightCm) })
 
 /**
  * What POST /fulfillment/shipments/:id/pack gets. No `packedBy`: the API reads the signed-in person (Outbound T3).

@@ -6,10 +6,12 @@
  *   eoqRows / eoqNote        GET /stock/analytics/eoq → one row per product and place: yearly units, order cost, unit
  *                            cost, EOQ, the reorder qty set now, and the note OK / Differs / No sales / Not set
  *   cannibalRows             GET …/replenishment/cannibalization → Grew · Shrank · Strength · Since
+ *   jumpRows                 GET …/replenishment/sales-jumps → the SKUs that sell at least twice as fast as in the last 30 days
  *   newListingWords          GET …/products/:id/new-listing-demand → like (comparables), first 30 days ≈ units
  */
 
 import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
+import { channelWords } from '../../outbound/_lib/outboundWords'
 
 const ROME = 'Europe/Rome'
 
@@ -188,6 +190,24 @@ export function cannibalRows(body: { findings?: CannibalFinding[] } | null): Can
       strength: v === 0 ? '0 %' : `${v > 0 ? '+' : '−'}${Math.abs(v)} %`,
       since: new Intl.DateTimeFormat('en-GB', { timeZone: ROME, month: 'short', year: 'numeric' }).format(new Date(f.launchDay)),
     }
+  }))
+}
+
+// ── Signals: sales jumps ─────────────────────────────────────────────────────────────────────────────────────────
+
+export interface SalesJump { productId: string; sku: string; name: string; channel: string; marketplace: string; perDayNow: number; perDayBefore: number; ratio: number }
+export interface SalesJumpsAnswer { total: number; jumps: SalesJump[] }
+
+export interface JumpRow { id: string; sku: string; name: string; where: string; speed: string; times: string }
+
+const one = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-GB')
+
+/** null while not read, or a broken answer: that is never "no jump". */
+export function jumpRows(body: SalesJumpsAnswer | null): JumpRow[] | null {
+  if (!body || !Array.isArray(body.jumps)) return null
+  return body.jumps.map(j => ({
+    id: `${j.sku}:${j.channel}:${j.marketplace}`, sku: j.sku, name: j.name,
+    where: channelWords(j.channel, j.marketplace === 'GLOBAL' ? null : j.marketplace), speed: `${one(j.perDayNow)} a day, was ${one(j.perDayBefore)}`, times: `×${one(j.ratio)}`,
   }))
 }
 

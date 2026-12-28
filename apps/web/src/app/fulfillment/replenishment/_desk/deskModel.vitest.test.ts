@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SupplyLaneStatus, SupplyStatus } from '@nexus/shared/supply-status'
 import {
-  DEFAULT_DESK, DESK_COUNT_URL, actsInWords, addressHasDeskKeys, amazonCoverWords, atRiskCount, atRiskSummary, deskAddress, deskCsv,
+  DEFAULT_DESK, DESK_COUNT_URL, actsInOptions, actsInWords, addressHasDeskKeys, brandOptions, amazonCoverWords, atRiskCount, atRiskSummary, deskAddress, deskCsv,
   deskListUrl, deskQuery, hasFilters, ownCoverWords, pageCards, pageCardsLine, whereChips, whereCountsOf, sendPress, shownSize, worstSize, worstWords,
 } from './deskModel'
 
@@ -35,13 +35,13 @@ describe('the address', () => {
 
   it('keeps only at-risk levels, a known lane, a known sort and a page size it offers', () => {
     expect(deskAddress('level=low,ok,OUT&where=fba&sort=cover&page=3&pageSize=100&q=gale')).toEqual({
-      levels: ['OUT', 'LOW'], where: 'FBA', q: 'gale', sort: 'cover', page: 3, pageSize: 100,
+      levels: ['OUT', 'LOW'], where: 'FBA', actsIn: [], brands: [], q: 'gale', sort: 'cover', page: 3, pageSize: 100,
     })
     expect(deskAddress('where=MARS&sort=price&page=-2&pageSize=7')).toEqual(DEFAULT_DESK)
   })
 
   it('round-trips', () => {
-    const s = { levels: ['CRITICAL' as const], where: 'BOTH' as const, q: 'xavia', sort: 'sku' as const, page: 2, pageSize: 25 }
+    const s = { levels: ['CRITICAL' as const], where: 'BOTH' as const, actsIn: ['inbound' as const, 'outbound' as const], brands: ['Gale, Sons & Co', ''], q: 'xavia', sort: 'sku' as const, page: 2, pageSize: 25 }
     expect(deskAddress(deskQuery(s))).toEqual(s)
   })
 
@@ -55,9 +55,29 @@ describe('the address', () => {
 
 describe('the reads', () => {
   it('lists the three at-risk levels unless some are pressed, with the sort and the page', () => {
-    expect(deskListUrl(DEFAULT_DESK)).toBe('/api/fulfillment/supply?level=OUT%2CCRITICAL%2CLOW&sort=level&page=1&pageSize=50')
+    expect(deskListUrl(DEFAULT_DESK)).toBe('/api/fulfillment/supply?level=OUT%2CCRITICAL%2CLOW&brands=1&sort=level&page=1&pageSize=50')
     expect(deskListUrl({ ...DEFAULT_DESK, levels: ['LOW', 'OUT'], where: 'OWN', q: ' gale ', page: 2 }))
-      .toBe('/api/fulfillment/supply?level=OUT%2CLOW&where=OWN&q=gale&sort=level&page=2&pageSize=50')
+      .toBe('/api/fulfillment/supply?level=OUT%2CLOW&where=OWN&brands=1&q=gale&sort=level&page=2&pageSize=50')
+  })
+
+  it('Acts in and Brand go to the server (the list is paged there) and count as filters; a name may hold a comma', () => {
+    const s = { ...DEFAULT_DESK, actsIn: ['inbound' as const], brands: ['Gale, Sons', ''] }
+    const sent = new URL(deskListUrl(s), 'http://x').searchParams
+    expect([sent.get('actsIn'), sent.getAll('brand')]).toEqual(['inbound', ['Gale, Sons', '']])
+    expect(hasFilters({ ...DEFAULT_DESK, actsIn: ['stock'] })).toBe(true)
+    expect(hasFilters({ ...DEFAULT_DESK, brands: [''] })).toBe(true)
+    expect(addressHasDeskKeys('acts=stock')).toBe(true)
+    expect(deskAddress('acts=mars,Stock&brand=A&brand=A').actsIn).toEqual(['stock'])
+    expect(deskAddress('acts=mars,Stock&brand=A&brand=A').brands).toEqual(['A'])
+  })
+
+  it('the choices: each page with the count of its card; the brands at risk, and a chosen one that has none now', () => {
+    const cards = pageCards({ countsByPage: { replenishment: 12, inbound: 5, stock: 2, outbound: 6 } })
+    expect(actsInOptions(cards)[3]).toEqual({ value: 'outbound', label: 'Outbound › FBA', count: 6 })
+    expect(brandOptions([{ name: 'Gale', count: 3 }, { name: '', count: 1 }], ['Norte'])).toEqual([
+      { value: 'Gale', label: 'Gale', count: 3 }, { value: '', label: 'No brand', count: 1 }, { value: 'Norte', label: 'Norte', count: 0 },
+    ])
+    expect(brandOptions(undefined, ['Norte']), 'not read yet: no number').toEqual([{ value: 'Norte', label: 'Norte' }])
   })
 
   it('the menu count reads one row', () => {

@@ -151,6 +151,30 @@ export async function listRules(args: { productIds?: string[]; cursor?: string |
   }
 }
 
+export interface OldPoint { productId: string; sku: string; name: string; places: Array<{ code: string; point: number }> }
+
+/**
+ * The reorder points somebody typed on the old Stock page (one per product and own warehouse, `StockLevel.reorderThreshold`) that
+ * are not the reorder point of these settings. Read only: the suggestions never used them, a person decides whether to type one here.
+ */
+export async function listOldPoints(): Promise<{ items: OldPoint[] }> {
+  const levels = await prisma.stockLevel.findMany({
+    where: { reorderThreshold: { gt: 0 }, variationId: null, location: { type: 'WAREHOUSE', isActive: true }, product: { isParent: false, deletedAt: null, status: { not: 'INACTIVE' } } },
+    select: { reorderThreshold: true, location: { select: { code: true } }, product: { select: { id: true, sku: true, name: true } } },
+    orderBy: [{ product: { sku: 'asc' } }, { location: { code: 'asc' } }],
+  })
+  const rules = levels.length ? await prisma.replenishmentRule.findMany({ where: { productId: { in: [...new Set(levels.map((l) => l.product.id))] } }, select: { productId: true, reorderPoint: true } }) : []
+  const used = new Map(rules.map((r) => [r.productId, r.reorderPoint]))
+  const items = new Map<string, OldPoint>()
+  for (const l of levels) {
+    if (used.get(l.product.id) === l.reorderThreshold) continue
+    const at = items.get(l.product.id) ?? { productId: l.product.id, sku: l.product.sku, name: l.product.name, places: [] }
+    at.places.push({ code: l.location.code, point: l.reorderThreshold! })
+    items.set(l.product.id, at)
+  }
+  return { items: [...items.values()] }
+}
+
 function sameValue(a: unknown, b: unknown) {
   return a === b
 }

@@ -48,7 +48,7 @@
   padding: var(--nds-space-24);
 }
 
-/* ── The "In and out · 14 days" card (S04): its chart waits for a daily read, said in one line ───────────────────── */
+/* ── The "In and out · 14 days" card (S04): its words in one line, the bars under them ───────────────────────────── */
 .card {
   display: flex;
   flex-wrap: wrap;
@@ -71,6 +71,7 @@
 }
 
 .grow { flex: 1 1 auto; }
+.cardChart { flex: 1 0 100%; min-width: 0; }
 
 /* ── Cells ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
 .in { color: var(--nds-success-strong); font-variant-numeric: tabular-nums; }

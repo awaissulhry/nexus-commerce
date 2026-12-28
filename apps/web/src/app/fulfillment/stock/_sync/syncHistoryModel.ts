@@ -1,7 +1,7 @@
 /**
  * ISR v2 ST-14 — Stock sync › History (`?tab=history`, board S18), as pure functions. No React: the tests import it.
  *
- * The rows are GET /sync-control/audit's (server paged; one scope and one field at most). What committed, not what was
+ * The rows are GET /sync-control/audit's (server paged and server filtered). What committed, not what was
  * asked: a row is one field of one target, before → after, by an actor (an e-mail, `excel:<e-mail>`, `system:…`).
  */
 import { actorWords } from './syncRulesModel'
@@ -22,6 +22,37 @@ export interface AuditRow {
 }
 
 export interface AuditPage { total: number; page: number; pageSize: number; rows: AuditRow[] }
+
+/** Who made changes, and the changes per day of the last 14 days (`day` = YYYY-MM-DD). */
+export interface AuditFacets { people: Array<{ actor: string; changes: number }>; days: Array<{ day: string; changes: number }> }
+
+/** The Actor filter: people first, by name, with how many changes; the system's own jobs last. */
+export function actorOptions(people: AuditFacets['people'], picked: readonly string[]): Array<{ value: string; label: string; count?: number }> {
+  const system = (a: string) => a.startsWith('system:')
+  const known = people.map((p) => ({ value: p.actor, label: actorWords(p.actor), count: p.changes }))
+  // A name from an old link stays in the list, or nobody could take it off.
+  const lost = picked.filter((a) => !people.some((p) => p.actor === a)).map((a) => ({ value: a, label: actorWords(a) }))
+  return [...known, ...lost].sort((a, b) => Number(system(a.value)) - Number(system(b.value)) || a.label.localeCompare(b.label))
+}
+
+const changeWords = (n: number): string => `${n.toLocaleString('en-GB')} ${n === 1 ? 'change' : 'changes'}`
+/** The bars of the chart: each day in words with its count. */
+export const changeDays = (days: AuditFacets['days']): Array<{ id: string; value: number; label: string }> =>
+  days.map((d) => ({ id: d.day, value: d.changes, label: `${calendarDay(d.day)}: ${changeWords(d.changes)}` }))
+
+/** "Tue 8 Dec" of a calendar day; no zone can move it. */
+export const calendarDay = (day: string): string => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')
+
+/** "2026-12-08 09:20": a time in a file is sorted and read by Excel. */
+export const fileTime = (iso: string, timeZone?: string): string => new Date(iso).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone })
+
+/** The file: the columns and words of the page; a long value is whole. */
+export const HISTORY_FILE: Array<{ header: string; value: (r: AuditRow) => string }> = [
+  { header: 'When', value: (r) => fileTime(r.createdAt) }, { header: 'Actor', value: (r) => actorWords(r.actor) }, { header: 'Scope', value: (r) => scopeWords(r.scopeType) },
+  { header: 'Target', value: (r) => targetWords(r) }, { header: 'Field', value: (r) => r.field },
+  { header: 'Before', value: (r) => valueWords(r.before, fileTime, Infinity) }, { header: 'After', value: (r) => valueWords(r.after, fileTime, Infinity) },
+  { header: 'Why / source', value: (r) => r.reason ?? '' },
+]
 
 export const SCOPE_WORDS: Record<string, string> = { LISTING: 'Listing', MEMBERSHIP: 'Membership', LOCATION: 'Location', POLICY: 'Policy' }
 export const scopeWords = (scope: string): string => SCOPE_WORDS[scope.toUpperCase()] ?? scope
