@@ -376,6 +376,46 @@ describe('a person sets a bid while an engine goes through the bids of the campa
     for (const id of ['c1-k1', 'c1-k3']) expect(world.sent.filter((x) => x.id === `X-${id}`).map((x) => x.cents)).toEqual([1.2, 1.5, 1].map((x) => Math.round(wanted('c1')[id]! * x))) // a keyword nobody touched: once for each level
     await nothingLeft('after the hours')
   })
+
+  it('an hour of 20 % more comes while the bids of a low hour are landing: every bid gets it at once', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await inside(() => suppressCampaignBids('c1', { actor: ACTOR })); await drain()
+    at(now + HOUR); await inside(() => restoreCampaignBids('c1', { actor: ACTOR })) // on their way, not at Amazon yet
+    meanwhile(read, 1, drain); await inside(() => applyBaseBidDelta('c1', 20, { actor: ACTOR })); await drain()
+    expect(standsAtAmazon()).toEqual(times(1.2))
+    at(now + HOUR); await inside(() => revertBaseBidDelta('c1', { actor: ACTOR })); await drain()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after both hours')
+  })
+
+  const classic = async () => {
+    await account('2026-12-28T10:00:00Z')
+    await inside(() => db().adSchedule.create({ data: { campaignId: 'c1', name: 'classic', enabled: true, timezone: 'Europe/Rome', windows: [{ startHour: 11, endHour: 12, bidMultiplierPct: 20 }, { startHour: 12, endHour: 13, bidMultiplierPct: 50 }, { startHour: 13, endHour: 24 }] as never } as never }))
+  }
+  const runs = async (n: number) => { for (let i = 0; i < n; i++) { await inside(() => runDaypartingOnce()); await drain(); at(now + 15 * MINUTE) } }
+
+  it.each([1, 2, 3])('Amazon had refused the bid of a classic multiplier, and it is asked again: the new bid is the normal one (%i)', async (nth) => {
+    await classic()
+    world.refuses.set('X-c1-k2', 'HTTP 400 INVALID_ARGUMENT bid'); await runs(1); world.refuses.clear()
+    await inside(() => db().$executeRawUnsafe(`UPDATE "AdMutation" SET "createdAt" = "createdAt" - interval '7 hours'`)) // long enough ago to be asked again
+    meanwhile('adMutation.findMany', nth, async () => { await sets('c1-k2', 77)(); await drain() }); await runs(1)
+    expect(wish.get('c1-k2')).toBe(77)
+    for (const clock of ['2026-12-28T11:00:00Z', '2026-12-28T12:00:00Z']) { at(clock); await runs(3) }
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hours')
+  })
+
+  it.each(['in the same hour', 'and the next multiplier comes'] as const)('a rule sets a bid inside an hour of the classic multiplier, %s: it stays, also when a person moves another keyword as the hour begins', async (then) => {
+    await classic()
+    meanwhile(read, 1, async () => { await sets('c1-k2', 77)(); await drain() }); await runs(1)
+    at(now - 14 * MINUTE); await inside(() => updateAdTargetWithSync({ adTargetId: 'c1-k1', patch: { bidCents: 44 }, actor: 'automation:rule-x', applyImmediately: true })); wish.set('c1-k1', 44)
+    at(now + 8 * MINUTE); await drain(); expect(standsAtAmazon('c1')['c1-k1']).toBe(44); at(now + 6 * MINUTE)
+    await runs(2); expect(standsAtAmazon('c1')['c1-k1']).toBe(44)
+    if (then === 'and the next multiplier comes') { at('2026-12-28T11:00:00Z'); await runs(3); expect(standsAtAmazon('c1')['c1-k1']).toBe(44) }
+    at('2026-12-28T12:00:00Z'); await runs(3)
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hours')
+  })
 })
 
 describe('the calendar', () => {
