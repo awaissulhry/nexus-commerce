@@ -8624,6 +8624,8 @@ CREATE TABLE "MarketingAutomationState" (
     "maxActionsPerHour" INTEGER,
     "taxOutAt" TIMESTAMP(3),
     "taxOutBy" TEXT,
+    "taxOutMarkets" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "taxOutRates" JSONB,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "MarketingAutomationState_pkey" PRIMARY KEY ("id")
@@ -10366,6 +10368,8 @@ CREATE TABLE "AdsAutomationState" (
     "defaultTargetAcosPct" INTEGER,
     "taxOutAt" TIMESTAMP(3),
     "taxOutBy" TEXT,
+    "taxOutMarkets" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "taxOutRates" JSONB,
     "lastCheckedAt" TIMESTAMP(3),
     "updatedAt" TIMESTAMP(3) NOT NULL,
 

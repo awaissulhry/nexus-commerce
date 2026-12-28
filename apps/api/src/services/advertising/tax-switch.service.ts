@@ -12,9 +12,13 @@
  *           be read, the person is told that, and the switch still turns off. The switch and its line in the log are written together
  *           or not at all.
  *
+ *   rate    each of these markets counts with the tax rate that the window showed (`taxOutRates`). When a person sets another one on
+ *           the Tax tab of Insights, the limits follow before the next look of the rules, with a line in the log (`followTaxRates`)
+ *
  * eBay's limits are stored, so a press writes them again at once; Amazon's are worked out at each reading.
  */
 import { createHash } from 'node:crypto'
+import { Prisma } from '@prisma/client'
 import { expandPermissions, OWNER_ROLE_KEY } from '@nexus/shared/permissions'
 import { taxOffSays, taxSwitchSays, type AdsTaxLine, type AdsTaxLook, type AdsTaxLoss, type AdsTaxMarket, type AdsTaxMarketLook, type AdsTaxMarketState, type AdsTaxMover, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
 import prisma from '../../db.js'
@@ -23,8 +27,9 @@ import { logger } from '../../utils/logger.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { listingLimit, rebuildEbayListingEconomics } from '../ads-core/ebay-margin.js'
 import { goalTogether, taxPair, type LimitForAds } from '../ads-core/left-for-ads.js'
-import { openTax, taxMarket, type TaxView } from '../ads-core/market-tax.js'
-import { AUTOMATION_ACTOR, stepDownForTax } from '../marketing/ebay-ads-automation.service.js'
+import { countedRates, openTax, taxMarket, taxPct, type TaxView } from '../ads-core/market-tax.js'
+import { moveTaxRates } from '../ads-core/tax-rate-moves.js'
+import { AUTOMATION_ACTOR, stepForTax } from '../marketing/ebay-ads-automation.service.js'
 import { flushAdsCache } from './ads-cache.js'
 import { getAutomationState } from './ads-automation-state.service.js'
 import { personOf } from './ads-control-changes.service.js'
@@ -52,13 +57,13 @@ async function marketsOf(shop: AdsTaxShop, tax: TaxView): Promise<AdsTaxMarket[]
     : [...new Set((await prisma.ebayCampaign.findMany({ distinct: ['marketplace'], select: { marketplace: true } })).map((c) => taxMarket('EBAY', c.marketplace)))].sort()
   return codes.map((market) => {
     const rate = tax.rate(market)
-    return { market, taxPct: rate == null ? null : pct(rate), state: rate == null ? 'no_rate' : shop === 'AMAZON' && !tax.counts(market) ? 'not_proven' : tax.on && !tax.onIn(market) ? 'waits' : 'works' }
+    return { market, taxPct: rate == null ? null : taxPct(rate), state: rate == null ? 'no_rate' : shop === 'AMAZON' && !tax.counts(market) ? 'not_proven' : tax.on && !tax.onIn(market) ? 'waits' : 'works' }
   })
 }
 
 const rowOf = (shop: AdsTaxShop) => (shop === 'AMAZON'
-  ? prisma.adsAutomationState.findUnique({ where: { id: 'singleton' }, select: { taxOutAt: true, taxOutBy: true, taxOutMarkets: true } })
-  : prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { taxOutAt: true, taxOutBy: true, taxOutMarkets: true } }))
+  ? prisma.adsAutomationState.findUnique({ where: { id: 'singleton' }, select: { taxOutAt: true, taxOutBy: true, taxOutMarkets: true, taxOutRates: true } })
+  : prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { taxOutAt: true, taxOutBy: true, taxOutMarkets: true, taxOutRates: true } }))
 
 export async function readTaxSwitch(shop: AdsTaxShop): Promise<AdsTaxSwitch> {
   const [tax, row, log] = await Promise.all([
@@ -208,7 +213,7 @@ async function ebayFound(tax: TaxView, markets: readonly AdsTaxMarket[], to: To,
   const titles = await titlesOf(most.map((l) => l.item)), rated = (at: 'from' | 'to') => lines.filter((l) => over(l, moveOf(l.limit, l.way)[at])).length
   return {
     movers, byMarket, lowered: lowered ?? undefined, counts: { ...all, ratesOverNow: rated('from'), ratesOverThen: rated('to') },
-    most: most.map((l): AdsTaxLine => ({ id: `${l.market}:${l.item}`, name: titles.get(l.item) ?? l.item, code: l.item, market: l.market, limitTax: taxPair(l.limit, pct), ratePct: l.rate, firstRatePct: mustFall(l) ? stepDownForTax(l.rate, under(l.limit.withoutTax!), Math.min(l.rate, under(l.limit.today))) : null })),
+    most: most.map((l): AdsTaxLine => ({ id: `${l.market}:${l.item}`, name: titles.get(l.item) ?? l.item, code: l.item, market: l.market, limitTax: taxPair(l.limit, pct), ratePct: l.rate, firstRatePct: mustFall(l) ? stepForTax(l.rate, under(l.limit.withoutTax!), Math.min(l.rate, under(l.limit.today))) : null })),
     says: movers.some((m) => m.mode === 'auto') ? ['A rate goes down by at most a quarter in one look because of this, then the rule rests.'] : ['No rule lowers a rate by itself because of this now. A new rate over the limit needs a reason.'],
   }
 }
@@ -310,7 +315,9 @@ export async function pressTaxSwitch(shop: AdsTaxShop, want: { on: boolean; seen
   if (look.raises && !want.understood) return { ok: false, look, error: 'Ads may cost more after this. Tick that you know it, then switch it off.' }
   // Only what the window showed: these markets count without the tax from now on. Those from before stay, also when one is not read just now.
   const markets = want.on ? [...new Set([...(stands ? was : []), ...look.markets.filter((m) => m.state === 'works').map((m) => m.market)])].sort() : []
-  const data = want.on ? { ...(stands ? {} : { taxOutAt: new Date(), taxOutBy: by }), taxOutMarkets: markets } : { taxOutAt: null, taxOutBy: null, taxOutMarkets: [] }
+  // And with the tax rate that it showed; a market from before keeps the one it counts with.
+  const counted = stands ? countedRates(row?.taxOutRates) : {}, rates = Object.fromEntries(markets.flatMap((m) => { const shown = look.markets.find((x) => x.market === m)?.taxPct; return counted[m] ? [[m, counted[m]]] : shown == null ? [] : [[m, { pct: shown }]] }))
+  const data = want.on ? { ...(stands ? {} : { taxOutAt: new Date(), taxOutBy: by }), taxOutMarkets: markets, taxOutRates: rates } : { taxOutAt: null, taxOutBy: null, taxOutMarkets: [], taxOutRates: Prisma.DbNull }
   const changed = await prisma.$transaction(async (tx) => {
     // The row may not be there yet, and two people may press at once: the second insert is then none, not an error.
     if (shop === 'AMAZON') await tx.adsAutomationState.createMany({ data: [{ id: 'singleton' }], skipDuplicates: true })
@@ -319,7 +326,7 @@ export async function pressTaxSwitch(shop: AdsTaxShop, want: { on: boolean; seen
     const { id } = shop === 'AMAZON'
       ? await tx.adsAutomationState.findUniqueOrThrow({ where: { id: 'singleton' }, select: { id: true } })
       : await tx.marketingAutomationState.findFirstOrThrow({ where: { channel: 'EBAY' }, select: { id: true } })
-    const where = { id, taxOutAt: stands ? { not: null } : null, ...(stands && want.on ? { taxOutMarkets: { equals: was } } : {}) }
+    const where = { id, taxOutAt: stands ? { not: null } : null, ...(stands && want.on ? { taxOutMarkets: { equals: was }, taxOutRates: { equals: row?.taxOutRates == null ? Prisma.DbNull : (row.taxOutRates as Prisma.InputJsonValue) } } : {}) }
     const moved = shop === 'AMAZON' ? await tx.adsAutomationState.updateMany({ where, data }) : await tx.marketingAutomationState.updateMany({ where, data })
     // Somebody else pressed it in the same moment: their line stands in the log, not a second one.
     if (!moved.count) return false
@@ -342,4 +349,15 @@ export async function pressTaxSwitch(shop: AdsTaxShop, want: { on: boolean; seen
   const now = await readTaxSwitch(shop)
   // The first word of "off" says that the limits are back at once: not when they could not be written.
   return { ok: true, changed, switch: now, says: [...failed, ...(words ? words.slice(failed.length) : now.says)] }
+}
+
+/**
+ * Before the rules look: a tax rate that changed since the last time is taken over, with its line in the log, and eBay's stored limits
+ * are written again with it. Nothing to do while both switches are off.
+ */
+export async function followTaxRates(): Promise<number> {
+  const amazon = await moveTaxRates('AMAZON'), ebay = await moveTaxRates('EBAY')
+  if (ebay.length) await rebuildEbayListingEconomics()
+  if (amazon.length + ebay.length) await flushAdsCache()
+  return amazon.length + ebay.length
 }

@@ -10,11 +10,11 @@ describe('what the switch says of itself', () => {
   it('on, and no market works yet: nothing changes, said for each reason', () => {
     expect(taxSwitchSays({ shop: 'AMAZON', on: true, markets: [m('IT', 'not_proven'), m('DE', 'not_proven'), m('UK', 'no_rate')] })).toEqual([
       'On, but nothing changes yet: Amazon Italy and Amazon Germany keep the number of today: not proven yet that Amazon counts ad sales there without the tax.',
-      'On, but nothing changes yet: Amazon United Kingdom keeps the number of today: the tax rate is not known.',
+      'On, but nothing changes yet: Amazon United Kingdom keeps the number of today: the tax rate is not known. Set it in Insights, on the tab Tax.',
     ])
   })
   it('off: which markets would keep it', () => {
-    expect(taxSwitchSays({ shop: 'EBAY', on: false, markets: [m('IT', 'works'), m('FR', 'no_rate'), m('ES', 'no_rate'), m('DE', 'no_rate')] })).toEqual(['Switched on now, eBay France, eBay Spain and eBay Germany would keep the number of today: the tax rate is not known.'])
+    expect(taxSwitchSays({ shop: 'EBAY', on: false, markets: [m('IT', 'works'), m('FR', 'no_rate'), m('ES', 'no_rate'), m('DE', 'no_rate')] })).toEqual(['Switched on now, eBay France, eBay Spain and eBay Germany would keep the number of today: the tax rate is not known. Set it in Insights, on the tab Tax.'])
   })
   it('every market works: nothing to add', () => { expect(taxSwitchSays({ shop: 'EBAY', on: true, markets: [m('IT', 'works')] })).toEqual([]) })
 })

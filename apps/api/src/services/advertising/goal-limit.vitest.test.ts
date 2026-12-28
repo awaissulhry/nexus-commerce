@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { goalTogether, limitForAds, onePct, taxInside, taxPair, type LimitForAds } from '@nexus/shared/ads-limit'
 import { adsPiece, pieceLimit } from '@nexus/shared/ads-left'
+import { knownFrom } from '../../test-support/known-tax.js'
 import { taxView } from '../ads-core/market-tax.js'
 import { taxOf } from './products/pure.js'
 
 /** As the makers, "One goal for all my ads" and the engines count it, with the switch off. */
 const goalLimit = (s: { grossCents: number; leftCents: number; taxCents: number | null }) => limitForAds({ shop: 'AMAZON', grossCents: s.grossCents, costsCents: s.grossCents - s.leftCents, taxCents: s.taxCents, on: false })
-const pairPct = (l: LimitForAds | null) => taxPair(l, onePct), taxAt = (rows: ReturnType<typeof row>[]) => taxView('AMAZON', false, rows).rate
+const pairPct = (l: LimitForAds | null) => taxPair(l, onePct), taxAt = (rows: ReturnType<typeof row>[]) => taxView('AMAZON', false, knownFrom(rows)).rate
 const row = (code: string, o: object = {}) => ({ channel: 'AMAZON', code, vatRate: '22.00', taxInclusive: true, region: 'EU', ...o })
 describe('the number that every page counts a goal from', () => {
   it('one piece of 122.00 in Italy: 52.3% with the tax, 41.8% without it, as Products says it', () => {

@@ -14,7 +14,7 @@ vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, property) => 
 const tax = vi.hoisted(() => ({ on: false, proven: {} as Record<string, 'without_tax' | 'with_tax'> }))
 vi.mock('../ads-core/market-tax.js', async (original) => {
   const real = await original<typeof import('../ads-core/market-tax.js')>()
-  return { ...real, openTax: async (shop: 'AMAZON' | 'EBAY') => real.taxView(shop, tax.on, await real.marketTaxRows(shop), tax.proven) }
+  return { ...real, openTax: async (shop: 'AMAZON' | 'EBAY') => real.taxView(shop, tax.on, await real.knownTax(shop), tax.proven) }
 })
 
 import { goalTogether, moneyTogether, onePct, taxPair } from '@nexus/shared/ads-limit'

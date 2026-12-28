@@ -6,6 +6,7 @@
  *   rules     never set a rate over the limit in force, and the part of a fall that comes from the tax goes a quarter at a time
  *   ads out   a rule that takes ads out judges as before: taking the tax out ends no ad
  *   off       everything as it was
+ *   rate      a person sets another tax rate for the country: the limits follow with a line in the log, a rate goes up in steps too
  *   waiting   before the first run after the migration each page counts the second number itself
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,6 +23,8 @@ vi.mock('./marketing-write-gate.js', async (original) => ({ ...await original<ob
 
 import type { AdsManagerAdLine } from '@nexus/shared/ads-manager'
 import { rebuildEbayListingEconomics, storedLimit } from '../ads-core/ebay-margin.js'
+import { openTax } from '../ads-core/market-tax.js'
+import { listControlChanges } from '../advertising/ads-control-changes.service.js'
 import { managerLines } from '../advertising/manager/lines.service.js'
 import { overviewGaps } from '../advertising/overview/gaps.js'
 import { asksOf } from '../advertising/today/asks.js'
@@ -29,14 +32,15 @@ import { buildListingPlan } from './ebay-ads-builder.service.js'
 import { diffOps } from './ebay-ads-csv.service.js'
 import { ebayCampaignDetail } from './ebay-ads-read.service.js'
 import { overAfter } from './ebay-take-back.js'
-import { decideProposals, evaluateEbayAdsRules, rollbackProposal, stepDownForTax, type RuleAction, type RuleTrigger } from './ebay-ads-automation.service.js'
+import { followTaxRates } from '../advertising/tax-switch.service.js'
+import { decideProposals, evaluateEbayAdsRules, rollbackProposal, stepForTax, type RuleAction, type RuleTrigger } from './ebay-ads-automation.service.js'
 
 const db = () => database.client as any
 const row = (itemId = 'lamp', marketplace = 'IT') => db().ebayListingEconomics.findFirst({ where: { itemId, marketplace } })
 const limits = async (itemId?: string, marketplace?: string) => { const r = await row(itemId, marketplace); return [r.breakEvenAdRatePct, r.breakEvenTodayPct, r.breakEvenWithoutTaxPct].map((x: unknown) => (x == null ? null : Number(x))) }
 /** Price 122.00 with 22 % tax inside, cost 40.00, eBay's fees 14.38 (estimated): 55.43 % of the price seems left, 37.39 % is. */
 const [TODAY, WITHOUT] = [55.43, 37.39]
-const switchTo = (on: boolean) => db().marketingAutomationState.updateMany({ where: { channel: 'EBAY' }, data: { taxOutAt: on ? new Date() : null, taxOutBy: on ? 'user:test' : null, taxOutMarkets: on ? ['IT'] : [] } }).then(() => rebuildEbayListingEconomics())
+const switchTo = (on: boolean) => db().marketingAutomationState.updateMany({ where: { channel: 'EBAY' }, data: { taxOutAt: on ? new Date() : null, taxOutBy: on ? 'user:test' : null, taxOutMarkets: on ? ['IT'] : [], taxOutRates: on ? { IT: { pct: 22 } } : {} } }).then(() => rebuildEbayListingEconomics())
 
 beforeAll(async () => {
   database = await formulaDatabase()
@@ -52,7 +56,7 @@ afterAll(() => database?.close())
 beforeEach(async () => {
   for (const f of Object.values(api)) f.mockClear()
   await db().ebayAd.deleteMany({}); await db().ebayAdsProposal.deleteMany({}); await db().ebayAdsRule.deleteMany({}); await db().ebayAdsDailyPerformance.deleteMany({})
-  await switchTo(false)
+  await db().vatRate.deleteMany({}); await db().advertisingActionLog.deleteMany({}); await switchTo(false)
 })
 
 describe('the rebuild', () => {
@@ -186,21 +190,77 @@ describe('the rules', () => {
   })
 })
 
-describe('stepDownForTax', () => {
+describe('a person sets another tax rate for the country, on the Tax tab of Insights', () => {
+  const day = (n: number) => new Date(new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10))
+  const setRate = (ratePercent: number, from = -1) => db().vatRate.create({ data: { country: 'IT', area: '', ratePercent, fromDay: day(from), setBy: 'ann' } })
+  const lines = async () => (await db().advertisingActionLog.findMany({ orderBy: { createdAt: 'asc' } })).map((l: any) => [l.userId, l.actionType, l.entityId, l.payloadBefore.pct, l.payloadAfter.pct])
+  const counted = async () => (await db().marketingAutomationState.findFirst({})).taxOutRates
+  it('🔴 the limits follow, with one line that says who and why; and nothing moves before that line is written', async () => {
+    await switchTo(true); await setRate(25)
+    expect((await openTax('EBAY')).rate('IT')).toBe(0.22)
+    expect(await followTaxRates()).toBe(1)
+    // 122.00 with 25 % inside: 24.40 is tax.
+    expect(await limits()).toEqual([35.43, TODAY, 35.43]); expect(await lines()).toEqual([['user:ann', 'tax_rate_moved', 'EBAY', 22, 25]]); expect(await counted()).toEqual({ IT: { pct: 25, was: 22 } })
+    expect((await listControlChanges()).rows[0]).toMatchObject({ kind: 'tax-out', what: 'What a sale leaves for ads: eBay Italy, its tax rate changed', from: '22% tax', to: '25% tax' })
+    expect(await followTaxRates()).toBe(0); expect(await lines()).toHaveLength(1)
+  })
+  it('the nightly run takes it over too', async () => {
+    await switchTo(true); await setRate(25); await rebuildEbayListingEconomics()
+    expect(await limits()).toEqual([35.43, TODAY, 35.43]); expect(await lines()).toHaveLength(1)
+  })
+  it('one that begins later waits for its day; the switch off: no line, and the number of today stays', async () => {
+    await switchTo(true); await setRate(25, 3); expect(await followTaxRates()).toBe(0); expect(await limits()).toEqual([WITHOUT, TODAY, WITHOUT])
+    await switchTo(false); await setRate(10); expect(await followTaxRates()).toBe(0)
+    await rebuildEbayListingEconomics(); expect((await limits())[0]).toBe(TODAY); expect(await lines()).toEqual([])
+  })
+  it('🔴 a rate that is taken away lifts no limit: the one of before goes on counting', async () => {
+    await db().marketplace.updateMany({ where: { code: 'IT' }, data: { vatRate: null } })
+    try {
+      await setRate(22); await switchTo(true); await db().vatRate.deleteMany({})
+      expect(await followTaxRates()).toBe(0); await rebuildEbayListingEconomics(); expect(await limits()).toEqual([WITHOUT, TODAY, WITHOUT]); expect(await lines()).toEqual([])
+    } finally { await db().marketplace.updateMany({ where: { code: 'IT' }, data: { vatRate: '22.00' } }) }
+  })
+  it('🔴 a lower tax rate lifts the limit: a rule brings its rate up a quarter at a time, through its own rest, until it is there', async () => {
+    await switchTo(true); await adAt(29.9); await rule(always, toLimit)
+    expect(await look()).toBe(29.9)
+    // Without any tax the limit is the one of today: this rule would set 44.3 in one look.
+    await setRate(0); await followTaxRates(); expect((await limits())[0]).toBe(TODAY)
+    expect(await look()).toBe(37.3)
+    expect((await db().ebayAdsProposal.findFirst({})).reasoning).toMatchObject({ clampNote: expect.stringContaining('on its way to 44.3%, at most a quarter at a time') })
+    expect([await look(), await look()]).toEqual([44.3, 44.3]); expect(api.bulkUpdateAdsBidApi).toHaveBeenCalledTimes(2)
+  })
+  it('a higher one goes down in steps as before; a new ad goes at once to what the rule set before the change', async () => {
+    await switchTo(true); await setRate(0); await followTaxRates(); await adAt(5); await rule(always, toLimit)
+    expect([await look(), await look(), await look()]).toEqual([29.9, 37.3, 44.3])
+    await db().vatRate.deleteMany({}); await setRate(40); await followTaxRates()
+    const { be, first } = { be: (await limits())[0]!, first: await look() }; expect(be).toBeCloseTo(26.86, 1); expect(first).toBe(33.3); expect(await look()).toBe(25); expect(await look()).toBe(Math.round(be * 0.8 * 10) / 10)
+  })
+  it('a step of the search for a rate goes up a quarter at a time too', async () => {
+    await switchTo(true); await adAt(37.3); await setRate(0); await followTaxRates()
+    const proposal = await db().ebayAdsProposal.create({ data: { kind: 'rate_discovery_step', proposedKey: 'discovery:c', status: 'PENDING', entityRef: { campaignId: 'c' }, proposedAction: { targetPct: 54 }, reasoning: {} } })
+    expect((await decideProposals('user:test', [proposal.id], 'approve'))[0]).toMatchObject({ ok: true }); expect(api.bulkUpdateAdsBidApi.mock.calls[0]![2]).toEqual([{ listingId: 'lamp', bidPercentage: '46.6' }])
+  })
+})
+
+describe('stepForTax', () => {
   it('never over what the rule sets with the tax counted in, never under its goal, and not more than a quarter for the tax', () => {
     let s = 26, held = 0
     const r = () => { s = (s * 16_807) % 2_147_483_647; return s / 2_147_483_647 }, rate = () => Math.max(2, Math.round(r() * 700) / 10)
     for (let i = 0; i < 50_000; i++) {
-      const now = rate(), withTax = rate(), next = Math.max(2, Math.round(withTax * (0.4 + 0.6 * r()) * 10) / 10), to = stepDownForTax(now, next, withTax)
+      const now = rate(), withTax = rate(), next = Math.max(2, Math.round(withTax * (0.4 + 0.6 * r()) * 10) / 10), to = stepForTax(now, next, withTax)
       if (to > withTax || to < next || (to < withTax && to < now * 0.75 - 1e-9)) throw new Error(JSON.stringify({ now, withTax, next, to }))
       if (to !== next) held++
     }
     expect(held).toBeGreaterThan(5_000)
   })
-  it('a goal over what stands without the change never lifts the rate', () => { expect(stepDownForTax(22, 29.9, 22)).toBe(22) })
+  it('up, after a lower tax rate: at once to what the rule set before, then at most a quarter; without a change at once', () => {
+    expect([stepForTax(29.9, 44.3, 44.3, 29.9), stepForTax(37.3, 44.3, 44.3, 29.9), stepForTax(5, 44.3, 44.3, 29.9)]).toEqual([37.3, 44.3, 29.9])
+    expect([stepForTax(5, 44.3, 44.3), stepForTax(null, 44.3, 44.3, 29.9), stepForTax(50, 44.3, 44.3, 29.9)]).toEqual([44.3, 44.3, 44.3])
+  })
+  it('a goal over what stands without the change never lifts the rate', () => { expect(stepForTax(22, 29.9, 22)).toBe(22) })
   it('a rate of now that nobody knows, or a row with one number: the goal at once', () => {
-    expect(stepDownForTax(null, 20, 40)).toBe(20)
-    expect(stepDownForTax(50, 20, null)).toBe(20)
+    expect(stepForTax(null, 20, 40)).toBe(20)
+    expect(stepForTax(50, 20, null)).toBe(20)
   })
 })
 

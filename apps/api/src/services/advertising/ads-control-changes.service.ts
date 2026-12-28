@@ -6,7 +6,8 @@
  *   - the ads action log rows marked `evidence.metric = 'operator_autonomy'`: the account level (dial), Stop now / Start
  *     again, the breaker limits, a rule's level, an automation's level (ads-automation-state.service.ts,
  *     automation-stop.service.ts, ads-rule-crud.service.ts, ads-automation-adapters.ts), and the switches that take the
- *     sales tax out of what a sale leaves for ads (`set_tax_out`, tax-switch.service.ts);
+ *     sales tax out of what a sale leaves for ads (`set_tax_out`, tax-switch.service.ts), with each change of a tax rate that
+ *     they followed (`tax_rate_moved`, ads-core/tax-rate-moves.ts);
  *   - the audit log rows of an engine's level for this business (`set_engine_switch`, engine-switch.service.ts) and of
  *     "Automation may change it" on a campaign (`set_live_writes`, campaign-settings.service.ts);
  *   - eBay's own log: how far eBay may go, its stop and its start (ebay-ads-rule-crud.service.ts).
@@ -71,6 +72,10 @@ export function actionLogChange(row: {
     const more = before.on === true && after.on === true, named = (v: unknown) => (more && Array.isArray(v) && v.length ? `: ${v.map((m) => adsMarketName(String(m))).join(', ').replace(/, ([^,]*)$/, ' and $1')}` : '')
     const word = (v: { on?: unknown; markets?: unknown }) => (v.on === true ? `Without the tax${named(v.markets)}` : v.on === false ? 'With the tax in it' : null)
     return { ...base, kind: 'tax-out', what: `What a sale leaves for ads: ${channelLabel(row.entityId ?? '')}`, from: word(before), to: word(after) }
+  }
+  if (row.actionType === 'tax_rate_moved') {
+    const rate = (v: unknown) => (typeof v === 'number' ? `${v}% tax` : null)
+    return { ...base, kind: 'tax-out', what: `What a sale leaves for ads: ${channelLabel(row.entityId ?? '')} ${adsMarketName(String(after.market ?? ''))}, its tax rate changed`, from: rate(before.pct), to: rate(after.pct) }
   }
   return { ...base, kind: 'other', what: note ?? row.actionType, from: null, to: null }
 }

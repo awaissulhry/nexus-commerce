@@ -17983,6 +17983,8 @@ model MarketingAutomationState {
   taxOutBy String?
   // The markets that the press showed: only they count without the tax. One that is ready later waits for a press of its own.
   taxOutMarkets String[] @default([])
+  // The tax rate that each of them counts with, and the one before its last change: { IT: { pct: 22, was: 20 } }.
+  taxOutRates   Json?
 
   updatedAt DateTime @updatedAt
 
@@ -21313,6 +21315,8 @@ model AdsAutomationState {
   taxOutBy String?
   // The markets that the press showed: only they count without the tax. One that is ready later waits for a press of its own.
   taxOutMarkets String[] @default([])
+  // The tax rate that each of them counts with, and the one before its last change: { IT: { pct: 22, was: 20 } }.
+  taxOutRates   Json?
 
   // Last anomaly-guard evaluation, for observability.
   lastCheckedAt DateTime?

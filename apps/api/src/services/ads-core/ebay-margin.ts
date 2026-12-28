@@ -43,6 +43,7 @@ import { logger } from '../../utils/logger.js'
 import type { AdsTaxPair } from '@nexus/shared/ads-places'
 import { limitForAds, moneyLeft, taxInside, type LimitForAds } from './left-for-ads.js'
 import { openTax, TAX_ON_EBAY_FEES, type TaxView } from './market-tax.js'
+import { moveTaxRates } from './tax-rate-moves.js'
 
 export interface EconomicsInput {
   priceCents: number | null
@@ -135,6 +136,14 @@ export function limitFields(row: StoredLimit | null | undefined, view: TaxView):
   return { breakEvenAdRatePct: pct, ...(tax ? { breakEvenTax: tax } : {}) }
 }
 
+/** The limit under the tax rate that counted before the last change, in percent; null: it never changed, or the switch is off there. For the steps of a rule. */
+export function limitBefore(row: StoredLimit | null | undefined, tax: TaxView): number | null {
+  const was = tax.before(row?.marketplace)
+  if (was === null || !row?.marketplace || !row.priceCents || row.cogsCents == null) return null
+  const l = listingLimit({ marketplace: row.marketplace, grossCents: row.priceCents, costsCents: row.cogsCents + (row.ebayFeesCents ?? 0) + (row.shippingCostCents ?? 0) }, { ...tax, rate: () => was })
+  return l && pctOf(l.inForce)
+}
+
 // ── Fee estimator (labeled CATEGORY_ESTIMATE) ────────────────────────────────
 const FVF_PCT = Number(process.env.NEXUS_EBAY_FVF_PCT ?? 0.115) // motor-gear IT typical
 const FEE_FIXED_CENTS = Number(process.env.NEXUS_EBAY_FEE_FIXED_CENTS ?? 35)
@@ -165,9 +174,11 @@ export interface EconomicsRebuildReport { listings: number; ok: number; estimate
 /**
  * Writes the limits of all listings again. Two can write at once: the nightly run, and the press of the switch. One that read the switch
  * before the press would leave its old limits behind it. So each reads the switch again when it is done, and writes once more when the
- * switch, its markets or a tax rate changed meanwhile: the last one that writes has counted with what holds now.
+ * switch, its markets or a tax rate changed meanwhile: the last one that writes has counted with what holds now. A tax rate that a
+ * person changed is taken over first, with its line in the log.
  */
 export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildReport> {
+  await moveTaxRates('EBAY')
   for (let tax = await openTax('EBAY'), n = 1; ; n++) {
     const report = await writeLimits(tax), now = await openTax('EBAY')
     if (now.key === tax.key) return report

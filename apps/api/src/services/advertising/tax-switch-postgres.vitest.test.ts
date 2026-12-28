@@ -4,6 +4,7 @@
  *   race       many people press in the same moment: one press, one line in the log, no error, also when nothing was ever saved there
  *   writers    the nightly run read the switch before the press and writes its limits after it: at the end the limits of the press stand;
  *              two runs that both see a listing for the first time: one makes its row, the other one writes into it
+ *   rate       a tax rate changes and several runs take it over at once: one line in the log, and all limits count with the new one
  *   business   a second business has its own switch: its press works, and the switch of the first one stays
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -28,7 +29,7 @@ vi.mock('../../db.js', async () => {
 vi.mock('./ads-cache.js', async (original) => ({ ...await original<object>(), flushAdsCache: async () => undefined }))
 import prisma from '../../db.js'
 import { rebuildEbayListingEconomics } from '../ads-core/ebay-margin.js'
-import { pressTaxSwitch, readTaxSwitch, taxLook } from './tax-switch.service.js'
+import { followTaxRates, pressTaxSwitch, readTaxSwitch, taxLook } from './tax-switch.service.js'
 
 const FIRST = LEGACY_WORKSPACE_ID, SECOND = 'business_two'
 const inside = <T>(workspaceId: string, work: () => Promise<T>) => withWorkspace({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -91,6 +92,10 @@ describe.skipIf(!concurrentDatabaseUrl())('the switches on real PostgreSQL', () 
         expect(await press(on)).toMatchObject({ ok: true, changed: true }); expect(await limit()).toBe(then)
         release(); await nightly; expect(await limit()).toBe(then)
       }
+      // A person sets another tax rate for the country, and three runs see it in the same moment.
+      expect(await press(true)).toMatchObject({ changed: true }); await prisma.vatRate.create({ data: { country: 'IT', area: '', ratePercent: 25, fromDay: new Date('2026-01-01'), setBy: 'ann' } as never })
+      expect((await Promise.all([followTaxRates(), followTaxRates(), rebuildEbayListingEconomics().then(() => 0)])).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(1)
+      expect(await limit()).toBe(35.43); expect(await prisma.advertisingActionLog.count({ where: { actionType: 'tax_rate_moved' } })).toBe(1)
     })
   }, 60_000)
 })

@@ -114,7 +114,7 @@ export interface AdsTaxPressed {
 const WHY: Readonly<Record<Exclude<AdsTaxMarketState, 'works'>, string>> = {
   waits: 'it was not ready when this was switched on, and waits for your yes',
   not_proven: 'not proven yet that Amazon counts ad sales there without the tax',
-  no_rate: 'the tax rate is not known',
+  no_rate: 'the tax rate is not known. Set it in Insights, on the tab Tax',
 }
 
 /** What the switch says of itself: which markets keep the number of today, and why. */

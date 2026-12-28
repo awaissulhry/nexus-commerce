@@ -203,7 +203,7 @@ describe('what changes', () => {
     expect(l.markets.map((m) => [m.market, m.state, m.down, m.up, m.same])).toEqual([['FR', 'no_rate', 0, 0, 1], ['IT', 'works', 3, 0, 0]])
     expect(l.movers).toEqual([{ kind: 'rule', id: 'r1', name: 'To the limit', mode: 'auto' }])
     expect(l.most.map((x) => [x.code, x.ratePct, x.firstRatePct, x.limitTax?.withTax, x.limitTax?.withoutTax])).toEqual([['high', 60, 45, 55.4, 37.4], ['middle', 45, 37.3, 55.4, 37.4], ['low', 20, null, 55.4, 37.4]])
-    expect(l.says[0]).toBe('Switched on now, eBay France would keep the number of today: the tax rate is not known.')
+    expect(l.says[0]).toBe('Switched on now, eBay France would keep the number of today: the tax rate is not known. Set it in Insights, on the tab Tax.')
     // 90% is over the limit of today already. A rule brings it under that one at once (55.4), and from there a quarter at a time.
     await db().ebayAd.updateMany({ where: { listingId: 'high' }, data: { bidPercentage: '90.0' } })
     try { expect((await look('ebay')).most.map((x) => [x.code, x.firstRatePct])[0]).toEqual(['high', 55.4]) } finally { await db().ebayAd.updateMany({ where: { listingId: 'high' }, data: { bidPercentage: '60.0' } }) }
@@ -290,6 +290,19 @@ describe('a market that is ready only after the press', () => {
       // Off takes both back, and the next "on" asks for each market again.
       expect((await turnOff('ebay')).body.switch.on).toBe(false); expect(await france()).toBe(55.43)
     } finally { await rate(null) }
+  })
+  it('🔴 each market counts with the tax rate that its window showed, until the change of a person is taken over; a press for another market does not take it over unseen', async () => {
+    const counted = async () => (await db().marketingAutomationState.findFirst({ where: { channel: 'EBAY' } }))?.taxOutRates, set = (country: string, ratePercent: number) => db().vatRate.create({ data: { country, area: '', ratePercent, fromDay: day(1), setBy: 'ann' } })
+    await turnOn('ebay'); expect(await counted()).toEqual({ IT: { pct: 22 } })
+    try {
+      await set('IT', 25.25); await set('FR', 20)
+      expect((await state('EBAY')).markets).toEqual([{ market: 'FR', state: 'waits', taxPct: 20 }, { market: 'IT', state: 'works', taxPct: 22 }])
+      await turnOn('ebay'); expect((await logs()).map((l) => l.actionType)).toEqual(['set_tax_out', 'set_tax_out'])
+      // The press writes the limits again, and with them the new rate and its line.
+      expect(await counted()).toEqual({ FR: { pct: 20 }, IT: { pct: 25.25, was: 22 } }); expect((await state('EBAY')).markets).toEqual([{ market: 'FR', state: 'works', taxPct: 20 }, { market: 'IT', state: 'works', taxPct: 25.25 }])
+      expect(await db().advertisingActionLog.findMany({ where: { actionType: 'tax_rate_moved' } })).toMatchObject([{ userId: 'user:ann', entityId: 'EBAY', payloadBefore: { market: 'IT', pct: 22 }, payloadAfter: { market: 'IT', pct: 25.25, fromDay: day(1).toISOString().slice(0, 10) } }])
+      await turnOff('ebay'); expect(await counted()).toBeNull()
+    } finally { await db().vatRate.deleteMany({}); await rebuildEbayListingEconomics() }
   })
 })
 
