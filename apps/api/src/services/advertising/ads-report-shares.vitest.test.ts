@@ -11,6 +11,7 @@
  * message, and expiry/revocation honoured per request.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
 let shareCreate = vi.fn()
 let shareFindUnique = vi.fn()
@@ -39,8 +40,15 @@ vi.mock('./ads-report-runner.service.js', () => ({
   }),
 }))
 
+/** Kim made the link, works here and may see all money today. Who made it is asked each time: a link that nobody made shows no money. */
+vi.mock('../export/export-rights.js', async (original) => ({ ...(await original<object>()), creatorRights: async (who: string | null) => ({ isOwner: false, permissions: new Set(who === 'kim' ? ['financials.view'] : []) }) }))
+vi.mock('../workspace.service.js', async (original) => ({ ...(await original<object>()), createWorkspaceService: () => ({ membership: async () => ({ isOwner: false, permissions: new Set() }) }) }))
+
 let ranFor: (right: string) => boolean = () => true
-const svc = await import('./ads-report-shares.service.js')
+const { createShareLink, resolveShareLink } = await import('./ads-report-shares.service.js')
+/** A request is always of one business: the token of a link is made for it. */
+const inside = <T>(work: () => Promise<T>): Promise<T> => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
+const svc = { createShareLink: (a: Parameters<typeof createShareLink>[0]) => inside(() => createShareLink(a)), resolveShareLink: (token: string) => inside(() => resolveShareLink(token)) }
 
 const row = (over: Partial<Record<string, unknown>> = {}) => ({
   id: 'l1', reportId: 'campaign', label: null,
@@ -158,8 +166,10 @@ describe('a resolved link exposes only the report', () => {
     await svc.createShareLink({ sees: (r) => r === 'financials.adspend.view', reportId: 'campaign', query: { reportId: 'campaign', without: [] } as never })
     const query = (shareCreate.mock.calls[0]![0] as { data: { query: { without: string[] } } }).data.query
     expect(query.without).toContain('financials.revenue.view'); expect(query.without).not.toContain('financials.adspend.view')
-    shareFindUnique = vi.fn(async () => row({ query })); await svc.resolveShareLink('x'.repeat(43))
+    shareFindUnique = vi.fn(async () => row({ query, createdBy: 'kim' })); await svc.resolveShareLink('x'.repeat(43))
     expect([ranFor('financials.adspend.view'), ranFor('financials.revenue.view'), 'without' in ranQueries[0]!]).toEqual([true, false, false])
+    // Nobody wrote down who made it: no money, whatever it was made with.
+    shareFindUnique = vi.fn(async () => row({ query })); await svc.resolveShareLink('x'.repeat(43)); expect(ranFor('financials.adspend.view')).toBe(false)
   })
   it('returns no owner, user id or token', async () => {
     const { token } = await svc.createShareLink({ sees: () => true, reportId: 'campaign', query: { reportId: 'campaign' } as never })

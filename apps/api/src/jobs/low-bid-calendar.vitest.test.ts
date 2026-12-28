@@ -23,6 +23,12 @@ vi.mock('../db.js', async () => {
   } }) }
 })
 vi.mock('../lib/queue.js', () => queueMock())
+/** What people are told about a plan that Nexus switched off. */
+const notices = vi.hoisted((): string[] => [])
+vi.mock('../services/advertising/ads-automation-notify.service.js', async (original) => {
+  const real = await original<typeof import('../services/advertising/ads-automation-notify.service.js')>()
+  return { ...real, notifyAutomation: (n: Parameters<typeof real.notifyAutomation>[0]) => { if (n.type === 'rank_plan_mistarget') notices.push(n.body ?? ''); return real.notifyAutomation(n) } }
+})
 vi.mock('../services/advertising/ads-api-client.js', (original) => amazonMock(original as never))
 vi.setConfig({ testTimeout: 120_000 })
 
@@ -35,7 +41,7 @@ const { drainAdsSyncOnce } = await import('../workers/ads-sync.worker.js')
 const { deleteRankScheduleGroup, saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
 const { claimEntityWrite, updateAdGroupWithSync, updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
 const { patchRankScheduleGroup } = await import('../services/advertising/rank-schedule-group.service.js')
-const { releasePlanCampaigns } = await import('../services/advertising/rank-release.service.js')
+const { listEnabledOrphans, releaseEnabledOrphan, releasePlanCampaigns } = await import('../services/advertising/rank-release.service.js')
 const { applyBaseBidDelta, restoreAdGroupBids, restoreCampaignBids, revertBaseBidDelta, suppressAdGroupBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6], PERSON = 'user:u-1' as const, BUDGET = 'automation:budget-manager-cron' as const
@@ -490,6 +496,30 @@ describe('Nexus switches a product plan off by itself, because it reaches too ma
     expect(await inside(() => db().productRankPlan.findUnique({ where: { id: 'p-many' }, select: { enabled: true } }))).toEqual({ enabled: false })
     expect(standsAtAmazon()).toEqual(wanted())
     await nothingLeft('after the plan')
+  })
+
+  it.each([
+    ['ads automation runs', false, /its normal bids back|their normal bids back/],
+    ['ads automation is stopped', true, /did not get .*normal bids back: ads automation is stopped.*Hourly bids.*Bids still held low/],
+  ] as const)('the notice says what happened to the bids: %s', async (_when, stopped, says) => {
+    notices.length = 0
+    await account('2026-12-28T10:00:00Z', ['IT', 'IT'])
+    const product = await advertised(['c1'])
+    await inside(() => db().productRankPlan.deleteMany({}))
+    await inside(() => db().productRankPlan.create({ data: { id: 'p-many', productId: product.id, marketplace: 'IT', enabled: true, timezone: 'Europe/Rome', defaultTargetKey: 'min', windows: [], maxCampaigns: 1 } as never }))
+    await quarter(); await inside(() => product.also('c2'))
+    if (stopped) await inside(() => db().adsAutomationState.updateMany({ data: { halted: true, haltedAt: new Date(), haltReason: 'test' } as never }))
+    await inside(() => runRankDefendCron()); await drain()
+    expect(standsAtAmazon('c1')).toEqual(stopped ? LOW('c1') : wanted('c1'))
+    expect(notices).toHaveLength(1); expect(notices[0]).toMatch(says)
+    if (!stopped) return
+    expect(notices[0]).not.toMatch(/get their normal bids back/)
+    // It is where the notice says, and a press there gives the bids back.
+    const list = await inside(() => listEnabledOrphans())
+    expect(JSON.stringify(list)).toContain('"c1"')
+    await inside(() => db().adsAutomationState.updateMany({ data: { halted: false, haltedAt: null, haltReason: null } as never }))
+    await inside(() => releaseEnabledOrphan('c1', PERSON)); await drain()
+    expect(standsAtAmazon()).toEqual(wanted())
   })
 
   it('a bid that something else left raised on the campaign that was one too many is not touched: a person decides that', async () => {

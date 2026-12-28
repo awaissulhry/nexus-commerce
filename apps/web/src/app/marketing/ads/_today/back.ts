@@ -6,6 +6,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { stopAll } from '../_parts/press'
 import { askedBack } from '../_shared/askedBack'
 import { leftWords } from '../_shared/leftOut'
+import { normalBackWords } from '../_shared/normalBack'
 import { plainWords, serverWords } from '../_shared/serverWords'
 
 const NO = 'No answer from Nexus. Look at the list again before you press once more'
@@ -35,13 +36,19 @@ export async function lookBefore(id: string): Promise<Before> {
     return b.eligible ? { ok: true, why: null, together: b.groupedWith ?? 1 } : { ok: false, why: plainWords(b.reason) || 'It cannot go back', together: 1 }
   } catch { return { ok: false, why: 'Nexus could not look if this can go back. Try again', together: 1 } }
 }
-/** `why`: it did not go back; null when it did. `left`: a part of it stayed, and why (eBay: many ads in one yes). */
-export async function goBack(back: Extract<AdsTodayChange['back'], { can: 'back' }>): Promise<{ why: string | null; left: string | null }> {
+/** What is said beside "it went back". `part`: some of it stayed (eBay: many ads in one yes); else the normal bid is back and an hour or a stop still sets the bid. */
+export interface Left { words: string; part: boolean }
+/** `why`: it did not go back; null when it did. */
+export async function goBack(back: Extract<AdsTodayChange['back'], { can: 'back' }>): Promise<{ why: string | null; left: Left | null }> {
   const { why, body } = await tell(back.via === 'log' ? `/advertising/changes/${encodeURIComponent(back.id)}/undo` : `/ebay-ads/automation/proposals/${encodeURIComponent(back.id)}/rollback`, {}, back.via === 'log' ? 'Amazon' : 'eBay')
-  return { why, left: why ? null : leftWords(body.detail) }
+  const part = why ? null : leftWords(body.detail), normal = why ? null : normalBackWords(body)
+  return { why, left: part ? { words: part, part: true } : normal ? { words: normal, part: false } : null }
 }
 /** A whole look of a rule, for 24 hours. */
-export const runBack = async (run: string): Promise<string | null> => (await tell(`/advertising/actions/${encodeURIComponent(run)}/rollback`, { reason: 'Taken back from the change log' }, 'Amazon')).why
+export async function runBack(run: string): Promise<{ why: string | null; left: string | null }> {
+  const { why, body } = await tell(`/advertising/actions/${encodeURIComponent(run)}/rollback`, { reason: 'Taken back from the change log' }, 'Amazon')
+  return { why, left: why ? null : normalBackWords(body) }
+}
 /** Stops a change that still waits. */
 export async function stopIt(ids: readonly string[]): Promise<{ stopped: number; words: string | null }> {
   const out = [...(await stopAll(ids.map((queueId) => ({ queueId, stopAt: 0 })))).values()]

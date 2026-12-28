@@ -2,6 +2,7 @@
  * A file of Amazon before it is sent, and after: the lines in the words of the page, what stands in the yellow box, how many
  * go, and what became of them. The server decides what is sent (`bulk/import/:id/apply`); this file only says it. Pure.
  */
+import { normalBackWords } from '../../_shared/normalBack'
 import { plural } from '../../_today/values'
 import { count, money } from '../../campaigns/_manager/format'
 
@@ -225,7 +226,7 @@ export function backParts(rows: readonly SentRow[]): { back: number; made: numbe
 export function backSaid(b: { reversed?: number; failed?: number; changedSince?: number; reason?: string }): string {
   const n = b.reversed ?? 0, since = b.changedSince ?? 0, bad = b.failed ?? 0, some = (x: number, one: string, more: string) => (x ? [`${count(x)} ${x === 1 ? one : more}`] : [])
   if (!n && !since && !bad) return b.reason ?? 'Nothing went back'
-  return [`${n ? plural(n, 'change') : 'Nothing'} went back`, ...some(since, 'stays: somebody changed it since', 'stay: somebody changed them since'), ...some(bad, 'could not go back', 'could not go back')].join('. ')
+  return [`${n ? plural(n, 'change') : 'Nothing'} went back`, ...some(since, 'stays: somebody changed it since', 'stay: somebody changed them since'), ...some(bad, 'could not go back', 'could not go back'), ...[normalBackWords(b) ?? []].flat()].join('. ')
 }
 /** One word for a file of before, and its colour. */
 export function resultOf(j: WireJob): { words: string; tone: 'positive' | 'warning' | 'danger' | 'neutral' | 'info' } {
