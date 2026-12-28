@@ -6,6 +6,7 @@
  * row says "not known" there, never 0.
  */
 import { ebayMarket as marketOfPlace } from '../../_shared/ebayMarket'
+import { monthSpent } from '../../_shared/ebayMonth'
 import { MODES, type BidMode, type BidRuleRow, type Hold } from '../bid/rules/bidRulesModel'
 
 export interface EbayCheck { metric: string; windowDays: number; op: string; threshold?: number; benchmark?: string; multiplier?: number }
@@ -59,7 +60,7 @@ export const NO_WATCH = 'eBay rules have no Watch: pick Ask me'
 
 function holdOf(s: EbayState | null): { top: BidMode; hold: Hold | null } {
   if (!s) return { top: 'AUTO', hold: { kind: 'unread', label: 'eBay switch not read', reason: 'Nexus could not read the eBay switch, so it may do less than what is set.' } }
-  if (s.halted) return { top: 'OFF', hold: { kind: 'stopped', label: 'eBay stopped', reason: `The eBay rules are stopped${s.haltReason ? `: ${s.haltReason}` : ''}.` } }
+  if (s.halted) return { top: 'OFF', hold: { kind: 'stopped', label: 'eBay stopped', reason: `The eBay rules are stopped${s.haltReason ? `: ${monthSpent(s.haltReason) ?? s.haltReason}` : ''}.` } }
   if (s.globalMode === 'OFF') return { top: 'OFF', hold: { kind: 'dial', label: 'eBay: Off', reason: 'The switch of the eBay rules is Off, so no eBay rule runs.' } }
   if (s.globalMode === 'SUGGEST') return { top: 'ASK', hold: { kind: 'dial', label: 'eBay: Ask me', reason: 'The switch of the eBay rules is on Ask me, so every change waits for you.' } }
   return { top: 'AUTO', hold: null }

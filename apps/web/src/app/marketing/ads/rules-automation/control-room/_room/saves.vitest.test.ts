@@ -13,6 +13,11 @@ describe('each switch goes where it always went', () => {
     await saveDial('amazon', 'ASK'); await saveDial('ebay', 'AUTO'); await haltShop('amazon', true); await haltShop('amazon', false); await haltShop('ebay', true); await haltShop('ebay', false)
     expect(wrote()).toEqual([['POST', 'advertising/automation/autonomy', { level: 'SUGGEST' }], ['POST', 'ebay-ads/automation/state', { globalMode: 'AUTO' }], ['POST', 'advertising/automation/halt', { reason: 'Amazon stopped in the Control room' }], ['POST', 'advertising/automation/resume', {}], ['POST', 'ebay-ads/automation/state', { halted: true, haltReason: 'eBay stopped in the Control room' }], ['POST', 'ebay-ads/automation/state', { halted: false }]])
   })
+  it('eBay that stops itself again at once over its month limit is not "started again"', async () => {
+    answer = () => ({ status: 200, body: { globalMode: 'AUTO', halted: true, haltReason: 'spend ceiling breached for EBAY_IT' } })
+    expect(await haltShop('ebay', false)).toContain('the money of the month for eBay Italy is used up'); expect(await haltShop('ebay', true)).toBeNull()
+    answer = () => ({ status: 200, body: { globalMode: 'AUTO', halted: false, haltReason: null } }); expect(await haltShop('ebay', false)).toBeNull()
+  })
   it('a helper of Nexus: up says "confirm", down does not', async () => {
     const h = { id: 'engine:auto-bid', key: 'auto-bid', switchedAt: 'engine' as const, name: 'x' }; await saveStep(h, 'OFF', 'AUTO'); await saveStep(h, 'AUTO', 'OFF')
     expect(wrote()).toEqual([['POST', 'advertising/automation/engine-switch/auto-bid', { mode: 'AUTO', confirm: true }], ['POST', 'advertising/automation/engine-switch/auto-bid', { mode: 'OFF' }]])

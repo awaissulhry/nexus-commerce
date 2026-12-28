@@ -32,7 +32,7 @@ const TOUCHES: Readonly<Record<string, string>> = {
   'rules-automation/dayparting/HourlyPlan.tsx': READS, 'rules-automation/keyword-harvest/rules/harvestRulesApi.ts': 'behind the look of the list of rules', 'rules-automation/keyword-harvest/sources/sourcesApi.ts': READS, 'rules-automation/negative-targeting/rules/rulesApi.ts': 'behind the look of the list of rules',
   'rules-automation/tabs/RuleListTab.tsx': 'its list: ' + NOBODY + '; its history only reads', 'suggestions/LimitsWindow.tsx': READS, 'suggestions/Suggestions.tsx': JUDGE,
 }
-const NAMES = /\b(?:saveMode|saveModes|saveEbayMode|saveHarvestMode|saveNegMode|restoreMode|sendMode|saveStep|stepWays|shelfWays|saveDial|putDial|haltShop|setRuleStep|upWays|useStep|ebayWrite|pressRule|pressSwitch|saveBrainSteps|startParts|startEvery|askEnrollment|askBrainKill|decideBrainRequest|saveGoalSetting)\b/
+const NAMES = /\b(?:saveMode|saveModes|saveEbayMode|saveHarvestMode|saveNegMode|restoreMode|sendMode|saveStep|stepWays|shelfWays|saveDial|putDial|haltShop|setRuleStep|upWays|useStep|ebayWrite|startEbay|pressRule|pressSwitch|saveBrainSteps|startParts|startEvery|askEnrollment|askBrainKill|decideBrainRequest|saveGoalSetting)\b/
 const LIST = 'called by the list of rules, `useRuleTasks.tsx`', FUNCTIONS = 'the functions', BRAIN = 'to Auto, and a start of what works alone: a window of the Brain with its tick'
 const USES: Readonly<Record<string, string>> = {
   '_today/back.ts': '"Ask me too": only down', 'ai-advertising/brain/Alone.tsx': BRAIN, 'ai-advertising/brain/Brain.tsx': BRAIN, 'ai-advertising/brain/BrainWindow.tsx': BRAIN, 'ai-advertising/brain/brainApi.ts': FUNCTIONS, 'campaigns/_manager/RuleDock.tsx': LOOK, 'campaigns/_one/Automation.tsx': LOOK, 'changelog/ChangeLog.tsx': LOOK,
