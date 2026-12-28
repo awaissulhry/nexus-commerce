@@ -28,9 +28,11 @@ vi.setConfig({ testTimeout: 120_000 })
 const { runRankDefendCron } = await import('./ad-rank-defend.job.js')
 const { runLowBidWatchOnce } = await import('./ads-low-bid-watch.job.js')
 const { drainAdsSyncOnce } = await import('../workers/ads-sync.worker.js')
-const { saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
+const { deleteRankScheduleGroup, saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
+const { patchRankScheduleGroup } = await import('../services/advertising/rank-schedule-group.service.js')
+const { restoreCampaignBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
 
-const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6], PERSON = 'user:u-1'
+const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6], PERSON = 'user:u-1' as const, BUDGET = 'automation:budget-manager-cron' as const
 const level = (key: string, over: object = {}) => inside(() => db().rankTarget.create({ data: { key, name: key, placement: 'PLACEMENT_TOP', biasPct: 0, ...over } as never }))
 const low = (startHour: number, endHour: number, targetKey = 'min') => ({ days: EVERY_DAY, startHour, endHour, targetKey })
 const plan = (name: string, campaignIds: string[], windows: object[], timezone = 'Europe/Rome', defaultTargetKey = 'hold') =>
@@ -105,6 +107,44 @@ describe('two low levels one after the other', () => {
     at('2026-12-28T12:00:00Z'); await quarter()
     expect(standsAtAmazon()).toEqual(wanted())
     await nothingLeft('after both')
+  })
+})
+
+describe('a plan that goes while somebody else holds its campaign low', () => {
+  it.each(['deleted', 'switched off', 'saved without the campaign'])('%s in an hour with its own bids, under a stop of a person: Restore brings the normal bids, not those of the hour', async (how) => {
+    await account('2026-12-28T10:00:00Z', ['IT', 'IT'])
+    await level('own', { bidMode: 'absolute', bidValueCents: 90 }); await level('plus', { bidMode: 'deltaPct', bidDeltaPct: 40 })
+    const p = await plan('Own bids', ['c1', 'c2'], [low(11, 12, 'own'), low(12, 13, 'plus')])
+    await quarter()
+    expect(standsAtAmazon('c1')).toEqual({ ...wanted('c1'), 'c1-g': 90 })
+    at('2026-12-28T11:00:00Z'); await quarter()
+    expect(standsAtAmazon('c1')).toEqual({ 'c1-g': 56, 'c1-k1': 49, 'c1-k2': 84, 'c1-k3': 197 })
+    await inside(() => suppressCampaignBids('c1', { actor: PERSON, manual: true })); await drain()
+    expect(standsAtAmazon('c1')).toEqual(LOW('c1'))
+    if (how === 'deleted') await inside(() => deleteRankScheduleGroup(p.id, { actor: PERSON }))
+    else if (how === 'switched off') await inside(() => patchRankScheduleGroup(p.id, { enabled: false }, PERSON))
+    else await inside(() => saveRankScheduleGroup({ id: p.id, name: 'Own bids', campaignIds: ['c2'], windows: [], defaultTargetKey: 'hold', timezone: 'Europe/Rome', enabled: true, userId: PERSON } as never))
+    await drain()
+    expect(standsAtAmazon('c1')).toEqual(LOW('c1')) // the stop is the person's: nothing goes up yet
+    at('2026-12-28T11:20:00Z')
+    await inside(() => restoreCampaignBids('c1', { actor: PERSON, manual: true })); await drain()
+    at('2026-12-28T11:30:00Z'); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after Restore')
+  })
+
+  it('a budget stop came beside its low hour, and it is deleted: when the budget lets go, the normal bids come back', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await level('own', { bidMode: 'absolute', bidValueCents: 90 })
+    const p = await plan('Own bids', ['c1'], [low(11, 12, 'own'), low(12, 13)])
+    await quarter(); at('2026-12-28T11:00:00Z'); await quarter()
+    await inside(() => suppressCampaignBids('c1', { actor: BUDGET })); await drain()
+    await inside(() => deleteRankScheduleGroup(p.id, { actor: PERSON })); await drain()
+    expect(standsAtAmazon()).toEqual(LOW()) // the budget holds it now
+    at('2026-12-28T11:30:00Z')
+    await inside(() => restoreCampaignBids('c1', { actor: BUDGET })); await drain(); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the budget')
   })
 })
 
