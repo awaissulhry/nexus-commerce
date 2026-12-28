@@ -79,7 +79,13 @@ export async function asksFirst(values: readonly OldValue[], actor: AdsActor): P
       places.add(key); money.add(x!.campaign.dailyBudgetCurrency); for (const l of past) limits.set(l.reason, l)
     }))
   }
-  const budgets = values.flatMap((v) => { const x = v.field === 'dailyBudget' ? at.get(`CAMPAIGN:${v.entityId}`) : undefined, cents = x ? v.cents - Math.round(Number(x.campaign.dailyBudget) * 100) : 0; return x && cents > 0 ? [{ campaign: x.campaign, cents }] : [] })
-  for (const { limit, ids } of await pastCeilings(budgets)) { limits.set(limit.reason, limit); for (const id of ids) { places.add(`CAMPAIGN:${id}`); money.add(at.get(`CAMPAIGN:${id}`)!.campaign.dailyBudgetCurrency) } }
+  // Two lines of one campaign go back one by one, newest first: each move up counts, from the budget that the line before left.
+  const raises = new Map<string, { campaign: Campaign; cents: number }>(), onTheWay = new Map<string, number>()
+  for (const v of values) {
+    const x = v.field === 'dailyBudget' ? at.get(`CAMPAIGN:${v.entityId}`) : undefined; if (!x) continue
+    const from = onTheWay.get(v.entityId) ?? Math.round(Number(x.campaign.dailyBudget) * 100); onTheWay.set(v.entityId, v.cents)
+    if (v.cents > from) raises.set(v.entityId, { campaign: x.campaign, cents: (raises.get(v.entityId)?.cents ?? 0) + v.cents - from })
+  }
+  for (const { limit, ids } of await pastCeilings([...raises.values()])) { limits.set(limit.reason, limit); for (const id of ids) { places.add(`CAMPAIGN:${id}`); money.add(at.get(`CAMPAIGN:${id}`)!.campaign.dailyBudgetCurrency) } }
   return places.size ? { limits: [...limits.values()], changes: places.size, currency: money.size === 1 ? [...money][0]! : null } : null
 }
