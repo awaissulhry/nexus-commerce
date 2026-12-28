@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsStart } from '@nexus/shared/ads-makers'
-import { byWords, makerHref, mostUsed, openStart, stateOf } from './starts'
+import { byWords, dayWords, makerHref, mostUsed, openStart, stateOf } from './starts'
 
 const NOW = Date.parse('2026-12-25T12:00:00Z')
 const s = (o: Partial<AdsStart> = {}): AdsStart => ({ id: 'x', maker: 'quick', channel: 'amazon', name: 'Alfa', market: 'IT', at: '2026-12-24T12:00:00Z', by: { name: 'Bea', you: false }, state: 'arrived', asked: 4, arrived: 4, live: 4, bids: 'full', startAt: 'low', dailyBudgetCents: 2000, currency: 'EUR', campaignIds: [], setId: null, mine: true, finish: false, ...o })
@@ -17,4 +17,8 @@ describe('starts of before', () => {
     expect(mostUsed([s(), s()])).toBeNull(); expect(mostUsed([s(), s(), s(), s({ maker: 'guided' })])).toBe('quick'); expect(mostUsed([s(), s(), s(), ...[1, 2, 3].map(() => s({ maker: 'guided' }))])).toBeNull(); expect(mostUsed([1, 2, 3].map(() => s({ maker: 'claude' })))).toBeNull()
   })
   it('the AI goal lives in its own part', () => { expect(makerHref('/marketing/ads/create', 'ai-goal', '?a=1')).toBe('/marketing/ads/ai-advertising/new-goal?a=1'); expect(makerHref('/marketing/ads/create', 'quick')).toBe('/marketing/ads/create/quick') })
+})
+it('only eBay General costs a part of each sale; a budget that is hidden or not known is a line, never "Per sale"', () => {
+  const day = (channel: 'amazon' | 'ebay', maker: 'simple' | 'ebay-general' | 'ebay-priority' | 'ebay-smart', dailyBudgetCents?: number | null) => dayWords({ channel, maker, dailyBudgetCents, currency: 'EUR' })
+  expect([day('ebay', 'ebay-general', null), day('ebay', 'simple', null), day('ebay', 'ebay-priority'), day('ebay', 'ebay-smart', null), day('amazon', 'simple'), day('ebay', 'ebay-priority', 500)]).toEqual(['Per sale', 'Per sale', '–', '–', '–', '€5.00'])
 })

@@ -22,7 +22,8 @@ export function stateOf(s: AdsStart): { words: string; tone: Tone } {
   return s.state === 'part' ? { words: 'Only a part', tone: 'warning' } : { words: s.asked === 1 ? 'Arrived' : `${s.arrived} of ${s.asked} arrived`, tone: 'positive' }
 }
 export const byWords = (s: AdsStart): string => (s.by.you ? 'You' : s.by.name ?? 'Not known')
-export const dayWords = (s: AdsStart): string => (s.dailyBudgetCents == null ? (s.channel === 'ebay' ? 'Per sale' : '–') : money(s.dailyBudgetCents, s.currency))
+/** eBay General has no budget: it costs a part of each sale. No number at all: it is hidden from this person, or not known. */
+export const dayWords = (s: Pick<AdsStart, 'channel' | 'maker' | 'dailyBudgetCents' | 'currency'>): string => (s.dailyBudgetCents != null ? money(s.dailyBudgetCents, s.currency) : s.channel === 'ebay' && s.maker !== 'ebay-priority' && s.maker !== 'ebay-smart' ? 'Per sale' : '–')
 
 /** The last start that still wants something from the person: not all arrived, or its bids are still low. Not older than two weeks. */
 export function openStart(list: readonly AdsStart[], now = Date.now()): { start: AdsStart; says: string } | null {
