@@ -1,8 +1,8 @@
 /** The choice of the Change log, its old links, the changes and looks in words, the weeks. Made-up names and numbers. */
 import { describe, expect, it } from 'vitest'
-import type { AdsTodayChange, AdsTodayRun } from '@nexus/shared/ads-today'
+import { ADS_TODAY_FATE, type AdsTodayChange, type AdsTodayRun } from '@nexus/shared/ads-today'
 import { ADS_ONE_KINDS } from '@nexus/shared/ads-one'
-import { backWords, beforeAfter, changeWords, factsOf, helpWords, thinOf, titleOf, underOf } from '../_today/change'
+import { backWords, beforeAfter, changeWords, factsOf, helpWords, notReadOf, thinOf, titleOf, underOf } from '../_today/change'
 import { choiceOf, doesMore, fromOld, isNarrowed, queryOf, RESULT, runIdOf, weekSays, weekWords, WHAT, withBefore, type Control } from './log'
 
 const now = new Date(2026, 2, 10, 12), of = (q: string) => choiceOf(new URLSearchParams(q), now)
@@ -58,4 +58,13 @@ describe('looks and switches', () => {
 describe('the weeks', () => {
   it('in words', () => expect([weekWords('2026-03-09', '2026-03-15'), weekWords('2026-02-23', '2026-03-01')]).toEqual(['9 to 15 Mar', '23 Feb to 1 Mar']))
   it('one sentence, and none when there is nothing to compare', () => expect([weekSays(4, 12), weekSays(1, -20), weekSays(1, 2), weekSays(null, 2)]).toEqual(['A good week: the ads cost 4% more and sold 12% more.', 'A weaker week: the ads cost about the same and sold 20% less.', 'A week like the one before: the ads cost about the same and sold about the same.', null]))
+})
+
+describe('what could not be read', () => {
+  it('🔴 lines that are missing and a fate that is not known are two different things', () => {
+    expect(notReadOf([])).toBeNull()
+    expect(notReadOf(['eBay', 'the limits'])).toEqual({ what: 'The changes of eBay, the limits', more: 'They are not in this list. This does not mean that nothing changed there.' })
+    expect(notReadOf([ADS_TODAY_FATE])).toEqual({ what: 'What became of the changes', more: expect.stringContaining('not known now') })
+    expect(notReadOf(['eBay', ADS_TODAY_FATE])).toEqual({ what: 'The changes of eBay', more: expect.stringContaining('For the others') })
+  })
 })

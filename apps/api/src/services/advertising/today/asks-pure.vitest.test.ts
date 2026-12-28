@@ -88,6 +88,12 @@ describe('what became of it', () => {
     expect(wentAny({ applied: 0, notSent: 1 })).toBe(false); expect(wentAny({ negativesAdded: 1, keywordsGraduated: 0 })).toBe(true); expect(wentAny({ paused: ['c'], skipped: 0 })).toBe(true)
     expect(refusedWhy({ notSentReasons: ['over your highest bid'] })).toBe('over your highest bid'); expect(refusedWhy({ errors: [{ error: 'not there' }] })).toBe('not there'); expect(refusedWhy({ applied: 1 })).toBeNull()
   })
+  it('🔴 a block that was not taken says why: the shop, or a word that sold and is kept', () => {
+    const none = { negativesAdded: 0, errors: [], protectedTerms: [] }, row = { query: 'red lamp', matchTypes: [] }
+    expect(refusedWhy({ ...none, negativeOutcomes: [{ ...row, outcome: 'acted', reason: 'Added' }, { ...row, outcome: 'failed', error: 'the shop said no', reason: 'Failed: the shop said no' }] })).toBe('the shop said no')
+    expect(refusedWhy({ ...none, negativeOutcomes: [{ ...row, outcome: 'refused', refusal: { deniedAt: 'protect_converting', reason: 'it sold twice' }, reason: 'Refused' }] })).toBe('it sold twice')
+    expect([refusedWhy({ ...none, protectedTerms: [{ term: 'red lamp', path: 'isolation', reason: 'it is protected' }] }), refusedWhy({ ...none, negativeOutcomes: [{ ...row, outcome: 'acted', reason: 'Added' }] })]).toEqual(['it is protected', null])
+  })
 })
 
 describe('lists and steps', () => {

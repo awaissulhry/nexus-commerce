@@ -18,7 +18,7 @@ import { plainWords } from '../_shared/serverWords'
 interface Rule { ruleId: string; name: string; level: string; acted: number; proposed: number }
 interface Week {
   judge: Record<AdsTodayHelp, number>
-  digest: { totals: { acted: number; denied: number; applied: number; failed: number }; rules: Rule[]; effect: { budgetDeltaCents: number; budgetMoves: number }; proposals: { pending: number }; graduation: { readyNames: string[]; unseenNames: string[] } | null; breaker: { tripsThisWeek: Array<{ at: string; reason: string }> }; coverage: { share: number | null; deltaPct: number | null; measured: boolean } | null; delivery: { failedWrites: number } }
+  digest: { totals: { acted: number; denied: number; applied: number; failed: number }; rules: Rule[]; effect: { budgetDeltaCents: number; budgetMoves: number }; proposals: { pending: number }; graduation: { readyNames: string[]; unseenNames: string[] } | null; breaker: { tripsThisWeek: Array<{ at: string; reason: string }> }; coverage: { share: number | null; deltaPct: number | null; measured: boolean } | null; delivery: { failedWrites: number | null } }
 }
 const names = (xs: readonly string[], most = 3) => `${listOf(xs.slice(0, most).map((x) => `“${x}”`))}${xs.length > most ? ` and ${xs.length - most} more` : ''}`
 const AUTOMATION = '/marketing/ads/rules-automation'
@@ -36,7 +36,7 @@ export function NexusDid({ amazon }: { amazon: boolean }) {
         { label: 'Done alone', value: count(d.totals.acted), hint: 'looks that changed something' }, { label: 'You decided', value: count(d.totals.applied + d.totals.denied), hint: `${count(d.totals.applied)} yes, ${count(d.totals.denied)} no` },
         { label: 'Budget moved', value: `${d.effect.budgetDeltaCents > 0 ? '+' : d.effect.budgetDeltaCents < 0 ? '−' : ''}${money(Math.abs(d.effect.budgetDeltaCents), 'EUR', true)}`, hint: `a day, in ${plural(d.effect.budgetMoves, 'change')}` }, { label: 'Waits for you', value: count(d.proposals.pending), hint: 'now', href: '/marketing/ads/suggestions' },
         ...(amazon ? [{ label: 'Your part of searches', value: percent(share, 1), hint: d.coverage?.deltaPct != null && share !== null ? `${d.coverage.deltaPct > 0 ? '+' : d.coverage.deltaPct < 0 ? '−' : ''}${Math.abs(d.coverage.deltaPct).toFixed(1)}% to the week before` : 'Amazon did not send it' }] : []),
-        { label: 'Did not arrive', value: count(d.delivery.failedWrites), hint: d.delivery.failedWrites ? 'see Alerts & health' : 'all arrived', ...(d.delivery.failedWrites ? { href: '/marketing/ads/health' } : {}) },
+        { label: 'Did not arrive', value: d.delivery.failedWrites === null ? '–' : count(d.delivery.failedWrites), hint: d.delivery.failedWrites === null ? 'could not be read' : d.delivery.failedWrites ? 'see Alerts & health' : 'all arrived', ...(d.delivery.failedWrites ? { href: '/marketing/ads/health' } : {}) },
       ]} />
       <div className="ads-i-split">
         {busy.length ? <Table narrow label="Busiest this week" columns={['Busiest this week', 'Did alone', 'Asked you', '']} widths={['50%', '16%', '18%', '16%']} align={[undefined, 'right', 'right', 'right']} rows={busy.map((r) => ({ id: r.ruleId, cells: [<b key="n" className="ads-i-long">{r.name}</b>, r.acted ? count(r.acted) : '–', r.proposed ? count(r.proposed) : '–', <Button key="o" size="sm" asChild><AdsLink href={`${AUTOMATION}/automations?rule=${encodeURIComponent(r.ruleId)}`}>Open</AdsLink></Button>] }))} /> : <p className="ads-sub">No rule changed or asked anything in this week.</p>}

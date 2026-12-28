@@ -20,9 +20,10 @@ export interface IdeaAnswer { id: string; ok: boolean; error?: string; /** It is
 /** The first reason in what the parts of Nexus answer: they name it in more than one way. Pure. */
 export function refusedWhy(result: unknown): string | null {
   const o = (result ?? {}) as Record<string, unknown>
-  for (const k of ['notSentReasons', 'errors', 'refusals']) {
-    const first = Array.isArray(o[k]) ? (o[k] as unknown[])[0] : null, said = typeof first === 'string' ? first : (first as { error?: string; reason?: string; why?: string } | null)
-    const why = typeof said === 'string' ? said : said?.error ?? said?.reason ?? said?.why
+  // A block says for each word what came of it, and names apart the words that sold and stay.
+  for (const k of ['notSentReasons', 'errors', 'refusals', 'negativeOutcomes', 'protectedTerms']) {
+    const first = Array.isArray(o[k]) ? (o[k] as unknown[]).find((x) => (x as { outcome?: string } | null)?.outcome !== 'acted') : null, said = typeof first === 'string' ? first : (first as { error?: string; reason?: string; why?: string; refusal?: { reason?: string } } | null | undefined)
+    const why = typeof said === 'string' ? said : said?.refusal?.reason ?? said?.error ?? said?.reason ?? said?.why
     if (why) return why
   }
   return typeof o.error === 'string' ? o.error : null

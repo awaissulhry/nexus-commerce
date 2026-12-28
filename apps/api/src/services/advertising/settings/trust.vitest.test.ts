@@ -68,4 +68,11 @@ describe('the list and its buttons', () => {
     await inside(() => database.client.cronRun.create({ data: { jobName: 'ads-structural-reconcile', status: 'RUNNING' } as never }))
     expect([await inside(() => startCompare(run)), run.mock.calls.length, (await trust()).compared.running]).toEqual([{ started: false }, 1, true])
   })
+  it('🔴 two presses at the same moment start one comparison: the second one waits until the first one stands in the list', async () => {
+    const { startCompare } = await load()
+    await inside(() => database.client.cronRun.deleteMany({}))
+    const run = vi.fn(async () => { await inside(() => database.client.cronRun.create({ data: { jobName: 'ads-structural-reconcile', status: 'RUNNING' } as never })); await new Promise((r) => setTimeout(r, 300)) })
+    const both = await inside(() => Promise.all([startCompare(run), startCompare(run)]))
+    expect([both.map((b) => b.started).sort(), run.mock.calls.length]).toEqual([[false, true], 1])
+  }, 30_000)
 })

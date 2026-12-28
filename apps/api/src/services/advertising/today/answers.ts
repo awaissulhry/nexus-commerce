@@ -55,10 +55,11 @@ async function ebayAgain(id: string) {
   return count ? { ok: true } : { ok: false, error: GONE }
 }
 
-export async function answerAsks(say: Say, items: readonly AnswerItem[], o: { by: string; days: number | null }): Promise<Answered[]> {
+export async function answerAsks(say: Say, items: readonly AnswerItem[], o: { by: string; days: number | null; /** May this person answer the rules of eBay? */ mayEbay: boolean }): Promise<Answered[]> {
   const until = o.days ? new Date(Date.now() + o.days * DAY) : null, out: Answered[] = []
   for (const i of items) {
     const id = `${i.from}:${i.ref}`
+    if (i.from === 'ebay' && !o.mayEbay) { out.push({ id, ok: false, error: 'A question of eBay needs the permission to change ads automation' }); continue }
     if (i.from === 'asked') { out.push({ id, ok: false, error: 'This one is answered in Approvals' }); continue }
     try {
       const how: One | undefined = HOW[i.from][say]

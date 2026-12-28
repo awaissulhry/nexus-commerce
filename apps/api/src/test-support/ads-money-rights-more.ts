@@ -28,7 +28,7 @@ export async function fillMorePages(c: any): Promise<void> {
   }
 
   // A goal with its plan, its limits and the budget of its product.
-  const plan = await c.autopilotPlan.create({ data: { id: 'goal-plan', name: 'Test goal of lamps', marketplace: 'IT', goal: 'BALANCED', autonomy: 'SUGGEST', campaignIds: ['words'], guardrails: { targetAcosPct: 29, bidMinCents: 1_213, bidMaxCents: 6_427, dailyBudgetCents: 23_801 } } })
+  const plan = await c.autopilotPlan.create({ data: { id: 'goal-plan', name: 'Test goal of lamps', marketplace: 'IT', goal: 'BALANCED', autonomy: 'SUGGEST', campaignIds: ['words'], guardrails: { targetAcosPct: 29, maxBidCents: 5_417, bidMinCents: 1_213, bidMaxCents: 6_427, dailyBudgetCents: 23_801 } } })
   await c.adProductGoal.create({ data: { id: 'lamps', name: 'Test goal of lamps', aiTarget: 'SALES', budgetMode: 'SHARED', totalBudgetCents: 23_801, marketplace: 'IT', targetAcosPct: 29, bidMinCents: 1_213, bidMaxCents: 6_427, planId: plan.id, status: 'ACTIVE', products: [{ productId: 'lamp-s', asin: 'B0LAMP0001', sku: 'LAMP-S', name: 'Test lamp S', budgetCents: 23_801 }] } })
 
   // Tomorrow the budget of a campaign is set to an amount; and a rule may move so much in one change and in one day.

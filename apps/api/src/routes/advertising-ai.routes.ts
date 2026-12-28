@@ -27,12 +27,12 @@ const MARKETS = z.string().max(400).optional().transform((x) => { const all = (x
 
 const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
   /** Money is taken out for a person who may not see it (makers/money.ts). */
-  const MONEY = { preSerialization: makersMoney() }
+  const MONEY = { preSerialization: makersMoney() }, TOTALS = { preSerialization: makersMoney(['acosPct']) }
   /** Ideas for a goal are bids and budgets by names of their own; a question of a goal is a bid or a budget in `cents`. */
-  const IDEAS = { preSerialization: makersMoney(['acosPct', 'suggestedBidCents', 'lowCents', 'highCents', 'autoBaseCents', 'bidCentsByKeyword']) }, ASKED = { preSerialization: makersMoney(['cents']) }, GOAL = { preSerialization: makersMoney(['targetAcosPct']) }
+  const IDEAS = { preSerialization: makersMoney(['acosPct', 'suggestedBidCents', 'lowCents', 'highCents', 'autoBaseCents', 'bidCentsByKeyword']) }, ASKED = { preSerialization: makersMoney(['cents']) }, GOAL = { preSerialization: makersMoney(['targetAcosPct', 'acosPct', 'maxBidCents']) }
   pressHooks(fastify) // person-window.ts: one press, one time, one id
   // AIAD.0 — per-goal + account-level performance rollup for the AI Advertising dashboard.
-  fastify.get('/advertising/ai-goals/summary', MONEY, async (request, reply) => {
+  fastify.get('/advertising/ai-goals/summary', TOTALS, async (request, reply) => {
     const q = request.query as { start?: string; end?: string; marketplace?: string }
     const { productGoalSummary } = await import('../services/advertising/ai-product-goal.service.js')
     reply.header('Cache-Control', 'private, max-age=60')
