@@ -65,19 +65,21 @@ export function useFile(wanted: string | null, onJob: (id: string | null) => voi
 
   /** Goes on where the job of the server is; while it is read or sent, it is asked again each second. */
   const follow = useCallback(async (id: string, sent: Sent | null = null, mine = turn.current, /** Said when the file is still not sent. */ notSent?: string) => {
+    // Read to its end, and looked at: the list of the files says so too, with how many changes it has.
+    const wasRead = () => { if (reading) changed.current() }
+    let reading = false
     for (let i = 0, lost = 0; mine === turn.current; i++) {
+      reading ||= now.current.at === 'reading'
       const a = await job(id, 'limit=1').catch(() => null)
       if (mine !== turn.current) return
       if (!a || a.status >= 500) { if (++lost > 5) { setPhase({ at: 'lost', id, words: 'Nexus does not answer' }); return } await nap(1500); continue }
       if (!a.ok || !a.body) { setPhase({ at: 'start', words: a.status === 404 ? 'This file is not there any more, or it belongs to another business' : wordsOf(a.body, a.status) }); return }
       lost = 0
-      // Read to its end: the list of the files says so too.
-      if (now.current.at === 'reading' && a.body.job.status !== 'PROCESSING') changed.current()
       const j = a.body.job, status = j.status as JobStatus, name = j.filename ?? 'The file', lines = Object.values(a.body.counts).reduce((x, y) => x + y, 0)
       if (status === 'PROCESSING') setPhase((p) => ({ at: 'reading', id, name, since: p.at === 'reading' ? p.since : Date.parse(j.createdAt), lines }))
       else if (status === 'APPLYING') setPhase((p) => (p.at === 'sending' ? p : { at: 'sending', id, name, pressId: null, since: Date.now() }))
-      else if (status === 'FAILED' && !j.totalRows) { setPhase({ at: 'start', words: fileSays(j.errorSummary ?? 'cannot read this file') }); return }
-      else if (status === 'PENDING_PREVIEW' || status === 'FAILED') { await look(id, notSent, mine).catch(() => { if (mine === turn.current) setPhase({ at: 'lost', id, words: 'The look did not arrive' }) }); return }
+      else if (status === 'FAILED' && !j.totalRows) { wasRead(); setPhase({ at: 'start', words: fileSays(j.errorSummary ?? 'cannot read this file') }); return }
+      else if (status === 'PENDING_PREVIEW' || status === 'FAILED') { await look(id, notSent, mine).catch(() => { if (mine === turn.current) setPhase({ at: 'lost', id, words: 'The look did not arrive' }) }); wasRead(); return }
       else {
         const done = await readDone(id).catch(() => null)
         if (mine !== turn.current) return
