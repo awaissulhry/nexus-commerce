@@ -35,7 +35,7 @@ import { asksFirst, oldValueOf, type AsksFirst, type OldValue } from './undo-own
 import { whoSet } from './who-set.js'
 import { changedSinceSaid } from './yes-shown.js'
 import { takeBackStands } from './take-back-end.js'
-import { BRAIN_HOLDS, NOT_KNOWN, bidNow, holdersOf, hourChangeOf, isBidEntity, normalNow, normalSetBy, nothingHolds, rememberBack, runsHours, wayBackInHour, type BidNow, type NormalBack, type RunsHours, type WayBack } from './take-back-hour.js'
+import { BRAIN_HOLDS, NOT_KNOWN, bidNow, changeOfAll, holdersOf, hourChangeOf, isBidEntity, normalNow, normalSetBy, notedChange, nothingHolds, rememberBack, runsHours, stillNormal, wayBackInHour, type BidNow, type HourChange, type NormalBack, type RunsHours, type WayBack } from './take-back-hour.js'
 
 const ROLLBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Surfaced to the UI so the button can explain itself rather than no-op. */
@@ -135,6 +135,8 @@ interface AdLog {
   amazonResponseStatus: string | null
   /** W4-11 — the queue row this write went out on (wasSbSdWrite reads its `sbSd` mark). */
   outboundQueueId?: string | null
+  /** Several bids that go back as one step: what they changed together (take-back-hour.ts). */
+  change?: HourChange | null
 }
 
 /**
@@ -142,7 +144,7 @@ interface AdLog {
  * payloads; undoing it puts the memory back, so the morning restore again restores the bid from before the floor.
  * Compare-and-set: a memory something else has moved since (a restore cleared it, a later edit) is left alone.
  */
-async function restoreFloorMemory(log: AdLog, before: Record<string, unknown>): Promise<boolean> {
+async function restoreFloorMemory(log: AdLog, before: Record<string, unknown>, /** Asked for a bid that a stop holds: whose hour is it? */ runs?: RunsHours): Promise<boolean> {
   if (!('suppressedFromBidCents' in before)) return false
   const after = (log.payloadAfter ?? {}) as Record<string, unknown>
   const was = before.suppressedFromBidCents
@@ -150,7 +152,11 @@ async function restoreFloorMemory(log: AdLog, before: Record<string, unknown>): 
   if (typeof was !== 'number' || typeof now !== 'number') return false
   const where = { id: log.entityId, suppressedFromBidCents: now }
   // The baseline of an hour's base bid moved with the memory (keepForAfterStop), and goes back with it.
-  const data = { suppressedFromBidCents: was, ...(typeof before.baseBidFromCents === 'number' && after.baseBidFromCents === now ? { baseBidFromCents: before.baseBidFromCents } : {}) }
+  const base = typeof before.baseBidFromCents === 'number' && after.baseBidFromCents === now ? before.baseBidFromCents : null
+  // But nobody runs that hour any more: the stop would give back its bid, and no plan would ever put the normal one in its place.
+  const held = base != null && runs && isBidEntity(log.entityType) ? await bidNow(log.entityType, log.entityId) : null
+  const over = held != null && isBidEntity(log.entityType) && (await holdersOf(log.entityType, log.entityId, held, runs!)).hour == null
+  const data = base == null ? { suppressedFromBidCents: was } : over ? { suppressedFromBidCents: base, baseBidFromCents: null } : { suppressedFromBidCents: was, baseBidFromCents: base }
   if (log.entityType === 'AD_TARGET') return (await prisma.adTarget.updateMany({ where, data })).count > 0
   if (log.entityType === 'AD_GROUP') return (await prisma.adGroup.updateMany({ where, data })).count > 0
   return false
@@ -218,31 +224,58 @@ const STEP_FIELD: Record<string, string> = { AD_TARGET: 'bidCents', AD_GROUP: 'd
  * between two budgets stays paused. A row that changed the budget and more of the same thing: all rows of that thing go back one by one.
  *
  * A step of bids keeps the normal bid from before the first row, as each row does (take-back-hour.ts). Rows of a person that do not say it yet go one by one.
+ *
+ * A row that never went out by itself (a newer one took its place, a stop kept it for its end, Amazon refused it) belongs to the step when the next row
+ * begins at the value that it set. Left out, the press went back to the value in its middle, which nobody chose, and the answer said that all is well.
  */
 function inOneStep<L extends AdLog>(logs: readonly L[], args: { onlyIfStillStands?: boolean }): Array<{ log: L; rows: L[] }> {
-  const thing = (l: AdLog) => `${l.entityType}:${l.entityId}`
-  const mixed = new Set(logs.filter((l) => { const f = undoFieldsOf(l); return f.length > 1 && f.includes(STEP_FIELD[l.entityType] ?? '') }).map(thing))
-  const whole = (l: AdLog) => args.onlyIfStillStands === true && !mixed.has(thing(l)) && undoFieldsOf(l)[0] === STEP_FIELD[l.entityType] && (l.actionType === 'AD_BUDGET_UPDATE' || l.actionType === 'AD_BID_UPDATE') && (l.amazonResponseStatus === 'SUCCESS' || l.amazonResponseStatus === 'PENDING') && !isGiveBackLog(l)
-    && !(l.actionType === 'AD_BID_UPDATE' && l.userId?.startsWith('user:') && !('normalBidCents' in ((l.payloadBefore ?? {}) as object)))
-  const steps = new Map<string, L[]>()
-  for (const l of logs) { const key = whole(l) ? thing(l) : l.id; steps.set(key, [...steps.get(key) ?? [], l]) }
-  return [...steps.values()].flatMap((rows) => {
-    const last = rows[0]!, first = rows.at(-1)!
+  const { steps } = stepsOf(logs, args)
+  return steps.flatMap((rows) => {
+    const last = rows[0]!, first = rows.at(-1)!, field = STEP_FIELD[last.entityType] ?? ''
     if (rows.length === 1) return [{ log: last, rows }]
-    const own = (p: unknown) => Object.fromEntries(Object.entries((p ?? {}) as Record<string, unknown>).filter(([k]) => k === STEP_FIELD[last.entityType] || k === 'suppressedFromBidCents' || k === 'normalBidCents'))
-    // The bid stood at a stop's 2 cents when the press began: only its first row says that of the bid that goes back.
-    const lowNowCents = (first.payloadBefore as Payload | null)?.lowNowCents
-    const log = { ...first, payloadBefore: { ...rows.reduce((all, r) => ({ ...all, ...own(r.payloadBefore) }), {}), ...(lowNowCents != null ? { lowNowCents } : {}) }, payloadAfter: [...rows].reverse().reduce((all, r) => ({ ...all, ...own(r.payloadAfter) }), {}) } as L
-    // It ended where it began: nothing is one step, so each row goes back by itself.
-    return undoFieldsOf(log).length ? [{ log, rows }] : rows.map((r) => ({ log: r, rows: [r] }))
+    const lines = [...rows].reverse().map((r) => notedChange(r, isMemoryEdit(r))), known = lines.every((c) => c != null), change = known ? changeOfAll(lines) : undefined
+    // A bid that a stop kept: the row holds the stop's 2 cents, and beside them what the person changed.
+    const own = (r: L, side: 'payloadBefore' | 'payloadAfter') => (isMemoryEdit(r) ? { [field]: (r[side] as Payload).suppressedFromBidCents } : Object.fromEntries(Object.entries((r[side] ?? {}) as Payload).filter(([k]) => k === field || k === 'suppressedFromBidCents' || k === 'normalBidCents')))
+    const log = {
+      ...first, amazonResponseStatus: last.amazonResponseStatus, outboundQueueId: first.outboundQueueId ?? last.outboundQueueId, ...(change !== undefined ? { change } : {}),
+      payloadBefore: rows.reduce((all, r) => ({ ...all, ...own(r, 'payloadBefore') }), {}), payloadAfter: [...rows].reverse().reduce((all, r) => ({ ...all, ...own(r, 'payloadAfter') }), {}),
+    } as L
+    // It ended where it began: nothing is one step, so each row goes back by itself. When one of them cannot, there is nothing to put back.
+    if (change === null || !undoFieldsOf(log).length && !change) return rows.every(landed) ? rows.map((r) => ({ log: r, rows: [r] })) : [{ log: { ...log, payloadAfter: log.payloadBefore }, rows }]
+    return [{ log, rows }]
   })
 }
+/** It went to Amazon, or is on its way. */
+const landed = (l: Pick<AdLog, 'amazonResponseStatus'>): boolean => l.amazonResponseStatus === 'SUCCESS' || l.amazonResponseStatus === 'PENDING'
+/** `half`: the rows of a thing that would go back to a value in the middle of the press, because the row before them can neither join them nor go back by itself. */
+function stepsOf<L extends AdLog>(logs: readonly L[], args: { onlyIfStillStands?: boolean }): { steps: L[][]; half: Array<{ last: L; middle: L }> } {
+  const thing = (l: AdLog) => `${l.entityType}:${l.entityId}`, steps: L[][] = [], half: Array<{ last: L; middle: L }> = [], open = new Map<string, L[]>(), newer = new Map<string, L>(), goes = new Set<L>()
+  const mixed = new Set(logs.filter((l) => { const f = undoFieldsOf(l); return f.length > 1 && f.includes(STEP_FIELD[l.entityType] ?? '') }).map(thing))
+  /** The row changes the one value of a step, alone or with more of its thing. */
+  const moves = (l: L) => !isGiveBackLog(l) && !isPlainCreateLog(l) && !l.actionType.startsWith('bulksheet_create_') && (undoFieldsOf(l).includes(STEP_FIELD[l.entityType] ?? '') || isMemoryEdit(l))
+  const says = (l: L) => isMemoryEdit(l) || !(isBidEntity(l.entityType) && l.userId?.startsWith('user:') && !('normalBidCents' in ((l.payloadBefore ?? {}) as object)))
+  const ends = (l: L) => { const c = notedChange(l, isMemoryEdit(l)), field = STEP_FIELD[l.entityType] ?? ''; return c ?? { was: (l.payloadBefore as Payload | null)?.[field], set: (l.payloadAfter as Payload | null)?.[field] } }
+  /** A bid of a person that waited goes back by itself while it is the normal bid (`stillNormal`). */
+  const alone = (l: L) => landed(l) || (l.amazonResponseStatus === 'SUPERSEDED' && isBidEntity(l.entityType) && l.userId?.startsWith('user:') === true && says(l))
+  for (const l of logs) {
+    const key = thing(l)
+    if (args.onlyIfStillStands !== true || !moves(l)) { steps.push([l]); continue }
+    const step = open.get(key), next = newer.get(key), joins = (l.actionType === 'AD_BUDGET_UPDATE' || l.actionType === 'AD_BID_UPDATE') && !mixed.has(key) && says(l), leads = !!next && sameValue(ends(l).set, ends(next).was)
+    newer.set(key, l); if (alone(l)) goes.add(l)
+    if (step && joins && (landed(l) || (leads && step.at(-1) === next))) { step.push(l); goes.add(l); continue }
+    const fresh = [l]; steps.push(fresh)
+    if (!step && joins && alone(l)) open.set(key, fresh)
+    if (leads && goes.has(next) && !alone(l)) half.push({ last: next, middle: l })
+  }
+  return { steps, half }
+}
 
-type HourWay = { now: BidNow; way: Exclude<WayBack, { do: 'moved' }>; /** Who does the rest, when nothing is sent. */ waits: 'plan' | 'schedule' | 'stop' | null; was: number }
+type HourWay = { now: BidNow; way: Exclude<WayBack, { do: 'moved' }>; /** Who does the rest, when nothing is sent. */ waits: Waits | null; was: number }
+type Waits = 'plan' | 'fixed' | 'schedule' | 'stop'
 /** The mutation layer's word for a stop that came while a bid was given back. */
 const STOPPED_MEANWHILE = 'stopped_again'
 /** A bid that was set in an hour with bids of its own, or that such an hour or a stop holds now: its way back (take-back-hour.ts). `no`: only half of it would go back. Null: it goes back as every change. */
-async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payloadBefore' | 'payloadAfter' | 'outboundQueueId' | 'userId'>, runs: RunsHours = runsHours()): Promise<HourWay | 'moved' | { no: string } | null> {
+async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payloadBefore' | 'payloadAfter' | 'outboundQueueId' | 'userId' | 'change'>, runs: RunsHours = runsHours()): Promise<HourWay | 'moved' | { no: string } | null> {
   const c = isBidEntity(log.entityType) ? await hourChangeOf(log) : null, now = c && await bidNow(log.entityType, log.entityId)
   if (!c || !now || !isBidEntity(log.entityType)) return null
   if (c === 'unknown') {
@@ -255,10 +288,10 @@ async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payl
   const who = await holdersOf(log.entityType, log.entityId, now, runs), way = wayBackInHour(c, now, who)
   if (way.do === 'moved') return 'moved'
   if (who.brain && way.do === 'remember') return { no: BRAIN_HOLDS }
-  return { now, way, waits: way.do === 'send' ? null : way.base == null || now.bid < normalNow(now) && who.stop ? 'stop' : who.hour === 'dayparting' ? 'schedule' : 'plan', was: c.was }
+  return { now, way, waits: way.do === 'send' ? null : way.base == null || now.bid < normalNow(now) && who.stop ? 'stop' : who.hour === 'dayparting' ? 'schedule' : who.fixed ? 'fixed' : 'plan', was: c.was }
 }
 
-interface Reversed { ok: boolean; reason?: string; skipped?: boolean; actionLogId?: string | null; changedSince?: boolean; /** Only the normal bid went back (`HourWay.waits`). */ normalBack?: { waits: 'plan' | 'schedule' | 'stop'; cents: number } }
+interface Reversed { ok: boolean; reason?: string; skipped?: boolean; actionLogId?: string | null; changedSince?: boolean; /** Only the normal bid went back (`HourWay.waits`). */ normalBack?: { waits: Waits; cents: number } }
 /** The bids of a press that only have their normal bid back, by what its last line did to each. */
 type NormalOnly = Map<string, { entityType: string; entityId: string } & NonNullable<Reversed['normalBack']>>
 function noteNormalBack(only: NormalOnly, r: Reversed, log: { entityType: string; entityId: string }): void {
@@ -267,13 +300,13 @@ function noteNormalBack(only: NormalOnly, r: Reversed, log: { entityType: string
   else if (r.actionLogId) only.delete(key)
 }
 async function normalBackOf(only: NormalOnly): Promise<Pick<RollbackOutcome, 'normalBack'>> {
-  const bids = [...only.values()], one = bids.length === 1 ? bids[0]! : null, of = (waits: string) => bids.filter((b) => b.waits === waits).length
-  return bids.length ? { normalBack: { plan: of('plan'), schedule: of('schedule'), stop: of('stop'), normalBidCents: one?.cents ?? null, currency: one ? (await currentValues(one.entityType, one.entityId))?.currency ?? null : null } } : {}
+  const bids = [...only.values()], one = bids.length === 1 ? bids[0]! : null, of = (waits: Waits) => bids.filter((b) => b.waits === waits).length
+  return bids.length ? { normalBack: { plan: of('plan'), ...(of('fixed') ? { fixed: of('fixed') } : {}), schedule: of('schedule'), stop: of('stop'), normalBidCents: one?.cents ?? null, currency: one ? (await currentValues(one.entityType, one.entityId))?.currency ?? null : null } } : {}
 }
 /** Nothing goes to Amazon: the plan sets the hour's bid from the old normal bid at its next look, a stop gives it back when it ends. */
-async function rememberedBack(log: AdLog, { now, way, waits, was }: HourWay): Promise<Reversed> {
+async function rememberedBack(log: AdLog, { now, way, waits, was }: HourWay, me: Me): Promise<Reversed> {
   if (way.do === 'remember' && waits && await rememberBack(log.entityType, log.entityId, now, way)) return { ok: true, actionLogId: null, normalBack: { waits, cents: was } }
-  return { ok: false, changedSince: true, reason: await normalMoved(log.entityType, log.entityId) }
+  return { ok: false, changedSince: true, reason: await normalMoved(log.entityType, log.entityId, me) }
 }
 
 async function reverseOne(
@@ -325,15 +358,17 @@ async function reverseOne(
     again?: boolean
   } = {},
 ): Promise<Reversed> {
+  const me: Me = manual ? actor : null
   // A normal bid set while a stop held the row low: it never went to Amazon, and its Undo does not either.
   if (isMemoryEdit(log)) {
-    return (await restoreFloorMemory(log, log.payloadBefore as Record<string, unknown>)) ? { ok: true, actionLogId: null } : { ok: true, skipped: true, reason: MEMORY_MOVED }
+    return (await restoreFloorMemory(log, log.payloadBefore as Record<string, unknown>, opts.runs ?? runsHours())) ? { ok: true, actionLogId: null } : { ok: true, skipped: true, reason: MEMORY_MOVED }
   }
   if (isGiveBackLog(log)) return { ok: false, skipped: true, reason: GIVE_BACK_NOT_UNDONE }
   // Refuse to invert anything that never made it past the gate / queue
   // — there's nothing to undo on the Amazon side, and re-applying the
   // before-state via the worker would create noise.
-  if (log.amazonResponseStatus !== 'SUCCESS' && log.amazonResponseStatus !== 'PENDING') {
+  // But a bid of a person that waited, and an hour or a stop sent theirs in its place, is the normal bid all the same, and comes back later: that goes back.
+  if (!landed(log) && !(log.amazonResponseStatus === 'SUPERSEDED' && manual && await stillNormal(log))) {
     return { ok: false, skipped: true, reason: `this change never reached Amazon (${log.amazonResponseStatus ?? 'no state'}), so there is nothing to put back.` }
   }
   const before = log.payloadBefore as Record<string, unknown> | null
@@ -422,12 +457,12 @@ async function reverseOne(
         ...(opts.expectAfter ? { expected: expectedAfter(log, Object.keys(patch)) } : {}),
         ...(opts.confirmOwnLimits ? { confirmOwnLimits: true } : {}),
       })
-      if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch)) }
+      if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch), me) }
       return result.ok ? { ok: true, actionLogId: result.actionLogId ?? null } : { ok: false, reason: result.error ?? 'unknown' }
     }
     const bids = await hourWayBack(log, opts.runs)
     // An engine's own undo overwrites a newer value, as before.
-    if (bids === 'moved' && opts.expectAfter) return { ok: false, changedSince: true, reason: await normalMoved(log.entityType, log.entityId) }
+    if (bids === 'moved' && opts.expectAfter) return { ok: false, changedSince: true, reason: await normalMoved(log.entityType, log.entityId, me) }
     if (bids && bids !== 'moved' && 'no' in bids) return { ok: false, skipped: true, reason: bids.no }
     const hour: HourWay | null = bids && bids !== 'moved' && 'way' in bids ? bids : null
     // The normal bid goes back with the bid, while both still are as they were read.
@@ -447,7 +482,7 @@ async function reverseOne(
         patch.defaultBidCents = Number(before.defaultBidCents)
       if (after.status !== before.status) patch.status = before.status as 'ENABLED' | 'PAUSED' | 'ARCHIVED'
       if (hour?.way.do === 'remember' && Object.keys(patch).length === 0) {
-        const r = await rememberedBack(log, hour)
+        const r = await rememberedBack(log, hour, me)
         return again(r) ?? r
       }
       if (Object.keys(patch).length === 0) return { ok: true, skipped: true, reason: NO_DIFF }
@@ -469,7 +504,7 @@ async function reverseOne(
       })
       const second = again(result)
       if (second) return second
-      if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch)) }
+      if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch), me) }
       if (result.ok && !hour) await restoreFloorMemory(log, before)
       return result.ok ? { ok: true, actionLogId: result.actionLogId ?? null } : { ok: false, reason: result.error ?? 'unknown' }
     }
@@ -480,7 +515,7 @@ async function reverseOne(
       else if (!hour && after.bidCents !== before.bidCents) patch.bidCents = Number(before.bidCents)
       if (after.status !== before.status) patch.status = before.status as 'ENABLED' | 'PAUSED' | 'ARCHIVED'
       if (hour?.way.do === 'remember' && Object.keys(patch).length === 0) {
-        const r = await rememberedBack(log, hour)
+        const r = await rememberedBack(log, hour, me)
         return again(r) ?? r
       }
       if (Object.keys(patch).length === 0) return { ok: true, skipped: true, reason: NO_DIFF }
@@ -506,7 +541,7 @@ async function reverseOne(
       })
       const second = again(result)
       if (second) return second
-      if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch)) }
+      if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch), me) }
       if (result.ok && !hour) await restoreFloorMemory(log, before)
       return result.ok ? { ok: true, actionLogId: result.actionLogId ?? null } : { ok: false, reason: result.error ?? 'unknown' }
     }
@@ -582,7 +617,7 @@ export async function previewRollbackOfAction(actionLogId: string): Promise<{
   if (log.rolledBackAt) return { ...base, eligible: false, reason: 'Already undone.' }
   if (isArchiveLog(log)) return { ...base, eligible: false, reason: ARCHIVE_IS_FINAL }
   if (isGiveBackLog(log)) return { ...base, eligible: false, reason: `Not undone: ${GIVE_BACK_NOT_UNDONE}` }
-  if (log.amazonResponseStatus !== 'SUCCESS' && log.amazonResponseStatus !== 'PENDING' && !isMemoryEdit(log)) {
+  if (!landed(log) && !isMemoryEdit(log) && !(log.amazonResponseStatus === 'SUPERSEDED' && await stillNormal(log))) {
     // Nothing reached Amazon, so there is nothing to put back.
     return { ...base, eligible: false, reason: `This change never landed (${log.amazonResponseStatus ?? 'unknown'}) — there is nothing to reverse.` }
   }
@@ -603,13 +638,14 @@ export async function previewRollbackOfAction(actionLogId: string): Promise<{
 }
 
 /** The rows that an undo writes back: not the ones it leaves alone in any case (reverseOne says why for each). */
-const goesBack = (log: AdLog): boolean => !isMemoryEdit(log) && !isGiveBackLog(log) && !isArchiveLog(log) && !isPlainCreateLog(log) && !log.actionType.startsWith('bulksheet_create_') && (log.amazonResponseStatus === 'SUCCESS' || log.amazonResponseStatus === 'PENDING')
+const goesBack = (log: AdLog): boolean => !isMemoryEdit(log) && !isGiveBackLog(log) && !isArchiveLog(log) && !isPlainCreateLog(log) && !log.actionType.startsWith('bulksheet_create_') && landed(log)
 /** All of it is asked about before the first line is written: a press that goes back by half leaves a state that nobody chose. Null: nothing to ask. */
 async function askedFirst(logs: readonly AdLog[], args: { actor: AdsActor; manual?: boolean; ownLimits?: 'ask' | 'yes' }, runs?: RunsHours): Promise<RollbackOutcome | null> {
   if (args.ownLimits !== 'ask' || args.manual !== true) return null
   // The value that really goes out: after the hour that is the old normal bid, and while another hour or a stop holds the bid, nothing.
   const values: OldValue[] = []
-  for (const l of logs.filter(goesBack)) {
+  for (const l of logs) {
+    if (!goesBack(l) && !(l.amazonResponseStatus === 'SUPERSEDED' && await stillNormal(l))) continue
     const old = oldValueOf(l), hour = old && await hourWayBack(l, runs)
     if (old && (!hour || hour === 'moved')) values.push(old)
     else if (old && hour && hour !== 'moved' && 'way' in hour && hour.way.do === 'send') values.push({ ...old, cents: hour.way.bid })
@@ -654,7 +690,7 @@ export async function rollbackByActionLogId(args: {
     return out
   }
   const base = { actionLogId: log.id, actionType: log.actionType, entityType: log.entityType, entityId: log.entityId }
-  const moved = args.onlyIfStillStands ? await changedSinceUndo([log]) : null
+  const moved = args.onlyIfStillStands ? await changedSinceUndo([log], args.manual === true ? args.actor : null) : null
   if (moved) {
     out.ok = false; out.skipped = 1; out.changedSince = 1; out.reason = moved
     out.details.push({ ...base, outcome: 'SKIPPED', reason: moved })
@@ -735,7 +771,7 @@ const UNDO_FIELDS: Record<string, readonly string[]> = {
   CAMPAIGN: ['dailyBudget', 'dailyBudgetCurrency', 'status', 'biddingStrategy', 'endDate', 'name', 'portfolioId', 'startDate'],
 }
 
-type StandRow = { id: string; entityType: string; entityId: string; actionType: string; payloadBefore: unknown; payloadAfter: unknown; createdAt: Date; outboundQueueId?: string | null; userId?: string | null; amazonResponseStatus?: string | null }
+type StandRow = { id: string; entityType: string; entityId: string; actionType: string; payloadBefore: unknown; payloadAfter: unknown; createdAt: Date; outboundQueueId?: string | null; userId?: string | null; amazonResponseStatus?: string | null; change?: HourChange | null }
 type Payload = Record<string, unknown>
 type Placements = Array<{ placement?: string; percentage?: number }>
 
@@ -809,11 +845,13 @@ async function currentValues(entityType: string, entityId: string): Promise<{ va
   return null
 }
 
+/** Who presses "Take back": what they set themselves is "you", not their own name. Null: no person does. */
+type Me = AdsActor | null
 /**
  * Who left these values there: the newest write of one of them that still counts, when it says what stands there now. Null when it says
  * another value (Amazon itself was changed) or nobody is named.
  */
-async function lastSetBy(entityType: string, entityId: string, fields: readonly string[], now: Payload): Promise<string | null> {
+async function lastSetBy(entityType: string, entityId: string, fields: readonly string[], now: Payload, me?: Me): Promise<string | null> {
   const rows = await prisma.advertisingActionLog.findMany({
     where: { entityType, entityId, rolledBackAt: null, actionType: { notIn: [...NON_CHANGE_ACTION_TYPES] }, OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { notIn: ['FAILED', 'SKIPPED', 'CANCELLED'] } }] },
     select: { entityType: true, actionType: true, payloadBefore: true, payloadAfter: true, userId: true }, orderBy: { createdAt: 'desc' }, take: 50,
@@ -821,7 +859,7 @@ async function lastSetBy(entityType: string, entityId: string, fields: readonly 
   const last = rows.find((r) => undoFieldsOf(r).some((f) => fields.includes(f)))
   if (!last) return null
   const after = (last.payloadAfter ?? {}) as Payload, wrote = undoFieldsOf(last).filter((f) => fields.includes(f))
-  return wrote.every((f) => (f === 'placements' ? samePlacements(after.adjustments, now.placements) : sameValue(after[f], now[f]))) ? whoSet(last.userId) : null
+  return wrote.every((f) => (f === 'placements' ? samePlacements(after.adjustments, now.placements) : sameValue(after[f], now[f]))) ? whoSet(last.userId, me) : null
 }
 
 /** The newest change of the entity after this one, as it stands now and by whom: "status paused, set by Kim". Null: none that counts. */
@@ -837,19 +875,19 @@ async function changedAfter(log: AdLog): Promise<string | null> {
 }
 
 /** The refusal's words: each field as the entity holds it now, and who set it. */
-async function refusalWords(entityType: string, entityId: string, fields: readonly string[]): Promise<string> {
+async function refusalWords(entityType: string, entityId: string, fields: readonly string[], me?: Me): Promise<string> {
   const now = await currentValues(entityType, entityId)
   const words = now ? fields.map((f) => valueWords(entityType, f, now.values[f], now.currency)).join(', ') : 'something else'
-  return changedSinceSaid(words, now ? await lastSetBy(entityType, entityId, fields, now.values) : null)
+  return changedSinceSaid(words, now ? await lastSetBy(entityType, entityId, fields, now.values, me) : null)
 }
 
 /** The same for a bid that was set in an hour with bids of its own: the newer normal bid is named, not what an hour or a stop makes of it. */
-async function normalMoved(entityType: string, entityId: string): Promise<string> {
+async function normalMoved(entityType: string, entityId: string, me?: Me): Promise<string> {
   const now = await bidNow(entityType, entityId), normal = now && normalNow(now)
-  if (!now || normal == null || normal === now.bid && now.base == null) return refusalWords(entityType, entityId, [entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'])
+  if (!now || normal == null || normal === now.bid && now.base == null) return refusalWords(entityType, entityId, [entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'], me)
   const rows = await prisma.advertisingActionLog.findMany({ where: { entityType, entityId, actionType: 'AD_BID_UPDATE', rolledBackAt: null }, orderBy: { createdAt: 'desc' }, take: 50 })
   let by: string | null = null
-  for (const r of rows) if (await normalSetBy(r) === normal) { by = await whoSet(r.userId); break }
+  for (const r of rows) if (await normalSetBy(r) === normal) { by = await whoSet(r.userId, me); break }
   return changedSinceSaid(`normal bid ${money(normal / 100, (await currentValues(entityType, entityId))?.currency)}`, by)
 }
 
@@ -860,30 +898,31 @@ function expectedAfter(log: AdLog, fields: readonly string[]): Record<string, nu
 }
 
 /** A reversal the compare-and-set refused (a write landed between the check and the write): its words, as the check's. */
-function changedSinceWords(log: AdLog, fields: readonly string[]): Promise<string> {
-  return refusalWords(log.entityType, log.entityId, fields)
+function changedSinceWords(log: AdLog, fields: readonly string[], me: Me): Promise<string> {
+  return refusalWords(log.entityType, log.entityId, fields, me)
 }
 
 /**
  * Bids that were set in an hour with bids of its own, or that such an hour or a stop holds now, stand while the normal bid is the one that the newest of them
  * set (take-back-hour.ts): the bid in force is the plan's or the stop's by then. `no`: why they do not go back. Null: the value itself is judged.
  */
-async function judgedByNormalBid(entityType: string, entityId: string, rows: readonly StandRow[]): Promise<{ no: string | null } | null> {
+async function judgedByNormalBid(entityType: string, entityId: string, rows: readonly StandRow[], me?: Me): Promise<{ no: string | null } | null> {
   if (entityType !== 'AD_TARGET' && entityType !== 'AD_GROUP') return null
   const field = entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
-  let set: number | null = null, hour = false, newest: StandRow | null = null
+  let set: number | null = null, hour = false, kept = false, newest: StandRow | null = null
   for (const r of rows) {
     const c = await hourChangeOf(r)
     const way = c === 'unknown' ? await hourWayBack(r) : null
     if (way && way !== 'moved' && 'no' in way) return { no: way.no }
-    if (c && c !== 'unknown') { hour ||= c.hour; set = c.set; newest = r }
+    // `kept`: a stop held the bid when the press began. What the stop wrote since, and what it gave back, are nobody's newer bids.
+    if (c && c !== 'unknown') { hour ||= c.hour || kept; set = c.set; newest = r }
     else if (undoFieldsOf(r).includes(field)) set = null
     // A newer bid of the same press that a stop only remembers: that one is the normal bid now, and it goes back first.
-    else if (set != null && isMemoryEdit(r as AdLog)) set = await normalSetBy(r)
+    else if (isMemoryEdit(r as AdLog)) { kept = true; if (set != null) set = await normalSetBy(r) }
   }
   const now = set != null ? await bidNow(entityType, entityId) : null
   if (!now || (!hour && nothingHolds(now))) return null
-  if (normalNow(now) !== set) return { no: await normalMoved(entityType, entityId) }
+  if (normalNow(now) !== set) return { no: await normalMoved(entityType, entityId, me) }
   // It stands, but who holds the bid low may not read what goes back.
   const way = newest && now.bid < normalNow(now) ? await hourWayBack(newest) : null
   return { no: way && way !== 'moved' && 'no' in way ? way.no : null }
@@ -906,12 +945,12 @@ async function judgedByNormalBid(entityType: string, entityId: string, rows: rea
  * the Undo does not write back (a create, a retail event, a product ad) are not judged here: null. The reversal's own
  * local write is compare-and-set on the same values (reverseOne `expectAfter`).
  */
-export async function changedSinceUndo(rows: StandRow[]): Promise<string | null> {
+export async function changedSinceUndo(rows: StandRow[], me?: Me): Promise<string | null> {
   if (!rows.length) return null
   const { entityType, entityId } = rows[0]!
   const ordered = [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
   const judged = ordered.filter((r) => !r.actionType.startsWith('create_') && !r.actionType.startsWith('bulksheet_create_'))
-  const hour = await judgedByNormalBid(entityType, entityId, judged)
+  const hour = await judgedByNormalBid(entityType, entityId, judged, me)
   if (hour?.no) return hour.no
   const fields = [...new Set(judged.flatMap(undoFieldsOf))].filter((f) => !hour || (f !== 'bidCents' && f !== 'defaultBidCents'))
   if (!fields.length) return null
@@ -947,7 +986,7 @@ export async function changedSinceUndo(rows: StandRow[]): Promise<string | null>
   const moved = fields.filter((f) => !same(f, now.values[f], expected[f]))
   const changed = fields.filter((f) => moved.includes(f) || leftElsewhere.includes(f))
   if (!changed.length) return null
-  return refusalWords(entityType, entityId, changed)
+  return refusalWords(entityType, entityId, changed, me)
 }
 
 /**
@@ -1116,7 +1155,7 @@ export async function rollbackByChangeSetId(args: {
   }
   const stamp = args.stampChangeSetId && args.stampChangeSetId !== args.changeSetId ? args.stampChangeSetId : null
   // Editing correctness (group 3) — judged per entity before the first write: the reversals' own rows are later writes.
-  const movedOf = args.onlyIfStillStands ? await changedSinceByEntity(logs) : new Map<string, string | null>()
+  const movedOf = args.onlyIfStillStands ? await changedSinceByEntity(logs, args.manual === true ? args.actor : null) : new Map<string, string | null>()
   const steps = inOneStep(logs, args), only: NormalOnly = new Map(), runs = runsHours(), asks = await askedFirst(steps.map((s) => s.log).filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args, runs)
   if (asks) return asks
   for (const { log, rows } of steps) {
@@ -1184,7 +1223,7 @@ async function noteFailed(out: RollbackOutcome, total: number): Promise<void> {
  */
 function noteChangedSince(out: RollbackOutcome, total: number): void {
   if (!out.changedSince) return
-  const first = out.details.find((d) => d.reason?.startsWith('Changed since:'))?.reason ?? 'Changed since.'
+  const why = (begin: string) => out.details.find((d) => d.reason?.startsWith(begin))?.reason, first = why('Changed since:') ?? why('Not put back:') ?? 'Changed since.'
   if (out.reversed === 0) { out.ok = false; out.reason ??= first }
   else out.reason ??= `${out.changedSince} of ${total} changes not undone. ${first}`
 }
@@ -1205,14 +1244,20 @@ export function rollbackSummary(out: Pick<RollbackOutcome, 'reversed' | 'skipped
 }
 
 /** Editing correctness (group 3) — each entity's rows of one Undo, judged before the first write (changedSinceUndo). */
-async function changedSinceByEntity(logs: StandRow[]): Promise<Map<string, string | null>> {
+async function changedSinceByEntity(logs: Array<StandRow & AdLog>, me: Me): Promise<Map<string, string | null>> {
   const byEntity = new Map<string, StandRow[]>()
   for (const log of logs) {
     const key = `${log.entityType}:${log.entityId}`
     byEntity.set(key, [...(byEntity.get(key) ?? []), log])
   }
   const out = new Map<string, string | null>()
-  for (const [key, rows] of byEntity) out.set(key, await changedSinceUndo(rows))
+  for (const [key, rows] of byEntity) out.set(key, await changedSinceUndo(rows, me))
+  // Half of a press never goes back: that leaves a value in its middle that nobody chose, and it can be higher than the one that stands.
+  for (const { last, middle } of stepsOf(logs, { onlyIfStillStands: true }).half) {
+    const key = `${last.entityType}:${last.entityId}`, field = STEP_FIELD[last.entityType]!, currency = out.get(key) ? null : (await currentValues(last.entityType, last.entityId))?.currency ?? null
+    const old = isMemoryEdit(middle) ? (middle.payloadBefore as Payload).suppressedFromBidCents : (middle.payloadBefore as Payload)[field]
+    if (!out.get(key)) out.set(key, `Not put back: this press changed it more than once, and only its last step could go back, to ${valueWords(last.entityType, field, (last.payloadBefore as Payload)[field], currency)}, not to ${valueWords(last.entityType, field, old, currency)} from before it. Set the value that you want.`)
+  }
   return out
 }
 
@@ -1290,7 +1335,7 @@ export async function rollbackByExecutionId(args: {
   }
 
   // Editing correctness (group 3) — judged per entity before the first write, as rollbackByChangeSetId.
-  const movedOf = args.onlyIfStillStands ? await changedSinceByEntity(logs) : new Map<string, string | null>()
+  const movedOf = args.onlyIfStillStands ? await changedSinceByEntity(logs, args.manual === true ? args.actor : null) : new Map<string, string | null>()
   const steps = inOneStep(logs, args), only: NormalOnly = new Map(), runs = runsHours(), asks = await askedFirst(steps.map((s) => s.log).filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args, runs)
   if (asks) return asks
   for (const { log, rows } of steps) {
