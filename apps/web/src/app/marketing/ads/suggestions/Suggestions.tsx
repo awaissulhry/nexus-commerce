@@ -32,6 +32,7 @@ import { whereAsked } from '../_parts/whereAsked'
 import { emitAdsChange } from '../rules-automation/_shared/adsBus'
 import { inBusiness } from '../_shared/inBusiness'
 import { serverWords } from '../_shared/serverWords'
+import { useNews } from '../_shared/useNews'
 import { ChangeWindow, type WentBack } from '../_today/ChangeWindow'
 import { aloneCols } from '../_today/changeCols'
 import { titleOf, underOf } from '../_today/change'
@@ -90,7 +91,7 @@ export function Suggestions() {
   const [patient, setPatient] = useState(true)
   useEffect(() => { if (!ready) return; setPatient(true); const t = window.setTimeout(() => setPatient(false), 5000); return () => window.clearTimeout(t) }, [ready, lists])
   const nothingYet = !ready || (s.reading.length > 0 && (patient || !parts.some((p) => p.data?.items.length))), allBroken = ready && broken.length > 0 && s.reading.length === 0 && !parts.some((p) => p.data)
-  const [off, setOff] = useState(NONE), [text, setText] = useState<Record<string, string>>({}), [result, setResult] = useState(false), /** To be tried again, with eBay among them: its window first. */ [sure, setSure] = useState<AdsTodayAsk[] | null>(null), [said, setSaid] = useState<{ tone: 'success' | 'danger'; title: string; more?: ReactNode } | null>(null), [doing, setDoing] = useState<string | null>(null), busy = !!s.busy || !!doing
+  const [off, setOff] = useState(NONE), [text, setText] = useState<Record<string, string>>({}), [result, setResult] = useState(false), /** To be tried again, with eBay among them: its window first. */ [sure, setSure] = useState<AdsTodayAsk[] | null>(null), [said, setSaid] = useState<{ tone: 'success' | 'danger'; title: string; more?: ReactNode; /** The list where it was pressed can stand far below. */ show?: true } | null>(null), news = useNews([said?.show ? said.title : null], { block: 'nearest', again: said }), [doing, setDoing] = useState<string | null>(null), busy = !!s.busy || !!doing
   const place = `${tab}|${view}`, lastPlace = useRef(place), { settle } = s
   useEffect(() => { if (lastPlace.current !== place) { lastPlace.current = place; settle(); setSaid(null) } }, [place, settle])
 
@@ -222,7 +223,7 @@ export function Suggestions() {
       {halted && <Banner tone="danger" title={`Everything is stopped ${sinceWords(facts.state!.haltedAt)}`} action={<Button size="sm" onClick={() => setStarting(true)}>Start again</Button>}>You can say no, or put a question on quiet. A yes is not possible and is not kept for later: press Start first.</Banner>}
       {inTest && <Banner tone="warning" title={`Test mode: nothing goes to ${inTest}`}>A yes is only written down, so that you can try everything.</Banner>}
       {held && <Banner tone="info" title="You may look, but not answer">{held}.</Banner>}
-      {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner>}
+      {said && <div ref={news} tabIndex={-1} className="ads-news"><Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner></div>}
       {view === 'waiting' && s.news && <Banner tone="info" title={s.news.more ? `${plural(s.news.more, 'new question')} came in` : 'The questions changed'} action={<Button size="sm" onClick={lookAgain}><RefreshCw size={13} aria-hidden /> Show them</Button>}>The list stays as it is until you say so, so that no line jumps away under your hand.</Banner>}
       {noneOf && <Banner tone="info" title={`Nothing in this list is about ${noneOf}`} onDismiss={() => { wanted.current = { campaign: null, group: null, portfolio: null, product: null }; setSeenNone(true); put({ campaign: null, adGroup: null, portfolio: null, product: null, line: null }) }}>Your link asked for it. You see everything else here.</Banner>}
       {answered && <Banner tone="info" title="This question was answered already, or it is not true any more" action={<Button size="sm" onClick={() => put({ open: null, view: 'you', tab: null })}>See what became of it</Button>} onDismiss={() => go(null)}>You came from a letter or a message that is older.</Banner>}
@@ -259,7 +260,7 @@ export function Suggestions() {
 
       {one && view === 'waiting' && <AskOne a={one} ids={order.current()} onGo={(id) => put({ open: id })} onClose={() => go(null)} tab={q.get('t') ?? 'why'} onTab={(t) => put({ t: t === 'why' ? null : t })} text={text[one.id]} onText={(t) => setText((x) => ({ ...x, [one.id]: t }))} heldYes={heldFor(one) ?? stopped ?? (busy ? 'One moment' : null)} held={heldFor(one)} told={told.get(one.id)}
         onYes={() => void yes([one]).then((t) => { if (t.get(one.id)?.ok) go(null) })} onNo={() => void say('no', [one]).then((t) => { if (t.get(one.id)?.ok) go(null) })} quiet={quiet((d) => void say('quiet', [one], d).then(() => go(null)))} onAlone={heldRules ? null : alone(one)} more={forKeyword(one)} />}
-      {one && view !== 'waiting' && view !== 'alone' && <DoneOne a={one} view={view} ids={doneOrder.current()} held={heldFor(one)} onGo={(id) => put({ open: id })} onClose={() => go(null)} onAgain={() => void wake([one])} onBack={(left) => { go(null); s.again(); setSaid({ tone: 'success', title: left ? '1 yes went back, not all of it' : '1 yes went back', more: left ? `${left}.` : 'The old value is on its way to the shop.' }) }} />}
+      {one && view !== 'waiting' && view !== 'alone' && <DoneOne a={one} view={view} ids={doneOrder.current()} held={heldFor(one)} onGo={(id) => put({ open: id })} onClose={() => go(null)} onAgain={() => void wake([one])} onBack={(left) => { go(null); s.again(); setSaid({ tone: 'success', show: true, title: left?.part ? '1 yes went back, not all of it' : '1 yes went back', more: left ? `${left.words}.` : 'The old value is on its way to the shop.' }) }} />}
       {change && <ChangeWindow c={change} ids={aloneOrder.current()} onGo={(id) => put({ open: id })} onClose={() => go(null)} held={held} onDone={wentBack} />}
       {result && <NotDone went={wentWell} lines={notDone.map((id) => { const a = s.kept.get(id)!, t = told.get(id)!; return { ask: a, told: t, own: own(t.seen ?? a) } })} onLook={() => { setResult(false); settle(); s.again() }} onAgain={s.big?.say === 'yes' ? (asks) => { setResult(false); if (asks.some(goesAtOnce)) setSure(asks); else void yes(asks, true) } : null} />}
       {sure && <BigYes asks={sure} onClose={() => { setSure(null); setResult(true) }} onYes={(asks) => { setSure(null); void yes(asks, true) }} />}
