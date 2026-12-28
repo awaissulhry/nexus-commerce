@@ -44,6 +44,16 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/^Your earlier \w+ is still running|^The same request is still running/, 'It is on its way already. Wait a little, then look at the list'],
   [/^This \w+ was not applied: an earlier attempt|^This Idempotency-Key was already used/, 'Not sent: another one was on its way. Look at the list, then try again'],
   [/^It is already an? (exact|phrase|broad|product) keyword of this product(?: in "(.+)")?: one owner per term/, (m) => `This product has it as ${m[1] === 'exact' ? 'an' : 'a'} ${m[1]} keyword already${m[2] ? `, in “${m[2]}”` : ''}. Two of them would bid against each other`],
+  // ── why a rule may not run alone yet (`ads-graduation-readiness.service.ts`) ──
+  [/^(\d+) executions? failed in the last (\d+) days\. A rule that cannot complete/, (m) => `${m[1] === '1' ? 'One look' : `${m[1]} looks`} of it failed in ${m[2]} days. It must work without a failure first`],
+  [/^You applied its proposals unchanged in (\d+) separate weeks/, (m) => `You said yes to it in ${m[1]} weeks without changing a number, and nothing failed`],
+  [/^(\d+) weeks of applied proposals, but you corrected the magnitude on (\d+) of them/, (m) => `You said yes in ${m[1]} weeks, but ${m[2] === '1' ? 'once' : `${m[2]} times`} with your own number. Alone it would send its number`],
+  [/^\d+ clean weeks, but the last one was .+?\. Evidence older than (\d+) days/, (m) => `Your last yes to it is more than ${m[1]} days old. Answer its next question first`],
+  [/^[\d.,\u00a0 ]+ matches across \d+ weeks?, no failures — and not one queued proposal/, 'It never asked you anything, so nobody knows what it would do. Set it to “Ask me” first'],
+  [/^(\d+) weeks? of clean runs, and (\d+) proposals? waiting on you/, (m) => `It worked ${m[1]} weeks without a failure. Now answer its ${m[2] === '1' ? 'question' : `${m[2]} questions`}: that shows if you agree with it`],
+  [/^(\d+) weeks? of clean runs and nothing waiting\. It has proposed (\d+) times? in total/, (m) => `It worked ${m[1]} weeks without a failure, but asked you only ${m[2] === '1' ? 'once' : `${m[2]} times`}. That is too little to know if you agree with it`],
+  [/^Has not run inside the window\. There is nothing to judge it on yet/, 'It did not look yet in these weeks, so there is nothing to judge'],
+  [/^(\d+) of the (\d+) weeks needed, (\d+) proposals? applied unchanged/, (m) => `You said yes to it in ${m[1]} of ${m[2]} weeks that it needs`],
   // ── the person's own limits ──
   // For somebody who may not see money the server leaves the amounts out: "bid … exceeds the … ceiling".
   [/bid … exceeds the … ceiling/, 'The bid is over your highest bid'], [/bid … is below the … floor/, 'The bid is under your lowest bid'], [/budget … exceeds Campaign\.maxBudgetCents/, 'The budget is over your highest budget'], [/budget … is below Campaign\.minBudgetCents/, 'The budget is under your lowest budget'],

@@ -11,6 +11,7 @@ import { money } from '../campaigns/_manager/format'
 import { Swap } from '../_parts/Swap'
 import { Planned } from '../_parts/Planned'
 import { KIND_LABEL } from './ask'
+import { plainWords } from '../_shared/serverWords'
 import { saveStep } from './step'
 
 /** The most a rule can do in one day, from its own limits. */
@@ -27,7 +28,7 @@ export function AloneWindow({ rule: r, kind, judge, held, onClose, onLimits, onD
     <Modal open onClose={onClose} size="lg" title={`Let “${r.name}” run alone?`} subtitle="Look at three things first." footer={<><Button variant="link" onClick={onLimits}><Pencil size={13} aria-hidden /> Limits and rules</Button><span className="ads-grow" /><Button onClick={onClose}>Keep asking me</Button><Button variant="primary" disabled={busy} heldReason={held ?? r.closed ?? (sure ? null : 'Tick the last line first')} onClick={() => void go()}><Swap icon={<Zap size={14} aria-hidden />} now={busy ? 'Saving…' : 'Yes, run alone'} all={['Saving…']} /></Button></>}>
       <div className="ads-col ads-gap">
         {no && <Banner tone="danger" title="It still asks you">{no}</Banner>}
-        {r.closed && <Banner tone="info" title="This rule cannot run alone yet">{r.closed}</Banner>}
+        {r.closed && <Banner tone="info" title="This rule cannot run alone yet">{plainWords(r.closed)}.</Banner>}
         {said ? <StageBar label="Your answers" title="1 · Does it decide as you do?" summary={<>You said yes <b>{r.yes}</b> of {said} times, in 30 days</>} percent={false} size="sm" segments={[{ id: 'y', label: 'Yes', value: r.yes, tone: 'good' }, { id: 'n', label: 'No', value: r.no, tone: 'bad' }]} /> : <div><h4 className="ads-h">1 · Does it decide as you do?</h4><p className="ads-sub ads-t-words">Not known: you did not answer it in 30 days.</p></div>}
         {judge && judge.counts.better + judge.counts.same + judge.counts.worse + judge.counts.few > 0 ? <StageBar label="Did it help" title="2 · Did it help?" summary={<>What Nexus did alone, all rules together, in {judge.days} days. Known after a week</>} percent={false} size="sm" segments={[{ id: 'b', label: 'Better', value: judge.counts.better, tone: 'good' }, { id: 's', label: 'Same', value: judge.counts.same, tone: 'neutral' }, { id: 'w', label: 'Worse', value: judge.counts.worse, tone: 'bad' }, { id: 'f', label: 'Too few clicks', value: judge.counts.few, tone: 'warn' }]} />
           : <div><h4 className="ads-h">2 · Did it help?</h4><p className="ads-sub ads-t-words">Not known. The judge looks only at what Nexus did alone. <Planned>Judge what you said yes to: </Planned></p></div>}

@@ -27,6 +27,7 @@ import { post } from '../campaigns/_manager/send'
 import { ListCard } from '../_parts/ListCard'
 import { NotRead, ReadingLines } from '../_parts/states'
 import { Swap } from '../_parts/Swap'
+import { useSmall } from '../_parts/useSmall'
 import { whereAsked } from '../_parts/whereAsked'
 import { emitAdsChange } from '../rules-automation/_shared/adsBus'
 import { inBusiness } from '../_shared/inBusiness'
@@ -191,7 +192,7 @@ export function Suggestions() {
   const count = (k: AdsTodayKind | 'all') => (view === 'waiting' ? ofRule : all).filter((a) => (k === 'all' || a.kind === k) && open_(a)).length
   const kinds = ADS_TODAY_KINDS.filter((k) => !onlyEbay || !['place', 'ai'].includes(k) || k === tab), known = view !== 'alone' && !nothingYet
   const tabs = [{ id: 'all', label: 'All', count: known ? count('all') : undefined }, ...kinds.map((k) => ({ id: k, label: onlyEbay && k === 'bid' ? 'Rates and bids' : KIND_LABEL[k], count: known ? count(k) : undefined }))]
-  const [had] = useState(columnsBefore), cols = useMemo(() => waitingCols(tab === 'all', group, had), [tab, group, had]), changeCols = useMemo(() => aloneCols((c) => goRef.current(c.id)), []), goRef = useRef(go); goRef.current = go
+  const [had] = useState(columnsBefore), small = useSmall(1180), least = useSmall(900), room = least ? 'least' : small ? 'small' : 'all', cols = useMemo(() => waitingCols(tab === 'all', group, had, room), [tab, group, had, room]), changeCols = useMemo(() => aloneCols((c) => goRef.current(c.id)), []), goRef = useRef(go); goRef.current = go
   const actRef = useRef<(a: AdsTodayAsk) => void>(() => {}); actRef.current = (a) => { if (view === 'you' && a.done?.shop !== 'held' && a.done?.shop !== 'refused') go(a.id); else void wake([a]) }
   const dcols = useMemo(() => doneCols(view, (a) => actRef.current(a), () => Date.now(), (a) => heldOf([a], held, heldRules)), [view, held, heldRules])
   const wake = async (asks: readonly AdsTodayAsk[]) => { const t = await s.say(view === 'quiet' ? 'wake' : 'again', asks), bad = [...t.values()].filter((x) => !x.ok), n = t.size - bad.length; settle(); go(null); s.again(); setSaid(bad.length ? { tone: 'danger', title: `${plural(bad.length, 'question')} did not come back`, more: bad[0]!.words } : { tone: 'success', title: view === 'quiet' ? `${plural(n, 'thing')} awake again. When a rule still wants it, it asks at its next look.` : `${plural(n, 'question')} waits again under “Waiting”.` }) }
