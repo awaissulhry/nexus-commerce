@@ -35,7 +35,8 @@ import cron from '../lib/cron/clustered.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
-import { labelCostSummary } from '../services/fulfillment/carrier-metrics.js'
+import { labelCostSummary, labelCostsInEuro } from '../services/fulfillment/carrier-metrics.js'
+import { readRates } from '../services/numbers/sales.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 let lastRunAt: Date | null = null
@@ -61,6 +62,8 @@ export async function runCarrierMetricsSweep(): Promise<{
 }> {
   const carriers = await prisma.carrier.findMany({ select: { id: true, code: true } })
   let upserted = 0
+  // In euro, each label at the rate of its day; a money without a rate is in no total (the window shows it apart).
+  const { perEuro } = await readRates()
 
   for (const carrier of carriers) {
     for (const windowDays of WINDOWS) {
@@ -70,6 +73,9 @@ export async function runCarrierMetricsSweep(): Promise<{
           where: { carrierCode: carrier.code as any, createdAt: { gte: since }, deletedAt: null },
           select: {
             costCents: true,
+            currencyCode: true,
+            labelPrintedAt: true,
+            createdAt: true,
             shippedAt: true,
             deliveredAt: true,
             order: { select: { shipByDate: true } },
@@ -77,7 +83,7 @@ export async function runCarrierMetricsSweep(): Promise<{
         })
 
         // No stored cost (0 or none, R12) is "not known", never a price (services/fulfillment/carrier-metrics.ts).
-        const { totalCostCents: totalCost, avgCostCents } = labelCostSummary(shipments)
+        const { totalCostCents: totalCost, avgCostCents } = labelCostSummary(labelCostsInEuro(shipments, perEuro).costs)
         let onTime = 0
         let late = 0
         let exceptions = 0

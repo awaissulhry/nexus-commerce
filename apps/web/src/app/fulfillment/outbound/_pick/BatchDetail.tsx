@@ -10,7 +10,7 @@
  *            everything else hidden on paper): its facts, then the walk in bin
  *            order with a tick box per line (Pile) or a card per shipment (Per order), as the tab shows.
  *   Tabs     Pile (rows) · Per order (shipments). The tab chosen is saved as the batch's mode (PATCH {version, mode}).
- *   Body     the answers (changed since you opened it · not sure · refused · O-14e partly picked · done + Open Pack) ·
+ *   Body     the answers (changed since you opened it · not sure · refused · O-14e partly picked · done + Buy n labels… + Open Pack) ·
  *            Picker (the team read, PATCH assignedToUserId) · Notes (PATCH notes, live batches; text once done) · the
  *            shipments on hold (Mark picked skips them) · Pile: the walk rows with ticks (a walking aid, not saved) ·
  *            Per order: a card per shipment with its lines, an On hold tag + its hold note, and "Remove from batch" (POST …/remove)
@@ -36,6 +36,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { outboundHref } from '../_lib/outboundRoutes'
+import { batchLabelsQuery } from '../shipments/_ship/shipmentsModel'
 import { shipmentStatusWords } from '../_lib/statusWords'
 import { whenWords } from '../../_lib/whenWords'
 import { AskWords } from '../_ui/AskLine'
@@ -44,7 +45,7 @@ import { OrderTags } from '../_ui/OrderTags'
 import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
 import { batchListPath, batchPath, cancelBatch, markBatchPicked, patchBatch, removeFromBatch, usePickerRead, type BatchPatch } from './batchApi'
 import {
-  BATCH_EDIT_PERMISSION, NOTES_MAX, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchAsks, batchIntent, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
+  BATCH_EDIT_PERMISSION, NOTES_MAX, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchAsks, batchIntent, buyLabelsWords, labelsToBuy, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
   batchPrintSheet, heldBanner, pileApartWords, holdNote, isPickable, markBatchLabel, markHeldWords, notesBody, notesLostWords, notesView, orderCardWords, pickedResult, pickerView,
   pileLines, pileTickWords, printHeld, settleNotesDraft, staleWords, viewOfMode, writeOutcome,
   type BatchDetailAnswer, type BatchShipment, type BatchView, type NotesDraft, type PickedAnswerBody, type PickedResult, type WriteOutcome,
@@ -342,7 +343,13 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
         </Banner>
       )}
       {done && (
-        <Banner tone="info" action={answer?.batch.status === 'PICKED' ? <Button asChild size="sm"><Link href={packHref}>Open Pack</Link></Button> : undefined}>
+        <Banner tone="info" action={answer?.batch.status === 'PICKED' ? (
+          <>
+            {/* The one way to buy many labels: Shipments, with this batch's parcels chosen. It asks with the price, and opens one PDF. */}
+            {labelsToBuy(answer) > 0 && <Button asChild size="sm"><Link href={`${outboundHref('shipments')}${batchLabelsQuery(answer.batch.code)}`}>{buyLabelsWords(labelsToBuy(answer))}</Link></Button>}
+            <Button asChild size="sm"><Link href={packHref}>Open Pack</Link></Button>
+          </>
+        ) : undefined}>
           {done}
         </Banner>
       )}

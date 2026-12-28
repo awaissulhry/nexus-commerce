@@ -11,7 +11,7 @@
  *   Items           OrderLine, queue form (photo · first title "+n more" · "SKU × qty · variant")
  *   Ship by         the time (a bar when it is today or late); under it why a person must look at the order first (AskLine)
  *   Stock           Ready / Short n / Not linked; on Waiting for stock a "Holds" link to Stock › Holds (new tab)
- *   Carrier · rate  no shipment yet → "Create shipment first" (its tip by keyboard too); On hold → the held shipment's
+ *   Carrier · rate  no shipment yet → the button "Price" (one live read for this order), then its answer; On hold → the held shipment's
  *                   rate (RateChip, queue form), "Reading…", "No rate" (why in the tip) or "Needs a carrier" (O06)
  *   Action          Create shipment / "Create anyway…" (short: asks first) · Wake (snoozed) · Release (On hold); on
  *                   every tab but On hold a short order adds "Ship what we have" (board O03; asks first, like the bulk bar)
@@ -22,7 +22,7 @@ import { CountMeter } from '@/design-system/charts/count-meter'
 import { DueCell } from '@/design-system/components/DueCell'
 import { DUE_BAR_WORDS } from '../../_lib/ageWords'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
-import { Button, Pill, Tag, Tooltip } from '@/design-system/primitives'
+import { Button, InfoTip, Pill, Tag, Tooltip } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../_lib/money'
 import { crossLinkHref } from '../../_area/links'
@@ -34,9 +34,9 @@ import { OrderTags, TipTag } from '../_ui/OrderTags'
 import { RateChip } from '../_ui/RateChip'
 import { PART_SHIP_LABEL } from './PartShipButton'
 import {
-  CREATE_FIRST, CREATE_FIRST_TIP, HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, REST_HERE, STOCK_LINES_SHOWN, createWords, holdKindOf, restIsHere,
+  HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, PRICE, PRICE_TIP, REST_HERE, STOCK_LINES_SHOWN, createWords, holdKindOf, restIsHere,
   holdsLinkShown, itemsWords, queueLines, rateCellOf, shipByHasBar, shipByPlainWords, shipToCountryOfRow, stockWords,
-  type BulkRate, type QueueOrder,
+  type BulkRate, type PriceRead, type QueueOrder,
 } from './queueModel'
 import type { ShipQueueTab } from '../_lib/outboundParams'
 import s from './queue.module.css'
@@ -61,6 +61,10 @@ export interface RowVerbs {
   carrierConnected: boolean | null
   /** The On hold tab's rates by shipment id (bulk-rates), or null while none is read. */
   rates: ReadonlyMap<string, BulkRate> | null
+  /** The prices a person asked for on the other tabs, by order id. */
+  prices?: ReadonlyMap<string, PriceRead>
+  /** Ask the carriers for one order's price. */
+  askPrice?: (id: string) => void
 }
 
 type Cell = ICellRendererParams<QueueOrder> & { verbs: RefObject<RowVerbs> }
@@ -194,16 +198,22 @@ export function ShipByMark({ row, now = Date.now() }: { row: Pick<QueueOrder, 's
   return <span className={row.shipByDate ? undefined : 'nds-cell-muted'} title={row.shipByDate ? whenWords(row.shipByDate) : undefined}>{words}</span>
 }
 
-/** Carrier · rate: what a label for this order would cost, once it has a shipment (On hold). */
+/** Carrier · rate: what a label for this order would cost. On hold it is read with the page; an order without a shipment asks on a press. */
 function RateCell({ data, verbs }: Cell) {
   const v = verbs.current
   if (!data || !v) return null
-  const cell = rateCellOf(data, v.carrierConnected, v.rates)
-  // No shipment yet (every row but On hold): one dimmed "—", the reason in its title (board O02).
-  if (cell.kind === 'create-first') return <IdentityCell noImage title={<span className="nds-cell-muted" title={`${CREATE_FIRST}. ${CREATE_FIRST_TIP}`}>—</span>} />
+  const cell = rateCellOf(data, v.carrierConnected, v.rates, v.prices)
+  if (cell.kind === 'ask') return <IdentityCell noImage title={<Button variant="link" size="sm" inline title={PRICE_TIP} aria-label={`${PRICE} of a label for ${data.channelOrderId}`} heldReason={v.heldReason ?? cell.held} onClick={(e) => { ownClick(e); v.askPrice?.(data.id) }}>{PRICE}</Button>} />
+  if (cell.kind === 'price') {
+    const price = moneyWords(cell.amount.value, cell.amount.currency)
+    return <IdentityCell noImage title={price} titleAttr={price} sub={<InfoTip tip={cell.tip}><span className={s.priceSub} tabIndex={0} role="note" aria-label={cell.tip}>{cell.service}</span></InfoTip>} />
+  }
   if (cell.kind === 'needs-carrier') return <IdentityCell noImage title={<Tag tone="warning">{NEEDS_CARRIER}</Tag>} sub={<SubLine text={NO_SENDCLOUD} />} />
   if (cell.kind === 'reading') return <IdentityCell noImage title={<span className="nds-cell-muted" role="status">Reading…</span>} />
-  if (cell.kind === 'no-rate') return <IdentityCell noImage title={<TipTag tone="neutral" label="No rate" tip={cell.why} />} />
+  if (cell.kind === 'no-rate') {
+    const again = cell.again && <Button variant="link" size="sm" inline heldReason={v.heldReason} aria-label={`Ask again for the price of ${data.channelOrderId}`} onClick={(e) => { ownClick(e); v.askPrice?.(data.id) }}>Ask again</Button>
+    return <IdentityCell noImage title={<TipTag tone="neutral" label="No rate" tip={cell.why} />} sub={again || undefined} />
+  }
   return <RateChip form="queue" amount={cell.amount} service={cell.service} carrier={cell.carrier} warehouse={cell.warehouse} why={{ kind: 'cheapest' }} />
 }
 

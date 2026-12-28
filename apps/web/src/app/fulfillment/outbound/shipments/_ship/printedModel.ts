@@ -5,7 +5,7 @@
  *   Label printed  row: Mark shipped · Reprint (icon); no row menu (board O19 draws none)
  *                  ticked: Mark n shipped (asks, ≤ 200) · Print n labels again (one PDF) ·
  *                  Void labels (asks, ≤ 50) · Hold and Move to trash held: "Void the label first"
- *   In transit     row: Mark delivered, Coming later (the board's reason: no parcel-level delivered route)
+ *   In transit     row: Mark delivered (asks first; one parcel, the order with its last one)
  *   Delivered      row: Open (the order)
  *
  * Every write's answer is one of four kinds, as for the label buy:
@@ -27,7 +27,6 @@ export const VOID_MAX = 50
 export const PRINTED_HELD = {
   hold: 'A parcel with a label cannot be held. Void the label first.',
   trash: 'A parcel with a label never goes to the trash. Void the label first.',
-  deliver: 'Coming later: a parcel-level delivered route. Today the carrier scan moves it; the order page can mark the order delivered.',
   noLabel: 'This parcel has no label to open.',
   running: 'A step is running on the ticked parcels: wait for it to finish',
   blocked: 'A ticked parcel is being changed or waits for the next read: untick it or wait',
@@ -38,6 +37,7 @@ export const PRINTED_HELD = {
 /** Why a row's own step is held: being changed now, or its last step is not settled until the next read. */
 export const STEP_RUNNING = 'Working…'
 export const SHIP_UNSURE = 'Not sure it was marked shipped: it waits for the next read'
+export const DELIVER_UNSURE = 'Not sure it was marked delivered: it waits for the next read'
 /**
  * A void with no known outcome. The row still shows its label, so a list read proves nothing: the mark stays (this tab's
  * session storage, VoidMark) until the row leaves Label printed or its label changes, and holds Void, Mark shipped and
@@ -323,4 +323,31 @@ export function reprintWords(asked: number, opened: number, failed: number): Ste
 /** The row's Reprint answer: the stored label's address, or why there is none. */
 export function reprintUrl(status: number | null, body: { labelUrl?: string | null } | null): string | null {
   return status != null && status >= 200 && status < 300 && body?.labelUrl ? body.labelUrl : null
+}
+
+// ── In transit: Mark delivered (POST /:id/mark-delivered) ────────────────────────────────────────────────────────────
+
+/** Asked before, as on the order page: nothing takes "delivered" back, and the review rules of the business count from that day. */
+export function deliverAsk(row: ShipRow) {
+  return {
+    level: 'confirm' as const,
+    title: 'Did the buyer get this parcel?',
+    confirmLabel: 'Yes, delivered',
+    consequences: [
+      `${[ref(row), lineWords(row)].filter(Boolean).join(' · ')}: marked delivered today. You cannot take it back.`,
+      row.carrierCode === 'MANUAL' ? 'Your own courier tells Nexus nothing: look at their page first.' : 'The carrier tells Nexus by itself when a parcel arrives: press this only when it did not.',
+      'With its last parcel the whole order is delivered, as by the button in the order. Your review rules count from that day.',
+      'No message goes to the buyer now.',
+    ],
+  }
+}
+
+export function deliverAnswer(status: number | null, body: (RefusalBody & { orderDelivered?: boolean }) | null, orderRef: string): StepAnswer {
+  if (status != null && status >= 200 && status < 300) {
+    return { kind: 'done', banner: { tone: 'success', title: `${orderRef}: the parcel is delivered`, desc: body?.orderDelivered ? 'It was the last one: the order is delivered too.' : 'It moved to Delivered.' } }
+  }
+  if (unknownOutcome(status, body)) {
+    return { kind: 'unsure', reason: DELIVER_UNSURE, banner: { tone: 'warning', title: `Not sure the parcel of ${orderRef} was marked delivered`, desc: 'The server did not say. Nexus reads the list again. Marking it twice changes nothing.' } }
+  }
+  return refused(status ?? 0, body, orderRef)
 }

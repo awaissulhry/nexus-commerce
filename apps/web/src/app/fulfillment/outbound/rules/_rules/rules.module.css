@@ -262,3 +262,59 @@
 .phoneSearch {
   width: 100%;
 }
+
+/* Re-run on open shipments: one shipment under the other, its tick and number first, then what changes and why. */
+.rerun {
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+.rerunHead {
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+}
+.rerunList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rerunList li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  padding: var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+.rerunList li:last-child {
+  border-bottom: 0;
+}
+.rerunList li > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+.rerunWhere {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+.rerunWhat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rerunWhat div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: var(--nds-space-8);
+}
+.rerunWhat dt {
+  color: var(--nds-text-2);
+}
+.rerunWhat dd {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .rerunList li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
