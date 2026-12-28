@@ -21,7 +21,7 @@ import { clockOf, daySaid, whenSaid } from '../_model/clock'
 import { addUp, bestOf, hourCell, hourGrid, shareIn } from '../_model/hourNumbers'
 import { clickCosts, isLow, levelIn, levelOf, levelSays, levelShort, nameInText, ownWords, priceWords, pushes, withOwn, type LevelRow } from '../_model/levels'
 import { oneLevel, type SpecialDraft } from '../_model/special'
-import { at, hh, HOURS, lowTooOften, whenWords, type Week } from '../_model/week'
+import { at, engineDayBegins, hh, HOURS, lostLowHours, whenWords, type Week } from '../_model/week'
 import type { PlanTab } from '../_model/address'
 import { Lv } from './bits'
 import { InWords } from './PlanLive'
@@ -94,12 +94,12 @@ interface Next24 { hours: Array<{ at: string; hour: number; dow: number; targetK
 function NextTab({ p, touch, mine }: { p: Plan; touch: Touch | null; mine: readonly CampaignRow[] }) {
   const read = useRead<Next24>(`rank-schedule-groups/${p.id}/next-24h`, { keep: false }), prices = pricesOf(touch)
   if (!read.data) return read.error ? <NotRead what="The next 24 hours" onRetry={() => void read.again()} /> : <Lines />
-  const hours = read.data.hours, late = lowTooOften(p.week, p.rest, (k) => levelIn(p.levels, k).low)
-  const runs: Array<{ from: number; to: number; day: number; key: string; event: string | null }> = []
+  const hours = read.data.hours, late = lostLowHours(p.week, p.rest, (k) => isLow(levelIn(p.levels, k)), engineDayBegins(p.timezone))
+  const runs: Array<{ from: number; to: number; day: number; key: string; event: string | null; /** Low, but the engine leaves the bids. */ lost: boolean }> = []
   for (const h of hours) {
-    const last = runs.at(-1), key = h.targetKey ?? '', to = (h.hour + 1) % 24
-    if (last && last.key === key && last.event === h.eventName) last.to = to
-    else runs.push({ from: h.hour, to, day: (h.dow + 6) % 7, key, event: h.eventName })
+    const last = runs.at(-1), key = h.targetKey ?? '', to = (h.hour + 1) % 24, day = (h.dow + 6) % 7, lost = !h.eventName && late.has(`${day}-${h.hour}`)
+    if (last && last.key === key && last.event === h.eventName && last.lost === lost) last.to = to
+    else runs.push({ from: h.hour, to, day, key, event: h.eventName, lost })
   }
   const event = p.special.find((e) => e.enabled), held = mine.filter((c) => c.run?.ceiling?.binding)
   const note = (r: (typeof runs)[number], i: number): ReactNode => {
@@ -107,7 +107,7 @@ function NextTab({ p, touch, mine }: { p: Plan; touch: Touch | null; mine: reado
     if (l.gone) return <Tag tone="warning">Level is deleted: bids stay</Tag>
     if (!r.key) return <span className="ads-sub">No level: bids stay</span>
     if (i === 0 && held.length) return <Tag tone="info">{held.length} {held.length === 1 ? 'campaign' : 'campaigns'} held by your price limit</Tag>
-    if (l.low && late.some((x) => x.day === r.day && x.from === r.from)) return <span className="ads-sub">Third time low that day: bids stay as before</span>
+    if (r.lost) return <span className="ads-sub">Not low: already low 2 times that day. Bids stay as before</span>
     if (isLow(l)) return <span className="ads-sub">Bids go back at {hh(r.to)}</span>
     return r.event ? <span className="ads-sub">Special day “{r.event}”</span> : ''
   }
@@ -117,7 +117,7 @@ function NextTab({ p, touch, mine }: { p: Plan; touch: Touch | null; mine: reado
       {!p.on ? <Banner tone="info" title="The plan is off">This is what it would do. It sets nothing now.</Banner> : event && <Banner tone="info" title={`${event.name} rules from ${daySaid(event.startsAt, p.timezone)}`}>{new Date(event.startsAt) > new Date() ? 'Until then the week below counts.' : `Until ${daySaid(event.endsAt, p.timezone, true)}. Then the week goes on.`}</Banner>}
       {known && <Sparkline values={hours.map((h) => clickCosts(levelIn(p.levels, h.targetKey ?? ''), prices.normal!))} label="Price of a click, next 24 hours" format={prices.money!} fluid height={64} domain={[0, null]} />}
       <Table label="Next 24 hours" columns={['From', 'To', 'Level', 'What Nexus sets', 'A click costs about', 'Note']} align={[undefined, undefined, undefined, undefined, 'right', undefined]}
-        rows={runs.map((r, i) => { const l = levelIn(p.levels, r.key); return { id: String(i), cells: [i === 0 ? <b key="n">Now</b> : hh(r.from), hh(r.to), <Lv key="l" level={l} />, levelSays(l, prices.money ?? ((c) => (c / 100).toFixed(2))), r.key && !l.gone ? priceWords(l, prices) || '–' : '–', note(r, i)] } })} />
+        rows={runs.map((r, i) => { const l = levelIn(p.levels, r.key); return { id: String(i), cells: [i === 0 ? <b key="n">Now</b> : hh(r.from), hh(r.to), <Lv key="l" level={l} />, r.lost ? 'Nothing' : levelSays(l, prices.money ?? ((c) => (c / 100).toFixed(2))), r.key && !l.gone && !r.lost ? priceWords(l, prices) || '–' : '–', note(r, i)] } })} />
     </div>
   )
 }

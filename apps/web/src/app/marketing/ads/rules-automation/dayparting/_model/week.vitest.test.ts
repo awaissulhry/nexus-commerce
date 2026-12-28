@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  at, copyDay, dayWords, emptyWeek, hiddenHours, hoursOf, lowTooOften, momentIn, next24, nextChange, paint, rowsOfWeek, weekOf, weekOfRows, weekWords, whenWords, windowsOf,
-  changedHours, paintSpots, spotsFromText, spotsToText, spotWindows, spotWords, windowsToSave, type PlanWindow,
+  at, copyDay, dayWords, emptyWeek, engineDayBegins, hiddenHours, hoursOf, lostLowHours, momentIn, next24, nextChange, paint, rowsOfWeek, weekOf, weekOfRows, weekWords, whenWords, windowsOf,
+  changedHours, paintSpots, spotsFromText, spotsToText, spotWindows, spotWords, windowsToSave, type PlanWindow, type Week,
 } from './week'
 
 /** The engine's own rule (apps/api rank-controller.ts): the first row that covers the hour, no days = every day. */
@@ -71,14 +71,21 @@ describe('the week of an hourly plan', () => {
     expect(hoursOf(week, 'min')).toBe(25)
   })
 
-  it('a third low start of a day, also when the night began the day before', () => {
-    const low = (k: string) => k === 'min'
+  it('low hours that do not work: from the third start of the engine\'s day, which begins at midnight UTC', () => {
+    const low = (k: string) => k === 'min', of = (week: Week, begins = 1) => spotWords(lostLowHours(week, '', low, begins))
     let week = paint(emptyWeek(), 'min', (_d, h) => h < 6 || h === 23)
-    expect(lowTooOften(week, '', low)).toEqual([]) // 23:00 is one start, and the night after midnight goes on
+    expect(of(week)).toBe('') // 23:00 is one start, and the night after midnight goes on
     week = paint(week, 'min', (d, h) => d === 3 && ((h >= 8 && h < 10) || (h >= 15 && h < 17)))
-    expect(lowTooOften(week, '', low)).toEqual([{ day: 3, starts: 3, from: 23, to: 24 }])
-    expect(lowTooOften(emptyWeek('own'), 'min', low)).toEqual([])
-    expect(lowTooOften(emptyWeek(), 'min', low)).toEqual([]) // low all week: no start at all
+    expect(of(week)).toBe('Thu 23:00–24:00, Fri 00:00–01:00') // at 01:00 a new day begins, and the night goes on low
+    // As the engine ran it in Rome in winter (low-bid-calendar.vitest.test.ts): the night begins an hour late, too.
+    const three = paint(emptyWeek(), 'min', (_d, h) => h < 7 || h === 10 || h === 14)
+    expect(of(three)).toBe('Every day 00:00–01:00 and 14:00–15:00')
+    expect(of(three, 2)).toBe('Every day 00:00–02:00 and 14:00–15:00')
+    // Two by day on Friday only: the night to Saturday is Friday's third.
+    expect(of(paint(emptyWeek(), 'min', (d, h) => (d === 4 && (h === 10 || h === 14)) || (d === 5 && h < 7)))).toBe('Sat 00:00–01:00')
+    expect(lostLowHours(emptyWeek('own'), 'min', low, 1).size).toBe(0)
+    expect(lostLowHours(emptyWeek(), 'min', low, 1).size).toBe(0) // low all week: no start at all
+    expect([engineDayBegins('Europe/Rome', new Date('2026-12-28T10:00:00Z')), engineDayBegins('Europe/Rome', new Date('2026-07-28T10:00:00Z')), engineDayBegins('America/New_York', new Date('2026-12-28T10:00:00Z')), engineDayBegins('UTC')]).toEqual([1, 2, 19, 0])
   })
 
   it('copies a day, and tells what comes next', () => {
