@@ -67,6 +67,7 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/is not a Sponsored Products campaign \(it is (Sponsored (?:Brands|Display))\)/, (m) => `Nexus cannot change this of ${m[1]} yet. Change it at Amazon`],
   [/is a (Sponsored (?:Brands|Display))[^.]*campaign\. Nexus changes/, (m) => `Nexus cannot change this of ${m[1]} yet. Change it at Amazon`],
   // ── what holds Nexus ──
+  [/ebay ads automation state is halted/i, 'eBay ads automation is stopped. Start it again at the top of the page first'],
   [/ads automation is stopped|automation_halted/, 'All ads automation is stopped. Start it again at the top of the page first'],
   [/connection mode=|needs production|connection_mode_not_production/, 'This market runs in test mode: nothing goes to Amazon'],
   [/writes are not enabled for this Amazon Ads profile/, 'Nexus may not write to this market yet. You open it in Ads settings'],
