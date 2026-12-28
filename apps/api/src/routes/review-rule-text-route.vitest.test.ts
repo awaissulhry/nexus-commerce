@@ -51,7 +51,7 @@ describe('N3 — a rule’s own e-mail text through the routes', () => {
     database = await formulaDatabase()
     await inside(async () => {
       await database.client.reviewRule.create({ data: { id: 'rule-shop', name: 'Shop', scope: 'SHOPIFY', isActive: true, exclusions: [] } })
-      await database.client.brandSettings.create({ data: { websiteUrl: 'https://shop.example.test' } as never })
+      await database.client.brandSettings.create({ data: { websiteUrl: 'https://shop.example.test', contactEmail: 'shop@example.test' } as never })
     })
     app = Fastify()
     app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })

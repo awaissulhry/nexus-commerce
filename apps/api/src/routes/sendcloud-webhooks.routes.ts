@@ -378,6 +378,8 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
         if (isDirect) {
           void (async () => {
             try {
+              // Nobody pressed for this mail: it has a switch of its own.
+              if (!(await import('../services/email/transport.js')).autoBuyerMailsOn()) return
               const { sendShipmentEmail } = await import('../services/email/index.js')
               // Need full order for email — re-fetch with the
               // customer fields. Cheap; webhook is rare.

@@ -43,8 +43,12 @@ type Source = Prisma.MessageSourceGetPayload<{ select: typeof SOURCE }>
 
 /** Every address that is ours: a mail from one of them is no buyer. */
 async function ownAddresses(): Promise<Set<string>> {
-  const rows = await prisma.messageSource.findMany({ where: { OR: [{ address: { not: null } }, { sendingAddress: { not: null } }] }, select: { address: true, sendingAddress: true } })
-  return new Set(rows.flatMap((row) => [row.address, row.sendingAddress]).flatMap((address) => (address ? [address.toLowerCase()] : [])))
+  const [rows, company] = await Promise.all([
+    prisma.messageSource.findMany({ where: { OR: [{ address: { not: null } }, { sendingAddress: { not: null } }] }, select: { address: true, sendingAddress: true } }),
+    // Buyers answer to this one, so our own people write from it too.
+    prisma.brandSettings.findFirst({ orderBy: { createdAt: 'asc' }, select: { contactEmail: true } }),
+  ])
+  return new Set([...rows.flatMap((row) => [row.address, row.sendingAddress]), company?.contactEmail?.trim()].flatMap((address) => (address ? [address.toLowerCase()] : [])))
 }
 
 /** Google asks once whether mails may be forwarded here, and sends a number to type in: a person must see it. */
