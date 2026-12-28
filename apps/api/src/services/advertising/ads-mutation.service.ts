@@ -1376,8 +1376,11 @@ export async function claimEntityWrite(
       })
       if (blockers.some((b) => isBlockingWrite(b, now))) return false
 
+      // Its own rows may be IN_FLIGHT already while the queue row still waits: a process that ended between this claim and
+      // the taking of the queue row left them so. Not claimed again, such a write was put off every 20 seconds for a day.
+      // Of two workers that both come this far only one takes the queue row (compare-and-set in the worker), so none is sent twice.
       const claimed = await tx.adMutation.updateMany({
-        where: { outboundQueueId, state: 'PENDING' },
+        where: { outboundQueueId, state: { in: ['PENDING', 'IN_FLIGHT'] } },
         data: { state: 'IN_FLIGHT', attempts: { increment: 1 } },
       })
       // A queue row enqueued before ZD.1 has no typed rows, so there is nothing
