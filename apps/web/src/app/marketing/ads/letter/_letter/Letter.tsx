@@ -33,7 +33,7 @@ import './letter.css'
 
 interface Week { monday: string; digest: { gates: Gates; totals: { acted: number; proposed: number }; effect: { bidMoves: number; budgetMoves: number; placementMoves: number } }; moves: { up: Move[]; down: Move[] }; judge: Record<AdsTodayHelp, number> }
 const ADS = '/marketing/ads', Part = ({ n, title, right, children }: { n: number; title: string; right?: ReactNode; children: ReactNode }) => <section><h2><span aria-hidden>{n}</span>{title}{right}</h2>{children}</section>
-const Pct = ({ v, good }: { v: number | null; good?: boolean }) => (v === null ? <span className="ads-muted">–</span> : <span className={good === undefined ? 'ads-l-pct' : good ? 'ads-l-pct good' : 'ads-l-pct bad'}>{v > 0 ? '+' : v < 0 ? '−' : ''}{Math.abs(v).toFixed(0)}%</span>)
+const Pct = ({ v, good }: { v: number | null; good?: boolean }) => (v === null ? <span className="ads-muted">–</span> : <span className={good === undefined ? 'ads-l-pct' : good ? 'ads-l-pct good' : 'ads-l-pct bad'}>{Math.round(v) > 0 ? '+' : Math.round(v) < 0 ? '−' : ''}{Math.abs(Math.round(v))}%</span>)
 
 export function Letter() {
   const [q, put] = useAddress(), where = useWhere(), list = useRead<{ weeks: AdsTodayWeek[] }>('today/weeks'), weeks = list.data?.weeks ?? null, at = weeks?.find((w) => w.monday === q.get('week')) ?? weeks?.[0] ?? null, days = at ? { from: at.monday, to: at.sunday } : null, go = !!at && where.ready, newest = !!at && at.monday === weeks?.[0]?.monday

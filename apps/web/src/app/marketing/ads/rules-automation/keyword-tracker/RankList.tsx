@@ -84,7 +84,7 @@ export function RankList(p: RankListProps) {
       { colId: 'asof', headerName: 'Week of the number', width: 162, hide: true, cellClass: 'nds-ag-cell', valueGetter: (x) => (!x.data ? '' : x.data.r.share != null ? (p.week ? weekWords(p.week) : '') : x.data.r.seen ? `last ${lastDay(x.data.r.seen.week)}` : 'Never') },
       { colId: 'market', headerName: 'Market', width: 110, hide: true, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && marketName(x.data.r.market) },
       num('alone', 'Best product alone', 164, (r) => r.best?.share ?? null, (_, v) => pct(v)), num('views', 'Views a week, all sellers', 194, (r) => r.views, (_, v) => int(v)), num('orders', 'Of orders', 112, (r) => (r.share == null ? null : r.w?.orderShare ?? null), (_, v) => pct(v)),
-      num('grow', 'Change of searches', 162, (r) => change(r.searches, r.before), (_, v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(0)}%`),
+      num('grow', 'Change of searches', 162, (r) => change(r.searches, r.before), (_, v) => `${Math.round(v) > 0 ? '+' : Math.round(v) < 0 ? '−' : ''}${Math.abs(Math.round(v))}%`),
       { colId: 'sign', headerName: 'Look at this', width: Math.max(wide(136, (l) => [signOf(l.r)?.word ?? null], 40), fitWidth([...ACT_WORDS, 'goes in 20 s'], { min: 0, more: 26 })), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && (x.data.act?.words ?? signOf(x.data.r)?.word ?? ''), cellRenderer: ({ data: l }: Cell) => <SignCell r={l.r} act={l.act} /> },
     ] satisfies ColDef<Line>[]).map((c): ColDef<Line> => ({ ...c, equals: () => false }))
   }, [p.rows, market, p.adDays, p.week]) // eslint-disable-line react-hooks/exhaustive-deps
