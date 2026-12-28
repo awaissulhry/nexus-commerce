@@ -98,3 +98,36 @@ describe('🔴 an older week, and a newer file with one sum for the whole month'
   })
 })
 
+describe('🔴 a line steps back only for the same thing', () => {
+  /** A file with just these columns; one ad group, 1 to 7 March. */
+  const of = (columns: string[], ...lines: Array<[clicks: number, ...names: string[]]>) => ['Date range,Campaign ID,Ad product,Impressions,Clicks,Total cost,Sales,Ad group ID,' + columns.join(','), ...lines.map(([n, ...names]) => ['"Mar 01, 2026 - Mar 07, 2026"', '901', 'Sponsored Products', 1000, n, '5.50', '30.00', 'g1', ...names].join(','))].join('\n')
+  const ID = 'Ad ID', ASIN = 'Advertised product ID', SKU = 'Advertised product SKU', KEY = 'Target ID', WORD = 'Targeting', MATCH = 'Targeting match type', SEARCH = 'Search term', PLACE = 'Placement classification'
+  const two = async (a: string, b: string) => { await emptied(); await readIn(a); const seen = await look(b); await readIn(b); const s = await report(); return { clicks: s.metrics[0]!.current, unsure: s.unsure?.lines ?? 0, look: { new: seen.rowsNew, same: seen.rowsUnchanged, other: seen.rowsConflicting, unsure: seen.rowsUnsure } } }
+  const other = { clicks: 50, unsure: 0, look: { new: 1, same: 0, other: 0, unsure: 0 } }, newer = { clicks: 30, unsure: 0, look: { new: 0, same: 0, other: 1, unsure: 0 } }, unsure = { clicks: 50, unsure: 2, look: { new: 1, same: 0, other: 0, unsure: 1 } }
+  it.each([
+    ['another product, without the number of the ad', [SKU], ['LAMP-S'], ['LAMP-L']], ['another product number (ASIN)', [ASIN], ['B0LAMP0001'], ['B0LAMP0002']], ['the same ASIN under another SKU', [ASIN, SKU], ['B0LAMP0001', 'LAMP-S'], ['B0LAMP0001', 'LAMP-S-FBM']],
+    ['another ad', [ID], ['a1'], ['a2']], ['another keyword, without its number', [ID, WORD, MATCH], ['a1', 'blue lamp', 'EXACT'], ['a1', 'red lamp', 'EXACT']], ['the same keyword with another match', [ID, WORD, MATCH], ['a1', 'blue lamp', 'EXACT'], ['a1', 'blue lamp', 'BROAD']],
+    ['another place', [ID, PLACE], ['a1', 'Top of search'], ['a1', 'Product pages']], ['another search', [ID, SEARCH], ['a1', 'lamp'], ['a1', 'lamps']],
+  ] as const)('%s: both count', async (_name, columns, a, b) => { expect(await two(of([...columns], [20, ...a]), of([...columns], [30, ...b]))).toEqual(other) })
+  it.each([
+    ['the same product', [SKU], ['LAMP-S'], ['LAMP-S']], ['the same ad, and the product has another name now', [ID, SKU], ['a1', 'LAMP-S'], ['a1', 'LAMP-S-2']], ['the same ad, and this line came without its product', [ID, SKU], ['a1', 'LAMP-S'], ['a1', '']],
+    ['the same keyword by its number', [ID, KEY, WORD], ['a1', 't1', 'blue lamp'], ['a1', 't1', 'Blue lamp']], ['nothing but the ad group in both files', [], [], []],
+  ] as const)('%s: the newer one', async (_name, columns, a, b) => { expect(await two(of([...columns], [20, ...a]), of([...columns], [30, ...b]))).toEqual(newer) })
+  it.each([
+    ['one file names the product, the other one does not', of([SKU], [20, 'LAMP-S']), of([], [30])], ['the number of the ad in one, its product in the other', of([ID], [20, 'a1']), of([SKU], [30, 'LAMP-S'])],
+    ['one file has the places, the other one their sum', of([ID, PLACE], [20, 'a1', 'Top of search']), of([ID], [30, 'a1'])], ['a keyword in one, not in the other', of([ID], [20, 'a1']), of([ID, KEY], [30, 'a1', 't1'])],
+  ])('%s: nobody can know, so both count, and the page says it', async (_name, a, b) => { expect(await two(a, b)).toEqual(unsure) })
+  it('a file that names no ad and no product takes the place of the older one, and the look says so before the yes', async () => {
+    await emptied(); await readIn(of([], [20])); expect(await look(of([], [30]))).toMatchObject({ rowsConflicting: 1, rowsNameless: 1 }); expect(await look(of([], [20]))).toMatchObject({ rowsUnchanged: 1, rowsNameless: 0 })
+  })
+  it('files with other columns about another product are no question', async () => { expect(await two(of([ID, SKU], [20, 'a1', 'LAMP-S']), of([SKU], [30, 'LAMP-L']))).toEqual(other) })
+  it('one file with two products and no number of the ad keeps them apart; a sale without its product goes to the only one there is', async () => {
+    await emptied(); expect(await look(of([SKU], [20, 'LAMP-S'], [30, 'LAMP-L']))).toMatchObject({ rowsNew: 2, rowsMerged: 0 }); expect(await look(of([SKU], [0, ''], [20, 'LAMP-S']))).toMatchObject({ rowsNew: 1, rowsMerged: 1 })
+    expect(await look(of([SKU], [0, ''], [20, 'LAMP-S'], [30, 'LAMP-L']))).toMatchObject({ rowsNew: 3, rowsMerged: 0, totals: { clicks: 50 } })
+  })
+  it('the Excel file and the mail say it too', async () => {
+    await two(of([SKU], [20, 'LAMP-S']), of([], [30])); const xlsx = await inside(() => exportReport({ reportId: 'console-import', from: '2026-03-01', to: '2026-03-31', marketplaces: [], adProducts: [], search: '', groupBy: [], columns: [] } as never, 'xlsx', ALL))
+    expect(xlsx.manifest.unsure).toContain('2 lines of 2026-03-01 → 2026-03-07')
+  })
+})
+

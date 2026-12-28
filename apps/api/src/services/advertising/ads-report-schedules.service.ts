@@ -160,7 +160,7 @@ export async function runSchedule(scheduleId: string, now = new Date(), /** A pe
       reportFreshness(toReportQuery(query, null)),
     ])
     // The files of the ads console have lines of several days: what is not in the mail for that, or in it twice, is said like a late day.
-    const staleNote = [out.manifest.notWhole, out.manifest.sharedDays].filter(Boolean).join('. ') || staleNoteFor(fresh.byMarket, win.to)
+    const staleNote = [out.manifest.notWhole, out.manifest.sharedDays, out.manifest.unsure].filter(Boolean).join('. ') || staleNoteFor(fresh.byMarket, win.to)
 
     const windowLabel = `${win.from ?? 'any'} → ${win.to ?? 'any'}`
     const send = await sendEmail({

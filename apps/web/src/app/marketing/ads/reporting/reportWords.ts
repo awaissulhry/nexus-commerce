@@ -226,3 +226,9 @@ export const daysSaid = (d: { from: string; to: string }): string => (d.from ===
 export const notWholeSaid = (n: { lines: number; from: string; to: string }): string => n.lines === 1
   ? `1 line of your files has one sum for ${daysSaid(n)}. That is more than the days you chose, so it is not in the numbers.`
   : `${count(n.lines)} lines of your files have one sum each for days from ${dayWords(n.from)} to ${dayWords(n.to)}. That is more than the days you chose, so they are not in the numbers.`
+/** Lines of two files that can be the same, and nobody can know: one file lacks a column that the other one has. `d`: the days, in the report. */
+export const unsureSaid = (n: number, d?: { from: string; to: string }): string =>
+  `${plural(n, 'line')}${d ? ` of ${daysSaid(d)}` : ' of this file'} can be the same as ${n === 1 ? 'one' : 'lines'} of another file. One of the two files does not name the ad, the product, the keyword or the place, so nobody can know. ${d ? 'All of them are in the numbers' : 'All of them will count'}. Files with the same columns can be told apart.`
+/** Before the yes: the file names no ad and no product, and neither did the older one. */
+export const namelessSaid = (n: number): string =>
+  `${plural(n, 'line')} ${n === 1 ? 'has' : 'have'} other numbers than before, for the same days. This file names no ad and no product. If it is about another product than the older file, throw it away and take the file with the column “Ad ID”.`
