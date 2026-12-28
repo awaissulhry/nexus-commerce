@@ -62,7 +62,7 @@ import {
   recordCampaignLiveWrite,
 } from '../services/advertising/ads-write-gate.js'
 import { PORTFOLIO_CAP_FIELDS, queuedWriteLever } from '../services/advertising/ads-authority-pins.js'
-import { takeBackEnded } from '../services/advertising/take-back-end.js'
+import { isWayBack, takeBackEnded } from '../services/advertising/take-back-end.js'
 
 interface AdsJobData {
   queueId: string
@@ -1018,14 +1018,16 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     // by field, only where Nexus still holds the rejected value. An ad group's default bid has no sync to correct it. A
     // transient failure that ran out of retries keeps the value: the failed-write reconcile sweep sends it again — but not a
     // bid a stop's memory stands behind: that one shows what Amazon holds, and is asked again.
-    if (permanent || (await hasBidMemory(payload, lowBid)) || isLoneGiveBack(payload, row.payload)) {
+    // A way back of what that sweep does not send (a budget, a state, a name) ends here: Nexus shows what Amazon has, and it can be pressed again.
+    const ends = !permanent && !payload.fieldChanges.every((c) => c.field === 'bid' || c.field === 'defaultBid') && (await isWayBack(queueId))
+    if (permanent || ends || (await hasBidMemory(payload, lowBid)) || isLoneGiveBack(payload, row.payload)) {
       await putBackRefusedWrite(payload, { queueId, refused: permanent && finalNo(result.error) }).catch((err) => logger.warn('[ads-sync.worker] could not put back a rejected write', {
         queueId, entityType: payload.entityType, entityId: payload.entityId, error: err instanceof Error ? err.message : String(err),
       }))
       await keepLostGiveBack(payload, row.payload)
       await wishRefusedAtDispatch(payload, row.payload, { amazon: result.error }, `Amazon says ${result.error ?? 'no'}`)
     }
-    if (permanent) await takeBackEnded(queueId, `Amazon says ${result.error ?? 'no'}`)
+    if (permanent || ends) await takeBackEnded(queueId, ends ? 'Amazon did not answer, or was too busy' : `Amazon says ${result.error ?? 'no'}`)
     /**
      * BID.S9 — a write that terminally failed must not wait to be discovered on page-load: the
      * 2026-07 phantom cuts sat undetected for 32 days because nothing said "Amazon refused this".
@@ -1176,7 +1178,7 @@ export async function reclaimCrashedAdWrites(
       },
     })
     for (const r of stale) await settleAdMutations(r.id, 'FAILED', { isDead: true, error: reason })
-    await putBackUnsentBids(stale.map((r) => r.id))
+    await putBackUnsentBids(stale.map((r) => r.id), 'it broke off on its way, and Nexus does not know if Amazon got it')
     logger.warn('[ads-sync.worker] dead-lettered stale IN_PROGRESS ad writes', { count: stale.length })
     // BID.S9 — one summarised notice per sweep, not one per row: the count is the story here.
     void import('../services/advertising/ads-automation-notify.service.js')
@@ -1211,14 +1213,16 @@ export async function reclaimCrashedAdWrites(
 /**
  * Writes that expired unsent: a bid a stop's memory stands behind (its low bid or its give-back, one of an older release
  * too) goes back to the bid it was to replace, so Nexus does not read as given back while Amazon holds 2¢, and the next
- * give-back asks again. Every other field keeps its value, as before.
+ * give-back asks again. A way back that never left ends: Nexus has the newer value again, as Amazon. Every other field keeps its value, as before.
  */
-async function putBackUnsentBids(queueIds: readonly string[]): Promise<void> {
+async function putBackUnsentBids(queueIds: readonly string[], brokeOff?: string): Promise<void> {
   for (const queueId of queueIds) {
-    await takeBackEnded(queueId, 'it waited more than a day and was never sent')
+    const back = await isWayBack(queueId)
+    if (back) await takeBackEnded(queueId, brokeOff ?? 'it waited more than a day and was never sent')
     try {
       const payload = await dispatchPayloadFromMutations(queueId)
       if (!payload) continue
+      if (back && !brokeOff) { await putBackRefusedWrite(payload, { queueId }); continue }
       const stored = (await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } }))?.payload
       if (await hasBidMemory(payload, lowBidWriteOf(stored))) await putBackRefusedWrite(payload, { queueId })
       else if (isLoneGiveBack(payload, stored)) { await putBackRefusedWrite(payload, { queueId }); await keepLostGiveBack(payload, stored) }
