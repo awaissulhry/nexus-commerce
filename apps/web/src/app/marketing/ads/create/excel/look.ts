@@ -145,6 +145,15 @@ const TOO: Readonly<Record<string, (v: string, l: string) => string>> = {
   changedRows: (v, l) => `${v} lines change something. More than ${l} is a lot for one file.`, archives: (v, l) => `${v} things are archived for ever. More than ${l} at once is a lot.`,
   pauses: (v, l) => `${v} things are paused. More than ${l} at once is a lot.`, largeBidChanges: (v, l) => `${v} bids move more than 50%. More than ${l} looks like a wrong comma.`,
 }
+const SAVE_NEW = 'Open it in Excel, choose “Save as”, keep it as a new .xlsx file, and upload that one'
+const NOT_OURS = 'This is not the file that Nexus made. Download it here, change that one, and upload it'
+const FILE_SAYS: ReadonlyArray<[RegExp, string]> = [
+  [/ZIP header|not_xlsx/i, `This is not a file of Excel. ${SAVE_NEW}`], [/\.xlsm\b/i, `A file with macros (.xlsm) cannot come back. ${SAVE_NEW}`],
+  [/exceeds the .*limit|over 50 MB/i, 'The file is over 50 MB. Download less at once, for example one market'], [/\brows\b.*(limit|split)/i, 'The file has too many lines: 100,000 at most. Download less at once, for example one market'],
+  [/bulksheet: no "Entity" column|No data sheet/i, NOT_OURS], [/ZIP directory|ZIP64|internal entries|streaming reader|Validation failed|cannot read this file|^Refused\b/i, `Nexus cannot read this file. ${SAVE_NEW}`],
+]
+/** Why a file was not taken, in words for the person who saved it. What nobody knew before stays as the server says it. */
+export const fileSays = (words: string): string => FILE_SAYS.find(([re]) => re.test(words))?.[1] ?? words
 export const tooMuch = (list: readonly Breach[]): string[] => list.map((b) => TOO[b.metric]?.(count(b.value), count(b.limit)) ?? b.message)
 
 /** What Nexus noticed while it read the file. Its own sheets are in every file, and the mistakes stand in the yellow box. */
