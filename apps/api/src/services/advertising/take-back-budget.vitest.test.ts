@@ -102,9 +102,9 @@ describe('🔴 a way back that did not arrive after all', () => {
     const id = await set(10, 13); await undo(id); await inside(async () => { await db().outboundSyncQueue.updateMany({ where: { syncStatus: 'PENDING' }, data: { createdAt: new Date(Date.now() - 30 * 3_600_000) } }); await (await import('../../workers/ads-sync.worker.js')).expireStalePendingAdWrites() }); await stands(id, 13); expect((await undo(id)).body.reversed).toBe(1)
   })
   it('it is refused before the mark is there', async () => {
-    const id = await set(10, 13); let n = 0
-    // The first read of the mark's own row waits until the worker is through.
-    world.gate = () => (n++ ? denied('spend_ceiling') : OPEN); meanwhile('advertisingActionLog.update', 1, drain, true); await undo(id); await stands(id, 13)
+    const id = await set(10, 13)
+    // The first read of the mark's own row waits until the worker is through. Only the worker asks for a write that stands in the queue.
+    world.gate = (ask) => ((ask as { queueId?: string | null }).queueId ? denied('spend_ceiling') : OPEN); meanwhile('advertisingActionLog.update', 1, drain, true); await undo(id); await stands(id, 13)
   })
   it('a bid too', async () => {
     const r = await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 45 }, actor: 'user:kim', manual: true, applyImmediately: true } as never)); await drain(); const id = r.actionLogId!
