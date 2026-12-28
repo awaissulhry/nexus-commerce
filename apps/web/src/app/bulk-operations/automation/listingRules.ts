@@ -6,7 +6,7 @@
  */
 import type { ActionImpact } from '@/design-system/grid/actions/registry'
 import { call, each, json, useList } from './automationApi'
-import { conditionWords, type LiveChanges, type RuleRow } from './automationModel'
+import { conditionWords, onlyWrites, type LiveChanges, type RuleRow } from './automationModel'
 import type { StatusWords } from '../history/historyModel'
 
 export interface ListingRun { id: string; status: string; dryRun: boolean; startedAt: string; actionResults: unknown; errorMessage: string | null; sku?: string | null; triggerData?: unknown }
@@ -41,10 +41,10 @@ const what = (r: ListingRule) => [r.changes.prices && 'prices', r.changes.stock 
 export function sendsWords(r: ListingRule): { words: string; pill: boolean } {
   const list = what(r)
   if (!list.length) return { words: 'Nothing', pill: false }
-  return r.dryRun ? { words: 'Nothing, it only says it', pill: false } : { words: `Sends ${list.join(' and ')}`, pill: true }
+  return r.dryRun || onlyWrites(r) ? { words: 'Nothing, it only says it', pill: false } : { words: `Sends ${list.join(' and ')}`, pill: true }
 }
 /** The question before a rule that sends is turned on; null = no question. */
-export const turnOnQuestion = (r: ListingRule) => (!r.enabled && !r.dryRun && what(r).length ? { title: `Turn on “${r.name}”?`, consequences: [`When somebody starts the check, it sends ${what(r).join(' and ')} to the channels`, ...(r.changes.prices ? ['A listing with its own price loses it: it follows the shared price again, and there is no Undo for a rule'] : []), 'It does not wait for approval'] } : null)
+export const turnOnQuestion = (r: ListingRule) => (!r.enabled && !r.dryRun && !onlyWrites(r) && what(r).length ? { title: `Turn on “${r.name}”?`, consequences: [`When somebody starts the check, it sends ${what(r).join(' and ')} to the channels`, ...(r.changes.prices ? ['A listing with its own price loses it: it follows the shared price again, and there is no Undo for a rule'] : []), 'It does not wait for approval'] } : null)
 
 /** The window said "external-id:" before the name. */
 export const DELETE_WORDS = { subject: () => 'To delete' }

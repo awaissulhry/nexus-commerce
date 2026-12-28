@@ -11,6 +11,7 @@
  * fired the trigger. Failures log and move on.
  */
 
+import prisma from '../../db.js'
 import { evaluateAllRulesForTrigger } from '../automation-rule.service.js'
 import { logger } from '../../utils/logger.js'
 
@@ -50,6 +51,10 @@ export interface ScheduleFiredContext {
 export interface BulkCronTickContext {
   /** ISO timestamp of the tick — useful for time-based rules. */
   tickAt: string
+}
+
+export interface BulkJobsFailingContext {
+  jobs: { /** Bulk jobs that failed in the last hour. */ failed: number; /** All that ended in it. */ finished: number; /** 0..1 */ failureRate: number; lastFailedName: string | null; lastFailedKind: string | null }
 }
 
 /** The context a finished job gives its rules — also what AUTO-2's "Try it" tests a rule against (bulk-rule-try.ts). */
@@ -153,4 +158,39 @@ export async function fireBulkCronTick(): Promise<void> {
     trigger: 'bulk_cron_tick',
     context: ctx,
   })
+}
+
+// ── Many bulk jobs fail ─────────────────────────────────────────────
+
+/** "Many": fewer than this in one hour is an ordinary day. A rule may ask for more with a condition. */
+export const FAILING_JOBS = 5
+const HOUR_MS = 60 * 60_000
+const ENDED = ['COMPLETED', 'PARTIALLY_COMPLETED', 'FAILED'] as const
+
+/** What stands in the last hour. Counted from the jobs themselves, so also a job that ended with a crash is in it. */
+export async function bulkJobsFailingContext(now = new Date()): Promise<BulkJobsFailingContext> {
+  const completedAt = { gt: new Date(now.getTime() - HOUR_MS), lte: now }
+  const [finished, failed, last] = await Promise.all([
+    prisma.bulkActionJob.count({ where: { completedAt, status: { in: [...ENDED] } } }),
+    prisma.bulkActionJob.count({ where: { completedAt, status: 'FAILED' } }),
+    prisma.bulkActionJob.findFirst({ where: { completedAt, status: 'FAILED' }, orderBy: { completedAt: 'desc' }, select: { jobName: true, actionType: true } }),
+  ])
+  return { jobs: { failed, finished, failureRate: finished ? failed / finished : 0, lastFailedName: last?.jobName ?? null, lastFailedKind: last?.actionType ?? null } }
+}
+
+/**
+ * The 15-minute clock: fires `bulk_jobs_failing` when many jobs failed in the last hour. A rule that ran for it in this hour is left
+ * out, so one bad hour is one run and not four; its own run rows say so, for every server. Everything else (dry run, daily cap,
+ * approval of prices and stock, history) is the engine's, as for every other start.
+ */
+export async function fireBulkJobsFailing(now = new Date()): Promise<{ failed: number; rules: number }> {
+  const rules = await prisma.automationRule.findMany({ where: { domain: DOMAIN, trigger: 'bulk_jobs_failing', enabled: true, autonomyLevel: { not: 'OFF' } }, select: { id: true } })
+  if (rules.length === 0) return { failed: 0, rules: 0 }
+  const context = await bulkJobsFailingContext(now)
+  if (context.jobs.failed < FAILING_JOBS) return { failed: context.jobs.failed, rules: 0 }
+  // A run whose conditions did not match took nothing up: the next clock may ask that rule again.
+  const ran = await prisma.automationRuleExecution.findMany({ where: { ruleId: { in: rules.map((rule) => rule.id) }, startedAt: { gt: new Date(now.getTime() - HOUR_MS) }, status: { not: 'NO_MATCH' } }, select: { ruleId: true }, distinct: ['ruleId'] })
+  const done = new Set(ran.map((run) => run.ruleId)), ruleIds = rules.map((rule) => rule.id).filter((id) => !done.has(id))
+  if (ruleIds.length > 0) await evaluateAllRulesForTrigger({ domain: DOMAIN, trigger: 'bulk_jobs_failing', context, ruleIds })
+  return { failed: context.jobs.failed, rules: ruleIds.length }
 }

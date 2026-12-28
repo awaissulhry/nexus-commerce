@@ -16,6 +16,9 @@
  *   beta  = 0.1  (trend smoothing)
  *   gamma = 0.3  (seasonal smoothing)
  *
+ * How a SKU sells (its KIND, `kindOf`) picks the method for a history of 30 to 365 days: STEADY → Holt linear, NOW_AND_THEN →
+ * Croston, UNEVEN → SBA. A person may pin another method for a kind (`pins`, Replenishment › Health › Forecast quality).
+ *
  * For per-series optimal fitting (grid search over the parameter space)
  * upgrade to a learned-parameters mode in v0.1; for now these defaults
  * have been validated against retail benchmark datasets and avoid the
@@ -49,6 +52,16 @@ export type ForecastRegime =
   | 'CROSTON'
   | 'SBA'
 
+/** How a SKU sells (Syntetos-Boylan): on most days · now and then in similar sizes · now and then in uneven sizes. */
+export const SKU_KINDS = ['STEADY', 'NOW_AND_THEN', 'UNEVEN'] as const
+export type SkuKind = (typeof SKU_KINDS)[number]
+/** The methods that can run on a year of days. Holt-Winters is not one of them: it needs more than 365 days, and Nexus reads 365. */
+export const PIN_METHODS = ['HOLT_LINEAR', 'CROSTON', 'SBA', 'TRAILING_MEAN'] as const
+export type PinMethod = (typeof PIN_METHODS)[number]
+/** What Nexus takes for a kind when nobody pinned a method. */
+export const AUTOMATIC_METHOD: Record<SkuKind, PinMethod> = { STEADY: 'HOLT_LINEAR', NOW_AND_THEN: 'CROSTON', UNEVEN: 'SBA' }
+export type MethodPins = Partial<Record<SkuKind, PinMethod>>
+
 export interface HwParams {
   alpha?: number
   beta?: number
@@ -65,6 +78,8 @@ export interface ForecastPoint {
 export interface ForecastResult {
   regime: ForecastRegime
   points: ForecastPoint[]
+  /** How the SKU sells; absent for a history of less than 30 days (no kind yet). */
+  kind?: SkuKind
   /** Standard deviation of in-sample residuals — drives the prediction
    *  interval. Returned for debugging / future model selection. */
   residualStdDev: number
@@ -87,6 +102,7 @@ export function forecastDailyDemand(
   history: number[],
   horizon: number,
   params: HwParams = {},
+  pins: MethodPins = {},
 ): ForecastResult {
   const alpha = params.alpha ?? 0.3
   const beta = params.beta ?? 0.1
@@ -118,18 +134,7 @@ export function forecastDailyDemand(
 
   // Regime B — short history (7–29 days): trailing mean, mild interval.
   if (n < MIN_HISTORY_FOR_TREND) {
-    const mean = safe.reduce((a, b) => a + b, 0) / n
-    const sd = stdDev(safe, mean)
-    const points: ForecastPoint[] = []
-    for (let i = 1; i <= horizon; i++) {
-      points.push({
-        step: i,
-        value: Math.max(0, mean),
-        lower80: Math.max(0, mean - Z_80 * sd),
-        upper80: Math.max(0, mean + Z_80 * sd),
-      })
-    }
-    return { regime: 'TRAILING_MEAN', points, residualStdDev: sd }
+    return trailingMeanForecast(safe, horizon)
   }
 
   // Regime C / D — Holt linear or full Holt-Winters depending on length.
@@ -144,16 +149,38 @@ export function forecastDailyDemand(
   // Croston/SBA — a stable demand-RATE estimate that does not decay — for
   // intermittent or lumpy series; keep Holt linear for smooth ones and
   // Holt-Winters when there's a full extra annual cycle.
-  const pattern = demandPattern(safe)
+  const kind = kindOf(safe)
+  const pinned = pins[kind]
+  const method = pinned ?? AUTOMATIC_METHOD[kind]
   let result: ForecastResult
-  if (n > ANNUAL_PERIOD) {
+  if (n > ANNUAL_PERIOD && !pinned) {
     result = holtWintersForecast(safe, horizon, alpha, beta, gamma, ANNUAL_PERIOD)
-  } else if (pattern.nonZero >= 2 && pattern.adi >= ADI_INTERMITTENT) {
-    result = crostonForecast(safe, horizon, pattern.cv2 >= CV2_LUMPY)
+  } else if (method === 'CROSTON' || method === 'SBA') {
+    result = crostonForecast(safe, horizon, method === 'SBA')
+  } else if (method === 'TRAILING_MEAN') {
+    result = trailingMeanForecast(safe, horizon)
   } else {
     result = holtLinearForecast(safe, horizon, alpha, beta)
   }
-  return applyRunRateFloor(result, safe)
+  return { ...applyRunRateFloor(result, safe), kind }
+}
+
+/** How a series of days sells. Fewer than two days with a sale count as steady (nothing to measure): Holt linear stays near 0. */
+export function kindOf(series: number[]): SkuKind {
+  const pattern = demandPattern(series)
+  if (pattern.nonZero < 2 || pattern.adi < ADI_INTERMITTENT) return 'STEADY'
+  return pattern.cv2 >= CV2_LUMPY ? 'UNEVEN' : 'NOW_AND_THEN'
+}
+
+/** The average of all days: the same number for each day ahead. */
+function trailingMeanForecast(series: number[], horizon: number): ForecastResult {
+  const mean = series.reduce((a, b) => a + b, 0) / series.length
+  const sd = stdDev(series, mean)
+  const points: ForecastPoint[] = []
+  for (let i = 1; i <= horizon; i++) {
+    points.push({ step: i, value: Math.max(0, mean), lower80: Math.max(0, mean - Z_80 * sd), upper80: Math.max(0, mean + Z_80 * sd) })
+  }
+  return { regime: 'TRAILING_MEAN', points, residualStdDev: sd }
 }
 
 /* ───────────────────────────────────────────────────────────────────

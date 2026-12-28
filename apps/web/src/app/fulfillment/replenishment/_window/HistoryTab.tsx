@@ -2,8 +2,7 @@
 
 /**
  * ISR v2 RE-3 — History (board R06 lower): every stored suggestion for this SKU and what happened to it
- * (GET …/:productId/history?limit=50). The dismiss reason needs `dismissedReason` in the history read (S4): Coming later;
- * until then the line says "Dismissed".
+ * (GET …/:productId/history?limit=50). A dismissed one says why, who and when.
  */
 import Link from '@/lib/workspaces/Link'
 import { SummaryTable } from '@/design-system/components'
@@ -35,9 +34,6 @@ export function HistoryTab({ history }: { history: WindowRead<HistoryBody> }) {
               r.poId ? <Link className="nds-cell-title-link" href={poHref(r.poId)}>{r.detail}</Link> : r.detail,
             ] }))} />
         )}
-      <p className={styles.small}>
-        <b>Coming later</b>: why a suggestion was dismissed. Until then the line says &quot;Dismissed&quot;.
-      </p>
     </section>
   )
 }

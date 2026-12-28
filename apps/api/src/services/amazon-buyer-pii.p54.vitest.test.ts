@@ -210,7 +210,8 @@ describe('Orders v2026-01-01 buyer personal data (amazon-address PR 0)', () => {
     expect(mod.ORDERS_2026_INCLUDED_DATA).not.toContain('RECIPIENT')
     expect(mod.ORDERS_2026_INCLUDED_DATA).not.toContain('BUYER')
     // Positive control: the list is still the one the sync sends, not emptied.
-    expect(mod.ORDERS_2026_INCLUDED_DATA).toEqual(['PROCEEDS', 'FULFILLMENT'])
+    // CANCELLATION: whether the buyer asked to cancel, and why; it names nobody.
+    expect(mod.ORDERS_2026_INCLUDED_DATA).toEqual(['PROCEEDS', 'FULFILLMENT', 'CANCELLATION'])
   })
 
   it('inside the allowed file, RECIPIENT and BUYER sit on the one line guarded by the constant', () => {

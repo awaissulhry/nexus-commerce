@@ -21,9 +21,19 @@ export const hold = async (ids: readonly string[], reason: string, until: string
   until ? moved(await send<Moved>('POST', `${QUEUE}/snooze`, { orderIds: ids, hold: true, reason, until }), 'snoozed') : moved(await send<Moved>('POST', `${QUEUE}/hold`, { orderIds: ids, reason }), 'held')
 /** Many at once: how many changed, and why the others did not. */
 export interface Many { done: number; not: string[]; error: string | null }
+/** `ids`: the orders that this press put on hold. One that was on hold before is not in it: an Undo must not release it. */
+export interface Held extends Many { ids: string[]; skipped: Array<{ orderId: string; reason: string; detail?: string }> }
 const many = (answer: Answer<Moved>, field: 'held' | 'released' | 'snoozed'): Many => ({ done: answer.data?.[field] ?? 0, not: [...new Set((answer.data?.skipped ?? []).flatMap((one) => one.detail ?? []))], error: answer.error })
-export const holdMany = async (ids: readonly string[], reason: string, until: string | null): Promise<Many> =>
-  until ? many(await send<Moved>('POST', `${QUEUE}/snooze`, { orderIds: ids, hold: true, reason, until }), 'snoozed') : many(await send<Moved>('POST', `${QUEUE}/hold`, { orderIds: ids, reason }), 'held')
+const heldOf = (ids: readonly string[], answer: Answer<Moved>, field: 'held' | 'snoozed'): Held => {
+  const skipped = (answer.data?.skipped ?? []).flatMap((one) => (one.orderId ? [{ orderId: one.orderId, reason: one.reason, ...(one.detail ? { detail: one.detail } : {}) }] : []))
+  const left = new Set(skipped.map((one) => one.orderId))
+  return { ...many(answer, field), ids: answer.data ? ids.filter((id) => !left.has(id)) : [], skipped }
+}
+/** Until Release: the parcels of these orders, and an order without a parcel that is late. */
+export const holdOpen = async (ids: readonly string[], reason: string): Promise<Held> => heldOf(ids, await send<Moved>('POST', `${QUEUE}/hold`, { orderIds: ids, reason }), 'held')
+/** Until a time, at the latest 2 hours before the ship-by of each. `until` null = each as long as that. */
+export const holdUntil = async (ids: readonly string[], reason: string, until: string | null): Promise<Held> => heldOf(ids, await send<Moved>('POST', `${QUEUE}/snooze`, { orderIds: ids, hold: true, reason, ...(until ? { until } : {}) }), 'snoozed')
+export const holdMany = (ids: readonly string[], reason: string, until: string | null): Promise<Held> => (until ? holdUntil(ids, reason, until) : holdOpen(ids, reason))
 /** `undo` = the released orders whose hold can come back exactly: the same reason, the same end. */
 export const releaseMany = async (ids: readonly string[]): Promise<Many & { undo: string[] }> => { const answer = await send<Moved>('POST', `${QUEUE}/release`, { orderIds: ids }); return { ...many(answer, 'released'), undo: answer.data?.undo ?? [] } }
 export const putHoldsBack = async (ids: readonly string[]): Promise<Problem> => {

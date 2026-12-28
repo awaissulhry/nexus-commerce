@@ -179,6 +179,29 @@ describe('"Send 36 units"', () => {
   })
 })
 
+describe('two drafts are open for the same From → To', () => {
+  /** A draft with these units, made after the ones that are there. */
+  const make = (name: string, units: number) => inside(() => db().fbaInboundPlanV2.create({
+    data: { status: 'DRAFT', currentStep: 'CREATE', source: 'automation', name: 'Draft', createdBy: 'x', channelConnectionId: s.account, marketplaceId: 'APJ6JRA9NG5V4', sourceLocationId: main, steps: [], lines: { create: [{ productId: ids[name], quantity: units, looseUnits: units, caseCounts: [] }] } } as never,
+    select: { id: true },
+  }))
+
+  it('the asked SKU goes on in the draft it stands in; the window reads the same one; every other press fills the newest, and no unit twice', async () => {
+    const older = await make('NEED-M', 10)
+    const newest = await make('NEED-XL', 4)
+    const asked = await press({ productIds: [ids['NEED-M']] })
+    expect(asked).toMatchObject({ planId: older.id, lines: [{ sku: 'NEED-M', units: 10, need: 25, added: false }] })
+    expect((await inside(() => send.readSendDraft({ productIds: [ids['NEED-M']], from: 'TEST-MAIN', market: 'IT' }))).draftId).toBe(older.id)
+    expect((await inside(() => send.readSendDraft({ productIds: [ids['NEED-S']], from: 'TEST-MAIN', market: 'IT' }))).draftId).toBe(newest.id)
+    const all = await press()
+    expect(all.planId).toBe(newest.id)
+    // 10 of the 25 stand in the older draft: the newest gets the 15 that are missing.
+    expect(await stored(newest.id)).toEqual({ 'NEED-XL': 4, 'NEED-S': 4, 'NEED-L': 3, 'NEED-M': 15 })
+    expect(await stored(older.id)).toEqual({ 'NEED-M': 10 })
+    expect(unitsOf(await press())).toEqual({ 'NEED-XL': 4, 'NEED-S': 4, 'NEED-L': 3, 'NEED-M': 15 })
+  })
+})
+
 describe('nothing to send = no draft', () => {
   it.each([
     ['need 0', 'NEED-NOTHING', 'NO_NEED'],

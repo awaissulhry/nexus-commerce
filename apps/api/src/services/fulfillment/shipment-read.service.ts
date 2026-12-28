@@ -22,11 +22,12 @@ import { voidUnconfirmedIds } from './void-unconfirmed.js'
 import { askField, asksOf } from './ask-first.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
-import { doesNotWaitWhere, hiddenUntil, hasPrintedLabel, hiddenWhere, notHiddenWhere, standsStill, WAIT_SELECT, type WaitRow } from './order-wait.js'
+import { doesNotWaitWhere, heldByPersonWhere, hiddenUntil, hasPrintedLabel, notHiddenWhere, putAsideWhere, standsStill, WAIT_SELECT, type WaitRow } from './order-wait.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
 import { notPaidIds, openPayments } from '../orders/unpaid.js'
 import { isStillPaid, notStillPaidWhere, stillPaidWhere } from './label-still-paid.js'
 import { CUSTOMS_PRODUCT, customsGaps, customsPieces, customsWords, leavesTheEu } from './customs-goods.js'
+import { amazonLabelOptions } from './label-extras.js'
 import { parcelWeightGrams } from './parcel-weight.js'
 import { addressMovedWhere, addressNotMovedWhere, isAddressMoved } from '../orders/address-moved.js'
 import { parcelLines } from './parcel-lines.js'
@@ -247,6 +248,9 @@ export function parseShipQueueTab(value: unknown): ShipQueueTab | null {
   return 'ready'
 }
 
+/** The On hold tab: the orders whose parcel is held, and the orders without a parcel that a person holds themselves. */
+export const heldTabWhere = (q: any, now: Date) => ({ OR: [pendingOrdersWhere(q, { shipments: 'onHold' }).where, { AND: [pendingOrdersWhere(q).where, heldByPersonWhere(now)] }] })
+
 /**
  * Outbound T6 — the Outbound nav badge (GET /sidebar/counts → operations.shipQueue): the orders on the Ready and
  * Waiting for stock tabs, one count. Ready and Waiting split the not-snoozed queue by stock, so together they are the
@@ -263,8 +267,9 @@ export async function shipQueueToShipCount(now: Date = new Date()): Promise<numb
  *   ready    no live shipment, not snoozed, stock covers every line
  *   waiting  no live shipment, not snoozed, stock short (or a line with no product link)
  *   unpaid   no live shipment, not snoozed, and the channel says: not paid (orders/unpaid.ts); never in the two above
- *   held     the order's shipment is ON_HOLD (release it to ship)
- *   snoozed  no live shipment, hidden until later, or its parcel waits (order-wait.ts; `wait` says why)
+ *   held     the order's shipment is ON_HOLD (`hold`), or it has none and a person holds the order itself (`wait` says why; order-wait.ts
+ *            heldByPerson): release it to ship
+ *   snoozed  no live shipment, hidden until later, or its parcel waits for a buyer or a channel (order-wait.ts; `wait` says why)
  * `counts.tabs` follows every filter (urgency too); the urgency / channel counts are for the chosen tab, without the
  * urgency filter, as in the legacy answer. READ ONLY.
  * `askFirst` on a row: why a person must look at this order first (ask-first.ts). `?askFirst=out` ("Select all n matching") leaves these
@@ -279,8 +284,8 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   const { now, t24, t48, t7d } = filtered
   const noUrgency = { ...q, urgency: undefined }
   const queueBase = pendingOrdersWhere(noUrgency).where
-  const heldFiltered = pendingOrdersWhere(q, { shipments: 'onHold' }).where
-  const heldBase = pendingOrdersWhere(noUrgency, { shipments: 'onHold' }).where
+  const heldFiltered = heldTabWhere(q, now)
+  const heldBase = heldTabWhere(noUrgency, now)
 
   // Readiness over the whole competing queue (no channel / search / urgency filter: they all share the stock).
   const [{ readiness, readyIds, shortIds, notPaidIds: unpaidIds }, payments] = await Promise.all([loadShipReadiness(
@@ -289,12 +294,13 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
     now,
   ), openPayments()])
 
-  // Held orders have a shipment, so they are never in the other three (whose base is "no live shipment").
+  // An order whose parcel is held has a shipment, so it is never in the others (whose base is "no live shipment"); one that a person holds
+  // without a parcel is hidden there, and `putAsideWhere` leaves it out of Snoozed.
   const tabClause = {
     ready: { AND: [notHiddenWhere(now), { id: { in: readyIds } }] },
     waiting: { AND: [notHiddenWhere(now), { id: { in: shortIds } }] },
     unpaid: { AND: [notHiddenWhere(now), { id: { in: unpaidIds } }] },
-    snoozed: hiddenWhere(now),
+    snoozed: putAsideWhere(now),
   }
   // The rest of a part shipment ("Ship what we have") whose stock is here now: said on its row, and a filter of the On hold tab.
   const restHereWhere = { id: { in: [...readiness].filter(([, r]) => r.stockState === 'READY').map(([id]) => id) }, shipments: { some: { status: 'ON_HOLD' as any, heldReason: 'Waiting for stock', deletedAt: null } } }
@@ -364,10 +370,13 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
 
   const unknownReadiness: ShipReadiness = { stockState: 'SHORT', shortUnits: 0, shortLines: [] }
   // Outbound v2 — every line's title · variant · photo and the order's tags (3 queries for the page).
-  const [display, asks] = await Promise.all([
+  const [display, asks, weights] = await Promise.all([
     rowDisplay({ productIds: items.flatMap((o: any) => o.items.map((it: any) => it.productId)), orderIds: items.map((o: any) => o.id) }),
     asksOf(out ? [] : items.map((o: any) => o.id)),
+    // An order with a held parcel has that parcel's price; the others ask for one on a press, and only a known weight has a price.
+    productWeightGrams(items.filter((o: any) => !o.shipments?.length).flatMap((o: any) => o.items.map((it: any) => it.productId))),
   ])
+  const unweighed = (o: any) => (!o.shipments?.length ? o.items.find((it: any) => !(it.productId && (weights.get(it.productId) ?? 0) > 0))?.sku as string | undefined : undefined)
   const decorated = items.map((o: any) => {
     const prices = linePrices(o)
     const totalQuantity = o.items.reduce((n: number, it: any) => n + it.quantity, 0)
@@ -397,6 +406,8 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
       // Not paid yet, or paid at the door: said on the row, whatever tab it stands on.
       ...(payments.has(o.id) ? { payment: payments.get(o.id)! } : {}),
       ...askField(asks, o.id),
+      // The first line whose product has no weight: no price can be asked for (order-rate.service.ts).
+      ...(unweighed(o) ? { noWeightSku: unweighed(o) } : {}),
       ...(tab === 'held'
         ? { hold: shipments?.[0] ? { shipmentId: shipments[0].id, heldAt: shipments[0].heldAt, reason: shipments[0].heldReason, warehouseCode: shipments[0].warehouse?.code ?? null } : null }
         : {}),
@@ -700,6 +711,8 @@ export function shipmentFiltersWhere(q: any): any[] {
   const shippedTo = typeof q.shippedTo === 'string' ? romeKeyStart(q.shippedTo, 1) : null
   if (shippedFrom) and.push({ shippedAt: { gte: shippedFrom } })
   if (shippedTo) and.push({ shippedAt: { lt: shippedTo } })
+  // One pick batch, by the code a person reads (PL-0912): "Buy labels" of a picked batch.
+  if (typeof q.batch === 'string' && q.batch.trim()) and.push({ pickBatch: { is: { code: q.batch.trim() } } })
   const s = typeof q.search === 'string' ? q.search.trim() : ''
   if (s) {
     and.push({ OR: [
@@ -899,13 +912,14 @@ interface ChosenService { carrierCode: string | null; trackingCarrier: string | 
 
 /**
  * The rate of the service already chosen on a parcel, or null. Only inside the parcel's own rate source (a Sendcloud
- * method id and an Amazon offer id are different spaces): first the exact service code, then the service name, and
+ * method id and an Amazon offer id are different spaces): first the exact service code (or the name a rule stored there), then the service name, and
  * the name only from the parcel's own carrier when it has one (two carriers may both sell "Standard").
  */
 export function chosenServiceRate<R extends { source: string; carrier: string; serviceCode: string; serviceName: string }>(rates: R[], chosen: ChosenService): R | null {
   const own = rates.filter((r) => r.source === chosen.carrierCode)
   if (chosen.serviceCode) {
-    const byCode = own.find((r) => r.serviceCode === chosen.serviceCode)
+    // A shipping rule keeps the service by its NAME ("GLS Business Parcel 0-2 kg"), a rate that a person picked by the carrier's id.
+    const byCode = own.find((r) => r.serviceCode === chosen.serviceCode) ?? own.find((r) => r.serviceName.trim() === chosen.serviceCode!.trim())
     if (byCode) return byCode
   }
   if (chosen.serviceName) {
@@ -914,6 +928,138 @@ export function chosenServiceRate<R extends { source: string; carrier: string; s
     if (byName) return byName
   }
   return null
+}
+
+/** One service that a carrier offers for a parcel now. */
+export interface QuotedService {
+  source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING'
+  carrier: string
+  serviceName: string
+  serviceCode: string
+  priceEur: number
+  /** Outbound v2 — the quote's currency (Sendcloud prices are EUR; Buy Shipping names its own). */
+  currencyCode: string
+  estimatedDays?: number
+  /** Amazon Buy Shipping only: what Amazon says of its protection for this offer. */
+  protection?: { protected: boolean; lateRisk: boolean }
+}
+export interface ParcelToQuote {
+  /** Only for the log line of a failed read: the shipment, or the order that has none yet. */
+  id: string
+  channel: string
+  channelOrderId: string
+  country: string
+  lines: any[]
+  weightGrams: number
+  /** What the shipping rule also asks for (Shipment.labelExtras): Amazon's price is asked with it. */
+  extras?: unknown
+  warehouse: { id: string; name: string; addressLine1: string | null; addressLine2: string | null; city: string | null; postalCode: string | null; country: string | null } | null
+}
+
+/** The carriers' offers for one parcel, the cheapest first: live reads (Sendcloud; Amazon Buy Shipping when it is on). It buys nothing. */
+export async function quoteParcel(parcel: ParcelToQuote, warn: (detail: Record<string, unknown>, message: string) => void, memo?: RatesMemo): Promise<QuotedService[]> {
+  const { country, lines, weightGrams } = parcel, weightKg = weightGrams / 1000
+  const sendcloud = await import('../sendcloud/index.js')
+  const rates: QuotedService[] = []
+
+  // CR.13 — pull each carrier's preferences once so we can skip
+  // those opted-out of rate-shop. Single read; carriers are <10
+  // rows for a single-account install. Default = include.
+  const readPrefs = readCarrierPrefs
+  let carrierPrefs: Awaited<ReturnType<typeof readPrefs>>
+  if (memo) {
+    if (!memo.prefs) {
+      const prefs = readPrefs()
+      memo.prefs = prefs
+      // A failed read is not kept: the next parcel tries again (as the Sendcloud memo).
+      prefs.catch(() => { if (memo.prefs === prefs) memo.prefs = undefined })
+    }
+    carrierPrefs = await memo.prefs
+  } else {
+    carrierPrefs = await readPrefs()
+  }
+  const includeSendcloud = (() => {
+    const p = carrierPrefs.find((c) => c.code === 'SENDCLOUD')?.preferences as any
+    return p?.includeInRateShop !== false // default true when unset
+  })()
+  const includeBuyShipping = (() => {
+    const p = carrierPrefs.find((c) => c.code === 'AMAZON_BUY_SHIPPING')?.preferences as any
+    return p?.includeInRateShop !== false
+  })()
+
+  if (includeSendcloud) {
+    try {
+      const methods = await sendcloudMethods(sendcloud, weightKg, country, parcel.warehouse?.id ?? null, memo)
+      for (const m of methods) {
+        rates.push({
+          source: 'SENDCLOUD',
+          carrier: m.carrier,
+          serviceName: m.name,
+          serviceCode: String(m.id),
+          priceEur: m.price,
+          currencyCode: 'EUR',
+        })
+      }
+    } catch {
+      // Sendcloud unconnected or unavailable — skip but keep going so
+      // Buy Shipping rates still surface for Amazon orders.
+    }
+  }
+
+  // CR.4: Buy Shipping is only relevant for Amazon orders. Pre-CR.4
+  // this passed empty amazonOrderId + empty itemList + hardcoded
+  // Riccione ship-from, which Amazon's MFN API rejects in real
+  // mode. Now: real channelOrderId + real itemList (Amazon
+  // OrderItemId from amazonMetadata) + warehouse-derived
+  // shipFromAddress. Skip silently if the warehouse is not bound
+  // or has no address — UI shows Sendcloud rates only.
+  if (includeBuyShipping && parcel.channel === 'AMAZON' && process.env.NEXUS_ENABLE_AMAZON_BUY_SHIPPING) {
+    const wh = parcel.warehouse
+    if (wh && wh.addressLine1 && wh.city && wh.postalCode && wh.country) {
+      try {
+        const buyShipping = await import('../amazon-pushback/buy-shipping.js')
+        // Part shipments — the parcel's own lines (the whole order for a whole parcel).
+        const itemList = lines.map((it) => {
+          const meta = it.amazonMetadata as any
+          return {
+            orderItemId: meta?.OrderItemId ?? meta?.orderItemId ?? it.id,
+            quantity: it.quantity,
+          }
+        })
+        const services = await buyShipping.getEligibleShippingServices({
+          amazonOrderId: parcel.channelOrderId,
+          itemList,
+          shipFromAddress: {
+            name: wh.name,
+            addressLine1: wh.addressLine1,
+            addressLine2: wh.addressLine2 ?? undefined,
+            city: wh.city,
+            postalCode: wh.postalCode,
+            countryCode: wh.country,
+          },
+          weightGrams,
+          shippingServiceOptions: amazonLabelOptions(parcel.extras, carrierPrefs.find((c) => c.code === 'AMAZON_BUY_SHIPPING')?.preferences),
+        })
+        for (const s of services) {
+          rates.push({
+            source: 'AMAZON_BUY_SHIPPING',
+            carrier: s.carrierName,
+            serviceName: s.shippingServiceName,
+            // Amazon's stable ShippingServiceId, not the offer id: Amazon issues a new offer id on every eligibility
+            // call, so a saved offer id never matches at print-label (pickBuyShippingService).
+            serviceCode: s.shippingServiceId || s.shippingServiceOfferId,
+            priceEur: s.rate.amount,
+            currencyCode: s.rate.currencyCode || 'EUR',
+            ...(s.protection ? { protection: s.protection } : {}),
+          })
+        }
+      } catch (err: any) {
+        warn({ err, shipmentId: parcel.id }, '[shipments/:id/rates] Buy Shipping rate fetch failed')
+      }
+    }
+  }
+
+  return rates.sort((a, b) => a.priceEur - b.priceEur)
 }
 
 /** The rate shop for one shipment, and the service already chosen on it (the bulk read matches it). `typed`: grams on the scale that are not saved yet. */
@@ -950,115 +1096,7 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
   // The weight the label is bought with (parcel-weight.ts): another one would ask for a price that is not sold.
   const lines = parcelLines(shipment.order.items, shipment.items).lines
   const weightGrams = parcelWeightGrams(typed ?? shipment.weightGrams, lines), weightKg = weightGrams / 1000
-
-  const sendcloud = await import('../sendcloud/index.js')
-  const rates: Array<{
-    source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING'
-    carrier: string
-    serviceName: string
-    serviceCode: string
-    priceEur: number
-    /** Outbound v2 — the quote's currency (Sendcloud prices are EUR; Buy Shipping names its own). */
-    currencyCode: string
-    estimatedDays?: number
-  }> = []
-
-  // CR.13 — pull each carrier's preferences once so we can skip
-  // those opted-out of rate-shop. Single read; carriers are <10
-  // rows for a single-account install. Default = include.
-  const readPrefs = readCarrierPrefs
-  let carrierPrefs: Awaited<ReturnType<typeof readPrefs>>
-  if (memo) {
-    if (!memo.prefs) {
-      const prefs = readPrefs()
-      memo.prefs = prefs
-      // A failed read is not kept: the next parcel tries again (as the Sendcloud memo).
-      prefs.catch(() => { if (memo.prefs === prefs) memo.prefs = undefined })
-    }
-    carrierPrefs = await memo.prefs
-  } else {
-    carrierPrefs = await readPrefs()
-  }
-  const includeSendcloud = (() => {
-    const p = carrierPrefs.find((c) => c.code === 'SENDCLOUD')?.preferences as any
-    return p?.includeInRateShop !== false // default true when unset
-  })()
-  const includeBuyShipping = (() => {
-    const p = carrierPrefs.find((c) => c.code === 'AMAZON_BUY_SHIPPING')?.preferences as any
-    return p?.includeInRateShop !== false
-  })()
-
-  if (includeSendcloud) {
-    try {
-      const methods = await sendcloudMethods(sendcloud, weightKg, country, shipment.warehouseId, memo)
-      for (const m of methods) {
-        rates.push({
-          source: 'SENDCLOUD',
-          carrier: m.carrier,
-          serviceName: m.name,
-          serviceCode: String(m.id),
-          priceEur: m.price,
-          currencyCode: 'EUR',
-        })
-      }
-    } catch {
-      // Sendcloud unconnected or unavailable — skip but keep going so
-      // Buy Shipping rates still surface for Amazon orders.
-    }
-  }
-
-  // CR.4: Buy Shipping is only relevant for Amazon orders. Pre-CR.4
-  // this passed empty amazonOrderId + empty itemList + hardcoded
-  // Riccione ship-from, which Amazon's MFN API rejects in real
-  // mode. Now: real channelOrderId + real itemList (Amazon
-  // OrderItemId from amazonMetadata) + warehouse-derived
-  // shipFromAddress. Skip silently if the warehouse is not bound
-  // or has no address — UI shows Sendcloud rates only.
-  if (includeBuyShipping && shipment.order.channel === 'AMAZON' && process.env.NEXUS_ENABLE_AMAZON_BUY_SHIPPING) {
-    const wh = shipment.warehouse
-    if (wh && wh.addressLine1 && wh.city && wh.postalCode && wh.country) {
-      try {
-        const buyShipping = await import('../amazon-pushback/buy-shipping.js')
-        // Part shipments — the parcel's own lines (the whole order for a whole parcel).
-        const itemList = lines.map((it) => {
-          const meta = it.amazonMetadata as any
-          return {
-            orderItemId: meta?.OrderItemId ?? meta?.orderItemId ?? it.id,
-            quantity: it.quantity,
-          }
-        })
-        const services = await buyShipping.getEligibleShippingServices({
-          amazonOrderId: shipment.order.channelOrderId,
-          itemList,
-          shipFromAddress: {
-            name: wh.name,
-            addressLine1: wh.addressLine1,
-            addressLine2: wh.addressLine2 ?? undefined,
-            city: wh.city,
-            postalCode: wh.postalCode,
-            countryCode: wh.country,
-          },
-          weightGrams,
-        })
-        for (const s of services) {
-          rates.push({
-            source: 'AMAZON_BUY_SHIPPING',
-            carrier: s.carrierName,
-            serviceName: s.shippingServiceName,
-            // Amazon's stable ShippingServiceId, not the offer id: Amazon issues a new offer id on every eligibility
-            // call, so a saved offer id never matches at print-label (pickBuyShippingService).
-            serviceCode: s.shippingServiceId || s.shippingServiceOfferId,
-            priceEur: s.rate.amount,
-            currencyCode: s.rate.currencyCode || 'EUR',
-          })
-        }
-      } catch (err: any) {
-        warn({ err, shipmentId: id }, '[shipments/:id/rates] Buy Shipping rate fetch failed')
-      }
-    }
-  }
-
-  rates.sort((a, b) => a.priceEur - b.priceEur)
+  const rates = await quoteParcel({ id, channel: shipment.order.channel, channelOrderId: shipment.order.channelOrderId, country, lines, weightGrams, warehouse: shipment.warehouse, extras: shipment.labelExtras }, warn, memo)
   const gaps = leavesTheEu(country) ? customsGaps(await customsPieces(lines)) : []
   return { answer: { status: 200 as const, body: { rates, weightKg, destinationCountry: country } }, chosen, ...(gaps.length ? { customs: customsWords(country, gaps) } : {}) }
 }

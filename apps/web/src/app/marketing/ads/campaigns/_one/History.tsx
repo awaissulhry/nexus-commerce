@@ -16,6 +16,7 @@ import { resendStep } from './plans'
 import { SHOP_SAYS, backFor, fits, fromTo, whatWords, whoWords, type HistoryKind } from './history'
 import { askedBack } from '../../_shared/askedBack'
 import { leftWords } from '../../_shared/leftOut'
+import { normalBackWords } from '../../_shared/normalBack'
 import { plainWords, serverWords } from '../../_shared/serverWords'
 import { whyWords } from '../_manager/why'
 import { wentBack, whyNotBack } from '../../_shared/wentBack'
@@ -41,7 +42,7 @@ export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, a
     try {
       const { status, body } = await askedBack((yes) => post({ method: 'POST', path: way.can === 'back' ? `/api/advertising/changes/${encodeURIComponent(way.id)}/undo` : `/api/ebay-ads/automation/proposals/${encodeURIComponent(way.id)}/rollback`, body: yes }))
       noteChange()
-      if (wentBack(status, body)) { setGone((g) => new Set([...g, c.id])); setError((e) => ({ ...e, [c.id]: leftWords((body as { detail?: string }).detail) ?? '' })); onChanged() } else setError((e) => ({ ...e, [c.id]: serverWords(whyNotBack(body), { currency: c.currency, shop: ebay ? 'eBay' : 'Amazon', status }) }))
+      if (wentBack(status, body)) { setGone((g) => new Set([...g, c.id])); setError((e) => ({ ...e, [c.id]: leftWords((body as { detail?: string }).detail) ?? normalBackWords(body) ?? '' })); onChanged() } else setError((e) => ({ ...e, [c.id]: serverWords(whyNotBack(body), { currency: c.currency, shop: ebay ? 'eBay' : 'Amazon', status }) }))
     } catch { setError((e) => ({ ...e, [c.id]: 'No answer from Nexus. Look at the list again.' })) } finally { setBusy(null) }
   }
   const wayBack = (c: AdsOneChange) => {

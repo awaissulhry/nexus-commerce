@@ -10,8 +10,10 @@
  * so needs inventory.adjust too; its orders come from the ship queue's read (`outbound/pending-orders`).
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
+import type { RerunPreview, RerunResult, rerunBody } from './rerunModel'
 import type { SaveBody, SimulateAnswer, TestOrder } from './ruleForm'
-import type { ShippingRule } from './rulesModel'
+import type { RuleTag, ShippingRule } from './rulesModel'
 
 const RULES_PATH = '/api/fulfillment/shipping-rules'
 
@@ -31,7 +33,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<Answer<T>> {
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 const one = (id: string) => `${RULES_PATH}/${encodeURIComponent(id)}`
 
-export const readRules = (signal?: AbortSignal) => call<{ items: ShippingRule[] }>(RULES_PATH, { signal })
+export const readRules = (signal?: AbortSignal) => call<{ items: ShippingRule[]; tags?: RuleTag[] }>(RULES_PATH, { signal })
 
 export type RulePatch = Partial<Pick<ShippingRule, 'priority' | 'isActive'>> | SaveBody
 export const patchRule = (id: string, patch: RulePatch) => call<ShippingRule>(one(id), json('PATCH', patch))
@@ -55,3 +57,16 @@ export const simulateRules = (orderId: string, signal?: AbortSignal) =>
 /** Sendcloud's services to one ship-to country (the rule's own, audit r2; Italy when the rule names none). */
 export const readSendcloudServices = (country: string, signal?: AbortSignal) =>
   call<{ items: { externalId: string; name: string }[] }>(`/api/fulfillment/carriers/SENDCLOUD/services?toCountry=${encodeURIComponent(country)}`, { signal })
+
+/** What the rules of today would change on the open shipments. Reads only; needs outbound.manage, as the write does. */
+export const readRerun = (signal?: AbortSignal) => call<RerunPreview>('/api/fulfillment/shipments/rules-rerun', { signal })
+
+/** The ticked shipments, keyed: a press after a lost answer reads what the first one did. `status` null = no answer came. */
+export async function applyRerun(key: string, body: ReturnType<typeof rerunBody>): Promise<Answer<RerunResult>> {
+  try {
+    const r = await sendCommand<RerunResult & { error?: unknown }>(commandKeyFor(key), `${getBackendUrl()}/api/fulfillment/shipments/rules-rerun`, { ...json('POST', body), cache: 'no-store' })
+    return { ok: r.response.ok, status: r.response.status, body: r.body }
+  } catch {
+    return { ok: false, status: null, body: null }
+  }
+}

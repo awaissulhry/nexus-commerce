@@ -4,6 +4,8 @@
  *   toMake(rows, orders)        the made SKUs that need stock, with the open work order that already covers them
  *   workOrderRows(orders, rows) GET /fulfillment/work-orders as rows: ref, product (from the work order
  *                               read, else the suggestions), status words + tone, made, where it came from ("from suggestion · 14 Dec")
+ *   makePlaces · completePlan   what "Complete…" books: how many, where, and what lies there then (or why it is held)
+ *   completeWords               the answer to Complete, in words
  *   woPressGate                 one Plan press at a time per product: the route has no Idempotency-Key, so a second
  *                               press while the first runs sends nothing (a double click makes one work order)
  */
@@ -146,4 +148,62 @@ export function planWords(sku: string, qty: number, status: number | null, body:
   if (status == null) return { ok: false, text: `Not sure if the work order for ${sku} was made: Nexus did not answer. Look at the list below before you press again.` }
   if (status < 200 || status >= 300 || !body?.id) return { ok: false, text: body?.error?.trim() || `Nexus answered ${status}. No work order was made.` }
   return { ok: true, text: `Work order ${woRef(body.id)} planned: ${qty} × ${sku}.` }
+}
+
+// ── Complete: the pieces are made and go into the stock (POST /fulfillment/work-orders/:id/complete) ────────────────
+
+export interface MakePlace { id: string; code: string; name: string; isDefault: boolean }
+/** From GET /fulfillment/work-orders: the own warehouses that are switched on, and what lies there per product (`onHand`). */
+export interface MakePlaces { places: MakePlace[]; onHand: Record<string, Record<string, number>> }
+
+export function makePlacesFrom(body: unknown): MakePlaces | null {
+  const b = body as { places?: unknown; onHand?: unknown } | null
+  if (!b || !Array.isArray(b.places)) return null
+  return { places: (b.places as MakePlace[]).filter(p => p && typeof p.id === 'string'), onHand: (b.onHand as MakePlaces['onHand']) ?? {} }
+}
+
+/** The place the dialog starts with: the default warehouse, or the only one. Two without a default: a person picks. */
+export const firstPlace = (places: readonly MakePlace[]): string => places.find(p => p.isDefault)?.id ?? (places.length === 1 ? places[0]!.id : '')
+
+/** A whole number of pieces, 0 or more; null = not a number of pieces. */
+export const parsePieces = (text: string): number | null => (/^\d{1,7}$/.test(text.trim()) ? Number(text.trim()) : null)
+
+const pieces = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'piece' : 'pieces'}`
+
+export interface CompletePlan {
+  /** What changes in the stock: "IT-MAIN: 12 now → 130 after". */
+  title: string
+  /** What the press does, said before it. */
+  words: string
+  button: string
+  held: string | null
+}
+
+export function completePlan(wo: Pick<WorkOrder, 'productId' | 'quantity'>, made: string, placeId: string, at: MakePlaces | null): CompletePlan {
+  const n = parsePieces(made)
+  if (n === null) return { title: 'How many are made?', words: 'Type a whole number, 0 or more.', button: 'Book', held: 'Type how many pieces are made' }
+  if (n === 0) return { title: 'No stock moves', words: 'The order is closed with 0 pieces made.', button: 'Close with 0 pieces', held: null }
+  const button = `Book ${pieces(n)}`
+  if (!at) return { title: 'Reading the warehouses…', words: `${pieces(n)} go into the warehouse you pick.`, button, held: 'Reading the warehouses…' }
+  if (!at.places.length) return { title: 'No warehouse of your own is switched on', words: 'Add one, or switch one on, on Stock › Locations.', button, held: 'No warehouse to book into' }
+  const place = at.places.find(p => p.id === placeId)
+  if (!place) return { title: 'Where do they go?', words: 'Pick a warehouse.', button, held: 'Pick a warehouse' }
+  const now = at.onHand[wo.productId]?.[place.id] ?? 0
+  const off = n === wo.quantity ? 'as planned' : n < wo.quantity ? `${(wo.quantity - n).toLocaleString('en-GB')} fewer than planned` : `${(n - wo.quantity).toLocaleString('en-GB')} more than planned`
+  return {
+    title: `${place.code}: ${now.toLocaleString('en-GB')} now → ${(now + n).toLocaleString('en-GB')} after`,
+    words: `The order is done with ${pieces(n)}, ${off}.`,
+    button, held: null,
+  }
+}
+
+/** The person's note goes behind the one the order has: "Replenishment suggestion" says where it came from. */
+export const withNote = (old: string | null | undefined, note: string): string => [old?.trim(), note.trim()].filter(Boolean).join(' · ')
+
+/** The answer to Complete. `done` = the order is closed (by this press or by another); `sure` = Nexus answered. */
+export function completeWords(ref: string, sku: string | null, n: number, place: string | null, status: number | null, body: { error?: string; code?: string } | null): { ok: boolean; done: boolean; sure: boolean; text: string } {
+  if (status == null || status === 502 || status === 503 || status === 504) return { ok: false, done: false, sure: false, text: `Nexus did not answer: ${ref} is booked or not. Press again: an order that is done is never booked twice.` }
+  if (status === 403) return { ok: false, done: false, sure: true, text: 'You do not have the right to book stock. Nothing was booked.' }
+  if (status < 200 || status >= 300) return { ok: false, done: body?.code === 'WORK_ORDER_DONE' || body?.code === 'WORK_ORDER_CANCELLED', sure: true, text: body?.error?.trim() || `Nexus answered ${status}. Nothing was booked.` }
+  return { ok: true, done: true, sure: true, text: n > 0 ? `${ref} is done: ${n.toLocaleString('en-GB')} × ${sku ?? 'the product'} booked into ${place ?? 'the warehouse'}.` : `${ref} is closed with 0 pieces. No stock moved.` }
 }

@@ -10,6 +10,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { formulaDatabase } from '../../test-support/formula-database.js'
+import { FIELDS } from '@nexus/shared/permissions'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -59,7 +60,8 @@ beforeAll(async () => {
     await target('cpc-t4', 'cpc-g2', 5, 50) // ceiling off
   })
   app = Fastify()
-  app.addHook('preHandler', (_r, _p, done) => { withWorkspace(business, done) })
+  // The person of these requests may see what the ads cost, so a refusal is said with its amounts.
+  app.addHook('preHandler', (r, _p, done) => { r.__rbacResolved = { isOwner: false, permissions: new Set<string>([FIELDS.financialsAdspendView]) }; withWorkspace(business, done) })
   const { default: advertisingRoutes } = await import('../../routes/advertising.routes.js')
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.ready()

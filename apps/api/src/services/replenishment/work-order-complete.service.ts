@@ -16,11 +16,13 @@ export interface CompleteWorkOrderInput {
   actualQuantity?: number | null
   costCents?: number | null
   notes?: string | null
+  /** The own warehouse the pieces go into; left out = the warehouse of the business that is its default. */
+  locationId?: string | null
 }
 
 /** Refused before anything was written; `status` is the HTTP answer. */
 export class WorkOrderRefusal extends Error {
-  constructor(readonly status: 400 | 404 | 409, readonly code: 'NOT_FOUND' | 'BAD_QUANTITY' | 'WORK_ORDER_DONE' | 'WORK_ORDER_CANCELLED' | 'WORK_ORDER_RECEIVED', message: string) {
+  constructor(readonly status: 400 | 404 | 409, readonly code: 'NOT_FOUND' | 'BAD_QUANTITY' | 'BAD_PLACE' | 'WORK_ORDER_DONE' | 'WORK_ORDER_CANCELLED' | 'WORK_ORDER_RECEIVED', message: string) {
     super(message)
     this.name = 'WorkOrderRefusal'
   }
@@ -28,12 +30,17 @@ export class WorkOrderRefusal extends Error {
 
 const isPieces = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 
-export async function completeWorkOrder(id: string, input: CompleteWorkOrderInput) {
+/** `actor` = who pressed (the signed-in person, never a field of the request). */
+export async function completeWorkOrder(id: string, input: CompleteWorkOrderInput, actor?: string | null) {
   const done = await prisma.$transaction(async (tx) => {
     const order = await tx.workOrder.findUnique({ where: { id } })
     if (!order) throw new WorkOrderRefusal(404, 'NOT_FOUND', 'This work order does not exist.')
     const quantity = input.actualQuantity ?? order.quantity
     if (!isPieces(quantity)) throw new WorkOrderRefusal(400, 'BAD_QUANTITY', 'The number of pieces must be a whole number, 0 or more. Nothing was booked.')
+    // Only a warehouse of our own, that is switched on: Amazon's and Shopify's numbers are theirs, and a closed warehouse holds nothing.
+    if (input.locationId != null && !(await tx.stockLocation.findFirst({ where: { id: String(input.locationId), type: 'WAREHOUSE', isActive: true }, select: { id: true } }))) {
+      throw new WorkOrderRefusal(400, 'BAD_PLACE', 'Pieces of a work order go only into a warehouse of your own that is switched on. Nothing was booked.')
+    }
 
     const claimed = await tx.workOrder.updateMany({
       where: { id, status: { notIn: ['COMPLETED', 'CANCELLED'] } },
@@ -50,7 +57,7 @@ export async function completeWorkOrder(id: string, input: CompleteWorkOrderInpu
     // Its pieces can also come in through Inbound (a MANUFACTURING shipment). Inbound refuses a completed order; this is the other direction.
     const received = (await tx.inboundShipmentItem.aggregate({ where: { inboundShipment: { workOrderId: id } }, _sum: { quantityReceived: true } }))._sum.quantityReceived ?? 0
     if (received > 0) throw new WorkOrderRefusal(409, 'WORK_ORDER_RECEIVED', `${received} ${received === 1 ? 'piece' : 'pieces'} of this work order came in through Inbound already. Nothing was booked: receive the rest there.`)
-    const movement: StockMovementInput = { productId: now.productId, change: quantity, reason: 'MANUFACTURING_OUTPUT', referenceType: 'WorkOrder', referenceId: id, actor: 'work-order-complete' }
+    const movement: StockMovementInput = { productId: now.productId, change: quantity, reason: 'MANUFACTURING_OUTPUT', referenceType: 'WorkOrder', referenceId: id, actor: actor ?? 'work-order-complete', ...(input.locationId ? { locationId: input.locationId } : {}) }
     return { order: now, booked: { movement, result: await applyStockMovementInTx(tx, movement) } }
   })
   if (done.booked) await afterStockMovementCommit(done.booked.movement, done.booked.result)

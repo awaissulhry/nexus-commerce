@@ -22,7 +22,7 @@
  *   Label printed (PR 2, O19)  row: Mark shipped, Reprint; ticked: Mark n shipped
  *               (asks), Print n labels again (one PDF), Void labels (asks), Hold and Move to trash
  *               held ("Void the label first"); a bulk step that did not all go through shows its result (O19b's frame)
- *   In transit  Mark delivered, Coming later (O19c) · Delivered: Open (O19d)
+ *   In transit  Mark delivered, asks first (O19c) · Delivered: Open (O19d)
  *
  *   Exceptions (PR 3, O20)  row: the problem's button (Mark shipped · Retry tracking · Track; Open order when returned)
  *               and ⋯ (Void label… · Retry tracking · Release · Contact customer… · Open the order · Open the return);
@@ -76,7 +76,7 @@ import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { BuyResultModal } from './BuyResultModal'
 import { EnterTrackingModal } from './EnterTrackingModal'
 import { excBulk, trashBulkHeld } from './exceptionsModel'
-import { PRINTED_HELD, STEP_RUNNING, VOID_UNSURE, printedBulkHeld, settleVoidMarks, voidCheckedAnswer, voidHeldIds, voidLine, type VoidMark, type VoidMarks } from './printedModel'
+import { PRINTED_HELD, STEP_RUNNING, VOID_UNSURE, deliverAsk, printedBulkHeld, settleVoidMarks, voidCheckedAnswer, voidHeldIds, voidLine, type VoidMark, type VoidMarks } from './printedModel'
 import { StepResultModal } from './StepResultModal'
 import { usePrintedSteps } from './usePrintedSteps'
 import { useExcTrashSteps } from './useExcTrashSteps'
@@ -91,7 +91,7 @@ import {
 import {
   HOLD_WORDS, KEY_HINTS, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, TRASH_WORDS, blockedRows, boughtNotice, bulkBuyWords, freedBy, retryPlan, stepHeldReason, buyAnswer, buyBody, buyHeldReason, buyLeftOutWords, buyLine,
   buyPlan, chunks, clearedParams, conflictWords, countLabel, refusedIds, csvColumns, filtersOn, footWords, holdResultWords,
-  SHIP_STAGES, idsToRate, labelsWord, lineWords, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
+  SHIP_STAGES, chosenAtStart, idsToRate, withoutChoose, labelsWord, lineWords, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
   serializeShipParams, settleUnrecorded, shipApiQuery, shipRowView, tabCount, tabDef, type BuyItem, type BuyOutcome, type ConflictWords,
   type RateRead, type ShipListAnswer, type Waiting, type ShipParams, type ShipRow, type ShipTab, type TabCounts, type Unrecorded, type UnrecordedEntry,
 } from './shipmentsModel'
@@ -269,6 +269,19 @@ function Shipments() {
     return true
   }, [liveApi])
   useEffect(() => { clearTicks() }, [apiQuery, clearTicks])
+  // "Buy labels" of a picked batch brings its parcels with their ticks (`choose=1`), once: then the address loses the word.
+  const choosing = useRef(false)
+  if (search?.get('choose') === '1' && !choosing.current) choosing.current = true
+  const chooseStart = useCallback(() => {
+    if (!choosing.current || !queryRef.current.includes('choose=1')) return
+    const ids = chosenAtStart(rowsRef.current), api = liveApi()
+    if (!phone && !api) return
+    choosing.current = false
+    if (api) api.setNodesSelected({ nodes: ids.flatMap((id) => api.getRowNode(id) ?? []), newValue: true })
+    else setTicked(new Set(ids))
+    router.replace(`${SHIP_PATH}${withoutChoose(queryRef.current)}`, { scroll: false })
+  }, [liveApi, phone, router])
+  useEffect(() => { if (answer) chooseStart() }, [answer, chooseStart])
   // A phone shows five cards until "Show n more"; a new tab or filter starts at five again.
   const [allCards, setAllCards] = useState(false)
   useEffect(() => { setAllCards(false) }, [apiQuery])
@@ -401,12 +414,12 @@ function Shipments() {
   }, [baseBlocked, steps.working, exc.working])
   blockedRef.current = blocked
 
-  const { ask: askNotPaid, element: notPaidQuestion } = useActionConfirm()
+  const { ask, element: question } = useActionConfirm()
   const buyOne = useCallback(async (row: ShipRow) => {
     const rate = ratesRef.current[row.id]
     if (held || rate?.state !== 'read' || blockedRef.current[row.id] || running.current) return
     const ref = row.order?.channelOrderId || 'this parcel'
-    if (rate.rate.notPaid && !(await askNotPaid(notPaidAsk(row.order?.channelOrderId ?? null)))) return
+    if (rate.rate.notPaid && !(await ask(notPaidAsk(row.order?.channelOrderId ?? null)))) return
     if (blockedRef.current[row.id] || running.current) return
     setBusy((b) => mark(b, [row.id], true))
     setNotice(null)
@@ -428,7 +441,7 @@ function Shipments() {
       setConflict({ ...a.banner, orderId: row.orderId })
     }
     void load()
-  }, [held, load, rereadRate, askNotPaid])
+  }, [held, load, rereadRate, ask])
 
   const plan = useMemo(() => buyPlan(rows, ticked, rates, blocked), [rows, ticked, rates, blocked])
   const [buyAsk, setBuyAsk] = useState<BuyItem[] | null>(null)
@@ -568,7 +581,7 @@ function Shipments() {
   ctxRef.current = {
     tab: state.tab, now: new Date(), rates, blocked, tracked, heldReason: held, running: runningNow, orderLink,
     buy: (row) => { void buyOne(row) }, track: (row) => setTrackRow(row), ownCourier: (row) => { void ownCourier(row) },
-    ship: (row) => { void steps.shipOne(row) }, reprint: (row) => { void steps.reprint([row]) }, voidOne: (row) => steps.askVoid([row]), labelSettled: (row) => setCheckAsk({ row, found: 'voided' }), labelRight: (row) => { void labelRight(row) },
+    ship: (row) => { void steps.shipOne(row) }, reprint: (row) => { void steps.reprint([row]) }, deliver: (row) => { void (async () => { if (await ask(deliverAsk(row))) void steps.deliverOne(row) })() }, voidOne: (row) => steps.askVoid([row]), labelSettled: (row) => setCheckAsk({ row, found: 'voided' }), labelRight: (row) => { void labelRight(row) },
     openOrder: (orderId) => router.push(orderLink(orderId), { scroll: false }),
     retry: (row) => exc.retry([row]), release: exc.release, contact: exc.contact, openTracking: exc.track, restore: (row) => exc.restore([row]),
   }
@@ -704,6 +717,8 @@ function Shipments() {
       options: [{ value: '', label: 'All' }, ...warehouses.map((w) => ({ value: w.id, label: w.code, searchText: `${w.code} ${w.name}` }))],
       value: state.warehouse, onChange: (warehouse) => setState((q) => ({ ...q, warehouse })),
     },
+    // Only while it is on (a link from a pick batch): the chip names the batch and takes the filter away.
+    ...(state.batch ? [{ key: 'batch', label: 'Batch', kind: 'listbox' as const, options: [{ value: '', label: 'All' }, { value: state.batch, label: state.batch }], value: state.batch, onChange: (batch: string) => setState((q) => ({ ...q, batch })) }] : []),
     { key: 'channel', label: 'Channel', kind: 'multiselect', options: CHANNELS, value: state.channel, onChange: (channel) => setState((q) => ({ ...q, channel })) },
     { key: 'created', label: 'Created', kind: 'dateRange', from: state.from, to: state.to, onChange: (from, to) => setState((q) => ({ ...q, from, to })) },
     // W4: Analytics' "Open this day in Shipments" lands here with the shipped day set (Rome days).
@@ -912,6 +927,7 @@ function Shipments() {
         noRowsOverlayComponentParams={noRows}
         suppressCellFocus={false}
         onGridReady={onGridReady}
+        onFirstDataRendered={chooseStart}
         onSelectionChanged={onSelectionChanged}
         onRowClicked={onRowClicked}
       />
@@ -1016,7 +1032,7 @@ function Shipments() {
         {!phone && sheet}
       </div>
 
-      {notPaidQuestion}
+      {question}
       <CountConfirm
         open={!!buyAsk}
         verb="Buy"

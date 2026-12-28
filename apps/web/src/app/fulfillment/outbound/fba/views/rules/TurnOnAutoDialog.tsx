@@ -14,9 +14,10 @@ import { AlertTriangle, Check, HelpCircle, Info, Zap } from 'lucide-react'
 import { Banner, Modal } from '@/design-system/components'
 import { Button, Checkbox, Skeleton } from '@/design-system/primitives'
 
+import { TODAY_ROUTE } from '../today/todayModel'
 import { useGet } from '../useGet'
 import {
-  AUTO_COPY, LIMITS_ROUTE, MARKET_SETTINGS_ROUTE, autoRequirements, readLimitsView, readMarketSettings, type RequirementState,
+  AUTO_COPY, LIMITS_ROUTE, MARKET_SETTINGS_ROUTE, autoRequirements, readLimitsView, readMarketSettings, readTried, type RequirementState,
 } from './limitsModel'
 import s from './rules.module.css'
 
@@ -33,10 +34,11 @@ export function TurnOnAutoDialog({ open, busy, autoSwitch, runAt, onCancel, onCo
 }) {
   const limits = useGet(open ? LIMITS_ROUTE : null, readLimitsView)
   const markets = useGet(open ? MARKET_SETTINGS_ROUTE : null, readMarketSettings)
+  const tried = useGet(open ? TODAY_ROUTE : null, readTried)
   const [understood, setUnderstood] = useState(false)
   useEffect(() => { if (!open) setUnderstood(false) }, [open])
 
-  const reqs = autoRequirements({ limits: limits.data, markets: markets.data, autoSwitch: limits.data?.autoSwitch ?? autoSwitch, now: Date.now() })
+  const reqs = autoRequirements({ limits: limits.data, markets: markets.data, tried: tried.data, autoSwitch: limits.data?.autoSwitch ?? autoSwitch, now: Date.now() })
   const held = busy ? 'Turning on…' : !understood ? AUTO_COPY.tick : null
   return (
     <Modal

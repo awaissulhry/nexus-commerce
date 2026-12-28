@@ -10,6 +10,8 @@
  */
 
 import { normalizeWeightToGrams } from '../container-pack.service.js'
+import { shipToCountryOf } from '../orders/ship-to.js'
+import type { RuleOrderContext } from './applier.js'
 
 export interface RuleFactLine {
   productId: string | null
@@ -49,14 +51,58 @@ export function ruleWeightAndHazmat(lines: RuleFactLine[], products: RuleFactPro
   return { weightGrams: weightKnown ? Math.round(grams) : null, hasHazmat }
 }
 
-/** Reads the products of the order's lines (one query) and returns the rule facts. */
-export async function loadRuleWeightAndHazmat(db: any, lines: RuleFactLine[]): Promise<RuleWeightAndHazmat> {
+const readProducts = async (db: any, lines: RuleFactLine[]): Promise<RuleFactProduct[]> => {
   const ids = [...new Set(lines.map((l) => l.productId).filter((id): id is string => !!id))]
-  const products: RuleFactProduct[] = ids.length
-    ? await db.product.findMany({
+  return ids.length
+    ? db.product.findMany({
         where: { id: { in: ids } },
         select: { id: true, weightValue: true, weightUnit: true, hazmatClass: true, hazmatUnNumber: true },
       })
     : []
-  return ruleWeightAndHazmat(lines, products)
 }
+
+/** Reads the products of the order's lines (one query) and returns the rule facts. */
+export async function loadRuleWeightAndHazmat(db: any, lines: RuleFactLine[]): Promise<RuleWeightAndHazmat> {
+  return ruleWeightAndHazmat(lines, await readProducts(db, lines))
+}
+
+/** An order as the rules read it: its row and its lines. */
+export interface RuleOrder {
+  id: string
+  channel: string
+  marketplace: string | null
+  totalPrice: unknown
+  isPrime: boolean | null
+  shippingAddress?: unknown
+  shippingAddressOverride?: unknown
+  items: Array<RuleFactLine & { sku: string }>
+}
+
+/**
+ * What the shipping rules see of each order, in the one place that says it: at create, at a new address, in the test of the
+ * rules and in the re-run on open shipments. One read of the products and one of the tags for all orders given.
+ */
+export async function loadRuleContexts(db: any, orders: readonly RuleOrder[]): Promise<Map<string, RuleOrderContext>> {
+  const [products, tags] = await Promise.all([
+    readProducts(db, orders.flatMap((o) => o.items)),
+    orders.length ? db.orderTag.findMany({ where: { orderId: { in: orders.map((o) => o.id) } }, select: { orderId: true, tagId: true } }) : [],
+  ]) as [RuleFactProduct[], Array<{ orderId: string; tagId: string }>]
+  return new Map(orders.map((order) => {
+    const facts = ruleWeightAndHazmat(order.items, products)
+    const dest = shipToCountryOf(order as never)
+    return [order.id, {
+      channel: order.channel,
+      marketplace: order.marketplace,
+      destinationCountry: typeof dest === 'string' ? dest : null,
+      weightGrams: facts.weightGrams,
+      orderTotalCents: Math.round(Number(order.totalPrice) * 100),
+      itemCount: order.items.length,
+      isPrime: order.isPrime ?? null,
+      hasHazmat: facts.hasHazmat,
+      skus: order.items.map((it) => it.sku),
+      tagIds: tags.filter((t) => t.orderId === order.id).map((t) => t.tagId),
+    }]
+  }))
+}
+/** The same for one order. */
+export const loadRuleContext = async (db: any, order: RuleOrder): Promise<RuleOrderContext> => (await loadRuleContexts(db, [order])).get(order.id)!

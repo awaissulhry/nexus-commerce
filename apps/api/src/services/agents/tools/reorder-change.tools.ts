@@ -370,6 +370,7 @@ const runSupplyScenario: AgentTool = {
       supplierId: idArg.nullable().optional().describe('LEAD_TIME_DISRUPTION: only this supplier'),
       targetSupplierId: idArg.nullable().optional().describe('SUPPLIER_SWAP: the supplier to buy from'),
       skuFilter: z.array(z.string().trim().min(1).max(200)).max(250).nullable().optional().describe('only these SKUs; a * at the end matches a beginning'),
+      brandFilter: z.array(z.string().trim().max(200)).max(100).nullable().optional().describe('only the SKUs of these brands; an empty text = the SKUs without a brand'),
       fromDate: dayArg.nullable().optional().describe('the first day it holds, YYYY-MM-DD'),
       toDate: dayArg.nullable().optional().describe('the last day it holds, YYYY-MM-DD'),
     }).strict().optional().describe('create, change: what if; null takes one away'),

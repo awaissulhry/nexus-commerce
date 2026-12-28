@@ -3,7 +3,7 @@
 /**
  * ISR v2 ST-2 — the Overview sheet's columns (board S01): tick · Product (chevron for a family, thumbnail, title, SKU ·
  * sizes, tags FBM/FBA/Shared pool) · Location · Supply status · On hand (set the count, S01b) · Reserved · Available (+ shared) ·
- * In transit · Reorder at (kept here, "moves later": RULING O4) · Amazon FBA (lock, read only) · Value · ABC (read-only
+ * In transit · Reorder at (the shelf's own number) · Amazon FBA (lock, read only) · Value · ABC (read-only
  * chip → Replenishment) · Last move · row menu. No column sorts on the client: the Sort chip orders the page and a
  * family's sizes stay under it. The page's state reaches the cells through the grid's `context` (a ref).
  */

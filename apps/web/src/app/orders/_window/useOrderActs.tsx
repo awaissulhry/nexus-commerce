@@ -22,6 +22,7 @@ import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import * as act from './acts'
 import { Foot } from './Foot'
 import type { OrderHint, OrderTab } from './orderTabs'
+import { lateAtAmazon } from './holdModel'
 import { HoldWindow } from './HoldWindow'
 import { NewReturn } from '../../fulfillment/returns/_asks/NewReturn'
 import { PayOneReturn } from '../../fulfillment/returns/_asks/OneAsk'
@@ -221,7 +222,7 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
       ); break
       case 'answer': windows = <CancelAnswer problem={wrong} number={order.number} channel={order.channelName} open busy={working} onClose={close} onAnswer={(cancelled) => void step(order, () => act.answerCancel(order.id, cancelled), cancelled ? 'The order is cancelled. The stock is back.' : 'The order stands. It can ship.')} />; break
       case 'hold': windows = (
-        <HoldWindow problem={wrong} number={order.number} who={who} shipBy={order.shipBy?.at ?? null} noParcel={now.noParcel} busy={working} onClose={close} onHold={({ reason, until, note }) => void (async () => {
+        <HoldWindow problem={wrong} number={order.number} who={who} shipBy={order.shipBy?.at ?? null} noParcel={now.noParcel} amazonLate={lateAtAmazon([order])} busy={working} onClose={close} onHold={({ reason, until, note }) => void (async () => {
           const held = await step(order, () => act.hold([order.id], reason, until), until ? 'On hold. It ends by itself before the ship-by time.' : 'On hold until you release it.', () => act.release([order.id]))
           if (held && note) { const wrong = await act.addNote(order.id, note); if (wrong) fail(`The note was not saved. ${wrong}`); changedOrder(order.id) }
         })()} />

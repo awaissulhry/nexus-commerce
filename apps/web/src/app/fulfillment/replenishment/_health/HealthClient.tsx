@@ -13,7 +13,7 @@
  *            Run now = POST /sync-logs/cron/<job>/trigger (the Admin role: "Manage sync"); auto-PO = Dry run only
  *            (POST …/auto-po/run { dryRun: true }: nothing is created; the switch stays where it is)
  *   Repair   RepairCards (Rebuild sales · Forecast now · Fill old accuracy) + Stockout detector
- *   Quality  QualitySection (bias, accuracy, models, backtest, seasonality)
+ *   Quality  QualitySection (bias, accuracy, the method of each kind of SKU, backtest, seasonality)
  *
  * Scheduled On / Off is read only here: the switches live in the scheduler's environment (honest). States (R18b): read
  * failed = one empty state + Try again; refresh failed = one banner; a 409 = one inline banner with the server's
@@ -33,8 +33,8 @@ import { REPL_ROOT } from '../_lib/replRoutes'
 import { readFailedWords } from '../_plan/planWords'
 import { ReplFrame } from '../_shell/ReplShell'
 import {
-  LIVE_NOTE_EVERY, backfillRange, dryRunWords, healthFrom, pipelineWords, rebuildBody,
-  type AccuracyAnswer, type BiasAnswer, type HealthJob, type ModelsAnswer, type SeasonalityAnswer, type StockoutSummaryRead,
+  LIVE_NOTE_EVERY, backfillRange, dryRunWords, healthFrom, methodsFrom, pipelineWords, rebuildBody,
+  type AccuracyAnswer, type BiasAnswer, type HealthJob, type SeasonalityAnswer, type StockoutSummaryRead,
 } from './healthModel'
 import { postCommand, readOnce } from './healthWrite'
 import { JobsSection } from './JobsSection'
@@ -81,7 +81,7 @@ function HealthPage() {
   const stockSummary = usePolledList<StockoutSummaryRead>({ url: on ? `${API}/stockouts/summary?windowDays=30` : null, intervalMs: 300_000 })
   const bias = usePolledList<BiasAnswer>({ url: on ? `${API}/forecast-bias?limit=20&minSamples=5` : null, intervalMs: 600_000 })
   const accuracy = usePolledList<AccuracyAnswer>({ url: on ? `${API}/forecast-accuracy/aggregate?windowDays=30&groupBy=regime` : null, intervalMs: 600_000 })
-  const models = usePolledList<ModelsAnswer>({ url: on ? `${API}/forecast-models/active` : null, intervalMs: 600_000 })
+  const methods = usePolledList<unknown>({ url: on ? `${API}/forecast-methods` : null, intervalMs: 600_000 })
   const seasonality = usePolledList<SeasonalityAnswer>({ url: on ? '/api/fulfillment/forecast/seasonality-preview' : null, intervalMs: 3_600_000 })
 
   const answer = useMemo(() => healthFrom(health.data), [health.data])
@@ -92,8 +92,8 @@ function HealthPage() {
   const forecastHeld = authed && has('inventory.adjust') ? null : FORECAST_HELD
 
   const refreshAll = useCallback(() => {
-    health.refetch(); stockStatus.refetch(); stockSummary.refetch(); bias.refetch(); accuracy.refetch(); models.refetch()
-  }, [health, stockStatus, stockSummary, bias, accuracy, models])
+    health.refetch(); stockStatus.refetch(); stockSummary.refetch(); bias.refetch(); accuracy.refetch(); methods.refetch()
+  }, [health, stockStatus, stockSummary, bias, accuracy, methods])
 
   // A job started by hand: read the list again shortly, so its row shows "Running" and then its result.
   const later = useRef<ReturnType<typeof setTimeout>[]>([])
@@ -163,16 +163,6 @@ function HealthPage() {
   const backfill = useCallback((days: number) => {
     void command('backfill', `repl-health-backfill:${days}`, `${API}/forecast-accuracy/backfill`, backfillRange(days), () => `Accuracy filled for the last ${days} days.`, () => { accuracy.refetch(); bias.refetch() })
   }, [command, accuracy, bias])
-
-  const promote = useCallback((modelId: string) => {
-    void command(`promote:${modelId}`, `repl-health-promote:${modelId}`, `${API}/forecast-models/promote`, { modelId }, () => `Promoted. Suggestions change at the next 04:30 run.`, () => models.refetch())
-  }, [command, models])
-  const stopTest = useCallback((modelId: string) => {
-    void command(`stop:${modelId}`, `repl-health-stop:${modelId}`, `${API}/forecast-models/rollout`, { challengerModelId: modelId, cohortPercent: 0 }, () => 'Test stopped. Its SKUs are back on the champion.', () => models.refetch())
-  }, [command, models])
-  const seed = useCallback(() => {
-    void command('seed', 'repl-health-seed', `${API}/forecast-models/seed-champions`, {}, () => 'Every SKU without a model now has the champion.', () => models.refetch())
-  }, [command, models])
 
   const runBacktest = useCallback(async () => {
     setBacktest(b => ({ ...b, running: true, error: null }))
@@ -269,14 +259,11 @@ function HealthPage() {
               narrow={narrow}
               bias={{ data: bias.data, error: bias.error }}
               accuracy={{ data: accuracy.data, error: accuracy.error }}
-              models={{ data: models.data, error: models.error }}
+              methods={{ data: methodsFrom(methods.data), error: methods.error ?? (methods.data && !methodsFrom(methods.data) ? 'Nexus answered without a list.' : null) }}
+              onMethods={() => { methods.refetch(); accuracy.refetch() }}
               seasonality={{ data: seasonality.data, error: seasonality.error }}
               windowHref={windowHref}
               writeHeld={writeHeld}
-              busy={busy}
-              onPromote={promote}
-              onStopTest={stopTest}
-              onSeed={seed}
               backtest={backtest}
               onBacktest={() => void runBacktest()}
             />

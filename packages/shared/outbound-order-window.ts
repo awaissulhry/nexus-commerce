@@ -163,8 +163,8 @@ export interface OrderWindowInput {
     deliveredAt: Date | null
     shipSnoozedUntil: Date | null
     shipSnoozedByName: string | null
-    /** The parcel waits now (the buyer was asked, or somebody holds it): no label, no "shipped" until then. */
-    wait?: { until: Date; reason: string } | null
+    /** The parcel waits now (the buyer was asked, or somebody holds it): no label, no "shipped" until then. `until` null = until a person releases it. */
+    wait?: { until: Date | null; reason: string } | null
     /** A cancel is open at the channel: nothing goes on until the channel, or a person, has answered. */
     cancel?: { state: 'ASKED' | 'NOT_SURE'; reason: string } | null
     /** A person blocked this buyer: no new label until a person says "Ship anyway". */
@@ -190,7 +190,8 @@ export interface OrderWindowView {
   steps: OrderSteps
   hold: { shipmentId: string; reason: string | null; heldAt: string | null } | null
   snooze: { until: string; byName: string | null } | null
-  wait: { until: string; reason: string; byName: string | null } | null
+  /** `until` null = no end time: it waits until a person releases it. */
+  wait: { until: string | null; reason: string; byName: string | null } | null
   cancel: { state: 'ASKED' | 'NOT_SURE'; reason: string } | null
   block: { reason: string } | null
   uploads: UploadView[]
@@ -412,7 +413,7 @@ export function orderWindow(input: OrderWindowInput): OrderWindowView {
     steps: orderSteps(input),
     hold: held ? { shipmentId: held.id, reason: held.heldReason, heldAt: iso(held.heldAt) } : null,
     snooze: snoozed ? { until: input.order.shipSnoozedUntil!.toISOString(), byName: input.order.shipSnoozedByName } : null,
-    wait: wait ? { until: wait.until.toISOString(), reason: wait.reason, byName: input.order.shipSnoozedByName } : null,
+    wait: wait ? { until: wait.until?.toISOString() ?? null, reason: wait.reason, byName: input.order.shipSnoozedByName } : null,
     cancel: input.order.cancel ?? null,
     block: input.order.block ?? null,
     uploads: input.uploads.map((u) => uploadView(u, input.now)),

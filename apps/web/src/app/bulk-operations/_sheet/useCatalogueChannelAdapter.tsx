@@ -82,6 +82,7 @@ import {
   LISTING_STATUS_COLUMN, LISTING_STATUS_LABEL, LISTING_STATUS_READ_ONLY, TITLE_KEY, boardChannelColumns, channelColumnsToRead, channelDefaultView,
   listingStatusSheetColumn, listingStatusValue, pinNoteWords, publishFamilies, waitingNoteWords,
 } from './catalogueChannelColumns'
+import type { ListedFilter } from '../_page/bulkOpsQuery'
 import { DEFAULT_VIEW_ID, DEFAULT_VIEW_LABEL, sameColumns } from './catalogueViews'
 import { useCatalogueChannelSheet } from './useCatalogueChannelSheet'
 import styles from './catalogueSheet.module.css'
@@ -108,7 +109,8 @@ export interface CatalogueChannelAdapterProps {
   productTypes: readonly string[]
   brands: readonly string[]
   /** "Listing here": `yes` · `no` · any. */
-  listed: 'yes' | 'no' | null
+  listed: ListedFilter | null
+  follows: 'yes' | 'no' | null
   priceMin: number | null
   priceMax: number | null
   stock: readonly string[]
@@ -167,7 +169,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
   const [readColumns, setReadColumns] = useState<string[]>(() => channelColumnsToRead(channel, [], []))
   const sheet = useCatalogueChannelSheet({
     channel, market, accountId, locale, page, limit, search: props.search, status: props.status, productTypes: props.productTypes, brands: props.brands,
-    listed: props.listed, priceMin: props.priceMin, priceMax: props.priceMax, stock: props.stock, columns: readColumns, getGridApi,
+    listed: props.listed, follows: props.follows, priceMin: props.priceMin, priceMax: props.priceMax, stock: props.stock, columns: readColumns, getGridApi,
     onRefused: announceRefusals,
     onSaved: (at) => {
       savedAtRef.current(at)

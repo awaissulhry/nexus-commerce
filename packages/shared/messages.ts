@@ -278,8 +278,8 @@ export interface OrderView {
   shippedAt: string | null
   deliveredAt: string | null
   tracking: { number: string; carrier: string | null; url: string | null } | null
-  /** The parcel waits: why, and when it ends by itself. */
-  wait: { kind: string | null; reason: string | null; until: string; stopsParcel: boolean } | null
+  /** The parcel waits: why, and when it ends by itself; `until` null = only when a person releases it. */
+  wait: { kind: string | null; reason: string | null; until: string | null; stopsParcel: boolean } | null
   hasLabel: boolean
   /** Refunds and returns in words ("Return asked", "€54.90 paid back"). */
   notes: { words: string; tone: Tone }[]

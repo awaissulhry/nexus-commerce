@@ -6,7 +6,7 @@
  *   7 days · 30 days · 90 days                              Read just now / Saved N h ago · kept up to 25 h · Refresh
  *   Shipments · Average cost · Late · Delivered · Time to deliver   ('—' when not known); on time as a bar under them
  *   (visual pass, board O31c)
- *   "Costs here are not converted to EUR yet"  Coming later
+ *   Labels in other money: counted in euro at the rate of their day, or apart without a rate (moneyNotes)
  *   By market as a BarList, most first (live read), or the board's sentence when the answer is the nightly kept numbers
  *   footer   all carriers side by side: Analytics (a link while that page is live)
  *
@@ -17,11 +17,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { BarList } from '@/design-system/charts/bar-list'
 import { Banner, Card, EmptyState, MetricStrip, ProgressBar } from '@/design-system/components'
-import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
+import { Button, SegmentedControl } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { onTimeView, untimedWords, type CarrierCode, type Notice } from './carrierWindowModel'
 import {
-  METRICS_WORDS, METRIC_WINDOWS, freshNotice, marketBars, metricTiles, metricsAge, metricsPath, type CarrierMetrics, type MetricWindow,
+  METRICS_WORDS, METRIC_WINDOWS, freshNotice, marketBars, metricTiles, metricsAge, metricsPath, moneyNotes, type CarrierMetrics, type MetricWindow,
 } from './pickupsMetricsModel'
 import s from './carriers.module.css'
 
@@ -115,7 +115,7 @@ export function MetricsTab({ code, say }: { code: CarrierCode; say: (n: Notice |
               <span className={s.p}>{[onTime.line, shown ? untimedWords(shown) : null].filter(Boolean).join(' · ')}</span>
             </div>
           )}
-          <Banner tone="neutral" title={<>{METRICS_WORDS.costTitle} <Tag tone="neutral">Coming later</Tag></>}>{METRICS_WORDS.costBody}</Banner>
+          {moneyNotes(shown).map((words) => <p key={words} className={s.p}>{words}</p>)}
           <Card header="By market" headingLevel={3}>
             {markets
               ? <BarList label="Shipments by market" items={markets} format={(n) => n.toLocaleString('en-GB')} />

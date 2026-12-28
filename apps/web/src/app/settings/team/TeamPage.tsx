@@ -94,7 +94,7 @@ export default function TeamPage() {
       </div>
       {team && <PersonWindow person={person} team={team} held={held} shops={shops} onClose={() => setPerson(null)} onAgain={again} onSaved={say} onAsk={(next) => { setPerson(null); setAsk(next) }} />}
       {team && <InviteWindow open={inviting} roles={team.roles} onClose={() => setInviting(false)} onDone={(email, link, words) => { setInviting(false); void load(); if (link) setOnce({ title: `The invitation for ${email}`, words, secret: link }); else done(`The invitation for ${email} is made.`) }} />}
-      {team && <RoleWindow open={role} roles={team.roles} held={held} onClose={() => setRole(null)} onSaved={say} />}
+      {team && <RoleWindow open={role} roles={team.roles} held={held} onClose={() => setRole(null)} onAgain={again} onSaved={say} />}
       <AskWindow ask={ask} onClose={() => setAsk(null)} />
       <OnceWindow once={once} onClose={() => setOnce(null)} />
     </SettingsPage>
@@ -184,7 +184,7 @@ function InviteWindow({ open, roles, onClose, onDone }: { open: boolean; roles: 
   )
 }
 
-function RoleWindow({ open, roles, held, onClose, onSaved }: { open: { role: Role | null } | null; roles: readonly Role[]; held: string | null; onClose: () => void; onSaved: (words: string) => void }) {
+function RoleWindow({ open, roles, held, onClose, onAgain, onSaved }: { open: { role: Role | null } | null; roles: readonly Role[]; held: string | null; onClose: () => void; onAgain: () => Promise<void>; onSaved: (words: string) => void }) {
   const [name, setName] = useState(''), [words, setWords] = useState(''), [rights, setRights] = useState<string[]>([]), [search, setSearch] = useState(''), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
   const role = open?.role ?? null, look = held !== null || !!role?.owner || (!!role?.system && BUSINESSES), all = !!role?.owner
   useEffect(() => { if (open) { setName(open.role?.name ?? ''); setWords(open.role?.description ?? ''); setRights(open.role?.permissions ?? []); setSearch(''); setProblem(null) } }, [open])
@@ -195,7 +195,8 @@ function RoleWindow({ open, roles, held, onClose, onSaved }: { open: { role: Rol
     setBusy(true); setProblem(null)
     const no = await saveRole(role, { name: name.trim(), description: words.trim(), permissions: rights })
     setBusy(false)
-    if (no) setProblem(no); else onSaved(`The role “${name.trim()}” is saved.`)
+    if (!no) onSaved(`The role “${name.trim()}” is saved.`)
+    else if (no.old) { setProblem('Somebody changed this role after you opened it. Close this window and open the role again: then you see what stands now.'); void onAgain() } else setProblem(no.words)
   }
   return (
     <Modal open={open !== null} onClose={onClose} size="xl" busy={busy} title={role ? `${look ? 'Role' : 'Change the role'} “${role.name}”` : 'New role'} subtitle={role?.people ? `${role.people} ${role.people === 1 ? 'person has' : 'people have'} it. A change counts for all of them.` : undefined}

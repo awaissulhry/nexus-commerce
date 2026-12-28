@@ -1,0 +1,4 @@
+/* The value over the cost of one piece, both at the right edge of a number column. */
+.two { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.25; min-width: 0; font-variant-numeric: tabular-nums; }
+.quiet { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); white-space: nowrap; }
+.one { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--nds-space-6); font-variant-numeric: tabular-nums; }

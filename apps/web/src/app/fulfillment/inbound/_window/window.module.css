@@ -155,6 +155,7 @@
 
 /* I41 Edit details: three fields a row; Received · PO · Expected · Lot · Expiry per line */
 .editGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 12px; }
+.editWide { grid-column: span 2; min-width: 0; }
 .editNotes { max-width: 50%; }
 .sectionTitle { margin: 0; font-size: var(--nds-font-size-sm-plus); font-weight: 600; }
 .scrollX { overflow-x: auto; border: 1px solid var(--nds-grid-row-rule); border-radius: var(--nds-radius-md); }
@@ -169,6 +170,7 @@
 
 @media (max-width: 760px) {
   .editGrid { grid-template-columns: minmax(0, 1fr); }
+  .editWide { grid-column: auto; }
   .editNotes { max-width: none; }
   /* Product · then Received, PO, Expected · then Lot, Expiry: every box in view, no side scroll. */
   .editTable { min-width: 0; }

@@ -78,6 +78,8 @@ export interface ReceiveShipment {
   deletedAt?: string | null
   warehouse?: { code?: string | null; name?: string | null } | null
   purchaseOrder?: { poNumber?: string | null; supplier?: { name?: string | null } | null } | null
+  /** A shipment without a PO names its supplier itself. */
+  supplier?: { name?: string | null } | null
   flags?: { openProblems?: number; qcUnits?: number } | null
   /** X07 (lane F FB-3c, the list read only): the line SKUs that are Out / Critical; null when the supply status is off. */
   urgentSkus?: UrgentSkus | null
@@ -94,8 +96,8 @@ export function shipmentName(s: Pick<ReceiveShipment, 'id' | 'reference' | 'purc
   return s.purchaseOrder?.poNumber?.trim() || s.reference?.trim() || `Shipment ${s.id.slice(-6)}`
 }
 
-export function supplierName(s: Pick<ReceiveShipment, 'purchaseOrder' | 'type'>): string | null {
-  return s.purchaseOrder?.supplier?.name?.trim() || (s.type === 'MANUFACTURING' ? 'Own manufacturing' : null)
+export function supplierName(s: Pick<ReceiveShipment, 'purchaseOrder' | 'supplier' | 'type'>): string | null {
+  return s.purchaseOrder?.supplier?.name?.trim() || s.supplier?.name?.trim() || (s.type === 'MANUFACTURING' ? 'Own manufacturing' : null)
 }
 
 /** "GALE Touring Jacket · Black · L"; no product → the SKU. */

@@ -64,8 +64,11 @@ type Col = ColDef<AdsTodayAsk>
 const num = (colId: string, headerName: string, width: number, of: (a: AdsTodayAsk) => number | null | undefined, say: (v: number, a: AdsTodayAsk) => string): Col => ({ colId, headerName, width, hide: true, type: right, valueGetter: (p) => (p.data ? of(p.data) ?? null : null), valueFormatter: (p) => (p.value == null || !p.data ? '–' : say(p.value as number, p.data)) })
 const per = (a: number | null | undefined, b: number | null | undefined, x = 1) => (a == null || !b ? null : (a / b) * x)
 
+/** On a tablet: what it is and why give room, so that the new value stands beside the Yes and nobody has to slide the list to see it. `least`: a tablet that stands upright. */
+export type Room = 'all' | 'small' | 'least'
+const SMALL: Readonly<Record<Room, Readonly<Record<string, Partial<Col>>>>> = { all: {}, small: { name: { minWidth: 204 }, why: { width: 190 }, now: { width: 84 }, next: { width: 128 } }, least: { name: { minWidth: 160 }, why: { width: 116 }, now: { width: 80 }, next: { width: 122 } } }
 /** `on`: columns a person had switched on in the table before (`columnsBefore.ts`). */
-export const waitingCols = (all: boolean, group: Group, on: ReadonlySet<string> = new Set()): Col[] => colsOf(all, group).map((c) => (c.hide && on.has(c.colId!) ? { ...c, hide: false } : c))
+export const waitingCols = (all: boolean, group: Group, on: ReadonlySet<string> = new Set(), room: Room = 'all'): Col[] => colsOf(all, group).map((c) => ({ ...c, ...(c.hide && on.has(c.colId!) ? { hide: false } : {}), ...SMALL[room][c.colId!] }))
 function colsOf(all: boolean, group: Group): Col[] {
   const by = (a: AdsTodayAsk) => groupOf(a, group)
   return [

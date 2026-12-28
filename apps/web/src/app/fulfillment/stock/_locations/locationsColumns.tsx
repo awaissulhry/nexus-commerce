@@ -9,7 +9,7 @@
  *   Bins       Bin · Zone · Units · SKUs · Active · Edit · Move units… (a switched-off bin: Switch on)
  */
 import { memo, type RefObject } from 'react'
-import { ArrowLeftRight, Lock, Pencil, Play } from 'lucide-react'
+import { ArrowLeftRight, Lock, Pencil, Play, Printer } from 'lucide-react'
 import { numericColumn, rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
@@ -27,6 +27,7 @@ export interface LocationsGridContext {
   onBinEdit: (row: BinRow) => void
   onBinSwitch: (row: BinRow, on: boolean) => void
   onBinMove: (row: BinRow) => void
+  onBinLabel: (row: BinRow) => void
 }
 
 type Ctx = { ref: RefObject<LocationsGridContext> }
@@ -153,6 +154,7 @@ const BinActionsCell = memo(function BinActionsCell({ data, context }: Cell<BinR
   return (
     <span className={s.actions} onClick={stop}>
       <Button size="sm" variant="quiet" heldReason={ctx.held} aria-label={`Edit bin ${data.code}`} onClick={() => ctx.onBinEdit(data)}><Pencil size={13} aria-hidden /> Edit</Button>
+      <Button size="sm" variant="quiet" aria-label={`Print the label of bin ${data.code}`} onClick={() => ctx.onBinLabel(data)}><Printer size={13} aria-hidden /> Label…</Button>
       {data.isActive
         ? <Button size="sm" variant="quiet" heldReason={ctx.moveHeld ?? (data.units > 0 ? null : 'This bin is empty.')} aria-label={`Move units from ${data.code}`} onClick={() => ctx.onBinMove(data)}><ArrowLeftRight size={13} aria-hidden /> Move units…</Button>
         : <Button size="sm" variant="quiet" heldReason={ctx.held} aria-label={`Switch on bin ${data.code}`} onClick={() => ctx.onBinSwitch(data, true)}><Play size={13} aria-hidden /> Switch on</Button>}
@@ -166,7 +168,7 @@ export const BIN_COLUMNS: ColDef<BinRow>[] = [
   { colId: 'units', headerName: 'Units', valueGetter: (p) => (p.data ? n(p.data.units) : ''), width: 80, ...numericColumn },
   { colId: 'skus', headerName: 'SKUs', valueGetter: (p) => (p.data ? n(p.data.skus) : ''), width: 80, ...numericColumn },
   { colId: 'active', headerName: 'Active', cellRenderer: BinActiveCell, width: 120, suppressKeyboardEvent: rendererOwnsKeyboard },
-  { colId: 'actions', headerName: '', cellRenderer: BinActionsCell, width: 230, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'actions', headerName: '', cellRenderer: BinActionsCell, width: 316, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 export const LOCATIONS_DEFAULT_COLDEF = { sortable: false, resizable: true, suppressHeaderMenuButton: true }

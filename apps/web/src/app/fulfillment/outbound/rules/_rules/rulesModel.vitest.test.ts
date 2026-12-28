@@ -149,9 +149,11 @@ describe('words', () => {
 })
 
 describe('the address', () => {
-  it('?rule=<id|new> opens the editor, ?test=1 the test; other params stay', () => {
-    expect(parseRulesParams('rule=new')).toEqual({ rule: 'new', test: false })
-    expect(parseRulesParams('test=1&order=o1')).toEqual({ rule: null, test: true })
+  it('?rule=<id|new> opens the editor, ?test=1 the test, ?rerun=1 the re-run; other params stay', () => {
+    expect(parseRulesParams('rule=new')).toEqual({ rule: 'new', test: false, rerun: false })
+    expect(parseRulesParams('test=1&order=o1')).toEqual({ rule: null, test: true, rerun: false })
+    expect(parseRulesParams('rerun=1')).toEqual({ rule: null, test: false, rerun: true })
+    expect(withRulesParams('rerun=1', { rerun: false })).toBe('')
     expect(withRulesParams('order=o1', { rule: 'r2' })).toBe('?order=o1&rule=r2')
     expect(withRulesParams('rule=r2', { rule: null })).toBe('')
     expect(withRulesParams('', { test: true })).toBe('?test=1')
@@ -199,5 +201,18 @@ describe('the visual pass (board O30): short words beside a glyph, the heat dot,
     expect(rows[0]!.tone).toBe('cat-1')
     expect(waterfallSub(RULES)).toBe('Matched since created · 7 rules, 6 on · checked top to bottom')
     expect(waterfallSub([RULES[0]!])).toBe('Matched since created · 1 rule, 1 on · checked top to bottom')
+  })
+})
+
+describe('the tag of an order, and the label extras in use', () => {
+  const tags = [{ id: 't1', name: 'Gift' }, { id: 't2', name: 'VIP' }]
+  it('a tag stands by its name of today; a rule whose tag is deleted says that it matches nothing', () => {
+    expect(condChips({ orderTags: ['t1', 't2'] }, tags)).toEqual([{ w: 'Tag Gift or VIP', short: 'Gift or VIP', tone: 'neutral', icon: 'tag' }])
+    expect(condChips({ orderTags: ['t-gone'] }, tags)[0]).toMatchObject({ w: 'Tag a deleted tag', tone: 'warning', title: 'Its tag is deleted: this rule matches no order' })
+  })
+  it('signature, insurance, box and words are "Saved, not in use" until the rule uses them', () => {
+    const extras = { requireSignature: true, requireInsurance: true, insuranceCents: 45_000, packagingId: 'Big box', addLabel: 'Fragile' }
+    expect(actChips(extras).every((c) => c.later)).toBe(true)
+    expect(actChips({ ...extras, useExtras: true }).some((c) => c.later)).toBe(false)
   })
 })

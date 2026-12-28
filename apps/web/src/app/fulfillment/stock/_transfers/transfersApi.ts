@@ -3,9 +3,10 @@
  * (lib/command-key): the key lives in a slot named for the press (`transfer-ship:<id>`, `transfer-create:<form run>`),
  * so a retry after a lost answer sends the same key (the server runs it once) and the next press after an answer is new.
  *
- *   step(verb, t, body)        POST /api/stock/transfer-orders/:id/<ready|ship|receive|close|cancel>, body carries the
+ *   step(verb, t, body)        POST /api/stock/transfer-orders/:id/<ready|ship|receive|undo-receipt|close|cancel>, body carries the
  *                              version read (compare-and-swap); PATCH /:id for "Move 3 instead" (verb edit)
  *   create(run, body)          POST /api/stock/transfer-orders (a draft)
+ *   readLastReceipt(id)        GET /api/stock/transfer-orders/:id/last-receipt (what Undo would do)
  *   cutover(inbound, source)   POST /api/stock/transfer-orders/inbound-cutover/:inboundId
  *   readTransfer(id)           GET /api/stock/transfer-orders/:id (a transfer not on the rows read)
  *   readTransferByNumber(nr)   GET /api/stock/transfer-orders/by-number/:number (an older TR number: SK-4a)
@@ -14,7 +15,7 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, forgetCommandKeys, sendCommand } from '@/lib/command-key'
-import { READ_LIMIT, resultOf, searchWord, type ApiTransfer, type PickProduct, type RefusalContext, type Verb, type WriteResult } from './transferModel'
+import { READ_LIMIT, resultOf, searchWord, type ApiTransfer, type LastReceipt, type PickProduct, type RefusalContext, type Verb, type WriteResult } from './transferModel'
 
 const BASE = '/api/stock/transfer-orders'
 
@@ -73,6 +74,12 @@ export async function readTransfer(id: string, signal?: AbortSignal): Promise<Ap
   if (!res.ok) throw new Error(`The transfer read answered ${res.status}.`)
   const body = (await res.json()) as { transfer?: ApiTransfer }
   return body.transfer ?? null
+}
+
+export async function readLastReceipt(id: string, signal?: AbortSignal): Promise<LastReceipt> {
+  const res = await fetch(`${getBackendUrl()}${BASE}/${encodeURIComponent(id)}/last-receipt`, { cache: 'no-store', signal })
+  if (!res.ok) throw new Error(`The read of the last receipt answered ${res.status}.`)
+  return ((await res.json()) as { receipt: LastReceipt }).receipt
 }
 
 /** One transfer by its number (TR-000123), however old. null = no such transfer. */

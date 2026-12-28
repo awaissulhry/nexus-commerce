@@ -13,3 +13,6 @@
 .none { color: var(--nds-text-muted); }
 
 
+/* The address and its button on one line, the words about it under both. */
+.mail { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--nds-space-6) var(--nds-space-8); align-items: end; }
+.mail > p { grid-column: 1 / -1; min-block-size: 2lh; }

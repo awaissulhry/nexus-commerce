@@ -4,7 +4,7 @@
  * ISR v2 IN-4 — the window's dialogs that change the shipment itself (pure part: `editModel.ts`).
  *
  *   EditDetailsDialog  board I41EditDetails: Reference · ASN number · Expected arrival · Carrier · Tracking number ·
- *                      Warehouse (fixed after create) · Own tracking link · Notes, then per line Received · PO ·
+ *                      Warehouse (fixed after create) · Supplier (without a PO) · Own tracking link · Notes, then per line Received · PO ·
  *                      Expected · Lot · Expiry. Saved at the version it was opened at: a change by someone else
  *                      meanwhile is refused (the window's one banner, "Load the new numbers") and nothing typed is lost.
  *   CancelDialog       board I10CancelConfirm (transition CANCELLED). With units received: Close short instead.
@@ -12,14 +12,14 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { Ban, Lock, Trash2 } from 'lucide-react'
-import { Banner, Field, Modal, useNarrow } from '@/design-system/components'
+import { Banner, Field, Listbox, Modal, useNarrow } from '@/design-system/components'
 import { DateField } from '@/design-system/components/DateField'
 import { Button, Input, Select, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { carrierOptions, ownLinkHint } from '../_create/createModel'
 import {
-  CANCEL_REASONS, poQty, cancelWords, editDraftOf, editPlanOf, editProblemsWords,
+  CANCEL_REASONS, poQty, cancelWords, editDraftOf, editPlanOf, editProblemsWords, supplierFixed,
   type EditDraft, type EditPlan,
 } from './editModel'
 import { Product } from './linesTab'
@@ -55,6 +55,8 @@ export function EditDetailsDialog({ shipment, name, conflict, reading, onReload,
   const [shown, setShown] = useState(false)
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({})
   const [carriers, setCarriers] = useState(() => carrierOptions(null))
+  const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }> | null>(null)
+  const fixed = supplierFixed(base)
 
   useEffect(() => {
     if (rebaseAt !== null && shipment.version >= rebaseAt) { setBase(shipment); setRebaseAt(null) }
@@ -65,6 +67,14 @@ export function EditDetailsDialog({ shipment, name, conflict, reading, onReload,
       .then((r) => (r.ok ? r.json() : null)).then((b) => { if (live) setCarriers(carrierOptions(b)) }).catch(() => { /* the offline list stays */ })
     return () => { live = false }
   }, [])
+
+  useEffect(() => {
+    if (fixed) return
+    let live = true
+    fetch(`${getBackendUrl()}/api/fulfillment/suppliers?activeOnly=true`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null)).then((b) => { if (live) setSuppliers(b?.items ?? []) }).catch(() => { if (live) setSuppliers([]) })
+    return () => { live = false }
+  }, [fixed])
 
   const { plan, changes, errors } = useMemo(() => editPlanOf(base, draft), [base, draft])
   const allErrors = { ...(shown ? errors : {}), ...lineErrors }
@@ -87,6 +97,9 @@ export function EditDetailsDialog({ shipment, name, conflict, reading, onReload,
   const reload = () => { setRebaseAt(base.version + 1); onReload() }
 
   const carrierLabel = carriers.find((c) => c.value === draft.details.carrierCode)?.label ?? null
+  // The supplier of now stays in the list, also when it is switched off or the list is not read.
+  const own = base.supplier ? [{ value: base.supplier.id, label: base.supplier.name }] : []
+  const supplierOptions = [{ value: '', label: suppliers === null ? 'Reading the suppliers…' : 'Not said' }, ...own, ...(suppliers ?? []).filter((x) => x.id !== base.supplier?.id).map((x) => ({ value: x.id, label: x.name }))]
   const known = carriers.some((c) => c.value === draft.details.carrierCode)
   const saveHeld = held ?? (busy ? 'Saving…' : changes === 0 && Object.keys(errors).length === 0 ? 'Nothing changed yet.' : null)
 
@@ -132,10 +145,17 @@ export function EditDetailsDialog({ shipment, name, conflict, reading, onReload,
           <Field label="Warehouse" hint="Fixed after create">
             <Input size="sm" readOnly value={base.warehouse?.code ?? 'Default warehouse'} leadingIcon={<Lock size={13} aria-hidden />} aria-description="Fixed after create" />
           </Field>
+          <Field label="Supplier" hint={fixed ?? 'Problems and claims of this shipment go to it'}>
+            {fixed
+              ? <Input size="sm" readOnly value={base.purchaseOrder?.supplier?.name ?? base.supplier?.name ?? 'None'} leadingIcon={<Lock size={13} aria-hidden />} aria-description={fixed} />
+              : <Listbox ariaLabel="Supplier" size="sm" width="100%" searchable value={draft.details.supplierId} onChange={(v) => setDetail('supplierId', v)} options={supplierOptions} />}
+          </Field>
+          <div className={s.editWide}>
+            <Field label="Own tracking link" hint={allErrors.trackingUrl ? undefined : ownLinkHint(draft.details.carrierCode, draft.details.trackingNumber, carrierLabel)} error={allErrors.trackingUrl}>
+              <Input size="sm" type="url" value={draft.details.trackingUrl} maxLength={500} onChange={(e) => setDetail('trackingUrl', e.target.value)} />
+            </Field>
+          </div>
         </div>
-        <Field label="Own tracking link" hint={allErrors.trackingUrl ? undefined : ownLinkHint(draft.details.carrierCode, draft.details.trackingNumber, carrierLabel)} error={allErrors.trackingUrl}>
-          <Input size="sm" type="url" value={draft.details.trackingUrl} maxLength={500} onChange={(e) => setDetail('trackingUrl', e.target.value)} />
-        </Field>
         <div className={s.editNotes}>
           <Field label="Notes" error={allErrors.notes}>
             <Textarea rows={3} honourRows value={draft.details.notes} maxLength={2000} onChange={(e) => setDetail('notes', e.target.value)} />

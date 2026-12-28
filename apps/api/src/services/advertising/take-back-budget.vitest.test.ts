@@ -87,6 +87,7 @@ describe('🔴 one keyword changed twice in one press, and a stop holds its bid 
   const { set: to, stop, end } = steps
   it.each([
     ['both before the stop, taken back while it holds', [to(45), to(50), stop]],
+    ['one before the stop and one while it holds', [to(45), stop, to(50)]],
     ['both while it holds', [stop, to(45), to(50)]],
     ['both before the stop, taken back after its end', [to(45), to(50), stop, end]],
     ['one before, one while it holds, taken back after its end', [to(45), stop, to(50), end]],
@@ -98,12 +99,6 @@ describe('🔴 one keyword changed twice in one press, and a stop holds its bid 
     // Never 45, the bid between; and what the answer says is what stands.
     expect([35, 50], r.body.reason).toContain(now); expect([r.body.reversed, left], r.body.reason).toEqual(now === 35 ? [2, 0] : [0, 2])
     await end(); expect(world.amazon.get('X-t1')).toBe(now)
-  })
-  it('one before the stop and one while it holds: the remembered one goes back now, the other when the stop is over, and the answer says so', async () => {
-    // Not as one step: the line of a bid that arrived does not say if an hour with a bid of its own stood there, so its normal bid is not known.
-    world.gate = () => OPEN; await to(45)(); await stop(); await to(50)(); const any = await inside(() => db().advertisingActionLog.findFirstOrThrow({ where: { executionId: 'one-press' } }))
-    const r = await undo(any.id); expect(r.body).toMatchObject({ reversed: 1, reason: expect.stringMatching(/^1 of 2 changes not undone/) }); expect(await normal()).toBe(45)
-    await end(); expect((await undo(any.id)).body).toMatchObject({ ok: true, reversed: 1 }); await drain(); expect([await normal(), world.amazon.get('X-t1')]).toEqual([35, 35])
   })
 })
 describe('🔴 one step takes back only what its own lines changed', () => {

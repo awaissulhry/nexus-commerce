@@ -4,7 +4,7 @@
  * the stored time and the newest shipment. Pure.
  */
 import { describe, expect, it } from 'vitest'
-import { knownLabelCostCents, labelCostSummary, lastLabelAt } from './carrier-metrics.js'
+import { knownLabelCostCents, labelCostSummary, labelCostsInEuro, lastLabelAt } from './carrier-metrics.js'
 
 describe('knownLabelCostCents', () => {
   it('does not count a cost of 0 or none as a price (a manual label buys nothing)', () => {
@@ -42,5 +42,19 @@ describe('lastLabelAt', () => {
     expect(lastLabelAt(b, a)).toEqual(b)
     expect(lastLabelAt(a, null)).toEqual(a)
     expect(lastLabelAt(null, null)).toBeNull()
+  })
+})
+
+describe('labels in other money (window Metrics)', () => {
+  const at = (day: string) => new Date(`${day}T10:00:00Z`)
+  const rates = (currency: string, day: string) => (currency === 'GBP' ? (day < '2026-12-10' ? 0.8 : 0.9) : null)
+  it('each at the rate of its own day; one without a rate stands apart and is never added', () => {
+    const { costs, foreign } = labelCostsInEuro([
+      { costCents: 500, currencyCode: 'EUR' }, { costCents: 600, currencyCode: null }, { costCents: 800, currencyCode: 'GBP', labelPrintedAt: at('2026-12-05') }, { costCents: 900, currencyCode: 'GBP', labelPrintedAt: at('2026-12-12') },
+      { costCents: 12_000, currencyCode: 'SEK', createdAt: at('2026-12-12') }, { costCents: 0, currencyCode: 'SEK' },
+    ], rates)
+    expect(costs.map((c) => c.costCents)).toEqual([500, 600, 1000, 1000, null, null])
+    expect(labelCostSummary(costs)).toEqual({ totalCostCents: 3100, costSamples: 4, avgCostCents: 775 })
+    expect(foreign).toEqual({ converted: [{ currency: 'GBP', count: 2 }], apart: [{ currency: 'SEK', count: 1, totalCostCents: 12_000 }] })
   })
 })

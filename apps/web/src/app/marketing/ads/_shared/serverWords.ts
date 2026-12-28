@@ -7,8 +7,8 @@
  *
  * Pure (`serverWords.vitest.test.ts`). Nothing of it may show a field name, an id or a code in brackets.
  */
-import { adsMarketName } from '@nexus/shared/ads-places'
 import { formatMoney } from '../_shell/adsMarkets'
+import { monthSpent, RAISE_FIRST } from './ebayMonth'
 
 export interface Told { /** The money of the line. None: a number without a sign. */ currency?: string | null; /** The shop this went to. */ shop?: 'Amazon' | 'eBay' }
 type Say = (m: RegExpExecArray, o: Told) => string
@@ -24,16 +24,17 @@ export const datesIn = (text: string): string => text.replace(/\b(\d{4})-(\d{2})
 
 /** The browser found no way to Nexus. */
 export const NO_LINE = 'No answer from Nexus. Look at your internet, then try again'
-const AT_THE_TOP = 'Start it again at the top of the page first'
-/** The stop of eBay with its reason. Stopped by the money of the month it does not start at the top of the page (`_frame/stopAll.ts`). */
+/** The Control room can always start again. The button at the top of the page follows Amazon only, and a phone has no room for it. */
+const IN_THE_ROOM = 'Start it again in the Control room first'
+/** The stop of eBay with its reason. Stopped by the money of the month it does not start there (`_frame/stopAll.ts`). */
 function ebayStopped(why: string, o: Told): string {
-  const spent = /^spend ceiling breached(?: for (?:EBAY_)?([A-Z]{2})\b)?/i.exec(why)
-  if (spent) return `eBay ads automation stopped itself: the money of the month${spent[1] ? ` for eBay ${adsMarketName(spent[1].toUpperCase())}` : ''} is used up. You start it in the eBay rules`
-  if (/^Stopped with Stop all$/i.test(why)) return `eBay ads automation was stopped with “Stop all”. ${AT_THE_TOP}`
-  if (/^eBay stopped in the Control room$/i.test(why)) return `eBay ads automation was stopped in the Control room. ${AT_THE_TOP}`
-  if (!why || /^(?:no reason recorded|operator halt)$/i.test(why)) return `eBay ads automation is stopped, and nobody wrote down why. ${AT_THE_TOP}`
+  const spent = monthSpent(why)
+  if (spent) return `eBay ads automation stopped itself: ${spent}. ${RAISE_FIRST}`
+  if (/^Stopped with Stop all$/i.test(why)) return `eBay ads automation was stopped with “Stop all”. ${IN_THE_ROOM}`
+  if (/^eBay stopped in the Control room$/i.test(why)) return `eBay ads automation was stopped in the Control room. Start it again there first`
+  if (!why || /^(?:no reason recorded|operator halt)$/i.test(why)) return `eBay ads automation is stopped, and nobody wrote down why. ${IN_THE_ROOM}`
   const said = clean(why, o)
-  return said ? `eBay ads automation is stopped. The reason: “${said}”. Look at that first, then start it again at the top of the page` : 'eBay ads automation is stopped, for a reason that Nexus has no plain words for. Look at it in the Control room first'
+  return said ? `eBay ads automation is stopped. The reason: “${said}”. Look at that first, then start it again in the Control room` : 'eBay ads automation is stopped, for a reason that Nexus has no plain words for. Look at it in the Control room first'
 }
 const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   // ── a question of a rule about something that is gone ──
@@ -43,6 +44,16 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/^Your earlier \w+ is still running|^The same request is still running/, 'It is on its way already. Wait a little, then look at the list'],
   [/^This \w+ was not applied: an earlier attempt|^This Idempotency-Key was already used/, 'Not sent: another one was on its way. Look at the list, then try again'],
   [/^It is already an? (exact|phrase|broad|product) keyword of this product(?: in "(.+)")?: one owner per term/, (m) => `This product has it as ${m[1] === 'exact' ? 'an' : 'a'} ${m[1]} keyword already${m[2] ? `, in “${m[2]}”` : ''}. Two of them would bid against each other`],
+  // ── why a rule may not run alone yet (`ads-graduation-readiness.service.ts`) ──
+  [/^(\d+) executions? failed in the last (\d+) days\. A rule that cannot complete/, (m) => `${m[1] === '1' ? 'One look' : `${m[1]} looks`} of it failed in ${m[2]} days. It must work without a failure first`],
+  [/^You applied its proposals unchanged in (\d+) separate weeks/, (m) => `You said yes to it in ${m[1]} weeks without changing a number, and nothing failed`],
+  [/^(\d+) weeks of applied proposals, but you corrected the magnitude on (\d+) of them/, (m) => `You said yes in ${m[1]} weeks, but ${m[2] === '1' ? 'once' : `${m[2]} times`} with your own number. Alone it would send its number`],
+  [/^\d+ clean weeks, but the last one was .+?\. Evidence older than (\d+) days/, (m) => `Your last yes to it is more than ${m[1]} days old. Answer its next question first`],
+  [/^[\d.,\u00a0 ]+ matches across \d+ weeks?, no failures — and not one queued proposal/, 'It never asked you anything, so nobody knows what it would do. Set it to “Ask me” first'],
+  [/^(\d+) weeks? of clean runs, and (\d+) proposals? waiting on you/, (m) => `It worked ${m[1]} weeks without a failure. Now answer its ${m[2] === '1' ? 'question' : `${m[2]} questions`}: that shows if you agree with it`],
+  [/^(\d+) weeks? of clean runs and nothing waiting\. It has proposed (\d+) times? in total/, (m) => `It worked ${m[1]} weeks without a failure, but asked you only ${m[2] === '1' ? 'once' : `${m[2]} times`}. That is too little to know if you agree with it`],
+  [/^Has not run inside the window\. There is nothing to judge it on yet/, 'It did not look yet in these weeks, so there is nothing to judge'],
+  [/^(\d+) of the (\d+) weeks needed, (\d+) proposals? applied unchanged/, (m) => `You said yes to it in ${m[1]} of ${m[2]} weeks that it needs`],
   // ── the person's own limits ──
   // For somebody who may not see money the server leaves the amounts out: "bid … exceeds the … ceiling".
   [/bid … exceeds the … ceiling/, 'The bid is over your highest bid'], [/bid … is below the … floor/, 'The bid is under your lowest bid'], [/budget … exceeds Campaign\.maxBudgetCents/, 'The budget is over your highest budget'], [/budget … is below Campaign\.minBudgetCents/, 'The budget is under your lowest budget'],
@@ -91,7 +102,7 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   // ── what holds Nexus ──
   // Why eBay was stopped is never left out: a person must know it before they start it again.
   [/^ebay ads automation state is halted(?: \((.*)\))?(?: [—-] |$)/i, (m, o) => ebayStopped(m[1] ?? '', o)],
-  [/ads automation is stopped|automation_halted/, 'All ads automation is stopped. Start it again at the top of the page first'],
+  [/ads automation is stopped|automation_halted/, `All ads automation is stopped. ${IN_THE_ROOM}`],
   [/connection mode=|needs production|connection_mode_not_production/, 'This market runs in test mode: nothing goes to Amazon'],
   [/writes are not enabled for this Amazon Ads profile/, 'Nexus may not write to this market yet. You open it in Ads settings'],
   [/live-write allowlist|liveBidWritesEnabled|live bid writes are disabled/, '“Nexus may write” is off for this campaign'],

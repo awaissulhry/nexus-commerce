@@ -10,6 +10,7 @@ import { StepIs, StepPick, stepWord } from '../_today/Step'
 import { listOf, plural } from '../_today/values'
 import { KIND_LABEL } from './ask'
 import { Planned } from '../_parts/Planned'
+import { plainWords } from '../_shared/serverWords'
 
 /** "2 on Auto, 3 on Ask me". */
 export function stepsWords(k: AdsTodayKindLine): string {
@@ -31,7 +32,7 @@ export function closedOf(k: AdsTodayKindLine): { n: number; why: string } | null
   if (!shut.length || k.steps.AUTO > 0) return null
   const by = new Map<string, number>()
   for (const r of shut) by.set(r.closed!, (by.get(r.closed!) ?? 0) + 1)
-  return { n: shut.length, why: [...by].sort((a, b) => b[1] - a[1])[0]![0] }
+  return { n: shut.length, why: plainWords([...by].sort((a, b) => b[1] - a[1])[0]![0]).replace(/\.?$/, '.') }
 }
 
 export function StepCells({ kinds, error, only, onKind, head, onLimits, bidLabel = KIND_LABEL.bid }: { kinds: readonly AdsTodayKindLine[] | null; error: boolean; /** Kinds that exist at the chosen shop. */ only: readonly AdsTodayKind[]; onKind: (k: AdsTodayKind) => void; head?: boolean; onLimits?: () => void; /** eBay has a rate for a listing, too. */ bidLabel?: string }) {

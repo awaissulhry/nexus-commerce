@@ -5,7 +5,7 @@ import { lookHrefs } from './overviewLinks'
 import { UNITS_ON } from './parentUnitsModel'
 import {
   FAMILY_NOT_COUNTABLE, lastMoveWords, rowWhere, rowWhereShort, NOT_READ, byProductQuery, cardChips, csvColumns,
-  lookChips, matrixCellWords, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, sizeRows, productRows, productsQuery, sizeTitle,
+  lookChips, matrixCellWords, matrixOf, matrixSupplyRow, overviewRows, sizeRows, productRows, productsQuery, sizeTitle,
   tagsOf, tilesOf, type ApiLevel, type ApiProduct, type ByProductAnswer, type StockKpis, familiesBySize,
 } from './overviewModel'
 
@@ -120,8 +120,9 @@ describe('queries follow the address', () => {
   it('Matrix/Cards page like the table and say which filters they cannot apply', () => {
     expect(byProductQuery({ ...DEFAULT_OVERVIEW_PARAMS, page: 3, pageSize: 100 })).toBe('page=3&pageSize=100')
     expect(byProductQuery({ ...DEFAULT_OVERVIEW_PARAMS, page: 3, pageSize: 100 }, 'p1')).toBe('page=3&pageSize=100&ids=p1')
-    expect(matrixIgnores({ ...DEFAULT_OVERVIEW_PARAMS, abc: ['A'], fulfilment: ['FBM'] })).toBe('ABC and Fulfilment filters apply in Table only for now.')
-    expect(matrixIgnores(DEFAULT_OVERVIEW_PARAMS)).toBeNull()
+    // 🔴 Matrix and Cards filter by ABC and fulfilment as the Table does ("apply in Table only for now" until 28 December 2026).
+    const asked = new URLSearchParams(byProductQuery({ ...DEFAULT_OVERVIEW_PARAMS, abc: ['A', 'B'], fulfilment: ['FBM'] }))
+    expect([asked.get('abcClass'), asked.get('fulfillmentMethod')]).toEqual(['A,B', 'FBM'])
   })
 })
 

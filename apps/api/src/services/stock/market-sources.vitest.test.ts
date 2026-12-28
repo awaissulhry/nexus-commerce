@@ -186,6 +186,14 @@ describe('Step 2 — POST /api/stock/sync-control/market-sources', () => {
     await inside(() => setSyncPolicy({ channel: 'AMAZON', marketplace: '*', pushesPaused: false }, 'person:test'))
   })
 
+  it('🔴 the reason a person types for a policy stands in the history of Stock sync; without one nothing is made up', async () => {
+    const { setSyncPolicy } = await import('./sync-control-actions.service.js')
+    await inside(() => setSyncPolicy({ channel: 'ETSY', marketplace: '*', pushesPaused: true, reason: '  Stock count this week  ' }, 'person:test'))
+    await inside(() => setSyncPolicy({ channel: 'ETSY', marketplace: '*', pushesPaused: false }, 'person:test'))
+    const rows = await inside(() => db().syncControlAudit.findMany({ where: { scopeName: 'ETSY:*' }, orderBy: { createdAt: 'asc' }, select: { field: true, reason: true } }))
+    expect(rows).toEqual([{ field: 'pushesPaused', reason: 'Stock count this week' }, { field: 'policy', reason: null }])
+  })
+
   it('eBay: the market is normalised (EBAY_IT is IT) and the shared lane is re-pushed with the listings', async () => {
     const out = await save({ channel: 'EBAY', marketplace: 'EBAY_IT', codes: ['TEST-MS-3PL'] })
     expect(out).toMatchObject({ status: 200, body: { marketplace: 'IT', markets: ['IT'], listings: 1, products: 1, exceptions: 0, recascadeQueued: 1 } })

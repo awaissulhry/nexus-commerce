@@ -268,13 +268,63 @@ describe('what new invoices and takings count', () => {
   })
 })
 
+describe('the takings by day as an Excel file', () => {
+  const HALF_YEAR = 'period=custom&first=2026-06-01&last=2026-11-30&fresh=1'
+  const TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  it('🔴 holds the lines of the CSV: a sheet for each month, days as dates, amounts as numbers in euro', async () => {
+    // A shop sale of August beside those of October: the second sheet.
+    const orders = (database.client as any).order
+    await inShop(() => orders.create({ data: { id: 'AUG1', channel: 'SHOPIFY', channelOrderId: 'TEST-AUG1', marketplace: 'IT', purchaseDate: new Date('2026-08-11T10:00:00Z'), totalPrice: '61.00', currencyCode: 'EUR', status: 'DELIVERED', customerName: 'Test Buyer', customerEmail: 'aug1@example.test', shippingAddress: { countryCode: 'IT', city: 'Testville' }, fulfillmentMethod: 'MFN', items: { create: [{ id: 'AUG1-1', productId: 'alfa', sku: 'TEST-ALFA-M', quantity: 1, price: '61.00' }] } } }))
+    try {
+      const answer = await app.inject({ method: 'GET', url: `/api/insights/tabs/tax/export/takings.xlsx?${HALF_YEAR}` })
+      expect([answer.statusCode, answer.headers['content-type'], answer.headers['content-disposition']]).toEqual([200, TYPE, 'attachment; filename="takings-by-day_2026-06-01_2026-11-30.xlsx"'])
+      const csv = (await app.inject({ method: 'GET', url: `/api/insights/tabs/tax/export/takings?${HALF_YEAR}` })).body.replace(/^\uFEFF/, '').trim().split('\r\n').slice(2)
+      const { default: ExcelJS } = await import('exceljs')
+      const book = new ExcelJS.Workbook()
+      await book.xlsx.load(answer.rawPayload as never)
+      const sheets = book.worksheets.slice(0, -1)
+      expect(book.worksheets.at(-1)!.name).toBe('About this list')
+      expect(sheets.map((s) => s.name)).toEqual([...new Set(csv.map((line) => line.slice(0, 7)))].map((m) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })))
+      const rows = sheets.flatMap((s) => (s.getRows(2, s.rowCount - 1) ?? []).map((r) => [1, 2, 3, 4, 5, 6, 7, 8].map((c) => r.getCell(c).value)))
+      expect(sheets.map((s) => s.name)).toEqual(['August 2026', 'October 2026'])
+      expect(rows.length).toBe(csv.length)
+      expect(rows.length).toBeGreaterThan(0)
+      const plain = (v: unknown, i: number) => (v instanceof Date ? v.toISOString().slice(0, 10) : v === null ? '' : typeof v === 'number' && i >= 4 ? v.toFixed(2) : String(v))
+      const quoted = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+      expect(rows.map((r) => r.map((v, i) => quoted(plain(v, i))).join(','))).toEqual(csv)
+      expect(rows.every((r) => r[0] instanceof Date)).toBe(true)
+      expect(rows.flatMap((r) => r.slice(4, 7)).every((v) => v === null || typeof v === 'number' || v === 'not known')).toBe(true)
+      expect(sheets[0].getColumn(7).numFmt).toBe('#,##0.00 "€"')
+    } finally { await inShop(() => orders.delete({ where: { id: 'AUG1' } })) }
+  })
+  it('🔴 a second reader sees numbers too: the plain XML inside holds no amount as text', async () => {
+    const zip = await JSZip.loadAsync((await app.inject({ method: 'GET', url: `/api/insights/tabs/tax/export/takings.xlsx?${HALF_YEAR}` })).rawPayload)
+    const [xml, styles] = await Promise.all([zip.file('xl/worksheets/sheet1.xml')!.async('string'), zip.file('xl/styles.xml')!.async('string')])
+    const cells = [...xml.matchAll(/<c r="([A-Z])(\d+)"([^>]*)>(.*?)<\/c>/g)].filter((m) => Number(m[2]) > 1).map((m) => ({ column: m[1], text: /t="s"/.test(m[3]), value: /<v>(.*?)<\/v>/.exec(m[4])?.[1] }))
+    const money = cells.filter((c) => 'EFG'.includes(c.column) && c.value !== undefined && !c.text)
+    expect(money.length).toBeGreaterThan(0)
+    expect(money.every((c) => Number.isFinite(Number(c.value)))).toBe(true)
+    expect(cells.filter((c) => c.column === 'A').every((c) => !c.text && Number(c.value) > 46_000)).toBe(true)
+    expect(styles).toMatch(/#,##0\.00 (&quot;|")€(&quot;|")/)
+  })
+  it('a period without a sale opens too, and who may not see money gets no file', async () => {
+    const empty = await app.inject({ method: 'GET', url: '/api/insights/tabs/tax/export/takings.xlsx?period=custom&first=2020-01-01&last=2020-01-31&fresh=1' })
+    const { default: ExcelJS } = await import('exceljs')
+    const book = new ExcelJS.Workbook()
+    await book.xlsx.load(empty.rawPayload as never)
+    expect(book.worksheets.map((s) => s.name)).toEqual(['About this list'])
+    rights = new Set()
+    expect((await app.inject({ method: 'GET', url: `/api/insights/tabs/tax/export/takings.xlsx?${HALF_YEAR}` })).statusCode).toBe(403)
+  })
+})
+
 describe('the ZIP for the accountant', () => {
   const zipOf = async (url: string) => { const r = await app.inject({ method: 'GET', url: `/api/insights/tabs${url}` }); return { status: r.statusCode, type: r.headers['content-type'], zip: await JSZip.loadAsync(r.rawPayload) } }
   it('holds the tables and says what is missing; making it gives no invoice a number', async () => {
     const before = await inShop(() => database.client.fiscalInvoice.count())
     const { status, type, zip } = await zipOf(`/tax/export/zip?${OCTOBER}`)
     expect([status, type]).toEqual([200, 'application/zip'])
-    expect(Object.keys(zip.files).filter((f) => !f.endsWith('/')).sort()).toEqual(['all-orders_2026-10-01_2026-10-31.csv', 'credit-notes_2026-10-01_2026-10-31.csv', 'invoices_2026-10-01_2026-10-31.csv', 'oss_2026-10-01_2026-10-31.csv', 'papers-to-check.csv', 'read-me.txt', 'takings-by-day_2026-10-01_2026-10-31.csv', 'vat-by-country_2026-10-01_2026-10-31.xlsx'])
+    expect(Object.keys(zip.files).filter((f) => !f.endsWith('/')).sort()).toEqual(['all-orders_2026-10-01_2026-10-31.csv', 'credit-notes_2026-10-01_2026-10-31.csv', 'invoices_2026-10-01_2026-10-31.csv', 'oss_2026-10-01_2026-10-31.csv', 'papers-to-check.csv', 'read-me.txt', 'takings-by-day_2026-10-01_2026-10-31.csv', 'takings-by-day_2026-10-01_2026-10-31.xlsx', 'vat-by-country_2026-10-01_2026-10-31.xlsx'])
     const words = await zip.file('read-me.txt')!.async('string')
     expect(words).toContain('- 1 order without a price.')
     expect(words).toContain('Nexus sends nothing to the tax office.')

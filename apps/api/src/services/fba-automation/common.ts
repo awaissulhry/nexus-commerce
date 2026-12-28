@@ -84,6 +84,8 @@ export interface FbaProposalLine {
   /** A person took this line out (Skip on one row); never added to the draft. */
   skipped: boolean
   skipReason?: string | null
+  /** The skip snoozed this SKU too (snooze.service.ts). When the snooze is over, no run carries the skipped line on. */
+  snoozed?: boolean
   /** What the run proposed, kept when a person edits the line. */
   proposedUnits: number
   editedBy?: string | null

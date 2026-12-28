@@ -4,6 +4,7 @@ import {
   AHEAD_HEADING, EMPTY_STORY_LIST, MONEY_HIDDEN, aheadGroup, aheadWhen, chipCount, dayGroups, eventDetail, eventLink, eventTone,
   filterByChip, hereHrefOf, olderButtonWords, readFailedWords, shownWords, storyCsv, storyGroups, storyListReducer, storyState,
   storyUrl, warningBanner, whoWords, withFresh, type SupplyStoryAhead, type SupplyStoryAnswer, type SupplyStoryEvent,
+  storyChart,
 } from './supplyStoryModel'
 
 const TZ = { timeZone: 'UTC', now: Date.parse('2026-12-14T16:30:00Z') }
@@ -137,12 +138,12 @@ describe('the groups (X02)', () => {
 })
 
 describe('the chips', () => {
-  it('counts from the answer; the held Ads chip has none', () => {
+  it('counts from the answer', () => {
     expect(chipCount(answer(), 'all')).toBe(13)
     expect(chipCount(answer(), 'outbound')).toBe(5)
-    expect(chipCount(answer(), 'ads')).toBeNull()
+    expect(filterByChip(EVENTS, 'outbound').every((e) => e.page === 'outbound')).toBe(true)
+    expect(filterByChip(EVENTS, 'all')).toHaveLength(EVENTS.length)
     expect(chipCount(null, 'all')).toBeNull()
-    expect(filterByChip(EVENTS, 'ads')).toEqual([])
   })
 })
 
@@ -222,5 +223,30 @@ describe('Export CSV', () => {
     expect(csv[0]).toBe('time,page,event,who,units,amount_eur,link')
     expect(csv[1]).toBe('2026-12-14T10:44:00Z,Replenishment,Draft PO-2662 made · 168 units,Marta,168,5796.00,/fulfillment/purchase-orders/po1')
     expect(csv[2]).toContain('"Say ""hi"", then go"')
+  })
+})
+
+describe('the chart', () => {
+  const days = (n: number, of: (i: number) => { own: number | null; amazon: number | null }) => Array.from({ length: n }, (_, i) => ({ day: new Date(Date.UTC(2026, 11, 28 - (n - 1 - i))).toISOString().slice(0, 10), ...of(i) }))
+  it('🔴 a day that is not known is never drawn or said as 0', () => {
+    const view = storyChart({ productId: 'p', rangeDays: 30, sure: true, days: days(30, (i) => (i < 10 ? { own: null, amazon: null } : { own: 0, amazon: null })) })
+    expect(view.bars[0]).toMatchObject({ value: 0, label: 'Sun 29 Nov: not known', parts: { own: 0, amazon: 0, out: 0 } })
+    // Never at Amazon: the words do not speak of it, and 0 in our warehouses is out of stock.
+    expect(view.bars[29]).toMatchObject({ label: 'Today: out of stock', parts: { out: 1 } })
+    expect([view.amazon, view.note]).toEqual([false, 'A day without a mark is not known: Nexus did not count this SKU yet.'])
+  })
+  it('one side not known: the other is said, and 0 there is not "out of stock"', () => {
+    const view = storyChart({ productId: 'p', rangeDays: 30, sure: true, days: days(30, (i) => ({ own: 0, amazon: i < 29 ? null : 7 })) })
+    expect(view.bars[0]).toMatchObject({ label: 'Sun 29 Nov: 0 pieces in our warehouses, Amazon not known', parts: { out: 0 } })
+    expect(view.bars[29]!.label).toBe('Today: 0 pieces in our warehouses, 7 at Amazon')
+  })
+  it('a year is drawn by week, the last bar is today', () => {
+    const view = storyChart({ productId: 'p', rangeDays: 365, sure: false, days: days(365, (i) => ({ own: i, amazon: null })) })
+    expect(view.bars).toHaveLength(53)
+    expect([view.bars[52]!.label, view.bars[51]!.label]).toEqual(['Today: 364 pieces in our warehouses', 'End of Mon 21 Dec: 357 pieces in our warehouses'])
+    expect(view.note).toContain('best guess')
+  })
+  it('no day is known: no chart, one true sentence', () => {
+    expect(storyChart({ productId: 'p', rangeDays: 30, sure: true, days: days(30, () => ({ own: null, amazon: null })) }).note).toBe('No day of this time is known: Nexus has no stock movement of this SKU yet.')
   })
 })

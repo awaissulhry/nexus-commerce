@@ -46,6 +46,7 @@ import { startPublicationSettleCron } from "../jobs/studio-publication-settle.jo
 import { startPublicationBatchResumeCron } from "../jobs/publication-batch-resume.job.js";
 import { startSuppressionIssueCron } from '../jobs/listing-issue-suppression.job.js'
 import { startChannelAlertsCron } from '../jobs/channel-alerts.job.js'
+import { startMyMailsCron } from '../jobs/my-mails.job.js'
 import { startEbayFeedPollCron } from "../jobs/ebay-feed-poll.job.js";
 import { startAttrHydrateCron } from "../jobs/amazon-attr-hydrate.job.js";
 import { startRefundRetryCron } from "../jobs/refund-retry.job.js";
@@ -97,6 +98,8 @@ import { startFbaAutomationCron } from "../jobs/fba-automation.job.js";
 import { startFbaInboundResumeCron } from "../jobs/fba-inbound-resume.job.js";
 import { startSupplyDigestCron } from "../jobs/supply-alert-digest.job.js";
 import { startFbaProofRetentionCron } from "../jobs/fba-proof-retention.job.js";
+import { startAmazonRemovalsReadCron } from "../jobs/amazon-removals-read.job.js";
+import { startAmazonLedgerReadCron } from "../jobs/amazon-ledger-read.job.js";
 import { startForecastAccuracyCron } from "../jobs/forecast-accuracy.job.js";
 import { startAutoPoCron } from "../jobs/auto-po-replenishment.job.js";
 import { startReplenishmentRecomputeCron } from "../jobs/replenishment-recompute.job.js";
@@ -380,6 +383,10 @@ export async function startScheduler(): Promise<void> {
   // so P0.5's secret-expiry alerts reached nobody.
   markCronStep('channel-alerts')
   startChannelAlertsCron();
+
+  // The mails that a person chose for themselves in Settings › Alerts (new orders, new returns, changes that did not arrive).
+  markCronStep('my-mails')
+  startMyMailsCron();
 
   // H.5 — eBay feed-mode push poller. Resolves SUBMITTED EbayPushJob rows
   // by checking eBay Sell Feed API every 2 min. Fires ebay_push.status_changed SSE.
@@ -759,6 +766,12 @@ export async function startScheduler(): Promise<void> {
   // FBA v3 FB-14 — the proof store's retention: daily 03:40, per business, the stored file of proof past keepUntil (18
   // months) that no claim holds is deleted; the row stays. Off unless NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON=1 (checked inside).
   startFbaProofRetentionCron();
+
+  // Amazon FBA, only read, once a night per business: the removal orders Amazon has (01:25, off unless
+  // NEXUS_ENABLE_AMAZON_REMOVALS_READ=1), and what Amazon itself writes about our pieces (05:40, off unless
+  // NEXUS_ENABLE_AMAZON_LEDGER_READ=1 or NEXUS_ENABLE_AMAZON_PANEU_READ=1). Both checked inside; no stock number is written.
+  startAmazonRemovalsReadCron();
+  startAmazonLedgerReadCron();
 
   // R.1 — forecast accuracy (MAPE) cron. Daily at 04:00 UTC, after
   // sales-ingest (02:00) + forecast (03:30). For each (sku, channel,

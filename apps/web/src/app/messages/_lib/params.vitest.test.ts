@@ -4,7 +4,7 @@ import { failure } from './api'
 import { KEY_HINTS, keyAction } from './keys'
 import { readLive, reopenAfter } from './liveEvents'
 import { MESSAGES_AREA, messagesCommands } from './messagesRoutes'
-import { cancelCost, hideUntil, lineFacts, money, noParcel, waitLine } from './orderPanelModel'
+import { cancelCost, hideUntil, lateAtAmazon, lineFacts, money, noParcel, waitLine } from './orderPanelModel'
 import { chatOfOrderHref, listQuery, readAddress, writeAddress } from './params'
 import { dayLine, minutesWords, momentWords, rowTime, shopMoment, snoozeChoices } from './timeWords'
 
@@ -46,11 +46,17 @@ describe('times in words', () => {
 describe('the order beside the chat', () => {
   const order = (over: object) => ({ shipBy: { at: '2026-12-25T11:00:00Z', tone: 'warning' }, wait: null, notes: [], ...over }) as never
   it('says why the parcel waits, and never more than is true', () => {
+    expect(waitLine(order({ wait: { reason: 'On hold: Wait for stock', until: null, stopsParcel: true } }), NOW), 'a late order without a parcel').toBe('On hold: Wait for stock. It has no end: release it when it can go.')
     expect(waitLine(order({ wait: { reason: 'On hold for the size.', until: '2026-12-25T09:00:00Z', stopsParcel: true } }), NOW)).toBe('On hold for the size. Ends by itself tomorrow 10:00.')
     expect(waitLine(order({ wait: { reason: 'We asked the buyer if the size is right', until: '2026-12-25T09:00:00Z', stopsParcel: true } }), NOW)).toMatch(/^We asked the buyer if the size is right\. Ends by itself /)
     expect(waitLine(order({ wait: { reason: null, until: '2026-12-25T09:00:00Z', stopsParcel: false } }), NOW)).toBe('Hidden from the Ship queue until tomorrow 10:00. A label can still be bought.')
     expect(waitLine(order({ notes: [{ words: 'On hold: Held from the Ship queue', tone: 'warning' }] }), NOW)).toBe('On hold: Held from the Ship queue')
     expect(waitLine(order({}), NOW)).toBeNull()
+  })
+  it('🔴 the hold of a late Amazon order says what it costs there, and no other hold does', () => {
+    const late = { shipBy: { at: '2026-12-23T11:00:00Z', tone: 'danger' } }
+    expect(lateAtAmazon(order({ channel: 'AMAZON', ...late }), NOW)).toContain('late shipment rate at Amazon')
+    expect([lateAtAmazon(order({ channel: 'AMAZON' }), NOW), lateAtAmazon(order({ channel: 'EBAY', ...late }), NOW), lateAtAmazon(order({ channel: 'AMAZON', shipBy: null }), NOW)]).toEqual(['', '', ''])
   })
   it('hides an order without a parcel until 2 hours before its time, or not at all', () => {
     expect(hideUntil(order({}), NOW)).toBe('2026-12-25T09:00:00.000Z')

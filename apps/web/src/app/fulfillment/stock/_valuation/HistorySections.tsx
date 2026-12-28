@@ -5,7 +5,8 @@
  *
  *   As of a date  units on hand at the end of a past day (Europe/Rome), product × warehouse, beside today's; the gap
  *                 check ("it all adds up", or the rows the movements cannot explain, marked "worked back"). Export CSV: these
- *                 rows. The € value on that day is Coming later.
+ *                 rows. Value: pieces × the cost of one piece on that day; the line under the sheet says for how many pieces that is
+ *                 today's cost, and how many have none.
  *   Cost layers   one product's layers, newest first, ALL of them (the old drawer stopped at 10): units in, left (bar),
  *                 unit cost, value left; WAC · units left · value; Recompute WAC (Adjust stock; one press, one key).
  *   Nexus says /  products whose cost layers hold another number of pieces than their shelves; a person puts them right
@@ -16,18 +17,19 @@
  * On a phone every section is read only (S10P "Read only on a phone").
  */
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react'
-import { Calculator, Euro, RefreshCw, Save, Search } from 'lucide-react'
+import { Calculator, RefreshCw, Save, Search } from 'lucide-react'
 import { Banner, DateField, EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
 import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, downloadCsv, toCsv, type KeyHint } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Select, Tag, Textarea } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { useAreaLive } from '../../_area/live/useAreaLive'
-import { comingLater } from '../../_lib/heldWords'
 import { centsWords, moneyWords } from '../../_lib/money'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
+import { PastValueCell } from '../_lib/PastValueCell'
+import { pastValue, pastValueNote, pastValueWords } from '../_lib/pastValue'
 import { stockHref } from '../_lib/stockRoutes'
 import { todayIn } from '../_movements/movementsModel'
 import { newRun } from '../_overview/bulkApi'
@@ -36,17 +38,15 @@ import { DEFAULT_COLDEF, LAYER_COLUMNS, ROW_ID, asOfColumns, type ValuationGridC
 import { LayerCheckSection } from './LayerCheck'
 import {
   YEAR_END_FILE, amazonOthers, asOfFile, asOfLocationRows, asOfMatches, checkWords, dayWords, defaultAsOf, gapLines, layerRows, layerTotals,
-  methodWords, savedLate, savedWords, unitsWords, yearChoices, yearEnd, yearEndLines, yearEndState, type ApiStockLevel,
+  methodWords, savedByWords, savedLate, savedWords, unitsWords, yearChoices, yearEnd, yearEndLines, yearEndState, type ApiStockLevel,
   type AsOfLocRow, type CostLayersAnswer, type LayerRow, type ValuationParams,
 } from './valuationModel'
 import s from './valuation.module.css'
 
-const VALUE_LATER = comingLater('the € value of a past day')
 const YE_COLUMNS = ['Warehouse', 'Units', 'Value at cost']
 const YE_ALIGN = [undefined, 'right', 'right'] as const
 const NOT_INSIDE_COLUMNS = ['Not inside this value', 'Units', 'Value at cost']
 const NOT_KEPT = 'Not kept for this year'
-const SAVED_BY_WORDS = 'The server does not keep who saved a snapshot yet.'
 
 export interface HistoryProps {
   state: ValuationParams
@@ -102,7 +102,7 @@ function AsOfSection({ state, setState, phone, productHref, context, levels, key
     const ctl = new AbortController()
     const opts = { locationId, fba: state.fba }
     setReading(true)
-    Promise.all([readAsOf(day, opts, ctl.signal), readAsOf(today, opts, ctl.signal)])
+    Promise.all([readAsOf(day, { ...opts, value: true }, ctl.signal), readAsOf(today, opts, ctl.signal)])
       .then(([then, now]) => { setRead({ day, then, now }); setError(null) })
       .catch((e: unknown) => { if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : 'The as-of read did not answer.') })
       .finally(() => { if (!ctl.signal.aborted) setReading(false) })
@@ -112,6 +112,9 @@ function AsOfSection({ state, setState, phone, productHref, context, levels, key
 
   const rows = useMemo(() => (read ? asOfLocationRows(read.then.items, read.now.items) : null), [read])
   const shown = useMemo(() => rows?.filter((r) => asOfMatches(r, state.aq)) ?? null, [rows, state.aq])
+  // Amazon's pieces are never valued here.
+  const valued = !!shown?.some((r) => r.cost !== undefined)
+  const worth = useMemo(() => pastValue((shown ?? []).filter((r) => !r.fba).map((r) => ({ units: r.then, cost: r.cost }))), [shown])
   const asked = (state.apage - 1) * state.pageSize
   const offset = shown && asked < shown.length ? asked : 0
   const pageRows = useMemo(() => (shown ?? []).slice(offset, offset + state.pageSize), [shown, offset, state.pageSize])
@@ -176,11 +179,8 @@ function AsOfSection({ state, setState, phone, productHref, context, levels, key
       {gapBanner}
       <GridCard
         toolbar={(
-          <GridToolbar count={read ? <><b>{(shown?.length ?? 0).toLocaleString('en-GB')}</b> product × warehouse rows on {dayLabel}{read.then.cut ? ' (first 5,000 products)' : ''}</> : undefined}
-            right={phone ? undefined : <>
-              <Button size="sm" heldReason={VALUE_LATER}><Euro size={13} aria-hidden /> € value · Coming later</Button>
-              <Button size="sm" heldReason={reading ? 'Reading the stock of this day…' : error ? 'The stock of this day could not be read' : shown?.length ? null : 'No rows to export'} onClick={exportDay}>Export CSV</Button>
-            </>}>
+          <GridToolbar count={read ? <><b>{(shown?.length ?? 0).toLocaleString('en-GB')}</b> product × warehouse rows on {dayLabel}{valued && <> · <b>{pastValueWords(worth)}</b></>}{read.then.cut ? ' (first 5,000 products)' : ''}</> : undefined}
+            right={phone ? undefined : <Button size="sm" heldReason={reading ? 'Reading the stock of this day…' : error ? 'The stock of this day could not be read' : shown?.length ? null : 'No rows to export'} onClick={exportDay}>Export CSV</Button>}>
             {form}
           </GridToolbar>
         )}
@@ -188,6 +188,7 @@ function AsOfSection({ state, setState, phone, productHref, context, levels, key
       >
         {body}
       </GridCard>
+      {read && valued && <p className={s.note}>{pastValueNote(worth, dayLabel)}</p>}
     </section>
   )
 }
@@ -200,6 +201,7 @@ function AsOfCards({ rows, dayLabel, productHref }: { rows: readonly AsOfLocRow[
           {r.sku === '—' ? <span>{r.title}</span> : <Link href={productHref(r.sku)} scroll={false} className="nds-cell-title-link">{r.title}</Link>}
           <span className={s.sub}>{r.sku} · {r.code}{r.fba ? ' · Amazon’s number' : ''}</span>
           <span className={s.listNums}>{dayLabel}: <b>{r.then}</b> · Today: <b>{r.now ?? '—'}</b>{!r.exact && <> <Tag tone="warning">worked back</Tag></>}</span>
+          {r.cost !== undefined && <span className={s.listNums}>Value: <PastValueCell inline units={r.then} cost={r.cost} /></span>}
         </li>
       ))}
     </ul>
@@ -375,7 +377,7 @@ function YearEndSection({ state, setState, phone, writeHeld, currentYear }: Hist
             <div><dt>VAT</dt><dd>{shownYear.vat}</dd></div>
             <div><dt>Currency</dt><dd>{shownYear.currencies.join(' · ') || '—'}</dd></div>
             <div><dt>Snapshot</dt><dd>{savedWords(shownYear, st)}{st === 'live' && <> <Tag tone="info">live</Tag></>}</dd></div>
-            <div><dt>Saved by</dt><dd title={SAVED_BY_WORDS}>{st === 'live' ? '—' : <span className={s.muted}>— (not kept yet)</span>}</dd></div>
+            <div><dt>Saved by</dt><dd>{savedByWords(shownYear)}</dd></div>
             <div><dt>Note for the accountant</dt><dd>{shownYear.notes ? `“${shownYear.notes}”` : '—'}</dd></div>
           </dl>
           {!phone && (

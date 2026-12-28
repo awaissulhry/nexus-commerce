@@ -30,6 +30,8 @@ vi.mock('../db.js', () => ({
       get count() { return execCount },
       get create() { return execCreate },
     },
+    // No row: no level for all replenishment rules, each does what its own says.
+    replenishmentAutomationState: { findFirst: async () => null },
     automationRule: {
       get update() { return ruleUpdate },
       get findUnique() { return ruleFindUnique },

@@ -12,6 +12,10 @@ const camp = (l: Line, o: Partial<Camp> = {}): Camp => ({ ...campsOf([l], null, 
 const a = camp(line('a')), sent = (c: Camp, e: Parameters<typeof edit>[2]) => stepsOf([c], edit({}, c, e), rules).map((s) => [s.what, s.now, s.next, s.req.path.replace('/api/advertising/', ''), s.req.body, !!s.raise])
 
 describe('a row', () => {
+  it('hidden is not "none": who may not see money gets no limit told, and no filter that counts one as missing', () => {
+    const gone = Object.fromEntries(Object.entries(line('h').settings!).filter(([k]) => !/Cents$|Pct$/.test(k))), h = camp({ ...line('h'), settings: gone } as Line), none = camp(line('n', {}, { minBidCents: null, maxBidCents: null, targetAcosPct: null }))
+    expect([h.hidden, none.hidden, a.hidden]).toEqual([true, false, false]); expect([hasGap(h, 'both'), hasGap(none, 'both')]).toEqual([false, true])
+  })
   it('counts who works there once, and a person or the shop is no helper', () => { expect(helpersOf(line('a', { setBy: { ...who('plan', 'Office hours', 'g1'), also: [who('rule', 'Rule one', 'r1'), who('person')] } }))).toEqual(['Rule one', 'Office hours']); expect(helpersOf(line('a', { auto: { rules: [], locks: [], budgetSetBy: who('person'), ebay: null } }))).toEqual([]) })
   it('joins the own limit and the lock; what was not read is not "none"', () => { const [c] = campsOf([line('a', { auto: { rules: [], locks: ['budget'], budgetSetBy: who('nobody'), ebay: null } })], { own: { a: 2 }, locks: { a: { by: 'Bea', at: null, note: 'agreed' } } }, null); expect(c).toMatchObject({ own: 2, locks: { bids: false, places: false, budget: true }, lock: { by: 'Bea' }, rules: null }) })
 })
