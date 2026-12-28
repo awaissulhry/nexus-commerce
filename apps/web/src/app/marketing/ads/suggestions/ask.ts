@@ -53,11 +53,10 @@ const NO_YES: Readonly<Record<string, string>> = {
 }
 /** Why there is no yes; null: there is one. */
 /**
- * Why a person may not press, before the press. "No", "Quiet" and "Ask again" to a rule need the right of the rules, for both shops
- * (`/advertising/today/answers`); a yes to eBay needs it too, because eBay's own door asks for it. Null: free. Pure.
+ * Why a person may not press, before the press. Every answer to a question of eBay, yes and no, needs the right of the rules, because
+ * eBay's own door asks for it; one of Amazon does not. Null: free. Pure.
  */
-export const heldOf = (asks: readonly Pick<AdsTodayAsk, 'from'>[], what: 'yes' | 'no', held: string | null, heldRules: string | null): string | null =>
-  held ?? (asks.some((a) => a.from === 'ebay' || (what === 'no' && a.from === 'rule')) ? heldRules : null)
+export const heldOf = (asks: readonly Pick<AdsTodayAsk, 'from'>[], held: string | null, heldRules: string | null): string | null => held ?? (asks.some((a) => a.from === 'ebay') ? heldRules : null)
 export const noYesWords = (a: AdsTodayAsk): string | null => (a.from === 'asked' ? NO_YES[a.noYes ?? ''] ?? 'This one is answered in Approvals' : a.noYes ? NO_YES[a.noYes] ?? serverWords(a.noYes, { currency: a.currency }) : null)
 
 /** The month: the number, and the word under it. */
