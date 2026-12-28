@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ReportingCoverage } from './coverage'
 import type { SavedReport } from './saved-api'
 import type { Schedule } from './schedules-api'
-import { ofEbay, columnSaid, dateSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid, planOf } from './reportWords'
+import { ofEbay, columnSaid, dateSaid, fileSaid, staleSaid, versionSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid, planOf } from './reportWords'
 
 const day = (rows: number, lag: number, over = {}) => ({ rows, firstDay: '2026-09-01', lastDay: '2026-12-24', days: 115, spanDays: 115, lagDays: lag, byMarket: rows ? [{ marketplace: 'IT', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag }, { marketplace: 'DE', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag + 6 }] : [], ...over })
 const coverage = (reports: Record<string, unknown>, enabled = 5): ReportingCoverage => ({ asOf: '', reports, campaigns: [{ adProduct: 'SPONSORED_PRODUCTS', enabled, paused: 2, other: 0 }], ebayEconomicsStatus: [{ status: 'MISSING_COGS', rows: 12 }], pipeline: { reportJobs: [{ status: 'DONE', jobs: 7, rowsIngested: 1 }], reportTypes: [], exportJobFailures: 0, dataKioskJobs: 0 }, warnings: [] }) as unknown as ReportingCoverage
@@ -42,6 +42,17 @@ describe('mails', () => {
     expect(mineOf([r('a'), r('b')], [m('1', 'a'), m('2', 'a')]).map((x) => [x.id, x.mail?.id ?? null])).toEqual([['a', '1'], ['a:2', '2'], ['b', null]])
   })
   it('the four aims of an automatic campaign have words, a search keeps its own', () => { expect(['QUERY_HIGH_REL_MATCHES', 'ASIN_ACCESSORY_RELATED', 'garden lamp'].map((v) => valueSaid(v, { id: 'targetingText', format: 'text' }, 'EUR'))).toEqual(['Close match', 'Products bought with it', 'garden lamp']) })
+  it('days that were missing in a mail, and a file that is no report, in words of a person', () => {
+    expect(staleSaid('IT is 4 days behind the end of this window; DE is 4 days behind the end of this window; FR is 6 days behind the end of this window')).toBe('Italy and Germany: the last 4 days were missing. France: the last 6 days were missing')
+    expect([staleSaid('something else'), fileSaid('Not an Amazon unified-report export — missing Date range, Clicks'), fileSaid('Bad line')]).toEqual(['something else', 'It is not the report “Unified” of the ads console. These columns are missing: Date range, Clicks.', 'Bad line'])
+  })
+  it('what a version changed has no name of the program in it', () => {
+    const v = (n: string | null, at = 2) => versionSaid(n, at)
+    expect([v(null, 1), v(null), v('Created', 1), v('Restored from v3'), v('Saved with no changes')]).toEqual(['First version', '–', 'First version', 'Back to version 3', 'Nothing changed'])
+    expect(v('renamed "Lamps" → "Lamps, Italy"; window any→any became 2026-12-01→2026-12-07; markets: added IT, DE; removed FR; ad products: added SPONSORED_BRANDS; columns: removed acos; search cleared; sort default → cost desc'))
+      .toBe('New name: “Lamps, Italy”, Days: 1 Dec to 7 Dec, Markets: with Italy and Germany, without France, Kinds of ad: with Brand ads, Columns: without ACoS, No search, Sorted by Spend')
+    expect(v('something new')).toBe('something new')
+  })
   it('made and not sent is not "sent"', () => { expect(['SENT', 'DRY_RUN', 'FAILED', null].map(mailState)).toEqual(['Sent', 'Mails are off', 'Not sent', null]) })
 })
 

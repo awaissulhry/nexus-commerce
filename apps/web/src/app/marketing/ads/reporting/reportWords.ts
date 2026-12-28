@@ -153,6 +153,36 @@ export const mineOf = (saved: readonly SavedReport[], mails: readonly Schedule[]
 export const DAYS_IN = [{ value: 'last7', label: 'The last 7 days' }, { value: 'last30', label: 'The last 30 days' }, { value: 'last90', label: 'The last 90 days' }, { value: 'prevWeek', label: 'The week before' }, { value: 'prevMonth', label: 'The month before' }, { value: 'monthToDate', label: 'This month until now' }, { value: 'saved', label: 'The same days each time' }]
 export const people = (recipients: string): string[] => recipients.split(',').map((x) => x.trim()).filter(Boolean)
 export const isMail = (s: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
+/** What Nexus noted when a mail went out before all days were there: "IT is 4 days behind the end of this window; DE is …". Markets that miss the same days stand together. */
+export function staleSaid(note: string): string {
+  const by = new Map<number, string[]>()
+  for (const part of note.split('; ')) { const m = /^(\S+) is (\d+) days behind the end of this window$/.exec(part); if (!m) return note; const n = Number(m[2]); by.set(n, [...(by.get(n) ?? []), adsMarketName(m[1]!)]) }
+  return [...by].map(([n, names]) => `${listOf(names)}: the last ${plural(n, 'day')} ${n === 1 ? 'was' : 'were'} missing`).join('. ')
+}
+const PARTS: Readonly<Record<string, string>> = { markets: 'Markets', 'ad products': 'Kinds of ad', grouping: 'One line for each', columns: 'Columns' }
+/** What a version of a saved report changed. The server notes it with its own names: "columns: added cost; removed acos; sort default → cost desc". */
+export function versionSaid(note: string | null, version: number): string {
+  if (!note || note === 'Created') return version === 1 ? 'First version' : '–'
+  if (note === 'Saved with no changes') return 'Nothing changed'
+  const back = /^Restored from v(\d+)$/.exec(note); if (back) return `Back to version ${back[1]}`
+  let part = '', m: RegExpExecArray | null
+  const name = (x: string) => (part === 'markets' ? adsMarketName(x) : part === 'ad products' ? KIND[x] : COLUMN[x]) ?? x, said: string[] = []
+  for (const t of note.split('; ')) {
+    if ((m = /^renamed "(?:.*)" → "(.*)"$/.exec(t))) said.push(`New name: “${m[1]}”`)
+    else if ((m = /^window .+ became (.+)→(.+)$/.exec(t))) said.push(m[1] === 'any' || m[2] === 'any' ? 'Always the last days' : `Days: ${dayWords(m[1]!)} to ${dayWords(m[2]!)}`)
+    else if ((m = /^(?:(markets|ad products|grouping|columns): )?(added|removed) (.+)$/.exec(t))) { const first = !!m[1]; if (m[1]) part = m[1]; const list = listOf(m[3]!.split(', ').map(name)); said.push(`${first ? `${PARTS[part]}: ` : ''}${m[2] === 'added' ? 'with' : 'without'} ${list}`) }
+    else if ((m = /^search "(.*)"$/.exec(t))) said.push(`Search: “${m[1]}”`)
+    else if (t === 'search cleared') said.push('No search')
+    else if ((m = /^sort .+ → (\S+)(?: (?:asc|desc))?$/.exec(t))) said.push(m[1] === 'default' ? 'Sorted as at first' : `Sorted by ${COLUMN[m[1]!] ?? m[1]}`)
+    else return note
+  }
+  return said.join(', ')
+}
+/** Why a file was not read. */
+export function fileSaid(said: string): string {
+  const m = /^Not an Amazon unified-report export — missing (.+)$/.exec(said)
+  return m ? `It is not the report “Unified” of the ads console. These columns are missing: ${m[1]}.` : said
+}
 export type MailState = 'Sent' | 'Not sent' | 'Mails are off' | null
 export const mailState = (status: string | null | undefined): MailState => (!status ? null : status === 'SENT' ? 'Sent' : status === 'DRY_RUN' ? 'Mails are off' : 'Not sent')
 
