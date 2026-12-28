@@ -171,6 +171,9 @@ describe('end of day — step 3, handover list', () => {
   it('the step says which lists were printed; it never holds the day', () => {
     expect(closeView(NOW, 0, [], ['Sendcloud']).steps[2]).toEqual({ id: 'handover', label: 'Handover list printed', detail: 'Sendcloud', state: 'done' })
     expect(closeView(NOW, 0, []).held).toBeNull()
+    // Nothing waits and nothing left today: no driver, no list. Not read, or one left: the list still counts.
+    expect(closeView(NOW, 0, [], [], 0).steps[2]).toMatchObject({ detail: 'No parcel goes today', state: 'done' })
+    expect([closeView(NOW, 0, [], [], 4), closeView(NOW, 0, [], [], null), closeView(NOW, 2, [], [], 0)].map((v) => v.steps[2].state)).toEqual(['todo', 'todo', 'todo'])
   })
 })
 

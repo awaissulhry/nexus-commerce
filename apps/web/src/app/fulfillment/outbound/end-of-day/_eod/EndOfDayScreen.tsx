@@ -266,7 +266,7 @@ export default function EndOfDayScreen() {
   // ── Words and parts ──
   const subtitle = daySubtitle(now, warehouses)
   // Close the day: step 1 from the printed count, step 2 from the lanes of the carriers with parcels.
-  const close = closeView(now, answer ? (total ?? rows.length) : null, pickups?.data && canCarriers ? laneViews.filter((l) => l.parcels > 0).map((l) => ({ name: l.name, booked: !!l.pickup })) : null, papers)
+  const close = closeView(now, answer ? (total ?? rows.length) : null, pickups?.data && canCarriers ? laneViews.filter((l) => l.parcels > 0).map((l) => ({ name: l.name, booked: !!l.pickup })) : null, papers, page?.today.data?.done.shipped ?? null)
   // Closed today, here or on another computer: it stays so after a reload. A parcel printed later opens it again.
   const [closed, setClosed] = useState<TodayAnswer['closed']>(null)
   const closedNow = closed ?? page?.today.data?.closed ?? null

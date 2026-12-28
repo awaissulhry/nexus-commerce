@@ -287,9 +287,9 @@ export const shortDay = (now: Date) => `${WEEKDAY_SHORT[now.getDay()]} ${now.get
 /**
  * The close-the-day checklist. `printed` = parcels printed, not shipped (null = not read); `carriers` = the carriers
  * with printed parcels and whether each has a pickup today (null = the pickups were not read). `papers` = the carriers
- * whose handover list was printed since this page is open.
+ * whose handover list was printed since this page is open; `shippedToday` = parcels that left today (null = not read).
  */
-export function closeView(now: Date, printed: number | null, carriers: ReadonlyArray<{ name: string; booked: boolean }> | null, papers: readonly string[] = []): CloseView {
+export function closeView(now: Date, printed: number | null, carriers: ReadonlyArray<{ name: string; booked: boolean }> | null, papers: readonly string[] = [], shippedToday: number | null = null): CloseView {
   const shipDone = printed === 0
   const unbooked = carriers?.filter((c) => !c.booked) ?? []
   const pickDone = carriers != null && unbooked.length === 0
@@ -297,6 +297,8 @@ export function closeView(now: Date, printed: number | null, carriers: ReadonlyA
   const pickDetail = carriers == null ? 'Pickups not read'
     : carriers.length === 0 ? 'No carrier has parcels'
       : `${carriers.length - unbooked.length} of ${carriers.length} booked${unbooked.length ? ` · ${unbooked.map((c) => `${c.name}: none`).join(' · ')}` : ''}`
+  // No parcel waits and none left: no driver comes, so there is no list to sign.
+  const noDriver = printed === 0 && shippedToday === 0 && !papers.length
   const first = !shipDone ? 'shipped' : !pickDone ? 'pickups' : null
   const state = (id: CloseStep['id'], done: boolean): CloseState => (done ? 'done' : first === id ? 'current' : 'todo')
   return {
@@ -304,7 +306,7 @@ export function closeView(now: Date, printed: number | null, carriers: ReadonlyA
     steps: [
       { id: 'shipped', label: 'Every printed parcel shipped', detail: shipDetail, state: state('shipped', shipDone) },
       { id: 'pickups', label: 'A pickup for every carrier with parcels', detail: pickDetail, state: state('pickups', pickDone) },
-      { id: 'handover', label: 'Handover list printed', detail: papers.length ? papers.join(', ') : 'For the driver to sign · does not hold the day', state: papers.length ? 'done' : 'todo' },
+      { id: 'handover', label: 'Handover list printed', detail: papers.length ? papers.join(', ') : noDriver ? 'No parcel goes today' : 'For the driver to sign · does not hold the day', state: papers.length || noDriver ? 'done' : 'todo' },
     ],
     held: shipDone && pickDone ? null
       : !shipDone ? (printed == null ? 'The printed parcels were not read.' : 'Mark every printed parcel shipped first.')
