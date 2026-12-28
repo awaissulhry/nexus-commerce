@@ -9,7 +9,7 @@ import { Banner, Field, Listbox, Modal, SummaryTable, Thumbnail } from '@/design
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Tag, Textarea, Toggle } from '@/design-system/primitives'
 import { PercentStepper } from '../../../_parts/PercentStepper'
 import type { Step } from '../changes'
-import { generalRate, type EbayListing, type ListingGroup } from '../ebayListings'
+import { generalRate, homeOf, type EbayListing, type ListingGroup } from '../ebayListings'
 import { count, money, ordersWords, percent, readNumber } from '../format'
 import { Go, GoesTo, NotRead, Reading, Table } from '../parts'
 import { getJson, noteChange } from '../read'
@@ -40,6 +40,13 @@ export const promoteStep = (l: { key: string; id: string; name: string; channel:
   req: { method: 'POST', path: `${E}/promote`, body: { campaignId: campaign.id, marketplace: campaign.marketplace, defaultRatePct: rate, listingIds: [l.id], ...(reason.trim() ? { override: { reason: reason.trim() } } : {}) } },
 })
 const removeSteps = (l: EbayListing): Step[] => l.runs.filter((r) => r.general).map((r): Step => ({ id: `out:${l.key}:${r.id}`, kind: 'run', line: lineOf(l), now: r.name, next: 'Out of the ads', to: 'shop', stops: true, many: `ebay:remove:${r.id}`, req: { method: 'POST', path: `${E}/campaigns/${encodeURIComponent(r.id)}/ads/remove`, body: { listingIds: [l.itemId] } } }))
+
+/** The ads of a group as they are wanted. What goes out waits for what goes in: when eBay does not take the new one, the others keep their ads. */
+export function winsSteps(g: ListingGroup, want: ReadonlySet<string>, home: ReturnType<typeof homeOf>, rate: number): Step[] {
+  const general = (l: EbayListing) => l.runs.some((r) => r.general)
+  const goes = home ? g.listings.filter((l) => want.has(l.key) && !general(l)).map((l) => promoteStep(lineOf(l), home, rate, '')) : []
+  return [...goes, ...g.listings.filter((l) => !want.has(l.key)).flatMap(removeSteps).map((s) => (goes[0] ? { ...s, after: goes[0].id } : s))]
+}
 
 export function PromoteWindow({ listings, chosen, testMode, onClose, onChanged }: Pick<WindowProps, 'testMode' | 'onClose'> & { onChanged: Changed; listings?: string[]; chosen?: EbayListing[] }) {
   const boxes = useBoxes(), flow = useFlow(onChanged, testMode), list = chosen ?? [], markets = [...new Set(list.map((l) => l.market))], camps = useGeneral(markets.length === 1 ? markets[0]! : null)
@@ -126,9 +133,9 @@ export function TakeOutWindow({ list, testMode, onClose, onChanged }: { list: Eb
 /** One product in one market: which of its listings should get the ads? */
 export function WinsWindow({ g, testMode, onClose, onChanged }: { g: ListingGroup; testMode: boolean; onClose: () => void; onChanged: Changed }) {
   const boxes = useBoxes(), flow = useFlow(onChanged, testMode), [how, setHow] = useState<'all' | 'best' | 'pick'>(g.best ? 'best' : 'pick'), [on, setOn] = useState<string[]>(g.listings.filter((l) => l.runs.some((r) => r.general)).map((l) => l.key))
-  const home = useMemo(() => { const from = g.best ?? g.listings.find((l) => l.runs.some((r) => r.general)); const r = from?.runs.find((x) => x.general); return r && from ? { id: r.id, name: r.name, marketplace: from.marketplace, rate: r.ratePct ?? 8 } : null }, [g])
+  const home = useMemo(() => homeOf(g), [g])
   const [rate, setRate] = useState(home?.rate ?? 8), want = new Set(how === 'all' ? g.listings.map((l) => l.key) : how === 'best' ? (g.best ? [g.best.key] : []) : on)
-  const steps = g.listings.flatMap((l) => { const has = l.runs.some((r) => r.general); return want.has(l.key) && !has && home ? [promoteStep(lineOf(l), home, rate, '')] : !want.has(l.key) && has ? removeSteps(l) : [] })
+  const steps = winsSteps(g, want, home, rate)
   const main = g.listings.find((l) => l.main), lost = g.listings.filter((l) => l.clicks > 0 && !l.orders), lostFees = whole(lost, (l) => l.feesCents), out = steps.filter((s) => s.stops).length, done = flow.phase === 'done'
   return (
     <BoxesOf boxes={boxes}><Modal className="am-win" open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : `${g.name}: ${g.listings.length} ${g.listings.length === 1 ? 'listing' : 'listings'} in ${adsMarketName(g.market)}`} subtitle={done ? undefined : 'They sell the same pieces from one stock. Only the listing that brings the sale costs a fee.'}

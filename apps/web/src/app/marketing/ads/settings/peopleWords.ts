@@ -22,10 +22,26 @@ const WHERE: Readonly<Record<string, [string, string]>> = { 'account-level': ['C
 
 /** The two values of one recorded change of limits. */
 const sides = (c: HistoryVersion['changes'][number]): { from: unknown } | null => { const v = (c.field ? c[c.field] : null) ?? c.value; return v && typeof v === 'object' && !Array.isArray(v) && 'from' in v ? (v as { from: unknown }) : null }
+/** The history names the parts of a group as they are stored; a save takes them by these names. */
+const PARTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  target: { targetKind: 'kind', targetPct: 'pct', targetLoPct: 'loPct', targetHiPct: 'hiPct' },
+  harvest: { harvestMinOrders: 'minOrders', harvestMinClicks: 'minClicks', harvestMaxAcosPct: 'maxAcosPct', harvestWindowDays: 'windowDays' },
+  negate: { negateMinClicks: 'minClicks', negateMinSpendCents: 'minSpendCents', negateMaxOrders: 'maxOrders', negateWindowDays: 'windowDays' },
+  stop: { stopMethod: 'method', stopBidCents: 'bidCents' },
+}
+/** The band around a target is younger than the target: an older line of the history has none. */
+const BAND = new Set(['targetLoPct', 'targetHiPct'])
+/** undefined: a part of the group is not there (hidden from this person), so it cannot go back. */
+function asSaved(field: string, was: unknown): unknown {
+  const parts = PARTS[field]
+  if (!parts || was === null || typeof was !== 'object') return was
+  const v = was as Record<string, unknown>
+  return Object.keys(parts).every((k) => v[k] !== undefined || BAND.has(k)) ? Object.fromEntries(Object.entries(parts).flatMap(([k, as]) => (v[k] === undefined ? [] : [[as, v[k]]]))) : undefined
+}
 /** What a save must hold to put the numbers of before back. The stage of a product is never set here, and hidden money cannot go back. */
 export function backValues(v: HistoryVersion): Record<string, unknown> {
   if (v.op === 'remove') return {}
-  return Object.fromEntries(v.changes.flatMap((c) => { const s = c.campaignId || c.term || !c.field || c.field === 'goal' ? null : sides(c); return s ? [[c.field!, s.from ?? null]] : [] }))
+  return Object.fromEntries(v.changes.flatMap((c) => { const s = c.campaignId || c.term || !c.field || c.field === 'goal' ? null : sides(c); const was = s ? asSaved(c.field!, s.from ?? null) : undefined; return was === undefined ? [] : [[c.field!, was]] }))
 }
 export function settingsLog(versions: Readonly<Record<string, readonly HistoryVersion[]>>, rows: readonly AdsLimitRow[], controls: readonly Control[], days = 30, now = Date.now()): LogLine[] {
   const limits = Object.entries(versions).flatMap(([market, list]) => list.flatMap((v): LogLine[] => {
