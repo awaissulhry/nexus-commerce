@@ -33,6 +33,8 @@ export interface KpiMetric {
   counted?: number | null
   /** Fractional change. null when there is no comparison or no baseline. */
   deltaPct: number | null
+  /** Asked with `wholeBefore`: all days before, also the ones that the change does not count. Never set it against `current`: `deltaPct` is the change. */
+  before?: number | null
   /** The one who asks may not see it. */
   hidden?: boolean
 }
@@ -163,7 +165,7 @@ async function sharedDays(from: string, to: string): Promise<SummaryResult['shar
 }
 
 export async function reportSummary(
-  asked: ReportQuery & { compare?: CompareMode; metrics?: string[]; /** Markets of two currencies: the one to tell. */ currency?: string | null },
+  asked: ReportQuery & { compare?: CompareMode; metrics?: string[]; /** Markets of two currencies: the one to tell. */ currency?: string | null; /** Also the sums of all days before (`before`). */ wholeBefore?: boolean },
   sees: Sees,
 ): Promise<SummaryResult> {
   const started = Date.now()
@@ -225,7 +227,7 @@ export async function reportSummary(
     const [counted, prev] = await Promise.all([pairs.now.length || now0.from !== q.from || now0.to !== q.to ? totalsFor(now0.from, now0.to, pairs.now) : null, totalsFor(before0.from, before0.to, pairs.before)])
     return { compared: { ...now0, ...pairs.said }, before: before0, counted, prev }
   }
-  const [cur, side] = await Promise.all([totalsFor(q.from ?? null, q.to ?? null), sides()]), cmpWin = side?.before ?? null, compared = side?.compared ?? null
+  const [cur, side, whole] = await Promise.all([totalsFor(q.from ?? null, q.to ?? null), sides(), asked.wholeBefore && before0 ? totalsFor(before0.from, before0.to) : null]), compared = side?.compared ?? null
 
   const num = (v: unknown): number | null => {
     if (v == null) return null
@@ -243,7 +245,7 @@ export async function reportSummary(
     return {
       id: m.id, label: m.label, format: m.format,
       betterWhen: customDirection.get(m.id) ?? METRIC_DIRECTION[m.id] ?? null,
-      current: c, previous: p, deltaPct, ...(cc !== c ? { counted: cc } : {}), ...(m.hidden ? { hidden: true } : {}),
+      current: c, previous: p, deltaPct, ...(asked.wholeBefore ? { before: whole ? num(whole[m.id]) : null } : {}), ...(cc !== c ? { counted: cc } : {}), ...(m.hidden ? { hidden: true } : {}),
     }
   })
 
@@ -279,8 +281,8 @@ export async function reportSummary(
     currencies: money.currencies,
     compare,
     window: { from: q.from ?? null, to: q.to ?? null },
-    comparisonWindow: cmpWin,
-    comparedWindow: cmpWin ? compared : null,
+    comparisonWindow: before0,
+    comparedWindow: compared,
     ...(spec.id === 'console-import' && q.from && q.to ? { sharedDays: await sharedDays(q.from, q.to) } : {}),
     metrics: kpis,
     series,

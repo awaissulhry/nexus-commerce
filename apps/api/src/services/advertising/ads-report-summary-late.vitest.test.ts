@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+import { changeOf } from '../agents/tools/ads-read.tools.js'
 import { reportSummary } from './ads-report-summary.service.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -33,3 +34,8 @@ it('🔴 numbers that begin inside the days before are no rise', async () => {
   expect(await of({ from: '2026-03-05', to: '2026-03-11' })).toEqual({ current: 140, counted: 80, previous: 80, pct: 0, window: { from: '2026-03-05', to: '2026-03-11', todayLeftOut: false, leftOut: [{ market: 'IT', days: 3 }] } })
 })
 it('no comparison: nothing is left out', async () => expect((await of({ compare: 'none' })).window).toBeNull())
+it('🔴 Claude reads the same change as the page, and all days before beside it', async () => {
+  const s = await inside(() => reportSummary({ reportId: 'campaign', from: FROM, to: TO, metrics: ['clicks'], wholeBefore: true } as never, ALL))
+  expect(s.metrics[0]).toMatchObject({ current: 90, previous: 140, before: 200 })
+  expect(changeOf(s)).toMatchObject({ clicksPct: -35.7, spendPct: null, notCounted: '3 day(s) of the window have no numbers yet, or their day before has none' })
+})
