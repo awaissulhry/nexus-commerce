@@ -28,7 +28,7 @@ import { countedFrom, limitsOne, useEarns, type Earns } from '../../create/_make
 import { useMaker } from '../../create/_makers/useMaker'
 import { useAmazonMarkets, useFirstMarket } from '../../create/_makers/useMarkets'
 import { oneEach, type WireIdea } from '../../create/_makers/words'
-import { acosOf, AIMS, byRole, changesOf, dayOf, fillBudgets, saidBudgets, fromGoal, goalBody, goalStart, goalStops, limitStops, MAIN, MOST, overMost, overSays, ownStops, sentForm, PLAIN_BID, ROLE, SPECIAL, targetFor, type Aim, type GoalForm, type IdeaBudget, type Planned as Camp, type Scaffold, type WireDetail } from './goal'
+import { acosOf, AIMS, byRole, changesOf, dayOf, fillBudgets, saidBudgets, fromGoal, goalBody, goalStart, goalStops, limitStops, MAIN, MOST, ownStops, sentForm, startSays, ROLE, SPECIAL, targetFor, type Aim, type GoalForm, type IdeaBudget, type Planned as Camp, type Scaffold, type WireDetail } from './goal'
 import { saveGoal, useGoalRun, useScaffold } from './useGoal'
 import { useSeed } from './useSeed'
 import { usePermission } from '@/lib/auth/AuthProvider'
@@ -38,6 +38,7 @@ import { OwnNumber } from '../../_parts/OwnNumber'
 import { WordsBox } from '../../_parts/WordsBox'
 import '../../create/_makers/makers.css'
 import '../../rules-automation/_maker/maker.css'
+import { sameAs, TypedModal } from '../../_parts/TypedKept'
 
 const HOME = `${ADS_ROOT}/ai-advertising`
 type Set = (p: Partial<GoalForm> | ((f: GoalForm) => Partial<GoalForm>)) => void
@@ -58,9 +59,9 @@ function NewGoal() {
   const others = useRead<{ items: Array<{ id: string; name: string; status: string; products: Array<{ productId?: string }> }> }>(f.market ? `ai-goals?marketplace=${encodeURIComponent(f.market)}` : null), inside = (others.data?.items ?? []).filter((g) => g.id !== f.kept?.id && g.products.some((p) => f.products.some((x) => x.id === p.productId)))
   const run = useGoalRun((id, of) => set({ kept: { id, of } })), made = useMemo<Made | null>(() => (run.answer ? madeOf(run.answer, { name: f.group.trim(), startAt: f.startAt, dayCents: day, currency: cur }) : null), [run.answer]), { done } = m // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (run.phase === 'done' && made?.lines.some((l) => l.state === 'arrived' || l.state === 'part')) done() }, [run.phase, made, done])
-  const over = overMost(plan, cur), [note, setNote] = useState<string | null>(null), [seen, setSeen] = useState(false), [see, setSee] = useState(false), notes: CheckLine[] = [
+  const first = startSays(plan, place, cur), [note, setNote] = useState<string | null>(null), [seen, setSeen] = useState(false), [see, setSee] = useState(false), notes: CheckLine[] = [
     ...(own.length ? [] : goodLines(checks, 'All names are free, and every budget is one that Amazon takes.')), ...(others.state === 'ready' && f.products.length ? inside.length ? [{ id: 'other', ok: false, words: `Some of these products are in ${inside.slice(0, 2).map((g) => `“${g.name}”`).join(' and ')} already. Two goals can bid against each other.` }] : [{ id: 'other', ok: true, words: 'No product is in another goal that runs.' }] : []),
-    ...(sug.data?.budgets.length && sug.data.budgets.every((b) => !b.hasHistory) ? [{ id: 'fresh', ok: false, words: 'These products have no ads yet. The first two weeks are to learn.' }] : []), ...(over ? [{ id: 'over', ok: false, words: `${over.n} start ${over.n === 1 ? 'bid is' : 'bids are'} above your highest bid of ${money(over.most, cur)}.` }] : []), ...warnings(checks),
+    ...(sug.data?.budgets.length && sug.data.budgets.every((b) => !b.hasHistory) ? [{ id: 'fresh', ok: false, words: 'These products have no ads yet. The first two weeks are to learn.' }] : []), ...first.map((words, i): CheckLine => ({ id: `first${i}`, ok: true, words })), ...warnings(checks),
   ]
   const changeMarket = (market: string) => { setNote(marketNote(place, markets.name(market), [f.products.length > 0 && `${f.products.length} ${f.products.length === 1 ? 'product' : 'products'}`, !!f.portfolio && 'the portfolio'])); markets.remember(market); set({ market, products: [], portfolio: '', budgets: {} }) }
   useSeed(m, markets, setNote)
@@ -73,7 +74,7 @@ function NewGoal() {
         aside={<Live f={g} plan={plan} day={day} currency={cur} onSee={() => setSee(true)}><BuildLive title="Then it works like this" lines={worksLike(g, target)} dayCents={cost} currency={cur} kept={m.kept} stops={stops} checking={asking} checks={notes} seen={seen} onSeen={setSeen} dayWords={`In a month not over ${money(monthMost(cost), cur, true)}. On one day Amazon may spend up to 25% more.`} /></Live>}
         sections={[
           { id: 'what', label: 'What to sell', content: <WhatToSell f={f} set={set} currency={cur} place={place} earns={earns} ideas={saidBudgets(sug.data?.budgets ?? [])} market={<MarketField shop="Amazon" what="products" value={f.market} options={markets.options} state={markets.state === 'ready' ? undefined : markets.state} onChange={changeMarket} />} /> },
-          { id: 'goal', label: 'Goal', content: <Wanted f={g} set={set} currency={cur} earns={earns} over={over} /> },
+          { id: 'goal', label: 'Goal', content: <Wanted f={g} set={set} currency={cur} earns={earns} first={first} /> },
           { id: 'money', label: 'Money', content: <Money f={f} set={set} currency={cur} day={day} ideas={saidBudgets(sug.data?.budgets ?? [])} /> },
           { id: 'words', label: 'Words', content: <Words f={f} set={set} currency={cur} sug={sug.data} reading={sug.state === 'reading' && !!asins} onAgain={sug.state === 'notRead' ? sug.again : undefined} /> },
           { id: 'run', label: 'How it runs', content: <Runs ask={f.ask} set={set} /> },
@@ -105,14 +106,14 @@ function WhatToSell({ f, set, currency: cur, place, earns, ideas, market, held }
             held ? '' : <ToolbarButton key="x" size="sm" icon={<Trash2 size={14} />} label={`Remove ${p.name || p.sku}`} onClick={() => set((x) => ({ products: x.products.filter((y) => y.id !== p.id) }))} />] }
         })} />}
       {held && <Sub>{held}</Sub>}
-      {add && <Modal open onClose={() => setAdd(false)} size="xl" title="Add products" subtitle="From your shop in Commerce. Take a whole product, or only some sizes and colours." footer={<><span className="ads-grow" /><Button onClick={() => setAdd(false)}>Cancel</Button><Button variant="primary" onClick={() => { set({ products: picked }); setAdd(false) }}>Take {picked.length} {picked.length === 1 ? 'product' : 'products'}</Button></>}><ProductPicker market={f.market} marketWords={place} value={picked} onChange={setPicked} height={300} empty="A goal needs at least one product." /></Modal>}
+      {add && <TypedModal open changed={!sameAs(picked.map((p) => p.id), f.products.map((p) => p.id))} onClose={() => setAdd(false)} size="xl" title="Add products" subtitle="From your shop in Commerce. Take a whole product, or only some sizes and colours." footer={<><span className="ads-grow" /><Button onClick={() => setAdd(false)}>Cancel</Button><Button variant="primary" onClick={() => { set({ products: picked }); setAdd(false) }}>Take {picked.length} {picked.length === 1 ? 'product' : 'products'}</Button></>}><ProductPicker market={f.market} marketWords={place} value={picked} onChange={setPicked} height={300} empty="A goal needs at least one product." /></TypedModal>}
     </Card>
   )
 }
 
 // ── what the person wants ────────────────────────────────────────────────────
 
-export function Wanted({ f, set, currency: cur, earns: known, was, over = null }: { f: GoalForm; set: Set; currency: string; earns: Earns; /** The number that the goal holds already. */ was?: string; /** Start bids above the highest bid; a goal that runs has started. */ over?: ReturnType<typeof overMost> }) {
+export function Wanted({ f, set, currency: cur, earns: known, was, first = [] }: { f: GoalForm; set: Set; currency: string; earns: Earns; /** The number that the goal holds already. */ was?: string; /** What a limit did to the first bids; a goal that runs has started. */ first?: readonly string[] }) {
   // Every goal is counted from the lower number, as in Products. Without the tax there is none: the goals stand closed, and it needs a number of the person's own.
   const be = known.goal, shut = goalsClosed(known.limits, { least: 5 }), taxed = known.limits?.second != null, losing = losingWords(known.losing, (id) => { const p = f.products.find((x) => x.id === id); return p?.name || p?.sku || 'One product' }, (c) => money(c, cur, true)), name = useId(), special = SPECIAL.includes(f.aim), target = shut && !f.acos.trim() ? 0 : acosOf(f, be) ?? 0, whole = Math.round(target * AIMS[f.aim].up), earns = be == null ? null : Math.round(be * 100), sign = currencySymbol(cur), stops = [...ownStops(f, shut !== null, was), ...limitStops(f, cur)], bad = (id: string) => stops.find((s) => s.id === id)?.words, ads = earns == null ? 0 : Math.min(earns, whole), keep = earns == null ? 0 : Math.max(0, earns - ads)
   // With the goals closed a new goal has no aim, only the own number. One that runs keeps its aim, and can go down to one that works at the number itself.
@@ -125,7 +126,7 @@ export function Wanted({ f, set, currency: cur, earns: known, was, over = null }
       <Disclosure summary="For a special moment: new product, old stock, first place" open={special || undefined}><div className="ads-three">{SPECIAL.map(card)}</div></Disclosure>
       {shut && <OwnNumber why={shut} losing={losing} value={readNumber(f.acos)} min={5} max={300} onChange={(n) => set({ acos: n === null ? '' : String(n) })} sure={isTicked(f)} onSure={ownStops({ ...f, sure: '' }, true, was).length ? (on) => set({ sure: on ? tickOf(f) : '' }) : undefined} />}
       <div className="ads-three">{!shut && <Field label="Target ACoS" error={bad('acos')} hint={f.acos.trim() ? 'Your own number' : be != null ? 'Filled in from your margin. You may change it' : 'A plain number. You may change it'}><Input suffix="%" inputMode="decimal" value={f.acos} placeholder={String(targetFor(f.aim, be))} onChange={(e) => set({ acos: e.target.value })} /></Field>}<Field label="Lowest bid" error={bad('least')} hint={`Empty = ${money(Math.round(0.05 * unitsOf(cur)), cur)}`}><Input prefix={sign} inputMode="decimal" value={f.least} placeholder="0.05" onChange={(e) => set({ least: e.target.value })} /></Field><Field label="Highest bid" error={bad('most')} hint={`Empty = ${money(3 * unitsOf(cur), cur)}, or your own limit when it is lower`}><Input prefix={sign} inputMode="decimal" value={f.most} placeholder="3.00" onChange={(e) => set({ most: e.target.value })} /></Field></div>
-      {over && <Banner tone="warning" title={`${over.n} start ${over.n === 1 ? 'bid is' : 'bids are'} above your highest bid`}>The highest one is {money(over.top, cur)}, and yours is {money(over.most, cur)}. {overSays(f)}</Banner>}
+      {first.map((words) => <Sub key={words}>{words}</Sub>)}
       {AIMS[f.aim].up > 1 && <Sub>While “{AIMS[f.aim].name}” runs, Nexus works at {AIMS[f.aim].up} times your target: up to {whole}%.</Sub>}
       {earns != null && whole > earns && <Banner tone="warning" title="This goal costs more than it earns">With {whole}% ACoS you lose about {sign}{whole - earns} on each {sign}100 sold with ads. Use it for some weeks only.</Banner>}
     </Card>
@@ -196,8 +197,8 @@ function PlanWindow({ plan, f, place, currency: cur, onClose }: { plan: Scaffold
   return (
     <Modal open onClose={onClose} size="xl" title="Every campaign that Nexus builds" subtitle="Exactly this goes to Amazon when you press “Build the campaigns”." footer={<><span className="ads-grow" /><Button variant="primary" onClick={onClose}>Back to the goal</Button></>}>
       <div className="ads-col ads-gap"><div className="ads-row tight"><Tag>{AIMS[f.aim].name}</Tag><Tag>Target ACoS {g.targetAcosPct}%</Tag><Tag>Later bids {money(g.bidMinCents, cur)} to {money(g.bidMaxCents, cur)}</Tag><Tag>At most {money(plan.totalDailyBudgetCents, cur)} a day</Tag><Tag>{f.ask ? 'Ask me' : 'Off'}</Tag><Tag>{place}</Tag><Tag>Down only</Tag></div>
-        <SummaryTable label="Campaigns" density="roomy" stackOnPhone columns={['Campaign', 'Its job', 'Budget a day', 'Aims at', 'Blocked words']} widths={['30%', '22%', '13%', '23%', '12%']} align={[undefined, undefined, 'right', 'left', 'right']} rows={plan.campaigns.map((c) => { const bids = [...c.seeds.map((s) => s.bidCents), ...c.autoGroups.map((a) => Math.round(a.bidEur * unitsOf(cur))), ...c.productTargets.map(() => PLAIN_BID)], low = Math.min(...bids), high = Math.max(...bids), from = bids.length ? `, ${money(low, cur)}${high > low ? ` to ${money(high, cur)}` : ''}` : '', above = high > g.bidMaxCents && <> <Tag tone="warning">Above your highest bid</Tag></>, blocked = new Set(c.negativeKeywords.map((n) => n.text)).size + c.negativeAsins.length
-          return { id: c.name, cells: [<b key="b" className="ads-any">{c.name}</b>, ROLE[c.role].says, money(c.budgetCents, cur), <span key="a">{c.role === 'AUTO' ? `${c.autoGroups.length} groups${from}` : c.role === 'PAT' ? `${c.productTargets.length} products${from}` : c.seeds.length ? `${c.seeds.length} ${c.role === 'PERF' ? 'exact' : 'wide'} words${from}` : 'Empty until a search sells'}{above}</span>, blocked || <span key="x" className="ads-muted">None</span>] } })} />
+        <SummaryTable label="Campaigns" density="roomy" stackOnPhone columns={['Campaign', 'Its job', 'Budget a day', 'Aims at', 'Blocked words']} widths={['30%', '22%', '13%', '23%', '12%']} align={[undefined, undefined, 'right', 'left', 'right']} rows={plan.campaigns.map((c) => { const bids = [...c.seeds.map((s) => s.bidCents), ...c.autoGroups.map((a) => Math.round(a.bidEur * unitsOf(cur))), ...c.productTargets.map(() => plan.startBidCents ?? Number.NaN)], low = Math.min(...bids), high = Math.max(...bids), from = bids.length ? `, ${money(low, cur)}${high > low ? ` to ${money(high, cur)}` : ''}` : '', blocked = new Set(c.negativeKeywords.map((n) => n.text)).size + c.negativeAsins.length
+          return { id: c.name, cells: [<b key="b" className="ads-any">{c.name}</b>, ROLE[c.role].says, money(c.budgetCents, cur), <span key="a">{c.role === 'AUTO' ? `${c.autoGroups.length} groups${from}` : c.role === 'PAT' ? `${c.productTargets.length} products${from}` : c.seeds.length ? `${c.seeds.length} ${c.role === 'PERF' ? 'exact' : 'wide'} words${from}` : 'Empty until a search sells'}</span>, blocked || <span key="x" className="ads-muted">None</span>] } })} />
         <Sub>And {plan.rules.length} rules: they find new keywords, and block searches that only cost money. Both ask you first.</Sub></div>
     </Modal>
   )
