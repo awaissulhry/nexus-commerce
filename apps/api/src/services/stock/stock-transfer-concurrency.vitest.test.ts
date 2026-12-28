@@ -6,7 +6,8 @@
  *   - two Ship presses at once, and five: the units leave the source once (one TRANSFER_OUT per line), one press wins;
  *   - a receive racing a close: whichever order they land in, every unit is counted once (source + destination + in
  *     transit = the start), the line never receives or loses more than was shipped, and the levels match the ledger;
- *   - a cancel racing a ship: one wins; no hold is left behind and no unit is lost.
+ *   - a cancel racing a ship: one wins; no hold is left behind and no unit is lost;
+ *   - two Undo presses on one receipt take it back once, and an Undo racing a sale of the same pieces never goes under 0.
  *
  * 🔴 Needs a MULTI-CONNECTION PostgreSQL (NEXUS_TEST_CONCURRENT_PG_URL; scripts/run-real-postgres-tests.mjs supplies
  * one). PGlite serialises every transaction, so no race could happen there. Without a server the suite SKIPS with that
@@ -168,6 +169,35 @@ describe.skipIf(!serverUrl)(`Stock W2-3 — transfer orders racing (needs ${CONC
       expect(s.reservedA).toBe(0)
       if (codes[0] === 'ok') expect(s).toMatchObject({ status: 'IN_TRANSIT', a: 6, shipped: 4, outs: 1 })
       else expect(s).toMatchObject({ status: 'CANCELLED', a: 10, shipped: 0, outs: 0 })
+    }
+  }, 120_000)
+
+  it('R5 — two Undo presses on one receipt at once take it back once; an Undo racing a sale: one of them wins', async () => {
+    const { readLastReceipt, undoLastReceipt } = await import('./transfer-receipt-undo.service.js')
+    const { applyStockMovement } = await import('../stock-movement.service.js')
+    for (let round = 0; round < 3; round++) {
+      const p = await seedProduct(10)
+      const t = await draft(p, 4)
+      await inBusiness(() => service.readyTransfer(t.id, { actor: 'TEST' }))
+      await ship(t.id)
+      const receive = () => inBusiness(() => service.receiveTransfer(t.id, { lines: [{ lineId: t.lines[0]!.id, quantity: 4 }], actor: 'TEST' }))
+      const undo = async () => {
+        const seen = await inBusiness(() => readLastReceipt(t.id))
+        return () => inBusiness(() => undoLastReceipt(t.id, { version: round === 0 ? undefined : seen.version, movementIds: seen.lines.map((l) => l.movementId), actor: 'TEST', userId: null }))
+      }
+      await receive()
+      const press = await undo()
+      const results = await Promise.allSettled([press(), press()])
+      expect(results.map(codeOf).filter((c) => c === 'ok')).toHaveLength(1)
+      expect(await snapshot(p, t.id)).toMatchObject({ a: 6, b: 0, received: 0, status: 'IN_TRANSIT', ledgerB: 0 })
+
+      await receive()
+      const again = await undo()
+      const race = await Promise.allSettled([again(), inBusiness(() => applyStockMovement({ productId: p, locationId: loc.b, change: -1, reason: 'WRITE_OFF', actor: 'TEST' }))])
+      expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+      const end = await snapshot(p, t.id)
+      expect(end.b).toBe(end.ledgerB)
+      expect([end.b, end.received]).toEqual(race[0].status === 'fulfilled' ? [0, 0] : [3, 4])
     }
   }, 120_000)
 })
