@@ -188,9 +188,10 @@ describe('the pages', () => {
       list: (await losesOver(['lamp'], [place('IT')], day(30), day(0)))('lamp', 'amazon-IT')!.tax!.held, product: (await one('lamp'))!.limit.held, campaign: limitAnswer((await limitsOf([{ id: 'c1', marketplace: 'IT' }])).get('c1')).limitAcosTax!.held,
       piece: pieceLimit({ priceCents: 12_200, taxCents: 2_200, costCents: 4_000, feeCents: 1_830, shippingCents: 0, returnsCents: 0 }, howOf(await openTax('AMAZON'), 'IT')).held,
     }), all = (held: string) => ({ list: held, product: held, campaign: held, piece: held })
-    expect(await said()).toEqual(all('off')); const off = await one('lamp')
-    switchOn({}); tax.pressed = ['UK']; expect(await said()).toEqual(all('not_proven')); expect({ ...await one('lamp'), limit: null }).toEqual({ ...off, limit: null })
-    switchOn(); expect(await said()).toEqual(all('waits')); expect({ ...await one('lamp'), limit: null }).toEqual({ ...off, limit: null })
+    const numbers = async () => { const x = (await one('lamp'))!; return [x.breakevenAcos, x.grossRevenueCents, x.sold.leftCents, x.sold.taxCents, x.limit.today, x.limit.withoutTax, x.limit.inForce] }
+    expect(await said()).toEqual(all('off')); const off = await numbers()
+    switchOn({}); tax.pressed = ['UK']; expect(await said()).toEqual(all('not_proven')); expect(await numbers()).toEqual(off)
+    switchOn(); expect(await said()).toEqual(all('waits')); expect(await numbers()).toEqual(off)
   })
   it('🔴 a product in several markets says the number of the summary of the places: each market with the one that is in force there', async () => {
     const at = async (markets: string[]) => {
