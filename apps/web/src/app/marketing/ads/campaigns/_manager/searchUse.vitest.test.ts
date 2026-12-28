@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AdsManagerSearchLine } from '@nexus/shared/ads-manager'
-import { searchUse } from './searchUse'
+import { ADS_MANAGER_PAGE_SIZES, type AdsManagerSearchLine } from '@nexus/shared/ads-manager'
+import { campaignOf, searchUse } from './searchUse'
 
 const line = (channel: string, campaign: string | null, state: AdsManagerSearchLine['state'] = 'new') => ({ channel, state, campaign: campaign && { id: campaign, name: campaign } }) as unknown as AdsManagerSearchLine
 const why = (...l: AdsManagerSearchLine[]) => searchUse(l).why
@@ -14,4 +14,7 @@ describe('searches that become keywords, or are blocked', () => {
     expect(why(line('AMAZON', 'a', 'keyword'), line('EBAY', 'b'))).toBeNull(); expect(searchUse([line('AMAZON', 'a', 'keyword'), line('EBAY', 'b')]).lines).toHaveLength(1)
     expect(why(line('EBAY', 'a', 'blocked'))).toBe('Only new searches can be used here'); expect(why()).toBe('Only new searches can be used here')
   })
+})
+it('the campaign of the searches is asked for with a page size the server takes, also when it is over', () => {
+  const q = new URLSearchParams(campaignOf('c 1').split('?')[1]); expect(ADS_MANAGER_PAGE_SIZES).toContain(Number(q.get('size'))); expect([q.get('campaign'), q.get('channels')]).toEqual(['c 1', 'ebay']); expect(q.get('status')).toContain('ended')
 })
