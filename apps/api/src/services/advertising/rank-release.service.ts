@@ -181,6 +181,7 @@ export async function releaseCampaigns(
     if (what === 'kept-by-others') {
       report.keptByOthers++
       report.campaigns.push({ campaignId: t.campaignId, outcome: 'kept-by-others', writes: 0, floorBy: s!.floorBy })
+      if (s!.deltaBids > 0) await handBaselines(t, opts.reason)
       continue
     }
     const permit = opts.waitWhy || !opts.guard ? null : opts.guard.permit()
@@ -198,7 +199,8 @@ export async function releaseCampaigns(
       const set = opts.changeSetId ? { changeSetId: opts.changeSetId } : {}
       if (s!.floored) writes += await restoreCampaignBids(t.campaignId, { actor: t.actor, reason: opts.reason, holds: opts.holds, out: back, ...set })
       const after = await prisma.campaign.findUnique({ where: { id: t.campaignId }, select: { bidsSuppressedAt: true } })
-      if (!(after && isStopped(after)) && !back.failed && s!.deltaBids > 0) writes += await revertBaseBidDelta(t.campaignId, { actor: t.actor, reason: opts.reason, holds: opts.holds, out: delta, ...set })
+      if (after && isStopped(after) && !back.failed && s!.deltaBids > 0) await handBaselines(t, opts.reason) // another owner's stop took the mark
+      else if (!(after && isStopped(after)) && !back.failed && s!.deltaBids > 0) writes += await revertBaseBidDelta(t.campaignId, { actor: t.actor, reason: opts.reason, holds: opts.holds, out: delta, ...set })
     } catch (e) { logger.warn('[rank-release] give-back threw — kept for the next run', { campaignId: t.campaignId, error: (e as Error).message }) }
     opts.guard!.settle(permit, writes, nothingHeld())
     const left = (await readStates([t.campaignId])).get(t.campaignId)
@@ -213,6 +215,16 @@ export async function releaseCampaigns(
     logger.info('[rank-release] give-back', { reason: opts.reason, restored: report.restored, failed: report.failed, deferred: report.deferred, keptByOthers: report.keptByOthers, writes: report.writes })
   }
   return report
+}
+
+/**
+ * Somebody else's stop holds the campaign, and the plan that had set an hour's own bids is gone. The bids stay low for that
+ * stop's owner, but what it gives back later must be the normal bids, not those of the hour: nobody would take them back any
+ * more. While a stop is on nothing is sent: only what it remembers changes (revertBaseBidDelta).
+ */
+async function handBaselines(t: { campaignId: string; actor: AdsActor }, reason: string): Promise<void> {
+  try { await revertBaseBidDelta(t.campaignId, { actor: t.actor, reason }) }
+  catch (e) { logger.warn('[rank-release] the normal bids could not be handed to the stop that holds the campaign', { campaignId: t.campaignId, error: (e as Error).message }) }
 }
 
 type ScheduleEngine = 'rank-defend' | 'dayparting'
@@ -282,7 +294,9 @@ export async function releasePlanCampaigns(plan: { id: string; productId: string
       resolveProductFamily({ parentProductId: plan.productId, marketplace: plan.marketplace }).then((f) => (f.campaigns ?? []).map((c) => c.id), () => [] as string[]),
     ])
     const ids = [...new Set([...floored.map((c) => c.id), ...family])].filter((id) => !held.has(id) && (!out || out.includes(id)))
-    const mine = ids.length ? await prisma.campaign.findMany({ where: { id: { in: ids }, OR: [{ bidsSuppressedAt: null }, { bidsSuppressedBy: actor }] }, select: { id: true } }) : []
+    // Not one that another plan's or schedule's floor holds. One that a person or an engine stopped goes along: its bids stay low, and the
+    // stop learns the normal ones (releaseCampaigns).
+    const mine = ids.length ? (await prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, bidsSuppressedAt: true, bidsSuppressedBy: true } })).filter((c) => !c.bidsSuppressedAt || c.bidsSuppressedBy === actor || !isRankOwnedFloor(c.bidsSuppressedBy)) : []
     if (!mine.length) return emptyRelease()
     const waitWhy = await rankSwitchedOff()
     const guard = waitWhy ? null : await openEngineGuard('rank-defend')

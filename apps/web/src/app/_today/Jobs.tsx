@@ -5,7 +5,7 @@
  * open: what is late can get its label, a waiting order its answer and a chat its words without leaving Today.
  */
 import { useMemo, useState, type ReactNode } from 'react'
-import { BadgeCheck, CheckCircle2, ClipboardList, KeyRound, MessageSquare, PackageOpen, Plug, RefreshCw, ShieldCheck, ShoppingBag, Star, Tag as TagIcon, Truck, Undo2, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, CheckCircle2, ClipboardList, KeyRound, MessageSquare, PackageCheck, PackageOpen, Plug, RefreshCw, ShieldCheck, ShoppingBag, Star, Tag as TagIcon, Truck, Undo2, type LucideIcon } from 'lucide-react'
 import type { OrderRow } from '@nexus/shared/orders'
 import type { TodayLine, TodayLineId, TodayView } from '@nexus/shared/today'
 import { Card, EmptyState, Thumbnail } from '@/design-system/components'
@@ -19,7 +19,7 @@ import { useOrderActs } from '../orders/_window/useOrderActs'
 import { QuickAnswer } from './QuickAnswer'
 import s from './today.module.css'
 
-const ICON: Record<TodayLineId, LucideIcon> = { ship: PackageOpen, waits: ShoppingBag, messages: MessageSquare, signins: KeyRound, channels: Plug, returns: Undo2, prices: TagIcon, buy: RefreshCw, suppliers: ClipboardList, approvals: ShieldCheck, reviews: Star, tracking: Truck }
+const ICON: Record<TodayLineId, LucideIcon> = { ship: PackageOpen, courier: PackageCheck, waits: ShoppingBag, messages: MessageSquare, signins: KeyRound, channels: Plug, returns: Undo2, prices: TagIcon, buy: RefreshCw, suppliers: ClipboardList, approvals: ShieldCheck, reviews: Star, tracking: Truck }
 /** The lines whose work can be done here; they are open at first. A phone opens the first of them only. */
 const OPENS: readonly TodayLineId[] = ['ship', 'messages', 'waits']
 const NO_RIGHT = 'You do not have the right to print labels. Ask the owner.'

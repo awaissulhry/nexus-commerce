@@ -24,7 +24,7 @@ import { orderListRow, useOrderList } from '../../fulfillment/outbound/_lib/orde
 import type { ParcelOrder } from '../../fulfillment/outbound/_order/ParcelsTab'
 import { copyWords } from '../../messages/_lib/clipboard'
 import { ChannelMark } from '../../messages/_parts/ChannelMark'
-import { boughtWords, totalInWindow } from '../_lib/words'
+import { boughtWords, stepVerbs, totalInWindow } from '../_lib/words'
 import { DueWords, StatePill } from '../_parts/cells'
 import { HistoryPart } from './HistoryPart'
 import { MessagesTab } from './MessagesTab'
@@ -150,7 +150,7 @@ export function OrderWindow(props: OrderWindowProps) {
           <NextStepHero tone="warning" icon="alert" title="This order is in the trash" description="No list and no ship queue shows it." action={<Button variant="primary" touch={narrow} heldReason={edits ?? working} onClick={() => acts.run('put_back', order.row)}>Put back</Button>} />
         ) : need ? (
           <NextStepHero tone={need.tone === 'success' ? 'neutral' : need.tone} title={need.title} description={needWords(order.needs)}
-            action={need.verbs.length ? <span className={s.heroBtns}>{need.verbs.map((verb, i) => <Button key={verb.id} variant={i === 0 ? 'primary' : 'secondary'} touch={narrow} heldReason={verb.held ?? working} onClick={() => acts.press(verb, order.row)}>{verb.label}</Button>)}</span> : undefined} />
+            action={need.verbs.length ? <span className={s.heroBtns}>{stepVerbs(need).map((verb, i) => <Button key={verb.id} variant={i === 0 ? 'primary' : 'secondary'} touch={narrow} heldReason={verb.held ?? working} onClick={() => acts.press(verb, order.row)}>{verb.label}</Button>)}</span> : undefined} />
         ) : <ShipHero order={order} shipping={shipping} narrow={narrow} />}
         <div className={s.acts} role="group" aria-label="What you can do with this order">
           {narrow

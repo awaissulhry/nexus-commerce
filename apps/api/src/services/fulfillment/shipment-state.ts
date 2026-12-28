@@ -193,3 +193,6 @@ export const BINNABLE_WHERE = {
   labelAttemptId: null,
   status: { in: [...BINNABLE_STATUSES] },
 }
+
+/** An order in one of these is not shipped by a person (a carrier scan is still recorded: it is a physical fact). */
+export const CLOSED_ORDER = ['CANCELLED', 'REFUNDED']

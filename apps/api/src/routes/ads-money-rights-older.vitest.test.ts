@@ -273,7 +273,7 @@ async function fillOlder(c: any): Promise<void> {
   await c.adTarget.update({ where: { id: 't-cups' }, data: { suppressedFromBidCents: 4_127, bidCents: 211 } })
   await c.adsRuleSuggestion.update({ where: { id: 's2' }, data: { appliedResult: { ok: true, by: 'u1', output: { campaignId: 'words', newDailyBudget: 23.45, was: '713.17', wouldChange: '71→57 cents', outboundQueueId: 'q-1' }, override: { value: 427.31 }, error: 'payload value 71317 exceeds cap 60037', at: '2026-03-19T10:00:00.000Z' } } })
   // As the write gate says it: in cents, and with bare numbers.
-  for (const reason of ['bid 7129¢ exceeds the 7121¢ ceiling (Campaign.maxBidCents on words)', 'payload value 71317 exceeds cap 60037']) await c.adWriteRefusal.create({ data: { deniedAt: 'value-cap', reason, marketplace: 'IT', campaignId: 'words', entityType: 'AD_TARGET', entityId: 't-words', payloadValueCents: 7_129, createdAt: ago(1) } })
+  for (const reason of ['bid 7129¢ is below the 7151¢ floor (Italy)', 'payload value 71317 exceeds cap 60037']) await c.adWriteRefusal.create({ data: { deniedAt: 'value-cap', reason, marketplace: 'IT', campaignId: 'words', entityType: 'AD_TARGET', entityId: 't-words', payloadValueCents: 7_129, createdAt: ago(1) } })
   await c.adDrift.create({ data: { entityType: 'CAMPAIGN', entityId: 'words', marketplace: 'IT', entityName: 'Words', field: 'dailyBudget', ourValue: '713.17', amazonValue: '427.31', classification: 'EXTERNAL_CHANGE', firstDetectedAt: ago(2), lastDetectedAt: ago(1) } })
   // Rows that came with a report of Amazon: a sum of a month leaves out the ones without.
   await c.amazonAdsDailyPerformance.updateMany({ data: { reportRunId: 'run' } })
@@ -366,8 +366,8 @@ it('eBay: a rate beside what the sale leaves for it asks for the right to both',
 
 it('what was refused: that, when and why, without the bid and the limit in the sentence; the owner reads it whole', async () => {
   const why = async (as: typeof OWNER) => ((await ask('/advertising/write-refusals', as)).json as { recent: Array<{ reason: string }> }).recent.map((r) => r.reason).sort()
-  expect(await why(OWNER)).toEqual(['a budget of €713.17 is over the limit', 'bid 7129¢ exceeds the 7121¢ ceiling (Campaign.maxBidCents on words)', 'payload value 71317 exceeds cap 60037'])
-  expect(await why(NOBODY)).toEqual(['a budget of … is over the limit', 'bid … exceeds the … ceiling (Campaign.maxBidCents on words)', 'payload value … exceeds cap …']); expect(await why(SPEND)).toEqual(await why(OWNER))
+  expect(await why(OWNER)).toEqual(['a budget of €713.17 is over the limit', 'bid 7129¢ exceeds the 7121¢ ceiling (Campaign.maxBidCents on words)', 'bid 7129¢ is below the 7151¢ floor (Italy)', 'payload value 71317 exceeds cap 60037'])
+  expect(await why(NOBODY)).toEqual(['a budget of … is over the limit', 'bid … exceeds the … ceiling (Campaign.maxBidCents on words)', 'bid … is below the … floor (Italy)', 'payload value … exceeds cap …']); expect(await why(SPEND)).toEqual(await why(OWNER))
 })
 
 it('a campaign of the list with days, and its settings: no amount under a name of its own', async () => {

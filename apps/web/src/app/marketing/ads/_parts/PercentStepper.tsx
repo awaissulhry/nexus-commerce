@@ -10,6 +10,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, t
 import { NumberStepper, type NumberStepperProps } from '@/design-system/primitives'
 import { Bubble } from '../_frame/Bubble'
 import { useBoxesHere } from './boxes'
+import { boxRoom } from './fieldRoom'
 import { places, typedNumber, type Typed } from './percentBox'
 import './parts.css'
 
@@ -26,7 +27,7 @@ export interface PercentStepperProps extends NumberStepperProps {
 }
 export function PercentStepper({ decimals, unit, onNone, ...p }: PercentStepperProps) {
   const id = useId(), tell = useBoxesHere()?.tell
-  const [own, setOwn] = useState<Typed | null>(null), [again, setAgain] = useState(0), [says, setSays] = useState(false)
+  const [own, setOwn] = useState<Typed & { text: string } | null>(null), [again, setAgain] = useState(0), [says, setSays] = useState(false)
   const box = useRef<HTMLInputElement>(null), typing = useRef(false), fresh = useRef(false), back = useRef(false), base = useRef(p.value), came = useRef(p.value), why = own?.why ?? null, now = why && own?.n != null ? own.n : p.value
   const step = p.step ?? 1, digits = decimals ?? places(step)
   useLayoutEffect(() => {
@@ -45,7 +46,7 @@ export function PercentStepper({ decimals, unit, onNone, ...p }: PercentStepperP
     const read = typedNumber(e.currentTarget.value, { min: p.min, max: p.max, step, decimals, unit: unit ?? (typeof p.suffix === 'string' ? p.suffix : undefined) })
     // The shared one tells its own reading of the same letter a moment later: this one counts.
     typing.current = true; queueMicrotask(() => { typing.current = false })
-    fresh.current = true; setOwn(read)
+    fresh.current = true; setOwn({ ...read, text: e.currentTarget.value })
     if (read.why === null) p.onChange(read.n!)
     else if (p.value !== came.current) { if (came.current === '') onNone?.(); else p.onChange(came.current) }
   }
@@ -58,9 +59,10 @@ export function PercentStepper({ decimals, unit, onNone, ...p }: PercentStepperP
   }
   const into = (e: FocusEvent<HTMLInputElement>) => { p.onFocus?.(e); if (!why) came.current = p.value }
   const left = (e: FocusEvent<HTMLInputElement>) => { p.onBlur?.(e); if (why) setSays(true) }
+  const room = boxRoom(own?.text ?? String(now))
   return <>
     {/* It gets a step of 1, always: with whole steps it leaves a text with a comma alone, else it writes its own "0.45" over "0,45". */}
-    <NumberStepper key={again} ref={box} {...p} className={why ? `${p.className ?? ''} ads-badnum` : p.className} value={now} step={1} inputMode={digits ? 'decimal' : 'numeric'} onChange={told} onInput={typed} onFocus={into} onBlur={left} aria-invalid={why ? true : undefined} aria-description={why ?? p['aria-description']} />
+    <NumberStepper key={again} ref={box} {...p} style={room ? { ...p.style, width: room } : p.style} className={why ? `${p.className ?? ''} ads-badnum` : p.className} value={now} step={1} inputMode={digits ? 'decimal' : 'numeric'} onChange={told} onInput={typed} onFocus={into} onBlur={left} aria-invalid={why ? true : undefined} aria-description={why ?? p['aria-description']} />
     {says && why && box.current && <Bubble under words={[why]} at={box.current} />}
   </>
 }
