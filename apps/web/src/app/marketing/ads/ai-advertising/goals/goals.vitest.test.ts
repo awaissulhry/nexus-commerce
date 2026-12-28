@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsGoalLine, AdsGoalPlan } from '@nexus/shared/ads-goals'
 import { fromOld } from './address'
-import { autoWhy, chosen, daysOf, doingOf, heldStep, modeRequest, modesWords, NO_RANGE, sumOf, workingOf, worksAt } from './goalWords'
+import { autoWhy, chosen, daysOf, doingOf, heldStep, modeRequest, modesWords, NO_RANGE, sumOf, waitsTile, workingOf, worksAt } from './goalWords'
 
 const goal = (over: Partial<AdsGoalLine> = {}): AdsGoalLine => ({
   id: 'g1', planId: 'p1', name: 'Lamp Italy', aim: 'SALES', market: 'IT', currency: 'EUR', state: 'runs', product: { name: 'Lamp', imageUrl: null }, products: 1, mode: 'ASK', campaigns: [], planned: 0,
@@ -49,6 +49,10 @@ it('🔴 the picture of the days never adds two currencies, and ends with the ne
 })
 describe('the line of all goals together', () => {
   const line = (id: string, over: Partial<AdsGoalLine> = {}) => ({ ...goal({ id, numbers: { spendCents: 500, salesCents: 2000, acosPct: 25, orders: 2, clicks: 9, views: 90 }, earnedCents: 300, ...over }), picked: null, waits: 1 as number | null })
+  it('questions that could not be read are never "nothing waits"', () => {
+    expect(waitsTile(0, true, false)).toEqual({ value: '…', hint: 'looking for questions', tone: 'neutral' }); expect(waitsTile(0, false, true)).toEqual({ value: 'Not read', hint: 'something may wait here', tone: 'neutral' })
+    expect(waitsTile(3, false, true)).toEqual({ value: 'Over 3', hint: 'some could not be read', tone: 'warning' }); expect(waitsTile(0, false, false).hint).toBe('nothing waits here'); expect(waitsTile(4, false, false)).toEqual({ value: '4', hint: 'look, and say yes or no', tone: 'warning' })
+  })
   it('adds what it may see', () => expect(sumOf([line('g1'), line('g2')], 'all', 'All 2 goals')).toMatchObject({ id: 'all', budget: { nowCents: 2000 }, numbers: { spendCents: 1000, salesCents: 4000, acosPct: 25, orders: 4 }, earnedCents: 600, waits: 2 }))
   it('🔴 money that is hidden in the lines is hidden in the sum, and is not €0', () => {
     const hidden = { numbers: { orders: 2, clicks: 9, views: 90 }, budget: { shared: false, usedPct: null }, earnedCents: undefined }, all = sumOf([line('g1', hidden), line('g2', hidden)], 'all', 'All 2 goals')
