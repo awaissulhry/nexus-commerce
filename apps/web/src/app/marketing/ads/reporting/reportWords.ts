@@ -122,7 +122,9 @@ export function numberSaid(v: unknown, id: string, format: ColumnFormat, currenc
   // The server says money in whole units, a share as 0 to 1.
   return format === 'money' ? money(Math.round(n * 100), currency, whole) : format === 'pct' ? percent(n * 100, Math.abs(n) < 0.1 ? 2 : 1) : format === 'ratio' ? n.toFixed(2) : count(Math.round(n))
 }
-export const linesSaid = (n: number, noun: string): string => (n === 1 ? `1 ${noun.replace(/s$/, '')}` : `${count(n)} ${noun}`)
+/** "searches" is "search", not "searche". */
+export const oneOf = (noun: string): string => noun.replace(/(ch|sh|ss|x)es$/, '$1').replace(/([^s])s$/, '$1')
+export const linesSaid = (n: number, noun: string): string => `${count(n)} ${n === 1 ? oneOf(noun) : noun}`
 
 // ── mails ───────────────────────────────────────────────────────────────────────
 

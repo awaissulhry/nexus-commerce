@@ -26,7 +26,7 @@ import { BesideShop, OnlyByAds } from './BesideShop'
 import { REPORT_CATALOGUE } from './catalogue'
 import { Graph } from './Graph'
 import { downloadReport, runReport, type ColumnMeta, type ReportParams, type ReportResult } from './report-api'
-import { ANY_CHANNEL, columnSaid, leftOutSaid, linesSaid, notMade, numberSaid, reportSaid, valueSaid, planOf } from './reportWords'
+import { ANY_CHANNEL, columnSaid, leftOutSaid, linesSaid, notMade, numberSaid, oneOf, reportSaid, valueSaid, planOf } from './reportWords'
 import { DeleteWindow, MailWindow, NumbersWindow, RenameWindow, SaveWindow, ShareWindow, VersionsWindow } from './reportWindows'
 import { archiveSaved, listSaved, paramsToQuery, queryDiffers, queryToParams, updateSaved, type SavedQuery, type SavedReport } from './saved-api'
 import { fetchSummary, type KpiMetric, type SummaryResult } from './summary-api'
@@ -177,11 +177,11 @@ function Lines({ result: r, busy, noun, reportId, text, onText, own, markets, on
   const narrowed = !!own.adProducts.length || !!own.markets || !!text.trim()
   return (
     <>
-      <ListCard<Row> key={by.join() || 'first'} noun={words} rows={rows} total={r?.total ?? 0} cols={cols} table={table} saved={saved} kind="text" pager={false} remember={`report-${reportId}`} searchWords={`Search in ${noun}`} searchIn={() => text.trim().toLowerCase()} q={text} onQ={onText}
+      <ListCard<Row> key={by.join() || 'first'} noun={words} one={oneOf(words)} rows={rows} total={r?.total ?? 0} cols={cols} table={table} saved={saved} kind="text" pager={false} remember={`report-${reportId}`} searchWords={`Search in ${noun}`} searchIn={() => text.trim().toLowerCase()} q={text} onQ={onText}
         filters={filters} onClear={() => onChange({ groupBy: [], markets: null, adProducts: [] })} totals={total ? () => total : undefined} actions={busy && r ? <span className="ads-small ads-sub" role="status">Reading…</span> : undefined}
         nothing={<EmptyState title={narrowed ? 'No line fits' : 'No line in these days'} description={asksToday ? 'Amazon sends the numbers of a day in the night after it. “By hour” shows today.' : narrowed ? 'Take the words or a filter away to see the others.' : 'Choose more days, or another market.'} action={narrowed ? <Button size="sm" onClick={() => { onText(''); onChange({ markets: null, adProducts: [], groupBy: [] }) }}>Show all</Button> : undefined} />}
         foot={r ? <div className="ads-col ads-i-foot">{r.noTotalsReason && !r.totalsPer && <p className="ads-small ads-sub"><b>No total for this report.</b> {reportId === 'brand-metrics' ? 'Amazon counts the same buyers at each depth of a category: a sum would count them more than once.' : r.noTotalsReason}</p>}
-          <GridPager page={r.page} pageCount={pages} pageSize={r.pageSize} pageSizes={[25, 50, 100, 250]} left={`${count(r.total)} ${words}`} onPage={(p) => onChange({ page: p })} onPageSize={(size) => onChange({ pageSize: size })} /></div> : undefined} />
+          <GridPager page={r.page} pageCount={pages} pageSize={r.pageSize} pageSizes={[25, 50, 100, 250]} left={linesSaid(r.total, words)} onPage={(p) => onChange({ page: p })} onPageSize={(size) => onChange({ pageSize: size })} /></div> : undefined} />
       {r?.totalsPer && <Card title="All together, by currency" sub="Money of two currencies is never one sum."><Table label="Sums by currency" columns={['Currency', ...r.columns.filter((c) => c.kind === 'metric').map((c) => columnSaid(c))]} align={[undefined, ...metricIds.map(() => 'right' as const)]} rows={r.totalsPer.map((t) => ({ id: String(t.currency), cells: [<b key="b">{String(t.currency)}</b>, ...r.columns.filter((c) => c.kind === 'metric').map((c) => valueSaid(t[c.id], c, String(t.currency)))] }))} /></Card>}
       {entry && <p className="ads-i-note"><Info size={13} aria-hidden /><span>One line of the data is {entry.grain.replace(/ × /g, ', ')}. It comes from: {entry.source}.</span></p>}
       {reportId === 'search-term' && <p className="ads-i-note"><Info size={13} aria-hidden /><span>Amazon names most of the clicks, not all: the sum here is less than the sum of your campaigns.</span></p>}
