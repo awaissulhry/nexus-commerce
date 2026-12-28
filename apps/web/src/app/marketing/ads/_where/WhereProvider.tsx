@@ -18,7 +18,7 @@ import { useSearchParams } from '@/lib/workspaces/navigation'
 import { useWorkspaceId } from '@/lib/workspaces/useWorkspace'
 import { readPlaces, type AdsPlace, type AdsPlacesAnswer } from './places'
 import {
-  WHERE_PARAMS, WHERE_START, hasPlace, parseStoredWhere, plainWhere, queryFor, resolveWhere, sameWhere, whereFromAddress, whereWords, withWhere,
+  WHERE_PARAMS, WHERE_START, hasPlace, onlyThis, parseStoredWhere, plainWhere, queryFor, resolveWhere, sameWhere, whereFromAddress, whereWords, withWhere,
   type WhereChoice, type WhereNow, type WhereSplit,
 } from './whereModel'
 
@@ -134,7 +134,7 @@ export function WhereProvider({ children }: { children: ReactNode }) {
       query: queryFor(asked, places),
       words: whereWords(choice, now, list?.answer?.channels ?? []),
       has: (channel: string, market?: string | null) => hasPlace(now, channel, market),
-      only: (channel: string) => (now.channels.length ? now.channels : choice.channels ?? []).join() === channel.toLowerCase(),
+      only: (channel: string) => (now.channels.length ? now.channels.join() === channel.toLowerCase() : onlyThis(choice, channel.toLowerCase())),
       list: { state: list?.answer ? 'read' as const : list?.error ? 'failed' as const : 'reading' as const, answer: list?.answer ?? null, error: list?.error ?? null, retry },
       set, clear, want, writeAddress,
     }
@@ -161,6 +161,12 @@ export function useWhere(): Where {
 export function useWhereInAddress(): void {
   const { ready, start, writeAddress } = useCtx()
   useEffect(() => { if (ready && !start) writeAddress() }, [ready, start, writeAddress])
+}
+
+/** Only this channel is chosen, as far as the choice itself says it: for the menu and the crumbs of every page, so nothing is read for it. */
+export function useOnlyChannel(channel: string): boolean {
+  const ctx = useContext(Ctx)
+  return !!ctx?.ready && onlyThis(ctx.asked, channel)
 }
 
 /** The choice for links between advertising pages: null while it is not known, or is only the start. No reads. */

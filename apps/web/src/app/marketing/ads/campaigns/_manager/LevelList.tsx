@@ -27,6 +27,7 @@ import { RowMenu, type MenuAt } from './RowMenu'
 import { Go, NotRead, Reading, useCopy } from './parts'
 import { getJson, linesPath, useChoices, useCompare, useLines } from './read'
 import { isLine, lineRow, productRows, totalRows, type Opened, type Row } from './rows'
+import { searchUse } from './searchUse'
 import type { Outcome } from './send'
 import { wrote } from './send'
 import { bidPlan, type SmallLine } from './small'
@@ -280,7 +281,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
     }
     if (level === 'products') { const ps = of<AdsManagerProductLine>('products'), ids = ps.map((p) => p.id); return <>{doing(`Goal and mode of ${ps.length}…`, () => open({ kind: 'goals', products: ps }), { primary: true })}{doing('Budgets…', () => open({ kind: 'change', products: ids, what: 'budget' }))}{doing('Sleep or pause…', () => open({ kind: 'change', products: ids, what: 'onoff' }))}<span className="am-small am-sub">{count(ps.reduce((a, p) => a + Object.values(p.campaigns).reduce((x, y) => x + y, 0), 0))} campaigns behind them</span></> }
     if (level === 'portfolios') { const ps = of<AdsManagerPortfolioLine>('portfolios').filter((p) => p.portfolio); return <>{doing('Change the cap…', () => open({ kind: 'cap', line: ps[0]! }), { why: ps.length === 1 ? null : 'One cap at a time' })}{doing('Put a rule on it…', () => open({ kind: 'where', portfolio: ps[0]! }), { why: ps.length === 1 ? null : 'A rule works in one place: pick one portfolio' })}{doing('Archive…', () => open({ kind: 'archive', lines: ps }), { why: ps.length ? null : '“No portfolio” is no portfolio' })}</> }
-    if (level === 'searches') { const ss = of<AdsManagerSearchLine>('searches'), fresh = ss.filter((s) => s.state === 'new' && s.channel === 'AMAZON'); const why = fresh.length ? null : 'Only new searches of Amazon can be used here'; return <>{doing(`Make ${fresh.length} ${fresh.length === 1 ? 'keyword' : 'keywords'}…`, () => open({ kind: 'keyword', lines: fresh }), { primary: true, why })}{doing(`Block ${fresh.length}…`, () => open({ kind: 'block', lines: fresh }), { why })}</> }
+    if (level === 'searches') { const { lines: fresh, why: no } = searchUse(of<AdsManagerSearchLine>('searches')), why = no ?? fresh.map(heldWhy).find(Boolean) ?? null; return <>{doing(`Make ${fresh.length} ${fresh.length === 1 ? 'keyword' : 'keywords'}…`, () => open({ kind: 'keyword', lines: fresh }), { primary: true, why })}{doing(`Block ${fresh.length}…`, () => open({ kind: 'block', lines: fresh }), { why })}</> }
     if (level === 'keywords') { const ks = of<AdsManagerKeywordLine>('keywords'); return <>{doing(`Change bid of ${ks.length}…`, () => open({ kind: 'bids', lines: ks }), { primary: true })}{doing('Use Amazon’s idea…', () => open({ kind: 'bids', lines: ks, how: 'idea' }))}{run(ks).slice(0, 2)}{doing('Only I set it…', () => open({ kind: 'mode', to: 'MANUAL', lines: ks }))}{run(ks)[2]}</> }
     if (level === 'groups') { const gs = of<AdsManagerGroupLine>('groups'); return <>{doing(`Start bid of ${gs.length}…`, () => open({ kind: 'bids', lines: gs }), { primary: true })}{run(gs)}</> }
     return <>{run(of<SmallLine>('ads'))}</>
@@ -317,7 +318,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
         { id: 'x', label: eb ? 'End for ever…' : 'Archive for ever…', onSelect: () => open({ kind: 'change', ids: [l.id], what: 'onoff', start: 'archive' }), ...held },
       ]
     }
-    if (l.level === 'searches') { const ok = l.state === 'new' && l.channel === 'AMAZON' && !heldWhy(l); return [{ id: 'k', label: 'Make it a keyword…', disabled: !ok, onSelect: () => open({ kind: 'keyword', lines: [l] }) }, { id: 'b', label: 'Block it…', disabled: !ok, onSelect: () => open({ kind: 'block', lines: [l] }) }, ...(l.campaign ? [{ id: 'o', label: 'Open its campaign', href: inBusiness(world.current.campaignHref({ channel: l.channel, id: l.campaign.id })) }] : [])] }
+    if (l.level === 'searches') { const ok = !searchUse([l]).why && !heldWhy(l); return [{ id: 'k', label: 'Make it a keyword…', disabled: !ok, onSelect: () => open({ kind: 'keyword', lines: [l] }) }, { id: 'b', label: 'Block it…', disabled: !ok, onSelect: () => open({ kind: 'block', lines: [l] }) }, ...(l.campaign ? [{ id: 'o', label: 'Open its campaign', href: inBusiness(world.current.campaignHref({ channel: l.channel, id: l.campaign.id })) }] : [])] }
     const off = shopHeldWhy(l), held = off ? { disabled: true, description: off } : {}, isOn = l.status === 'on' || l.status === 'sleeping'
     const flip: MenuItemDef = { id: 'p', label: isOn ? 'Pause…' : 'Turn on…', onSelect: () => (l.level === 'keywords' && l.keptOff && !isOn ? open({ kind: 'kept', line: l }) : open({ kind: 'run', to: isOn ? 'pause' : 'on', lines: [l] })), ...held }
     const gone: MenuItemDef = { id: 'x', label: 'Archive for ever…', onSelect: () => open({ kind: 'run', to: 'archive', lines: [l] }), ...held }

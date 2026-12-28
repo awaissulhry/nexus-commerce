@@ -199,6 +199,13 @@ function listingOf(a: { entityType: string; entityId: string; actionType: string
   const results = ((a.payloadAfter as { results?: Array<{ key?: unknown }> } | null)?.results ?? []), key = results.length === 1 ? results[0]?.key : null
   return (a.actionType === 'bulk_create_ads' || a.actionType === 'bulk_delete_ads') && typeof key === 'string' ? key : null
 }
+/** Every listing that a line of eBay's log is about: a rate for each, those that came in or went out, a cost, a product. */
+export function itemsOf(a: { entityType: string; entityId: string; actionType: string; payloadAfter: unknown }): string[] {
+  const after = (a.payloadAfter ?? {}) as { rates?: Record<string, unknown>; results?: Array<{ key?: unknown }> }
+  if (a.entityType === 'LISTING') return [a.entityId]
+  if (a.actionType === 'bulk_update_ad_rates') return Object.keys(after.rates ?? {})
+  return a.actionType === 'bulk_create_ads' || a.actionType === 'bulk_delete_ads' ? (after.results ?? []).flatMap((r) => (typeof r.key === 'string' ? [r.key] : [])) : []
+}
 /** What the product cost, and costs now. Its sizes can have had more than one cost: then from the lowest to the highest. Pure. */
 export function costMoved(before: Record<string, unknown>, after: Record<string, unknown>): Pick<AdsOneChange, 'unit' | 'before' | 'after'> {
   const cents = Object.values((before.costs ?? {}) as Record<string, unknown>).flatMap((v) => (v == null || !Number.isFinite(Number(v)) ? [] : [Math.round(Number(v) * 100)])), now = typeof after.costEur === 'number' ? Math.round(after.costEur * 100) : null
@@ -211,7 +218,7 @@ async function ebayRuleNames(rows: ReadonlyArray<{ entityType: string; entityId:
 }
 
 /** The changes of eBay: its own log, and what its rules did. Of one campaign (`at`), or of all of them. */
-export async function ebayChanges(q: Pick<HistoryQuery, 'from' | 'to' | 'limit'>, at: Pick<OneAt, 'campaignId' | 'shopId'> | null, hidden: boolean, /** May see what a product costs. */ costs = false): Promise<{ changes: AdsOneChange[]; older: string | null; /** Who pressed, by the id of the line. */ actors: Map<string, string | null> }> {
+export async function ebayChanges(q: Pick<HistoryQuery, 'from' | 'to' | 'limit'>, at: Pick<OneAt, 'campaignId' | 'shopId'> | null, hidden: boolean, /** May see what a product costs. */ costs = false): Promise<{ changes: AdsOneChange[]; older: string | null; /** Who pressed, by the id of the line. */ actors: Map<string, string | null>; /** The eBay items a line is about, by its id. */ items: Map<string, string[]> }> {
   const [actions, proposals, campaigns] = await Promise.all([
     prisma.campaignAction.findMany({ where: { channel: 'EBAY', ...(at ? { entityId: at.shopId ?? '-' } : {}), createdAt: { gte: q.from, lte: q.to } }, orderBy: { createdAt: 'desc' }, take: q.limit }),
     prisma.ebayAdsProposal.findMany({ where: { status: { in: ['APPLIED', 'ROLLED_BACK'] }, ...(at ? { entityRef: { path: ['campaignId'], equals: at.campaignId } } : {}), decidedAt: { gte: q.from, lte: q.to } }, orderBy: { decidedAt: 'desc' }, take: at ? 200 : q.limit }),
@@ -248,7 +255,8 @@ export async function ebayChanges(q: Pick<HistoryQuery, 'from' | 'to' | 'limit'>
       error: hidden && bad.length ? refusalWithoutAmounts(withoutAmounts(bad[0]!.error ?? bad[0]!.blocked ?? '')) || null : bad[0]?.error ?? bad[0]?.blocked ?? null, back: { can: 'no', why: 'eBay: “Take back” is planned for a change by hand. Here you see the old value, so you can set it again.' },
     }
   })
-  return { changes: [...byHand, ...fromRules].sort((a, b) => b.at.localeCompare(a.at)), older: actions.length >= q.limit ? actions.at(-1)!.createdAt.toISOString() : null, actors: new Map([...actions.map((a) => [`a:${a.id}`, a.userId] as const), ...proposals.map((p) => [`p:${p.id}`, p.decidedBy] as const)]) }
+  return { changes: [...byHand, ...fromRules].sort((a, b) => b.at.localeCompare(a.at)), older: actions.length >= q.limit ? actions.at(-1)!.createdAt.toISOString() : null, actors: new Map([...actions.map((a) => [`a:${a.id}`, a.userId] as const), ...proposals.map((p) => [`p:${p.id}`, p.decidedBy] as const)]),
+    items: new Map([...actions.map((a) => [`a:${a.id}`, itemsOf(a)] as const), ...proposals.map((p) => { const l = (p.entityRef as { listingId?: string } | null)?.listingId; return [`p:${p.id}`, l ? [l] : []] as const })]) }
 }
 
 export async function historyOf(q: HistoryQuery, rights: ManagerRights): Promise<AdsOneHistory | null> {

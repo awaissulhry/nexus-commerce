@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { sideBySide } from '../_parts/words'
 import { ArrowRight, CirclePause } from 'lucide-react'
 import type { AdsMonthAnswer } from '@nexus/shared/ads-month'
-import type { EbayDashboard } from './ebay'
+import { cpcHere, type EbayDashboard } from './ebay'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Button, InfoTip, Skeleton, Tag } from '@/design-system/primitives'
 import { AdsLink } from '../_frame'
@@ -22,7 +22,7 @@ const FIRST = 6
 export function MonthCard({ where, summary, go, put, month, held }: PartProps & { month: Read<AdsMonthAnswer>; held: string | null }) {
   const s = shopsOf(where), m = month.data, [all, setAll] = useState(false), ebay = useRead<EbayDashboard>(go && s.ebay ? '../ebay-ads/dashboard' : null), blind = withoutMoney(m?.rows ?? []), lines = m && !blind ? m.rows.filter((r) => where.has(r.channel, r.market) && !r.tag).map((r) => lineOf(r, {}, m)) : [], name = m ? monthName(m.month) : '', channels = [s.amazon && 'Amazon', s.ebay && 'eBay'].filter(Boolean).join(' and ')
   const looks = summary.data?.channels.filter((c) => !c.hasOwnShop && c.numbers.cost?.length) ?? [], caps = sums(lines, (l) => l.cap), spent = sums(lines, (l) => (l.cap ? l.row.spendCents : null)), one = caps.length === 1 && spent.length === 1 && caps[0]!.currency === spent[0]!.currency, with_ = lines.filter((l) => l.cap), begun = m ? withoutPlan(lines, (l) => l.budget).filter((l) => l.row.last.budgetCents != null) : []
-  const ends = with_.reduce((a, l) => a + (l.look.endsCents ?? l.row.spendCents ?? 0), 0), cpc = ebay.data?.pacing.cpc
+  const ends = with_.reduce((a, l) => a + (l.look.endsCents ?? l.row.spendCents ?? 0), 0), cpc = cpcHere(ebay.data, where.has)
   const lane = (key: string, title: string, l: { cap: number; spent: number; end: number | null; currency: string | null; bad?: { word: string; tone: 'danger' | 'warning' } | null; stopped?: boolean }) => {
     const over = !!l.bad
     return <div className="ads-o-lane" key={key}><div className="h"><b>{title}</b><span>{euro0(l.spent, l.currency)} of {euro0(l.cap, l.currency)}</span></div>
@@ -41,7 +41,7 @@ export function MonthCard({ where, summary, go, put, month, held }: PartProps & 
           {shown.map((l) => lane(l.id, placeWords(l.row), { cap: l.cap!, spent: l.row.spendCents ?? 0, end: l.look.lineCents, currency: l.row.currency, bad: bad(l), stopped: !!l.row.stopped }))}</div>}
         {with_.length > FIRST && <span><Button size="sm" variant="link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${with_.length - FIRST} more`}</Button></span>}
         {where.only('ebay') && <div><Button size="sm" heldReason={held} onClick={() => put({ win: 'ebay-pause' })}><CirclePause size={13} aria-hidden /> Pause the eBay campaigns…</Button></div>}
-        <p className="ads-small ads-sub">{with_.length > 0 && 'The small line is where the money should be today. '}{s.ebay && with_.some((l) => l.row.standing) && <>At 100% only Nexus stops on eBay. <b>The ads go on</b> and may cost more. </>}{s.ebay && cpc && cpc.campaigns > 0 && <>By day, eBay: the keyword campaigns have {euro0(cpc.dailyBudgetCents)} together, yesterday {cpc.utilizationPct == null ? euro0(cpc.ydayFeesCents) : pct(cpc.utilizationPct)} used.{cpc.limitedCount > 0 && <> <AdsLink className="ads-link" href="/marketing/ads/campaigns?chs=ebay&hide=budget_yesterday">{many(cpc.limitedCount, 'was', 'were')} almost empty</AdsLink>.</>} <InfoTip tip="eBay may spend up to 2 times a day budget on one day; in a month never more than 30.4 times." /></>}</p>
+        <p className="ads-small ads-sub">{with_.length > 0 && 'The small line is where the money should be today. '}{s.ebay && with_.some((l) => l.row.standing) && <>At 100% only Nexus stops on eBay. <b>The ads go on</b> and may cost more. </>}{cpc && <>By day, eBay: the keyword campaigns have {sideBySide(cpc.money.map((x) => euro0(x.dailyBudgetCents, x.currency)))} together, yesterday {cpc.money.length === 1 && cpc.money[0]!.dailyBudgetCents ? pct(((cpc.money[0]!.ydayFeesCents ?? 0) / cpc.money[0]!.dailyBudgetCents) * 100) : sideBySide(cpc.money.map((x) => euro0(x.ydayFeesCents, x.currency)))} used.{cpc.limitedCount > 0 && <> <AdsLink className="ads-link" href="/marketing/ads/campaigns?level=campaigns&hide=budget_yesterday">{many(cpc.limitedCount, 'was', 'were')} almost empty</AdsLink>.</>} <InfoTip tip="eBay may spend up to 2 times a day budget on one day; in a month never more than 30.4 times." /></>}</p>
       </>}
     </Card>
   )

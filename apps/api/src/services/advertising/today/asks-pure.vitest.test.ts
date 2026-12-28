@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { askedKind, byMoney, ebayAsk, goalAsk, ideaAsk, monthOf, money, NO_PLACE, percent, ruleAsk, shopOf, valueSaid, word, type RuleAskRow } from './asks-pure.js'
 import { ebayKind, helpOf, kindOfActions, stepsOf } from './kinds.js'
 import { refusedWhy, wentAny } from './ideas.js'
-import { mostOf } from './places.js'
+import { mostOf, productOfItems } from './places.js'
 
 const at = new Date('2026-03-02T08:00:00Z')
 const m30 = { windowDays: 30, impressions: 4000, clicks: 40, spendCents: 2000, salesCents: 0, orders: 0, acos: null, roas: 0, ctr: 0.01, cvr: 0, cpcCents: 50 }
@@ -106,5 +106,11 @@ describe('lists and steps', () => {
     expect(stepsOf([]).step).toBe('OFF')
   })
   it('a rule belongs to the first of its actions that has a kind', () => { expect(kindOfActions(['notify', 'budget_apply'])).toBe('budget'); expect(kindOfActions(['notify'])).toBe('other'); expect(ebayKind({ type: 'adjust_ad_rate' })).toBe('bid') })
+  it('a line about one eBay item names the product of that item, not the one most of its campaign is for', () => {
+    const family = new Map([['main', 'vest'], ['alias', 'vest'], ['cap', 'cap']])
+    expect([productOfItems(['cap'], family, 'vest'), productOfItems(['main', 'alias'], family, 'cap'), productOfItems([], family, 'vest'), productOfItems(['nobody-knows'], family, 'vest')]).toEqual(['cap', 'vest', 'vest', undefined])
+    // Several products in one line: the campaign's own when it is one of them.
+    expect([productOfItems(['cap', 'main'], family, 'vest'), productOfItems(['cap', 'main'], family, 'sock')]).toEqual(['vest', 'cap'])
+  })
   it('the product of a campaign is the one most of its ads are for', () => expect(mostOf([{ campaignId: 'c', family: 'p2', n: 3 }, { campaignId: 'c', family: 'p1', n: 5 }, { campaignId: 'c', family: null, n: 9 }]).get('c')).toBe('p1'))
 })

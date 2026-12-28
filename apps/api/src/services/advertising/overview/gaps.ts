@@ -28,6 +28,19 @@ export function watchedBy(c: { id: string; marketplace: string }, rules: Readonl
   return rules.some((r) => { const own = ((r.scope as { campaignIds?: string[] } | null)?.campaignIds ?? []).filter(Boolean); return own.length ? own.includes(c.id) : !r.marketplace || r.marketplace === c.marketplace })
 }
 
+/**
+ * Pure: one line for each product whose cost is missing. A product can have several live eBay items on purpose; its cost is one, and
+ * saving it at one item gives it to all. The item with the most sizes stands for those that sell only some of them.
+ */
+export function onceForEachProduct(lines: readonly AdsOverviewGapLine[], productsOf: (l: AdsOverviewGapLine) => readonly string[]): AdsOverviewGapLine[] {
+  const kept: Array<{ line: AdsOverviewGapLine; of: ReadonlySet<string> }> = []
+  for (const l of [...lines].sort((a, b) => productsOf(b).length - productsOf(a).length || (b.sold ?? 0) - (a.sold ?? 0))) {
+    const own = productsOf(l), at = own.length ? kept.find((k) => own.every((id) => k.of.has(id))) : undefined
+    if (at) { at.line.sold = (at.line.sold ?? 0) + (l.sold ?? 0); at.line.spendCents = (at.line.spendCents ?? 0) + (l.spendCents ?? 0); at.line.listings! += 1 } else kept.push({ line: { ...l, listings: 1 }, of: new Set(own) })
+  }
+  return kept.map((k) => k.line)
+}
+
 interface EbayFacts { lines: Record<AdsOverviewGapId, AdsOverviewGapLine[]>; covered: AdsOverviewGaps['covered']; rates: NonNullable<AdsOverviewGaps['rates']> }
 async function ebayFacts(places: readonly PlaceRow[]): Promise<EbayFacts | null> {
   const here = new Set(places.filter((p) => p.channel === 'EBAY').map((p) => p.market))
@@ -56,7 +69,7 @@ async function ebayFacts(places: readonly PlaceRow[]): Promise<EbayFacts | null>
   const over = rates.filter((r) => r.earnsPct != null && r.ratePct > r.earnsPct + 0.05).sort((a, b) => b.ratePct - b.earnsPct! - (a.ratePct - a.earnsPct!)), top = [...rates].sort((a, b) => b.ratePct - a.ratePct)[0] ?? null
   return {
     lines: {
-      no_ad: pick([...listing.keys()].filter((k) => !general.has(k))), match: pick([...withAd].filter((k) => !listing.get(k)!.productIds.length)), cost: await withNear(pick([...withAd].filter((k) => money.get(k)?.dataStatus === 'MISSING_COGS')), new Map([...listing].map(([k, l]) => [`ebay|${k}`, l.productIds[0] ?? null]))),
+      no_ad: pick([...listing.keys()].filter((k) => !general.has(k))), match: pick([...withAd].filter((k) => !listing.get(k)!.productIds.length)), cost: await withNear(onceForEachProduct(pick([...withAd].filter((k) => money.get(k)?.dataStatus === 'MISSING_COGS')), (l) => listing.get(l.key.slice('ebay|'.length))?.productIds ?? []).sort(bySold), new Map([...listing].map(([k, l]) => [`ebay|${k}`, l.productIds[0] ?? null]))),
       rules: campaigns.filter((c) => here.has(codeOf(c.marketplace)) && !watchedBy(c, rules)).map((c): AdsOverviewGapLine => { const s = soldOf.get(`CAMPAIGN|${c.externalCampaignId}`); return { key: `ebay|${c.id}`, channel: 'EBAY', market: codeOf(c.marketplace), id: c.id, name: c.name, sku: null, imageUrl: null, currency: 'EUR', priceCents: null, earnsPct: null, sold: s?.sold ?? 0, spendCents: s ? Math.round(s.cost) : 0, acos: s?.sales ? (s.cost / s.sales) * 100 : null, nearCents: null } }).sort((a, b) => (b.spendCents ?? 0) - (a.spendCents ?? 0)),
     },
     covered: { withAd: general.size, live: mine.length },

@@ -19,7 +19,7 @@ import type { AddressChange } from '../_today/useAddress'
 import { count, dayWords, whenCap } from '../campaigns/_manager/format'
 import { daysOf } from './address'
 import { downloadReport, type ReportParams } from './report-api'
-import { ABOUT, dateSaid, DAYS_IN, lagWords, mailState, mineOf, nextMail, NOT_MADE, people, planTitle, reportRows, reportSaid, spanWords, STATE_SAYS, STATES, type Mine, type ReportRow, planOf } from './reportWords'
+import { ABOUT, dateSaid, DAYS_IN, lagWords, mailState, mineOf, nextMail, NOT_MADE, ofEbay, people, planTitle, reportRows, reportSaid, spanWords, STATE_SAYS, STATES, type Mine, type ReportRow, planOf } from './reportWords'
 import { DeleteWindow, ImportWindow, MailWindow, ShareWindow } from './reportWindows'
 import { archiveSaved, createSaved, queryToParams, type SavedQuery, type SavedReport } from './saved-api'
 import { runScheduleNow, updateSchedule, type Schedule } from './schedules-api'
@@ -34,7 +34,8 @@ const paramsOf = (q: SavedQuery): ReportParams => queryToParams(q, { ...START, .
 const bare = (reportId: string): SavedQuery => ({ reportId, from: null, to: null, marketplaces: [], adProducts: [], search: null, groupBy: [], columns: [], sort: null })
 const periodOf = (r: SavedReport, mail: Schedule | null): string => (mail && mail.windowMode !== 'saved' ? DAYS_IN.find((d) => d.value === mail.windowMode)?.label.toLowerCase() ?? '' : r.query.from && r.query.to ? `${dayWords(r.query.from)} to ${dayWords(r.query.to)}` : 'the last 30 days')
 
-export function Reports({ q, put }: { q: URLSearchParams; put: (change: AddressChange, step?: boolean) => void }) {
+/** `onlyEbay`: eBay is the only channel chosen. The ready reports are made by Amazon, so the ones with numbers of eBay stand above them. */
+export function Reports({ q, put, onlyEbay }: { onlyEbay: boolean; q: URLSearchParams; put: (change: AddressChange, step?: boolean) => void }) {
   const d = useReports(), router = useRouter(), [win, setWin] = useState<Win>(null), [said, setSaid] = useState<{ bad: boolean; words: string } | null>(null), [busy, setBusy] = useState<string | null>(null)
   const about = (q.get('about') ?? '').split(',').filter(Boolean), state = (q.get('state') ?? '').split(',').filter(Boolean)
   const mine = useMemo(() => (d.saved ? mineOf(d.saved, d.mails ?? []) : null), [d.saved, d.mails]), ready = useMemo(() => reportRows(d.coverage), [d.coverage]), shown = ready.filter((r) => (!about.length || about.includes(r.said.about)) && (!state.length || state.includes(r.word)))
@@ -82,6 +83,10 @@ export function Reports({ q, put }: { q: URLSearchParams; put: (change: AddressC
           bulk={(rows, clear) => <><Button size="sm" heldReason={busy ? 'One moment…' : null} onClick={() => void act('bulk', async () => { for (const x of rows) await downloadReport(paramsOf(x.r.query), 'xlsx') })}><FileSpreadsheet size={13} aria-hidden /> Excel of {rows.length}</Button><Button size="sm" heldReason={rows.some((x) => x.mail?.isActive) ? null : 'None of them is sent'} onClick={() => void act('bulk', async () => { const on = rows.flatMap((x) => (x.mail?.isActive ? [x.mail] : [])); for (const m of on) await updateSchedule(m.id, { isActive: false }); await d.read(['mails']); clear(); return `${plural(on.length, 'mail')} ${on.length === 1 ? 'waits' : 'wait'}. You switch them on again in the row.` })}>Stop the mails</Button><Button size="sm" onClick={() => setWin({ kind: 'delete', ids: [...new Set(rows.map((x) => x.r.id))] })}>Delete…</Button></>}
           rowMenu={mineMenu} rowMenuName={(x) => `More for ${x.r.name}`} card={{ on: { role: 'hidden' } }} cardSub={(x) => `${reportSaid(x.r.reportId).name}, ${periodOf(x.r, x.mail)}`}
           nothing={<EmptyState icon={<FolderOpen size={24} aria-hidden />} title={mine?.length ? 'No report fits' : 'You have no report of your own yet'} description={mine?.length ? 'Take the words away to see the others.' : 'Open a ready report below, choose what you need, and press “Save as…”.'} />} />}
+      {onlyEbay && <Card title="Reports with the numbers of eBay" sub="They open for the markets you chose. A file, a mail and a link go with the reports of Amazon only.">
+        <Table narrow label="Reports with the numbers of eBay" columns={['Report', 'What it says', '']} widths={['30%', '52%', '18%']} align={[undefined, undefined, 'right']} rows={ofEbay(ready).map((r) => ({ id: r.id, cells: [<b key="b">{r.said.name}</b>, r.said.channel === 'EBAY' && r.why ? `${r.said.answers}. ${r.why}` : r.said.answers, r.href ? <Button key="o" size="sm" asChild><AdsLink href={r.href}>Open</AdsLink></Button> : <Tag key="t">{r.word}</Tag>] }))} />
+        <p className="ads-sub">The ready reports below are made from what Amazon sends, also while eBay is chosen.</p>
+      </Card>}
       {d.failed.coverage && <NotRead what="The days of the reports" onRetry={() => void d.read(['coverage'])}>You can open every report. {d.failed.coverage}</NotRead>}
       <ListCard<ReportRow> key="all" noun="ready reports" one="ready report" rows={shown} total={ready.length} shut={(r) => !r.href} cols={readyCols} kind="two-line" pager={false} remember="reports-ready" searchWords="Search a ready report" searchIn={(r) => `${r.said.name} ${r.said.answers} ${r.entry.title}`} filters={filters} onClear={() => put({ about: null, state: null })} onOpen={(r) => { if (r.href) router.push(r.href) }}
         actions={<Button size="sm" variant="quiet" onClick={() => setWin({ kind: 'words' })}>What the states mean</Button>} rowMenu={readyMenu} rowMenuName={(r) => `More for ${r.said.name}`} cardSub={(r) => r.said.answers} card={{ rows: { role: 'hidden' }, group: { role: 'hidden' } }}

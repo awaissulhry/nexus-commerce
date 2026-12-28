@@ -22,7 +22,7 @@ export function TroubleWindow({ lines, unread, reading, again, onHelper, onNobod
         {reading ? <ReadingLines rows={4} label="what is in trouble" /> : <>
           {serious.length > 0 && <div className="ads-cr-prob" data-tone="danger">{serious.map((l) => line(l, true))}</div>}
           {rest.length > 0 && <div className="ads-cr-prob"><h4>Good to know</h4>{rest.map((l) => line(l, false))}</div>}
-          {!lines.length && !unread.length && <p className="ads-check ok"><CheckCircle2 size={15} aria-hidden /><span>Your helpers work, and Amazon took their changes.</span></p>}</>}
+          {!lines.length && !unread.length && <p className="ads-check ok"><CheckCircle2 size={15} aria-hidden /><span>Your helpers work, and the shop took their changes.</span></p>}</>}
       </div>
     </Modal>
   )
@@ -35,10 +35,11 @@ export const MAKERS: ReadonlyArray<readonly [LucideIcon, string, string, string]
   [TrendingUp, 'Searches a week', 'Follow the season of a word', `${RULES}/keyword-tracker/new-keyword-tracker`], [Clock, 'Hourly bid plan', 'Push in good hours, rest at night', `${RULES}/dayparting/new`], [CalendarClock, 'Budget schedule', 'Another budget on some days or hours', `${RULES}/budget/new-schedule`],
   [Tags, 'eBay', 'Rates and bids of your eBay ads', `${ADS}/ebay/automation/rules/new`],
 ]
-export function NewWindow({ onClose }: { onClose: () => void }) {
+/** `onlyEbay`: the kinds of Amazon are left out while it is not chosen. */
+export function NewWindow({ onlyEbay = false, onClose }: { onlyEbay?: boolean; onClose: () => void }) {
   return (
-    <Modal open sheet onClose={onClose} size="xl" title="What should Nexus do for you?" subtitle="Press one. You see the whole rule before it is saved." footer={<><Button variant="link" asChild><AdsLink href={`${ADS}/ai-advertising/new-goal`}><Sparkles size={13} aria-hidden /> No rule, only a goal</AdsLink></Button><span className="grow" /><Button onClick={onClose}>Cancel</Button></>}>
-      <div className="ads-cr-kinds">{MAKERS.map(([Icon, title, says, href]) => <AdsLink key={href} href={href}><span className="ic"><Icon size={17} aria-hidden /></span><span className="w"><b>{title}</b><em>{says}</em></span><ArrowRight size={14} aria-hidden className="ar" /></AdsLink>)}</div>
+    <Modal open sheet onClose={onClose} size="xl" title="What should Nexus do for you?" subtitle="Press one. You see the whole rule before it is saved." footer={<>{!onlyEbay && <Button variant="link" asChild><AdsLink href={`${ADS}/ai-advertising/new-goal`}><Sparkles size={13} aria-hidden /> No rule, only a goal</AdsLink></Button>}<span className="grow" /><Button onClick={onClose}>Cancel</Button></>}>
+      <div className="ads-cr-kinds">{MAKERS.filter(([, name]) => !onlyEbay || name === 'eBay').map(([Icon, title, says, href]) => <AdsLink key={href} href={href}><span className="ic"><Icon size={17} aria-hidden /></span><span className="w"><b>{title}</b><em>{says}</em></span><ArrowRight size={14} aria-hidden className="ar" /></AdsLink>)}</div>
     </Modal>
   )
 }

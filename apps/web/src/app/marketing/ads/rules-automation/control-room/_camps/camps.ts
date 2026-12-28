@@ -169,12 +169,14 @@ export const mayWord = (c: Camp): 'yes' | 'no' | 'read' => (c.held ? 'read' : c.
 
 export type GroupBy = 'portfolio' | 'product' | 'market'
 export const NO_GROUP = '-'
+/** The portfolio of a campaign, by id and name. eBay has none: its campaigns stand together under their own name. */
+export const folderOf = (c: Camp): [string, string] => (c.line.portfolio ? [c.line.portfolio.id, c.line.portfolio.name] : c.ebay ? ['ebay', 'eBay campaigns'] : [NO_GROUP, 'No portfolio'])
 export interface CampGroup { id: string; name: string; n: number; on: number; may: number; limits: number; shows: number; locked: number; none: number; budgets: Array<{ currency: string; cents: number }> }
 /** Every campaign stands in each of its groups: one with two products in both. A product that is not among the first three named is not known here. */
 export function groupsOf(list: readonly Camp[], by: GroupBy, marketName: (m: string) => string): CampGroup[] {
   const out = new Map<string, { name: string; camps: Camp[] }>(), put = (id: string, name: string, c: Camp) => { const g = out.get(id); if (g) g.camps.push(c); else out.set(id, { name, camps: [c] }) }
   for (const c of list) {
-    if (by === 'portfolio') put(c.line.portfolio?.id ?? NO_GROUP, c.line.portfolio?.name ?? 'No portfolio', c)
+    if (by === 'portfolio') put(...folderOf(c), c)
     else if (by === 'market') put(`${c.line.channel.toLowerCase()}-${c.line.market ?? NO_GROUP}`, `${c.ebay ? 'eBay' : 'Amazon'} ${c.line.market ? marketName(c.line.market) : 'without a market'}`, c)
     else if (c.line.products.first.length) for (const p of c.line.products.first) put(p.id, p.name, c); else put(NO_GROUP, 'Product not known', c)
   }
@@ -184,7 +186,7 @@ export function groupsOf(list: readonly Camp[], by: GroupBy, marketName: (m: str
     return { id, name: g.name, n: g.camps.length, on: n((c) => c.line.status === 'on'), may: n((c) => c.may && !c.held), limits: n((c) => c.lo !== null && c.hi !== null), shows: n((c) => c.line.delivery?.shop === 'shows'), locked: n((c) => !!lockWords(c.locks)), none: n((c) => hasGap(c, 'none')), budgets: [...sums].map(([currency, cents]) => ({ currency, cents })) }
   }).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
 }
-export const inGroup = (c: Camp, by: GroupBy, id: string): boolean => (by === 'portfolio' ? (c.line.portfolio?.id ?? NO_GROUP) === id : by === 'market' ? `${c.line.channel.toLowerCase()}-${c.line.market ?? NO_GROUP}` === id : id === NO_GROUP ? !c.line.products.first.length : c.line.products.first.some((p) => p.id === id))
+export const inGroup = (c: Camp, by: GroupBy, id: string): boolean => (by === 'portfolio' ? folderOf(c)[0] === id : by === 'market' ? `${c.line.channel.toLowerCase()}-${c.line.market ?? NO_GROUP}` === id : id === NO_GROUP ? !c.line.products.first.length : c.line.products.first.some((p) => p.id === id))
 export const targetWords = (v: number | null): string => (v === null ? 'None' : percent(v, Number.isInteger(v) ? 0 : 1))
 
 const SAID: Readonly<Record<NumField, string>> = { target: 'target ACoS', lo: 'lowest bid', hi: 'highest bid', bmin: 'lowest budget', bmax: 'highest budget', own: 'limit for your own bids' }
@@ -223,6 +225,6 @@ export function mapOf(list: readonly Camp[], marketName: (m: string) => string):
   const by = <K extends string>(cs: readonly Camp[], key: (c: Camp) => K) => { const m = new Map<K, Camp[]>(); for (const c of cs) m.set(key(c), [...(m.get(key(c)) ?? []), c]); return [...m] }
   return by(list, (c) => `${c.line.channel.toLowerCase()}-${c.line.market ?? NO_GROUP}`).map(([id, cs]) => ({
     id, name: `${cs[0]!.ebay ? 'eBay' : 'Amazon'} ${cs[0]!.line.market ? marketName(cs[0]!.line.market) : 'without a market'}`, camps: cs, sum: sumOf(cs),
-    boxes: by(cs, (c) => c.line.portfolio?.id ?? NO_GROUP).map(([p, xs]) => ({ id: `${id}|${p}`, name: xs[0]!.line.portfolio?.name ?? (xs[0]!.ebay ? 'eBay campaigns' : 'No portfolio'), camps: xs, sum: sumOf(xs) })).sort((a, b) => b.sum.spendCents - a.sum.spendCents),
+    boxes: by(cs, (c) => folderOf(c)[0]).map(([p, xs]) => ({ id: `${id}|${p}`, name: folderOf(xs[0]!)[1], camps: xs, sum: sumOf(xs) })).sort((a, b) => b.sum.spendCents - a.sum.spendCents),
   })).sort((a, b) => b.sum.spendCents - a.sum.spendCents)
 }
