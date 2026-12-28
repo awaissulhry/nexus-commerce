@@ -276,6 +276,11 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
   // A late order can be held whatever it waits for, when its parcel can stand: after the buttons that solve it, never before them.
   const top = all[0]
   if (top?.turn === 'YOU' && top.verbs.length && !f.left && f.ships === 'US' && f.shipBy && f.shipBy < now && f.holdHeld === null && wait[0]?.id === 'hold' && !top.verbs.some((verb) => verb.id === 'hold')) top.verbs = [...top.verbs, ...wait]
+  // Somebody holds it, and something else comes first in the row: the row still says it, and Release is as near as Hold was.
+  if (top && top.kind !== 'ON_HOLD' && !f.left && !f.cancel && (f.openHold || f.hold?.kind === 'PERSON') && !top.verbs.some((verb) => verb.id === 'release')) {
+    top.short = `On hold. ${top.short}`
+    top.verbs = [...top.verbs, { id: 'release', label: 'Release' }]
+  }
   return all
 }
 

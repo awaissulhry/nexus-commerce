@@ -99,6 +99,15 @@ describe('why an order waits', () => {
     expect(kinds({ ...both, left: true })).toEqual([])
     expect(orderStateOf(f({ openHold: { reason: 'x', since: null } }))).toBe('ON_HOLD')
   })
+  it('🔴 a held order whose buyer wants something first: the row still says that it is on hold, and Release is there', () => {
+    const wants = chat({ wants: { size: 'M', here: 0 } })
+    for (const held of [{ openHold: { reason: 'x', since: null } }, { hold: { kind: 'PERSON' as const, reason: 'x' } }] as Array<Partial<NeedFacts>>) {
+      const top = first({ shipBy: at(-50), chat: wants, ...held })
+      expect(top).toMatchObject({ kind: 'WANTS_SIZE', short: expect.stringMatching(/^On hold\. /) })
+      expect(top.verbs.map((verb) => verb.id)).toEqual(['change_size', 'reply', 'keep_size', 'release'])
+    }
+    expect(first({ shipBy: at(-50), chat: wants }).short).not.toContain('On hold')
+  })
   it('wants another size: which one, how many are here, and "Keep L"', () => {
     expect(first({ chat: chat({ wants: { size: 'M', here: 3 }, clock: { by: at(5), tone: 'warning', words: '5 h left' } }) })).toMatchObject({ kind: 'WANTS_SIZE', title: 'Marco F. wants size M, not L', short: '3 of M here. The right reply is ready', by: at(5).toISOString(), verbs: [{ id: 'change_size', about: 'M' }, { id: 'reply' }, { id: 'keep_size', label: 'Keep L', about: 'L' }] })
     expect(first({ chat: chat({ wants: { size: 'M', here: 0 } }) }).short).toBe('No M here')
