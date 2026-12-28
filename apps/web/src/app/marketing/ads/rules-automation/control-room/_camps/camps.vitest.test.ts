@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { ADS_MANAGER_KINDS, ADS_MANAGER_SETTERS, ADS_MANAGER_STATUSES } from '@nexus/shared/ads-manager'
 import type { Line } from '../../../campaigns/_manager/changes'
 import type { Outcome } from '../../../campaigns/_manager/send'
+import { ALONE_ASK, ALONE_LIST } from '../_room/address'
 import { acosOf, backCamps, campsOf, edit, editMany, faultOf, faultsIn, groupsOf, hasGap, helpersOf, helpsOf, inGroup, mapOf, movedOf, retidy, sendCamps, stepsOf, sumOf, type Camp, type CampStep, type Edit } from './camps'
 
 const who = (kind: string, name: string | null = null, id: string | null = null) => ({ kind, name, id, also: [] })
@@ -58,9 +60,17 @@ describe('what is sent', () => {
 it('what somebody else changed since is said, only for what the draft touches', () => { const d = { [a.id]: { hi: 200 } }; expect(movedOf([a], [{ ...a, hi: 140, lo: 9 }], d)).toEqual(['Lamp a, highest bid: it was €1.50, now it is €1.40']); expect(movedOf([a], [a], d)).toEqual([]); expect(movedOf([a], [], d)).toEqual(['Lamp a is not in this list any more']) })
 describe('what to look at, and the groups', () => {
   const none = camp(line('n', { auto: { rules: [], locks: [], budgetSetBy: who('nobody'), ebay: null }, portfolio: null }, { minBidCents: null, maxBidCents: null }))
-  it('no helper, no limit', () => { expect([hasGap(none, 'none'), hasGap(none, 'both'), hasGap(a, 'none'), hasGap(a, 'hi'), hasGap(none, 'low')]).toEqual([true, true, false, false, false]) })
+  it('no limit; held low', () => { expect([hasGap(none, 'both'), hasGap(a, 'both'), hasGap(a, 'hi'), hasGap(none, 'low')]).toEqual([true, false, false, false]) })
+  it('🔴 nobody sets the bids: the filter keeps the lines that the number on top asks the server for', () => {
+    // The question of the number, answered as the server does: each word is a list (its own filter against the real lines: advertising-manager.routes.vitest.test.ts).
+    const every = ADS_MANAGER_KINDS.flatMap((kind) => ADS_MANAGER_STATUSES.flatMap((status) => ADS_MANAGER_SETTERS.map((k) => line(`${kind}-${status}-${k}`, { kind, status, setBy: who(k) }))))
+    const inAsk = (word: 'status' | 'who' | 'kind', v: string) => ALONE_ASK[word]!.split(',').includes(v), number = every.filter((l) => inAsk('status', l.status) && inAsk('who', l.setBy!.kind) && inAsk('kind', l.kind)).map((l) => l.id)
+    expect(number.length).toBeGreaterThan(0); expect(campsOf(every, null, null).filter((c) => hasGap(c, ALONE_LIST.gap)).map((c) => c.line.id)).toEqual(number)
+    // A rule that reaches it and only watches sets nothing ("a" has one); a plan for all campaigns does.
+    expect([hasGap(a, 'none'), hasGap(camp(line('p', { setBy: who('plan', 'Office', 'g') })), 'none'), hasGap(camp(line('e', { status: 'paused' })), 'none')]).toEqual([true, false, false])
+  })
   it('eBay has no portfolios: its campaigns stand together under its name, apart from those of Amazon without one', () => { const e = { ...camp(line('e', { channel: 'EBAY', portfolio: null })), ebay: true }, g = groupsOf([none, e], 'portfolio', (m) => m); expect(g.map((x) => x.name).sort()).toEqual(['No portfolio', 'eBay campaigns']); expect([inGroup(e, 'portfolio', 'ebay'), inGroup(none, 'portfolio', 'ebay')]).toEqual([true, false]) })
-  it('by portfolio, product and market, the biggest first', () => { const g = groupsOf([a, camp(line('b')), none], 'portfolio', (m) => m); expect(g.map((x) => [x.name, x.n, x.none, x.limits])).toEqual([['Lamps', 2, 0, 2], ['No portfolio', 1, 1, 0]]); expect(g[0]!.budgets).toEqual([{ currency: 'EUR', cents: 2000 }]); expect(groupsOf([a], 'market', () => 'Italy')[0]!.name).toBe('Amazon Italy'); expect(inGroup(a, 'product', 'x')).toBe(true); expect(inGroup(none, 'portfolio', '-')).toBe(true) })
+  it('by portfolio, product and market, the biggest first', () => { const g = groupsOf([a, camp(line('b')), none], 'portfolio', (m) => m); expect(g.map((x) => [x.name, x.n, x.none, x.limits])).toEqual([['Lamps', 2, 2, 2], ['No portfolio', 1, 1, 0]]); expect(g[0]!.budgets).toEqual([{ currency: 'EUR', cents: 2000 }]); expect(groupsOf([a], 'market', () => 'Italy')[0]!.name).toBe('Amazon Italy'); expect(inGroup(a, 'product', 'x')).toBe(true); expect(inGroup(none, 'portfolio', '-')).toBe(true) })
 })
 describe('the map', () => {
   const n = (spendCents: number | null, salesCents = 0) => ({ spendCents, salesCents, orders: 1, clicks: 10, views: 100 })

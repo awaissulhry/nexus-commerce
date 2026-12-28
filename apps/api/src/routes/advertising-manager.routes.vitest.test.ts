@@ -19,6 +19,7 @@ import type {
   AdsManagerAdLine, AdsManagerAnswer, AdsManagerCampaignLine, AdsManagerChoices, AdsManagerCompareAnswer, AdsManagerGroupLine, AdsManagerKeywordLine, AdsManagerLine, AdsManagerPortfolioLine, AdsManagerProductLine,
   AdsManagerSearchLine, AdsManagerTabs,
 } from '@nexus/shared/ads-manager'
+import { ALONE, isAlone } from '@nexus/shared/ads-manager'
 import { FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
@@ -325,6 +326,22 @@ describe('pages, tabs and choices', () => {
     for (const level of ['products', 'campaigns', 'groups', 'keywords', 'searches', 'ads'] as const) expect([level, t.tabs[level]]).toEqual([level, (await lines(`level=${level}`)).page.lines])
     expect(t.tabs.portfolios).toBe(2) // "No portfolio" is a line, not a portfolio
     expect(t.byChannel.EBAY).toMatchObject({ campaigns: 1, ads: 1 })
+  })
+
+  it('🔴 "nobody sets the bids": the number the Control room asks for is what the one function keeps of the lines', async () => {
+    const number = `level=campaigns&${new URLSearchParams({ status: ALONE.status.join(), who: ALONE.who.join(), kind: ALONE.kind.join(), size: '25' })}`, both = async () => {
+      const [n, all] = [await lines(number), await lines('level=campaigns&status=on,sleeping,paused&sets=settings,delivery,auto&size=200')], kept = names({ ...all, lines: all.lines.filter(isAlone) }).sort()
+      expect(n.page.lines).toBe(kept.length); expect(names(n).sort()).toEqual(kept); return kept
+    }
+    const before = await both(); expect(before).toEqual(expect.arrayContaining(['Pounds', 'Rates'])); expect(before).not.toContain('Night')
+    await withWorkspace({ workspaceId: A, actorUserId: null, membershipId: null, roleKeys: [] }, async () => {
+      const c = database.client as any, rule = (autonomyLevel: string) => c.automationRule.create({ data: { id: `alone-${autonomyLevel}`, name: `Test ${autonomyLevel}`, domain: 'advertising', trigger: 'SCHEDULE', enabled: true, dryRun: autonomyLevel !== 'AUTO', autonomyLevel, conditions: [], actions: [{ type: 'bid_down', percent: 5 }] } })
+      try {
+        // For all campaigns: one that asks first sets nothing, one on Auto sets the bids wherever Nexus may write.
+        await rule('PROPOSE'); expect(await both()).toEqual(before)
+        await rule('AUTO'); const after = await both(); expect(after).not.toContain('Pounds'); expect(after).toContain('Rates')
+      } finally { await c.automationRule.deleteMany({ where: { id: { startsWith: 'alone-' } } }) }
+    })
   })
 
   it('names for the filters come from the stored copy, with the time it was read', async () => {
