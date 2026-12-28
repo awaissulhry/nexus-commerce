@@ -129,7 +129,11 @@
   .ads-table[data-narrow] > table.nds-summary-table td { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--nds-space-8); align-items: baseline; height: auto; padding: var(--nds-space-2) 0; border-bottom: 0; text-align: left; }
   .ads-table[data-narrow] td::before { content: attr(data-label); content: attr(data-label) / ''; color: var(--nds-text-2); font-weight: var(--nds-font-weight-medium); }
 }
-@container (max-width: 540px) {
+/* Seven columns of numbers in half of a page 1280 wide: less air between them keeps "€205,434" in one line. */
+@container (max-width: 600px) {
+  .ads-table[data-narrow="mid"] > table.nds-summary-table :is(th, td) { padding-left: var(--nds-space-5); padding-right: var(--nds-space-5); }
+}
+@container (max-width: 500px) {
   .ads-table[data-narrow="mid"] > table, .ads-table[data-narrow="mid"] tbody, .ads-table[data-narrow="mid"] tr { display: block; width: 100%; }
   .ads-table[data-narrow="mid"] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .ads-table[data-narrow="mid"] tr { padding: var(--nds-space-8) 0; border-bottom: 1px solid var(--nds-border-subtle); }
