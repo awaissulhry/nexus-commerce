@@ -70,7 +70,11 @@ function Month({ trend, error, again, limits, open }: { trend: { currency: strin
   const spent = cap ? whole(limits, (l) => l.mtdCents) : data[done - 1]?.actual ?? 0
   return (
     <Card title="All eBay ads this month" sub={!trend ? 'Reading' : hidden ? `${NEEDS_MONEY}.` : !money ? 'Two kinds of money: pick one market to see the sum.' : cap ? `${euro0(spent, money)} of ${euro0(cap, money)} spent. At the limit only Nexus stops, the ads go on.` : `${euro0(spent, money)} spent. ${limits.length ? `${many(open, 'market has', 'markets have')} no limit, so there is none for the sum.` : 'There is no limit for this month.'}`} right={<Button size="sm" asChild><AdsLink href="/marketing/ads/budget-manager">{limits.length ? 'Change the limits' : 'Set a limit'}</AdsLink></Button>}>
-      {error && !trend ? <NotRead what="The spend of this month" onRetry={again} /> : trend && money && !hidden ? <BurnDownChart data={data} capValue={cap} capLabel={cap ? `Limit ${euro0(cap, money)}` : undefined} format={(x) => euro0(x, money)} height={230} todayDay={today} /> : null}
+      {error && !trend ? <NotRead what="The spend of this month" onRetry={again} /> : trend && money && !hidden ? <BurnDownChart data={data} capValue={cap} capLabel={cap ? `Limit ${euro0(cap, money)}` : undefined} format={(x) => euro0(x, money)} height={230} todayDay={today} />
+        : trend && !hidden && limits.length ? <>
+          <Table label="This month, each market" density="roomy" columns={['Market', 'Spent', 'Limit']} align={[undefined, 'right', 'right']} rows={limits.map((l) => ({ id: l.marketplace, cells: [marketName(ebayMarket(l.marketplace)), euro0(l.mtdCents!, l.currency), euro0(l.capCents!, l.currency)] }))} />
+          <p className="ads-sub">At the limit only Nexus stops, the ads go on.{open > 0 && ` ${many(open, 'market has', 'markets have')} no limit: what it spends is in the list of campaigns of the Ad Manager.`}</p>
+        </> : null}
     </Card>
   )
 }
