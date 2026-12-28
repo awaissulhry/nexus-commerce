@@ -32,7 +32,7 @@ export function MoneyMap({ camps, group, size, cash = size, noun = 'campaigns', 
         <div className="g" key={g.name} style={{ left: r.x, top: r.y, width: r.w, height: r.h }}>
           <div className="h">{r.w > 60 && <><b title={g.name}>{r.w > 150 ? g.name : g.name.split(', ')[0]}</b>{r.w <= 150 && g.name.endsWith(', only read') && <LockKeyhole size={11} role="img" aria-label="Only read" style={{ flex: 'none' }} />}{r.w > 130 && <span>{euro0(g.cash, g.currency)}</span>}</>}</div>
           <div className="in">{inner.map((t, j) => { const m = g.list[j]!, worst = m.camps.reduce((a, c) => (size(c) > size(a) ? c : a), m.camps[0]!), band = EARN[earnBand(worst)], on = m.camps.every((c) => picked.includes(c.id)), say = words(m); return t.w < 2 || t.h < 2 ? null : (
-            <div className="t" key={m.id} style={{ left: t.x, top: t.y, width: t.w, height: t.h }}>
+            <div className="t" data-low={m.camps.some((c) => c.sleeps) || undefined} key={m.id} style={{ left: t.x, top: t.y, width: t.w, height: t.h }}>
               <Button variant="ghost" className="tile" aria-pressed={on} aria-label={say} title={say} onClick={() => onPick(m.camps.map((c) => c.id))} style={{ '--c': band.c, '--m': band.m } as CSSProperties}>{t.w > 44 && t.h > 20 && <><b>{shortName(m.name, g.name)}</b>{t.h > 38 && t.w - 14 >= widthIn(euro0(m.cash, worst.line.currency)) * 11.5 && <span>{euro0(m.cash, worst.line.currency)}</span>}</>}</Button>
               {m.camps.some((c) => c.sleeps) && t.w > 26 && t.h > 22 && <Moon className="moon" size={12} aria-hidden />}
             </div>) })}</div>

@@ -173,7 +173,10 @@
 @media (max-width: 760px) {
   .ads-t-end { align-items: flex-start; text-align: left; }
   .ads-t-alert .ads-t-money { white-space: normal; flex-wrap: wrap; }
-  .ads-t-short .nm em { white-space: normal; }
+  /* A line of a phone grows: no name and no number in it is cut. */
+  .ads-t-short .nm > *, .ads-t-short .nm .ads-t-fit { white-space: normal; overflow-wrap: anywhere; }
+  .ads-t-short .nm .ads-t-fit { display: block; }
+  .ads-t-short .nm .ads-t-fit > i { overflow: visible; }
   .ads-t-short.words > li { flex-wrap: wrap; }
   .ads-t-short.words > li > .nm { flex: 1 1 60%; }
   .ads-t-short.words > li > .nds-btn { margin-left: auto; }
