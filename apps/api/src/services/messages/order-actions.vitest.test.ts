@@ -34,8 +34,10 @@ describe('Hold and Release', () => {
     // A parcel that stands here is held without an end: no clock is asked, so a late order can wait for its goods too.
     ['it is late, and its parcel is here', { shipByDate: inHours(-50), shipments: [parcel('DRAFT')] }, FREE, NOT_WAITING],
     ['it must ship in 2 hours, and its parcel is here', { shipByDate: inHours(2), shipments: [parcel('PICKED')] }, FREE, NOT_WAITING],
-    ['it is late and has no parcel', { shipByDate: inHours(-50) }, 'It is late and has no parcel yet, so there is nothing to hold.', NOT_WAITING],
-    ['it is late, and its only parcel was cancelled', { shipByDate: inHours(-50), shipments: [parcel('CANCELLED')] }, 'It is late and has no parcel yet, so there is nothing to hold.', NOT_WAITING],
+    // No parcel yet: the order itself is held until a person releases it (order-wait.ts UNTIL_RELEASED, 28 December 2026).
+    ['it is late and has no parcel', { shipByDate: inHours(-50) }, FREE, NOT_WAITING],
+    ['it is late, and its only parcel was cancelled', { shipByDate: inHours(-50), shipments: [parcel('CANCELLED')] }, FREE, NOT_WAITING],
+    ['it is late, and a person holds it until Release', { shipByDate: inHours(-50), shipSnoozeKind: 'UNTIL_RELEASED', shipSnoozeReason: 'Wait for stock' }, 'The parcel waits already.', FREE],
     ['it is late, and its label is printed', { shipByDate: inHours(-50), shipments: [parcel('LABEL_PRINTED')] }, 'It is late, and its parcel can no longer be held.', NOT_WAITING],
     ['it has left', { status: 'SHIPPED' }, 'The parcel has left.', 'The parcel has left.'],
     ['Amazon ships it', { channel: 'AMAZON', fulfillmentMethod: 'FBA' }, 'Amazon ships this order: nobody can hold it.', NOT_WAITING],
@@ -47,5 +49,6 @@ describe('the wait in the panel', () => {
     expect(orderView(order({ shipSnoozedUntil: inHours(40), shipSnoozeKind: 'HOLD', shipSnoozeReason: 'Colour?' }), [], NOW).wait).toEqual({ kind: 'HOLD', reason: 'Colour?', until: inHours(28).toISOString(), stopsParcel: true })
     expect(orderView(order({ shipSnoozedUntil: inHours(40) }), [], NOW).wait).toEqual({ kind: null, reason: 'Hidden from the Ship queue.', until: inHours(40).toISOString(), stopsParcel: false })
     expect(orderView(order({ shipSnoozedUntil: inHours(40), shipSnoozeKind: 'HOLD', shipByDate: inHours(1) }), [], NOW).wait).toBeNull()
+    expect(orderView(order({ shipSnoozeKind: 'UNTIL_RELEASED', shipSnoozeReason: 'Wait for stock', shipByDate: inHours(-50) }), [], NOW).wait, 'held until Release: no end').toEqual({ kind: 'UNTIL_RELEASED', reason: 'On hold: Wait for stock', until: null, stopsParcel: true })
   })
 })

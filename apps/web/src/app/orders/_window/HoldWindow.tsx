@@ -1,45 +1,43 @@
 'use client'
 
-/** "Hold": why, and when it ends. It ends by itself before the ship-by time, so a hold never makes an order late. */
+/**
+ * "Hold": why, and when it ends. It ends by itself before the ship-by time, so a hold never makes an order late. An order that IS late has
+ * no such time left: it is held until a person releases it, also when no parcel is made yet, and the window says what that costs at Amazon.
+ */
 import { useState } from 'react'
-import { Field, Listbox, Modal } from '@/design-system/components'
+import { Banner, Field, Listbox, Modal } from '@/design-system/components'
 import { Button, Textarea } from '@/design-system/primitives'
-import { waitChoices } from '../../fulfillment/outbound/_order/orderModalModel'
 import { Foot } from './Foot'
+import { amazonWords, HOLD_REASONS, holdEnds } from './holdModel'
 import s from './windows.module.css'
 
-export const HOLD_REASONS = ['Wait for the size', 'Wait for the address', 'Wait for stock', 'Check the buyer', 'Another reason'] as const
-const NO_END = 'open'
-/** "Today 15:00, 2 h before ship-by", "Tomorrow 09:00", "In 4 hours, today 13:10". */
-const endWords = (e: { id: string; when: string }) => (e.id === 'latest' ? `${e.when}, 2 h before ship-by` : e.id === '4h' ? `In 4 hours: ${e.when}` : e.when)
-
 export interface HoldPress { reason: string; until: string | null; note: string }
-export function HoldWindow({ number, who, count = 1, shipBy, noParcel, busy, problem, onClose, onHold }: {
+export function HoldWindow({ number, who, count = 1, shipBy, noParcel, amazonLate = 0, busy, problem, onClose, onHold }: {
   problem?: string | null
   number: string; who: string | null; count?: number; shipBy: string | null
-  /** No parcel is made yet: then only a time can end the hold. */
+  /** No parcel is made yet: then only a time can end the hold, as long as the order is not late. */
   noParcel: boolean
+  /** How many of them are Amazon orders whose ship-by time is over. */
+  amazonLate?: number
   busy: boolean; onClose: () => void; onHold: (press: HoldPress) => void
 }) {
-  const [now] = useState(() => new Date())
-  const ends = waitChoices(shipBy, now)
+  // As they were when the window opened: nothing in it moves while a person reads.
+  const [{ ends, first, held: noTime }] = useState(() => holdEnds(shipBy, noParcel, new Date()))
+  const [costs] = useState(() => amazonWords(amazonLate, count))
   const [why, setWhy] = useState<string>(HOLD_REASONS[0])
-  const [end, setEnd] = useState<string>(ends[0]?.id ?? NO_END)
+  const [end, setEnd] = useState<string>(first)
   const [note, setNote] = useState('')
-  const options = [
-    ...ends.map((e) => ({ value: e.id, label: endWords(e) })),
-    { value: NO_END, label: 'When I release it', ...(noParcel ? { heldReason: 'There is no parcel yet: choose a time' } : {}) },
-  ]
-  const until = ends.find((e) => e.id === end)?.until ?? null
-  const held = busy ? 'One moment…' : why === 'Another reason' && !note.trim() ? 'Write the reason in the note' : !until && noParcel ? 'It must ship within 2 hours: there is no time left to wait' : null
+  const until = ends.find((e) => e.value === end)?.until ?? null
+  const held = busy ? 'One moment…' : why === 'Another reason' && !note.trim() ? 'Write the reason in the note' : noTime
   return (
     <Modal
       open onClose={() => { if (!busy) onClose() }} size="sm" sheet title={count > 1 ? `Hold ${count} orders` : 'Hold this order'} subtitle={count > 1 ? undefined : [number, who].filter(Boolean).join(' · ')}
       footer={<Foot problem={problem}><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={held} onClick={() => onHold({ reason: why === 'Another reason' ? note.trim() : why, until, note: why === 'Another reason' ? '' : note.trim() })}>Hold</Button></Foot>}
     >
       <div className={s.form}>
+        {costs && <Banner tone="warning" title={costs.title}>{costs.words}</Banner>}
         <Field label="Why"><Listbox value={why} onChange={(v) => setWhy(String(v))} options={HOLD_REASONS.map((r) => ({ value: r, label: r }))} ariaLabel="Why" searchable={false} width="100%" /></Field>
-        <Field label="It ends"><Listbox value={end} onChange={(v) => setEnd(String(v))} options={options} ariaLabel="It ends" searchable={false} width="100%" /></Field>
+        <Field label="It ends"><Listbox value={end} onChange={(v) => setEnd(String(v))} options={ends.map(({ value, label, heldReason }) => ({ value, label, ...(heldReason ? { heldReason } : {}) }))} ariaLabel="It ends" searchable={false} width="100%" /></Field>
         <Field label="Note for the team"><Textarea rows={2} honourRows value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} /></Field>
         <p className={s.note}>No label can be printed while it is on hold. The clock of the channel does not stop.</p>
       </div>

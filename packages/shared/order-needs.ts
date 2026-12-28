@@ -95,6 +95,8 @@ export interface NeedFacts {
   putAsideUntil: Date | null
   /** A parcel stands on hold: a person said so, it waits for stock, or a paid label is not written down. */
   hold: { reason: string | null; kind: 'PERSON' | 'STOCK' | 'LABEL' } | null
+  /** A person holds this late order until somebody presses Release: it has no parcel yet, and the hold has no end (api order-wait.ts UNTIL_RELEASED). */
+  openHold?: { reason: string; since: Date | null } | null
   /** Why nobody can put it on hold now (api services/fulfillment/order-wait.ts `noTimeToHold`); null = it can be. */
   holdHeld?: string | null
   voidOpen: boolean
@@ -109,6 +111,8 @@ export interface NeedFacts {
   /** "The buyer wants size 43, not 42", for a person who may not read the chats: never a word of the buyer, only that the parcel must wait. */
   wish?: string | null
   buyerCancels: boolean
+  /** Why the buyer wants to cancel, as the channel says it ("Found cheaper somewhere else"); null = it says nothing. */
+  cancelReason?: string | null
   risk: { why: string[] } | null
   taxMissing: boolean
   address: { gap: 'NUMBER' | 'STREET' | 'COUNTRY'; place: string } | null
@@ -124,6 +128,8 @@ export function momentWords(at: Date, now: Date, timeZone = 'Europe/Rome'): stri
   const name = day === key(now) ? 'today' : day === key(new Date(now.getTime() + LAST_DAY_MS)) ? 'tomorrow' : new Intl.DateTimeFormat('en-GB', { timeZone, ...DAY_NAME }).format(at).replace(',', '')
   return `${name} ${time}`
 }
+/** What a hold of an Amazon order costs that is late already. */
+export const LATE_AT_AMAZON = 'Hurts the late shipment rate at Amazon'
 const sameDay = (a: Date, b: Date, timeZone: string) => { const f = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }); return f.format(a) === f.format(b) }
 const pieces = (n: number) => `${n} ${n === 1 ? 'piece' : 'pieces'}`
 const bare = (words: string) => words.trim().replace(/[.!?]+$/, '')
@@ -153,9 +159,9 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
     return out
   }
   const write: Verb = f.chat?.copyOnly || f.channel === 'ETSY' ? { id: 'open_messages', label: 'Write' } : { id: 'write', label: 'Write' }
-  const label: Verb[] = f.stock?.short.length || f.hasLabel || f.wait || f.hold || f.block || f.cancel || f.change || f.payment === 'NOT_PAID' ? [] : [shipVerb(f.byHand)]
+  const label: Verb[] = f.stock?.short.length || f.hasLabel || f.wait || f.openHold || f.hold || f.block || f.cancel || f.change || f.payment === 'NOT_PAID' ? [] : [shipVerb(f.byHand)]
   // Who waits for goods puts the order on hold, also when it is late; what stands already gets its way back in the same place.
-  const wait: Verb[] = f.hold?.kind === 'PERSON' || f.wait?.kind === 'HOLD' ? [{ id: 'release', label: 'Release' }] : f.hold || f.wait || f.block || f.cancel || f.change || f.holdHeld === undefined ? [] : [{ id: 'hold', label: 'Hold', ...(f.holdHeld ? { held: f.holdHeld } : {}) }]
+  const wait: Verb[] = f.hold?.kind === 'PERSON' || f.wait?.kind === 'HOLD' || f.openHold ? [{ id: 'release', label: 'Release' }] : f.hold || f.wait || f.block || f.cancel || f.change || f.holdHeld === undefined ? [] : [{ id: 'hold', label: 'Hold', ...(f.holdHeld ? { held: f.holdHeld } : {}) }]
   const lastDay = (until: Date) => until.getTime() - now.getTime() <= LAST_DAY_MS
   const ago = (since: Date | null) => (since ? `Asked ${durationWords(now.getTime() - since.getTime())} ago. ` : '')
 
@@ -167,7 +173,7 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
       add('CHANGE_NOT_SURE', { tone: 'danger', title: `Not sure if ${f.channelName} changed the size`, short: 'No label until it is clear. Both sizes are kept for this order', verbs: [{ id: 'look_change', label: 'Look again' }, { id: 'look_channel', label: `Open on ${f.channelName}` }] })
     }
     if (f.buyerCancels && !f.cancel) {
-      add('BUYER_CANCELS', { tone: 'warning', title: `${f.buyer} pressed Cancel on ${f.channelName}`, short: 'Not shipped. Does not count against us', verbs: [{ id: 'confirm_cancel', label: 'Confirm cancel' }, write] })
+      add('BUYER_CANCELS', { tone: 'warning', title: `${f.buyer} pressed Cancel on ${f.channelName}`, short: `${f.cancelReason ? `“${bare(f.cancelReason)}”. ` : ''}Not shipped. Does not count against us`, verbs: [{ id: 'confirm_cancel', label: 'Confirm cancel' }, write] })
     }
     if (f.block) {
       // Red until a person decides: it has no end, so the order can become late here.
@@ -188,6 +194,15 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
       add('OLD_MARK', { tone: 'warning', title: 'This buyer was marked Rejected in the past', short: 'Nobody noted by whom. The parcel can ship meanwhile', verbs: [{ id: 'block_buyer', label: 'Block this buyer' }, { id: 'clear_mark', label: 'Take the mark away' }] })
     } else if (!f.block && f.risk) {
       add('RISKY_BUYER', { tone: 'warning', title: 'Check this buyer before you ship', short: f.risk.why.length ? upper(f.risk.why.join(', ')) : 'Nexus finds this order unusual', verbs: [{ id: 'buyer_safe', label: 'Release' }, { id: 'cancel', label: 'Cancel order' }] })
+    }
+    // Before what is short and before a message: it is late, it has no end, and only this row brings it back to mind. While a cancel is open
+    // at the channel there is nothing to release.
+    if (f.openHold && !f.cancel) {
+      const age = f.openHold.since ? now.getTime() - f.openHold.since.getTime() : 0
+      add('ON_HOLD', {
+        tone: 'warning', title: `On hold: ${bare(f.openHold.reason)}`, verbs: [{ id: 'release', label: 'Release' }, write],
+        short: [age >= LAST_DAY_MS && `Held for ${durationWords(age)}`, f.channel === 'AMAZON' && f.shipBy && f.shipBy < now && LATE_AT_AMAZON, 'No end: release it, or it stays here'].filter(Boolean).join('. '),
+      })
     }
     const unlinked = f.stock?.short.find((s) => s.reason === 'UNLINKED')
     const short = f.stock?.short.find((s) => s.reason === 'SHORT')
@@ -286,7 +301,7 @@ export const ORDER_STATE_WORDS: Record<OrderState, { words: string; tone: Tone }
   WAITS_ADDRESS: { words: 'Waiting for address', tone: 'warning' }, ON_HOLD: { words: 'On hold', tone: 'warning' }, CANCEL_ASKED: { words: 'Cancel asked', tone: 'warning' }, LABEL_READY: { words: 'Label printed', tone: 'info' }, PART_LEFT: { words: 'Part shipped', tone: 'info' },
   SHIPPED: { words: 'Shipped', tone: 'info' }, DELIVERED: { words: 'Delivered', tone: 'success' }, RETURNED: { words: 'Returned', tone: 'neutral' }, PAID_BACK: { words: 'Paid back', tone: 'neutral' }, CANCELLED: { words: 'Cancelled', tone: 'neutral' },
 }
-export function orderStateOf(f: Pick<NeedFacts, 'status' | 'payment' | 'ships' | 'left' | 'cancel' | 'change' | 'block' | 'wait' | 'putAsideUntil' | 'hold' | 'hasLabel' | 'stock'>): OrderState {
+export function orderStateOf(f: Pick<NeedFacts, 'status' | 'payment' | 'ships' | 'left' | 'cancel' | 'change' | 'block' | 'openHold' | 'wait' | 'putAsideUntil' | 'hold' | 'hasLabel' | 'stock'>): OrderState {
   switch (f.status) {
     case 'CANCELLED': return 'CANCELLED'
     case 'REFUNDED': return 'PAID_BACK'
@@ -300,7 +315,7 @@ export function orderStateOf(f: Pick<NeedFacts, 'status' | 'payment' | 'ships' |
   // Amazon ships it: what happens in its warehouse nobody tells us.
   if (f.ships === 'AMAZON') return f.payment === 'NOT_PAID' ? 'NOT_PAID' : 'PENDING'
   if (f.cancel) return 'CANCEL_ASKED'
-  if (f.block || f.change) return 'ON_HOLD'
+  if (f.block || f.change || f.openHold) return 'ON_HOLD'
   if (f.wait) return f.wait.kind === 'SIZE_CHECK' ? 'WAITS_SIZE' : f.wait.kind === 'ADDRESS_CHECK' ? 'WAITS_ADDRESS' : 'ON_HOLD'
   if (f.hold) return f.hold.kind === 'STOCK' ? 'NO_STOCK' : 'ON_HOLD'
   if (f.putAsideUntil || f.status === 'ON_HOLD') return 'ON_HOLD'

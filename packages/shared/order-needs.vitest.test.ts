@@ -80,6 +80,25 @@ describe('why an order waits', () => {
     expect(first({ buyerCancels: true })).toMatchObject({ kind: 'BUYER_CANCELS', title: 'Marco F. pressed Cancel on Shopify', verbs: [{ id: 'confirm_cancel', label: 'Confirm cancel' }, { id: 'write' }] })
     expect(kinds({ buyerCancels: true, cancel: { state: 'ASKED', since: null } })).toEqual(['CANCEL_ASKED'])
   })
+  it('🔴 the buyer pressed Cancel and the channel says why: the reason stands in the row', () => {
+    expect(first({ buyerCancels: true }).short).toBe('Not shipped. Does not count against us')
+    expect(first({ buyerCancels: true, cancelReason: 'Found cheaper somewhere else.' }).short).toBe('“Found cheaper somewhere else”. Not shipped. Does not count against us')
+  })
+  it('🔴 a late order somebody holds until Release: in "On hold", for you, before the stock and the message; after a day it says how old it is, at Amazon what it costs', () => {
+    const held = (since: Date | null, over: Partial<NeedFacts> = {}) => first({ shipBy: at(-50), openHold: { reason: 'Wait for stock', since }, holdHeld: null, ...over })
+    expect(held(at(-3))).toMatchObject({ kind: 'ON_HOLD', chip: 'hold', turn: 'YOU', tone: 'warning', title: 'On hold: Wait for stock', short: 'No end: release it, or it stays here', by: at(-50).toISOString(), verbs: [{ id: 'release', label: 'Release' }, { id: 'write' }] })
+    expect(held(at(-30)).short).toBe('Held for 30 h. No end: release it, or it stays here')
+    expect(held(at(-24 * 5)).short).toBe('Held for 5 days. No end: release it, or it stays here')
+    expect(held(at(-24 * 5), { channel: 'AMAZON', channelName: 'Amazon' }).short).toBe('Held for 5 days. Hurts the late shipment rate at Amazon. No end: release it, or it stays here')
+    expect(held(null, { channel: 'AMAZON', shipBy: at(20) }).short, 'Amazon moved its time').toBe('No end: release it, or it stays here')
+    const both = { shipBy: at(-50), openHold: { reason: 'x', since: null }, stock: { short: [line()], part: false, mcf: false }, chat: chat() }
+    expect(kinds(both)).toEqual(['ON_HOLD', 'NO_STOCK', 'BUYER_WROTE'])
+    expect(kinds({ ...both, buyerCancels: true })[0], 'what the buyer wants comes first').toBe('BUYER_CANCELS')
+    expect(needsOf(f(both), NOW).flatMap((need) => need.verbs.map((verb) => verb.id)), 'no label, and no second hold').not.toEqual(expect.arrayContaining(['label']))
+    expect(kinds({ openHold: both.openHold, cancel: { state: 'ASKED', since: null } }), 'the channel answers first').toEqual(['CANCEL_ASKED'])
+    expect(kinds({ ...both, left: true })).toEqual([])
+    expect(orderStateOf(f({ openHold: { reason: 'x', since: null } }))).toBe('ON_HOLD')
+  })
   it('wants another size: which one, how many are here, and "Keep L"', () => {
     expect(first({ chat: chat({ wants: { size: 'M', here: 3 }, clock: { by: at(5), tone: 'warning', words: '5 h left' } }) })).toMatchObject({ kind: 'WANTS_SIZE', title: 'Marco F. wants size M, not L', short: '3 of M here. The right reply is ready', by: at(5).toISOString(), verbs: [{ id: 'change_size', about: 'M' }, { id: 'reply' }, { id: 'keep_size', label: 'Keep L', about: 'L' }] })
     expect(first({ chat: chat({ wants: { size: 'M', here: 0 } }) }).short).toBe('No M here')
