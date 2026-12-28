@@ -69,6 +69,7 @@ import { customersRoutes } from "./routes/customers.routes.js";
 import { catalogSafeRoutes } from "./routes/catalog-safe.routes.js";
 import catalogOrganizeRoutes from "./routes/catalog-organize.routes.js";
 import productsTabsRoutes from "./routes/products-tabs.routes.js";
+import productsReadLiveRoutes from "./routes/products-read-live.routes.js";
 import productsPapersRoutes from "./routes/products-papers.routes.js";
 import healthRoutes from "./routes/health.js";
 import amazonRoutes from "./routes/amazon.routes.js";
@@ -220,6 +221,7 @@ import productsSheetRoutes from "./routes/products-sheet.routes.js";
 import productStudioRoutes from "./routes/product-studio.routes.js";
 import publicationHistoryRoutes from "./routes/publication-history.routes.js";
 import publicationBatchRoutes from "./routes/publication-batches.routes.js";
+import publishPlansRoutes from "./routes/publish-plans.routes.js";
 import listingActionRoutes from "./routes/listing-actions.routes.js";
 import sheetDeleteRowsRoutes from "./routes/sheet-delete-rows.routes.js";
 import channelIdRoutes from "./routes/channel-id.routes.js";
@@ -703,6 +705,7 @@ app.register(catalogRoutes, { prefix: '/api/catalog' });
 registerProductGraph(app);
 app.register(catalogOrganizeRoutes, { prefix: '/api/catalog' });
 app.register(productsTabsRoutes, { prefix: '/api' });
+app.register(productsReadLiveRoutes, { prefix: '/api' });
 app.register(productsPapersRoutes, { prefix: '/api' });
 // S.0 / C-2 — listing-health.routes declares full /api/catalog/... paths
 // internally, so register without a prefix. See DEVELOPMENT.md "Health
@@ -889,6 +892,8 @@ app.register(productStudioRoutes, { prefix: '/api' });
 app.register(publicationHistoryRoutes, { prefix: '/api' });
 // Sheet publish parity, step 5 — one family to several destinations in one action: /api/publication-batches (products.publish).
 app.register(publicationBatchRoutes, { prefix: '/api' });
+// Publish on a day: plans of a person that go out at their hour (jobs/planned-publish.job.ts): /api/publish-plans.
+app.register(publishPlansRoutes, { prefix: '/api' });
 // Sheet publish parity, step 7 — the Status column: /api/products/:id/listing-actions (state: products.view; pause/resume/relist: products.publish; end: products.delete).
 app.register(listingActionRoutes, { prefix: '/api' });
 // Delete rows from the product sheet (Owner 2026-10-06): /api/products/:id/sheet-rows/{delete/preview,delete/run,restore} (preview: products.view; run, restore: products.delete).
