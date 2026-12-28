@@ -44,6 +44,9 @@ export function holidaysOf(country: string, y: number): Array<{ day: string; nam
 
 /** Moon days are known only about; the years that are not in the list show nothing. */
 const CHINESE_NEW_YEAR: Record<number, string> = { 2026: '2026-02-17', 2027: '2027-02-06', 2028: '2028-01-26', 2029: '2029-02-13', 2030: '2030-02-03' }
+/** When the factories of a country close for long, for the year of the feast: the first day and about how many days. Null: nothing is known. */
+export const factoriesClosed = (country: string | null | undefined, year: number): { from: string; days: number; feast: string } | null =>
+  /^(CN|CHINA)$/i.test(country?.trim() ?? '') && CHINESE_NEW_YEAR[year] ? { from: CHINESE_NEW_YEAR[year], days: 14, feast: 'Chinese New Year' } : null
 const RAMADAN: Record<number, string> = { 2026: '2026-02-18', 2027: '2027-02-08', 2028: '2028-01-28', 2029: '2029-01-16' }
 
 export function salesByRule(market: string, y: number): PublicDay[] {

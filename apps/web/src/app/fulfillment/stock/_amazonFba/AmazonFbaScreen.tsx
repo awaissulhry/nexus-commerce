@@ -2,25 +2,24 @@
 
 /**
  * ISR v2 ST-10 — Stock › Amazon FBA (`/fulfillment/stock/amazon-fba`; boards S09, S09P, S09s). READ ONLY: Amazon manages
- * these numbers; nothing on this page sends a quantity, and it holds no write at all (Owner O8). Sending stock and what
+ * these numbers; nothing on this page sends a quantity (Owner O8), its one press asks for a fresh read. Sending stock and what
  * to send live in Outbound › FBA and Replenishment; the page links there.
  *
  *   Header   "Amazon FBA" + "Amazon-managed · read only"; right: "Updated 10:42 · live" + Refresh (reads Nexus again)
  *   Tabs     By SKU (the whole board) · Per centre · Aged · Unfulfillable · FBA vs Nexus (`?view=`)
- *   Read     the 15-min FBA read: the last change it read, its cadence, "reads only, never sends a quantity". "Read again
- *            now" (ask Amazon at once) is a write route (POST /stock/sync): held "Coming later" here (no write on this
- *            page). Off / no account / not read are said in their own words (S09s).
+ *   Read     when Amazon was last read, its cadence, "reads only, never sends a quantity", and "Ask Amazon now": one fresh read
+ *            (AskAmazon.tsx; held with its reason, at most once in 15 minutes). Off / no account are said in their own words (S09s).
  *   Tiles    Available at Amazon · Reserved by Amazon · On the way to Amazon · Ours, own warehouses (apart, never added)
  *   Markets  one bar per FBA location (market), and the card "Amazon FBA in three places" (links out)
  *   Sheet    Product · one column per market · All FBA · Ours (apart) · What to send; search SKU / ASIN, Market, "Has stock
  *            on the way", "None left at Amazon" and Brand in the address (SK-4a: the read carries the brand); Views · Columns · Export CSV; the
  *            one grid footer
- *   Pan-EU   per centre, aged, unfulfillable read GET /stock/fba-pan-eu; the reader is a stub today, so they say "Not
- *            connected yet" and show nothing rather than a wrong number (no sample numbers). FBA vs Nexus: Coming later.
- *   Phone    View select, the read line, one card per market, search, the SKU cards, the not-connected note, two links
+ *   Tabs     Per centre · Aged · Unfulfillable (CentresViews.tsx) and FBA vs Nexus (CompareView.tsx): from the nightly reads of
+ *            what Amazon itself writes; a switch that is off is said in one sentence, never a wrong number or a sample
+ *   Phone    View select, the read line, one card per market, search, the SKU cards, two links
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Ban, Boxes, ClipboardList, Lock, Play, RefreshCw, Search, Truck } from 'lucide-react'
+import { Boxes, ClipboardList, Lock, Play, Search, Truck } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, Card, EmptyState, MetricStrip, ProgressBar, Tabs, useNarrow, type Metric } from '@/design-system/components'
 import {
@@ -29,7 +28,7 @@ import {
 } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input, Select, Tag } from '@/design-system/primitives'
+import { Input, Select } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
@@ -40,7 +39,7 @@ import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { crossLinkHref } from '../../_area/links'
 import { windowHref } from '../../_area/window/windowParam'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { outboundHref } from '../../outbound/_lib/outboundRoutes'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
@@ -54,12 +53,15 @@ import { usePublishProductList } from '../_window/productList'
 import { FBA_PRODUCT_PAGES, FBA_READS, readFbaProducts } from './fbaApi'
 import { FBA_DEFAULT_COLDEF, fbaColumnSpecs, fbaColumns, type FbaGridContext } from './fbaColumns'
 import {
-  FBA_VIEWS, VIEW_WORDS, availableHint, centreWords, clearedFba, fbaCsvColumns, fbaFiltersOn, fbaMarkets, fbaRows, fbaTiles,
+  FBA_VIEWS, VIEW_WORDS, availableHint, clearedFba, fbaCsvColumns, fbaFiltersOn, fbaMarkets, fbaRows, fbaTiles,
   fbaBrandOptions, filterFbaRows, lastChange, marketCode, marketShare, marketWords, n, newer, onTheWayByProduct, oursHint, ownWarehouses,
-  panEuConnected, parseFbaParams, phoneLine, plural, readLead, readLineWords, readState, serializeFbaParams,
-  type ApiProduct, type FbaParams, type FbaRow, type FbaSyncStatus, type FbaView, type LocationsAnswer, type PanEuAnswer,
-  type PanEuRow, type ShipmentsAnswer,
+  parseFbaParams, phoneLine, readLead, readLineWords, readState, serializeFbaParams,
+  type ApiProduct, type FbaParams, type FbaRow, type FbaSyncStatus, type FbaView, type LocationsAnswer, type ShipmentsAnswer,
 } from './fbaModel'
+import { AskAmazonButton, useAskAmazon } from './AskAmazon'
+import { CentresSection } from './CentresViews'
+import { CompareView } from './CompareView'
+import { lastReadWords, type CentresAnswer, type CompareAnswer } from './fbaMore'
 import s from './amazonFba.module.css'
 
 const PATH = stockHref('amazonFba')
@@ -67,9 +69,6 @@ const SUBTITLE = 'What Amazon holds for us, per market. Read only: Amazon manage
 const INVALIDATE: InvalidationType[] = ['inventory.stock_changed', 'stock.adjusted', 'stock.transferred']
 const ROW_ID: NonNullable<NexusGridProps<FbaRow>['getRowId']> = (p) => p.data.id
 const READ_WORDS = 'The FBA numbers did not answer. Nothing was changed. Check the connection, then try again.'
-const READ_AGAIN_HELD = comingLater('asking Amazon at once. Nexus asks every 15 minutes by itself')
-const NOT_WIRED = 'Nexus does not read this Amazon report yet, so this list stays empty. Nexus shows nothing rather than a wrong number. When Nexus reads it, this view fills by itself.'
-const RECON_WORDS = 'Which SKUs Amazon counts differently from what we sent and received. Coming later: Nexus does not read Amazon’s ledger yet.'
 const FOOT_WORDS = 'Only the FBA read writes these numbers, and it never zeroes a SKU that Amazon’s answer leaves out.'
 
 interface ViewPage extends Partial<Omit<FbaParams, 'page' | 'view'>> { columns?: string[]; density?: GridDensityName }
@@ -102,7 +101,9 @@ export function AmazonFbaScreen() {
   const { connected } = useListingEvents(canView && streamsEnabled())
   const locations = useAreaLive<LocationsAnswer>({ url: canView ? FBA_READS.locations : null, stream: 'none', invalidationTypes: INVALIDATE, intervalMs: 60_000 })
   const shipments = useAreaLive<ShipmentsAnswer>({ url: canView ? FBA_READS.shipments : null, stream: 'none', intervalMs: 120_000 })
-  const panEu = useAreaLive<PanEuAnswer>({ url: canView ? FBA_READS.panEu : null, stream: 'none', intervalMs: 300_000 })
+  const centres = useAreaLive<CentresAnswer>({ url: canView ? FBA_READS.centres : null, stream: 'none', intervalMs: 300_000 })
+  // The tab's number: every difference, whatever the tab itself filters by.
+  const differs = useAreaLive<CompareAnswer>({ url: canView ? `${FBA_READS.compare}?pageSize=25` : null, stream: 'none', intervalMs: 300_000 })
   const sync = useAreaLive<FbaSyncStatus>({ url: canView ? FBA_READS.syncStatus : null, stream: 'none', intervalMs: 60_000 })
 
   const markets = useMemo(() => fbaMarkets(locations.data?.locations ?? []), [locations.data])
@@ -126,8 +127,9 @@ export function AmazonFbaScreen() {
   }, [locations.data, locations.updatedAt, fbaIds])
 
   const refreshAll = useCallback(() => {
-    locations.refresh(); shipments.refresh(); panEu.refresh(); sync.refresh()
-  }, [locations, shipments, panEu, sync])
+    locations.refresh(); shipments.refresh(); centres.refresh(); differs.refresh(); sync.refresh()
+  }, [locations, shipments, centres, differs, sync])
+  const ask = useAskAmazon(canView, refreshAll)
 
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(t) }, [])
@@ -148,7 +150,6 @@ export function AmazonFbaScreen() {
   const tiles = allRows && locations.data && shipments.data ? fbaTiles(markets, own, allRows, way) : null
   const read = readState(sync.data)
   const lastIso = newer(sync.data?.amazonFbaCron.lastReconciliationAt, allRows ? lastChange(allRows) : null)
-  const pan = panEuConnected(sync.data, panEu.data)
 
   // ── The grid ──
   const apiRef = useRef<GridApi<FbaRow> | null>(null)
@@ -229,32 +230,29 @@ export function AmazonFbaScreen() {
   // ── States ──
   const readFailed = locations.readFailed || (productsFailed && !products)
   const reading = locations.loading || productsReading
-  const setView = (v: FbaView) => setState((q) => ({ ...q, view: v }))
+  const setView = (v: FbaView) => setState((q) => ({ ...q, view: v, state: null, page: 1 }))
   const dash = '—'
 
   // ── Parts ──
-  const tabCount = (v: FbaView): number | null => (v === 'sku' ? (allRows ? allRows.length : null)
-    : v === 'recon' || !pan || !panEu.data ? null
-    : v === 'centres' ? panEu.data.perFc.length : v === 'aged' ? panEu.data.aged.length : panEu.data.unfulfillable.length)
-  const tabs = (
-    <Tabs ariaLabel="Amazon FBA views" size="lg" tabs={FBA_VIEWS.map((v) => ({
-      id: v, label: VIEW_WORDS[v], count: tabCount(v),
-      badge: v === 'recon' ? 'Coming later' : v !== 'sku' && !pan ? 'Not connected yet' : undefined,
-    }))} active={state.view} onChange={(id) => setView(id as FbaView)} />
-  )
+  const tabCount = (v: FbaView): number | null => (v === 'sku' ? allRows?.length ?? null
+    : v === 'recon' ? differs.data?.total ?? null
+      : v === 'aged' ? (centres.data?.agedAt ? centres.data.aged.length : null)
+        : centres.data?.day ? (v === 'centres' ? centres.data.centres.length : centres.data.cannotSell.length) : null)
+  const tabs = <Tabs ariaLabel="Amazon FBA views" size="lg" tabs={FBA_VIEWS.map((v) => ({ id: v, label: VIEW_WORDS[v], count: tabCount(v) }))} active={state.view} onChange={(id) => setView(id as FbaView)} />
 
   const hasLevels = (allRows?.length ?? 0) > 0 || markets.some((m) => m.available + m.reserved > 0)
-  const words = readLineWords(read, { hasLevels, phone, lead: readLead(lastIso, now, clock), lastAt: lastIso ? clock(lastIso) : null })
+  const asking = ask.sending || !!ask.read?.running
+  const said = readLineWords(read, { hasLevels, phone, lead: lastReadWords(ask.read, { now }) ?? readLead(lastIso, now, clock), lastAt: (() => { const at = newer(lastIso, ask.read?.last && !ask.read.last.problem ? ask.read.last.at : null); return at ? clock(at) : null })() })
+  const words = asking ? { head: 'Asking Amazon for its numbers now…', tail: ' It only reads.' } : said
   const readLine = (
     <div className={`${s.readLine} ${read === 'off' || read === 'noAccount' ? s.readLineOff : ''} ${phone ? s.readLinePhone : ''}`} role="status">
       <Lock size={14} aria-hidden className={s.readIcon} />
-      <span className={s.readWords}><b>{words.head}</b>{words.tail}</span>
-      {(read === 'noAccount' || !phone) && (
-        <span className={s.readEnd}>
-          {read === 'noAccount' && <Link href="/channels" className={`${s.textLink} ${phone ? s.touchLink : ''}`}>Open Settings › Channels</Link>}
-          {!phone && <Button size="sm" heldReason={READ_AGAIN_HELD}><RefreshCw size={13} aria-hidden /> Read again now</Button>}
-        </span>
-      )}
+      <span className={s.readWords}><b>{words.head}</b>{words.tail}{ask.failed && <span className={s.askFailed}> {ask.failed}</span>}</span>
+      <span className={s.readEnd}>
+        {read === 'noAccount'
+          ? <Link href="/channels" className={`${s.textLink} ${phone ? s.touchLink : ''}`}>Open Settings › Channels</Link>
+          : <AskAmazonButton ask={ask} mayAsk={authStatus !== 'authed' || has('inventory.adjust')} phone={phone} />}
+      </span>
     </div>
   )
 
@@ -364,69 +362,12 @@ export function AmazonFbaScreen() {
     />
   )
 
-  // Pan-EU sections
-  const notConnected = <Tag tone="warning">Not connected yet</Tag>
-  const panRead = panEu.readFailed
-    ? <ReadError thing="the Pan-EU numbers" error={READ_WORDS} shown={false} onRetry={() => panEu.refresh()} reading={panEu.loading} />
-    : null
-  const panRowLine = (r: PanEuRow) => (
-    <li key={r.id} className={s.panRow}>
-      <Link href={productHref(r.sku)} className="nds-cell-title-link" scroll={false}>{r.productName ?? r.sku}</Link>
-      <span className={s.muted}>{r.sku} · Amazon {marketCode(r.marketplaceId)} · {r.fulfillmentCenterId}</span>
-      <b className={s.panQty}>{n(r.quantity)}{r.ageDays != null ? ` · ${r.ageDays} d` : ''}</b>
-    </li>
+  const part = (which: 'centres' | 'aged' | 'unfulfillable') => (
+    <CentresSection part={which} answer={centres.data} hrefOf={productHref}
+      error={centres.readFailed ? <ReadError thing="what Amazon writes about our pieces" error={centres.error ?? READ_WORDS} shown={false} onRetry={centres.refresh} reading={centres.loading} /> : undefined} />
   )
-  const centres = (
-    <section className={s.section} aria-labelledby="fba-centres">
-      <h2 id="fba-centres" className={s.sectionHead}>Per fulfilment centre {!pan && notConnected}</h2>
-      {panRead ?? (!pan
-        ? <Banner tone="warning" title="Per-centre stock (sellable, inbound, reserved, unfulfillable, researching) needs Amazon’s Pan-EU report reader">{NOT_WIRED}</Banner>
-        : panEu.data && panEu.data.perFc.length
-          ? (
-            <div className={s.centres}>
-              {panEu.data.perFc.map((c) => (
-                <Card key={`${c.marketplaceId}|${c.fulfillmentCenterId}`} padded className={s.centre}>
-                  <b>{c.fulfillmentCenterId}</b>
-                  <span className={s.muted}>Amazon {marketCode(c.marketplaceId)} · {plural(c.skuCount, 'SKU')}</span>
-                  <span className={s.centreWords}>{centreWords(c)}</span>
-                </Card>
-              ))}
-            </div>
-          )
-          : <p className={s.muted}>No per-centre stock read.</p>)}
-    </section>
-  )
-  const aged = (
-    <section className={s.section} aria-labelledby="fba-aged">
-      <h2 id="fba-aged" className={s.sectionHead}>Aged stock (181–365 d, over 365 d) {!pan && notConnected}</h2>
-      {panRead ?? (!pan
-        ? <Banner tone="warning" title="Aged stock needs Amazon’s Pan-EU report reader">{NOT_WIRED}</Banner>
-        : panEu.data && panEu.data.aged.length
-          ? <ul className={s.panList}>{panEu.data.aged.map(panRowLine)}</ul>
-          : <p className={s.muted}>Nothing at Amazon older than 180 days.</p>)}
-    </section>
-  )
-  const unfulfillable = (
-    <section className={s.section} aria-labelledby="fba-unfulfillable">
-      <h2 id="fba-unfulfillable" className={s.sectionHead}>Unfulfillable {!pan && notConnected}</h2>
-      {panRead ?? (pan && panEu.data && panEu.data.unfulfillable.length
-        ? <ul className={s.panList}>{panEu.data.unfulfillable.map(panRowLine)}</ul>
-        : (
-          <EmptyState
-            icon={<Ban size={20} aria-hidden />}
-            title={pan ? 'Nothing unfulfillable' : 'Nothing to show yet'}
-            description={pan ? 'No damaged or customer-damaged units at Amazon.' : 'Damaged and customer-damaged units at Amazon come from the same Pan-EU reader. Removals are made in Outbound › Removals.'}
-            action={<Link href={outboundHref('removals')} className={s.textLink}>Outbound › Removals</Link>}
-          />
-        ))}
-    </section>
-  )
-  const recon = (
-    <section className={s.section} aria-labelledby="fba-recon">
-      <h2 id="fba-recon" className={s.sectionHead}>FBA vs Nexus <Tag tone="neutral">Coming later</Tag></h2>
-      <p className={s.muted}>{RECON_WORDS}</p>
-    </section>
-  )
+  const openProduct = (sku: string) => router.push(productHref(sku), { scroll: false })
+  const otherView = state.view === 'recon' ? <CompareView state={state} setState={setState} phone={phone} productHref={productHref} onRowClicked={openProduct} /> : state.view === 'sku' ? null : part(state.view)
 
   const banners = (
     <>
@@ -461,7 +402,7 @@ export function AmazonFbaScreen() {
             <Select touch value={state.view} onChange={(e) => setView(e.target.value as FbaView)} aria-label="View">
               {FBA_VIEWS.map((v) => {
                 const c = tabCount(v)
-                return <option key={v} value={v}>{VIEW_WORDS[v]}{c != null ? ` · ${n(c)}` : v === 'recon' ? ' · Coming later' : v !== 'sku' && !pan ? ' · not connected' : ''}</option>
+                return <option key={v} value={v}>{VIEW_WORDS[v]}{c != null ? ` · ${n(c)}` : ''}</option>
               })}
             </Select>
           </label>
@@ -500,20 +441,12 @@ export function AmazonFbaScreen() {
                 state={readFailed ? gridBody : filtered && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null}
               />
               {filtered && footer(false)}
-              {!pan && (
-                <Banner tone="warning" title="Per centre, aged and unfulfillable: not connected yet">
-                  They need Amazon’s Pan-EU report, which Nexus does not read yet. Nothing is shown rather than a wrong number.
-                </Banner>
-              )}
               <Link href={outboundHref('fbaShipments')} className={s.phoneLink}><Truck size={16} aria-hidden /> Send stock · Outbound › FBA</Link>
               <Link href={crossLinkHref('replenishFba')} className={s.phoneLink}><ClipboardList size={16} aria-hidden /> What to send · Replenishment</Link>
             </>
           )}
-          {state.view === 'centres' && centres}
-          {state.view === 'aged' && aged}
-          {state.view === 'unfulfillable' && unfulfillable}
-          {state.view === 'recon' && recon}
-          <p className={s.footNote}><Boxes size={13} aria-hidden /> Read only. {FOOT_WORDS}</p>
+          {otherView}
+          {state.view === 'sku' && <p className={s.footNote}><Boxes size={13} aria-hidden /> Read only. {FOOT_WORDS}</p>}
         </div>
       </StockFrame>
     )
@@ -542,11 +475,8 @@ export function AmazonFbaScreen() {
           </>
         )}
         <div className={s.sections}>
-          {(state.view === 'sku' || state.view === 'centres') && centres}
-          {(state.view === 'sku' || state.view === 'aged') && aged}
-          {(state.view === 'sku' || state.view === 'unfulfillable') && unfulfillable}
-          {(state.view === 'sku' || state.view === 'recon') && recon}
-          <p className={s.footNote}>{FOOT_WORDS}</p>
+          {otherView}
+          {state.view === 'sku' && <p className={s.footNote}>{FOOT_WORDS}</p>}
         </div>
       </div>
     </StockFrame>

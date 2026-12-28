@@ -5,7 +5,7 @@
  * sheet's Action cell (a phone card has its own button: ShipmentCards):
  *
  *   Label printed  [Mark shipped] [⎙ Reprint]   (no row menu: board O19 draws none; Void is tick + bulk bar)
- *   In transit     [Mark delivered]  held: Coming later (no parcel-level delivered route)
+ *   In transit     [Mark delivered]  (asks first)
  *   Delivered      Open (the order)
  *
  * Held while the page is read-only for the person, while the row's step runs, while any other step runs on the page,
@@ -38,7 +38,7 @@ export function LaterTabActions({ row, ctx }: { row: ShipRow; ctx: ShipGridConte
   if (ctx.tab === 'in_transit') {
     return (
       <span className={s.actions}>
-        <Button size="sm" heldReason={PRINTED_HELD.deliver}><PackageCheck size={13} aria-hidden /> Mark delivered</Button>
+        <Button size="sm" onClick={() => ctx.deliver(row)} heldReason={ctx.heldReason ?? ctx.blocked[row.id] ?? (ctx.running ? PRINTED_HELD.running : null)}><PackageCheck size={13} aria-hidden /> Mark delivered</Button>
       </span>
     )
   }

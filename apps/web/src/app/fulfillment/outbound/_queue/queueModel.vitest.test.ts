@@ -254,7 +254,7 @@ describe('On hold rates (bulk-rates)', () => {
       ['s-a', { id: 's-a', priceEur: 5.92, carrier: 'Poste Italiane', serviceName: 'Crono', serviceCode: 'x', source: 'AMAZON_BUY_SHIPPING', matched: 'CHEAPEST' }],
       ['s-e', { id: 's-e', error: 'No carrier offers a rate for this parcel.' }],
     ])
-    expect(rateCellOf(order(), true, rates)).toEqual({ kind: 'create-first' })
+    expect(rateCellOf(order(), true, rates)).toEqual({ kind: 'ask', held: null })
     expect(rateCellOf(held('b', 'EBAY'), false, rates)).toEqual({ kind: 'needs-carrier' })
     expect(rateCellOf(held('z'), true, rates)).toEqual({ kind: 'reading' })
     expect(rateCellOf(held('z'), true, null)).toEqual({ kind: 'reading' })

@@ -11,7 +11,7 @@
  *
  * Action: Label to buy — "Buy label · €price" (the rate read for the row; held with the reason while it is not known)
  * or "Enter tracking" for a manual carrier ("Mark shipped" and "Change" once it has its number). Label printed, In transit, Delivered — the
- * LaterTabActions (Mark shipped, Reprint; Mark delivered (Coming later); Open). Exceptions and Trash — the
+ * LaterTabActions (Mark shipped, Reprint; Mark delivered; Open). Exceptions and Trash — the
  * ExcTrashActions (the problem's button and the ⋯ menu; Restore).
  */
 import { memo, type RefObject } from 'react'
@@ -59,6 +59,8 @@ export interface ShipGridContext {
   /** Label printed: the row's steps (usePrintedSteps). */
   ship: (row: ShipRow) => void
   reprint: (row: ShipRow) => void
+  /** In transit: the parcel arrived, and the carrier did not say so. Asks first. */
+  deliver: (row: ShipRow) => void
   voidOne: (row: ShipRow) => void
   /** A cancelled order: a person saw at the carrier that its label is void. */
   labelSettled: (row: ShipRow) => void

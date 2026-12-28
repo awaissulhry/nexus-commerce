@@ -2618,6 +2618,7 @@ CREATE TABLE "NotificationPreference" (
     "inApp" BOOLEAN NOT NULL DEFAULT true,
     "channelFilter" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "digestCadence" TEXT NOT NULL DEFAULT 'instant',
+    "mailedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -2664,6 +2665,7 @@ CREATE TABLE "SupplyAlertSetting" (
     "digestUserIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "digestEmails" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "webhookId" TEXT,
+    "repeat" TEXT,
     "seededAt" TIMESTAMP(3),
     "updatedBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2707,6 +2709,7 @@ CREATE TABLE "SupplyAlertDelivery" (
     "answerMs" INTEGER,
     "error" TEXT,
     "skipReason" TEXT,
+    "providerMessageId" TEXT,
     "sentAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -2913,6 +2916,20 @@ CREATE TABLE "PasswordResetToken" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "PasswordResetToken_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "EmailChangeToken" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "oldEmail" TEXT NOT NULL,
+    "newEmail" TEXT NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "usedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "EmailChangeToken_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -3172,6 +3189,7 @@ CREATE TABLE "Order" (
     "shipSnoozeKind" TEXT,
     "shipSnoozeReason" TEXT,
     "shipSnoozeRunId" TEXT,
+    "shipHeldAt" TIMESTAMP(3),
     "cancelOpen" TEXT,
     "changeOpen" TEXT,
     "replacesReturnId" TEXT,
@@ -5454,6 +5472,7 @@ CREATE TABLE "YearEndSnapshot" (
     "notes" TEXT,
     "layerCheck" JSONB,
     "amazonFba" JSONB,
+    "savedBy" TEXT,
 
     CONSTRAINT "YearEndSnapshot_pkey" PRIMARY KEY ("id")
 );
@@ -5644,6 +5663,7 @@ CREATE TABLE "Shipment" (
     "serviceCode" TEXT,
     "serviceName" TEXT,
     "trackingCarrier" TEXT,
+    "labelExtras" JSONB,
     "labelAttemptId" TEXT,
     "labelAttemptAt" TIMESTAMP(3),
     "carrierShipmentId" TEXT,
@@ -6071,6 +6091,7 @@ CREATE TABLE "InboundShipment" (
     "purchaseOrderId" TEXT,
     "workOrderId" TEXT,
     "asnNumber" TEXT,
+    "supplierId" TEXT,
     "expectedAt" TIMESTAMP(3),
     "arrivedAt" TIMESTAMP(3),
     "closedAt" TIMESTAMP(3),
@@ -6135,6 +6156,23 @@ CREATE TABLE "InboundDiscrepancy" (
     "idempotencyKey" TEXT,
 
     CONSTRAINT "InboundDiscrepancy_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "InboundClaimLine" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "discrepancyId" TEXT NOT NULL,
+    "inboundShipmentItemId" TEXT NOT NULL,
+    "quantity" INTEGER NOT NULL,
+    "held" INTEGER NOT NULL DEFAULT 0,
+    "failed" INTEGER NOT NULL DEFAULT 0,
+    "passed" INTEGER NOT NULL DEFAULT 0,
+    "scrapped" INTEGER NOT NULL DEFAULT 0,
+    "costImpactCents" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "InboundClaimLine_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -6534,6 +6572,34 @@ CREATE TABLE "ReplenishmentRule" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "ReplenishmentRule_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReplenishmentAutomationState" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "ceiling" TEXT NOT NULL DEFAULT 'AUTO',
+    "stoppedAt" TIMESTAMP(3),
+    "stoppedBy" TEXT,
+    "stoppedRuleIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReplenishmentAutomationState_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ForecastMethodPin" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "method" TEXT NOT NULL,
+    "pinnedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ForecastMethodPin_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -7300,6 +7366,60 @@ CREATE TABLE "FbaRemovalShipment" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "FbaRemovalShipment_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaLedgerMonth" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "connectionId" TEXT NOT NULL,
+    "month" TEXT NOT NULL,
+    "sku" TEXT NOT NULL,
+    "fnsku" TEXT NOT NULL DEFAULT '',
+    "asin" TEXT,
+    "disposition" TEXT NOT NULL,
+    "centre" TEXT NOT NULL DEFAULT '',
+    "productId" TEXT,
+    "startBalance" INTEGER NOT NULL DEFAULT 0,
+    "endBalance" INTEGER NOT NULL DEFAULT 0,
+    "inTransit" INTEGER NOT NULL DEFAULT 0,
+    "receipts" INTEGER NOT NULL DEFAULT 0,
+    "customerShipments" INTEGER NOT NULL DEFAULT 0,
+    "customerReturns" INTEGER NOT NULL DEFAULT 0,
+    "vendorReturns" INTEGER NOT NULL DEFAULT 0,
+    "transfers" INTEGER NOT NULL DEFAULT 0,
+    "found" INTEGER NOT NULL DEFAULT 0,
+    "lost" INTEGER NOT NULL DEFAULT 0,
+    "damaged" INTEGER NOT NULL DEFAULT 0,
+    "disposed" INTEGER NOT NULL DEFAULT 0,
+    "otherEvents" INTEGER NOT NULL DEFAULT 0,
+    "unknownEvents" INTEGER NOT NULL DEFAULT 0,
+    "throughDay" DATE NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaLedgerMonth_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaAgedStock" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "connectionId" TEXT NOT NULL,
+    "marketplaceId" TEXT NOT NULL,
+    "sku" TEXT NOT NULL,
+    "asin" TEXT,
+    "productId" TEXT,
+    "days0to90" INTEGER NOT NULL DEFAULT 0,
+    "days91to180" INTEGER NOT NULL DEFAULT 0,
+    "days181to270" INTEGER NOT NULL DEFAULT 0,
+    "days271to365" INTEGER NOT NULL DEFAULT 0,
+    "days365plus" INTEGER NOT NULL DEFAULT 0,
+    "readAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaAgedStock_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -8995,6 +9115,19 @@ CREATE TABLE "ScenarioRun" (
     "durationMs" INTEGER,
 
     CONSTRAINT "ScenarioRun_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BuyingBudget" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "month" TEXT NOT NULL,
+    "amountCents" INTEGER NOT NULL,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BuyingBudget_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -14680,6 +14813,9 @@ CREATE INDEX "SupplyAlertSnooze_workspaceId_productId_idx" ON "SupplyAlertSnooze
 CREATE UNIQUE INDEX "SupplyAlertSnooze_userId_productId_key" ON "SupplyAlertSnooze"("workspaceId", "userId", "productId");
 
 -- CreateIndex
+CREATE INDEX "SupplyAlertDelivery_workspaceId_providerMessageId_idx" ON "SupplyAlertDelivery"("workspaceId", "providerMessageId");
+
+-- CreateIndex
 CREATE INDEX "SupplyAlertDelivery_workspaceId_idx" ON "SupplyAlertDelivery"("workspaceId");
 
 -- CreateIndex
@@ -14780,6 +14916,12 @@ CREATE INDEX "PasswordResetToken_userId_idx" ON "PasswordResetToken"("userId");
 
 -- CreateIndex
 CREATE INDEX "PasswordResetToken_expiresAt_idx" ON "PasswordResetToken"("expiresAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "EmailChangeToken_tokenHash_key" ON "EmailChangeToken"("tokenHash");
+
+-- CreateIndex
+CREATE INDEX "EmailChangeToken_userId_createdAt_idx" ON "EmailChangeToken"("userId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "CommandReceipt_workspaceId_expiresAt_idx" ON "CommandReceipt"("workspaceId", "expiresAt");
@@ -16543,6 +16685,9 @@ CREATE INDEX "InboundShipment_fbaShipmentId_idx" ON "InboundShipment"("fbaShipme
 CREATE INDEX "InboundShipment_purchaseOrderId_idx" ON "InboundShipment"("purchaseOrderId");
 
 -- CreateIndex
+CREATE INDEX "InboundShipment_supplierId_idx" ON "InboundShipment"("supplierId");
+
+-- CreateIndex
 CREATE INDEX "InboundShipment_carrierCode_idx" ON "InboundShipment"("carrierCode");
 
 -- CreateIndex
@@ -16580,6 +16725,15 @@ CREATE INDEX "InboundDiscrepancy_reasonCode_idx" ON "InboundDiscrepancy"("reason
 
 -- CreateIndex
 CREATE INDEX "InboundDiscrepancy_workspaceId_idx" ON "InboundDiscrepancy"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "InboundClaimLine_discrepancyId_idx" ON "InboundClaimLine"("discrepancyId");
+
+-- CreateIndex
+CREATE INDEX "InboundClaimLine_inboundShipmentItemId_idx" ON "InboundClaimLine"("inboundShipmentItemId");
+
+-- CreateIndex
+CREATE INDEX "InboundClaimLine_workspaceId_idx" ON "InboundClaimLine"("workspaceId");
 
 -- CreateIndex
 CREATE INDEX "InboundShipmentItem_inboundShipmentId_idx" ON "InboundShipmentItem"("inboundShipmentId");
@@ -16757,6 +16911,15 @@ CREATE INDEX "ReplenishmentRule_workspaceId_idx" ON "ReplenishmentRule"("workspa
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ReplenishmentRule_workspace_productId_key" ON "ReplenishmentRule"("workspaceId", "productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ReplenishmentAutomationState_workspaceId_key" ON "ReplenishmentAutomationState"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "ForecastMethodPin_workspaceId_idx" ON "ForecastMethodPin"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ForecastMethodPin_workspace_kind_key" ON "ForecastMethodPin"("workspaceId", "kind");
 
 -- CreateIndex
 CREATE INDEX "ReplenishmentRecommendation_productId_status_idx" ON "ReplenishmentRecommendation"("productId", "status");
@@ -17114,6 +17277,21 @@ CREATE INDEX "FbaRemovalShipment_workspaceId_idx" ON "FbaRemovalShipment"("works
 
 -- CreateIndex
 CREATE UNIQUE INDEX "FbaRemovalShipment_removalId_amazonShipmentKey_key" ON "FbaRemovalShipment"("workspaceId", "removalId", "amazonShipmentKey");
+
+-- CreateIndex
+CREATE INDEX "FbaLedgerMonth_workspaceId_month_idx" ON "FbaLedgerMonth"("workspaceId", "month");
+
+-- CreateIndex
+CREATE INDEX "FbaLedgerMonth_workspaceId_productId_idx" ON "FbaLedgerMonth"("workspaceId", "productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaLedgerMonth_row_key" ON "FbaLedgerMonth"("workspaceId", "connectionId", "month", "sku", "fnsku", "disposition", "centre");
+
+-- CreateIndex
+CREATE INDEX "FbaAgedStock_workspaceId_idx" ON "FbaAgedStock"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaAgedStock_row_key" ON "FbaAgedStock"("workspaceId", "connectionId", "marketplaceId", "sku");
 
 -- CreateIndex
 CREATE INDEX "Tag_workspaceId_idx" ON "Tag"("workspaceId");
@@ -17969,6 +18147,12 @@ CREATE INDEX "ScenarioRun_status_startedAt_idx" ON "ScenarioRun"("status", "star
 
 -- CreateIndex
 CREATE INDEX "ScenarioRun_workspaceId_idx" ON "ScenarioRun"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "BuyingBudget_workspaceId_idx" ON "BuyingBudget"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BuyingBudget_workspace_month_key" ON "BuyingBudget"("workspaceId", "month");
 
 -- CreateIndex
 CREATE INDEX "ListingReconciliation_channel_marketplace_reconciliationSta_idx" ON "ListingReconciliation"("channel", "marketplace", "reconciliationStatus");
@@ -20293,6 +20477,9 @@ ALTER TABLE "Invitation" ADD CONSTRAINT "Invitation_invitedByUserId_fkey" FOREIG
 ALTER TABLE "PasswordResetToken" ADD CONSTRAINT "PasswordResetToken_userId_fkey" FOREIGN KEY ("userId") REFERENCES "UserProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "EmailChangeToken" ADD CONSTRAINT "EmailChangeToken_userId_fkey" FOREIGN KEY ("userId") REFERENCES "UserProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "EbayNoticeQuarantine" ADD CONSTRAINT "EbayNoticeQuarantine_resolvedReceiptId_fkey" FOREIGN KEY ("resolvedReceiptId") REFERENCES "WebhookEvent"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -20698,6 +20885,9 @@ ALTER TABLE "InboundShipment" ADD CONSTRAINT "InboundShipment_purchaseOrderId_fk
 ALTER TABLE "InboundShipment" ADD CONSTRAINT "InboundShipment_workOrderId_fkey" FOREIGN KEY ("workOrderId") REFERENCES "WorkOrder"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "InboundShipment" ADD CONSTRAINT "InboundShipment_supplierId_fkey" FOREIGN KEY ("supplierId") REFERENCES "Supplier"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "InboundShipmentAttachment" ADD CONSTRAINT "InboundShipmentAttachment_inboundShipmentId_fkey" FOREIGN KEY ("inboundShipmentId") REFERENCES "InboundShipment"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -20705,6 +20895,12 @@ ALTER TABLE "InboundDiscrepancy" ADD CONSTRAINT "InboundDiscrepancy_inboundShipm
 
 -- AddForeignKey
 ALTER TABLE "InboundDiscrepancy" ADD CONSTRAINT "InboundDiscrepancy_inboundShipmentItemId_fkey" FOREIGN KEY ("inboundShipmentItemId") REFERENCES "InboundShipmentItem"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "InboundClaimLine" ADD CONSTRAINT "InboundClaimLine_discrepancyId_fkey" FOREIGN KEY ("discrepancyId") REFERENCES "InboundDiscrepancy"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "InboundClaimLine" ADD CONSTRAINT "InboundClaimLine_inboundShipmentItemId_fkey" FOREIGN KEY ("inboundShipmentItemId") REFERENCES "InboundShipmentItem"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "InboundShipmentItem" ADD CONSTRAINT "InboundShipmentItem_inboundShipmentId_fkey" FOREIGN KEY ("inboundShipmentId") REFERENCES "InboundShipment"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -898,6 +898,7 @@ function Arrivals() {
         <NewInboundDialog
           open
           warehouses={warehouses}
+          suppliers={suppliers}
           held={held ?? null}
           onClose={() => setState((q) => ({ ...q, newInbound: false }))}
           onCreated={(id) => { go(withWindow(SHIPMENT_WINDOW, serializeArrivalsParams({ ...stateRef.current, newInbound: false }, queryRef.current), id)); refreshAll() }}

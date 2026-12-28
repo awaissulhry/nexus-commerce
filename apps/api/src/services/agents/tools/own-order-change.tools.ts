@@ -13,7 +13,7 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import { PICK_BATCH_MODE_WORDS, PICK_BATCH_MODES, PICK_BATCH_REFUSAL_WORDS, PICKABLE_SHIPMENT_STATUSES, defaultPickMode, isOpenPickBatch, pickBatchRefusal, pickBatchSkipReason, type PickBatchMode } from '@nexus/shared/pick-batch'
 import prisma from '../../../db.js'
 import { cancelPickBatch, createPickBatch, listPickers, markPickBatchPicked, NOTES_MAX, PickBatchRefusal, removeFromPickBatch, updatePickBatch, type PickBatchView } from '../../fulfillment/pick-batch.service.js'
-import { blockOf, openAtChannel, stopsParcel, waitOf, waitTime, WAIT_SELECT } from '../../fulfillment/order-wait.js'
+import { blockOf, openAtChannel, openHoldOf, stopsParcel, waitOf, waitTime, WAIT_SELECT } from '../../fulfillment/order-wait.js'
 import { holdOrders, releaseOrders, SNOOZE_MAX_DAYS, snoozeOrders, wakeOrders, type MoveOptions } from '../../fulfillment/ship-queue-actions.service.js'
 import { holdsUnrecordedLabel } from '../../fulfillment/shipment.service.js'
 import { canTransition } from '../../fulfillment/shipment-state.js'
@@ -292,7 +292,9 @@ async function planHold(a: HoldArgs, now = new Date()): Promise<HoldPlan> {
   if (holds || a.action === 'release') {
     for (const order of list) {
       const skip = (reason: string) => plan.skipped.push({ orderId: order.id, reason })
-      if (!order.shipments.length) { skip('it has no shipment yet: snooze it, or make the shipment first'); continue }
+      // A late order without a shipment stands still itself (order-wait.ts UNTIL_RELEASED): a person sets and ends that, in Nexus.
+      const open = openHoldOf(order)
+      if (!order.shipments.length) { skip(open ? `somebody holds it until it is released (${open.reason}): a person releases it in Nexus` : order.shipByDate && order.shipByDate < now ? 'it is late and has no shipment yet: a person can hold it in Nexus (Orders, Hold)' : 'it has no shipment yet: snooze it, or make the shipment first'); continue }
       const held = order.shipments.filter((s) => s.status === 'ON_HOLD')
       const movable = a.action === 'release' ? held : order.shipments.filter((s) => s.status !== 'ON_HOLD' && canTransition(s.status, 'ON_HOLD'))
       if (!movable.length) { skip(a.action === 'release' ? 'it is not on hold' : held.length ? 'it is on hold already' : `its shipment is ${order.shipments[0].status}: void the label first`); continue }
@@ -322,6 +324,8 @@ async function planHold(a: HoldArgs, now = new Date()): Promise<HoldPlan> {
       if (cancel) { plan.skipped.push({ orderId: order.id, reason: `${cancel.reason}: it stands still until that is answered` }); continue }
       const block = blockOf(order)
       if (block) { plan.skipped.push({ orderId: order.id, reason: `${block.reason}: only a person can say “Ship anyway”` }); continue }
+      const open = openHoldOf(order)
+      if (open) { plan.skipped.push({ orderId: order.id, reason: `somebody holds it until it is released (${open.reason}): a person releases it in Nexus` }); continue }
       const wait = waitOf(order, now)
       if (wait) { plan.skipped.push({ orderId: order.id, reason: `its parcel waits until ${waitTime(wait.until)} (${wait.reason}): a person releases it in Nexus` }); continue }
       const from = running(order.shipSnoozedUntil)

@@ -53,6 +53,8 @@ import { StockSupplyCard, useStoryCount } from './windowSupply'
 import { sizeSupplies, sizeSupplyRows, windowHero } from './windowSupplyModel'
 import { ChannelsTab, CostTab, LotsTab, MovementsTab, ReservedTab, SizesTab, StockTab } from './WindowTabs'
 import { PushNowDialog } from '../_sync/PushNowDialog'
+import { BinLabelsDialog } from '../_locations/BinLabels'
+import type { BinToLabel } from '../_locations/binLabelsModel'
 import { AdjustDialog, MoveDialog, ReleaseDialog, ReserveDialog, type AdjustResult } from './WindowDialogs'
 import s from './productWindow.module.css'
 
@@ -75,6 +77,7 @@ type Dialog =
   | { kind: 'move'; row: LocationRow | null }
   | { kind: 'reserve'; row: LocationRow | null }
   | { kind: 'release'; id: string; units: number }
+  | { kind: 'labels' }
   | null
 
 interface Conflict { title: string; line: string; retry: { locationId: string; typed: number; current: number | null; reasonId: string } | null }
@@ -101,6 +104,29 @@ function Loading() {
 function rowLink(sku: string): HTMLElement | null {
   const links = document.querySelectorAll<HTMLAnchorElement>('main a[href*="product="]')
   return [...links].find((a) => !a.closest('[role="dialog"]') && new URL(a.href).searchParams.get('product') === sku) ?? null
+}
+
+const NO_ROWS: readonly LocationRow[] = []
+
+/** The labels of the bins where the product lies, in every own warehouse. */
+function ProductBinLabels({ productId, own, onClose }: { productId: string; own: readonly LocationRow[]; onClose: () => void }) {
+  const [bins, setBins] = useState<BinToLabel[] | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [tick, setTick] = useState(0)
+  const places = own.map((r) => `${r.locationId}|${r.code}`).join('\n')
+  useEffect(() => {
+    const ctrl = new AbortController()
+    setFailed(null)
+    void Promise.all(places.split('\n').filter(Boolean).map(async (p) => {
+      const [locationId, warehouse] = p.split('|') as [string, string]
+      const list = await readBins(productId, locationId, ctrl.signal)
+      if (!list) throw new Error('The server did not answer.')
+      return list.map((b): BinToLabel => ({ id: b.binId, code: b.code, zone: b.zone, name: b.name, warehouse }))
+    })).then((lists) => { if (!ctrl.signal.aborted) setBins(lists.flat()) })
+      .catch((e: unknown) => { if (!ctrl.signal.aborted) setFailed(e instanceof Error ? e.message : 'The server did not answer.') })
+    return () => ctrl.abort()
+  }, [productId, places, tick])
+  return <BinLabelsDialog title="Print bin labels" bins={bins} failed={failed} onRetry={() => setTick((t) => t + 1)} binsHref={stockHref('locations', { view: 'bins' })} onClose={onClose} />
 }
 
 export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowProps) {
@@ -286,7 +312,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
     { id: 'copy', label: 'Copy link', onSelect: () => { void navigator.clipboard?.writeText(`${window.location.origin}${workspaceHref(ws, selfHref)}`).then(() => toast('Link copied', 'success')) } },
     { id: 'matrix', label: 'Open in the product’s Matrix', href: workspaceHref(ws, matrixHref), disabled: !bundle },
     { id: 'sep', separator: true },
-    { id: 'label', label: 'Print bin label', disabled: true, description: 'Coming later: bin labels print from Locations › bins.' },
+    { id: 'label', label: 'Print bin labels…', disabled: !bundle || isParent, description: isParent ? 'A family lies in the bins of its sizes. Open a size.' : undefined, onSelect: () => setDialog({ kind: 'labels' }) },
   ]
   const actions = (
     <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menuItems} align="right" open={menuOpen} onOpenChange={setMenuOpen}
@@ -431,6 +457,9 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
       )}
       {bundle && dialog?.kind === 'reserve' && (
         <ReserveDialog productId={bundle.product.id} sku={bundle.product.sku} rows={rows} start={dialog.row} onClose={() => setDialog(null)} onDone={onWritten} />
+      )}
+      {bundle && dialog?.kind === 'labels' && (
+        <ProductBinLabels productId={bundle.product.id} own={view?.own ?? NO_ROWS} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'release' && (
         <ReleaseDialog reservationId={dialog.id} units={dialog.units} onClose={() => setDialog(null)} onDone={onWritten} />

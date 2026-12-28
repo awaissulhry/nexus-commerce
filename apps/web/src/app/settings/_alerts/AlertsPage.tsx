@@ -10,12 +10,13 @@ import { query, send, useRead } from '../../channels/_lib/api'
 import { agoWords, momentWords } from '../../channels/_lib/words'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
 import { SupplyAlertsSection } from '../notifications/_supplyAlerts/SupplyAlertsSection'
-import { NotInUse, SetCard, SettingsPage, settingsStyles as s } from '../_shell/SettingsShell'
-import { bodyOf, CHANNEL, formOf, metricOf, METRICS, NEW_RULE, numberWords, OPERATORS, ruleWords, sameRule, waysWords, whyHeld, type AlertEvent, type AlertRule, type RuleForm } from './rulesModel'
+import { SetCard, SettingsPage, settingsStyles as s } from '../_shell/SettingsShell'
+import { bodyOf, changesOf, CHANNEL, formOf, metricOf, METRICS, NEW_RULE, numberWords, OPERATORS, ruleWords, sameRule, waysWords, whyHeld, type AlertEvent, type AlertRule, type RuleForm } from './rulesModel'
+import { MyMails } from './MyMails'
 import c from './alerts.module.css'
 
 const TABS: ReadonlyArray<[AlertEvent['status'] | 'ALL', string]> = [['TRIGGERED', 'Now'], ['ACKNOWLEDGED', 'Seen'], ['RESOLVED', 'Solved'], ['ALL', 'All']]
-export function AlertsPage({ unused }: { /** The old choices that nothing reads: what each was set to. */ unused: Array<{ label: string; value: string }> }) {
+export function AlertsPage() {
   const { done, failed } = useUndo()
   const [tab, setTab] = useState<AlertEvent['status'] | 'ALL'>('TRIGGERED')
   const rules = useRead<{ items: AlertRule[] }>('/sync-logs/alerts/rules', 60_000), events = useRead<{ items: AlertEvent[] }>(query('/sync-logs/alerts/events', { status: tab, limit: 50 }), 60_000)
@@ -69,11 +70,7 @@ export function AlertsPage({ unused }: { /** The old choices that nothing reads:
         </SetCard>
       </div>
       <div id="set-stock-alerts" className={c.stock}><SupplyAlertsSection /></div>
-      <div className={c.two}>
-        <SetCard id="not-yet" title="By mail for other things" used="Somebody chose these once. Nexus does not send them yet">
-          {unused.map((u) => <NotInUse key={u.label} label={u.label} value={u.value} />)}
-        </SetCard>
-      </div>
+      <div className={c.two}><MyMails /></div>
       <RuleWindow open={edit} onClose={() => setEdit(null)} onDone={(w) => { reload(); done(w) }} />
     </SettingsPage>
   )
@@ -89,7 +86,7 @@ function RuleWindow({ open, onClose, onDone }: { open: { rule: AlertRule | null 
     if (why) return
     setBusy(true)
     const { metric, operator, channel, ...rest } = bodyOf(f)
-    const { error: no } = rule ? await send('PATCH', `/sync-logs/alerts/rules/${rule.id}`, { ...rest, channel }) : await send('POST', '/sync-logs/alerts/rules', { ...rest, metric, operator, channel: channel ?? undefined })
+    const { error: no } = rule ? await send('PATCH', `/sync-logs/alerts/rules/${rule.id}`, changesOf(rule, f)) : await send('POST', '/sync-logs/alerts/rules', { ...rest, metric, operator, channel: channel ?? undefined })
     setBusy(false)
     if (no) { setError(no); return }
     onDone(`“${rest.name}” is saved.`); onClose()

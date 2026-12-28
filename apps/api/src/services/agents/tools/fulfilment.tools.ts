@@ -33,6 +33,7 @@ import {
 import { openPayments } from '../../orders/unpaid.js'
 import { pendingOrdersWhere, SHIP_QUEUE_TABS, shipmentRates, shipQueueTab, type ShipQueueTab } from '../../fulfillment/shipment-read.service.js'
 import { askField, asksOf } from '../../fulfillment/ask-first.js'
+import { waitsOfOrder } from './ask-first.js'
 import { ShipQueueTooLargeError } from '../../fulfillment/ship-readiness.js'
 import {
   AMAZON_FULFILLED_REASON,
@@ -263,7 +264,7 @@ const shipmentDetail: AgentTool = {
   description:
     'Read one shipment of this business: status, carrier and service, tracking number, label, weight and size, its '
     + 'lines and warehouse, its order (buyer masked), the carrier\'s tracking events, and every tracking upload to the '
-    + 'channel (status, attempts, last error). A shipment in the bin or of another business is not found.',
+    + 'channel (status, attempts, last error). order.waits: what stops its parcel now; order.askFirst: why a person must look first. A shipment in the bin or of another business is not found.',
   async handler(args) {
     const id = String(args.shipmentId ?? '')
     const shipment = await prisma.shipment.findFirst({
@@ -292,6 +293,7 @@ const shipmentDetail: AgentTool = {
     })
     if (!shipment) return { ok: false, error: 'Shipment not found' }
     const order = shipment.order
+    const waiting = await waitsOfOrder(order?.id)
     return {
       ok: true,
       data: {
@@ -328,6 +330,7 @@ const shipmentDetail: AgentTool = {
               channelOrderId: order.channelOrderId,
               status: order.status,
               shipByDate: iso(order.shipByDate),
+              ...waiting,
               buyer: maskBuyer({ name: order.customerName, email: order.customerEmail, address: order.shippingAddress }),
             }
           : null,

@@ -59,6 +59,7 @@ import { reprintUrl } from '../shipments/_ship/printedModel'
 import { readUnrecorded, writeUnrecorded } from '../shipments/_ship/unrecordedStore'
 import type { PickListAnswer } from '../_pick/pickModel'
 import { moneyWords } from '../../_lib/money'
+import { packNote } from '../_order/parcelsModel'
 import { PICKED_QUERY, READ_PERMISSION, ratesFailed, ratesFrom, readFailWords, viaWords, type BulkRate, type RateRead } from './packHomeModel'
 import { AUTO_NEXT_MS, REPRINT_WORDS, autoNextStatus, nextParcel, refusedBody, tryAgainWord, unclearBody, type NextRead, type PackEnd } from './autoNext'
 import { stationHref } from './PackHomeParts'
@@ -302,7 +303,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     // Other goods: the loud line stands already; the price and the customs check are read again.
     if (now.changed) { void load(false); return false }
     const res = await readJson<ShipmentRefusalBody>(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}/pack`, {
-      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(packBody(form, items, now.parcel.version)),
+      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(packBody(form, items, now.parcel.version, log)),
     })
     if (res.ok) { setChanged(null); return true }
     // It changed in this very moment.
@@ -656,8 +657,10 @@ function Station({ shipmentId }: { shipmentId: string }) {
     />
   ) : null
   const wait = !blocked && !end ? shipment.wait : undefined
+  const wants = shipment && ['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED'].includes(status) ? packNote(shipment.labelExtras) : null
   const banners = (
     <>
+      {wants && <Banner tone="info" title={wants} />}
       {wait && (
         <Banner tone="warning" title={wait.until ? `This parcel waits until ${whenInSentence(wait.until)}` : 'Do not ship this parcel'}
           action={wait.until ? <Button size="sm" touch={narrow} onClick={() => void release()} heldReason={freeing ? 'Working…' : null}>Release</Button>
@@ -725,7 +728,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
   // ── Phone (O17) ──
   if (narrow) {
     const labelLine = rate?.state === 'ok'
-      ? <>Label: {rate.rate.serviceName} · {viaWords(rate.rate)} · <b>{moneyWords(rate.rate.priceEur, 'EUR')}</b>. Scan log on this screen only.</>
+      ? <>Label: {rate.rate.serviceName} · {viaWords(rate.rate)} · <b>{moneyWords(rate.rate.priceEur, 'EUR')}</b>.</>
       : rate?.state === 'none' ? `Label: no price: ${rate.why.replace(/[.!?]+$/, '')}.` : 'Label: reading the price…'
     return (
       <OutboundFrame kind="sheet" title="Pack" crumb={ref}>

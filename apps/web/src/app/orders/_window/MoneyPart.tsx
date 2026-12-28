@@ -16,6 +16,7 @@ import { centsWords } from '../../fulfillment/_lib/money'
 import { send } from '../../messages/_lib/api'
 import { dateWords } from '../../messages/_lib/timeWords'
 import * as act from './acts'
+import { lineTaxes } from '../../fulfillment/outbound/_order/overviewModel'
 import { financialsView, itemsView, noReasonHeld, REASON_OPTIONS, shopifyPromotions, vatOptions } from './detail/orderDetail'
 import { MoneyCard } from './MoneyCard'
 import { useDetail } from './useDetail'
@@ -70,6 +71,7 @@ export function MoneyPart({ order, acts, askAtOnce }: { order: OrderWindowData; 
   const missing = order.buyer.tax.missing
   const usualVat = papers.lineVat?.usual ?? null
   const lines = detail.order && papers.lineVat ? itemsView(detail.order) : null
+  const taxes = detail.order && !papers.lineVat ? lineTaxes(detail.order) : null
   const xmlHeld = detail.order ? noReasonHeld(detail.order) : null
   const sent = ['SENT', 'ACCEPTED'].includes(detail.order?.fiscalInvoice?.sdiStatus ?? '')
   const paidOut = detail.order ? financialsView(detail.order, detail.financials) : null
@@ -111,6 +113,11 @@ export function MoneyPart({ order, acts, askAtOnce }: { order: OrderWindowData; 
               { label: 'VAT number', value: order.buyer.tax.partitaIva ?? <Tag tone="warning">Missing</Tag> }, { label: 'Tax code', value: order.buyer.tax.codiceFiscale ?? 'Same as VAT, or not given' },
               { label: 'SDI code', value: order.buyer.tax.codiceDestinatario ?? (order.buyer.tax.pecEmail ? 'Not needed: there is a PEC' : <Tag tone="warning">Missing</Tag>) }, { label: 'PEC', value: order.buyer.tax.pecEmail ?? 'None' },
             ]} />
+          </Card>
+        )}
+        {taxes && (
+          <Card header="Tax of each line" description="As the channel sent it" headingLevel={3}>
+            {taxes.words ? <span className={s.sub}>{taxes.words}</span> : <KeyValue columns={2} phoneColumns={1} labelCase="sentence" items={taxes.lines.map((line) => ({ label: `${line.title} · ${line.sku}`, value: line.tax }))} />}
           </Card>
         )}
         {lines && (

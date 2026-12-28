@@ -5,7 +5,7 @@
  *
  *   Scope line   file · rows · Mode · Target · Location · the columns it carries · Pin as channel override · Change mapping
  *   Bar          "What the file does": Changes · Unchanged · Skipped · Errors (a part filters the sheet)
- *   Sheet        search, Status, Brand (Coming later), Clear · Errors CSV · Preview CSV; the rows; the shared footer
+ *   Sheet        search, Status, Brand, Clear · Errors CSV · Preview CSV (the rows shown); the rows; the shared footer
  *   Apply bar    "Recalculating 1 row… Apply waits until it is done." · Back · Skip the N errors · Apply N changes
  *   409          the server's sentence + "Load the new numbers" (a new preview, a new draft)
  *   Phone        cards, errors first, the Qty field on each card; a sticky bar with Back and Apply
@@ -22,12 +22,11 @@ import type { ColDef } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { comingLater } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import {
   KIND_WORDS, ROW_KINDS, columnFor, errorsCsv, errorsFirst, filterPreview, kindCounts, modeWords, pageOf,
-  previewCsv, rowError, rowTag, targetWords, type PreviewRow, type RowKind,
+  previewBrands, previewCsv, rowError, rowTag, targetWords, type PreviewRow, type RowKind,
 } from './importModel'
 import { BufferView, ChannelLines, FollowView, FromTo, PREVIEW_COLUMNS, PREVIEW_DEFAULT_COLDEF, QtyField, type PreviewGridContext } from './previewColumns'
 import type { ImportWizard } from './useImportWizard'
@@ -35,7 +34,6 @@ import s from './import.module.css'
 
 const ROW_ID: NonNullable<NexusGridProps<PreviewRow>['getRowId']> = (p) => String(p.data._idx)
 const KIND_BAR: Record<RowKind, StageTone> = { change: 'good', unchanged: 'neutral', skipped: 'warn', error: 'bad' }
-const BRAND_HELD = comingLater('the brand is not shown here yet')
 const CARD_COLUMNS: ColDef<PreviewRow>[] = [
   { colId: 'product', headerName: 'Product', valueGetter: (p) => p.data?.productName ?? p.data?.raw ?? '' },
   { colId: 'row', headerName: 'Row' },
@@ -57,12 +55,14 @@ export interface PreviewStepProps {
 export function PreviewStep({ w, phone, held, locationName, productHref, liveNote }: PreviewStepProps) {
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<RowKind | null>(null)
+  const [brands, setBrands] = useState<string[]>([])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const counts = useMemo(() => kindCounts(w.rows, w.target), [w.rows, w.target])
   const total = w.rows.length
   const errors = counts.error
-  const filtered = useMemo(() => filterPreview(phone ? errorsFirst(w.rows, w.target) : w.rows, w.target, q, kind), [w.rows, w.target, q, kind, phone])
+  const filtered = useMemo(() => filterPreview(phone ? errorsFirst(w.rows, w.target) : w.rows, w.target, q, kind, brands), [w.rows, w.target, q, kind, brands, phone])
+  const brandOptions = useMemo(() => previewBrands(w.rows), [w.rows])
   const shown = useMemo(() => pageOf(filtered, page, pageSize), [filtered, page, pageSize])
   const sendable = w.rows.filter((r) => r.productId && !rowError(r)).length
   const applyLabel = counts.change > 0 ? `Apply ${counts.change.toLocaleString('en-GB')} ${counts.change === 1 ? 'change' : 'changes'}` : `Apply ${sendable} ${sendable === 1 ? 'row' : 'rows'}`
@@ -88,13 +88,14 @@ export function PreviewStep({ w, phone, held, locationName, productHref, liveNot
     { keyLabel: 'r', label: 'Refresh' },
   ]
 
-  const clear = useCallback(() => { setQ(''); setKind(null); setPage(1) }, [])
+  const clear = useCallback(() => { setQ(''); setKind(null); setBrands([]); setPage(1) }, [])
   const dimensions: FilterDimension[] = [
     {
       key: 'status', label: 'Status', kind: 'listbox',
       options: [{ value: '', label: 'Any' }, ...ROW_KINDS.map((k) => ({ value: k, label: `${KIND_WORDS[k]} · ${counts[k]}` }))],
       value: kind ?? '', onChange: (v) => { setKind((v || null) as RowKind | null); setPage(1) },
     },
+    { key: 'brand', label: 'Brand', kind: 'multiselect', options: brandOptions, value: brands, onChange: (v) => { setBrands(v); setPage(1) }, heldReason: brandOptions.length > 1 || brands.length ? null : 'Every row has the same brand.' },
   ]
   const columns = [
     'SKU', 'Qty',
@@ -142,7 +143,7 @@ export function PreviewStep({ w, phone, held, locationName, productHref, liveNot
       <Check size={14} aria-hidden /> {phone ? `Apply ${counts.change || sendable}` : applyLabel}
     </Button>
   )
-  const noRows = q || kind
+  const noRows = q || kind || brands.length
     ? { title: 'No row matches', message: 'Clear a filter to see every row.', action: { label: 'Clear filters', onClick: clear } }
     : { title: 'The file has no rows', message: 'Go back and choose another file.' }
 
@@ -206,15 +207,14 @@ export function PreviewStep({ w, phone, held, locationName, productHref, liveNot
         right={(
           <span className={s.toolbarEnd}>
             <Button size="sm" variant="quiet" heldReason={errors ? null : 'No errors'} onClick={() => downloadCsv('import-errors.csv', errorsCsv(w.rows))}><Download size={13} aria-hidden /> Errors CSV</Button>
-            <Button size="sm" variant="quiet" onClick={() => downloadCsv('import-preview.csv', previewCsv(w.rows, w.target))}><Download size={13} aria-hidden /> Preview CSV</Button>
+            <Button size="sm" variant="quiet" heldReason={filtered.length ? null : 'No rows to export'} onClick={() => downloadCsv(filtered.length === total ? 'import-preview.csv' : 'import-preview-filtered.csv', previewCsv(filtered, w.target))}><Download size={13} aria-hidden /> Preview CSV</Button>
           </span>
         )}
       >
         <GridSearchSlot>
           <Input ref={searchRef} type="search" size="sm" aria-label="Search SKU or product" placeholder="Search SKU or product" leadingIcon={<Search size={13} aria-hidden />} value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} />
         </GridSearchSlot>
-        <FilterBar layout="chips" dimensions={dimensions} onClear={clear} activeCount={(q ? 1 : 0) + (kind ? 1 : 0)} />
-        <Button size="sm" variant="quiet" heldReason={BRAND_HELD}>Brand</Button>
+        <FilterBar layout="chips" dimensions={dimensions} onClear={clear} activeCount={(q ? 1 : 0) + (kind ? 1 : 0) + (brands.length ? 1 : 0)} />
       </GridToolbar>
     </>
   )

@@ -303,6 +303,8 @@ export const parseUntil = (value: unknown): { ok: true; until: Date | null | und
 export const audit = async (
   entries: Array<{ scopeType: string; scopeId: string; scopeName?: string; field: string; before?: unknown; after?: unknown }>,
   actor: string,
+  /** Why the person did it, in their own words (Stock sync history shows and finds it). */
+  reason: string | null = null,
 ) => {
   if (entries.length === 0) return
   try {
@@ -315,6 +317,7 @@ export const audit = async (
         field: e.field,
         before: e.before === undefined ? undefined : (e.before as object),
         after: e.after === undefined ? undefined : (e.after as object),
+        ...(reason ? { reason } : {}),
       })),
     })
   } catch (err) {
@@ -1133,6 +1136,8 @@ export interface SyncPolicyBody {
   channelConnectionId?: string | null
   pushesPaused?: boolean
   newListingDefaultMode?: 'FOLLOW' | 'PAUSED'
+  /** Why, in the person's own words (at most 300 letters); it goes into the history of Stock sync. */
+  reason?: unknown
 }
 
 /** POST /api/stock/sync-control/policies, as the route ran it. */
@@ -1140,6 +1145,7 @@ export async function setSyncPolicy(body: SyncPolicyBody, actor: string): Promis
   const problem = validatePolicyInput(body ?? {})
   if (problem) return answer(400, { error: problem })
 
+  const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) || null : null
   const channel = body.channel!.trim().toUpperCase()
   const marketplace = body.marketplace!.trim().toUpperCase()
   // MAP.2b — a policy names one account, or none (every account). The row is found by the SAME
@@ -1168,7 +1174,7 @@ export async function setSyncPolicy(body: SyncPolicyBody, actor: string): Promis
         scopeType: 'POLICY', scopeId: existing.id, scopeName, field: 'policy',
         before: { pushesPaused: existing.pushesPaused, newListingDefaultMode: existing.newListingDefaultMode },
         after: { removed: true },
-      }], actor)
+      }], actor, reason)
     }
   } else {
     const entries: Array<{ scopeType: string; scopeId: string; scopeName?: string; field: string; before?: unknown; after?: unknown }> = []
@@ -1180,7 +1186,7 @@ export async function setSyncPolicy(body: SyncPolicyBody, actor: string): Promis
       scopeType: 'POLICY', scopeId: saved.id, scopeName, field: 'newListingDefaultMode',
       before: { newListingDefaultMode: existing?.newListingDefaultMode ?? 'FOLLOW' }, after: { newListingDefaultMode: nextMode },
     })
-    await audit(entries, actor)
+    await audit(entries, actor, reason)
   }
 
   // PAUSED default takes effect immediately (no watchdog-interval gap).

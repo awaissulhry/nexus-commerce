@@ -3631,6 +3631,16 @@
         "to": [
           "id"
         ]
+      },
+      {
+        "field": "supplier",
+        "model": "Supplier",
+        "from": [
+          "supplierId"
+        ],
+        "to": [
+          "id"
+        ]
       }
     ]
   },
@@ -3659,6 +3669,32 @@
         "model": "InboundShipment",
         "from": [
           "inboundShipmentId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "inboundShipmentItem",
+        "model": "InboundShipmentItem",
+        "from": [
+          "inboundShipmentItemId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "InboundClaimLine": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "discrepancy",
+        "model": "InboundDiscrepancy",
+        "from": [
+          "discrepancyId"
         ],
         "to": [
           "id"
@@ -3830,6 +3866,18 @@
   "ReplenishmentRule": {
     "scalar": {
       "productId": "workspace_productId"
+    },
+    "compound": {},
+    "relations": []
+  },
+  "ReplenishmentAutomationState": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "ForecastMethodPin": {
+    "scalar": {
+      "kind": "workspace_kind"
     },
     "compound": {},
     "relations": []
@@ -4312,6 +4360,31 @@
         ]
       }
     ]
+  },
+  "FbaLedgerMonth": {
+    "scalar": {},
+    "compound": {
+      "ledger_month_row": [
+        "connectionId",
+        "month",
+        "sku",
+        "fnsku",
+        "disposition",
+        "centre"
+      ]
+    },
+    "relations": []
+  },
+  "FbaAgedStock": {
+    "scalar": {},
+    "compound": {
+      "aged_row": [
+        "connectionId",
+        "marketplaceId",
+        "sku"
+      ]
+    },
+    "relations": []
   },
   "Tag": {
     "scalar": {
@@ -5437,6 +5510,13 @@
         ]
       }
     ]
+  },
+  "BuyingBudget": {
+    "scalar": {
+      "month": "workspace_month"
+    },
+    "compound": {},
+    "relations": []
   },
   "ListingReconciliation": {
     "scalar": {},

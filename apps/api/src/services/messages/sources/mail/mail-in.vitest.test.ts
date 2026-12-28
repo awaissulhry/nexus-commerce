@@ -112,8 +112,24 @@ describe('the door', () => {
   })
 
   it('another event of the mail service is thanked and forgotten', async () => {
-    expect(await hook({ type: 'email.bounced', data: { email_id: 'x' } })).toEqual({ status: 200, body: { received: true, used: false } })
+    expect(await hook({ type: 'email.delivered', data: { email_id: 'x' } })).toEqual({ status: 200, body: { received: true, used: false } })
     expect(await fresh()).toEqual([])
+  })
+
+  it('🔴 a mail of ours that came back marks the alert it was, in the business that sent it; a wrong signature marks nothing', async () => {
+    const alert = (id: string, workspaceId: string) => inside(() => db().supplyAlertDelivery.create({ data: { kind: 'DIGEST', channel: 'EMAIL', recipient: 'x@example.test', dayKey: '2026-12-28', dedupeKey: `t:${id}`, status: 'SENT', providerMessageId: id } as never }), workspaceId)
+    const stateOf = (workspaceId: string) => inside(async () => (await db().supplyAlertDelivery.findMany({ orderBy: { createdAt: 'asc' } })).map((d) => d.status), workspaceId)
+    await alert('mail-1', LEGACY_WORKSPACE_ID); await alert('mail-2', SECOND)
+    const bounced = (id: string) => ({ type: 'email.bounced', data: { email_id: id, to: ['x@example.test'], bounce: { message: 'geheim' } } })
+    expect((await hook(bounced('mail-1'), 'bad-3', { 'svix-signature': 'v1,AAAA' })).status).toBe(401)
+    expect([await stateOf(LEGACY_WORKSPACE_ID), await stateOf(SECOND)]).toEqual([['SENT'], ['SENT']])
+    expect(await hook(bounced('nobody'))).toEqual({ status: 200, body: { received: true, used: false } })
+    const profiles = process.env.NEXUS_WORKSPACES_ENABLED
+    vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+    expect(await hook(bounced('mail-2'))).toEqual({ status: 200, body: { received: true, used: true } })
+    vi.stubEnv('NEXUS_WORKSPACES_ENABLED', profiles ?? '')
+    expect([await stateOf(LEGACY_WORKSPACE_ID), await stateOf(SECOND)]).toEqual([['SENT'], ['BOUNCED']])
+    expect(JSON.stringify(logs)).not.toMatch(/geheim/)
   })
 
   it('an address nobody has: written down without a word, no business sees a chat', async () => {

@@ -70,7 +70,7 @@ export function ImpactReview({ jobId, alone = false, onApplied }: { jobId: strin
   const hrefOf = (r: Row) => productWorkspaceHref({ productId: r.productId, id: r.listingId ?? undefined, channel: impact?.channel ?? '', marketplace: impact?.market ?? '', channelConnectionId: r.accountId, aliasKey: r.aliasKey }, r.field)
   const rule = impact?.presentationChange?.rule
   const held = !impact ? null : busy ? 'It is being switched on' : impact.state === 'MAPPING_SCANNING' ? 'Nexus still counts' : impact.state !== 'MAPPING_REVIEW' ? 'Make a new check first'
-    : rule?.order ? 'Publishing cannot use an order yet' : impact.counts.introducedInvalid > 0 ? 'Correct the rule first: the channel would refuse some values' : null
+    : rule?.order ? 'Take the order out of the rule first' : impact.counts.introducedInvalid > 0 ? 'Correct the rule first: the channel would refuse some values' : null
   const on = impact?.categoryChange ? 'Switch this category on' : 'Switch this rule on'
   return <div className={styles.review}>
     {error && <Banner tone="danger" title="That did not work">{error}</Banner>}
@@ -124,7 +124,7 @@ export function ImpactReview({ jobId, alone = false, onApplied }: { jobId: strin
         }}>Look at the listings of today</Button>
         {assignmentHref && <Button asChild variant="link"><Link href={assignmentHref}>Open the list and apply it</Link></Button>}
       </>}
-      {impact.presentationChange?.rule?.order && <Banner tone="warning">You cannot switch an order of colours and sizes on yet, because publishing cannot use it. You can look at it here.</Banner>}
+      {impact.presentationChange?.rule?.order && <Banner tone="warning" title="This rule holds an order of colours and sizes">Publishing takes the order from each listing, never from a rule. Set it there: open the product, then Variations. Take the order out of the rule, and you can switch the rest on.</Banner>}
       {!alone && <div><Button asChild inline variant="link"><Link href={`/channels/mapping/impact/${jobId}`}>Open this check on its own page</Link></Button></div>}
     </>}
   </div>

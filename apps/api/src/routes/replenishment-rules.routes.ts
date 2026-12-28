@@ -7,6 +7,9 @@
  *   PUT /api/fulfillment/replenishment/rules                                 { rows: [{ productId, expectedUpdatedAt, ...fields }] }
  *   GET /api/fulfillment/replenishment/old-reorder-points                    points typed on the old Stock page that differ
  *   GET /api/fulfillment/replenishment/automation/rules/:id/on-sku?productId=   one automation rule on one SKU (rule-test.service.ts)
+ *   GET  /api/fulfillment/replenishment/automation/state                     the level of all rules, and the last emergency stop
+ *   PUT  /api/fulfillment/replenishment/automation/ceiling                   { to, from, acts? } (automation-state.service.ts)
+ *   POST /api/fulfillment/replenishment/automation/start-again               { stoppedAt, on: [{ id, level }] }
  *
  * Permissions: the /api/fulfillment/replenishment prefix (view to read, run to save). Who saved comes from the session.
  * A stale token answers 409 STALE_RULE with what is stored now.
@@ -15,6 +18,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import { FIELDS } from '@nexus/shared/permissions'
 import { sessionActor } from '../lib/auth/request-permission.js'
 import { seesPart } from '../lib/auth/sees-money.js'
+import { AutomationStateError, readAutomationState, saveCeiling, startAgain } from '../services/replenishment/automation-state.service.js'
 import { RuleTestError, testRuleOnSku } from '../services/replenishment/rule-test.service.js'
 import {
   RuleError, listOldPoints, listRules, parseExpectedUpdatedAt, parseRulePatch, readRule, saveRule, saveRules, type RuleSource,
@@ -24,6 +28,7 @@ const BULK_MAX = 500
 
 function fail(reply: FastifyReply, err: unknown, where: string, log: { error: (o: unknown, m: string) => void }) {
   if (err instanceof RuleError) return reply.code(err.statusCode).send({ ok: false, code: err.code, error: err.message, ...err.details })
+  if (err instanceof AutomationStateError) return reply.code(err.statusCode).send({ ok: false, code: err.code, error: err.message })
   log.error({ err }, `[replenishment/rules] ${where} failed`)
   return reply.code(500).send({ ok: false, code: 'RULES_FAILED', error: err instanceof Error ? err.message.slice(0, 400) : String(err) })
 }
@@ -84,5 +89,17 @@ export default async function replenishmentRulesRoutes(app: FastifyInstance) {
       if (err instanceof RuleTestError) return reply.code(404).send({ ok: false, code: err.code, error: err.message })
       return fail(reply, err, 'test on a SKU', request.log)
     }
+  })
+
+  app.get('/fulfillment/replenishment/automation/state', async (request, reply) => {
+    try { return await readAutomationState() } catch (err) { return fail(reply, err, 'read the level', request.log) }
+  })
+
+  app.put('/fulfillment/replenishment/automation/ceiling', async (request, reply) => {
+    try { return await saveCeiling((request.body ?? {}) as { to: unknown; from: unknown; acts?: unknown }, sessionActor(request) ?? null) } catch (err) { return fail(reply, err, 'save the level', request.log) }
+  })
+
+  app.post('/fulfillment/replenishment/automation/start-again', async (request, reply) => {
+    try { return await startAgain((request.body ?? {}) as { stoppedAt: unknown; on: unknown }, sessionActor(request) ?? null) } catch (err) { return fail(reply, err, 'start again', request.log) }
   })
 }

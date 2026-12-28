@@ -730,6 +730,16 @@ export interface HistoryRead {
   resultingPoId?: string | null
   resultingWorkOrderId?: string | null
   overrideQuantity?: number | null
+  dismissedAt?: string | null
+  dismissedReason?: string | null
+  /** The name of the person; null = not known. */
+  dismissedBy?: string | null
+}
+
+/** Why a suggestion was dismissed, in the person's own words, then who and when: "Slow season · Anna, 14 Dec". */
+export function dismissedWords(r: Pick<HistoryRead, 'dismissedAt' | 'dismissedReason' | 'dismissedBy'>, opts: WhenOptions = {}): string {
+  const who = [r.dismissedBy?.trim(), r.dismissedAt ? shortDay(r.dismissedAt, opts) : null].filter(Boolean).join(', ')
+  return [r.dismissedReason?.trim() || 'no reason was given', who].filter(Boolean).join(' · ')
 }
 
 export interface HistoryRow { id: string; run: string; urgency: { word: string; tone: WordTone }; qty: number; decision: { word: string; tone: WordTone }; detail: string; poId: string | null }
@@ -751,7 +761,7 @@ export function historyRows(rows: readonly HistoryRead[] | null | undefined, opt
       case 'SUPERSEDED':
         return { id: r.id, run, urgency, qty, decision: { word: 'Replaced', tone: 'neutral' }, detail: r.supersededAt ? `replaced ${shortDay(r.supersededAt, opts)}` : 'next run', poId: null }
       case 'DISMISSED':
-        return { id: r.id, run, urgency, qty, decision: { word: 'Dismissed', tone: 'warning' }, detail: 'Dismissed', poId: null }
+        return { id: r.id, run, urgency, qty, decision: { word: 'Dismissed', tone: 'warning' }, detail: dismissedWords(r, opts), poId: null }
       case 'ACTED':
         return {
           id: r.id, run, urgency, qty, decision: { word: 'Ordered', tone: 'success' },

@@ -8,7 +8,7 @@ import { evaluateConditions, type ConditionsPayload } from './conditions-tree.js
 import { BulkActionService } from '../bulk-action.service.js'
 import { BulkActionTemplateService } from '../bulk-action-template.service.js'
 import { bulkJobLiveChanges, type LiveChanges } from './bulk-ops-actions.js'
-import { bulkJobCompletedContext } from './bulk-ops-triggers.js'
+import { bulkJobCompletedContext, bulkJobsFailingContext } from './bulk-ops-triggers.js'
 
 const bulkActionService = new BulkActionService(prisma)
 const templateService = new BulkActionTemplateService(prisma)
@@ -37,7 +37,9 @@ export async function trySources(trigger: string, limit = 10): Promise<TrySource
 /** The context the rule would see: the job's (as the finished-job trigger builds it), a schedule's, or the clock's. */
 export async function tryContext(trigger: string, sourceId: string | null): Promise<Record<string, unknown> | null> {
   if (trigger === 'bulk_cron_tick') return { tickAt: new Date().toISOString() }
-  if (!sourceId) return trigger === 'bulk_job_failed_burst' ? {} : null
+  // The numbers of this hour: also when few jobs failed, so a person sees what the steps would do.
+  if (trigger === 'bulk_jobs_failing') return (await bulkJobsFailingContext()) as unknown as Record<string, unknown>
+  if (!sourceId) return null
   if (trigger === 'schedule_fired') {
     const s = await prisma.scheduledBulkAction.findUnique({ where: { id: sourceId }, select: { id: true, name: true, actionType: true, runCount: true, cronExpression: true } })
     return s ? { schedule: s, jobId: null } : null

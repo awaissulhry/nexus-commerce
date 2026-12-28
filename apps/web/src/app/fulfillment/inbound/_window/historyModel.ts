@@ -67,7 +67,7 @@ const str = (x: unknown): string | null => (typeof x === 'string' && x.trim() ? 
 
 const DETAIL_WORDS: Record<string, string> = {
   reference: 'reference', asnNumber: 'ASN number', carrierCode: 'carrier', trackingNumber: 'tracking',
-  trackingUrl: 'tracking link', expectedAt: 'ETA', notes: 'note',
+  trackingUrl: 'tracking link', expectedAt: 'ETA', notes: 'note', supplier: 'supplier',
 }
 
 function detailValue(field: string, v: unknown, now: number): string {

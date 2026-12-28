@@ -30,4 +30,3 @@
 .runWhen { color: var(--nds-text-2); font-size: var(--nds-font-size-xs-plus); }
 .runText { min-width: 0; color: var(--nds-text); }
 
-.warn { color: var(--nds-warning-text); font-size: var(--nds-font-size-sm); }

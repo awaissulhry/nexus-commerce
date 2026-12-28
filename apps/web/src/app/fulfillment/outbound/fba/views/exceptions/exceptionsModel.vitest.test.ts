@@ -18,7 +18,7 @@ const eurException = {
   words: 'Stopped at the price: Amazon quoted €312.40; your limit is €250 a send (€62.40 over). Nothing was booked.',
   fixes: [
     { id: 'APPROVE_ONCE', kind: 'BOOK', words: 'Approve once · book €312.40', effect: 'this send only; the limit stays', who: 'OWNER', picked: true, insideLimits: false, comesWith: null },
-    { id: 'SEND_LESS', kind: 'LATER', words: 'Send fewer cartons', effect: 'down to €250 or less · comes with FB-18', who: 'ROLE', picked: false, insideLimits: true, comesWith: 'FB-18' },
+    { id: 'SEND_LESS', kind: 'LATER', words: 'Send fewer cartons', effect: 'down to €250 or less', who: 'ROLE', picked: false, insideLimits: true, comesWith: 'Pallets are off for this market' },
     { id: 'RAISE_LIMIT', kind: 'RAISE_LIMIT', words: 'Raise the limit to €350', effect: 'Owner · counts from tonight', who: 'OWNER', picked: false, insideLimits: true, comesWith: null },
     { id: 'NOBODY', kind: 'ACCEPT', words: 'Let it through', effect: 'never', who: 'NEVER', picked: false, insideLimits: false, comesWith: null },
     { id: 'SKIP_TODAY', kind: 'SKIP_CARD', words: 'Skip today', effect: 'nothing is sent', who: 'ROLE', picked: false, insideLimits: true, comesWith: null },
@@ -85,7 +85,7 @@ describe('the address', () => {
 
 describe('a held fix says its why once', () => {
   it('the server already put the why in the effect: not repeated; else effect, then why', () => {
-    expect(fixWords('the rest on the 1st · comes in a later build', 'Comes in a later build. Nothing is booked from here.')).toBe('the rest on the 1st · comes in a later build. Nothing is booked from here.')
+    expect(fixWords('one pallet · pallets are off for this market', 'Pallets are off for this market. Nothing is booked from here.')).toBe('one pallet · pallets are off for this market. Nothing is booked from here.')
     expect(fixWords('Owner · counts from tonight', 'Only the Owner picks this (a € limit).')).toBe('Owner · counts from tonight · Only the Owner picks this (a € limit).')
     expect(fixWords('nothing is sent', null)).toBe('nothing is sent')
   })
@@ -142,7 +142,7 @@ describe('the window (F36)', () => {
     expect(() => readExceptionWindow(404, { error: 'This proposal has no exception' })).toThrow('This exception is not here')
   })
 
-  it('the view: subtitle, tabs with counts, every limit as a chip, the note, the lines, Amazon\'s options coming later', () => {
+  it('the view: subtitle, tabs with counts, every limit as a chip, the note, the lines, Amazon\'s options when the server does not know them', () => {
     const v = windowView(w)
     expect(v.subtitle).toBe('Needs you · stopped by € per send · Amazon quoted the send')
     expect(v.tabs).toEqual([
@@ -158,7 +158,7 @@ describe('the window (F36)', () => {
       ['GALE-BOT-BLK-43', 'OK · FBA 20 d', '2 × 12', 24, null],
       ['GALE-GLV-RED-S', null, '—', 0, 'Left out: not listed'],
     ])
-    expect(v.optionsLater).toBe('Coming later: Amazon\'s placement and carrier options come with FB-17')
+    expect(v.optionsLater).toBe('Not known: Amazon\'s placement and carrier options come with FB-17')
     expect(v.limits[0]).toEqual({ code: 'EUR_PER_SEND', label: '€ per send', value: '€312.40', limit: '€250', state: 'Stopped', who: 'The Owner' })
     expect(v.limits[3]).toMatchObject({ value: '—', limit: '—', state: 'Not known', who: 'Anyone with the FBA role' })
   })
@@ -167,7 +167,7 @@ describe('the window (F36)', () => {
     const v = cardView(windowCard(w, todayWith([])), { heldReason: null, viewer: viewer(true) }, {})
     expect(v.fixes.map((f) => [f.id, f.action.kind])).toEqual([['APPROVE_ONCE', 'book'], ['SEND_LESS', 'held'], ['RAISE_LIMIT', 'decide'], ['SKIP_TODAY', 'decide']])
     expect(v.fixes[0].action).toEqual({ kind: 'book', planId: 'plan-9' })
-    expect(v.fixes[1].action).toMatchObject({ reason: expect.stringContaining('Coming later (FB-18)') })
+    expect(v.fixes[1].action).toMatchObject({ reason: expect.stringContaining('Pallets are off for this market') })
     expect(defaultFixId(v.fixes)).toBe('APPROVE_ONCE')
     expect(skipFixId(v.fixes)).toBe('SKIP_TODAY')
   })

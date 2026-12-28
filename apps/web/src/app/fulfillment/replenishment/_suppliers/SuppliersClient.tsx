@@ -42,7 +42,7 @@ import type { SuggestionsAnswer } from '../_suggestions/suggestionsModel'
 import { levelOf } from '../_suggestions/supplyModel'
 import { useSuggestionsSupply } from '../_suggestions/supplyParts'
 import { InHouseView, NewWorkOrderModal } from '../_supplier/InHouseView'
-import { workOrdersFrom } from '../_supplier/inHouseModel'
+import { makePlacesFrom, workOrdersFrom } from '../_supplier/inHouseModel'
 import { fillShort, supplierGroups, suppliersFrom, topUps, withTopUp } from '../_supplier/supplierModel'
 import { ImportPrices } from './ImportPrices'
 import { NewProducts } from './NewProducts'
@@ -96,6 +96,7 @@ function Suppliers() {
   const suggested = useSuggestionsSupply(listed, { everyRow: false, enabled: mayPlan, stamp: list.lastFetchedAt })
   const urgent = useMemo(() => new Map<string, Urgent>(suggested.map((r) => [r.productId, { productId: r.productId, level: levelOf(r), orderByInDays: r.orderByInDays ?? null, orderByDate: r.orderByDate ?? null }])), [suggested])
   const woRows = useMemo(() => workOrdersFrom(orders.data), [orders.data])
+  const woPlaces = useMemo(() => makePlacesFrom(orders.data), [orders.data])
   // Container: how full it gets with what is suggested, and what would fill it (at most 90 days of stock).
   const groups = useMemo(() => (list.data ? supplierGroups({ rows: suggested, suppliers: suppliersFrom(infos.data), fills: list.data.containerFill ?? [], qty: {} }) : []), [list.data, suggested, infos.data])
   const fills = useMemo(() => new Map(groups.flatMap((g) => {
@@ -265,7 +266,7 @@ function Suppliers() {
           : <ToOrder plan={plan.data} urgent={urgent} late={new Map((all ?? []).map((r) => [r.id, r.lateByDays]))} fills={fills} narrow={narrow} held={mayOrder} onOrder={(id) => order([id])} onTopUp={topUp} onOpen={open} />)}
         {view === 'all' && allView}
         {view === 'made' && (list.error && !list.data ? <div className={s.stateBox}><ReadError thing="what to make" error={list.error} shown={false} onRetry={list.refetch} reading={list.loading} /></div> : !list.data ? reading
-          : <div className={s.above}><InHouseView rows={suggested} orders={woRows} ordersFailed={orders.error} windowHref={(sku) => areaWindowHref(SKU_WINDOW, `${SUPPLIERS_PAGE}?${refs.current.query}`, sku, undefined, null)} heldReason={authed && has('replenishment.run') ? null : NO_RUN} onChanged={refresh} /></div>)}
+          : <div className={s.above}><InHouseView rows={suggested} orders={woRows} places={woPlaces} ordersFailed={orders.error} windowHref={(sku) => areaWindowHref(SKU_WINDOW, `${SUPPLIERS_PAGE}?${refs.current.query}`, sku, undefined, null)} heldReason={authed && has('replenishment.run') ? null : NO_RUN} onChanged={refresh} /></div>)}
         {view === 'new' && <NewProducts narrow={narrow} adding={adding === 'idea'} onAdded={() => setAdding(null)} held={mayManage} onOpen={(id, t) => go(withSupplier(query, { project: id, tab: t === 'overview' ? null : t }))} />}
         {authed && !has('suppliers.view') && !plan.error && !list.error && !(view === 'all' && failed) && <Banner tone="warning" title="You cannot see suppliers">Ask an owner of this business for the right to see them.</Banner>}
       </div>

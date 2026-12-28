@@ -89,7 +89,8 @@ const STATE: Readonly<Record<FbaLabelRow['state'], { words: string; tone: LabelT
   WAITING: { words: 'Waiting', tone: 'neutral' },
   HELD: { words: 'On hold', tone: 'warning' },
   NONE: null,
-  COMING_LATER: { words: 'Coming later', tone: 'neutral' },
+  // The market's pallet path is off: the row's `why` says it in the server's words.
+  COMING_LATER: { words: 'Pallets off', tone: 'neutral' },
   EXCEPTION: { words: 'Counted by hand', tone: 'warning' },
 }
 const paperWords = (row: FbaLabelRow): string =>

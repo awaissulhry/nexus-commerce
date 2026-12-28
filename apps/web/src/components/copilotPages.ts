@@ -9,7 +9,7 @@ export const OPEN_COPILOT_EVENT = 'nexus:toggle-copilot'
 export const ASK_AI_MARK = 'data-ask-ai'
 
 /** Public and sign-in pages: a tool for the people who work here, never for a buyer or a supplier. */
-const EXCLUDED_PREFIXES = ['/track', '/unsubscribed', '/login', '/profiles', '/accept-invite', '/accept-workspace-invite', '/forgot-password', '/reset-password', '/po', '/r']
+const EXCLUDED_PREFIXES = ['/track', '/unsubscribed', '/login', '/profiles', '/accept-invite', '/accept-workspace-invite', '/forgot-password', '/reset-password', '/confirm-email', '/po', '/r']
 
 export const copilotOnPage = (pathname: string): boolean =>
   !(WORKSPACES_ENABLED && isIdentityPath(pathname)) && !EXCLUDED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))

@@ -46,6 +46,7 @@ import { lockProductStock } from './stock-lock.js'
 import { outboundSyncQueue, addJobSafely } from '../lib/queue.js'
 import { withOutboundPriority } from './sync-priority.js'
 import { logger } from '../utils/logger.js'
+import { brandsOf } from './stock/variant-words.js'
 
 // Same undo-grace as manual stock edits (see stock-movement.service.ts) —
 // gives the operator a window to re-import before the push dispatches.
@@ -116,6 +117,8 @@ export interface PreviewRow extends ResolvedRow {
   channelListings: ChannelListingPreview[]
   warnings: string[]
   error: string | null
+  /** The brand of the product (its family's when it has none), for the filter of the preview. */
+  brand?: string | null
 }
 
 export interface PreviewResult {
@@ -407,6 +410,7 @@ export async function previewImport(opts: {
     select: { productId: true, quantity: true, available: true },
   })
   const stockByProduct = new Map(stockLevels.map((sl) => [sl.productId, sl]))
+  const brands = await brandsOf(productIds)
 
   // Batch-load channel listings for CHANNEL/BOTH targets. One query for all
   // products; per-row channel/marketplace filters (a row's own columns)
@@ -551,6 +555,7 @@ export async function previewImport(opts: {
       channelListings,
       warnings,
       error,
+      brand: r.productId ? brands.get(r.productId) ?? null : null,
     }
   })
 

@@ -1,8 +1,10 @@
 import RemovalsScreen from './_removals/RemovalsScreen'
 
+export const dynamic = 'force-dynamic'
+
 /**
- * Outbound › Removals (plan U11, board O28Removals): Coming later. Take units back from Amazon FBA, or have Amazon
- * dispose of them. The page reads and writes nothing; the screen lives in `./_removals/`.
+ * Outbound › Removals: which removal orders Amazon FBA has, their parcels, and what our own warehouse received of them. Read only:
+ * a removal is made in Seller Central. The screen lives in `./_removals/` with its pure model (`removalsModel.ts`, tested).
  */
 export default function RemovalsPage() {
   return <RemovalsScreen />

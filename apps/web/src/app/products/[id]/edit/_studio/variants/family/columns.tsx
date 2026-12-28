@@ -172,7 +172,7 @@ function projectionColumn(
       const d = p.data as StudioRow | undefined
       return `Include ${d?.sku ?? 'this variant'} on ${channel.label}`
     },
-    readOnlyReason: write.heldReason ?? 'Inclusion cannot be changed here yet',
+    readOnlyReason: write.heldReason ?? 'Open this variant’s channel to change it',
   }
   return {
     colId: `proj:${channel.key}`,

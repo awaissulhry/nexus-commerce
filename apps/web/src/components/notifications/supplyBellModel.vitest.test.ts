@@ -99,6 +99,11 @@ describe('chips and the bell count', () => {
     expect([read, row({ id: 'done', type: 'right.asked.done', createdAt: hours(1) }), row({ id: 'old', type: 'right.asked', createdAt: hours(8 * 24) })].filter(waitsForYou).map((r) => r.id)).toEqual(['q'])
   })
 
+  it('🔴 "Ask an admin" of a what-if rings: it counts until it is read and stands under Supply', () => {
+    const asked = row({ id: 'ask', type: 'scenario-asked', href: '/fulfillment/replenishment/plan?scenario=s1' })
+    expect([bellUnreadCount([asked]), bellUnreadCount([{ ...asked, readAt: asked.createdAt }]), bellItems([asked]).map((i) => [i.row.id, i.entry])]).toEqual([1, 0, [['ask', null]]])
+  })
+
   it('chip numbers: Unread is the API count (never less than the unread rows read)', () => {
     expect(chipCounts(rows, 7)).toEqual({ supply: 2, everything: 4, unread: 7 })
     expect(chipCounts(rows, 0).unread).toBe(2)

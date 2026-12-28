@@ -173,6 +173,32 @@ it('🔴 the reads say it before anything is asked: the Ship queue, one tab of i
   expect(reasons(parcels.data.shipments, (s) => s.order.channelOrderId)).toEqual({ [box.order]: WHY })
 })
 
+it('🔴 the read of one order and of one parcel says the same, and what stops it now', async () => {
+  const wants = await make('ONE-READ', { wants: true, channel: 'AMAZON', fulfillmentMethod: 'FBM' })
+  expect((await ask('order-detail', { orderId: wants.orderId })).data).toMatchObject({ askFirst: WHY })
+  expect((await ask('shipment-detail', { shipmentId: wants.shipmentId })).data.order).toMatchObject({ askFirst: WHY })
+  const held = await make('ONE-HELD', { parcel: null, shipByDate: new Date(Date.now() - 50 * 3_600_000) })
+  await inside(async () => (await import('../../fulfillment/ship-queue-actions.service.js')).holdOrders({ orderIds: [held.orderId], reason: 'Wait for stock' }, 'u-ask'))
+  expect((await ask('order-detail', { orderId: held.orderId })).data).toMatchObject({ waits: { kind: 'UNTIL_RELEASED', until: null, reason: 'Wait for stock' } })
+  const free = (await ask('order-detail', { orderId: (await make('ONE-FREE')).orderId })).data
+  for (const field of ['waits', 'askFirst']) expect(free).not.toHaveProperty(field)
+})
+it('🔴 a late order that a person holds until Release: no tool of Claude makes a parcel for it, holds it again, or lets it go', async () => {
+  const held = await make('HELD-LATE', { parcel: null, shipByDate: new Date(Date.now() - 50 * 3_600_000) })
+  // Not held yet: Claude cannot hold it, a person can.
+  expect((await ask('hold-orders', { action: 'hold', orderIds: [held.orderId], reason: 'x' })).error).toContain('it is late and has no shipment yet: a person can hold it in Nexus')
+  await inside(async () => (await import('../../fulfillment/ship-queue-actions.service.js')).holdOrders({ orderIds: [held.orderId], reason: 'Wait for stock' }, 'u-ask'))
+  expect((await ask('create-shipments', { orderIds: [held.orderId] })).error).toContain('Somebody holds this order until it is released')
+  for (const args of [{ action: 'release' }, { action: 'wake' }, { action: 'hold', reason: 'x' }, { action: 'snooze', until: new Date(Date.now() + 86_400_000).toISOString() }]) expect((await ask('hold-orders', { ...args, orderIds: [held.orderId] })).error).toContain('a person releases it in Nexus')
+})
+it('🔴 the buyer pressed Cancel on Amazon: the order stays out of the parcels Claude plans, until it is named', async () => {
+  const [free, wish] = [await make('AMZ-GO', { parcel: null }), await make('AMZ-WISH', { parcel: null, channel: 'AMAZON', fulfillmentMethod: 'FBM' })]
+  await inside(() => db().orderItem.updateMany({ where: { orderId: wish.orderId }, data: { amazonMetadata: { BuyerRequestedCancel: { IsBuyerRequestedCancel: 'true', BuyerCancelReason: 'Found cheaper somewhere else' } } } }))
+  const orderIds = [free.orderId, wish.orderId], said = { orderId: wish.orderId, order: wish.order, why: 'The buyer pressed Cancel on Amazon' }
+  expect((await ask('create-shipments', { orderIds })).preview).toMatchObject({ create: [{ orderId: free.orderId }], leftOut: [said] })
+  expect((await ask('create-shipments', { orderIds, takeAlong: [wish.orderId] })).preview).toMatchObject({ create: [{ orderId: free.orderId }, { orderId: wish.orderId }], askFirst: [said] })
+})
+
 describe('a return whose buyer wants another size', () => {
   const back = async (order: string, comment: string | null) => {
     const sold = await make(order, { status: 'DELIVERED', parcel: { status: 'DELIVERED' }, channel: 'EBAY' })

@@ -84,7 +84,7 @@ import {
   REST_HERE, CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
   PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier, cardCountWords, orderCountWords, queueKeyHints,
-  sameHeldRows, type BulkRate, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
+  sameHeldRows, type BulkRate, type OrderPrice, type PriceRead, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
 import { PartShipButton } from './PartShipButton'
 import { QueueCards } from './QueueCards'
@@ -105,8 +105,6 @@ const CHECKING = 'Checking your access…'
 const WORKING = 'Working…'
 /** Saving a view writes `/api/saved-views`, which needs 'Edit products' (board O02c: held, the views still apply). */
 const SAVE_VIEWS = "You need 'Edit products' to save views."
-/** Board O02c: views as tabs are drawn "Coming later". */
-const VIEWS_AS_TABS = 'Coming later: views as tabs, each with its own filters and columns, need new backend (size S).'
 const NOUN = { one: 'order', other: 'orders' }
 const SORT_OPTIONS: { value: ShipQueueSort; label: string; short: string }[] = [
   { value: 'ship-by-asc', label: 'Ship by, soonest first', short: 'Ship by ↑' },
@@ -319,6 +317,20 @@ function ShipQueue() {
     return () => controller.abort()
   }, [heldAnswerAt, carrierRead])
   const rateMap = rates && rates.at === heldAnswerAt ? rates.map : null
+  // ── The other tabs: a price only for the order whose "Price" was pressed (a live read of the carriers), gone with the list it stood in ──
+  const [prices, setPrices] = useState<{ list: string; map: ReadonlyMap<string, PriceRead> }>({ list: '', map: new Map() })
+  const listKey = current?.key ?? ''
+  const askPrice = useCallback(async (id: string) => {
+    const put = (read: PriceRead) => setPrices((p) => ({ list: listKey, map: new Map(p.list === listKey ? p.map : []).set(id, read) }))
+    put({ state: 'reading' })
+    try {
+      const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/orders/${encodeURIComponent(id)}/rate`, { cache: 'no-store' })
+      put(res.ok ? { state: 'read', price: await res.json() as OrderPrice } : { state: 'none', why: await readError(res) })
+    } catch {
+      put({ state: 'none', why: 'Nexus did not answer.' })
+    }
+  }, [listKey])
+  const priceMap = prices.list === listKey ? prices.map : undefined
 
   // ── Search (debounced into the address) ──
   const [searchDraft, setSearchDraft] = useState(state.q)
@@ -781,8 +793,10 @@ function ShipQueue() {
     tab: state.tab,
     carrierConnected,
     rates: rateMap,
+    prices: priceMap,
+    askPrice: (id) => void askPrice(id),
   }
-  useEffect(() => { liveApi()?.refreshCells({ columns: REF_COLUMNS, force: true }) }, [busy, canManage, checking, running, buyingLabel, query, carrierConnected, rateMap, liveApi])
+  useEffect(() => { liveApi()?.refreshCells({ columns: REF_COLUMNS, force: true }) }, [busy, canManage, checking, running, buyingLabel, query, carrierConnected, rateMap, priceMap, liveApi])
 
   const exportCsv = useCallback(() => runner.run(async () => {
     const picked = selected.length ? await bulkTargets(BULK_VERB_WORDS.export) : rows
@@ -1119,7 +1133,7 @@ function ShipQueue() {
               count={count}
               right={(
                 <>
-                  <GridViewsMenu views={gridState} heldReason={checking ? CHECKING : canSaveViews ? null : SAVE_VIEWS} endItems={VIEWS_END} />
+                  <GridViewsMenu views={gridState} heldReason={checking ? CHECKING : canSaveViews ? null : SAVE_VIEWS} />
                   <Button size="sm" onClick={() => void exportCsv()} heldReason={rows.length === 0 ? 'No orders on this page' : undefined}>
                     <Download size={13} aria-hidden /> {selected.length ? 'Export ticked' : 'Export CSV'}
                   </Button>
@@ -1179,9 +1193,6 @@ function ShipQueue() {
     </OutboundFrame>
   )
 }
-
-/** The Views menu's end (board O02c): views as tabs, drawn "Coming later", held with the board's reason. */
-const VIEWS_END: MenuItemDef[] = [{ id: 'views-as-tabs', label: 'Show my views as tabs', disabled: true, description: VIEWS_AS_TABS }]
 
 /**
  * The bulk result (board O02d): "3 orders got no shipment" · "61 of 64 shipments were created." · each order with the

@@ -8,6 +8,7 @@
  *
  * Status moves go through shipment-state.ts. Nothing here touches stock, a carrier or a channel.
  */
+import { readExtras } from './label-extras.js'
 import prisma from '../../db.js'
 import { createOrderShipmentInTx } from './shipment.service.js'
 import { BEFORE_LABEL_WHERE, LABEL_BEING_BOUGHT, moveShipment, SHIPMENT_IN_TRASH, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES } from './shipment-state.js'
@@ -28,7 +29,7 @@ const parcelChanged = { status: 409, body: { code: PARCEL_CHANGED, error: 'This 
  */
 export async function packShipment(
   id: string,
-  body: { version?: number; weightGrams?: number; lengthCm?: number; widthCm?: number; heightCm?: number; notes?: string },
+  body: { version?: number; weightGrams?: number; lengthCm?: number; widthCm?: number; heightCm?: number; notes?: string; /** The scan log of the pack station, the oldest first ("14:02 SKU 1/1"). */ scans?: unknown },
   packedBy: string,
   options: { where?: Record<string, unknown> } = {},
 ): Promise<ParcelAnswer> {
@@ -52,8 +53,18 @@ export async function packShipment(
   if (body.notes != null) data.notes = body.notes
   const moved = await moveShipment({ id, from: shipment.status, to: 'PACKED', data, where: { ...options.where, labelAttemptId: null, ...(seen !== null ? { version: seen } : {}) } })
   if (!moved.ok) return seen !== null ? parcelChanged : { status: 409, body: moved.refusal }
+  const scans = scanLines(body.scans)
+  if (scans.length) {
+    const { auditLogService } = await import('../audit-log.service.js')
+    // `reason` is the line that the history of the order shows beside an act (orders/order-history.ts).
+    await auditLogService.write({ entityType: 'Shipment', entityId: id, action: 'packed-by-scan', userId: packedBy, after: { scans, reason: scans.join(' · ') } })
+  }
   return { status: 200, body: moved.row }
 }
+
+/** What was scanned for this parcel, for the day a buyer says that a piece was missing: at most 200 short lines. */
+export const scanLines = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && !!v.trim()).slice(-200).map((v) => v.trim().slice(0, 80)) : []
 
 export async function splitShipment(
   id: string,
@@ -100,6 +111,8 @@ export async function splitShipment(
         status: 'DRAFT',
         splitFrom: { id: shipment.id, splitFromShipmentId: shipment.splitFromShipmentId },
         source: 'split',
+        // The new parcel gets the signature, the box and the words of its rule too; the insured sum stays with the first one.
+        extras: shipment.labelExtras ? { ...readExtras(shipment.labelExtras)!, insuredCents: undefined } : null,
         items: moves.map((m) => ({ orderItemId: m.source.orderItemId, productId: m.source.productId, sku: m.source.sku, quantity: m.takeQty })),
       })
       if (!made.ok) throw new ShipmentStateError(shipment.status, shipment.status, made.refusal.body.error)

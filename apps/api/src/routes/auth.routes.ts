@@ -12,6 +12,10 @@ import { changeUserPassword } from '../services/change-password.service.js'
  *     POST /api/auth/password/reset-request   email a reset link
  *     POST /api/auth/password/reset           consume token, set password
  *     POST /api/auth/password/reset/preview   whose link it is (the holder of a live token)
+ *     POST /api/auth/email/confirm/preview    the new address of a live link
+ *     POST /api/auth/email/confirm            the press on that page: the login e-mail changes
+ *   Signed in, for oneself (services/account/email-change.service.ts):
+ *     GET / POST / DELETE /api/auth/email/change   what waits, ask for a link, stop it
  *   Owner-gated (S1's coarse guard; S2 → requirePermission):
  *     POST /api/auth/logout-all               revoke all my sessions
  *     POST /api/auth/invitations              create an invite
@@ -66,6 +70,8 @@ import {
   invitationLink,
   passwordResetLink,
 } from '../services/email/auth-emails.js'
+
+import { askEmailChange, cancelEmailChange, confirmEmailChange, previewEmailChange, readEmailChange } from '../services/account/email-change.service.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000
@@ -275,6 +281,29 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
     await revokeAllSessions(user.id, req.authSessionId)
     await writeAuthAudit({ actorUserId: user.id, ip: truncateIp(req.ip), userAgent: ua(req), entityType: 'User', entityId: user.id, action: 'password.changed' })
     return { success: true }
+  })
+
+  // ── Another e-mail to sign in with ─────────────────────────────
+  fastify.get('/api/auth/email/change', { preHandler: requireAuth }, async (req) => readEmailChange(req.authUser!.id))
+  fastify.post<{ Body: { newEmail?: unknown; password?: unknown; code?: unknown } }>('/api/auth/email/change', { preHandler: [requireAuth, requireCsrf], config: { rateLimit: { max: 8, timeWindow: '15 minutes' } } }, async (req, reply) => {
+    const answer = await askEmailChange(req.authUser!.id, req.body ?? {})
+    await writeAuthAudit({ actorUserId: req.authUser!.id, ip: truncateIp(req.ip), userAgent: ua(req), entityType: 'User', entityId: req.authUser!.id, action: 'error' in answer ? 'email.change.refused' : 'email.change.asked', metadata: 'error' in answer ? { why: answer.code } : { to: firstLetterOnly(answer.open.mail) } })
+    return 'error' in answer ? reply.code(answer.status).send({ error: answer.error, code: answer.code }) : answer
+  })
+  fastify.delete('/api/auth/email/change', { preHandler: [requireAuth, requireCsrf] }, async (req) => cancelEmailChange(req.authUser!.id))
+  // Public: the token of the mail is the key. It stands in the body, never in a logged address. Every dead link gets one answer.
+  const NO_LINK = { error: 'This link is invalid or has expired.', code: 'invalid_token' }
+  fastify.post<{ Body: { token?: unknown } }>('/api/auth/email/confirm/preview', resetTries, async (req, reply) => {
+    const found = await previewEmailChange(req.body?.token)
+    reply.header('Cache-Control', 'private, no-store')
+    return found ?? reply.code(404).send(NO_LINK)
+  })
+  fastify.post<{ Body: { token?: unknown } }>('/api/auth/email/confirm', { ...resetTries, preHandler: [...resetTries.preHandler, loadSession] }, async (req, reply) => {
+    const done = await confirmEmailChange(req.body?.token, { userId: req.authUser?.id, sessionId: req.authSessionId })
+    reply.header('Cache-Control', 'private, no-store')
+    if (!done) return reply.code(404).send(NO_LINK)
+    await writeAuthAudit({ actorUserId: done.userId, ip: truncateIp(req.ip), userAgent: ua(req), entityType: 'User', entityId: done.userId, action: 'email.changed', metadata: { to: firstLetterOnly(done.mail) } })
+    return { ok: true, mail: done.mail, signedIn: done.stays }
   })
 
   // ── Logout (current session) ───────────────────────────────────

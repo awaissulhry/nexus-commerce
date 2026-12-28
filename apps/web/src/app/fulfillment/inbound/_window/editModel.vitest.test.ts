@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   cancelGoesToCloseShort, cancelHeldOf, cancelWords, dayOf, editDraftOf, editHeldOf, editPlanOf, editProblemsWords, editSavedWords,
-  editSteps, partWords, trashHeldOf, versionOf,
+  editSteps, partWords, supplierFixed, trashHeldOf, versionOf,
 } from './editModel'
 import type { WindowLine, WindowShipment } from './windowModel'
 
@@ -20,10 +20,20 @@ describe('Edit details (I41)', () => {
   it('the draft is what the shipment shows; nothing typed = no change', () => {
     const s = ship()
     const d = editDraftOf(s)
-    expect(d.details).toEqual({ reference: 'Expected from PO-2026-0412', asnNumber: 'ASN-77120', expectedAt: '2026-12-05', carrierCode: 'DHL', trackingNumber: 'JD014600005972', trackingUrl: '', notes: 'Carton 3 arrived wet on one side.' })
+    expect(d.details).toEqual({ reference: 'Expected from PO-2026-0412', asnNumber: 'ASN-77120', expectedAt: '2026-12-05', carrierCode: 'DHL', trackingNumber: 'JD014600005972', trackingUrl: '', notes: 'Carton 3 arrived wet on one side.', supplierId: '' })
     expect(d.expiry).toEqual({ l1: '', l2: '2031-12-31' })
     expect(editPlanOf(s, d)).toEqual({ plan: { details: null, qty: [], compliance: [] }, changes: 0, errors: {} })
     expect(dayOf(null)).toBe('')
+  })
+
+  it('🔴 a shipment without an order can name its supplier; with one, and for our own manufacturing, it is fixed and says why', () => {
+    const s = ship({ purchaseOrderId: null, supplier: { id: 'sup1', name: 'Test Riders' } }), d = editDraftOf(s)
+    expect([supplierFixed(s), supplierFixed(ship()), supplierFixed(ship({ purchaseOrderId: null, type: 'MANUFACTURING' }))]).toEqual([null, 'From the purchase order', 'We make it ourselves'])
+    d.details.supplierId = 'sup2'
+    expect(editPlanOf(s, d).plan.details).toEqual({ supplierId: 'sup2' })
+    d.details.supplierId = ''
+    expect(editPlanOf(s, d).plan.details).toEqual({ supplierId: null })
+    expect(editSavedWords(editPlanOf(s, d).plan)).toBe('Saved: supplier.')
   })
 
   it('only what changed is sent: details (empty = cleared), quantities, lot / expiry', () => {

@@ -3,6 +3,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
 import { assertRequestPermission, sessionActor } from '../lib/auth/request-permission.js'
+import { seesPart } from '../lib/auth/sees-money.js'
 import { databaseAnswer, FAILED_WORDS } from '../lib/busy-answer.js'
 import { businessPlace, dayOf } from '../services/numbers/period.js'
 import { matchLayers, MATCH_MAX, readLayerCheck, undoMatches, type MatchAsk } from '../services/stock/layer-check.service.js'
@@ -55,6 +56,7 @@ import { stockBuckets, type BucketLevel } from '../services/stock-summary.js'
 import { isStockStatus, STOCK_IDS_TOO_MANY, stockIdsParam, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
 import { PRODUCT_PHOTO } from '../services/stock/product-photo.js'
 import { readStockKpis } from '../services/stock/stock-kpis.service.js'
+import { readWriteOffs } from '../services/stock/write-offs.service.js'
 import { writeOffMarks } from '../services/stock/write-off-marks.service.js'
 import { inTransitForRows } from '../services/stock/stock-transfer.service.js'
 import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from '../services/stock/variant-words.js'
@@ -694,6 +696,18 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // ── GET /api/stock/write-offs ────────────────────────────────────
+  // What was written off since ?from=YYYY-MM-DD, by reason; its value only for a person who may see costs.
+  fastify.get('/stock/write-offs', async (request, reply) => {
+    try {
+      return await readWriteOffs(request.query as Record<string, unknown>, { costs: seesPart(request, FIELDS.financialsCostsView) })
+    } catch (error: any) {
+      if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
+      fastify.log.error({ err: error }, '[stock/write-offs] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
   // ── GET /api/stock/write-off-marks ───────────────────────────────
   // The products somebody marked for write-off on Stock › Insights, with who, when and why.
   fastify.get('/stock/write-off-marks', async (_request, reply) => {
@@ -730,6 +744,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // Status per product, pool-aware, LOW against the product's own threshold (stock-status.ts).
       if (isStockStatus(q.status)) where.AND = [await stockStatusWhere(prisma, q.status)]
       if (ids) where.id = { in: ids }
+      // The same two filters, by the same fields, as the Table (GET /stock/products).
+      const listOf = (v: unknown) => (typeof v === 'string' ? v.split(',').filter(Boolean) : [])
+      if (listOf(q.abcClass).length) where.abcClass = { in: listOf(q.abcClass) }
+      if (listOf(q.fulfillmentMethod).length) where.fulfillmentMethod = { in: listOf(q.fulfillmentMethod) }
 
       if (q.search?.trim()) {
         const s = q.search.trim()
@@ -1625,7 +1643,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (!Number.isFinite(year) || year < 2000 || year > currentYear + 1) {
         return reply.code(400).send({ error: `year must be in [2000, ${currentYear + 1}]` })
       }
-      const result = await snapshotYearEndValuation(year, { notes: body.notes ?? null })
+      const result = await snapshotYearEndValuation(year, { notes: body.notes ?? null, by: sessionActor(request) ?? null })
       return result
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/year-end-valuation/snapshot] failed')
@@ -2360,10 +2378,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
 
   // ── GET /api/stock/as-of ────────────────────────────────────────
   // W2-6 — on hand per product and location at the END of ?date=YYYY-MM-DD (Europe/Rome), from the movement ledger,
-  // with a gap check. Own WAREHOUSE only; FBA apart with includeFba=1. Paged (cursor, limit). stock-as-of.service.ts.
+  // with a gap check. Own WAREHOUSE only; FBA apart with includeFba=1. value=1: what a piece cost on that day (who may see costs). Paged (cursor, limit). stock-as-of.service.ts.
   fastify.get('/stock/as-of', async (request, reply) => {
     try {
-      return await readStockAsOf(request.query as Record<string, unknown>)
+      return await readStockAsOf(request.query as Record<string, unknown>, { costs: seesPart(request, FIELDS.financialsCostsView) })
     } catch (error: any) {
       if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/as-of] failed')
@@ -3199,6 +3217,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         orderId?: string
         reason?: 'PENDING_ORDER' | 'MANUAL_HOLD' | 'PROMOTION'
         ttlMs?: number
+        note?: unknown
       }
       if (!body.productId || !body.locationId) {
         return reply.code(400).send({ error: 'productId, locationId required' })
@@ -3218,6 +3237,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         orderId: body.orderId,
         reason: body.reason,
         ttlMs: body.ttlMs,
+        note: typeof body.note === 'string' ? body.note.trim().slice(0, 500) || undefined : undefined,
         actor: sessionActor(request) ?? 'manual-reserve',
       })
       return { ok: true, reservation }
