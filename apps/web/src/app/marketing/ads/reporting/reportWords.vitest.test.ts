@@ -67,9 +67,12 @@ it('with only eBay chosen: the reports of any channel and its own, never one tha
 it('… and nothing else', () => expect(ofEbay(reportRows(null))).toHaveLength(3))
 it('🔴 the days that a change does not count are named', () => {
   const said = (todayLeftOut: boolean, lateDays?: number) => leftOutSaid({ todayLeftOut, lateDays })
-  expect([leftOutSaid(null), said(false), said(true)]).toEqual([null, null, 'Today is not in the change: its numbers are not complete.'])
+  expect([leftOutSaid(null), leftOutSaid(undefined), said(false), said(true)]).toEqual(['No change is said: Nexus has no days with numbers on both sides.', null, null, 'Today is not in the change: its numbers are not complete.'])
   expect([said(false, 1), said(false, 4)]).toEqual(['The last day has no numbers yet, so it is not in the change.', 'The last 4 days have no numbers yet, so they are not in the change.'])
-  expect([{ days: 12, lateDays: 4 }, { weeks: 4 }, { weeks: 1 }].map((x) => leftOutSaid({ todayLeftOut: false, ...x }))).toEqual(['A change counts 12 days and the 12 before: only so many have numbers on both sides.', 'A change counts 4 weeks and the 4 before: only so many have numbers on both sides.', 'A change counts 1 week and the one before: only so many have numbers on both sides.'])
+  const some = (leftOut: Array<{ market: string; days: number }>, more = {}) => leftOutSaid({ todayLeftOut: false, leftOut, ...more })
+  expect([some([{ market: 'IT', days: 4 }]), some([{ market: 'DE', days: 10 }, { market: 'IT', days: 6 }, { market: 'FR', days: 6 }]), some([{ market: 'IT', days: 1 }], { weekly: true }), some([{ market: 'IT', days: 4 }], { todayLeftOut: true })]).toEqual([
+    'Not in the change, because one of its two sides has no numbers: 4 days of Italy.', 'Not in the change, because one of its two sides has no numbers: 10 days of Germany and 6 days of Italy and France.',
+    'Not in the change, because one of its two sides has no numbers: 1 week of Italy.', 'Today is not in the change: its numbers are not complete. Also not in it, because one of its two sides has no numbers: 4 days of Italy.'])
   expect([said(true, 1), said(true, 4)]).toEqual(['Today and yesterday have no numbers yet, so they are not in the change.', 'Today and the 4 days before it have no numbers yet, so they are not in the change.'])
 })
 it('🔴 the report of the files that were read in is there, and opens on the days of the file', () => {

@@ -193,13 +193,21 @@ export const mailState = (status: string | null | undefined): MailState => (!sta
 
 /** The mail of a saved report. Null: it has none. Undefined: nobody knows yet, so no window may offer to make one. Pure. */
 export const planOf = <M extends { savedReportId: string }>(savedId: string | null, mails: readonly M[] | null, waits: boolean): M | null | undefined => (waits ? undefined : savedId === null ? null : mails === null ? undefined : mails.find((m) => m.savedReportId === savedId) ?? null)
-/** The days that a change ("12% less than before") does not count, or null. The numbers of the last days come late: as zero they would be a drop. */
-export function leftOutSaid(w: { todayLeftOut: boolean; lateDays?: number; days?: number; weeks?: number } | null | undefined): string | null {
-  if (w?.weeks) return `A change counts ${plural(w.weeks, 'week')} and the ${w.weeks === 1 ? 'one' : w.weeks} before: only so many have numbers on both sides.`
-  if (w?.days) return `A change counts ${plural(w.days, 'day')} and the ${w.days === 1 ? 'one' : w.days} before: only so many have numbers on both sides.`
-  const late = w?.lateDays ?? 0
-  if (late === 0) return w?.todayLeftOut ? 'Today is not in the change: its numbers are not complete.' : null
-  if (!w!.todayLeftOut) return late === 1 ? 'The last day has no numbers yet, so it is not in the change.' : `The last ${late} days have no numbers yet, so they are not in the change.`
+/**
+ * The days that a change ("12% less than before") does not count, or null. A day of a market counts only when it and its day before both have
+ * numbers: late or missing ones, as zero, would be a drop or a rise that never was. `w` is null when no day has both: then no change is said.
+ */
+export function leftOutSaid(w: { todayLeftOut: boolean; lateDays?: number; leftOut?: ReadonlyArray<{ market: string; days: number }>; weekly?: boolean } | null | undefined): string | null {
+  if (w === null) return 'No change is said: Nexus has no days with numbers on both sides.'
+  const late = w?.lateDays ?? 0, today = w?.todayLeftOut ? 'Today is not in the change: its numbers are not complete.' : null
+  if (w?.leftOut?.length) {
+    const by = new Map<number, string[]>()
+    for (const x of w.leftOut) by.set(x.days, [...(by.get(x.days) ?? []), adsMarketName(x.market)])
+    const why = `because one of its two sides has no numbers: ${listOf([...by].map(([n, names]) => `${plural(n, w.weekly ? 'week' : 'day')} of ${listOf(names)}`))}.`
+    return today ? `${today} Also not in it, ${why}` : `Not in the change, ${why}`
+  }
+  if (late === 0) return today
+  if (!today) return late === 1 ? 'The last day has no numbers yet, so it is not in the change.' : `The last ${late} days have no numbers yet, so they are not in the change.`
   return `Today and ${late === 1 ? 'yesterday' : `the ${late} days before it`} have no numbers yet, so they are not in the change.`
 }
 const SUM: ReadonlyArray<readonly [RegExp, string]> = [

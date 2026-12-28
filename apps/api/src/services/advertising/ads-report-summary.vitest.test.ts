@@ -3,7 +3,7 @@
  * compared on its days through yesterday, against the same number of days just before them.
  */
 import { describe, expect, it } from 'vitest'
-import { comparedWindow, comparisonWindow, onBothSides, sameWeeks } from './ads-report-summary.service.js'
+import { comparedWindow, comparisonWindow, pairDays } from './ads-report-summary.service.js'
 
 const LAST = '2026-10-04' // yesterday
 
@@ -20,9 +20,9 @@ describe('comparedWindow + comparisonWindow (complete days only)', () => {
     expect(comparisonWindow('previous', c!.from, c!.to)).toEqual({ from: '2026-08-06', to: '2026-09-04' })
   })
 
-  it('year over year shifts the same complete days', () => {
+  it('last year is 52 weeks before, the same weekdays, as on the page Business', () => {
     const c = comparedWindow('yoy', '2026-10-01', '2026-10-05', LAST)
-    expect(comparisonWindow('yoy', c!.from, c!.to)).toEqual({ from: '2025-10-01', to: '2025-10-04' })
+    expect(comparisonWindow('yoy', c!.from, c!.to)).toEqual({ from: '2025-10-02', to: '2025-10-05' })
   })
 
   it('today alone, or no comparison asked: nothing to compare', () => {
@@ -31,22 +31,25 @@ describe('comparedWindow + comparisonWindow (complete days only)', () => {
   })
 
   const C = comparedWindow('previous', '2026-09-05', '2026-10-04', LAST)!, B = comparisonWindow('previous', C.from, C.to)!
-  it('🔴 days at the end that have no number yet stay out of both sides: late numbers are no drop', () => {
-    expect(onBothSides(C, B, B.from, '2026-09-30')).toEqual({ compared: { ...C, to: '2026-09-30', lateDays: 4 }, before: { from: '2026-08-06', to: '2026-08-31' } })
+  const days = (from: string, to: string) => { const out: string[] = []; for (let t = Date.parse(from); t <= Date.parse(to); t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10)); return new Set(out) }
+  const said = (read: Record<string, Set<string>>, weekly = false) => pairDays(C, B, new Map(Object.entries(read)), weekly)?.said ?? null
+  it('🔴 days at the end that no market has yet stay out of both sides: late numbers are no drop', () => {
+    const p = pairDays(C, B, new Map([['IT', days(B.from, '2026-10-02')]]))!
+    expect(p).toEqual({ now: [['IT', '2026-10-03'], ['IT', '2026-10-04']], before: [['IT', '2026-09-03'], ['IT', '2026-09-04']], said: { lateDays: 2 } })
+    expect(said({ IT: days(B.from, '2026-10-02'), DE: days(B.from, '2026-10-02') })).toEqual({ lateDays: 2 })
   })
-  it('🔴 numbers that begin inside the days before are no rise: only the days with both sides count', () => {
-    expect(onBothSides(C, B, '2026-08-20', '2026-10-04')).toEqual({ compared: { ...C, from: '2026-09-19', days: 16 }, before: { from: '2026-08-20', to: '2026-09-04' } })
-    expect(onBothSides(C, B, '2026-08-20', '2026-09-30')).toEqual({ compared: { ...C, from: '2026-09-19', to: '2026-09-30', lateDays: 4, days: 12 }, before: { from: '2026-08-20', to: '2026-08-31' } })
-    expect(onBothSides(C, B, '2026-09-01', '2026-09-30')).toBeNull() // four days before, and the four that belong to them have not come
+  it('🔴 each market has its own days: one that is late, one that began late', () => {
+    expect(said({ IT: days(B.from, '2026-10-02'), DE: days(B.from, C.to) })).toEqual({ leftOut: [{ market: 'IT', days: 2 }] })
+    expect(said({ IT: days('2026-08-20', C.to), DE: days(B.from, C.to), FR: days('2026-08-08', '2026-10-03') })).toEqual({ leftOut: [{ market: 'IT', days: 14 }, { market: 'FR', days: 3 }] })
   })
-  it('all of it is there, or one side has nothing: as it was', () => {
-    for (const [first, last] of [[B.from, C.to], [null, C.to], [B.from, null]] as const) expect(onBothSides(C, B, first, last)).toEqual({ compared: C, before: B })
+  it('all of it is there: nothing to say; nothing has both sides: no change at all', () => {
+    expect([said({ IT: days(B.from, C.to) }), said({ IT: days(C.from, C.to) }), said({})]).toEqual([{}, null, null])
   })
-  it('🔴 a report with one line a week sets as many weeks beside as many weeks', () => {
+  it('🔴 a report with one line a week sets as many weeks beside as many weeks, the newest ones', () => {
     const before = ['2026-08-09', '2026-08-16', '2026-08-23', '2026-08-30'], now = ['2026-09-06', '2026-09-13', '2026-09-20', '2026-09-27']
-    expect(sameWeeks(C, B, [...before, ...now])).toEqual({ compared: C, before: B })
-    expect(sameWeeks(C, B, [...before, ...now, '2026-10-04'])).toEqual({ compared: { ...C, from: '2026-09-13', weeks: 4 }, before: { from: '2026-08-09', to: B.to } })
-    expect(sameWeeks(C, B, [...before, ...now.slice(1)])).toEqual({ compared: { ...C, from: '2026-09-13', weeks: 3 }, before: { from: '2026-08-16', to: B.to } })
-    expect(sameWeeks(C, B, now)).toEqual({ compared: C, before: B })
+    expect(said({ IT: new Set([...before, ...now]) }, true)).toEqual({})
+    expect(pairDays(C, B, new Map([['IT', new Set([...before, ...now, '2026-10-04'])]]), true)).toEqual({ now: [['IT', '2026-09-06']], before: [], said: { leftOut: [{ market: 'IT', days: 1 }], weekly: true } })
+    expect(pairDays(C, B, new Map([['IT', new Set([...before, ...now.slice(1)])]]), true)).toMatchObject({ now: [], before: [['IT', '2026-08-09']] })
+    expect(said({ IT: new Set(now) }, true)).toBeNull()
   })
 })

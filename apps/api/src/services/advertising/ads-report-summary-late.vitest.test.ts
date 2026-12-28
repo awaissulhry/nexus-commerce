@@ -23,13 +23,13 @@ afterAll(async () => { await database?.close() })
 
 it('🔴 the last days that have not come are left out on both sides, and the answer says how many', async () => {
   // 11 to 17 March against 1 to 7 March: 70 + 20 clicks against 140.
-  expect(await of()).toEqual({ current: 90, previous: 140, pct: (90 - 140) / 140, window: { from: FROM, to: '2026-03-17', todayLeftOut: false, lateDays: 3 } })
+  expect(await of()).toEqual({ current: 90, previous: 140, pct: (90 - 140) / 140, window: { from: FROM, to: TO, todayLeftOut: false, lateDays: 3 } })
 })
 it('a window that is all there is compared whole', async () => {
   expect(await of({ from: '2026-03-08', to: '2026-03-14' })).toMatchObject({ current: 120, previous: 140, window: { from: '2026-03-08', to: '2026-03-14', todayLeftOut: false } })
 })
 it('🔴 numbers that begin inside the days before are no rise', async () => {
   // 5 to 11 March against 26 February to 4 March: only the last four days have both, 8 to 11 March against 1 to 4 March.
-  expect(await of({ from: '2026-03-05', to: '2026-03-11' })).toEqual({ current: 140, counted: 80, previous: 80, pct: 0, window: { from: '2026-03-08', to: '2026-03-11', todayLeftOut: false, days: 4 } })
+  expect(await of({ from: '2026-03-05', to: '2026-03-11' })).toEqual({ current: 140, counted: 80, previous: 80, pct: 0, window: { from: '2026-03-05', to: '2026-03-11', todayLeftOut: false, leftOut: [{ market: 'IT', days: 3 }] } })
 })
 it('no comparison: nothing is left out', async () => expect((await of({ compare: 'none' })).window).toBeNull())

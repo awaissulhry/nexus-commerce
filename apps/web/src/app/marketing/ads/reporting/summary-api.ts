@@ -28,7 +28,9 @@ export interface SummaryResult {
   window: { from: string | null; to: string | null }
   comparisonWindow: { from: string | null; to: string | null } | null
   /** AM-16 — the current side of the change: the window, or its complete days when it runs into today. */
-  comparedWindow?: { from: string; to: string; todayLeftOut: boolean; /** So many days at its end have no number yet. */ lateDays?: number; /** Only so many days or weeks have numbers on both sides. */ days?: number; weeks?: number } | null
+  comparedWindow?: { from: string; to: string; todayLeftOut: boolean; /** The last days of all markets have not come yet. */ lateDays?: number; /** So many days (weeks: `weekly`) of a market have numbers on one side only. */ leftOut?: Array<{ market: string; days: number }>; weekly?: boolean } | null
+  /** Files that were read in: these days stand in the sums twice. */
+  sharedDays?: { lines: number; from: string; to: string } | null
   metrics: KpiMetric[]
   series: Array<Record<string, number | string | null>>
   bucket: 'day' | 'week' | 'month'

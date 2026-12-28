@@ -14,9 +14,10 @@ import prisma from '../../db.js'
 import { reportMoney } from './ads-report-currency.js'
 import { maySee, type Sees } from './ads-report-rights.js'
 import { getSpec, buildFiltersFor } from './ads-report-runner.service.js'
-import { METRIC_DIRECTION, type BetterWhen, type ColumnFormat } from './ads-report-specs.js'
+import { METRIC_DIRECTION, SHARED_DAYS, type BetterWhen, type ColumnFormat } from './ads-report-specs.js'
 import type { ReportQuery } from './ads-report-runner.service.js'
 import { lastCompleteDay } from '../ads-core/date-range.js'
+import { amazonDaysSent } from './places/amazon.js'
 
 export type CompareMode = 'none' | 'previous' | 'yoy'
 export type Bucket = 'day' | 'week' | 'month'
@@ -37,8 +38,11 @@ export interface KpiMetric {
 }
 
 interface Span { from: string; to: string }
-/** The current side of a change. `lateDays`: so many days at its end have no number yet and are not in it. `days`, `weeks`: only so many have numbers on both sides. */
-export interface ComparedWindow extends Span { todayLeftOut: boolean; lateDays?: number; days?: number; weeks?: number }
+/**
+ * The current side of a change. A day of a market counts only when it and its day before both have numbers. `lateDays`: the last days of
+ * all markets have not come yet. `leftOut`: so many days (weeks, in a report with one line a week) of a market are not in it.
+ */
+export interface ComparedWindow extends Span { todayLeftOut: boolean; lateDays?: number; leftOut?: Array<{ market: string; days: number }>; weekly?: boolean }
 export interface SummaryResult {
   reportId: string
   /** All numbers here are of the markets that pay in this currency; the others are in `currencies`. */
@@ -52,6 +56,8 @@ export interface SummaryResult {
    * daily report yet and is never on one side only). null when there is no comparison.
    */
   comparedWindow: ComparedWindow | null
+  /** Files that were read in: these days stand in more than one line of the same thing, so the sums count them twice. */
+  sharedDays?: { lines: number; from: string; to: string } | null
   metrics: KpiMetric[]
   /** Empty when the report has no meaningful timeline. */
   series: Array<Record<string, number | string | null>>
@@ -108,12 +114,8 @@ export function comparisonWindow(
   const a = parse(from)
   const b = parse(to)
   if (mode === 'yoy') {
-    const shift = (d: Date) => {
-      const x = new Date(d)
-      x.setUTCFullYear(x.getUTCFullYear() - 1)
-      return iso(x)
-    }
-    return { from: shift(a), to: shift(b) }
+    // The same weekdays, 52 weeks before, as on the page Business: a Sunday is not set beside a Monday.
+    return { from: move(from, -364), to: move(to, -364) }
   }
   const days = Math.round((b.getTime() - a.getTime()) / MS_DAY) + 1
   const prevTo = new Date(a.getTime() - MS_DAY)
@@ -121,29 +123,44 @@ export function comparisonWindow(
   return { from: iso(prevFrom), to: iso(prevTo) }
 }
 
+type OfDays = Array<[market: string, day: string]>
+export interface Pairs { /** The days of the window, and of the days before, that do not count. */ now: OfDays; before: OfDays; said: Pick<ComparedWindow, 'lateDays' | 'leftOut' | 'weekly'> }
 /**
- * A change counts only the days that have numbers on both sides, as in Business (places/sums.ts). Amazon sends the last days late, and
- * the numbers of a new shop begin somewhere: counted as zero, the first was a drop and the second a rise that never were.
- * `first`: the first day before with a number; `last`: the last day of the window with one. Null: no day has both. Pure.
+ * A change counts a day of a market only when it was read and the same day before was read, the rule of the page Business (places/sums.ts):
+ * so both say the same. Amazon sends the last days late, and the numbers of a new market begin somewhere: counted as zero, the first was
+ * a drop and the second a rise that never were. A report with one line a week (`weekly`) sets the newest weeks beside as many weeks.
+ * `read`: the days of each market that have numbers, or that Amazon sent as empty. Null: nothing has both sides. Pure.
  */
-export function onBothSides(compared: ComparedWindow, before: Span, first: string | null, last: string | null): { compared: ComparedWindow; before: Span } | null {
-  if (!first || !last) return { compared, before } // one side is empty: there is no change to tell, and none is made up
-  const early = Math.max(0, gap(before.from, first)), late = Math.max(0, gap(last, compared.to)), days = gap(compared.from, compared.to) + 1 - early - late
-  if (days <= 0) return null
-  if (!early && !late) return { compared, before }
-  return { compared: { ...compared, from: move(compared.from, early), to: move(compared.to, -late), ...(late ? { lateDays: late } : {}), ...(early ? { days } : {}) }, before: { from: move(before.from, early), to: move(before.to, -late) } }
-}
-
-/** The same for a report with one line a week: 30 days hold four weeks or five, so the newest weeks of each side are set side by side. Pure. */
-export function sameWeeks(compared: ComparedWindow, before: Span, starts: readonly string[]): { compared: ComparedWindow; before: Span } | null {
-  const inside = (w: Span) => starts.filter((x) => x >= w.from && x <= w.to).sort(), now = inside(compared), then = inside(before), weeks = Math.min(now.length, then.length)
-  if (!weeks) return { compared, before }
-  if (now.length === then.length) return { compared, before }
-  return { compared: { ...compared, from: now[now.length - weeks]!, weeks }, before: { from: then[then.length - weeks]!, to: before.to } }
+export function pairDays(now: Span, before: Span, read: ReadonlyMap<string, ReadonlySet<string>>, weekly = false): Pairs | null {
+  const out: Pairs = { now: [], before: [], said: {} }, length = gap(now.from, now.to) + 1, left = new Map<string, string[]>()
+  let pairs = 0
+  for (const [market, days] of read) {
+    const gone: string[] = []
+    if (weekly) {
+      const inside = (w: Span) => [...days].filter((d) => d >= w.from && d <= w.to).sort(), a = inside(now), b = inside(before), n = Math.min(a.length, b.length)
+      for (const day of a.slice(0, a.length - n)) { out.now.push([market, day]); gone.push(day) }
+      for (const day of b.slice(0, b.length - n)) { out.before.push([market, day]); gone.push(day) }
+      pairs += n
+    } else for (let i = 0; i < length; i++) {
+      const day = move(now.from, i), then = move(before.from, i)
+      if (days.has(day) && days.has(then)) { pairs++; continue }
+      out.now.push([market, day]); out.before.push([market, then]); gone.push(day)
+    }
+    if (gone.length) left.set(market, gone)
+  }
+  if (!pairs) return null
+  const first = [...left.values()][0], tail = !weekly && !!first && left.size === read.size && first.every((day, i) => day === move(now.to, i + 1 - first.length)) && [...left.values()].every((x) => x.join() === first.join())
+  out.said = !first ? {} : tail ? { lateDays: first.length } : { leftOut: [...left].map(([market, days]) => ({ market, days: days.length })).sort((a, b) => b.days - a.days || a.market.localeCompare(b.market)), ...(weekly ? { weekly } : {}) }
+  return out
 }
 
 /** Postgres date_trunc unit for a bucket. */
 const TRUNC: Record<Bucket, string> = { day: 'day', week: 'week', month: 'month' }
+
+async function sharedDays(from: string, to: string): Promise<SummaryResult['sharedDays']> {
+  const [x] = await prisma.$queryRawUnsafe<Array<{ lines: number; from: string; to: string }>>(SHARED_DAYS, from, to)
+  return x?.lines ? x : null
+}
 
 export async function reportSummary(
   asked: ReportQuery & { compare?: CompareMode; metrics?: string[]; /** Markets of two currencies: the one to tell. */ currency?: string | null },
@@ -175,11 +192,13 @@ export async function reportSummary(
   ).slice(0, 6)
   const metrics = (chosen.length ? chosen : allMetrics.slice(0, 5).map((m) => m.id)).map((id) => byId.get(id)!)
 
-  const totalsFor = async (from: string | null, to: string | null) => {
-    const { whereSql, params } = buildFiltersFor(spec, { ...q, from, to })
+  /** `without`: days of a market that do not count. */
+  const totalsFor = async (from: string | null, to: string | null, without: OfDays = []) => {
+    const { whereSql, params } = buildFiltersFor(spec, { ...q, from, to }), n = params.length
+    const not = without.length ? ` AND NOT EXISTS (SELECT 1 FROM unnest($${n + 1}::text[], $${n + 2}::date[]) AS o(m, d) WHERE o.m = ${spec.marketCol} AND o.d = (${spec.dateCol})::date)` : ''
     const sel = metrics.map((m) => `${m.sql} AS "${m.id}"`).join(', ')
     const rows = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      `SELECT ${sel} FROM ${spec.from} ${whereSql}`, ...params,
+      `SELECT ${sel} FROM ${spec.from} ${whereSql}${not}`, ...params, ...(not ? [without.map(([m]) => m), without.map(([, d]) => d)] : []),
     )
     return rows[0] ?? {}
   }
@@ -188,21 +207,25 @@ export async function reportSummary(
   // its days through yesterday (one more query); the tile still shows the whole window.
   const now0 = comparedWindow(compare, q.from ?? null, q.to ?? null, lastCompleteDay()), before0 = now0 ? comparisonWindow(compare, now0.from, now0.to) : null
   // Asked of all lines of these markets, without the search: a campaign that stopped is not late, its drop is real.
-  const daysWith = async (w: Span, which: 'ASC' | 'DESC' | 'ALL'): Promise<string[]> => {
+  const daysWithLines = async (w: Span) => {
     const { whereSql, params } = buildFiltersFor(spec, { reportId: q.reportId, marketplaces: q.marketplaces, from: w.from, to: w.to } as ReportQuery)
-    const rows = await prisma.$queryRawUnsafe<Array<{ day: string }>>(`SELECT ${which === 'ALL' ? 'DISTINCT ' : ''}TO_CHAR(${spec.dateCol}, 'YYYY-MM-DD') AS day FROM ${spec.from} ${whereSql} ${which === 'ALL' ? '' : `ORDER BY ${spec.dateCol} ${which} LIMIT 1`}`, ...params)
-    return rows.map((r) => r.day)
+    return prisma.$queryRawUnsafe<Array<{ market: string; day: string }>>(`SELECT DISTINCT ${spec.marketCol} AS market, TO_CHAR(${spec.dateCol}, 'YYYY-MM-DD') AS day FROM ${spec.from} ${whereSql}`, ...params)
   }
-  const sides = !now0 || !before0 ? null
-    : spec.timeSeries === false ? { compared: now0, before: before0 }
-      : spec.weekly ? sameWeeks(now0, before0, (await Promise.all([daysWith(now0, 'ALL'), daysWith(before0, 'ALL')])).flat())
-        : await Promise.all([daysWith(before0, 'ASC'), daysWith(now0, 'DESC')]).then(([first, last]) => onBothSides(now0, before0, first[0] ?? null, last[0] ?? null))
-  const compared = sides?.compared ?? null, cmpWin = sides?.before ?? null
-  const [cur, curCompared, prev] = await Promise.all([
-    totalsFor(q.from ?? null, q.to ?? null),
-    compared && (compared.from !== q.from || compared.to !== q.to) ? totalsFor(compared.from, compared.to) : Promise.resolve(null),
-    cmpWin ? totalsFor(cmpWin.from, cmpWin.to) : Promise.resolve({} as Record<string, unknown>),
-  ])
+  const sides = async () => {
+    if (!now0 || !before0) return null
+    let pairs: Pairs | null = { now: [], before: [], said: {} }
+    if (spec.timeSeries !== false && spec.marketCol) {
+      const lines = (await Promise.all([daysWithLines(now0), daysWithLines(before0)])).flat(), read = new Map<string, Set<string>>()
+      for (const x of lines) read.set(x.market, (read.get(x.market) ?? new Set()).add(x.day))
+      const sent = spec.readBy === undefined ? null : await Promise.all([now0, before0].map((w) => amazonDaysSent([...read.keys()], w.from, w.to, spec.readBy ?? undefined)))
+      for (const w of sent ?? []) for (const [market, days] of w) for (const day of days) read.get(market)!.add(day)
+      pairs = pairDays(now0, before0, read, spec.weekly)
+    }
+    if (!pairs) return null
+    const [counted, prev] = await Promise.all([pairs.now.length || now0.from !== q.from || now0.to !== q.to ? totalsFor(now0.from, now0.to, pairs.now) : null, totalsFor(before0.from, before0.to, pairs.before)])
+    return { compared: { ...now0, ...pairs.said }, before: before0, counted, prev }
+  }
+  const [cur, side] = await Promise.all([totalsFor(q.from ?? null, q.to ?? null), sides()]), cmpWin = side?.before ?? null, compared = side?.compared ?? null
 
   const num = (v: unknown): number | null => {
     if (v == null) return null
@@ -212,8 +235,8 @@ export async function reportSummary(
 
   const kpis: KpiMetric[] = metrics.map((m) => {
     const c = num(cur[m.id])
-    const cc = curCompared ? num(curCompared[m.id]) : c
-    const p = cmpWin ? num(prev[m.id]) : null
+    const cc = side?.counted ? num(side.counted[m.id]) : c
+    const p = side ? num(side.prev[m.id]) : null
     // A delta needs a real baseline. 0 → 5 is not "+∞%", it is "new", and
     // rendering infinity would be worse than rendering nothing.
     const deltaPct = cc != null && p != null && p !== 0 ? (cc - p) / Math.abs(p) : null
@@ -258,6 +281,7 @@ export async function reportSummary(
     window: { from: q.from ?? null, to: q.to ?? null },
     comparisonWindow: cmpWin,
     comparedWindow: cmpWin ? compared : null,
+    ...(spec.id === 'console-import' && q.from && q.to ? { sharedDays: await sharedDays(q.from, q.to) } : {}),
     metrics: kpis,
     series,
     bucket,

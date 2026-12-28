@@ -28,7 +28,7 @@
  */
 import prisma from '../../db.js'
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
-import { CONSOLE_LINE } from './ads-report-specs.js'
+import { CONSOLE_LINE, CONSOLE_THING } from './ads-report-specs.js'
 
 export interface ImportError {
   line: number
@@ -304,6 +304,8 @@ export interface PreviewResult {
   rowsNew: number
   rowsUnchanged: number
   rowsConflicting: number
+  /** New lines that share only some of their days with a line that was read in before: those days would stand in the report twice. */
+  rowsShared: number
   rowsSkipped: number
   rowsErrored: number
   windowStart: string | null
@@ -333,6 +335,8 @@ export async function previewImport(fileName: string, fileSize: number, text: st
   let rowsNew = 0
   let rowsUnchanged = 0
   let rowsConflicting = 0
+  // Lines that share only some days with a line of an older file: those days would stand in the report twice.
+  let rowsShared = 0
   if (parsed.rows.length) {
     const prior = await prisma.adsConsoleRow.findMany({
       where: { import: { status: 'COMMITTED' } },
@@ -344,10 +348,13 @@ export async function previewImport(fileName: string, fileSize: number, text: st
         impressions: true, clicks: true, costCents: true, salesCents: true, purchases: true,
       },
     })
-    const k = (r: Record<(typeof CONSOLE_LINE)[number], Date | string | null>) => JSON.stringify(CONSOLE_LINE.map((c) => { const v = r[c]; return v instanceof Date ? v.toISOString().slice(0, 10) : v ?? '' }))
-    const priorMap = new Map(prior.map((p) => [k(p), p]))
+    const at = (v: Date | string | null) => (v instanceof Date ? v.toISOString().slice(0, 10) : v ?? '')
+    const k = (r: Record<(typeof CONSOLE_LINE)[number], Date | string | null>, by: ReadonlyArray<(typeof CONSOLE_LINE)[number]> = CONSOLE_LINE) => JSON.stringify(by.map((c) => at(r[c])))
+    const priorMap = new Map(prior.map((p) => [k(p), p])), things = new Map<string, Array<[from: string, to: string]>>()
+    for (const p of prior) { const thing = k(p, CONSOLE_THING), days = things.get(thing) ?? []; days.push([at(p.windowStart), at(p.windowEnd)]); things.set(thing, days) }
     for (const r of parsed.rows) {
       const p = priorMap.get(k(r))
+      if (!p && things.get(k(r, CONSOLE_THING))?.some(([from, to]) => from <= r.windowEnd && to >= r.windowStart && !(from >= r.windowStart && to <= r.windowEnd))) rowsShared++
       if (!p) rowsNew++
       else if (
         p.impressions === r.impressions && p.clicks === r.clicks &&
@@ -390,7 +397,7 @@ export async function previewImport(fileName: string, fileSize: number, text: st
     status: rec.status,
     rowsRead: parsed.rowsRead,
     rowsMerged: parsed.rowsMerged,
-    rowsNew, rowsUnchanged, rowsConflicting,
+    rowsNew, rowsUnchanged, rowsConflicting, rowsShared,
     rowsSkipped: parsed.rowsSkipped,
     rowsErrored: parsed.errors.length,
     windowStart: parsed.windowStart,
