@@ -2,6 +2,7 @@
  * ISR v2 RE-6 — Rules › Automation, the pure logic (boards R14, R14b). No React, no Next: the tests import it in Node.
  *
  *   whenDoes(rule)            the "When → does" sentence from the stored trigger, conditions and actions
+ *   raiseWords / stopWords    one level for all rules (Off / Propose / Auto), and the banner after an emergency stop
  *   modeOf / capsWords        "On · mode" (Dry run / Live) and "Per day" (20 · max €500)
  *   filterRules               search · State · Trigger
  *   executionWords            a run row: Acted / Dry run / No match / Skipped / Failed + what happened
@@ -18,12 +19,66 @@ import { euros, plural, whenWords } from '../_plan/planWords'
 /** The rule form tests nothing: the test reads the saved rule. */
 export const TEST_SAVED = 'Save the rule first. Then test it on a SKU under the list, before you switch it on.'
 
-// ── Coming later (RULINGS L6: drawn, held, with the reason) ─────────────────────────────────────────────────────────
+// ── One level for all rules, and the last emergency stop (GET …/automation/state, automation-state.service.ts) ───────
 
-/** The business-wide level Off / Propose / Auto: today the level is set per rule, on the central Automations page or by Claude. */
-export const LEVEL_LATER = 'Coming later: one level for all rules. Today each rule has its own level.'
-/** Start again after an Emergency stop: the stop switches every rule off; there is no stored "stopped" state to lift. */
-export const RESTART_LATER = 'Coming later: start all again at once. Switch each rule on again in the list.'
+export type Ceiling = 'OFF' | 'PROPOSE' | 'AUTO'
+export type RuleLevel = Ceiling | 'OBSERVE'
+export interface NamedRule { id: string; name: string; level: RuleLevel }
+export interface RulesState {
+  /** The most any rule may do. A rule never does more; what it does is the lower one of this and its own level. */
+  ceiling: Ceiling
+  /** The rules that act by themselves when the ceiling is AUTO: switched on, and at Auto themselves. */
+  actAtAuto: NamedRule[]
+  /** How many rules are switched on. */
+  on: number
+  /** The rules the last emergency stop switched off and nobody switched on since; null = no stop is open. */
+  stopped: { at: string; by: string | null; rules: NamedRule[] } | null
+}
+
+export const rulesStateFrom = (body: unknown): RulesState | null => {
+  const b = body as Partial<RulesState> | null
+  return b && LEVELS.some(l => l.value === b.ceiling) && Array.isArray(b.actAtAuto) ? (b as RulesState) : null
+}
+
+export const LEVELS: ReadonlyArray<{ value: Ceiling; label: string; does: string }> = [
+  { value: 'OFF', label: 'Off', does: 'No rule runs, not even with Run now' },
+  { value: 'PROPOSE', label: 'Propose', does: 'Rules run and write down what they would do, under Runs. Nothing changes' },
+  { value: 'AUTO', label: 'Auto', does: 'Each rule does what its own level says: a live one acts inside its caps (drafts only, never sends)' },
+]
+const levelLabel = (l: Ceiling) => LEVELS.find(x => x.value === l)!.label
+
+const names = (rules: readonly { name: string }[], shown = 6) => `${rules.slice(0, shown).map(r => r.name).join(' · ')}${rules.length > shown ? ` and ${rules.length - shown} more` : ''}`
+
+/** Raising asks, with what happens then; lowering only makes the rules do less, so it is done at once (null). */
+export function raiseWords(from: Ceiling, to: Ceiling, state: Pick<RulesState, 'actAtAuto' | 'on'>): { title: string; words: string; rules: NamedRule[]; button: string } | null {
+  const rank = (l: Ceiling) => LEVELS.findIndex(x => x.value === l)
+  if (rank(to) <= rank(from)) return null
+  const on = plural(state.on, 'rule', 'rules')
+  if (to === 'PROPOSE') return { title: 'Let the rules run again?', words: `${on} ${state.on === 1 ? 'is' : 'are'} switched on. ${state.on === 1 ? 'It runs' : 'They run'} at the next check and ${state.on === 1 ? 'writes' : 'write'} down what ${state.on === 1 ? 'it' : 'they'} would do. Nothing else changes.`, rules: [], button: 'Set to Propose' }
+  const n = state.actAtAuto.length
+  return n
+    ? { title: `Let ${plural(n, 'rule', 'rules')} act by ${n === 1 ? 'itself' : 'themselves'}?`, words: 'From the next check on, without asking, inside their caps:', rules: state.actAtAuto, button: 'Set to Auto' }
+    : { title: 'Set all rules to Auto?', words: `No rule acts by itself then: of ${on} switched on, none is live. A rule that becomes live later may act.`, rules: [], button: 'Set to Auto' }
+}
+export const levelSaved = (to: Ceiling): string => `All rules: ${levelLabel(to)}. ${LEVELS.find(l => l.value === to)!.does}.`
+
+/** The banner after an emergency stop: who, when, and which rules are off since. */
+export function stopWords(stop: NonNullable<RulesState['stopped']>, now: Date = new Date()): { title: string; text: string } {
+  const n = stop.rules.length
+  return {
+    title: `Emergency stop: ${plural(n, 'rule is', 'rules are')} switched off`,
+    text: `${stop.by ?? 'Somebody'} pressed it ${whenWords(stop.at, now)}: ${names(stop.rules)}. ${n === 1 ? 'It keeps its' : 'They keep their'} settings.`,
+  }
+}
+
+/** The level a rule has when it is switched on (ads-autonomy.ts resolveAutonomy): the stored level, else its dry-run switch. */
+export function ownLevel(r: Pick<AutoRule, 'dryRun' | 'autonomyLevel'>): RuleLevel {
+  const l = r.autonomyLevel
+  return l === 'OFF' || l === 'OBSERVE' || l === 'PROPOSE' || l === 'AUTO' ? l : r.dryRun ? 'PROPOSE' : 'AUTO'
+}
+export const LEVEL_TAG: Record<RuleLevel, { word: string; tone: 'neutral' | 'info' | 'warning' }> = {
+  OFF: { word: 'Off', tone: 'neutral' }, OBSERVE: { word: 'Dry run', tone: 'info' }, PROPOSE: { word: 'Dry run', tone: 'info' }, AUTO: { word: 'Live', tone: 'warning' },
+}
 
 // ── The read ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -40,6 +95,8 @@ export interface AutoRule {
   actions: unknown
   enabled: boolean
   dryRun: boolean
+  /** The rule's own level: OFF · OBSERVE · PROPOSE · AUTO. Only AUTO acts, whatever the dry-run switch says. */
+  autonomyLevel?: string | null
   maxExecutionsPerDay: number | null
   maxValueCentsEur: number | null
   lastEvaluatedAt?: string | null
@@ -198,11 +255,19 @@ export function whenDoes(rule: Pick<AutoRule, 'trigger' | 'conditions' | 'action
   }
 }
 
-export type RuleMode = 'off' | 'dry-run' | 'live'
-
-/** On · mode: a rule switched off still shows what it would be when on (Dry run or Live). */
-export const modeOf = (r: Pick<AutoRule, 'enabled' | 'dryRun'>): { on: boolean; word: 'Dry run' | 'Live'; tone: 'info' | 'warning' } =>
-  ({ on: r.enabled, word: r.dryRun ? 'Dry run' : 'Live', tone: r.dryRun ? 'info' : 'warning' })
+/**
+ * On · mode: what the rule does when it runs, the lower one of its own level and the level of all rules. A rule switched off still
+ * shows what it would be when on. `why` = why a rule whose dry run is off does not act.
+ */
+export function modeOf(r: Pick<AutoRule, 'enabled' | 'dryRun' | 'autonomyLevel'>, ceiling: Ceiling = 'AUTO'): { on: boolean; word: string; tone: 'info' | 'warning' | 'neutral'; /** In the row: a few words, and the whole reason. */ note: string | null; why: string | null } {
+  const own = ownLevel(r)
+  if (ceiling === 'OFF') return { on: r.enabled, ...LEVEL_TAG.OFF, note: 'all rules: Off', why: 'The level of all rules is Off: no rule runs.' }
+  if (own === 'AUTO' && ceiling === 'PROPOSE') return { on: r.enabled, ...LEVEL_TAG.PROPOSE, note: 'all rules: Propose', why: 'The rule is live, but the level of all rules is Propose: it writes down what it would do.' }
+  const waits = own !== 'AUTO' && !r.dryRun
+  return { on: r.enabled, ...LEVEL_TAG[own], note: waits ? 'not at Auto yet' : null, why: waits ? NOT_LIVE : null }
+}
+/** Dry run is off, and the rule still does not act (automation-levels.ts: AUTO has its own gate). */
+export const NOT_LIVE = 'Its dry run is off, but its own level is not Auto yet, so it only writes down what it would do. Ask Claude to turn it up: Nexus allows it after 14 days and 10 runs.'
 
 /** "Per day": the runs cap and the € cap of one run ("20" · "max €500"); none → "—". */
 export const capsWords = (r: Pick<AutoRule, 'maxExecutionsPerDay' | 'maxValueCentsEur'>) => ({
@@ -288,7 +353,7 @@ const NOTHING_HANDED: Record<string, string> = {
 const ACTION_ERRORS: Record<string, string> = { VALUE_CAP_EXCEEDED: 'the order is over the most € of one run' }
 
 /** What the rule would do with this SKU now, in one line and its reason. */
-export function testVerdict(a: RuleTestAnswer, rule: Pick<AutoRule, 'trigger' | 'enabled' | 'dryRun' | 'actions'>): { tone: 'success' | 'neutral' | 'warning'; title: string; text: string } {
+export function testVerdict(a: RuleTestAnswer, rule: Pick<AutoRule, 'trigger' | 'enabled' | 'dryRun' | 'autonomyLevel' | 'actions'>, ceiling: Ceiling = 'AUTO'): { tone: 'success' | 'neutral' | 'warning'; title: string; text: string } {
   if (a.trigger === 'NOTHING') return { tone: 'neutral', title: `This rule does not see ${a.sku} now`, text: NOTHING_HANDED[rule.trigger] ?? 'Nexus has no stored suggestion for it. Suggestions are stored each night at 04:30.' }
   const missing = a.conditions.filter(c => !c.ok).length
   if (!a.matched) return { tone: 'neutral', title: `This rule leaves ${a.sku} alone`, text: a.conditions.length ? `${missing} of ${plural(a.conditions.length, 'condition', 'conditions')} ${missing === 1 ? 'does' : 'do'} not fit.` : 'Its conditions do not fit.' }
@@ -298,7 +363,7 @@ export function testVerdict(a: RuleTestAnswer, rule: Pick<AutoRule, 'trigger' | 
     const words = actionWords(stored[i]?.type === x.type ? stored[i]! : { type: x.type })
     return x.ok ? `${words}${x.pieces ? `, ${plural(x.pieces, 'piece', 'pieces')}` : ''}` : `not "${words}": ${ACTION_ERRORS[x.error ?? ''] ?? x.error ?? 'it would fail'}`
   })
-  const mode = !rule.enabled ? ' The rule is off: nothing happens until you switch it on.' : rule.dryRun ? ' It is in dry run: it only writes down what it would do.' : ''
+  const mode = !rule.enabled ? ' The rule is off: nothing happens until you switch it on.' : ceiling === 'OFF' ? ' The level of all rules is Off: nothing happens.' : modeOf(rule, ceiling).word !== 'Live' ? ' It is in dry run: it only writes down what it would do.' : ''
   return { tone: a.actions.some(x => !x.ok) ? 'warning' : 'success', title: `This rule takes ${a.sku}`, text: `It would: ${does.join(' · ') || 'nothing'}.${mode}` }
 }
 
@@ -429,13 +494,13 @@ export function ruleBody(f: RuleForm, original?: AutoRule) {
 }
 
 /** The rules as CSV (Export CSV). */
-export function rulesCsvRows(rules: readonly AutoRule[]): string[][] {
+export function rulesCsvRows(rules: readonly AutoRule[], ceiling: Ceiling = 'AUTO'): string[][] {
   return [
     ['Rule', 'When', 'Does', 'On', 'Mode', 'Most runs a day', 'Most € a run', 'Last run'],
     ...rules.map(r => {
       const w = whenDoes(r)
       const c = capsWords(r)
-      return [r.name, w.when, w.does, r.enabled ? 'on' : 'off', modeOf(r).word, c.runs, c.value.replace(/^max /, ''), r.lastExecutedAt ?? r.lastEvaluatedAt ?? '']
+      return [r.name, w.when, w.does, r.enabled ? 'on' : 'off', modeOf(r, ceiling).word, c.runs, c.value.replace(/^max /, ''), r.lastExecutedAt ?? r.lastEvaluatedAt ?? '']
     }),
   ]
 }

@@ -10,7 +10,7 @@
  *   POST /api/settings/notifications/supply-alerts/test          (Idempotency-Key) → { delivery }
  *
  * Words on the board → stored words: "Buyers" = the OPS_MANAGER role; "Where" Own only / Amazon only / Own or Amazon =
- * OWN / AMAZON / EITHER. The server never writes BOUNCED (no bounce source): a bounce is drawn "Coming later".
+ * OWN / AMAZON / EITHER. A mail becomes BOUNCED when the mail service says so at Nexus's mail door (`bouncesHeard`).
  */
 
 // ── The API's shapes (mirrors of the service's types; the web cannot import the API) ────────────────────────────────
@@ -19,6 +19,9 @@ export const ALERT_LEVELS = ['OUT', 'CRITICAL', 'LOW', 'BACK_TO_OK', 'OVER'] as 
 export type AlertLevel = (typeof ALERT_LEVELS)[number]
 export const ALERT_WHERE = ['OWN', 'AMAZON', 'EITHER'] as const
 export type AlertWhere = (typeof ALERT_WHERE)[number]
+/** How often a SKU that stays at its level is told again. ONCE = only when the level changes: the born choice. */
+export const REPEATS = ['ONCE', 'DAILY_OUT', 'WEEKLY'] as const
+export type Repeat = (typeof REPEATS)[number]
 export const WEEK_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const
 export type WeekDay = (typeof WEEK_DAYS)[number]
 
@@ -47,6 +50,7 @@ export interface SupplyAlertSettings {
   digestUserIds: string[]
   digestEmails: string[]
   webhookId: string | null
+  repeat: Repeat
 }
 
 export interface AlertWebhookView {
@@ -66,6 +70,10 @@ export interface SupplyAlertSettingsView {
   updatedAt: string | null
   updatedBy: string | null
   webhook: AlertWebhookView | null
+  /** The team: single people who can hear a level or get the digest. */
+  people?: Array<{ id: string; name: string }>
+  /** The mail service can tell this server that a mail came back. */
+  bouncesHeard?: boolean
   phonePush: false
 }
 
@@ -124,6 +132,7 @@ export interface SupplyAlertForm {
   digestUserIds: string[]
   digestEmails: string[]
   webhookId: string | null
+  repeat: Repeat
 }
 
 export function formFromSettings(s: SupplyAlertSettings): SupplyAlertForm {
@@ -136,7 +145,7 @@ export function formFromSettings(s: SupplyAlertSettings): SupplyAlertForm {
     levels, soldWithinDays: String(s.soldWithinDays), brands: [...s.brands], quietHoursOn: s.quietHoursOn, quietFrom: s.quietFrom,
     quietTo: s.quietTo, outIgnoresQuiet: s.outIgnoresQuiet, timeZone: s.timeZone, digestOn: s.digestOn, digestAt: s.digestAt,
     digestDays: [...s.digestDays], digestRoles: [...s.digestRoles], digestUserIds: [...s.digestUserIds],
-    digestEmails: [...s.digestEmails], webhookId: s.webhookId,
+    digestEmails: [...s.digestEmails], webhookId: s.webhookId, repeat: s.repeat ?? 'ONCE',
   }
 }
 
@@ -169,6 +178,7 @@ export function settingsFromForm(f: SupplyAlertForm): Omit<SupplyAlertSettings, 
     digestRoles: tidy(f.digestRoles), digestUserIds: tidy(f.digestUserIds),
     digestEmails: tidy(f.digestEmails.map((e) => e.toLowerCase())),
     webhookId: f.webhookId,
+    repeat: f.repeat,
   }
 }
 
@@ -184,6 +194,7 @@ export function putBody(saved: SupplyAlertSettings, f: SupplyAlertForm): Record<
   for (const k of ['quietHoursOn', 'quietFrom', 'quietTo', 'outIgnoresQuiet', 'timeZone', 'digestOn', 'digestAt', 'webhookId'] as const) {
     if (saved[k] !== next[k]) body[k] = next[k]
   }
+  if ((saved.repeat ?? 'ONCE') !== next.repeat) body.repeat = next.repeat
   for (const k of ['digestDays', 'digestRoles', 'digestUserIds', 'digestEmails'] as const) {
     if (!sameSet(saved[k], next[k])) body[k] = next[k]
   }
@@ -297,11 +308,34 @@ export function roleOptions(names: Readonly<Record<string, string>>, stored: rea
     .sort((a, b) => rank(a.value) - rank(b.value) || a.label.localeCompare(b.label))
 }
 
-/** "Buyers + Owner", "Owner + 2 people", "Nobody". */
-export function whoWords(roles: readonly string[], userIds: readonly string[], names: Readonly<Record<string, string>>): string {
+/** The Repeat choices, and what each one does (the hint under the field). `digestAt` = the time of the daily digest. */
+export const REPEAT_WORDS: Record<Repeat, string> = { ONCE: 'Once per level change', DAILY_OUT: 'Each day while it is Out', WEEKLY: 'Each week, on Monday' }
+export function repeatHint(r: Repeat, digestAt: string): string {
+  if (r === 'DAILY_OUT') return `Also each day at ${digestAt}: one message with every SKU that is still Out.`
+  if (r === 'WEEKLY') return `Also each Monday at ${digestAt}: one message with every SKU that is still Out, Critical or Low.`
+  return 'A SKU that stays Out is only in the digest.'
+}
+
+/** One list for "Who": the roles, then the people of the business. A stored person who left the team is kept, and says so. */
+export function whoOptions(roles: ReadonlyArray<{ value: string; label: string }>, people: ReadonlyArray<{ id: string; name: string }>, stored: readonly string[]): Array<{ value: string; label: string; group: string }> {
+  const gone = stored.filter((id) => !people.some((p) => p.id === id))
+  return [
+    ...roles.map((r) => ({ value: `role:${r.value}`, label: r.label, group: 'Roles: everybody who has it' })),
+    ...people.map((p) => ({ value: `user:${p.id}`, label: p.name, group: 'People' })),
+    ...gone.map((id) => ({ value: `user:${id}`, label: 'Somebody who left the team', group: 'People' })),
+  ]
+}
+export const whoValue = (roles: readonly string[], userIds: readonly string[]): string[] => [...roles.map((r) => `role:${r}`), ...userIds.map((u) => `user:${u}`)]
+export const splitWho = (value: readonly string[]): { roles: string[]; userIds: string[] } => ({
+  roles: value.filter((v) => v.startsWith('role:')).map((v) => v.slice(5)), userIds: value.filter((v) => v.startsWith('user:')).map((v) => v.slice(5)),
+})
+
+/** "Buyers + Owner", "Owner + Anna", "Owner + 2 people", "Nobody". */
+export function whoWords(roles: readonly string[], userIds: readonly string[], names: Readonly<Record<string, string>>, people: ReadonlyArray<{ id: string; name: string }> = []): string {
   const rank = (k: string) => (k === 'OPS_MANAGER' ? 0 : k === 'OWNER' ? 1 : 2)
   const parts = [...roles].sort((a, b) => rank(a) - rank(b)).map((k) => roleWord(k, names))
-  if (userIds.length) parts.push(`${userIds.length} ${userIds.length === 1 ? 'person' : 'people'}`)
+  const one = userIds.length === 1 ? people.find((p) => p.id === userIds[0])?.name : undefined
+  if (userIds.length) parts.push(one ?? `${userIds.length} ${userIds.length === 1 ? 'person' : 'people'}`)
   return parts.length ? parts.join(' + ') : 'Nobody'
 }
 
@@ -336,16 +370,16 @@ export const webhookListens = (w: Pick<WebhookChoice, 'events'>) => w.events.len
 const LEVEL_LABEL: Record<string, string> = { ...Object.fromEntries(ALERT_LEVELS.map((l) => [l, LEVEL_WORDS[l].label])), OK: 'OK' }
 const levelLabel = (l: string | null) => (l ? LEVEL_LABEL[l] ?? l : '?')
 
-/** The Event column: "supply.status_changed · Critical → Out", "supply.digest", "supply.test". */
+/** The Event column: "supply.status_changed · Critical → Out", "supply.digest", "supply.repeat", "supply.test". A digest row with a level is a repeat. */
 export function eventWords(d: Pick<DeliveryView, 'kind' | 'fromLevel' | 'level'>): string {
-  if (d.kind === 'DIGEST') return 'supply.digest'
+  if (d.kind === 'DIGEST') return d.level ? 'supply.repeat' : 'supply.digest'
   if (d.kind === 'TEST') return 'supply.test'
   const to = d.level === 'BACK_TO_OK' ? 'OK' : d.level
   return `supply.status_changed · ${levelLabel(d.fromLevel)} → ${levelLabel(to)}`
 }
 
-/** The Answer column. `held` = a bounce, which the server never writes yet ("Coming later"). */
-export function answerWords(d: Pick<DeliveryView, 'status' | 'answerStatus' | 'answerMs' | 'error' | 'skipReason'>): { text: string; tone: 'neutral' | 'success' | 'danger' | 'warning'; held?: boolean } {
+/** The Answer column. */
+export function answerWords(d: Pick<DeliveryView, 'status' | 'answerStatus' | 'answerMs' | 'error' | 'skipReason'>): { text: string; tone: 'neutral' | 'success' | 'danger' | 'warning' } {
   const ms = d.answerMs != null ? ` · ${d.answerMs} ms` : ''
   const code = d.answerStatus != null ? `${d.answerStatus}${d.answerStatus >= 200 && d.answerStatus < 300 ? ' OK' : ''}` : ''
   switch (d.status) {
@@ -354,12 +388,20 @@ export function answerWords(d: Pick<DeliveryView, 'status' | 'answerStatus' | 'a
     case 'PENDING': return { text: 'Sending', tone: 'neutral' }
     case 'WAITING': return { text: `Waits${d.skipReason ? ` (${d.skipReason})` : ''}`, tone: 'warning' }
     case 'SKIPPED': return { text: `Not sent${d.skipReason ? ` · ${d.skipReason}` : ''}`, tone: 'neutral' }
-    case 'BOUNCED': return { text: 'Bounced', tone: 'neutral', held: true }
+    case 'BOUNCED': return { text: 'Bounced: the mail came back', tone: 'danger' }
     default: return { text: d.status, tone: 'neutral' }
   }
 }
 
-export const BOUNCE_LATER = 'Coming later: Nexus does not hear about bounced e-mails yet, so nothing is ever marked Bounced.'
+/** What an e-mail said, in a few words: the digest, a repeat, or the SKU and its level. */
+export function mailWords(d: Pick<DeliveryView, 'kind' | 'level' | 'sku' | 'fromLevel'>): string {
+  if (d.kind === 'DIGEST') return d.level ? 'Told again' : 'Daily digest'
+  return `${d.sku ?? 'A SKU'} · ${levelLabel(d.fromLevel)} → ${levelLabel(d.level === 'BACK_TO_OK' ? 'OK' : d.level)}`
+}
+/** What Nexus can know about a mail that comes back, as it is set up now. */
+export const bounceWords = (heard: boolean): string => heard
+  ? 'A mail that comes back later is marked Bounced here, when the mail service reports it (its webhook must send “email.bounced” to Nexus).'
+  : 'The mail service cannot tell Nexus about a mail that comes back later: its webhook is not set up on this server. A mail that it refuses at once stands here.'
 
 const two = (n: number) => String(n).padStart(2, '0')
 function partsIn(iso: string, timeZone: string): { day: string; time: string } | null {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ContainerFill, SuggestionRow } from '../_suggestions/suggestionsModel'
 import { fillShort, supplierGroups, topUpCap, topUps, withTopUp, type SupplierInfo } from './supplierModel'
 import { fbaBands, restockAges } from './fbaCardModel'
-import { planRequest, planWords, recentOrders, sourceWords, toMake, woPressGate, woRef, workOrderRows, type WorkOrder } from './inHouseModel'
+import { completePlan, completeWords, firstPlace, makePlacesFrom, parsePieces, planRequest, planWords, recentOrders, sourceWords, toMake, withNote, woPressGate, woRef, workOrderRows, type WorkOrder } from './inHouseModel'
 
 function row(over: Partial<SuggestionRow> & { sku: string }): SuggestionRow {
   return {
@@ -161,6 +161,42 @@ describe('made in house', () => {
     expect(planWords('MADE-GLV', 48, 200, { id: 'cwo0043' })).toEqual({ ok: true, text: 'Work order WO-0043 planned: 48 × MADE-GLV.' })
     expect(planWords('MADE-GLV', 48, null, null).ok).toBe(false)
     expect(planWords('MADE-GLV', 48, 500, { error: 'boom' }).text).toBe('boom')
+  })
+})
+
+describe('Complete a work order', () => {
+  const wo: WorkOrder = { id: 'cwo0042', productId: 'p-MADE-GLV', quantity: 120, status: 'PLANNED', createdAt: '2026-12-14T08:00:00.000Z' }
+  const at = makePlacesFrom({ items: [], places: [{ id: 'a', code: 'IT-MAIN', name: 'Main', isDefault: true }, { id: 'b', code: 'SHOP', name: 'Shop', isDefault: false }], onHand: { 'p-MADE-GLV': { a: 1200 } } })!
+
+  it('starts with the default warehouse, or the only one; two without a default: a person picks', () => {
+    expect(firstPlace(at.places)).toBe('a')
+    expect(firstPlace([{ ...at.places[1]! }])).toBe('b')
+    expect(firstPlace([at.places[1]!, { ...at.places[1]!, id: 'c' }])).toBe('')
+    expect(makePlacesFrom({ items: [] })).toBeNull()
+  })
+  it('says what will be booked before the press: how many, where, and what lies there then', () => {
+    expect(completePlan(wo, '120', 'a', at)).toEqual({ title: 'IT-MAIN: 1,200 now → 1,320 after', words: 'The order is done with 120 pieces, as planned.', button: 'Book 120 pieces', held: null })
+    expect(completePlan(wo, '118', 'b', at)).toMatchObject({ title: 'SHOP: 0 now → 118 after', words: 'The order is done with 118 pieces, 2 fewer than planned.' })
+    expect(completePlan(wo, '1', 'a', at)).toMatchObject({ button: 'Book 1 piece' })
+    expect(completePlan(wo, '0', '', at)).toMatchObject({ title: 'No stock moves', button: 'Close with 0 pieces', held: null })
+  })
+  it('is held with the reason without a number, without a warehouse, and while it reads', () => {
+    for (const bad of ['', '2,5', '-3', 'ten', '1e9']) expect([bad, parsePieces(bad), completePlan(wo, bad, 'a', at).held]).toEqual([bad, null, 'Type how many pieces are made'])
+    expect(completePlan(wo, '5', '', at).held).toBe('Pick a warehouse')
+    expect(completePlan(wo, '5', 'a', null).held).toBe('Reading the warehouses…')
+    expect(completePlan(wo, '5', 'a', { places: [], onHand: {} }).held).toBe('No warehouse to book into')
+  })
+  it('a note goes behind the old one, so the order still says that it came from a suggestion', () => {
+    expect(withNote('Replenishment suggestion', ' two were torn ')).toBe('Replenishment suggestion · two were torn')
+    expect(sourceWords({ notes: withNote('Replenishment suggestion', 'x'), createdAt: '2026-12-14T08:00:00.000Z' })).toBe('from suggestion · 14 Dec')
+    expect(withNote(null, 'torn')).toBe('torn')
+  })
+  it('the refusals of the server are said in its words; done or cancelled closes the dialog, no answer says "press again"', () => {
+    expect(completeWords('WO-0042', 'GLV', 118, 'IT-MAIN', 200, {})).toEqual({ ok: true, done: true, sure: true, text: 'WO-0042 is done: 118 × GLV booked into IT-MAIN.' })
+    expect(completeWords('WO-0042', 'GLV', 0, null, 200, {}).text).toBe('WO-0042 is closed with 0 pieces. No stock moved.')
+    expect(completeWords('WO-0042', 'GLV', 5, 'IT-MAIN', 409, { code: 'WORK_ORDER_DONE', error: 'Done already.' })).toEqual({ ok: false, done: true, sure: true, text: 'Done already.' })
+    expect(completeWords('WO-0042', 'GLV', 5, 'IT-MAIN', 409, { code: 'WORK_ORDER_RECEIVED', error: 'Receive the rest there.' })).toMatchObject({ done: false, text: 'Receive the rest there.' })
+    expect(completeWords('WO-0042', 'GLV', 5, 'IT-MAIN', null, null)).toMatchObject({ ok: false, sure: false })
   })
 })
 

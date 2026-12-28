@@ -15,6 +15,7 @@
  */
 import { FEATURES } from '@nexus/shared/permissions'
 import prisma from '../../db.js'
+import { readCeiling, underCeiling } from '../replenishment/automation-state.service.js'
 import { repricingRuleBasis } from './row-basis.js'
 import { ADS_AUTOMATION_ADAPTERS, adsCron } from '../advertising/ads-automation-adapters.js'
 import { E1 } from '../marketing/ebay-automation-adapters.js'
@@ -395,9 +396,14 @@ const N6: AutomationAdapter = {
   previewNote: 'A saved rule against the open recommendations it would see now (or a context you give); no run row, no counter.',
   crons: ['automation-rule-evaluator'], schedule: process.env.NEXUS_AUTOMATION_RULE_SCHEDULE ?? '*/15 * * * *',
   env: () => envVerdict([flagOn('NEXUS_ENABLE_AUTOMATION_RULE_CRON', isOne('NEXUS_ENABLE_AUTOMATION_RULE_CRON'), 'OFF', 'NEXUS_ENABLE_AUTOMATION_RULE_CRON is not 1 — replenishment rules do not run.', 'Replenishment rules run.')]),
-  rows: () => rulesOf('replenishment'),
+  // Each rule as it runs now: never above the one level of all replenishment rules (Replenishment › Rules).
+  rows: async () => { const [rows, ceiling] = await Promise.all([rulesOf('replenishment'), readCeiling()]); return ceiling === 'AUTO' ? rows : rows.map((r) => ({ ...r, level: underCeiling(r.level, ceiling), ownLevel: r.level })) },
   get: (rowId: string) => ruleDetail('replenishment', rowId),
-  async state() { return fromRows(await this.rows!(), 'No replenishment rules.') },
+  async state() {
+    const [rows, ceiling] = await Promise.all([this.rows!(), readCeiling()])
+    const state = fromRows(rows, 'No replenishment rules.')
+    return ceiling === 'AUTO' || !rows.length ? state : { ...state, reason: `${state.reason} Replenishment › Rules holds all of them at ${ceiling}.` }
+  },
   explain: (opts: ExplainOptions) => ruleExplain('replenishment', opts, (ids) => recommendationWrites(exactActors(ids), opts.since)),
   runPreview: (input: PreviewInput) => previewSavedRule('replenishment', input, async (rule) => {
     const { replenishmentContextsFor } = await import('../../jobs/automation-rule-evaluator.job.js')
