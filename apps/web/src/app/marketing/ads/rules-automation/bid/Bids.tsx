@@ -7,6 +7,9 @@
  * The places come from the bar "Where": Amazon's rules and bids, eBay's beside them. One market is asked of the server as it
  * is; several markets are read for every market and kept to the chosen ones here (the bids: by the server).
  */
+import dynamic from 'next/dynamic'
+import type { AdsOverviewGaps } from '@nexus/shared/ads-overview'
+import { isAdsTestMode } from '@nexus/shared/ads-places'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { History } from 'lucide-react'
 import { EmptyState, MetricStrip, ToastProvider, type MenuItemDef } from '@/design-system/components'
@@ -14,6 +17,8 @@ import { Button } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage, useWhere } from '../../_frame'
+import { useOnlyChannel } from '../../_where/WhereProvider'
+import { asked } from '../../_overview/parts'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { Swap } from '../../_parts/Swap'
 import { useWriteBlock, useWriteBlockOf } from '../../_shell/WriteBlocked'
@@ -45,6 +50,8 @@ import { bidPage } from './rules/bidPage'
 import { useBidRuleTasks } from './rules/useBidRuleTasks'
 import { useBidRules } from './rules/useBidRules'
 import { useEbayRules } from './rules/useEbayRules'
+import { EBAY_NEW_RULE, EBAY_SUB, EBAY_TITLE, EBAY_VIEWS, ebayTiles } from './ebay'
+import { EbayReady } from './EbayReady'
 import { useRuleTasks, type Said } from '../_rules/useRuleTasks'
 import { useWaiting } from '../_rules/useWaiting'
 import { bidTiles, type ClashAnswer } from './tiles'
@@ -53,13 +60,15 @@ import './bids.css'
 
 const TITLE = 'Bids', SUB = 'A bid is what you pay for one click. Here you see who sets it, and why.', VIEWS = [{ value: 'rules', label: 'Rules' }, { value: 'keywords', label: 'Keywords' }]
 const WHERE = { only: ['amazon', 'ebay'] } as const
+/** The listings of eBay come when a person looks at their rates. */
+const EbayRates = dynamic(() => import('./EbayRates').then((m) => m.EbayRates), { ssr: false, loading: () => <ReadingLines rows={8} label="the rates of eBay" /> })
 
 export function Bids() {
   const params = useSearchParams(), router = useRouter(), query = params?.toString() ?? '', modern = useMemo(() => modernAddress(query), [query])
   // An address of the page before is written in the words of this one, once.
   useEffect(() => { if (modern !== null) router.replace(modern ? `?${modern}` : '?', { scroll: false }) }, [modern, router])
-  const { ready } = useWhere()
-  if (modern !== null || !ready) return <AdsPage title={TITLE} subtitle={SUB} where={WHERE}><ReadingLines rows={8} label="the bids" /></AdsPage>
+  const { ready } = useWhere(), ebayAlone = useOnlyChannel('ebay')
+  if (modern !== null || !ready) return <AdsPage title={ebayAlone ? EBAY_TITLE : TITLE} subtitle={ebayAlone ? EBAY_SUB : SUB} where={WHERE}><ReadingLines rows={8} label="the bids" /></AdsPage>
   return <ToastProvider><Page /></ToastProvider>
 }
 
@@ -80,7 +89,8 @@ function Page() {
   const filter = useScopeFilter(market)
 
   // ── what the address holds ──
-  const view = viewOf(q.get('view')), modes = useMemo(() => modesOf(q.get('mode')), [q]), rShows = useMemo(() => ruleShows(q.get('show')), [q]), kShows = useMemo(() => keywordShows(q.get('show')), [q]), who = useMemo(() => ownersOf(q.get('who')), [q]), match = useMemo(() => matchesOf(q.get('match')), [q])
+  // The rates are a view of eBay alone: the listings of Amazon have none.
+  const onlyEbay = !amazon && ebay, asksView = viewOf(q.get('view')), view = asksView === 'rates' && !onlyEbay ? 'rules' : asksView, modes = useMemo(() => modesOf(q.get('mode')), [q]), rShows = useMemo(() => ruleShows(q.get('show')), [q]), kShows = useMemo(() => keywordShows(q.get('show')), [q]), who = useMemo(() => ownersOf(q.get('who')), [q]), match = useMemo(() => matchesOf(q.get('match')), [q])
   const archived = q.get('archived') === '1', ruleId = q.get('rule'), bidId = q.get('bid'), asksAt = q.get('asks'), win = q.get('win'), making = q.get('builder') === 'new' || !!q.get('ruleId')
   // The search stands in the address a moment after the last key, so typing stays fast.
   const [words, setWords] = useState(() => q.get('q') ?? '')
@@ -92,8 +102,8 @@ function Page() {
   const rules = useMemo((): BidRuleRow[] | null => {
     if (amazon && !answer) return null
     const mine = amazon ? answer!.rules.filter((r) => !brainIdleHere(r, market) && inMarkets(r, several)) : []
-    // eBay's rules know no portfolio and no product: with one of them picked they are not in the choice.
-    return [...mine, ...(filter.active ? [] : eb.rows.filter((r) => inMarkets(r, ebayMarkets)))]
+    // eBay's rules know no portfolio and no product: with one of them picked they are not in the choice. With eBay alone that filter is not there.
+    return [...mine, ...(amazon && filter.active ? [] : eb.rows.filter((r) => inMarkets(r, ebayMarkets)))]
   }, [amazon, answer, eb.rows, market, several, ebayMarkets, filter.active])
   const all = useMemo(() => rules ?? [], [rules]), byId = useMemo(() => new Map(all.map((r) => [r.id, r])), [all]), places = useMemo(() => placesOf(read.answer?.rules ?? []), [read.answer])
   const plain = useMemo(() => all.filter((r) => !isBrain(r) && !r.archived), [all]), brain = all.find(isBrain) ?? null
@@ -136,7 +146,7 @@ function Page() {
   const close = useCallback(() => { if (pushed.current) { pushed.current = false; router.back() } else put({ rule: null, bid: null, asks: null, win: null, start: null, tab: null }) }, [put, router])
   const openRule = useCallback((id: string, t?: string) => show({ rule: id, tab: t ?? null }), [show]), openBid = useCallback((id: string, t?: string) => show({ bid: id, tab: t ?? 'why' }), [show])
   const rulesOrder = useRef<() => string[]>(() => []), bidsOrder = useRef<() => string[]>(() => [])
-  const goView = (v: string, more: Record<string, string | null> = {}) => { setWords(''); put({ view: v === 'keywords' ? 'keywords' : null, show: null, mode: null, who: null, match: null, archived: null, q: null, rule: null, bid: null, tab: null, asks: null, win: null, ...more }) }
+  const goView = (v: string, more: Record<string, string | null> = {}) => { setWords(''); put({ view: v === 'rules' ? null : v, rate: null, show: null, mode: null, who: null, match: null, archived: null, q: null, rule: null, bid: null, tab: null, asks: null, win: null, ...more }) }
   const clearAll = useCallback(() => { setWords(''); filter.clear({ show: null, mode: null, who: null, match: null, archived: null, q: null }) }, [filter])
   const putList = useCallback((next: Record<string, string | null>) => { if ('q' in next) { setWords(next.q ?? ''); return } put(next) }, [put])
 
@@ -149,14 +159,18 @@ function Page() {
   }, [said])
 
   // ── the tiles: one number for one word, on both views ──
-  const onlyEbay = !amazon && ebay, noEbay = onlyEbay ? eb.error : null
-  const tiles = bidTiles({
+  const noEbay = onlyEbay ? eb.error : null, gaps = useRead<AdsOverviewGaps>(onlyEbay && where.ready && where.list.state !== 'reading' ? `overview/gaps?${asked(where, null)}` : null)
+  const ofRules = bidTiles({
     rules: rules !== null && !eb.reading && !noEbay ? plain : null, rulesError: noEbay, clash: clash.data, clashError: clash.error, onlyEbay, aloneOn: view === 'rules' && modes.join() === 'AUTO', changedOn: view === 'keywords' && kShows.includes('changed'),
     acts: {
       waiting: () => { const only = plain.filter((r) => r.waiting > 0); show({ asks: only.length === 1 ? only[0]!.id : '1' }) }, order: () => show({ win: 'order' }),
       alone: () => (view === 'rules' ? put({ mode: modes.join() === 'AUTO' ? null : 'AUTO' }) : goView('rules', { mode: 'AUTO' })), changed: () => (view === 'keywords' ? put({ show: kShows.includes('changed') ? null : 'changed' }) : goView('keywords', { show: 'changed' })),
     },
   })
+  const ofEbay = onlyEbay ? ebayTiles(gaps.data ?? null, !!gaps.error, view === 'rates' ? q.get('rate') : null, (which) => (view === 'rates' && q.get('rate') === which ? put({ rate: null }) : goView('rates', { rate: which }))) : null
+  const tiles = ofEbay ? [ofRules[0]!, ofEbay[0]!, ofRules[1]!, ofEbay[1]!] : ofRules
+  // A rule of eBay is made in its own maker; with both shops chosen a person says for which one it is.
+  const newRule = onlyEbay ? EBAY_NEW_RULE : !ebay ? makerHref('bid', { market }) : [{ label: 'Amazon', note: 'What a click costs', href: makerHref('bid', { market }) }, { label: 'eBay', note: 'The rate of a listing, or a keyword bid', href: EBAY_NEW_RULE }], newHeld = onlyEbay ? mayRules : held
 
   // Back from the maker: its rule is open and says so, once.
   const [saved, setSaved] = useState<{ id: string; kind: SavedKind } | null>(null)
@@ -171,24 +185,26 @@ function Page() {
   const bid = bidId ? k.byId.get(bidId) ?? null : null, bidTo = bidToOf(q.get('to')), askTask = bidTasks.ask
   // "Set it by hand" of a take-back that the rule may not do: the window to change this bid opens once, with the old number in it. Nothing is sent by that.
   useEffect(() => { if (!bid || bidTo === null) return; if (!changeHeld([bid], canBids)) askTask({ kind: 'change', rows: [bid], to: bidTo }); put({ to: null }) }, [bid, bidTo, canBids, askTask, put])
-  const viewSwitch = { views: VIEWS, view, onView: (v: string) => goView(v) }
+  const viewSwitch = { views: onlyEbay ? EBAY_VIEWS : VIEWS, view, onView: (v: string) => goView(v) }
 
   // What was just saved, with the way back: in the open window, else above the list.
   const news = said && <div ref={newsAt} className="ads-b-line" role="status" data-tone={said.tone}><span>{said.words}</span>{said.back && <Button size="xs" variant="link" heldReason={backing ? 'Taking back…' : null} onClick={() => void (async () => { setBacking(true); const r = await said.back!(); setBacking(false); setSaid(r) })()}><Swap now={backing ? 'Taking back…' : 'Take back'} all={['Taking back…']} /></Button>}<Button size="xs" variant="link" onClick={() => setSaid(null)}>Close</Button></div>
   return (
-    <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button>}>
+    <AdsPage title={onlyEbay ? EBAY_TITLE : TITLE} subtitle={onlyEbay ? EBAY_SUB : SUB} where={WHERE} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button>}>
       <MetricStrip metrics={tiles} />
       {others > 0 && view === 'rules' && markets && <div className="ads-b-line"><span><b>{plural(others, 'rule')}</b> {others === 1 ? 'works' : 'work'} only in other markets</span><Button size="xs" variant="link" onClick={() => where.set({ markets: null, places: null })}>Show all markets</Button></div>}
       {!opened && news}
-      {filter.state === 'failed' && <NotRead what="The lists of the filters" onRetry={filter.retry}>{filter.active ? 'You see all rules until they are read.' : 'You can work without them.'}</NotRead>}
+      {amazon && filter.state === 'failed' && <NotRead what="The lists of the filters" onRetry={filter.retry}>{filter.active ? 'You see all rules until they are read.' : 'You can work without them.'}</NotRead>}
       {amazon && read.err && read.answer && <NotRead what="The rules" onRetry={() => void read.load()}>You see the rules of before. {read.err}</NotRead>}
-      {eb.error && <NotRead what="The eBay rules" onRetry={() => void eb.load()}>The list shows Amazon only. {eb.error}</NotRead>}
-      {onlyEbay && view === 'rules' && <div className="ads-b-line"><span>The rate of each listing and the rules that remove an ad stand on their own pages.</span><AdsLink className="ads-link" href="/marketing/ads/campaigns?chs=ebay">Rates</AdsLink><AdsLink className="ads-link" href="/marketing/ads/ebay/automation">All eBay rules</AdsLink></div>}
-      {view === 'rules' ? (
-        <RulesList page={bidPage} room={ROOM} brainMenu={brainMenu} unread={amazon && !!read.err && !read.answer} lines={amazon && read.err && !read.answer ? [] : lines} brain={brainLine} total={archived ? all.filter((r) => r.archived).length : plain.length} archivedCount={all.filter((r) => r.archived).length} viewSwitch={viewSwitch} filter={filter} modes={modes} shows={rShows} archived={archived} q={words} put={putList} clearAll={clearAll}
-          draft={draft} setDraft={setDraft} tasks={ruleTasks} held={mayRules} newHeld={held} newHref={makerHref('bid', { market })} open={openRule} openOrder={(id) => show({ win: 'order', start: id })} order={rulesOrder}
-          nothing={amazon && read.err && !read.answer ? <NotRead what="The rules" onRetry={() => void read.load()}>{read.err}</NotRead> : !all.some((r) => !isBrain(r)) && !filter.active ? <EmptyState title="No bid rule yet" description="A rule changes bids for you: for example, lower the bid of a keyword that costs too much." action={held ? undefined : <Button size="sm" variant="primary" asChild><AdsLink href={makerHref('bid', { market })}>Make a rule</AdsLink></Button>} /> : undefined} />
-      ) : <KeywordsList k={k} clashes={clashIds} viewSwitch={viewSwitch} filter={filter} who={who} shows={kShows} match={match} q={words} put={putList} clearAll={clearAll} tasks={bidTasks} may={may} setMay={setMay} open={openBid} order={bidsOrder} />}
+      {eb.error && <NotRead what="The eBay rules" onRetry={() => void eb.load()}>{onlyEbay ? '' : 'The list shows Amazon only. '}{eb.error}</NotRead>}
+      {onlyEbay && view === 'rules' && <div className="ads-b-line"><span>Rules that take a listing out, or stop a keyword, stand on the page of all eBay rules.</span><AdsLink className="ads-link" href="/marketing/ads/ebay/automation">All eBay rules</AdsLink></div>}
+      {view === 'rates' ? <EbayRates q={words} onWords={setWords} which={q.get('rate')} markets={ebayMarkets} testMode={where.places.some((p) => p.channel === 'EBAY' && isAdsTestMode(p.whyReadOnly))} views={viewSwitch.views} onView={viewSwitch.onView} onChanged={() => void gaps.again()} />
+      : view === 'rules' ? (<>
+        <RulesList page={bidPage} room={ROOM} brainMenu={brainMenu} unread={amazon && !!read.err && !read.answer} lines={amazon && read.err && !read.answer ? [] : lines} brain={brainLine} total={archived ? all.filter((r) => r.archived).length : plain.length} archivedCount={all.filter((r) => r.archived).length} viewSwitch={viewSwitch} filter={onlyEbay ? undefined : filter} modes={modes} shows={rShows} archived={archived} q={words} put={putList} clearAll={clearAll}
+          draft={draft} setDraft={setDraft} tasks={ruleTasks} held={mayRules} newHeld={newHeld} newHref={newRule} open={openRule} openOrder={(id) => show({ win: 'order', start: id })} order={rulesOrder}
+          nothing={amazon && read.err && !read.answer ? <NotRead what="The rules" onRetry={() => void read.load()}>{read.err}</NotRead> : !all.some((r) => !isBrain(r)) && !filter.active ? <EmptyState title={onlyEbay ? 'No rule for a rate or a bid yet' : 'No bid rule yet'} description={onlyEbay ? 'A rule changes rates for you: for example, lower the rate of a listing whose ads cost too much.' : 'A rule changes bids for you: for example, lower the bid of a keyword that costs too much.'} action={newHeld ? undefined : <Button size="sm" variant="primary" asChild><AdsLink href={onlyEbay ? EBAY_NEW_RULE : makerHref('bid', { market })}>Make a rule</AdsLink></Button>} /> : undefined} />
+        {onlyEbay && !archived && <EbayReady held={newHeld} />}
+      </>) : <KeywordsList key={onlyEbay ? 'ebay' : 'all'} k={k} clashes={clashIds} viewSwitch={viewSwitch} onlyEbay={onlyEbay} filter={filter} who={who} shows={kShows} match={match} q={words} put={putList} clearAll={clearAll} tasks={bidTasks} may={may} setMay={setMay} open={openBid} order={bidsOrder} />}
 
       {ruleId && !making && (rule && isBrain(rule)
         ? <BrainWindow news={news} row={rule} tab={brainTab} onTab={(t) => put({ tab: t })} nav={nav(rulesOrder.current, ruleId, (id) => put({ rule: id, tab: null }), 'rule')} market={market} lists={lists} held={held} tasks={brainTasks} onClose={close} returnFocusTo={cell(ruleId)} />

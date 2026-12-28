@@ -23,9 +23,9 @@ export function AiAdvertising() {
   return (
     <AdsPage where title="AI Advertising" subtitle={SUB[tab]} actions={tab === 'goals' && amazon.on ? <HeadDates days={q.get('from') ? daysOf(q) : null} onDays={(d) => put(d ? { ...d } : { from: null, to: null })} /> : undefined}>
       <Tabs size="lg" overflow="scroll" ariaLabel="Parts of AI Advertising" tabs={[{ id: 'goals', label: 'Goals' }, { id: 'brain', label: 'Nexus Brain' }]} active={tab} onChange={(id) => put({ tab: id === 'goals' ? null : id, open: null, btab: null, gtab: null }, true)} />
-      {ready && amazon.on && ebay && <p className="ads-small ads-sub">You see Amazon here. On eBay a rule keeps your rate inside your margin: <AdsLink className="ads-link" href="/marketing/ads/rules-automation/bid?chs=ebay">Bids and rates</AdsLink>.</p>}
+      {ready && amazon.on && ebay && <p className="ads-small ads-sub">You see Amazon here. On eBay a rule keeps your rate inside your margin: <AdsLink className="ads-link" href="/marketing/ads/rules-automation/bid?chs=ebay">Rates and bids</AdsLink>.</p>}
       {!ready ? <ReadingLines rows={8} label="where you look" />
-        : !amazon.on ? <Card title="Only on Amazon"><EmptyState icon={<Sparkles size={24} aria-hidden />} title="Goals and the Brain work on Amazon only" description="On eBay a rule can keep your rate inside your margin. That one rule does most of the work there." action={<Button asChild><AdsLink href="/marketing/ads/rules-automation/bid?chs=ebay">Open the eBay rules</AdsLink></Button>} /></Card>
+        : !amazon.on ? <Card title="Only on Amazon"><EmptyState icon={<Sparkles size={24} aria-hidden />} title="Goals and the Brain work on Amazon only" description="On eBay a rule can keep your rate inside your margin. That one rule does most of the work there." action={<span className="ads-row tight"><Button variant="primary" asChild><AdsLink href="/marketing/ads/rules-automation/bid?chs=ebay">Open rates and bids</AdsLink></Button><Button onClick={() => where.set({ channels: ['amazon'], markets: null, places: null })}>Show Amazon</Button></span>} /></Card>
           : tab === 'brain' ? <Brain key={markets?.join(',') ?? 'all'} q={q} put={put} where={where} markets={markets} /> : <Goals key={markets?.join(',') ?? 'all'} q={q} put={put} where={where} markets={markets} />}
     </AdsPage>
   )
