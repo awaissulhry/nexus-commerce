@@ -115,6 +115,7 @@ import type { Stopper } from '../services/advertising/stop-writes.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { keptValues, WHOLE_PLAN } from '../services/advertising/hourly-plans/values.js'
 import { makersMoney } from '../services/advertising/makers/money.js'
+import { olderMoney } from '../services/advertising/older-money.js'
 import { adMoneyOnly, seesRight } from '../lib/auth/sees-money.js'
 
 /**
@@ -274,6 +275,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   /** Money is taken out for a person who may not see it (makers/money.ts). */
   const MONEY = { preSerialization: makersMoney() }
   pressHooks(fastify) // a press of a person that asks for the 20 seconds is one thing: one time, one id
+  olderMoney(fastify) // the older reads: closed, or without the money, for who may not see it
   // Phase 4 — invalidate the ads read cache after any successful write so an
   // operator never sees a stale number right after an edit. Scoped to this
   // plugin's routes; GETs and failures are ignored.

@@ -59,7 +59,8 @@ export async function setSpendCeiling(b: SpendCeilingInput, actor: string): Prom
   const row = await prisma.adSpendCeiling.upsert({
     where: { grain_scopeId: workspaceKey({ grain: b.grain, scopeId: b.scopeId }) },
     create: { grain: b.grain, scopeId: b.scopeId, label: b.label.trim(), dailyCapCents: b.dailyCapCents ?? null, enabled: b.enabled ?? true, note: b.note ?? null, createdBy: 'operator' },
-    update: { label: b.label.trim(), dailyCapCents: b.dailyCapCents ?? null, ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(b.note !== undefined ? { note: b.note } : {}) },
+    update: { label: b.label.trim(), dailyCapCents: b.dailyCapCents, // null: opened but not set; left out: as it is
+      ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(b.note !== undefined ? { note: b.note } : {}) },
   })
   await audit(actor, 'set_spend_ceiling', 'SPEND_CEILING', row.id, config(before), config(row), `${row.grain} ${row.label}: ${row.dailyCapCents ?? 'not set'}¢/day${row.enabled ? '' : ' (off)'}`)
   return done({ ceiling: row })
@@ -99,7 +100,8 @@ export async function setBidPolicy(b: BidPolicyInput, actor: string): Promise<Se
   const row = await onceMore(() => prisma.adBidPolicy.upsert({
     where: { grain_scopeId: workspaceKey({ grain, scopeId }) },
     create: { grain, scopeId, label, minBidCents: b.minBidCents ?? null, maxBidCents: b.maxBidCents ?? null, enabled: b.enabled ?? true, note: b.note ?? null, createdBy: 'operator' },
-    update: { label, minBidCents: b.minBidCents ?? null, maxBidCents: b.maxBidCents ?? null, ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(b.note !== undefined ? { note: b.note } : {}) },
+    update: { label, minBidCents: b.minBidCents, maxBidCents: b.maxBidCents, // null: none; left out: as it is
+      ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(b.note !== undefined ? { note: b.note } : {}) },
   }))
   await audit(actor, 'set_bid_policy', 'BID_POLICY', row.id, config(before), config(row), `${row.grain} ${row.label}: ${row.minBidCents ?? '–'}¢…${row.maxBidCents ?? '–'}¢${row.enabled ? '' : ' (off)'}`)
   return done({ policy: row })

@@ -50,6 +50,7 @@ import { logger } from '../utils/logger.js'
 import { EBAY_MANAGED_STATUSES } from '../services/ads-core/campaign-status.js'
 import { EBAY_MARKETPLACE_SHORT, marketplaceShort } from '../services/ads-core/ebay-marketplace.js'
 import { makersMoney } from '../services/advertising/makers/money.js'
+import { olderMoney } from '../services/advertising/older-money.js'
 import { adMoneyOnly } from '../lib/auth/sees-money.js'
 
 const SHORT_BY_MKT = EBAY_MARKETPLACE_SHORT // D3 — one shared map
@@ -80,6 +81,7 @@ async function listingTitles(items: ReadonlyArray<string | null>): Promise<Map<s
 
 const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   const withoutKeys = financialFilterHookWith(EBAY_ADS_MONEY)
+  olderMoney(app) // what only one address calls money
   // The rules, the alerts and the weekly digest also write amounts into sentences ("ad fees €12.30 are …").
   app.addHook('preSerialization', async (req, reply, body) => { const left = await withoutKeys(req, reply, body); return rightsOf(req).adSpend ? left : wordsWithoutAmounts(left) })
   /** A file of changes is bids and budgets: closed without the right to see the money of the ads. */
