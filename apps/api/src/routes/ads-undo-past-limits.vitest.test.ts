@@ -115,8 +115,8 @@ describe('"Take back" to a value that is past a limit of the person now', () => 
     const press = async (executionId: string) => { const ids: string[] = []; for (const body of [{ dailyBudget: 15, status: 'PAUSED' }, { dailyBudget: 12 }]) ids.push((await send('PATCH', '/advertising/campaigns/pair-1', { ...body, applyImmediately: true })).body.actionLogId); await inside(() => db().advertisingActionLog.updateMany({ where: { id: { in: ids } }, data: { executionId } })); return () => send('POST', `/advertising/changes/${ids[1]}/undo`) }
     // €16 of today are used by the test before: €24 fit under €25.
     const first = await press('twice-1'); await cap(2500); expect(await first()).toMatchObject({ status: 200, body: { reversed: 2 } }); expect(await budget('pair-1')).toBe(20)
-    // €24 are used now. Under €29 the first move fits and the second does not: one question, and nothing goes back by half.
-    const second = await press('twice-2'); await cap(2900); expect(await second()).toMatchObject({ status: 409, body: { reversed: 0, needsConfirmation: { changes: 1, limits: [{ limit: 'spend_ceiling' }] } } }); expect(await budget('pair-1')).toBe(12)
+    // €19 are used now (a line with a state is not counted there). Under €24 the first move fits and the second does not: one question, and nothing goes back by half.
+    const second = await press('twice-2'); await cap(2400); expect(await second()).toMatchObject({ status: 409, body: { reversed: 0, needsConfirmation: { changes: 1, limits: [{ limit: 'spend_ceiling' }] } } }); expect(await budget('pair-1')).toBe(12)
     await inside(() => db().adSpendCeiling.deleteMany({})); expect(await second()).toMatchObject({ status: 200, body: { reversed: 2 } })
   })
   it('inside the limits nothing is asked', async () => { const [id] = await lowered('one', { b: 50 }); expect(await send('POST', `/advertising/changes/${id}/undo`)).toMatchObject({ status: 200, body: { reversed: 1 } }) })
