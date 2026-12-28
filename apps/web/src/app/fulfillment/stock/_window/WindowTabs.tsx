@@ -26,8 +26,6 @@ import { Button, Tag } from '@/design-system/primitives'
 import { HeldForNote, LentUsageNote, MovementUsedBy, PoolSourceNote } from '@/app/_shared/stock-pool/PoolSourceTag'
 import { centsWords } from '../../_lib/money'
 import { clockWords, whenWords } from '../../_lib/whenWords'
-import { comingLater } from '../../_lib/heldWords'
-import { stockLink } from '../_overview/overviewLinks'
 import { stockHref } from '../_lib/stockRoutes'
 import {
   channelRows, costView, locationCodes, locationRows, lotRows, movementRows, reservationRows, serialSummary, serialWords,
@@ -102,7 +100,6 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
   const fbaRow = view.apart.find((r) => r.kind === 'fba')
   const fbaHref = stockHref('amazonFba')
   const locHref = stockHref('locations')
-  const countHeld = comingLater('a count of one product. Until then, start a count in Stock › Counts')
   const po = (bundle.atp?.openPurchaseOrders ?? []).find((p) => p.countsAsSupply && p.remainingUnits > 0)
   const ship = (bundle.atp?.openShipments ?? []).find((x) => x.countsAsSupply && x.remainingUnits > 0)
   const incoming = po
@@ -152,7 +149,7 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
     <div className={s.stack}>
       {notes}
       {phone ? locationCards : (
-        <Card title="Stock by location" actions={<Button size="sm" heldReason={countHeld}>Count this product</Button>}
+        <Card title="Stock by location" actions={<Button size="sm" heldReason={adjustHeld} onClick={() => onAdjust(view.own[0]!)}>Count this product</Button>}
           foot="Kept apart rows (lock) are never added to own stock. In transit counts at the receiving warehouse.">
           <div className={s.tableWrap}>
             <SummaryTable label={`Stock of ${bundle.product.sku} by location`} density="roomy"
@@ -360,12 +357,10 @@ export function MovementsTab({ bundle, timeZone }: { bundle: ProductBundle; time
     setPage((p) => (r.ok && r.body ? { ...p, rows: [...p.rows, ...r.body.movements], next: r.body.nextCursor, reading: false } : { ...p, reading: false, failed: true }))
   }
   const rows = movementRows(page.rows, locationCodes(bundle), timeZone)
-  const all = stockLink('movements', { sku: bundle.product.sku })
+  const all = stockHref('movements', { sku: bundle.product.sku })
   const title = page.total != null ? `Movements · last ${rows.length} of ${n(page.total)}` : `Movements · last ${rows.length}`
   return (
-    <Card title={title} actions={all
-      ? <Link className={s.link} href={all}>{page.total != null ? `Open all ${n(page.total)} in Movements` : 'Open in Movements'}</Link>
-      : <Button size="sm" variant="quiet" heldReason={comingLater('the Movements page')}>Open in Movements</Button>}
+    <Card title={title} actions={<Link className={s.link} href={all}>{page.total != null ? `Open all ${n(page.total)} in Movements` : 'Open in Movements'}</Link>}
       foot={page.failed ? 'Could not read the full list: these are the last movements the product read returned.' : undefined}>
       <div className={s.tableWrap}>
         <SummaryTable stackOnPhone label={`Movements of ${bundle.product.sku}`}

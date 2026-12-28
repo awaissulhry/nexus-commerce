@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  actionTargets, channelCards, driftCount, expandMasterIds, filterListingRows, heldBanners, listingConfirmWords, listingTickWords,
-  modeWords, numbersTiles, productConfirmWords, productTickWords, productTick, productTickable, readAnswer, readProductTicks, rowTickable, sortListingRows, tickedAmazonRows, syncTotal, tickedIds, tickedListings, variantTick, variantTickable, withVariantFaces,
+  actionTargets, channelCards, driftCount, expandMasterIds, filterListingRows, heldBanners, lastPushWords, listingConfirmWords, listingTickWords,
+  modeWords, numbersTiles, productConfirmWords, productTickWords, productTick, productTickable, publishSaid, readAnswer, readProductTicks, rowTickable, sendingWords, sortListingRows, tickedAmazonRows, syncTotal, tickedIds, tickedListings, variantTick, variantTickable, withVariantFaces,
   type ProductMaster, type Row, type SyncPolicy,
 } from './syncModel'
 import { parseSyncParams } from './syncParams'
@@ -63,6 +63,15 @@ describe('channel cards and held banners', () => {
     expect(etsy.held?.channel).toBe('ETSY')
     expect(etsy.newListings).toBe('held')
     expect(etsy.markets).toEqual([{ code: 'GLOBAL', held: true, newHeld: true }])
+  })
+  it('says live or a dry run, the last number that arrived and what failed; on a dry run nothing is "Sending"', () => {
+    const when = { now: Date.parse('2026-12-14T10:00:00Z'), timeZone: 'Europe/Rome' }
+    const live = { channel: 'EBAY', mode: 'live', lastSentAt: '2026-12-14T08:20:00Z', failed24h: 2 }
+    const dry = { channel: 'ETSY', mode: 'dry-run', lastSentAt: null, failed24h: 0 }
+    expect([publishSaid(live).words, publishSaid(dry).words, publishSaid({ ...dry, mode: 'gated' }).words, publishSaid(undefined).words]).toEqual(['Publish: live', 'Publish: dry run', 'Publish: off', 'Publish: …'])
+    expect([sendingWords(live, false), sendingWords(live, true), sendingWords(dry, false), sendingWords(undefined, false)]).toEqual(['Sending', 'Sending · part held', 'Nothing is sent', 'Sending'])
+    expect(lastPushWords(live, when)).toEqual({ last: 'Today 09:20', failed: '2 failed in 24 h', bad: true })
+    expect(lastPushWords(dry, when)).toEqual({ last: 'None in 30 days', failed: 'none failed in 24 h', bad: false })
   })
   it('one banner per held policy, with the rows it holds and who held it', () => {
     const audit = [{ id: 'a', createdAt: '2026-12-09T16:02:00Z', actor: 'owner@x', scopeType: 'POLICY', scopeName: 'ETSY:*', field: 'pushesPaused', after: { pushesPaused: true } }]

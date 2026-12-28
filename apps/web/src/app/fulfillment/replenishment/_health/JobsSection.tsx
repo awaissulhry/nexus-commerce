@@ -3,7 +3,8 @@
 /**
  * Health › Nightly jobs (boards R18, R18b, R18P).
  *
- *   Banner   "2 of 11 jobs need a look" (failed, partly, late) with one line per job; danger when one failed
+ *   Banner   "2 of 11 jobs need a look" (failed, partly, late) with one line per job; danger when one failed;
+ *            "Show the SKUs" lists what the last run failed on, each opens its window
  *   List     Job (name + its env flag) · When (UTC, Rome in grey) · Scheduled (On / Off / Outbound, read live from the
  *            scheduler — read only here) · Last run (pill + Rome time + duration) · What it did (the run's own summary)
  *            · Run now / Dry run (auto-PO) / Open (Outbound › FBA)
@@ -13,23 +14,23 @@
  */
 import { useMemo, useState } from 'react'
 import { AlertTriangle, Clock, Filter, Info, Play, Search, XCircle } from 'lucide-react'
-import { Banner, Card, EmptyState } from '@/design-system/components'
+import { Banner, Card, EmptyState, Modal } from '@/design-system/components'
 import { GridCard, csvFileName, downloadCsv } from '@/design-system/grid'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { FilterBar, GridToolbar } from '@/design-system/patterns'
-import { Button, Input, Pill, Skeleton, Tag } from '@/design-system/primitives'
+import { Button, Input, Pill, Skeleton } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { ReadError } from '../../_ui/ReadError'
 import { PlanFooter } from '../_plan/PlanFooter'
 import { readFailedWords } from '../_plan/planWords'
 import {
-  LAST_RUN_FILTER_WORDS, SCHEDULED_FILTER_WORDS, countWords, didWords, filterJobs, filterWords, firstRunWords, gateWords,
+  LAST_RUN_FILTER_WORDS, SCHEDULED_FILTER_WORDS, countWords, didWords, failedSkusOf, failedSkusWords, filterJobs, filterWords, firstRunWords, gateWords,
   jobAction, jobState, jobsCsv, lastRunWords, lookWords, needsLook, noRunYet, scheduledWords, whenWords,
   type HealthAnswer, type HealthJob, type LastRunFilter, type ScheduledFilter,
 } from './healthModel'
 import s from './health.module.css'
 
-export const LOOK_HELD = 'Coming later: a run does not list the SKUs it failed on yet.'
+export const NO_SKUS = 'The last run named no SKU: look at the job, not at one product'
 
 export interface JobsSectionProps {
   answer: HealthAnswer | null
@@ -46,9 +47,11 @@ export interface JobsSectionProps {
   onRun: (job: HealthJob) => void
   onDryRun: (job: HealthJob) => void
   onPipeline: () => void
+  /** The SKU window on a tab, over this page. */
+  windowHref: (sku: string, tab: 'forecast' | 'supplier') => string
 }
 
-export function JobsSection({ answer, error, reading, narrow, now, runHeld, writeHeld, busy, onRetry, onRun, onDryRun, onPipeline }: JobsSectionProps) {
+export function JobsSection({ answer, error, reading, narrow, now, runHeld, writeHeld, busy, onRetry, onRun, onDryRun, onPipeline, windowHref }: JobsSectionProps) {
   const [q, setQ] = useState('')
   const [scheduled, setScheduled] = useState<ScheduledFilter[]>([])
   const [lastRun, setLastRun] = useState<LastRunFilter[]>([])
@@ -61,6 +64,8 @@ export function JobsSection({ answer, error, reading, narrow, now, runHeld, writ
   const page = shown.slice(offset, offset + pageSize)
   const filtered = !!(q.trim() || scheduled.length || lastRun.length)
   const look = useMemo(() => needsLook(jobs, now), [jobs, now])
+  const failedSkus = useMemo(() => failedSkusOf(jobs, now), [jobs, now])
+  const [skusOpen, setSkusOpen] = useState(false)
   const clear = () => { setQ(''); setScheduled([]); setLastRun([]); setOffset(0) }
 
   const action = (j: HealthJob) => {
@@ -178,7 +183,7 @@ export function JobsSection({ answer, error, reading, narrow, now, runHeld, writ
           tone={failedOne ? 'danger' : 'warning'}
           icon={failedOne ? <XCircle size={16} aria-hidden /> : <AlertTriangle size={16} aria-hidden />}
           title={`${look.length} of ${jobs.length} jobs need a look`}
-          action={<Button size="sm" touch={narrow} heldReason={LOOK_HELD}>Show the SKUs <Tag>Coming later</Tag></Button>}
+          action={<Button size="sm" touch={narrow} heldReason={failedSkus.length ? null : NO_SKUS} onClick={() => setSkusOpen(true)}>Show the SKUs</Button>}
         >
           {look.map(j => lookWords(j, now)).join('. ')}.
         </Banner>
@@ -226,6 +231,18 @@ export function JobsSection({ answer, error, reading, narrow, now, runHeld, writ
       >
         {body}
       </GridCard>
+      {skusOpen && failedSkus.length > 0 && (
+        <Modal open size="sm" onClose={() => setSkusOpen(false)} title="The SKUs the last run failed on" subtitle="What the run could not do for them stays as it was. Open one to see what is wrong." footer={<Button onClick={() => setSkusOpen(false)}>Close</Button>}>
+          <div className={s.cardBody}>
+            {failedSkus.map(f => (
+              <section key={f.key} className={s.cellStack} aria-label={failedSkusWords(f)}>
+                <strong>{failedSkusWords(f)}</strong>
+                {f.skus.map(sku => <span key={sku}><Button size="sm" variant="link" touch={narrow} asChild><Link href={windowHref(sku, f.tab)} scroll={false} onClick={() => setSkusOpen(false)}>{sku}</Link></Button></span>)}
+              </section>
+            ))}
+          </div>
+        </Modal>
+      )}
       {narrow && answer && <span className={s.phoneFoot}><Info size={13} aria-hidden /> Times in Rome.</span>}
     </>
   )

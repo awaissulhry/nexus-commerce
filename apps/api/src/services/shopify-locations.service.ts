@@ -238,6 +238,8 @@ export async function listShopifyLocationsWithStock(): Promise<Array<{
   isActive: boolean
   skuCount: number
   totalQuantity: number
+  /** When Shopify last sent a stock number of this location to Nexus (its webhook writes each one down); null = never. */
+  lastReportAt: Date | null
 }>> {
   const rows = await prisma.stockLocation.findMany({
     where: { externalChannel: 'SHOPIFY' },
@@ -245,6 +247,9 @@ export async function listShopifyLocationsWithStock(): Promise<Array<{
     include: {
       _count: { select: { stockLevels: true } },
     },
+  })
+  const reports = await prisma.channelStockEvent.groupBy({
+    by: ['locationId'], where: { channel: 'SHOPIFY', locationId: { in: rows.map((r) => r.id) } }, _max: { createdAt: true },
   })
   const summaries = await Promise.all(
     rows.map(async (loc) => {
@@ -260,6 +265,7 @@ export async function listShopifyLocationsWithStock(): Promise<Array<{
         isActive: loc.isActive,
         skuCount: loc._count.stockLevels,
         totalQuantity: agg._sum.quantity ?? 0,
+        lastReportAt: reports.find((r) => r.locationId === loc.id)?._max.createdAt ?? null,
       }
     }),
   )
