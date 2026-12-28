@@ -2,17 +2,17 @@
  * Outbound › Warehouse routing — the pure part of the Log tab (plan U16, board O32bRoutingLog, drawn as its "Planned" half:
  * the log is live since #3167, every shipment create saves its decision). Framework-free: the Node tests import it.
  *
- *   log    GET orders/routing-log?limit=50 → { decisions, warehouses } (needs orders.routing.manage), newest first; an
- *          order carries only its channel, market, number, buyer name and ship-to country (`shipsTo`); `warehouses`
- *          names every warehouse the decisions mention, the scored ones included
+ *   log    GET orders/routing-log?limit=50 → { decisions, warehouses, total } (needs orders.routing.manage), newest first;
+ *          an order carries only its channel, market, number, buyer name and ship-to country (`shipsTo`); `warehouses`
+ *          names every warehouse the decisions mention, the scored ones included; `total` = how many there are in all
+ *   filter ?method= &channel= &warehouse= &from= &to= in the address → a read of its own over the WHOLE log (`logQuery`), the
+ *          newest 200 of them; the last 50 of everything stay the flow's counts
  *
  * Names are joined here: a rule or warehouse is named from the Rules tab's read first (it is the newest), then from the
- * log's own names; a rule deleted since shows its id ("Rule …a1b2c3d4 (deleted)"). The flow's steps count the 50 read
- * and filter them in place, as the Method chip does (`?method=`). No Today / Planned switch: the log is live.
+ * log's own names; a rule deleted since shows its id ("Rule …a1b2c3d4 (deleted)"). No Today / Planned switch: the log is live.
  */
-import { comingLater } from '../../../_lib/heldWords'
 import { whenWords } from '../../../_lib/whenWords'
-import { channelWord, tonedMethods, type RoutingRule, type Tone, type Warehouse } from './routingModel'
+import { CHANNELS, channelWord, tonedMethods, type RoutingRule, type Tone, type Warehouse } from './routingModel'
 
 export type RoutingTab = 'rules' | 'log'
 
@@ -39,15 +39,16 @@ export interface LogDecision {
 
 export interface LogWarehouse { id: string; code: string; name: string }
 
-export interface LogAnswer { decisions: LogDecision[]; warehouses: LogWarehouse[] }
+export interface LogAnswer { decisions: LogDecision[]; warehouses: LogWarehouse[]; total: number }
 
 // ── Words ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const LOG_LIMIT = 50
+/** A filtered read may hold more (the server's own limit). */
+export const FILTERED_LIMIT = 200
 export const LOG_PERMISSION = 'orders.routing.manage'
 export const LOG_PERMISSION_NAME = 'Manage order routing'
 export const LOG_FOOT_NOTE = 'A decision is saved each time a shipment is created.'
-export const MORE_FILTERS_HELD = comingLater('more filters. Today: by method only')
 export const TABS_LABEL = 'Warehouse routing'
 
 /** The keys of the page: 1–2 pick a tab (the info icon of each tab lists them). */
@@ -90,33 +91,67 @@ export function tabOf(search: string | URLSearchParams | null | undefined): Rout
   return p.get('tab') === 'log' ? 'log' : 'rules'
 }
 
-/** The address with that tab (Rules drops the key and the Log's `method`); every other key is kept. */
+const FILTER_KEYS = ['method', 'channel', 'warehouse', 'from', 'to'] as const
+
+/** The address with that tab (Rules drops the key and the Log's filters); every other key is kept. */
 export function withTab(search: string, tab: RoutingTab): string {
   const p = new URLSearchParams(search.replace(/^\?/, ''))
   if (tab === 'log') p.set('tab', 'log')
-  else { p.delete('tab'); p.delete('method') }
+  else { p.delete('tab'); for (const key of FILTER_KEYS) p.delete(key) }
   return p.toString()
 }
 
-/** `?method=`: one of the known methods, else '' (all). */
-export function methodParam(search: string | URLSearchParams | null | undefined): string {
+/** What the Log shows: '' = all of that kind. `from` / `to` are days, YYYY-MM-DD, both in. */
+export interface LogFilters { method: string; channel: string; warehouse: string; from: string; to: string }
+export const NO_FILTERS: LogFilters = { method: '', channel: '', warehouse: '', from: '', to: '' }
+
+const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v)
+
+/** The filters in the address; a value nobody can choose is left out. */
+export function filtersOf(search: string | URLSearchParams | null | undefined): LogFilters {
   const p = typeof search === 'string' || !search ? new URLSearchParams(search ?? '') : search
   const m = p.get('method') ?? ''
-  return Object.prototype.hasOwnProperty.call(METHODS, m) ? m : ''
+  const day = (key: 'from' | 'to') => { const v = p.get(key) ?? ''; return isDay(v) ? v : '' }
+  return {
+    method: Object.prototype.hasOwnProperty.call(METHODS, m) ? m : '',
+    channel: CHANNELS.some((c) => c.value === p.get('channel')) ? p.get('channel')! : '',
+    warehouse: p.get('warehouse')?.trim() ?? '',
+    from: day('from'), to: day('to'),
+  }
 }
 
-/** The address with that method ('' drops the key); every other key is kept. */
-export function withMethod(search: string, method: string): string {
+/** The address with these filters ('' drops a key); every other key is kept. */
+export function withFilters(search: string, next: Partial<LogFilters>): string {
   const p = new URLSearchParams(search.replace(/^\?/, ''))
-  if (method) p.set('method', method)
-  else p.delete('method')
+  for (const key of FILTER_KEYS) {
+    const v = next[key]
+    if (v === undefined) continue
+    if (v) p.set(key, v)
+    else p.delete(key)
+  }
   return p.toString()
 }
 
-/** The Log tab's count: the rows read, or none when the read is full (there may be more than 50). */
-export function logTabCount(read: number | null): number | null {
-  return read === null || read >= LOG_LIMIT ? null : read
+export const filterCount = (f: LogFilters): number => [f.method, f.channel, f.warehouse, f.from || f.to].filter(Boolean).length
+
+/** The filters as the server reads them; '' = no filter, so the page needs no read of its own for them. */
+export function logQuery(f: LogFilters): string {
+  if (!filterCount(f)) return ''
+  const p = new URLSearchParams({ limit: String(FILTERED_LIMIT) })
+  if (f.method) p.set('method', f.method)
+  if (f.channel) p.set('channel', f.channel)
+  if (f.warehouse) p.set('warehouseId', f.warehouse)
+  if (f.from) p.set('from', f.from)
+  if (f.to) p.set('to', f.to)
+  return p.toString()
 }
+
+/** The warehouses to choose from: those of the rules, then any other the log names; the one in the address stays in the list. */
+export function warehouseChoices(rules: readonly Warehouse[], log: readonly LogWarehouse[], picked: string): { value: string; label: string }[] {
+  const all = [...rules, ...log.filter((w) => !rules.some((x) => x.id === w.id))].map((w) => ({ value: w.id, label: w.code }))
+  return picked && !all.some((w) => w.value === picked) ? [...all, { value: picked, label: `Warehouse ${tail(picked)}` }] : all
+}
+
 
 /** Keys 1–2 → the tab; anything else null. */
 export function tabForKey(key: string): RoutingTab | null {
@@ -228,9 +263,6 @@ export function logRows(
   })
 }
 
-/** The rows of one method ('' = all). */
-export const filterRows = (rows: readonly LogRow[], method: string): LogRow[] => (method ? rows.filter((r) => r.method === method) : [...rows])
-
 // ── The decision flow (visual pass, board O32 / O32b) ───────────────────────────────────────────────────────────────
 
 /** The flow's steps in the order the router tries them; each is a method of the log. */
@@ -266,23 +298,21 @@ export function flowNodes(rows: readonly LogRow[] | null, rulesOn: number | null
 export function flowWords(read: number | null): string {
   if (read == null) return 'reading the last decisions…'
   if (read === 0) return 'no decisions logged yet, so no counts'
-  return `in the last ${read} ${read === 1 ? 'decision' : 'decisions'} (the log keeps ${LOG_LIMIT}) · click a step to see its decisions`
+  return `in the last ${read} ${read === 1 ? 'decision' : 'decisions'} · click a step to see all of its decisions`
 }
 export const FLOW_TIP = 'Held stock first (an order whose stock is held for it ships from there), then the rules top to bottom, then the score: +10 when the warehouse is in the ship-to country, +1 for the default warehouse. Shared stock and the fallback come after; no warehouse means nothing could ship it.'
 
 
-/** "12 of the last 50 decisions" / "No decisions logged". */
-export function logCountWords(shown: number, read: number): string {
-  if (read === 0) return 'No decisions logged'
-  // Every decision shown: "12 decisions" (audit V: "12 of the last 12" read oddly beside "the log keeps 50").
-  if (shown === read) return `${read} ${read === 1 ? 'decision' : 'decisions'}`
-  return `${shown} of the last ${read} ${read === 1 ? 'decision' : 'decisions'}`
+/** "12 decisions" / "The newest 50 of 312 decisions" / "No decisions logged". */
+export function logCountWords(shown: number, total: number, filtered: boolean): string {
+  if (total === 0) return filtered ? 'No decision matches' : 'No decisions logged'
+  if (shown < total) return `The newest ${shown} of ${total.toLocaleString('en-GB')} decisions`
+  return `${total} ${total === 1 ? 'decision' : 'decisions'}`
 }
 
-
-/** The empty card: nothing logged yet, or nothing of the picked kind. */
-export function emptyWords(read: number): { title: string; description: string } {
-  return read === 0
-    ? { title: 'No routing decisions yet', description: 'Create a shipment: the warehouse it was routed to shows here.' }
-    : { title: 'No decision of this kind', description: 'Pick another step or clear the filter.' }
+/** The empty card: nothing logged yet, or nothing that the filters let through. */
+export function emptyWords(filtered: boolean): { title: string; description: string } {
+  return filtered
+    ? { title: 'No decision matches', description: 'The whole log was searched. Clear a filter to see more.' }
+    : { title: 'No routing decisions yet', description: 'Create a shipment: the warehouse it was routed to shows here.' }
 }

@@ -67,7 +67,7 @@ describe('Replenishment', () => {
     const of = (rows: SuggestionRow[], k: typeof kpis) => Object.fromEntries(tiles({ rows, kpis: k, stockouts: null }).map((t) => [t.id, t]))
     expect([of([row], kpis).capital.value, of([row], kpis).value.value]).toEqual(['€642', '€357'])
     const hidden = of([without(row, 'unitCostCents')], without(kpis, 'totalCents'))
-    expect([hidden.capital.value, hidden.value.value, hidden.value.hint]).toEqual([HIDDEN_WORD, HIDDEN_WORD, '1 SKUs'])
+    expect([hidden.capital.value, hidden.value.value, hidden.value.hint]).toEqual([HIDDEN_WORD, HIDDEN_WORD, '1 SKU'])
     expect(euros(NaN)).toBe(HIDDEN_WORD)
   })
   it('a family and slow movers', () => {

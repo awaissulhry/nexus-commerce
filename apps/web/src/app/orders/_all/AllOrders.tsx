@@ -28,7 +28,7 @@ import { saveOrdersFile } from '../_lib/file'
 import { useListGrid } from '../_lib/usePageKeys'
 import { useOwnViews } from '../_lib/useOwnViews'
 import { moreLinesWords, NOT_KNOWN, pieceWords, plural, productWords, reviewWords, totalWords } from '../_lib/words'
-import { BuyerCell, DueWords, MoneyLines, OrderCell, ProductCell, Profit, ShipsCell, StateCell, StatePill, TagsCell } from '../_parts/cells'
+import { BuyerCell, DueWords, MoneyLines, OrderCell, ProductCell, Profit, ShipsCell, StateCell, StatePill, TagsCell, WaitWords } from '../_parts/cells'
 import { RowLink } from '../_parts/RowLink'
 import { SaveView } from '../_parts/SaveView'
 import { NO_RIGHT, useBulk } from '../_parts/useBulk'
@@ -247,11 +247,12 @@ export function AllOrders() {
           <div className={`${s.cards} ${s.numbers}`}>
             <GridCardList<AllOrdersRow>
               label="All orders" rows={view ? rows : read.error ? [] : null} rowId={(row) => row.id} hrefOf={(row) => orderAddress(row.id)} linkAs={RowLink} photo={(row) => ({ src: row.lines[0]?.image ?? null })} state={nothing ?? undefined}
-              columns={['order', 'state', 'items', 'buyer', 'due', 'total', 'act'].map((colId) => ({ colId, headerName: { order: 'Order', state: 'State', items: 'Product', buyer: 'Buyer', due: 'Ship by', total: 'Total', act: 'Action' }[colId], valueGetter: colId === 'order' ? (p) => p.data?.number ?? '' : undefined }))}
+              columns={['order', 'state', 'items', 'waits', 'buyer', 'due', 'total', 'act'].map((colId) => ({ colId, headerName: { order: 'Order', state: 'State', items: 'Product', waits: 'Waits', buyer: 'Buyer', due: 'Ship by', total: 'Total', act: 'Action' }[colId], valueGetter: colId === 'order' ? (p) => p.data?.number ?? '' : undefined }))}
               fields={{
                 order: { role: 'title', draw: (row) => row.number },
                 state: { role: 'aside', draw: (row) => <StatePill row={row} /> },
                 items: { role: 'subtitle', draw: (row) => <span className={s.wrap}>{productWords(row.lines[0])}{row.lines[0] && <> · <b>{pieceWords(row.lines[0])}</b></>} {moreLinesWords(row)}</span> },
+                waits: { role: 'field', draw: (row) => (row.state === 'TO_SHIP' && row.need ? <WaitWords row={row} whole /> : null) },
                 buyer: { role: 'field', draw: (row) => <span className={s.tags}><ChannelMark channel={row.channel} market={row.market} /> {row.buyer ?? NOT_KNOWN}</span> },
                 due: { role: 'field', draw: (row) => <DueWords row={row} now={now} /> },
                 total: { role: 'field', draw: (row) => <span>{totalWords(row)}{row.money !== undefined && <> · profit <Profit row={row} /></>}</span> },

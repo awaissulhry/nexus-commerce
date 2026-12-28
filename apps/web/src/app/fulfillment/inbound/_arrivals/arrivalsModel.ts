@@ -40,6 +40,8 @@ export interface ArrivalRow {
   id: string
   type: InboundTypeFilter | string
   status: string
+  /** The state of this row when it was read: a change says it, and is refused when somebody changed the shipment meanwhile. */
+  version?: number
   reference: string | null
   fbaShipmentId?: string | null
   asnNumber?: string | null
