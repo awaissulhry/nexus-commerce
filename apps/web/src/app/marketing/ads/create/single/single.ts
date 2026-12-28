@@ -1,6 +1,7 @@
 /** One Sponsored Products campaign with every field. What it keeps and what it sends (`campaign-builder/single/launch`). Pure. */
 import type { AdsStartAt } from '@nexus/shared/ads-makers'
 import { readNumber } from '../../campaigns/_manager/format'
+import { ruleHref } from '../../campaigns/_manager/rules'
 import type { Checks } from '../_makers/launch'
 import { amount, bidWhy, dayWhy, goalStops, noPlaces, placeWhy, startGoal, type BidGoal, type Block, type PlacesPct, type Product, type Stop, type Word } from '../_makers/plans'
 import { placeStops, type PlaceFormPart } from '../_makers/common'
@@ -45,6 +46,11 @@ export const shortChecks = (c: Checks | null, name: string): Checks | null => (c
 
 interface WireRule { id: string; name: string; enabled?: boolean; archivedAt?: string | null; actions?: unknown }
 const KIND: ReadonlyArray<[RegExp, string]> = [[/harvest/, 'Searches'], [/placement/, 'Places'], [/budget/, 'Budgets'], [/bid/, 'Bids']]
+/** The part of "Rules & automation" where a rule of this kind is opened and changed. */
+const PAGE_OF: Readonly<Record<string, string>> = { Bids: 'bid', Budgets: 'budget', Places: 'placement', Searches: 'harvest' }
+export const ruleAt = (r: Pick<OwnRule, 'id' | 'kind'>): string => ruleHref({ id: r.id, category: PAGE_OF[r.kind] ?? '' })
+/** What moves the campaign without a rule in the list. */
+export const noRuleSays = (ask: boolean): string => (ask ? 'Only the bid rule of “Budget and bids” comes along. It asks you first.' : 'No rule yet. Only you change this campaign.')
 /** A campaign can join a rule that lists its campaigns or its ad groups; the others look at the whole market by themselves. */
 export function joinable(rules: readonly WireRule[], mode: (r: WireRule) => string): OwnRule[] {
   return rules.flatMap((r): OwnRule[] => {

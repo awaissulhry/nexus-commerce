@@ -19,7 +19,7 @@ import { SINGLE_LAUNCH } from '../_makers/useLaunch'
 import { useSp } from '../_makers/useSp'
 import { BlocksPanel, useIdeas, WordsPanel } from '../_makers/WordsPanel'
 import { amount } from '../_makers/plans'
-import { joinable, singleBody, singleNumbers, singleStart, singleStops, topClick, type OwnRule } from './single'
+import { joinable, noRuleSays, ruleAt, singleBody, singleNumbers, singleStart, singleStops, topClick, type OwnRule } from './single'
 
 const RULES = `${ADS_ROOT}/rules-automation`
 
@@ -66,7 +66,7 @@ export function SingleMaker() {
               : <ProductPicker market={f.market} marketWords={place} value={f.targets} onChange={(targets) => set({ targets })} height={200} noun="products to aim at" empty="Your ad is shown on the pages of these products." />}
             <Disclosure summary={`Blocked words (${f.blocks.length})`}><BlocksPanel value={f.blocks} onChange={(blocks) => set({ blocks })} /></Disclosure>
           </Card>) },
-        { id: 'rules', label: 'Rules', content: <RulesCard step={6} rules={f.rules} block={f.blockRule} name={f.group.trim()} onRules={(rules) => set({ rules })} onBlock={(blockRule) => set({ blockRule })} /> },
+        { id: 'rules', label: 'Rules', content: <RulesCard step={6} rules={f.rules} block={f.blockRule} ask={f.goal.ask} name={f.group.trim()} onRules={(rules) => set({ rules })} onBlock={(blockRule) => set({ blockRule })} /> },
         { id: 'start', label: 'Start', content: <StartCard step={7} shop="Amazon" way={f.startAt} onWay={(w) => w !== 'day' && set({ startAt: w })} dayCents={day} currency={cur} campaigns={1} /> },
       ]} />
   )
@@ -74,14 +74,14 @@ export function SingleMaker() {
 const NotYet = ({ label, says, children }: { label: string; says: string; children: React.ReactNode }) => <div className="mk-setrow"><div className="n"><b className="mk-lv">{label} <Planned /></b></div><div className="v">{children}<span className="ads-sub">{says}</span></div></div>
 
 interface WireRules { items?: Parameters<typeof joinable>[0] }
-function RulesCard({ step, rules, block, name, onRules, onBlock }: { step: number; rules: OwnRule[]; block: boolean; name: string; onRules: (r: OwnRule[]) => void; onBlock: (v: boolean) => void }) {
+function RulesCard({ step, rules, block, ask, name, onRules, onBlock }: { step: number; rules: OwnRule[]; block: boolean; /** The rule of the bid goal comes along. */ ask: boolean; name: string; onRules: (r: OwnRule[]) => void; onBlock: (v: boolean) => void }) {
   const read = useRead<WireRules>('automation-rules'), all = useMemo(() => joinable(read.data?.items ?? [], (r) => MODE_WORD[modeOf(r as unknown as Parameters<typeof modeOf>[0])]), [read.data]), free = all.filter((r) => !rules.some((x) => x.id === r.id))
   const lines = [...rules.map((r) => ({ id: r.id, name: r.name, kind: r.kind, mode: r.mode, own: true })), ...(block ? [{ id: 'block', name: `${name || 'Campaign'} — Negative Targeting`, kind: 'Searches', mode: 'Ask me', own: false }] : [])]
   return (
     <Card step={step} title="Rules" sub="Put the campaign into rules you have, or make a new one.">
       {lines.length ? <SummaryTable label="Rules" density="roomy" stackOnPhone columns={['Rule', 'Kind', 'Mode', '']} widths={['44%', '16%', '14%', '26%']} align={[undefined, undefined, undefined, 'right']} rows={lines.map((r) => ({ id: r.id, cells: [<b key="b" className="ads-any">{r.name}</b>, r.kind, <Tag key="t" tone={r.mode === 'Off' ? 'neutral' : 'info'}>{r.mode}</Tag>,
-        <span key="a" className="ads-row tight" style={{ justifyContent: 'flex-end' }}>{r.own ? <Button size="sm" asChild><AdsLink href={`${RULES}/bid/new-bid?ruleId=${encodeURIComponent(r.id)}`} target="_blank">Open <ExternalLink size={12} aria-hidden /></AdsLink></Button> : <span className="ads-small ads-muted">Made with the campaign</span>}<ToolbarButton size="sm" icon={<X size={13} />} label={`Take out ${r.name}`} onClick={() => (r.own ? onRules(rules.filter((x) => x.id !== r.id)) : onBlock(false))} /></span>] }))} />
-        : <Sub>No rule yet. Only you change this campaign.</Sub>}
+        <span key="a" className="ads-row tight" style={{ justifyContent: 'flex-end' }}>{r.own ? <Button size="sm" asChild><AdsLink href={ruleAt(r)} target="_blank">Open <ExternalLink size={12} aria-hidden /></AdsLink></Button> : <span className="ads-small ads-muted">Made with the campaign</span>}<ToolbarButton size="sm" icon={<X size={13} />} label={`Take out ${r.name}`} onClick={() => (r.own ? onRules(rules.filter((x) => x.id !== r.id)) : onBlock(false))} /></span>] }))} />
+        : <Sub>{noRuleSays(ask)}</Sub>}
       <div className="ads-row">
         <Listbox size="sm" width={260} searchable ariaLabel="Add to a rule" value="" emptyIsPlaceholder placeholder={read.state === 'reading' ? 'Reading your rules…' : read.state === 'notRead' ? 'Your rules could not be read' : 'Add to a rule you have…'} emptyLabel="No rule that a campaign can join" onChange={(id) => { const r = all.find((x) => x.id === id); if (r) onRules([...rules, r]) }} options={free.map((r) => ({ value: r.id, label: r.name, trailing: `${r.kind} · ${r.mode}` }))} />
         <Button size="sm" heldReason={block ? 'It is in the list' : null} onClick={() => onBlock(true)}><Plus size={13} aria-hidden /> New: block bad searches</Button>
