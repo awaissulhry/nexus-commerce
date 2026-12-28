@@ -40,6 +40,10 @@ vi.mock('./ads-report-runner.service.js', () => ({
   }),
 }))
 
+/** Kim made the link, works here and may see all money today. Who made it is asked each time: a link that nobody made shows no money. */
+vi.mock('../export/export-rights.js', async (original) => ({ ...(await original<object>()), creatorRights: async (who: string | null) => ({ isOwner: false, permissions: new Set(who === 'kim' ? ['financials.view'] : []) }) }))
+vi.mock('../workspace.service.js', async (original) => ({ ...(await original<object>()), createWorkspaceService: () => ({ membership: async () => ({ isOwner: false, permissions: new Set() }) }) }))
+
 let ranFor: (right: string) => boolean = () => true
 const { createShareLink, resolveShareLink } = await import('./ads-report-shares.service.js')
 /** A request is always of one business: the token of a link is made for it. */
@@ -162,8 +166,10 @@ describe('a resolved link exposes only the report', () => {
     await svc.createShareLink({ sees: (r) => r === 'financials.adspend.view', reportId: 'campaign', query: { reportId: 'campaign', without: [] } as never })
     const query = (shareCreate.mock.calls[0]![0] as { data: { query: { without: string[] } } }).data.query
     expect(query.without).toContain('financials.revenue.view'); expect(query.without).not.toContain('financials.adspend.view')
-    shareFindUnique = vi.fn(async () => row({ query })); await svc.resolveShareLink('x'.repeat(43))
+    shareFindUnique = vi.fn(async () => row({ query, createdBy: 'kim' })); await svc.resolveShareLink('x'.repeat(43))
     expect([ranFor('financials.adspend.view'), ranFor('financials.revenue.view'), 'without' in ranQueries[0]!]).toEqual([true, false, false])
+    // Nobody wrote down who made it: no money, whatever it was made with.
+    shareFindUnique = vi.fn(async () => row({ query })); await svc.resolveShareLink('x'.repeat(43)); expect(ranFor('financials.adspend.view')).toBe(false)
   })
   it('returns no owner, user id or token', async () => {
     const { token } = await svc.createShareLink({ sees: () => true, reportId: 'campaign', query: { reportId: 'campaign' } as never })
