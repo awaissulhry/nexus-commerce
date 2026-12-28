@@ -37,13 +37,16 @@ const SIZE = 25
 const SORTS: Record<'spend' | 'sales' | 'orders' | 'clicks' | 'views', (l: EbayListing) => number> = { spend: (l) => l.feesCents ?? 0, sales: (l) => l.salesCents ?? 0, orders: (l) => l.orders, clicks: (l) => l.clicks, views: (l) => l.views }
 
 /** `start`: the filters it opens with (a tile of another page that counted these listings). */
-export function EbayListings({ q, onWords, markets, days, phone, testMode, tools, lead, start, onChanged }: { q: string; /** The switch of the views of the page it stands on. */ lead?: ReactNode; start?: Record<string, string[]>; onWords: (q: string) => void; markets: ReadonlySet<string> | null; days: Days; phone: boolean; testMode: boolean; tools: ReactNode; onChanged: (o: readonly Outcome[]) => void }) {
+export function EbayListings({ q, onWords, markets, days, phone, testMode, tools, lead, start, onCount, onChanged }: { q: string; /** How many listings are for sale in the chosen markets, whatever the filters leave: null while they are read. */ onCount?: (n: number | null) => void; /** The switch of the views of the page it stands on. */ lead?: ReactNode; start?: Record<string, string[]>; onWords: (q: string) => void; markets: ReadonlySet<string> | null; days: Days; phone: boolean; testMode: boolean; tools: ReactNode; onChanged: (o: readonly Outcome[]) => void }) {
   const router = useRouter(), inBusiness = useWorkspaceHref()
   const read = useRead<WireListings>(`/ebay-ads/products?${new URLSearchParams({ startDate: days.from, endDate: days.to, marketplace: 'all' })}`)
   // The rates stand with the ads: two pages of 200, then a rate is a dash with its reason.
   const adsPath = (page: number) => `/advertising/manager/lines?${new URLSearchParams({ level: 'ads', channels: 'ebay', kind: 'ebay_general', size: '200', page: String(page), from: days.from, to: days.to })}`
   const ads = useRead<AdsPage>(adsPath(1)), ads2 = useRead<AdsPage>((ads.data?.page.pages ?? 1) > 1 ? adsPath(2) : null)
   const groups = useMemo(() => (read.data ? listingGroups(read.data, ratesOf([...(ads.data?.lines ?? []), ...(ads2.data?.lines ?? [])])) : null), [read.data, ads.data, ads2.data])
+
+  const here = useMemo(() => (groups ? askListings(groups, { q: '', picks: {}, ranges: {}, markets }).reduce((n, g) => n + g.listings.length, 0) : null), [groups, markets])
+  useEffect(() => { onCount?.(here) }, [here, onCount])
 
   const [picks, setPicks] = useState<Record<string, string[]>>(start ?? {}), [ranges, setRanges] = useState<Record<string, string>>({}), [page, setPage] = useState(1), [size, setSize] = useState(SIZE), [sort, setSort] = useState<{ sort: 'spend' | 'sales' | 'orders' | 'clicks' | 'views' | 'name'; dir: 'asc' | 'desc' }>({ sort: 'spend', dir: 'desc' })
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set()), [wide, setWide] = useState<ReadonlySet<string>>(new Set()), [picked, setPicked] = useState<Row[]>([]), [win, setWin] = useState<Win | null>(null), [menu, setMenu] = useState<MenuAt<Row> | null>(null)

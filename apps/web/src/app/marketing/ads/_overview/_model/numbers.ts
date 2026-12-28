@@ -23,7 +23,7 @@ export const DAY_ORDERS: ReadonlyArray<{ value: `${AdsOverviewDaySort}.${'asc' |
   { value: 'margin.asc', label: 'Lowest margin first' }, { value: 'margin.desc', label: 'Highest margin first' }, { value: 'sales.desc', label: 'Most sales first' }, { value: 'units.desc', label: 'Most sold first' },
   { value: 'ads.desc', label: 'Most ads cost first' }, { value: 'product.desc', label: 'Most product cost first' }, { value: 'fees.desc', label: 'Most fees first' },
 ]
-export const CHARTS: ReadonlyArray<{ value: ChartView; label: string }> = [{ value: 'money', label: 'Sales' }, { value: 'share', label: 'Cost of 100' }, { value: 'clicks', label: 'Clicks' }, { value: 'views', label: 'Views' }, { value: 'profit', label: 'Profit' }]
+export const CHARTS: ReadonlyArray<{ value: ChartView; label: string }> = [{ value: 'money', label: 'Sales' }, { value: 'share', label: 'Cost of 100 €' }, { value: 'clicks', label: 'Clicks' }, { value: 'views', label: 'Views' }, { value: 'profit', label: 'Profit' }]
 export interface Delta { value: string; /** null: neither good nor bad. */ good: boolean | null }
 export interface Tile { key: string; label: string; tip?: string; value: string; hint: string; accent: string; delta: Delta | null; chart: ChartView | null; trend?: number[]; win?: string }
 
