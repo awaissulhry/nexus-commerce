@@ -202,3 +202,13 @@ export function leftOutSaid(w: { todayLeftOut: boolean; lateDays?: number; days?
   if (!w!.todayLeftOut) return late === 1 ? 'The last day has no numbers yet, so it is not in the change.' : `The last ${late} days have no numbers yet, so they are not in the change.`
   return `Today and ${late === 1 ? 'yesterday' : `the ${late} days before it`} have no numbers yet, so they are not in the change.`
 }
+const SUM: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^"(.+)" is not a metric on this report$/, 'There is no number “$1” here. Take one from “Put in”'], [/^Unexpected character "(.+)"$/, '“$1” cannot stand in a sum'],
+  [/^Missing a closing bracket$/, 'A bracket “)” is missing'], [/^Unexpected closing bracket$/, 'There is one bracket “)” too much'], [/^A formula must reference at least one metric.*$/, 'Put in one number of the report at least'], [/^The formula is too long.*$/, 'The sum is too long'],
+]
+/** What is wrong with a sum that a person writes: the server says it in words of a program, with a place that nobody counts. */
+export function sumSaid(error: string | null | undefined): string {
+  const said = (error ?? '').replace(/ \(at position \d+\)$/, '')
+  for (const [is, words] of SUM) if (is.test(said)) return said.replace(is, words)
+  return 'The sum is not complete'
+}
