@@ -1,5 +1,6 @@
 /** The sentences and the names of an answer to a save, for a person who may not see the money of the ads. Every address: routes/ads-money-rights-saves.vitest.test.ts. */
 import { describe, expect, it } from 'vitest'
+import { ebayMarketStoppedWords, ebayStoppedWords } from '@nexus/shared/ads-ebay-stop'
 import { NO_WORDS, safelyFor, savedFor, sentenceFor } from './saves-for-reader.js'
 
 const NONE = { spend: false, left: false }, EBAY = { ...NONE, rates: true }, SPEND = { spend: true, left: false }
@@ -53,4 +54,13 @@ describe('a fault in the guard', () => {
     expect(safelyFor(said, NONE, true, broken, () => { told++; throw new Error('the log, too') })).toEqual({ ok: true, status: 'sent', pressId: '7a1f5f0e-6d3a', stopUntil: '2026-12-28T10:00:20.000Z', results: [{ id: 'c1', ok: false, error: 'budget €… exceeds €…', httpStatus: 409, limits: [{ limit: 'entity_bounds' }] }], note: '…-…-…: €…', log: 'bid=…', cap: '…c', paid: 'EUR…' }); expect(told).toBe(1)
   })
   it('🔴 an answer that nobody can write down says only if it was done', () => { const round: Record<string, unknown> = { bidCents: 35 }; round.self = round; expect(safelyFor(round, NONE, true)).toEqual({ ok: true, note: NO_WORDS.yes }); expect(safelyFor(round, NONE, false)).toEqual({ ok: false, error: NO_WORDS.no }) })
+})
+
+describe('a stopped eBay is told whole: why, in which market, and where it starts again', () => {
+  const told = (error: string) => ({ error, code: 'ebay_stopped', source: 'nexus', kind: 'STOPPED', terminal: true })
+  it.each(['spend ceiling breached for EBAY_DE', 'spend ceiling breached for EBAY_IT (€1,012.40 ≥ €1,000.00)', 'Stopped with Stop all', 'eBay stopped in the Control room', 'operator halt', null])('%s', (why) => expect(savedFor(told(ebayStoppedWords(why)), EBAY)).toEqual(told(ebayStoppedWords(why))))
+  it('the switch of one market, and a reason that a person typed: only its amounts go', () => {
+    expect(savedFor(told(ebayMarketStoppedWords('EBAY_DE')), EBAY)).toEqual(told(ebayMarketStoppedWords('EBAY_DE')))
+    expect(savedFor(told(ebayStoppedWords('More than €40.00 a day since 3 days')), EBAY)).toEqual(told(ebayStoppedWords('More than … a day since 3 days')))
+  })
 })
