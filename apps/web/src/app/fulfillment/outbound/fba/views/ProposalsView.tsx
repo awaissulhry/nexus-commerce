@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Clock, Info, Inbox, Play, X } from 'lucide-react'
 
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Banner, EmptyState } from '@/design-system/components'
+import { Banner, EmptyState, ToastProvider, useToast } from '@/design-system/components'
 import { Button, InfoTip } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 
@@ -57,7 +57,12 @@ interface Reads {
 }
 
 export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
+  return <ToastProvider><Proposals ctx={ctx} /></ToastProvider>
+}
+
+function Proposals({ ctx }: { ctx: FbaViewContext }) {
   const { phone, timeZone, heldReason } = ctx
+  const { toast } = useToast()
   const [reads, setReads] = useState<Reads | null>(null)
   /** The proposals read failed: the server's words (null = the last read was good). */
   const [failed, setFailed] = useState<string | null>(null)
@@ -145,7 +150,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
   }, [openId, setOpen])
 
   /* ── writes ── */
-  const fail = (id: string, words: string) => setErrors((e) => ({ ...e, [id]: words }))
+  const fail = (id: string, words: string) => { setErrors((e) => ({ ...e, [id]: words })); toast(words, 'danger') }
   const clearError = (id: string) => setErrors((e) => { const next = { ...e }; delete next[id]; return next })
 
   const keyed = useCallback(async (verb: ProposalVerb, id: string, body: unknown, say: (id: string, words: string) => void = fail): Promise<{ ok: boolean; body: unknown }> => {
@@ -197,12 +202,14 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
       setDecided((d) => ({ ...d, [p.id]: outcome }))
       const fresh = readProposal((answer.body as { proposal?: unknown } | null)?.proposal)
       if (fresh) setDetails((d) => ({ ...d, [p.id]: fresh }))
+      const said = approvedWords(fresh ?? p, outcome, null, timeZone, null).banner
+      toast(`${said.title}. ${said.text}`, said.tone)
       ctx.reloadHeader()
       await load()
     } finally {
       setBusy(null)
     }
-  }, [heldReason, busy, edits, keyed, ctx, load])
+  }, [heldReason, busy, edits, keyed, ctx, load, toast, timeZone])
 
   /** One Skip call per card, one after the other: each keeps its own key, and one refusal does not stop the rest. */
   const skip = useCallback(async (targets: SkipTarget[], reason: string) => {
@@ -420,17 +427,6 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
         </Banner>
       )}
 
-      {cards.filter((p) => errors[p.id]).map((p) => <Banner key={p.id} tone="danger" title={cardTitle(p)}>{errors[p.id]}</Banner>)}
-      {justDecided.filter((p) => p.status === 'APPROVED').map((p) => {
-        const draft = draftOf(p)
-        const w = approvedWords(p, decided[p.id] ?? null, draft, timeZone, p.decidedBy ?? 'you').banner
-        return (
-          <Banner key={p.id} tone={w.tone} title={w.title} action={p.planId ? <Button variant="secondary" touch={phone} onClick={() => ctx.openPlan(p.planId!)}>{COPY.open}</Button> : undefined}>
-            {w.text}
-          </Banner>
-        )
-      })}
-
       {cards.length === 0 ? (
         <EmptyState
           icon={<Inbox size={20} aria-hidden />}
@@ -464,6 +460,17 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
           onOpenDraft={ctx.openPlan}
         />
       )}
+
+      {/* Under the list: a bar above it pushed the rows away under the hand. The row itself and the toast say how a press ended. */}
+      {cards.filter((p) => errors[p.id]).map((p) => <Banner key={p.id} tone="danger" title={cardTitle(p)}>{errors[p.id]}</Banner>)}
+      {justDecided.filter((p) => p.status === 'APPROVED').map((p) => {
+        const w = approvedWords(p, decided[p.id] ?? null, draftOf(p), timeZone, p.decidedByName).banner
+        return w.tone === 'warning' && (
+          <Banner key={p.id} tone={w.tone} title={w.title} action={p.planId ? <Button variant="secondary" touch={phone} onClick={() => ctx.openPlan(p.planId!)}>{COPY.open}</Button> : undefined}>
+            {w.text}
+          </Banner>
+        )
+      })}
 
       <p className={s.decided}>
         <span>Decided this week:</span>

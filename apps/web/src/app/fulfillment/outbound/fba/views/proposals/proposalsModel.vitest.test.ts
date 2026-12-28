@@ -14,7 +14,7 @@ const snapshot = {
 }
 const raw = {
   id: 'p4', ruleId: 'r1', ruleName: 'GALE jackets → Amazon DE', runId: 'run7', market: 'DE', from: { id: 'loc', code: 'IT-MAIN' },
-  runDay: '2026-12-13', status: 'PENDING', units: 9, skus: 2, worstBand: 'CRITICAL', planId: null, decidedBy: null, decidedAt: null,
+  runDay: '2026-12-13', status: 'PENDING', units: 9, skus: 2, worstBand: 'CRITICAL', planId: null, decidedByName: null, decidedAt: null,
   skipReason: null, expiresAt: '2026-12-16T06:00:00.000Z', createdAt: '2026-12-13T06:00:40.000Z',
   lines: [
     { productId: 'a', sku: 'GALE-L', name: 'GALE jacket', cases: [{ cases: 1, unitsPerCase: 6 }], units: 6, looseUnits: 0, proposedUnits: 6, skipped: false, snapshot },
@@ -164,12 +164,15 @@ describe('inbox', () => {
       .toEqual({ approved: 1, skipped: 1, expired: 1 })
   })
   it('approved card: the refused SKUs are said', () => {
-    const approved = { ...p, status: 'APPROVED' as const, planId: 'pl', decidedBy: 'S. Demo', decidedAt: '2026-12-14T07:12:00Z' }
+    const approved = { ...p, status: 'APPROVED' as const, planId: 'pl', decidedByName: 'S. Demo', decidedAt: '2026-12-14T07:12:00Z' }
     const w = approvedWords(approved, { planId: 'pl', added: ['a'], refused: ['b'] }, { id: 'pl', name: 'IT restock 12-12', fromCode: 'IT-MAIN', market: 'DE', skus: 3, units: 54 }, 'Europe/Rome', 'S. Demo')
     expect(w.banner.tone).toBe('warning')
     expect(w.banner.title).toBe('1 of 2 lines added · GALE-S was already in an open draft')
     expect(w.title).toBe('Draft IT restock 12-12 · 54 units')
     const ok = approvedWords(approved, { planId: 'pl', added: ['a', 'b'], refused: [] }, null, 'Europe/Rome', 'S. Demo')
     expect(ok.banner.tone).toBe('success')
+    expect(ok.line).toContain('Approved by S. Demo')
+    // Nobody's name is known: a person, never "you" and never an e-mail.
+    expect(approvedWords(approved, null, null, 'Europe/Rome', null).line).toContain('Approved by a person')
   })
 })

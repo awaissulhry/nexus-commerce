@@ -19,6 +19,7 @@ import { buildCartons, cartonSummary, type CartonPlan, type CartonSummary } from
 import { fbaExceptionsOf, type FbaException, type FbaExceptionCode } from '@nexus/shared/fba-exceptions'
 import prisma from '../../db.js'
 import { addToDraftIn, lockDraftKey, prepareAdd } from '../fba-inbound/draft.service.js'
+import { personNames } from '../fba-inbound/person-names.js'
 import { NEWEST_DRAFT, openDraftsOf } from '../fba-inbound/read.service.js'
 import { cartonInputsFor } from '../fba-inbound/case-packs.service.js'
 import { lockPlan, publishPlanChanged } from '../fba-inbound/send.service.js'
@@ -79,6 +80,8 @@ export interface ProposalView {
    *  null = none is open, so Approve makes one. */
   goesInto: { id: string; name: string | null; skus: number; units: number; older: number } | null
   decidedBy: string | null
+  /** The display name of `decidedBy` ("Auto" when the run booked it); null = none is known (never an e-mail). */
+  decidedByName: string | null
   decidedAt: string | null
   skipReason: string | null
   expiresAt: string
@@ -160,7 +163,7 @@ async function views(rows: ProposalRow[], withDetail: boolean): Promise<Proposal
   const codeOf = new Map(locations.map((l) => [l.id, l.code]))
   const fnskuOf = new Map(products.map((p) => [p.id, p.fnsku]))
   const snapOf = new Map(snapshots.map((s) => [s.id, s]))
-  const [goesInto, sleeping] = await Promise.all([goesIntoOf(rows), sleepingOf(rows)])
+  const [goesInto, sleeping, names] = await Promise.all([goesIntoOf(rows), sleepingOf(rows), personNames(prisma, rows.map((r) => r.decidedBy))])
   const cartonInputOf = new Map((await cartonInputsFor(productIds.map((productId) => ({ productId, units: 0 })))).map((input) => [input.productId, input]))
   return rows.map((row) => {
     const own = linesOf(row.lines).map((line) => {
@@ -186,7 +189,7 @@ async function views(rows: ProposalRow[], withDetail: boolean): Promise<Proposal
       id: row.id, ruleId: row.ruleId, ruleName: ruleOf.get(row.ruleId) ?? null, runId: row.runId, market: row.market,
       from: { id: row.fromLocationId, code: codeOf.get(row.fromLocationId) ?? null }, runDay: row.runDay.toISOString().slice(0, 10),
       status: row.status as FbaProposalStatus, units: row.units, skus: row.skus, worstBand, lines: own,
-      editedBy: row.editedBy, editedAt: row.editedAt?.toISOString() ?? null, planId: row.planId, goesInto: goesInto.get(row.id) ?? null, decidedBy: row.decidedBy,
+      editedBy: row.editedBy, editedAt: row.editedAt?.toISOString() ?? null, planId: row.planId, goesInto: goesInto.get(row.id) ?? null, decidedBy: row.decidedBy, decidedByName: row.decidedBy === 'auto' ? 'Auto' : (row.decidedBy && names.get(row.decidedBy)) || null,
       decidedAt: row.decidedAt?.toISOString() ?? null, skipReason: row.skipReason, expiresAt: row.expiresAt.toISOString(),
       createdAt: row.createdAt.toISOString(),
       cartons: { ...cartonSummary(cartonPlan), plan: withDetail ? cartonPlan : null },

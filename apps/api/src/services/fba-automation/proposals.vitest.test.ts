@@ -120,7 +120,7 @@ describe('approve', () => {
       { productId: ids.b, quantity: 10, looseUnits: 10, caseCounts: [] },
     ].sort((x, y) => x.productId.localeCompare(y.productId)))
     expect(await cardRow(id)).toMatchObject({ status: 'APPROVED', planId: answer.planId, decidedBy: person.actor })
-    expect(answer.proposal.status).toBe('APPROVED')
+    expect(answer.proposal).toMatchObject({ status: 'APPROVED', decidedBy: person.actor, decidedByName: null })
     expect(await holds()).toBe(0)
     expect(dispatchFbaPlan).not.toHaveBeenCalled()
     const again = await inside(() => proposals.approveProposal(id, person))

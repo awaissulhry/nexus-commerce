@@ -425,14 +425,14 @@ export function draftVerdict(a: RuleDraftAnswer, body: DraftBody, stored: Pick<A
   const words = [
     `It would: ${does}.`,
     ...a.not.slice(0, 3).map(n => `${a.runs > a.tried ? `Of the first ${a.tried} tried, not` : 'Not'} for ${n.runs}: ${whyNot(n.why)}.`),
-    left < a.runs ? `At most ${plural(body.maxExecutionsPerDay, 'run', 'runs')} a day${a.usedToday ? `, ${a.usedToday} of them used` : ''}: it would act ${left === 0 ? 'no more' : left === 1 ? 'once' : `${left} times`} today, not ${a.runs}.` : '',
+    left < a.runs ? `At most ${plural(body.maxExecutionsPerDay, 'run', 'runs')} a day${a.usedToday ? `, ${a.usedToday} of them used` : ''}: it would act ${left === 0 ? 'no more' : left === 1 ? 'once' : `${left} times`} today, not ${a.runs.toLocaleString('en-GB')}.` : '',
   ].filter(Boolean).join(' ')
   const still = stored ? stillWords({ ...stored, dryRun: body.dryRun }, ceiling) : ' A new rule is saved switched off: nothing happens until you switch it on.'
   return { tone: a.not.length || left < a.runs ? 'warning' : 'success', title: `Today it would take ${a.fits.toLocaleString('en-GB')} of ${of}`, text: `${words}${still}` }
 }
 /** Under it: some of the SKUs with what would happen to each; or, when none fits, how many fit each condition alone. */
 export function draftRows(a: RuleDraftAnswer, body: Pick<DraftBody, 'actions'> & { conditions: readonly RuleCondition[] }): { columns: [string, string]; rows: Array<[string, string]> } | null {
-  if (a.named.length) return { columns: [a.fits > a.named.length ? `${a.named.length} of the ${a.fits} SKUs` : 'SKU', 'It would'], rows: a.named.map(n => [n.sku, doesWords(n.actions, body.actions)]) }
+  if (a.named.length) return { columns: [a.fits > a.named.length ? `${a.named.length} of the ${a.fits.toLocaleString('en-GB')} SKUs` : 'SKU', 'It would'], rows: a.named.map(n => [n.sku, doesWords(n.actions, body.actions)]) }
   return a.seen && a.conditions.length ? { columns: ['Condition', 'SKUs that fit it'], rows: body.conditions.map((c, i) => [conditionWords(c), String(a.conditions[i] ?? 0)]) } : null
 }
 const DRAFT_FIELDS: Record<string, string> = { name: 'Name', trigger: 'Trigger', conditions: 'When all of these are true', actions: 'Then', maxPerDay: 'Most runs a day', maxEuros: 'Most € a run', dryRun: 'Dry run' }

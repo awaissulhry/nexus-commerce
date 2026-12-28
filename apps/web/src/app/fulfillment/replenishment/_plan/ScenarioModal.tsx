@@ -134,6 +134,7 @@ export function ScenarioModal({ scenario, suppliers, heldReason, busy, error, on
           <Field label="Which brands" hint={form.brands.length && skuCount ? 'A SKU must be in both: the SKUs and the brands.' : 'Empty = every brand'} htmlFor="scenario-brands">
             <MultiSelect
               id="scenario-brands"
+              className={s.fillField}
               options={brandOptions(brandList ?? [], form.brands)}
               value={form.brands}
               onChange={v => set('brands', v)}

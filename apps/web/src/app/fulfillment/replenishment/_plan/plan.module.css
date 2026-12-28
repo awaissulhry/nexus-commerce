@@ -211,6 +211,11 @@
   gap: var(--nds-space-12);
 }
 
+/* A field that picks several is as wide as the fields beside it. */
+.fillField, .fillField :global(.nds-ms-btn) {
+  inline-size: 100%;
+}
+
 .formStack {
   display: flex;
   flex-direction: column;

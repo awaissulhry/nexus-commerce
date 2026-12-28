@@ -93,7 +93,8 @@ export interface Proposal {
   planId: string | null
   /** The open draft that Approve adds to and how many older ones are open too; null = none is open; undefined = an older server. */
   goesInto?: { id: string; name: string; skus: number; units: number; older: number } | null
-  decidedBy: string | null
+  /** Who decided it, by name; null = the person has none (never an e-mail). */
+  decidedByName: string | null
   decidedAt: string | null
   skipReason: string | null
   expiresAt: string | null
@@ -198,7 +199,7 @@ export function readProposal(raw: unknown): Proposal | null {
     skus: num(raw.skus) ?? 0, worstBand: band(raw.worstBand),
     lines: Array.isArray(raw.lines) ? raw.lines.map(readLine).filter((l): l is ProposalLine => !!l) : [],
     ...(raw.goesInto === undefined ? {} : { goesInto: into && { id: into.id as string, name: draftNameOf(into.name, into.id as string), skus: num(into.skus) ?? 0, units: num(into.units) ?? 0, older: num(into.older) ?? 0 } }),
-    planId: str(raw.planId), decidedBy: str(raw.decidedBy), decidedAt: str(raw.decidedAt), skipReason: str(raw.skipReason),
+    planId: str(raw.planId), decidedByName: str(raw.decidedByName), decidedAt: str(raw.decidedAt), skipReason: str(raw.skipReason),
     expiresAt: str(raw.expiresAt), createdAt: str(raw.createdAt) ?? '',
   }
 }
@@ -436,12 +437,12 @@ export function draftFor(p: Pick<Proposal, 'fromCode' | 'market' | 'goesInto'>, 
   return drafts?.find((d) => d.fromCode === p.fromCode && d.market === p.market) ?? null
 }
 
-/** "Approve adds these lines to your open draft …"; with several open: to the newest one; with none: it makes one. */
+/** "Approve adds these lines to the open one: Draft …"; with several open: to the newest one; with none: it makes one. */
 export function approveLine(p: Proposal, draft: OpenDraft | null): { lead: string; draftName: string | null; tail: string } {
   const send = 'Nothing goes to Amazon until a person presses Send there.'
   const older = p.goesInto?.older ?? 0
   if (draft && older) return { lead: `${n(older + 1)} drafts are open for ${cardTitle(p)}. Approve adds these lines to the newest one:`, draftName: draft.name, tail: `(${plural(draft.skus, 'SKU')}, ${n(draft.units)} units). ${send}` }
-  if (draft) return { lead: 'Approve adds these lines to your open draft', draftName: draft.name, tail: `(${plural(draft.skus, 'SKU')}, ${n(draft.units)} units). ${send}` }
+  if (draft) return { lead: 'Approve adds these lines to the open one:', draftName: draft.name, tail: `(${plural(draft.skus, 'SKU')}, ${n(draft.units)} units). ${send}` }
   return { lead: `Approve makes a new draft for ${cardTitle(p)}.`, draftName: null, tail: send }
 }
 
@@ -645,7 +646,7 @@ export function readApprove(status: number, body: unknown): ApproveOutcome | nul
 const draftTitle = (name: string): string => (/^draft\b/i.test(name) ? name : `Draft ${name}`)
 
 /** The approved card's words (F05): title, line, and the refused SKUs' warning. */
-export function approvedWords(p: Proposal, outcome: ApproveOutcome | null, draft: OpenDraft | null, timeZone: string, who: string) {
+export function approvedWords(p: Proposal, outcome: ApproveOutcome | null, draft: OpenDraft | null, timeZone: string, who: string | null) {
   const name = draft?.name ?? 'the draft'
   const added = outcome ? outcome.added.length : p.lines.filter((l) => l.inDraft).length
   const refusedLines = p.lines.filter((l) => (outcome ? outcome.refused.includes(l.productId) : !!l.refused))
@@ -655,7 +656,7 @@ export function approvedWords(p: Proposal, outcome: ApproveOutcome | null, draft
       ? { tone: 'warning' as const, title: `${n(added)} of ${n(added + refusedLines.length)} lines added · ${refusedLines.map((l) => l.sku).join(', ')} ${refusedLines.length === 1 ? 'was' : 'were'} already in an open draft`, text: `${n(added)} ${added === 1 ? 'line' : 'lines'} went into ${name}. A person put ${refusedLines.map((l) => l.sku).join(', ')} into an open draft by hand after the run: that draft keeps its numbers, and the run's were not added.` }
       : { tone: 'success' as const, title: draft ? `Added to ${draftTitle(name)}` : 'Added to the draft', text: draft ? `The draft now has ${plural(draft.skus, 'SKU')} and ${n(draft.units)} units. It waits in Shipments › Needs you: open it to get Amazon’s price.` : 'It waits in Shipments › Needs you: open it to get Amazon’s price.' },
     title: draft ? `${draftTitle(draft.name)} · ${n(draft.units)} units` : `Draft · ${n(units)} units added`,
-    line: `Approved by ${who} ${whenText(p.decidedAt, timeZone)} · ${plural(added, 'line')} added to the draft. No Amazon call, no stock held.`.replace('  ', ' '),
+    line: `Approved by ${who ?? 'a person'} ${whenText(p.decidedAt, timeZone)} · ${plural(added, 'line')} added to the draft. No Amazon call, no stock held.`.replace('  ', ' '),
   }
 }
 

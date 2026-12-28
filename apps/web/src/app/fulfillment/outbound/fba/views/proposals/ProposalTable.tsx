@@ -97,7 +97,7 @@ function words(c: Shared, card: Proposal): { title: string; sub: ReactNode } {
   if (card.status === 'SKIPPED') return { title: `Skipped · ${cardTitle(card)}`, sub: skippedWords(card, c.snoozeZone) }
   if (card.status === 'APPROVED') {
     const draft = c.draftOf(card)
-    const w = approvedWords(card, c.outcomes[card.id] ?? null, draft && draft.id === card.planId ? draft : null, c.timeZone, card.decidedBy ?? 'you')
+    const w = approvedWords(card, c.outcomes[card.id] ?? null, draft && draft.id === card.planId ? draft : null, c.timeZone, card.decidedByName)
     return { title: w.title, sub: w.line }
   }
   return { title: cardTitle(card), sub: card.status === 'OBSERVED' ? observedSubline(card) : c.phone ? <Subline proposal={card} text={cardSubline(card, c.timeZone, true)} /> : cardSubline(card, c.timeZone) }
