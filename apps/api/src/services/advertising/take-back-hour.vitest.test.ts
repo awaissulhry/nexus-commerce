@@ -290,6 +290,33 @@ describe('an hourly plan', () => {
       const one = await inside(() => db().advertisingActionLog.findFirstOrThrow({ where: { executionId: 'import:job-same' } })); expect(await back(one.id)).toMatchObject({ ok: true, reversed: 1 }); expect((await inside(() => linesOf('job-same'))).lines.get('t1')).toEqual({ state: 'back' })
       expect((await same('t1', 42, { manual: false, asNormalBid: true })).r.becameNormal).toEqual({ bidCents: 42, wasCents: 35 })
     })
+    describe('"Stop" means that nothing of the press stands', () => {
+      const WHO = { id: 'kim', may: () => true }
+      /** One press of Kim that can be stopped: its id, while it is open. */
+      const press = async <T>(work: (id: string) => Promise<T>) => { const { inPress, personsWindow } = await import('./person-window.js'); let id = ''; const answer = await inside(() => inPress({ stopWindow: 'person' }, 'user:kim', () => work(id = personsWindow()!.press.id))); return { id, answer } }
+      const many = async (entries: Array<{ adTargetId: string; bidCents: number }>) => (await import('./ads-mutation.service.js')).bulkUpdateAdTargetBids({ entries, actor: 'user:kim', manual: true, stopWindow: 'person' })
+      it('🔴 one bid goes out, one was in force already: both are the old ones again, and the answer names the second', async () => {
+        const { stopPress } = await import('./stop-writes.js'); await hour('plus'); const t2 = () => inside(() => db().adTarget.findUniqueOrThrow({ where: { id: 't2' } })), was = await t2()
+        const { id, answer } = await press(() => many([{ adTargetId: 't1', bidCents: 42 }, { adTargetId: 't2', bidCents: 65 }])); expect(await row('t1')).toMatchObject({ base: 42 }); world.sent = []
+        expect(await inside(() => stopPress(id, WHO))).toMatchObject({ ok: true, count: 1, tookBack: [answer.outcomes[0]!.actionLogId] }); await drain(); expect(world.sent).toEqual([]); expect(await row('t1')).toMatchObject({ bid: 42, base: 35 }); expect(await t2()).toMatchObject({ bidCents: was.bidCents, baseBidFromCents: was.baseBidFromCents })
+      })
+      it('🔴 stopped while it is being sent: a bid that a stop keeps goes back too, and the next one is not saved', async () => {
+        const { stopPress } = await import('./stop-writes.js'); await stop(); let after: Awaited<ReturnType<typeof many>> | null = null
+        await press(async (id) => { await many([{ adTargetId: 't1', bidCents: 45 }]); expect(await row('t1')).toMatchObject({ low: 45 }); expect(await stopPress(id, WHO)).toMatchObject({ ok: true, count: 0, tookBack: [expect.any(String)] }); after = await many([{ adTargetId: 't2', bidCents: 65 }]) })
+        expect(after!).toMatchObject({ applied: 0, failed: 1 }); expect(await row('t1')).toMatchObject({ low: 35 }); await start(); expect(await inTheEnd('t1')).toBe(35)
+      })
+      it('too late to stop: nothing is stopped, and this one stays too', async () => {
+        const { stopPress } = await import('./stop-writes.js'); await hour('plus'); const { id } = await press(() => many([{ adTargetId: 't1', bidCents: 42 }, { adTargetId: 't2', bidCents: 65 }])); await later(1); await drain()
+        const out = await inside(() => stopPress(id, WHO)); expect(out.ok).toBe(false); expect(out.tookBack).toBeUndefined(); expect(await row('t1')).toMatchObject({ base: 42 })
+      })
+      it('🔴 a file: the line is a stopped one, so the same file can send it again', async () => {
+        const { applyPlan } = await import('./bulksheet/apply.js'), { linesOf, waitingOf, waysOf } = await import('./bulksheet/look.js'), { stopFile } = await import('./stop-writes.js'); await hour('plus')
+        const line = (rowIndex: number, targetId: string, current: string, next: string) => ({ rowIndex, entity: 'Keyword', operation: 'Update', targetId, label: targetId, status: 'UPDATE', diffs: [{ field: 'Bid', current, next }] })
+        await press(() => applyPlan(db() as never, 'job-stop', [line(0, 't1', '0.35', '0.42'), line(1, 't2', '0.60', '0.65')] as never, { actor: 'user:kim', manual: true, applyImmediately: false, stopWindow: 'person', strict: false, conflicts: 'skip' } as never))
+        const waiting = await inside(() => waitingOf('job-stop')); expect(waiting).toHaveLength(1); expect(await inside(() => stopFile(waiting, WHO))).toMatchObject({ ok: true, tookBack: [expect.any(String)] })
+        expect([...(await inside(() => linesOf('job-stop'))).lines.values()].map((l) => l.state)).toEqual(['stopped', 'stopped']); expect((await inside(() => waysOf(['job-stop']))).get('job-stop')).toMatchObject({ stopped: 2, back: 0, made: 0 }); expect(await row('t1')).toMatchObject({ base: 35 })
+      })
+    })
     it('🔴 the Change log has a line of it, from the old normal bid to the new one, with its "Take back"; a bid page counts it as the person\'s own', async () => {
       const { listChanges } = await import('./ads-changes.service.js'), { personBidTargetIds } = await import('./bid-grid.service.js'), { load } = await import('./today/log.js'), day = { from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 60_000), limit: 50 }
       await hour('plus'); const { line } = await same('t1', 42), of = async (field?: string) => (await inside(() => listChanges({ ...day, entityId: 't1', ...(field ? { field } : {}) } as never))).items.filter((r) => r.actor === 'user:kim')

@@ -13,7 +13,7 @@ import { ArrowDown, ArrowUp, Equal, ShoppingCart } from 'lucide-react'
 import { Field } from '@/design-system/components'
 import { ReviewChangesModal, type ReviewChange, type ReviewConflict, type ReviewResult, type ReviewState } from '@/design-system/patterns'
 import { Input, SegmentedControl } from '@/design-system/primitives'
-import { stopAll } from '../../../_parts/press'
+import { stopAll, tookBackIn } from '../../../_parts/press'
 import { useStopClock } from '../../../_parts/stopChange'
 import { BRAIN_SECONDS, HELD, type Queued } from '../../../_parts/stopTime'
 import { emitAdsChange } from '../../_shared/adsBus'
@@ -109,14 +109,15 @@ function ChangeBids({ rows: r0, how, to, ideaOf, onChanged, onClose }: { rows: B
     if (undoing) return
     setUndoing(true)
     const said: Results = {}, over: string[] = [], late: string[] = [], stops = how === 'stopped' ? await stopAll(went.flatMap((w) => w.queue ?? [])) : null
-    const goes = (w: Went) => !(how === 'stopped' && w.queue) && !!w.log && (how === 'back' || w.kept || w.normal), backs = await undoChanges(went.flatMap((w) => (goes(w) ? [w.log!] : [])))
+    // What Nexus had only saved went back with the stop of its press; what did not is asked for by itself.
+    const gone = tookBackIn(stops?.values() ?? []), goes = (w: Went) => !(how === 'stopped' && w.queue) && !!w.log && !gone.has(w.log) && (how === 'back' || w.kept || w.normal), backs = await undoChanges(went.flatMap((w) => (goes(w) ? [w.log!] : [])))
     for (const w of went) {
       if (how === 'stopped' && w.queue) {
         const x = stops!.get(w.queue.queueId)!
         said[w.id] = x.ok ? { ok: true, words: x.words, verb: 'stopped' } : { ok: true, words: `On its way. ${x.words}`, verb: 'sent' }
         // Nexus could not decide it: "Stop" stays, it can be pressed again.
         if (!x.again) (x.ok ? over : late).push(w.id)
-      } else if (goes(w)) {
+      } else if (w.log && gone.has(w.log)) { said[w.id] = { ok: true, words: 'Stopped. Nothing was sent', verb: 'stopped' }; over.push(w.id) } else if (goes(w)) {
         const u = backs.get(w.log!)!
         said[w.id] = { ok: u.ok, words: u.ok ? ['Taken back', u.note].filter(Boolean).join('. ') : u.reason ?? 'Not taken back', verb: 'taken back' }
         if (u.ok) over.push(w.id)

@@ -10,6 +10,7 @@ import prisma from '../../../db.js'
 import { actorNames } from '../waste/hold.js'
 import { currencyOf } from '../money-pages/shared.js'
 import { NEXUS_STOPPED, PRESS_STOPPED, SENT_WITHOUT_THIS } from '../press-record.js'
+import { SAVED_STOPPED } from '../stop-writes.js'
 import type { PreviewRow } from './preview.js'
 
 /** An hour or a stop had this very number in force: nothing had to be sent, but it is the normal bid from now on. */
@@ -155,7 +156,7 @@ export async function waysOf(jobIds: readonly string[]): Promise<Map<string, Fil
   const sets = jobIds.map((id) => `import:${id}`)
   const rows = await prisma.$queryRaw<Array<{ set: string; state: number; lines: number }>>`
     SELECT "set", "state", COUNT(*)::int AS "lines" FROM (
-      SELECT l."executionId" AS "set", l."entityId", MAX(CASE WHEN l."rolledBackAt" IS NOT NULL THEN 3 WHEN l."outboundQueueId" IS NULL THEN 1 WHEN q."id" IS NULL THEN -1
+      SELECT l."executionId" AS "set", l."entityId", MAX(CASE WHEN l."rolledBackAt" IS NOT NULL AND l."rollbackReason" = ${SAVED_STOPPED} THEN 0 WHEN l."rolledBackAt" IS NOT NULL THEN 3 WHEN l."outboundQueueId" IS NULL THEN 1 WHEN q."id" IS NULL THEN -1
         WHEN q."syncStatus"::text = 'CANCELLED' THEN 0 WHEN q."syncStatus"::text = 'SUCCESS' THEN 2 WHEN q."syncStatus"::text IN ('PENDING', 'IN_PROGRESS') THEN 4 ELSE 5 END)::int AS "state"
       FROM "AdvertisingActionLog" l LEFT JOIN "OutboundSyncQueue" q ON q."id" = l."outboundQueueId"
       WHERE l."executionId" = ANY(${sets}) GROUP BY 1, 2) x GROUP BY 1, 2`
@@ -168,15 +169,15 @@ export async function waysOf(jobIds: readonly string[]): Promise<Map<string, Fil
 
 /** The same for each line of one file, by the thing it changed, and every change that still waits: a page opened again can stop them. */
 export async function linesOf(jobId: string): Promise<{ lines: Map<string, { state: LineState; why?: string }>; waiting: Array<{ outboundQueueId: string; stopUntil: string }> }> {
-  const rows = await prisma.$queryRaw<Array<{ entity: string; back: boolean; asked: string | null; queue: string | null; status: string | null; why: string | null; until: Date | null; normal: boolean }>>`
-    SELECT l."entityId" AS "entity", (l."rolledBackAt" IS NOT NULL) AS "back", l."outboundQueueId" AS "asked", q."id" AS "queue", q."syncStatus"::text AS "status", q."errorMessage" AS "why", q."holdUntil" AS "until",
+  const rows = await prisma.$queryRaw<Array<{ entity: string; back: boolean; /** It went back with the stop of its press. */ unsent: boolean | null; asked: string | null; queue: string | null; status: string | null; why: string | null; until: Date | null; normal: boolean }>>`
+    SELECT l."entityId" AS "entity", (l."rolledBackAt" IS NOT NULL) AS "back", (l."rollbackReason" = ${SAVED_STOPPED}) AS "unsent", l."outboundQueueId" AS "asked", q."id" AS "queue", q."syncStatus"::text AS "status", q."errorMessage" AS "why", q."holdUntil" AS "until",
       (l."amazonResponseStatus" IS NULL AND jsonb_exists(l."payloadAfter", 'normalBidCents')) AS "normal"
     FROM "AdvertisingActionLog" l LEFT JOIN "OutboundSyncQueue" q ON q."id" = l."outboundQueueId"
     WHERE l."executionId" = ${`import:${jobId}`} LIMIT 20000`
   const lines = new Map<string, { state: LineState; why?: string }>(), waiting = new Map<string, string>(), now = Date.now()
   for (const r of rows) {
     if (r.asked && !r.queue && !r.back) continue // its row of the queue is gone: nobody knows any more
-    const state: LineState = r.back ? 'back' : r.status === null ? 'made' : r.status === 'SUCCESS' ? 'arrived' : r.status === 'CANCELLED' ? 'stopped' : r.status === 'PENDING' || r.status === 'IN_PROGRESS' ? 'waits' : 'refused'
+    const state: LineState = r.back ? (r.unsent ? 'stopped' : 'back') : r.status === null ? 'made' : r.status === 'SUCCESS' ? 'arrived' : r.status === 'CANCELLED' ? 'stopped' : r.status === 'PENDING' || r.status === 'IN_PROGRESS' ? 'waits' : 'refused'
     const was = lines.get(r.entity)
     if (!was || LINE_STATES.indexOf(state) > LINE_STATES.indexOf(was.state)) lines.set(r.entity, { state, ...(state === 'refused' && r.why ? { why: r.why.slice(0, 300) } : state === 'made' && r.normal ? { why: NORMAL_NOW } : {}) })
     if (r.status === 'PENDING' && !r.back && r.queue && r.until && r.until.getTime() > now) waiting.set(r.queue, r.until.toISOString())

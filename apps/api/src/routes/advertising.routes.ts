@@ -63,6 +63,7 @@ import {
   tooLateToStop,
   type AdsActor,
 } from '../services/advertising/ads-mutation.service.js'
+import { stopFile } from '../services/advertising/stop-writes.js'
 import { drainAdsSyncOnce } from '../workers/ads-sync.worker.js'
 // AD.3 — side-effect import registers the 8 advertising action handlers
 // into ACTION_HANDLERS. No engine code is touched; the map is mutated
@@ -9529,7 +9530,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const byPress = typeof pressId === 'string' && pressId !== ''
     if (typeof importJobId === 'string' && importJobId) {
       const waiting = await (await import('../services/advertising/bulksheet/look.js')).waitingOf(importJobId)
-      const out = waiting.length ? await cancelTogether(waiting, stopperOf(request)) : { ok: false, error: 'nothing_to_stop', message: 'Nothing of this file waits any more.', stopped: [], count: 0 }
+      const out = waiting.length ? await stopFile(waiting, stopperOf(request)) : { ok: false, error: 'nothing_to_stop', message: 'Nothing of this file waits any more.', stopped: [], count: 0 }
       if (!out.ok) reply.code(STOP_STATUS[out.error ?? ''] ?? 409)
       return out
     }

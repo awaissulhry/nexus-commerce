@@ -309,6 +309,12 @@ describe('what lies under a campaign', () => {
     expect(readAnswer(job!, 200, { ok: true, outcomes: [normal] })[0]).toMatchObject(is); expect(readAnswer(job!, 200, normal)[0]).toMatchObject(is); expect(readAnswer(job!, 200, { ok: true, results: [{ entityId: at(60).line.id, ...normal }] })[0]).toMatchObject(is)
     expect(readAnswer(job!, 200, { ok: true, outcomes: [{ ...normal, becameNormal: {} }] })[0]).toMatchObject({ ...is, why: 'It is your normal bid now' })
   })
+  it('🔴 "Stop" means nothing of the press: a bid that Nexus had only saved is stopped with the one that waited; without that word of the server it stands', async () => {
+    const at = (id: string): Outcome => { const p = bidPlan(keyword({ id, key: id, bid: { bidCents: 50 } }), 60); if (p.state !== 'change') throw new Error('no change'); return { step: p.step, state: 'saved', logId: `log-${id}`, why: 'Your normal bid is €0.60 now' } }
+    const waits: Outcome = { ...at('b'), state: 'on_its_way', why: undefined, queueId: 'q1', pressId: 'press-1', stopAt: Date.now() + 15_000 }, answer = (body: object) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true, stopped: ['q1'], count: 1, ...body }), { status: 200, headers: { 'content-type': 'application/json' } })))
+    answer({ tookBack: ['log-a'] }); expect((await stopWaiting([at('a'), waits])).map((o) => [o.state, o.why])).toEqual([['stopped', undefined], ['stopped', undefined]])
+    answer({}); expect((await stopWaiting([at('a'), waits])).map((o) => o.state)).toEqual(['saved', 'stopped']); vi.unstubAllGlobals()
+  })
   it('a keyword a person keeps off is not turned on with many others', () => {
     const kept = keyword({ status: 'paused', keptOff: { since: '', until: null, why: null } })
     expect(runPlan(kept, 'on').state).toBe('out')

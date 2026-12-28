@@ -179,7 +179,8 @@ export function readBulkBid(list: ReadonlyArray<{ targetId: string }>, status: n
   list.filter((e) => !heldBack.has(e.targetId)).forEach((e, i) => {
     const o = outcomes[i]
     if (!o || waiting.has(e.targetId)) return
-    if (wasStopped(press, { ok: !!o.ok, queued: !!o.outboundQueueId, error: o.error })) { results.push({ targetId: e.targetId, ok: false, words: press!.why!, actionLogId: null }); return }
+    // Stopped while it was being sent: what Nexus had only saved went back with it.
+    if (wasStopped(press, { ok: !!o.ok, queued: !!o.outboundQueueId || !!o.keptForAfterStop || !!o.becameNormal, error: o.error })) { results.push({ targetId: e.targetId, ok: false, words: press!.why!, actionLogId: null }); return }
     results.push({ targetId: e.targetId, ok: !!o.ok, words: o.ok ? (o.outboundQueueId ? 'Sent' : normalNowWords(o, null) ?? 'Saved') : reasonText(o.error), actionLogId: o.actionLogId ?? null, queued: !!o.ok && !!o.outboundQueueId, ...(o.ok && o.keptForAfterStop ? { kept: true as const } : {}), ...(o.ok && o.becameNormal ? { normal: o.becameNormal } : {}), ...(o.stepped ? { stepped: o.stepped } : {}), ...queueOf(o, press) })
   })
   return { results, waits }

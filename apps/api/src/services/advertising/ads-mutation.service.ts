@@ -697,8 +697,8 @@ export async function writeAdvertisingActionLog(args: {
    * start, so it never reads as waiting for a queue row it does not have. Default PENDING.
    */
   amazonResponseStatus?: 'PENDING' | 'SKIPPED' | /** Done, and Amazon had nothing to do with it. */ null
-}): Promise<string> {
-  const row = await prisma.advertisingActionLog.create({
+}, db: Pick<Tx, 'advertisingActionLog'> = prisma): Promise<string> {
+  const row = await db.advertisingActionLog.create({
     data: {
       executionId: args.changeSetId ?? null,
       userId: args.actor,
@@ -2744,6 +2744,26 @@ export async function updateAdTargetWithSync(args: {
 }
 
 /**
+ * A bid that stays in Nexus (a stop holds the row low, or this number is in force already) and its line, in one piece. Inside of a person's press it carries
+ * the press and hears of its "Stop" as a line of the queue does: "Stop" means that nothing of the press stands (stop-writes.ts). Null: the row moved meanwhile.
+ */
+async function saveInNexus(save: (tx: Tx) => Promise<{ count: number }>, alongside: ((tx: Tx) => Promise<void>) | null | undefined, line: Parameters<typeof writeAdvertisingActionLog>[0]): Promise<{ id: string } | { refused: MutationOutcome } | null> {
+  const press = personsWindow()?.press
+  if (press?.stopped) return pressStopped(press)
+  try {
+    return await prisma.$transaction(async (tx) => {
+      if (press) await stillOpen(tx, press)
+      if (!(await save(tx)).count) return null
+      await alongside?.(tx)
+      return { id: await writeAdvertisingActionLog(press ? { ...line, evidence: { ...(line.evidence ?? {}), press: press.id } } : line, tx) }
+    })
+  } catch (err) {
+    if (err instanceof PressStopped) return pressStopped(press!)
+    throw err
+  }
+}
+
+/**
  * The normal bid of a row a stop holds low, set and kept (goesToMemory): Nexus only. No queue row and no bid history (the
  * bid at Amazon did not move); the action log keeps both memories, marked as never sent, so the change is listed and an
  * Undo puts the memory back.
@@ -2762,18 +2782,19 @@ async function keepForAfterStop(
   const data = { suppressedFromBidCents: bidCents, ...(row.baseBidFromCents != null ? { baseBidFromCents: bidCents } : {}) }
   // On the memory this was decided on: a stop that ended meanwhile gave the bid back, and this one goes the ordinary way.
   const where = { id: row.id, suppressedFromBidCents: row.suppressedFromBidCents }
-  const save = async (db: Pick<Tx, 'adGroup' | 'adTarget'>) => (entity === 'AD_GROUP'
+  const save = async (db: Tx) => (entity === 'AD_GROUP'
     ? db.adGroup.updateMany({ where: { ...where, defaultBidCents: nowCents }, data })
     : db.adTarget.updateMany({ where: { ...where, bidCents: nowCents }, data }))
-  const n = args.alongside ? await prisma.$transaction(async (tx) => { const saved = await save(tx); if (saved.count) await args.alongside!(tx); return saved }) : await save(prisma)
-  if (n.count === 0) return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'The stop that held this bid low ended a moment ago. Nothing was written: set the bid again and it is sent at once.' }
   const column = entity === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
   const memory = (cents: number | null, base: number | null) => ({ [column]: nowCents, status: row.status, suppressedFromBidCents: cents, ...(row.baseBidFromCents != null ? { baseBidFromCents: base } : {}) })
-  const actionLogId = await writeAdvertisingActionLog({
+  const saved = await saveInNexus(save, args.alongside, {
     changeSetId: args.changeSetId ?? null, actor: args.actor, actionType: 'AD_BID_UPDATE', entityType: entity, entityId: row.id, evidence,
     payloadBefore: memory(row.suppressedFromBidCents, row.baseBidFromCents), payloadAfter: memory(bidCents, bidCents),
     outboundQueueId: null, amazonResponseStatus: 'SKIPPED',
   })
+  if (!saved) return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'The stop that held this bid low ended a moment ago. Nothing was written: set the bid again and it is sent at once.' }
+  if ('refused' in saved) return saved.refused
+  const actionLogId = saved.id
   logger.info('[ads-mutation] a bid set while a stop holds it low — kept for when the stop ends', { entity, id: row.id, campaignId, bidCents, nowCents, actor: args.actor })
   // The stop's own 2¢, set by hand: nothing waits for its end, it is the normal bid now.
   return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId, error: null, ...(bidCents === nowCents ? { becameNormal: { bidCents, wasCents: normalBidCents({ bidCents: nowCents, suppressedFromBidCents: row.suppressedFromBidCents, baseBidFromCents: row.baseBidFromCents }) } } : { keptForAfterStop: kept }) }
@@ -2797,18 +2818,17 @@ async function saveNormal(entity: 'AD_GROUP' | 'AD_TARGET', args: { actor: AdsAc
   const bidCents = row.bidCents, wasCents = normalBidCents(row), hour = row.baseBidFromCents != null, column = entity === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
   const memory = { suppressedFromBidCents: row.suppressedFromBidCents, baseBidFromCents: row.baseBidFromCents }, where = { ...(args.expected ? casWhere(args.expected, { ...row, [column]: bidCents }) : {}), id: row.id, [column]: bidCents, ...memory }
   const data = { ...(hour ? { baseBidFromCents: bidCents } : {}), ...(row.suppressedFromBidCents != null ? { suppressedFromBidCents: bidCents } : {}) }
-  const save = async (db: Pick<Tx, 'adGroup' | 'adTarget'>) => (entity === 'AD_GROUP' ? db.adGroup.updateMany({ where, data }) : db.adTarget.updateMany({ where, data }))
-  const { count } = args.alongside ? await prisma.$transaction(async (tx) => { const saved = await save(tx); if (saved.count) await args.alongside!(tx); return saved }) : await save(prisma)
-  if (!count) {
-    const now = entity === 'AD_GROUP' ? (await prisma.adGroup.findUnique({ where: { id: row.id }, select: { defaultBidCents: true } }))?.defaultBidCents : (await prisma.adTarget.findUnique({ where: { id: row.id }, select: { bidCents: true } }))?.bidCents
-    return changedSinceOutcome(column, now, bidCents)
-  }
   const said = (normal: number | null) => ({ [column]: bidCents, status: row.status, normalBidCents: hour ? normal : null, ...(hour ? {} : { suppressedFromBidCents: normal }) })
-  const actionLogId = await writeAdvertisingActionLog({
+  const saved = await saveInNexus(async (db) => (entity === 'AD_GROUP' ? db.adGroup.updateMany({ where, data }) : db.adTarget.updateMany({ where, data })), args.alongside, {
     changeSetId: args.changeSetId ?? null, actor: args.actor, actionType: 'AD_BID_UPDATE', entityType: entity, entityId: row.id, evidence,
     payloadBefore: { ...said(hour ? row.baseBidFromCents : row.suppressedFromBidCents), ...(hour ? {} : { lowNowCents: bidCents }) }, payloadAfter: said(bidCents), outboundQueueId: null, amazonResponseStatus: null,
   })
-  return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId, error: null, becameNormal: { bidCents, wasCents } }
+  if (!saved) {
+    const now = entity === 'AD_GROUP' ? (await prisma.adGroup.findUnique({ where: { id: row.id }, select: { defaultBidCents: true } }))?.defaultBidCents : (await prisma.adTarget.findUnique({ where: { id: row.id }, select: { bidCents: true } }))?.bidCents
+    return changedSinceOutcome(column, now, bidCents)
+  }
+  if ('refused' in saved) return saved.refused
+  return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: saved.id, error: null, becameNormal: { bidCents, wasCents } }
 }
 
 /**

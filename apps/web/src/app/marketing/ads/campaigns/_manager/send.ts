@@ -19,7 +19,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { askedBacks, type BackAnswer } from '../../_shared/askedBack'
 import { confirmed, readNeedsConfirmation } from '../../_shared/sendAnyway'
 import { limitsWords, notBackSaid, plainWords, serverWords, type Told } from '../../_shared/serverWords'
-import { newPress, pressIn, queuedIn, saysStopped, sendPress, stopAll, type KnownPress, type Press, type PressIn } from '../../_parts/press'
+import { newPress, pressIn, queuedIn, saysStopped, sendPress, stopAll, tookBackIn, type KnownPress, type Press, type PressIn } from '../../_parts/press'
 import { HELD } from '../../_parts/stopTime'
 import { backSteps, jobsOf, type Job, type Req, type Step } from './changes'
 import { noteChange } from './read'
@@ -164,12 +164,15 @@ export async function sendSteps(steps: readonly Step[], o: Sending = {}): Promis
   return steps.map((s) => at.get(s.id)).filter((x): x is Outcome => !!x)
 }
 
+/** "Stop" means nothing of the press: a bid that Nexus had only saved went back with it. Pure. */
+export const wentWithIt = (outcomes: readonly Outcome[], tookBack: ReadonlySet<string>): Outcome[] => outcomes.map((o) => (o.logId && tookBack.has(o.logId) && wrote(o) ? { ...o, state: 'stopped', why: undefined } : o))
+
 /** Stop what still waits: one request for a press, however many changes it has. One that was too late says why, in words. */
 export async function stopWaiting(outcomes: readonly Outcome[]): Promise<Outcome[]> {
   const waits = (o: Outcome) => o.state === 'on_its_way' && !!o.queueId && !!o.stopAt
   const said = await stopAll(outcomes.filter(waits).map((o) => ({ queueId: o.queueId!, stopAt: o.stopAt!, ...(o.pressId ? { pressId: o.pressId } : {}) })))
   noteChange()
-  return outcomes.map((o): Outcome => {
+  return wentWithIt(outcomes, tookBackIn(said.values())).map((o): Outcome => {
     const s = waits(o) ? said.get(o.queueId!) : undefined
     if (!s) return o
     return s.ok ? { ...o, state: 'stopped', why: undefined } : { ...o, why: plainWords(s.words) || s.words, ...(s.again ? {} : { stopAt: undefined }) }
