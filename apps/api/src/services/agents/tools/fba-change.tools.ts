@@ -147,6 +147,7 @@ async function planProposal(a: ProposalArgs): Promise<{ proposal: ProposalView; 
     if (plan && plan.status !== 'DRAFT') throw new Wrong('The draft was sent to Amazon: cancel the send in Nexus instead.')
     summary = proposal.status === 'APPROVED' ? `Undo the approval: its units come out of the draft from ${where}, and the proposal waits again.` : `Undo the skip: the proposal from ${where} waits again.`
     lines = proposal.lines.filter((l) => (proposal.status === 'APPROVED' ? l.inDraft : true)).map((l) => ({ sku: l.sku, units: l.units }))
+    if (proposal.lines.some((l) => l.snoozedUntil && !l.skipped)) warnings.push('The skip also snoozed its SKUs: they wake up, and the next run may propose them again.')
     warnings.push('When a newer proposal took its place, or its day has passed, it ends as expired. A line a person changed in the draft stays there.')
   }
   return {
@@ -198,7 +199,7 @@ const decideProposal: AgentTool = {
   maxClaudeTrust: 'confirm',
   undo: PROPOSAL_UNDO,
   description:
-    'Decide one FBA proposal, as the FBA › Proposals page does: approve puts its units into the one open draft of that warehouse and market, skip leaves '
+    'Decide one FBA proposal, as the FBA › Proposals page does: approve puts its units into the open draft of that warehouse and market (the newest one, when several are open), skip leaves '
     + 'them out, edit changes the units, undo opens it again while the draft was not sent. Nothing is held, and nothing goes to Amazon: '
     + `send-fba-shipment asks for that. An edit has no undo: edit again. ${WAITS}`,
   handler: (args, ctx) => answer(ctx, async () => ({ ok: true, preview: (await planProposal(args as unknown as ProposalArgs)).preview })),

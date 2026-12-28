@@ -321,6 +321,8 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/automation/proposals/:id/undo',
       '/api/fba/inbound/automation/rules',
       '/api/fba/inbound/automation/rules/:id/run',
+      // Suggested sends (28 December 2026) — "Wake up now" of a snoozed SKU.
+      '/api/fba/inbound/automation/snoozes/:id/wake',
       // ISR v2 F (FB-17) — Emergency stop (anyone) and Start again (Owner); "Book now" and "Void now" on a plan (below).
       '/api/fba/inbound/automation/start',
       '/api/fba/inbound/automation/stop',

@@ -4,15 +4,15 @@
  *
  * What may go is checked again now, not as it was then: a product that is gone, a SKU without an Amazon listing in the market or
  * with nothing free is left out with its reason; a SKU with too few pieces free goes in with the pieces of the old send, and the
- * answer says so. There is ONE open draft per warehouse and market (draft.service.ts): when it is there already, the SKUs go into
- * it, and a SKU that is in it is never changed.
+ * answer says so. When a draft is open already for the warehouse and market, the SKUs go into it (the newest one: draft.service.ts),
+ * and a SKU that is in an open draft is never changed and never put in twice.
  */
 import { FBA_SEND_COPY, FBA_SEND_MAX_SKUS, lineUnits, type FbaSendLine } from '@nexus/shared/fba-send'
 import prisma from '../../db.js'
 import { amazonMarketCode } from '../listings/reported-sku.js'
 import { FbaSendError, type FbaActor } from './contract.js'
 import { addToDraftIn, lockDraftKey, prepareAdd } from './draft.service.js'
-import { openDraftOf } from './read.service.js'
+import { openDraftsOf } from './read.service.js'
 import { draftLineOf, lockPlan, readSendDraft } from './send.service.js'
 
 const TX_OPTIONS = { isolationLevel: 'ReadCommitted' as const, maxWait: 5_000, timeout: 30_000 }
@@ -52,9 +52,12 @@ export async function copyIntoDraft(planId: string, who: FbaActor): Promise<FbaP
 
   return prisma.$transaction(async (tx) => {
     await lockDraftKey(tx, target.location.id, target.market.marketplaceId)
-    const open = await openDraftOf(tx, target.location.id, target.market.marketplaceId)
+    const drafts = (await openDraftsOf(tx, target.location.id, target.market.marketplaceId)).map((d) => d.id)
+    const open = drafts[0] ?? null
     if (open) await lockPlan(tx, open)
-    const inDraft = new Set(open ? (await tx.fbaInboundPlanLine.findMany({ where: { planRowId: open }, select: { productId: true } })).map((l) => l.productId) : [])
+    const draftLines = drafts.length ? await tx.fbaInboundPlanLine.findMany({ where: { planRowId: { in: drafts } }, select: { planRowId: true, productId: true } }) : []
+    const inDraft = new Set(draftLines.filter((l) => l.planRowId === open).map((l) => l.productId))
+    const inOlder = new Set(draftLines.filter((l) => l.planRowId !== open).map((l) => l.productId))
     const answer: FbaPlanCopyAnswer = { planId: null, from: target.location.code, market: target.market.code, joined: open !== null, added: [], leftOut: [] }
     const add: FbaSendLine[] = []
     for (const stored of wanted) {
@@ -65,6 +68,7 @@ export async function copyIntoDraft(planId: string, who: FbaActor): Promise<FbaP
       else if (now.msku === null) leave(FBA_SEND_COPY.problem.noListing(sku, target.market.code))
       else if (now.free === 0) leave(now.onHand > 0 ? COPY.noneFree(sku, now.onHand, target.location.code) : COPY.noStock(sku, target.location.code))
       else if (inDraft.has(productId)) leave(`${sku} is in the open draft already: its pieces stay as they are.`)
+      else if (inOlder.has(productId)) leave(`${sku} is in another open draft already: its pieces stay as they are.`)
       else if (inDraft.size + add.length >= FBA_SEND_MAX_SKUS) leave(COPY.draftFull(sku))
       else {
         const line = draftLineOf(stored)

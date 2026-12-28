@@ -4245,6 +4245,17 @@
     "compound": {},
     "relations": []
   },
+  "FbaSendSnooze": {
+    "scalar": {},
+    "compound": {
+      "fromLocationId_market_productId": [
+        "fromLocationId",
+        "market",
+        "productId"
+      ]
+    },
+    "relations": []
+  },
   "FbaPackedBox": {
     "scalar": {},
     "compound": {

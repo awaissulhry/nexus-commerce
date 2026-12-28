@@ -289,6 +289,7 @@
     "FbaAutomationSkuSnapshot",
     "FbaAutomationProposal",
     "FbaSendDecision",
+    "FbaSendSnooze",
     "FbaProofFile",
     "FbaPackedBox",
     "BoxSize",

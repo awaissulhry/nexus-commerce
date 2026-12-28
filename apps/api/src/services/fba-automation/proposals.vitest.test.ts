@@ -6,6 +6,11 @@
  *            switch; after a skip → 409.
  *   edit     PENDING only, a reason per line; the edited number is what Approve puts in the draft.
  *   skip     a reason is required; some lines, or the whole card.
+ *   new draft  "Make a new draft instead": a new draft beside the open one with a name of its own; a SKU in ANY open draft is
+ *            refused alone; the next Approve and "Add to draft" fill the newest draft and the card says which one; the units of
+ *            both drafts count as planned.
+ *   snooze   the SKUs of the card, or the ones named, sleep for this From → To for seven days on the clock of the business; the
+ *            list says what Amazon has now, sold-out first; Undo and "Wake up now" end it; an old page wakes nothing.
  *   undo     the lines Approve added come out of the DRAFT (a line changed since stays), an automation draft left empty
  *            goes, the card is PENDING again; a sent draft → 409.
  *
@@ -53,6 +58,7 @@ const ids = { main: '', a: '', b: '', c: '' }
 const person = { actor: 'owner@example.test', userId: 'u-owner' }
 let proposals: typeof import('./proposals.service.js')
 let draft: typeof import('../fba-inbound/draft.service.js')
+let snooze: typeof import('./snooze.service.js')
 
 const caught = async (work: () => Promise<unknown>) => { try { await work(); return null } catch (error) { return error as { code: string; message: string } } }
 const line = (productId: string, sku: string, units: number, cases: Array<{ unitsPerCase: number; cases: number }> = []) => ({
@@ -86,6 +92,7 @@ beforeAll(async () => {
   })
   proposals = await import('./proposals.service.js')
   draft = await import('../fba-inbound/draft.service.js')
+  snooze = await import('./snooze.service.js')
 }, 180_000)
 
 afterAll(async () => { await database?.close() })
@@ -93,6 +100,8 @@ afterAll(async () => { await database?.close() })
 beforeEach(async () => {
   vi.mocked(dispatchFbaPlan).mockClear()
   await inside(async () => {
+    await db().fbaSendSnooze.deleteMany({})
+    await db().accountSettings.deleteMany({})
     await db().fbaAutomationProposal.deleteMany({})
     await db().fbaInboundPlanLine.deleteMany({})
     await db().fbaInboundPlanV2.deleteMany({})
@@ -147,6 +156,159 @@ describe('approve', () => {
     await inside(() => db().brandSettings.updateMany({ data: { fbaAutoKill: true } }))
     expect((await caught(() => inside(() => proposals.approveProposal(other, person))))?.code).toBe('KILL_SWITCH')
     expect(await inside(() => db().fbaInboundPlanV2.count())).toBe(0)
+  })
+})
+
+describe('approve into a new draft', () => {
+  const add = (productId: string, units: number) => inside(() => draft.addToDraft({ from: 'TEST-MAIN', market: 'IT', lines: [{ productId, cases: [], looseUnits: units }] }, person, 'matrix'))
+  const nameOf = (id: string) => inside(() => db().fbaInboundPlanV2.findUniqueOrThrow({ where: { id }, select: { name: true } })).then((r) => r.name)
+
+  it('the units go into a new draft with a name of its own; the open one stays as it was; pressed twice = once', async () => {
+    const { planId: open } = await add(ids.a, 5)
+    const id = await card([line(ids.b, 'PROP-B', 10)])
+    expect((await inside(() => proposals.readProposal(id))).goesInto).toEqual({ id: open, name: 'Draft TEST-MAIN → Amazon IT', skus: 1, units: 5, older: 0 })
+    const answer = await inside(() => proposals.approveProposal(id, person, { newDraft: true }))
+    expect(answer.planId).not.toBe(open)
+    expect(await plan(answer.planId)).toEqual({ status: 'DRAFT', source: 'automation', sourceLocationId: ids.main, marketplaceId: 'TEST-MKT-IT' })
+    expect(await planLines(answer.planId)).toEqual([{ productId: ids.b, quantity: 10, looseUnits: 10, caseCounts: [] }])
+    expect(await planLines(open)).toEqual([{ productId: ids.a, quantity: 5, looseUnits: 5, caseCounts: [] }])
+    expect([await nameOf(open), await nameOf(answer.planId)]).toEqual(['Draft TEST-MAIN → Amazon IT', 'Draft TEST-MAIN → Amazon IT · 2'])
+    expect((await inside(() => proposals.approveProposal(id, person, { newDraft: true }))).planId).toBe(answer.planId)
+    expect(await inside(() => db().fbaInboundPlanV2.count())).toBe(2)
+    expect(await holds()).toBe(0)
+    expect(dispatchFbaPlan).not.toHaveBeenCalled()
+  })
+
+  it('with no draft open it makes the one draft, as Approve does; a word that is not yes or no is refused', async () => {
+    const id = await card([line(ids.b, 'PROP-B', 10)])
+    expect((await inside(() => proposals.readProposal(id))).goesInto).toBeNull()
+    expect((await caught(() => inside(() => proposals.approveProposal(id, person, { newDraft: 'yes' }))))?.code).toBe('REFUSED')
+    const { planId } = await inside(() => proposals.approveProposal(id, person, { newDraft: true }))
+    expect(await nameOf(planId)).toBe('Draft TEST-MAIN → Amazon IT')
+  })
+
+  it('a SKU that is in any open draft is refused alone; the next Approve fills the newest, and the card says which one', async () => {
+    const { planId: open } = await add(ids.a, 5)
+    const first = await card([line(ids.b, 'PROP-B', 10)])
+    const { planId: newest } = await inside(() => proposals.approveProposal(first, person, { newDraft: true }))
+    // A stands in the older draft: it goes into no other one, with either button.
+    const next = await card([line(ids.a, 'PROP-A', 30), line(ids.c, 'PROP-C', 12)], 'rule-2')
+    expect((await inside(() => proposals.readProposal(next))).goesInto).toEqual({ id: newest, name: 'Draft TEST-MAIN → Amazon IT · 2', skus: 1, units: 10, older: 1 })
+    const answer = await inside(() => proposals.approveProposal(next, person))
+    expect(answer).toMatchObject({ planId: newest, added: [ids.c], refused: [{ productId: ids.a, code: 'ALREADY_IN_DRAFT' }] })
+    expect((await planLines(open)).map((l) => [l.productId, l.quantity])).toEqual([[ids.a, 5]])
+    const only = await card([line(ids.a, 'PROP-A', 30)], 'rule-3')
+    expect(await caught(() => inside(() => proposals.approveProposal(only, person, { newDraft: true })))).toMatchObject({ code: 'ALREADY_IN_DRAFT' })
+    expect(await inside(() => db().fbaInboundPlanV2.count())).toBe(2)
+  })
+
+  it('"Add to draft" and "Send N units" change a SKU in the draft it stands in; another one goes into the newest', async () => {
+    const { planId: open } = await add(ids.a, 5)
+    const { planId: newest } = await inside(async () => proposals.approveProposal(await card([line(ids.b, 'PROP-B', 10)]), person, { newDraft: true }))
+    expect((await add(ids.a, 8)).planId).toBe(open)
+    expect((await add(ids.c, 3)).planId).toBe(newest)
+    expect((await planLines(open)).map((l) => [l.productId, l.quantity])).toEqual([[ids.a, 8]])
+  })
+
+  it('the units of both drafts count as planned, also when one SKU stands in both', async () => {
+    const { openDraftLineUnits } = await import('../fba-inbound/read.service.js')
+    const { planId: open } = await add(ids.a, 5)
+    const { planId: newest } = await inside(async () => proposals.approveProposal(await card([line(ids.b, 'PROP-B', 10)]), person, { newDraft: true }))
+    await inside(() => draft.updateDraft(newest, { lines: [{ productId: ids.b, cases: [], looseUnits: 10 }, { productId: ids.a, cases: [], looseUnits: 7 }] }, person))
+    const units = await inside(() => openDraftLineUnits(db() as never, [ids.a, ids.b]))
+    expect(units.get(ids.a)!.map((d) => [d.planId, d.units]).sort()).toEqual([[open, 5], [newest, 7]].sort())
+    expect(units.get(ids.b)!.map((d) => d.units)).toEqual([10])
+  })
+
+  it('Undo takes the new draft away again and leaves the older one', async () => {
+    const { planId: open } = await add(ids.a, 5)
+    const id = await card([line(ids.b, 'PROP-B', 10)])
+    const { planId } = await inside(() => proposals.approveProposal(id, person, { newDraft: true }))
+    await inside(() => proposals.undoProposal(id, person))
+    expect([await plan(planId), (await plan(open))?.status]).toEqual([null, 'DRAFT'])
+    expect((await inside(() => proposals.readProposal(id))).goesInto?.id).toBe(open)
+  })
+})
+
+describe('skip and snooze', () => {
+  const list = (stock: Record<string, number> = {}) => inside(() => snooze.listSnoozes(new Date(), {
+    compute: async (q) => ({ rows: (q.productIds ?? []).filter((id) => id in stock).map((productId) => ({ productId, fbaAvailable: stock[productId], fbaInTransit: 4, fbaInTransitStale: false, fbaCover: 2, band: 'CRITICAL', skip: null })) }) as never,
+  }))
+
+  it('the SKUs the card would send sleep for seven days; a waiting or a skipped one does not; the list says who, why and what Amazon has', async () => {
+    const id = await card([line(ids.a, 'PROP-A', 10), line(ids.b, 'PROP-B', 20), line(ids.c, 'PROP-C', 0)])
+    expect((await caught(() => inside(() => proposals.skipProposal(id, { snooze: true }, person))))?.code).toBe('REFUSED')
+    expect((await caught(() => inside(() => proposals.skipProposal(id, { reason: 'x', snooze: 7 }, person))))?.code).toBe('REFUSED')
+    const skipped = await inside(() => proposals.skipProposal(id, { reason: 'Enough at Amazon', snooze: true }, person))
+    expect(skipped.status).toBe('SKIPPED')
+    const until = skipped.lines.find((l) => l.productId === ids.a)!.snoozedUntil!
+    expect(Math.abs(Date.parse(until) - Date.now() - 7 * 86_400_000)).toBeLessThan(2 * 3_600_000)
+    expect(skipped.lines.map((l) => [l.sku, l.snoozedUntil])).toEqual([['PROP-A', until], ['PROP-B', until], ['PROP-C', null]])
+    const answer = await list({ [ids.a]: 6, [ids.b]: 0 })
+    // Amazon has none of B: it stands first, and the list counts it.
+    expect(answer).toMatchObject({ soldOut: 1, days: 7, timeZone: 'Europe/Rome' })
+    expect(answer.snoozes.map((s) => [s.sku, s.soldOut, s.atAmazon?.available])).toEqual([['PROP-B', true, 0], ['PROP-A', false, 6]])
+    expect(answer.snoozes[0]).toMatchObject({ market: 'IT', from: { id: ids.main, code: 'TEST-MAIN' }, until, reason: 'Enough at Amazon', by: null, name: 'b' })
+    // Never an e-mail, and no number that nobody read.
+    expect(JSON.stringify(answer)).not.toContain(person.actor)
+    expect((await list()).snoozes.map((s) => [s.atAmazon, s.soldOut])).toEqual([[null, false], [null, false]])
+  })
+
+  it('a SKU that a run put on the card since the person looked is never snoozed: 409, nothing changed', async () => {
+    const id = await card([line(ids.a, 'PROP-A', 10), line(ids.b, 'PROP-B', 20)])
+    const press = (shown: string[]) => inside(() => proposals.skipProposal(id, { reason: 'Wrong data', snooze: true, shown }, person))
+    expect((await caught(() => press([ids.a])))?.code).toBe('CONFLICT')
+    expect([(await cardRow(id)).status, (await list()).snoozes]).toEqual(['PENDING', []])
+    expect((await press([ids.b, ids.a])).status).toBe('SKIPPED')
+  })
+
+  it('some SKUs: only they sleep, and the card goes on with the rest', async () => {
+    const id = await card([line(ids.a, 'PROP-A', 10), line(ids.b, 'PROP-B', 20)])
+    const after = await inside(() => proposals.skipProposal(id, { reason: 'Product is ending', productIds: [ids.a], snooze: true }, person))
+    expect(after).toMatchObject({ status: 'PENDING', units: 20, skus: 1 })
+    expect((await list()).snoozes.map((s) => s.sku)).toEqual(['PROP-A'])
+    // A plain skip snoozes nothing.
+    await inside(() => proposals.skipProposal(id, { reason: 'Enough at Amazon' }, person))
+    expect((await list()).snoozes.map((s) => s.sku)).toEqual(['PROP-A'])
+  })
+
+  it('Undo opens the card again and wakes its SKUs up, also when the last SKU was taken out alone', async () => {
+    const id = await card([line(ids.a, 'PROP-A', 10), line(ids.b, 'PROP-B', 20)])
+    await inside(() => proposals.skipProposal(id, { reason: 'Wrong data', snooze: true }, person))
+    expect(await inside(() => proposals.undoProposal(id, person))).toMatchObject({ status: 'PENDING', awake: 2, units: 30 })
+    expect((await list()).snoozes).toEqual([])
+    const one = await card([line(ids.c, 'PROP-C', 7)], 'rule-2')
+    expect((await inside(() => proposals.skipProposal(one, { reason: 'Wrong data', productIds: [ids.c], snooze: true }, person))).status).toBe('SKIPPED')
+    const back = await inside(() => proposals.undoProposal(one, person))
+    expect(back).toMatchObject({ status: 'PENDING', awake: 1, units: 7, skus: 1 })
+    expect(back.lines[0]).toMatchObject({ skipped: false, snoozedUntil: null, editedBy: null })
+    expect((await list()).snoozes).toEqual([])
+  })
+
+  it('"Wake up now" ends it once for two people; an old page wakes nothing that was snoozed again', async () => {
+    const id = await card([line(ids.a, 'PROP-A', 10)])
+    await inside(() => proposals.skipProposal(id, { reason: 'Enough at Amazon', snooze: true }, person))
+    const [seen] = (await list()).snoozes
+    expect((await caught(() => inside(() => snooze.wakeSnooze(seen.id, {}, person))))?.code).toBe('REFUSED')
+    const first = await inside(() => snooze.wakeSnooze(seen.id, { until: seen.until }, person))
+    expect(await inside(() => snooze.wakeSnooze(seen.id, { until: seen.until }, { actor: 'other@example.test', userId: 'u-2' }))).toEqual(first)
+    expect(await inside(() => db().fbaSendSnooze.findUniqueOrThrow({ where: { id: seen.id } }))).toMatchObject({ endedBy: person.actor })
+    expect((await list()).snoozes).toEqual([])
+    expect((await inside(() => proposals.readProposal(id))).lines[0].snoozedUntil).toBeNull()
+    // Snoozed again since: the same row, another end.
+    await inside(() => db().fbaSendSnooze.update({ where: { id: seen.id }, data: { endedAt: null, endedBy: null, until: new Date(Date.now() + 9 * 86_400_000) } }))
+    expect(await caught(() => inside(() => snooze.wakeSnooze(seen.id, { until: seen.until }, person)))).toMatchObject({ code: 'CHANGED', message: expect.stringContaining('snoozed this SKU again') })
+    expect((await list()).snoozes).toHaveLength(1)
+    expect((await caught(() => inside(() => snooze.wakeSnooze('nope', { until: seen.until }, person))))?.code).toBe('NOT_FOUND')
+  })
+
+  it('it ends by itself, at the same time of day seven days later on the clock of the business, also when the clocks change', () => {
+    // Rome: 25 October 2026 has 25 hours, 28 March 2027 has 23.
+    expect(snooze.snoozeEnd(new Date('2026-12-28T09:40:00Z'), 'Europe/Rome').toISOString()).toBe('2027-01-04T09:40:00.000Z')
+    expect(snooze.snoozeEnd(new Date('2026-10-20T08:40:00Z'), 'Europe/Rome').toISOString()).toBe('2026-10-27T09:40:00.000Z')
+    expect(snooze.snoozeEnd(new Date('2027-03-24T09:40:00Z'), 'Europe/Rome').toISOString()).toBe('2027-03-31T08:40:00.000Z')
+    expect(snooze.snoozeEnd(new Date('2026-10-20T08:40:00Z'), 'America/New_York').toISOString()).toBe('2026-10-27T08:40:00.000Z')
+    expect(snooze.snoozeTime(new Date('2027-01-04T09:40:00Z'), 'Europe/Rome')).toBe('Mon 4 Jan 10:40')
   })
 })
 
