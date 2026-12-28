@@ -3,6 +3,7 @@
  *
  *   GET  …/replenishment/year-plan?scenarioId=     the 12-month buy plan, with the budgets and the orders of each month (year-plan.service.ts)
  *   PUT  …/replenishment/buying-budget             the budget of some months; 409 when somebody changed one since (buying-budget.service.ts)
+ *   GET  …/replenishment/scenario-brands           the brands a what-if can be made for (scenario-read.service.ts)
  *   GET  …/replenishment/scenarios/:id/ask         was it sent already, and to whom would it go (scenario-ask.service.ts)
  *   POST …/replenishment/scenarios/:id/ask         a notice in the bell of the people who may order; twice = once
  *
@@ -15,6 +16,7 @@ import { seesPart } from '../lib/auth/sees-money.js'
 import { logger } from '../utils/logger.js'
 import { BudgetError, budgetChanges, saveBudgets } from '../services/replenishment/plan/buying-budget.service.js'
 import { AskError, askAboutScenario, readAsk } from '../services/replenishment/plan/scenario-ask.service.js'
+import { scenarioBrands } from '../services/replenishment/scenario-read.service.js'
 import { readYearPlan } from '../services/replenishment/plan/year-plan.service.js'
 
 export default async function replenishmentPlanRoutes(app: FastifyInstance) {
@@ -36,6 +38,12 @@ export default async function replenishmentPlanRoutes(app: FastifyInstance) {
     try {
       return await saveBudgets(budgetChanges(req.body), req.authUser?.id ?? null)
     } catch (err) { return failed(reply, err, 'The budget was not saved.') }
+  })
+
+  app.get('/fulfillment/replenishment/scenario-brands', async (_req, reply) => {
+    try {
+      return { brands: await scenarioBrands() }
+    } catch (err) { return failed(reply, err, 'The brands could not be read.') }
   })
 
   app.get<{ Params: { id: string } }>('/fulfillment/replenishment/scenarios/:id/ask', async (req, reply) => {

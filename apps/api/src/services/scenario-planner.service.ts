@@ -59,6 +59,7 @@ import { suggestionEuroCents } from './replenishment/landed-cost.js'
 import { loadOtherSupplier, loadPlanFacts, sourceNow } from './replenishment/plan/plan-facts.service.js'
 import { scenarioWeeks, weeksOf, type ScenarioWeeks } from './replenishment/plan/scenario-weeks.js'
 import type { WhatIfChange } from './replenishment/plan/what-if-change.js'
+import { brandOf } from './stock/variant-words.js'
 
 export type ScenarioKind =
   | 'PROMOTIONAL_UPLIFT'
@@ -71,6 +72,9 @@ export interface ScenarioParams {
   fromDate?: string
   toDate?: string
   skuFilter?: string[] // SKU prefix or exact match list
+  brandFilter?: string[] // brand names; '' = the SKUs without a brand. A SKU must pass both filters
+  /** The SKUs of `brandFilter`, read at each run (withBrandSkus) and never stored: a product that changes its brand moves with it. */
+  brandSkus?: ReadonlySet<string>
 
   // PROMOTIONAL_UPLIFT
   upliftPct?: number
@@ -142,6 +146,20 @@ export function matchesSku(sku: string, filter: string[] | undefined): boolean {
   }
   return false
 }
+
+/** Does this what-if speak of this SKU? Both filters: the SKUs and the brands. Brands that nobody read hold every SKU back, never none. */
+export const picksSku = (params: ScenarioParams, sku: string): boolean =>
+  matchesSku(sku, params.skuFilter) && (!params.brandFilter?.length || !!params.brandSkus?.has(sku))
+
+/** The params with the SKUs of their brands: a SKU's own brand, else the one of its family. */
+async function withBrandSkus(params: ScenarioParams): Promise<ScenarioParams> {
+  if (!params.brandFilter?.length) return params
+  const wanted = new Set(params.brandFilter.map(brandKey))
+  const rows = await prisma.product.findMany({ where: { isParent: false }, select: { sku: true, brand: true, parent: { select: { brand: true } } } })
+  return { ...params, brandSkus: new Set(rows.filter((r) => wanted.has(brandKey(brandOf(r, r.parent)))).map((r) => r.sku)) }
+}
+/** Two ways to write one brand are one brand. */
+export const brandKey = (brand: string | null): string => (brand ?? '').trim().toLowerCase()
 
 /** What one piece costs; null = not known (an empty field, or 0). */
 function unitCost(rec: BaselineRec): number | null {
@@ -354,7 +372,7 @@ export function planScenario(args: {
   }
 
   for (const rec of args.baseline) {
-    if (!matchesSku(rec.sku, args.params.skuFilter)) continue
+    if (!picksSku(args.params, rec.sku)) continue
     // A disruption of one supplier never touches another supplier's SKUs (checked before the window so they are not
     // counted as "left out by the window").
     if (args.kind === 'LEAD_TIME_DISRUPTION' && args.params.supplierId && rec.preferredSupplierId !== args.params.supplierId) continue
@@ -458,7 +476,7 @@ export async function planOfScenario(scenario: ScenarioLike, now = new Date()): 
     preferredSupplierId: sourceNow(r, rules.get(r.productId)).preferredSupplierId, daysOfStockLeft: r.daysOfStockLeft, effectiveStock: r.effectiveStock,
   }))
 
-  const kind = scenario.kind as ScenarioKind, params = (scenario.params ?? {}) as ScenarioParams
+  const kind = scenario.kind as ScenarioKind, params = await withBrandSkus((scenario.params ?? {}) as ScenarioParams)
   const other = kind === 'SUPPLIER_SWAP' && typeof params.targetSupplierId === 'string' ? await loadOtherSupplier(params.targetSupplierId, productIds) : null
   const targetSupplierCostBySku = other ? new Map(stored.flatMap((r) => { const cents = other.of.get(r.productId)?.unitCents; return cents == null ? [] : [[r.sku, cents] as const] })) : undefined
   return { output: planScenario({ kind, params, baseline, targetSupplierCostBySku, today: new Date(`${dayOf(now, (await businessPlace()).timeZone)}T00:00:00Z`) }), change: { kind, params, other }, productIds: stored.map((r) => [r.id, r.productId] as const) }

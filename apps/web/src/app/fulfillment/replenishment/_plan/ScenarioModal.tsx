@@ -3,19 +3,21 @@
 /**
  * Plan › What-if — "Edit scenario" / "New scenario" (board R11, the form under the result): a form with real dates, no
  * JSON. Each kind shows its own fields (Demand change → %, Supplier delay → days + supplier, Supplier swap → the new
- * supplier); From / To and the SKUs are common. The kind of a saved scenario never changes (make a new one).
+ * supplier); From / To, the SKUs and the brands are common. The kind of a saved scenario never changes (make a new one).
  *
  * Footer: Delete permanently… (left, edit only) · Cancel · Save · Save and run (primary). A 409 from the save is handed
  * to the page (one banner, "Load the new numbers"); the person's form stays open with their values.
  */
 import { useState } from 'react'
-import { Field, Modal } from '@/design-system/components'
+import { usePolledList } from '@/lib/sync/use-polled-list'
+import { Field, Modal, MultiSelect } from '@/design-system/components'
 import { DateField } from '@/design-system/components'
 import { Button, Input, SegmentedControl, Select } from '@/design-system/primitives'
 import {
-  HORIZON_DAYS, KINDS, KIND_WORDS, emptyForm, formErrors, formOf, skuList,
+  HORIZON_DAYS, KINDS, KIND_WORDS, brandOptions, brandWords, emptyForm, formErrors, formOf, skuList,
   type ScenarioForm, type ScenarioKind, type Scenario, type Supplier,
 } from './whatIfModel'
+import { PLAN_API } from './PlanClient'
 import s from './plan.module.css'
 
 export interface ScenarioModalProps {
@@ -47,6 +49,8 @@ export function ScenarioModal({ scenario, suppliers, heldReason, busy, error, on
     onSave(form, run)
   }
   const skuCount = skuList(form.skus).length
+  const brands = usePolledList<{ brands: Array<{ name: string; skus: number }> }>({ url: `${PLAN_API}/scenario-brands`, intervalMs: 0 })
+  const brandList = brands.data?.brands ?? null
   const supplierOptions = suppliers.map(x => <option key={x.id} value={x.id}>{x.name}</option>)
 
   return (
@@ -121,11 +125,22 @@ export function ScenarioModal({ scenario, suppliers, heldReason, busy, error, on
           )}
           <Field
             label="Which SKUs"
-            hint={skuCount ? `${skuCount} ${skuCount === 1 ? 'SKU or prefix' : 'SKUs or prefixes'}; a trailing * matches the start (GALE-*). Brand: coming later.` : 'Empty = every SKU. A trailing * matches the start (GALE-*).'}
+            hint={skuCount ? `${skuCount} ${skuCount === 1 ? 'SKU or prefix' : 'SKUs or prefixes'}; a trailing * matches the start (GALE-*).` : 'Empty = every SKU. A trailing * matches the start (GALE-*).'}
             error={shown.skus}
             htmlFor="scenario-skus"
           >
             <Input id="scenario-skus" value={form.skus} onChange={e => set('skus', e.target.value)} placeholder="JACKET-*, GLOVE-BLK-M" />
+          </Field>
+          <Field label="Which brands" hint={form.brands.length && skuCount ? 'A SKU must be in both: the SKUs and the brands.' : 'Empty = every brand'} htmlFor="scenario-brands">
+            <MultiSelect
+              id="scenario-brands"
+              options={brandOptions(brandList ?? [], form.brands)}
+              value={form.brands}
+              onChange={v => set('brands', v)}
+              placeholder="Every brand"
+              formatLabel={v => brandWords(v) ?? 'Every brand'}
+              heldReason={brandList ? null : brands.error ? 'The brands could not be read. Close the window and open it again.' : 'Reading the brands…'}
+            />
           </Field>
         </div>
         <div className={s.formTwo}>
