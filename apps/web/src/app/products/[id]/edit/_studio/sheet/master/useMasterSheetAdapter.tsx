@@ -1097,8 +1097,8 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         {deleteConfirm.element}</>, footerExtra: <>{/* Under the sheet, not in the toolbar (2026-12-24): there it came with every save, pushed the buttons 96px aside and
         folded the row-height switch away for good. */}
     {readinessQuery.status === 'ready' && readinessPending(readinessQuery) && <span className="nds-cell-muted" role="status" title={PROGRESS_CHECKING_STATUS.detail}>{PROGRESS_CHECKING_STATUS.label}</span>}
-    {sheet?.meta.source === 'legacy' && (<InfoTip tip="The studio sheet route is not deployed yet, so this is the catalogue read adapted to the same shape. Cell values and versions are real; the layer each value came from is INFERRED here rather than stated by the server.">
-                <Pill tone="neutral" size="sm">adapted read</Pill>
+    {sheet?.meta.source === 'legacy' && (<InfoTip tip="Nexus shows the values from the product list, because the full read did not answer. The values are right; where each one comes from is a guess. Reload the page for the full read.">
+                <Pill tone="neutral" size="sm">Short read</Pill>
               </InfoTip>)}
     {conflicts.length > 0 && (<Button size="sm" variant="link" onClick={reload}>
                 {conflicts.length} {conflicts.length === 1 ? 'row' : 'rows'} changed elsewhere — refresh

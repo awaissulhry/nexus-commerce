@@ -19,6 +19,7 @@ import { NotInUse, SetCard, SettingsPage, settingsStyles as s } from '../_shell/
 import { useSettingsForm } from '../_shell/SettingsSaveBar'
 import type { Me } from './loadMyAccount'
 import { deviceOf, placeOf } from './deviceWords'
+import { MyEmail } from './EmailWindow'
 import { PasswordWindow, SignInLines, TwoStepWindow, type SignInRow, type TwoStepAsk } from './SecurityWindows'
 import c from './account.module.css'
 import { tellOtherTabs } from '@/lib/auth/session-channel'
@@ -53,7 +54,7 @@ export function MyAccount({ me }: { me: Me | null }) {
         <SetCard title="Profile" used="Your name stands on each change you make">
           <Photo me={me} name={name} onSaved={(photo) => { void saveProfile(all({ avatarUrl: photo })).then(() => { router.refresh(); done(photo ? 'Your photo is saved.' : 'Your photo is gone.', async () => { await saveProfile(all({ avatarUrl: me.photo })); router.refresh(); return null }) }) }} onFailed={failed} />
           <div id="set-my-name"><Field label="Your name"><Input value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} fieldClassName={s.wide} /></Field></div>
-          <div id="set-my-mail"><Field label="Your e-mail" hint="You sign in with it. Nexus cannot change it yet"><Input value={me.email} readOnly fieldClassName={s.wide} /></Field></div>
+          <MyEmail email={me.email} hasPassword={me.hasPassword} onDone={done} onFailed={failed} />
           <NotInUse id="my-phone" label="Phone" value={me.phone || 'None'} />
           <NotInUse id="my-language" label="Language and date" value={[me.language, me.dateFormat, me.timezone].filter(Boolean).join(', ') || 'English'} />
           <NotInUse id="my-hours" label="Working hours" value={me.workFrom && me.workTo ? `${me.workFrom} to ${me.workTo}` : 'None'} />
@@ -138,7 +139,7 @@ function Security({ me, onDone, onFailed }: { me: Me; onDone: (words: string) =>
 
 function MyAlerts({ quiet, savedQuiet, onQuiet, onDone, onFailed }: { quiet: { from: string; to: string }; savedQuiet: { from: string; to: string } | null; onQuiet: (q: { from: string; to: string }) => void; onDone: (words: string) => void; onFailed: (words: string) => void }) {
   const { status, has } = useAuth()
-  const mine = useRead<{ signInEnded: { mail: boolean; forMe: boolean } }>('/settings/my-alerts')
+  const mine = useRead<{ signInEnded: { mail: boolean; forMe: boolean }; ruleNotice?: { mail: boolean; forMe: boolean }; mailsLeave?: boolean }>('/settings/my-alerts')
   const [config, setConfig] = useState<BrowserNotificationConfig>(DEFAULT_CONFIG), [allowed, setAllowed] = useState<NotificationPermission | null>(null)
   useEffect(() => { setConfig(loadBrowserNotificationConfig()); setAllowed(typeof Notification === 'undefined' ? null : Notification.permission) }, [])
   // The quiet hours stand with the person; the browser that shows the messages needs them too.
@@ -151,9 +152,9 @@ function MyAlerts({ quiet, savedQuiet, onQuiet, onDone, onFailed }: { quiet: { f
     const start = config.enabled ? config.classes : Object.fromEntries(KINDS.map((k) => [k, false])) as Record<AlertClass, boolean>
     keep({ ...config, enabled: true, classes: { ...start, [kind]: on } })
   }
-  const flipMail = async (mail: boolean) => {
-    mine.set((v) => ({ signInEnded: { ...v.signInEnded, mail } }))
-    const { error } = await send('PUT', '/settings/my-alerts', { signInEndedMail: mail })
+  const flipMail = async (kind: 'signInEnded' | 'ruleNotice', mail: boolean) => {
+    mine.set((v) => ({ ...v, [kind]: { ...v[kind], mail } }))
+    const { error } = await send('PUT', '/settings/my-alerts', { [`${kind}Mail`]: mail })
     if (error) { onFailed(error); void mine.reload() }
   }
   const test = async () => {
@@ -163,7 +164,7 @@ function MyAlerts({ quiet, savedQuiet, onQuiet, onDone, onFailed }: { quiet: { f
     else onFailed('Switch “A sign-in ended” on for the browser first.')
   }
   const none = (why: string) => <span className={c.none} title={why} aria-label={why}>–</span>
-  const m = mine.data?.signInEnded
+  const m = mine.data?.signInEnded, rules = mine.data?.ruleNotice
   return (
     <SetCard title="My alerts" used="What reaches you, and how" id="my-alerts" action={<Button size="sm" onClick={() => void test()}><Send size={13} aria-hidden /> Test</Button>}>
       <ul className={s.lines}>
@@ -172,12 +173,22 @@ function MyAlerts({ quiet, savedQuiet, onQuiet, onDone, onFailed }: { quiet: { f
           <li key={k}>
             <span><b>{label}</b><small>{description}</small></span>
             <span className={s.ways}>
-              {k === 'signInEnded' ? <small className={c.always} title="The red bar on every page tells everybody. The bell tells the owners">always</small> : none('No bell for this yet')}
-              {k === 'signInEnded' ? (m?.forMe ? <Toggle size="sm" checked={m.mail} onChange={() => void flipMail(!m.mail)} aria-label={`${label}: mail`} /> : none(mine.error ?? 'Only people who may sign a channel in again get this mail')) : none('No mail for this yet')}
+              {k === 'signInEnded' ? <small className={c.always} title="The red bar on every page tells everybody. The bell tells the owners">always</small> : k === 'dlq' ? <small className={c.always} title="When many changes fail in an hour, the bell tells the owners">owners</small> : none('Nexus has no bell for this')}
+              {k === 'signInEnded' ? (m?.forMe ? <Toggle size="sm" checked={m.mail} onChange={() => void flipMail('signInEnded', !m.mail)} aria-label={`${label}: mail`} /> : none(mine.error ?? 'Only people who may sign a channel in again get this mail')) : none(k === 'dlq' ? 'Switch it on in Settings › Alerts, “By mail to me”' : 'Nexus has no mail for this')}
               <Toggle size="sm" checked={config.enabled && allowed === 'granted' && config.classes[k]} disabled={allowed === null} onChange={() => void flip(k, !(config.enabled && allowed === 'granted' && config.classes[k]))} aria-label={`${label}: browser`} />
             </span>
           </li>
         ) })}
+        {rules?.forMe && (
+          <li>
+            <span><b>A rule of Replenishment did something</b><small>{mine.data?.mailsLeave === false ? 'mails are switched off on this server' : 'the mail once a day for each rule'}</small></span>
+            <span className={s.ways}>
+              <small className={c.always} title="The bell tells everybody who may run Replenishment">always</small>
+              <Toggle size="sm" checked={rules.mail} onChange={() => void flipMail('ruleNotice', !rules.mail)} aria-label="A rule of Replenishment did something: mail" />
+              {none('Nexus has no message in the browser for this')}
+            </span>
+          </li>
+        )}
         {(status !== 'authed' || has('pages.settings')) && <li><span><b>Stock runs out</b><small>set for the whole business</small></span><Button asChild size="sm" variant="quiet"><Link href="/settings/alerts?find=stock-alerts">Open</Link></Button></li>}
       </ul>
       <div id="set-quiet" className={s.pair}>

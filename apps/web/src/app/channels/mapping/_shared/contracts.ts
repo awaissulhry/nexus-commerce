@@ -429,6 +429,18 @@ export interface VariationRuleWrite {
   } | null
 }
 
+/** "Look first": one family with the rule on the page (POST …/variations-preview). Nothing is saved or sent. */
+export interface VariationRulePreview {
+  product: { id: string; sku: string; name: string | null }
+  listings: Array<{
+    listingId: string; aliasKey: string; accountId: string | null; keepsOwn: boolean; theme: string | null
+    axes: Array<{ label: string; channelName: string; unbound: boolean }>
+    dropped: string[]
+    variants: Array<{ sku: string; values: string[]; clashes: boolean }>
+    counts: { variants: number; clash: number; empty: number }
+  }>
+}
+
 /** What a `dryRun` PUT answers with. `jobId` is present only on the committing call. */
 export interface VariationRuleSimulation {
   follow: number

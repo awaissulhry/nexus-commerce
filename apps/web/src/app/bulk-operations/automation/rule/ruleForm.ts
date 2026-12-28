@@ -9,17 +9,20 @@
 import { matrixNumberText } from '@/design-system/grid/renderers/matrixCells'
 import type { RuleDraft, RuleField, RuleOperator, RuleRow } from '@/design-system/patterns/RuleBuilder'
 import { amountError, typedWhole } from '@/lib/typed-money'
+import { OLD_TRIGGER } from '../automationModel'
 
 // ── When ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-export type Trigger = 'bulk_job_completed' | 'bulk_job_failed_burst' | 'schedule_fired' | 'bulk_cron_tick'
+/** `bulk_job_failed_burst`: only on a rule from before; it stands in no list, so a person chooses again. */
+export type Trigger = 'bulk_job_completed' | 'bulk_jobs_failing' | 'bulk_job_failed_burst' | 'schedule_fired' | 'bulk_cron_tick'
 export const TRIGGERS: ReadonlyArray<{ id: Trigger; title: string; desc: string; words: string }> = [
   { id: 'bulk_job_completed', title: 'A bulk job finishes', desc: 'After any bulk job ends: done, partly done, failed or cancelled', words: 'a bulk job finishes' },
-  { id: 'bulk_job_failed_burst', title: 'Many bulk jobs fail', desc: 'When too many bulk jobs failed in the last hour', words: 'many bulk jobs fail' },
+  { id: 'bulk_jobs_failing', title: 'Many bulk jobs fail', desc: 'When 5 or more bulk jobs failed in the last hour. At most once an hour', words: 'many bulk jobs fail' },
   { id: 'schedule_fired', title: 'A schedule runs', desc: 'After a scheduled bulk action starts its job', words: 'a schedule runs' },
   { id: 'bulk_cron_tick', title: 'Every 15 minutes', desc: 'On a clock, for tidy-up rules', words: 'the 15-minute clock ticks' },
 ]
 const isTrigger = (v: unknown): v is Trigger => TRIGGERS.some((t) => t.id === v)
-export const triggerOf = (id: Trigger) => TRIGGERS.find((t) => t.id === id) ?? TRIGGERS[0]
+const OLD_START = { id: OLD_TRIGGER as Trigger, title: 'Many bulk jobs fail', desc: '', words: 'many bulk jobs fail (from before)' }
+export const triggerOf = (id: Trigger) => (id === OLD_TRIGGER ? OLD_START : TRIGGERS.find((t) => t.id === id) ?? TRIGGERS[0])
 
 // ── If ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const JOB_KINDS = [
@@ -44,7 +47,7 @@ const IS: RuleOperator[] = ['eq', 'ne']
 const TEXT: RuleOperator[] = ['contains', 'eq', 'ne']
 const NUMBER: RuleOperator[] = ['gt', 'gte', 'lt', 'lte', 'eq', 'ne']
 /** A field the engine reads as a 0–1 fraction, shown as a percentage. */
-const PERCENT_FIELDS = new Set(['job.failureRate'])
+const PERCENT_FIELDS = new Set(['job.failureRate', 'jobs.failureRate'])
 
 const JOB_FIELDS: RuleField[] = [
   { id: 'job.actionType', label: 'kind of job', kind: 'choice', operators: IS, options: [...JOB_KINDS] },
@@ -60,21 +63,27 @@ const SCHEDULE_FIELDS: RuleField[] = [
   { id: 'schedule.name', label: 'schedule name', kind: 'text', operators: TEXT },
   { id: 'schedule.runCount', label: 'times it ran', kind: 'number', operators: NUMBER, min: 0 },
 ]
+const FAILING_FIELDS: RuleField[] = [
+  { id: 'jobs.failed', label: 'failed jobs in the last hour', kind: 'number', operators: NUMBER, min: 5 },
+  { id: 'jobs.failureRate', label: 'part of the jobs that failed', kind: 'number', operators: NUMBER, unit: '%', min: 0, max: 100 },
+]
 /** What a rule on this trigger may check (none: it always runs, up to its cap). */
 export function fieldsOf(trigger: Trigger): RuleField[] {
   if (trigger === 'bulk_job_completed') return JOB_FIELDS
   if (trigger === 'schedule_fired') return SCHEDULE_FIELDS
+  if (trigger === 'bulk_jobs_failing') return FAILING_FIELDS
   return []
 }
 export function ifSubtitle(trigger: Trigger): string {
   if (trigger === 'bulk_job_completed') return 'Checks the bulk job that finished'
   if (trigger === 'schedule_fired') return 'Checks the schedule that ran'
+  if (trigger === 'bulk_jobs_failing') return 'Checks the bulk jobs of the last hour'
   return 'Nothing to check for this start'
 }
 export function everyTimeWords(trigger: Trigger): string {
   if (trigger === 'bulk_job_completed') return 'The rule runs after every bulk job that finishes, up to its daily cap.'
   if (trigger === 'schedule_fired') return 'The rule runs after every schedule that runs, up to its daily cap.'
-  if (trigger === 'bulk_job_failed_burst') return 'The rule runs each time many bulk jobs fail, up to its daily cap.'
+  if (trigger === 'bulk_jobs_failing') return 'The rule runs when 5 or more bulk jobs failed in the last hour: once an hour, up to its daily cap.'
   return 'The rule runs every 15 minutes, up to its daily cap.'
 }
 
@@ -297,11 +306,11 @@ export function conditionsOf(form: Pick<RuleForm, 'ifMode' | 'draft' | 'keptCond
 
 export interface StoredRule {
   id: string; name: string; description: string | null; trigger: string; conditions: unknown; actions: unknown
-  enabled: boolean; dryRun: boolean; maxExecutionsPerDay: number | null; updatedAt?: string; changes?: { prices: boolean; stock: boolean }
+  enabled: boolean; dryRun: boolean; autonomyLevel?: string; maxExecutionsPerDay: number | null; updatedAt?: string; changes?: { prices: boolean; stock: boolean }
 }
 
 export function formFromRule(rule: StoredRule, templates: readonly TemplateRow[]): RuleForm {
-  const trigger: Trigger = isTrigger(rule.trigger) ? rule.trigger : 'bulk_job_completed'
+  const trigger: Trigger = isTrigger(rule.trigger) || rule.trigger === OLD_TRIGGER ? (rule.trigger as Trigger) : 'bulk_job_completed'
   const draft = draftOf(rule.conditions, trigger)
   const actions = Array.isArray(rule.actions) ? (rule.actions as Record<string, unknown>[]) : []
   const steps = actions.length ? actions.map(stepFromAction) : [newStep('log_only')]
@@ -313,7 +322,7 @@ export function formFromRule(rule: StoredRule, templates: readonly TemplateRow[]
     keptConditions: draft ? null : rule.conditions,
     steps,
     approval: liveActions.every((a) => a.requireApproval !== false),
-    dryRun: rule.dryRun, cap: rule.maxExecutionsPerDay, enabled: rule.enabled,
+    dryRun: rule.dryRun, cap: rule.maxExecutionsPerDay, enabled: rule.enabled && trigger !== OLD_TRIGGER,
   }
 }
 

@@ -21,7 +21,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { BulkOperationsFrame } from '../../_shell/BulkOperationsFrame'
 import { readRule, readTemplates, saveRule } from '../automationApi'
-import { PRICE_RIGHT, PRICE_RULE_HELD, conditionWords, triggerHeld } from '../automationModel'
+import { NOT_LIVE, PRICE_RIGHT, PRICE_RULE_HELD, conditionWords, triggerHeld } from '../automationModel'
 import { AUTOMATION_HREF, ruleHref } from '../editorHref'
 import {
   NEW_RULE_FORM,
@@ -163,7 +163,7 @@ function RuleEditor({ id }: { id: string }) {
     if (ok) update({ approval: false })
   }, [changes, confirm, update])
 
-  const turnOnHeld = !form.enabled && changes.prices && !canPrice ? PRICE_RULE_HELD : null
+  const turnOnHeld = form.enabled ? null : triggerHeld(form.trigger) ? 'Choose what starts the rule first' : changes.prices && !canPrice ? PRICE_RULE_HELD : null
 
   if (loadError) {
     return (
@@ -209,18 +209,17 @@ function RuleEditor({ id }: { id: string }) {
       content: (
         <div className={s.fields}>
           <p className={s.hint}>What starts the rule</p>
+          {triggerHeld(form.trigger) && <Banner tone="warning" title="This rule never ran">When it was made, Nexus could not count failed jobs. Choose “Many bulk jobs fail” again, look at the steps, save, and switch it on.</Banner>}
           <div className={s.radios} role="radiogroup" aria-label="What starts the rule">
             {TRIGGERS.map((t) => (
               <RadioCard
                 key={t.id}
                 name="r-trigger"
                 title={t.title}
-                description={triggerHeld(t.id) ? <>{t.desc}<br /><span className={s.warn}>{triggerHeld(t.id)}</span></> : t.desc}
+                description={t.desc}
                 checked={form.trigger === t.id}
                 selected={form.trigger === t.id}
-                aria-disabled={triggerHeld(t.id) ? true : undefined}
-                aria-description={triggerHeld(t.id) ?? undefined}
-                onChange={() => triggerHeld(t.id) ? undefined : update({ trigger: t.id as Trigger, draft: { combinator: form.draft.combinator, rows: [] }, keptConditions: null, ifMode: fieldsOf(t.id).length ? form.ifMode : 'every' })}
+                onChange={() => update({ trigger: t.id as Trigger, draft: { combinator: form.draft.combinator, rows: [] }, keptConditions: null, ifMode: fieldsOf(t.id).length ? form.ifMode : 'every' })}
               />
             ))}
           </div>
@@ -234,7 +233,6 @@ function RuleEditor({ id }: { id: string }) {
       content: (
         <div className={s.fields}>
           <p className={s.hint}>{ifSubtitle(form.trigger)}</p>
-          {triggerHeld(form.trigger) && <Banner tone="warning">{triggerHeld(form.trigger)} Pick another start under When.</Banner>}
           {form.keptConditions != null ? (
             <Banner tone="neutral" title="Conditions kept as saved">
               {conditionWords(form.keptConditions)}. This page cannot draw them; they stay as they are when you save.
@@ -345,6 +343,7 @@ function RuleEditor({ id }: { id: string }) {
             <span>Dry run only</span>
           </label>
           <p className={s.hint}>On: each run records what it would change in Runs, and changes nothing.</p>
+          {!form.dryRun && saved?.autonomyLevel !== 'AUTO' && <Banner tone="info" title="It still changes nothing">{NOT_LIVE}</Banner>}
         </div>
       ),
     },

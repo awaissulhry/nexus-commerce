@@ -278,8 +278,7 @@ export const CollisionsSection = memo(function CollisionsSection({ page, draft }
 
       {collisions === undefined ? (
         <p className="nds-vp-dock-hint">
-          This server does not report collisions for {channelLabel} · {coordinate.market} yet, so none are shown —
-          that is not the same as none existing.
+          Nexus could not check {channelLabel} · {coordinate.market} for variants that look the same. There may be some.
         </p>
       ) : collisions === null ? (
         <p className="nds-vp-dock-hint">

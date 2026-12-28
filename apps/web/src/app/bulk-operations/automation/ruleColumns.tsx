@@ -13,7 +13,7 @@ import type { ColDef, ICellRendererParams } from '@/design-system/grid'
 import { Button, Pill, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { dayAndTime } from '../history/historyModel'
-import { capWords, changeWords, conditionWords, thenWords, triggerWords, turnOnHeld, type RuleRow, triggerHeld } from './automationModel'
+import { capWords, changeWords, conditionWords, NOT_LIVE, onlyWrites, thenWords, triggerWords, turnOnHeld, type RuleRow, triggerHeld } from './automationModel'
 import s from './automation.module.css'
 
 export interface RuleCellHandlers {
@@ -79,7 +79,7 @@ const LastCell = memo(function LastCell({ data }: Cell) {
   return (
     <span className={s.stack}>
       <span className={`${s.nums}${when ? '' : ` ${s.sub}`}`}>{when ? `${when.day} ${when.time}` : 'Never'}</span>
-      {data.dryRun && <span className={s.sub}>Dry run only</span>}
+      {data.dryRun ? <span className={s.sub}>Dry run only</span> : onlyWrites(data) && <span className={s.sub} title={NOT_LIVE}>Only writes down</span>}
     </span>
   )
 })

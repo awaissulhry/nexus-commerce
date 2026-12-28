@@ -64,6 +64,7 @@ beforeAll(async () => {
     // Not new, but the rebuild gave them new work.
     import('../jobs/repricing-evaluator.job.js').then((m) => m.startRepricingEvaluatorCron), import('../jobs/cert-expiry-alert.job.js').then((m) => m.startCertExpiryAlertCron),
     import('../jobs/rfm-scoring.job.js').then((m) => m.startRFMScoringCron), import('../jobs/readiness-pending.job.js').then((m) => m.startReadinessPendingCron), import('../jobs/refund-retry.job.js').then((m) => m.startRefundRetryCron),
+    import('../jobs/my-mails.job.js').then((m) => m.startMyMailsCron),
   ])
 }, 300_000)
 afterAll(async () => {
@@ -78,7 +79,7 @@ describe('🔴 with business profiles on', () => {
     for (const start of starts) start()
     for (const tick of seen.ticks) await tick()
     const [a, b] = [await runs(A), await runs(B)]
-    const names = ['ai-texts-retention', 'channel-cancel-look', 'messages-tick', 'messages-retention', 'messages-automation', 'messages-ebay-read', 'price-sales', 'returns-tick', 'returns-claims', 'shopify-returns', 'cert-expiry-alert', 'refund-retry']
+    const names = ['ai-texts-retention', 'channel-cancel-look', 'messages-tick', 'messages-retention', 'messages-automation', 'messages-ebay-read', 'price-sales', 'returns-tick', 'returns-claims', 'shopify-returns', 'cert-expiry-alert', 'refund-retry', 'my-mails']
     for (const one of [a, b]) {
       expect(Object.keys(one)).toEqual(expect.arrayContaining(names))
       expect(Object.entries(one).filter(([, words]) => /^(FAILED|RUNNING)/.test(words))).toEqual([])

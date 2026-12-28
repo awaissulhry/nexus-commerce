@@ -12,6 +12,7 @@
  * PAGE-3: a channel view adds `channel=` (and `accountId=` when one is chosen) to the scope, on the page and on the
  * read-back alike (API-3 #3052).
  */
+import type { ListedFilter } from '../_page/bulkOpsQuery'
 
 export interface CatalogueSheetAddress {
   /** The API's base address (`getBackendUrl()`). */
@@ -21,7 +22,9 @@ export interface CatalogueSheetAddress {
   /** PAGE-3: the channel's account; absent = its primary (the API's own default). */
   accountId?: string | null
   /** PAGE-3, channel view: families with (`yes`) or without (`no`) a main listing here. */
-  listed?: 'yes' | 'no' | null
+  listed?: ListedFilter | null
+  /** Channel view: rows that sell here at the base price (`yes`) or at their own (`no`). */
+  follows?: 'yes' | 'no' | null
   market: string
   locale: string
   page: number
@@ -69,6 +72,7 @@ export function catalogueSheetUrl(a: CatalogueSheetAddress, rootIds?: readonly s
     // The Shared product's own filters; a channel view takes `listed=` instead (the read refuses the others there).
     if (a.channel) {
       if (a.listed) params.set('listed', a.listed)
+      if (a.follows) params.set('priceFollows', a.follows)
     } else {
       if (a.missing) params.set('readiness', 'missing')
       if (a.noBase) params.set('basePrice', 'none')

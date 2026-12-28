@@ -165,6 +165,7 @@ export function BulkOpsClient() {
                 productTypes={types}
                 brands={brands}
                 listed={query.listed}
+                follows={query.follows}
                 priceMin={query.priceMin}
                 priceMax={query.priceMax}
                 stock={stock}
