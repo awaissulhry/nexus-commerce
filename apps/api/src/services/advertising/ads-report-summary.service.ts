@@ -60,6 +60,8 @@ export interface SummaryResult {
   comparedWindow: ComparedWindow | null
   /** Files that were read in: these days stand in more than one line of the same thing, so the sums count them twice. */
   sharedDays?: DaysOfFiles | null
+  /** The same files: these lines can be the same, and one of two files lacks the column that would tell it. Both count. */
+  unsure?: DaysOfFiles | null
   /** The same files: these lines have some of the chosen days and others too. They have one sum, so they are not in the numbers. */
   notWhole?: DaysOfFiles | null
   metrics: KpiMetric[]

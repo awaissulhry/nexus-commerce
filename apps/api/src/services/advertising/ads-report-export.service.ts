@@ -82,6 +82,7 @@ export interface ExportManifest {
   /** Files of the ads console: lines with more days than this file, and days that are in it twice. Null: there are none. */
   notWhole: string | null
   sharedDays: string | null
+  unsure: string | null
   freshness: Array<{ marketplace: string; lastDay: string | null; rows: number }>
   columns: Array<{ label: string; id: string; kind: string; unit: string }>
 }
@@ -92,7 +93,7 @@ function buildManifest(
   truncated: boolean,
   files: Awaited<ReturnType<typeof consoleDays>>,
 ): ExportManifest {
-  const a = result.applied, no = files?.notWhole, twice = files?.sharedDays
+  const a = result.applied, no = files?.notWhole, twice = files?.sharedDays, open = files?.unsure
   return {
     report: result.title,
     reportId: result.reportId,
@@ -111,6 +112,7 @@ function buildManifest(
     sortedBy: `${a.sort.col} ${a.sort.dir}`,
     notWhole: no ? `${no.lines} ${no.lines === 1 ? 'line has' : 'lines have'} one sum for ${no.from} → ${no.to}. That is more than the days of this file, so it is not in it` : null,
     sharedDays: twice ? `${twice.lines} lines share the days ${twice.from} → ${twice.to}, and each has one sum for all its days. These days are in this file twice` : null,
+    unsure: open ? `${open.lines} lines of ${open.from} → ${open.to} can be the same: one of the files does not name the ad, the product, the keyword or the place. All of them are in this file` : null,
     freshness: fresh.byMarket,
     columns: result.columns.map((c) => ({
       label: c.label,
@@ -213,6 +215,7 @@ async function buildXlsx(result: ReportResult, manifest: ExportManifest): Promis
   heading('Filters applied')
   if (manifest.notWhole) kv('⚠ Not in it', manifest.notWhole)
   if (manifest.sharedDays) kv('⚠ Twice in it', manifest.sharedDays)
+  if (manifest.unsure) kv('⚠ Perhaps twice in it', manifest.unsure)
   kv('Requested window', manifest.requestedWindow)
   kv('Actual data window', manifest.actualDataWindow)
   kv('Markets', manifest.markets)

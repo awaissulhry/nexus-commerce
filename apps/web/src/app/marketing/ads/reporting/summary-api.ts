@@ -31,6 +31,8 @@ export interface SummaryResult {
   comparedWindow?: { from: string; to: string; todayLeftOut: boolean; /** The last days of all markets have not come yet. */ lateDays?: number; /** So many days (weeks: `weekly`) of a market have numbers on one side only. */ leftOut?: Array<{ market: string; days: number }>; weekly?: boolean } | null
   /** Files that were read in: these days stand in the sums twice. */
   sharedDays?: { lines: number; from: string; to: string } | null
+  /** The same files: they can be the same, and one of two files lacks the column that would tell it. Both count. */
+  unsure?: { lines: number; from: string; to: string } | null
   /** The same files: lines with more days than were chosen. They have one sum, so they are not in the numbers. */
   notWhole?: { lines: number; from: string; to: string } | null
   metrics: KpiMetric[]

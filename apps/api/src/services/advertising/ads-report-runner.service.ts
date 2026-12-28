@@ -278,12 +278,12 @@ export async function runReport(q: ReportQuery, sees: Sees): Promise<ReportResul
 }
 
 export interface DaysOfFiles { lines: number; from: string; to: string }
-/** Files of the ads console: the days that are in the sums twice, and the lines that are not in them because they have more days than were chosen. */
-export async function consoleDays(q: Pick<ReportQuery, 'reportId' | 'from' | 'to' | 'marketplaces'>): Promise<{ sharedDays: DaysOfFiles | null; notWhole: DaysOfFiles | null } | null> {
+/** Files of the ads console: the days that are in the sums twice, the lines that can be there twice and nobody can know, and the lines that are not there because they have more days than were chosen. */
+export async function consoleDays(q: Pick<ReportQuery, 'reportId' | 'from' | 'to' | 'marketplaces'>): Promise<{ sharedDays: DaysOfFiles | null; unsure: DaysOfFiles | null; notWhole: DaysOfFiles | null } | null> {
   if (q.reportId !== 'console-import' || !q.from || !q.to) return null
   const markets = (q.marketplaces ?? []).filter(Boolean), ask = async (sql: string) => { const [x] = await prisma.$queryRawUnsafe<DaysOfFiles[]>(sql, q.from, q.to, markets.length ? markets : null); return x?.lines ? x : null }
-  const [sharedDays, notWhole] = await Promise.all([ask(CONSOLE_DAYS.shared), ask(CONSOLE_DAYS.notWhole)])
-  return { sharedDays, notWhole }
+  const [sharedDays, unsure, notWhole] = await Promise.all([ask(CONSOLE_DAYS.shared), ask(CONSOLE_DAYS.unsure), ask(CONSOLE_DAYS.notWhole)])
+  return { sharedDays, unsure, notWhole }
 }
 
 /** Exported so the summary surface builds byte-identical filters. */
