@@ -26,6 +26,8 @@ export function limitsWithoutAmounts(v: unknown): unknown {
   const lines = limitsIn(v.needsConfirmation), open = !Array.isArray(v.needsConfirmation) && lines.length > 0 && lines.every((l) => NO_MONEY.has(l.limit)), past = [...new Set(lines.map((l) => labelOf(l.limit)))]
   return Object.fromEntries(Object.entries(v).map(([key, x]) => {
     if (key === 'limits' && Array.isArray(x) && x.every((l) => isPlain(l) && 'limit' in l && 'reason' in l)) return [key, [...new Map((x as Line[]).map((l) => (NO_MONEY.has(l.limit) ? [l.reason, l] as const : [l.limit, { limit: l.limit, reason: `It is past ${labelOf(l.limit)}` }] as const))).values()]]
+    // The normal bid that a "Take back" put back (rollback.service.ts normalBack).
+    if (key === 'normalBidCents') return [key, null]
     // The lines of a press of budgets name their limits as plain sentences.
     if (key === 'asks' && Array.isArray(x) && x.length && x.every((a) => typeof a === 'string')) return [key, ['It is past a limit of yours']]
     if (typeof x === 'string' && SENTENCES.has(key)) return [key, open || AMAZONS_FLOOR.test(x) ? x : past.length && !Array.isArray(v.needsConfirmation) ? `This goes past ${past.join(' and ')}. It is your own limit, so you can send it anyway.` : withoutAmounts(x)]

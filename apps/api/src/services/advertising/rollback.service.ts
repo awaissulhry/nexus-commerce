@@ -35,7 +35,7 @@ import { asksFirst, oldValueOf, type AsksFirst, type OldValue } from './undo-own
 import { whoSet } from './who-set.js'
 import { changedSinceSaid } from './yes-shown.js'
 import { takeBackStands } from './take-back-end.js'
-import { BRAIN_HOLDS, NOT_KNOWN, bidNow, holdersOf, hourChangeOf, isBidEntity, normalNow, normalSetBy, nothingHolds, rememberBack, runsHours, wayBackInHour, type BidNow, type RunsHours, type WayBack } from './take-back-hour.js'
+import { BRAIN_HOLDS, NOT_KNOWN, bidNow, holdersOf, hourChangeOf, isBidEntity, normalNow, normalSetBy, nothingHolds, rememberBack, runsHours, wayBackInHour, type BidNow, type NormalBack, type RunsHours, type WayBack } from './take-back-hour.js'
 
 const ROLLBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Surfaced to the UI so the button can explain itself rather than no-op. */
@@ -108,6 +108,8 @@ export interface RollbackOutcome {
    * when nothing was reversed, `ok` is false and `reason` is the first of them.
    */
   changedSince?: number
+  /** Bids of which only the normal one went back: the bid in force stays until a plan, a schedule or the end of a stop sets it. */
+  normalBack?: NormalBack
   /** An old value is past a limit of the person's own: nothing was written; the same undo with their yes (`ownLimits: 'yes'`) puts it back. */
   needsConfirmation?: AsksFirst
   details: Array<{
@@ -204,7 +206,7 @@ export async function wasSbSdWrite(log: { outboundQueueId?: string | null }): Pr
  */
 const aPersons = (args: { onlyIfStillStands?: boolean; manual?: boolean; ownLimits?: 'ask' | 'yes' }, ids: string[]) => ({ expectAfter: args.onlyIfStillStands === true, askGate: args.onlyIfStillStands === true, confirmOwnLimits: args.ownLimits === 'yes', ...(args.manual === true ? { evidence: { takesBack: ids } } : {}) })
 
-type HourWay = { now: BidNow; way: Exclude<WayBack, { do: 'moved' }> }
+type HourWay = { now: BidNow; way: Exclude<WayBack, { do: 'moved' }>; /** Who does the rest, when nothing is sent. */ waits: 'plan' | 'schedule' | 'stop' | null; was: number }
 /** The mutation layer's word for a stop that came while a bid was given back. */
 const STOPPED_MEANWHILE = 'stopped_again'
 /** A bid that was set in an hour with bids of its own, or that such an hour or a stop holds now: its way back (take-back-hour.ts). `no`: only half of it would go back. Null: it goes back as every change. */
@@ -219,12 +221,25 @@ async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payl
   if (!c.hour && nothingHolds(now)) return null
   const who = await holdersOf(log.entityType, log.entityId, now, runs), way = wayBackInHour(c, now, who)
   if (way.do === 'moved') return 'moved'
-  return who.brain && way.do === 'remember' ? { no: BRAIN_HOLDS } : { now, way }
+  if (who.brain && way.do === 'remember') return { no: BRAIN_HOLDS }
+  return { now, way, waits: way.do === 'send' ? null : way.base == null || now.bid < normalNow(now) && who.stop ? 'stop' : who.hour === 'dayparting' ? 'schedule' : 'plan', was: c.was }
 }
 
+interface Reversed { ok: boolean; reason?: string; skipped?: boolean; actionLogId?: string | null; changedSince?: boolean; /** Only the normal bid went back (`HourWay.waits`). */ normalBack?: { waits: 'plan' | 'schedule' | 'stop'; cents: number } }
+/** The bids of a press that only have their normal bid back, by what its last line did to each. */
+type NormalOnly = Map<string, { entityType: string; entityId: string } & NonNullable<Reversed['normalBack']>>
+function noteNormalBack(only: NormalOnly, r: Reversed, log: { entityType: string; entityId: string }): void {
+  const key = `${log.entityType}:${log.entityId}`
+  if (r.normalBack) only.set(key, { entityType: log.entityType, entityId: log.entityId, ...r.normalBack })
+  else if (r.actionLogId) only.delete(key)
+}
+async function normalBackOf(only: NormalOnly): Promise<Pick<RollbackOutcome, 'normalBack'>> {
+  const bids = [...only.values()], one = bids.length === 1 ? bids[0]! : null, of = (waits: string) => bids.filter((b) => b.waits === waits).length
+  return bids.length ? { normalBack: { plan: of('plan'), schedule: of('schedule'), stop: of('stop'), normalBidCents: one?.cents ?? null, currency: one ? (await currentValues(one.entityType, one.entityId))?.currency ?? null : null } } : {}
+}
 /** Nothing goes to Amazon: the plan sets the hour's bid from the old normal bid at its next look, a stop gives it back when it ends. */
-async function rememberedBack(log: AdLog, now: BidNow, to: { low: number | null; base: number | null }): Promise<{ ok: boolean; reason?: string; actionLogId?: string | null; changedSince?: boolean }> {
-  if (await rememberBack(log.entityType, log.entityId, now, to)) return { ok: true, actionLogId: null }
+async function rememberedBack(log: AdLog, { now, way, waits, was }: HourWay): Promise<Reversed> {
+  if (way.do === 'remember' && waits && await rememberBack(log.entityType, log.entityId, now, way)) return { ok: true, actionLogId: null, normalBack: { waits, cents: was } }
   return { ok: false, changedSince: true, reason: await normalMoved(log.entityType, log.entityId) }
 }
 
@@ -276,7 +291,7 @@ async function reverseOne(
     /** A plan's run or a stop came between the look and the write: this is the second look. */
     again?: boolean
   } = {},
-): Promise<{ ok: boolean; reason?: string; skipped?: boolean; actionLogId?: string | null; changedSince?: boolean }> {
+): Promise<Reversed> {
   // A normal bid set while a stop held the row low: it never went to Amazon, and its Undo does not either.
   if (isMemoryEdit(log)) {
     return (await restoreFloorMemory(log, log.payloadBefore as Record<string, unknown>)) ? { ok: true, actionLogId: null } : { ok: true, skipped: true, reason: MEMORY_MOVED }
@@ -399,7 +414,7 @@ async function reverseOne(
         patch.defaultBidCents = Number(before.defaultBidCents)
       if (after.status !== before.status) patch.status = before.status as 'ENABLED' | 'PAUSED' | 'ARCHIVED'
       if (hour?.way.do === 'remember' && Object.keys(patch).length === 0) {
-        const r = await rememberedBack(log, hour.now, hour.way)
+        const r = await rememberedBack(log, hour)
         return again(r) ?? r
       }
       if (Object.keys(patch).length === 0) return { ok: true, skipped: true, reason: NO_DIFF }
@@ -432,7 +447,7 @@ async function reverseOne(
       else if (!hour && after.bidCents !== before.bidCents) patch.bidCents = Number(before.bidCents)
       if (after.status !== before.status) patch.status = before.status as 'ENABLED' | 'PAUSED' | 'ARCHIVED'
       if (hour?.way.do === 'remember' && Object.keys(patch).length === 0) {
-        const r = await rememberedBack(log, hour.now, hour.way)
+        const r = await rememberedBack(log, hour)
         return again(r) ?? r
       }
       if (Object.keys(patch).length === 0) return { ok: true, skipped: true, reason: NO_DIFF }
@@ -625,6 +640,9 @@ export async function rollbackByActionLogId(args: {
     out.reversed = 1
     out.details.push({ ...base, outcome: 'REVERSED' })
     await markUndone(log.id, args.reason, r.actionLogId)
+    const only: NormalOnly = new Map()
+    noteNormalBack(only, r, log)
+    Object.assign(out, await normalBackOf(only))
   } else if (r.skipped) {
     out.skipped = 1
     out.details.push({ ...base, outcome: 'SKIPPED', reason: r.reason })
@@ -1066,7 +1084,7 @@ export async function rollbackByChangeSetId(args: {
   const stamp = args.stampChangeSetId && args.stampChangeSetId !== args.changeSetId ? args.stampChangeSetId : null
   // Editing correctness (group 3) — judged per entity before the first write: the reversals' own rows are later writes.
   const movedOf = args.onlyIfStillStands ? await changedSinceByEntity(logs) : new Map<string, string | null>()
-  const runs = runsHours(), asks = await askedFirst(logs.filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args, runs)
+  const only: NormalOnly = new Map(), runs = runsHours(), asks = await askedFirst(logs.filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args, runs)
   if (asks) return asks
   for (const log of logs) {
     const base = { actionLogId: log.id, actionType: log.actionType, entityType: log.entityType, entityId: log.entityId }
@@ -1088,6 +1106,7 @@ export async function rollbackByChangeSetId(args: {
       out.reversed += 1
       out.details.push({ ...base, outcome: 'REVERSED' })
       await markUndone(log.id, args.reason, r.actionLogId)
+      noteNormalBack(only, r, log)
     } else if (r.skipped) {
       out.skipped += 1
       out.details.push({ ...base, outcome: 'SKIPPED', reason: r.reason })
@@ -1097,6 +1116,7 @@ export async function rollbackByChangeSetId(args: {
       out.details.push({ ...base, outcome: 'FAILED', reason: r.reason })
     }
   }
+  Object.assign(out, await normalBackOf(only))
   noteChangedSince(out, logs.length)
   await noteFailed(out, logs.length)
   return noteNothingToUndo(out, out.details.find((d) => d.outcome === 'SKIPPED')?.reason)
@@ -1237,7 +1257,7 @@ export async function rollbackByExecutionId(args: {
 
   // Editing correctness (group 3) — judged per entity before the first write, as rollbackByChangeSetId.
   const movedOf = args.onlyIfStillStands ? await changedSinceByEntity(logs) : new Map<string, string | null>()
-  const runs = runsHours(), asks = await askedFirst(logs.filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args, runs)
+  const only: NormalOnly = new Map(), runs = runsHours(), asks = await askedFirst(logs.filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args, runs)
   if (asks) return asks
   for (const log of logs) {
     const base = { actionLogId: log.id, actionType: log.actionType, entityType: log.entityType, entityId: log.entityId }
@@ -1261,6 +1281,7 @@ export async function rollbackByExecutionId(args: {
         outcome: 'REVERSED',
       })
       await markUndone(log.id, args.reason, r.actionLogId)
+      noteNormalBack(only, r, log)
     } else if (r.skipped) {
       out.skipped += 1
       out.details.push({
@@ -1290,6 +1311,7 @@ export async function rollbackByExecutionId(args: {
     }
   }
 
+  Object.assign(out, await normalBackOf(only))
   noteChangedSince(out, logs.length)
   await noteFailed(out, logs.length)
   return noteNothingToUndo(out, out.details.find((d) => d.outcome === 'SKIPPED')?.reason)

@@ -33,7 +33,7 @@ export type WayBack =
 export const normalNow = (now: BidNow): number => normalBidCents({ bidCents: now.bid, suppressedFromBidCents: now.low, baseBidFromCents: now.base })
 
 /** Who still does something with this bid by himself: a stop in force gives it back when it ends, a plan sets the bid of its hour at the next look. */
-export interface Holders { stop: boolean; hour: boolean; /** The Brain runs the bids under that stop: it gives them back from its own log, and does not read what Nexus remembers. */ brain?: boolean }
+export interface Holders { stop: boolean; /** Whose hour it is: a plan's, looked at each quarter of an hour, or a classic schedule's, until its window ends. */ hour: Job | null; /** The Brain runs the bids under that stop: it gives them back from its own log, and does not read what Nexus remembers. */ brain?: boolean }
 
 /** No hour with bids of its own is on, and no stop holds the bid: the bid in force is the normal one. */
 export const nothingHolds = (now: BidNow): boolean => now.base == null && !isHeldLow({ bidCents: now.bid, suppressedFromBidCents: now.low, baseBidFromCents: null })
@@ -41,7 +41,7 @@ export const nothingHolds = (now: BidNow): boolean => now.base == null && !isHel
 /** Pure. */
 export function wayBackInHour(c: HourChange, now: BidNow, who: Holders): WayBack {
   if (normalNow(now) !== c.set) return { do: 'moved' }
-  const low = isHeldLow({ bidCents: now.bid, suppressedFromBidCents: now.low, baseBidFromCents: now.base }), hour = now.base != null && who.hour
+  const low = isHeldLow({ bidCents: now.bid, suppressedFromBidCents: now.low, baseBidFromCents: now.base }), hour = now.base != null && who.hour != null
   // What the stop gives back: this change's bid becomes the hour's from before it. Another hour's was made from the new normal bid: not above the old one.
   if (low && who.stop) return hour ? { do: 'remember', base: c.was, low: now.low === c.to ? c.from : Math.min(now.low!, c.was) } : { do: 'remember', base: null, low: c.was }
   // Low without a stop: its way back was refused. The bid that is asked for from now on is the old normal one; a plan starts from it at its next look.
@@ -54,7 +54,7 @@ export function wayBackInHour(c: HourChange, now: BidNow, who: Holders): WayBack
 
 const HOUR_MS = 3_600_000
 /** Does a plan or a schedule run the hours of this campaign's bids right now? */
-export type RunsHours = (entity: BidEntity, campaignId: string) => Promise<boolean>
+export type RunsHours = (entity: BidEntity, campaignId: string) => Promise<Job | null>
 /**
  * One that is on for this campaign, whose job is allowed to change bids, does not leave the campaign alone and has looked in the last hour. What cannot be
  * read is no: the bid is sent then. What is the same for the whole business is asked once for one press, the rest once for each campaign.
@@ -62,29 +62,29 @@ export type RunsHours = (entity: BidEntity, campaignId: string) => Promise<boole
 export function runsHours(): RunsHours {
   const once = new Map<string, Promise<unknown>>()
   const ask = <T>(key: string, read: () => Promise<T>): Promise<T> => { const known = (once.get(key) as Promise<T> | undefined) ?? read(); once.set(key, known); return known }
-  return (entity, campaignId) => ask(`${entity}:${campaignId}`, () => looks(entity, campaignId, ask).catch(() => false))
+  return (entity, campaignId) => ask(`${entity}:${campaignId}`, () => looks(entity, campaignId, ask).catch(() => null))
 }
-type Job = 'rank-defend' | 'dayparting'
-async function looks(entity: BidEntity, campaignId: string, once: <T>(key: string, read: () => Promise<T>) => Promise<T>): Promise<boolean> {
+export type Job = 'rank-defend' | 'dayparting'
+async function looks(entity: BidEntity, campaignId: string, once: <T>(key: string, read: () => Promise<T>) => Promise<T>): Promise<Job | null> {
   const { rankHeldNow, releaseWaitWhy } = await import('./rank-release.service.js'), { readEnginePosture } = await import('./ads-engine-guard.js'), { RANK_BRAIN_LEVERS, isGoalMode, isServingStatus } = await import('../../jobs/ad-rank-defend.job.js')
-  if ((await once('posture', readEnginePosture)).posture !== 'auto') return false
+  if ((await once('posture', readEnginePosture)).posture !== 'auto') return null
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { status: true } })
-  if (!isServingStatus(campaign?.status)) return false // the jobs decide nothing for one that does not serve
+  if (!isServingStatus(campaign?.status)) return null // the jobs decide nothing for one that does not serve
   const schedules = await prisma.adSchedule.findMany({ where: { campaignId, enabled: true }, select: { windows: true, defaultTargetKey: true } }), classic = schedules.filter((s) => !isGoalMode(s.windows, s.defaultTargetKey)).length
   const jobs: Job[] = []
   if (schedules.length > classic || (!schedules.length && (await once('plans', rankHeldNow)).held.has(campaignId))) jobs.push('rank-defend')
   if (classic && entity === 'AD_TARGET') jobs.push('dayparting') // it gives back the bids of keywords only
-  if (!jobs.length) return false
+  if (!jobs.length) return null
   // One owner for each lever: where the Brain holds the bids, both jobs leave the campaign alone.
   const { readLeverHolds } = await import('./brain/engine-skips.js')
-  if (await brainRuns('AD_TARGET', campaignId)) return false
+  if (await brainRuns('AD_TARGET', campaignId)) return null
   for (const job of jobs) {
     const holds = await readLeverHolds([campaignId], { actor: `automation:${job}` }, job)
     if ((job === 'rank-defend' ? RANK_BRAIN_LEVERS : (['adGroupBids'] as const)).some((lever) => holds.peek(campaignId, lever))) continue
     if (await once(`wait:${job}`, () => releaseWaitWhy(job))) continue
-    if (await once(`looked:${job}`, () => prisma.cronRun.findFirst({ where: { jobName: `ad-${job}`, status: 'SUCCESS', startedAt: { gte: new Date(Date.now() - HOUR_MS) } }, select: { id: true } }))) return true
+    if (await once(`looked:${job}`, () => prisma.cronRun.findFirst({ where: { jobName: `ad-${job}`, status: 'SUCCESS', startedAt: { gte: new Date(Date.now() - HOUR_MS) } }, select: { id: true } }))) return job
   }
-  return false
+  return null
 }
 /** Does the Brain set these bids (bid-brain/live.ts; a default bid: also the brain of a product)? */
 async function brainRuns(entity: BidEntity, campaignId: string): Promise<boolean> {
@@ -102,7 +102,7 @@ export async function holdersOf(entity: BidEntity, id: string, now: BidNow, runs
   const stops = { id: true, bidsSuppressedAt: true } as const
   const group = entity === 'AD_GROUP' ? await prisma.adGroup.findUnique({ where: { id }, select: { ...stops, campaign: { select: stops } } }) : (await prisma.adTarget.findUnique({ where: { id }, select: { adGroup: { select: { ...stops, campaign: { select: stops } } } } }))?.adGroup
   const stop = !!group && (isStopped(group) || (!!group.campaign && isStopped(group.campaign)))
-  return { stop, ...(stop && !!group?.campaign && (await brainRuns(entity, group.campaign.id)) ? { brain: true } : {}), hour: now.base != null && !!group?.campaign && !(await givesHourBack(entity, id)) && (await runs(entity, group.campaign.id)) }
+  return { stop, ...(stop && !!group?.campaign && (await brainRuns(entity, group.campaign.id)) ? { brain: true } : {}), hour: now.base != null && group?.campaign && !(await givesHourBack(entity, id)) ? await runs(entity, group.campaign.id) : null }
 }
 
 interface Line { entityType: string; entityId: string; payloadBefore: unknown; payloadAfter: unknown; outboundQueueId?: string | null; userId?: string | null }
@@ -148,6 +148,8 @@ export async function rememberBack(entityType: string, id: string, now: BidNow, 
   return (entityType === 'AD_TARGET' ? await prisma.adTarget.updateMany({ where: { id, bidCents: now.bid, ...memory }, data }) : await prisma.adGroup.updateMany({ where: { id, defaultBidCents: now.bid, ...memory }, data })).count > 0
 }
 
+/** Of a press: where only the normal bid went back, how many bids still wait for a plan, a schedule or a stop; the normal bid when it is about one. */
+export interface NormalBack { plan: number; schedule: number; stop: number; normalBidCents: number | null; currency: string | null }
 /** Why nothing goes back while the Brain holds a bid low under a stop. */
 export const BRAIN_HOLDS = 'Not put back: a stop is on, and the Brain runs the bids of this campaign. It gives them back from its own log. Set the bid you want: the Brain keeps that one.'
 /** Why a line that nobody knows more of does not go back: only the bid of the hour would, and the new one stayed the normal bid. */

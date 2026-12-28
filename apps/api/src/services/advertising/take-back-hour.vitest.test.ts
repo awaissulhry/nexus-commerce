@@ -39,7 +39,7 @@ const set = async (id: Id, cents: number, by = 'kim', press?: string) => {
 const back = async (line: string) => {
   const { entityId } = await inside(() => db().advertisingActionLog.findUniqueOrThrow({ where: { id: line } })); world.sent = []
   const r = await inside(() => rollbackByActionLogId({ actionLogId: line, actor: 'user:kim', reason: 'test', manual: true, onlyIfStillStands: true, ownLimits: 'yes' })); await drain()
-  return { ok: r.ok, reversed: r.reversed, reason: r.reason, sent: world.sent.filter((s) => s.id === `X-${entityId}`).map((s) => s.cents) }
+  return { ok: r.ok, reversed: r.reversed, reason: r.reason, normalBack: r.normalBack, sent: world.sent.filter((s) => s.id === `X-${entityId}`).map((s) => s.cents) }
 }
 /** The hours with bids of their own are over. What is the bid for good? */
 const inTheEnd = async (id: Id) => { for (let i = 0; i < 3; i++) { await hour('hold'); await later(1); await drain() } expect((await nexus()).stop).toBe('none'); expect((await row(id)).base).toBeNull(); return (atAmazon() as Record<Id, number>)[id] }
@@ -143,6 +143,16 @@ describe('an hourly plan', () => {
     })
   })
 
+  it('🔴 the answer says where only the normal bid went back, and who does the rest', async () => {
+    const waits = (what: 'plan' | 'stop', id: Id) => ({ plan: 0, schedule: 0, stop: 0, [what]: 1, normalBidCents: NORMAL[id], currency: 'EUR' })
+    for (const id of BOTH) {
+      await hour('plus'); const one = await set(id, 45); await hour('plus'); expect((await back(one)).normalBack).toEqual(waits('plan', id)); await hour('hold')
+      const two = await set(id, 45); expect((await back(two)).normalBack).toBeUndefined(); const three = await set(id, 45); await stop(); expect((await back(three)).normalBack).toEqual(waits('stop', id)); await start()
+    }
+    // One press on both, and two lines of one bid: each bid counts once, and no number stands for several.
+    await hour('plus'); await set('t1', 45, 'kim', 'both'); await set('t1', 55, 'kim', 'both'); const last = await set('g', 45, 'kim', 'both'); await hour('plus'); expect(await back(last)).toMatchObject({ reversed: 3, normalBack: { plan: 2, schedule: 0, stop: 0, normalBidCents: null, currency: null } })
+  })
+
   describe('a line from before the note of the normal bid', () => {
     /** As the release before wrote it; `queue`: also its queue row says nothing of it. */
     const old = (line: string, queue: boolean) => inside(async () => {
@@ -226,5 +236,5 @@ describe('the classic multiplier of a schedule', () => {
   it('🔴 in the same window', async () => { await classic(30); expect(atAmazon().t1).toBe(46); const line = await set('t1', 50); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [46] }); expect(await row('t1')).toMatchObject({ bid: 46, base: 35 }); expect(await over()).toBe(35) })
   it('🔴 after the window', async () => { await classic(30); const line = await set('t1', 50); await classic(null); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [35] }); expect(await over()).toBe(35) })
   it('🔴 a bid set before the window', async () => { const line = await set('t1', 50); await classic(30); expect(atAmazon().t1).toBe(65); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [] }); expect(await over()).toBe(35) })
-  it('🔴 in the next window with another multiplier', async () => { await classic(30); const line = await set('t1', 50); await classic(null); await classic(-20); expect(atAmazon().t1).toBe(40); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [] }); expect(await over()).toBe(35) })
+  it('🔴 in the next window with another multiplier', async () => { await classic(30); const line = await set('t1', 50); await classic(null); await classic(-20); expect(atAmazon().t1).toBe(40); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [], normalBack: { schedule: 1, plan: 0, stop: 0, normalBidCents: 35 } }); expect(await over()).toBe(35) })
 })

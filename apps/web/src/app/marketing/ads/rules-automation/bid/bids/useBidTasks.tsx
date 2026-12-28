@@ -118,7 +118,7 @@ function ChangeBids({ rows: r0, how, to, ideaOf, onChanged, onClose }: { rows: B
         if (!x.again) (x.ok ? over : late).push(w.id)
       } else if (goes(w)) {
         const u = backs.get(w.log!)!
-        said[w.id] = { ok: u.ok, words: u.ok ? 'Taken back' : u.reason ?? 'Not taken back', verb: 'taken back' }
+        said[w.id] = { ok: u.ok, words: u.ok ? ['Taken back', u.note].filter(Boolean).join('. ') : u.reason ?? 'Not taken back', verb: 'taken back' }
         if (u.ok) over.push(w.id)
       }
     }
@@ -204,8 +204,8 @@ function Look({ task: t, market, canGoal, onChanged, onClose, onSaid, clearMay }
       const id = t.row.campaign.id, w = await setBidLock(id, t.lock)
       await end({ [id]: { ok: w.ok, words: w.ok ? 'Saved' : w.reason ?? 'Not saved' } }, t.lock ? `All bids of “${t.row.campaign.name}” are locked. You still can change them.` : `The bids of “${t.row.campaign.name}” are open again.`, async () => { const u = await setBidLock(id, !t.lock); return { [id]: { ok: u.ok, words: u.reason ?? '' } } })
     } else if (t.kind === 'back') {
-      const id = t.row.targetId, u = t.line.undo.kind === 'undo' ? (await undoChanges([t.line.undo.changeId])).get(t.line.undo.changeId)! : { ok: false, reason: t.line.undo.reason }
-      await end({ [id]: { ok: u.ok, words: u.ok ? 'Taken back' : u.reason ?? 'Not taken back', verb: 'taken back' } }, isLowNow(t.row) ? `The old bid of “${t.row.text}” is saved. It goes when the stop ends.` : `The old bid of “${t.row.text}” is on its way.`, null)
+      const id = t.row.targetId, u = t.line.undo.kind === 'undo' ? (await undoChanges([t.line.undo.changeId])).get(t.line.undo.changeId)! : { ok: false, reason: t.line.undo.reason, note: null }
+      await end({ [id]: { ok: u.ok, words: u.ok ? 'Taken back' : u.reason ?? 'Not taken back', verb: 'taken back' } }, u.note ? `“${t.row.text}”: ${u.note}.` : isLowNow(t.row) ? `The old bid of “${t.row.text}” is saved. It goes when the stop ends.` : `The old bid of “${t.row.text}” is on its way.`, null)
     } else {
       const todo = goalChanges(t.row.goal, t.values), results: Results = {}, warnings: string[] = [], asked = new Map<string, string>()
       for (const key of GOAL_KEYS) {
