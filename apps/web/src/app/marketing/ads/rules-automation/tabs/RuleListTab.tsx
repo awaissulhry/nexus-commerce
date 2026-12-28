@@ -20,6 +20,8 @@ import { Plus, Trash2, ExternalLink, Clock, X, RotateCcw } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { AdsDataGrid, type GridColumn } from '../../campaigns/_grid/AdsDataGrid'
 import { getBackendUrl } from '@/lib/backend-url'
+import { askedBack } from '../../_shared/askedBack'
+import { serverWords } from '../../_shared/serverWords'
 import { ruleBelongsToTab } from '../_shared/tabs'
 import { RULE_TYPES } from '../_shared/ruleTypes'
 import { eur } from '../../campaigns/_grid/format'
@@ -308,15 +310,17 @@ export function HistoryDrawer({ rule, onClose }: { rule: { id: string; name: str
   const rollback = async (exec: ExecRow) => {
     setRbBusy(true); setRbError('')
     try {
-      const res = await fetch(`${getBackendUrl()}/api/advertising/actions/${exec.id}/rollback`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: `operator rollback from the rule history drawer (${rule.name})` }),
+      const { status, body: j } = await askedBack(async (yes) => {
+        const res = await fetch(`${getBackendUrl()}/api/advertising/actions/${exec.id}/rollback`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: `operator rollback from the rule history drawer (${rule.name})`, ...yes }),
+        })
+        return { status: res.status, body: await res.json().catch(() => ({})) }
       })
-      const j = await res.json().catch(() => ({}))
-      if (!res.ok) {
+      if (status >= 400) {
         setRbError(j?.error === 'rollback_window_expired'
           ? 'That run is older than 24 hours — the rollback window has closed. Reverse the individual changes from the Change Log instead.'
-          : (j?.error ?? 'Rollback failed.'))
+          : (j?.error ?? (j?.needsConfirmation ? serverWords(j.reason) : 'Rollback failed.')))
         return
       }
       setRbResult({ execId: exec.id, r: j as RollbackResult })

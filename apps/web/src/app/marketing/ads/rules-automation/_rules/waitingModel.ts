@@ -19,6 +19,8 @@ import { queuedIn, wasStopped, type PressIn } from '../../_parts/press'
 import type { Queued } from '../../_parts/stopTime'
 import type { ReviewChange, ReviewResult } from '@/design-system/patterns'
 import type { OwnLimitLine } from '../../_shared/sendAnyway'
+import { plainWords } from '../../_shared/serverWords'
+import { formatMoney } from '../../_shell/adsMarkets'
 import { periodWord, relWords } from '../bid/_shared/format'
 import { campaignPage } from '../../_shared/campaignPage'
 import { holdWord, marketMoney, plural, type BidRuleRow, type Ref } from '../bid/rules/bidRulesModel'
@@ -211,6 +213,9 @@ export function askOf(s: WaitingSuggestion, c: AskContext): WaitingAsk {
   }
 }
 
+/** Were the questions of all these rules in one reading? One that was not read is not "nothing waits". */
+export const readsAll = (read: readonly string[], asked: readonly string[]): boolean => asked.every((id) => read.includes(id))
+
 /** The rule's waiting asks, newest first. `capped`: the list the page read was cut at the server's limit. */
 export function waitingOf(items: readonly WaitingSuggestion[], ruleId: string): WaitingSuggestion[] {
   return items.filter((s) => s.ruleId === ruleId && s.status === 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -231,15 +236,25 @@ export function routeMissing(status: number, body: unknown): boolean {
  * had changed nothing); `reopened`: the ask waits again; `reason`: why not, or what else happened, in one line. A refused
  * ask (not restored) keeps its own reason on the Done screen.
  */
-export interface AskUndoItem { suggestionId?: unknown; id?: unknown; restored?: unknown; reopened?: unknown; reason?: unknown }
-export function askUndoResults(ids: readonly string[], body: unknown): Record<string, ReviewResult> {
+/** `byHand`: the rule may not put the old bid back (a limit of the person, or its step), a person can: which bid, and why. */
+export interface AskUndoItem { suggestionId?: unknown; id?: unknown; restored?: unknown; reopened?: unknown; reason?: unknown; byHand?: { targetId?: unknown; bidCents?: unknown; why?: unknown } }
+/** `go`: where a person can do what the rule may not. */
+export type AskUndone = ReviewResult & { go?: { href: string; words: string } }
+/** Pure. Without the right to see money the number is not there: the link leads to the keyword alone. */
+function byHandLine(reason: string | null, by: NonNullable<AskUndoItem['byHand']>, currency: string | null): AskUndone {
+  const cents = typeof by.bidCents === 'number' ? by.bidCents : null, old = cents === null ? null : currency ? formatMoney(cents / 100, currency, 2) : (cents / 100).toFixed(2), step = by.why === 'step'
+  const why = step ? `Back to ${old ?? 'the old bid'} is more than a rule may change in one step` : plainWords(reason, { currency }) || 'The old bid is past a limit you set'
+  return { ok: false, verb: 'undone', words: `${why}. To put it back, set it by hand on Bids${step ? '.' : ': Nexus asks you once.'}`, go: { href: `/marketing/ads/rules-automation/bid?view=keywords&bid=${encodeURIComponent(String(by.targetId))}${cents === null ? '' : `&to=${cents}`}`, words: old ? `Set it to ${old}…` : 'Set it by hand…' } }
+}
+export function askUndoResults(ids: readonly string[], body: unknown, currencyOf: (id: string) => string | null = () => null): Record<string, AskUndone> {
   const b = (body && typeof body === 'object' ? body : {}) as { results?: unknown }
   const list = Array.isArray(b.results) ? (b.results as AskUndoItem[]) : []
-  const out: Record<string, ReviewResult> = {}
+  const out: Record<string, AskUndone> = {}
   for (const id of ids) {
     const r = list.find((x) => x.suggestionId === id || x.id === id)
     const reason = r && typeof r.reason === 'string' && r.reason.trim() ? r.reason.trim().replace(/\.$/, '') : null
     if (!r) out[id] = { ok: false, words: 'No answer for this ask', verb: 'undone' }
+    else if (r.restored !== true && r.byHand?.targetId) out[id] = byHandLine(reason, r.byHand, currencyOf(id))
     else if (r.restored !== true) out[id] = { ok: false, words: reason ?? 'Not undone', verb: 'undone' }
     else if (r.reopened === true) out[id] = { ok: true, words: reason ? `Undone: waiting again. ${reason}` : 'Undone: waiting again' }
     else out[id] = { ok: true, words: reason ? `Undone: ${reason}` : 'Undone' }

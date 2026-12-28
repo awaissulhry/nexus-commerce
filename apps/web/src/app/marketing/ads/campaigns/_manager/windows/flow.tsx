@@ -13,6 +13,7 @@ import { Go, GoesTo as GoesWhere, KeepFocus } from '../parts'
 import { canStop, canTakeBack, sendSteps, stopWaiting, takeBack, wrote, type Happened, type Outcome } from '../send'
 import { stopPress } from '../../../_parts/press'
 import { useStopClock } from '../../../_parts/stopChange'
+import { partSays, STOPPING, Underway } from '../../../_parts/Underway'
 import { secondsLeft, stopSays } from '../../../_parts/stopTime'
 import { backSays } from '../wait'
 
@@ -30,11 +31,17 @@ export interface Flow {
   answer: (over: boolean) => void
   past: Array<{ id: string; says: string }>
   others: number
+  /** Went already, while the server's question waits for an answer. */
+  gone: Outcome[]
+  /** Stops these; why not, else null. */
+  stopGone: () => Promise<string | null>
   again: () => void
   /** Also while it is still being sent (`open`). */
   stop: () => void
   back: () => void
   busy: boolean
+  /** The last Stop, or the way back, did not work: why. A page without a line for each change says it. */
+  no: string | null
   /** It is being sent now, and it can be stopped already. */
   open: boolean
 }
@@ -42,15 +49,18 @@ export interface Flow {
 /** Back at the question the window has its own height again (`Go` held it while it sent). Its place stays. */
 function freeHeight() { const box = document.querySelector<HTMLElement>('.nds-modal'); if (box) box.style.minHeight = '' }
 
+/** "Not stopped: no answer from the server": what did not work stands first, once. */
+const notDone = (what: string, why: string | undefined): string | null => (!why ? null : why.startsWith(what) ? why : `${what}: ${why}`)
 export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The window knows it: a listing of eBay does not say it by itself. */ test = false): Flow {
   const [phase, setPhase] = useState<Phase>('look')
   const [asked, setAsked] = useState<Step[]>([])
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
   const [done, setDone] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [no, setNo] = useState<string | null>(null)
   const [open, setOpen] = useState(false), presses = useRef<string[]>([])
   const run = async (steps: Step[], over: boolean, before: Outcome[]) => {
-    setPhase('sending'); setDone(0); presses.current = []
+    setPhase('sending'); setDone(0); setNo(null); presses.current = []
     // In test mode nothing is on its way to a shop: it is saved here, and can be taken back.
     const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length), began: (ids) => { presses.current.push(...ids); if (!test) setOpen(presses.current.length > 0) } })).map((o): Outcome => (o.state === 'on_its_way' && (test || isTest(o.step.line)) ? { ...o, state: 'saved' } : o))
     const all = [...before, ...got]
@@ -58,9 +68,9 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
     setOpen(false); setOutcomes(all); setPhase(!over && all.some((o) => o.state === 'waits') ? 'ask' : 'done'); onChanged(all)
   }
   const pastOf = (steps: readonly Step[]) => steps.filter((s) => s.past)
-  const waits = outcomes.filter((o) => o.state === 'waits')
+  const waits = outcomes.filter((o) => o.state === 'waits'), gone = waits.length ? outcomes.filter((o) => o.state === 'on_its_way' || o.state === 'stopped') : []
   return {
-    phase, outcomes, done, busy, open: phase === 'sending' && open, others: phase === 'ask' ? (waits.length ? 0 : asked.length - pastOf(asked).length) : 0,
+    phase, outcomes, done, busy, no, open: phase === 'sending' && open, others: phase === 'ask' ? (waits.length ? 0 : asked.length - pastOf(asked).length) : 0,
     past: phase !== 'ask' ? [] : waits.length ? waits.map((o) => ({ id: o.step.id, says: `${o.step.line.name}: ${o.why}` })) : pastOf(asked).map((s) => ({ id: s.id, says: `${s.line.name}: ${s.past}` })),
     start: (steps) => { setAsked(steps); setOutcomes([]); if (pastOf(steps).length) setPhase('ask'); else void run(steps, false, []) },
     trial: (steps) => { setAsked(steps); setOutcomes(steps.map((step) => ({ step, state: 'tested', why: step.past ? `You are asked first: ${step.past}` : 'Only tested. Nothing was sent' }))); setPhase('done') },
@@ -69,7 +79,7 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
       if (waits.length) { // the server asked, after the rest was sent
         const rest = outcomes.filter((o) => o.state !== 'waits')
         if (over) void run(waits.map((o) => o.step), true, rest)
-        else { setOutcomes([...rest, ...waits.map((o): Outcome => ({ ...o, state: 'not_sent' }))]); setPhase('done') }
+        else { const all = [...rest, ...waits.map((o): Outcome => ({ ...o, state: 'not_sent' }))]; setOutcomes(all); setPhase('done'); onChanged(all) }
         return
       }
       const past = new Set(pastOf(asked).map((s) => s.id)), inside = asked.filter((s) => !past.has(s.id))
@@ -79,13 +89,16 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
       else setPhase('look')
     },
     again: () => { if (waits.length) setPhase('ask') },
+    gone: phase === 'ask' ? gone : [],
+    // What went at once (eBay) was never to be stopped: the line says that beside it.
+    stopGone: async () => { const could = new Set(gone.filter((g) => g.stopAt && g.queueId).map((g) => g.step.id)), o = await stopWaiting(outcomes), left = o.filter((x) => could.has(x.step.id) && x.state === 'on_its_way'), n = could.size - left.length; setOutcomes(o); onChanged(o); return !left.length ? null : n ? partSays(n, gone.length - n) : left[0]!.why ?? 'Not stopped' },
     stop: () => {
-      setBusy(true)
+      setBusy(true); setNo(null)
       // Still being sent: the answer of the press itself says that it was stopped, so there is nothing to show here.
-      if (phase === 'sending') { void Promise.all(presses.current.map((id) => stopPress(id))).then(() => setBusy(false)); return }
-      void stopWaiting(outcomes).then((o) => { setOutcomes(o); setBusy(false); onChanged(o) })
+      if (phase === 'sending') { void Promise.all(presses.current.map((id) => stopPress(id))).then((all) => { setBusy(false); setNo(notDone('Not stopped', all.find((x) => !x.ok)?.words)) }); return }
+      void stopWaiting(outcomes).then((o) => { setOutcomes(o); setBusy(false); setNo(notDone('Not stopped', o.find((x) => x.state === 'on_its_way' && x.why)?.why)); onChanged(o) })
     },
-    back: () => { setBusy(true); void takeBack(outcomes).then((o) => { setOutcomes(o); setBusy(false); onChanged(o) }) },
+    back: () => { setBusy(true); setNo(null); void takeBack(outcomes).then((o) => { setOutcomes(o); setBusy(false); setNo(notDone('Not taken back', o.find((x, i) => canTakeBack(outcomes[i]!) && x.state !== 'back' && x.why)?.why)); onChanged(o) }) },
   }
 }
 
@@ -155,12 +168,15 @@ export function DoneFoot({ flow, onClose, test }: { flow: Flow; onClose: () => v
 
 /** One question for all windows: a change by hand goes past a limit the person set. It warns, it never blocks. */
 export function PastLimits({ flow }: { flow: Flow }) {
+  const [stopping, setStopping] = useState(false), held = stopping ? STOPPING : null
   if (flow.phase !== 'ask') return null
   const { past, others } = flow, one = past.length === 1
   return (
-    <Modal className="am-win" open onClose={() => flow.answer(false)} size="sm" title="This goes past your own limits" subtitle={others > 0 ? `${others === 1 ? '1 other change goes' : `${others} other changes go`} in any case. ${one ? 'This one waits' : 'These wait'} for you.` : undefined}
-      footer={<><span className="am-grow" /><Button onClick={() => flow.answer(false)}>Do not send {one ? 'it' : 'them'}</Button><Button variant="primary" onClick={() => flow.answer(true)}>Send anyway</Button></>}>
+    <Modal className="am-win" open onClose={() => { if (!stopping) flow.answer(false) }} size="sm" title="This goes past your own limits" subtitle={others > 0 ? `${others === 1 ? '1 other change goes' : `${others} other changes go`} in any case. ${one ? 'This one waits' : 'These wait'} for you.` : undefined}
+      footer={<><span className="am-grow" /><Button heldReason={held} onClick={() => flow.answer(false)}>Do not send {one ? 'it' : 'them'}</Button><Button variant="primary" heldReason={held} onClick={() => flow.answer(true)}>Send anyway</Button></>}>
       <div className="am-col am-gap">
+        {/* First: its seconds run while the person reads the lines under it. */}
+        <Underway n={flow.gone.length} queued={flow.gone.flatMap((o) => (o.stopAt && o.queueId ? [{ queueId: o.queueId, stopAt: o.stopAt, pressId: o.pressId }] : []))} onStop={flow.stopGone} onBusy={setStopping} />
         <ul className="am-past">{past.slice(0, 12).map((p) => <li key={p.id}><TriangleAlert size={15} aria-hidden /><span>{p.says}</span></li>)}{past.length > 12 && <li><span>and {past.length - 12} more</span></li>}</ul>
         <p className="am-sub">{one ? 'It is your limit, so you can go over it by hand.' : 'They are your limits, so you can go over them by hand.'} Nexus itself never does. The limits of the shop still hold.</p>
       </div>

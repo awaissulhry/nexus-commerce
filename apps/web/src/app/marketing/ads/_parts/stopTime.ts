@@ -7,6 +7,8 @@
  */
 import { STOP_WINDOW_SECONDS } from '@nexus/shared/ads-stop-window'
 
+/** A Stop whose answer was lost, or that Nexus could not do: nothing is decided, and the button stays. */
+export const STOP_LOST = 'Not stopped: no answer from Nexus. Press Stop again'
 export const WAIT_SECONDS = STOP_WINDOW_SECONDS
 /** What the Brain is told (a goal, its step in a campaign) and what a page asks to be approved runs after this time. */
 export const BRAIN_SECONDS = STOP_WINDOW_SECONDS

@@ -12,6 +12,7 @@
  */
 
 import { typedAmount } from '@/lib/typed-money'
+import { keptLong, keptTab } from '@/lib/workspaces/kept'
 
 // ── Types (the API's shapes, apps/api/src/services/stock-import.service.ts) ─────────────────────────────────────────
 
@@ -380,6 +381,10 @@ export function droppedCsv(dropped: readonly DroppedRow[]): string {
 
 export const MAPPING_STORE_KEY = 'nexus.stockImport.mappings'
 export const WIZARD_SESSION_KEY = 'nexus.stockImport.session'
+/** The mappings of this business; one from before the business stood in the name is read until it has its own. */
+export const mappingStore = { getItem: (name: string) => keptLong.get(name, name), setItem: (name: string, value: string): void => { keptLong.set(name, value) } }
+/** The import on the screen, over a reload: a file of one business never comes back in the next one. */
+export const wizardSession = { read: () => keptTab.get(WIZARD_SESSION_KEY), keep: (text: string) => keptTab.set(WIZARD_SESSION_KEY, text), drop: () => keptTab.drop(WIZARD_SESSION_KEY) }
 export const MAPPINGS_KEPT = 20
 
 interface KeyValueStore { getItem(key: string): string | null; setItem(key: string, value: string): void }

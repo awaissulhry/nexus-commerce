@@ -28,7 +28,7 @@ export function Working({ a, t, held, heldBack, onOpen }: { a: AdsGoalsAnswer; t
       right={rows.length > 1 ? <Button variant="danger" heldReason={wait} onClick={() => setAll(true)}><CircleStop size={14} aria-hidden /> Switch off…</Button> : undefined}>
       <NewsLine t={t} />
       {alone > 0 && says && <Banner tone="info" title={says} />}
-      {rows.length > 0 && <Table label="What works without asking" columns={['What', 'It does this', '7 days', 'State', '']} widths={['24%', '30%', '10%', '12%', '24%']} align={[undefined, undefined, 'right', undefined, 'right']} rows={rows.map((r) => { const act = t.acts[r.id]; return { id: r.id, cells: [
+      {rows.length > 0 && <Table narrow label="What works without asking" columns={['What', 'It does this', '7 days', 'State', '']} widths={['24%', '30%', '10%', '12%', '24%']} align={[undefined, undefined, 'right', undefined, 'right']} rows={rows.map((r) => { const act = t.acts[r.id]; return { id: r.id, cells: [
         <span key="n" className="ads-two-line ads-i-long"><b>{r.goal ? <Button size="sm" variant="link" inline wrap onClick={() => onOpen(r.goal!.id)}>{r.name}</Button> : r.name}</b><em>{r.kind === 'plan' ? 'A plan without a goal' : r.kind === 'rule' ? (r.goal ? `A rule of “${r.goal.name}”` : 'A rule of a goal that is gone') : 'A goal'}{r.lastLookAt ? `, last look ${whenCap(r.lastLookAt)}` : ''}</em></span>,
         `It ${r.does}.`, <Button key="d" size="sm" variant="link" inline onClick={() => (r.kind === 'goal' ? onOpen(r.ref, 'did') : setDid(r))}>{r.changes7d === null ? 'What it did' : plural(r.changes7d, 'change')}</Button>,
         <Tag key="s" tone={act?.busy ? 'info' : 'warning'}>{act?.busy ? act.words : r.state === 'alone' ? 'Alone' : 'Still on'}</Tag>,

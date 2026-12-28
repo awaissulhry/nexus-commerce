@@ -32,7 +32,7 @@ export function useSent(t: WasteTasks, ids: readonly string[]) {
   const mine = t.can.filter((q) => q.rows.some((id) => ids.includes(id))), at = mine.length ? Math.max(...mine.map((q) => q.stopAt)) : null
   return { at, stop: () => t.stop(mine), busy: t.stopping }
 }
-export const SentLine = ({ at, saved }: { at: number | null; /** Nothing goes to the shop. */ saved?: boolean }) => (at ? <Countdown to={at} label={(x) => `Goes to the shop in ${x}. Until then you can stop it without a trace.`} doneLabel="Sent" /> : <>{saved ? 'Saved in Nexus. Nothing goes to the shop.' : 'Sent'}</>)
+export const SentLine = ({ at, saved }: { at: number | null; /** Nothing goes to the shop. */ saved?: boolean }) => (at ? <Countdown to={at} label={(x) => `Goes to the shop in ${x}. Until then you can stop it without a trace.`} doneLabel="Sent" className="ads-wraps" /> : <>{saved ? 'Saved in Nexus. Nothing goes to the shop.' : 'Sent'}</>)
 export function SentFoot({ sent, onClose, children }: { sent: ReturnType<typeof useSent>; onClose: () => void; children?: ReactNode }) {
   return <>{sent.at && <Button heldReason={sent.busy ? 'One moment…' : null} onClick={() => void sent.stop().then(onClose)}><Swap icon={<Undo2 size={14} aria-hidden />} now={sent.busy ? 'Stopping…' : 'Stop it'} all={['Stopping…', 'Stop it']} /></Button>}{children}<span className="ads-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>
 }

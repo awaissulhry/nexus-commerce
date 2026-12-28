@@ -115,7 +115,7 @@ import type { Stopper } from '../services/advertising/stop-writes.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { keptValues, WHOLE_PLAN } from '../services/advertising/hourly-plans/values.js'
 import { makersMoney } from '../services/advertising/makers/money.js'
-import { adMoneyOnly } from '../lib/auth/sees-money.js'
+import { adMoneyOnly, seesRight } from '../lib/auth/sees-money.js'
 
 /**
  * The older reads that the pages of one portfolio, of the limits and of page one use: what the server's list of money names does not know
@@ -4348,7 +4348,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     for (const c of campaigns) {
       const product = PROD[c.adProduct ?? ''] ?? 'Sponsored Products'
       if (c.marketplace) marketplaces.add(c.marketplace)
-      const campRef = { Product: product, 'Campaign ID': c.externalCampaignId ?? '' }
+      // The names stand on every line, as in Amazon's own file: a line with only the numbers of its campaign cannot be
+      // found by a person who filters or looks for one.
+      const campRef = { Product: product, 'Campaign ID': c.externalCampaignId ?? '', 'Campaign name (Informational only)': c.name, 'Campaign state (Informational only)': st(c.status) }
       // AX-IE.0 (E4) — targeting type is READ, never guessed. It used to be inferred
       // by regex on the campaign name, which mislabelled 12 of the 176 campaigns
       // Amazon reports on. Blank when Amazon hasn't told us yet: a bulksheet that
@@ -4363,7 +4365,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       for (const g of c.adGroups) {
-        const agRef = { ...campRef, 'Ad group ID': g.externalAdGroupId ?? '' }
+        const agRef = { ...campRef, 'Ad group ID': g.externalAdGroupId ?? '', 'Ad group name (Informational only)': g.name, 'Ad Group State (Informational only)': st(g.status) }
         push({ ...agRef, Entity: 'Ad group', [ROW_KEY_HEADER]: rowKey('Ad group', g.externalAdGroupId, g.id), 'Ad group name': g.name, State: st(g.status), 'Ad Group Default Bid': normalDefaultBidCents(g) / 100, ...perf(g.id) })
 
         const shownAds = g.productAds.length > AD_CAP ? g.productAds.slice(0, AD_CAP) : g.productAds
@@ -4385,7 +4387,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
             ...agRef,
             // A campaign-level negative has no ad group; leaving the id in would
             // claim a parent it does not have.
-            ...(t.negativeLevel === 'CAMPAIGN' ? { 'Ad group ID': '' } : {}),
+            ...(t.negativeLevel === 'CAMPAIGN' ? { 'Ad group ID': '', 'Ad group name (Informational only)': '', 'Ad Group State (Informational only)': '' } : {}),
             Entity: entity,
             [ROW_KEY_HEADER]: rowKey(entity, t.externalTargetId, t.id),
             [idField]: t.externalTargetId ?? '',
@@ -4874,7 +4876,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       throw e
     } finally { sent() }
 
-    const failedRows = result.failed + (b.onlyRows ? job.failedRows : 0)
+    // From the lines too: a line that could not be read is still not sent after the others went.
+    const failedRows = await prisma.importJobRow.count({ where: { jobId: id, status: 'FAILED' } })
     await prisma.importJob.update({
       where: { id },
       data: {
@@ -4913,7 +4916,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // applied change set. We already had the primitive; this points it at imports.
   fastify.post('/advertising/bulk/import/:id/rollback', MONEY, async (request, reply) => {
     const { id } = request.params as { id: string }
-    const b = (request.body ?? {}) as { reason?: string }
+    const b = (request.body ?? {}) as { reason?: string; confirmOwnLimits?: unknown }
     const job = await prisma.importJob.findUnique({ where: { id } })
     if (!job || job.targetEntity !== 'adsBulksheet') { reply.status(404); return { error: 'not_found' } }
 
@@ -4926,7 +4929,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // Editing correctness (group 3) — never over a newer write: per entity, what changed since is refused ("Changed
       // since: now …", `changedSince` + `reason`); the rest of the upload is put back.
       onlyIfStillStands: true,
+      ownLimits: b.confirmOwnLimits === true ? 'yes' : 'ask',
     })
+    if (outcome.needsConfirmation) { reply.status(409); return { importJobId: id, ...outcome } }
     // Group 3 review — ROLLED_BACK only when the whole upload went back: a part refused (changed since) or failed keeps
     // the job's status, so its Undo stays on the Bulk page for the rest, and the summary says what is still standing.
     const summary = rollbackSummary(outcome)
@@ -5444,27 +5449,30 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       : []
     // The highest bid of the Ads settings holds beside the older one: of a product, else of its category, else of the market. The lower of the
     // two counts, as at the write gate.
-    const { openStrategy } = await import('../services/advertising/ads-strategy/effective.js'), groupOf = new Map(targets.map((t) => [t.id, t.adGroupId])), ownMax = new Map<string, number>()
+    const { openStrategy } = await import('../services/advertising/ads-strategy/effective.js'), groupOf = new Map(targets.map((t) => [t.id, t.adGroupId])), ownMax = new Map<string, number>(), marketMax = new Map<string, number>()
     for (const market of new Set(bidRows.map((r) => r.marketplace as string))) {
       const groups = [...new Set(bidRows.filter((r) => r.marketplace === market).flatMap((r) => groupOf.get(r.entityId) ?? []))]
-      for (const [group, e] of await (await openStrategy(market)).forAdGroups(groups)) if (e.values.maxBidCents != null) ownMax.set(group, e.values.maxBidCents)
+      const strategy = await openStrategy(market), old = capByMkt.get(market)?.cents, max = strategy.forMarket().values.maxBidCents, both = [old, max].filter((x): x is number => x != null)
+      if (both.length) marketMax.set(market, Math.min(...both))
+      for (const [group, e] of await strategy.forAdGroups(groups)) if (e.values.maxBidCents != null) ownMax.set(group, e.values.maxBidCents)
     }
     const capOf = (r: (typeof bidRows)[number]): { cents: number; label: string } | null => {
       const old = capByMkt.get(r.marketplace as string) ?? null, max = ownMax.get(groupOf.get(r.entityId) ?? '')
       return max != null && (!old || max < old.cents) ? { cents: max, label: 'Ads settings' } : old
     }
-    if (capByMkt.size === 0 && ownMax.size === 0) return { ok: true, dryRun: !!b.dryRun, clamped: 0, perMarket: {}, note: 'No highest bid is set — nothing to enforce.' }
+    if (capByMkt.size === 0 && ownMax.size === 0) return { ok: true, dryRun: !!b.dryRun, clamped: 0, higher: 0, perMarket: {}, note: 'No highest bid is set — nothing to enforce.' }
     // The bid a suggestion's percent is worked out from when it is applied: the normal bid, also while a stop holds it low.
     const bidByTarget = new Map(targets.map((t) => [t.id, normalBidCents(t)]))
 
-    let clamped = 0
+    // `higher`: over the limit of the market, and allowed by a higher one of the product. They stay, and the page says so.
+    let clamped = 0, higher = 0
     const perMarket: Record<string, number> = {}
     for (const r of bidRows) {
       const cap = capOf(r)
       if (!cap) continue
       const action = (r.proposedAction ?? {}) as Record<string, unknown>
       const projected = projectBidCents(action, bidByTarget.get(r.entityId) ?? null)
-      if (projected == null || projected <= cap.cents) continue
+      if (projected == null || projected <= cap.cents) { if (projected != null && projected > (marketMax.get(r.marketplace as string) ?? Infinity)) higher += 1; continue }
       clamped += 1
       perMarket[r.marketplace as string] = (perMarket[r.marketplace as string] ?? 0) + 1
       if (b.dryRun) continue
@@ -5482,7 +5490,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         },
       })
     }
-    return { ok: true, dryRun: !!b.dryRun, clamped, perMarket }
+    return { ok: true, dryRun: !!b.dryRun, clamped, higher, perMarket }
   })
 
   /**
@@ -5928,9 +5936,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    * POST /advertising/automation/thresholds; adding a second write path here would give the
    * same setting two doors and eventually two behaviours.
    */
-  fastify.get('/advertising/control-room/guardrails', async () => {
+  fastify.get('/advertising/control-room/guardrails', async (request) => {
     const { getAccountGuardrails } = await import('../services/advertising/ads-control-room.service.js')
-    return getAccountGuardrails()
+    const g = await getAccountGuardrails()
+    if (seesRight(request)(FIELDS.financialsAdspendView)) return g
+    // A limit in money is money, as in the table of the limits: absent, never 0. These three have names that the filter by field names does not know.
+    const { spendPerHourCents: _hour, maxWriteValueCents: _one, maxPortfolioCapCents: _portfolio, ...rest } = g
+    return rest
   })
 
   /**
@@ -6798,7 +6810,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/advertising/changes/:actionLogId/undo', async (request, reply) => {
     const { actionLogId } = request.params as { actionLogId: string }
-    const b = (request.body ?? {}) as { reason?: string; userId?: string }
+    const b = (request.body ?? {}) as { reason?: string; userId?: string; confirmOwnLimits?: unknown }
     reply.header('Cache-Control', 'no-store')
     const { rollbackByActionLogId } = await import('../services/advertising/rollback.service.js')
     const r = await rollbackByActionLogId({
@@ -6811,6 +6823,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // Editing correctness (group 3) — never over a newer write: a change that no longer stands is refused, 409 with
       // "Changed since: now …" (per row of a set; the others are still put back).
       onlyIfStillStands: true,
+      ownLimits: b.confirmOwnLimits === true ? 'yes' : 'ask',
     })
     if (!r.ok && !r.reversed) reply.status(409)
     return r
@@ -7163,13 +7176,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const q = request.query as Record<string, string | undefined>
     const { buildRecommendations, recommendationsWithoutMoney } = await import('../services/advertising/ads-recommendations.service.js')
     reply.header('Cache-Control', 'private, max-age=60')
-    const all = await buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined, targetAcos: q.targetAcos ? Number(q.targetAcos) : undefined })
+    const all = await buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined, targetAcos: q.targetAcos ? Number(q.targetAcos) : undefined, pages: true })
     return rightsOf(request).adSpend ? all : recommendationsWithoutMoney(all)
   })
   fastify.get('/advertising/recommendations/brief', async (request) => {
     const q = request.query as Record<string, string | undefined>
     const { buildRecommendations, generateAdsBrief, recommendationsWithoutMoney } = await import('../services/advertising/ads-recommendations.service.js')
-    const result = await buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined })
+    const result = await buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined, pages: true })
     return generateAdsBrief(rightsOf(request).adSpend ? result : recommendationsWithoutMoney(result), q.language === 'it' ? 'it' : 'en')
   })
   fastify.post('/advertising/recommendations/apply', async (request, reply) => {
@@ -7177,7 +7190,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     if (!b?.kind || !b?.payload) { reply.status(400); return { error: 'kind + payload required' } }
     const { applyRecommendation } = await import('../services/advertising/ads-recommendations.service.js')
     // R2 — the person who pressed Apply; the writes said `automation:bid-optimizer` / `budget-pacing` before.
-    try { return await asked(b.stopWindow, () => applyRecommendation({ kind: b.kind!, payload: b.payload!, userId: personActor(request) })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
+    try { return await asked(b.stopWindow, () => applyRecommendation({ kind: b.kind!, payload: b.payload!, userId: personActor(request), byHand: true })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
 
   // ── AX.10: Budget pacing ────────────────────────────────────────────
@@ -10120,7 +10133,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/advertising/actions/:executionId/rollback', async (request, reply) => {
     const { executionId } = request.params as { executionId: string }
-    const body = request.body as { reason?: string }
+    const body = request.body as { reason?: string; confirmOwnLimits?: unknown } | undefined
     const exec = await prisma.automationRuleExecution.findUnique({
       where: { id: executionId },
       select: {
@@ -10145,7 +10158,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       manual: true, // 1e — a person's Rollback click (isPersonEdit)
       // Editing correctness (group 3) — never over a newer write, per entity ("Changed since: now …", `changedSince`).
       onlyIfStillStands: true,
+      ownLimits: body?.confirmOwnLimits === true ? 'yes' : 'ask',
     })
+    if (result.needsConfirmation) reply.code(409)
     return result
   })
 

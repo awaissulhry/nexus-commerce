@@ -5,12 +5,13 @@
  * pointer and on keyboard focus, a number in a tile takes a smaller letter, a graph counts in thousands when its numbers
  * would not fit beside it, and a column is as wide as its longest number.
  */
-import type { ComponentProps, CSSProperties } from 'react'
-import { MetricStrip, PerformanceGraph, SummaryTable, type ChartSeries } from '@/design-system/components'
+import type { ComponentProps } from 'react'
+import { PerformanceGraph, SummaryTable, type ChartSeries } from '@/design-system/components'
 import { Tag } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
 import { Table as Wide } from '../Table'
-import { thousands, widthIn } from './room'
+import { thousands } from './room'
+export { Fig, Tiles } from './Tiles'
 import './money.css'
 
 /** The frame says it whole (`_frame/CutNames.tsx`), in a grid the grid does. */
@@ -29,10 +30,6 @@ export function Table({ widths, ...p }: ComponentProps<typeof SummaryTable>) {
 export const joined = (text: string): string => text.replace(/(\d)–(?=\d)/g, '$1\u2060–\u2060')
 /** What happened to a line, in a table: a word or two stand in a tag, a sentence and every refusal are text that goes on in the next line. */
 export const Said = ({ tone, children }: { tone: 'positive' | 'neutral' | 'danger'; children: string }) => (tone === 'danger' || children.length > 22 ? <span className={tone === 'danger' ? 'ads-m-bad' : tone === 'positive' ? 'ads-m-good' : undefined}>{children}</span> : <Tag tone={tone}>{children}</Tag>)
-export const Fig = ({ children }: { children: string }) => <span className="ads-m-fig" style={{ '--n': widthIn(children).toFixed(1) } as CSSProperties}>{children}</span>
-export function Tiles({ metrics, ...rest }: ComponentProps<typeof MetricStrip>) {
-  return <div className="ads-m-tiles"><MetricStrip {...rest} metrics={metrics.map((m) => (typeof m.value === 'number' || (typeof m.value === 'string' && !/[a-z]{4}/.test(m.value)) ? { ...m, value: <Fig>{typeof m.value === 'number' ? m.value.toLocaleString('en-GB') : m.value}</Fig> } : m))} /></div>
-}
 export function Graph({ data, left, right, ...rest }: ComponentProps<typeof PerformanceGraph>) {
   const { rows, per } = thousands(data as never, [left, right])
   const side = (s: ChartSeries): ChartSeries => { const k = per[s.axis ?? 'left']; return k === 1 ? s : { ...s, label: `${s.label}, in thousands`, axisLabel: `${s.axisLabel ?? s.label}, in thousands`, ...(s.format ? { format: (v: number) => s.format!(v * k) } : {}) } }

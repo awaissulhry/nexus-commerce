@@ -18,6 +18,7 @@
 .ads-m-sw { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; height: 100%; line-height: 1.15; }
 .ads-m-sw > * { min-height: 0; }
 .ads-m-sw em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); white-space: nowrap; }
+.ads-m-sw em.ads-m-new { font-weight: var(--nds-font-weight-semibold); color: var(--nds-info-text); }
 
 /* The windows: a switch with its sentence, the calendar of a month. */
 .ads-m-switch { display: flex; align-items: flex-start; gap: var(--nds-space-12); padding: var(--nds-space-12) 0; }
@@ -28,9 +29,11 @@
 .ads-m-days31 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--nds-space-5); }
 .ads-m-days31 .dn { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); text-align: center; }
 .ads-m-days31 .d { position: relative; width: 100%; min-width: 0; height: auto; min-height: 56px; padding: var(--nds-space-5) var(--nds-space-7); display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; border-radius: var(--nds-radius-md); border: 1px solid var(--nds-border); text-align: left; background: color-mix(in srgb, var(--nds-viz-cat-1) calc(var(--p, 0) * 1%), var(--nds-surface)); font-variant-numeric: tabular-nums; font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.ads-m-days31 .d { container-type: inline-size; }
 .ads-m-days31 .d.past { background: color-mix(in srgb, var(--nds-viz-cat-1) calc(var(--p, 0) * 1%), var(--nds-surface-sunken)); color: var(--nds-text-2); border-color: transparent; }
 .ads-m-days31 .d b { color: var(--nds-text-strong); }
 .ads-m-days31 .d em { font-style: normal; font-size: var(--nds-font-size-xs); color: var(--nds-text-3); }
+.ads-m-days31 + .ads-picked-line > b:first-child { min-width: 17ch; }
 .ads-m-days31 .d[aria-pressed='true'] { border-color: var(--nds-primary); box-shadow: 0 0 0 1px var(--nds-primary); }
 .ads-m-faq { display: flex; flex-direction: column; gap: var(--nds-space-14); }
 .ads-m-faq b { color: var(--nds-text-strong); }
@@ -50,6 +53,7 @@
 .ads-m-map .t { position: absolute; padding: 1px; }
 .ads-m-map .tile { width: 100%; height: 100%; min-width: 0; min-height: 0; padding: var(--nds-space-4) var(--nds-space-6); display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; overflow: hidden; border-radius: var(--nds-radius-sm); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--nds-border)); background: color-mix(in srgb, var(--c) var(--m), var(--nds-surface)); color: var(--nds-text-strong); text-align: left; line-height: 1.2; font-weight: 400; }
 .ads-m-map .tile > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-xs-plus); }
+.ads-m-map .tile:empty { padding: 0; }
 .ads-m-map .tile[aria-pressed='true'] { outline: 2px solid var(--nds-primary); outline-offset: -2px; }
 .ads-m-map .t .moon { position: absolute; right: 4px; bottom: 4px; }
 .ads-m-map-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-16); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
@@ -87,9 +91,12 @@
 
 @media (max-width: 760px) {
   .ads-m-days31 { gap: 3px; }
-  .ads-m-days31 .d { min-height: 48px; padding: var(--nds-space-4); font-size: var(--nds-font-size-xs-plus); }
+  /* A day is 48 px wide on a phone: "€10,718" fits in one line, "26 today" and "Not read" take two. */
+  .ads-m-days31 .d { min-height: 48px; padding: var(--nds-space-4) 3px; font-size: var(--nds-font-size-xs); white-space: normal; }
+  .ads-m-parts li > .ads-two-line em { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
   .ads-m-map { height: 900px; }
   .ads-m-mapwrap { padding: var(--nds-space-12); }
+  .ads-m-mapwrap .ads-picked-line > b { flex: 1 0 100%; max-width: 100%; }
   .ads-m-ideas li { grid-template-columns: minmax(0, 1fr) auto; }
   .ads-m-ideas .ads-num { grid-column: 1; grid-row: 2; }
 }

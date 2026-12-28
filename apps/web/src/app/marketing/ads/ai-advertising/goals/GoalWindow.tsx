@@ -5,7 +5,8 @@ import { useId, useMemo, useState } from 'react'
 import { Bot, Pencil, Search, ShieldBan } from 'lucide-react'
 import type { AdsGoalLine, AdsGoalsAnswer } from '@nexus/shared/ads-goals'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
-import { Banner, Field, KeyValue, MetricStrip, RecordLayout, Thumbnail } from '@/design-system/components'
+import { Banner, Field, KeyValue, RecordLayout, Thumbnail } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { DetailModal } from '@/design-system/patterns'
 import { CheckList } from '@/design-system/patterns/checklist'
 import { Button, Input, RadioCard, Tag } from '@/design-system/primitives'
@@ -60,12 +61,12 @@ function Now({ g, a, t, wait }: { g: AdsGoalLine; a: AdsGoalsAnswer; t: GoalActs
   const name = useId(), cur = g.currency, n = g.numbers, days = useMemo(() => daysOf(a, cur, new Set([g.id]), unitsOf(cur)).map((d) => ({ ...d, day: dayWords(d.day) })), [a, g.id, cur]), target = targetOf(g), works = worksAt(g), over = n.acosPct == null ? null : n.acosPct - target, draft = g.state === 'draft'
   const says = { OFF: 'Does nothing. Its campaigns stay on.', WATCH: WATCH_WHY, ASK: 'Shows you each change first.', AUTO: g.mode === 'AUTO' ? 'Does it alone, inside its limits.' : autoWhy(g) } as const, steps = ['OFF', 'WATCH', 'ASK', 'AUTO'] as const, checks = testOf(g)
   return <RecordLayout asideLabel="How it runs" main={<div className="ads-col ads-gap">
-    <MetricStrip size="sm" metrics={[
+    <Tiles size="sm" metrics={[
       { label: 'Spend', value: money(n.spendCents, cur), hint: n.spendCents === undefined ? NEEDS_MONEY : g.budget.usedPct === null ? 'no day is read yet' : `${g.budget.usedPct}% of the budget on the last day` }, { label: 'Sales from ads', value: money(n.salesCents, cur), hint: plural(n.orders, 'order') },
       { label: 'ACoS', value: percent(n.acosPct), hint: `goal ${target}%${works ? `, it works at ${works}%` : ''}`, ...(over === null ? {} : { delta: { value: over > 0 ? `${over.toFixed(0)} pts over` : 'Under the goal', positive: over <= 0 } }) },
       { label: 'Ads earned', value: money(g.earnedCents, cur), hint: g.earnedCents === undefined ? NEEDS_MARGINS : g.earnedCents === null ? 'the cost of the product is not known' : 'after product cost, fees and ads' },
     ]} />
-    {days.length > 1 ? <Graph data={days} xKey="day" height={226} left={{ key: 'spend', label: 'Spend', color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: (v) => money(Math.round(v * unitsOf(cur)), cur, true) }} right={{ key: 'acos', label: 'ACoS', color: 'var(--nds-viz-cat-2)', axis: 'right', format: (v) => `${v.toFixed(0)}%` }} /> : <p className="ads-sub">{draft ? 'It has no numbers yet: its campaigns are not built.' : 'The first numbers come one day after the start.'}</p>}
+    {days.length > 1 && n.spendCents === undefined ? <p className="ads-sub">{NEEDS_MONEY}: the picture shows what it spends.</p> : days.length > 1 ? <Graph data={days} xKey="day" height={226} left={{ key: 'spend', label: 'Spend', color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: (v) => money(Math.round(v * unitsOf(cur)), cur, true) }} right={{ key: 'acos', label: 'ACoS', color: 'var(--nds-viz-cat-2)', axis: 'right', format: (v) => `${v.toFixed(0)}%` }} /> : <p className="ads-sub">{draft ? 'It has no numbers yet: its campaigns are not built.' : 'The first numbers come one day after the start.'}</p>}
     <div className="ads-i-tree"><Thumbnail src={g.product.imageUrl} alt="" /><span className="ads-two-line ads-i-long"><b>{g.product.name}</b><em>{g.products > 1 ? `and ${plural(g.products - 1, 'more product')}. ` : ''}{g.earns === undefined ? '' : g.earns === null ? 'What a sale leaves is not known' : `A sale leaves ${Math.round(g.earns * 100)}% before ads`}</em></span></div>
     <KeyValue columns={3} dense labelCase="sentence" phoneColumns={2} items={[
       { label: 'Budget', value: draft ? `${money(g.budget.goalCents, cur)} a day, planned` : `${money(g.budget.nowCents, cur)} a day`, hint: g.budget.shared ? 'one for all products' : 'each product its own' }, { label: 'Started', value: g.startedAt ? dayWords(g.startedAt) : 'Not yet' },

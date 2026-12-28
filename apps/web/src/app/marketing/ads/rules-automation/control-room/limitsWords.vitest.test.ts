@@ -130,3 +130,12 @@ describe('CR review — only what the person edited is sent, against a fresh rea
     expect(brakeImpact(brakeChanges(g(100, null), { actions: 100, spend: null }), [])).toBeNull()
   })
 })
+
+describe('a person who may not see the money of the ads', () => {
+  const hidden = { actionsPerHour: { effective: 90, set: 90, default: 250 } }
+  it('🔴 changes the number of changes, and the brake in money is not sent and not named', () => {
+    expect(setOf(hidden)).toEqual({ actions: 90, spend: null })
+    expect(editedFields(setOf(hidden), { actions: 80, spend: null })).toEqual(['actions'])
+    expect(brakeChanges(hidden, { actions: 80, spend: null }).map((c) => c.field)).toEqual(['actions'])
+  })
+})

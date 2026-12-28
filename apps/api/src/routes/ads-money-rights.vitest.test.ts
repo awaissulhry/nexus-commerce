@@ -37,6 +37,7 @@ const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/money-pages/schedules/:id/history': [['none', 'plan']],
   '/advertising/money-pages/places': [['money', '']],
   '/advertising/money-pages/places/:id/days': [['money', 'words']],
+  '/advertising/money-pages/pay-less': [['none', '?lessPct=20&at=words:top']],
   '/advertising/money-pages/rules/:kind': [['none', 'budget'], ['none', 'placement']],
   '/advertising/money-pages/rules/:kind/:id/days': [['none', 'budget~r-budget']],
   '/advertising/waste/rows': [['money', '?show=all&pageSize=200'], ['money', '?show=all&sort=-spend']],

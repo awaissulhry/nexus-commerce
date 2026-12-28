@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsGoalLine, AdsGoalPlan } from '@nexus/shared/ads-goals'
 import { fromOld } from './address'
-import { autoWhy, chosen, daysOf, doingOf, heldStep, modeRequest, modesWords, NO_RANGE, workingOf, worksAt } from './goalWords'
+import { autoWhy, chosen, daysOf, doingOf, heldStep, modeRequest, modesWords, NO_RANGE, sumOf, workingOf, worksAt } from './goalWords'
 
 const goal = (over: Partial<AdsGoalLine> = {}): AdsGoalLine => ({
   id: 'g1', planId: 'p1', name: 'Lamp Italy', aim: 'SALES', market: 'IT', currency: 'EUR', state: 'runs', product: { name: 'Lamp', imageUrl: null }, products: 1, mode: 'ASK', campaigns: [], planned: 0,
@@ -46,4 +46,13 @@ it('🔴 the picture of the days never adds two currencies, and ends with the ne
   const a = { window: { from: '2026-06-01', to: '2026-06-04', days: 4 }, through: '2026-06-03', days: [{ day: '2026-06-01', currency: 'EUR', goalId: 'g1', spendCents: 200, salesCents: 400, orders: 1, clicks: 1 }, { day: '2026-06-01', currency: 'GBP', goalId: 'g2', spendCents: 900, salesCents: 0, orders: 0, clicks: 1 }, { day: '2026-06-03', currency: 'EUR', goalId: 'g3', spendCents: 100, salesCents: 0, orders: 0, clicks: 1 }] }
   expect(daysOf(a, 'EUR', null, 100)).toEqual([{ day: '2026-06-01', spend: 2, sales: 4, orders: 1, acos: 50 }, { day: '2026-06-02', spend: 0, sales: 0, orders: 0, acos: null }, { day: '2026-06-03', spend: 1, sales: 0, orders: 0, acos: null }])
   expect(daysOf(a, 'EUR', new Set(['g3']), 100).at(0)!.spend).toBe(0)
+})
+describe('the line of all goals together', () => {
+  const line = (id: string, over: Partial<AdsGoalLine> = {}) => ({ ...goal({ id, numbers: { spendCents: 500, salesCents: 2000, acosPct: 25, orders: 2, clicks: 9, views: 90 }, earnedCents: 300, ...over }), picked: null, waits: 1 as number | null })
+  it('adds what it may see', () => expect(sumOf([line('g1'), line('g2')], 'all', 'All 2 goals')).toMatchObject({ id: 'all', budget: { nowCents: 2000 }, numbers: { spendCents: 1000, salesCents: 4000, acosPct: 25, orders: 4 }, earnedCents: 600, waits: 2 }))
+  it('🔴 money that is hidden in the lines is hidden in the sum, and is not €0', () => {
+    const hidden = { numbers: { orders: 2, clicks: 9, views: 90 }, budget: { shared: false, usedPct: null }, earnedCents: undefined }, all = sumOf([line('g1', hidden), line('g2', hidden)], 'all', 'All 2 goals')
+    expect([all.budget.nowCents, all.numbers.spendCents, all.numbers.salesCents, all.numbers.acosPct, all.earnedCents, all.numbers.orders]).toEqual([undefined, undefined, undefined, undefined, undefined, 4])
+  })
+  it('a cost that nobody knows stays "not known"', () => expect(sumOf([line('g1'), line('g2', { earnedCents: null })], 'all', 'x').earnedCents).toBeNull())
 })

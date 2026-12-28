@@ -16,6 +16,10 @@ describe('why a change was made', () => {
     expect(whyWords('exp.ACOS 88% at 45¢ > target 30% — lower toward 31¢ (acos)')).toBe('ACoS will be 88%, you want 30%')
     expect(whyWords('goal: target 30 % × 1.10; 45¢ → 52¢')).toBe('Brain: closer to your goal')
   })
+  it('what a page, a file and a budget schedule write down', () => {
+    expect(['set on the page Budgets', 'Bid page: change bid', 'bulksheet import cmabcdefghij0123456789xyz', "a person's own number in the yes to rule cmabcdefghij0123456789xyz"].map((x) => whyWords(x))).toEqual(['By hand, on the page Budgets', 'By hand, on the page Bids', 'By hand, with an Excel file', 'Your yes, with a number of your own'])
+    expect(['schedule window: +50%', 'schedule window: +-10%', 'restore to baseline €9.60 (was €10.80)', 'budget_apply via rule cmabcdefghij0123456789xyz', 'rule placement_apply: 25% → 37%'].map((x) => whyWords(x))).toEqual(['Budget schedule: 50% more in these hours', 'Budget schedule: 10% less in these hours', 'Budget schedule: the hours are over, the old budget is back', 'A rule set another budget', 'A rule set another % for this place'])
+  })
   it('a note nobody knows: money and days of a person, no code', () => {
     expect(whyWords('Sale week until 2027-01-15, at most 45¢ (entityId=cmabcdefghij0123456789xyz)', eur)).toBe('Sale week until 15 Jan 2027, at most €0.45')
     expect([whyWords(null), whyWords('')]).toEqual(['', ''])

@@ -336,7 +336,7 @@ export function keywordColumns(w: World, o: { phone: boolean; sort: { sort: AdsM
   const own = w.current.inside === 'campaign' || w.current.inside === 'group'
   return build([
     firstCol('Keyword', own ? 184 : 236, of<K>('keywords', (l) => own ? nameButton('open', `Open ${keywordWords(l.name)}`, keywordWords(l.name)) : h('span', 'am-rn', mark(l.channel), h('span', '', nameButton('open', `Open ${keywordWords(l.name)}`, keywordWords(l.name)), h('em', '', campaignOf(l, w)))))),
-    { id: 'match', head: 'Match', width: own ? 82 : 96, value: val<K>('keywords', (l) => l.match), draw: of<K>('keywords', (l) => matchOf(l)) }, { id: 'g', head: 'Ad group', width: own ? 126 : 150, hide: w.current.inside !== 'campaign', value: val<K>('keywords', (l) => l.group.name), draw: of<K>('keywords', (l) => link(w.current.groupHref({ channel: l.channel, campaign: l.campaign, id: l.group.id }), l.group.name, 'am-name am-small')) },
+    { id: 'match', head: 'Match', width: own ? 82 : 96, value: val<K>('keywords', (l) => l.match), draw: of<K>('keywords', (l) => matchOf(l)) }, { id: 'g', head: 'Ad group', width: own ? 104 : 150, hide: w.current.inside !== 'campaign', value: val<K>('keywords', (l) => l.group.name), draw: of<K>('keywords', (l) => link(w.current.groupHref({ channel: l.channel, campaign: l.campaign, id: l.group.id }), l.group.name, 'am-name am-small')) },
     runsCol<K>('keywords', (l) => (l.keptOff ? 'Kept off' : undefined)),
     { id: 'bid', head: 'Bid', width: 126, right: true, sort: 'bid', value: val<K>('keywords', (l) => `${l.bid?.bidCents ?? ''}|${l.bid?.lowNowCents ?? ''}|${w.current.draft[l.key]?.bid ?? ''}|${w.current.ideas?.get(l.id) ?? ''}`), draw: of<K>('keywords', (l) => bidCell(l.bid, l, `Bid of ${keywordWords(l.name)}`, w)) },
     { id: 'who', head: 'Who sets it', width: own ? 118 : 124, value: val<K>('keywords', (l) => setterWords(l.setBy)), draw: of<K>('keywords', (l) => whoCell(l.setBy)) },
@@ -390,7 +390,7 @@ export function portfolioColumns(w: World, o: { phone: boolean; dock: boolean; s
   type P = AdsManagerPortfolioLine
   const sumOf = (r: Row, f: (t: { budgetsCents?: number }) => number | undefined) => (r.kind === 'total' ? f(r.total) ?? null : null)
   return build([
-    firstCol('Portfolio', 246, of<P>('portfolios', (l) => {
+    firstCol('Portfolio', 212, of<P>('portfolios', (l) => {
       const sub = h('em', '', `${l.market ? `${adsMarketName(l.market)} · ` : ''}${l.campaigns.on} of ${l.campaigns.all} campaigns on`)
       if (l.portfolio && !l.portfolio.atShop) sub.append(' · ', attrs(h('span', 'am-warnword', 'only in Nexus'), { title: 'Amazon does not know it yet' }))
       return h('span', 'am-rn', mark(l.channel), h('span', '', l.portfolio ? link(w.current.portfolioHref(l.id), l.name) : h('b', '', 'No portfolio'), sub))

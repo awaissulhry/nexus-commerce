@@ -41,7 +41,7 @@ export interface AskCalls {
 const STOPPED = 'Stopped: it waits again'
 export interface Decided { yes: boolean; /** What went was taken back. */ back?: boolean; results: Record<string, Answered>; lines: AskLine[] }
 /** `queue`: what of this yes still waits and can be stopped. */
-export interface Answered { /** The answer was lost, and the server had the press already. */ known?: true; ok: boolean; words: string; /** It moved since the page was read: nothing was sent, and this is what it is now. */ changed?: Changed | { now: string; next: string; stamp?: string }; queue?: Queued[]; /** What asks for it back when it did not go through a queue. */ handle?: string }
+export interface Answered { /** The answer was lost, and the server had the press already. */ known?: true; ok: boolean; words: string; /** It moved since the page was read: nothing was sent, and this is what it is now. */ changed?: Changed | { now: string; next: string; stamp?: string }; queue?: Queued[]; /** What asks for it back when it did not go through a queue. */ handle?: string; /** Where the person can do it by hand. */ go?: { href: string; words: string } }
 export interface Asks {
   /** The questions as they are now: with the numbers of an answer until the list has them too. */
   lines: AskLine[] | null
@@ -129,7 +129,7 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
           l.now,
           l.own && !done ? <span key="x" className="ads-b-new" data-box={l.box ? '' : undefined} style={l.box && ({ '--w': `${Math.max(widest, boxText(l, a.text).length) + 1}ch` } as CSSProperties)}><Input size="sm" className="ads-b-own" inputMode="decimal" maxLength={l.box?.most ?? 7} prefix={l.box ? l.box.before : currencySymbol(l.currency)} suffix={l.box?.after} value={boxText(l, a.text)} aria-invalid={!!bad || undefined} title={bad ?? undefined} onChange={(e) => a.write(l.id, e.target.value)} aria-label={`${l.box?.what ?? 'New bid'} of ${l.name}, you may change it`} />{bad ? <em data-bad>{bad}</em> : isOwn(l, a.text) && <em>Nexus: {l.next}</em>}</span>
             : <b key="x">{isOwn(l, a.text) && done?.yes ? ownSaid(l, a.text) : l.next}</b>,
-          done ? r ? r.ok && r.words.length < 34 ? <Tag key="r" tone={done.yes ? 'positive' : 'neutral'}>{r.words}</Tag> : <span key="r" className={`ads-small ads-wraps${r.ok ? '' : ' ads-b-bad'}`}>{r.words}</span> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={l.held ? 'ads-muted' : undefined}>{l.effect && !l.held ? l.effect : means(l, a.text)}</span>,
+          done ? r ? r.ok && r.words.length < 34 ? <Tag key="r" tone={done.yes ? 'positive' : 'neutral'}>{r.words}</Tag> : <span key="r" className={`ads-small ads-wraps${r.ok ? '' : ' ads-b-bad'}`}>{r.words}{r.go && <> <AdsLink className="ads-link" href={r.go.href}>{r.go.words}</AdsLink></>}</span> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={l.held ? 'ads-muted' : undefined}>{l.effect && !l.held ? l.effect : means(l, a.text)}</span>,
         ] }, ...(shows && !phone ? [{ id: `${l.id}+`, tone: l.held ? 'muted' as const : undefined, cells: ['', <List key="l" lines={l.also!.lines} />, '', '', '', ''] }] : [])]
       })} />
   </>)

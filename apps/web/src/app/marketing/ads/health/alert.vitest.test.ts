@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest'
 import type { AdsTodayAlert, AdsTodayAlerts, AdsTodayChoice, AdsTodayHealth, AdsTodayRepair } from '@nexus/shared/ads-today'
 import { bundlesOf } from '../campaigns/_manager/send'
 import { jobsOf } from '../campaigns/_manager/changes'
-import { atOnce, healthOf, inAll, limitOf, limitText, LIMITS, repairWords, textOf, titleOf, TROUBLE, writes } from './alert'
+import { atOnce, healthOf, inAll, limitOf, limitText, LIMITS, outWords, repairWords, textOf, titleOf, TROUBLE, writes } from './alert'
 import { stepsOf } from './repair'
+import { markOf } from './mark'
+import type { Happened, Outcome } from '../campaigns/_manager/send'
 
 const eur = (v: number) => ({ unit: 'money' as const, v })
 const choice = (repair: AdsTodayRepair, more: Partial<AdsTodayChoice> = {}): AdsTodayChoice => ({ repair, more: null, held: null, lines: [{ id: 'c1', name: 'Lamp exact', campaign: { id: 'c1', name: 'Lamp exact' }, now: eur(1000), next: eur(700), more: null }], ...more })
@@ -46,6 +48,21 @@ describe('what a button writes', () => {
     expect(inAll(alert({ trouble: 'month_budget', choices: [choice('budget_down'), choice('month_more')] }))).toBeNull()
     expect(inAll(alert({ choices: [choice('look'), choice('block')] }))).toBeNull()
     expect(inAll(alert({ choices: [choice('drift_keep'), choice('drift_back')] }))?.repair).toBe('drift_back')
+  })
+  it('what is left out is said, with its reason', () => {
+    const lower = (out: AdsTodayChoice['out']) => outWords(choice('bids_down', { out }))
+    expect([lower({ other: 3, limit: 0, lately: 0 }), lower({ other: 0, limit: 1, lately: 12 }), outWords(choice('budget_more', { out: { other: 1, limit: 2, lately: 0 } })), lower(undefined)]).toEqual([
+      '3 keywords of Sponsored Brands or Display are not in it: change them at Amazon.', '1 keyword is not in it: it cannot go lower inside your own limits. 12 keywords were lowered in the last 3 days: the numbers do not show it yet.',
+      '1 campaign of Sponsored Brands or Display is not in it: change it at Amazon. 2 campaigns are not in it: they cannot go higher inside your own limits.', ''])
+  })
+  it('nothing left to lower: the way on says why', () => {
+    const says = (trouble: AdsTodayAlert['trouble']) => repairWords(alert({ trouble }), choice('look', { lines: [], out: { other: 0, limit: 0, lately: 1 } })).says
+    expect([says('too_expensive'), says('out_of_budget'), says('spend_jump')]).toEqual(['1 keyword was lowered in the last 3 days: the numbers do not show it yet.', '1 campaign was raised in the last 3 days: the numbers do not show it yet.', '1 campaign was lowered in the last 3 days: the numbers do not show it yet.'])
+  })
+  it('🔴 repaired is what went, and only after the question about the limits is answered', () => {
+    const of = (...states: Happened[]) => markOf(states.map((state) => ({ state }) as Outcome))
+    expect([of('on_its_way', 'on_its_way'), of('saved'), of('on_its_way', 'waits'), of('refused', 'refused'), of('waits'), of('on_its_way', 'refused', 'failed'), of('on_its_way', 'on_its_way', 'refused'), of('on_its_way', 'not_sent')]).toEqual(['fixed', 'fixed', null, null, null, null, 'fixed', 'fixed'])
+    expect([of('stopped', 'not_sent'), of('back', 'back'), of('stopped', 'waits')]).toEqual(['open', 'open', null])
   })
   it('what goes at once is known before', () => expect([atOnce({ channel: 'amazon' }, choice('budget_more')), atOnce({ channel: 'amazon' }, choice('bids_down')), atOnce({ channel: 'amazon' }, choice('bids_low')), atOnce({ channel: 'amazon' }, choice('give_back')), atOnce({ channel: 'ebay' }, choice('bids_down'))]).toEqual([false, false, true, true, true]))
   it('a choice that only leads to a page is no button that writes', () => { expect([writes(choice('block')), writes(choice('look')), writes(choice('budget_more', { lines: [] })), writes(choice('budget_more'))]).toEqual([false, false, false, true]); expect(repairWords(alert(), choice('budget_down')).label).toBe('Lower 1 budget by 30%') })

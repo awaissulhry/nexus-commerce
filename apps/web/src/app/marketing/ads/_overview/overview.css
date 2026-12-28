@@ -17,6 +17,7 @@
 .ads-o-sentence .say span { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); line-height: 1.4; }
 .ads-o-sentence .acts { display: flex; justify-content: flex-end; align-items: center; gap: var(--nds-space-6); min-width: 206px; }
 .ads-o-plan-foot { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-18); padding: var(--nds-space-12) var(--nds-space-20); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm-plus); }
+.ads-o-plan-foot > * { min-width: 0; overflow-wrap: anywhere; }
 .ads-o-plan-foot svg { display: inline; vertical-align: -2px; }
 .ads-o-pad { padding: var(--nds-space-18) var(--nds-space-20); }
 .ads-o-plan > .day { min-width: 0; border-left: 1px solid var(--nds-border); display: flex; flex-direction: column; }
@@ -25,7 +26,7 @@
 .ads-o-hd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); }
 .ads-o-hd h3 { flex: 1; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); line-height: 1.35; white-space: nowrap; }
 .ads-o-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-10); }
-.ads-o-trio > span { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.ads-o-trio > span { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; container-type: inline-size; }
 .ads-o-trio em, .ads-o-trio i { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-o-trio b { font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-extrabold); color: var(--nds-text-strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ads-o-nochart { display: grid; place-items: center; text-align: center; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }

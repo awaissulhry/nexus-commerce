@@ -11,13 +11,14 @@
  * It reads only. A yes, a no and "quiet" go to the routes that hold each question, so every page shows the same state.
  */
 import type { AdsTodayAsk, AdsTodayAsks, AdsTodayDone, AdsTodayFrom, AdsTodayView } from '@nexus/shared/ads-today'
+import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import prisma from '../../../db.js'
+import { logger } from '../../../utils/logger.js'
 import type { ToolPrincipal } from '../../agents/call-tool.js'
 import { queuePage } from '../../agent-fleet/approval-queue.service.js'
 import { acosThresholdOf, attachDecisionData, attachDeliveryData, attachSourceLinks, familyOfRow } from '../ads-suggestions.service.js'
 import { buildRecommendations } from '../ads-recommendations.service.js'
 import { isSettle } from '../ads-recommendation-mutes.service.js'
-import { peekCached, putCached } from '../ads-cache.js'
 import { listAiDecisions } from '../autopilot/decisions.js'
 import { asSaid } from '../../marketing/ebay-take-back.js'
 import { rollbackWindowMsFor } from '../rollback.service.js'
@@ -37,18 +38,32 @@ export async function asksOf(q: { from: AdsTodayFrom; view: AdsTodayView }, view
   return { at: now.toISOString(), from: q.from, view: q.view, ...part, items: q.view === 'waiting' ? part.items.sort(byMoney) : part.items }
 }
 
-/** The ideas are worked out from many numbers: the bar counts them from the last read of the page, and leaves them out before it. */
-const IDEAS_COUNT = 'ads:today:ideas-count'
+/**
+ * The ideas are worked out from many numbers, so the bar never waits for them: it has the last number, and an hour later they are counted
+ * again beside it. Kept in this process and for each business: the caches of the ads are emptied at each change, and a number that comes
+ * and goes looks like new questions.
+ */
+const IDEAS_FOR = 3_600_000
+const ideasKnown = new Map<string, { n: number; at: number }>(), counting = new Set<string>()
+const keepIdeas = (n: number) => { ideasKnown.set(workspaceIdForQuery() ?? '', { n, at: Date.now() }) }
+function ideasNow(count: () => Promise<number>): number | null {
+  const of = workspaceIdForQuery() ?? '', had = ideasKnown.get(of)
+  if ((!had || Date.now() - had.at > IDEAS_FOR) && !counting.has(of)) {
+    counting.add(of)
+    void count().then(keepIdeas).catch((e: unknown) => logger.warn('[ads-today] the ideas could not be counted', { error: e instanceof Error ? e.message : String(e) })).finally(() => counting.delete(of))
+  }
+  return had?.n ?? null
+}
 /** How many questions wait, as the page counts them; the rules by their kind. What Claude asks is for one person: only the page counts it. */
-export async function questionsWaiting(): Promise<{ pending: number; kinds: Record<string, number> }> {
-  const [rules, goals, ebay, ideas] = await Promise.all([
+export async function questionsWaiting(countIdeas: () => Promise<number> = async () => (await buildRecommendations()).recommendations.filter((r) => !r.byHand).length): Promise<{ pending: number; kinds: Record<string, number>; ideas: number | null }> {
+  const ideas = ideasNow(countIdeas), [rules, goals, ebay] = await Promise.all([
     prisma.adsRuleSuggestion.findMany({ where: { status: 'pending' }, select: { proposedAction: true, proposedKey: true } }),
     // Questions of the rules are copied there as `rule-setting`: they count once.
-    prisma.autopilotDecision.count({ where: { status: 'PROPOSED', source: { not: 'rule-setting' } } }), prisma.ebayAdsProposal.count({ where: { status: 'PENDING' } }), peekCached<number>(IDEAS_COUNT),
+    prisma.autopilotDecision.count({ where: { status: 'PROPOSED', source: { not: 'rule-setting' } } }), prisma.ebayAdsProposal.count({ where: { status: 'PENDING' } }),
   ])
   const kinds: Record<string, number> = {}
   for (const r of rules) { const kind = familyOfRow(r); kinds[kind] = (kinds[kind] ?? 0) + 1 }
-  return { pending: rules.length + goals + ebay + (ideas ?? 0), kinds }
+  return { pending: rules.length + goals + ebay + (ideas ?? 0), kinds, ideas }
 }
 
 // ── the rules of Amazon ─────────────────────────────────────────────────────────────────────────
@@ -130,10 +145,12 @@ async function goalAsks(view: AdsTodayView, now: Date): Promise<Part> {
 
 async function ideaAsks(view: AdsTodayView, now: Date): Promise<Part> {
   if (view === 'waiting') {
-    const feed = await buildRecommendations(), found = await ideaFacts(feed.recommendations), places = await placesOf({ amazon: [...found.values()].map((f) => f.campaign?.id) }), at = new Date(feed.generatedAt)
-    const items = feed.recommendations.map((r) => { const f = found.get(r.id) ?? EMPTY; return ideaAsk(r, feed.windowDays, f, places.amazon(f.campaign?.id), at) })
-    putCached(IDEAS_COUNT, items.length, 3600)
-    return { items, total: items.length, ...(feed.leftOut?.total ? { leftOut: { total: feed.leftOut.total, by: feed.leftOut.byReason as Record<string, number> } } : {}) }
+    const feed = await buildRecommendations({ pages: true }), found = await ideaFacts(feed.recommendations), places = await placesOf({ amazon: [...found.values()].map((f) => f.campaign?.id) }), at = new Date(feed.generatedAt)
+    // The yes here goes the way of a rule: what that way would refuse is not asked.
+    const hand = feed.recommendations.filter((r) => r.byHand).length, by = { ...feed.leftOut?.byReason, ...(hand ? { overOwnLimit: hand } : {}) } as Record<string, number>, left = (feed.leftOut?.total ?? 0) + hand
+    const items = feed.recommendations.filter((r) => !r.byHand).map((r) => { const f = found.get(r.id) ?? EMPTY; return ideaAsk(r, feed.windowDays, f, places.amazon(f.campaign?.id), at) })
+    keepIdeas(items.length)
+    return { items, total: items.length, ...(left ? { leftOut: { total: left, by } } : {}) }
   }
   // An idea is counted new at each read: of an old one only its name and what was said about it are left.
   const mutes = await prisma.adsSuggestionMute.findMany({ where: { scope: 'recommendations', entityType: 'RECOMMENDATION' }, orderBy: { createdAt: 'desc' }, take: ASKS_MOST })

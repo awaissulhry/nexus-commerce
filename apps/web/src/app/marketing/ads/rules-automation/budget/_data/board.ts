@@ -4,6 +4,7 @@ import { oneCurrency } from '../../../_parts/money/format'
 import { momentIn, nextChange, type Moment, type Week } from '../../dayparting/_model/week'
 import { budgetAt, type DayLimit, type MoneyLevel } from '../_model/levels'
 import { draftOf, type Draft, type StoredSchedule } from '../_model/schedule'
+import type { JustMoved } from '../../../_parts/money/justMoved'
 
 export interface NoWrite { kind: 'read' | 'closed'; why: string }
 export interface Camp {
@@ -21,7 +22,7 @@ export interface Board {
   now: string; test: boolean; engine: { sets: boolean; state: 'on' | 'stopped' | 'ask' | 'off' }; dayLimit: DayLimit
   campaigns: Camp[]; schedules: BoardSchedule[]; moves: Move[]
 }
-export interface RunsOut { days: number; from: string | null; to: string | null; usable: number; rows: Array<{ campaignId: string; days: number; of: number; topPct: number; guessed: boolean; minute: number | null; exact: boolean; emptySince: string | null; nextCents?: number }> }
+export interface RunsOut { days: number; from: string | null; to: string | null; usable: number; rows: Array<{ campaignId: string; days: number; of: number; topPct: number; guessed: boolean; minute: number | null; exact: boolean; emptySince: string | null; nextCents?: number; /** Its budget was changed in the last days: these empty days are of before that. */ moved?: JustMoved | null }> }
 export interface EmptyHours { from: string; asked: number; days: number; share: number[][]; campaigns: number[] }
 /** `GET /advertising/dayparting/heatmap` */
 export interface HoursRead { from: string; to: string; windowDays: number; hasData: boolean; cells: Array<{ dow: number; hour: number; costCents?: number; salesCents?: number; orders: number; clicks: number; impressions: number }> }

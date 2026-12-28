@@ -6,7 +6,8 @@ import { Clock, Info } from 'lucide-react'
 import type { AdsHoursAnswer } from '@nexus/shared/ads-insight'
 import { BarList } from '@/design-system/charts/bar-list'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Heatmap, Listbox, MetricStrip } from '@/design-system/components'
+import { Heatmap, Listbox } from '@/design-system/components'
+import { Tiles } from '../_parts/money/Tiles'
 import { useCardList } from '@/design-system/grid/card-list'
 import type { SectionSpec } from '@/design-system/patterns'
 import { Button, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
@@ -47,7 +48,7 @@ export function Hours({ q, put, read, market, markets, arrange }: { q: URLSearch
     <>
       {read.error && <NotRead what="The newest hours" onRetry={() => read.again()}>These are the ones from before. {read.error}</NotRead>}
       <Blocks tab="hours" specs={BLOCKS} arrange={arrange}>{{
-        stats: t ? <MetricStrip metrics={[
+        stats: t ? <Tiles metrics={[
           { label: `Spend until ${t.until}`, value: hidden ? 'Hidden' : money(t.spend, cur, true), hint: marketName(a.market), delta: delta(t.spendBy === null ? null : { by: t.spendBy, unit: '%' }, null) }, { label: 'Sales', value: t.sales === null ? 'Hidden' : money(t.sales, cur, true), hint: 'more can still come: a sale counts 7 days after a click', delta: delta(t.salesBy === null ? null : { by: t.salesBy, unit: '%' }, true) },
           { label: 'Orders', value: count(t.orders), hint: t.ordersBefore === null ? undefined : `${last} ${count(t.ordersBefore)}` }, { label: 'ACoS', value: hidden || t.sales === null ? 'Hidden' : t.acos === null ? 'No sale' : percent(t.acos), delta: delta(t.acosBy === null ? null : { by: t.acosBy, unit: 'pts' }, false) },
           { label: 'At this pace, today', value: hidden ? 'Hidden' : t.pace === null ? 'Not known' : `about ${money(t.pace, cur, true)}`, hint: hidden ? NEEDS_MONEY : t.wholeBefore === null ? 'the same weekday a week ago is not known' : `${last} ${money(t.wholeBefore, cur, true)}` },

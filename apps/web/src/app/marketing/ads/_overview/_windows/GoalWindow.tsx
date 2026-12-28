@@ -25,7 +25,7 @@ import { seesSpend } from '../../campaigns/_manager/overview'
 import { goalLine, leavesWords } from '../../_shared/leaves'
 import { goalsClosed } from '../../_shared/ownNumber'
 import { NEEDS_LEAVES, NEEDS_MONEY } from '../../_shared/whole'
-import { bidsSaid, GOALS, goalTarget, leavesOf, linesOfGoal, losingOf, type BidStayed, type GoalId, type GoalLine, type IdeasAnswer } from '../_model/goal'
+import { bidsSaid, GOALS, goalTarget, leavesOf, leftOutWords, linesOfGoal, losingOf, type BidStayed, type GoalId, type GoalLine, type IdeasAnswer } from '../_model/goal'
 
 const ICON = { earn: <Sprout size={18} aria-hidden />, balance: <Scale size={18} aria-hidden />, grow: <TrendingUp size={18} aria-hidden /> }, FIRST = 12
 export function GoalWindow({ summary, held, onClose }: { summary: AdsPlacesSummary | null; held: string | null; onClose: () => void }) {
@@ -43,11 +43,11 @@ export function GoalWindow({ summary, held, onClose }: { summary: AdsPlacesSumma
     const words = p?.stopAt ? `Goes in ${waitWords(secondsLeft(p.stopAt, Date.now()))}` : 'On its way to Amazon'
     return bidsSaid(on, b.result ?? {}, words)
   }
-  if (go) return <Review size={'xl ads-m-top' as 'xl'} atOnce title={`${shut ? 'Your own number' : goal.title}: change ${many(on.length, 'bid')}`} saveLabel={`Yes to ${on.length}`} summary={`They wait ${waitWords()} before they go to Amazon.`} changes={on.map((l) => ({ id: l.id, where: keywordWords(l.name), what: 'Bid', now: euro(l.nowCents, l.currency), next: euro(l.nextCents, l.currency) }))} send={send} queued={queue}
-    back={queue.length ? async () => { const s = [...(await stopAll(queue)).values()][0]; emitAdsChange('ads.bid.changed'); return Object.fromEntries(on.map((l) => [l.id, s?.ok ? { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' } : { ok: false, words: s?.words ?? 'It has gone already. Take it back in the change log' }])) } : null} onClose={onClose} />
+  if (go) return <Review size={'xl ads-m-top' as 'xl'} atOnce title={`${shut ? 'Your own number' : goal.title}: change ${many(on.length, 'bid')}`} saveLabel={`Yes to ${on.length}`} summary={`They wait ${waitWords()} before they go to Amazon.`} changes={on.map((l) => ({ id: l.id, where: keywordWords(l.name), what: 'Bid', now: euro(l.nowCents, l.currency), next: euro(l.nextCents, l.currency) }))} send={send} queued={queue} stopOnly
+    back={queue.length ? async (went) => { const s = [...(await stopAll(queue)).values()][0]; emitAdsChange('ads.bid.changed'); return Object.fromEntries(went.map((id) => [id, s?.ok ? { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' } : { ok: false, words: s?.words ?? 'It has gone already. Take it back in the change log' }])) } : null} onClose={onClose} />
   const why = held ?? (blind ? blind : target == null ? (shut ? 'Type a number of your own' : 'What your products earn is not known') : shut && !sure ? 'Tick the box first' : !read.data ? 'Reading what would change' : on.length ? null : 'Nothing is picked')
   return (
-    <Modal open onClose={onClose} size="xl" title="One goal for all my ads" subtitle="Pick a goal. Nexus shows what would change. Nothing happens before your yes." footer={<><span className="ads-sub">Only campaigns that Nexus may change.{(read.data?.leftOut?.total ?? 0) > 0 && ` ${many(read.data!.leftOut!.total, 'idea is', 'ideas are')} left out.`}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={why} onClick={() => setGo(true)}><Check size={14} aria-hidden /> Yes to {on.length}</Button></>}>
+    <Modal open onClose={onClose} size="xl" title="One goal for all my ads" subtitle="Pick a goal. Nexus shows what would change. Nothing happens before your yes." footer={<><span className="ads-sub">Only campaigns that Nexus may change.{read.data && leftOutWords(read.data) && ` ${leftOutWords(read.data)}`}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={why} onClick={() => setGo(true)}><Check size={14} aria-hidden /> Yes to {on.length}</Button></>}>
       <div className="ads-col ads-gap">
         <div className="ads-three">{GOALS.map((x) => <RadioCard key={x.id} name="goal" disabled={shut !== null} checked={!shut && g === x.id} selected={!shut && g === x.id} onChange={() => { setG(x.id); setOff(new Set()); setAll(false) }} leading={ICON[x.id]} title={x.title} description={`${x.text}${goalTarget(leaves, x.id) === null ? '' : ` ACoS up to ${goalTarget(leaves, x.id)}%.`}`} />)}</div>
         {shut && <OwnNumber why={shut} losing={losing} value={own} onChange={(n) => { setOwn(n); setSure(false); setOff(new Set()); setAll(false) }} sure={sure} onSure={setSure} />}

@@ -38,9 +38,16 @@ export function withoutNextInternals(href: string): string {
   return `${beforeHash.slice(0, queryAt)}${kept.length ? `?${kept.join('&')}` : ''}${hashAt < 0 ? '' : href.slice(hashAt)}`
 }
 
+/**
+ * An address inside our own app: it begins with one slash. Never another site: not `//`, not a backslash, and no sign that a browser
+ * leaves out while it reads (a tab or a line end: `/<tab>/example.com` opens example.com).
+ */
+export function isOwnPath(href: string | null | undefined): href is string {
+  return !!href && href.startsWith('/') && !href.startsWith('//') && !/[\\\u0000-\u001f\u007f]/.test(href)
+}
 /** Where sign-in goes: a same-site `next` path (never another site, never a backslash trick) without Next's internals, else the dashboard. */
 export function afterSignInPath(next: string | null | undefined): string {
-  return next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? withoutNextInternals(next) : '/dashboard/overview'
+  return isOwnPath(next) ? withoutNextInternals(next) : '/dashboard/overview'
 }
 
 export function browserWorkspaceId(): string | null {

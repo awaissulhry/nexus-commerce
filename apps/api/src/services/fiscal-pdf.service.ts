@@ -46,6 +46,7 @@ import { assignInvoiceNumber, getInvoiceForOrder } from './fiscal-invoice.servic
 import { logger } from '../utils/logger.js'
 import { shipToOf } from './orders/ship-to.js'
 import { issuedWithOldSums, pieceWorth } from './orders/line-worth.js'
+import { printedBuyer } from './orders/printed-buyer.js'
 import { requireCompanyIdentity, requireInvoiceIdentity } from './business-identity.service.js'
 
 // O3 — the issuer is the business the order belongs to: its ONE company identity (business-identity.service:
@@ -136,11 +137,13 @@ export async function invoiceHtml(orderId: string): Promise<string> {
   let invoiceNumber = ''
   let issuedAtItalian = fmtItDate(new Date())
   let oldSums = false
+  let issuedAt: Date | null = null
   if (isItalianFiscal) {
     const inv = (await getInvoiceForOrder(orderId)) ?? (await assignInvoiceNumber(orderId))
     invoiceNumber = inv.invoiceNumber
     invoiceLabel = `Fattura n. ${inv.invoiceNumber}`
     issuedAtItalian = fmtItDate(inv.issuedAt)
+    issuedAt = inv.issuedAt
     oldSums = issuedWithOldSums(inv.issuedAt)
   }
 
@@ -192,11 +195,8 @@ export async function invoiceHtml(orderId: string): Promise<string> {
   const bolloAmount = bolloApplies ? 2 : 0
   const grandTotal = grandNet + grandVat + bolloAmount
 
-  const ship = (order.shippingAddress ?? {}) as any
-  const shipLine1 = ship.line1 ?? ship.AddressLine1 ?? ship.address1 ?? ship.street ?? ''
-  const shipCity = ship.city ?? ship.City ?? ''
-  const shipPostal = ship.postalCode ?? ship.PostalCode ?? ship.postal_code ?? ''
-  const shipCountry = ship.countryCode ?? ship.CountryCode ?? ship.country_code ?? ship.country ?? ''
+  // The real name and the street; a paper numbered before keeps what it said (printed-buyer.ts).
+  const buyer = printedBuyer(order, issuedAt)
 
   return `<!doctype html><html lang="it"><head><meta charset="utf-8">
 <title>${escapeHtml(invoiceLabel)} — ${escapeHtml(order.channelOrderId)}</title>
@@ -213,14 +213,14 @@ export async function invoiceHtml(orderId: string): Promise<string> {
   </div>
   <div>
     <h2>Cliente</h2>
-    <div><strong>${escapeHtml(order.customerName)}</strong></div>
-    <div>${escapeHtml(shipLine1)}</div>
-    <div>${escapeHtml(shipPostal)} ${escapeHtml(shipCity)} (${escapeHtml(shipCountry)})</div>
+    <div><strong>${escapeHtml(buyer.name)}</strong></div>
+    <div>${escapeHtml(buyer.street)}</div>
+    <div>${escapeHtml(buyer.postalCode)} ${escapeHtml(buyer.city)} (${escapeHtml(buyer.country)})</div>
     ${order.codiceFiscale ? `<div>C.F.: ${escapeHtml(order.codiceFiscale)}</div>` : ''}
     ${order.partitaIva ? `<div>P. IVA: ${escapeHtml(order.partitaIva)}</div>` : ''}
     ${order.codiceDestinatario ? `<div>Codice destinatario: ${escapeHtml(order.codiceDestinatario)}</div>` : ''}
     ${order.pecEmail ? `<div>PEC: ${escapeHtml(order.pecEmail)}</div>` : ''}
-    <div>${escapeHtml(order.customerEmail)}</div>
+    <div>${escapeHtml(buyer.email)}</div>
   </div>
 </div>
 

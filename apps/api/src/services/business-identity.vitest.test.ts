@@ -77,6 +77,7 @@ vi.mock('pdfkit', () => ({
         get: (target, key, receiver) => {
           if (key === 'on') return (event: string, fn: (chunk?: unknown) => void) => { target.handlers[event] = fn; return receiver }
           if (key === 'text') return (value: unknown) => { h.pdf.push(value); return receiver }
+          if (key === 'heightOfString') return () => 12
           if (key === 'end') return () => { target.handlers.data?.(Buffer.from('pdf')); target.handlers.end?.() }
           if (key === 'y' || key === 'x') return 100
           if (key === 'page') return { width: 595, height: 842, margins: { left: 56, right: 56, top: 56, bottom: 56 } }

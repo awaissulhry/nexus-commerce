@@ -8,7 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { Ban, Eye, History, Info, ShieldCheck, Store, Undo2 } from 'lucide-react'
-import { Banner, EmptyState, MetricStrip, Modal, ToastProvider } from '@/design-system/components'
+import { Banner, EmptyState, Modal, ToastProvider } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import type { FilterDimension } from '@/design-system/patterns'
 import { Button, Pill, Skeleton } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
@@ -199,7 +200,7 @@ function Page() {
   return (
     <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=block"><History size={13} aria-hidden /> Change log</AdsLink></Button>}>
       {onlyEbay ? <EmptyState icon={<Store size={26} aria-hidden />} title="eBay is planned here" description="Nexus cannot list on this page yet what wastes money on eBay, and no rule blocks there. In an eBay priority campaign you can block a search by hand." action={<div className="ads-row"><Button variant="primary" onClick={() => where.set({ channels: ['amazon'], places: null })}>Show Amazon</Button><Button asChild><AdsLink href="/marketing/ads/campaigns?chs=ebay">Open the eBay campaigns</AdsLink></Button></div>} /> : <>
-        <MetricStrip minTileWidth={tileWidth(tiles)} metrics={tiles} />
+        <Tiles minTileWidth={tileWidth(tiles)} metrics={tiles} />
         {mayAds && !noAccount && <Banner tone="info" icon={<Eye size={18} aria-hidden />} title="You can see ads here, not change them">To say yes, stop, switch on or protect, you need the permission “Manage campaigns”.{!seesMoney && ' Money is hidden: that is the permission “See ad spend”.'} The owner of the business gives them.</Banner>}
         {noWords && !mayAds && <Banner tone="warning" title="You have no protected words yet, so a rule could block your own name" action={<Button size="sm" onClick={() => openSafe()}><ShieldCheck size={13} aria-hidden /> Protect my words</Button>}>Give Nexus your brand and your product names first. Then no rule, no Brain and no Claude can block them.</Banner>}
         {!noAccount && view !== 'rules' && <div className="ads-dataline"><Info size={14} aria-hidden /><span className="say">{say}{where.has('ebay') && ' eBay is not in this list yet.'}</span>{freshPill}</div>}

@@ -12,6 +12,7 @@
  *   POST /api/advertising/waste/follow-ups/:id/run · /cancel    the blocks that wait until a protection is gone
  *   GET  /api/advertising/waste/protected-words                 the words no rule may block, and their history
  */
+import { askedBack } from '../../../_shared/askedBack'
 import { addApiParams, type ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
 import { decideAt, dropOwn, getJson, plainly, send, stopWith, type Sent, type WaitingDecision } from '../../_searches/requests'
 import type { WordDetail, WordRow, WordsAnswer } from '../words/wordsTypes'
@@ -81,7 +82,7 @@ export const reopenSkips = (reopen: readonly string[]): Promise<Sent<SkipAnswer>
 
 /** Takes back one change of the history: a change set as a whole, or one change. */
 export const undoSet = async (id: string): Promise<Sent<unknown>> => plainly(await send(`/api/claude/changes/${encodeURIComponent(id)}/undo`, {}, `claude-change-undo:${id}`))
-export const undoChange = async (id: string): Promise<Sent<unknown>> => plainly(await send(`/api/advertising/changes/${encodeURIComponent(id)}/undo`, { reason: 'Taken back on the page Negative targeting' }))
+export const undoChange = async (id: string): Promise<Sent<unknown>> => plainly((await askedBack(async (yes) => { const out = await send(`/api/advertising/changes/${encodeURIComponent(id)}/undo`, { reason: 'Taken back on the page Negative targeting', ...yes }); return { out, status: out.ok ? 200 : out.status, body: out.ok ? out.data : out.body } })).out)
 
 /** The blocks that wait until a protection is gone: "now, if it is" with their state, or no more. */
 export async function followUp(removalId: string, verb: 'run' | 'cancel'): Promise<FollowUpView | null> {

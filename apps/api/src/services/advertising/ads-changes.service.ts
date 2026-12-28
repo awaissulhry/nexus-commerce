@@ -165,14 +165,15 @@ export function actorsOfOrigin(kind: ChangeOrigin['kind'] | undefined, id: strin
  * between a log an operator can read and one they cannot.
  */
 async function resolveOrigins(rows: ChangeRow[]): Promise<void> {
-  const scheduleIds = new Set<string>(), planIds = new Set<string>(), ruleIds = new Set<string>()
+  const scheduleIds = new Set<string>(), planIds = new Set<string>(), ruleIds = new Set<string>(), peopleIds = new Set<string>()
   for (const r of rows) {
     if (!r.origin.id) continue
     if (r.origin.kind === 'schedule') scheduleIds.add(r.origin.id)
     else if (r.origin.kind === 'plan') planIds.add(r.origin.id)
     else if (r.origin.kind === 'rule') ruleIds.add(r.origin.id)
+    else if (r.origin.kind === 'manual') peopleIds.add(r.origin.id)
   }
-  const [scheds, budgetScheds, plans, rules] = await Promise.all([
+  const [scheds, budgetScheds, plans, rules, people] = await Promise.all([
     scheduleIds.size
       // The actor carries the AdSchedule id, but the operator thinks in named GROUPS — so resolve
       // through to the group's name and fall back to the per-campaign row's name if it has none.
@@ -185,6 +186,7 @@ async function resolveOrigins(rows: ChangeRow[]): Promise<void> {
       : Promise.resolve([]),
     planIds.size ? prisma.productRankPlan.findMany({ where: { id: { in: [...planIds] } }, select: { id: true, parentAsin: true, marketplace: true } }) : Promise.resolve([]),
     ruleIds.size ? prisma.automationRule.findMany({ where: { id: { in: [...ruleIds] } }, select: { id: true, name: true } }) : Promise.resolve([]),
+    peopleIds.size ? prisma.userProfile.findMany({ where: { id: { in: [...peopleIds] } }, select: { id: true, displayName: true, email: true } }) : Promise.resolve([]),
   ])
   const sName = new Map<string, string>([
     ...budgetScheds.map((s) => [s.id, s.name] as [string, string]),
@@ -192,8 +194,11 @@ async function resolveOrigins(rows: ChangeRow[]): Promise<void> {
   ])
   const pName = new Map(plans.map((p) => [p.id, `${p.parentAsin ?? 'family'} · ${p.marketplace}`]))
   const rName = new Map(rules.map((r) => [r.id, r.name]))
+  const who = new Map(people.map((p) => [p.id, p.displayName || p.email]))
   for (const r of rows) {
     if (!r.origin.id) continue
+    // A person is their name. Nobody wrote it down, or the account is gone: still a person, never a "deleted" one.
+    if (r.origin.kind === 'manual') { r.origin.name = who.get(r.origin.id) || 'A person'; continue }
     const hit = r.origin.kind === 'schedule' ? sName.get(r.origin.id)
       : r.origin.kind === 'plan' ? pName.get(r.origin.id)
         : r.origin.kind === 'rule' ? rName.get(r.origin.id) : undefined
@@ -277,6 +282,25 @@ function dedupe(operations: ChangeRow[], fields: ChangeRow[]): ChangeRow[] {
     }
     return false
   })
+}
+
+/**
+ * A change that was stopped before it was sent, or made from a file, names only its keyword, ad or ad group: the campaign it belongs to is
+ * looked up, and with it its market and its money.
+ */
+async function giveCampaigns(items: ChangeRow[]): Promise<void> {
+  const lost = items.filter((r) => !r.campaign && (r.entity.type === 'AD_TARGET' || r.entity.type === 'PRODUCT_AD' || r.entity.type === 'AD_GROUP')), ids = (type: string) => [...new Set(lost.filter((r) => r.entity.type === type).map((r) => r.entity.id))]
+  if (!lost.length) return
+  try {
+    const [targets, ads] = await Promise.all([
+      prisma.adTarget.findMany({ where: { id: { in: ids('AD_TARGET') } }, select: { id: true, adGroupId: true } }),
+      prisma.adProductAd.findMany({ where: { id: { in: ids('PRODUCT_AD') } }, select: { id: true, adGroupId: true } }),
+    ])
+    const groupOf = new Map([...targets, ...ads].map((x) => [x.id, x.adGroupId]))
+    const groups = await prisma.adGroup.findMany({ where: { id: { in: [...new Set([...ids('AD_GROUP'), ...groupOf.values()])] } }, select: { id: true, campaignId: true } })
+    const campaignOf = new Map(groups.map((g) => [g.id, g.campaignId]))
+    for (const r of lost) { const id = campaignOf.get(r.entity.type === 'AD_GROUP' ? r.entity.id : groupOf.get(r.entity.id) ?? ''); if (id) r.campaign = { id, name: null } }
+  } catch { /* best-effort */ }
 }
 
 export interface ListChangesOpts {
@@ -712,6 +736,8 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
 
   await resolveOrigins(items.slice(0, limit))
   items = items.slice(0, limit)
+
+  await giveCampaigns(items)
 
   // Campaign names, so a row reads as a campaign rather than a cuid — for the entity itself and
   // for the campaign a target-level change belongs to.

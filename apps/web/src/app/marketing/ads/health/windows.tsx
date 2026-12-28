@@ -21,7 +21,7 @@ import { Table } from '../_parts/Table'
 import { Planned } from '../_parts/Planned'
 import { campaignHref } from '../_today/ChangeWindow'
 import { valueWords } from '../_today/values'
-import { atOnce, blockHref, HOLD, inAll, MORE_HEAD, moneyOf, nextWords, pageOf, repairWords, sinceOf, stockWords, textOf, titleOf, TROUBLE, whereOf, whyHref, writes, type healthOf } from './alert'
+import { atOnce, blockHref, HOLD, inAll, MORE_HEAD, moneyOf, nextWords, outWords, pageOf, repairWords, sinceOf, stockWords, textOf, titleOf, TROUBLE, whereOf, whyHref, writes, type healthOf } from './alert'
 import { markOf, type Mark } from './mark'
 import { stepsOf } from './repair'
 import { useWarn, WarnLines } from './WarnLines'
@@ -40,6 +40,7 @@ export function Lines({ a, c, off, onOff, label = 'What changes' }: { a: AdsToda
     <Table label={label} columns={['Pick', 'What', ...words, ...(c.more ? [MORE_HEAD[c.more]] : [])]} widths={['52px', '44%']} align={[undefined, undefined, 'right', 'right', 'right']} rows={c.lines.slice(0, 200).map((l) => ({ id: l.id, cells: [
       <Checkbox key="c" checked={!off.has(l.id)} aria-label={`Pick ${keywordWords(l.name)}`} onChange={(e) => onOff([l.id], !e.target.checked)} />,
       <span key="w" className="ads-two-line"><b>{l.campaign && l.campaign.id === l.id ? <AdsLink className="ads-link" href={campaignHref({ channel: a.channel, campaign: l.campaign })!}>{l.name}</AdsLink> : keywordWords(l.name)}</b>{l.campaign && l.campaign.id !== l.id && l.campaign.name !== l.name && <em>{l.campaign.name}</em>}</span>, ...heldLine(l, c, a.currency)] }))} />
+    {outWords(c) && <p className="ads-sub">{outWords(c)}</p>}
   </div>
 }
 export const flip = (s: ReadonlySet<string>, ids: readonly string[], put: boolean): Set<string> => { const n = new Set(s); for (const id of ids) { if (put) n.add(id); else n.delete(id) } return n }
@@ -69,7 +70,7 @@ export function AlertWindow({ a, days, ids, pick, held, test, onGo, onClose, onM
           {a.choices.length > 1 && <div className={a.choices.length > 2 ? 'ads-three' : 'ads-two'}>{a.choices.map((x, i) => { const w = repairWords(a, x); return <RadioCard key={x.repair} name="repair" checked={at === i} selected={at === i} onChange={() => { setAt(i); setOff(NONE) }} title={<>{w.label}{i === 0 && <> <Tag tone="info">Our pick</Tag></>}</>} description={w.says} /> })}</div>}
           {a.choices.length === 1 && <p className="ads-t-words">{words.says}</p>}
           {writes(c) && <p className="ads-sub">{test ? 'Test mode: it is saved in Nexus, and nothing goes to the shop.' : c.repair === 'month_more' || c.repair === 'drift_keep' ? 'It stays in Nexus. You can change it again at any time.' : once ? <>Sent at once. You can take it back. <Planned>{waitWords()} to stop it: </Planned></> : `After your press it waits ${waitWords()}. In that time you can stop all of it with one press.`}</p>}
-          {writes(c) ? <Lines a={a} c={c} off={off} onOff={(list, put) => setOff((s) => flip(s, list, put))} /> : a.campaigns.length > 0 && <Table label="Its campaigns" columns={['Campaign']} rows={a.campaigns.slice(0, 50).map((x) => ({ id: x.id, cells: [<AdsLink key="l" className="ads-link" href={campaignHref({ channel: a.channel, campaign: x })!}>{x.name}</AdsLink>] }))} />}
+          {writes(c) ? <Lines a={a} c={c} off={off} onOff={(list, put) => setOff((s) => flip(s, list, put))} /> : a.campaigns.length > 0 && <Table narrow label="Its campaigns" columns={['Campaign']} rows={a.campaigns.slice(0, 50).map((x) => ({ id: x.id, cells: [<AdsLink key="l" className="ads-link" href={campaignHref({ channel: a.channel, campaign: x })!}>{x.name}</AdsLink>] }))} />}
         </div>}
         {tab === 'what' && <div className="ads-col ads-gap">
           <KeyValue columns={3} items={[{ label: 'It costs', value: `${m.sum}${m.under ? ` ${m.under}` : ''}` }, { label: 'Where', value: `${channelName(a.channel, [])} · ${whereOf(a)}` }, { label: 'Campaigns', value: String(a.campaigns.length || '–') }]} />

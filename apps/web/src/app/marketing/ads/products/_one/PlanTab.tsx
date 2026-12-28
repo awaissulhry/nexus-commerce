@@ -7,7 +7,8 @@ import { AlertTriangle, Check, CircleHelp, Pencil, SearchCheck, X } from 'lucide
 import type { AdsManagerProductLine } from '@nexus/shared/ads-manager'
 import type { AdsOverviewProduct } from '@nexus/shared/ads-overview'
 import type { AdsProductFacts, AdsProductMoney, AdsProductPlan, AdsProductPlanAt } from '@nexus/shared/ads-products'
-import { EmptyState, Listbox, MetricStrip } from '@/design-system/components'
+import { EmptyState, Listbox } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { FIELDS } from '@nexus/shared/permissions'
 import { usePermission } from '@/lib/auth/AuthProvider'
@@ -22,6 +23,7 @@ import { ADS, mainOf, STAGE } from '../_list/model'
 import { StagePath, Rules } from './StageWindow'
 import { doesLines, LIGHT_STATE, leavesAt, lightWords, TABS } from './one'
 import { DoNow, Got, More, Piece, SizeRun } from './parts'
+import { Swap } from '../../_parts/Swap'
 
 const Graph = dynamic(() => import('../../_parts/money/Fit').then((m) => m.Graph), { ssr: false, loading: () => <Skeleton height={220} /> })
 const ICON = { ok: Check, look: AlertTriangle, no: X, unknown: CircleHelp }
@@ -48,7 +50,7 @@ export function PlanTab({ id, at, facts, line, plan, money: cash, days, market, 
   const ads = (ch: string, name: string) => { const x = sale(ch), n = line?.campaigns[ch as keyof typeof line.campaigns] ?? 0; return { label: `${name}: sales from ads`, value: !line ? '–' : x ? money(x.salesCents, x.currency, true) : n ? 'Not read' : 'No ads', accent: ch === 'EBAY' ? 'var(--nds-viz-cat-2)' : 'var(--nds-viz-cat-1)', hint: x && x.spendCents === undefined ? NEEDS_MONEY : x ? `cost ${money(x.spendCents, x.currency, true)}, ${ch === 'EBAY' ? '30 days after any click' : 'days after a click'}` : n ? 'Its numbers are not here yet' : 'Nobody pays to show it' } }
   return (
     <>
-      <MetricStrip minTileWidth={180} metrics={[
+      <Tiles minTileWidth={180} metrics={[
         { label: 'Profit after ads', value: profit?.profitAfterAdsCents == null ? (line && !line.profit?.some((x) => x.profitAfterAdsCents !== undefined) && (!line.profit || line.profit.length > 0) ? '–' : 'Not known') : money(profit.profitAfterAdsCents, profit.currency, true), accent: 'var(--nds-success)', hint: line && !line.profit ? NEEDS_MARGINS : shop?.grossRevenueCents !== undefined && shop ? `of ${money(shop.grossRevenueCents, shop.currency, true)} shop sales` : 'No shop sales were read', onClick: () => onTab('money') }, ads('AMAZON', 'Amazon'), ads('EBAY', 'eBay'),
         { label: 'Ads of all shop sales', value: percent(shop?.tacos ?? null, 1), accent: 'var(--nds-viz-cat-3)', hint: line && !line.cost ? NEEDS_MONEY : (line?.cost ?? []).map((c) => money(c.spendCents, c.currency, true)).join(' + ') || 'No ads cost' },
         { label: 'Stock', value: !s ? 'Not known' : s.units <= 0 ? 'Sold out' : s.days === null ? plural(s.units, 'piece') : plural(s.days, 'day'), accent: s && (s.units <= 0 || (s.days ?? 99) < 14) ? 'var(--nds-danger)' : 'var(--nds-text-3)', hint: !s ? 'Could not be read' : `${plural(s.units, 'piece')}. ${s.next ? `Next: ${dayWords(s.next.day)}` : 'No delivery planned'}`, onClick: () => onTab('stock') },
@@ -75,7 +77,7 @@ function StageCard({ p, money: cash, market, onMarket, onStage, onTab }: { p: Ad
   const place = cash.data?.places.find((x) => x.channel === 'AMAZON' && x.market === at.market), leaves = place ? leavesAt(place) : null, does = at.does.find((d) => d.stage === at.stage)
   return (
     <Card title={at.stage ? `Stage: ${STAGE[at.stage].name}` : 'No stage yet'} sub={at.stage ? `${STAGE[at.stage].long}${at.since ? ` Since ${whenWords(at.since)}${at.days === null ? '' : `, ${plural(at.days, 'day')}`}.` : ''}` : 'A target is set, but no stage.'}
-      right={<span className="ads-row">{p.markets.length > 1 && <Listbox size="sm" ariaLabel="Market" value={at.market} onChange={(v) => onMarket(String(v))} options={p.markets.map((m) => ({ value: m.market, label: marketName(m.market) }))} />}<Button size="sm" onClick={() => onStage('')}><Pencil size={13} aria-hidden /> {at.stage ? 'Change stage…' : 'Choose a stage…'}</Button></span>}>
+      right={<span className="ads-row">{p.markets.length > 1 && <Listbox size="sm" ariaLabel="Market" value={at.market} onChange={(v) => onMarket(String(v))} options={p.markets.map((m) => ({ value: m.market, label: marketName(m.market) }))} />}<Button size="sm" onClick={() => onStage('')}><Pencil size={13} aria-hidden /> <Swap now={at.stage ? 'Change stage…' : 'Choose a stage…'} all={['Change stage…', 'Choose a stage…']} /></Button></span>}>
       <StagePath now={at.stage} pick={at.stage} ready={at.ready} onPick={(s) => onStage(s)} />
       <div className="ads-p-goal">
         <div><h4>Its goal in {marketName(at.market)}</h4><p className="big">{at.targetAcosPct === null ? (seesAds ? 'No goal of its own' : '–') : <>Ads may take <b>{percent(at.targetAcosPct, 0)}</b> of a sale</>}</p><p>{at.targetAcosPct === null ? (seesAds ? 'It follows the goal of its category or of the market.' : `${NEEDS_MONEY}.`) : goalLine(at.targetAcosPct, leaves)}</p><div><Button size="xs" variant="link" onClick={() => onTab('money')}>Change the goal</Button></div></div>

@@ -204,7 +204,7 @@ export interface AdsTodayAlertLine {
   next: AdsTodayValue | null
   more: AdsTodayValue | null
 }
-export interface AdsTodayChoice { repair: AdsTodayRepair; /** Which number `more` holds. */ more: 'acos' | 'cost' | 'clicks' | 'sales' | 'limit' | 'empty_at' | null; lines: AdsTodayAlertLine[]; /** Why it cannot be done here. */ held: string | null }
+export interface AdsTodayChoice { repair: AdsTodayRepair; /** Which number `more` holds. */ more: 'acos' | 'cost' | 'clicks' | 'sales' | 'limit' | 'empty_at' | null; lines: AdsTodayAlertLine[]; /** Why it cannot be done here. */ held: string | null; /** Not in `lines`: ads that only Amazon's own pages can change, lines that are at a limit of the person already, and bids that moved this way in the last days, which the numbers do not show yet. */ out?: { other: number; limit: number; lately: number } }
 export interface AdsTodayAlert {
   /** Stable for the same trouble at the same place: a mark holds on to it. */
   id: string

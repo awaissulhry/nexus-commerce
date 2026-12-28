@@ -1,6 +1,7 @@
 'use client'
 
 /** Small parts of the pages that move money: until when the money of a day lasts, a number typed in a list, who sets it, the facts under the tiles, "planned", and the question before a person leaves with changes. */
+import { limitsWords, serverWords } from '../../_shared/serverWords'
 import { roomFor } from './room'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Modal } from '@/design-system/components'
@@ -18,7 +19,7 @@ export function DayTrack({ at, now }: { at: number | null; now: number | null })
   const left = (m: number): CSSProperties => ({ left: `${(m / 1440) * 100}%` })
   return <span className="ads-m-track" role="img" aria-label={at == null ? 'Money lasts all day' : `Money lasts until about ${clock(at)}`}><span className="has" style={{ width: `${((at ?? 1440) / 1440) * 100}%` }} />{at != null && <span className="no" />}{[6, 12, 18].map((h) => <i key={h} className="q" style={left(h * 60)} />)}{now != null && <i className="now" style={left(now)} />}</span>
 }
-export const Num2 = ({ v, s, right, title }: { v: ReactNode; s?: ReactNode; right?: boolean; title?: string }) => <span className={right ? 'ads-m-num2 r' : 'ads-m-num2'} title={title}><b>{v}</b>{s != null && <em>{s}</em>}</span>
+export const Num2 = ({ v, s, right, title }: { v: ReactNode; s?: ReactNode; right?: boolean; title?: string }) => <span className={right ? 'ads-m-num2 r' : 'ads-m-num2'} title={title} data-grows={(typeof v === 'string' && /^[−-]?\D?\d/.test(v)) || undefined}><b>{v}</b>{s != null && <em>{s}</em>}</span>
 export const Facts = ({ items }: { items: Array<{ v: ReactNode; w: ReactNode; tip?: string } | null | false> }) => <ul className="ads-m-facts">{items.map((x, i) => x && <li key={i} title={x.tip}><b>{x.v}</b> {x.w}</li>)}</ul>
 export const WhoTag = ({ who, title }: { who: string; title?: string }) => <span title={title}><Tag tone={who === 'Nobody' ? 'warning' : who === 'You' || who === 'Only read' || who === 'Closed' ? 'neutral' : 'info'}>{who}</Tag></span>
 
@@ -41,6 +42,8 @@ const readOf = (t: string, unit: '€' | '%'): number | null => (unit === '€' 
 /** A number a person types in a list. Nothing is sent before "Look and save". */
 /** "1234567.89": nothing longer is a budget, so nothing longer is taken. */
 export const MOST_LETTERS = 10
+/** The box of a number of four figures, or of the longest one of its column. */
+export const boxOf = (values: ReadonlyArray<number | null | undefined>, least = 84): number => Math.max(least, ...values.map((v) => Math.ceil(textOf(v ?? null, '€').length * 7.2 + 56)))
 export function EditNum({ value, was, unit, label, onChange, bad, held, quiet, none = 'None', w, currency }: EditNumProps) {
   const [t, setT] = useState(textOf(value, unit)), said = useRef(value); said.current = value
   // A new value from outside (discard, a fresh read) comes into the box; what is typed stays as it is typed ("12.").
@@ -87,4 +90,4 @@ export function useLeave(changes: number): { guard: (go: () => void) => void; wi
 /** One line of the answer to a request for many campaigns. */
 export interface Line { id: string; ok: boolean; same?: true; error?: string; asks?: string[]; changedSince?: true; actionLogId?: string | null; /** The write while it waits, and until when. */ queueId?: string | null; stopUntil?: string; /** What "Stop" needs, while it can be stopped (`back.ts`). */ queue?: Queued; /** The server's own words for a line that went. */ note?: string }
 /** The answer as the review window says it; `sent`: the words of a line that went. */
-export const resultsOf = (lines: readonly Line[], sent: (l: Line) => string): Record<string, ReviewResult> => Object.fromEntries(lines.map((l) => [l.id, l.ok ? { ok: true, words: l.same ? 'It has this value already' : sent(l) } : { ok: false, words: l.asks?.length ? `Not sent: ${l.asks.join('; ')}` : l.error ?? 'Not sent' }]))
+export const resultsOf = (lines: readonly Line[], sent: (l: Line) => string): Record<string, ReviewResult> => Object.fromEntries(lines.map((l) => [l.id, l.ok ? { ok: true, words: l.same ? 'It has this value already' : sent(l) } : { ok: false, words: l.asks?.length ? `Not sent: ${limitsWords(l.asks)}` : l.error ? serverWords(l.error) : 'Not sent' }]))

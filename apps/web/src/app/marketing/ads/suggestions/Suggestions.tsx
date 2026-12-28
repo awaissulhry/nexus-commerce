@@ -67,7 +67,7 @@ const ALONE_KIND: Readonly<Record<AdsTodayKind, string>> = { bid: 'bid,start_bid
 const EMPTY = { title: 'Nothing waits for you', text: 'All questions are answered. Nexus looks again every 15 minutes, and the number in the menu tells you when something new comes.' }
 const NONE: ReadonlySet<string> = new Set()
 /** Why an idea is left out, in words. */
-const LEFT: Readonly<Record<string, string>> = { notEnabled: 'its campaign is off', noTarget: 'no ACoS goal of yours', brain: 'the Brain decides there', muted: 'on quiet', marketMuted: 'its market is on quiet' }
+const LEFT: Readonly<Record<string, string>> = { notEnabled: 'its campaign is off', noTarget: 'no ACoS goal of yours', noTargetSetByYou: 'no ACoS goal of yours', brain: 'the Brain decides there', leverHeld: 'the Brain decides there, or you locked it', muted: 'on quiet', marketMuted: 'its market is on quiet', otherAds: 'Sponsored Brands or Display, change it at Amazon', atOwnLimit: 'at a limit of yours', lately: 'changed in the last 3 days, the numbers do not show it yet', overOwnLimit: 'far over your highest bid, change it on Bids' }
 const leftWords = (by: Record<string, number>): string => listOf(Object.entries(by).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}: ${LEFT[k] ?? k.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}`))
 const toOptions = (of: readonly string[]) => [...new Set(of)].sort((a, b) => a.localeCompare(b)).map((x) => ({ value: x, label: x }))
 
@@ -156,7 +156,10 @@ export function Suggestions() {
   const table = useRef<GridApi<AdsTodayAsk> | null>(null)
   // The rows are the same after an answer: only these cells say something new.
   const drawn = [s.canStop.length, busy, held, stopped, rows.filter((a) => ownOf(a, text[a.id]).bad).length].join('|')
-  useEffect(() => { table.current?.refreshCells({ columns: ['next', 'age', 'actions'], force: true }) }, [told, drawn])
+  useEffect(() => { table.current?.refreshCells({ columns: ['why', 'next', 'age', 'actions'], force: true }) }, [told, drawn])
+  // A number written in the window of a question stands in its row behind it too.
+  const texts = useRef(text); texts.current = text
+  useEffect(() => { if (openId) table.current?.refreshCells({ columns: ['next'], force: true }) }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
   const keys = useRef<(k: string) => void>(() => {})
   keys.current = (k) => {
     const g = table.current
@@ -185,7 +188,7 @@ export function Suggestions() {
   const actRef = useRef<(a: AdsTodayAsk) => void>(() => {}); actRef.current = (a) => { if (view === 'you' && a.done?.shop !== 'held' && a.done?.shop !== 'refused') go(a.id); else void wake([a]) }
   const dcols = useMemo(() => doneCols(view, (a) => actRef.current(a), () => Date.now()), [view])
   const wake = async (asks: readonly AdsTodayAsk[]) => { const t = await s.say(view === 'quiet' ? 'wake' : 'again', asks), bad = [...t.values()].filter((x) => !x.ok), n = t.size - bad.length; settle(); go(null); s.again(); setSaid(bad.length ? { tone: 'danger', title: `${plural(bad.length, 'question')} did not come back`, more: bad[0]!.words } : { tone: 'success', title: view === 'quiet' ? `${plural(n, 'thing')} awake again. When a rule still wants it, it asks at its next look.` : `${plural(n, 'question')} waits again under “Waiting”.` }) }
-  const hands: Hands = { textOf: (id) => text[id], onText: (id, t) => setText((x) => ({ ...x, [id]: t })), toldOf: (id) => told.get(id) }
+  const hands: Hands = { textOf: (id) => texts.current[id], onText: (id, t) => { texts.current = { ...texts.current, [id]: t }; setText((x) => ({ ...x, [id]: t })) }, toldOf: (id) => told.get(id) }
   const multi = (key: keyof typeof partOf, label: string, options = toOptions(inTab.flatMap((a) => partOf[key](a) ?? []))): FilterDimension => ({ key, label, kind: 'multiselect', value: choice[key], onChange: (v) => setChoice((c) => ({ ...c, [key]: v })), options: key === 'market' ? options.map((o) => ({ ...o, label: marketName(o.value) })) : options, searchable: true })
   const range = (key: 'money' | 'cost' | 'sales' | 'acos' | 'age', label: string, unit: '€' | '%' | '' = ''): FilterDimension => ({ key, label, kind: 'range', min: choice[key].min, max: choice[key].max, unit, onChange: (min, max) => setChoice((c) => ({ ...c, [key]: { min, max } })) })
   const clear = () => { setChoice(ALL); put({ rule: null, waste: null, who: null, strong: null }) }
@@ -250,7 +253,7 @@ export function Suggestions() {
       {limits && <LimitsWindow kind={limits} onKind={(k) => put({ win: `limits-${k}` })} kinds={kindsRead.data?.kinds ?? null} error={kindsRead.error} onRetry={() => kindsRead.again()} asks={all.filter(open_)} held={heldRules} onClose={() => put({ win: null })} onAuto={(rule, kind) => { put({ win: null }); setAloneRule({ rule, kind }) }} onSaid={(title, bad) => setSaid({ tone: bad ? 'danger' : 'success', title })} onChanged={() => { kindsRead.again(); s.again() }} />}
       {aloneRule && <AloneWindow rule={aloneRule.rule} kind={aloneRule.kind} judge={judgeRead.data} held={heldRules} onClose={() => setAloneRule(null)} onLimits={() => { const { kind } = aloneRule; setAloneRule(null); put({ win: `limits-${kind}` }, true) }} onDone={(title) => { setAloneRule(null); kindsRead.again(); setSaid({ tone: 'success', title }) }} />}
       {pausing && <Modal open onClose={() => setPausing(null)} size="sm" title={`Pause “${pausing.name}”?`} subtitle={pausing.campaign?.name} footer={<><Button onClick={() => setPausing(null)}>Cancel</Button><Button variant="primary" disabled={busy} onClick={() => void byHand(pausing, { status: 'PAUSED', applyImmediately: true }, `“${pausing.name}” is paused.`)}>Pause it</Button></>}><p>It stops at Amazon at once, until you start it again. The lowest bid does almost the same: the ad stays on and costs almost nothing.</p></Modal>}
-      {ebayLook && <Modal open onClose={() => setEbayLook(false)} size="sm" title="Let the eBay rules look now too?" subtitle="They look by themselves once a day." footer={<><Button onClick={() => setEbayLook(false)}>Not now</Button><Button variant="primary" disabled={doing === 'ebay'} onClick={() => void letEbayLook()}><Swap now={doing === 'ebay' ? 'Looking…' : 'Let them look'} all={['Looking…']} /></Button></>}><p>{ebayAuto ? `${plural(ebayAuto, 'eBay rule')} ${ebayAuto === 1 ? 'is' : 'are'} on Auto and may change rates or bids at eBay at once. ` : 'None of them is on Auto, so nothing changes at eBay. '}The others only ask. The questions of Amazon were read again already.</p></Modal>}
+      {ebayLook && <Modal open onClose={() => setEbayLook(false)} size="sm" title="Let the eBay rules look now too?" subtitle="They look by themselves once a day." footer={<><Button onClick={() => setEbayLook(false)}>Not now</Button><Button variant="primary" disabled={doing === 'ebay'} onClick={() => void letEbayLook()}><Swap now={doing === 'ebay' ? 'Looking…' : 'Let them look'} all={['Looking…', 'Let them look']} /></Button></>}><p>{ebayAuto ? `${plural(ebayAuto, 'eBay rule')} ${ebayAuto === 1 ? 'is' : 'are'} on Auto and may change rates or bids at eBay at once. ` : 'None of them is on Auto, so nothing changes at eBay. '}The others only ask. The questions of Amazon were read again already.</p></Modal>}
       {starting && <StopWindow mode="start" onClose={() => setStarting(false)} onDone={facts.readState} />}
     </AdsPage>
   )

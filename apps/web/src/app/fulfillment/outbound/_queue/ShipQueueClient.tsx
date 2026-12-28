@@ -52,6 +52,7 @@ import { Button, Input } from '@/design-system/primitives'
 import { useOrderEventsRefresh, type UseOrderEventsRefreshOptions } from '@/hooks/use-order-events-refresh'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { aloneKeys, useScanGuard } from '../_lib/useScanGuard'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
@@ -793,7 +794,9 @@ function ShipQueue() {
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
   ]
   // The keys walk the grid: none on a phone (no grid, no key hint).
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !orderOpen && !narrow, fromPage: true })
+  // A scan while nothing has the focus: no letter of the code is a key (06-11).
+  const alone = useScanGuard({ enabled: !orderOpen && !narrow })
+  const hints = useGridShortcuts(hostRef, aloneKeys(alone, shortcuts), { enabled: !orderOpen && !narrow, fromPage: true })
   const keyHints = useMemo(() => queueKeyHints(hints), [hints])
 
   // ── Tabs, tiles, filters ──

@@ -119,6 +119,35 @@ describe('the change log', () => {
     const lines = (await ask<string>('GET', 'log.csv?per=10')).trim().split('\r\n')
     expect([lines.length, lines[0]!.includes('at the shop'), lines[1]!.includes(',10.00,12.00,money,EUR')]).toEqual([13, true, true])
   })
+  it('🔴 "who switched this on?": the switch, the limits and the stops say what, and from what to what', async () => {
+    const at = new Date(), log = (o: object) => inside(() => db().advertisingActionLog.create({ data: { userId: 'user:u-1', payloadBefore: {}, payloadAfter: {}, amazonResponseStatus: 'SUCCESS', createdAt: at, ...o } as never })), of = (l: AdsTodayLog) => l.items.map((x) => [x.name, x.what, x.before, x.after, x.market, x.currency, x.went]).sort()
+    await log({ actionType: 'set_automation_level', entityType: 'ADS_DIAL', entityId: 'ads-dial', payloadBefore: { autonomy: 'SUGGEST' }, payloadAfter: { autonomy: 'AUTO' }, evidence: { metric: 'operator_autonomy', note: 'ads dial SUGGEST → AUTO' } })
+    await inside(async () => {
+      await db().marketplace.upsert({ where: { id: 'm-it' }, create: { id: 'm-it', channel: 'AMAZON', code: 'IT', name: 'Italy', region: 'EU', currency: 'EUR', language: 'it' } as never, update: {} })
+      await db().adsStrategyVersion.create({ data: { strategyId: 's1', channel: 'AMAZON', market: 'IT', level: 'MARKET', scopeId: '*', version: 2, op: 'set', changes: [{ field: 'maxBidCents', label: 'Highest bid (cents)', from: 70, to: 90 }], direction: 'raise', via: 'web', actor: 'user:u-1', createdAt: at } as never })
+    })
+    const all = [['Amazon', 'rule_switch', 'Ask me', 'Auto', null, null, 'nexus'], ['Italy: highest bid', 'limit', '70', '90', 'IT', 'EUR', 'nexus']]
+    expect(of(await ask<AdsTodayLog>('GET', 'log'))).toEqual(all)
+    sees = ['ads.view']
+    expect(of(await ask<AdsTodayLog>('GET', 'log'))).toEqual([all[0], ['Italy: highest bid', 'limit', null, null, 'IT', 'EUR', 'nexus']])
+    await inside(() => db().adsStrategyVersion.deleteMany({}))
+  })
+  it('🔴 a bid that was stopped before it was sent names its campaign, its market and its money; an aim of an automatic campaign has a word', async () => {
+    await inside(async () => {
+      await db().adGroup.create({ data: { id: 'g1', campaignId: 'c1', name: 'Group', defaultBidCents: 50, targetingType: 'AUTO', status: 'ENABLED' } as never })
+      await db().adTarget.create({ data: { id: 't1', adGroupId: 'g1', kind: 'AUTO', expressionType: 'AUTO', expressionValue: 'QUERY_BROAD_REL_MATCHES', bidCents: 76, status: 'ENABLED' } as never })
+      await db().advertisingActionLog.create({ data: { userId: 'user:u-1', actionType: 'AD_BID_UPDATE', entityType: 'AD_TARGET', entityId: 't1', payloadBefore: { bidCents: 76 }, payloadAfter: { bidCents: 33 }, amazonResponseStatus: 'CANCELLED', evidence: { stopped: { at: new Date().toISOString(), by: 'user:u-1' } } } as never })
+    })
+    const [x] = (await ask<AdsTodayLog>('GET', 'log')).items
+    expect(x).toMatchObject({ name: 'Loose match', what: 'bid', campaign: { id: 'c1', name: 'Lamp exact' }, market: 'IT', currency: 'EUR', before: '76', after: '33', went: 'stopped' })
+  })
+  it('🔴 the cost of a product: which one and from what to what, and only for who may see costs', async () => {
+    await inside(() => db().campaignAction.create({ data: { channel: 'EBAY', actionType: 'set_product_cost', entityType: 'LISTING', entityId: '900', payloadBefore: { costs: { 'LAMP-1': '6.64' } }, payloadAfter: { costEur: 12.34, _mode: 'local' }, channelResponseStatus: 'SUCCESS', createdAt: new Date() } as never }))
+    const cost = async () => (await ask<AdsTodayLog>('GET', 'log')).items.map((x) => [x.name, x.what, x.unit, x.before, x.after])
+    expect(await cost()).toEqual([['900', 'cost', 'money', '664', '1234']])
+    sees = MONEY.filter((p) => p !== 'financials.view'); expect(await cost()).toEqual([['900', 'cost', 'money', null, null]])
+    sees = [...sees, 'financials.costs.view']; expect(await cost()).toEqual([['900', 'cost', 'money', '664', '1234']])
+  })
   it('a note of a day before stands on its day, with its first line as its name', async () => {
     const on = day(3).toISOString().slice(0, 10)
     await ask('POST', 'notes', { note: 'New photos', words: 'For the red ones', day: on })

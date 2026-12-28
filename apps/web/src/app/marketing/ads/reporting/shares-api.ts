@@ -1,5 +1,6 @@
 /** RPT.15 — client contract for read-only, expiring share links. */
 import { getBackendUrl } from '@/lib/backend-url'
+import type { HiddenHere } from './MoneyHidden'
 
 export interface ShareLink {
   id: string
@@ -12,6 +13,8 @@ export interface ShareLink {
   viewCount: number
   lastViewedAt: string | null
   createdAt: string
+  /** What this link does not show, and why. */
+  hidden?: HiddenHere | null
 }
 
 const base = () => `${getBackendUrl()}/api/advertising/reporting/shares`
@@ -51,6 +54,9 @@ export async function revokeShareLink(id: string): Promise<ShareLink> {
   return r.link
 }
 
+/** It becomes the link of the person who presses, and shows what they may see. */
+export async function showMoneyInLink(id: string): Promise<void> { await call(`${base()}/${id}/show-money`, { method: 'POST' }) }
+
 /** The public read. No credentials — that is the entire point of the feature. */
 export async function fetchSharedReport(token: string, signal?: AbortSignal) {
   const res = await fetch(
@@ -65,7 +71,7 @@ export async function fetchSharedReport(token: string, signal?: AbortSignal) {
     label: string | null
     expiresAt: string
     result: {
-      columns: Array<{ id: string; label: string; format?: string; align?: string }>
+      columns: Array<{ id: string; label: string; format?: string; align?: string; hidden?: boolean }>
       rows: Array<Record<string, unknown>>
       totals?: Record<string, unknown> | null
       total: number

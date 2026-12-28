@@ -3,7 +3,8 @@
 /** The window of one search: what happened to our share, our products and our ads in it, each week, and what changed its bids. */
 import { useMemo, useState } from 'react'
 import { Check, Download, EyeOff, Eye, Gauge, MoonStar, Sprout, Undo2, X } from 'lucide-react'
-import { Banner, Card, EmptyState, KeyValue, MetricStrip, PerformanceGraph, RecordLayout, SummaryTable, Timeline } from '@/design-system/components'
+import { Banner, Card, EmptyState, KeyValue, PerformanceGraph, RecordLayout, SummaryTable, Timeline } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { csvFileName, downloadCsv, toCsv } from '@/design-system/grid'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
 import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
@@ -78,7 +79,7 @@ function Overview({ r, a }: { r: Row; a: TermAnswer }) {
   return (
     <div className="ads-col ads-gap">
       <Says r={r} />
-      <MetricStrip size="sm" metrics={[
+      <Tiles size="sm" metrics={[
         { label: 'Searches that week', value: int(r.searches), ...(grew ? { delta: { value: grew, tone: 'neutral' as const } } : {}), hint: r.views === null ? 'no number of views' : `${int(r.views)} views, all sellers` },
         { label: 'Our share of views', value: pct(r.share), hint: r.move === null ? 'no week to compare' : `${pts(r.move)} pts in ${r.gapWeeks ? `${r.gapWeeks} weeks` : 'a week'}` },
         { label: 'Our share of clicks', value: pct(r.click), hint: r.click === null || r.share === null ? 'no number' : r.click >= r.share ? 'who sees us, clicks us' : 'seen, but clicked less' },

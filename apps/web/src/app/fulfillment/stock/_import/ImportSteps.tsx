@@ -22,7 +22,7 @@ import { Button, Checkbox, Input, SegmentedControl, Select, Tag, Textarea } from
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { searchProducts, type ProductHit } from './importApi'
 import {
-  ACCEPT, MAX_BYTES, STEPS, TIER_ORDER, TIER_WORDS, columnFor, droppedCsv, droppedWords, headerOrigin, needsLook,
+  ACCEPT, MAX_BYTES, STEPS, TIER_ORDER, TIER_WORDS, columnFor, droppedCsv, droppedWords, headerOrigin, mappingStore, needsLook,
   openUnresolved, pageOf, savedMappingNames, setColumn, tierCounts, tierOf,
   type MapField, type ResolutionTier, type StockLocation, type WizardStep,
 } from './importModel'
@@ -69,7 +69,7 @@ export function UploadCard({ w, held, phone }: { w: ImportWizard; held: string |
   const [text, setText] = useState('')
   const zone = useRef<HTMLDivElement | null>(null)
   const [saved, setSaved] = useState<ReturnType<typeof savedMappingNames>>([])
-  useEffect(() => { setSaved(savedMappingNames(typeof window === 'undefined' ? null : window.localStorage)) }, [])
+  useEffect(() => { setSaved(savedMappingNames(mappingStore)) }, [])
   const choose = () => zone.current?.querySelector<HTMLInputElement>('input[type=file]')?.click()
   const paste = async () => {
     try {

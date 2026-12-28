@@ -8,6 +8,7 @@ import { waitsNow, normalBid, type BidGridRow } from './bidsModel'
 import { isEbayRow } from './ebayKeywords'
 import { LOW_NOW } from './adjustModel'
 import { limitWords } from '../../../_shared/limitWords'
+import { plainWords } from '../../../_shared/serverWords'
 import { saysStopped } from '../../../_parts/press'
 import { waitWords, wayBackSays, type Queued } from '../../../_parts/stopTime'
 import { applyPlan, skipWords, type SentBid, type SuggestedCell } from './suggestedModel'
@@ -16,7 +17,8 @@ export type ChangeHow = AdjustHow | 'idea'
 export interface ChangeDraft extends Omit<AdjustDraft, 'how'> { how: ChangeHow }
 export interface ChangePlan { lines: AdjustLine[]; send: AdjustLine[]; /** Why nothing can go yet. */ held: string | null; errors: { amount?: string; limit?: string }; /** Nothing would go at all, and why. */ nothing: string | null }
 
-export const startDraft = (rows: readonly BidGridRow[], how?: ChangeHow): ChangeDraft => (how ? { how, amount: '', limit: '' } : adjustStart(rows))
+/** `to`: a bid that a link brought, in cents. It stands in the box; the person sends it. */
+export const startDraft = (rows: readonly BidGridRow[], how?: ChangeHow, to?: number): ChangeDraft => (to ? { how: 'set', amount: (to / 100).toFixed(2), limit: '' } : how ? { how, amount: '', limit: '' } : adjustStart(rows))
 export const nextHow = (d: ChangeDraft, how: ChangeHow): ChangeDraft => (how === 'idea' || d.how === 'idea' ? { how, amount: '', limit: '' } : withHow({ ...d, how: d.how }, how))
 
 /** The note of a line in the words of this window: who may change the bid again after you, by name. */
@@ -54,7 +56,7 @@ export function sentSaid(s: Pick<SentBid, 'ok' | 'words' | 'queued' | 'kept' | '
   const past = /own limits: (.*?)(?:\. Choose "Send anyway".*)?$/.exec(s.words)
   if (past) return `Not sent. ${past[1]!.split('; ').map(limitWords).join('. ')}`
   if (/^not sent:/i.test(s.words)) return `Not sent: ${s.words.replace(/^not sent:\s*/i, '').replace(/\s*\([^()]*\)\.?$/, '').replace(/\.$/, '')}. Try again`
-  return `Refused: ${s.words}`
+  return `Refused: ${plainWords(s.words, { currency }) || s.words}`
 }
 
 /**

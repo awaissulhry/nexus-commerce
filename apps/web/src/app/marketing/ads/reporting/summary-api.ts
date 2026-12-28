@@ -13,6 +13,8 @@ export interface KpiMetric {
   current: number | null
   previous: number | null
   deltaPct: number | null
+  /** This person may not see it. */
+  hidden?: boolean
 }
 
 export interface SummaryResult {

@@ -21,6 +21,7 @@ import { KEEPS, keepFor, looseFor, pauseAgain, type StopOpens } from './StoppedL
 import type { WasteTasks } from './useWasteTasks'
 import { readRow } from './wasteApi'
 import type { WasteRow } from './wasteTypes'
+import { Swap } from '../../../_parts/Swap'
 
 export function StoppedWindow({ ruleName, r, loading, onRetry, tab, onTab, nav, t, opens, held, onOpen, brainHref, onClose, returnFocusTo }: {
   /** The names of the rules. */ ruleName: (id: string) => string | null
@@ -47,7 +48,7 @@ export function StoppedWindow({ ruleName, r, loading, onRetry, tab, onTab, nav, 
     {r.block ? <Button variant="primary" asChild><AdsLink href={ACCOUNTS}>Open {marketName(s.market)}…</AdsLink></Button>
       : s.state === 'TURNED_ON_ELSEWHERE' ? <><Button heldReason={no ?? (mayLoose(s) ? null : 'It is not kept paused')} onClick={() => void looseFor(t, [r])}>Leave it on</Button><Button variant="primary" heldReason={no} onClick={() => void pauseAgain(t, [r])}><CirclePause size={14} aria-hidden /> Pause again</Button></>
         : k === 'clean' ? <><Button heldReason={NO_SEND_AGAIN}><Send size={14} aria-hidden /> Send again</Button><Button variant="primary" heldReason={no ?? end} onClick={() => opens.end([r])}><Trash2 size={14} aria-hidden /> Remove in Nexus…</Button></>
-          : <>{mayLoose(s) && <Button heldReason={no} onClick={() => void looseFor(t, [r])}><LockOpen size={14} aria-hidden /> Let rules switch it on again</Button>}<Button heldReason={no ?? end} onClick={() => opens.end([r])}>{own ? 'Switch on…' : 'Unblock…'}</Button>
+          : <>{mayLoose(s) && <Button heldReason={no} onClick={() => void looseFor(t, [r])}><LockOpen size={14} aria-hidden /> Let rules switch it on again</Button>}<Button heldReason={no ?? end} onClick={() => opens.end([r])}><Swap now={own ? 'Switch on…' : 'Unblock…'} all={['Switch on…', 'Unblock…']} /></Button>
             {from && <Button variant="primary" heldReason={no} onClick={() => opens.harvest(r)}><Sprout size={14} aria-hidden /> Take the harvest back…</Button>}{brain && <Button asChild><AdsLink href={brainHref}>The Brain’s product settings</AdsLink></Button>}</>}</>
   return (
     <DetailModal open fixedHeight onClose={onClose} returnFocusTo={returnFocusTo} title={<Wraps>{stopName(s)}</Wraps>} subtitle={<Wraps>{`${KIND_WORD[kindOf(s)]}, ${howSaid(s).a.replace(/^./, (x) => x.toLowerCase())} in ${s.campaign.name}`}</Wraps>} nav={nav} activeTab={tab} onTabChange={(x) => onTab(x as StopTab)}

@@ -30,7 +30,7 @@ export function stepWords(s: AdsProductStep, id: string): { title: string; why: 
     sold_out: () => ({ title: 'Sold out, its ads run', why: `${plural(s.n ?? 0, 'campaign')}${day ? `. New pieces on ${day}` : '. No delivery is planned'}`, button: 'Look', href: `${ADS}/health?win=hold-${encodeURIComponent(id)}` }),
     cost: () => ({ title: s.n === 1 ? '1 cost is missing' : `${s.n} costs are missing`, why: 'Without it nobody knows if an ad earns', button: 'Fill in', cost: true }),
     ends_soon: () => ({ title: `Stock for ${plural(s.n ?? 0, 'day')}`, why: day ? `The next pieces come on ${day}` : 'No delivery is planned', button: 'Look', href: page('stock') }),
-    sizes: () => ({ title: 'Main sizes are gone', why: `${s.what}: ${s.n} of 100 buyers find theirs`, button: 'Look', href: page('sizes') }),
+    sizes: () => ({ title: 'Main sizes are gone', why: `${s.what}: ${s.n} of 100 buyers`, button: 'Look', href: page('sizes') }),
     stage: () => ({ title: `Ready for ${STAGE[s.what as AdsStage]?.name ?? 'a new stage'}`, why: 'Its numbers fit the next stage', button: 'Look', href: page('plan') }),
     old_stock: () => ({ title: `${plural(s.n ?? 0, 'old piece')}`, why: 'Over 180 days at Amazon', button: 'Look', href: page('stock') }),
     no_ads: () => ({ title: 'No ads yet', why: `${plural(s.n ?? 0, 'piece')} in stock`, button: 'Start', href: `${ADS}/create` }),

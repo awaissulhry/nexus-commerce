@@ -17,7 +17,7 @@ export function whatWords(l: AdsRoomNextLine): string {
 }
 export const whoWords = (l: AdsRoomNextLine): string => (l.kind === 'special' ? 'Special date' : JOB[l.job].name)
 export function notesOf(l: AdsRoomNextLine, now: string, tz: string): Array<{ words: string; tone: 'warning' | 'info' | 'neutral' }> {
-  return [...(l.noCap ? [{ words: 'No highest click price', tone: 'warning' as const }] : []), ...(l.low ? [{ words: l.until ? `Low until ${atWords(l.until, now, tz)}` : 'Bids go very low', tone: 'info' as const }] : []), ...(l.kind === 'rules' ? [{ words: 'A guess: they look first', tone: 'neutral' as const }] : [])]
+  return [...(l.noCap ? [{ words: 'No highest click price', tone: 'warning' as const }] : []), ...(l.low ? [{ words: l.until ? `Low until ${atWords(l.until, now, tz).replace('Tomorrow', 'tomorrow')}` : 'Bids go very low', tone: 'info' as const }] : []), ...(l.kind === 'rules' ? [{ words: 'A guess: they look first', tone: 'neutral' as const }] : [])]
 }
 /** Lines of one hour and one thing together, so that ten plans that begin at 23:00 are one line. */
 export function together(lines: readonly AdsRoomNextLine[]): Array<AdsRoomNextLine & { plans: number }> {

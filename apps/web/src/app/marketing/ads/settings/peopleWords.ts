@@ -31,7 +31,7 @@ export function settingsLog(versions: Readonly<Record<string, readonly HistoryVe
   const limits = Object.entries(versions).flatMap(([market, list]) => list.flatMap((v): LogLine[] => {
     if (!v.at || now - Date.parse(v.at) > days * 86_400_000) return []
     const row = rows.find((r) => r.market === market && r.level === v.level && (v.level === 'MARKET' || r.scopeId === v.scopeId)) ?? null, name = !row || row.level === 'MARKET' ? adsMarketName(market) : row.name, said = historyLine(v, row?.currency ?? null)
-    return [{ id: `l:${v.strategyId}:${v.version}`, at: v.at, by: v.actor, where: `Limits, ${name}`, what: said.changes.map((c) => c.replace(/ \((raise|lower)\)$/, '')).join('. ') || (v.op === 'remove' ? 'Own limits removed' : 'Saved'), href: `/marketing/ads/settings?tab=limits${row ? `&open=${encodeURIComponent(row.id)}` : ''}`, limit: row && row.version > 0 ? { version: v, row } : null }]
+    return [{ id: `l:${v.strategyId}:${v.version}`, at: v.at, by: v.actor, where: `Limits, ${name}`, what: said.changes.map((c) => c.replace(/ \((more|less)\)$/, '')).join('. ') || (v.op === 'remove' ? 'Own limits removed' : 'Saved'), href: `/marketing/ads/settings?tab=limits${row ? `&open=${encodeURIComponent(row.id)}` : ''}`, limit: row && row.version > 0 ? { version: v, row } : null }]
   }))
   const other = controls.map((c): LogLine => { const [where, href] = WHERE[c.kind] ?? ['Control room', ROOM]; return { id: c.id, at: c.at, by: c.by, where, what: `${c.what}${c.to ? `: ${c.from ? `${c.from} → ` : ''}${c.to}` : ''}`, href, limit: null } })
   return [...limits, ...other].sort((a, b) => b.at.localeCompare(a.at))

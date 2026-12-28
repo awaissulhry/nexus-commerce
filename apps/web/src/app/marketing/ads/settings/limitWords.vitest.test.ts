@@ -1,7 +1,8 @@
 /** Ads settings › Limits in words. Every name and number is made up. */
 import { describe, expect, it } from 'vitest'
 import type { AdsLimitRow, AdsOlderLook, AdsOlderMove } from '@nexus/shared/ads-settings'
-import { bidOf, gateWord, inOrder, lifts, lineSays, moveLine, olderOf, plainLines, raiseName, shownOf, stillHolds, takenOver, takeOverSays, tooFast } from './limitWords'
+import { bidOf, gateWord, inOrder, lifts, lineSays, moveLine, olderOf, plainLines, raiseName, shownOf, stillHolds, tabOf, takenOver, takeOverSays, tooFast, whereWrong } from './limitWords'
+import { EDITABLE } from '../rules-automation/control-room/strategy/strategyWords'
 
 const row = (over: Partial<AdsLimitRow> = {}): AdsLimitRow => ({ id: 'IT', market: 'IT', currency: 'EUR', level: 'MARKET', scopeId: 'IT', name: 'IT', imageUrl: null, version: 1, updatedAt: null, updatedBy: null, stage: null, targetAcosPct: { value: 28, from: null }, minBidCents: { value: 5, from: null }, maxBidCents: { value: 150, from: null }, maxChangePct: null, older: null, month: null, gone: null, ...over })
 describe('the numbers of a line', () => {
@@ -23,6 +24,10 @@ describe('the table', () => {
   it('the words of the server in short', () => { expect([gateWord('spend_ceiling'), gateWord('new_one'), raiseName({ grain: 'PORTFOLIO', label: 'the Lamps portfolio', scopeId: 'x' }), raiseName({ grain: 'MARKET', label: 'the IT market', scopeId: 'IT' })]).toEqual(['Budgets up in a day', 'A limit', 'Lamps', 'Italy']) })
 })
 
+it('🔴 a number that is not right is named, with the part of the window where it stands: for every field', () => {
+  expect([whereWrong('maxBidCents'), whereWrong('harvest'), whereWrong('stop'), tabOf('reviewEveryDays'), tabOf('claudeAutonomy')]).toEqual(['“Highest bid” in Money and bids is not right', '“Make a search a keyword” in Harvest and block is not right', '“Bid while stopped” in Stops is not right', 'stop', 'claude'])
+  expect(EDITABLE.filter((f) => whereWrong(f) === 'One number is not right')).toEqual([])
+})
 describe('the older limit of a market, taken over', () => {
   const same: AdsOlderLook['plain'] = [{ side: 'min', fromCents: 30, toCents: 30, up: false }, { side: 'max', fromCents: 90, toCents: 90, up: false }], low: AdsOlderMove = { campaignId: 'c1', campaign: 'Lamp low', side: 'min', fromCents: 5, toCents: 30, up: true, by: 'campaign', name: null }, folder: AdsOlderMove = { campaignId: 'c2', campaign: 'Lamp wide', side: 'max', fromCents: 150, toCents: 90, up: false, by: 'portfolio', name: 'Lamps' }
   const look = (over: Partial<AdsOlderLook> = {}): AdsOlderLook => ({ plain: same, moves: [], total: 0, up: 0, ...over })

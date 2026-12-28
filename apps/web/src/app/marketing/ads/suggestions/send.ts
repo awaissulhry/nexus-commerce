@@ -18,6 +18,7 @@ import { saysLost } from '../_shared/lostWords'
 import { askSendAnyway, type OwnLimitLine } from '../_shared/sendAnyway'
 import { limitsWords, serverWords } from '../_shared/serverWords'
 import { leftWords } from '../_shared/leftOut'
+import { sameCard, type How } from '../_shared/waitingList'
 import { CHANGED, mustRead, type Changed, type EbayShown, type Shown } from '../_shared/shown'
 import { nameWords, noYesWords, shopName } from './ask'
 
@@ -43,8 +44,12 @@ export function shownWith(a: AdsTodayAsk): { shown?: Shown } {
  */
 export function stillFresh(read: AdsTodayAsk, n: AdsTodayAsk): boolean {
   if (read.from === 'ebay') return read.stamp === n.stamp && read.says?.next === n.says?.next
-  return read.from === 'rule' ? read.now?.v === n.now?.v && (read.stampMoney ?? read.stamp) === (n.stampMoney ?? n.stamp) : read.next?.v === n.next?.v
+  return read.from === 'rule' ? read.now?.v === n.now?.v && sameCard(read.stampMoney ?? read.stamp, n.stampMoney ?? n.stamp) : read.next?.v === n.next?.v
 }
+/** A question with the object of the server's answer it is from. */
+export type AskLine = AdsTodayAsk & { read?: AdsTodayAsk }
+/** The numbers of an answer in the list of the page (`_shared/waitingList.ts`). */
+export const HOW: How<AskLine> = { same: stillFresh, take: (l, n) => ({ ...l, now: n.now, next: n.next, says: n.says, stamp: n.stamp, stampMoney: n.stampMoney }) }
 export const ebayWith = (a: AdsTodayAsk): EbayShown => ({ ...a.says, stamp: a.stamp ?? null })
 /** The same question with the numbers of the answer; null: another one stands there now. Pure. */
 export function freshAsk(a: AdsTodayAsk, c: Changed | { now: string; next: string; stamp?: string } | null | undefined): AdsTodayAsk | null {
@@ -111,7 +116,7 @@ async function amazon(asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => num
     const { said, past } = readPress(asks, body)
     if (past.length) {
       // Past a limit of the person's own: the same question as everywhere, once for all of them, and then a press of its own.
-      const yes = !over && (await askSendAnyway(past.flatMap((p) => p.limits), past.length)), again = yes ? await amazon(past.map((p) => p.ask), own, newPress(), true) : null
+      const went = [...said].filter(([, t]) => t.queued), yes = !over && (await askSendAnyway(past.flatMap((p) => p.limits), past.length, { n: went.length, queued: went.map(([, t]) => t.queued!), stopped: (was = () => true) => { for (const [id, t] of went) if (was(t.queued!)) said.set(id, { ok: false, words: STOPPED_WORDS }) } })), again = yes ? await amazon(past.map((p) => p.ask), own, newPress(), true) : null
       for (const p of past) said.set(p.ask.id, again?.get(p.ask.id) ?? { ok: false, words: limitsWords(p.limits.map((l) => l.reason), { currency: p.ask.currency }) })
     }
     return said

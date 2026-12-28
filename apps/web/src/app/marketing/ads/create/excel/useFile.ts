@@ -10,6 +10,7 @@
  *             is the longer time of the server, stopped by its lines
  *   done      the server says for each line if it waits, arrived, was refused, was stopped or went back
  */
+import { askedBack } from '../../_shared/askedBack'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { newPress, sendPress, stopPress, stopRefused, STOPPED_WORDS, type PressStop } from '../../_parts/press'
@@ -18,7 +19,7 @@ import { MOST_LINES, tooMuch, type Breach, type JobStatus, type Moved, type Sent
 export type When = '20' | '5'
 export interface Held { rowIndex: number; label: string; message: string }
 /** What one send answered, kept while the page is open: which lines stayed here, and why. */
-export interface Sent { stayed: Held[]; needsYes: Held[]; skipped: number }
+export interface Sent { /** `currency`: the money of the line, known from the look. */ stayed: Array<Held & { currency?: string }>; needsYes: Held[]; skipped: number }
 export interface Done { job: WireJob; money: Record<number, string>; rows: SentRow[]; failed: SentRow[]; waiting: Array<{ outboundQueueId: string; stopUntil: string }> }
 export interface SendAsk { moved: Moved; yes: Yes; when: When; /** The person said yes to "This is a lot". */ lot?: boolean; /** Only these lines, past limits of one's own. */ anyway?: readonly number[]; /** How many changes it is, for the second question. */ n?: number }
 export type Phase =
@@ -122,7 +123,7 @@ export function useFile(wanted: string | null, onJob: (id: string | null) => voi
       if (out.status === 409 && b?.error === 'apply_in_progress' && b.status === 'APPLYING') { void follow(id, before, mine); return }
       if (out.status >= 200 && out.status < 300 && b) {
         const anyway = new Set(a.anyway ?? [])
-        void follow(id, { stayed: [...(before?.stayed ?? []).filter((x) => !anyway.has(x.rowIndex)), ...(b.needsConfirmationRows ?? [])], needsYes: a.anyway ? before?.needsYes ?? [] : b.needsBiddingYes ?? [], skipped: before?.skipped ?? Number(b.skipped ?? 0) }, mine); return
+        void follow(id, { stayed: [...(before?.stayed ?? []).filter((x) => !anyway.has(x.rowIndex)), ...(b.needsConfirmationRows ?? []).map((x) => ({ ...x, currency: (p.at === 'look' ? p.look.money[x.rowIndex] : undefined) ?? before?.stayed.find((y) => y.rowIndex === x.rowIndex)?.currency }))], needsYes: a.anyway ? before?.needsYes ?? [] : b.needsBiddingYes ?? [], skipped: before?.skipped ?? Number(b.skipped ?? 0) }, mine); return
       }
       // The server broke off: how far it came is not known. The job says it.
       if (out.status >= 500) { void follow(id, before, mine, b ? `Nothing was sent: ${wordsOf(b, out.status)}` : NOT_THERE); return }
@@ -148,7 +149,7 @@ export function useFile(wanted: string | null, onJob: (id: string | null) => voi
   const back = useCallback(async (id: string): Promise<{ ok: boolean; words: string }> => {
     setBusy('back')
     try {
-      const r = await ask<{ reversed?: number; failed?: number; changedSince?: number; expired?: boolean; reason?: string; summary?: string }>(`bulk/import/${encodeURIComponent(id)}/rollback`, { reason: 'taken back by a person on the page of the files' }), b = r.body
+      const r = await askedBack((yes) => ask<{ reversed?: number; failed?: number; changedSince?: number; expired?: boolean; reason?: string; summary?: string }>(`bulk/import/${encodeURIComponent(id)}/rollback`, { reason: 'taken back by a person on the page of the files', ...yes })), b = r.body
       if (!r.ok || !b) return { ok: false, words: wordsOf(b, r.status) }
       const p = now.current, done = p.at === 'done' && p.id === id ? await readDone(id).catch(() => null) : null
       if (done && now.current.at === 'done' && now.current.id === id) setPhase({ ...now.current, done })

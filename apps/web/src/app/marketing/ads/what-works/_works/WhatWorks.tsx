@@ -8,7 +8,8 @@ import type { AdsRoom, AdsRoomHelper } from '@nexus/shared/ads-room'
 import type { AdsTodayStep } from '@nexus/shared/ads-today'
 import type { AdsWorkLesson, AdsWorks } from '@nexus/shared/ads-works'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Banner, Listbox, MetricStrip } from '@/design-system/components'
+import { Banner, Listbox } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { Button, Tag } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, AdsPage, marketName, useWhere } from '../../_frame'
@@ -41,7 +42,7 @@ export function WhatWorks() {
     <AdsPage where title="What works" subtitle="Did it help, and what did we learn from it." actions={<Listbox size="sm" ariaLabel="Days" value={days} onChange={(v) => put({ days: v === '30' ? null : String(v) })} options={DAYS} />}>
       {!onAmazon ? <Card title="eBay is not judged yet" sub="eBay tells its sales up to 30 days late, so a before and after says little."><p><b>Planned:</b> the judge for eBay rates, 30 days after a change.</p><div><Button size="sm" onClick={() => where.set({ channels: ['amazon'], places: null })}>Show Amazon</Button></div></Card>
         : read.error && !w ? <NotRead what="The results" onRetry={() => void read.again()}>{read.error}</NotRead> : !w ? <ReadingLines rows={8} label="the results" /> : <>
-          <MetricStrip minTileWidth={180} metrics={[
+          <Tiles minTileWidth={180} metrics={[
             { label: 'Changes judged', value: count(total), accent: 'var(--nds-primary)', hint: `that Nexus made alone on Amazon${markets ? `, ${listOf(markets.map((m) => marketName(m)))}` : ''}`, onClick: () => put({ only: null }) }, { label: 'Better', value: count(w.counts.better), accent: 'var(--nds-success)', hint: total ? `${Math.round((w.counts.better / total) * 100)} of 100 helped` : 'None yet', ...tile('better') },
             { label: 'The same', value: count(w.counts.same), accent: 'var(--nds-text-3)', hint: 'No difference that we can see', ...tile('same') }, { label: 'Worse', value: count(w.counts.worse), accent: 'var(--nds-danger)', hint: 'More cost or fewer sales after it', ...tile('worse') },
           ]} />

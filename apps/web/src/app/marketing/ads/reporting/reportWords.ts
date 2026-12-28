@@ -17,7 +17,7 @@ const SAID: Readonly<Record<string, Said>> = {
   campaign: { name: 'Campaigns', answers: 'Which campaigns spend and sell', about: 'Ads', noun: 'campaigns', channel: 'AMAZON' }, 'advertised-product': { name: 'Products in ads', answers: 'Which products the money went to', about: 'Ads', noun: 'products', channel: 'AMAZON' },
   'search-term': { name: 'Searches', answers: 'What buyers typed before they saw you', about: 'Words', noun: 'searches', channel: 'AMAZON' }, targeting: { name: 'Keywords and targets', answers: 'How each keyword did', about: 'Words', noun: 'keywords', channel: 'AMAZON' },
   placement: { name: 'Placements', answers: 'Top of search, rest, product pages', about: 'Ads', noun: 'places', channel: 'AMAZON' }, hourly: { name: 'Hours', answers: 'Which hour of which weekday sells', about: 'Ads', noun: 'hours', channel: 'AMAZON' }, 'sb-sd': { name: 'Brand and display ads', answers: 'Sponsored Brands and Display', about: 'Ads', noun: 'campaigns', channel: 'AMAZON' },
-  sqp: { name: 'Share of each search', answers: 'Your part of all views, clicks and orders', about: 'Market', noun: 'searches', channel: 'AMAZON', weekly: true }, 'brand-metrics': { name: 'Brand numbers', answers: 'Your brand beside the others of the category', about: 'Market', noun: 'weeks', channel: 'AMAZON', weekly: true },
+  sqp: { name: 'Share of each search', answers: 'Your part of all views, clicks and orders', about: 'Market', noun: 'searches', channel: 'AMAZON', weekly: true }, 'brand-metrics': { name: 'Brand numbers', answers: 'Your brand beside the others', about: 'Market', noun: 'weeks', channel: 'AMAZON', weekly: true },
   coverage: { name: 'Coverage', answers: 'Share of views by search and week', about: 'Market', noun: 'searches', channel: 'AMAZON', weekly: true, opens: { href: '/marketing/ads/analytics', label: 'Opens in Analytics' } },
   economics: { name: 'Money by product', answers: 'Sales, fees, ads, cost and what is left', about: 'Money', noun: 'products', channel: 'AMAZON' }, 'ebay-economics': { name: 'eBay money by listing', answers: 'Margin and the highest rate you can pay', about: 'Money', noun: 'listings', channel: 'EBAY' },
   'ad-group': { name: 'Ad groups', answers: 'Results by ad group', about: 'Ads', noun: 'ad groups', channel: 'AMAZON' }, pipeline: { name: 'Data and jobs', answers: 'Did every report arrive in time', about: 'Nexus', noun: 'jobs', channel: 'AMAZON', opens: { href: '/marketing/ads/settings?tab=trust', label: 'Opens in Ads settings' } },
@@ -96,7 +96,8 @@ const KIND: Readonly<Record<string, string>> = { SPONSORED_PRODUCTS: 'Product ad
 const PLACE: ReadonlyArray<readonly [RegExp, string]> = [[/top of search/i, 'Top of search'], [/detail|product page/i, 'Product pages'], [/other|rest/i, 'Rest of search']]
 const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 /** One value in the words of its column; a number that is not there says so. */
-export function valueSaid(v: unknown, c: Pick<ColumnMeta, 'id' | 'format'>, currency: string): string {
+export function valueSaid(v: unknown, c: Pick<ColumnMeta, 'id' | 'format' | 'hidden'>, currency: string): string {
+  if (c.hidden) return '–'
   if (v == null || v === '') return c.id === 'acos' || c.id === 'roas' ? 'No sale' : c.format === 'text' || c.format === 'date' ? '–' : 'None'
   if (c.id === 'marketplace') return adsMarketName(String(v))
   if (c.id === 'adProduct') return KIND[String(v)] ?? String(v)
@@ -150,3 +151,6 @@ export const people = (recipients: string): string[] => recipients.split(',').ma
 export const isMail = (s: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 export type MailState = 'Sent' | 'Not sent' | 'Mails are off' | null
 export const mailState = (status: string | null | undefined): MailState => (!status ? null : status === 'SENT' ? 'Sent' : status === 'DRY_RUN' ? 'Mails are off' : 'Not sent')
+
+/** The mail of a saved report. Null: it has none. Undefined: nobody knows yet, so no window may offer to make one. Pure. */
+export const planOf = <M extends { savedReportId: string }>(savedId: string | null, mails: readonly M[] | null, waits: boolean): M | null | undefined => (waits ? undefined : savedId === null ? null : mails === null ? undefined : mails.find((m) => m.savedReportId === savedId) ?? null)

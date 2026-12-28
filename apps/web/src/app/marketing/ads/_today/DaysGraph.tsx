@@ -9,7 +9,7 @@ import { useRead } from '../campaigns/_manager/read'
 import { seesCost } from '../campaigns/_manager/overview'
 import { NEEDS_MONEY } from '../_shared/whole'
 
-const Graph = dynamic(() => import('@/design-system/components/PerformanceGraph').then((m) => m.PerformanceGraph), { ssr: false, loading: () => <Skeleton height={200} /> })
+const Graph = dynamic(() => import('../_parts/money/Fit').then((m) => m.Graph), { ssr: false, loading: () => <Skeleton height={200} /> })
 const DAY = 86_400_000
 
 export function DaysGraph({ campaign, days = 30, until, height = 200 }: { campaign: string | null; days?: number; /** An ISO day; none: today. */ until?: string; height?: number }) {

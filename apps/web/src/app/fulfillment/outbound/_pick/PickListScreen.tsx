@@ -28,15 +28,18 @@ import { Banner, EmptyState, Tabs, ToastProvider, useNarrow, useToast } from '@/
 import { EndState } from '@/design-system/components/EndState'
 import {
   GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheetFooter, NexusGrid,
-  SelectionLabel, gridSelection, useGridShortcuts, type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
+  SelectionLabel, gridSelection, selectionColumn, useGridShortcuts, type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { aloneKeys, useScanGuard } from '../_lib/useScanGuard'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { PageRowsSelectionHeader } from '@/app/_shared/page-selection/PageRowsSelectionHeader'
+import { rowsInSight } from '@/app/_shared/page-selection/rowsInSight'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
 import { keyHintWords } from '../../_lib/keyHintWords'
@@ -71,7 +74,9 @@ const SEARCH_DEBOUNCE_MS = 250
 
 /* ── stable grid options (GDS decision 12) ── */
 const ROW_ID: NonNullable<NexusGridProps<PickLine>['getRowId']> = (p) => p.data.key
-const SELECTION = gridSelection<PickLine>({ selectAll: 'all' }) as NexusGridProps<PickLine>['rowSelection']
+/** The box in the head ticks the page in sight; "Mark all" is the button for every page. */
+const SELECTION = { ...gridSelection<PickLine>(), headerCheckbox: false } as NexusGridProps<PickLine>['rowSelection']
+const SELECTION_COLUMN = { ...selectionColumn, headerComponent: PageRowsSelectionHeader }
 const IS_MASTER = () => true
 
 /** The Pack button of the phone and a batch: Pack home. */
@@ -236,9 +241,15 @@ function PickList() {
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   const [pager, setPager] = useState({ page: 1, pageCount: 1, pageSize: 50 })
-  const readPager = useCallback((api: GridApi<PickLine>) => {
-    setPager({ page: api.paginationGetCurrentPage() + 1, pageCount: Math.max(1, api.paginationGetTotalPages()), pageSize: api.paginationGetPageSize() })
+  /** Ticks stay when a person turns the page: how many of them are not in sight. */
+  const [elsewhere, setElsewhere] = useState(0)
+  const countElsewhere = useCallback((api: GridApi<PickLine>) => {
+    setElsewhere(api.getSelectedNodes().length - rowsInSight(api).filter((node) => node.isSelected()).length)
   }, [])
+  const readPager = useCallback((api: GridApi<PickLine>) => {
+    countElsewhere(api)
+    setPager({ page: api.paginationGetCurrentPage() + 1, pageCount: Math.max(1, api.paginationGetTotalPages()), pageSize: api.paginationGetPageSize() })
+  }, [countElsewhere])
   const onGridReady = useCallback((e: GridReadyEvent<PickLine>) => {
     apiRef.current = e.api
     readPager(e.api)
@@ -263,7 +274,8 @@ function PickList() {
   const [tickStamps, setTickStamps] = useState<ReadonlyMap<string, string>>(new Map())
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<PickLine>['onSelectionChanged']>>((e) => {
     setTickStamps((prev) => new Map(e.api.getSelectedRows().map((r) => [r.key, prev.get(r.key) ?? lineStamp(r)] as const)))
-  }, [])
+    countElsewhere(e.api)
+  }, [countElsewhere])
   const ticked = useMemo(() => liveTicks(tickStamps, allRows), [tickStamps, allRows])
   // A tick that no longer holds is taken off the grid too (so the box and the count agree).
   useEffect(() => {
@@ -388,7 +400,9 @@ function PickList() {
     ...PICK_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks, disabled: !onToPick },
   ]
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !narrow, fromPage: true })
+  // A scan while nothing has the focus: no letter of the code is a key (06-11).
+  const alone = useScanGuard({ enabled: !narrow })
+  const hints = useGridShortcuts(hostRef, aloneKeys(alone, shortcuts), { enabled: !narrow, fromPage: true })
   const keyHints = useMemo(() => [...keyHintWords(hints, PICK_TABS.map((t) => t.key)), ...(onToPick ? PICK_GESTURE_HINTS : [])], [hints, onToPick])
 
   // ── Words ──
@@ -398,7 +412,7 @@ function PickList() {
   const def = pickTabDef(listTab)
   // Visual pass (board O11): the list's units and shipments moved into the progress line; the footer says the rows.
   const listWords = `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`
-  const count = onToPick && ticked.size ? tickedWords(ticked.size, rows.length, plan.complete.length) : undefined
+  const count = onToPick && ticked.size ? tickedWords(ticked.size, rows.length, plan.complete.length, elsewhere) : undefined
   // The ring is one count on both tabs: picked today of (picked today + To pick's shipments, same warehouse filter).
   const toPickShipments = useMemo(() => (reads.toPick.data ? allShipments(visibleWarehouses(reads.toPick.data, state.warehouse)).length : null), [reads.toPick.data, state.warehouse])
   const progress = useMemo(() => pickProgressView(pickedToday, listTab, allRows, everyShipment.length, toPickShipments), [pickedToday, listTab, allRows, everyShipment.length, toPickShipments])
@@ -623,6 +637,7 @@ function PickList() {
           defaultColDef={PICK_DEFAULT_COLDEF}
           context={context}
           rowSelection={onToPick ? SELECTION : undefined}
+          selectionColumnDef={SELECTION_COLUMN}
           masterDetail
           isRowMaster={IS_MASTER}
           detailCellRenderer={ShipmentsDetail}

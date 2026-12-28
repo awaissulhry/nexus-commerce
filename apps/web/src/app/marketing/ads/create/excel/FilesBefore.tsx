@@ -12,7 +12,7 @@ import { count, whenCap } from '../../campaigns/_manager/format'
 import { read, type Read } from '../../rules-automation/_maker/api'
 import { CREATE } from '../_makers/MakerShell'
 import { Planned } from '../_makers/parts'
-import { BACK_HOURS, backOf, backParts, byName, MOST_LINES, resultOf, type FileJob, type SentRow } from './look'
+import { askedOf, BACK_HOURS, backOf, backParts, byName, MOST_LINES, resultOf, type FileJob, type SentRow } from './look'
 
 export type Files = { items: FileJob[] }
 export interface BackAsk { id: string; name: string; /** Known on the page of the file; else they are read. */ rows: SentRow[] | null }
@@ -25,7 +25,7 @@ export function FilesBefore({ files, shown, busy, onBack, onChecked }: { files: 
       {files.state === 'notRead' && !files.data ? <NotRead what="The files of before" onRetry={again}>Nothing is lost.</NotRead> : !files.data ? <ReadingLines rows={3} label="the files of before" />
         : !items.length ? <EmptyState title="No files yet" description="Every file you bring in stands here, with what it changed and the way back." />
           : <Table label="Files" columns={['File', 'When', 'By', 'Changes', 'Result', '']} widths={['27%', '14%', '12%', '9%', '16%', '22%']} align={[undefined, undefined, undefined, 'right', undefined, 'right']} rows={items.map((j) => { const r = resultOf(j), back = backOf(j); return { id: j.id, cells: [
-            <b key="f" className="xl-name">{j.filename ?? 'No name'}</b>, whenCap(j.createdAt), byName(j), j.successRows + j.failedRows + (j.open ?? 0) ? count(j.successRows + j.failedRows + (j.open ?? 0)) : '–', <Tag key="r" tone={r.tone}>{r.words}</Tag>,
+            <b key="f" className="xl-name">{j.filename ?? 'No name'}</b>, whenCap(j.createdAt), byName(j), askedOf(j) ? count(askedOf(j)) : '–', <Tag key="r" tone={r.tone}>{r.words}</Tag>,
             <span key="a" className="ads-row tight mk-end">{'until' in back && <Button size="sm" heldReason={busy ? 'One moment…' : null} onClick={() => onBack({ id: j.id, name: j.filename ?? 'this file', rows: null })}><Undo2 size={13} aria-hidden /> Take back…</Button>}
               {shown === j.id ? <Button size="sm" heldReason="It is open above">Look</Button> : <Button size="sm" asChild><AdsLink href={`${CREATE}?tab=excel&job=${encodeURIComponent(j.id)}`} aria-label={`Look at ${j.filename ?? 'this file'}`}>Look</AdsLink></Button>}
               {j.totalRows > 0 && <ToolbarButton size="sm" icon={<Download size={14} />} label={`Checked file of ${j.filename ?? 'this file'}`} onClick={() => onChecked(j.id, j.filename)} />}</span>] } })} />}

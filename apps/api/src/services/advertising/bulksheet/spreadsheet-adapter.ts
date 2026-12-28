@@ -509,7 +509,15 @@ export function isExcelJsStreamOrderingBug(e: unknown): boolean {
   const m = e instanceof Error ? e.message : String(e)
   return /Cannot read properties of undefined \(reading 'sheets'\)/.test(m)
     || /Cannot read property 'sheets' of undefined/.test(m)
+    || m === NAMELESS_SHEET
 }
+
+/**
+ * The streaming reader finds the name of a sheet only when the workbook writes its address the way Excel does
+ * (`worksheets/sheet1.xml`). Other programs write `/xl/worksheets/sheet1.xml`: every sheet then comes without a name,
+ * the README is taken for the data, and a good file is refused. Such a file is read the slower way, which has the names.
+ */
+const NAMELESS_SHEET = 'The sheets of this workbook come without their names'
 
 /** One row handed back by the streaming reader. */
 export interface StreamedRow {
@@ -552,6 +560,9 @@ export async function streamWorkbook(
   const sheets: Array<{ name: string; headers: string[]; rows: number }> = []
   for await (const worksheet of reader) {
     const name = (worksheet as { name?: string }).name ?? ''
+    // A sheet that the reader did not find in the workbook has the made-up name "Sheet1" and, as its id, the text from its
+    // file name; a sheet that it found has the number that the workbook gives it.
+    if (typeof (worksheet as { id?: unknown }).id !== 'number') throw new Error(NAMELESS_SHEET)
     if (opts.skipSheets?.(name)) {
       // Still have to drain it — an un-consumed worksheet stalls the reader.
       // eslint-disable-next-line @typescript-eslint/no-unused-vars

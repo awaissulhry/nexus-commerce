@@ -7,6 +7,7 @@ import { Banner, Listbox, MetricStrip, Modal, Sparkline, SummaryTable } from '@/
 import { DetailModal } from '@/design-system/patterns'
 import { Button, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
+import { askedBack } from '../../../_shared/askedBack'
 import { CHANGE_NEEDS_MONEY } from '../../../_shared/whole'
 import { hidesValues } from '../_model/planDraft'
 import { AdsLink } from '../../../_frame'
@@ -140,7 +141,7 @@ function DidTab({ p, mine, may, onChanged }: { p: Plan; mine: readonly CampaignR
   const back = async () => {
     if (!ask?.c.undoActionLogId) return
     setBusy(true)
-    const res = await call<{ reversed?: number; reason?: string }>('POST', `changes/${ask.c.undoActionLogId}/undo`, { reason: 'taken back from the hourly plan' })
+    const res = await askedBack((yes) => call<{ reversed?: number; reason?: string }>('POST', `changes/${ask.c.undoActionLogId}/undo`, { reason: 'taken back from the hourly plan', ...yes }))
     setBusy(false); setAsk(null)
     setSaid(res.ok && res.body?.reversed ? { ok: true, words: `${res.body.reversed} ${res.body.reversed === 1 ? 'change is' : 'changes are'} taken back. It lasts until the next level starts.` } : { ok: false, words: res.body?.reason ?? res.error })
     if (res.ok) { emitAdsChange('ads.bid.changed'); void read.again(); onChanged() }

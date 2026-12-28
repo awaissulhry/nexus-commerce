@@ -2,8 +2,10 @@
 import type { AdsRoomHelper, AdsRoomStep } from '@nexus/shared/ads-room'
 import type { AdsWorkLesson, AdsWorkVerdict, AdsWorkWorse } from '@nexus/shared/ads-works'
 import { listOf, plural } from '../../_today/values'
+import { limitsWords } from '../../_shared/serverWords'
 import { marketName, type WhereChoice } from '../../_where/whereModel'
-import { dayWords, money, percent } from '../../campaigns/_manager/format'
+import { count, dayWords, money, percent } from '../../campaigns/_manager/format'
+import { keywordWords } from '../../campaigns/_manager/levels'
 import { ENGINE, ROOM } from '../../rules-automation/control-room/_room/model'
 
 /** The markets of Amazon a person chose; null: all of them. */
@@ -29,14 +31,15 @@ export const stopHeld = (l: AdsWorkLesson, h: AdsRoomHelper | null, may: boolean
 
 export const valueOf = (w: Pick<AdsWorkWorse, 'lever' | 'currency'>, v: number | null): string => (v === null ? 'Hidden' : w.lever === 'place' ? percent(v, 0) : money(v, w.currency))
 /** `sees`: this person may see what ads cost. Without it both numbers are hidden: no number then says nothing of a sale. */
-export const worseWords = (w: AdsWorkWorse, sees: boolean): { name: string; under: string; changed: string; was: string; is: string } => ({ name: w.name, under: [w.campaign && w.campaign.name !== w.name ? w.campaign.name : null, w.market ? marketName(w.market) : null, w.maker].filter(Boolean).join(' · '), changed: `${dayWords(w.at)}: ${valueOf(w, w.from)} → ${valueOf(w, w.to)}`, was: !sees ? 'Hidden' : w.acosWas === null ? 'Not known' : `ACoS ${percent(w.acosWas, 0)}`, is: !sees ? 'Hidden' : w.acosIs === null ? 'No sale' : `ACoS ${percent(w.acosIs, 0)}` })
+export const worseWords = (w: AdsWorkWorse, sees: boolean): { name: string; under: string; changed: string; was: string; is: string } => ({ name: keywordWords(w.name), under: [w.campaign && w.campaign.name !== w.name ? w.campaign.name : null, w.market ? marketName(w.market) : null, w.maker].filter(Boolean).join(' · '), changed: `${dayWords(w.at)}: ${valueOf(w, w.from)} → ${valueOf(w, w.to)}`, was: !sees ? 'Hidden' : w.acosWas === null ? 'Not known' : `ACoS ${percent(w.acosWas, 0)}`, is: !sees ? 'Hidden' : w.acosIs === null ? 'No sale' : `ACoS ${percent(w.acosIs, 0)}` })
 /** Does the way back raise a bid or a budget? When the money is hidden nobody can say, so it is asked. */
 export const goesUp = (w: Pick<AdsWorkWorse, 'from' | 'to'>): boolean => w.from === null || w.to === null || w.from > w.to
-/** What the server says when the old value is over a limit, for a person; null: it only goes up again, and the line shows that. */
-export function overWords(raises: string | null): string | null {
+/** What the server says when the old value is over a limit, for a person; null: it only goes up again, and the line shows that. `past`: the limits of the person by name. */
+export function overWords(raises: string | null, past?: readonly string[]): string | null {
   const far = raises?.match(/raises it by (\S+(?: %| points)?), more than (\S+(?: %| points)?)/), t = (s: string) => s.replace(' %', '%')
   const over = far ? `It goes up by ${t(far[1]!)}, more than the ${t(far[2]!)} ${/ads strategy/.test(raises!) ? 'you allow in one change' : 'Nexus puts back by itself'}` : /strategy's highest bid/.test(raises ?? '') ? 'It is over the highest bid of your ads strategy' : /own bound/.test(raises ?? '') ? 'It is over the highest budget of the campaign' : null
-  return over && `${over}. With your yes it goes all the same`
+  const says = [past?.length ? limitsWords(past) : null, far || !past?.length ? over : null].filter(Boolean).join('. ')
+  return says ? `${says}. With your yes it goes all the same` : null
 }
 /** "More budget by Sale rule (4), …": what is too early to say. */
 export const earlyWords = (list: readonly AdsWorkLesson[]): string => { const all = list.map((l) => `${lessonName(l).charAt(0).toLowerCase()}${lessonName(l).slice(1)} by ${makerName(l.maker)} (${l.n})`); return all.length > 6 ? `${all.slice(0, 6).join(', ')} and ${plural(all.length - 6, 'more', 'more')}` : listOf(all) }
@@ -46,4 +49,4 @@ export const TESTS = [
   { id: 'hours', q: 'Do hourly bids help?', how: 'Two weeks the same bid all day, two weeks the plan, on the same campaigns.', weeks: 4, need: 60 }, { id: 'top', q: 'Is the top of search worth its price?', how: 'Every other week without extra money for the first place.', weeks: 4, need: 80 },
   { id: 'brand', q: 'Would buyers come without ads on our own name?', how: 'Two weeks very low bids on our own name, then two weeks as before.', weeks: 4, need: 40 },
 ] as const
-export const enoughWords = (orders: number | null, need: number): { word: string; ok: boolean | null } => (orders === null ? { word: 'Not known', ok: null } : { word: `needs ${need} orders in 4 weeks, you have ${orders}`, ok: orders >= need })
+export const enoughWords = (orders: number | null, need: number): { word: string; ok: boolean | null } => (orders === null ? { word: 'Not known', ok: null } : { word: `needs ${need} orders in 4 weeks, you have ${count(orders)}`, ok: orders >= need })

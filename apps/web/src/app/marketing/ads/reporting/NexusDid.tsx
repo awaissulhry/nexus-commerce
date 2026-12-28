@@ -2,7 +2,7 @@
 
 /** Reporting › Business › What Nexus did for you: the last week that is counted, as in the Monday letter. */
 import type { AdsTodayHelp, AdsTodayWeek } from '@nexus/shared/ads-today'
-import { MetricStrip } from '@/design-system/components'
+import { Tiles } from '../_parts/money/Tiles'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { AdsLink } from '../_frame'
 import { SetRow } from '../_insight/parts'
@@ -32,14 +32,14 @@ export function NexusDid({ amazon }: { amazon: boolean }) {
   const share = d.coverage?.measured && d.coverage.share != null ? (d.coverage.share <= 1 ? d.coverage.share * 100 : d.coverage.share) : null, busy = [...d.rules].sort((a, b) => b.acted + b.proposed - (a.acted + a.proposed)).filter((r) => r.acted + r.proposed > 0).slice(0, 5), trips = d.breaker.tripsThisWeek, ready = d.graduation?.readyNames ?? [], never = d.graduation?.unseenNames ?? [], judged = judge.better + judge.same + judge.worse
   return (
     <Card {...head}>
-      <MetricStrip size="sm" linkAs={AdsLink} metrics={[
+      <Tiles size="sm" linkAs={AdsLink} metrics={[
         { label: 'Done alone', value: count(d.totals.acted), hint: 'looks that changed something' }, { label: 'You decided', value: count(d.totals.applied + d.totals.denied), hint: `${count(d.totals.applied)} yes, ${count(d.totals.denied)} no` },
         { label: 'Budget moved', value: `${d.effect.budgetDeltaCents > 0 ? '+' : d.effect.budgetDeltaCents < 0 ? '−' : ''}${money(Math.abs(d.effect.budgetDeltaCents), 'EUR', true)}`, hint: `a day, in ${plural(d.effect.budgetMoves, 'change')}` }, { label: 'Waits for you', value: count(d.proposals.pending), hint: 'now', href: '/marketing/ads/suggestions' },
         ...(amazon ? [{ label: 'Your part of searches', value: percent(share, 1), hint: d.coverage?.deltaPct != null && share !== null ? `${d.coverage.deltaPct > 0 ? '+' : d.coverage.deltaPct < 0 ? '−' : ''}${Math.abs(d.coverage.deltaPct).toFixed(1)}% to the week before` : 'Amazon did not send it' }] : []),
         { label: 'Did not arrive', value: count(d.delivery.failedWrites), hint: d.delivery.failedWrites ? 'see Alerts & health' : 'all arrived', ...(d.delivery.failedWrites ? { href: '/marketing/ads/health' } : {}) },
       ]} />
       <div className="ads-i-split">
-        {busy.length ? <Table label="Busiest this week" columns={['Busiest this week', 'Did alone', 'Asked you', '']} widths={['50%', '16%', '18%', '16%']} align={[undefined, 'right', 'right', 'right']} rows={busy.map((r) => ({ id: r.ruleId, cells: [<b key="n" className="ads-i-long">{r.name}</b>, r.acted ? count(r.acted) : '–', r.proposed ? count(r.proposed) : '–', <Button key="o" size="sm" asChild><AdsLink href={`${AUTOMATION}/automations?rule=${encodeURIComponent(r.ruleId)}`}>Open</AdsLink></Button>] }))} /> : <p className="ads-sub">No rule changed or asked anything in this week.</p>}
+        {busy.length ? <Table narrow label="Busiest this week" columns={['Busiest this week', 'Did alone', 'Asked you', '']} widths={['50%', '16%', '18%', '16%']} align={[undefined, 'right', 'right', 'right']} rows={busy.map((r) => ({ id: r.ruleId, cells: [<b key="n" className="ads-i-long">{r.name}</b>, r.acted ? count(r.acted) : '–', r.proposed ? count(r.proposed) : '–', <Button key="o" size="sm" asChild><AdsLink href={`${AUTOMATION}/automations?rule=${encodeURIComponent(r.ruleId)}`}>Open</AdsLink></Button>] }))} /> : <p className="ads-sub">No rule changed or asked anything in this week.</p>}
         <div>
           <SetRow title="Ready for Auto" sub={ready.length ? `${names(ready)}: the test is passed. It changes nothing alone before you say so.` : 'No rule has passed its test now.'}>{ready.length > 0 && <Button size="sm" asChild><AdsLink href={AUTOMATION}>Look at it</AdsLink></Button>}</SetRow>
           <SetRow title="Emergency brakes" sub={trips.length ? `${whenCap(trips[0]!.at)}: ${plainWords(trips[0]!.reason)}. Nexus stopped itself. Your ads went on.` : 'Nothing went so fast that Nexus stopped itself.'}><Tag tone={trips.length ? 'warning' : 'neutral'}>{trips.length ? `${trips.length} ${trips.length === 1 ? 'time' : 'times'}` : 'Never'}</Tag></SetRow>

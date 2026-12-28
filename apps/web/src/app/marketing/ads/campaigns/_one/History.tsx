@@ -14,9 +14,11 @@ import { getJson, noteChange, useAgain, useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { resendStep } from './plans'
 import { SHOP_SAYS, backFor, fits, fromTo, whatWords, whoWords, type HistoryKind } from './history'
+import { askedBack } from '../../_shared/askedBack'
 import { leftWords } from '../../_shared/leftOut'
 import { plainWords, serverWords } from '../../_shared/serverWords'
 import { whyWords } from '../_manager/why'
+import { wentBack, whyNotBack } from '../../_shared/wentBack'
 
 export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, allHref }: { stamp?: number; /** Where it stands, for a number that is sent once more. */ line: { channel: string; access: AdsManagerAccess }; held: string | null; onSteps: (s: Step[]) => void; of: 'campaign' | 'group' | 'portfolio'; id: string; ebay: boolean; onChanged: () => void; allHref: string }) {
   const read = useRead<AdsOneHistory>(`/advertising/one/history?${new URLSearchParams({ [of]: id })}`, { strict: true })
@@ -33,12 +35,13 @@ export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, a
     try { const a = await getJson<AdsOneHistory>(`/advertising/one/history?${new URLSearchParams({ [of]: id, before })}`); setOlder((x) => [...x, ...a.changes.filter((c) => ![...first.changes, ...x].some((y) => y.id === c.id))]); setNext(a.older ?? a.from); setSince(a.older ?? a.from); setError({}) } catch (e) { setError({ older: e instanceof Error ? e.message : String(e) }) } finally { setBusy(null) }
   }
   const back = async (c: AdsOneChange) => {
-    if (c.back.can === 'no') return
+    const way = c.back
+    if (way.can === 'no') return
     setBusy(c.id)
     try {
-      const { status, body } = await post({ method: 'POST', path: c.back.can === 'back' ? `/api/advertising/changes/${encodeURIComponent(c.back.id)}/undo` : `/api/ebay-ads/automation/proposals/${encodeURIComponent(c.back.id)}/rollback`, body: {} })
+      const { status, body } = await askedBack((yes) => post({ method: 'POST', path: way.can === 'back' ? `/api/advertising/changes/${encodeURIComponent(way.id)}/undo` : `/api/ebay-ads/automation/proposals/${encodeURIComponent(way.id)}/rollback`, body: yes }))
       noteChange()
-      if (status < 300 && body.ok !== false) { setGone((g) => new Set([...g, c.id])); setError((e) => ({ ...e, [c.id]: leftWords((body as { detail?: string }).detail) ?? '' })); onChanged() } else setError((e) => ({ ...e, [c.id]: serverWords(body.error ?? body.message ?? body.reason, { currency: c.currency, shop: ebay ? 'eBay' : 'Amazon', status }) }))
+      if (wentBack(status, body)) { setGone((g) => new Set([...g, c.id])); setError((e) => ({ ...e, [c.id]: leftWords((body as { detail?: string }).detail) ?? '' })); onChanged() } else setError((e) => ({ ...e, [c.id]: serverWords(whyNotBack(body), { currency: c.currency, shop: ebay ? 'eBay' : 'Amazon', status }) }))
     } catch { setError((e) => ({ ...e, [c.id]: 'No answer from Nexus. Look at the list again.' })) } finally { setBusy(null) }
   }
   const wayBack = (c: AdsOneChange) => {

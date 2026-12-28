@@ -23,7 +23,7 @@ import type { WasteTasks } from './waste/useWasteTasks'
 import { protectWord, unprotectWord, type NewWord } from './waste/wasteApi'
 import type { ProtectedWord, ProtectedWords } from './waste/wasteTypes'
 
-const HOW: Readonly<Record<ProtectedWord['match'], string>> = { CONTAINS: 'Any search with it', PREFIX: 'Searches that start with it', EXACT: 'Only this search' }
+const HOW: Readonly<Record<ProtectedWord['match'], string>> = { CONTAINS: 'Any search with it', PREFIX: 'Search starts with it', EXACT: 'Only this search' }
 const placeOf = (w: Pick<ProtectedWord, 'market' | 'campaign'>): string => w.campaign?.name ?? (w.market ? marketName(w.market) : 'Everywhere')
 /** "one, two" is two words; the same word twice is one. */
 export const wordsIn = (text: string): string[] => [...new Set(text.split(/[,\n]/).map((w) => w.trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean))]

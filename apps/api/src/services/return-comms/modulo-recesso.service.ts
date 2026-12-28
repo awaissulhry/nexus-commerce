@@ -35,6 +35,9 @@ export interface ModuloRecessoInput {
   deliveredAt: Date | null
 }
 
+/** The places on the page: left and right edge, the first line of a new page, and the end of the last line. */
+const LEFT = 56, RIGHT = 540, WIDTH = RIGHT - LEFT, TOP = 56, BOTTOM = 785
+
 const FOOTER_TEXT_IT =
   'Modulo di recesso ai sensi dell’art. 49 del D.Lgs. 21/2014. ' +
   'Il diritto di recesso può essere esercitato entro 14 giorni dalla ' +
@@ -142,53 +145,63 @@ export async function buildModuloRecessoPdf(input: ModuloRecessoInput): Promise<
         )
         .moveDown(0.6)
 
-      // Item table
-      doc.fontSize(11).fillColor('#0f172a')
-      const tableTop = doc.y
-      doc.font('Helvetica-Bold')
-      doc.text('SKU', 56, tableTop, { width: 130 })
-      doc.text('Articolo / Item', 200, tableTop, { width: 240 })
-      doc.text('Qtà / Qty', 460, tableTop, { width: 60, align: 'right' })
-      doc.font('Helvetica')
-      doc.moveTo(56, tableTop + 18).lineTo(540, tableTop + 18).strokeColor('#e2e8f0').stroke()
-      let y = tableTop + 24
-      for (const it of input.items) {
-        doc.fontSize(10).fillColor('#0f172a')
-        doc.text(it.sku, 56, y, { width: 130 })
-        doc.text(it.productName ?? it.sku, 200, y, { width: 240 })
-        doc.text(String(it.quantity), 460, y, { width: 60, align: 'right' })
-        y += 18
-      }
-      doc.moveDown(2)
-      doc.y = Math.max(doc.y, y + 16)
+      // Everything under the table, counted before it is drawn: the last piece, the buyer, the signature and the law stand on one page.
+      const high = (words: string, size: number) => doc.fontSize(size).heightOfString(words, { width: WIDTH })
+      const buyer = [
+        `Nome / Name: ${input.customerName ?? '—'}`,
+        `Email: ${input.customerEmail ?? '—'}`,
+        `Indirizzo / Address: ${formatAddress(input.shippingAddress)}`,
+      ]
+      const law = high(FOOTER_TEXT_IT, 8) + 2 + high(FOOTER_TEXT_EN, 8)
+      const end = 30 + buyer.reduce((sum, line) => sum + high(line, 11), 0) + 60 + law + 12
 
-      // Customer block
+      // Item table; its heads stand on every page.
+      const heads = (top: number): number => {
+        doc.fontSize(11).fillColor('#0f172a').font('Helvetica-Bold')
+        doc.text('SKU', LEFT, top, { width: 130 })
+        doc.text('Articolo / Item', 200, top, { width: 240 })
+        doc.text('Qtà / Qty', 460, top, { width: 60, align: 'right' })
+        doc.font('Helvetica').moveTo(LEFT, top + 18).lineTo(RIGHT, top + 18).strokeColor('#e2e8f0').stroke()
+        return top + 24
+      }
+      let y = heads(doc.y)
+      input.items.forEach((it, i) => {
+        const name = it.productName ?? it.sku
+        doc.fontSize(10)
+        // A long name takes the lines it needs; the next piece starts under it.
+        const height = Math.max(18, doc.heightOfString(it.sku, { width: 130 }) + 5, doc.heightOfString(name, { width: 240 }) + 5)
+        if (y + height + (i === input.items.length - 1 ? end : 0) > BOTTOM) { doc.addPage(); y = heads(TOP) }
+        doc.fontSize(10).fillColor('#0f172a')
+        doc.text(it.sku, LEFT, y, { width: 130 })
+        doc.text(name, 200, y, { width: 240 })
+        doc.text(String(it.quantity), 460, y, { width: 60, align: 'right' })
+        y += height
+      })
+
+      // Customer block, over the whole width
       doc
         .fontSize(10)
         .fillColor('#0f172a')
-        .text('Consumatore / Consumer:', { continued: false })
+        .text('Consumatore / Consumer:', LEFT, y + 16, { width: WIDTH })
         .moveDown(0.2)
         .fontSize(11)
-        .text(`Nome / Name: ${input.customerName ?? '—'}`)
-        .text(`Email: ${input.customerEmail ?? '—'}`)
-        .text(`Indirizzo / Address: ${formatAddress(input.shippingAddress)}`)
-        .moveDown(1.2)
+      for (const line of buyer) doc.text(line, { width: WIDTH })
 
       // Signature line
-      const sigY = doc.y
-      doc.moveTo(56, sigY + 24).lineTo(290, sigY + 24).strokeColor('#94a3b8').stroke()
-      doc.moveTo(310, sigY + 24).lineTo(540, sigY + 24).strokeColor('#94a3b8').stroke()
+      const sigY = Math.min(doc.y + 15, BOTTOM - law - 52)
+      doc.moveTo(LEFT, sigY + 24).lineTo(290, sigY + 24).strokeColor('#94a3b8').stroke()
+      doc.moveTo(310, sigY + 24).lineTo(RIGHT, sigY + 24).strokeColor('#94a3b8').stroke()
       doc.fontSize(9).fillColor('#64748b')
-      doc.text('Firma del consumatore / Consumer signature', 56, sigY + 28, { width: 234 })
-      doc.text('Data / Date', 310, sigY + 28, { width: 234 })
+      doc.text('Firma del consumatore / Consumer signature', LEFT, sigY + 28, { width: 234 })
+      doc.text('Data / Date', 310, sigY + 28, { width: 230 })
 
-      // Footer (legal disclaimer)
+      // Footer (legal disclaimer): both languages at the foot of the same page
       doc
         .fontSize(8)
         .fillColor('#94a3b8')
-        .text(FOOTER_TEXT_IT, 56, 760, { width: 484, align: 'center' })
+        .text(FOOTER_TEXT_IT, LEFT, BOTTOM - law, { width: WIDTH, align: 'center' })
         .moveDown(0.2)
-        .text(FOOTER_TEXT_EN, 56, undefined, { width: 484, align: 'center' })
+        .text(FOOTER_TEXT_EN, LEFT, undefined, { width: WIDTH, align: 'center' })
 
       doc.end()
     } catch (err) {
