@@ -32,7 +32,7 @@ const { deleteRankScheduleGroup, saveRankScheduleGroup } = await import('../serv
 const { claimEntityWrite, updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
 const { patchRankScheduleGroup } = await import('../services/advertising/rank-schedule-group.service.js')
 const { releasePlanCampaigns } = await import('../services/advertising/rank-release.service.js')
-const { applyBaseBidDelta, restoreCampaignBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
+const { applyBaseBidDelta, restoreAdGroupBids, restoreCampaignBids, suppressAdGroupBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6], PERSON = 'user:u-1' as const, BUDGET = 'automation:budget-manager-cron' as const
 const level = (key: string, over: object = {}) => inside(() => db().rankTarget.create({ data: { key, name: key, placement: 'PLACEMENT_TOP', biasPct: 0, ...over } as never }))
@@ -170,6 +170,21 @@ describe('a plan that goes while somebody else holds its campaign low', () => {
     })
     expect(standsAtAmazon()).toEqual(wanted())
     await nothingLeft('after Restore')
+  })
+
+  it('one ad group is stopped on its own (stock, a cap of its product), and the plan is deleted: its normal bids come back', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await level('own', { bidMode: 'deltaPct', bidDeltaPct: 40 })
+    const p = await plan('Own bids', ['c1'], [low(11, 13, 'own')])
+    await quarter()
+    await inside(() => suppressAdGroupBids('c1-g', { actor: BUDGET })); await drain()
+    expect(standsAtAmazon()).toEqual(LOW())
+    await inside(() => deleteRankScheduleGroup(p.id, { actor: PERSON })); await drain()
+    expect(standsAtAmazon()).toEqual(LOW()) // the ad group is the budget's: nothing goes up yet
+    at('2026-12-28T10:30:00Z')
+    await inside(() => restoreAdGroupBids('c1-g', { actor: BUDGET })); await drain(); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the ad group\'s stop')
   })
 
   it('a budget stop came beside its low hour, and it is deleted: when the budget lets go, the normal bids come back', async () => {

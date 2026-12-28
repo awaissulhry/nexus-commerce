@@ -1133,14 +1133,15 @@ export async function revertBaseBidDelta(
   opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; holds?: BidHoldLog; changeSetId?: string | null; only?: BidEntity; out?: GiveBackOut; /** At most this many writes now (`out.later`: the rest). */ limit?: number },
 ): Promise<number> {
   const reason = opts.reason ?? 'rank base-bid delta cleared → restore baseline'
-  // W1-6b — not inside an ad group floored on its own (the revert would raise its floored bids); its baseline stays.
-  const groups = opts.only === 'AD_TARGET' ? [] : await prisma.adGroup.findMany({ where: { campaignId, bidsSuppressedAt: null, baseBidFromCents: { not: null } }, select: { id: true, baseBidFromCents: true, defaultBidCents: true, suppressedFromBidCents: true } })
-  const targets = opts.only === 'AD_GROUP' ? [] : await prisma.adTarget.findMany({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, baseBidFromCents: { not: null } }, select: { id: true, baseBidFromCents: true, bidCents: true, suppressedFromBidCents: true, adGroupId: true } })
+  // W1-6b — an ad group floored on its own stays low: nothing is sent, and its own stop learns the normal bids as a campaign's does.
+  const groups = opts.only === 'AD_TARGET' ? [] : await prisma.adGroup.findMany({ where: { campaignId, baseBidFromCents: { not: null } }, select: { id: true, baseBidFromCents: true, defaultBidCents: true, suppressedFromBidCents: true } })
+  const targets = opts.only === 'AD_GROUP' ? [] : await prisma.adTarget.findMany({ where: { adGroup: { campaignId }, baseBidFromCents: { not: null } }, select: { id: true, baseBidFromCents: true, bidCents: true, suppressedFromBidCents: true, adGroupId: true } })
   if (!groups.length && !targets.length) return 0
   const base = new Map([...groups, ...targets].map((r) => [r.id, r.baseBidFromCents as number]))
   const rows = bidRows(groups, targets)
   const stop = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { bidsSuppressedAt: true } })
-  const low = rows.filter((r) => (stop && isStopped(stop)) || isHeldLow({ bidCents: r.bid, suppressedFromBidCents: r.remembered }))
+  const ownStops = new Set((await prisma.adGroup.findMany({ where: { campaignId, bidsSuppressedAt: { not: null } }, select: { id: true } })).map((g) => g.id))
+  const low = rows.filter((r) => (stop && isStopped(stop)) || ownStops.has(r.adGroupId) || isHeldLow({ bidCents: r.bid, suppressedFromBidCents: r.remembered }))
   for (const r of low) {
     try { await saveOnRow(r, { suppressedFromBidCents: base.get(r.id)!, baseBidFromCents: null }) }
     catch (e) { logger.warn('[base-bid] could not hand a baseline to the stop that holds the bid — kept', { entity: r.entity, id: r.id, error: (e as Error).message }) }
