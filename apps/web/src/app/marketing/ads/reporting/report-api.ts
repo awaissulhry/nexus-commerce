@@ -95,10 +95,11 @@ export function runQueryString(p: ReportParams): string {
   return qs.toString()
 }
 
-export async function runReport(p: ReportParams, signal?: AbortSignal): Promise<ReportResult> {
+/** `again`: the server is asked, whatever the browser kept (it keeps an answer for a minute). */
+export async function runReport(p: ReportParams, signal?: AbortSignal, again = false): Promise<ReportResult> {
   const res = await fetch(
     `${getBackendUrl()}/api/advertising/reporting/run?${runQueryString(p)}`,
-    { credentials: 'include', signal },
+    { credentials: 'include', signal, ...(again ? { cache: 'reload' as const } : {}) },
   )
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null

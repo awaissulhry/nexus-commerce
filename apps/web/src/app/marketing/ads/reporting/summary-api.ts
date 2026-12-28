@@ -40,7 +40,7 @@ export interface SummaryResult {
 }
 
 export async function fetchSummary(
-  p: ReportParams, compare: CompareMode, signal?: AbortSignal, currency?: string | null,
+  p: ReportParams, compare: CompareMode, signal?: AbortSignal, currency?: string | null, /** The server is asked, whatever the browser kept. */ again = false,
 ): Promise<SummaryResult> {
   const qs = new URLSearchParams({ reportId: p.reportId, compare })
   if (currency) qs.set('currency', currency)
@@ -50,7 +50,7 @@ export async function fetchSummary(
   if (p.adProducts.length) qs.set('adProducts', p.adProducts.join(','))
   if (p.search.trim()) qs.set('search', p.search.trim())
   const res = await fetch(`${getBackendUrl()}/api/advertising/reporting/summary?${qs}`, {
-    credentials: 'include', signal,
+    credentials: 'include', ...(again ? { cache: 'reload' as const } : {}), signal,
   })
   if (!res.ok) {
     const b = (await res.json().catch(() => null)) as { error?: string } | null
