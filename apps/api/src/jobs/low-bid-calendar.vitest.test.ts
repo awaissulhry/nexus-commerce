@@ -477,6 +477,33 @@ describe('the stock check lets go of a campaign', () => {
   })
 })
 
+describe('Nexus switches a product plan off by itself, because it reaches too many campaigns', () => {
+  it.each(['min', 'own'])('in an hour of the level %s: the normal bids come back, as when a person switches it off', async (key) => {
+    await account('2026-12-28T10:00:00Z', ['IT', 'IT'])
+    await level('own', { bidMode: 'deltaPct', bidDeltaPct: 40 })
+    const product = await advertised(['c1'])
+    await inside(() => db().productRankPlan.deleteMany({}))
+    await inside(() => db().productRankPlan.create({ data: { id: 'p-many', productId: product.id, marketplace: 'IT', enabled: true, timezone: 'Europe/Rome', defaultTargetKey: 'hold', windows: [{ startHour: 10, endHour: 20, targetKey: key }], maxCampaigns: 1 } as never }))
+    await quarter()
+    expect(standsAtAmazon()).toEqual({ ...(key === 'min' ? LOW('c1') : Object.fromEntries(Object.entries(wanted('c1')).map(([id, bid]) => [id, Math.round(bid * 1.4)]))), ...wanted('c2') })
+    await inside(() => product.also('c2')); await quarter(); await quarter()
+    expect(await inside(() => db().productRankPlan.findUnique({ where: { id: 'p-many' }, select: { enabled: true } }))).toEqual({ enabled: false })
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the plan')
+  })
+
+  it('a bid that something else left raised on the campaign that was one too many is not touched: a person decides that', async () => {
+    await account('2026-12-28T10:00:00Z', ['IT', 'IT'])
+    const product = await advertised(['c1'])
+    await inside(() => db().productRankPlan.deleteMany({}))
+    await inside(() => db().productRankPlan.create({ data: { id: 'p-many', productId: product.id, marketplace: 'IT', enabled: true, timezone: 'Europe/Rome', defaultTargetKey: 'min', windows: [], maxCampaigns: 1 } as never }))
+    await inside(() => applyBaseBidDelta('c2', 40, { actor: 'automation:rank-defend-gone' })); await quarter() // its plan is gone since long
+    const raised = standsAtAmazon('c2'); expect(raised).not.toEqual(wanted('c2'))
+    await inside(() => product.also('c2')); await quarter(); await quarter()
+    expect(standsAtAmazon()).toEqual({ ...wanted('c1'), ...raised })
+  })
+})
+
 describe('the calendar', () => {
   it('over New Year\'s night, on its weekdays only, in three clocks: low from 23:00 to 07:00 by each plan\'s own clock', async () => {
     await account('2026-12-31T18:00:00Z', ['IT', 'DE', 'ES'])
