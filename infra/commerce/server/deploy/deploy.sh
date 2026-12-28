@@ -9,6 +9,7 @@
 # release → backup when the release adds migrations → env-check, db-guard, migrate, app-login (one-shots; the old API
 # still serves) → api (ready AND build = sha) → web → worker + scheduler (exactly one each) → the public check → prune.
 # A failure before the API switch changes nothing that runs. A failure after it puts the previous tag back by itself.
+# Only one failure does not: the public address is silent now, and it was silent for the old version before the release too.
 #
 # Public logs: GitHub streams this output into a PUBLIC repository's run log. Print SHAs, names and timings only:
 # never a host, a domain, an address or a secret.
@@ -66,18 +67,22 @@ start() {
   say "Docker did not start: $* (its words: $HERE/last-start.log)"; return 1
 }
 
-# The same question over the public address. A few tries: one lost call is no reason to take a good release back.
-# Says the answer code and whether the build was the right one, never the address.
+# One question over the public address: does it serve this build? Leaves the answer code in PUBLIC_CODE; prints nothing.
+PUBLIC_CODE=
+ask_public() {
+  local want=${1:0:8} body
+  body=$(curl -sS --max-time 10 -w '\n%{http_code}' "$(setting COMMERCE_PUBLIC_API_URL)/api/health/ready" 2>/dev/null) || true
+  PUBLIC_CODE=${body##*$'\n'}
+  [ "$PUBLIC_CODE" = 200 ] && grep -q "\"build\":\"$want\"" <<< "$body"
+}
+# A few tries: one lost call is no reason to take a good release back. Says the answer code, never the address.
 wait_public() {
-  local want=${1:0:8} url tries=10 n code body; url=$(setting COMMERCE_PUBLIC_API_URL)
-  body=$(mktemp)
+  local sha=$1 tries=$2 n
   for n in $(seq 1 "$tries"); do
-    code=$(curl -sS -o "$body" -w '%{http_code}' --max-time 10 "$url/api/health/ready" 2>/dev/null || true)
-    if [ "$code" = 200 ] && grep -q "\"build\":\"$want\"" "$body"; then rm -f "$body"; return 0; fi
-    sleep 3
+    ask_public "$sha" && return 0
+    [ "$n" = "$tries" ] || sleep 3
   done
-  say "the public address did not serve $want ($tries tries; the last answer: ${code:-none}, $(grep -q '"build":"' "$body" 2>/dev/null && echo 'another build' || echo 'no build in it'))"
-  rm -f "$body"; return 1
+  say "the public address does not serve ${sha:0:8} ($tries tries, the last answer: ${PUBLIC_CODE:-none})"; return 1
 }
 
 switch_programs() {
@@ -180,6 +185,10 @@ main() {
     record rolled-back-by-hand "$current" "$sha"; say "✓ ${sha:0:8} serves (rollback)"; exit 0
   fi
 
+  # Does the public address serve the version that runs now? Asked before anything changes: at the end it says whose fault a silence is.
+  local public_before=no
+  wait_public "$current" 2 && public_before=yes
+
   local new_migrations
   new_migrations=$(git -C "$SRC" diff --name-only --diff-filter=A "$current" "$sha" -- packages/database/prisma/migrations | grep -c '/migration\.sql$' || true)
   if [ "$new_migrations" -gt 0 ]; then
@@ -204,14 +213,22 @@ main() {
 
   switch_programs "$sha" || roll_back "$sha" "$current"
 
-  wait_public "$sha" || roll_back "$sha" "$current"
-  say "✓ the public address serves ${sha:0:8}"
+  local public_after=yes
+  if wait_public "$sha" 10; then say "✓ the public address serves ${sha:0:8}"
+  elif [ "$public_before" = yes ]; then roll_back "$sha" "$current"
+  else
+    public_after=no
+    # It did not serve the old version either, so the fault is not in the release, and the old version would not bring it back.
+    say "⚠ it did not serve the old version before this release either: ${sha:0:8} stays. A person must look at the tunnel, the DNS and COMMERCE_PUBLIC_API_URL"
+  fi
 
-  prune "$current"
+  prune "$current" || say "the old images were not cleaned up"
   record deployed "$current" "$sha"
   # The next deploy runs this release's own scripts. `install` writes a new file, so the copy running now is untouched.
   install -m 755 "$BASE/repo/deploy/deploy.sh" "$BASE/repo/deploy/deploy-entry.sh" "$HERE/"
   say "✓ deployed ${sha:0:8} in $(( $(date +%s) - START ))s"
+  # Red on purpose: the run is green only when people reach what was released (GitHub e-mails a red run).
+  [ "$public_after" = yes ] || die "it runs, but nobody reaches it over the public address"
 }
 
 main "$@"
