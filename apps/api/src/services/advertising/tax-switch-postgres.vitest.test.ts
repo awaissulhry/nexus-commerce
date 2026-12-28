@@ -2,7 +2,8 @@
  * The switches of tax-switch.service.ts on a PostgreSQL with several connections and the row policies of production:
  *
  *   race       many people press in the same moment: one press, one line in the log, no error, also when nothing was ever saved there
- *   writers    the nightly run read the switch before the press and writes its limits after it: at the end the limits of the press stand
+ *   writers    the nightly run read the switch before the press and writes its limits after it: at the end the limits of the press stand;
+ *              two runs that both see a listing for the first time: one makes its row, the other one writes into it
  *   business   a second business has its own switch: its press works, and the switch of the first one stays
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -73,6 +74,16 @@ describe.skipIf(!concurrentDatabaseUrl())('the switches on real PostgreSQL', () 
       await prisma.ebayCampaign.create({ data: { channelConnectionId: account.id, marketplace: 'EBAY_IT', externalCampaignId: 'E1', name: 'c', fundingStrategy: 'STANDARD', fundingModel: 'COST_PER_SALE', status: 'RUNNING', startDate: new Date() } as never })
       const limit = async () => Number((await prisma.ebayListingEconomics.findFirstOrThrow({ where: { itemId: 'lamp' } })).breakEvenAdRatePct), press = async (on: boolean) => pressTaxSwitch('EBAY', { on, seen: (await taxLook('EBAY', on ? 'on' : 'off')).seen, understood: true }, 'user:1')
       if ((await readTaxSwitch('EBAY')).on) await press(false)
+      // The first look at a listing: another run has made its row and is not done yet. This one waits for it, then writes into it.
+      await prisma.ebayListingEconomics.deleteMany({}); const other = await database.pool.connect()
+      try {
+        await other.query('BEGIN')
+        await other.query(`INSERT INTO "EbayListingEconomics" (id, "workspaceId", marketplace, "itemId", "breakEvenAdRatePct") VALUES ('other', $1, 'IT', 'lamp', 1)`, [FIRST])
+        const mine = rebuildEbayListingEconomics(), ended = mine.then(() => 'done', (e: Error) => e.message)
+        await vi.waitFor(async () => expect((await database.pool.query(`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%EbayListingEconomics%'`)).rowCount).toBe(1), { timeout: 20_000 })
+        await other.query('COMMIT'); expect(await ended).toBe('done')
+      } finally { other.release() }
+      expect(await limit()).toBe(55.43); expect(await prisma.ebayListingEconomics.count({ where: { itemId: 'lamp' } })).toBe(1)
       await rebuildEbayListingEconomics(); expect(await limit()).toBe(55.43)
       for (const [on, then] of [[true, 37.39], [false, 55.43]] as const) {
         let release = () => {}; const reached = new Promise<void>((r) => { hold.at = { reached: r, go: new Promise<void>((go) => { release = go }) } })

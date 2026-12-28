@@ -177,6 +177,14 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
 }
 const MOST_ROUNDS = 5
 
+/** A listing without a row, and another run that makes it in the same moment: the second one is refused. By then the row is there, so it writes into it. */
+async function againWhenMade<T>(write: () => Promise<T>): Promise<T> {
+  try { return await write() } catch (e) {
+    if ((e as { code?: string }).code !== 'P2002') throw e
+    return write()
+  }
+}
+
 async function writeLimits(tax: TaxView): Promise<EconomicsRebuildReport> {
   const report: EconomicsRebuildReport = { listings: 0, ok: 0, estimated: 0, missingCogs: 0, missingPrice: 0 }
   const live = await prisma.ebayListingIndex.findMany({
@@ -238,7 +246,7 @@ async function writeLimits(tax: TaxView): Promise<EconomicsRebuildReport> {
       if (f) breakEvenCpcCents = computeBreakEvenCpcCents(marginCents, f.clicks, f.sold)
     }
 
-    await prisma.ebayListingEconomics.upsert({
+    await againWhenMade(() => prisma.ebayListingEconomics.upsert({
       where: { marketplace_itemId: workspaceKey({ marketplace: l.marketplace, itemId: l.itemId }) },
       create: {
         marketplace: l.marketplace,
@@ -267,7 +275,7 @@ async function writeLimits(tax: TaxView): Promise<EconomicsRebuildReport> {
         dataStatus: eco.dataStatus,
         computedAt: new Date(),
       },
-    })
+    }))
     if (eco.dataStatus === 'ESTIMATED') report.estimated++
     else if (eco.dataStatus === 'OK') report.ok++
     else if (eco.dataStatus === 'MISSING_COGS') report.missingCogs++
