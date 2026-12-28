@@ -93,6 +93,21 @@ describe('a server that ends in the middle', () => {
   })
 })
 
+describe('two low levels one after the other', () => {
+  it('a Min-bid hour at 5 cents, then an hour with "bids as low as possible": the bids go down to 2 cents, and come back', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await level('min5', { pause: true, floorBidCents: 5 }); await level('lowest', { bidMode: 'suppress', biasPct: 30 })
+    await plan('Two lows', ['c1'], [low(11, 12, 'min5'), low(12, 13, 'lowest')])
+    await quarter()
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 5, 'c1-k1': 5, 'c1-k2': 5, 'c1-k3': 5 })
+    at('2026-12-28T11:00:00Z'); await quarter()
+    expect(standsAtAmazon()).toEqual(LOW())
+    at('2026-12-28T12:00:00Z'); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after both')
+  })
+})
+
 describe('the calendar', () => {
   it('over New Year\'s night, on its weekdays only, in three clocks: low from 23:00 to 07:00 by each plan\'s own clock', async () => {
     await account('2026-12-31T18:00:00Z', ['IT', 'DE', 'ES'])
