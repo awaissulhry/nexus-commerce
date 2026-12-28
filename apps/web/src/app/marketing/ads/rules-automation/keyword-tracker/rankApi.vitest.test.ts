@@ -54,6 +54,12 @@ describe('one bid for all lines of a search', () => {
     server({ '/keyword-actions/undo': () => ({ body: { reversed: 2, changedSince: 1, reason: 'Changed since: now €0.60.' } }) })
     expect(await takeBack('log1')).toEqual({ ok: true, words: '2 bids go back now. Changed since: now €0.60.' })
   })
+  it('only the normal bid went back: that is said, and not "Taken back" once more below that title', async () => {
+    server({ '/keyword-actions/undo': () => ({ body: { reversed: 1, normalBack: { plan: 1, schedule: 0, stop: 0, normalBidCents: 35, currency: 'EUR' } } }) })
+    expect(await takeBack('log1')).toEqual({ ok: true, words: 'Your normal bid is €0.35 again. This hour’s own bid stays until the plan looks again, at most 15 minutes.' })
+    server({ '/keyword-actions/undo': () => ({ body: { reversed: 2, changedSince: 1, reason: '1 of 3 changes not undone. Changed since: now bid €0.60, set by Lee. Undo would overwrite that newer change, so nothing was put back.' } }) })
+    expect(await takeBack('log1')).toEqual({ ok: true, words: '2 bids go back now. Lee changed it meanwhile. The bid is €0.60 now, and that stays.' })
+  })
   it('a no that the server refuses is no "ok"', async () => {
     server({ '/keyword-actions/dismiss': () => ({ status: 409, body: { error: 'Only a waiting proposal can be dismissed' } }) })
     expect(await sayNo('k1')).toMatchObject({ ok: false, words: 'Only a waiting proposal can be dismissed' })
