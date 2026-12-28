@@ -19,7 +19,7 @@ import { ProductPicker } from '../_makers/ProductPicker'
 import { useMaker } from '../_makers/useMaker'
 import { useAmazonMarkets, useFirstMarket } from '../_makers/useMarkets'
 import { useSets, useSources, type SavedSet } from '../_start/sets'
-import { copyBody, copyStart, copyStops, groupsOf, howWhy, lowBids, nameStates, needsRate, newNames, pickedOf, productWord, stopWords, warnWords, WHAT, yesRate, type CopyForm, type How, type NameState } from './copy'
+import { copyBody, copyStart, copyStops, groupsOf, howWhy, leftOutWords, lowBids, nameStates, needsRate, newNames, pickedOf, productWord, stopWords, warnWords, WHAT, yesRate, type CopyForm, type How, type NameState } from './copy'
 import { changesOf, lookOf, setOut, verdictOf, type PlanAnswer } from './edits'
 import { Look } from './Look'
 import { Source } from './Source'
@@ -55,14 +55,15 @@ export function CopyMaker() {
   const useSet = useCallback((s: SavedSet) => pick(groupsOf(tree.data, s.sourceCampaignIds), s.id, s.productToken), [pick, tree.data])
 
   // "Copy" of the Ad Manager and "Use it" of a set open this page with their campaigns picked.
-  const came = useRef(false), [gone, setGone] = useState<string | null>(null)
+  const came = useRef(false), [gone, setGone] = useState<string | null>(null), [notAll, setNotAll] = useState<string | null>(null)
   useEffect(() => {
     if (came.current || !m.ready || !tree.data || (q.get('set') && !sets.items)) return
     came.current = true
     if (q.get('draft')) return
     const ids = (q.get('campaigns') ?? '').split(',').map((s) => s.trim()).filter(Boolean), s = sets.items?.find((x) => x.id === q.get('set'))
     if (s) useSet(s); else if (ids.length) pick(groupsOf(tree.data, ids))
-    if ((s && !groupsOf(tree.data, s.sourceCampaignIds).length) || (!s && q.get('set')) || (ids.length && !groupsOf(tree.data, ids).length)) setGone('The campaigns that should be copied are not in this market any more. Pick others below.')
+    if ((s && !groupsOf(tree.data, s.sourceCampaignIds).length) || (!s && q.get('set')) || (ids.length && !groupsOf(tree.data, ids).length)) setGone(leftOutWords(tree.data, s?.sourceCampaignIds ?? ids) ?? 'The campaigns that should be copied are not in this market any more. Pick others below.')
+    else { const out = leftOutWords(tree.data, s?.sourceCampaignIds ?? ids); if (out) setNotAll(out) }
   }, [m.ready, tree.data, sets.items, q, pick, useSet])
 
   const own = copyStops(f, sum, cur, f.fromMarket && fromCur), noPlan = own.some((s) => ['source', 'words', 'market', 'bids', 'days', 'most'].includes(s.id)), body = copyBody(f, sum, fromCur, cur), plan = usePlan(noPlan ? null : body), verdict = verdictOf(plan.answer), total = verdict?.totals ?? null, dayNow = total?.dailyBudgetTotal ?? 0, day = Math.round(dayNow * units), most = readNumber(f.most)
@@ -90,7 +91,7 @@ export function CopyMaker() {
     <MakerShell form={m} crumb="Copy what works" title="Copy what works" subtitle="Take campaigns of one product and build them again for another product or market." channel="amazon" stops={stops} checking={plan.asking} run={run} made={done?.made ?? null} names={(verdict?.campaigns ?? []).map((c) => c.name)}
       save={`Build ${n} ${n === 1 ? 'copy' : 'copies'}`} onBuild={() => { setSetSays(null); run.start({ ...body, launchMode: f.startAt === 'full' ? 'live' : 'floor', dryRun: false }, set_) }} note={note} onNote={() => setNote(null)}
       onPart={(ok) => set((x) => ({ edits: setOut(x.edits, 'removedCampaigns', (look?.campaigns ?? []).filter((c) => ok.has(c.name)).map((c) => c.id), true) }))}
-      notice={gone && <Banner tone="warning" title="Nothing was picked" onDismiss={() => setGone(null)}>{gone}</Banner>}
+      notice={gone ? <Banner tone="warning" title="Nothing was picked" onDismiss={() => setGone(null)}>{gone}</Banner> : notAll && <Banner tone="warning" title="Not everything is copied" onDismiss={() => setNotAll(null)}>{notAll}</Banner>}
       message={<>{f.from || f.group ? <><b>{f.from || '…'}</b> → <b>{f.group || '…'}</b></> : <b>Nothing picked yet</b>} · {n} {n === 1 ? 'campaign' : 'campaigns'}{total && <> · about {money(day, cur)} a day</>}</>}
       after={done && <>{done.other && <Banner tone="info" title="A copy of this product was running already">Nexus did not begin a second one. This is what the first one built.</Banner>}{done.set === 'kept' || setSays === 'kept' ? <p className="ads-sub">Kept as the set “{f.setName}”.</p> : done.set && set_ && <Banner tone="warning" title="The set was not kept" action={<Button size="sm" onClick={() => void run.keepSet(set_).then((why) => setSetSays(why ?? 'kept'))}>Try again</Button>}>{setSays ?? done.set}. The campaigns are not touched by that.</Banner>}</>}
       aside={<BuildLive dayCents={day} currency={cur} kept={m.kept} stops={stops} checking={plan.asking} seen={seen} onSeen={setSeen} dayWords={f.startAt === 'low' ? `At the start almost nothing: every bid is ${money(Math.round(0.02 * units), cur)} until you raise it. On one day Amazon may spend up to 25% more.` : undefined}

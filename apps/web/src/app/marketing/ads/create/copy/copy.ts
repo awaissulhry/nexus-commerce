@@ -42,10 +42,20 @@ export const copyStart = (): CopyForm => ({
 
 // ── the tree ─────────────────────────────────────────────────────────────────
 
+/** What the copies cannot be: they are built as Sponsored Products. null: it can be copied. */
+export const otherKind = (c: Pick<SourceCampaign, 'adProduct'>): 'Brands' | 'Display' | null => (c.adProduct === 'SPONSORED_BRANDS' ? 'Brands' : c.adProduct === 'SPONSORED_DISPLAY' ? 'Display' : null)
+const allIn = (tree: SourceTree | null): SourceCampaign[] => (tree?.portfolios ?? []).flatMap((p) => p.campaigns)
+/** Of the campaigns that a link or a set names: which stay out, and why. */
+export function leftOutWords(tree: SourceTree | null, campaignIds: readonly string[]): string | null {
+  const on = new Set(campaignIds), out = allIn(tree).filter((c) => on.has(c.id) && otherKind(c)), names = out.slice(0, 3).map((c) => `“${c.name}”`)
+  if (!out.length) return null
+  return `${names.length > 1 && out.length <= 3 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join(', ')}${out.length > 3 ? ` and ${out.length - 3} more` : ''} ${out.length === 1 ? `is a ${otherKind(out[0]!)} campaign` : 'are Brands or Display campaigns'}. Only Sponsored Products can be copied: make ${out.length === 1 ? 'that one with its' : 'those with their'} own maker.`
+}
 export interface Picked { campaigns: SourceCampaign[]; groups: string[]; words: number; blocked: number; ads: number; day: number; /** Only a part of a campaign was picked. */ part: boolean }
 export function pickedOf(tree: SourceTree | null, ids: readonly string[]): Picked {
   const on = new Set(ids), out: Picked = { campaigns: [], groups: [], words: 0, blocked: 0, ads: 0, day: 0, part: false }
-  for (const c of (tree?.portfolios ?? []).flatMap((p) => p.campaigns)) {
+  for (const c of allIn(tree)) {
+    if (otherKind(c)) continue
     const mine = c.adGroups.filter((g) => on.has(g.id))
     if (!mine.length) continue
     out.campaigns.push(c); out.day += c.dailyBudget ?? 0
@@ -54,7 +64,7 @@ export function pickedOf(tree: SourceTree | null, ids: readonly string[]): Picke
   }
   return out
 }
-export const groupsOf = (tree: SourceTree | null, campaignIds: readonly string[]): string[] => { const on = new Set(campaignIds); return (tree?.portfolios ?? []).flatMap((p) => p.campaigns).filter((c) => on.has(c.id)).flatMap((c) => c.adGroups.map((g) => g.id)) }
+export const groupsOf = (tree: SourceTree | null, campaignIds: readonly string[]): string[] => { const on = new Set(campaignIds); return allIn(tree).filter((c) => on.has(c.id) && !otherKind(c)).flatMap((c) => c.adGroups.map((g) => g.id)) }
 /** A word can name the portfolio, the campaign, or both. */
 export const findIn = (tree: SourceTree, q: string): SourceTree['portfolios'] => (q.trim() ? tree.portfolios.map((p) => ({ ...p, campaigns: searchOptions(q, p.campaigns, (c) => `${p.name} ${c.name}`) })).filter((p) => p.campaigns.length > 0) : tree.portfolios)
 
