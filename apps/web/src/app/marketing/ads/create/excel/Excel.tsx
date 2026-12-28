@@ -11,6 +11,7 @@ import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useWhere } from '../../_frame'
 import { Card } from '../../_parts/Card'
+import { NotDone } from '../../_parts/NotDone'
 import { NEEDS_ADS, NEEDS_MONEY } from '../../_shared/whole'
 import { NotRead } from '../../_parts/states'
 import { count } from '../../campaigns/_manager/format'
@@ -58,7 +59,7 @@ export function Excel() {
       {amazon && p.at === 'sending' && <SendingCard run={run} phase={p} onStop={() => void stop()} />}
       {amazon && p.at === 'done' && <DoneCard run={sendAs} phase={p} ask={last} words={words?.of === p.id ? words : null} onStop={() => void stop()} onBack={() => setBack({ id: p.id, name: p.done.job.filename ?? 'this file', rows: p.done.rows.length < p.done.job.successRows ? null : p.done.rows })} onChecked={() => void checked(p.id, p.done.job.filename)} onAgain={() => { setWords(null); run.lookAgain() }} />}
       {!amazon && e.at !== 'start' && e.at !== 'reading' && <EbayLookCard run={eb} phase={e} />}
-      {words && words.of !== open && <Banner tone={words.ok ? 'success' : 'warning'} title={words.ok ? 'Taken back' : 'Not all of it went back'} onDismiss={() => setWords(null)}>{words.words}{/[.!?]$/.test(words.words) ? '' : '.'}</Banner>}
+      {words && words.of !== open && (words.ok ? <Banner tone="success" title="Taken back" onDismiss={() => setWords(null)}>{words.words.replace(/[^.!?]$/, '$&.')}</Banner> : <NotDone title={/^\d/.test(words.words) ? 'Not all of it went back' : 'It did not go back'} words={words.words.replace(/[^.!?]$/, '$&.')} onDismiss={() => setWords(null)} />)}
       <FilesBefore files={files} shown={amazon ? open : null} busy={run.busy === 'back'} closed={{ look: noFile, back: noUp }} onBack={setBack} onChecked={(id, name) => void checked(id, name)} />
       {amazon && run.lot && <LotWindow run={sendAs} lot={run.lot} />}
       {back && <BackWindow ask={back} busy={run.busy === 'back'} onClose={() => setBack(null)} onBack={() => void takeBack()} />}

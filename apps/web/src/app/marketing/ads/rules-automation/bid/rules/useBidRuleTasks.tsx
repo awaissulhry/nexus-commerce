@@ -16,9 +16,13 @@ import { Swap } from '../../../_parts/Swap'
 import { brainStopView, startBody, startCodeWords, startConfirmWords, startingHeld, startNotice, stopBody, stopConfirmWords, stopNotice, type BrainStop, type BrainStopAction, type StopNotice } from './brainStop'
 import { askBrainKill, askEnrollment, decideBrainRequest, fetchUndoPreview, undoChanges, withdrawApproval, type BrainAsk } from '../../_rules/ruleApi'
 import { say, type Results, type RuleTasks as SharedTasks } from '../../_rules/useRuleTasks'
+import { normalBackOfAll, normalBackWords } from '../../../_shared/normalBack'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { whenSaid } from '../_shared/plain'
 import { brainAskWords, brainPickChange, changeFromTo, fieldWord, MODE_WORD, plural, type BidRuleRow, type BrainPick, type RuleChange } from './bidRulesModel'
+
+/** One line of a change that was taken back: only its normal bid can be back, and then who does the rest. */
+const backSaid = (out: Parameters<typeof say>[0]): ReviewResult => say(out, ['Taken back', out.ok && normalBackWords(out.body)].filter(Boolean).join('. '))
 
 interface StopTask { action: BrainStopAction; phase: 'confirm' | 'code'; busy: boolean; stop: BrainStop | null; approvalId: string | null; error: string | null }
 
@@ -36,10 +40,10 @@ export function useBidRuleTasks(shared: SharedTasks, { market, byId, after }: { 
       lines: changes.map((c) => { const f = changeFromTo(c, at), gone = f.from === '—' && f.to === '—'; return { id: c.id, where: c.campaign?.name ?? row.name, what: c.field === 'bid' ? c.target?.name ?? 'Bid' : `${c.target?.name ?? ''} · ${fieldWord(c.field)}`, now: gone ? 'changed' : f.to, next: gone ? 'as before' : f.from } }),
       ...(n === 1 && changes[0]!.changeId ? { check: async () => { const p = await fetchUndoPreview(changes[0]!.changeId!); return p.eligible ? null : p.reason ?? 'This change cannot be taken back' } } : {}),
       save: async (step) => {
-        const results: Results = {}, said = await undoChanges(changes.flatMap((c) => c.changeId ?? []), step)
-        for (const c of changes) { if (!c.changeId) step(); results[c.id] = c.changeId ? say(said.get(c.changeId)!, 'Taken back') : { ok: false, words: c.undoBlocked ?? 'This change has no way back' } }
+        const results: Results = {}, said = await undoChanges(changes.flatMap((c) => c.changeId ?? []), step), note = normalBackOfAll([...said.values()].flatMap((u) => (u.ok ? [u.body] : [])))
+        for (const c of changes) { if (!c.changeId) step(); results[c.id] = c.changeId ? backSaid(said.get(c.changeId)!) : { ok: false, words: c.undoBlocked ?? 'This change has no way back' } }
         emitAdsChange('ads.bid.changed')
-        return { results, words: `${plural(n, 'change')} taken back. The bids of before are on their way.` }
+        return { results, words: `${plural(n, 'change')} taken back. ${note ?? 'The bids of before are on their way'}.` }
       },
     })
   }
