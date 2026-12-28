@@ -59,7 +59,13 @@ export async function sendLaunch<T = LaunchAnswer>(key: CommandKey, url: string,
 
 /** `kept`: the test mode of a shop. It stands in Nexus and nothing went to the shop, so it is not built again. */
 export type MadeState = 'arrived' | 'part' | 'refused' | 'unknown' | 'kept'
-export interface MadeLine { key: string; name: string; channel: 'amazon' | 'ebay'; state: MadeState; says: string }
+export interface MadeLine {
+  key: string; name: string; channel: 'amazon' | 'ebay'; state: MadeState; says: string
+  /** Its state comes from looking at Amazon after the start, so the next look can change it. */
+  looked?: true
+  /** Amazon took it and gave it a number, but did not show it when Nexus looked. */
+  unseen?: true
+}
 export interface Made {
   name: string
   startId: string | null
@@ -88,17 +94,25 @@ export function differences(v: ReadBack | null): Array<{ key: string; kind: stri
 
 export function madeOf(a: LaunchAnswer, about: Pick<Made, 'name' | 'startAt' | 'dayCents' | 'currency'>): Made {
   const back = readable(a.verification), camps = a.launch?.campaigns ?? (a.created ?? (a.campaignId ? [a] : [])).map((c): LaunchCampaign => ({ name: ('name' in c && c.name) || about.name, campaignId: c.campaignId ?? null, externalCampaignId: c.externalCampaignId ?? null, status: c.externalCampaignId ? 'live' : 'failed', reason: null }))
-  const wrong = new Map((back?.entities ?? []).filter((e) => e.entityType === 'CAMPAIGN' && e.verdict !== 'VERIFIED').map((e) => [e.localId, e]))
   const lines = camps.map((c, i): MadeLine => {
     const base = { key: c.campaignId ?? `line-${i}`, name: c.name, channel: 'amazon' as const }
     if (c.status === 'failed') return { ...base, state: 'refused', says: c.reason ?? 'Amazon did not take it' }
-    const e = c.campaignId ? wrong.get(c.campaignId) : undefined
     if (c.status === 'partial') return { ...base, state: 'part', says: c.failed?.length ? failedWords(c.failed) : c.reason ?? 'A part of it is missing' }
-    if (e) return { ...base, state: 'part', says: differences({ ok: false, entities: [e], errors: [] })[0]!.says }
     return { ...base, state: 'arrived', says: '' }
   })
-  return { ...about, startId: a.startId ?? null, lines, ids: camps.flatMap((c) => (c.campaignId && c.externalCampaignId ? [c.campaignId] : [])), readBack: back }
+  return { ...about, startId: a.startId ?? null, lines: seenAt(lines, back), ids: camps.flatMap((c) => (c.campaignId && c.externalCampaignId ? [c.campaignId] : [])), readBack: back }
 }
+/** What Amazon shows, over what the start answered: only a line that arrived can be found otherwise. */
+function seenAt(lines: readonly MadeLine[], back: ReadBack | null): MadeLine[] {
+  const wrong = new Map((back?.entities ?? []).filter((e) => e.entityType === 'CAMPAIGN' && e.verdict !== 'VERIFIED').map((e) => [e.localId, e]))
+  return lines.map((l) => {
+    const e = l.state === 'arrived' ? wrong.get(l.key) : undefined
+    if (!e) return l
+    return e.verdict === 'MISSING_ON_AMAZON' ? { ...l, state: 'part', says: 'Amazon took it, but does not show it yet', looked: true, unseen: true } : { ...l, state: 'part', says: differences({ ok: false, entities: [e], errors: [] })[0]!.says, looked: true }
+  })
+}
+/** After "Check again": the lines as Amazon shows them now. A look that could not read changes nothing. */
+export const lookedAgain = (m: Made, back: ReadBack | null): Made => (back ? { ...m, readBack: back, lines: seenAt(m.lines.map((l): MadeLine => (l.looked ? { key: l.key, name: l.name, channel: l.channel, state: 'arrived', says: '' } : l)), back) } : m)
 export const isKept = (l: Pick<MadeLine, 'state'>): boolean => l.state === 'kept'
 /** At the shop, all of it or a part of it: its name is taken, so it is not built again. */
 export const isThere = (l: Pick<MadeLine, 'state'>): boolean => l.state === 'arrived' || l.state === 'part'
