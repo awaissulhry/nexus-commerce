@@ -12,6 +12,7 @@ import { readPlaybook } from '../ads-playbook/read.js'
 import { readProductStock } from '../ads-stock-risk.service.js'
 import { ebayFamilies, families, goalsOf, sellable } from '../manager/products.js'
 import { read } from '../manager/run.js'
+import { variationBag } from '../../pim/shared-variation-values.js'
 import { sizeOfVariant } from '../../reviews/review-fit.js'
 import { agedUnits, arrivals } from '../today/stock.js'
 import { sharedRead } from '../today/shared-read.js'
@@ -22,10 +23,9 @@ export const IN_FORCE = 'today' as const
 const OLD_DAYS = 180, PLAYBOOKS = 40
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ') : null)
 const COLOUR = /^(colou?r|colore|farbe|couleur)$/i
-/** The colour of a size, from the same two stores as its size. */
+/** The colour of a size, from the one store of its values (`variationBag`). */
 export function colourOf(p: { variantAttributes?: unknown; categoryAttributes?: unknown }): string | null {
-  const bags = [(p.categoryAttributes as { variations?: unknown } | null)?.variations, p.variantAttributes]
-  for (const b of bags) if (b && typeof b === 'object') for (const [k, v] of Object.entries(b)) if (COLOUR.test(k.trim()) && text(v)) return text(v)
+  for (const [k, v] of Object.entries(variationBag({ categoryAttributes: null, variantAttributes: null, ...p }))) if (COLOUR.test(k.trim()) && text(v)) return text(v)
   return null
 }
 
