@@ -9,7 +9,7 @@ import { Banner, Field, Listbox, Modal, SummaryTable, Thumbnail } from '@/design
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Tag, Textarea, Toggle } from '@/design-system/primitives'
 import { PercentStepper } from '../../../_parts/PercentStepper'
 import type { Step } from '../changes'
-import { generalRate, type EbayListing, type ListingGroup } from '../ebayListings'
+import { generalRate, homeOf, type EbayListing, type ListingGroup } from '../ebayListings'
 import { count, money, ordersWords, percent, readNumber } from '../format'
 import { Go, GoesTo, NotRead, Reading, Table } from '../parts'
 import { getJson, noteChange } from '../read'
@@ -126,7 +126,7 @@ export function TakeOutWindow({ list, testMode, onClose, onChanged }: { list: Eb
 /** One product in one market: which of its listings should get the ads? */
 export function WinsWindow({ g, testMode, onClose, onChanged }: { g: ListingGroup; testMode: boolean; onClose: () => void; onChanged: Changed }) {
   const boxes = useBoxes(), flow = useFlow(onChanged, testMode), [how, setHow] = useState<'all' | 'best' | 'pick'>(g.best ? 'best' : 'pick'), [on, setOn] = useState<string[]>(g.listings.filter((l) => l.runs.some((r) => r.general)).map((l) => l.key))
-  const home = useMemo(() => { const from = g.best ?? g.listings.find((l) => l.runs.some((r) => r.general)); const r = from?.runs.find((x) => x.general); return r && from ? { id: r.id, name: r.name, marketplace: from.marketplace, rate: r.ratePct ?? 8 } : null }, [g])
+  const home = useMemo(() => homeOf(g), [g])
   const [rate, setRate] = useState(home?.rate ?? 8), want = new Set(how === 'all' ? g.listings.map((l) => l.key) : how === 'best' ? (g.best ? [g.best.key] : []) : on)
   const steps = g.listings.flatMap((l) => { const has = l.runs.some((r) => r.general); return want.has(l.key) && !has && home ? [promoteStep(lineOf(l), home, rate, '')] : !want.has(l.key) && has ? removeSteps(l) : [] })
   const main = g.listings.find((l) => l.main), lost = g.listings.filter((l) => l.clicks > 0 && !l.orders), lostFees = whole(lost, (l) => l.feesCents), out = steps.filter((s) => s.stops).length, done = flow.phase === 'done'

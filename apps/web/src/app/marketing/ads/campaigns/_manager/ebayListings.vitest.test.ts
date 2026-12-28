@@ -1,6 +1,6 @@
 /** eBay's listings under their products. Made-up listings. */
 import { describe, expect, it } from 'vitest'
-import { askListings, generalRate, listingGroups, type WireListing, type WireListings } from './ebayListings'
+import { askListings, generalRate, homeOf, listingGroups, type WireListing, type WireListings } from './ebayListings'
 
 const l = (itemId: string, over: Partial<WireListing> = {}): WireListing => ({
   itemId, marketplace: 'EBAY_IT', title: `Boot ${itemId}`, priceCents: 5000, currency: 'EUR', quantity: 9, matchStatus: 'MATCHED', imageUrl: null, listing: { linked: true, productId: 'p1', name: 'Trail Boot', aliasId: null, label: 'Main listing' }, breakEvenAdRatePct: 20, economicsStatus: 'OK',
@@ -23,6 +23,13 @@ describe('the listings of eBay', () => {
   })
   it('one listing alone is not "the best"', () => expect(groups.find((g) => g.market === 'DE')!.best).toBeNull())
   it('its rate comes from its ad', () => expect(generalRate(groups.find((g) => g.name === 'Trail Boot' && g.market === 'IT')!.listings[1]!)).toBe(8))
+  it('a listing without an ad joins the campaign of the best one, or of a sister when the best one has none', () => {
+    const boots = (...listings: WireListing[]) => listingGroups({ products: [{ ...wire.products[0]!, listings }], unmatchedListings: [] }, new Map([['c1:1', 8], ['c1:2', 25]]))[0]!
+    expect(homeOf(boots(l('1'), alias('2', 5)))).toEqual({ id: 'c1', name: 'General IT', marketplace: 'EBAY_IT', rate: 25 })
+    // The best one is out: before, there was no campaign to join, and "Only the best one" took the sisters out and promoted nobody.
+    const out = boots(l('1'), alias('2', 5, { campaigns: [] })); expect(out.best?.itemId).toBe('2'); expect(homeOf(out)).toEqual({ id: 'c1', name: 'General IT', marketplace: 'EBAY_IT', rate: 8 })
+    expect(homeOf(boots(l('1', { campaigns: [] }), alias('2', 5, { campaigns: [] })))).toBeNull()
+  })
   it('filters: any tick in one, all filters together', () => {
     expect(ask({ picks: { match: ['unmatched', 'no_cost'] } })).toEqual(['4', '5'])
     expect(ask({ picks: { runs: ['no_ads'], match: ['matched'] } })).toEqual(['4'])
