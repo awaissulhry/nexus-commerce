@@ -21,7 +21,7 @@
  * Then give the page its row in `menu.ts`: its address, `where: true` when it follows the choice, no `planned` any more;
  * and take away the rows and pages of today whose job it does now.
  */
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { WhereBar, type WhereBarProps } from '../_where/WhereBar'
 import { AdsPageHead, type AdsPageHeadProps } from './AdsBand'
 import styles from './frame.module.css'
@@ -33,6 +33,8 @@ export interface AdsPageProps extends AdsPageHeadProps {
 }
 
 export function AdsPage({ where, children, ...head }: AdsPageProps) {
+  // The scroll box keeps room for its bar, and a page cannot paint there: the box itself takes the ground of the page, or a dark page has a light strip at its right side.
+  useEffect(() => { const box = document.getElementById('main-content'); box?.classList.add('nds-theme-responsive'); return () => box?.classList.remove('nds-theme-responsive') }, [])
   return (
     <div className={`nds-theme-responsive ${styles.page}`}>
       <AdsPageHead {...head} bar={where ? <WhereBar {...(where === true ? {} : where)} /> : undefined} />
