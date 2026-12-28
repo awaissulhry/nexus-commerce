@@ -21,6 +21,8 @@ export function stateOf(s: AdsStart): { words: string; tone: Tone } {
   if (s.arrived < s.asked) return { words: `${s.arrived} of ${s.asked} arrived`, tone: 'warning' }
   return s.state === 'part' ? { words: 'Only a part', tone: 'warning' } : { words: s.asked === 1 ? 'Arrived' : `${s.arrived} of ${s.asked} arrived`, tone: 'positive' }
 }
+/** The name with its market, once: many names say the market themselves. */
+export const startName = (s: Pick<AdsStart, 'name' | 'market'>): string => (!s.market || s.name.split(/[^\p{L}\p{N}]+/u).includes(s.market) ? s.name : `${s.name} ${s.market}`)
 export const byWords = (s: AdsStart): string => (s.by.you ? 'You' : s.by.name ?? 'Not known')
 /** eBay General has no budget: it costs a part of each sale. No number at all: it is hidden from this person, or not known. */
 export const dayWords = (s: Pick<AdsStart, 'channel' | 'maker' | 'dailyBudgetCents' | 'currency'>): string => (s.dailyBudgetCents != null ? money(s.dailyBudgetCents, s.currency) : s.channel === 'ebay' && s.maker !== 'ebay-priority' && s.maker !== 'ebay-smart' ? 'Per sale' : '–')
