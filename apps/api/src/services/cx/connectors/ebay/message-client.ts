@@ -10,6 +10,7 @@
  * What eBay's contract says (its OpenAPI file): `conversation_type` is required (FROM_MEMBERS = people, FROM_EBAY = notices
  * of eBay); at most 50 entries a page; `start_time` works only for FROM_MEMBERS; a conversation names the listing it is
  * about, never the order; the order of the entries is not promised, so no caller may rely on it.
+ * What eBay really does (live, 28 December 2026): the list of FROM_EBAY named no `latestMessage`, so no caller may count on it.
  */
 import prisma from '../../../../db.js'
 import { workspaceIdForQuery } from '../../../../lib/workspace-context.js'
@@ -40,6 +41,10 @@ export interface EbayConversation {
   /** The eBay item number the conversation is about; null = none named. */
   itemId: string | null
   latest: EbayMessage | null
+  /** When it began. Null = eBay did not say. */
+  createdAt: Date | null
+  /** How many messages in it are not opened yet. Null = eBay did not say. */
+  unread: number | null
 }
 export interface EbayPage<T> { rows: T[]; more: boolean }
 
@@ -127,7 +132,7 @@ export async function listConversations(account: EbayMessageAccount, input: { ty
   const rows = list.map(record).map((row): EbayConversation => {
     const id = text(row.conversationId)
     if (!id) throw new EbayMessageReadError('invalid_response')
-    return { id, type: input.type, title: text(row.conversationTitle), itemId: row.referenceType === 'LISTING' ? text(row.referenceId) : null, latest: row.latestMessage ? messageOf(row.latestMessage) : null }
+    return { id, type: input.type, title: text(row.conversationTitle), itemId: row.referenceType === 'LISTING' ? text(row.referenceId) : null, latest: row.latestMessage ? messageOf(row.latestMessage) : null, createdAt: date(row.createdDate), unread: typeof row.unreadCount === 'number' ? row.unreadCount : null }
   })
   return { rows, more: hasMore(body, offset, list.length) }
 }
