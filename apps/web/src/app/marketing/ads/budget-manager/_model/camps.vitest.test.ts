@@ -41,7 +41,7 @@ describe('changes and their steps', () => {
   })
   it('the start value and the lock stay in Nexus, and have a way back', () => {
     const c = camp(), [start, lock] = stepsOf([c], { [campKey(c.id, 'start')]: null, [campKey(c.id, 'may')]: false })
-    expect(start).toMatchObject({ to: 'nexus', req: { body: { budgetBaselineCents: null } }, back: { body: { budgetBaselineCents: 800 } } }); expect(lock).toMatchObject({ next: 'No', req: { body: { pinBudget: true } } })
+    expect(start).toMatchObject({ to: 'nexus', req: { body: { budgetBaselineCents: null } }, back: { body: { budgetBaselineCents: 800 } } }); const at = `/api/advertising/campaigns/${c.line.id}/pins`; expect(lock).toMatchObject({ next: 'No', req: { path: at, body: { pinBudget: true } }, back: { path: at, body: { pinBudget: false } } })
     expect(reviewSteps([start!, lock!]).map((r) => r.what)).toEqual(['Start value', 'Nexus may change the budget'])
     const closed = camp({ access: { mayWrite: 'only_you', why: null } }); expect(maySteps(closed, true)).toMatchObject([{ what: 'Nexus may write' }]); expect(maySteps(closed, false)).toHaveLength(1)
   })
