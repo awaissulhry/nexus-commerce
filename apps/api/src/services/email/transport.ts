@@ -241,4 +241,19 @@ export async function sendEmail(msg: EmailMessage): Promise<SendResult> {
   }
 }
 
+/**
+ * Why a mail did not go, for the person who pressed: never the raw words of the service. A sender whose domain the service does not
+ * know, or a key it does not take, is nothing the person can mend by looking at the address they typed.
+ */
+export function mailRefusedWords(result: SendResult, from?: string): string {
+  if (result.noAnswer) return 'The mail service gave no answer. The mail may have arrived: look before you send it again.'
+  const why = result.error ?? ''
+  if (/verif/i.test(why)) {
+    const domain = /@([^>\s]+)/.exec(from ?? defaultFrom())?.[1]
+    return `The mail service does not send for ${domain ? `“${domain}”` : 'our address'} yet. This domain must be set up at the mail service first. No mail went out.`
+  }
+  if (/api.?key|restricted|unauthori[sz]ed/i.test(why)) return 'The mail service did not take our key. The person who looks after the server must put it right. No mail went out.'
+  return 'The mail service did not take the mail. Look at the address, then try again.'
+}
+
 export const __test = { isReal, defaultFrom, encodeAttachment, isHeaderName, mailHeaders }
