@@ -18,10 +18,12 @@ import { Swap } from '../../_parts/Swap'
 
 /** Why the yes waits. Without the tax nobody can say if the goal loses money: it needs the tick. */
 export const goalHeld = (look: Pick<StrategyPreview, 'direction' | 'mayRaise'> | null, noTax: boolean, sure: boolean): string | null => (!look ? 'Nexus is still looking' : look.direction === 'same' ? 'It is this already' : look.direction === 'raise' && !look.mayRaise ? 'To let ads cost more needs the right to raise limits' : noTax && !sure ? 'Tick the box first' : null)
+/** The target is one group for the server: its kind and the number. Sent as two fields it is refused, and nothing can be saved. */
+export const goalBody = (productId: string, market: string, pct: number): StrategyChangeBody => ({ channel: 'AMAZON', market, level: 'product', productId, op: 'set', values: { target: { kind: 'ACOS', pct } }, reason: 'Set on the page of the product' })
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function GoalWindow({ id, name, market, now, leaves, target, onClose, onSaved }: { id: string; name: string; market: string; now: number | null; leaves: Limits; target: number; onClose: () => void; onSaved: (words: string, undo: () => Promise<string | null>) => void }) {
   const [look, setLook] = useState<StrategyPreview | null>(null), [bad, setBad] = useState<string | null>(null), [busy, setBusy] = useState(false), [round, setRound] = useState(0), [sure, setSure] = useState(false), noTax = isWithoutTax(leaves)
-  const [body] = useState((): StrategyChangeBody => ({ channel: 'AMAZON', market, level: 'product', productId: id, op: 'set', values: { targetKind: 'ACOS', targetPct: target }, reason: 'Set on the page of the product' }))
+  const [body] = useState(() => goalBody(id, market, target))
   useEffect(() => { let live = true; setBad(null); strategyApi.preview(body).then((p) => { if (live) setLook(p) }, (e) => { if (live) setBad(why(e)) }); return () => { live = false } }, [body, round])
   const own = look?.shadowedCount ?? 0
   const save = async () => {

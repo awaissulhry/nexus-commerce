@@ -14,7 +14,7 @@ vi.mock('@/lib/auth/AuthProvider', async (original) => ({ ...(await original<typ
 vi.mock('next/link', () => ({ default: ({ href, children, prefetch: _p, ...rest }: { href: string; children?: unknown; prefetch?: boolean }) => createElement('a', { href, ...rest }, children as never) }))
 vi.mock('next/dynamic', () => ({ default: () => () => createElement('i', { 'data-graph': true }) }))
 vi.mock('@/design-system/components', async (original) => ({ ...(await original<typeof import('@/design-system/components')>()), Modal: ({ title, subtitle, footer, children }: Record<string, never>) => createElement('section', {}, title, subtitle, children, footer) }))
-const { leavesAt } = await import('./one'), { PlanTab } = await import('./PlanTab'), { MoneyTab } = await import('./MoneyTab'), { StockTab } = await import('./StockTab'), { SizesTab } = await import('./SizesTab'), { WordsTab } = await import('./WordsTab'), { HistoryTab, happenedLine } = await import('./HistoryTab'), { StageWindow } = await import('./StageWindow'), { GoalWindow, goalHeld } = await import('./GoalWindow')
+const { leavesAt } = await import('./one'), { PlanTab } = await import('./PlanTab'), { MoneyTab } = await import('./MoneyTab'), { StockTab } = await import('./StockTab'), { SizesTab } = await import('./SizesTab'), { WordsTab } = await import('./WordsTab'), { HistoryTab, happenedLine } = await import('./HistoryTab'), { StageWindow } = await import('./StageWindow'), { GoalWindow, goalBody, goalHeld } = await import('./GoalWindow')
 
 const no = () => undefined, got = <T>(data: T | null, error: string | null = null): Read<T> => ({ data, error, loading: false, at: 1, again: async () => {} }), draw = (c: unknown, p: object) => renderToStaticMarkup(createElement(c as never, p as never))
 const piece = adsPiece({ priceCents: 12200, taxPct: 22, taxInside: true, costCents: 4000, feeCents: 1220, shippingCents: 600, returnsCents: null })
@@ -40,6 +40,9 @@ describe('Money', () => {
   it('hidden is not the same as not known: who may not see it reads which permission is missing', () => {
     const piece = { ...cash.places[0]!.piece, feeCents: null, costCents: null, shippingCents: null, returnsCents: null, leftCents: null, missing: [] }; may.money = false
     try { const html = draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [{ ...cash.places[0], piece, todayPct: null }] }) })); expect(html).toContain('You need the permission to see margins: the cost, the fees'); for (const t of ['not known', 'Not known', 'no goal of its own']) expect(html).not.toContain(t) } finally { may.money = true }
+  })
+  it('a goal goes out as the one group that the server takes, a kind and a whole number: as two fields it was refused, and no goal could be saved here', () => {
+    expect(goalBody('lamp', 'IT', 30)).toMatchObject({ channel: 'AMAZON', market: 'IT', level: 'product', productId: 'lamp', op: 'set', values: { target: { kind: 'ACOS', pct: 30 } } })
   })
   it('a market whose tax nobody filled in: the three goals stay closed with the reason, 52% is never offered, and only a number of your own can be looked at', () => {
     // What the server says for an empty row of the market (`taxOf`): the tax is inside, nobody knows how much.
