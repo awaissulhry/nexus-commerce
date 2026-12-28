@@ -545,7 +545,15 @@ export interface EvaluateRuleArgs {
    * reach instead of ringing every operator's bell (which a tick's dry run still does, by design).
    */
   noPersist?: boolean
+  /**
+   * A replenishment rule as it stands in an open form, NOT stored (Rules › "Test on today's data",
+   * replenishment/rule-draft-test.service.ts): it is evaluated in place of a stored one. Always a preview, whatever else the caller says:
+   * a dry run that writes nothing and tells nobody. `ruleId` is then only the name the actions see. Its runs a day are the caller's to count.
+   */
+  draft?: DraftRule
 }
+
+export interface DraftRule { trigger: string; conditions: unknown; actions: unknown; maxValueCentsEur: number | null }
 
 export interface EvaluateRuleResult {
   ruleId: string
@@ -690,9 +698,17 @@ async function adsRunTimeCeiling(actions: unknown, opts: { harvestAutoConfirmed?
   }
 }
 
-export async function evaluateRule(args: EvaluateRuleArgs): Promise<EvaluateRuleResult> {
+type StoredRule = NonNullable<Awaited<ReturnType<typeof prisma.automationRule.findUnique>>>
+/** A rule of a form in the shape of a stored one: off, in dry run, with no limit of runs. */
+const draftRow = (id: string, draft: DraftRule): StoredRule => ({
+  id, name: 'Not saved', domain: 'replenishment', enabled: false, dryRun: true, autonomyLevel: null, maxExecutionsPerDay: null, maxWritesPerDay: null,
+  trigger: draft.trigger, conditions: draft.conditions, actions: draft.actions, maxValueCentsEur: draft.maxValueCentsEur,
+} as unknown as StoredRule)
+
+export async function evaluateRule(input: EvaluateRuleArgs): Promise<EvaluateRuleResult> {
+  const args: EvaluateRuleArgs = input.draft ? { ruleId: input.ruleId, context: input.context, draft: input.draft, forceDryRun: true, isTestRun: true, ignoreEnabled: true, noPersist: true } : input
   const startedAt = Date.now()
-  const rule = await prisma.automationRule.findUnique({ where: { id: args.ruleId } })
+  const rule = args.draft ? draftRow(args.ruleId, args.draft) : await prisma.automationRule.findUnique({ where: { id: args.ruleId } })
   if (!rule) {
     return {
       ruleId: args.ruleId,

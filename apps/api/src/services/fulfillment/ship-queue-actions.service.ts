@@ -18,8 +18,8 @@
  *   wakeOrders(ids, actor)             POST /fulfillment/outbound/orders/wake     — ends either
  *
  * Hold and release move shipments only through the state table (shipment-state.ts moveShipment), a row at a time,
- * only if it is still in the status read. An order with no live shipment that is not late is reported per id in `skipped` (create
- * the shipment first; or let the order wait, which needs none). `actor` = the signed-in user (the route
+ * only if it is still in the status read. An order with no live shipment that is not late is reported per id in `skipped`: it can only
+ * wait until a time (snooze with `hold: true`). `actor` = the signed-in user (the route
  * passes requestUserId); it goes on the audit rows and on shipSnoozedBy. Nothing here touches stock.
  */
 import prisma from '../../db.js'
@@ -101,7 +101,7 @@ export async function holdOrders(body: unknown, actor: string, options: MoveOpti
     if (list.length === 0) {
       const late = options.expect ? null : await prisma.$transaction((tx) => holdUntilReleased(tx, { orderId, reason, actor, now: heldAt }))
       if (late?.ok) heldOrders++
-      else skipped.push(late && late.ok === false && late.code !== 'NOT_LATE' ? { orderId, reason: skipOf(late.code), detail: late.words } : { orderId, reason: 'NO_SHIPMENT', detail: 'The order has no shipment yet; create one first.' })
+      else skipped.push(late && late.ok === false && late.code !== 'NOT_LATE' ? { orderId, reason: skipOf(late.code), detail: late.words } : { orderId, reason: 'NO_SHIPMENT', detail: 'It has no shipment yet and is not late: choose until when it waits.' })
       continue
     }
     let movedHere = 0

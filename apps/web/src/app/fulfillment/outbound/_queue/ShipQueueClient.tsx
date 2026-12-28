@@ -6,7 +6,7 @@
  *
  *   Ready to ship       no shipment yet, stock covers every line
  *   Waiting for stock   no shipment yet, a line is short (or has no product linked)
- *   On hold             the order's shipment is held (release it to ship)
+ *   On hold             the order's shipment is held, or a person holds the order before it has one (release it to ship)
  *   Snoozed             put aside until a time; it comes back by itself
  *
  *   Above the grid (scrolls away)  the carrier onboarding banner, the tabs, the Due bar (its chips filter by ship-by)
@@ -14,8 +14,8 @@
  *   Grid (GridCard dock, fill)     one API page at a time; real multi-select (an order that a person must look at first says
  *                                  why in its row and starts without its tick, useAskTicks); ticking the whole page offers "Select all
  *                                  N matching" (O02d: the bulk then reads every matching order, 200 a page, and acts in
- *                                  calls of 200); the bulk bar (O04): Create n shipments · Hold (held: it works through
- *                                  a shipment) · Release · Snooze until… · Wake · Clear; Waiting for stock adds Ship what
+ *                                  calls of 200); the bulk bar (O04): Create n shipments · Hold (the window of Orders; its
+ *                                  toast has Undo) · Release · Snooze until… · Wake · Clear; Waiting for stock adds Ship what
  *                                  we have (part shipment: the rest waits on hold) and has no Carrier · rate column;
  *                                  Export CSV / Export ticked at the right; the row's own action (a short row on every
  *                                  tab but On hold also offers Ship what we have, O03); a row (or Enter) opens the
@@ -27,7 +27,7 @@
  *   Footer                         the pager, and ONE info icon with the keys
  *   Phone (≤ 760 px)               board O02ShipQueuePhone: scan and refresh as icons by the title (scan opens the box), the banners, scrolling tabs, the
  *                                  Due bar (chips scroll sideways) and a one-line Today, then the DS card list (QueueCards) instead of the grid — search,
- *                                  "Filters (n)", Select → ticks → Create n shipments / Release / Snooze… / Clear; each
+ *                                  "Filters (n)", Select → ticks → Create n shipments / Hold / Release / Snooze… / Clear; each
  *                                  card's own buttons are the grid's Action cell; the pager only past one page; no keys
  *
  * Columns (board O02ShipQueue): Order · Buyer · Ship to · Items · Stock · Value · Ship by · Carrier · rate · Action.
@@ -74,6 +74,9 @@ import { ReadError } from '../../_ui/ReadError'
 import { ScanBox } from '../_ui/ScanBox'
 import { useAskTicks } from '../_ui/useAskTicks'
 import { waitForYou } from '../_lib/askFirst'
+import { HoldWindow, type HoldPress } from '../../../orders/_window/HoldWindow'
+import type { HoldPlan } from '../../../orders/_window/holdModel'
+import { UndoWords } from '../../../insights/_parts/UndoWords'
 import { OUTBOUND_ROOT, outboundHref } from '../_lib/outboundRoutes'
 import {
   OUTBOUND_SHIPMENTS, SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
@@ -81,12 +84,13 @@ import {
 } from '../_lib/outboundParams'
 import { actionWidthToSet, partShipShown, rateWidthToSet, shipQueueColumns, stockWidthToSet, type RowVerbs } from './queueColumns'
 import {
-  REST_HERE, CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
+  REST_HERE, CHANNEL_LABEL, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
   PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier, cardCountWords, orderCountWords, queueKeyHints,
   sameHeldRows, type BulkRate, type OrderPrice, type PriceRead, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
 import { PartShipButton } from './PartShipButton'
+import { amazonLate, holdWords, planOf, runHold, undoHold } from './holdRun'
 import { QueueCards } from './QueueCards'
 import { EndState } from '@/design-system/components/EndState'
 import { usePageKeys } from '@/lib/page-keys'
@@ -132,6 +136,9 @@ interface Loaded { key: string; data: QueueAnswer | null; error: string | null; 
  * (Retry sends only the failed, through the same verb).
  */
 interface CreateResult { kind: ResultKind; tally: CreateTally; asked: QueueOrder[] }
+
+/** The open "Hold" window: its orders, what a hold does to each, and what went wrong at the last press. */
+interface Holding { orders: QueueOrder[]; plan: HoldPlan; problem: string | null }
 
 /** The "Shipment created" banner (O02b): which create it belongs to, and its state (`createdBanner.ts`). */
 interface Created { gen: number; orderId: string; ref: string; state: BannerState }
@@ -757,7 +764,8 @@ function ShipQueue() {
       const failed = verbFailedWords(tally)
       if (failed && tally.changed === 0 && tally.skipped.length === 0) toast(tally.firstError ?? failed, 'danger')
       else {
-        const words = verbResultWords(verb, tally.changed, tally.skipped.length, tally.until)
+        const left = new Set(tally.skipped.map((x) => x.orderId))
+        const words = verbResultWords(verb, tally.changed, tally.skipped.length, tally.until, orders.filter((o) => !o.hold && !left.has(o.id)).length)
         const skipped = tally.skipped.length ? ` ${tally.skipped.slice(0, 3).map((x) => skipWords(x, label(x.orderId))).join('; ')}` : ''
         toast(`${words.words}${skipped}${failed ? ` ${failed}` : ''}`, failed ? 'warning' : words.tone)
       }
@@ -766,6 +774,39 @@ function ShipQueue() {
       void load()
     })
   }, [confirm, withBusy, toast, clearSelection, load])
+
+  // Hold: the window of Orders for the orders of the press, then the calls. A held order stands under On hold until Release or its time.
+  const [holding, setHolding] = useState<Holding | null>(null)
+  const holdFrom = useRef<HTMLElement | null>(null)
+  const askHold = useCallback(async (orders: QueueOrder[]) => { setHolding({ orders, plan: planOf(orders, new Date()), problem: null }) }, [])
+  const doHold = useCallback(async ({ orders, plan }: Holding, press: HoldPress) => {
+    setHolding((h) => h && { ...h, problem: null })
+    await withBusy(orders.map((o) => o.id), async () => {
+      const run = await runHold(plan, press)
+      const { tone, words } = holdWords(run)
+      if (run.held.length > 0) emitInvalidation({ type: 'shipment.updated', meta: { count: run.held.length } })
+      // Nothing went: the window stays, with what was typed, and says why.
+      if (run.held.length === 0) { setHolding((h) => h && { ...h, problem: words }); void load(); return }
+      // The Undo gives back what was there: not offered when the hold took the place of a snooze or a question.
+      const was = new Map(orders.map((o) => [o.id, o]))
+      const free = run.held.every((id) => { const o = was.get(id); return !!o && !o.snoozedUntil && !o.wait })
+      const undo = async () => {
+        const wrong = await undoHold(run.held)
+        emitInvalidation({ type: 'shipment.updated', meta: { count: run.held.length } })
+        void load()
+        return wrong
+      }
+      toast(free ? <UndoWords words={words} undo={undo} after={run.held.length === 1 ? 'Released. It is back in the queue.' : 'Released. They are back in the queue.'} /> : words, tone, { duration: 10_000 })
+      setHolding(null)
+      clearSelection()
+      void load()
+    })
+  }, [withBusy, toast, clearSelection, load])
+  /** The window closes: to the button that opened it, else to where the person stood, else to the search (on a phone the cards take the focus: Select). */
+  const afterHold = useCallback((): HTMLElement | null => {
+    const from = holdFrom.current
+    return hostRef.current?.querySelector<HTMLElement>('[data-press="hold"]') ?? (from?.isConnected && from !== document.body ? from : searchRef.current)
+  }, [])
 
   // ── One bulk at a time (a second press while one is open sends nothing); the verbs hold with "Working…" meanwhile ──
   const [running, setRunning] = useState(false)
@@ -778,6 +819,10 @@ function ShipQueue() {
     const orders = await bulkTargets(words)
     if (orders && orders.length > 0) await act(orders)
   }), [runner, bulkTargets])
+  const holdTargets = useCallback((read: () => Promise<QueueOrder[] | null>) => {
+    holdFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    return runner.run(async () => { const orders = await read(); if (orders && orders.length > 0) await askHold(orders) })
+  }, [runner, askHold])
   const rowOf = useCallback((id: string) => rows.filter((r) => r.id === id), [rows])
 
   // The row action reads the latest verbs through the ref; a busy change redraws the action cells.
@@ -836,6 +881,7 @@ function ShipQueue() {
     { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r) openOrder(r.id) } },
     // A key starts at most one run, like the buttons (the runner refuses a second while one is open).
     { key: 'c', label: 'Create shipments', run: () => void runner.run(async () => doCreate(await targetOrders(BULK_VERB_WORDS.create))), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : buyingLabel ? BUYING : false },
+    { key: 'h', label: 'Hold', run: () => void holdTargets(() => targetOrders(BULK_VERB_WORDS.hold)), disabled: !actions.hold ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : false },
     { key: 'z', label: 'Snooze 1 hour', run: () => void runner.run(async () => doVerb('snooze', await targetOrders(BULK_VERB_WORDS.snooze), '1h')), disabled: !actions.snooze ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : false },
     ...TAB_DEFS.map((t) => ({ key: t.key, label: t.label, run: () => setState((q) => ({ ...q, tab: t.id, page: 1 })) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
@@ -934,12 +980,13 @@ function ShipQueue() {
       {actions.partShip && (
         <PartShipButton onClick={() => void onTargets(BULK_VERB_WORDS.partShip, doPartShip)()} heldReason={held ?? (allMatching || selected.some((r) => r.stockState === 'SHORT') ? undefined : 'No ticked order is short of stock')} />
       )}
-      {actions.release ? (
+      {actions.release && (
         <Button size="sm" onClick={() => void onTargets(BULK_VERB_WORDS.release, (o) => doVerb('release', o))()} heldReason={held}>
           <PlayCircle size={13} aria-hidden /> <SelectionLabel>Release</SelectionLabel>
         </Button>
-      ) : (
-        <Button size="sm" heldReason={HOLD_HELD_REASON}>
+      )}
+      {actions.hold && (
+        <Button size="sm" data-press="hold" onClick={() => void holdTargets(() => bulkTargets(BULK_VERB_WORDS.hold))} heldReason={held}>
           <PauseCircle size={13} aria-hidden /> <SelectionLabel>Hold</SelectionLabel>
         </Button>
       )}
@@ -1029,12 +1076,19 @@ function ShipQueue() {
         const again = retryOrders(failedIds, createFailed.asked)
         void (createFailed.kind === 'part' ? shipWhatWeHave(again) : createShipments(again))
       }} />}
+      {holding && (
+        <HoldWindow
+          number={holding.orders[0]?.channelOrderId ?? ''} who={holding.orders[0]?.customerName ?? null} count={holding.plan.timed.length + holding.plan.open.length}
+          shipBy={null} noParcel plan={holding.plan} amazonLate={amazonLate(holding.plan)} busy={running} problem={holding.problem} returnFocusTo={afterHold}
+          onClose={() => setHolding(null)} onHold={(press) => void runner.run(() => doHold(holding, press))}
+        />
+      )}
       {confirm.element}
     </>
   )
 
   // ── Phone (≤ 760 px, board O02ShipQueuePhone): the scan box in the page, the cards instead of the grid ──
-  // The board leaves out the Views menu, Export, "Select all N matching", Hold, Wake and Ship what we have in the bulk
+  // The board leaves out the Views menu, Export, "Select all N matching", Wake and Ship what we have in the bulk
   // bar, the Sort control (its words stand by the count) and the key hint; the cards keep the row's own buttons.
   if (narrow) {
     const sortLabel = SORT_OPTIONS.find((o) => o.value === state.sort)?.label ?? ''
@@ -1045,6 +1099,7 @@ function ShipQueue() {
             <PackagePlus size={15} aria-hidden /> {bulkCreateLabel(ticked)}
           </Button>
         )}
+        {actions.hold && <Button data-press="hold" onClick={() => void holdTargets(() => bulkTargets(BULK_VERB_WORDS.hold))} heldReason={held}>Hold</Button>}
         {actions.release && <Button onClick={() => void onTargets(BULK_VERB_WORDS.release, (o) => doVerb('release', o))()} heldReason={held}>Release</Button>}
         {actions.snooze && (held
           ? <Button heldReason={held}>Snooze…</Button>

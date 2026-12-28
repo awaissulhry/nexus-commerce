@@ -7,6 +7,8 @@
  *   PUT /api/fulfillment/replenishment/rules                                 { rows: [{ productId, expectedUpdatedAt, ...fields }] }
  *   GET /api/fulfillment/replenishment/old-reorder-points                    points typed on the old Stock page that differ
  *   GET /api/fulfillment/replenishment/automation/rules/:id/on-sku?productId=   one automation rule on one SKU (rule-test.service.ts)
+ *   POST /api/fulfillment/replenishment/automation/rules/try                  a rule as it stands in the form, not saved, on all SKUs of now; a look
+ *                                                                            that writes nothing (rule-draft-test.service.ts), with the right to save rules
  *   GET  /api/fulfillment/replenishment/automation/state                     the level of all rules, and the last emergency stop
  *   PUT  /api/fulfillment/replenishment/automation/ceiling                   { to, from, acts? } (automation-state.service.ts)
  *   POST /api/fulfillment/replenishment/automation/start-again               { stoppedAt, on: [{ id, level }] }
@@ -19,6 +21,7 @@ import { FIELDS } from '@nexus/shared/permissions'
 import { sessionActor } from '../lib/auth/request-permission.js'
 import { seesPart } from '../lib/auth/sees-money.js'
 import { AutomationStateError, readAutomationState, saveCeiling, startAgain } from '../services/replenishment/automation-state.service.js'
+import { RuleDraftError, testRuleDraft } from '../services/replenishment/rule-draft-test.service.js'
 import { RuleTestError, testRuleOnSku } from '../services/replenishment/rule-test.service.js'
 import {
   RuleError, listOldPoints, listRules, parseExpectedUpdatedAt, parseRulePatch, readRule, saveRule, saveRules, type RuleSource,
@@ -88,6 +91,18 @@ export default async function replenishmentRulesRoutes(app: FastifyInstance) {
     } catch (err) {
       if (err instanceof RuleTestError) return reply.code(404).send({ ok: false, code: err.code, error: err.message })
       return fail(reply, err, 'test on a SKU', request.log)
+    }
+  })
+
+  app.post('/fulfillment/replenishment/automation/rules/try', async (request, reply) => {
+    try {
+      const body = (request.body ?? {}) as Record<string, unknown>
+      if (body.domain != null && body.domain !== 'replenishment') return reply.code(400).send({ ok: false, code: 'WRONG_DOMAIN', error: 'This route reaches replenishment rules only.' })
+      return await testRuleDraft(body)
+    } catch (err) {
+      if (err instanceof RuleDraftError) return reply.code(err.statusCode).send({ ok: false, code: err.code, error: err.message, fields: err.fields })
+      if (err instanceof RuleTestError) return reply.code(404).send({ ok: false, code: err.code, error: err.message })
+      return fail(reply, err, 'test a rule that is not saved', request.log)
     }
   })
 

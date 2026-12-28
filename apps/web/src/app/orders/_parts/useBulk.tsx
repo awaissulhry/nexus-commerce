@@ -122,8 +122,8 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
       const clocks = rows.filter((row) => list.includes(row.id)).map((row) => row.shipBy?.at).filter((at): at is string => !!at).sort()
       window_ = <HoldWindow count={list.length} number={rows.find((row) => row.id === list[0])?.number ?? ''} who={null} shipBy={clocks[0] ?? null} noParcel={false} amazonLate={lateAtAmazon(rows.filter((row) => list.includes(row.id)))} busy={busy} problem={wrong} onClose={close} onHold={({ reason, until, note }) => void run(async () => {
         const answer = await act.holdMany(list, reason, until)
-        if (note && answer.done) for (const id of list) await act.addNote(id, note)
-        return told(answer, 'on hold', list.length, () => act.release(list))
+        if (note) for (const id of answer.ids) await act.addNote(id, note)
+        return told(answer, 'on hold', list.length, () => act.release(answer.ids))
       })} />
     } else if (asked.what === 'tag') {
       window_ = <TagWindow count={list.length} has={list.length === 1 ? (rows.find((row) => row.id === list[0])?.tags ?? []).map((t) => t.name) : []} busy={busy} problem={wrong} onClose={close} onTag={(name, on) => void run(async () => {

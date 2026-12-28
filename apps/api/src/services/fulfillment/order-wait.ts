@@ -183,6 +183,18 @@ export const hiddenWhere = (now: Date): Prisma.OrderWhereInput => ({
 export const notHiddenWhere = (now: Date): Prisma.OrderWhereInput => ({
   AND: [NOT_STOPPED, { OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipSnoozeKind: { in: [...WAIT_KINDS] }, shipByDate: { lte: new Date(now.getTime() + MARGIN_MS) } }] }],
 })
+/** A person holds the order itself, with no parcel made yet: until a time, or until Release. */
+const PERSON_HOLDS = ['HOLD', UNTIL_RELEASED]
+/** `standsStill` says that a person holds it. It stands under "On hold" in the Ship queue, beside the held parcels; every other hidden order under "Snoozed". */
+export const heldByPerson = (order: WaitRow, now: Date = new Date()): boolean => PERSON_HOLDS.includes(standsStill(order, now)?.kind ?? '')
+export const heldByPersonWhere = (now: Date): Prisma.OrderWhereInput => ({
+  cancelOpen: null, changeOpen: null,
+  OR: [{ shipSnoozeKind: UNTIL_RELEASED }, { shipSnoozeKind: 'HOLD', shipSnoozedUntil: { gt: now }, OR: [{ shipByDate: null }, { shipByDate: { gt: new Date(now.getTime() + MARGIN_MS) } }] }],
+})
+/** Hidden, and not because a person holds it. Written out: a NOT is "unknown" for an empty column, and the order would stand in no tab. */
+export const putAsideWhere = (now: Date): Prisma.OrderWhereInput => ({
+  AND: [hiddenWhere(now), { OR: [{ cancelOpen: { not: null } }, { changeOpen: { not: null } }, { shipSnoozeKind: null }, { shipSnoozeKind: { notIn: PERSON_HOLDS } }] }],
+})
 /** `hiddenWhere` for one order. */
 export const isHidden = (order: WaitRow, now: Date = new Date()): boolean => !!cancelOf(order) || !!changeOf(order) || !!blockOf(order) || !!openHoldOf(order) || !!hiddenUntil(order, now)
 

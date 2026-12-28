@@ -54,7 +54,7 @@ describe('the order window', () => {
     expect(hero.desc).not.toContain('ships as ordered')
     // The row of the ship queue: the reason, and its Release.
     const queued = { stockState: 'READY' as const, snoozedUntil: null, shortLines: [], shortUnits: 0, wait: { kind: 'UNTIL_RELEASED', reason: 'Wait for stock' } }
-    expect([stockDetailOf(queued), rowActionsOf(queued, 'snoozed')]).toEqual(['Stands still: Wait for stock', { create: false, partShip: false, wake: true, release: false }])
+    expect([stockDetailOf(queued), rowActionsOf(queued, 'snoozed')]).toEqual(['Held: Wait for stock', { create: false, partShip: false, wake: true, release: false }])
   })
   it('"Let the parcel wait…": the longest end is 2 hours before ship-by; a shorter one only when it fits', () => {
     expect(waitChoices(at(26), NOW).map((c) => c.id)).toEqual(['latest', '4h', 'tomorrow'])
@@ -100,7 +100,8 @@ describe('the lists and the pack station', () => {
     const queued = { stockState: 'READY' as const, snoozedUntil: WAIT.until, shortLines: [], shortUnits: 0 }
     expect(rowActionsOf({ ...queued, wait: { kind: 'SIZE_CHECK', reason: WAIT.reason } }, 'snoozed')).toEqual({ create: false, partShip: false, wake: true, release: false })
     expect(rowActionsOf(queued, 'snoozed')).toMatchObject({ create: true, wake: true })
-    expect(stockDetailOf({ ...queued, wait: { kind: 'HOLD', reason: WAIT.reason } })).toMatch(/^Waits until .*: We asked the buyer/)
+    expect(stockDetailOf({ ...queued, wait: { kind: 'SIZE_CHECK', reason: WAIT.reason } })).toMatch(/^Waits until .*: We asked the buyer/)
+    expect(stockDetailOf({ ...queued, wait: { kind: 'HOLD', reason: 'Check the buyer' } })).toMatch(/^Held until .*: Check the buyer$/)
     expect(skipWords({ orderId: 'o1', reason: 'WAITS', detail: 'Its parcel waits.' })).toBe('o1 was left alone — Its parcel waits.')
   })
   it('Shipments: no price buys its label, alone or in a bulk run, and the row says why', () => {

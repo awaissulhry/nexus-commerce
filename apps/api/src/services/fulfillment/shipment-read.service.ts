@@ -22,7 +22,7 @@ import { voidUnconfirmedIds } from './void-unconfirmed.js'
 import { askField, asksOf } from './ask-first.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
-import { doesNotWaitWhere, hiddenUntil, hasPrintedLabel, hiddenWhere, notHiddenWhere, standsStill, WAIT_SELECT, type WaitRow } from './order-wait.js'
+import { doesNotWaitWhere, heldByPersonWhere, hiddenUntil, hasPrintedLabel, notHiddenWhere, putAsideWhere, standsStill, WAIT_SELECT, type WaitRow } from './order-wait.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
 import { notPaidIds, openPayments } from '../orders/unpaid.js'
 import { isStillPaid, notStillPaidWhere, stillPaidWhere } from './label-still-paid.js'
@@ -248,6 +248,9 @@ export function parseShipQueueTab(value: unknown): ShipQueueTab | null {
   return 'ready'
 }
 
+/** The On hold tab: the orders whose parcel is held, and the orders without a parcel that a person holds themselves. */
+export const heldTabWhere = (q: any, now: Date) => ({ OR: [pendingOrdersWhere(q, { shipments: 'onHold' }).where, { AND: [pendingOrdersWhere(q).where, heldByPersonWhere(now)] }] })
+
 /**
  * Outbound T6 — the Outbound nav badge (GET /sidebar/counts → operations.shipQueue): the orders on the Ready and
  * Waiting for stock tabs, one count. Ready and Waiting split the not-snoozed queue by stock, so together they are the
@@ -264,8 +267,9 @@ export async function shipQueueToShipCount(now: Date = new Date()): Promise<numb
  *   ready    no live shipment, not snoozed, stock covers every line
  *   waiting  no live shipment, not snoozed, stock short (or a line with no product link)
  *   unpaid   no live shipment, not snoozed, and the channel says: not paid (orders/unpaid.ts); never in the two above
- *   held     the order's shipment is ON_HOLD (release it to ship)
- *   snoozed  no live shipment, hidden until later, or its parcel waits (order-wait.ts; `wait` says why)
+ *   held     the order's shipment is ON_HOLD (`hold`), or it has none and a person holds the order itself (`wait` says why; order-wait.ts
+ *            heldByPerson): release it to ship
+ *   snoozed  no live shipment, hidden until later, or its parcel waits for a buyer or a channel (order-wait.ts; `wait` says why)
  * `counts.tabs` follows every filter (urgency too); the urgency / channel counts are for the chosen tab, without the
  * urgency filter, as in the legacy answer. READ ONLY.
  * `askFirst` on a row: why a person must look at this order first (ask-first.ts). `?askFirst=out` ("Select all n matching") leaves these
@@ -280,8 +284,8 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   const { now, t24, t48, t7d } = filtered
   const noUrgency = { ...q, urgency: undefined }
   const queueBase = pendingOrdersWhere(noUrgency).where
-  const heldFiltered = pendingOrdersWhere(q, { shipments: 'onHold' }).where
-  const heldBase = pendingOrdersWhere(noUrgency, { shipments: 'onHold' }).where
+  const heldFiltered = heldTabWhere(q, now)
+  const heldBase = heldTabWhere(noUrgency, now)
 
   // Readiness over the whole competing queue (no channel / search / urgency filter: they all share the stock).
   const [{ readiness, readyIds, shortIds, notPaidIds: unpaidIds }, payments] = await Promise.all([loadShipReadiness(
@@ -290,12 +294,13 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
     now,
   ), openPayments()])
 
-  // Held orders have a shipment, so they are never in the other three (whose base is "no live shipment").
+  // An order whose parcel is held has a shipment, so it is never in the others (whose base is "no live shipment"); one that a person holds
+  // without a parcel is hidden there, and `putAsideWhere` leaves it out of Snoozed.
   const tabClause = {
     ready: { AND: [notHiddenWhere(now), { id: { in: readyIds } }] },
     waiting: { AND: [notHiddenWhere(now), { id: { in: shortIds } }] },
     unpaid: { AND: [notHiddenWhere(now), { id: { in: unpaidIds } }] },
-    snoozed: hiddenWhere(now),
+    snoozed: putAsideWhere(now),
   }
   // The rest of a part shipment ("Ship what we have") whose stock is here now: said on its row, and a filter of the On hold tab.
   const restHereWhere = { id: { in: [...readiness].filter(([, r]) => r.stockState === 'READY').map(([id]) => id) }, shipments: { some: { status: 'ON_HOLD' as any, heldReason: 'Waiting for stock', deletedAt: null } } }
@@ -368,10 +373,10 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   const [display, asks, weights] = await Promise.all([
     rowDisplay({ productIds: items.flatMap((o: any) => o.items.map((it: any) => it.productId)), orderIds: items.map((o: any) => o.id) }),
     asksOf(out ? [] : items.map((o: any) => o.id)),
-    // A held order has its parcel and that parcel's price; the others ask for one on a press, and only a known weight has a price.
-    tab === 'held' ? null : productWeightGrams(items.flatMap((o: any) => o.items.map((it: any) => it.productId))),
+    // An order with a held parcel has that parcel's price; the others ask for one on a press, and only a known weight has a price.
+    productWeightGrams(items.filter((o: any) => !o.shipments?.length).flatMap((o: any) => o.items.map((it: any) => it.productId))),
   ])
-  const unweighed = (o: any) => (weights ? o.items.find((it: any) => !(it.productId && (weights.get(it.productId) ?? 0) > 0))?.sku as string | undefined : undefined)
+  const unweighed = (o: any) => (!o.shipments?.length ? o.items.find((it: any) => !(it.productId && (weights.get(it.productId) ?? 0) > 0))?.sku as string | undefined : undefined)
   const decorated = items.map((o: any) => {
     const prices = linePrices(o)
     const totalQuantity = o.items.reduce((n: number, it: any) => n + it.quantity, 0)

@@ -149,6 +149,15 @@ describe('ship queue cells', () => {
     expect(text(none)).toBe('No rate Ask again')
   })
 
+  it('🔴 Stock of an order that is held without a parcel: the kind, and the reason under it; a cancel at the channel says its reason too', () => {
+    const out = cell('stock', row({ hold: null, wait: { kind: 'UNTIL_RELEASED', reason: 'Wait for the address' } }), verbs({ tab: 'held' }))
+    expect(out).toContain('aria-label="On hold: Wait for the address"')
+    expect(text(out)).toMatch(/^Address .*Wait for the address$/)
+    expect(text(cell('stock', row({ hold: null, snoozedUntil: '2126-12-12T09:00:00.000Z', wait: { kind: 'HOLD', reason: 'Check the buyer' } }), verbs({ tab: 'held' })))).toMatch(/Check the buyer · until \S/)
+    expect(text(cell('action', row({ hold: null, wait: { kind: 'UNTIL_RELEASED', reason: 'x' } }), verbs({ tab: 'held' })))).toBe('Release')
+    expect(text(cell('stock', row({ wait: { kind: 'CANCEL', reason: 'A cancel is asked' } }), verbs({ tab: 'snoozed' })))).toBe('Stands still: A cancel is asked')
+  })
+
   it('Carrier · rate on hold: reading, the chip, no rate, needs a carrier', () => {
     const held = row({ hold: { shipmentId: 's1', heldAt: null, reason: 'Address check' } })
     expect(text(cell('rate', held))).toBe('Reading…')
