@@ -61,8 +61,6 @@ const useNeeds = () => (usePermission('financials.adspend.view') ? NEEDS_LEAVES 
 function Made({ reportId }: { reportId: string }) {
   const [q, put] = useAddress(), where = useWhere(), amazon = whereAsked('amazon', where), ready = where.ready && where.list.state !== 'reading', said = reportSaid(reportId), router = useRouter(), win = WINDOWS.find((w) => w === q.get('win')) ?? null, savedId = q.get('saved'), how = compareOf(q.get('cmp'))
   // ── what is asked ──
-  /** Who sees what the ads cost still may not see what a sale leaves. */
-  const needs = usePermission('financials.adspend.view') ? NEEDS_LEAVES : NEEDS_MONEY
   const days = daysOf(q), [own, setOwn] = useState<Pick<ReportParams, 'adProducts' | 'search' | 'groupBy' | 'columns' | 'sortCol' | 'sortDir' | 'page' | 'pageSize'> & { markets: string[] | null }>({ markets: null, adProducts: [], search: '', groupBy: [], columns: [], sortCol: null, sortDir: 'desc', page: 1, pageSize: 50 }), [round, setRound] = useState(0), [text, setText] = useState(''), [cur, setCur] = useState<string | null>(null)
   const markets = own.markets ?? amazon.markets ?? [], params = useMemo((): ReportParams => ({ reportId, from: days.from, to: days.to, marketplaces: markets, adProducts: own.adProducts, search: own.search, groupBy: own.groupBy, columns: own.columns, sortCol: own.sortCol, sortDir: own.sortDir, page: own.page, pageSize: own.pageSize }), [reportId, days.from, days.to, markets.join(), own]) // eslint-disable-line react-hooks/exhaustive-deps
   const change = useCallback((next: Partial<typeof own>) => setOwn((o) => ({ ...o, ...next, page: next.page ?? 1 })), [])
