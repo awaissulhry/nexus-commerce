@@ -87,7 +87,7 @@ const alertsWithoutMoney = (a: AdsTodayAlerts): AdsTodayAlerts => ({ ...a, alert
 const valueOut = (unit: string, v: string | null): string => (v === null ? '' : unit === 'money' && Number.isFinite(Number(v)) ? (Number(v) / 100).toFixed(2) : v)
 const COLUMNS = ['when', 'shop', 'market', 'who', 'name', 'what', 'about', 'campaign', 'before', 'after', 'unit', 'currency', 'changes', 'at the shop', 'why', 'error']
 
-/** The questions of eBay's rules have a right of their own (`/ebay-ads/automation/proposals/decide`): no other door may be wider. */
+/** "No", "Quiet" and "Ask again" to a rule need the right of the rules, for both shops, as eBay's own door does (`/ebay-ads/automation/proposals/decide`). */
 function mayAutomate(request: FastifyRequest): boolean {
   if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return true
   return !!request.__rbacResolved && hasPermission(request.__rbacResolved, FEATURES.adsAutomationManage)
@@ -134,7 +134,7 @@ const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
     const row = await addCustomEvent({ note: b.words ? `${b.note}\n${b.words}` : b.note, ...(b.product ? { entityType: 'PRODUCT', entityId: b.product } : {}), userId: personOf(request), ...past })
     return { ok: true, id: row.id }
   }))
-  app.post('/advertising/today/answers', (request, reply) => answer(reply, ANSWERS, request.body, async (b) => ({ results: await answerAsks(b.say, b.items, { by: personOf(request), days: b.days, mayEbay: mayAutomate(request) }) })))
+  app.post('/advertising/today/answers', (request, reply) => answer(reply, ANSWERS, request.body, async (b) => ({ results: await answerAsks(b.say, b.items, { by: personOf(request), days: b.days, mayRules: mayAutomate(request) }) })))
   app.post('/advertising/today/ideas', { bodyLimit: 2 * 1024 * 1024 }, (request, reply) => answer(reply, IDEAS_BODY, request.body, async (b) => { const id = personOf(request); return { results: await yesToIdeas(b.ideas, stopWindowOf((request.body as { stopWindow?: string }).stopWindow), id === 'operator' ? undefined : id) } }))
 }
 

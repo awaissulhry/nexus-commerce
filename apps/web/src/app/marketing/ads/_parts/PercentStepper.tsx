@@ -5,7 +5,7 @@
  * than the one the page holds and sends (`percentBox.ts`). Emptied, it shows that number again, selected, so the next digit takes its
  * place. `percentBox.vitest.test.ts` holds that no page takes the shared one bare.
  */
-import { useLayoutEffect, useRef, useState, type FocusEvent, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FocusEvent, type InputEvent } from 'react'
 import { NumberStepper, type NumberStepperProps } from '@/design-system/primitives'
 import { boxSays, whileTyping } from './percentBox'
 
@@ -19,7 +19,7 @@ export function PercentStepper(p: NumberStepperProps) {
     if (!how || !el) return
     el.focus({ preventScroll: true }); el.setSelectionRange(how === 'all' ? 0 : el.value.length, el.value.length)
   }, [again])
-  const typed = (e: FormEvent<HTMLInputElement>) => {
+  const typed = (e: InputEvent<HTMLInputElement>) => {
     p.onInput?.(e)
     const text = e.currentTarget.value, now = whileTyping(text, p)
     if (now === 'minus') p.onChange(0)

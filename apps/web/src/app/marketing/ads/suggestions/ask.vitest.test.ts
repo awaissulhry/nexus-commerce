@@ -1,7 +1,7 @@
 /** The questions in words, their filters, their order, and what one yes sends. Made-up names and numbers. */
 import { describe, expect, it } from 'vitest'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
-import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, keyDoes, linkedToNothing, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
+import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, heldOf, keyDoes, linkedToNothing, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
 import { switchedOn } from './columnsBefore'
 import { afterAnswer, linesNow } from '../_shared/waitingList'
 import { stayWords } from './LimitsWindow'
@@ -15,6 +15,13 @@ const ask = (p: Partial<AdsTodayAsk> = {}): AdsTodayAsk => ({
   askedAt: '2026-03-10T06:00:00Z', seenAt: null, strong: null, atOnce: false, set: null, noYes: null, own: true, lands: [], ...p,
 })
 const land = (campaign: string) => ({ campaign, group: null, match: 'EXACT', bidCents: 40 })
+
+describe('who may press what', () => {
+  const rule = ask(), ebay = ask({ from: 'ebay', channel: 'ebay' }), idea = ask({ from: 'idea' }), of = (what: 'yes' | 'no', held: string | null, rules: string | null) => [[rule], [ebay], [idea], [idea, rule], [idea, ebay]].map((asks) => heldOf(asks, what, held, rules))
+  it('🔴 without the right of the rules "No" is closed for a rule of both shops, and the button says why before the press', () => expect(of('no', null, 'R')).toEqual(['R', 'R', null, 'R', 'R']))
+  it('a yes to eBay needs that right too, as eBay asks for it; one to Amazon does not', () => expect(of('yes', null, 'R')).toEqual([null, 'R', null, null, 'R']))
+  it('who may change no campaign may press nothing; who has both rights may press all', () => { expect(of('yes', 'C', 'R')).toEqual(['C', 'C', 'C', 'C', 'C']); expect([...of('yes', null, null), ...of('no', null, null)].every((x) => x === null)).toBe(true) })
+})
 
 describe('a question in words', () => {
   it('says its place and its proof', () => {
