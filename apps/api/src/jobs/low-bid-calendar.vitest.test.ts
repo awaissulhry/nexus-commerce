@@ -27,6 +27,7 @@ vi.mock('../services/advertising/ads-api-client.js', (original) => amazonMock(or
 vi.setConfig({ testTimeout: 120_000 })
 
 const { runRankDefendCron } = await import('./ad-rank-defend.job.js')
+const { runDaypartingOnce } = await import('./ad-dayparting.job.js')
 const { runLowBidWatchOnce } = await import('./ads-low-bid-watch.job.js')
 const { drainAdsSyncOnce } = await import('../workers/ads-sync.worker.js')
 const { deleteRankScheduleGroup, saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
@@ -279,6 +280,21 @@ describe('a person sets a bid while an engine goes through the bids of the campa
     at('2026-12-28T11:00:00Z'); await quarter(); await quarter()
     expect(standsAtAmazon()).toEqual(wanted())
     await nothingLeft('after the hour')
+  })
+
+  // The bid is set and at Amazon before the read number `nth` of the keywords is answered.
+  it.each((['begins', 'changes', 'ends'] as const).flatMap((when) => [1, 2, 3, 4].map((nth) => ({ when, nth }))))('an hour of the classic multiplier $when: the new bid is the normal one ($nth)', async ({ when, nth }) => {
+    await account('2026-12-28T09:50:00Z')
+    await inside(() => db().adSchedule.create({ data: { campaignId: 'c1', name: 'classic', enabled: true, timezone: 'Europe/Rome', windows: [{ startHour: 0, endHour: 11 }, { startHour: 11, endHour: 12, bidMultiplierPct: 20 }, { startHour: 12, endHour: 13, bidMultiplierPct: 50 }, { startHour: 13, endHour: 24 }] as never } as never }))
+    const run = async (clock: string) => { at(clock); for (let i = 0; i < 3; i++) { await inside(() => runDaypartingOnce()); await drain(); at(now + 15 * MINUTE) } }
+    const HOURS = [['2026-12-28T10:00:00Z', 'begins'], ['2026-12-28T11:00:00Z', 'changes'], ['2026-12-28T12:00:00Z', 'ends']] as const
+    for (const [clock, what] of HOURS) {
+      if (what === when) { at(clock); meanwhile(read, nth, async () => { await sets('c1-k2', 77)(); await drain() }) }
+      await run(clock)
+    }
+    expect(wish.get('c1-k2')).toBe(77)
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hours')
   })
 })
 

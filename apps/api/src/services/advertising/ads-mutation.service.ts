@@ -2793,6 +2793,8 @@ export interface BulkBidEntry {
   stop?: boolean
   /** The bid memory saved in the same write (updateAdTargetWithSync `remember`). */
   remember?: BidMemoryToSave
+  /** The row as its writer read it: one that changed since is left alone (updateAdTargetWithSync `expected`). */
+  expected?: ExpectedValues
 }
 
 export interface BulkBidOutcome {
@@ -2866,6 +2868,7 @@ export async function bulkUpdateAdTargetBids(args: {
         ...(entry.stop ? { stop: true } : {}),
         ...(args.asNormalBid ? { asNormalBid: true } : {}),
         ...(entry.remember ? { remember: entry.remember } : {}),
+        ...(entry.expected ? { expected: entry.expected } : {}),
       }))
       out.outcomes.push(outcome)
       if (outcome.ok && (outcome.outboundQueueId || (outcome.keptForAfterStop && outcome.error !== 'no_changes'))) out.applied += 1
