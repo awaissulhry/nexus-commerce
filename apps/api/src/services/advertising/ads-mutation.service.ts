@@ -2020,7 +2020,7 @@ export async function updateAdGroupWithSync(args: {
   allowSbSd?: boolean
   /** An engine's one-off change (a price that moved): it changes the normal bid, as a person's does (goesToMemory, setsNormalBid). */
   asNormalBid?: boolean
-  /** What this write is to a stop's low bids (EnqueueArgs.lowBid). Set by ads-bid-suppression.service.ts and its engines only. */
+  /** What this write is to a stop's low bids (EnqueueArgs.lowBid). Set by ads-bid-suppression.service.ts and its engines, and by a "Take back" after an hour (rollback.service.ts). */
   lowBid?: LowBidWrite | null
   /** The bid memory saved in the SAME write as the bid, so no crash or concurrent settle can leave one without the other. */
   remember?: BidMemoryToSave | null
@@ -2401,7 +2401,7 @@ export async function updateAdTargetWithSync(args: {
   releaseKeptPaused?: boolean
   /** An engine's one-off change (a price that moved): it changes the normal bid, as a person's does (goesToMemory, setsNormalBid). */
   asNormalBid?: boolean
-  /** What this write is to a stop's low bids (EnqueueArgs.lowBid). Set by ads-bid-suppression.service.ts and its engines only. */
+  /** What this write is to a stop's low bids (EnqueueArgs.lowBid). Set by ads-bid-suppression.service.ts and its engines, and by a "Take back" after an hour (rollback.service.ts). */
   lowBid?: LowBidWrite | null
   /** The bid memory saved in the SAME write as the bid, so no crash or concurrent settle can leave one without the other. */
   remember?: BidMemoryToSave | null
@@ -2777,9 +2777,10 @@ async function keepForAfterStop(
 const setsNormalBid = (args: { asNormalBid?: boolean }, person: boolean): boolean => person || args.asNormalBid === true
 /**
  * Does the line of this bid keep the normal bid from before beside the bid from before (`normalBidCents`; null: no hour with bids of its own was on)? Its
- * "Take back" puts both back (take-back-hour.ts). Not a stop's line, nor one that gives a bid back: those keep their memories themselves.
+ * "Take back" puts both back (take-back-hour.ts). Not a stop's line, nor one that gives a bid back: those keep their memories themselves. But a "Take back"
+ * after the hour, which gives the baseline back itself.
  */
-const notesNormalBid = (args: { asNormalBid?: boolean; force?: boolean; lowBid?: LowBidWrite | null }, person: boolean): boolean => setsNormalBid(args, person) && !args.force && !args.lowBid
+const notesNormalBid = (args: { asNormalBid?: boolean; force?: boolean; reversal?: boolean; lowBid?: LowBidWrite | null }, person: boolean): boolean => setsNormalBid(args, person) && !args.force && (!args.lowBid || (args.reversal === true && args.lowBid === 'base-back'))
 /**
  * The bid a step limit measures this write from: the bid in force — but the normal bid when that is what the write sets. So on
  * a row held low (the bid in force is a stop's), and in an hour with bids of its own (the bid in force is the hour's), unless

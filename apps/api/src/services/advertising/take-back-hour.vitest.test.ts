@@ -3,19 +3,21 @@
  * force, and the normal bid that comes back after the hour. Both go back, whenever it is pressed; and a normal bid that somebody set since stays.
  * The real hourly jobs, mutation layer, stops, queue and worker on PGlite; Amazon is a map (test-support/low-bid-world.ts). Made-up names and amounts.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, denied, gateMock, inside, later, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, denied, gateMock, hoursPass, inside, later, meanwhile, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
+const ads = vi.hoisted(() => ({ halted: false }))
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
 vi.mock('./ads-write-gate.js', (original) => gateMock(original as never))
 vi.mock('./ads-api-client.js', (original) => amazonMock(original as never))
 vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: vi.fn(async () => 0) }))
 vi.mock('./ads-engine-lock.js', async (original) => ({ ...(await original<object>()), guardLiveRun: async (_e: string, fn: () => Promise<unknown>) => ({ ran: true, value: await fn() }) }))
-vi.mock('./ads-automation-state.service.js', async (original) => ({ ...(await original<object>()), getAutomationState: async () => ({ autonomy: 'AUTO', halted: false, degraded: false, haltReason: null }) }))
+vi.mock('./ads-automation-state.service.js', async (original) => ({ ...(await original<object>()), getAutomationState: async () => ({ autonomy: 'AUTO', halted: ads.halted, degraded: false, haltReason: null }) }))
 
-const { runRankDefendOnce } = await import('../../jobs/ad-rank-defend.job.js'), { runDaypartingOnce } = await import('../../jobs/ad-dayparting.job.js'), { drainAdsSyncOnce } = await import('../../workers/ads-sync.worker.js')
+const { runRankDefendCron } = await import('../../jobs/ad-rank-defend.job.js'), { runDaypartingCron } = await import('../../jobs/ad-dayparting.job.js'), { runLowBidWatchOnce } = await import('../../jobs/ads-low-bid-watch.job.js'), { drainAdsSyncOnce } = await import('../../workers/ads-sync.worker.js')
 const stops = await import('./ads-bid-suppression.service.js'), { updateAdGroupWithSync, updateAdTargetWithSync } = await import('./ads-mutation.service.js'), { rollbackByActionLogId } = await import('./rollback.service.js')
+const { deleteRankScheduleGroup, saveRankScheduleGroup } = await import('./ads-create.service.js'), { patchRankScheduleGroup } = await import('./rank-schedule-group.service.js'), { setEngineSwitch } = await import('../automation/engine-switch.service.js')
 
 type Id = 't1' | 'g'
 const NORMAL = { t1: 35, g: 40 }, PLUS = { t1: 42, g: 48 }, BOTH: Id[] = ['t1', 'g']
@@ -23,24 +25,28 @@ const drain = () => inside(() => drainAdsSyncOnce(200))
 const target = (key: string, over: object = {}) => inside(() => db().rankTarget.create({ data: { key, name: key, placement: 'PLACEMENT_TOP', biasPct: 0, ...over } as never }))
 const schedule = (over: object) => inside(() => db().adSchedule.create({ data: { id: 's', campaignId: 'c', name: 's', enabled: true, timezone: 'UTC', windows: [], ...over } as never }))
 /** The plan's hour is this one now; one quarter-hour run, and Amazon takes what it sent. The same one again: the next run in the same hour. */
-const hour = async (key: string) => { await inside(() => db().adSchedule.update({ where: { id: 's' }, data: { defaultTargetKey: key } })); await inside(() => runRankDefendOnce()); await drain() }
+const hour = async (key: string) => { await inside(() => db().adSchedule.updateMany({ where: { campaignId: 'c' }, data: { defaultTargetKey: key } })); await inside(() => runRankDefendCron()); await drain() }
 const windows = (pct: number | null) => [{ startHour: 0, endHour: 24, ...(pct == null ? {} : { bidMultiplierPct: pct }) }]
-const classic = async (pct: number | null) => { await inside(() => db().adSchedule.update({ where: { id: 's' }, data: { windows: windows(pct) as never } })); await inside(() => runDaypartingOnce()); await drain() }
+const classic = async (pct: number | null) => { await inside(() => db().adSchedule.update({ where: { id: 's' }, data: { windows: windows(pct) as never } })); await inside(() => runDaypartingCron()); await drain() }
 const row = (id: Id) => inside(async () => { const r = id === 'g' ? await db().adGroup.findUniqueOrThrow({ where: { id } }) : await db().adTarget.findUniqueOrThrow({ where: { id } }); return { bid: 'defaultBidCents' in r ? r.defaultBidCents : r.bidCents, low: r.suppressedFromBidCents, base: r.baseBidFromCents } })
 /** A person sets a bid, and it arrives. Its line in the log. */
 const set = async (id: Id, cents: number, by = 'kim', press?: string) => {
   const how = { actor: `user:${by}` as const, manual: true, applyImmediately: true, ...(press ? { changeSetId: press } : {}) }
   const r = await inside(() => (id === 'g' ? updateAdGroupWithSync({ adGroupId: 'g', patch: { defaultBidCents: cents }, ...how }) : updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: cents }, ...how }))); expect(r.error).toBeNull(); await drain(); return r.actionLogId!
 }
-/** Kim presses "Take back" of this line. `sent`: what went to Amazon for it. */
-const back = async (line: string) => { world.sent = []; const r = await inside(() => rollbackByActionLogId({ actionLogId: line, actor: 'user:kim', reason: 'test', manual: true, onlyIfStillStands: true, ownLimits: 'yes' })); await drain(); return { ok: r.ok, reversed: r.reversed, reason: r.reason, sent: world.sent.map((s) => s.cents) } }
+/** Kim presses "Take back" of this line. `sent`: what went to Amazon for its bid. */
+const back = async (line: string) => {
+  const { entityId } = await inside(() => db().advertisingActionLog.findUniqueOrThrow({ where: { id: line } })); world.sent = []
+  const r = await inside(() => rollbackByActionLogId({ actionLogId: line, actor: 'user:kim', reason: 'test', manual: true, onlyIfStillStands: true, ownLimits: 'yes' })); await drain()
+  return { ok: r.ok, reversed: r.reversed, reason: r.reason, sent: world.sent.filter((s) => s.id === `X-${entityId}`).map((s) => s.cents) }
+}
 /** The hours with bids of their own are over. What is the bid for good? */
 const inTheEnd = async (id: Id) => { for (let i = 0; i < 3; i++) { await hour('hold'); await later(1); await drain() } expect((await nexus()).stop).toBe('none'); expect((await row(id)).base).toBeNull(); return (atAmazon() as Record<Id, number>)[id] }
 
 vi.setConfig({ testTimeout: 90_000 })
 beforeAll(openWorld, 180_000)
 afterAll(closeWorld, 30_000)
-beforeEach(async () => { await resetWorld(); world.gate = () => OPEN })
+beforeEach(async () => { await resetWorld(); world.gate = () => OPEN; ads.halted = false; await inside(async () => { await db().cronRun.deleteMany({}); await db().adSchedule.deleteMany({}); await db().rankScheduleGroup.deleteMany({}) }) })
 
 describe('an hourly plan', () => {
   beforeEach(async () => {
@@ -72,6 +78,11 @@ describe('an hourly plan', () => {
   })
   it.each(BOTH)('🔴 %s: in a low hour of the plan', async (id) => {
     await hour('plus'); const line = await set(id, 45); await hour('min'); expect((await row(id)).bid).toBe(2); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [] }); expect((await row(id)).bid).toBe(2); expect(await inTheEnd(id)).toBe(NORMAL[id])
+  })
+  it.each(BOTH)('🔴 %s: the stop is over, but Amazon refused what it gave back: the old normal bid is asked for, and nothing else after it', async (id) => {
+    await hour('plus'); const line = await set(id, 45); await inside(() => stops.suppressCampaignBids('c', { actor: 'user:kim', manual: true, reason: 'stop' })); await drain()
+    world.refuses.set(`X-${id}`, (n) => (n === 45 ? 'HTTP 400 INVALID_ARGUMENT bid' : null)); await inside(() => stops.restoreCampaignBids('c', { actor: 'user:kim', manual: true, reason: 'start' })); await drain(); expect((await row(id)).bid).toBe(2)
+    expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [NORMAL[id]] }); world.refuses.clear(); await hour('plus'); expect((atAmazon() as Record<Id, number>)[id]).toBe(PLUS[id]); expect(await inTheEnd(id)).toBe(NORMAL[id])
   })
   it.each(BOTH)('🔴 %s: two bids in one hour, each alone: the older one stays while the newer one stands, then both go back', async (id) => {
     await hour('plus'); const one = await set(id, 45), two = await set(id, 55)
@@ -120,6 +131,55 @@ describe('an hourly plan', () => {
       await hour('plus'); const line = await set(id, 45); await old(line, true)
       expect(await back(line)).toMatchObject({ ok: false, reversed: 0, sent: [], reason: expect.stringMatching(/^Not put back: .*normal bid.*€0\.45.*Set the bid you want/) }); expect(await inTheEnd(id)).toBe(45)
     })
+  })
+})
+
+describe('nobody runs the hours any more: the take back itself sends the old normal bid', () => {
+  const PLAN = { name: 'Test hours', windows: [], timezone: 'UTC', enabled: true, userId: 'user:kim' }, save = (over: object) => inside(() => saveRankScheduleGroup({ ...PLAN, ...over } as never))
+  let plan = ''
+  beforeEach(async () => {
+    for (const [key, over] of [['hold', {}], ['plus', { bidMode: 'deltaPct', bidDeltaPct: 20 }]] as const) await target(key, over)
+    plan = (await save({ campaignIds: ['c'], defaultTargetKey: 'plus' })).id
+  })
+  const GONE = {
+    'the plan is deleted': () => inside(() => deleteRankScheduleGroup(plan, { actor: 'user:kim' })),
+    'the plan is switched off': () => inside(() => patchRankScheduleGroup(plan, { enabled: false }, 'user:kim')),
+    'the plan is saved without this campaign': async () => { await inside(() => db().campaign.create({ data: { id: 'c2', name: 'Test two', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: 'X-c2', dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } as never })); await save({ id: plan, campaignIds: ['c2'], defaultTargetKey: 'plus' }) },
+    'the hourly bids are off for the whole shop': () => inside(() => setEngineSwitch('rank-defend', 'OFF', 'user:kim')),
+    'its job has not looked for more than an hour': () => inside(() => db().cronRun.updateMany({ data: { startedAt: new Date(Date.now() - 61 * 60_000) } })),
+    'the ads are halted': async () => { ads.halted = true },
+  } as const
+  const refuse = (id: Id, cents: number) => world.refuses.set(`X-${id}`, (n) => (n === cents ? 'HTTP 400 INVALID_ARGUMENT bid' : null))
+  /** Half a day later: the worker, the watch and the hourly job as they run then. What stands at Amazon? */
+  const halfADay = async (id: Id) => { for (let i = 0; i < 4; i++) { await hoursPass(3); await drain(); await inside(() => runLowBidWatchOnce()); await drain(); await inside(() => runRankDefendCron()); await drain() } return (atAmazon() as Record<Id, number>)[id] }
+  afterAll(() => inside(() => setEngineSwitch('rank-defend', 'AUTO', 'user:kim')))
+  afterEach(() => inside(() => db().automationSwitch.deleteMany({})))
+
+  describe.each(Object.keys(GONE) as Array<keyof typeof GONE>)('%s', (how) => {
+    /** The job that looks again half a day later still has its hour of +20 %, and makes it from the old normal bid. */
+    const ENDS = how === 'its job has not looked for more than an hour' ? PLUS : NORMAL
+    it.each(BOTH)('🔴 %s: its way back has not arrived yet', async (id) => {
+      await hour('plus'); const line = await set(id, 45); await hour('plus'); await GONE[how](); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [NORMAL[id]] }); expect(await row(id)).toMatchObject({ bid: NORMAL[id], base: null }); expect(await halfADay(id)).toBe(ENDS[id])
+    })
+    it.each(BOTH)('🔴 %s: Amazon refused its way back', async (id) => {
+      await hour('plus'); const line = await set(id, 45); await hour('plus'); refuse(id, 45); await GONE[how](); await drain(); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [NORMAL[id]] }); expect(await halfADay(id)).toBe(ENDS[id])
+    })
+    it.each(BOTH)('🔴 %s: a stop holds the bid', async (id) => {
+      await hour('plus'); const line = await set(id, 45); await hour('plus'); await inside(() => stops.suppressCampaignBids('c', { actor: 'user:kim', manual: true, reason: 'stop' })); await drain(); await GONE[how](); await drain()
+      expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [] }); expect(await row(id)).toEqual({ bid: 2, low: NORMAL[id], base: null }); ads.halted = false; await inside(() => stops.restoreCampaignBids('c', { actor: 'user:kim', manual: true, reason: 'start' })); await drain(); expect((atAmazon() as Record<Id, number>)[id]).toBe(NORMAL[id])
+    })
+  })
+  it.each(BOTH)('🔴 %s: Amazon refuses the old normal bid too: it is asked for again until it stands, and the change stays taken back', async (id) => {
+    await hour('plus'); const line = await set(id, 45); await hour('plus'); await GONE['the plan is deleted'](); refuse(id, NORMAL[id]); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [] }); world.refuses.clear(); expect(await halfADay(id)).toBe(NORMAL[id])
+    expect(await row(id)).toMatchObject({ base: null }); expect((await inside(() => db().advertisingActionLog.findUniqueOrThrow({ where: { id: line } }))).rolledBackAt).not.toBeNull()
+  })
+  it.each([1, 2, 3, 4])('the plan looks while the press is on its way (read %s): the change still stands, so it goes back all the same', async (nth) => {
+    await hour('plus'); const line = await set('t1', 45); meanwhile('adTarget.findUnique', nth, async () => { await inside(() => runRankDefendCron()); await drain() }); expect(await back(line)).toMatchObject({ ok: true, reversed: 1 }); expect((await row('t1')).base).toBe(35)
+    await hour('plus'); expect(atAmazon().t1).toBe(42); expect(await inTheEnd('t1')).toBe(35)
+  })
+  it('🔴 taking back the taking back, after the plan was deleted', async () => {
+    await hour('plus'); const line = await set('t1', 45); await hour('plus'); await GONE['the plan is deleted'](); await back(line); const undo = await inside(() => db().advertisingActionLog.findFirstOrThrow({ where: { entityId: 't1', actionType: 'AD_BID_UPDATE', userId: 'user:kim' }, orderBy: { createdAt: 'desc' } }))
+    expect(await back(undo.id)).toMatchObject({ ok: true, reversed: 1, sent: [45] }); expect(await halfADay('t1')).toBe(45)
   })
 })
 
