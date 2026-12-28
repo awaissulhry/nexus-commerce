@@ -55,11 +55,12 @@ function NotMade({ id, not }: { id: string; not: NonNullable<ReturnType<typeof n
     </AdsPage>
   )
 }
+/** What a hidden number needs: who sees what the ads cost still may not see what a sale leaves. */
+const useNeeds = () => (usePermission('financials.adspend.view') ? NEEDS_LEAVES : NEEDS_MONEY)
+
 function Made({ reportId }: { reportId: string }) {
   const [q, put] = useAddress(), where = useWhere(), amazon = whereAsked('amazon', where), ready = where.ready && where.list.state !== 'reading', said = reportSaid(reportId), router = useRouter(), win = WINDOWS.find((w) => w === q.get('win')) ?? null, savedId = q.get('saved'), how = compareOf(q.get('cmp'))
   // ── what is asked ──
-  /** Who sees what the ads cost still may not see what a sale leaves. */
-  const needs = usePermission('financials.adspend.view') ? NEEDS_LEAVES : NEEDS_MONEY
   const days = daysOf(q), [own, setOwn] = useState<Pick<ReportParams, 'adProducts' | 'search' | 'groupBy' | 'columns' | 'sortCol' | 'sortDir' | 'page' | 'pageSize'> & { markets: string[] | null }>({ markets: null, adProducts: [], search: '', groupBy: [], columns: [], sortCol: null, sortDir: 'desc', page: 1, pageSize: 50 }), [round, setRound] = useState(0), [text, setText] = useState(''), [cur, setCur] = useState<string | null>(null)
   const markets = own.markets ?? amazon.markets ?? [], params = useMemo((): ReportParams => ({ reportId, from: days.from, to: days.to, marketplaces: markets, adProducts: own.adProducts, search: own.search, groupBy: own.groupBy, columns: own.columns, sortCol: own.sortCol, sortDir: own.sortDir, page: own.page, pageSize: own.pageSize }), [reportId, days.from, days.to, markets.join(), own]) // eslint-disable-line react-hooks/exhaustive-deps
   const change = useCallback((next: Partial<typeof own>) => setOwn((o) => ({ ...o, ...next, page: next.page ?? 1 })), [])
@@ -122,7 +123,7 @@ function Made({ reportId }: { reportId: string }) {
 
 /** The tiles, and the picture of the ones that are pressed: two in one, more than two each in its own. */
 function Numbers({ summary: s, error, again, noun, onCurrency }: { summary: SummaryResult | null; error: string | null; again: () => void; noun: string; onCurrency: (c: string) => void }) {
-  const [pick, setPick] = useState<string[] | null>(null)
+  const [pick, setPick] = useState<string[] | null>(null), needs = useNeeds()
   if (error && !s) return <NotRead what="The sums and the picture" onRetry={again}>The lines below are right. {error}</NotRead>
   if (!s) return <><Skeleton height={104} /><Skeleton height={300} /></>
   const metrics = s.metrics.slice(0, TILES), M = new Map(metrics.map((m) => [m.id, m])), shown = (pick ?? firstOf(metrics)).filter((id) => M.has(id) && !M.get(id)!.hidden), on = shown.length ? shown : firstOf(metrics).slice(0, 1), say = (id: string, whole = false) => (v: number) => numberSaid(v, id, M.get(id)!.format, s.currency, whole), label = (id: string) => columnSaid({ id, label: M.get(id)!.label })
@@ -146,7 +147,7 @@ function Numbers({ summary: s, error, again, noun, onCurrency }: { summary: Summ
 type Own = { markets: string[] | null; adProducts: string[]; groupBy: string[]; columns: string[]; sortCol: string | null; sortDir: 'asc' | 'desc'; page: number; pageSize: number }
 /** The lines. The server groups, sorts and turns the pages; the list asks it, and shows what came. */
 function Lines({ result: r, busy, noun, reportId, text, onText, own, markets, onChange, asksToday }: { result: ReportResult | null; busy: boolean; noun: string; reportId: string; text: string; onText: (s: string) => void; own: Own; markets: readonly string[]; onChange: (next: Partial<Own>) => void; asksToday: boolean }) {
-  const table = useRef<GridApi<Row> | null>(null), tell = useRef(onChange); tell.current = onChange
+  const table = useRef<GridApi<Row> | null>(null), tell = useRef(onChange), needs = useNeeds(); tell.current = onChange
   const by = r?.applied.groupBy ?? [], dims = r?.columns.filter((c) => c.kind === 'dimension') ?? [], metricIds = r?.columns.filter((c) => c.kind === 'metric').map((c) => c.id) ?? [], sort = r?.applied.sort, currency = r?.currency ?? 'EUR', own_ = by.length > 0 && !own.groupBy.length, words = own_ ? noun : 'lines'
   const say = (row: Row | undefined, c: ColumnMeta) => (!row ? '' : valueSaid(row[c.id], c, String(row.currency ?? currency)))
   const rows = useMemo(() => r?.rows.map((x, i): Row => ({ ...x, id: `${r.page}:${i}` })) ?? null, [r])
@@ -159,7 +160,7 @@ function Lines({ result: r, busy, noun, reportId, text, onText, own, markets, on
         cellRenderer: (p: { data: Row }) => (p.data.id === TOTALS_ID ? (i ? null : <b>All {linesSaid(r.total, words)}</b>) : c.id === link && p.data[c.id] ? <AdsLink className="ads-link" href={`/marketing/ads/campaigns?level=campaigns&chs=amazon&q=${encodeURIComponent(String(p.data[c.id]))}`}>{String(p.data[c.id])}</AdsLink> : <>{say(p.data, c)}</>) })),
       ...r.options.columns.filter((c) => c.kind === 'metric').map((c): ColDef<Row> => ({ colId: c.id, headerName: columnSaid(c), headerTooltip: c.hidden ? needs : c.help, sortable: !c.hidden, width: 116, hide: !metricIds.includes(c.id), type: 'rightAligned', comparator: () => 0, ...at(c), valueGetter: (p) => p.data?.[c.id], valueFormatter: (p) => (p.data ? say(p.data, c) : '') })),
     ]
-  }, [r]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r, needs]) // eslint-disable-line react-hooks/exhaustive-deps
   // The order and the columns a person chooses in the table are questions to the server.
   const saved = useMemo(() => ({ initialState: undefined, bind: (api: GridApi<Row>) => {
     api.addEventListener('sortChanged', (e: { source?: string }) => { if (e.source === 'api' || e.source === 'gridOptionsChanged' || e.source === 'gridOptionsUpdated') return; const s = api.getColumnState().find((c) => c.sort); tell.current({ sortCol: s?.colId ?? null, sortDir: s?.sort === 'asc' ? 'asc' : 'desc' }) })
