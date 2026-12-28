@@ -50,6 +50,8 @@ export interface ChannelActionDeps {
   channel?: string
   /** Opens "Fill from a preset" for the main listing of this place. */
   fillPreset?: () => void
+  /** Opens "Save as preset" for the main listing of this place. */
+  savePreset?: () => void
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -89,6 +91,22 @@ export function fillFromPreset(deps: Pick<ChannelActionDeps, 'fillPreset' | 'cha
     available: (rows) => (!deps.fillPreset || !['AMAZON', 'EBAY'].includes(deps.channel ?? '') ? disabled(PRESET_AMAZON_EBAY) : rows[0]?.aliasId ? disabled(PRESET_MAIN_LISTING) : AVAILABLE),
     run: async (): Promise<ActionResult> => {
       deps.fillPreset?.()
+      return { ok: true }
+    },
+  }
+}
+
+export const SAVE_MAIN_LISTING = 'A preset is saved from the main listing. This is a second listing of the place.'
+
+/** The other way round: the window "Save as preset" (`../../presets/SaveAsPreset.tsx`) keeps how this listing is made, under a name. */
+export function saveAsPreset(deps: Pick<ChannelActionDeps, 'savePreset' | 'channel'>): GridAction<ChannelSheetRow> {
+  return {
+    id: 'save-as-preset',
+    label: 'Save as preset…',
+    scope: ROW,
+    available: (rows) => (!deps.savePreset || !['AMAZON', 'EBAY'].includes(deps.channel ?? '') ? disabled(PRESET_AMAZON_EBAY) : rows[0]?.aliasId ? disabled(SAVE_MAIN_LISTING) : AVAILABLE),
+    run: async (): Promise<ActionResult> => {
+      deps.savePreset?.()
       return { ok: true }
     },
   }

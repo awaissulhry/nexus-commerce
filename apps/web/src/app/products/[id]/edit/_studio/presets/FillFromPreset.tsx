@@ -75,7 +75,7 @@ export function FillFromPreset({ target: { productId, channel, market, accountId
           <>
             {filter && <Input size={size} touch={narrow} aria-label="Find a preset" placeholder="Find a preset" value={search} onChange={(e) => setSearch(e.target.value)} />}
             {rows.length ? <ul className={s.presets}>{rows.map((r) => <li key={r.id}><span><b>{r.name}</b>{r.builtIn && <Pill size="sm" tone="neutral">From Nexus</Pill>}{(r.description || r.categoryHint) && <small>{[r.description, r.categoryHint && `For: ${r.categoryHint}`].filter(Boolean).join(' · ')}</small>}</span><Button size={size} touch={narrow} aria-label={`Look at ${r.name}`} heldReason={busy ? 'One moment…' : null} onClick={() => void look(r.id)}><SteadyWords now={busy === r.id ? 'Looking…' : 'Look'} all={['Look', 'Looking…']} /></Button></li>)}</ul>
-              : <EmptyState title={search ? 'No preset has this name' : `No preset for ${target.place}`} description={search ? 'Take the words away to see all of them.' : 'The page Channels › Listing presets shows all presets.'} />}
+              : <EmptyState title={search ? 'No preset has this name' : `No preset for ${target.place}`} description={search ? 'Take the words away to see all of them.' : 'You save one from a listing that is right: press ⋯ there and “Save as preset…”.'} />}
             {rows.length < total && <div><Button size={size} touch={narrow} onClick={() => void list(search, rows.length)}>Show more of {total}</Button></div>}
           </>
         )}

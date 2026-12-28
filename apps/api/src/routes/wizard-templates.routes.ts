@@ -14,6 +14,9 @@ import { commitWizardPreset } from '../services/listing-wizard/preset-applicatio
  *   POST   /api/wizard-templates/:id/listing/plan, …/listing/do, /api/wizard-templates/listing/undo
  *                                                — the studio: a preset fills the draft LISTING of a product
  *                                                  (services/products-tabs/copy-preset.ts), no wizard draft
+ *   POST   /api/wizard-templates/from-listing/plan, …/do, …/undo
+ *                                                — the studio: "Save as preset…" of a listing (services/products-tabs/save-preset.ts).
+ *                                                  The list above answers `?name=`: is this name taken
  *
  * builtIn rows are read-only at the API surface; create / delete /
  * mutate paths reject any attempt to touch them. The 5 seeds shipped
@@ -29,12 +32,13 @@ import { commitWizardPreset } from '../services/listing-wizard/preset-applicatio
  *   - Returns the updated wizard so the client can re-render
  */
 
-import type { FastifyPluginAsync, FastifyReply } from 'fastify'
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { FEATURES } from '@nexus/shared/permissions'
 import { assertRequestPermission } from '../lib/auth/request-permission.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
 import { CopyError } from '../services/products-tabs/copy-markets.js'
 import { presetDo, presetPlan, presetUndo, type PresetAsk } from '../services/products-tabs/copy-preset.js'
+import { presetsNamed, savePreset, savePresetPlan, savePresetUndo } from '../services/products-tabs/save-preset.js'
 import type { Prisma } from '@prisma/client'
 import { fillPresetDefaults, reusablePresetDefaults } from '../services/listing-wizard/preset-defaults.js'
 import { ProductPresetService, productPresetScopeOf } from '../services/listing-wizard/product-presets.js'
@@ -47,7 +51,7 @@ import {
 
 const wizardTemplateRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{
-    Querystring: { builtIn?: string; channel?: string; market?: string; search?: string; offset?: string; limit?: string }
+    Querystring: { builtIn?: string; channel?: string; market?: string; search?: string; name?: string; offset?: string; limit?: string }
   }>('/wizard-templates', async (request) => {
     const builtInFilter =
       typeof request.query?.builtIn === 'string'
@@ -62,6 +66,8 @@ const wizardTemplateRoutes: FastifyPluginAsync = async (fastify) => {
     const market = request.query.market?.trim().toUpperCase()
     if (channel || market) where.channels = { array_contains: [{ ...(channel ? { platform: channel } : {}), ...(market ? { marketplace: market } : {}) }] }
     if (request.query.search?.trim()) where.name = { contains: request.query.search.trim(), mode: 'insensitive' }
+    // "Save as preset…": who has this name already? One rule for it, here and at the save.
+    if (request.query.name?.trim()) where.id = { in: (await presetsNamed(request.query.name)).map((p) => p.id) }
     const pageNumber = (value: string | undefined, fallback: number) => value && Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback
     const limit = Math.min(200, Math.max(1, pageNumber(request.query.limit, 200)))
     const offset = Math.max(0, pageNumber(request.query.offset, 0))
@@ -313,17 +319,27 @@ const wizardTemplateRoutes: FastifyPluginAsync = async (fastify) => {
   const word = (value: unknown, max = 200) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
   const askOf = (body: unknown): PresetAsk => { const b = (body ?? {}) as Record<string, unknown>; return { productId: word(b.productId), channel: word(b.channel).toUpperCase(), market: word(b.market).toUpperCase(), accountId: word(b.accountId) } }
   const say = (reply: FastifyReply, error: unknown) => { if (error instanceof CopyError) return reply.code(error.statusCode).send({ error: error.message }); throw error }
+  const who = (request: FastifyRequest) => ({ id: request.authUser?.id ?? null, name: request.authUser?.displayName || request.authUser?.email || null, ip: request.ip, can: permissionCheckerFor(request) })
   type Body = { Params: { id: string }; Body: Record<string, unknown> | null }
   fastify.post<Body>('/wizard-templates/:id/listing/plan', async (request, reply) => { try { return await presetPlan(request.params.id, askOf(request.body)) } catch (error) { return say(reply, error) } })
   // It writes into a listing of a product: beside the right of this door, the one of the product sheet.
   fastify.post<Body>('/wizard-templates/:id/listing/do', async (request, reply) => {
     await assertRequestPermission(request, FEATURES.productsEdit)
-    try { return await presetDo(request.params.id, askOf(request.body), word(request.body?.token), { id: request.authUser?.id ?? null, name: request.authUser?.displayName || request.authUser?.email || null, ip: request.ip, can: permissionCheckerFor(request) }) } catch (error) { return say(reply, error) }
+    try { return await presetDo(request.params.id, askOf(request.body), word(request.body?.token), who(request)) } catch (error) { return say(reply, error) }
   })
   fastify.post<{ Body: Record<string, unknown> | null }>('/wizard-templates/listing/undo', async (request, reply) => {
     await assertRequestPermission(request, FEATURES.productsEdit)
-    try { return await presetUndo(word(request.body?.undo), { id: request.authUser?.id ?? null, name: request.authUser?.displayName || request.authUser?.email || null, ip: request.ip, can: permissionCheckerFor(request) }) } catch (error) { return say(reply, error) }
+    try { return await presetUndo(word(request.body?.undo), who(request)) } catch (error) { return say(reply, error) }
   })
+
+  // ── The studio: a listing is saved as a preset. No listing changes; the right is the one that saves a preset anywhere ─────────────
+  fastify.post<{ Body: Record<string, unknown> | null }>('/wizard-templates/from-listing/plan', async (request, reply) => { try { return await savePresetPlan(askOf(request.body)) } catch (error) { return say(reply, error) } })
+  fastify.post<{ Body: Record<string, unknown> | null }>('/wizard-templates/from-listing/do', async (request, reply) => {
+    const body = request.body ?? {}, old = body.replace as Record<string, unknown> | null | undefined
+    const want = { name: word(body.name, 400), token: word(body.token), places: [...new Set((Array.isArray(body.places) ? body.places : []).map((p) => word(p, 60).toUpperCase()).filter(Boolean))].slice(0, 200), replace: old && typeof old === 'object' ? { id: word(old.id), updatedAt: word(old.updatedAt) } : null }
+    try { return await savePreset(askOf(body), want, who(request)) } catch (error) { return say(reply, error) }
+  })
+  fastify.post<{ Body: Record<string, unknown> | null }>('/wizard-templates/from-listing/undo', async (request, reply) => { try { return await savePresetUndo(word(request.body?.undo), who(request)) } catch (error) { return say(reply, error) } })
 
   fastify.delete<{ Params: { id: string }; Querystring: { expectedUpdatedAt?: string } }>(
     '/wizard-templates/:id',

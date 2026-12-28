@@ -580,6 +580,9 @@ describe('the API’s command receipts', () => {
       '/api/stock/transfer-orders/inbound-cutover/:inboundId',
       // The studio, "Fill from a preset" and its Undo (_studio/presets/FillFromPreset.tsx, through copy-markets/pressOnce.ts).
       '/api/wizard-templates/:id/listing/do',
+      // The studio, "Save as preset" and its Undo (_studio/presets/SaveAsPreset.tsx, through copy-markets/pressOnce.ts).
+      '/api/wizard-templates/from-listing/do',
+      '/api/wizard-templates/from-listing/undo',
       '/api/wizard-templates/listing/undo',
     ])
   })

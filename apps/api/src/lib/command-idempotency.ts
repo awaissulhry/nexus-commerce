@@ -69,6 +69,9 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/products-tabs/copy/undo': 'copy-markets-undo',
   '/api/wizard-templates/:id/listing/do': 'preset-listing-do',
   '/api/wizard-templates/listing/undo': 'preset-listing-undo',
+  // The studio: a listing is saved as a preset once for one press, and that is taken back once.
+  '/api/wizard-templates/from-listing/do': 'preset-save-do',
+  '/api/wizard-templates/from-listing/undo': 'preset-save-undo',
   // "Buy more, pay less": one press, one offer in the list. What goes to eBay is counted on its row (services/ebay-offer-once.ts).
   '/api/ebay/volume-promotions': 'ebay-offer-create',
   '/api/pricing/planned/end': 'pricing-planned-end',

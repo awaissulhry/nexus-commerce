@@ -91,6 +91,7 @@ import { useLiveRead } from '../../live-read/useLiveRead';
 import type { TakeCell } from '../../live-read/liveReadModel';
 import { CopyMarkets } from '../../copy-markets/CopyMarkets';
 import { FillFromPreset } from '../../presets/FillFromPreset';
+import { SaveAsPreset } from '../../presets/SaveAsPreset';
 import { channelSurfaceKey } from './persistence';
 import { exportGridCsv, GridExportRefused } from '@/design-system/grid/export/exportGrid';
 import { useLanguageChips } from '../useLanguageChips';
@@ -106,7 +107,7 @@ import { useReferenceNames } from '../useReferenceNames';
 import { referenceSearchText } from '../referenceLabels';
 import { RESERVED_COLUMN_IDS } from '../views';
 import { flaggedColumnKeys } from '../flaggedColumns';
-import { ACTION_ROLE_CANNOT_PUBLISH, actionMenuEntries, channelActions, copyToMarkets, fillFromPreset, openRecordAction, listingBandActions } from './channelActions';
+import { ACTION_ROLE_CANNOT_PUBLISH, actionMenuEntries, channelActions, copyToMarkets, fillFromPreset, openRecordAction, listingBandActions, saveAsPreset } from './channelActions';
 import { invalidatePublishActions } from '../publishActionsApi';
 import { inactiveStatusMark, isInactiveCell, isWaitingCell, operationToast, publishCellKey, usePublishActions, waitingCountsOf, waitingStatusMark, waitingTotalOf, type PublishCellInput } from '../usePublishActions';
 import { sheetPublishColumnOf, usePublishCellEditing, type PublishCellPlace } from '../usePublishCellEditing';
@@ -771,12 +772,13 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const deleteVerbs = useMemo(() => [deleteRows], [deleteRows]);
     // "Copy to other markets…": the ticked rows, while its window is open.
     const [copyRows, setCopyRows] = useState<string[] | null>(null);
-    // "Fill from a preset…" of the listing's own menu.
+    // "Fill from a preset…" and "Save as preset…" of the listing's own menu.
     const [filling, setFilling] = useState(false);
+    const [presetSaving, setPresetSaving] = useState(false);
     const recordDeps = useMemo(() => ({
         openRecord: (rowId: string) => record.open(rowId, lastDataCell.current ?? undefined),
         openRecordId: record.rowId,
-        channel, copyTo: (productIds: string[]) => setCopyRows(productIds), fillPreset: () => setFilling(true),
+        channel, copyTo: (productIds: string[]) => setCopyRows(productIds), fillPreset: () => setFilling(true), savePreset: () => setPresetSaving(true),
     }), [record.open, record.rowId, channel]);
     const verbs = useMemo(() => data ? [...channelActions(recordDeps), deleteRows] : [], [data, recordDeps, deleteRows]);
     const { press, problem, clearProblem, confirmElement } = useActionPress<ChannelSheetRow>();
@@ -788,7 +790,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const studioProduct = useStudioProduct();
     const [publishListingScope, setPublishListingScope] = useState<StudioPublishScope | null>(null);
     const publishAccount = data?.scope.connectionId ?? accountId ?? null;
-    const bandVerbs = useMemo(() => [openRecordAction(recordDeps), copyToMarkets(recordDeps), fillFromPreset(recordDeps), ...listingBandActions({
+    const bandVerbs = useMemo(() => [openRecordAction(recordDeps), copyToMarkets(recordDeps), fillFromPreset(recordDeps), saveAsPreset(recordDeps), ...listingBandActions({
         listingCount: loadedData?.aliases.length ?? 0,
         shownAliasKey: selectedAlias,
         // The `listing=` that shows one listing alone: the alias id, or THIS page's product's own main record — a
@@ -1239,7 +1241,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
                 ...(offerDrafts.mark ? [offerDrafts.mark] : []),
             ],
         },
-        toolbarExtra: <>    {copyRows && <CopyMarkets target={{ productId, from: `${channel}:${marketplace}`, account: data?.scope.connectionId ?? accountId, productIds: copyRows }} held={auth.has('products.edit') ? null : 'You do not have the right to change products. Ask an owner.'} onClose={() => setCopyRows(null)} onSaved={refreshReadiness}/>}{filling && <FillFromPreset target={{ productId, channel, market: marketplace, accountId: publishAccount ?? '', place: `${channelLabel(channel)} ${marketplace}` }} onClose={() => setFilling(false)} onSaved={() => { reload(); refreshReadiness(); invalidatePublishActions(productId); }}/>}{liveRead.element}{pendingMasterWrite && (() => {
+        toolbarExtra: <>    {copyRows && <CopyMarkets target={{ productId, from: `${channel}:${marketplace}`, account: data?.scope.connectionId ?? accountId, productIds: copyRows }} held={auth.has('products.edit') ? null : 'You do not have the right to change products. Ask an owner.'} onClose={() => setCopyRows(null)} onSaved={refreshReadiness}/>}{filling && <FillFromPreset target={{ productId, channel, market: marketplace, accountId: publishAccount ?? '', place: `${channelLabel(channel)} ${marketplace}` }} onClose={() => setFilling(false)} onSaved={() => { reload(); refreshReadiness(); invalidatePublishActions(productId); }}/>}{presetSaving && <SaveAsPreset target={{ productId, channel, market: marketplace, accountId: publishAccount ?? '', place: `${channelLabel(channel)} ${marketplace}` }} onClose={() => setPresetSaving(false)}/>}{liveRead.element}{pendingMasterWrite && (() => {
                 const pm = pendingMasterWrite;
                 const choices = pm.row.values[pm.colId]?.contentAcknowledgement;
                 /* P1 (report 2 I-7) — ONE answer for the whole paste or fill: every queued edit takes it, each with its own

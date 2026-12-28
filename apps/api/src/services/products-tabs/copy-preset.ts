@@ -35,12 +35,12 @@ interface Row { id: string; productId: string; channelSku: string | null; versio
 
 const bag = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 /** SIZE_COLOR, SIZE/COLOR and SIZE_NAME/COLOR_NAME say the same thing. */
-const partsOf = (theme: string) => theme.split(/[^\p{L}]+/u).filter((w) => w && !/^(?:name|type)$/i.test(w)).map(canonicalVariantAxis)
+export const partsOf = (theme: string) => theme.split(/[^\p{L}]+/u).filter((w) => w && !/^(?:name|type)$/i.test(w)).map(canonicalVariantAxis)
 export const sameTheme = (a: string, b: string) => { const x = partsOf(a), y = partsOf(b); return x.length > 0 && x.join('|') === y.join('|') }
 /** What a preset may hold that no listing of the studio takes. */
 const LEFT: Record<string, string> = { pricing: 'Prices', identifiers: 'Bar codes', attributes: 'Facts', productType: 'The category', images: 'Photos', content: 'Texts', 'variations.includedSkus': 'The chosen sizes' }
 
-const mapped = (read: ProjectionRead) => read.mapping.filter((m) => m.target).map((m, order) => ({ axisKey: m.axisKey, target: m.target!, order }))
+export const mapped = (read: ProjectionRead) => read.mapping.filter((m) => m.target).map((m, order) => ({ axisKey: m.axisKey, target: m.target!, order }))
 const themeWords = (read: ProjectionRead) => (read.coordinate.channel === 'AMAZON' ? read.theme?.value ?? '' : mapped(read).map((m) => m.target).join(', '))
 
 /** Tries a step and takes it back before anybody sees it. */
@@ -80,11 +80,14 @@ async function themeLine(wanted: string, at: Spot, root: string): Promise<{ line
   }
 }
 
+/** "One for each market": the SKU of the product with the market behind it. Saving a preset reads it by the same rule (`save-preset.ts`). */
+export const marketSku = (sku: string, market: string) => `${sku}-${market}`
+
 /** The SKU each row of the listing would get. A size that a person left out of the listing gets none. */
 async function skuLines(strategy: Record<string, unknown>, at: Spot, unit: Unit, id: string, rows: readonly Row[]): Promise<PresetLine[]> {
   const family = unit.kind === 'family', members = family ? [{ id: unit.id, sku: unit.sku, what: 'SKU of the product', way: strategy.parentSku }, ...unit.sizes.filter((s) => !unit.sizes.some((x) => rows.some((r) => r.productId === x.id)) || rows.some((r) => r.productId === s.id)).map((s) => ({ id: s.id, sku: s.sku, what: 'SKU of a size', way: strategy.childSku }))]
     : unit.sizes.filter((s) => s.id === id).map((s) => ({ id: s.id, sku: s.sku, what: 'SKU of the product', way: strategy.parentSku }))
-  const wanted = new Map(members.filter((m) => m.way === 'per-marketplace').map((m) => [m.id, `${m.sku}-${at.market}`]))
+  const wanted = new Map(members.filter((m) => m.way === 'per-marketplace').map((m) => [m.id, marketSku(m.sku, at.market)]))
   const taken = wanted.size ? new Map((await prisma.product.findMany({ where: { sku: { in: [...wanted.values()], mode: 'insensitive' } }, select: { id: true, sku: true } })).map((p) => [p.sku.toLowerCase(), p.id])) : new Map<string, string>()
   return members.flatMap((m): PresetLine[] => {
     const own = rows.find((r) => r.productId === m.id)?.channelSku?.trim() || null, base = { key: m.id, what: m.what, sku: m.sku, was: own ?? m.sku }

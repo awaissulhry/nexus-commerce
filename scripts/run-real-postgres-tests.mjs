@@ -64,6 +64,8 @@
  *     one change; what somebody types at that moment is never lost.
  *   · `products-tabs/copy-many-postgres.vitest.test.ts` and `copy-preset-postgres.vitest.test.ts` (Products, 2026-12-28) — a copy to
  *     another market, and a preset in a draft listing: two presses at once are one change, an Undo gives back only its own.
+ *   · `products-tabs/save-preset-postgres.vitest.test.ts` (Products, 2026-12-28) — a listing saved as a preset: what is saved is what
+ *     another product is filled with; six people with one name make one preset, six Undos take it back once.
  *   · `fulfillment/part-ship-race-postgres.vitest.test.ts` (part shipments, 2026-12-10) — "Ship what we have" clicked twice or
  *     five times at once splits the order once; an Amazon partial read never takes the held parcel's holds.
  *   · `fulfillment/outbound-events-postgres.vitest.test.ts` (Outbound T7, 2026-12-09) — shipment.created from the one creator and
@@ -354,6 +356,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'read from the shop, several at once (six press the same ticks: one change, one Undo; four Undos: once; a value typed at the same moment is never lost; another business sees nothing of it)', file: 'src/services/products-tabs/read-live-race-postgres.vitest.test.ts', expect: 3 },
   { name: 'copy to other markets, one product and many (two people copy into one field: one is saved; an Undo runs once, gives back only its own and never empties a list somebody typed in; a size left out is not brought back; another business sees nothing of it)', file: 'src/services/products-tabs/copy-many-postgres.vitest.test.ts', expect: 14 },
   { name: 'a listing preset fills the draft listing (two presses at once fill it once; what a person chose stays, before and after; a listing at the shop is never touched; Undo; another business sees nothing of it)', file: 'src/services/products-tabs/copy-preset-postgres.vitest.test.ts', expect: 8 },
+  { name: 'a listing saved as a preset (the round trip: another product is filled with exactly what was saved, at Amazon and eBay; six saves of one name at once are one preset, six Undos take it back once; a preset somebody changed since stays; another business sees nothing of it)', file: 'src/services/products-tabs/save-preset-postgres.vitest.test.ts', expect: 7 },
   { name: 'family moves at the same moment (five moves into five families all go; one size wanted by two goes once)', file: 'src/services/pim/family-moves-race-postgres.vitest.test.ts', expect: 2 },
   { name: 'a purchase order moves once (08 S9: five sends at once, one e-mail; a send racing a cancel, one wins)', file: 'src/services/supply/po-transition-concurrency.vitest.test.ts', expect: 3 },
   { name: 'the create_po rule action drafts once (Replenishment PR 2: five runs on one recommendation at once, one DRAFT)', file: 'src/services/replenishment/automation-create-po-postgres.vitest.test.ts', expect: 2 },

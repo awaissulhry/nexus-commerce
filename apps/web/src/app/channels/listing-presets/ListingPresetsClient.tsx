@@ -83,8 +83,8 @@ export default function ListingPresetsClient({ initialRows = [], channel = '', m
     finally { setBusy(false) }
   }
   return <section style={stack} aria-label="Listing presets">
-    <Banner tone="info" title="A preset fills the listing wizard for you">
-      {productContext ? 'Choose a preset. Only what fits this product and place is taken. ' : onChoose ? 'Choose a preset. You see first what it changes here. ' : 'You save a preset in the last step of the wizard, and use it in its first step. '}
+    <Banner tone="info" title="A preset fills a new listing for you">
+      {productContext ? 'Choose a preset. Only what fits this product and place is taken. ' : onChoose ? 'Choose a preset. You see first what it changes here. ' : 'Open a product, go to its listing, and press ⋯: “Save as preset…” keeps how this listing is made, “Fill from a preset…” fills a draft with it. '}
       It holds the places, how the SKU is made and the kind of variants. It never holds texts, prices or stock, and it changes nothing by itself.
     </Banner>
     {notice && <Banner tone="success" onDismiss={() => setNotice('')}>{notice}</Banner>}
@@ -97,7 +97,7 @@ export default function ListingPresetsClient({ initialRows = [], channel = '', m
       <Button disabled={loading} onClick={() => setRevision(n => n + 1)}>Refresh</Button>
     </div>
     {loading && <ProgressBar indeterminate ariaLabel="Loading listing presets" />}
-    <DataGrid emptyState={loading ? 'Reading the presets…' : search.trim() || channel || market || builtIn !== 'all' ? 'No preset fits. Take a filter away.' : 'No preset yet. You save one in the last step of the listing wizard.'} ariaLabel="Listing presets" rowKey={row => row.id} rows={rows} columns={[
+    <DataGrid emptyState={loading ? 'Reading the presets…' : search.trim() || channel || market || builtIn !== 'all' ? 'No preset fits. Take a filter away.' : 'No preset yet. You save one from a listing: open a product, go to its listing, press ⋯ and “Save as preset…”.'} ariaLabel="Listing presets" rowKey={row => row.id} rows={rows} columns={[
       { key: 'name', label: 'Preset', render: row => <div style={{ ...stack, width: 240, whiteSpace: 'normal' }}>
         <strong>{row.name}</strong><span>{row.description}</span>{row.builtIn && <Pill tone="neutral">From Nexus</Pill>}
         <div><Button size="sm" disabled={choosing || loading} aria-label={`${onChoose ? 'Review' : 'View'} ${row.name}`} onClick={() => onChoose ? onChoose(row) : edit(row)}>{onChoose ? 'Review preset' : 'View details'}</Button></div>
@@ -116,14 +116,14 @@ export default function ListingPresetsClient({ initialRows = [], channel = '', m
       </>}</>}>
       <div style={stack}>
         {error && <Banner tone="danger">{error}</Banner>}
-        {deleting && <Banner tone="warning" title={`Delete ${selected.name}?`} action={<Button variant="danger" disabled={busy} onClick={() => void mutate(true)}>Confirm deletion</Button>}>Existing wizards retain their applied values. This removes the reusable preset.</Banner>}
+        {deleting && <Banner tone="warning" title={`Delete ${selected.name}?`} action={<Button variant="danger" disabled={busy} onClick={() => void mutate(true)}>Confirm deletion</Button>}>Listings made with it stay as they are. The preset is gone for good.</Banner>}
         <Field label="Name"><Input value={draft.name} disabled={!canEdit || selected.builtIn || busy} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} /></Field>
         <Field label="Description"><Textarea value={draft.description} disabled={!canEdit || selected.builtIn || busy} rows={3} onChange={e => setDraft(d => ({ ...d, description: e.target.value }))} /></Field>
         <Field label="Product hint" hint="A suggestion in the picker; this is not a shared-category or marketplace-category assignment."><Input value={draft.categoryHint} disabled={!canEdit || selected.builtIn || busy} onChange={e => setDraft(d => ({ ...d, categoryHint: e.target.value }))} /></Field>
         <KeyValue items={[{ label: 'Destinations', value: selected.channels.map(c => `${c.platform} ${c.marketplace}`).join(' · ') }, { label: 'Last updated', value: stamp(selected.updatedAt) }, { label: 'Applications', value: selected.usageCount }]} />
         <Disclosure summary="Saved defaults"><KeyValue items={displayPresetDefaults(selected.defaults)} /></Disclosure>
         {!!selected.excluded?.length && <Banner tone="warning">This older preset contains product-specific values that are excluded when it is applied: {selected.excluded.join(', ')}.</Banner>}
-        <p>To change destinations or default behavior, save a new preset from a configured listing wizard. Updating this library never publishes listings.</p>
+        <p>To change where it counts or what it holds, save it again with the same name: open a product, go to a listing that is right, press ⋯ and “Save as preset…”. Nothing is sent from this page.</p>
       </div>
     </Drawer>}
   </section>

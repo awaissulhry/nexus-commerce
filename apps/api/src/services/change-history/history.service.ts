@@ -210,6 +210,7 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
     const paper = papers.get(a.entityId)
     if (paper) return [{ ...base, hidden, title: paper.title, detail: plainName(a.entityType), photo: null, productId: null, href: paper.href, changes: lines, who: w }]
     const setting = a.entityType === 'Settings' ? SETTINGS[a.entityId] : undefined
+    if (a.entityType === 'WizardTemplate') { const n = (a.action === 'delete' ? a.before : a.after) as { name?: unknown } | null; return [{ ...base, hidden, title: typeof n?.name === 'string' ? n.name : 'A preset', detail: 'Listing preset', photo: null, productId: null, href: '/channels/listing-presets', changes: a.action === 'delete' ? [{ label: 'Preset taken back', from: null, to: null, currency: null }] : lines, who: w }] }
     const name = ((a.after ?? a.before) as { name?: unknown; label?: unknown; poNumber?: unknown } | null)
     return [{ ...base, hidden, title: setting?.[0] ?? (typeof name?.name === 'string' ? name.name : typeof name?.poNumber === 'string' ? name.poNumber : plainName(a.entityType)), detail: setting?.[1] ?? (kindOfThing(a.entityType) === 'ads' ? 'Advertising' : plainName(a.entityType)), photo: null, productId: null, href: setting?.[2] ?? null, changes: lines, who: w }]
   })
