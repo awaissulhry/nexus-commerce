@@ -12,7 +12,11 @@ type Mutable = Record<string, StagedChange>
 
 const LANE: Readonly<Record<string, 'tos' | 'pdp' | 'ros'>> = { PLACEMENT_TOP: 'tos', PLACEMENT_PRODUCT_PAGE: 'pdp', PLACEMENT_REST_OF_SEARCH: 'ros' }
 const cents = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : undefined)
-const join = (a: StagedChange | undefined, b: StagedChange): StagedChange => ({ ...a, ...b, ...(a?.placements || b.placements ? { placements: { ...a?.placements, ...b.placements } } : {}) })
+const join = (a: StagedChange | undefined, b: StagedChange): StagedChange => ({ ...a, ...b, ...(a?.placements || b.placements ? { placements: { ...a?.placements, ...b.placements } } : {}), ...(a?.was || b.was ? { was: { ...a?.was, ...b.was } } : {}) })
+/** The words about a change that change nothing themselves. */
+const ABOUT = ['entityType', 'name', 'currency', 'was']
+/** What it was when it was kept; a draft of before does not know it. */
+export const wasOf = (s: StagedChange, field: keyof StagedChange): string => (s.was?.[field] ? `${s.was[field]} when kept` : 'As it is')
 
 /** One step of a window as a draft holds it; null: no draft can hold it. */
 function stagedOf(s: Step): StagedChange | null {
@@ -36,14 +40,14 @@ export function keptOf(steps: readonly Step[], camps: readonly Camp[], boxes: Ca
     if (c && s.kind === 'limits' && 'maxBudgetCents' in b) { put('low', b.minBudgetCents as number | null); put('high', b.maxBudgetCents as number | null); continue }
     if (c && s.kind === 'limits' && 'budgetBaselineCents' in b) { put('start', b.budgetBaselineCents as number | null); continue }
     if (c && s.kind === 'limits' && 'pinBudget' in b) { put('may', !b.pinBudget); continue }
-    const kept = stagedOf(s)
-    if (kept) out[s.line.id] = join(out[s.line.id], kept); else left++
+    const kept = stagedOf(s), field = kept && Object.keys(kept).find((k) => !ABOUT.includes(k))
+    if (kept && field) out[s.line.id] = join(out[s.line.id], { ...kept, ...(s.line.currency ? { currency: s.line.currency } : {}), ...(s.now ? { was: { [field]: s.now } } : {}) }); else left++
   }
   return { boxes: into, rest: out, left }
 }
 
 const tidy = (s: StagedChange): StagedChange => Object.fromEntries(Object.entries(s).filter(([k, v]) => v !== undefined && !(k === 'placements' && !Object.keys(v as object).length)))
-const empty = (s: StagedChange): boolean => Object.keys(s).every((k) => k === 'entityType' || k === 'name')
+const empty = (s: StagedChange): boolean => Object.keys(s).every((k) => ABOUT.includes(k))
 /** A draft comes back to the page: its numbers into the boxes, everything else beside them. Nothing of it is lost. */
 export function openedOf(d: Pick<Draft, 'changes'>, camps: readonly Camp[], boxes: CampDraft, rest: Rest): { boxes: CampDraft; rest: Rest } {
   let into = boxes; const out: Mutable = { ...rest }

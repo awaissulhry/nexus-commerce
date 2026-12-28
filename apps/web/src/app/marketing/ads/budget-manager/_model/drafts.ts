@@ -12,6 +12,8 @@ export interface StagedChange {
   biddingStrategy?: string; targetAcos?: number | null; placements?: { tos?: number; pdp?: number; ros?: number }; bidCents?: number; status?: string
   /** What it is called, for the list of the draft. Old drafts do not have it. */
   name?: string
+  /** Its money, and what it was when it was kept (in words, by the name of the field): only to show. Old drafts do not have them. */
+  currency?: string; was?: Readonly<Record<string, string>>
 }
 export interface Draft { id: string; name: string; changes: Record<string, StagedChange>; createdAt: number }
 export const DRAFTS_KEY = 'cp.scenarios.v1'
