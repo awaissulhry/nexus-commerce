@@ -7,7 +7,6 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { AdsPageHeader } from '../../_shell/AdsPageHeader'
 import '../ebay.css'
 import { postEbayAds, getEbayAds, useWriteMode, SandboxBanner } from '../_lib'
 import { PostureBand, type StatePayload } from './PostureBand'
@@ -15,7 +14,8 @@ import { RulesTab } from './tabs/RulesTab'
 import { DriftTab } from './tabs/DriftTab'
 import { Button } from '@/design-system/primitives'
 import { Banner, Tabs } from '@/design-system/components'
-import { AdsLink } from '../../_frame'
+import { AdsLink, AdsPage } from '../../_frame'
+import { RefreshCw } from 'lucide-react'
 import { StepUp, type Higher } from '../../rules-automation/_rules/StepUp'
 import { ebayWrite, haltNow } from './_lib/press'
 import { haltWords } from './_lib/rules'
@@ -66,15 +66,8 @@ export function EbayAutomationHub() {
   })
 
   return (
+    <AdsPage title="eBay rules" subtitle="A rule asks you, or works alone inside your limits. You see each change, and you can take it back." actions={<Button size="sm" onClick={() => void act(() => postEbayAds('/automation/evaluate', {}), 'The rules looked.')} title="Every rule that is on looks now. One on Auto may change your ads"><RefreshCw size={13} aria-hidden /> Look now</Button>}>
     <div className="h10-rules-page eb-root">
-      <AdsPageHeader
-        channel="ebay"
-        title="eBay rules"
-        subtitle="A rule asks you, or works alone inside your limits. You see each change, and you can take it back."
-        markets={['EBAY_IT']} market="EBAY_IT" onMarketChange={() => {}}
-        showDataSync={false} showDateRange={false}
-        primaryAction={{ label: 'Evaluate now', onClick: () => void act(() => postEbayAds('/automation/evaluate', {}), 'The rules looked.') }}
-      />
       <SandboxBanner mode={writeMode} />
 
       {state?.state.halted && (
@@ -108,5 +101,6 @@ export function EbayAutomationHub() {
 
       {toast && <div className="h10-am-toast" role="status">{toast}</div>}
     </div>
+    </AdsPage>
   )
 }
