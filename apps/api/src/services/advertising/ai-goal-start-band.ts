@@ -2,21 +2,25 @@
  * The person's own limits that a new AI goal starts inside of. The write gate holds every later change of a bid to them
  * (`effectiveBidBounds`), but it can only ask about a campaign that is there. A goal has none yet, so its first bids are
  * held here, by its market, its portfolio and its products: the same rows, the same order, the stricter one wins.
+ *
+ * A limit holds the campaigns of its own product and no other. A goal with a budget for each product makes campaigns for each
+ * product, so the limits are asked for each of them with exactly the products that it will advertise. A goal with one budget
+ * for all makes shared campaigns: there the strictest of all their products holds.
  */
 import prisma from '../../db.js'
 import { clampBid, limitsOf, strategyMarket, type StrategyLimit } from './ads-strategy/bids.js'
-import { openStrategy } from './ads-strategy/effective.js'
+import { openStrategy, type EffectiveStrategy } from './ads-strategy/effective.js'
 import { pickBidPolicy, type BidPolicyRow } from './ads-write-gate.js'
 
 /** Where a limit was written. `goal`: in the goal itself. */
 export type StartLimitPlace = 'market' | 'portfolio' | 'line' | 'category' | 'product' | 'goal'
 export interface StartLimit { cents: number; place: StartLimitPlace; label: string }
 export interface StartBand { max: StartLimit | null; min: StartLimit | null }
-/** What the limit did to the first bids: the bid that was furthest outside, and where it went. */
+/** What a limit did to first bids: the bid that was furthest outside, and where it went. */
 export interface StartHeld { side: 'max' | 'min'; fromCents: number; toCents: number; place: StartLimitPlace; label: string }
 
 const GRAIN: Record<string, StartLimitPlace> = { MARKET: 'market', PORTFOLIO: 'portfolio', LINE: 'line' }
-const LEVEL: Record<string, StartLimitPlace> = { MARKET: 'market', CATEGORY: 'category', PRODUCT: 'product' }
+const LEVEL: Record<StrategyLimit['source']['level'], StartLimitPlace> = { market: 'market', category: 'category', product: 'product' }
 
 /** The lower highest bid and the higher lowest bid; on a tie the first one keeps its words. Pure. */
 export function stricter(a: StartBand, b: StartBand): StartBand {
@@ -26,8 +30,11 @@ export function stricter(a: StartBand, b: StartBand): StartBand {
   }
 }
 
-/** The older limits (AdBidPolicy) of the goal's place. With products of several lines: the stricter line. Pure. */
-export function policyBand(rows: readonly BidPolicyRow[], parents: readonly string[]): StartBand {
+/**
+ * The older limits (AdBidPolicy) of campaigns that advertise products of these lines; null: a product without a line. A line's
+ * limit takes the place of the market's for its own products only, so each line is asked alone and the strictest holds. Pure.
+ */
+export function policyBand(rows: readonly BidPolicyRow[], lines: readonly (string | null)[]): StartBand {
   const one = (line: string | null): StartBand => {
     const p = pickBidPolicy(rows, new Set(line ? [line] : [])), named = (side: { cents: number; label: string } | null, key: 'minBidCents' | 'maxBidCents'): StartLimit | null => {
       const row = side && rows.find((r) => r.label === side.label && r[key] === side.cents && (r.grain !== 'LINE' || r.scopeId === line))
@@ -35,13 +42,14 @@ export function policyBand(rows: readonly BidPolicyRow[], parents: readonly stri
     }
     return { max: named(p.max, 'maxBidCents'), min: named(p.min, 'minBidCents') }
   }
-  return (parents.length ? parents : [null]).map(one).reduce(stricter)
+  return (lines.length ? [...new Set(lines)] : [null]).map(one).reduce(stricter)
 }
 
-export async function goalStartBand(place: { marketplace: string | null | undefined; portfolioId?: string | null; productIds?: readonly string[] }): Promise<StartBand> {
+/** The limits of each of these sets of products, in their order: a set is what one campaign advertises. A product that Nexus does not know (null) has the limits of the market. */
+export async function goalStartBands(place: { marketplace: string | null | undefined; portfolioId?: string | null; sets: ReadonlyArray<ReadonlyArray<string | null>> }): Promise<StartBand[]> {
   const market = strategyMarket(place.marketplace)
-  if (!market) return { max: null, min: null }
-  const ids = [...new Set((place.productIds ?? []).filter(Boolean))]
+  if (!market) return place.sets.map(() => ({ max: null, min: null }))
+  const ids = [...new Set(place.sets.flat().filter((id): id is string => !!id))]
   const [rows, view] = await Promise.all([
     prisma.adBidPolicy.findMany({
       where: { enabled: true, OR: [{ grain: 'MARKET', scopeId: market }, { grain: 'LINE' }, ...(place.portfolioId ? [{ grain: 'PORTFOLIO', scopeId: place.portfolioId }] : [])] },
@@ -49,10 +57,14 @@ export async function goalStartBand(place: { marketplace: string | null | undefi
     }),
     openStrategy(market),
   ])
-  const parents = ids.length && rows.some((r) => r.grain === 'LINE') ? (await prisma.product.findMany({ where: { id: { in: ids } }, select: { parentId: true } })).flatMap((p) => (p.parentId ? [p.parentId] : [])) : []
-  const s = view.empty ? null : limitsOf(ids.length ? await view.forProducts(ids) : view.forMarket())
-  const own = (l: StrategyLimit | null | undefined): StartLimit | null => (l ? { cents: l.value, place: LEVEL[l.source.level] ?? 'market', label: l.source.label } : null)
-  return stricter(policyBand(rows, [...new Set(parents)]), { max: own(s?.maxBidCents), min: own(s?.minBidCents) })
+  const lineOf = new Map(ids.length && rows.some((r) => r.grain === 'LINE') ? (await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, parentId: true } })).map((p) => [p.id, p.parentId]) : [])
+  const each = view.empty || !ids.length ? new Map<string, EffectiveStrategy>() : await view.forEachProduct(ids) // one read of the catalog for all sets
+  const own = (l: StrategyLimit | null | undefined): StartLimit | null => (l ? { cents: l.value, place: LEVEL[l.source.level], label: l.source.label } : null)
+  return Promise.all(place.sets.map(async (set) => {
+    const known = [...new Set(set.filter((id): id is string => !!id))]
+    const s = view.empty ? null : limitsOf(!known.length ? view.forMarket() : (known.length === 1 ? each.get(known[0]!) : undefined) ?? await view.forProducts(known))
+    return stricter(policyBand(rows, set.map((id) => (id ? lineOf.get(id) ?? null : null))), { max: own(s?.maxBidCents), min: own(s?.minBidCents) })
+  }))
 }
 
 /** One first bid inside the band; `note` keeps what moved. The highest bid wins where the two sides cross. */

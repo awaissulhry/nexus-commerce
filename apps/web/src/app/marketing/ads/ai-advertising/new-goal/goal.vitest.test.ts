@@ -1,6 +1,6 @@
 /** The AI goal: the target, what holds it, what is sent, what a goal that runs can change. Made-up names. */
 import { describe, expect, it } from 'vitest'
-import { AIMS, byRole, changesOf, copyOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, ownStops, sentForm, startSays, targetFor, type GoalForm, type Planned, type WireDetail } from './goal'
+import { AIMS, byRole, changesOf, copyOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, movedSays, ownStops, sentForm, startSays, targetFor, type GoalForm, type Planned, type WireDetail } from './goal'
 
 const p = (id: string) => ({ id, name: `Alfa ${id}`, sku: id, asin: `B0ALFA000${id}`, imageUrl: null, parentId: null, stock: 1 })
 const form = (o: Partial<GoalForm> = {}): GoalForm => ({ ...goalStart(), market: 'IT', group: 'Alfa', products: [p('1'), p('2')], budgets: { 1: '12', 2: '15' }, ...o }), ids = (o: Partial<GoalForm>) => goalStops(form(o), 'EUR').map((s) => s.id)
@@ -33,13 +33,30 @@ describe('a goal that runs', () => {
   it('only what is different goes', () => { const f = fromGoal(d, 'EUR'); expect(changesOf(f, { ...f, group: 'Beta', aim: 'grow', acos: '40', most: '', ask: false }, 'EUR')).toEqual({ name: 'Beta', aiTarget: 'SALES', targetAcosPct: 40, bidMaxCents: null, mode: 'OFF' }) })
 })
 describe('the first bids stand inside of the limits', () => {
-  const held = (o: object = {}) => ({ startHeld: [{ side: 'max' as const, fromCents: 75, toCents: 70, place: 'market' as const, label: 'Italy', ...o }] })
+  const camp = (setLabel: string, o: Partial<Planned> = {}): Planned => ({ setLabel, role: 'AUTO', name: setLabel, budgetCents: 100, seeds: [], autoGroups: [], productTargets: [], negativeKeywords: [], negativeAsins: [], ...o })
+  const line = (o: object = {}) => ({ side: 'max' as const, fromCents: 75, toCents: 70, place: 'market' as const, label: 'Italy', ...o })
+  const held = (o: object = {}) => ({ campaigns: [camp('A')], startHeld: [line(o)] }), NAMES: Record<string, string> = { A: 'Red lamp', B: 'Blue lamp', C: 'Green lamp', D: 'Old lamp', E: 'New lamp' }, named = (x: string) => NAMES[x] ?? x
   it('says which limit it was and what it moved', () => {
     expect(startSays(held(), 'Italy', 'EUR')).toEqual(['The first bids are €0.70 at most, not €0.75: that is your highest bid for Italy.'])
     expect(startSays(held({ place: 'portfolio', label: 'Lamps' }), 'Italy', 'EUR')[0]).toMatch(/that is your highest bid for the portfolio “Lamps”\.$/); expect(startSays(held({ place: 'goal' }), 'Italy', 'EUR')[0]).toMatch(/that is the highest bid of this goal\.$/)
-    expect(startSays(held({ side: 'min', fromCents: 10, toCents: 25 }), 'Italy', 'EUR')).toEqual(['The first bids are €0.25 at least, not €0.10: that is your lowest bid for Italy.'])
+    expect(startSays(held({ side: 'min', fromCents: 10, toCents: 25 }), 'Italy', 'EUR')).toEqual(['The first bids are lifted to your lowest bid for Italy: €0.25, not €0.10.'])
+  })
+  it('🔴 a budget for each product: which limit held which product, the same limit once', () => {
+    const two = { campaigns: [camp('A'), camp('A'), camp('B')], startHeld: [line({ side: 'min', fromCents: 40, toCents: 60, place: 'product', label: 'Red lamp', of: 'A' }), line({ fromCents: 83, toCents: 30, place: 'line', label: 'Blue lamps', of: 'B' })] }
+    expect(startSays(two, 'Italy', 'EUR', named)).toEqual(['Red lamp: the first bids are lifted to your lowest bid for the product “Red lamp”: €0.60, not €0.40.', 'Blue lamp: the first bids are €0.30 at most, not €0.83: that is your highest bid for the product “Blue lamps”.'])
+    const sets = ['A', 'B', 'C', 'D', 'E'], all = (of: string[]) => startSays({ campaigns: sets.map((x) => camp(x)), startHeld: of.map((x, i) => line({ of: x, fromCents: 75 + i })) }, 'Italy', 'EUR', named)
+    expect(all(sets)).toEqual(['The first bids are €0.70 at most, not €0.79: that is your highest bid for Italy.'])
+    expect([all(['A', 'B'])[0], all(['A', 'B', 'C', 'D'])[0]].map((x) => x!.split(':')[0])).toEqual(['Red lamp and Blue lamp', 'Red lamp, Blue lamp and 2 more'])
+  })
+  it('one budget for all: the limit of one product holds all, and that is said', () => {
+    const shared = (o: object) => startSays({ campaigns: [camp('Shared', { products: [{}, {}] })], startHeld: [line({ of: null, ...o })] }, 'Italy', 'EUR')[0]
+    expect(shared({ toCents: 30, place: 'product', label: 'Blue lamp' })).toBe('The first bids are €0.30 at most, not €0.75: that is your highest bid for the product “Blue lamp”. All products share these campaigns, so it holds all of them.')
+    expect(shared({})).toBe('The first bids are €0.70 at most, not €0.75: that is your highest bid for Italy.')
+  })
+  it('🔴 beside the number of a campaign: lifted, or held', () => {
+    expect([movedSays(camp('A')), movedSays(camp('A', { held: [line({ side: 'min' })] })), movedSays(camp('A', { held: [line(), line({ side: 'min' })] }))]).toEqual([null, 'Lifted to your lowest bid', 'Held at your highest bid, lifted to your lowest bid'])
   })
   it('without the right to see money it says it without an amount; nothing moved, nothing said', () => {
-    expect(startSays(held({ fromCents: undefined, toCents: undefined }), 'Italy', 'EUR')).toEqual(['The first bids stand inside of your highest bid for Italy.']); expect([startSays({ startHeld: [] }, 'Italy', 'EUR'), startSays(null, 'Italy', 'EUR')]).toEqual([[], []])
+    expect(startSays(held({ fromCents: undefined, toCents: undefined }), 'Italy', 'EUR')).toEqual(['The first bids stand inside of your highest bid for Italy.']); expect(startSays(held({ side: 'min', fromCents: undefined, toCents: undefined }), 'Italy', 'EUR')).toEqual(['The first bids are lifted to your lowest bid for Italy.']); expect([startSays({ campaigns: [], startHeld: [] }, 'Italy', 'EUR'), startSays(null, 'Italy', 'EUR')]).toEqual([[], []])
   })
 })

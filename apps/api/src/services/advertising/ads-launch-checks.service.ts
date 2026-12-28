@@ -43,6 +43,8 @@ export interface LaunchPlan {
   productCount: number | null
   /** A sentence when the launch has no targeting it needs (the Single builder's manual campaign). */
   targetingMissing?: string | null
+  /** Its bids were put inside of the person's own limits already, each campaign with the limits of its own products (ai-goal-start-band.ts). */
+  insideLimits?: boolean
 }
 
 export interface LaunchChecks {
@@ -122,15 +124,17 @@ export function singleLaunchPlan(b: SingleBody): LaunchPlan {
 /** AI Goal's scaffold (`planGoalScaffold`): the campaigns materialize creates, with their bids. */
 export function goalLaunchPlan(scaffold: {
   marketplace: string
-  campaigns: Array<{ name: string; budgetCents: number; products: unknown[]; seeds: Array<{ bidCents: number }>; autoGroups: Array<{ bidEur: number }>; productTargets: string[] }>
-}, portfolioId: string | null | undefined, adGroupBidCents: number): LaunchPlan {
+  campaigns: Array<{ name: string; budgetCents: number; products: unknown[]; seeds: Array<{ bidCents: number }>; autoGroups: Array<{ bidEur: number }>; productTargets: string[]; /** Its ad group's, and of each product it aims at. */ startBidCents: number }>
+  insideLimits?: boolean
+}, portfolioId: string | null | undefined): LaunchPlan {
   return {
     market: scaffold.marketplace,
     portfolioId: portfolioId ?? null,
+    insideLimits: scaffold.insideLimits === true,
     productCount: scaffold.campaigns.reduce((n, c) => Math.max(n, c.products.length), 0),
     campaigns: scaffold.campaigns.map((c) => ({
       name: c.name, adProduct: 'SP' as const, budgetCents: c.budgetCents,
-      bidsCents: [adGroupBidCents, ...c.seeds.map((s) => s.bidCents), ...c.autoGroups.map((g) => Math.round(g.bidEur * 100)), ...c.productTargets.map(() => adGroupBidCents)],
+      bidsCents: [c.startBidCents, ...c.seeds.map((s) => s.bidCents), ...c.autoGroups.map((g) => Math.round(g.bidEur * 100)), ...c.productTargets.map(() => c.startBidCents)],
     })),
   }
 }
@@ -212,7 +216,8 @@ export async function launchChecks(plan: LaunchPlan, /** A name this very start 
 
   // His bid policies (AdBidPolicy) for this market and portfolio. A product-line policy needs the campaign's products
   // on an ad group, which a launch has not created yet, so it is not judged here (the gate applies it after launch).
-  const policies = await prisma.adBidPolicy.findMany({
+  // Bids that stand inside of the limits already are not judged again: a line's own limit takes the place of the market's.
+  const policies = plan.insideLimits ? [] : await prisma.adBidPolicy.findMany({
     where: {
       enabled: true,
       OR: [

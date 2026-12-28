@@ -229,10 +229,10 @@ async function goalPreview(raw: Record<string, unknown>, ctx: Pick<ToolContext, 
     dials: { targetAcosPct: a.targetAcosPct ?? null, bidMinCents: a.bidMinCents ?? null, bidMaxCents: a.bidMaxCents ?? null },
     campaigns: scaffold.campaigns.map((c) => ({
       product: productOf(c.setLabel), role: c.role, name: c.name, targeting: c.targetingType, dailyBudgetCents: c.budgetCents,
-      defaultBidCents: scaffold.startBidCents,
+      defaultBidCents: c.startBidCents,
       keywords: c.seeds.map((k) => ({ text: k.text, matchType: k.matchType, bidCents: k.bidCents })),
       autoGroups: c.autoGroups.map((g) => ({ key: g.key, bidCents: Math.round(g.bidEur * 100) })),
-      productTargets: c.productTargets.map((asin) => ({ asin, bidCents: scaffold.startBidCents })),
+      productTargets: c.productTargets.map((asin) => ({ asin, bidCents: c.startBidCents })),
       negativeKeywords: c.negativeKeywords,
       negativeAsins: c.negativeAsins,
     })),
@@ -257,7 +257,7 @@ async function goalPreview(raw: Record<string, unknown>, ctx: Pick<ToolContext, 
   // The builder's own launch checks (a name the market already uses, a bid or budget outside Amazon's range): a refusal
   // is not queued; its warnings (bid policies, spend ceilings) are shown.
   const { goalLaunchPlan, launchChecks } = await import('../../advertising/ads-launch-checks.service.js')
-  const checks = await launchChecks(goalLaunchPlan(scaffold, null, scaffold.startBidCents))
+  const checks = await launchChecks(goalLaunchPlan(scaffold, null))
   if (checks.refusals.length) return { ok: false, error: `Not queued: ${checks.refusals.join(' ')}` }
 
   // Where it lands: a creation names no campaign yet, so the gate is asked as the launch asks it (no allowlist). Each
