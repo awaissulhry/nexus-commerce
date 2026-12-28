@@ -33,9 +33,9 @@ const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v ==
 // ── names ───────────────────────────────────────────────────────────────────────────────────────
 
 const SPEND = /(^c|C)ents|Micros|Eur$|([bB]udget|[bB]udgetTotal|^bid|Bid|[sS]pend|^cost|Cost|^sales|Sales|[rR]evenue|^amount|Amount|^cpc|Cpc|^cpa|Cpa|^cpm|[aA]cos|[rR]oas|[aA]cosPct|[rR]oasPct|[rR]ate(?:Cap)?Pct|^bidPercentage)$|(^|:)(ACOS|ROAS|CPC|CPA)$/
-/** The price in the shop: every buyer sees it. And a count that is named after money: `missingCost`, how many have none. */
-const OPEN = /^(price|basePrice|oldPrice|newPrice)(Cents|Eur)?$|^missing/
-const LEFT = /profit|margin|^earns|losesOver|break_?even|cogs|productCost|grossRevenue|soldCents|feesCents$/i
+/** The price in the shop: every buyer sees it. And a count that is named after money: `missingCost`, `outOfBudget`, `noMinBid`: how many there are. */
+const OPEN = /^(price|basePrice|oldPrice|newPrice)(Cents|Eur)?$|^(?:missing|outOf|(?:no|with|without)(?=[A-Z]))(?!.*(?:Cents|Micros|Eur$))/
+const LEFT = /profit|margin|^earns|losesOver|break_?even|cogs|productCost|grossRevenue|soldCents|^feesCents$/i
 /** Names that say nothing by themselves: they are money inside of something that is. */
 const PLAIN = new Set(['from', 'to', 'effectiveFrom', 'effectiveTo', 'now', 'next', 'was', 'before', 'after', 'old', 'new', 'oldValue', 'newValue', 'value', 'values', 'current', 'previous', 'proposed', 'suggested', 'min', 'max', 'low', 'high', 'floor', 'ceiling', 'limit', 'cap', 'delta', 'total', 'v'])
 /** Beside a value: what it is. `{ unit: "bid", now, next }`, `{ field: "dailyBudget", to }`. */
@@ -50,14 +50,16 @@ const isRule = (v: Record<string, unknown>): boolean => ('conditions' in v || 't
 
 /** What is counted, not paid: "a budget for 3 campaigns", "a limit of 20 changes". */
 const COUNTED = 'of \\d|campaigns?|(?:ad )?groups?|ads?\\b|bids?|rates?|budgets?|limits?|days?|hours?|minutes?|weeks?|months?|clicks?|orders?|keywords?|targets?|searches|terms?|products?|listings?|parts?|rules?|changes?|steps?|lines?|rows?|files?|times?|people|persons?|questions?|words?|places?|markets?|profiles?|writes?|actions?|plans?|entit'
-/** "5000c", the short form of a log. */
-const SHORT = /(?<![\w.,])\d[\d.,]*c\b/g
+/** "5000c", the short form of a log. Not a piece of an id: "542f8956-6d47-473c-…". */
+const SHORT = /(?<![\w.,-])\d[\d.,]*c\b(?!-)/g
 const DECIMALS = /(?<![\w.,:])\d+[.,]\d{2}(?![\w%]|\s?%|[.,:]\d)/g
 /** "35 → …¢" and "35–…": the sign stands only behind the second one. */
 const BESIDE = /(?<![\w.,])\d+(?:[.,]\d+)?(?=\s?(?:→|->|–|to|and|or|\/)\s?…)|(?<=…\s?(?:→|->|–|to|and|or|\/)\s?)\d+(?:[.,]\d+)?(?![\w%]|\s?%|[.,]\d)/g
 const BARE = new RegExp(`(\\b(?:bids?|budgets?|caps?|ceilings?|floors?|spend|spent|costs?|sales|cents|price|minor units|\\w*Cents)\\b[^.;!?\\d"“”]{0,40}?)(?<!HTTP |code )(?<![\\w.,-])\\d+(?:[.,]\\d+)?(?![\\w%:-]|\\s?%|[.,]\\d|\\s(?:${COUNTED}))`, 'gi')
 /** The rate of an ad on eBay is what it costs. */
 const RATE = /(\b(?:ad )?rates?\b[^.;!?"“”]{0,60}?)(?<![\w.,])\d+(?:[.,]\d+)?\s?%/gi
+/** What the ads cost for what they sold: the number under `acos` goes, and so does this one. */
+const RATIO = /(\b(?:acos|roas)\b[^.;!?"“”%]{0,40}?)(?<![\w.,])\d+(?:[.,]\d+)?(?:\s?%|x\b)/gi, RATIO_FIRST = /(?<![\w.,])\d+(?:[.,]\d+)?\s?%(?=\s(?:target\s)?(?:acos|roas)\b)/gi
 const PERCENT = /(?<![\w.,])\d+(?:[.,]\d+)?\s?%/g
 const LEAVES = /(\b(?:[Bb]reak-?even|[Mm]argins?|[Pp]rofits?|[Ee]arns?|[Ll]eaves?|BE)\b[^.;!?"“”]{0,40}?)(?:[€£$]\s?\d+(?:[.,]\d+)?|(?<![\w.,€£$])\d+(?:[.,]\d+)?\s?[%¢€])/g
 /** What says itself that everybody may know it: the smallest bid that Amazon takes, the bounds of a field. In quotes stands a name, and a name may hold a number: “Budget 2027”. */
@@ -76,7 +78,7 @@ export function sentenceFor(text: string, sees: Sees): string {
     let out = sees.left ? part : again(part, LEAVES)
     if (sees.spend) return out
     out = withoutAmounts(out).replace(SHORT, '…').replace(DECIMALS, '…').replace(BESIDE, '…')
-    out = again(again(out, BARE), RATE)
+    out = again(again(again(out, BARE), RATE), RATIO).replace(RATIO_FIRST, '…')
     return (sees.rates ? out.replace(PERCENT, '…') : out).replace(/…[¢€£$]/g, '…')
   }).join('')
 }
@@ -99,13 +101,14 @@ const isNumber = (v: unknown): boolean => typeof v === 'number' || (typeof v ===
 const GONE = Symbol('gone')
 
 function walk(v: unknown, key: string, money: boolean, sees: Sees): unknown {
-  const paid = !OPEN.test(key) && ((!sees.spend && (SPEND.test(key) || (money && PLAIN.has(key)))) || (!sees.left && LEFT.test(key)))
+  const paid = !OPEN.test(key) && ((!sees.spend && (SPEND.test(key) || (money && PLAIN.has(key)))) || (!sees.left && LEFT.test(key) && !(sees.rates && key === 'feesCents')))
   if (paid && isNumber(v)) return GONE
   if (typeof v === 'string') return NAMED.test(key) || key === 'sentence' ? v : sentenceFor(v, sees)
   // A list has the name of its lines: `exampleBidCents: [35, 40]`.
   if (Array.isArray(v)) return v.map((x) => walk(x, key, money, sees)).filter((x) => x !== GONE)
   if (!isPlain(v) || isRule(v)) return v
-  const inside = money || paid || key === 'changed' || key === 'changedSince' || SAYS_WHAT.some((k) => typeof v[k] === 'string' && IS_MONEY.test(v[k])), out: Record<string, unknown> = {}
+  // The part more for a place is a percent, and no money.
+  const inside = money || paid || ((key === 'changed' || key === 'changedSince') && v.unit !== 'place') || SAYS_WHAT.some((k) => typeof v[k] === 'string' && IS_MONEY.test(v[k])), out: Record<string, unknown> = {}
   const lines = sees.spend ? [] : limitsIn(v.needsConfirmation), past = [...new Set(lines.map((l) => pastWords(l.limit)))], open = lines.length > 0 && lines.every((l) => NO_MONEY.has(l.limit)), hides = (x: unknown): boolean => typeof x === 'string' && !sees.spend && sentenceFor(x, sees) !== x
   for (const [k, x] of Object.entries(v)) {
     if (k === 'limits' && Array.isArray(x)) { const said = x.map((l) => (isPlain(l) && NO_MONEY.has(l.limit) ? l : isPlain(l) && 'limit' in l && hides(l.reason) ? { ...l, reason: `It is past ${pastWords(l.limit)}` } : walk(l, k, inside, sees))); out[k] = said.filter((l, n) => said.findIndex((o) => JSON.stringify(o) === JSON.stringify(l)) === n); continue }
@@ -124,10 +127,11 @@ export const savedFor = (answer: unknown, sees: Sees): unknown => (sees.spend &&
  * The net below. A fault in here must never turn a save that counted into "not saved", and never hand out the answer as it was. Then the answer keeps
  * its form, its yes and no and its ids; its counts go too, and every number in a sentence. If not even that works, it says if it was done.
  */
-const ID = /^\S*[A-Za-z_]\S*$/
+/** An id, a word of a program, an address: no "bid=35", no "4000c", no "EUR12.50". */
+const ID = /^(?!\d+c$|(?:EUR|GBP|USD|SEK|PLN)\d)(?=.*[A-Za-z_])[\w:|~@/-]+$/i
 function bare(v: unknown, key = ''): unknown {
   if (typeof v === 'number') return key === 'status' || key === 'httpStatus' ? v : GONE
-  if (typeof v === 'string') return ID.test(v) && !/[€£$¢]/.test(v) || /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?$/.test(v) ? v : v.replace(/\d[\d.,]*/g, '…')
+  if (typeof v === 'string') return ID.test(v) || /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?$/.test(v) ? v : v.replace(/\d[\d.,]*/g, '…')
   if (Array.isArray(v)) return v.map((x) => bare(x)).filter((x) => x !== GONE)
   return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).flatMap(([k, x]) => { const kept = bare(x, k); return kept === GONE ? [] : [[k, kept]] })) : v
 }
