@@ -77,3 +77,5 @@ export const stopsSaid = (v: Pick<WordRow, 'currency' | 'market'>, s: Stops): st
 /** The product it wastes for, against the others it has. */
 export const productsOf = (d: Pick<WordDetail, 'products'>): { bad: string[]; good: string[] } => { const of = (met: boolean) => d.products.filter((p) => p.test.met === met).map((p) => p.product?.name ?? 'campaigns with several products'); return { bad: of(true), good: of(false) } }
 export const wordText = (r: Pick<WordItem, 'v'>): string => [r.v.word, ...(r.v.examples ?? []), r.v.product?.name ?? '', wordState(r.v).word, r.v.market].join(' ')
+/** In the window that blocks: first where the block stops something, then what is left out. Both keep their order. */
+export const stopsFirst = <P extends Pick<WordPlace, 'state'>>(places: readonly P[]): P[] => [...places.filter((p) => p.state === 'OPEN'), ...places.filter((p) => p.state !== 'OPEN')]
