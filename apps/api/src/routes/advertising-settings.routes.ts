@@ -25,6 +25,7 @@ import { readConnections } from '../services/advertising/settings/connections.js
 import { readLimits } from '../services/advertising/settings/limits.js'
 import { dropOlderLimit, olderLimitLook, putBackOlderLimit } from '../services/advertising/settings/older-limit.js'
 import { readTrust, startCompare, takeBack, takeTheirs } from '../services/advertising/settings/trust.js'
+import { noteUnknownFields } from '../services/advertising/known-fields.js'
 import { answer, rightsOf } from './advertising-manager.routes.js'
 
 const TAKE = z.object({ items: z.array(z.object({ id: z.string().min(1).max(64), seen: z.string().max(400).nullable() })).min(1).max(500) }), BACK = z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(500) })
@@ -37,6 +38,7 @@ const SPEND = ['spentCents', 'capCents', 'usedCents', 'minBidCents', 'maxBidCent
 export const ADS_SETTINGS_MONEY: Readonly<Record<string, string>> = Object.fromEntries(SPEND.map((k) => [k, FIELDS.financialsAdspendView]))
 
 const advertisingSettingsRoutes: FastifyPluginAsync = async (app) => {
+  noteUnknownFields(app) // known-fields.ts
   app.addHook('preSerialization', financialFilterHookWith(ADS_SETTINGS_MONEY))
   app.get('/advertising/ads-settings/limits', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')

@@ -400,6 +400,10 @@ export interface ReportSpec {
   from: string
   /** Date column used by the range filter, qualified. */
   dateCol: string
+  /** A line can have one sum for several days: this is its last one. It counts only when all its days are chosen. */
+  lastDayCol?: string
+  /** What else must hold for a line in the chosen days: they come as they stand in the question (`$1::date`), or null when none are chosen. */
+  whereIn?: (from: string | null, to: string | null) => string
   /** Marketplace column, qualified. Null when the table has none. */
   marketCol: string | null
   /** Ad-product column, qualified, when the table distinguishes them. */
@@ -428,6 +432,13 @@ export interface ReportSpec {
   currency: string
   /** False when rows are per-row aggregation windows rather than a time series. */
   timeSeries?: boolean
+  /** One line a week: `dateCol` is the start of the week, and most days have none. */
+  weekly?: boolean
+  /**
+   * The reports of Amazon that fill it (`reportTypeId`), null: the campaign reports. A day that one of them sent and that has no line is a
+   * real zero, not a late day. Left out: nothing tells which days were sent, so only a day with a line is known.
+   */
+  readBy?: readonly string[] | null
 }
 
 /**
@@ -587,6 +598,7 @@ function dailyPerfSpec(
     marketCol: marketExpr('p."marketplace"'),
     adProductCol: 'p."adProduct"',
     fixedWhere: [...fixedWhere, EXCLUDE_AMS_DAILY_SQL],
+    readBy: null,
     searchCols: ['c."name"', 'p."entityId"'],
     dimensions: [
       dim('date', 'Date', 'p."date"', 'date'),
@@ -630,6 +642,7 @@ export const REPORT_SPECS: Record<string, ReportSpec> = {
 
   'advertised-product': {
     ...dailyPerfSpec('advertised-product', 'Advertised product performance', [`p."entityType" = 'PRODUCT_AD'`]),
+    readBy: ['spAdvertisedProduct'],
     // Product ads carry no campaignId on the fact row, so resolve ASIN/SKU through
     // the locally-tracked ad instead.
     from: `"${DAILY}" p LEFT JOIN "AdProductAd" a ON a."id" = p."localEntityId"`,
@@ -651,6 +664,7 @@ export const REPORT_SPECS: Record<string, ReportSpec> = {
   // which is what makes the keyword TEXT (not just Amazon's id) reportable.
   targeting: {
     ...dailyPerfSpec('targeting', 'Targeting & keyword performance', [`p."entityType" = 'AD_TARGET'`]),
+    readBy: ['spTargeting'],
     from: `"${DAILY}" p LEFT JOIN "AdTarget" t ON t."id" = p."localEntityId"`,
     searchCols: ['t."expressionValue"', 'p."entityId"'],
     dimensions: [
@@ -682,6 +696,7 @@ export const REPORT_SPECS: Record<string, ReportSpec> = {
     marketCol: marketExpr('p."marketplace"'),
     adProductCol: 'p."adProduct"',
     fixedWhere: [],
+    readBy: ['spSearchTerm', 'sbSearchTerm'],
     searchCols: ['p."query"', 'c."name"'],
     dimensions: [
       dim('date', 'Date', 'p."date"', 'date'),
@@ -756,6 +771,7 @@ export const REPORT_SPECS: Record<string, ReportSpec> = {
     // D2 — weekly ASIN rows with each query's market totals once-able; see SQP_FROM.
     from: SQP_FROM,
     dateCol: 'p."startDate"',
+    weekly: true,
     marketCol: marketExpr('p."marketplace"'),
     adProductCol: null,
     fixedWhere: [],
@@ -791,6 +807,7 @@ export const REPORT_SPECS: Record<string, ReportSpec> = {
     title: 'Brand Metrics',
     from: '"AmazonAdsBrandBuildingMetric" p',
     dateCol: 'p."computationDate"',
+    weekly: true,
     marketCol: marketExpr('p."marketplace"'),
     adProductCol: null,
     fixedWhere: [],
@@ -866,14 +883,38 @@ export const REPORT_SPECS: Record<string, ReportSpec> = {
 // Its window columns are deliberately exposed as dimensions: these rows are
 // LIFETIME AGGREGATES over per-row spans, not a daily series, and hiding that
 // would invite someone to sum across overlapping windows.
+/** What a line of a file is about, without its days. */
+export const CONSOLE_THING = ['campaignId', 'adGroupId', 'adId', 'targetId', 'searchTerm', 'placement', 'marketplace'] as const
+/** The same line: the same days of the same thing. `previewImport` compares by these words. */
+export const CONSOLE_LINE = ['windowStart', 'windowEnd', ...CONSOLE_THING] as const
+const sameThing = (a: string, b: string): string => CONSOLE_THING.map((c) => `COALESCE(${a}."${c}", '') = COALESCE(${b}."${c}", '')`).join(' AND ')
+const READ_IN = `(SELECT r.*, i."committedAt" AS "readAt" FROM "AdsConsoleRow" r JOIN "AdsConsoleImport" i ON i."id" = r."importId" WHERE i."status" = 'COMMITTED')`
+/**
+ * A file can be read in twice, a newer one can have corrected numbers, and a later one can reach further: a line steps back when a newer
+ * line of the same thing holds all its days, but only for one that is shown in the chosen days itself. A line has one sum for all its days,
+ * so it is shown only when all of them are chosen (`lastDayCol`). Nothing is deleted.
+ */
+const notReplaced = (from: string | null, to: string | null): string => `NOT EXISTS (SELECT 1 FROM ${READ_IN} n WHERE ${sameThing('p', 'n')} AND n."windowStart" <= p."windowStart" AND n."windowEnd" >= p."windowEnd"
+  AND (n."readAt", n."importId") > (p."readAt", p."importId")${from ? ` AND n."windowStart" >= ${from}` : ''}${to ? ` AND n."windowEnd" <= ${to}` : ''})`
+const IN_MARKETS = `($3::text[] IS NULL OR p."marketplace" = ANY($3::text[]))`, SPAN = (first: string, last: string): string => `TO_CHAR(MIN(${first}), 'YYYY-MM-DD') AS "from", TO_CHAR(MAX(${last}), 'YYYY-MM-DD') AS "to"`
+/** What a reader of the files must know of the days they chose ($1 to $2, markets $3). Read by `consoleDays`. */
+export const CONSOLE_DAYS = {
+  /** Shown lines of several days that share only some of them: both count, or a day would be lost, so these days are in the sums twice. */
+  shared: `WITH t AS (SELECT p.* FROM ${READ_IN} p WHERE p."windowStart" >= $1::date AND p."windowEnd" <= $2::date AND ${IN_MARKETS} AND ${notReplaced('$1::date', '$2::date')})
+    SELECT COUNT(DISTINCT a."id")::int AS lines, ${SPAN('GREATEST(a."windowStart", b."windowStart")', 'LEAST(a."windowEnd", b."windowEnd")')} FROM t a JOIN t b ON ${sameThing('a', 'b')} AND a."id" <> b."id" AND a."windowStart" <= b."windowEnd" AND a."windowEnd" >= b."windowStart"`,
+  /** Lines that have some of the chosen days and others too: their one sum cannot be split, so they are not shown. */
+  notWhole: `SELECT COUNT(*)::int AS lines, ${SPAN('p."windowStart"', 'p."windowEnd"')} FROM ${READ_IN} p WHERE p."windowStart" <= $2::date AND p."windowEnd" >= $1::date AND NOT (p."windowStart" >= $1::date AND p."windowEnd" <= $2::date) AND ${IN_MARKETS} AND ${notReplaced(null, null)}`,
+} as const
 REPORT_SPECS['console-import'] = {
   id: 'console-import',
   title: 'Imported Amazon console report',
-  from: '"AdsConsoleRow" p JOIN "AdsConsoleImport" i ON i."id" = p."importId"',
+  from: `${READ_IN} p`,
   dateCol: 'p."windowStart"',
+  lastDayCol: 'p."windowEnd"',
+  whereIn: notReplaced,
   marketCol: 'p."marketplace"',
   adProductCol: 'p."adProduct"',
-  fixedWhere: [`i."status" = 'COMMITTED'`],
+  fixedWhere: [],
   searchCols: ['p."searchTerm"', 'p."campaignName"', 'p."asin"', 'p."sku"'],
   dimensions: [
     dim('searchTerm', 'Search term', 'p."searchTerm"'),

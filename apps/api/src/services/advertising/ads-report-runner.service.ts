@@ -22,6 +22,7 @@ import prisma from '../../db.js'
 import { reportMoney, TWO_CURRENCIES } from './ads-report-currency.js'
 import { maySee, type Sees } from './ads-report-rights.js'
 import {
+  CONSOLE_DAYS,
   REPORT_SPECS,
   specColumns,
   type ColumnMeta,
@@ -276,6 +277,15 @@ export async function runReport(q: ReportQuery, sees: Sees): Promise<ReportResul
   }
 }
 
+export interface DaysOfFiles { lines: number; from: string; to: string }
+/** Files of the ads console: the days that are in the sums twice, and the lines that are not in them because they have more days than were chosen. */
+export async function consoleDays(q: Pick<ReportQuery, 'reportId' | 'from' | 'to' | 'marketplaces'>): Promise<{ sharedDays: DaysOfFiles | null; notWhole: DaysOfFiles | null } | null> {
+  if (q.reportId !== 'console-import' || !q.from || !q.to) return null
+  const markets = (q.marketplaces ?? []).filter(Boolean), ask = async (sql: string) => { const [x] = await prisma.$queryRawUnsafe<DaysOfFiles[]>(sql, q.from, q.to, markets.length ? markets : null); return x?.lines ? x : null }
+  const [sharedDays, notWhole] = await Promise.all([ask(CONSOLE_DAYS.shared), ask(CONSOLE_DAYS.notWhole)])
+  return { sharedDays, notWhole }
+}
+
 /** Exported so the summary surface builds byte-identical filters. */
 export function buildFiltersFor(spec: ReportSpec, q: ReportQuery): BuiltFilters {
   return buildFilters(spec, q)
@@ -297,8 +307,10 @@ function buildFilters(spec: ReportSpec, q: ReportQuery): BuiltFilters {
     params.push(v)
     return `$${params.length}`
   }
-  if (q.from) where.push(`${spec.dateCol} >= ${p(q.from)}::date`)
-  if (q.to) where.push(`${spec.dateCol} <= ${p(q.to)}::date`)
+  const from = q.from ? `${p(q.from)}::date` : null, to = q.to ? `${p(q.to)}::date` : null
+  if (from) where.push(`${spec.dateCol} >= ${from}`)
+  if (to) where.push(`${spec.lastDayCol ?? spec.dateCol} <= ${to}`)
+  if (spec.whereIn) where.push(spec.whereIn(from, to))
   const markets = (q.marketplaces ?? []).filter(Boolean)
   if (markets.length && spec.marketCol) where.push(`${spec.marketCol} = ANY(${p(markets)}::text[])`)
   const adProducts = (q.adProducts ?? []).filter(Boolean)

@@ -1,13 +1,13 @@
 'use client'
 
 /** Reporting › Explorer: every euro by product, portfolio, market or channel, down to what is inside one campaign. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { FolderSearch } from 'lucide-react'
 import { ADS_MANAGER_STATUSES, type AdsManagerAdLine, type AdsManagerAnswer, type AdsManagerKeywordLine, type AdsManagerProductLine } from '@nexus/shared/ads-manager'
 import { EmptyState, Thumbnail, type MenuItemDef } from '@/design-system/components'
 import type { ColDef } from '@/design-system/grid'
 import type { FilterDimension } from '@/design-system/patterns'
-import { Button, ExpandToggle, SegmentedControl, Tag } from '@/design-system/primitives'
+import { Button, ExpandToggle, SegmentedControl } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { NEEDS_MARGINS, NEEDS_MONEY } from '../_shared/whole'
 import { AdsLink, ChannelMark, type Where } from '../_frame'
@@ -50,8 +50,8 @@ const cell = 'nds-ag-cell', line = (r: Node | undefined) => r && r.kind !== 'say
 const hid = (r: Node): boolean => !r.sum.money.length, Hidden = <span className="ads-muted" title={NEEDS_MONEY}>–</span>
 const colsOf = (h: { current: { flip: (r: Node) => void } }, hides: boolean): ColDef<Node>[] => [
   { colId: 'name', headerName: 'Name', flex: 1, minWidth: 330, sortable: false, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: r }: Cell) => { const href = hrefOf(r); return (
-    <span className="ads-i-tree" style={{ paddingLeft: r.level * 22 }}>{r.open !== null ? <ExpandToggle expanded={r.open} label={r.open ? `Close ${r.name}` : `Open ${r.name}`} onClick={() => h.current.flip(r)} /> : <span className="sp" />}
-      {r.img !== undefined ? <Thumbnail src={r.img} alt="" /> : r.channel && r.kind !== 'say' ? <ChannelMark channel={r.channel} size={15} /> : null}
+    <span className="ads-i-tree" data-level={r.level} style={{ '--level': r.level } as CSSProperties}>{r.open !== null ? <ExpandToggle expanded={r.open} label={r.open ? `Close ${r.name}` : `Open ${r.name}`} onClick={() => h.current.flip(r)} /> : <span className="sp" />}
+      {r.img !== undefined ? <span className="pic"><Thumbnail src={r.img} alt="" /></span> : r.channel && r.kind !== 'say' ? <ChannelMark channel={r.channel} size={15} /> : null}
       {href ? <AdsLink className="ads-link nm" href={href}>{r.name}</AdsLink> : r.kind === 'say' ? <span className="ads-muted nm">{r.name}</span> : <span className="ads-two-line nm"><b className={r.kind === 'rest' ? 'ads-muted' : undefined}>{r.name}</b><em>{r.sub}</em></span>}</span>) } },
   { colId: 'share', headerName: 'Part of the money', width: 172, sortable: false, cellClass: cell, valueGetter: (p) => line(p.data)?.share, cellRenderer: ({ data: r }: Cell) => (r.kind === 'say' ? null : r.share === null && !r.sum.money.length ? <span className="ads-muted">–</span> : r.share === null ? <span className="ads-muted" title="It is paid in another currency">Another currency</span> : <ShareBar v={r.share} max={Math.max(30, r.level ? 30 : r.share)} text={percent(r.share)} />) },
   { colId: 'spend', headerName: 'Spend', width: 112, sortable: false, type: 'rightAligned', valueGetter: (p) => first(p.data, 'spend'), valueFormatter: (p) => (line(p.data) ? amounts(p.data!.sum, 'spend') : '') },
@@ -88,7 +88,7 @@ export function Explorer({ q, put, where, query, days, campaigns }: { q: URLSear
       {campaigns.error && <NotRead what="The newest numbers" onRetry={campaigns.again}>These are the ones from before. {campaigns.error}</NotRead>}
       <ListCard<Node> key={by} noun={word ? 'campaigns' : 'lines'} rows={rows} total={word ? some?.length ?? 0 : rows?.length ?? 0} cols={cols} kind="two-line" pager={false} remember="reporting-explorer" searchWords="Campaign or product" searchIn={() => word} q={text} onQ={setText} filters={filters} onClear={() => setKinds([])}
         actions={<div className="ads-row tight"><span className="ads-sub">In a campaign</span><SegmentedControl size="sm" ariaLabel="In a campaign show" value={what} onChange={(v) => put({ in: v === 'products' ? null : v })} options={[{ value: 'products', label: 'Products' }, { value: 'keywords', label: 'Keywords' }]} /><span className="ads-sub">Start with</span><SegmentedControl size="sm" ariaLabel="Start with" value={by} onChange={(v) => put({ by: v === 'product' ? null : v })} options={KEYS.map((k) => ({ value: k, label: KEY_NAME[k] }))} /></div>}
-        rowMenu={menu} rowMenuName={(r) => `More for ${r.name}`} cardSub={(r) => r.sub || (r.kind === 'say' ? '' : 'Campaign')} cardMeta={(r) => (r.kind === 'campaign' ? <Tag>Campaign</Tag> : r.kind === 'group' && !r.level ? null : r.kind === 'group' ? <Tag>Part</Tag> : <Tag>In it</Tag>)} card={{ share: { role: 'hidden' }, clicks: { role: 'hidden' } }} cardOpens={false} onOpen={(r) => { if (r.open !== null) flip(r) }}
+        rowMenu={menu} rowMenuName={(r) => `More for ${r.name}`} cardSub={(r) => (r.kind === 'campaign' ? r.sub || 'Campaign' : [r.kind === 'say' ? null : r.kind !== 'group' ? 'In it' : r.level ? 'Part' : null, r.sub].filter(Boolean).join(' · '))} card={{ share: { role: 'hidden' }, clicks: { role: 'hidden' } }} cardOpens={false} onOpen={(r) => { if (r.open !== null) flip(r) }}
         nothing={<EmptyState icon={<FolderSearch size={28} aria-hidden />} title={word || kinds.length ? 'No campaign fits' : 'No ads cost money in these days'} description={word || kinds.length ? 'Take the words or the filter away to see the others.' : `${where.words}: choose other days or other places.`} action={(word || kinds.length) ? <Button size="sm" onClick={() => { setText(''); setKinds([]) }}>Show all</Button> : undefined} />}
         foot={<p className="ads-small ads-sub ads-listfoot">{word ? '' : `${count(top)} ${top === 1 ? KEY_NAME[by].toLowerCase() : KEY_MANY[by]}${rows?.some((r) => r.sum.money.length) === false ? '' : ', the most money first'}. `}Every line adds up to the line above it. What a shop does not tell has its own grey line.{campaigns.data?.more ? ` ${count(campaigns.data.more)} campaigns with less money are not in it.` : ''}{sumOf(some ?? []).money.length > 1 ? ` The parts are of the money in ${currency}.` : ''}</p>} />
     </>

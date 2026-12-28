@@ -110,6 +110,7 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { internalTokenMatches } from '../lib/auth/internal-token.js'
 import { BID_MEMORY_SELECT, isHeldLow, isStopped, normalBidCents, normalDefaultBidCents } from '../services/advertising/normal-bid.js'
+import { noteUnknownFields } from '../services/advertising/known-fields.js'
 import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising/person-window.js'
 import type { Stopper } from '../services/advertising/stop-writes.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
@@ -275,6 +276,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   const FILE = { preHandler: adMoneyOnly }
   /** Money is taken out for a person who may not see it (makers/money.ts). */
   const MONEY = { preSerialization: makersMoney() }
+  noteUnknownFields(fastify) // a field that the route does not know is written down (known-fields.ts)
   pressHooks(fastify) // a press of a person that asks for the 20 seconds is one thing: one time, one id
   olderMoney(fastify) // the older reads: closed, or without the money, for who may not see it
   // Phase 4 — invalidate the ads read cache after any successful write so an

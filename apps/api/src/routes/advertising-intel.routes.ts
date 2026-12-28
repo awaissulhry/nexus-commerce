@@ -1,4 +1,5 @@
 import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { noteUnknownFields } from '../services/advertising/known-fields.js'
 import { pressHooks } from '../services/advertising/person-window.js'
 import { rightsOf } from './advertising-manager.routes.js'
 import { seesRight } from '../lib/auth/sees-money.js'
@@ -46,6 +47,7 @@ import { readAdsCronStatus } from '../services/runtime-status/process-views.serv
 const personOf = (request: unknown): string | null => (request as { authUser?: { id?: string } }).authUser?.id ?? null
 
 const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
+  noteUnknownFields(fastify) // known-fields.ts
   pressHooks(fastify) // person-window.ts: one press, one time, one id
   olderMoney(fastify) // the older reads: closed, or without the money, for who may not see it
   /**

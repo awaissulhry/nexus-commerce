@@ -6,7 +6,7 @@
  * row says "not known" there, never 0.
  */
 import { ebayMarket as marketOfPlace } from '../../_shared/ebayMarket'
-import { monthSpent } from '../../_shared/ebayMonth'
+import { monthSpent } from '@nexus/shared/ads-ebay-stop'
 import { MODES, type BidMode, type BidRuleRow, type Hold } from '../bid/rules/bidRulesModel'
 
 export interface EbayCheck { metric: string; windowDays: number; op: string; threshold?: number; benchmark?: string; multiplier?: number }
