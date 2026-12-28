@@ -168,13 +168,16 @@
   .ads-modes, .ads-r-can, .ads-r-always-ask, .ads-rule-row { grid-template-columns: 1fr; }
   .ads-four { grid-template-columns: 1fr 1fr; }
   .ads-rule { --ads-r-check: 100%; --ads-r-act: 100%; --ads-r-act-wide: 100%; }
-  .ads-rule .conds .cond, .ads-rule .conds[data-many] > .cond:first-child { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(var(--room, 0px), 1fr) 32px; padding-left: 0; }
+  .ads-rule .conds .cond, .ads-rule .conds[data-many] > .cond:first-child { display: grid; grid-auto-flow: dense; grid-template-columns: minmax(0, 1fr) calc(var(--room, 96px) - 40px) 32px; padding-left: 0; }
   .ads-rule-row { padding-inline: var(--nds-space-10); }
   .ads-r-where > * { width: 100%; }
   .ads-rule .conds .cond > :not(.ads-r-full, .and) { min-width: 0; }
-  .ads-rule .conds .ads-val { width: 100%; }
+  /* The number has the room that it has on a wide page. "Remove" stands beside what is checked, so "is more than" is read whole. */
+  .ads-rule .conds .ads-val { width: 100%; grid-column: 2 / -1; }
   .ads-r-where { display: block; }
   .ads-rule .and, .ads-r-where, .ads-rule .conds .cond > .ads-r-full, .ads-rule .conds .cond > .nds-tag { grid-column: 1 / -1; }
+  .ads-rule .conds .cond:has(.nds-tbtn) > .ads-r-full { grid-column: 1 / 3; }
+  .ads-rule .conds .cond > :is(.nds-tbtn, :has(> .nds-tbtn)) { grid-column: 3; }
   .ads-rule .conds .cond > .nds-tag { justify-self: start; }
   .ads-rule .and { width: auto; text-align: left; }
   .ads-starters { display: flex; overflow-x: auto; margin-inline: calc(var(--nds-space-14) * -1); padding: 2px var(--nds-space-14) var(--nds-space-6); }
