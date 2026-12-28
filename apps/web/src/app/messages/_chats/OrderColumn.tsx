@@ -15,7 +15,7 @@ import type { OrderTab } from '../../orders/_window/orderTabs'
 import { OrderWindow } from '../../orders/_window/OrderWindow'
 import { get, paths, send } from '../_lib/api'
 import { copyWords } from '../_lib/clipboard'
-import { hideUntil, noParcel, skippedWords, type Skipped } from '../_lib/orderPanelModel'
+import { hideUntil, lateAtAmazon, noParcel, skippedWords, type Skipped } from '../_lib/orderPanelModel'
 import { momentWords } from '../_lib/timeWords'
 import type { Changes } from '../_lib/useChanges'
 import { CancelWindow } from './CancelWindow'
@@ -61,11 +61,11 @@ export function OrderColumn({ detail, known, now, canSend, refresh, offer, chatH
     const answer = await send<Moved>('POST', `${QUEUE}/hold`, { orderIds: [order.id], reason: 'Held from the chat with the buyer' })
     if (!answer.data) { bad(answer.error); return }
     if (answer.data.held) {
-      offer('On hold: the parcel stays here until you release it.', async () => { const back = await send<Moved>('POST', `${QUEUE}/release`, { orderIds: [order.id] }); if (!back.error) await refresh(); return back.error })
+      offer(`On hold: the parcel stays here until you release it.${lateAtAmazon(order, now)}`, async () => { const back = await send<Moved>('POST', `${QUEUE}/release`, { orderIds: [order.id] }); if (!back.error) await refresh(); return back.error })
       return
     }
     if (!noParcel(answer.data.skipped)) { bad(skippedWords(answer.data.skipped, 'Nothing was held.')); return }
-    // No parcel is made yet: there is nothing to hold, but the order can step out of the Ship queue until just before its time.
+    // No parcel is made yet, and the order is not late (a late one is held itself): it can step out of the Ship queue until just before its time.
     const until = hideUntil(order, now)
     if (!until) { bad('This order has no parcel yet, and its ship-by time is too near to hide it. Nothing was changed.'); return }
     const hidden = await send<Moved>('POST', `${QUEUE}/snooze`, { orderIds: [order.id], until })

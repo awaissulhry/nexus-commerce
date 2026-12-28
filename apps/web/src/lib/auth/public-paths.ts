@@ -17,6 +17,7 @@ export const PUBLIC_PREFIXES: readonly string[] = [
   '/accept-workspace-invite',
   '/reset-password',
   '/forgot-password',
+  '/confirm-email',
   '/r/',
   '/po/',
   '/track/',

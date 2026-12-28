@@ -53,16 +53,16 @@ describe('a refusal', () => {
     expect(serverWords('not_found')).toBe('It is not in Nexus any more. Read the page again')
   })
   it('the stop of eBay says why, and where it starts again', () => {
-    const said = (why: string | null) => serverWords(`eBay ads automation state is HALTED${why === null ? '' : ` (${why})`} — writes blocked`), top = 'Start it again at the top of the page first'
-    // The money of the month, with its market: it does not start at the top of the page.
-    expect(said('spend ceiling breached for EBAY_DE')).toBe('eBay ads automation stopped itself: the money of the month for eBay Germany is used up. You start it in the eBay rules')
-    expect(said('spend ceiling breached for EBAY_IT (€1,012.40 ≥ €1,000.00)')).toBe('eBay ads automation stopped itself: the money of the month for eBay Italy is used up. You start it in the eBay rules')
-    expect(said('Stopped with Stop all')).toBe(`eBay ads automation was stopped with “Stop all”. ${top}`)
-    expect(said('eBay stopped in the Control room')).toBe(`eBay ads automation was stopped in the Control room. ${top}`)
+    const said = (why: string | null) => serverWords(`eBay ads automation state is HALTED${why === null ? '' : ` (${why})`} — writes blocked`), room = 'Start it again in the Control room first'
+    // The money of the month, with its market: it does not start in the Control room.
+    expect(said('spend ceiling breached for EBAY_DE')).toBe('eBay ads automation stopped itself: the money of the month for eBay Germany is used up. Raise its limit in the eBay rules, then start it there')
+    expect(said('spend ceiling breached for EBAY_IT (€1,012.40 ≥ €1,000.00)')).toBe('eBay ads automation stopped itself: the money of the month for eBay Italy is used up. Raise its limit in the eBay rules, then start it there')
+    expect(said('Stopped with Stop all')).toBe(`eBay ads automation was stopped with “Stop all”. ${room}`)
+    expect(said('eBay stopped in the Control room')).toBe(`eBay ads automation was stopped in the Control room. Start it again there first`)
     // A reason nobody gave words yet is shown as it is; one that is only code, or none, is told and not left out.
-    expect(said('Prices are wrong today (see the list)')).toBe('eBay ads automation is stopped. The reason: “Prices are wrong today (see the list)”. Look at that first, then start it again at the top of the page')
+    expect(said('Prices are wrong today (see the list)')).toBe('eBay ads automation is stopped. The reason: “Prices are wrong today (see the list)”. Look at that first, then start it again in the Control room')
     expect(said('halt_code=17')).toBe('eBay ads automation is stopped, for a reason that Nexus has no plain words for. Look at it in the Control room first')
-    for (const none of ['no reason recorded', 'operator halt', null]) expect(said(none)).toBe(`eBay ads automation is stopped, and nobody wrote down why. ${top}`)
+    for (const none of ['no reason recorded', 'operator halt', null]) expect(said(none)).toBe(`eBay ads automation is stopped, and nobody wrote down why. ${room}`)
   })
   it('an unknown one stands after who said no, never with code', () => {
     expect(serverWords('target group is busy (entityId=cmabcdefghij0123456789xyz)')).toBe('Nexus said no. Target group is busy')

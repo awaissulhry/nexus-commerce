@@ -38,7 +38,7 @@ function ctx(over: Partial<Ctx> = {}): { ref: RefObject<Ctx> } {
   const c: Ctx = {
     tab: 'label_to_buy', now: new Date(2026, 11, 9, 12, 0), rates: { s1: { state: 'read', rate: RATE } }, blocked: {},
     tracked: new Set(), heldReason: null, running: false, orderLink: (id) => `/fulfillment/outbound/shipments?order=${id}`, buy: () => {}, track: () => {},
-    ship: () => {}, ownCourier: () => {}, reprint: () => {}, voidOne: () => {}, labelSettled: () => {}, labelRight: () => {}, openOrder: () => {},
+    ship: () => {}, ownCourier: () => {}, reprint: () => {}, deliver: () => {}, voidOne: () => {}, labelSettled: () => {}, labelRight: () => {}, openOrder: () => {},
     retry: () => {}, release: () => {}, contact: () => {}, openTracking: () => {}, restore: () => {},
     ...over,
   }
@@ -242,10 +242,13 @@ describe('Label printed, In transit, Delivered actions (O19, O19c, O19d)', () =>
     const out = cell('ActionCell', { tab: 'label_printed', blocked: { s1: words } }, printed)
     expect(out.match(new RegExp(`aria-description="${words}"`, 'g'))?.length).toBe(2)
   })
-  it('In transit: Mark delivered held, Coming later (no parcel-level delivered route)', () => {
-    const out = cell('ActionCell', { tab: 'in_transit' }, { ...printed, status: 'IN_TRANSIT' })
+  it('In transit: Mark delivered; held without the right and while a step runs', () => {
+    const row = { ...printed, status: 'IN_TRANSIT' }
+    const out = cell('ActionCell', { tab: 'in_transit' }, row)
     expect(text(out)).toBe('Mark delivered')
-    expect(out).toContain('aria-description="Coming later: a parcel-level delivered route. Today the carrier scan moves it; the order page can mark the order delivered."')
+    expect(out).not.toContain('aria-disabled')
+    expect(cell('ActionCell', { tab: 'in_transit', heldReason: 'No right' }, row)).toContain('aria-description="No right"')
+    expect(cell('ActionCell', { tab: 'in_transit', running: true }, row)).toContain('aria-description="A step is running on the ticked parcels: wait for it to finish"')
   })
 
   it('Delivered: Open, to the order popup', () => {

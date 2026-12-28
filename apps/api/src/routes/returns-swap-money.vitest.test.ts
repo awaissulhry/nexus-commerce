@@ -39,8 +39,11 @@ async function swapped(channel: 'SHOPIFY' | 'EBAY') {
   expect((await post(`/${made.id}/swap`, { toProductId: 'jacket-L' })).status).toBe(200)
   return made
 }
+/** An hour ago: a sum counts from one day before the return was asked for, so a fixed day in here grew too old. */
+const PAID_AT = new Date(Date.now() - 3_600_000)
+const PAID_DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'short' }).format(PAID_AT).replace(',', '')
 /** Somebody types an amount on Shopify's page: the message names no product. */
-const shopifySum = (order: { number: string }, amount: string, id = ++refundNo) => inside(() => handleRefundCreate({ id, order_id: order.number, created_at: '2026-12-27T10:00:00.000Z', transactions: [{ kind: 'refund', status: 'success', amount, currency: 'EUR' }], refund_line_items: [] } as never))
+const shopifySum = (order: { number: string }, amount: string, id = ++refundNo) => inside(() => handleRefundCreate({ id, order_id: order.number, created_at: PAID_AT.toISOString(), transactions: [{ kind: 'refund', status: 'success', amount, currency: 'EUR' }], refund_line_items: [] } as never))
 /** The money list of eBay: a refund on the order. */
 const ebayRow = (order: { id: string }, amount: string, at = new Date()) => inside(() => shop.db.financialTransaction.create({ data: { orderId: order.id, ebayTransactionId: `T-${++refundNo}`, transactionType: 'Refund', transactionDate: at, amount: `-${amount}`, currencyCode: 'EUR', grossRevenue: `-${amount}`, netRevenue: `-${amount}`, status: 'Completed' } }))
 
@@ -64,7 +67,7 @@ describe('Shopify: a sum without a product', () => {
     expect(await inside(() => swapsTick())).toMatchObject({ sent: 0, stopped: 0 })
     const asked = await window(id)
     expect(asked.row).toMatchObject({ step: 'look', verb: { id: 'swap_asks', label: 'Send L?' }, money: { code: 'swap_asks', words: 'Does L still go out?', sub: '€20.00 went back on this order' } })
-    expect(asked.next).toMatchObject({ title: 'The buyer got €20.00 back on this order on Sun 27 Dec', words: expect.stringContaining('Does size L still go out?') })
+    expect(asked.next).toMatchObject({ title: `The buyer got €20.00 back on this order on ${PAID_DAY}`, words: expect.stringContaining('Does size L still go out?') })
     expect(asked.swap).toMatchObject({ state: 'KEPT', asks: { cents: 2000 }, canStop: null })
     // It is in To do, and its number is the number of the tab.
     const todo = await get<ReturnsToDo>('/to-do?step=look')

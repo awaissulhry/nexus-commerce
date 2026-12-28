@@ -97,6 +97,7 @@ function CardButton({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
   }
   return (
     <span className={s.phoneActions}>
+      {ctx.tab === 'in_transit' && <Button onClick={() => ctx.deliver(row)} heldReason={ctx.heldReason ?? ctx.blocked[row.id] ?? (ctx.running ? PRINTED_HELD.running : null)}>Mark delivered</Button>}
       <Button asChild>
         <Link href={ctx.orderLink(row.orderId as string)} scroll={false} aria-label={`Open ${row.order?.channelOrderId || 'the order'}`}>Open</Link>
       </Button>

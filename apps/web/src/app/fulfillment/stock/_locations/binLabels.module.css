@@ -1,0 +1,28 @@
+/*
+ * BinLabels.tsx. On the screen: the choices and one label. On paper: `body[data-print-labels]` hides everything else, and each label has
+ * its true size in millimetres. A roll gives one label for each page; the A4 sheet has 3 × 8 of them, edge to edge.
+ */
+.form { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--nds-space-12); align-items: start; }
+.note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
+.link { color: var(--nds-primary-text, var(--nds-primary)); font-weight: 600; text-decoration: underline; }
+.paper { display: none; }
+
+@media print {
+  :global(body[data-print-labels]) > :not(.paper) { display: none !important; }
+  :global(body[data-print-labels]) > .paper { display: block; background: white; color: black; }
+  .page { break-after: page; break-inside: avoid; overflow: hidden; }
+  .page:last-child { break-after: auto; }
+  .sheet { display: grid; width: 210mm; }
+  .label { overflow: hidden; }
+  /* The label itself, without the frame it has on the screen. */
+  .paper :global(.nds-label-figure) { padding: 0; border-radius: 0; background: none; }
+  .paper :global(.nds-label) { border: 0; border-radius: 0; box-shadow: none; }
+  /* Pure black: a label printer has no other ink, and would make dots of a dark grey. */
+  .paper :global(.nds-label-body),
+  .paper :global(.nds-code128) { color: black; }
+}
+
+@media (max-width: 600px) {
+  .pick { grid-template-columns: minmax(0, 1fr); }
+}

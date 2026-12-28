@@ -29,6 +29,8 @@ import { BEFORE_LABEL_WHERE, SHIPMENT_IN_TRASH, UNLABELLED_STATUSES, moveShipmen
 import { personNow } from '../../lib/auth/person-now.js'
 import { LEFT_STATUSES, shipShipment, type ShipSource } from './ship-shipment.service.js'
 import { enqueueTrackingUpload } from './tracking-upload.service.js'
+import { amazonLabelOptions, extrasOfRule, type LabelExtras } from './label-extras.js'
+import { SERVICE_CHOSEN_ACTION, chosenService } from './service-by-hand.js'
 import { VOID_CHECKED_ACTION, VOID_UNKNOWN_ACTION, isVoidUnconfirmed, labelStamp, voidUnconfirmedRefusal } from './void-unconfirmed.js'
 import {
   claimLabelAttempt,
@@ -150,6 +152,8 @@ export async function createOrderShipmentInTx(tx: Db, args: {
   splitFrom?: { id: string; splitFromShipmentId: string | null }
   items?: Array<{ orderItemId: string | null; productId: string | null; sku: string; quantity: number }>
   source?: ShipmentCreateSource
+  /** What the shipping rule also asks for (label-extras.ts). */
+  extras?: LabelExtras | null
 }): Promise<{ ok: true; shipment: any; refusal?: undefined } | { ok: false; shipment?: undefined; refusal: ShipmentCreateRefusal }> {
   await lockWhoShips(tx, args.order.id)
 
@@ -193,6 +197,7 @@ export async function createOrderShipmentInTx(tx: Db, args: {
       splitFromShipmentId: args.splitFrom ? (args.splitFrom.splitFromShipmentId ?? args.splitFrom.id) : null,
       ...(args.held ? { heldAt: new Date(), heldReason: args.held.reason } : {}),
       ...(args.label ?? {}),
+      ...(args.extras ? { labelExtras: args.extras } : {}),
       items: { create: items },
     },
     include: { items: true },
@@ -236,6 +241,7 @@ export async function createShipmentForOrder(body: { orderId: string; warehouseI
     }
     if (!made.ok) return reply.code(made.refusal.status).send(made.refusal.body)
     await recordRoutingDecision(order.id, warehouse) // after the commit; never throws
+    if (body.carrierCode) await serviceChosenByHand(made.shipment.id, made.shipment)
     return made.shipment
   })())
 }
@@ -405,6 +411,9 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
       })
 
       const buyShipping = await import('../amazon-pushback/buy-shipping.js')
+      // Asked for with the prices and with the purchase alike (label-extras.ts), as the rate shop did for the price on the button.
+      const wishes = await prisma.carrier.findFirst({ where: { code: 'AMAZON_BUY_SHIPPING' }, select: { preferences: true } })
+      const shippingServiceOptions = amazonLabelOptions(shipment.labelExtras, wishes?.preferences)
       // T11 (G12) — claim the shipment and write the awaited audit row before any carrier call.
       const claim = await claimLabelAttempt(id, 'AMAZON_BUY_SHIPPING', log, shipment.version)
       if (!claim.ok) return reply.code(409).send(claim.refusal)
@@ -424,6 +433,7 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
             countryCode: wh.country,
           },
           weightGrams: Math.round(weightKg * 1000),
+          shippingServiceOptions,
         })
         if (eligibility.length === 0) {
           await releaseLabelAttempt(id, attemptId)
@@ -492,6 +502,7 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
               countryCode: wh.country,
             },
             weightGrams: Math.round(weightKg * 1000),
+            shippingServiceOptions,
           },
           { shippingServiceId: chosen.shippingServiceId, shippingServiceOfferId: chosen.shippingServiceOfferId },
         )
@@ -1024,8 +1035,15 @@ export async function setShipmentService(id: string, body: { carrierCode?: strin
       // "I use my own courier": the service of the other carrier goes with it.
       ...(body.carrierCode === 'MANUAL' && body.serviceName == null && shipment.carrierCode !== 'MANUAL' ? { serviceCode: null, serviceName: null, trackingCarrier: null } : {}),
     })
+    if (answer.status === 200) await serviceChosenByHand(id, answer.body)
     return reply.code(answer.status).send(answer.body)
   })())
+}
+
+/** Written down, so that a re-run of the shipping rules leaves what a person chose (service-by-hand.ts). */
+async function serviceChosenByHand(id: string, row: any): Promise<void> {
+  const { auditLogService } = await import('../audit-log.service.js')
+  await auditLogService.write({ entityType: 'Shipment', entityId: id, action: SERVICE_CHOSEN_ACTION, userId: personNow(), after: chosenService(row ?? {}) })
 }
 
 /** The fields of a label, emptied: T3 — the voided label's cost goes with it. */
@@ -1367,22 +1385,12 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
         // actions.holdForReview = true.
         let holdForReview = false
         let holdReason: string | null = null
+        let extras: LabelExtras | null = null
         if (!body.carrierCode) {
           const { applyShippingRules } = await import('../shipping-rules/applier.js')
-          const { loadRuleWeightAndHazmat } = await import('../shipping-rules/order-facts.js')
-          const facts = await loadRuleWeightAndHazmat(prisma, order.items)
-          const dest = shipToCountryOf(order)
-          const applied = await applyShippingRules({
-            channel: order.channel,
-            marketplace: order.marketplace,
-            destinationCountry: typeof dest === 'string' ? dest : null,
-            weightGrams: facts.weightGrams,
-            orderTotalCents: Math.round(Number(order.totalPrice) * 100),
-            itemCount: order.items.length,
-            isPrime: order.isPrime ?? null,
-            hasHazmat: facts.hasHazmat,
-            skus: order.items.map((it) => it.sku),
-          })
+          const { loadRuleContext } = await import('../shipping-rules/order-facts.js')
+          const applied = await applyShippingRules(await loadRuleContext(prisma, order))
+          extras = extrasOfRule(applied)
           if (applied?.actions.preferCarrierCode) {
             resolvedCarrier = applied.actions.preferCarrierCode as any
             resolvedService = applied.actions.preferServiceCode ?? null
@@ -1403,6 +1411,7 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
             status: holdForReview ? 'ON_HOLD' : 'DRAFT',
             held: holdForReview ? { reason: holdReason } : null,
             source: 'bulk',
+            extras,
           }))
         } catch (error) {
           if (!isOneRootViolation(error)) throw error
@@ -1415,6 +1424,7 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
         }
         routingByOrder[oid] = { warehouseId: resolvedWarehouseId, source: routing.source, ruleName: routing.ruleName }
         await recordRoutingDecision(order.id, routing) // after the commit; never throws
+        if (body.carrierCode) await serviceChosenByHand(made.shipment.id, made.shipment)
         shipments.push({ orderId: oid, shipmentId: made.shipment.id })
         created++
       } catch (e: any) {

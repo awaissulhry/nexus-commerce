@@ -321,6 +321,8 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/automation/proposals/:id/undo',
       '/api/fba/inbound/automation/rules',
       '/api/fba/inbound/automation/rules/:id/run',
+      // Suggested sends (28 December 2026) — "Wake up now" of a snoozed SKU.
+      '/api/fba/inbound/automation/snoozes/:id/wake',
       // ISR v2 F (FB-17) — Emergency stop (anyone) and Start again (Owner); "Book now" and "Void now" on a plan (below).
       '/api/fba/inbound/automation/start',
       '/api/fba/inbound/automation/stop',
@@ -335,6 +337,8 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/book',
       '/api/fba/inbound/plans/:id/cancel',
       '/api/fba/inbound/plans/:id/choice',
+      // "Copy into a new draft" of a cancelled send (fulfillment/outbound/fba/FbaHomeClient.tsx).
+      '/api/fba/inbound/plans/:id/copy',
       // ISR v2 F (FB-18) — "Get the pallet quote" and "Book the pallet" in the plan window (pallet gate on).
       '/api/fba/inbound/plans/:id/pallets',
       '/api/fba/inbound/plans/:id/pallets/book',
@@ -374,6 +378,8 @@ describe('the API’s command receipts', () => {
       '/api/fulfillment/carriers/metrics/refresh',
       // Buying › Suppliers › a new product — "Send the pack": one mail to the factory (replenishment/_suppliers/ProjectWindow.tsx `Pack`).
       '/api/fulfillment/development/projects/:id/send-pack',
+      // Outbound › Removals — "Expect it in Inbound" for a parcel Amazon sent back (removals/_removals/RemovalsScreen.tsx).
+      '/api/fulfillment/fba/removals/parcels/:id/expect',
       // Outbound v2 FNSKU labels — "Save as template" under a new name (fulfillment/outbound/fba/labels/FnskuLabelsClient.tsx
       // `saveTemplate`, through sendCommand; a save over a template is a PUT and carries no key).
       '/api/fulfillment/fnsku/templates',
@@ -381,6 +387,7 @@ describe('the API’s command receipts', () => {
       '/api/fulfillment/outbound/orders/release/undo',
       // Outbound T10 — Retry and "Send missing" on Tracking to channels (fulfillment/outbound/tracking/_tracking/TrackingClient.tsx
       // `confirmAsk`, through sendCommand).
+      '/api/fulfillment/outbound/tracking-uploads/:id/carrier',
       '/api/fulfillment/outbound/tracking-uploads/retry',
       '/api/fulfillment/outbound/tracking-uploads/send-missing',
       // Outbound B1 — pick batches: create, Mark picked, take out, cancel. New batch and Batches by order shape send the
@@ -417,6 +424,7 @@ describe('the API’s command receipts', () => {
       // Outbound v2 (B7) — the Shipments sheet's bulk "Mark shipped" (shipments/_ship/shipmentsApi.ts bulkMarkShipped,
       // sendCommand, one key per set of parcels).
       '/api/fulfillment/shipments/bulk-mark-shipped',
+      '/api/fulfillment/shipments/rules-rerun',
       // Insights — a note on a day of the chart, and the mail to the accountant (insights/_overview/NotesWindow.tsx,
       // insights/_tax/SendWindow.tsx: one key per open window).
       '/api/insights/tabs/notes',
@@ -522,6 +530,8 @@ describe('the API’s command receipts', () => {
       '/api/reviews/spotlight/generate',
       // ISR v2 F (FB-7) — supply alerts: "Send a test".
       '/api/settings/notifications/supply-alerts/test',
+      // Settings › Data and privacy — what a buyer asked to delete, once for what the person saw (privacy/BuyerRequests.tsx).
+      '/api/settings/privacy/buyer/forget',
       // ISR v2 K (SK-1) — set one level (absolute + expected): Overview count cell, product window.
       '/api/stock/adjust-location',
       // ISR v2 K (SK-1) — set many levels: Overview bulk Adjust.
@@ -557,6 +567,8 @@ describe('the API’s command receipts', () => {
       '/api/stock/transfer-orders/:id/ready',
       '/api/stock/transfer-orders/:id/receive',
       '/api/stock/transfer-orders/:id/ship',
+      // Stock › Transfers — "Undo the last receipt" (_transfers/ReceiveDialogs.tsx `UndoReceiptDialog`).
+      '/api/stock/transfer-orders/:id/undo-receipt',
       // Stock W2-4 — convert an old Inbound TRANSFER shipment. No web caller yet: the Transfers page will call it.
       '/api/stock/transfer-orders/inbound-cutover/:inboundId',
     ])

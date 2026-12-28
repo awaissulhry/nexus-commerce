@@ -752,7 +752,7 @@ export interface WindowView {
   /** v3 (F40): "Day 9, 23 Dec: 0 left now · 96 + 30 land · cover after the send 51 d"; null with nothing drawn. */
   runwayLine: (today: Date) => string | null
   /** v3 (F40): the Case pack card. */
-  casePack: { units: string; caseText: string; sealed: string; source: string; fromCode: string; productHref: string }
+  casePack: { units: string; sealed: string; source: string; fromCode: string; productHref: string }
   /** v3 (F40): "Restock report 14 Dec 04:00. Advice only; never used in our maths." */
   adviceNote: string
 }
@@ -822,8 +822,6 @@ export function windowView(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'set
     runwayLine: (today: Date) => runwayLine(row, s, today),
     casePack: {
       units: pk.text,
-      // NEED FW-25-a: the case's cm and kg are not in the FBA read.
-      caseText: 'cm and kg not read yet',
       sealed: sealedCasesText(row.fromFreeSealed) ?? 'none free',
       // NEED FW-25-a: where the case size came from (the PO received) is not in the FBA read.
       source: pk.kind === 'units' ? `the case size ${answer.from.code} counts` : '—',
@@ -832,6 +830,23 @@ export function windowView(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'set
     },
     adviceNote: `${asOf ? `Restock report ${asOf}. ` : 'No Restock report row. '}Advice only; never used in our maths.`,
   }
+}
+
+/** GET /api/fba/case-packs?productIds=: the case the send plans with (its own read: the FBA numbers do not carry it). */
+export const casePackRoute = (productId: string) => `/api/fba/case-packs?productIds=${encodeURIComponent(productId)}`
+export interface CaseFacts { lengthCm: number | null; widthCm: number | null; heightCm: number | null; weightKg: number | null; weightVerifiedAt: string | null }
+export function readCaseFacts(status: number, body: unknown): { case: CaseFacts | null } {
+  const packs = (body as { casePacks?: Array<{ template?: CaseFacts | null }> } | null)?.casePacks
+  if (status < 200 || status >= 300 || !Array.isArray(packs)) throw new Error('The case could not be read')
+  return { case: packs[0]?.template ?? null }
+}
+/** "40 × 30 × 25 cm · 12 kg, weighed"; what is missing is named, never guessed. */
+export function caseWords(read: { data: { case: CaseFacts | null } | null; error: string | null }): string {
+  if (!read.data) return read.error ? 'Could not be read' : 'Reading…'
+  const c = read.data.case
+  if (!c) return 'No case saved on the product'
+  const size = c.lengthCm && c.widthCm && c.heightCm ? `${c.lengthCm} × ${c.widthCm} × ${c.heightCm} cm` : 'no size saved'
+  return `${size} · ${c.weightKg ? `${c.weightKg} kg${c.weightVerifiedAt ? ', weighed' : ', not weighed'}` : 'no weight saved'}`
 }
 
 export interface LastRunRow { id: string; run: string; band: FbaBand | null; cover: string; need: string; ours: string; decision: string; tone: Tone }

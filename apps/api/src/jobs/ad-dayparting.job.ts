@@ -143,6 +143,7 @@ export function ownedTargets(snap: MultiplierSnapshot, now: Map<string, number |
 const readBids = (ids: string[]) =>
   ids.length ? prisma.adTarget.findMany({ where: { id: { in: ids } }, select: { id: true, bidCents: true, suppressedFromBidCents: true, baseBidFromCents: true } }) : Promise.resolve([])
 type BidRow = Awaited<ReturnType<typeof readBids>>[number]
+const expectedOf = (r: BidRow | undefined) => (r ? { expected: { bidCents: r.bidCents, suppressedFromBidCents: r.suppressedFromBidCents, baseBidFromCents: r.baseBidFromCents } } : {})
 
 /**
  * Whose is each bid of the snapshot now?
@@ -176,21 +177,23 @@ async function setBySomebodyElse(adTargetId: string, cents: number | null, sched
 
 /**
  * Apply `mult` to each base bid. The base and the multiplier are kept first (a run cut off after the bids moved, but
- * before it was written down, scaled them a second time), then the bids that landed.
+ * before it was written down, scaled them a second time), then the bids that landed. `read`: the rows the bases were read from.
+ * A bid a person sets meanwhile is a new normal bid: that keyword waits, and the next run goes on from it (`laterBases`).
  */
-async function applyMultiplier(scheduleId: string, base: Record<string, number>, mult: number, reason: string): Promise<number> {
+async function applyMultiplier(scheduleId: string, base: Record<string, number>, mult: number, reason: string, read?: readonly BidRow[]): Promise<number> {
   await prisma.adSchedule.update({ where: { id: scheduleId }, data: { originalBids: { [MULT_KEY]: mult, ...base } } })
   // Not on a bid a stop still holds low: what the stop gives back is asked for by whoever asks its bids back.
-  const rows = await readBids(Object.keys(base))
-  const low = new Set(rows.filter(isHeldLow).map((r) => r.id))
+  const rows = read ?? await readBids(Object.keys(base)), asRead = new Map(rows.map((r) => [r.id, r]))
+  const moved = rows.filter((r) => r.baseBidFromCents != null && r.baseBidFromCents !== base[r.id]).map((r) => r.id)
+  const low = new Set([...rows.filter(isHeldLow).map((r) => r.id), ...moved])
   // One whose way back from a stop is not over yet: what is asked for from now on is the window's bid.
   const onItsWay = new Set(rows.filter((r) => r.suppressedFromBidCents != null).map((r) => r.id))
-  const entries = Object.entries(base).filter(([id]) => !low.has(id)).map(([adTargetId, b]) => ({ adTargetId, bidCents: scaled(b, mult), remember: { baseBidFromCents: b, ...(onItsWay.has(adTargetId) ? { suppressedFromBidCents: scaled(b, mult) } : {}) } }))
+  const entries = Object.entries(base).filter(([id]) => !low.has(id)).map(([adTargetId, b]) => ({ adTargetId, bidCents: scaled(b, mult), remember: { baseBidFromCents: b, ...(onItsWay.has(adTargetId) ? { suppressedFromBidCents: scaled(b, mult) } : {}) }, ...expectedOf(asRead.get(adTargetId)) }))
   const out = await bulkUpdateAdTargetBids({ entries, actor: `automation:dayparting-${scheduleId}` as AdsActor, reason, applyImmediately: true })
   // A bid the database could not save was not changed at all: what landed is not written down, so the next run goes on from
   // the saved bases, as after a run cut off (`cutOff`).
-  if (out.outcomes.some(isNotSent)) {
-    const later = entries.filter((_, i) => out.outcomes[i]?.error === PERSONS_TURN).map((e) => e.adTargetId)
+  if (moved.length || out.outcomes.some((o) => isNotSent(o) || o.changedSince)) {
+    const later = [...moved, ...entries.filter((_, i) => out.outcomes[i]?.error === PERSONS_TURN || out.outcomes[i]?.changedSince).map((e) => e.adTargetId)]
     if (later.length) {
       const known = Object.fromEntries(Object.entries(base).filter(([id]) => !later.includes(id)))
       await prisma.adSchedule.update({ where: { id: scheduleId }, data: { originalBids: { [MULT_KEY]: mult, ...known, [LATER_KEY]: later } } })
@@ -240,19 +243,20 @@ async function leaveMultiplier(s: { id: string; campaignId: string }, snap: Mult
   const ids = Object.keys(snap.base)
   const { window, person, other } = await whoseBids(s.id, snap, await readBids(ids), floored)
   // The bid from before the window, or the one a person set inside it (their own bid: nothing to write).
-  const owned = [...window, ...person].map((r) => ({ id: r.id, base: r.baseBidFromCents ?? snap.base[r.id] }))
+  const owned = [...window, ...person].map((r) => ({ id: r.id, base: r.baseBidFromCents ?? snap.base[r.id], was: r }))
   // Another writer's bid stays as it is, so the baseline the window kept for it goes.
   for (const r of other) if (r.baseBidFromCents != null) await prisma.adTarget.updateMany({ where: { id: r.id, baseBidFromCents: r.baseBidFromCents }, data: { baseBidFromCents: null } })
   if (floored) {
     for (const o of owned) {
-      await prisma.adTarget.updateMany({ where: { id: o.id, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: o.base, baseBidFromCents: null } })
+      await prisma.adTarget.updateMany({ where: { id: o.id, suppressedFromBidCents: { not: null }, baseBidFromCents: o.was.baseBidFromCents }, data: { suppressedFromBidCents: o.base, baseBidFromCents: null } })
     }
     await prisma.adSchedule.updateMany({ where: { id: s.id }, data: { originalBids: {} } })
     logger.info('[dayparting] bid multiplier left while floored — restore will return to the base bids', { scheduleId: s.id, targets: owned.length, keptChangedInWindow: ids.length - owned.length })
     return 0
   }
   if (!mayWrite) return null
-  for (const o of owned) await prisma.adTarget.updateMany({ where: { id: o.id }, data: { baseBidFromCents: o.base } })
+  // Only while nobody set another normal bid since it was read.
+  for (const o of owned) if (o.was.baseBidFromCents == null) await prisma.adTarget.updateMany({ where: { id: o.id, bidCents: o.was.bidCents, baseBidFromCents: null }, data: { baseBidFromCents: o.base } })
   const n = owned.length ? await revertBaseBidDelta(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason, only: 'AD_TARGET' }) : 0
   await prisma.adSchedule.updateMany({ where: { id: s.id }, data: { originalBids: {} } })
   logger.info('[dayparting] bid multiplier restored', { scheduleId: s.id, targets: n, keptChangedInWindow: ids.length - owned.length })
@@ -430,7 +434,7 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
       if (targets.length > 0 && allow('forward')) {
         try {
           // From the bid before any window: one whose way back has not landed yet still remembers it.
-          const n = await applyMultiplier(s.id, Object.fromEntries(targets.map((t) => [t.id, t.baseBidFromCents ?? t.bidCents])), effMult, `bid multiplier ${effMult >= 0 ? '+' : ''}${effMult}%`)
+          const n = await applyMultiplier(s.id, Object.fromEntries(targets.map((t) => [t.id, t.baseBidFromCents ?? t.bidCents])), effMult, `bid multiplier ${effMult >= 0 ? '+' : ''}${effMult}%`, targets)
           bidsAdjusted += n; writes += n
           logger.info('[dayparting] bid multiplier applied', { scheduleId: s.id, multiplier: effMult, targets: n })
         } catch (e) { logger.warn('[dayparting] bid multiply failed', { scheduleId: s.id, error: (e as Error).message }) }

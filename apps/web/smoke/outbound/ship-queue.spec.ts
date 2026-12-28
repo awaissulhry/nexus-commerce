@@ -384,14 +384,18 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     expect(calls[1]).toEqual(calls[0].slice(0, 3))
   })
 
-  test('O04: three rows ticked — Create 3 shipments, Hold held with its reason, Snooze until…, Clear, Export ticked', async ({ page }) => {
+  test('O04: three rows ticked — Create 3 shipments, Hold asks why and until when, Snooze until…, Clear, Export ticked', async ({ page }) => {
     await openTab(page, 'ready')
     for (const i of [0, 1, 2]) await dataRows(page).nth(i).getByRole('checkbox').click()
     const toolbar = page.locator('.nds-toolbar').first()
     await expect(toolbar.getByRole('button', { name: 'Create 3 shipments' })).toBeVisible()
     const hold = toolbar.getByRole('button', { name: 'Hold' })
-    await expect(hold).toHaveAttribute('aria-disabled', 'true')
-    await expect(hold).toHaveAttribute('aria-description', /An order is held through its shipment/)
+    await hold.click()
+    const asks = page.getByRole('dialog')
+    await expect(asks).toContainText(/Hold (3|\d of 3) orders/)
+    await expect(asks.getByLabel('Why').first()).toBeVisible()
+    await asks.locator('.nds-modal-f').getByRole('button', { name: 'Close' }).click()
+    await expect(hold).toBeFocused()
     await expect(toolbar.getByRole('button', { name: /Export ticked/ })).toBeVisible()
     await toolbar.getByRole('button', { name: 'Snooze the ticked orders until' }).click()
     await expect(page.getByRole('menuitem')).toHaveText(['1 hour', '4 hours', 'Tomorrow 9:00', '3 days'])
@@ -535,13 +539,10 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await expect(dataRows(page).first()).toBeVisible()
   })
 
-  test('O02c: the Views menu offers Save as view… and holds "Show my views as tabs" with the board\'s reason', async ({ page }) => {
+  test('O02c: the Views menu offers Save as view…', async ({ page }) => {
     await openTab(page, 'ready')
     await page.getByRole('button', { name: /^Views/ }).click()
     await expect(page.getByRole('menuitem', { name: /Save as view…/ })).toBeVisible()
-    const tabs = page.getByRole('menuitem', { name: /Show my views as tabs/ })
-    await expect(tabs).toHaveAttribute('aria-disabled', 'true')
-    await expect(tabs).toContainText('Coming later: views as tabs, each with its own filters and columns, need new backend (size S).')
     await page.keyboard.press('Escape')
   })
 })

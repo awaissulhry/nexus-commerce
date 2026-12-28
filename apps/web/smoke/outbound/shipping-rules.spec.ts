@@ -88,8 +88,8 @@ test.describe('Shipping rules @outbound', () => {
     await expect(row(page, 'Small parcels IT')).toContainText(/last Today \d\d:\d\d/)
     await expect(row(page, 'Helmets insured')).toContainText('Any of 4 SKUs')
     await expect(row(page, 'Helmets insured')).toContainText('Insure €450')
-    await expect(row(page, 'Helmets insured')).toContainText('Saved, not applied yet')
-    await expect(row(page, 'Orders over €500')).not.toContainText('Saved, not applied yet')
+    await expect(row(page, 'Helmets insured')).toContainText('Saved, not in use')
+    await expect(row(page, 'Orders over €500')).not.toContainText('Saved, not in use')
     // Weight is checked since #3162: no "not checked yet" and no warning banner.
     await expect(page.getByText('Two things rules do not do yet')).toHaveCount(0)
 
@@ -439,11 +439,12 @@ test.describe('Shipping rules @outbound', () => {
     await expect(page).toHaveURL(/[?&]rule=ov2_rule_r2/)
     await open(page)
     const rerun = page.getByRole('button', { name: /Re-run on open shipments/ })
-    await expect(rerun).toHaveAttribute('aria-disabled', 'true')
-    await expect(rerun).toHaveAttribute('aria-description', /^Coming later: rules run once/)
-    await expect(rerun).not.toHaveAttribute('disabled', /.*/)
-    // Held, not disabled: a press reaches it and changes nothing.
-    await rerun.click({ force: true })
+    // It shows what would change; nothing is written before the press in the window.
+    await rerun.click()
+    const again = page.getByRole('dialog', { name: 'Re-run the rules on open shipments' })
+    await expect(again.getByText('A shipment with a label is never changed.')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(again).toHaveCount(0)
     expect((await stored()).length).toBe(7)
   })
 

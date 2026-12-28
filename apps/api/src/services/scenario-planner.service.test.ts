@@ -174,5 +174,8 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  ✗ ${f}`)
   process.exit(1)
 }
+console.log(`scenario-planner.service.test: ${passed}/${tests.length} passed`)
+// The planner's file now reads the facts of the weeks too, and a client that comes with them would keep this runner alive.
+process.exit(0)
 
 export {}

@@ -64,7 +64,7 @@ import { COLUMN_SPECS, DEFAULT_VISIBLE, columnsThatFit, OVERVIEW_COLUMNS, OVERVI
 import { DELETED_UNITS, PARENT_UNITS, lookHrefs, stockLink } from './overviewLinks'
 import {
   familiesBySize,
-  SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeRows,
+  SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeRows,
   type ApiLocation, type ApiProduct, type ByProductAnswer, type OverviewRow, type ProductsAnswer, type StockKpis,
 } from './overviewModel'
 import { LiveNote, RefreshButton, SyncChip } from './OverviewHeader'
@@ -578,7 +578,6 @@ export function OverviewScreen() {
       />
     )
   }
-  const ignores = !table ? matrixIgnores(state) : null
 
   // ── Phone (S01P) ──
   const phoneState = list.readFailed ? body : products.data && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null
@@ -707,7 +706,6 @@ export function OverviewScreen() {
         {!phone && (
           <div className={s.sheet}>
             <GridCard dock toolbar={toolbar} footer={footer}>
-              {ignores && <p className={s.note} role="note">{ignores}</p>}
               {match.note && <p className={s.note} role="note">{match.note}</p>}
               {body}
             </GridCard>

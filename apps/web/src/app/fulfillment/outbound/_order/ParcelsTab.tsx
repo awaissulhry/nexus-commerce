@@ -29,7 +29,7 @@ import { heroOf, parcelBlock, type WindowOrder } from './windowModel'
 import { gone as goneParcel, needsLabel, type OutboundOrder } from './orderModalModel'
 import { moneyWords } from '../../_lib/money'
 import {
-  boughtWords, chosenRateIndex, labelBody, labelIntent, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody,
+  boughtWords, chosenRateIndex, extrasNote, labelBody, labelIntent, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody,
   OWN_COURIER, SOURCE_WORD, splitWords, trackingSaved, voidedWords, voidWords,
   type OrderLineItem, type ParcelShipment, type ParcelView, type Rate, type RatesRead, type ShipmentAnswer,
 } from './parcelsModel'
@@ -494,7 +494,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
                 {v.held && !w && <p className={`${styles.note} ${styles.actions}`}>On hold: {v.held}. Release the order to buy a label.</p>}
               </div>
 
-              {isOpen && <Rates p={p} v={v} read={read} ctl={ctl} order={order} amazon={order.channel === 'AMAZON'} />}
+              {isOpen && <Rates p={p} v={v} read={read} ctl={ctl} order={order} />}
             </div>
           </Card>
         )
@@ -586,7 +586,7 @@ function SplitButton({ v, held, onSplit }: { v: ParcelView; held: string | null;
   return <Button size="sm" heldReason={v.splitHeld ?? held} onClick={onSplit}><Scissors size={14} aria-hidden /> Split parcel…</Button>
 }
 
-function Rates({ p, v, read, ctl, order, amazon }: { p: ParcelShipment; v: ParcelView; read: RatesRead | undefined; ctl: ParcelsControl; order: ParcelOrder; amazon: boolean }) {
+function Rates({ p, v, read, ctl, order }: { p: ParcelShipment; v: ParcelView; read: RatesRead | undefined; ctl: ParcelsControl; order: ParcelOrder }) {
   const country = (order as { shipTo?: { countryCode?: string | null } }).shipTo?.countryCode
   const head = (count: string) => <div className={styles.row}><span className="nds-cell-strong">Rates for this parcel</span><span className={styles.note}>{count}</span></div>
   if (!read || read.state === 'reading') return <div className={styles.rates}>{head('Reading the rates…')}</div>
@@ -623,7 +623,7 @@ function Rates({ p, v, read, ctl, order, amazon }: { p: ParcelShipment; v: Parce
       ))}
       {held && <p id={`rate-saving-${p.id}`} className={styles.note} role="status">{saving ? 'Saving the rate…' : 'Buying the label: the rate is held'}</p>}
       <p className={styles.note}>Picking a rate sets the parcel&apos;s service; you pay only when you buy the label. Weight {v.weight}{country ? `, to ${country}` : ''}.</p>
-      {amazon && <p className={styles.note}><Tag tone="neutral">Coming later</Tag> Amazon protection badges per rate (&quot;Protected&quot;, &quot;Late delivery risk&quot;): the rates read does not pass Amazon&apos;s benefits yet.</p>}
+      {extrasNote(p.labelExtras) && <p className={styles.note}>{extrasNote(p.labelExtras)}</p>}
     </div>
   )
 }

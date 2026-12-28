@@ -88,7 +88,7 @@ const POLL_TIMEOUT_MS = 15 * 60 * 1000 // 15 minutes
 const RETRY_NO_ANSWER = 'Nexus could not be reached, so it is not known if the listing went out. Press Retry again: it is not sent two times.'
 
 export default function Step9Submit(props: StepProps) {
-  if (props.wizardState.productPresetScope) return <PresetBanner tone="info" title="Saved listing draft">The preset defaults are saved for the reviewed product, account and listing. Publishing from these product drafts is not available yet.</PresetBanner>
+  if (props.wizardState.productPresetScope) return <PresetBanner tone="info" title="Saved listing draft">The values are saved for this product, account and listing. Nexus does not publish from this page: open the product, choose the channel, and press Publish there.</PresetBanner>
   return <UnboundSubmit {...props} />
 }
 function UnboundSubmit({

@@ -127,7 +127,7 @@ export function FilesTab({ shipment, held, send, meId, seesWhatWePay }: FilesTab
             {FILE_KINDS.map((k) => <option key={k.code} value={k.code}>{k.word}</option>)}
           </Select>
         </Field>
-        <FileDropzone onFiles={(files) => void upload(files)} multiple maxBytes={FILE_MAX_BYTES} disabled={!!held || busy} hint={held ?? dropHint(d.kind)} />
+        <FileDropzone onFiles={(files) => void upload(files)} multiple maxBytes={FILE_MAX_BYTES} disabled={!!held || busy} hint={held ?? dropHint(d.kind, seesWhatWePay)} />
         <p className={s.note}>Or add a link to a file that is kept somewhere else.</p>
         <Field label="Name" error={err('name')}>
           <Input value={d.name} placeholder="T1 customs 0412" onChange={(e) => setD({ ...d, name: e.target.value })} />

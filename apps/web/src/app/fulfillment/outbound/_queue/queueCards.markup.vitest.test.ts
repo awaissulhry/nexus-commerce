@@ -73,6 +73,16 @@ describe('ship queue phone card', () => {
     expect(held).not.toContain('Create shipment')
   })
 
+  it('🔴 On hold without a parcel: the reason, until when, and Release alone; the kind stands on the mark', () => {
+    const held = text(draw({ rows: [row({ hold: null, wait: { kind: 'UNTIL_RELEASED', reason: 'Wait for stock' } })], verbs: verbs({ tab: 'held' }) }))
+    expect(held).toContain('Held: Wait for stock')
+    expect(held).toMatch(/Release$/)
+    expect(held).not.toContain('Create shipment')
+    const timed = draw({ rows: [row({ hold: null, snoozedUntil: '2126-12-12T09:00:00.000Z', wait: { kind: 'HOLD', reason: 'Check the buyer' } })], verbs: verbs({ tab: 'held' }) })
+    expect(text(timed)).toMatch(/Held until .*: Check the buyer/)
+    expect(timed).toContain('aria-label="On hold: Check the buyer"')
+  })
+
   it('held reasons as the grid: no permission holds every button; a running call holds its card; a label bought holds Create', () => {
     const noPerm = draw({ verbs: verbs({ heldReason: "You need 'Manage outbound' to change the ship queue." }) })
     expect(noPerm).toContain('aria-disabled="true"')

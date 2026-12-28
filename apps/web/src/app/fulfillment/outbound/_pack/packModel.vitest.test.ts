@@ -102,6 +102,12 @@ describe('box', () => {
     })
   })
 
+  it('the scan log goes with it, the oldest first; none = the body as before', () => {
+    const form = { weight: '1200', length: '', width: '', height: '' }
+    expect(packBody(form, ITEMS, 3, ['14:03 B 1/1', '14:02 A 1/1'])).toMatchObject({ version: 3, scans: ['14:02 A 1/1', '14:03 B 1/1'] })
+    expect(packBody(form, ITEMS, 3)).not.toHaveProperty('scans')
+  })
+
   it('🔴 a saved box fills the three sides and leaves the weight; it goes to the server like typed numbers', () => {
     const form = withBox({ weight: '1200', length: '', width: '7', height: '' }, { lengthCm: 55, widthCm: 40.5, heightCm: 12 })
     expect(form).toEqual({ weight: '1200', length: '55', width: '40.5', height: '12' })

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { FBA_SEND_DEFAULTS, fbaRuleSettings, fbaSendQty, fbaTargetDays, type FbaSendQtyInput, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
 
 import {
-  countText, decisionWords, filterRows, flagPills, notReadCount, notReadTitle, lastRuns, marketsToRead, parseSkusParams, readHistory, readPending, readRules,
+  caseWords, readCaseFacts, countText, decisionWords, filterRows, flagPills, notReadCount, notReadTitle, lastRuns, marketsToRead, parseSkusParams, readHistory, readPending, readRules,
   readRunLines, ruleLine, ruleOf, ruleWords, runwaySpec, skuRows, skusChange, skusCsv, skusPress, skuWindowHref, supplyStoryHref, stripRows, windowRow, windowView,
   type AutoRead, type AutoRule, type FbaSkuAnswer, type FbaSkuRow, type RunLine, type SkuRowView,
 } from './skusModel'
@@ -361,5 +361,17 @@ describe('every market a rule names', () => {
     expect(windowRow('GALE-JKT-BLK-L', [it, de], rows, null)?.answer.market).toBe('DE')
     expect(windowRow('GALE-JKT-BLK-L', [it, de], rows, 'IT')?.answer.market).toBe('IT')
     expect(windowRow('NOPE', [it, de], rows, null)).toBeNull()
+  })
+})
+
+describe('the case of a SKU (its own read)', () => {
+  const words = (template: unknown) => caseWords({ data: readCaseFacts(200, { casePacks: [{ template }] }), error: null })
+  it('size and weight as saved; what is missing is named', () => {
+    expect(words({ lengthCm: 40, widthCm: 30, heightCm: 25, weightKg: 12, weightVerifiedAt: '2026-12-01T00:00:00Z' })).toBe('40 × 30 × 25 cm · 12 kg, weighed')
+    expect(words({ lengthCm: 40, widthCm: null, heightCm: 25, weightKg: null, weightVerifiedAt: null })).toBe('no size saved · no weight saved')
+    expect(words(null)).toBe('No case saved on the product')
+    expect(caseWords({ data: null, error: null })).toBe('Reading…')
+    expect(caseWords({ data: null, error: 'x' })).toBe('Could not be read')
+    expect(() => readCaseFacts(500, null)).toThrow()
   })
 })

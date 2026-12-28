@@ -64,6 +64,7 @@ describe('batches', () => {
     expect(ruleLineWords(batches[0].runs[2])).toBe('would send 2 SKUs, 14 u · nothing to approve')
     expect(ruleLineWords(batches[1].runs[0])).toBe('Skipped — FBA stock read 7 h old (limit 6 h)')
     expect(ruleLineWords(rows(run({ counts: counts({ proposed: 0, due: 0, capped: 1 }) }))[0])).toBe('Looked at 5 SKUs · none due · 1 capped')
+    expect(ruleLineWords(rows(run({ counts: counts({ skipped: 3, snoozed: 2 }) }))[0])).toBe('2 SKUs, 14 u in a send · 3 skipped (2 snoozed)')
   })
   it('Export CSV: one line per rule run, quoted where needed', () => {
     const csv = runsCsv(batches, TZ).trim().split('\n')

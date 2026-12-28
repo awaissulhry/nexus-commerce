@@ -37,7 +37,7 @@ import Link from '@/lib/workspaces/Link'
 import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { parseWindowParam, windowHref, withWindow } from '../../_area/window/windowParam'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { clockWords } from '../../_lib/whenWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
@@ -55,16 +55,16 @@ import {
   type CreatedChoice, type TransferStage, type TransfersParams,
 } from './transferParams'
 import {
-  CREATED_WORDS, CSV_COLUMNS, READ_LIMIT, STAGE_TONE, STAGE_WORDS, closeWords, filterRows, loweredLines, pageOf, receivedWords,
+  CREATED_WORDS, CSV_COLUMNS, READ_LIMIT, STAGE_TONE, STAGE_WORDS, closeWords, filterRows, loweredLines, pageOf, receivedWords, undoneWords,
   routesOf, stepBody, stripOf, suggestionsOf, transferLines, transferRow,
-  type ApiCutover, type ApiGap, type ApiTransfer, type CloseMode, type NewLine, type Suggestion, type TransferRow,
+  type ApiCutover, type ApiGap, type ApiTransfer, type CloseMode, type LastReceipt, type NewLine, type Suggestion, type TransferRow,
   type TransfersAnswer, type WriteResult,
 } from './transferModel'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, TRANSFER_COLUMNS, TRANSFER_DEFAULT_COLDEF, type TransfersGridContext } from './transferColumns'
 import { CUTOVER_READ_URL, TRANSFERS_READ_URL, create, findProducts, readTransfer, readTransferByNumber, step, transfersSearchUrl, type StepVerb } from './transfersApi'
 import { newRun } from '../_overview/bulkApi'
 import { CutoverDialog } from './CutoverDialog'
-import { CloseShortDialog, ReceiveDialog } from './ReceiveDialogs'
+import { CloseShortDialog, ReceiveDialog, UndoReceiptDialog } from './ReceiveDialogs'
 import { INSIGHTS_READ_URL } from '../_lib/insightsRead'
 import { SuggestedMoves } from './SuggestedMoves'
 import { NewTransferDialog, type NewTransferDone, type NewTransferStart, type Warehouse } from './NewTransferDialog'
@@ -80,7 +80,6 @@ const HAS_LINES = (r: TransferRow) => r.transfer.lines.length > 0
 const LINES_WORDS = (r: TransferRow) => `${r.transfer.lines.length} ${r.transfer.lines.length === 1 ? 'product' : 'products'}`
 const NUMBER_OF = (r: TransferRow) => r.number
 const READ_WORDS = 'The transfers read did not answer. Check the connection, then try again.'
-const UNDO_LATER = comingLater('Undo for a receipt. Today: close it short, or move the pieces back')
 const REPLENISH_RULES = '/fulfillment/replenishment/rules'
 
 interface InsightsAnswer { allocationGaps?: ApiGap[] }
@@ -88,6 +87,7 @@ interface CutoverAnswer { items?: ApiCutover[] }
 type Dialog =
   | { kind: 'receive'; transfer: ApiTransfer; start?: { lineId: string; quantity: number } | null }
   | { kind: 'close'; transfer: ApiTransfer }
+  | { kind: 'undo'; transfer: ApiTransfer }
   | { kind: 'cutover' }
 
 interface LocationsAnswer { locations: Array<{ id: string; code: string; name: string; type: string; isActive?: boolean }> }
@@ -249,7 +249,7 @@ export function TransfersScreen() {
     toast(
       <span className={s.headerEnd}>
         <span><b>{words.title}</b><br />{words.line}</span>
-        <Button size="sm" variant="quiet" heldReason={UNDO_LATER}>Undo</Button>
+        <Button size="sm" variant="quiet" onClick={() => { setRefused(null); setDialog({ kind: 'undo', transfer: result.transfer ?? t }) }}>Undo…</Button>
       </span>,
       words.tone,
     )
@@ -259,6 +259,13 @@ export function TransfersScreen() {
     setDialog(null)
     if (result.kind !== 'ok') { setRefused({ transfer: t, verb: 'close', result }); live.refresh(); return }
     toast(closeWords(t, mode).done, 'success')
+    afterWrite()
+  }, [toast, afterWrite, live])
+
+  const onUndone = useCallback((t: ApiTransfer, result: WriteResult, receipt: LastReceipt) => {
+    setDialog(null)
+    if (result.kind !== 'ok') { setRefused({ transfer: t, verb: 'undo-receipt', result }); live.refresh(); return }
+    toast(undoneWords(receipt), 'success')
     afterWrite()
   }, [toast, afterWrite, live])
 
@@ -642,7 +649,7 @@ export function TransfersScreen() {
   }
 
   const windowRows = shown.map((r) => r.number)
-  const movementsHref = (transferId: string) => stockLink('movements', { document: `StockTransfer:${transferId}` })
+  const movementsHref = (transferId: string) => stockHref('movements', { document: `StockTransfer:${transferId}` })
 
   const phoneSheet = (
     <TransfersPhone
@@ -738,6 +745,7 @@ export function TransfersScreen() {
           onNext={nextStep}
           onCancel={(t) => setCancelling(t)}
           onCloseShort={(t) => { setRefused(null); setDialog({ kind: 'close', transfer: t }) }}
+          onUndoReceipt={(t) => { setRefused(null); setDialog({ kind: 'undo', transfer: t }) }}
           movementsHref={movementsHref}
           productHref={productHref}
         />
@@ -759,6 +767,9 @@ export function TransfersScreen() {
       )}
       {dialog?.kind === 'close' && (
         <CloseShortDialog transfer={dialog.transfer} heldReason={writeHeld} onClose={() => setDialog(null)} onDone={(result, mode) => onClosed(dialog.transfer, result, mode)} />
+      )}
+      {dialog?.kind === 'undo' && (
+        <UndoReceiptDialog transfer={dialog.transfer} heldReason={writeHeld} onClose={() => setDialog(null)} onDone={(result, receipt) => onUndone(dialog.transfer, result, receipt)} />
       )}
       {dialog?.kind === 'cutover' && (
         <CutoverDialog items={cutovers} warehouses={warehouses} heldReason={writeHeld} onClose={() => setDialog(null)} onDone={onMovedHere} />

@@ -24,6 +24,7 @@
  * The parcel of a swap (Order.replacesReturnId) is no order and no sale, but its piece leaves the shelf: its new size needs
  * stock as after a sale. So `unitsSold` holds the piece (the forecast, the reorder pages and the days of stock read it, and
  * they take no return off either), `ordersCount` does not count it, and a page that says "sold" takes it off: `swapPieces`.
+ * The old size of that swap is counted too, on the day it was bought; who asks what is NEEDED takes it off: `piecesNotWanted`.
  */
 
 import type { PrismaClient } from '@nexus/database'
@@ -256,6 +257,41 @@ export async function swapPieces(db: Pick<PrismaClient, '$queryRaw'>, skus: read
      WHERE o."replacesReturnId" IS NOT NULL AND o.status <> 'CANCELLED' AND d.source = 'ORDER_ITEM' AND o."createdAt" <= d."updatedAt"
        AND i.sku IN (${Prisma.join([...skus])}) AND d.day >= ${since}::date
      GROUP BY d.id, d.sku, d.channel, d.marketplace, d.day`
+}
+
+/**
+ * The pieces in `unitsSold` of a size that nobody wanted, per row of the table: what a buyer needs is one piece, of the size they keep. Two
+ * ways lead there, and in both the piece of the other size is counted too:
+ *   a swap in a return     the old size comes back, and the new one went out as an order of its own (`unitsSold` of that day);
+ *   another size sent      the order's line says the new size, so the sums made from orders are right by themselves; but a row that a report
+ *                          of Amazon wrote keeps the size that was ordered.
+ * Only for who asks "how much do we need?" (the forecast, the suggestions). What was sold stays what was sold: the saved sums and the pages
+ * that show them do not change.
+ */
+export async function piecesNotWanted(db: Pick<PrismaClient, '$queryRaw'>, skus: readonly string[], since: Date): Promise<SwapPieces[]> {
+  if (!skus.length) return []
+  const list = [...new Set(skus)]
+  return db.$queryRaw<SwapPieces[]>`
+    WITH gone AS (
+      SELECT COALESCE(i.sku, w."fromSku") AS sku, o.id AS "orderId", w.quantity AS pieces, FALSE AS reported
+        FROM "ReturnSwap" w
+        JOIN "Return" r ON r.id = w."returnId"
+        JOIN "Order" o ON o.id = r."orderId"
+        JOIN "Order" n ON n.id = w."newOrderId" AND n.status <> 'CANCELLED'
+        LEFT JOIN "ReturnItem" ri ON ri.id = w."returnItemId"
+        LEFT JOIN "OrderItem" i ON i.id = ri."orderItemId"
+       WHERE w.state = 'SENT'
+      UNION ALL
+      SELECT i."orderedSku", i."orderId", i.quantity, TRUE FROM "OrderItem" i WHERE i."orderedSku" = ANY(${list}::text[]) AND i."orderedSku" <> i.sku
+    )
+    SELECT d.sku, d.channel, d.marketplace, to_char(d.day, 'YYYY-MM-DD') AS day, LEAST(SUM(g.pieces), d."unitsSold")::int AS pieces
+      FROM gone g
+      JOIN "Order" o ON o.id = g."orderId"
+      JOIN "DailySalesAggregate" d ON d.sku = g.sku AND d.channel = o.channel::text AND d.marketplace = COALESCE(o.marketplace, 'GLOBAL')
+       AND d.day = date_trunc('day', COALESCE(o."purchaseDate", o."createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome')::date
+     WHERE o.status <> 'CANCELLED' AND g.sku = ANY(${list}::text[]) AND d.day >= ${since}::date AND (NOT g.reported OR d.source <> 'ORDER_ITEM')
+     GROUP BY d.id, d.sku, d.channel, d.marketplace, d.day, d."unitsSold"
+    HAVING LEAST(SUM(g.pieces), d."unitsSold") > 0`
 }
 
 /**

@@ -22,7 +22,7 @@ const rule = (over: Partial<AutoRule> = {}): AutoRule => ({
 describe('automation rules', () => {
   it('says when → does in words, from the stored JSON', () => {
     const w = whenDoes(rule())
-    expect(w.when).toBe('Runs out within the lead time · abc class A · days of cover < 3 d')
+    expect(w.when).toBe('Runs out within 3 days · abc class A · days of cover < 3 d')
     expect(w.does).toBe('Draft PO at the fastest supplier · notify')
     const small = whenDoes(rule({ trigger: 'recommendation_generated', conditions: [{ field: 'recommendation.totalCents', op: 'lte', value: 50000 }], actions: [{ type: 'auto_approve_recommendation' }] }))
     expect(small.when).toBe('A suggestion is made · value ≤ €500')

@@ -14,7 +14,7 @@
  *   Move      to one of our own warehouses (Amazon FBA and Shopify are not destinations: Outbound › FBA), a quantity per
  *             row never above free; Move now (POST /stock/bulk-transfer) or Make a transfer (one transfer order).
  *   Reserve   why, units per row, until, order number (POST /stock/reserve per row, each with its own key).
- *   More      Set reorder point (RULING O4: moves to Replenishment › Rules later) · Pause selling (POST /stock/pause).
+ *   More      Set reorder point (the shelf's own; buying follows Replenishment › Rules) · Pause selling (POST /stock/pause).
  *   Result    saved / not saved (the server's words, a per-row fix: "Use 8 → 7", "Move 5 instead") / skipped; Retry the
  *             rows with no known outcome; Undo the saved rows (each put back only while it still shows the number left).
  *
@@ -27,13 +27,12 @@ import { StageBar } from '@/design-system/charts/stage-bar'
 import { Button, Checkbox, Input, NumberStepper, Radio, SegmentedControl, Select, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { pauseOutcomeOf, type PauseResult } from '@/components/inventory/pauseOutcome'
-import { comingLater } from '../../_lib/heldWords'
 import { centsWords, NO_MONEY } from '../../_lib/money'
 import { BULK_PATHS, newRun, send } from './bulkApi'
 import {
   CHECK_WORDS, CHOOSE_REASON, RESERVE_REASONS, WRITE_OFF_REASONS, adjustBody, adjustLines, adjustOutcome, adjustReason, adjustSummary, adjustWords,
   allFree, chosenShelves, costOf, expandTicked, fixableIds, keptReason, mergeResults, moveBody, moveCheck, moveLines, moveOutcome, overWords,
-  parseAmount, parseWriteOff, pauseProductIds, pieceWay, plural, reasonGroups, reasonLabel, reorderHeld, reorderLines, reorderOutcome, reserveBody, reserveLines,
+  parseAmount, parseWriteOff, pauseProductIds, pieceWay, plural, reasonGroups, reasonLabel, reasonMisfit, reorderHeld, reorderLines, reorderOutcome, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, tickedWords, toastWords, transferBody,
   transferOutcome, transferSource, typeHeld, pausedRows, undoBody, undoOutcome, undoable,
   type AdjustBody, type AdjustLine, type AdjustMode, type BulkTarget, type MoveLine, type PieceWay, type ReserveReason, type ResultRow, type WriteOffFacts,
@@ -44,6 +43,7 @@ import s from './overview.module.css'
 
 const OUTBOUND_FBA = '/fulfillment/outbound/fba'
 const TRANSFERS = '/fulfillment/stock/transfers'
+const RULES = '/fulfillment/replenishment/rules'
 
 type Dialog = 'adjust' | 'move' | 'reserve' | 'reorder' | 'pause' | null
 type ResultKind = 'adjust' | 'undo' | 'move' | 'transfer' | 'reserve' | 'reorder'
@@ -129,7 +129,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
 
   // ── Adjust ──
   const adjustWord = writeOff ? 'Write-off' : 'Adjust'
-  const lastAdjust = useRef<{ mode: AdjustMode; lines: AdjustLine[]; reasonId: string; amount: number } | null>(null)
+  const lastAdjust = useRef<{ mode: AdjustMode; lines: AdjustLine[]; reasonId: string; note: string; amount: number } | null>(null)
   const runAdjust = useCallback(async (lines: AdjustLine[], mode: AdjustMode, reasonId: string, note: string, amount: number) => {
     const body = adjustBody(lines, reasonId, note)
     const slot = `stock-bulk-adjust:${newRun()}`
@@ -137,7 +137,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     const answer = await send(slot, 'POST', BULK_PATHS.adjust, body)
     setRunning(null)
     const rows = adjustOutcome(lines, mode, answer.status, answer.body)
-    lastAdjust.current = { mode, lines, reasonId, amount }
+    lastAdjust.current = { mode, lines, reasonId, note, amount }
     const r = adjustReason(reasonId)
     const now = Date.now()
     show({
@@ -188,14 +188,14 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
 
   // ── Reserve: one keyed write per row (the API has no bulk reserve) ──
   const lastReserve = useRef<{ run: string; units: number; bodies: Map<string, unknown>; targets: Map<string, BulkTarget> } | null>(null)
-  const runReserve = useCallback(async (list: BulkTarget[], skipped: ResultRow[], units: number, reason: ReserveReason, orderId: string, untilMs: number | null) => {
+  const runReserve = useCallback(async (list: BulkTarget[], skipped: ResultRow[], units: number, reason: ReserveReason, orderId: string, untilMs: number | null, note: string) => {
     const run = newRun()
     const now = Date.now()
     const bodies = new Map<string, unknown>()
     const rows: ResultRow[] = [...skipped]
     setRunning(`Reserving on ${plural(list.length, 'row')}…`)
     for (const t of list) {
-      const body = reserveBody(t, units, reason, orderId, untilMs, Date.now())
+      const body = reserveBody(t, units, reason, orderId, untilMs, Date.now(), note)
       if (!body) { rows.push({ id: t.id, productId: t.productId, locationId: t.locationId, sku: t.sku, where: t.locationCode, state: 'notSaved', code: 'PAST_UNTIL', detail: 'The end time is in the past. Nothing was reserved.' }); continue }
       bodies.set(t.id, body)
       const answer = await send(`stock-bulk-reserve:${run}:${t.id}`, 'POST', BULK_PATHS.reserve, body)
@@ -241,7 +241,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
       next = next.filter((r) => r.state !== 'skipped')
     } else if (result.kind === 'adjust' && lastAdjust.current) {
       const lines = lastAdjust.current.lines.filter((l) => ids.has(l.target.id))
-      const answer = await send(`stock-bulk-adjust:${newRun()}`, 'POST', BULK_PATHS.adjust, adjustBody(lines, lastAdjust.current.reasonId, ''))
+      const answer = await send(`stock-bulk-adjust:${newRun()}`, 'POST', BULK_PATHS.adjust, adjustBody(lines, lastAdjust.current.reasonId, lastAdjust.current.note))
       next = adjustOutcome(lines, lastAdjust.current.mode, answer.status, answer.body)
     } else if (result.kind === 'move' && lastMove.current) {
       const m = lastMove.current
@@ -281,7 +281,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
       const line = lastAdjust.current.lines.find((l) => l.target.id === row.id)
       if (line) {
         const fixed: AdjustLine = { target: { ...line.target, onHand: row.fix.expected, free: Math.max(0, row.fix.expected - line.target.reserved) }, after: row.fix.value, availableAfter: row.fix.value - line.target.reserved, check: 'ok', send: true }
-        const answer = await send(`stock-bulk-adjust:${newRun()}`, 'POST', BULK_PATHS.adjust, adjustBody([fixed], lastAdjust.current.reasonId, ''))
+        const answer = await send(`stock-bulk-adjust:${newRun()}`, 'POST', BULK_PATHS.adjust, adjustBody([fixed], lastAdjust.current.reasonId, lastAdjust.current.note))
         next = adjustOutcome([fixed], 'set', answer.status, answer.body)
         lastAdjust.current = { ...lastAdjust.current, lines: lastAdjust.current.lines.map((l) => (l.target.id === row.id ? fixed : l)) }
       }
@@ -373,7 +373,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
   const open = (d: Dialog) => () => setDialog(d)
   const pauseHeld = held ?? (expansion.productIds.length ? null : 'Tick rows first.')
   const moreItems = [
-    { id: 'reorder', label: 'Set reorder point · moves later', disabled: !!heldAll, description: heldAll ?? undefined, onSelect: open('reorder') },
+    { id: 'reorder', label: 'Set reorder point…', disabled: !!heldAll, description: heldAll ?? undefined, onSelect: open('reorder') },
     { id: 'pause', label: 'Pause selling…', disabled: !!pauseHeld, description: pauseHeld ?? undefined, onSelect: open('pause') },
   ]
   const act = phone ? s.phoneAct : undefined
@@ -493,7 +493,8 @@ function AdjustDialog({ targets: offered, phone, running, writeOff, onClose, onR
   const fam = new Set(targets.map((t) => t.productId)).size
   const pickWords = unpicked.length ? `Pick the warehouse for ${unpicked[0]}${unpicked.length > 1 ? ` and ${unpicked.length - 1} more` : ''}.` : null
   const typeWords = writeOff ? 'Type the units to write off: a whole number of 1 or more.' : typeHeld(text, amount, mode)
-  const held = running ? 'Sending…' : pickWords ?? (amount == null ? typeWords : sum.change === 0 ? 'No row changes.' : !reasonId ? CHOOSE_REASON : null)
+  const misfit = reasonMisfit(lines, reasonId)
+  const held = running ? 'Sending…' : pickWords ?? (amount == null ? typeWords : sum.change === 0 ? 'No row changes.' : !reasonId ? CHOOSE_REASON : misfit)
   const cents = writeOff ? costOf(lines.filter((l) => l.send), writeOff) : null
   const checkOf = (l: AdjustLine) => (
     <Tag key="c" tone={l.check === 'ok' ? 'success' : l.check === 'underReserved' ? 'warning' : 'neutral'}>
@@ -588,7 +589,7 @@ function AdjustDialog({ targets: offered, phone, running, writeOff, onClose, onR
           <Field label={writeOff ? (rowCount === 1 ? 'Units to write off' : 'Units to write off per row') : mode === 'set' ? 'Count per row' : 'Pieces per row'} hint={writeOff ? 'These units are taken off the shelf' : mode === 'set' ? 'The number on the shelf after a stock-take' : '− removes, + adds'}>
             <Input size={phone ? 'md' : 'sm'} touch={phone} inputMode="numeric" suffix="u" value={text} onChange={(e) => readAs(mode, e.target.value)} data-autofocus />
           </Field>
-          <Field label="Reason">
+          <Field label="Reason" error={misfit ?? undefined}>
             <Select size={phone ? 'md' : 'sm'} touch={phone} value={reasonId} onChange={(e) => { setReasonId(e.target.value); setChosenFor(way) }}>
               <option value="" disabled>{CHOOSE_REASON}</option>
               {reasons.map((g) => (
@@ -731,13 +732,14 @@ function MoveDialog({ targets, warehouses, phone, running, onClose, onRun }: Dia
 
 function ReserveDialog({ targets, phone, running, onClose, onRun }: DialogBase & {
   targets: BulkTarget[]
-  onRun: (list: BulkTarget[], skipped: ResultRow[], units: number, reason: ReserveReason, orderId: string, untilMs: number | null) => Promise<void>
+  onRun: (list: BulkTarget[], skipped: ResultRow[], units: number, reason: ReserveReason, orderId: string, untilMs: number | null, note: string) => Promise<void>
 }) {
   const [reason, setReason] = useState<ReserveReason>('MANUAL_HOLD')
   // Starts at 0: nobody asked for one piece of every ticked size.
   const [units, setUnits] = useState<number>(0)
   const [until, setUntil] = useState('')
   const [orderId, setOrderId] = useState('')
+  const [note, setNote] = useState('')
   const lines = reserveLines(targets, units)
   const sending = lines.filter((l) => l.send)
   const untilMs = until ? Date.parse(until) : null
@@ -756,7 +758,7 @@ function ReserveDialog({ targets, phone, running, onClose, onRun }: DialogBase &
       footer={(
         <Foot summary={units <= 0 ? 'No units typed yet' : `${plural(sending.length, 'row')} · ${plural(sending.length * units, 'unit')}${skipped.length ? ` · ${fmt(skipped.length)} skipped: fewer free` : ''}`}>
           {!phone && <Button onClick={onClose} heldReason={running ? 'The reserve is being sent.' : null}>Cancel</Button>}
-          <Button variant="primary" touch={phone} heldReason={held} onClick={() => void onRun(sending.map((l) => l.target), skipped, units, reason, orderId, untilMs)}>
+          <Button variant="primary" touch={phone} heldReason={held} onClick={() => void onRun(sending.map((l) => l.target), skipped, units, reason, orderId, untilMs, note)}>
             {units <= 0 ? 'Reserve' : `Reserve ${fmt(sending.length * units)} ${sending.length * units === 1 ? 'unit' : 'units'}`}
           </Button>
         </Foot>
@@ -780,8 +782,8 @@ function ReserveDialog({ targets, phone, running, onClose, onRun }: DialogBase &
         <Field label="Order number (for an order)">
           <Input size={phone ? 'md' : 'sm'} touch={phone} value={orderId} onChange={(e) => setOrderId(e.target.value)} placeholder="e.g. 402-8812345-1102231" />
         </Field>
-        <Field label="Note" hint={comingLater('a note with the reservation. Today only the reason is kept')}>
-          <Input size={phone ? 'md' : 'sm'} touch={phone} disabled value="" placeholder="Coming later" />
+        <Field label="Note" hint="Kept with each reservation. Stock › Reserved shows it.">
+          <Input size={phone ? 'md' : 'sm'} touch={phone} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. For the fair in March" />
         </Field>
         <p className={s.bulkNote}>Reserved units stay on the shelf but the channels stop selling them. Release them from Reserved or the product window.</p>
       </div>
@@ -825,8 +827,8 @@ function ReorderDialog({ targets, phone, running, onClose, onRun }: DialogBase &
           <Input size={phone ? 'md' : 'sm'} touch={phone} inputMode="numeric" suffix="u" disabled={own} value={text} onChange={(e) => setText(e.target.value)} data-autofocus />
         </Field>
         <Checkbox checked={own} onChange={(e) => { setOwn(e.target.checked); setText('') }} label="Use the product’s own number" />
-        <Banner tone="info" title="This moves to Replenishment › Rules">
-          Kept here until Rules can save per-product numbers. It writes the same reorder point Replenishment reads, at each row’s own warehouse.
+        <Banner tone="info" title="The number of the Stock pages">
+          At or under it the shelf is marked on the Stock pages. What Nexus says to buy follows the reorder settings in <Link href={RULES} className={s.apartLink}>Replenishment › Rules</Link>.
         </Banner>
       </div>
     </Modal>

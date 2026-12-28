@@ -12,6 +12,8 @@
  *   GET /api/fulfillment/supply/:productId           one SKU (404 NOT_FOUND / NOT_JUDGED)
  *   GET /api/fulfillment/supply/:productId/story     the supply story: ?range=30|90|365&cursor= (50 a page), ahead,
  *                                                    warnings[] naming a source that could not be read
+ *   GET /api/fulfillment/supply/:productId/days      the chart of the story: pieces at the end of each day, own and Amazon
+ *                                                    (?range=30|90|365); a day that is not known is null, never 0
  *
  * Read only. Permission: replenishment.view (permissions-manifest `/api/fulfillment/supply`). Cost amounts
  * (`amountCents`) only with financials.costs.view. Kill switch NEXUS_DISABLE_SUPPLY_STATUS=1 → 503 SUPPLY_STATUS_OFF.
@@ -22,6 +24,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import {
   SUPPLY_DISABLED_WORDS, SupplyStatusError, getSupplyStatus, listSupplyStatuses, supplyBadgeCounts, supplyStatusDisabled, type SupplyListQuery,
 } from '../services/supply/supply-status.service.js'
+import { readSupplyDays } from '../services/supply/supply-days.service.js'
 import { getSupplyStory } from '../services/supply/supply-story.service.js'
 
 function sendError(reply: FastifyReply, err: unknown, log: { error: (o: object, m: string) => void }, where: string) {
@@ -69,4 +72,12 @@ export default async function supplyRoutes(fastify: FastifyInstance) {
       }
     },
   )
+
+  fastify.get<{ Params: { productId: string }; Querystring: { range?: string } }>('/fulfillment/supply/:productId/days', async (request, reply) => {
+    try {
+      return await readSupplyDays(request.params.productId, request.query?.range ?? null)
+    } catch (err) {
+      return sendError(reply, err, fastify.log, 'days')
+    }
+  })
 }

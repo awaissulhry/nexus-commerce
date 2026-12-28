@@ -16,6 +16,13 @@ import prisma from '../../db.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
 import { openProblemStake } from './inbound-arrivals-tiles.js'
 import { userNames } from './inbound-user-names.js'
+import { readProblemSteps } from './inbound-problem-history.js'
+import { SUPPLIER_NAME, deliverySupplier, fromSuppliers } from './inbound-supplier.js'
+
+/** The lines of a claim, as a page shows them: "12 pieces of 3 products". */
+export const CLAIM_LINE = { select: { inboundShipmentItemId: true, quantity: true, costImpactCents: true, inboundShipmentItem: { select: { sku: true, productId: true } } }, orderBy: { id: 'asc' as const } } as const
+export const claimLine = (l: { inboundShipmentItemId: string; quantity: number; costImpactCents: number | null; inboundShipmentItem: { sku: string } }) =>
+  ({ itemId: l.inboundShipmentItemId, sku: l.inboundShipmentItem.sku, quantity: l.quantity, costImpactCents: l.costImpactCents })
 
 const DAY_MS = 86_400_000
 export const PROBLEM_TABS = ['open', 'ack', 'disputed', 'closed', 'all'] as const
@@ -76,9 +83,8 @@ export async function listProblems(query: ProblemListQuery, now = new Date()) {
   const pageSize = Math.min(200, Math.max(1, Math.floor(Number(query.pageSize) || 50)))
 
   // Every filter but the tab: the tab counts use the same filters.
-  const shipment: Prisma.InboundShipmentWhereInput = { deletedAt: null }
+  const shipment: Prisma.InboundShipmentWhereInput = { deletedAt: null, ...(query.supplierId ? fromSuppliers([query.supplierId]) : {}) }
   if (query.warehouseId) shipment.warehouseId = query.warehouseId
-  if (query.supplierId) shipment.purchaseOrder = { supplierId: query.supplierId }
   const base: Prisma.InboundDiscrepancyWhereInput = { inboundShipment: shipment }
   if (query.shipmentId) base.inboundShipmentId = query.shipmentId
   const reported = dateRangeOf('reported', query.reportedFrom, query.reportedTo)
@@ -94,6 +100,7 @@ export async function listProblems(query: ProblemListQuery, now = new Date()) {
       { inboundShipment: { reference: { contains: q, mode: 'insensitive' } } },
       { inboundShipment: { purchaseOrder: { poNumber: { contains: q, mode: 'insensitive' } } } },
       { inboundShipmentItem: { sku: { contains: q, mode: 'insensitive' } } },
+      { claimLines: { some: { inboundShipmentItem: { sku: { contains: q, mode: 'insensitive' } } } } },
     ]
   }
   const where: Prisma.InboundDiscrepancyWhereInput = statuses ? { ...base, status: { in: statuses } }
@@ -116,9 +123,11 @@ export async function listProblems(query: ProblemListQuery, now = new Date()) {
           select: {
             id: true, reference: true, status: true, type: true, warehouseId: true, currencyCode: true, exchangeRate: true,
             purchaseOrder: { select: { id: true, poNumber: true, supplier: { select: { id: true, name: true } } } },
+            supplier: SUPPLIER_NAME,
           },
         },
         inboundShipmentItem: { select: { id: true, sku: true, productId: true } },
+        claimLines: CLAIM_LINE,
       },
     }),
     prisma.inboundDiscrepancy.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
@@ -130,12 +139,15 @@ export async function listProblems(query: ProblemListQuery, now = new Date()) {
     open: sum(TAB_STATUSES.open), ack: sum(TAB_STATUSES.ack), disputed: sum(TAB_STATUSES.disputed), closed: sum(TAB_STATUSES.closed),
     all: [...counted.values()].reduce((a, b) => a + b, 0),
   }
-  const [products, nameOf] = await Promise.all([lineProducts(rows.map((r) => r.inboundShipmentItem?.productId)), userNames(rows.map((r) => r.reportedBy))])
+  const [products, nameOf, steps] = await Promise.all([
+    lineProducts(rows.flatMap((r) => [r.inboundShipmentItem?.productId, ...r.claimLines.map((l) => l.inboundShipmentItem.productId)])),
+    userNames(rows.map((r) => r.reportedBy)), readProblemSteps(rows.map((r) => r.id)),
+  ])
 
   return {
     tab, sort, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), tabCounts,
     items: rows.map((r) => {
-      const { inboundShipment: s, inboundShipmentItem: line, ...problem } = r
+      const { inboundShipment: s, inboundShipmentItem: line, claimLines, ...problem } = r
       return {
         ...problem,
         ageDays: Math.floor((now.getTime() - r.reportedAt.getTime()) / DAY_MS),
@@ -145,8 +157,11 @@ export async function listProblems(query: ProblemListQuery, now = new Date()) {
           exchangeRate: s.exchangeRate == null ? null : String(s.exchangeRate),
         },
         purchaseOrder: s.purchaseOrder ? { id: s.purchaseOrder.id, poNumber: s.purchaseOrder.poNumber } : null,
-        supplier: s.purchaseOrder?.supplier ?? null,
+        supplier: deliverySupplier(s),
         line: line ? { id: line.id, sku: line.sku, product: productOf(products, line.productId) } : null,
+        // A claim about several lines (Quality check): each line with its product. A problem of one line keeps `line`.
+        lines: line ? [] : claimLines.map((l) => ({ ...claimLine(l), product: productOf(products, l.inboundShipmentItem.productId) })),
+        steps: steps.get(r.id) ?? [],
       }
     }),
   }

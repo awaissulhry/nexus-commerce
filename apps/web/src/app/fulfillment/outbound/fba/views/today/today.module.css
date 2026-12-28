@@ -44,7 +44,7 @@
 .fixWords { font-weight: 700; }
 .fixEffect { font-size: var(--nds-font-size-xs); font-weight: 400; opacity: .85; }
 
-/* Last night: the skipped run and the booked sends (Coming later). */
+/* Last night: the skipped run and the booked sends. */
 .skipped { display: flex; flex-direction: column; gap: 8px; }
 .bookedLater { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .bookedText { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 360px; }

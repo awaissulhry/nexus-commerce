@@ -315,7 +315,7 @@ describe('today', () => {
         fbaStatus('fine', 'OK', 40, { sendQty: 30 }), fbaStatus('over', 'OVER', 200), { productId: 'own-only', where: { fba: null }, pipeline: { fba: { inPlans: 0, inDrafts: 0, inTransit: 0, sendQty: null, capReason: null } } },
       ])
       const t = await inside(() => today.fbaToday(staff, NOW, d))
-      expect(t.low).toEqual({ skus: 3, units: 36, productIds: ['out', 'critical', 'low'], noOwnStock: 0, notWorkedOut: 0, notRead: 0 })
+      expect(t.low).toEqual({ skus: 3, units: 36, productIds: ['out', 'critical', 'low'], noOwnStock: 0, snoozed: 0, notWorkedOut: 0, notRead: 0 })
       expect(d.readSupply).toHaveBeenCalledTimes(1)
       expect(t.coverByMarket.markets).toEqual([])
     })
@@ -327,7 +327,19 @@ describe('today', () => {
         fbaStatus('empty shelf', 'OUT', 0, { sendQty: 0, capReason: 'OWN_STOCK' }), fbaStatus('old inbound', 'LOW', 9, { sendQty: null }), fbaStatus('no full case', 'CRITICAL', 2),
         { productId: 'two skus', where: { fba: null, fbaNotRead: 'Amazon number not read: two seller SKUs' }, pipeline: { fba: { inPlans: 0, inDrafts: 0, inTransit: 0, sendQty: null, capReason: null } } },
       ])))
-      expect(t.low).toEqual({ skus: 0, units: 0, productIds: [], noOwnStock: 1, notWorkedOut: 2, notRead: 1 })
+      expect(t.low).toEqual({ skus: 0, units: 0, productIds: [], noOwnStock: 1, snoozed: 0, notWorkedOut: 2, notRead: 1 })
+    })
+
+    it('a low SKU whose suggested sends a person snoozed is told apart, never hidden and never in the units to send; not one whose snooze is over', async () => {
+      const sleep = (productId: string, until: Date) => inside(() => db().fbaSendSnooze.create({ data: { productId, fromLocationId: ids.main, market: 'IT', until, reason: 'Enough at Amazon', snoozedBy: 'x' } }))
+      await sleep('asleep', new Date(NOW.getTime() + 1000))
+      await sleep('awake', NOW)
+      try {
+        const t = await inside(() => today.fbaToday(staff, NOW, reads([fbaStatus('asleep', 'OUT', 0, { sendQty: 20 }), fbaStatus('awake', 'LOW', 9, { sendQty: 5 })])))
+        expect(t.low).toMatchObject({ skus: 1, units: 5, productIds: ['awake'], snoozed: 1 })
+      } finally {
+        await inside(() => db().fbaSendSnooze.deleteMany({}))
+      }
     })
 
     it('a SKU on a card Today shows is not low twice; one skipped on that card still is. The cover comes from the same read', async () => {

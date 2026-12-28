@@ -196,6 +196,18 @@ describe('4. absence — a section not asked for is not an empty one', () => {
   })
 })
 
+describe('5. the buyer pressed Cancel — v0 sends it with the lines, here it is a section of its own', () => {
+  const asked = (cancellation: object) => toV0OrderItems({ orderItems: [{ orderItemId: 'L1', quantityOrdered: 1, cancellation }] } as Order2026)[0].BuyerRequestedCancel
+  it('🔴 the wish and its reason come in v0’s words', () => {
+    expect(asked({ cancellationRequest: { requester: 'BUYER', cancelReason: 'Found cheaper somewhere else' } })).toEqual({ IsBuyerRequestedCancel: 'true', BuyerCancelReason: 'Found cheaper somewhere else' })
+    expect(asked({ cancellationRequest: { requester: 'BUYER' } })).toEqual({ IsBuyerRequestedCancel: 'true' })
+  })
+  it('no wish: nobody asked, somebody else asked, or the item is cancelled already', () => {
+    expect(toV0OrderItems({ orderItems: [{ orderItemId: 'L1' }] } as Order2026)[0]).not.toHaveProperty('BuyerRequestedCancel')
+    expect([asked({}), asked({ cancellationRequest: { requester: 'MERCHANT' } }), asked({ cancellationRequest: { requester: 'BUYER' }, cancellationExecution: { cancelledBy: 'MERCHANT' } })]).toEqual([undefined, undefined, undefined])
+  })
+})
+
 describe('the envelopes — three of them in one migration', () => {
   it('searchOrders puts the cursor under pagination.nextToken', () => {
     const page = toV0Page(SEARCH)

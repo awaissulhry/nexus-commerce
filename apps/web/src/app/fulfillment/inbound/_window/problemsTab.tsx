@@ -121,7 +121,8 @@ function ProblemCard({ row, held, touch, onAct, onAsk }: {
         {' · '}{row.who} · {row.when}
       </p>
       <p className={s.para}>{row.text}</p>
-      {row.resolution && <p className={s.note}>Note: {row.resolution}</p>}
+      {row.claimed.length > 0 && <p className={s.para}>{row.claimed.map((l) => `${l.sku} × ${l.quantity}`).join(', ')}</p>}
+      {row.steps.map((x) => <p key={x.id} className={s.note}>{x.what}{x.note && <>: {x.note}</>}</p>)}
       {actions.length > 0 && (
         <div className={touch ? s.problemActionsTouch : s.problemActions}>
           {actions.map((a, i) => (

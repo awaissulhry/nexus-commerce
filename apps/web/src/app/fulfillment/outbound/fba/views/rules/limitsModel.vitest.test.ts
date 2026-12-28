@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  autoRequirements, capacityBodies, capacityForm, capacityNote, limitRows, limitsBody, limitsForm, limitsSaveHeld, monthWordsOf,
+  autoRequirements, readTried, capacityBodies, capacityForm, capacityNote, limitRows, limitsBody, limitsForm, limitsSaveHeld, monthWordsOf,
   proposedLimits, raisedMoney, readLimitsView, readMarketSettings, readReplay, replayDays, romeMonth, typedValue,
 } from './limitsModel'
 import { coverFromTarget, minMaxWords, readRule, ruleAutoHeld, rulesCountV3, scheduleWords, sendAsWords, targetCoverText, termsNote } from './ruleEditorModel'
@@ -104,7 +104,14 @@ describe('capacity per market and Turn on Auto', () => {
     expect(capacityBodies(m, form, month)).toEqual([])
     expect(capacityBodies(m, { ...form, ES: { ...form.ES, STANDARD: '10' } }, month)).toEqual([{ market: 'ES', body: { capacity: [{ month: '2026-12', m3ByType: { STANDARD: 10 } }] } }])
   })
-  it('shows every requirement; what Nexus does not count says so', () => {
+  it('the days on Propose and the decided cards are the server’s count: enough, too few, or not known', () => {
+    const at = (daysOnPropose: number | null, decidedCards: number) => autoRequirements({ limits: null, markets: null, autoSwitch: true, now: NOW, tried: readTried(200, { turnOnAuto: { daysOnPropose, decidedCards, words: `${daysOnPropose} days on Propose` } }) }).find((r) => r.id === 'propose')
+    expect(at(20, 12)).toMatchObject({ state: 'ok', sub: '20 days on Propose' })
+    expect(at(20, 3)!.state).toBe('warn')
+    expect(at(null, 12)!.state).toBe('unknown')
+    expect(() => readTried(500, null)).toThrow()
+  })
+  it('shows every requirement; what was not read says so', () => {
     const reqs = autoRequirements({ limits: readLimitsView(200, LIMITS), markets: m, autoSwitch: false, now: NOW })
     const by = Object.fromEntries(reqs.map((r) => [r.id, r]))
     expect(by.terms.state).toBe('warn')

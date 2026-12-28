@@ -50,7 +50,7 @@ export async function readMoreLevels(totalPages: number, signal?: AbortSignal): 
 export interface AsOfRead { items: AsOfItem[]; gaps: AsOfGap[]; gapCount: number; cut: boolean }
 
 /** Every page of the as-of read for one day (up to 5 000 products). */
-export async function readAsOf(date: string, opts: { locationId?: string | null; fba?: boolean }, signal?: AbortSignal): Promise<AsOfRead> {
+export async function readAsOf(date: string, opts: { locationId?: string | null; fba?: boolean; value?: boolean }, signal?: AbortSignal): Promise<AsOfRead> {
   const items: AsOfItem[] = []
   const gaps: AsOfGap[] = []
   let gapCount = 0
@@ -59,6 +59,7 @@ export async function readAsOf(date: string, opts: { locationId?: string | null;
     const p = new URLSearchParams({ date, limit: '500' })
     if (opts.locationId) p.set('locationId', opts.locationId)
     if (opts.fba) p.set('includeFba', '1')
+    if (opts.value) p.set('value', '1')
     if (cursor) p.set('cursor', cursor)
     const body: AsOfAnswer = await read<AsOfAnswer>(`/stock/as-of?${p}`, signal)
     items.push(...body.items)

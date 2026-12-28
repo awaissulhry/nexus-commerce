@@ -308,6 +308,14 @@ describe('how long the person stays', () => {
     expect(JSON.stringify(await thread(mine.threadId))).not.toMatch(/Fausto|forget/i)
     expect((await thread(other.threadId)).buyerName).toBe('Stella Prova')
   })
+
+  it('🔴 the "_" of an address is a letter: nobody else is forgotten with this buyer', async () => {
+    const mine = await incoming({ channel: 'SHOPIFY', route: 'EMAIL', threadKey: 'mail:s:line', replyTo: 'a_line@example.test', buyerName: 'Lina Prova', body: 'Sono Lina.' })
+    const other = await incoming({ channel: 'SHOPIFY', route: 'EMAIL', threadKey: 'mail:s:near', replyTo: 'axline@example.test', buyerName: 'Nea Prova', body: 'Sono Nea.' })
+    expect(await inside(() => eraseBuyer({ email: 'a_line@example.test' }))).toEqual({ purged: 1 })
+    expect((await thread(mine.threadId)).buyerName).toBeNull()
+    expect((await thread(other.threadId)).buyerName).toBe('Nea Prova')
+  })
 })
 
 describe('the lookup of a reading address (nexus_message_mailbox)', () => {

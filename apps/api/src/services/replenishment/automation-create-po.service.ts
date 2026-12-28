@@ -7,6 +7,7 @@
  *   - `attachPoToRecommendation`  the recommendation carries `resultingPoId`
  *   - `publishPoEvent`            `po.created` (PoEventLog row + live refresh)
  *   - `rankSuppliers`             `supplierStrategy: 'fastest'` (the Stockout emergency template)
+ *   - `cheapestOf`                `supplierStrategy: 'cheapest'`: the lowest price of a piece in euro, at the stored rates
  *
  * What it never does:
  *   - It never submits, approves or sends. The PO is created as DRAFT and nothing here calls the PO workflow; sending
@@ -47,6 +48,25 @@ function skipped(type: string, reason: string, extra: Record<string, unknown> = 
   return { type, ok: true, output: { skipped: true, reason, ...extra } }
 }
 
+/**
+ * The active supplier with the lowest price of a piece in euro at the stored rate of today; the same price: the faster one. A supplier whose
+ * price or rate is not known is not compared (it was never "free"). Null: no supplier has a known price. The words say how many were
+ * compared, never the amount: they also stand in the test of a rule, which people without the right to see costs may read.
+ */
+async function cheapestOf(productId: string): Promise<{ supplierId: string; why: string } | null> {
+  const offers = await prisma.supplierProduct.findMany({
+    where: { productId, supplier: { isActive: true } },
+    select: { supplierId: true, costCents: true, currencyCode: true, leadTimeDaysOverride: true, supplier: { select: { leadTimeDays: true } } },
+  })
+  const priced: Array<{ supplierId: string; cents: number; days: number }> = []
+  for (const o of offers) {
+    const cents = o.costCents != null && o.costCents > 0 ? await euroCentsOf(prisma as never, o.costCents, o.currencyCode) : null
+    if (cents != null) priced.push({ supplierId: o.supplierId, cents, days: o.leadTimeDaysOverride ?? o.supplier?.leadTimeDays ?? 14 })
+  }
+  const top = priced.sort((a, b) => a.cents - b.cents || a.days - b.days || a.supplierId.localeCompare(b.supplierId))[0]
+  return top ? { supplierId: top.supplierId, why: `cheapest of ${priced.length} with a known price` } : null
+}
+
 async function chooseSupplier(
   strategy: string,
   productId: string,
@@ -57,6 +77,12 @@ async function chooseSupplier(
     const top = ranked[0]
     if (top) return { supplierId: top.supplierId, why: `fastest (${top.leadTimeDays}d lead time)` }
     return { supplierId: null, why: 'no active supplier offers this product' }
+  }
+  if (strategy === 'cheapest') {
+    const cheapest = await cheapestOf(productId)
+    if (cheapest) return cheapest
+    // Nobody's price is known: the preferred supplier, as before, and the draft says so.
+    if (preferredSupplierId) return { supplierId: preferredSupplierId, why: 'preferred supplier: no supplier has a known price' }
   }
   return { supplierId: preferredSupplierId, why: preferredSupplierId ? 'preferred supplier' : 'no preferredSupplierId on ReplenishmentRule' }
 }

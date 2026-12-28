@@ -42,14 +42,25 @@ export const PRODUCT_STATUSES = ['ACTIVE', 'DRAFT', 'INACTIVE']
 /** The products list's stock levels (`stockMatches`). */
 export const STOCK_LEVELS: readonly string[] = ['in', 'low', 'out']
 
+export const LISTED_FILTERS = ['yes', 'no', 'waiting', 'blocked'] as const
+export type ListedFilter = (typeof LISTED_FILTERS)[number]
+
 export interface CatalogueSheetQuery {
   market: string
   /** One channel × market (API-3): `AMAZON`, `EBAY`, `SHOPIFY`, `ETSY`… Absent = the Shared product scope. */
   channel?: string
   /** The channel account (one account at a time); absent = the channel's primary account, as the studio resolves it. */
   accountId?: string
-  /** Channel scope: families with (`yes`) or without (`no`) a main listing on this channel × market × account. */
-  listed?: 'yes' | 'no'
+  /**
+   * Channel scope: families with (`yes`) or without (`no`) a main listing on this channel × market × account, with one that waits for
+   * Publish (`waiting`), or with a member that cannot be published (`blocked`, needs `locale`): the four tiles, by the rules they count with.
+   */
+  listed?: ListedFilter
+  /**
+   * Channel scope: families with a row that sells here at the base price (`yes`), or at a price of its own (`no`). The Matrix's rule
+   * (`resolvePriceCell`): a price that a formula makes is neither.
+   */
+  priceFollows?: 'yes' | 'no'
   locale?: string
   /** Families per page: 1 to 100 (default 25). A family is never split across pages. */
   page?: number
@@ -164,8 +175,9 @@ function checkQuery(q: CatalogueSheetQuery): { page: number; limit: number } {
   if (!Number.isInteger(limit) || limit < 1 || limit > CATALOGUE_MAX_LIMIT) throw new CatalogueSheetQueryError('invalid_limit', `limit must be between 1 and ${CATALOGUE_MAX_LIMIT} families`)
   if ((q.rootIds?.length ?? 0) > CATALOGUE_MAX_ROOT_IDS) throw new CatalogueSheetQueryError('too_many_root_ids', `rootIds takes at most ${CATALOGUE_MAX_ROOT_IDS} families (got ${q.rootIds!.length})`)
   if (q.readiness === 'missing' && !q.locale) throw new CatalogueSheetQueryError('locale_required', 'readiness=missing needs locale= (the language whose Shared readiness is read)')
+  if (q.listed === 'blocked' && !q.locale) throw new CatalogueSheetQueryError('locale_required', 'listed=blocked needs locale= (the language whose readiness is read)')
   if (q.status && !PRODUCT_STATUSES.includes(q.status)) throw new CatalogueSheetQueryError('invalid_filter', `status takes ${PRODUCT_STATUSES.join(', ')}`)
-  if (!q.channel && (q.listed || q.accountId)) throw new CatalogueSheetQueryError('channel_required', 'listed= and accountId= need channel=')
+  if (!q.channel && (q.listed || q.accountId || q.priceFollows)) throw new CatalogueSheetQueryError('channel_required', 'listed=, priceFollows= and accountId= need channel=')
   if (q.channel && (q.basePrice || q.readiness)) throw new CatalogueSheetQueryError('invalid_filter', 'basePrice= and readiness= are Shared product filters')
   if (q.channel && q.listedOn?.length) throw new CatalogueSheetQueryError('invalid_filter', 'listedOn= is a Shared product filter (a channel view takes listed=)')
   for (const bound of [q.priceMin, q.priceMax]) {
@@ -199,6 +211,9 @@ export async function getCatalogueSheet(q: CatalogueSheetQuery): Promise<Catalog
         ...(q.basePrice === 'none' ? [NO_BASE_PRICE] : []),
         ...(q.readiness === 'missing' ? [missingRequired(normalizeLanguage(q.locale!))] : []),
         ...(here && q.listed === 'yes' ? [here] : here && q.listed === 'no' ? [{ NOT: here }] : []),
+        ...(channel && q.listed === 'waiting' ? [waitingHere({ channel, market: listingMarket!, connectionId })] : []),
+        ...(channel && q.listed === 'blocked' ? [blockedHere({ channel, market: listingMarket!, connectionId, language: normalizeLanguage(q.locale!) })] : []),
+        ...(channel && q.priceFollows ? [priceFollowsHere({ channel, market: listingMarket!, connectionId }, q.priceFollows === 'yes')] : []),
         ...listedOnWhere(q.listedOn),
         ...priceRangeWhere(q.priceMin, q.priceMax),
       ],
@@ -392,22 +407,37 @@ function priceRangeWhere(min: number | undefined, max: number | undefined): Reco
   return [{ OR: [{ basePrice }, { children: { some: { deletedAt: null, basePrice } } }] }]
 }
 
+interface Coordinate { channel: string; market: string; connectionId: string | null }
+const anyMember = (filter: Record<string, unknown>) => ({ OR: [filter, { children: { some: { deletedAt: null, ...filter } } }] })
+/**
+ * Waiting for Publish: a main listing here that is still a draft (never published), or — Amazon — holds a saved offer change
+ * (`amazonOfferDraft`, the studio's "waits for Publish").
+ */
+function waitingHere(c: Coordinate) {
+  const listing = { channel: c.channel, marketplace: c.market.toUpperCase(), aliasKey: '', channelConnectionId: c.connectionId }
+  return anyMember({ channelListings: { some: { ...listing, OR: [{ isPublished: false }, ...(c.channel === 'AMAZON' ? [{ platformAttributes: { path: ['amazonOfferDraft', 'v'], equals: 1 } }] : [])] } } })
+}
+/** A row that sells here (a variation, or a product without variations) whose price follows the base price, or does not. */
+function priceFollowsHere(c: Coordinate, follows: boolean) {
+  const market = c.market.toUpperCase()
+  const sells = {
+    channelListings: { some: { channel: c.channel, marketplace: market, aliasKey: '', channelConnectionId: c.connectionId, followMasterPrice: follows } },
+    cellFormulas: { none: { scope: 'channel', fieldKey: 'price', channel: c.channel, marketplace: market, aliasKey: '' } },
+  }
+  return { OR: [{ ...sells, children: { none: { deletedAt: null } } }, { children: { some: { deletedAt: null, ...sells } } }] }
+}
+/** Blocked: a member whose stored readiness for this coordinate (main listing) is `blocked`. */
+const blockedHere = (c: Coordinate & { language: string }) => anyMember({ readinessIndex: { some: { channel: c.channel, market: c.market.toUpperCase(), aliasId: null, language: c.language, state: 'blocked',
+  ...(c.connectionId ? { OR: [{ accountId: c.connectionId }, { accountId: null }] } : {}) } } })
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function countChannelFamilies(prisma: any, where: Record<string, unknown>, families: number, here: Record<string, unknown>,
   c: { channel: string; market: string; connectionId: string | null; language: string }): Promise<CatalogueTotals> {
-  const listing = { channel: c.channel, marketplace: c.market.toUpperCase(), aliasKey: '', channelConnectionId: c.connectionId }
-  // Waiting for Publish: a main listing here that is still a draft (never published), or — Amazon — holds a saved offer
-  // change (`amazonOfferDraft`, the studio's "waits for Publish").
-  const waiting = { ...listing, OR: [{ isPublished: false }, ...(c.channel === 'AMAZON' ? [{ platformAttributes: { path: ['amazonOfferDraft', 'v'], equals: 1 } }] : [])] }
-  const anyMember = (filter: Record<string, unknown>) => ({ OR: [filter, { children: { some: { deletedAt: null, ...filter } } }] })
-  // Blocked: a member whose stored readiness for this coordinate (main listing) is `blocked`.
-  const blocked = { readinessIndex: { some: { channel: c.channel, market: c.market.toUpperCase(), aliasId: null, language: c.language, state: 'blocked',
-    ...(c.connectionId ? { OR: [{ accountId: c.connectionId }, { accountId: null }] } : {}) } } }
   const [variants, listedCount, waitingCount, blockedCount] = await Promise.all([
     prisma.product.count({ where: { deletedAt: null, parent: { is: where } } }),
     prisma.product.count({ where: { AND: [where, here] } }),
-    prisma.product.count({ where: { AND: [where, anyMember({ channelListings: { some: waiting } })] } }),
-    prisma.product.count({ where: { AND: [where, anyMember(blocked)] } }),
+    prisma.product.count({ where: { AND: [where, waitingHere(c)] } }),
+    prisma.product.count({ where: { AND: [where, blockedHere(c)] } }),
   ])
   return { scope: 'channel', families, variants, listedHere: listedCount, notListedHere: families - listedCount, waitingForPublish: waitingCount, blocked: blockedCount }
 }

@@ -9,14 +9,14 @@
  *   tabs     as drawn per carrier (carrierWindowModel BUILT_TABS): Sendcloud Connect · Accounts · Services · Sender ·
  *            Preferences · Pickups · Metrics · Webhook; Amazon Buy Shipping Connect · Preferences · Metrics; Manual
  *            Connect · Metrics
- *   Connect  Status · Mode · Keys · Checked · Last label; Test connection; held "Switch to test mode" (Coming later);
+ *   Connect  Status · Mode · Keys · Checked · Last label; Test connection; live or test is a server setting (said under the card);
  *            Disconnect… (Sendcloud). Not connected: the keys to paste (Sendcloud) or Connect (Amazon Buy Shipping)
  *   Accounts the main account (the connection) and the secondary accounts: mode, the warehouses that use each, the last
  *            test, Test; "Add account" opens the New account card (name, mode label, the two keys)
  *   Services the services Sendcloud offers to Italy (read live), Sync services; the default service per channel and
  *            warehouse, "Add mapping" in a stacked modal
  *   Sender   per warehouse: the sender address in Sendcloud and the account that buys its labels (saved on change)
- *   Prefs    the switches the server reads, saved on press; the signature is stored only ("Saved, not used yet")
+ *   Prefs    the switches the server reads, saved on press
  *   Pickups  Sendcloud's pickups (When · Time · Warehouse · Status · Last · Cancel…), the Book a pickup card (Once or
  *            Every week), the real cancel with "Cancel in Nexus only" after a refusal (PickupsTab.tsx)
  *   Metrics  7 / 30 / 90 days, the kept or fresh numbers in six tiles, Refresh reads them fresh, By market (MetricsTab.tsx)
@@ -44,7 +44,7 @@ import { MetricsTab } from './MetricsTab'
 import { PickupsTab } from './PickupsTab'
 import {
   ACCOUNTS_INTRO, ACCOUNT_MODE_HINT, ACCOUNT_MODE_OPTIONS, AMAZON_TEST_HELD, CHANNEL_OPTIONS, DISCONNECT_WORDS, EMPTY_ACCOUNT, EMPTY_MAPPING,
-  MAPPINGS_NOTE, MAPPINGS_TITLE, MARKET_OPTIONS, NOT_CONNECTED_HELD, ROTATE_WORDS, SERVICES_TITLE, TEST_MODE_HELD,
+  MAPPINGS_NOTE, MAPPINGS_TITLE, MARKET_OPTIONS, NOT_CONNECTED_HELD, ROTATE_WORDS, SERVICES_TITLE,
   accountMapRows, accountRows, accountShown, accountTestNotice, loadMappingServices, mappingSaved, mappingServicesCountry,
   mappingServicesNote, reusedNotice, servicesForForm, addAccountNotice, carrierName, carrierTabs, connectNotice, connectView, disconnectNotice, isOn,
   keysWords, mappingHint, mappingNotice, mappingRows, newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, preferenceRows,
@@ -198,7 +198,6 @@ function ConnectTab({ code, answer, heldReason, say, reload, askDisconnect }: {
             >
               <Check size={13} aria-hidden /> Test connection
             </Button>
-            <Button size="sm" heldReason={TEST_MODE_HELD}>Switch to test mode <Tag tone="neutral">Coming later</Tag></Button>
             {code === 'SENDCLOUD' && (
               <>
                 <span className={s.grow} />
@@ -899,7 +898,7 @@ function PrefsTab({ code, answer, heldReason, say, reload }: {
         {preferenceRows(code, saved).map((p) => (
           <div key={p.key} className={s.pref}>
             <div>
-              <b>{p.title}</b>{p.storedOnly && <> <Tag tone="warning">Saved, not used yet</Tag></>}
+              <b>{p.title}</b>
               <p className={s.p}>{p.text}</p>
             </div>
             <Toggle
