@@ -11,7 +11,7 @@
  *   rate     what counts. Where the switch is on, the rate that was counted with last (`taxOutRates`): when a person changes the one that
  *            is known, tax-rate-moves.ts writes that into the log and moves this one with it. So no limit moves without a line that says
  *            why, and a rate that is taken away lifts none.
- *   before   the rate before the last such move: a rule goes up in steps from what it set then (ebay-ads-automation.service.ts).
+ *   before   the highest rate before such a move: a rule goes up in steps from what it set then (ebay-ads-automation.service.ts).
  *   counts   Amazon only: PROVEN_AD_SALES below, market by market. A market is written there after our own numbers proved it.
  *            Until then the number of today stays in force there.
  */
@@ -63,7 +63,7 @@ export async function knownTax(shop: TaxedShop): Promise<KnownTax> {
   return { rates, day: dayOf(new Date(), place.timeZone), atTheTill: new Set(rows.map((r) => taxMarket(shop, r.code))) }
 }
 
-/** The rate a market counts with while the switch is on, in percent (22 = 22 %), and the one before the last change. */
+/** The rate a market counts with while the switch is on, in percent (22 = 22 %), and the highest one before it. */
 export type CountedRates = Readonly<Record<string, { pct: number; was?: number }>>
 /** As the state of a shop keeps it (`taxOutRates`). Pure. */
 export function countedRates(stored: unknown): CountedRates {
@@ -87,7 +87,7 @@ export interface TaxView {
   saidBy: (market: string | null | undefined) => 'SET' | 'MARKET' | null
   /** Today where the business is. */
   day: string
-  /** The rate that counted before the last change, where the switch is on; null: it never changed. */
+  /** The highest rate that counted before, where the switch is on; null: it never changed. */
   before: (market: string | null | undefined) => TaxRate
   /** The same for two views that count alike: the switch, its markets and the rates. */
   key: string

@@ -188,6 +188,16 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
 }
 const MOST_ROUNDS = 5
 
+/** A tax rate moved, and the limits of a live listing are still those of before it: that run was cut off. While the switch is off, none counts with it. */
+export async function limitsBehindTax(): Promise<boolean> {
+  const [r] = await prisma.$queryRaw<Array<{ behind: boolean }>>`
+    SELECT EXISTS (SELECT 1 FROM "MarketingAutomationState" WHERE channel = 'EBAY' AND "taxOutAt" IS NOT NULL) AND EXISTS (
+      SELECT 1 FROM "EbayListingEconomics" e JOIN "EbayListingIndex" l ON l."workspaceId" = e."workspaceId" AND l.marketplace = e.marketplace AND l."itemId" = e."itemId"
+      WHERE l."endedAt" IS NULL AND e."computedAt" <= (SELECT max("createdAt") FROM "AdvertisingActionLog" WHERE "entityType" = 'TAX_SWITCH' AND "entityId" = 'EBAY' AND "actionType" = 'tax_rate_moved')
+    ) AS behind`
+  return r?.behind === true
+}
+
 /** A listing without a row, and another run that makes it in the same moment: the second one is refused. By then the row is there, so it writes into it. */
 async function againWhenMade<T>(write: () => Promise<T>): Promise<T> {
   try { return await write() } catch (e) {

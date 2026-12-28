@@ -29,7 +29,8 @@ export async function moveTaxRates(shop: TaxedShop): Promise<TaxRateMove[]> {
   for (const market of state.taxOutMarkets) {
     const known = tax.known(market), to = known === null ? null : taxPct(known), was = counted[market]?.pct
     if (to === null || to === was) continue
-    next[market] = { pct: to, ...(was === undefined ? {} : { was }) }
+    // `was` is the highest rate of before, so the lowest limit: two moves before a rule has looked (22 % → 1 % → 0 %) are still one way up in steps.
+    next[market] = { pct: to, ...(was === undefined ? {} : { was: Math.max(was, counted[market]?.was ?? 0) }) }
     if (was !== undefined) moves.push({ market, from: was, to })
   }
   if (Object.entries(next).every(([m, r]) => counted[m] === r)) return []

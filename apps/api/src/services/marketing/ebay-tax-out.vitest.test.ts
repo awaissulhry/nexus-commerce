@@ -33,6 +33,7 @@ import { diffOps } from './ebay-ads-csv.service.js'
 import { ebayCampaignDetail } from './ebay-ads-read.service.js'
 import { overAfter } from './ebay-take-back.js'
 import { followTaxRates } from '../advertising/tax-switch.service.js'
+import { moveTaxRates } from '../ads-core/tax-rate-moves.js'
 import { decideProposals, evaluateEbayAdsRules, rollbackProposal, stepForTax, type RuleAction, type RuleTrigger } from './ebay-ads-automation.service.js'
 
 const db = () => database.client as any
@@ -204,6 +205,15 @@ describe('a person sets another tax rate for the country, on the Tax tab of Insi
     expect((await listControlChanges()).rows[0]).toMatchObject({ kind: 'tax-out', what: 'What a sale leaves for ads: eBay Italy, its tax rate changed', from: '22% tax', to: '25% tax' })
     expect(await followTaxRates()).toBe(0); expect(await lines()).toHaveLength(1)
   })
+  it('🔴 the rate moved, but the limits could not be written then: the next look writes them, once, and an ended listing asks for nothing', async () => {
+    await db().ebayListingIndex.create({ data: { marketplace: 'IT', itemId: 'ended', title: 'ended', price: '122.00', currency: 'EUR', productIds: ['p'] } }); await switchTo(true)
+    await db().ebayListingIndex.updateMany({ where: { itemId: 'ended' }, data: { endedAt: new Date() } })
+    try {
+      await setRate(25); expect(await moveTaxRates('EBAY')).toHaveLength(1); expect(await limits()).toEqual([WITHOUT, TODAY, WITHOUT])
+      expect(await followTaxRates()).toBe(0); expect(await limits()).toEqual([35.43, TODAY, 35.43]); expect(await lines()).toHaveLength(1)
+      const { computedAt } = await row(); expect(await followTaxRates()).toBe(0); expect((await row()).computedAt).toEqual(computedAt)
+    } finally { await db().ebayListingEconomics.deleteMany({ where: { itemId: 'ended' } }); await db().ebayListingIndex.deleteMany({ where: { itemId: 'ended' } }) }
+  })
   it('the nightly run takes it over too', async () => {
     await switchTo(true); await setRate(25); await rebuildEbayListingEconomics()
     expect(await limits()).toEqual([35.43, TODAY, 35.43]); expect(await lines()).toHaveLength(1)
@@ -228,6 +238,11 @@ describe('a person sets another tax rate for the country, on the Tax tab of Insi
     expect(await look()).toBe(37.3)
     expect((await db().ebayAdsProposal.findFirst({})).reasoning).toMatchObject({ clampNote: expect.stringContaining('on its way to 44.3%, at most a quarter at a time') })
     expect([await look(), await look()]).toEqual([44.3, 44.3]); expect(api.bulkUpdateAdsBidApi).toHaveBeenCalledTimes(2)
+  })
+  it('🔴 two changes before a rule has looked, 22 % → 1 % → 0 %: still a quarter at a time', async () => {
+    await switchTo(true); await adAt(29.9); await rule(always, toLimit)
+    await setRate(1, -2); await followTaxRates(); await setRate(0); await followTaxRates()
+    expect(await counted()).toEqual({ IT: { pct: 0, was: 22 } }); expect([await look(), await look()]).toEqual([37.3, 44.3])
   })
   it('a higher one goes down in steps as before; a new ad goes at once to what the rule set before the change', async () => {
     await switchTo(true); await setRate(0); await followTaxRates(); await adAt(5); await rule(always, toLimit)

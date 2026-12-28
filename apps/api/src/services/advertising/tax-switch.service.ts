@@ -25,7 +25,7 @@ import prisma from '../../db.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
-import { listingLimit, rebuildEbayListingEconomics } from '../ads-core/ebay-margin.js'
+import { limitsBehindTax, listingLimit, rebuildEbayListingEconomics } from '../ads-core/ebay-margin.js'
 import { goalTogether, taxPair, type LimitForAds } from '../ads-core/left-for-ads.js'
 import { countedRates, openTax, taxMarket, taxPct, type TaxView } from '../ads-core/market-tax.js'
 import { moveTaxRates } from '../ads-core/tax-rate-moves.js'
@@ -353,11 +353,13 @@ export async function pressTaxSwitch(shop: AdsTaxShop, want: { on: boolean; seen
 
 /**
  * Before the rules look: a tax rate that changed since the last time is taken over, with its line in the log, and eBay's stored limits
- * are written again with it. Nothing to do while both switches are off.
+ * are written again with it. Could they not be written, the next look does it, although the rate itself has moved by then. Nothing to do
+ * while both switches are off.
  */
 export async function followTaxRates(): Promise<number> {
   const amazon = await moveTaxRates('AMAZON'), ebay = await moveTaxRates('EBAY')
-  if (ebay.length) await rebuildEbayListingEconomics()
-  if (amazon.length + ebay.length) await flushAdsCache()
+  const behind = ebay.length > 0 || await limitsBehindTax()
+  if (behind) await rebuildEbayListingEconomics()
+  if (behind || amazon.length) await flushAdsCache()
   return amazon.length + ebay.length
 }
