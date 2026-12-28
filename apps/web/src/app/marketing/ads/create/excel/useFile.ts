@@ -150,7 +150,7 @@ export function useFile(wanted: string | null, onJob: (id: string | null) => voi
   const back = useCallback(async (id: string): Promise<{ ok: boolean; words: string }> => {
     setBusy('back')
     try {
-      const r = await askedBack((yes) => ask<{ reversed?: number; failed?: number; changedSince?: number; expired?: boolean; reason?: string }>(`bulk/import/${encodeURIComponent(id)}/rollback`, { reason: 'taken back by a person on the page of the files', ...yes })), b = { ...r.body, summary: backSaid({ ...r.body, reason: undefined }) }
+      const r = await askedBack((yes) => ask<{ reversed?: number; failed?: number; changedSince?: number; expired?: boolean; reason?: string }>(`bulk/import/${encodeURIComponent(id)}/rollback`, { reason: 'taken back by a person on the page of the files', ...yes })), b = r.body && { ...r.body, summary: backSaid({ ...r.body, reason: undefined }) }
       if (!r.ok || !b) return { ok: false, words: plainWords(b?.reason) || wordsOf(b, r.status) }
       const p = now.current, done = p.at === 'done' && p.id === id ? await readDone(id).catch(() => null) : null
       if (done && now.current.at === 'done' && now.current.id === id) setPhase({ ...now.current, done })
