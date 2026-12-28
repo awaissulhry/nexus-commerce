@@ -8,6 +8,7 @@ import { builderSectionId } from '@/design-system/patterns'
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Tag } from '@/design-system/primitives'
 import { ADS_START_AT, type AdsStartAt } from '@nexus/shared/ads-makers'
 import { Card } from '../../_parts/Card'
+import { roomFor } from '../../_parts/fieldRoom'
 import { Planned } from '../../_parts/Planned'
 import { currencySymbol } from '../../_shell/adsMarkets'
 import { money, readNumber, unitsOf } from '../../campaigns/_manager/format'
@@ -30,7 +31,7 @@ export const MoneyField = ({ label, aria, value, onChange, currency, error, hint
 )
 /** The same without a label, for a line of a table. */
 export const MoneyCell = ({ aria, value, onChange, currency, bad, placeholder, size = 'sm' }: { aria: string; value: string; onChange: (v: string) => void; currency: string; bad?: string | null; placeholder?: string; size?: 'xs' | 'sm' }) => (
-  <span className="mk-w90" title={bad ?? undefined}><Input size={size} prefix={currencySymbol(currency)} inputMode="decimal" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-label={aria} aria-invalid={bad ? true : undefined} /></span>
+  <span className="mk-w90 mk-money" style={roomFor(value)} title={bad ?? undefined}><Input size={size} prefix={currencySymbol(currency)} inputMode="decimal" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-label={aria} aria-invalid={bad ? true : undefined} /></span>
 )
 
 export const NameField = ({ label = 'Name', value, onChange, used, most, hint }: { label?: string; value: string; onChange: (v: string) => void; /** The market has this name already. */ used?: string | null; most?: number; hint?: ReactNode }) => {

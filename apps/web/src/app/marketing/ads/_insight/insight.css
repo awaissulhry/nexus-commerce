@@ -72,6 +72,10 @@
 .ads-i-map .nds-heat-col { white-space: nowrap; }
 .ads-i-tree { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; height: 100%; }
 .ads-i-tree .sp { width: 20px; flex: none; }
+/* A line under its market. On a phone each line is a card and says its market in words: the name needs the room. */
+.ads-i-under { padding-left: 18px; }
+.ads-phone-list .ads-i-under { padding-left: 0; }
+.ads-phone-list .ads-i-under > svg { display: none; }
 .ads-i-tree .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-i-say { display: flex; gap: var(--nds-space-10); align-items: flex-start; padding: var(--nds-space-12) var(--nds-space-14); border-radius: var(--nds-radius-lg); background: var(--nds-primary-soft); font-size: var(--nds-font-size-base); line-height: 1.45; }
 .ads-i-say svg { flex: none; margin-top: 2px; color: var(--nds-primary); }
