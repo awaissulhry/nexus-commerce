@@ -170,7 +170,7 @@ export interface Way { waits: number; arrived: number; refused: number; stopped:
 export interface WireJob { id: string; filename: string | null; status: string; totalRows: number; successRows: number; failedRows: number; skippedRows: number; errorSummary: string | null; createdAt: string; completedAt: string | null; way: Way | null; /** Lines that ask for something and were not sent: a stop came first, or they wait for a yes. */ open?: number }
 export interface FileJob extends WireJob { by: { name: string | null; you: boolean } | null; /** What the look found. */ planSummary?: { counts?: { total?: number; errorRows?: number } } | null }
 export interface SentRow { rowIndex: number; status: string; errorMessage: string | null; before: Record<string, string> | null; after: Record<string, string> | null; went: { state: 'made' | 'arrived' | 'back' | 'stopped' | 'waits' | 'refused'; why?: string } | null; entity: string; operation: string; values?: Record<string, string> }
-export interface SentLine { row: number; name: string; changes: Change[]; words: string; tone: 'positive' | 'warning' | 'danger' | 'neutral'; says: string }
+export interface SentLine { row: number; name: string; kind: string; changes: Change[]; words: string; tone: 'positive' | 'warning' | 'danger' | 'neutral'; says: string }
 
 const NAME = ['Keyword text', 'Product targeting expression', 'SKU', 'ASIN (Informational only)', 'Ad group name', 'Campaign name', 'Portfolio name'] as const
 const nameIn = (r: SentRow): string => {
@@ -184,10 +184,10 @@ const WENT: Readonly<Record<NonNullable<SentRow['went']>['state'], [string, Sent
 export function sentLine(r: SentRow, currency?: string): SentLine {
   const name = nameIn(r), fields = Object.keys(r.after ?? {}), create = r.operation === 'Create'
   const line = lineOf({ rowIndex: r.rowIndex, entity: r.entity, operation: r.operation, label: name, status: create ? 'CREATE' : 'UPDATE', diffs: fields.map((f) => ({ field: f, current: r.before?.[f] ?? '', next: r.after![f] ?? '' })) }, new Set(), currency)
-  if (r.status === 'FAILED') return { row: r.rowIndex, name, changes: line.changes, words: 'Not sent', tone: 'danger', says: r.errorMessage ?? 'The server did not say why' }
+  if (r.status === 'FAILED') return { row: r.rowIndex, name, kind: kindWords(r.entity), changes: line.changes, words: 'Not sent', tone: 'danger', says: r.errorMessage ?? 'The server did not say why' }
   const [words, tone, says] = r.went ? WENT[r.went.state] : ['Sent', 'neutral' as const, 'Nexus does not know any more if it arrived']
   const kept = line.flags.includes('arch') && r.went?.state !== 'stopped'
-  return { row: r.rowIndex, name, changes: line.changes, words, tone, says: r.went?.why ?? (says || (kept ? 'For ever' : '')) }
+  return { row: r.rowIndex, name, kind: kindWords(r.entity), changes: line.changes, words, tone, says: r.went?.why ?? (says || (kept ? 'For ever' : '')) }
 }
 
 export const BACK_HOURS = 24

@@ -10,7 +10,8 @@ import { Card } from '../../_parts/Card'
 import { secondsLeft, waitWords } from '../../_parts/stopTime'
 import { limitsWords } from '../../_shared/serverWords'
 import { count, whenWords } from '../../campaigns/_manager/format'
-import { ChangesTable } from './ChangesTable'
+import { ChangesTable, OrderPick } from './ChangesTable'
+import type { LineOrder } from './order'
 import { backOf, backParts, MOST_LINES, sentLine } from './look'
 import type { FileRun, Phase, SendAsk } from './useFile'
 
@@ -24,7 +25,7 @@ function useClock(on: boolean): number {
 
 export interface DoneProps { run: FileRun; phase: Extract<Phase, { at: 'done' }>; ask: Omit<SendAsk, 'anyway'>; words: { ok: boolean; words: string } | null; onStop: () => void; onBack: () => void; onChecked: () => void; onAgain: () => void }
 export function DoneCard({ run, phase, ask, words, onStop, onBack, onChecked, onAgain }: DoneProps) {
-  const { job, rows, failed, waiting, money } = phase.done, lines = useMemo(() => [...rows, ...failed].sort((a, b) => a.rowIndex - b.rowIndex).map((r) => sentLine(r, money[r.rowIndex])), [rows, failed, money]), [only, setOnly] = useState<'all' | 'open'>('all')
+  const { job, rows, failed, waiting, money } = phase.done, lines = useMemo(() => [...rows, ...failed].sort((a, b) => a.rowIndex - b.rowIndex).map((r) => sentLine(r, money[r.rowIndex])), [rows, failed, money]), [only, setOnly] = useState<'all' | 'open'>('all'), [order, setOrder] = useState<LineOrder>('row')
   const w = job.way, now = useClock(waiting.length > 0), until = Math.max(0, ...waiting.map((x) => Date.parse(x.stopUntil))), left = secondsLeft(until, now), canStop = waiting.length > 0 && left > 0, back = backOf(job, now), parts = backParts(rows)
   const stayed = phase.sent?.stayed ?? [], needs = phase.sent?.needsYes ?? [], notThere = lines.filter((l) => l.tone === 'danger').length, busy = run.busy ? 'One moment…' : null, all = job.successRows > rows.length, rest = Math.max(0, (job.open ?? 0) - stayed.length - needs.length)
   const gone = !!w && !w.waits && !w.arrived && !w.made && !w.refused, title = !job.successRows ? 'Nothing was sent' : gone ? (w!.back ? 'Taken back' : 'Stopped. Nothing was sent') : w?.waits ? `${n(w.waits, 'change')} wait${w.waits === 1 ? 's' : ''}` : `Sent: ${n(job.successRows - (w?.stopped ?? 0) - (w?.back ?? 0), 'change')}`
@@ -44,8 +45,8 @@ export function DoneCard({ run, phase, ask, words, onStop, onBack, onChecked, on
       {(w || job.failedRows > 0 || rest > 0) && <Tiles size="sm" metrics={[...(w?.waits ? [{ label: 'Wait', value: count(w.waits), accent: 'var(--nds-info)' }] : []), { label: 'Arrived', value: count((w?.arrived ?? 0) + (w?.made ?? 0)), accent: 'var(--nds-success)' }, ...(w?.refused ? [{ label: 'Refused by Amazon', value: count(w.refused), accent: 'var(--nds-danger)' }] : []), ...(w?.stopped ? [{ label: 'Stopped', value: count(w.stopped) }] : []),
         ...(w?.back ? [{ label: 'Went back', value: count(w.back) }] : []), ...(job.failedRows ? [{ label: 'Not sent, a mistake', value: count(job.failedRows), accent: 'var(--nds-danger)' }] : []), ...(rest ? [{ label: 'Not sent yet', value: count(rest), accent: 'var(--nds-warning)' }] : []), ...(stayed.length ? [{ label: 'Past your limits', value: count(stayed.length), accent: 'var(--nds-danger)' }] : [])]} />}
       {lines.length > 0 && <>
-        {notThere > 0 && <div className="ads-row"><span className="ads-sub">Repair the mistakes in the checked file and upload it again: only those lines go.</span><span className="ads-grow" /><Listbox size="sm" width={200} ariaLabel="Show" value={only} onChange={(v) => setOnly(v as 'all' | 'open')} options={[{ value: 'all', label: `All ${n(lines.length, 'line')}` }, { value: 'open', label: `Only what is not there (${count(notThere)})` }]} /></div>}
-        <ChangesTable key={only} all={lines.length} lines={shown} rest={all ? `The first ${count(MOST_LINES)} stand here. The checked file has all.` : 'The checked file has all.'} />
+        <div className="ads-row">{notThere > 0 && <span className="ads-sub">Repair the mistakes in the checked file and upload it again: only those lines go.</span>}<span className="ads-grow" />{lines.length > 1 && <OrderPick value={order} onChange={setOrder} />}{notThere > 0 && <Listbox size="sm" width={200} ariaLabel="Show" value={only} onChange={(v) => setOnly(v as 'all' | 'open')} options={[{ value: 'all', label: `All ${n(lines.length, 'line')}` }, { value: 'open', label: `Only what is not there (${count(notThere)})` }]} />}</div>
+        <ChangesTable key={`${only}${order}`} order={order} all={lines.length} lines={shown} rest={all ? `The first ${count(MOST_LINES)} stand here. The checked file has all.` : 'The checked file has all.'} />
       </>}
     </Card>
   )
