@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest'
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import { looksLikeXlsx, assertNotZipBomb, columnLetter, validateBulksheetStreaming, MAX_ISSUES, MAX_ROWS } from './import-validate.js'
+import { validateRow } from '@nexus/shared/ads-bulksheet'
 import { isExcelJsStreamOrderingBug } from './spreadsheet-adapter.js'
 
 /** Minimal but structurally valid ZIP: one stored entry, real EOCD. */
@@ -117,6 +118,16 @@ describe('documented caps', () => {
   it('are the ones the README and the error messages promise', () => {
     expect(MAX_ROWS).toBe(100_000)
     expect(MAX_ISSUES).toBe(5_000)
+  })
+})
+
+describe('the numbers that are only to read', () => {
+  // The download writes 0 for the sales of a keyword that sold nothing. Nobody can change that cell, so it is no mistake.
+  it('never hold a line back: a keyword without a sale can get a new bid', () => {
+    const line: Record<string, string> = { Product: 'Sponsored Products', Entity: 'Keyword', Operation: 'Update', 'Campaign ID': '4000000000001', 'Ad group ID': '5000000000001', 'Keyword ID': '8000000000001', Bid: '0.41', Impressions: '605', Clicks: '0', Spend: '0', Sales: '0', Orders: '0', CPC: '0', ROAS: '0' }
+    expect(validateRow((h) => line[h] ?? '')).toMatchObject({ ok: true, issues: [] })
+    expect(validateRow((h) => ({ ...line, Bid: 'abc' })[h] ?? '').issues.map((i) => i.column)).toEqual(['Bid'])
+    expect(validateRow((h) => ({ ...line, Entity: 'Campaign', 'Daily budget': '0' })[h] ?? '').issues.map((i) => i.column)).toEqual(['Daily budget'])
   })
 })
 
