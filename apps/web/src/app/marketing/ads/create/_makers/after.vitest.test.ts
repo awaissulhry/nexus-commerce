@@ -1,6 +1,7 @@
 /** Raise, start, sleep, pause, archive: which campaign gets which write, and what waits for a "Stop". */
 import { describe, expect, it } from 'vitest'
 import type { AdsStartCampaign, AdsStartDetail } from '@nexus/shared/ads-makers'
+import { EBAY_TEST_ONLY } from '@nexus/shared/ads-makers'
 import { jobsOf } from '../../campaigns/_manager/changes'
 import { backStepsOf, backWhy, goSteps, loose, madeFrom } from './after'
 
@@ -36,4 +37,6 @@ it('a start of before reads as a fresh one, with what went wrong beside its camp
   const d = { id: 's', maker: 'quick', channel: 'amazon', name: 'Alfa', startAt: 'low', dailyBudgetCents: 900, currency: 'EUR', parts: [], problems: ['Alfa 2: Keyword x: not allowed', 'Last day: busy'], campaigns: [low, full, camp('5', { shopId: null, why: 'Name is used' }), gone] } as unknown as AdsStartDetail
   const m = madeFrom(d)
   expect(m.lines.map((l) => [l.state, l.says])).toEqual([['arrived', ''], ['part', 'Keyword x: not allowed'], ['refused', 'Name is used'], ['arrived', 'Archived since']]); expect(m.ids).toEqual(['1', '2']); expect(loose(d)).toEqual(['Last day: busy'])
+  // eBay in test mode: it was made and stands in Nexus, so nobody is asked to repair it and build it again.
+  expect(madeFrom({ ...d, channel: 'ebay', problems: [], campaigns: [camp('6', { shopId: null, why: EBAY_TEST_ONLY })] } as unknown as AdsStartDetail).lines).toMatchObject([{ state: 'kept', says: EBAY_TEST_ONLY }])
 })

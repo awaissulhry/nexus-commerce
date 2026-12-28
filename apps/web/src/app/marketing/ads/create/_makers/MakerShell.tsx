@@ -17,7 +17,7 @@ import { MakerPage } from '../../_parts/MakerPage'
 import { ReadingLines } from '../../_parts/states'
 import { NEEDS_ADS } from '../../_shared/whole'
 import { BuildingWindow, shopOf, StartWindow } from './LaunchWindow'
-import { isThere, type Made } from './launch'
+import { isKept, isThere, type Made } from './launch'
 import type { Stop } from './plans'
 import type { LaunchRun } from './useLaunch'
 import type { MakerForm } from './useMaker'
@@ -56,7 +56,7 @@ export interface MakerShellProps<T, A> {
 export function MakerShell<T, A>({ crumb, title, subtitle, form, sections, aside, save, message, stops, checking, run, onBuild, made, names, channel, onPart, note, onNote, after, notice, windows }: MakerShellProps<T, A>) {
   const router = useRouter(), may = usePermission('ads.campaigns.manage'), [hidden, setHidden] = useState(false), [seen, setSeen] = useState(false), [looks, setLooks] = useState(false)
   if (!form.ready) return <AdsPage crumb={crumb} title={title} subtitle={subtitle}><ReadingLines rows={8} label="your draft" /></AdsPage>
-  const lost = run.phase === 'lost', building = run.phase === 'building', shop = shopOf(channel), arrived = made ? made.lines.filter(isThere) : []
+  const lost = run.phase === 'lost', building = run.phase === 'building', shop = shopOf(channel), arrived = made ? made.lines.filter((l) => isThere(l) || isKept(l)) : []
   const close = () => {
     run.close()
     if (!made || !arrived.length) return

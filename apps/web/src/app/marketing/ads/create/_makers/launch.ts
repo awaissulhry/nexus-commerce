@@ -57,7 +57,8 @@ export async function sendLaunch<T = LaunchAnswer>(key: CommandKey, url: string,
 
 // ── what was made ────────────────────────────────────────────────────────────
 
-export type MadeState = 'arrived' | 'part' | 'refused' | 'unknown'
+/** `kept`: the test mode of a shop. It stands in Nexus and nothing went to the shop, so it is not built again. */
+export type MadeState = 'arrived' | 'part' | 'refused' | 'unknown' | 'kept'
 export interface MadeLine { key: string; name: string; channel: 'amazon' | 'ebay'; state: MadeState; says: string }
 export interface Made {
   name: string
@@ -98,6 +99,7 @@ export function madeOf(a: LaunchAnswer, about: Pick<Made, 'name' | 'startAt' | '
   })
   return { ...about, startId: a.startId ?? null, lines, ids: camps.flatMap((c) => (c.campaignId && c.externalCampaignId ? [c.campaignId] : [])), readBack: back }
 }
+export const isKept = (l: Pick<MadeLine, 'state'>): boolean => l.state === 'kept'
 /** At the shop, all of it or a part of it: its name is taken, so it is not built again. */
 export const isThere = (l: Pick<MadeLine, 'state'>): boolean => l.state === 'arrived' || l.state === 'part'
 /** Everything asked for is there, and Amazon says the same. */

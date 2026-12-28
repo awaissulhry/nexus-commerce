@@ -2,7 +2,7 @@
  * A new campaign at eBay: General (a part of the price, only when it sells), Priority with the person's words, Priority where
  * eBay picks. What the form holds, what a rate means, what holds the start, and what is sent (`ebay-ads/builder/launch`). Pure.
  */
-import type { AdsMaker } from '@nexus/shared/ads-makers'
+import { EBAY_TEST_ONLY, type AdsMaker } from '@nexus/shared/ads-makers'
 import { money, readNumber, unitsOf } from '../../campaigns/_manager/format'
 import { currencyOf } from '../../rules-automation/bid/_shared/format'
 import type { Made, MadeLine } from '../_makers/launch'
@@ -173,7 +173,7 @@ export function notTaken(a: EbayAnswer, title: (id: string) => string | null): A
   return [...(a.endDateError ? [{ what: 'Last day', name: 'The last day', why: a.endDateError }] : []), ...bad('Move', a.moveResults, listing), ...(a.groupResults ?? []).filter((g) => g.error).map((g) => ({ what: 'Ad group', name: g.name, why: g.error! })), ...bad('Listing', a.promoteResults, listing), ...bad('Keyword', a.keywordResults)]
 }
 export function ebayMade(a: EbayAnswer, about: { name: string; dayCents: number | null; currency: string }, bad: number): Made {
-  const live = a.mode === 'live', none = (a.moveResults ?? []).filter((m) => m.now === 'none').length, line: MadeLine = { key: a.campaignId ?? 'new', name: about.name, channel: 'ebay', state: !live ? 'unknown' : bad ? 'part' : 'arrived', says: !live ? 'Test mode: it is only in Nexus, nothing went to eBay' : bad ? `${bad} ${bad === 1 ? 'part was' : 'parts were'} not taken. See the list below${none ? `. ${none} ${none === 1 ? 'listing has' : 'listings have'} no ad now` : ''}${a.keeps ? `. ${a.keeps}` : ''}` : a.keeps ?? '' }
+  const live = a.mode === 'live', none = (a.moveResults ?? []).filter((m) => m.now === 'none').length, line: MadeLine = { key: a.campaignId ?? 'new', name: about.name, channel: 'ebay', state: !live ? 'kept' : bad ? 'part' : 'arrived', says: !live ? EBAY_TEST_ONLY : bad ? `${bad} ${bad === 1 ? 'part was' : 'parts were'} not taken. See the list below${none ? `. ${none} ${none === 1 ? 'listing has' : 'listings have'} no ad now` : ''}${a.keeps ? `. ${a.keeps}` : ''}` : a.keeps ?? '' }
   return { ...about, startId: a.startId ?? null, startAt: 'full', lines: [line], ids: live && a.campaignId ? [a.campaignId] : [], readBack: null }
 }
 

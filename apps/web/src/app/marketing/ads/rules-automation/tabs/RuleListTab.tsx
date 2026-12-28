@@ -320,7 +320,7 @@ export function HistoryDrawer({ rule, onClose }: { rule: { id: string; name: str
       if (status >= 400) {
         setRbError(j?.error === 'rollback_window_expired'
           ? 'That run is older than 24 hours — the rollback window has closed. Reverse the individual changes from the Change Log instead.'
-          : (j?.error ?? (j?.needsConfirmation ? serverWords(j.reason) : 'Rollback failed.')))
+          : j?.needsConfirmation ? serverWords(j.reason ?? j.error) : (j?.error ?? 'Rollback failed.'))
         return
       }
       setRbResult({ execId: exec.id, r: j as RollbackResult })

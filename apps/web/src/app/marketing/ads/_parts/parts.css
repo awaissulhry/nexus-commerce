@@ -87,6 +87,8 @@
 @media (max-width: 760px) {
   .ads-dates .nds-dp-pop { position: fixed; inset: auto var(--nds-space-8) calc(var(--nds-fab-reserve-block, 0px) + var(--nds-space-8)); max-height: calc(100dvh - var(--nds-topbar-h) - var(--nds-fab-reserve-block, 0px) - var(--nds-space-16)); overflow: auto; }
   .ads-dates .nds-dp-cal { flex: 1; }
+  /* It stands on the lower edge: with room for six weeks no month moves the arrow under the finger. */
+  .ads-dates .nds-dp-grid { min-height: 214px; align-content: start; }
   .ads-dates .nds-dp-months { justify-content: space-around; }
 }
 @media (max-width: 660px) {
@@ -185,6 +187,8 @@
 .ads-maker .nds-builder-footer { justify-content: flex-end; min-height: var(--nds-fab-reserve-block, 0px); pointer-events: none; }
 .ads-maker .nds-builder-footer > * { pointer-events: auto; }
 .ads-maker .nds-builder-footer > .nds-actionbar { padding-right: calc(var(--nds-fab-reserve-inline, 0px) + var(--nds-space-16)); }
+/* "Cancel" and "Build the campaign" stand beside each other on a phone. */
+@media (max-width: 760px) { .ads-maker .nds-builder-footer > .nds-actionbar { padding-right: calc(var(--nds-fab-reserve-inline, 0px) + var(--nds-space-8)); } }
 .ads-maker .nds-builder-footer > :not(.nds-actionbar) { margin-inline: var(--h10-gutter-x); box-shadow: var(--nds-shadow-card); }
 /* The page's scroll box keeps room at its top (`.h10-main`), and what sticks stands under that room, so the page would show
    through above the bar of the steps: it sticks that much higher. */

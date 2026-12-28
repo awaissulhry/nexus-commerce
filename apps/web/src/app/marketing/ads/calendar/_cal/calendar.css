@@ -63,6 +63,8 @@
   .ads-c-year { --lab: 0px; }
   .ads-c-year .ln { grid-template-columns: minmax(0, 1fr); }
   .ads-c-year .months .lab { display: none; }
+  /* The frame of the month does not run through the words. */
+  .ads-c-year .lab { position: relative; z-index: 1; justify-self: start; padding-right: var(--nds-space-4); background: var(--nds-surface); }
   .ads-c-year .months .nds-btn { font-size: var(--nds-font-size-micro); }
   .ads-c-year .lab { font-size: var(--nds-font-size-xs); }
   .ads-c-legend { flex-wrap: nowrap; overflow-x: auto; }

@@ -7,7 +7,7 @@
  *   pause     the campaigns stop; starting again can take an hour
  *   archive   for ever, with the name typed
  */
-import type { AdsStart, AdsStartCampaign, AdsStartDetail } from '@nexus/shared/ads-makers'
+import { EBAY_TEST_ONLY, type AdsStart, type AdsStartCampaign, type AdsStartDetail } from '@nexus/shared/ads-makers'
 import type { Step, StepLine } from '../../campaigns/_manager/changes'
 import { AT_ONCE, HELD } from '../../_parts/stopTime'
 import type { Made, MadeLine } from './launch'
@@ -56,7 +56,7 @@ export function madeFrom(d: AdsStartDetail): Made {
   const says = (c: AdsStartCampaign): string => d.problems.filter((p) => p.startsWith(`${c.name}: `)).map((p) => p.slice(c.name.length + 2)).join('; ')
   return {
     name: d.name, startId: d.id, startAt: d.startAt ?? 'full', dayCents: d.dailyBudgetCents ?? null, currency: d.currency, readBack: null, ids: reachable(d.campaigns).map((c) => c.id),
-    lines: d.campaigns.map((c): MadeLine => ({ key: c.id, name: c.name, channel: d.channel, state: !c.shopId ? 'refused' : says(c) ? 'part' : 'arrived', says: !c.shopId ? c.why ?? (says(c) || `${d.channel === 'ebay' ? 'eBay' : 'Amazon'} did not take it`) : isGone(c) ? (d.channel === 'ebay' ? 'It has ended' : 'Archived since') : says(c) })),
+    lines: d.campaigns.map((c): MadeLine => ({ key: c.id, name: c.name, channel: d.channel, state: !c.shopId ? (c.why === EBAY_TEST_ONLY ? 'kept' : 'refused') : says(c) ? 'part' : 'arrived', says: !c.shopId ? c.why ?? (says(c) || `${d.channel === 'ebay' ? 'eBay' : 'Amazon'} did not take it`) : isGone(c) ? (d.channel === 'ebay' ? 'It has ended' : 'Archived since') : says(c) })),
   }
 }
 /** What went wrong that belongs to no single campaign. */

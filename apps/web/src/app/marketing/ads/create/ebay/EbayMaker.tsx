@@ -11,6 +11,7 @@ import { useWhere } from '../../_frame'
 import { MARKET_NAME } from '../../_shell/adsMarkets'
 import { money, readNumber, unitsOf } from '../../campaigns/_manager/format'
 import { marketNote } from '../_makers/common'
+import { isKept } from '../_makers/launch'
 import { MakerShell } from '../_makers/MakerShell'
 import { BuildLive, Card, DaysField, MarketField, MoneyField, NameField, Planned, StartCard, Sub, type CheckLine } from '../_makers/parts'
 import { amount, bidWhy, dayWhy } from '../_makers/plans'
@@ -71,7 +72,7 @@ function EbayMaker({ kind }: { kind: Kind }) {
     <MakerShell form={m} crumb={title} title={title} subtitle={sub} channel="ebay" stops={stops} run={run} made={made} names={[f.name.trim()]} note={note} onNote={() => setNote(null)}
       save="Build the campaign" onBuild={() => run.press(EBAY_LAUNCH(), ebayBody(kind, f, picked))} message={<><b>{f.name.trim() || 'No name yet'}</b>{n != null && <> · {n} {n === 1 ? 'listing' : 'listings'}</>} · {pays}</>}
       notice={took && <Banner tone="info" title="Your draft of this computer is here" onDismiss={() => setTook(false)}>Nexus keeps it with your login from now on, so you find it on every computer.</Banner>}
-      after={made && <>{bad.length > 0 && <SummaryTable label="Not taken" density="roomy" stackOnPhone columns={['Part', 'Name', 'Why']} widths={['16%', '36%', '48%']} align={[undefined, 'left', 'left']} rows={bad.slice(0, 40).map((b, i) => ({ id: `${i}`, cells: [b.what, <b key="n" className="ads-any">{b.name}</b>, <span key="w" className="ads-any">{b.why}</span>] }))} />}{bad.length > 40 && <Sub>and {bad.length - 40} more</Sub>}<div><h4 className="ads-h">What comes next</h4><ul className="mk-list ads-sub">{next.map((x) => <li key={x}>{x}</li>)}</ul></div></>}
+      after={made && <>{bad.length > 0 && <SummaryTable label="Not taken" density="roomy" stackOnPhone columns={['Part', 'Name', 'Why']} widths={['16%', '36%', '48%']} align={[undefined, 'left', 'left']} rows={bad.slice(0, 40).map((b, i) => ({ id: `${i}`, cells: [b.what, <b key="n" className="ads-any">{b.name}</b>, <span key="w" className="ads-any">{b.why}</span>] }))} />}{bad.length > 40 && <Sub>and {bad.length - 40} more</Sub>}{!made.lines.every(isKept) && <div><h4 className="ads-h">What comes next</h4><ul className="mk-list ads-sub">{next.map((x) => <li key={x}>{x}</li>)}</ul></div>}</>}
       aside={<BuildLive dayCents={gen ? null : day} currency={cur} kept={m.kept} stops={stops} seen={seen} onSeen={setSeen} dayWords={gen ? undefined : 'eBay may spend double on one day, but not more than 30.4 days’ budget in a month.'} lines={lines} checks={checks}><section><h4>Ready: {ready.score} of 100</h4><ProgressBar value={ready.score} ariaLabel="How ready it is" /><Sub>{ready.todo.length ? `To do: ${ready.todo.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', ')}.` : 'Nothing to repair.'}</Sub></section></BuildLive>}
       sections={[
         { id: 'name', label: 'Name and days', content: (
