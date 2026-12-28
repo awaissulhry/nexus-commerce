@@ -28,7 +28,7 @@ export interface KpiMetric {
   betterWhen: BetterWhen
   current: number | null
   previous: number | null
-  /** The number of the days that the change counts, when they are fewer than the window (`days`, `weeks`). */
+  /** The number of the days that the change counts, when it is another one than `current`. */
   counted?: number | null
   /** Fractional change. null when there is no comparison or no baseline. */
   deltaPct: number | null
@@ -220,7 +220,7 @@ export async function reportSummary(
     return {
       id: m.id, label: m.label, format: m.format,
       betterWhen: customDirection.get(m.id) ?? METRIC_DIRECTION[m.id] ?? null,
-      current: c, previous: p, deltaPct, ...(compared?.days || compared?.weeks ? { counted: cc } : {}), ...(m.hidden ? { hidden: true } : {}),
+      current: c, previous: p, deltaPct, ...(cc !== c ? { counted: cc } : {}), ...(m.hidden ? { hidden: true } : {}),
     }
   })
 

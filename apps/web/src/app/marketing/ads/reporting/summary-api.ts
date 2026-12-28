@@ -12,7 +12,7 @@ export interface KpiMetric {
   betterWhen: 'higher' | 'lower' | null
   current: number | null
   previous: number | null
-  /** The number of the days that the change counts, when they are fewer than the window. */
+  /** The number of the days that the change counts, when it is another one than `current`. */
   counted?: number | null
   deltaPct: number | null
   /** This person may not see it. */
