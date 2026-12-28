@@ -28,14 +28,17 @@ export interface KpiMetric {
   betterWhen: BetterWhen
   current: number | null
   previous: number | null
+  /** The number of the days that the change counts, when they are fewer than the window (`days`, `weeks`). */
+  counted?: number | null
   /** Fractional change. null when there is no comparison or no baseline. */
   deltaPct: number | null
   /** The one who asks may not see it. */
   hidden?: boolean
 }
 
-/** The current side of a change. `lateDays`: so many days at its end have no number yet and are not in it. */
-export interface ComparedWindow { from: string; to: string; todayLeftOut: boolean; lateDays?: number }
+interface Span { from: string; to: string }
+/** The current side of a change. `lateDays`: so many days at its end have no number yet and are not in it. `days`, `weeks`: only so many have numbers on both sides. */
+export interface ComparedWindow extends Span { todayLeftOut: boolean; lateDays?: number; days?: number; weeks?: number }
 export interface SummaryResult {
   reportId: string
   /** All numbers here are of the markets that pay in this currency; the others are in `currencies`. */
@@ -62,6 +65,8 @@ export interface SummaryResult {
 const MS_DAY = 86_400_000
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const parse = (s: string) => new Date(`${s}T00:00:00Z`)
+const gap = (from: string, to: string) => Math.round((parse(to).getTime() - parse(from).getTime()) / MS_DAY)
+const move = (day: string, by: number) => iso(new Date(parse(day).getTime() + by * MS_DAY))
 
 /**
  * Bucket width from the span. A 400-day window drawn daily is 400 unreadable
@@ -117,16 +122,24 @@ export function comparisonWindow(
 }
 
 /**
- * The numbers of the last days come late: Amazon sends a day in the night after it, and a market can be some days behind. Counted as
- * zero they make a drop that is not there. So the days at the end without any number (`lastRead`) stay out of both sides, as in
- * Business (places/sums.ts), and the answer says how many. Null, or nothing is late: as it was. Pure.
+ * A change counts only the days that have numbers on both sides, as in Business (places/sums.ts). Amazon sends the last days late, and
+ * the numbers of a new shop begin somewhere: counted as zero, the first was a drop and the second a rise that never were.
+ * `first`: the first day before with a number; `last`: the last day of the window with one. Null: no day has both. Pure.
  */
-export function withoutLateDays(
-  compared: ComparedWindow, before: { from: string; to: string }, lastRead: string | null,
-): { compared: ComparedWindow; before: { from: string; to: string } } {
-  const lateDays = lastRead ? Math.round((parse(compared.to).getTime() - parse(lastRead).getTime()) / MS_DAY) : 0
-  if (lateDays <= 0 || lastRead! < compared.from) return { compared, before }
-  return { compared: { ...compared, to: lastRead!, lateDays }, before: { from: before.from, to: iso(new Date(parse(before.to).getTime() - lateDays * MS_DAY)) } }
+export function onBothSides(compared: ComparedWindow, before: Span, first: string | null, last: string | null): { compared: ComparedWindow; before: Span } | null {
+  if (!first || !last) return { compared, before } // one side is empty: there is no change to tell, and none is made up
+  const early = Math.max(0, gap(before.from, first)), late = Math.max(0, gap(last, compared.to)), days = gap(compared.from, compared.to) + 1 - early - late
+  if (days <= 0) return null
+  if (!early && !late) return { compared, before }
+  return { compared: { ...compared, from: move(compared.from, early), to: move(compared.to, -late), ...(late ? { lateDays: late } : {}), ...(early ? { days } : {}) }, before: { from: move(before.from, early), to: move(before.to, -late) } }
+}
+
+/** The same for a report with one line a week: 30 days hold four weeks or five, so the newest weeks of each side are set side by side. Pure. */
+export function sameWeeks(compared: ComparedWindow, before: Span, starts: readonly string[]): { compared: ComparedWindow; before: Span } | null {
+  const inside = (w: Span) => starts.filter((x) => x >= w.from && x <= w.to).sort(), now = inside(compared), then = inside(before), weeks = Math.min(now.length, then.length)
+  if (!weeks) return { compared, before }
+  if (now.length === then.length) return { compared, before }
+  return { compared: { ...compared, from: now[now.length - weeks]!, weeks }, before: { from: then[then.length - weeks]!, to: before.to } }
 }
 
 /** Postgres date_trunc unit for a bucket. */
@@ -173,17 +186,21 @@ export async function reportSummary(
 
   // AM-16 — both sides of the change hold complete days. When the window runs into today, the change is taken on
   // its days through yesterday (one more query); the tile still shows the whole window.
-  const days = comparedWindow(compare, q.from ?? null, q.to ?? null, lastCompleteDay()), daysBefore = days ? comparisonWindow(compare, days.from, days.to) : null
-  // Asked of all lines of these markets: a campaign that stopped has no late days, its drop is real.
-  const lastRead = async (from: string, to: string): Promise<string | null> => {
-    const { whereSql, params } = buildFiltersFor(spec, { reportId: q.reportId, marketplaces: q.marketplaces, from, to } as ReportQuery)
-    const [row] = await prisma.$queryRawUnsafe<Array<{ last: string | null }>>(`SELECT TO_CHAR(MAX(${spec.dateCol}), 'YYYY-MM-DD') AS last FROM ${spec.from} ${whereSql}`, ...params)
-    return row?.last ?? null
+  const now0 = comparedWindow(compare, q.from ?? null, q.to ?? null, lastCompleteDay()), before0 = now0 ? comparisonWindow(compare, now0.from, now0.to) : null
+  // Asked of all lines of these markets, without the search: a campaign that stopped is not late, its drop is real.
+  const daysWith = async (w: Span, which: 'ASC' | 'DESC' | 'ALL'): Promise<string[]> => {
+    const { whereSql, params } = buildFiltersFor(spec, { reportId: q.reportId, marketplaces: q.marketplaces, from: w.from, to: w.to } as ReportQuery)
+    const rows = await prisma.$queryRawUnsafe<Array<{ day: string }>>(`SELECT ${which === 'ALL' ? 'DISTINCT ' : ''}TO_CHAR(${spec.dateCol}, 'YYYY-MM-DD') AS day FROM ${spec.from} ${whereSql} ${which === 'ALL' ? '' : `ORDER BY ${spec.dateCol} ${which} LIMIT 1`}`, ...params)
+    return rows.map((r) => r.day)
   }
-  const { compared, before: cmpWin } = days && daysBefore ? withoutLateDays(days, daysBefore, spec.timeSeries === false ? null : await lastRead(days.from, days.to)) : { compared: days, before: daysBefore }
+  const sides = !now0 || !before0 ? null
+    : spec.timeSeries === false ? { compared: now0, before: before0 }
+      : spec.weekly ? sameWeeks(now0, before0, (await Promise.all([daysWith(now0, 'ALL'), daysWith(before0, 'ALL')])).flat())
+        : await Promise.all([daysWith(before0, 'ASC'), daysWith(now0, 'DESC')]).then(([first, last]) => onBothSides(now0, before0, first[0] ?? null, last[0] ?? null))
+  const compared = sides?.compared ?? null, cmpWin = sides?.before ?? null
   const [cur, curCompared, prev] = await Promise.all([
     totalsFor(q.from ?? null, q.to ?? null),
-    compared?.todayLeftOut || compared?.lateDays ? totalsFor(compared.from, compared.to) : Promise.resolve(null),
+    compared && (compared.from !== q.from || compared.to !== q.to) ? totalsFor(compared.from, compared.to) : Promise.resolve(null),
     cmpWin ? totalsFor(cmpWin.from, cmpWin.to) : Promise.resolve({} as Record<string, unknown>),
   ])
 
@@ -203,7 +220,7 @@ export async function reportSummary(
     return {
       id: m.id, label: m.label, format: m.format,
       betterWhen: customDirection.get(m.id) ?? METRIC_DIRECTION[m.id] ?? null,
-      current: c, previous: p, deltaPct, ...(m.hidden ? { hidden: true } : {}),
+      current: c, previous: p, deltaPct, ...(compared?.days || compared?.weeks ? { counted: cc } : {}), ...(m.hidden ? { hidden: true } : {}),
     }
   })
 

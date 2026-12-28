@@ -428,6 +428,8 @@ export interface ReportSpec {
   currency: string
   /** False when rows are per-row aggregation windows rather than a time series. */
   timeSeries?: boolean
+  /** One line a week: `dateCol` is the start of the week, and most days have none. */
+  weekly?: boolean
 }
 
 /**
@@ -756,6 +758,7 @@ export const REPORT_SPECS: Record<string, ReportSpec> = {
     // D2 — weekly ASIN rows with each query's market totals once-able; see SQP_FROM.
     from: SQP_FROM,
     dateCol: 'p."startDate"',
+    weekly: true,
     marketCol: marketExpr('p."marketplace"'),
     adProductCol: null,
     fixedWhere: [],
@@ -791,6 +794,7 @@ export const REPORT_SPECS: Record<string, ReportSpec> = {
     title: 'Brand Metrics',
     from: '"AmazonAdsBrandBuildingMetric" p',
     dateCol: 'p."computationDate"',
+    weekly: true,
     marketCol: marketExpr('p."marketplace"'),
     adProductCol: null,
     fixedWhere: [],

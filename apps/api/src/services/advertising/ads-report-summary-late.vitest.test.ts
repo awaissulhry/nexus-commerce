@@ -8,7 +8,7 @@ let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
 const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const ALL = (() => true) as never, FROM = '2026-03-11', TO = '2026-03-20', day = (n: number) => new Date(Date.UTC(2026, 2, n))
-const of = async (more: object = {}) => { const s = await inside(() => reportSummary({ reportId: 'campaign', from: FROM, to: TO, metrics: ['clicks'], ...more } as never, ALL)), m = s.metrics[0]!; return { current: m.current, previous: m.previous, pct: m.deltaPct, window: s.comparedWindow } }
+const of = async (more: object = {}) => { const s = await inside(() => reportSummary({ reportId: 'campaign', from: FROM, to: TO, metrics: ['clicks'], ...more } as never, ALL)), m = s.metrics[0]!; return { current: m.current, ...(m.counted === undefined ? {} : { counted: m.counted }), previous: m.previous, pct: m.deltaPct, window: s.comparedWindow } }
 
 beforeAll(async () => {
   database = await formulaDatabase()
@@ -27,5 +27,9 @@ it('🔴 the last days that have not come are left out on both sides, and the an
 })
 it('a window that is all there is compared whole', async () => {
   expect(await of({ from: '2026-03-08', to: '2026-03-14' })).toMatchObject({ current: 120, previous: 140, window: { from: '2026-03-08', to: '2026-03-14', todayLeftOut: false } })
+})
+it('🔴 numbers that begin inside the days before are no rise', async () => {
+  // 5 to 11 March against 26 February to 4 March: only the last four days have both, 8 to 11 March against 1 to 4 March.
+  expect(await of({ from: '2026-03-05', to: '2026-03-11' })).toEqual({ current: 140, counted: 80, previous: 80, pct: 0, window: { from: '2026-03-08', to: '2026-03-11', todayLeftOut: false, days: 4 } })
 })
 it('no comparison: nothing is left out', async () => expect((await of({ compare: 'none' })).window).toBeNull())

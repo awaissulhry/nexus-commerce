@@ -69,5 +69,6 @@ it('🔴 the days that a change does not count are named', () => {
   const said = (todayLeftOut: boolean, lateDays?: number) => leftOutSaid({ todayLeftOut, lateDays })
   expect([leftOutSaid(null), said(false), said(true)]).toEqual([null, null, 'Today is not in the change: its numbers are not complete.'])
   expect([said(false, 1), said(false, 4)]).toEqual(['The last day has no numbers yet, so it is not in the change.', 'The last 4 days have no numbers yet, so they are not in the change.'])
+  expect([{ days: 12, lateDays: 4 }, { weeks: 4 }, { weeks: 1 }].map((x) => leftOutSaid({ todayLeftOut: false, ...x }))).toEqual(['A change counts 12 days and the 12 before: only so many have numbers on both sides.', 'A change counts 4 weeks and the 4 before: only so many have numbers on both sides.', 'A change counts 1 week and the one before: only so many have numbers on both sides.'])
   expect([said(true, 1), said(true, 4)]).toEqual(['Today and yesterday have no numbers yet, so they are not in the change.', 'Today and the 4 days before it have no numbers yet, so they are not in the change.'])
 })

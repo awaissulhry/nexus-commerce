@@ -12,6 +12,8 @@ export interface KpiMetric {
   betterWhen: 'higher' | 'lower' | null
   current: number | null
   previous: number | null
+  /** The number of the days that the change counts, when they are fewer than the window. */
+  counted?: number | null
   deltaPct: number | null
   /** This person may not see it. */
   hidden?: boolean
@@ -26,7 +28,7 @@ export interface SummaryResult {
   window: { from: string | null; to: string | null }
   comparisonWindow: { from: string | null; to: string | null } | null
   /** AM-16 — the current side of the change: the window, or its complete days when it runs into today. */
-  comparedWindow?: { from: string; to: string; todayLeftOut: boolean; /** So many days at its end have no number yet. */ lateDays?: number } | null
+  comparedWindow?: { from: string; to: string; todayLeftOut: boolean; /** So many days at its end have no number yet. */ lateDays?: number; /** Only so many days or weeks have numbers on both sides. */ days?: number; weeks?: number } | null
   metrics: KpiMetric[]
   series: Array<Record<string, number | string | null>>
   bucket: 'day' | 'week' | 'month'
