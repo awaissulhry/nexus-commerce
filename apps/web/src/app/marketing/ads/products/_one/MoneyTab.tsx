@@ -41,6 +41,7 @@ export function MoneyTab({ id, facts, line, read, plan, days, shops, here, at, o
         return (
           <>
             {x.piece.missing.includes('cost') && m.costMissing > 0 && <Banner tone="warning" title={`${plural(m.costMissing, 'size')} ${m.costMissing === 1 ? 'has' : 'have'} no cost`} action={<Button size="sm" variant="primary" onClick={onCost}>Fill in…</Button>}>Without it nobody knows if an ad earns.</Banner>}
+            {x.channel === 'EBAY' && x.currency !== 'EUR' && !x.piece.missing.includes('cost') && <p className="ads-sub">Commerce keeps what a product costs in euro. Nexus takes the same number here in {x.currency}, without an exchange rate: what is left is not exact.</p>}
             <div className="ads-p-two wide">
               <div className="ads-col ads-gap ads-p-fill">
                 <Card title={l ? `${shopName(x)}: ${leavesWords(l).charAt(0).toLowerCase()}${leavesWords(l).slice(1)}` : `What stays of one piece on ${shopName(x)}`} sub={x.from === 'orders' ? `From its orders of 90 days, ${plural(x.pieces, 'piece')} in ${marketName(x.market)}.` : `From its best listing in ${marketName(x.market)}. The fee is what eBay takes as a rule.`}

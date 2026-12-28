@@ -1,7 +1,7 @@
 /** "Copy what works": what is picked, the names, the request, and the server's sentences in small words. Made-up names. */
 import { describe, expect, it } from 'vitest'
 import type { SourceTree } from '../_start/sets'
-import { copyBody, copyStart, copyStops, findIn, groupsOf, howWhy, lowBids, nameStates, newNames, pickedOf, productWord, stopWords, warnWords, type CopyForm } from './copy'
+import { copyBody, copyStart, copyStops, findIn, groupsOf, howWhy, leftOutWords, lowBids, nameStates, newNames, otherKind, pickedOf, productWord, stopWords, warnWords, type CopyForm } from './copy'
 
 const c = (id: string, name: string, groups: string[], o: object = {}) => ({ id, name, marketplace: 'IT', targetingType: 'MANUAL', dailyBudget: 5, adProduct: null, positives: 10, negatives: 1, productAds: 2, adGroups: groups.map((g) => ({ id: g, name: g, positives: 5, negatives: 1, productAds: 1 })), ...o })
 const T: SourceTree = { portfolios: [{ portfolioId: 'p1', name: 'Alfa IT', dailyBudgetTotal: 10, campaigns: [c('1', 'Alfa | IT | Exact', ['1a', '1b']), c('2', 'ALFA | IT | Auto', ['2a'])] }, { portfolioId: null, name: '', dailyBudgetTotal: 5, campaigns: [c('3', 'Gamma | IT', ['3a']), c('4', 'Empty', [])] }] }
@@ -10,6 +10,13 @@ describe('what is picked', () => {
   it('counts only the ad groups that are ticked, and says when a campaign is not whole', () => {
     expect(pickedOf(T, ['1a', '2a', 'gone'])).toMatchObject({ groups: ['1a', '2a'], words: 10, blocked: 2, ads: 2, day: 10, part: true }); expect(pickedOf(T, ['2a']).part).toBe(false); expect(pickedOf(null, ['1a']).campaigns).toEqual([])
     expect(groupsOf(T, ['1', '4', 'gone'])).toEqual(['1a', '1b'])
+  })
+  // The server builds Sponsored Products only: a copy of a Display campaign would be another kind of campaign under its name.
+  it('a Brands or Display campaign is not copied, by a tick, a set, a link or an old draft', () => {
+    const D: SourceTree = { portfolios: [{ portfolioId: 'p1', name: 'Alfa IT', dailyBudgetTotal: 10, campaigns: [c('1', 'Alfa | IT | Exact', ['1a'], { adProduct: 'SPONSORED_PRODUCTS' }), c('5', 'Alfa | SD', ['5a'], { adProduct: 'SPONSORED_DISPLAY' }), c('6', 'Alfa | SB', ['6a'], { adProduct: 'SPONSORED_BRANDS' })] }] }
+    expect(pickedOf(D, ['1a', '5a', '6a'])).toMatchObject({ groups: ['1a'], day: 5, part: false }); expect(groupsOf(D, ['1', '5', '6'])).toEqual(['1a'])
+    expect(D.portfolios[0]!.campaigns.map(otherKind)).toEqual([null, 'Display', 'Brands']); expect(leftOutWords(D, ['1', '5'])).toBe('“Alfa | SD” is a Display campaign. Only Sponsored Products can be copied: make that one with its own maker.')
+    expect(leftOutWords(D, ['5', '6'])).toMatch(/^“Alfa \| SD” and “Alfa \| SB” are Brands or Display campaigns/); expect(leftOutWords(D, ['1'])).toBeNull()
   })
   it('finds by portfolio, by campaign, or by both', () => { expect(findIn(T, 'alfa auto').flatMap((p) => p.campaigns.map((x) => x.id))).toEqual(['2']); expect(findIn(T, '')).toBe(T.portfolios) })
 })

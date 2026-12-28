@@ -355,7 +355,7 @@ export function searchColumns(w: World, o: { phone: boolean; sort: { sort: AdsMa
     return h('span', 'am-lv', b('Keyword', 'keyword', sold), b('Block', 'block', !sold))
   })
   return build([
-    firstCol('What buyers typed', 236, of<S>('searches', (l) => w.current.inside && w.current.inside !== 'portfolio' ? twoLines(nameWords(l.name), l.channel === 'EBAY' ? null : `Came in by ${MATCH_WORDS[l.via] ?? l.via}`, false) : h('span', 'am-rn', mark(l.channel), h('span', '', nameWords(l.name), h('em', '', `${MATCH_WORDS[l.via] ?? l.via} · `, campaignOf(l, w)))))),
+    firstCol('What buyers typed', 236, of<S>('searches', (l) => w.current.inside && w.current.inside !== 'portfolio' ? twoLines(nameWords(l.name), l.channel === 'EBAY' ? null : `Came in by ${MATCH_WORDS[l.via] ?? l.via}`, false) : h('span', 'am-rn', mark(l.channel), h('span', '', nameWords(l.name), h('em', '', l.channel === 'EBAY' ? '' : `${MATCH_WORDS[l.via] ?? l.via} · `, campaignOf(l, w)))))),
     { id: 'state', head: 'State', width: 124, value: val<S>('searches', (l) => l.state), draw: of<S>('searches', (l) => tag(l.state === 'keyword' ? 'positive' : l.state === 'blocked' ? 'neutral' : 'info', l.state === 'keyword' ? 'Is a keyword' : l.state === 'blocked' ? 'Blocked' : 'New')) },
     MONEY.clicks(), MONEY.spend(), MONEY.orders(), MONEY.sales({}, true), acosCol(() => null, undefined, 88), ...MORE(), { id: 'act', head: 'Next step', width: 168, value: val<S>('searches', (l) => l.state), draw: next }, menuCol,
   ], o.phone, o.sort)

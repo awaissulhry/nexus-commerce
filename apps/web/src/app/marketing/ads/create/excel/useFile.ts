@@ -14,7 +14,7 @@ import { askedBack } from '../../_shared/askedBack'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { newPress, sendPress, stopPress, stopRefused, STOPPED_WORDS, type PressStop } from '../../_parts/press'
-import { MOST_LINES, tooMuch, type Breach, type JobStatus, type Moved, type SentRow, type WireJob, type WireLook, type Yes } from './look'
+import { fileSays, MOST_LINES, tooMuch, type Breach, type JobStatus, type Moved, type SentRow, type WireJob, type WireLook, type Yes } from './look'
 import { plainWords } from '../../_shared/serverWords'
 
 export type When = '20' | '5'
@@ -74,7 +74,7 @@ export function useFile(wanted: string | null, onJob: (id: string | null) => voi
       const j = a.body.job, status = j.status as JobStatus, name = j.filename ?? 'The file', lines = Object.values(a.body.counts).reduce((x, y) => x + y, 0)
       if (status === 'PROCESSING') setPhase((p) => ({ at: 'reading', id, name, since: p.at === 'reading' ? p.since : Date.parse(j.createdAt), lines }))
       else if (status === 'APPLYING') setPhase((p) => (p.at === 'sending' ? p : { at: 'sending', id, name, pressId: null, since: Date.now() }))
-      else if (status === 'FAILED' && !j.totalRows) { setPhase({ at: 'start', words: j.errorSummary ?? 'Nexus cannot read this file' }); return }
+      else if (status === 'FAILED' && !j.totalRows) { setPhase({ at: 'start', words: fileSays(j.errorSummary ?? 'cannot read this file') }); return }
       else if (status === 'PENDING_PREVIEW' || status === 'FAILED') { await look(id, notSent, mine).catch(() => { if (mine === turn.current) setPhase({ at: 'lost', id, words: 'The look did not arrive' }) }); return }
       else {
         const done = await readDone(id).catch(() => null)
@@ -100,7 +100,7 @@ export function useFile(wanted: string | null, onJob: (id: string | null) => voi
       const form = new FormData(); form.append('file', file)
       const r = await fetch(at('bulk/upload'), { method: 'POST', body: form }), j = (await r.json().catch(() => null)) as { importJobId?: string } | null
       if (mine !== turn.current) return
-      if (!r.ok || !j?.importJobId) { setPhase({ at: 'start', words: r.status === 413 && !j ? 'The file is over 50 MB' : wordsOf(j, r.status) }); return }
+      if (!r.ok || !j?.importJobId) { setPhase({ at: 'start', words: r.status === 413 && !j ? fileSays('over 50 MB') : fileSays(wordsOf(j, r.status)) }); return }
       setPhase({ at: 'reading', id: j.importJobId, name: file.name, since: Date.now(), lines: 0 }); onJob(j.importJobId); changed.current(); void follow(j.importJobId, null, mine)
     } catch { if (mine === turn.current) setPhase({ at: 'start', words: 'The file did not arrive. Nothing was changed: try again' }) }
   }, [follow, onJob])

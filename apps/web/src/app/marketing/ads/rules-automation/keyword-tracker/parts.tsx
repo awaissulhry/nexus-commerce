@@ -39,6 +39,6 @@ export function SignCell({ r, act }: { r: Row; act?: RankAct | null }) {
 export const underName = (r: Row, market: boolean): ReactNode => (market
   ? r.watched.length ? <span className="ads-r-eye"><Eye size={12} aria-hidden /> You watch it</span> : r.products ? `${plural(r.products, 'product')} of yours` : 'None of your products shows'
   : r.best ? `Best: ${r.best.name}${r.products > 1 ? `, and ${r.products - 1} more` : ''}` : 'None of your products shows')
-export const searchesUnder = (r: Row): string => { const p = changeWords(change(r.searches, r.before)); return p ? `${p} to ${r.gapWeeks ? `${r.gapWeeks} weeks before` : 'last week'}` : 'no week to compare' }
+export const searchesUnder = (r: Row): string => { const p = changeWords(change(r.searches, r.before)), when = r.gapWeeks ? `${r.gapWeeks} weeks before` : 'last week'; return !p ? 'no week to compare' : p === 'same' ? `same as ${when}` : `${p} to ${when}` }
 export const cardSub = (r: Row): string => (r.best ? `Best: ${r.best.name}` : 'None of your products shows')
 export { bidsSaid, int, pct }

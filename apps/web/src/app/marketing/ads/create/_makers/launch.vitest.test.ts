@@ -1,7 +1,7 @@
 /** One press, one start: what is asked again, what is said, and what is never called right without having been read. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CommandKey, REUSED_ERROR, RUNNING_ERROR_PREFIX } from '@/lib/command-key'
-import { allRight, dayFor, differences, madeOf, outcomeOf, readChecks, sendLaunch, startNumber, type LaunchAnswer, type ReadBack } from './launch'
+import { allRight, dayFor, differences, lookedAgain, madeOf, outcomeOf, readChecks, sendLaunch, startNumber, type LaunchAnswer, type ReadBack } from './launch'
 
 const about = { name: 'Alfa', startAt: 'low' as const, dayCents: 500, currency: 'EUR' }
 const seen = (more: Partial<ReadBack> = {}): ReadBack => ({ ok: true, entities: [{ entityType: 'CAMPAIGN', localId: 'c1', label: 'Alfa', verdict: 'VERIFIED', deltas: [] }], errors: [], ...more })
@@ -47,6 +47,18 @@ describe('what was made', () => {
     const v = seen({ ok: false, entities: [{ entityType: 'CAMPAIGN', localId: 'c1', label: 'Alfa', verdict: 'MISMATCH', deltas: [{ field: 'budget', intended: '5', observed: '6' }] }, { entityType: 'KEYWORD', localId: 'k', label: 'alfa', verdict: 'MISSING_ON_AMAZON', deltas: [] }] })
     const m = madeOf({ launch: { ok: true, campaigns: [camp()] }, verification: v }, about)
     expect(m.lines[0]).toMatchObject({ state: 'part', says: 'budget: asked 5, Amazon has 6' }); expect(differences(v).map((d) => d.says)).toEqual(['budget: asked 5, Amazon has 6', 'Amazon does not have it'])
+  })
+  it('a campaign that Amazon took and does not show yet is not called "at Amazon", and not something to add by hand', () => {
+    const v = seen({ ok: false, entities: [{ entityType: 'CAMPAIGN', localId: 'c1', label: 'Alfa', verdict: 'MISSING_ON_AMAZON', deltas: [] }] }), m = madeOf({ launch: { ok: true, campaigns: [camp()] }, verification: v }, about)
+    expect(m.lines[0]).toMatchObject({ state: 'part', unseen: true }); expect(m.lines[0]!.says).toMatch(/took it.*not show it yet/)
+  })
+  it('"Check again" that finds everything makes the lines right; what failed at the start stays said', () => {
+    const v = seen({ ok: false, entities: [{ entityType: 'CAMPAIGN', localId: 'c1', label: 'Alfa', verdict: 'MISSING_ON_AMAZON', deltas: [] }] })
+    const m = madeOf({ launch: { ok: true, campaigns: [camp(), camp({ name: 'Beta', campaignId: 'c2', status: 'partial', failed: [{ step: 'keyword', item: 'beta', reason: 'Not allowed' }] })] }, verification: v }, about), now = lookedAgain(m, seen())
+    expect(now.lines.map((l) => [l.state, l.says, !!l.unseen])).toEqual([['arrived', '', false], ['part', 'Keyword beta: Not allowed', false]])
+    expect(allRight(lookedAgain(madeOf({ launch: { ok: true, campaigns: [camp()] }, verification: v }, about), seen()))).toBe(true)
+    // Nothing could be read: the lines stay as they were.
+    expect(lookedAgain(m, null).lines).toEqual(m.lines)
   })
   it('an older answer without `launch` is read by its ids', () => {
     expect(madeOf({ campaignId: 'c9', externalCampaignId: null }, about).lines).toMatchObject([{ name: 'Alfa', state: 'refused' }])

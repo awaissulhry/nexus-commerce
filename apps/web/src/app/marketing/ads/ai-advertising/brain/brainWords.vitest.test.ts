@@ -1,7 +1,7 @@
 /** Nexus Brain in words. Every name and number is made up. */
 import { describe, expect, it } from 'vitest'
 import type { AdsBrainPartNow, AdsBrainProduct } from '@nexus/shared/ads-brain'
-import { ALL_PARTS, aloneOf, closedOf, everyStops, heldAlone, heldWords, otherStop, ownStop, PART, reachedBy, rowOf, startBody, startEveryBody, stepBody, stopBody, type Part } from './brainWords'
+import { ALL_PARTS, aloneOf, closedOf, everyStops, heldAlone, heldWords, othersWords, otherStop, ownStop, PART, reachedBy, rowOf, startBody, startEveryBody, stepBody, stopBody, type Part } from './brainWords'
 
 const now = (over: Partial<AdsBrainPartNow> = {}): AdsBrainPartNow => ({ step: 'WATCH', does: 'WATCH', held: null, stop: null, by: null, at: null, may: ['OFF', 'WATCH', 'ASK', 'AUTO'], ...over })
 const product = (parts: Partial<Record<Part, AdsBrainPartNow>> = {}, over: Partial<AdsBrainProduct> = {}): AdsBrainProduct => ({ id: 'lamp|IT', productId: 'lamp', market: 'IT', name: 'Desk lamp', sku: 'L', imageUrl: null, enrolled: true, campaigns: 3, live: 0, shared: 0, waiting: 0, parts: { ...(Object.fromEntries(ALL_PARTS.map((p) => [p, now()])) as AdsBrainProduct['parts']), ...parts }, ...over })
@@ -37,4 +37,8 @@ describe('what is sent', () => {
     expect([otherStop(it, one!, both, ticked(one!.id))?.id, otherStop(it, one!, both, ticked(one!.id, two!.id)), otherStop(de, one!, both, ticked(one!.id))]).toEqual([two!.id, null, null])
     expect([startEveryBody(one!), startEveryBody(two!)]).toEqual([{ op: 'end', lever: 'budgets', why: expect.any(String), approve: true }, { op: 'end', lever: 'budgets', market: 'IT', why: expect.any(String), approve: true }])
   })
+})
+
+describe('who else sets the bids of a campaign', () => {
+  it('three names, then how many more', () => { expect(othersWords([])).toBeNull(); expect(othersWords(['A', 'B', 'C'])).toBe('A, B, C'); expect(othersWords(['A', 'B', 'C', 'D', 'E'])).toBe('A, B, C and 2 more') })
 })
