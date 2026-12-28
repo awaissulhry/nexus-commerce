@@ -160,10 +160,10 @@ describe('FBA settings v3 (F41)', () => {
       { market: 'IT', body: { capacity: [{ month: '2026-12', m3ByType: { STANDARD: 25 } }, { month: '2027-01', m3ByType: { STANDARD: 25 } }] } },
     ])
   })
-  it('used + booked this month, or not known yet', () => {
+  it('used + booked this month, or not known', () => {
     expect(usedBookedWords({ atAmazon: 15.2, booked: 3.2 })).toBe('18.4 m³')
-    expect(usedBookedWords({ atAmazon: null, booked: null })).toBe('not known yet')
-    expect(usedBookedWords(undefined)).toBe('not known yet')
+    expect(usedBookedWords({ atAmazon: null, booked: null })).toBe('not known')
+    expect(usedBookedWords(undefined)).toBe('not known')
   })
   it('the supply rows are Settings › Notifications’ supply alerts: Out or Critical joins two levels; only what changed is sent', () => {
     const rule = (on: boolean) => ({ inApp: on, email: on, webhook: false, where: 'EITHER', roles: ['OWNER'], userIds: [] })

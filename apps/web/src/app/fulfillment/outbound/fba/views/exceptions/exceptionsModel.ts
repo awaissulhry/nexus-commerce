@@ -11,7 +11,7 @@
  *   Decide           the same call from a card and from the window (`useExceptionDecide`).
  *
  * Who may pick what is the fix's (`who`): OWNER fixes are held with why for anyone else, NEVER fixes are not offered,
- * a LATER fix is held "Coming later (FB-18)…" in the server's words (`todayModel.fixAction`). Nothing here changes an
+ * a LATER fix is held in the server's words ("Pallets are off for this market: …", `todayModel.fixAction`). Nothing here changes an
  * Amazon FBA quantity.
  */
 import { FBA_EXCEPTION_TITLES } from '@nexus/shared/fba-exceptions'
