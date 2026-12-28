@@ -23,7 +23,7 @@ import { Table } from '../../_parts/Table'
 import { MakerPage } from '../../_parts/MakerPage'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { currencySymbol } from '../../_shell/adsMarkets'
-import { LOSES_MONEY } from '../../_shared/whole'
+import { CHANGE_NEEDS_MONEY } from '../../_shared/whole'
 import { emitAdsChange } from '../_shared/adsBus'
 import { detectScheduleConflicts } from './_model/scheduleConflicts'
 import { notSponsoredSentence, savePlan } from './_model/planSave'
@@ -231,9 +231,9 @@ function Maker({ start, planId, hourly }: MakerProps) {
   // ── save ──
   const now = momentIn(d.timezone, new Date(board.now)), engine = engineWords(board.engine), auto = d.auto === true
   const twin = plans.some((p) => p.id !== planId && p.name.trim().toLowerCase() === d.name.trim().toLowerCase() && (p.stored.portfolioId ?? '') === d.portfolioId)
-  // The values of its levels hold prices: the server took them out for who may not see money, so a save (or a copy) would lose them.
+  // The values of its levels hold prices, which are hidden from who may not see money. The server keeps them in a save (keep-hidden.ts), but a copy would be without them.
   const blind = hidesValues(start.source ?? stored, seesMoney)
-  const held = !may ? 'You may look at this plan, not change it. Ask the owner of the business.' : blind ? LOSES_MONEY : twin || nameError ? 'This name is used already' : saveHeld({ ...d, campaignIds: ids })
+  const held = !may ? 'You may look at this plan, not change it. Ask the owner of the business.' : blind ? CHANGE_NEEDS_MONEY : twin || nameError ? 'This name is used already' : saveHeld({ ...d, campaignIds: ids })
   const newSpecials = specials.filter((s) => !s.id)
   const changed = isDirty(was, d)
   const dirty = !busy && may && (changed || (!edit && specials !== specialWas && specials.length > 0) || (!edit && ids.length > 0))
@@ -380,7 +380,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
   )
   return (
     <>
-      <MakerPage crumb={edit ? was.name : 'New plan'} title={edit ? was.name : 'New hourly bid plan'} subtitle="Decide what your ads pay in every hour of the week. Nexus sets it by itself." back={HOURLY_BIDS} dirty={dirty} busy={busy}
+      <MakerPage amazonOnly="plan" crumb={edit ? was.name : 'New plan'} title={edit ? was.name : 'New hourly bid plan'} subtitle="Decide what your ads pay in every hour of the week. Nexus sets it by itself." back={HOURLY_BIDS} dirty={dirty} busy={busy}
         save={edit ? 'Save changes' : auto ? 'Create and start' : 'Create plan'} held={edit && !changed && !held ? 'Nothing is changed yet' : held} onSave={() => void save()}
         message={<span className="ads-said"><b>{d.name.trim() || 'No name yet'}</b><span><i aria-hidden>·</i>{plural(ids.length)} · {auto ? (edit && was.auto ? 'works within 15 minutes' : 'starts within 15 minutes') : edit && was.auto ? 'stops, and every low bid goes back' : 'saved, it sets nothing yet'}</span></span>}
         notice={error ? <NotDone title="Not saved" words={error} onDismiss={() => setError('')} /> : moved ? <Banner tone="warning" title={`This plan was saved somewhere else, ${whenSaid(live!.changedAt).replace(/^[TY]/, (x) => x.toLowerCase())}`} action={<Button size="sm" onClick={() => take(live!)}>Read it again</Button>}>{changed ? 'Save writes your version over it. To see the new one first, read it again: what you changed here is lost then.' : 'You see the one of before.'}</Banner> : start.note === 'classic' ? <Banner tone="info" title="Made from an old schedule">Look at the week before you save. The old schedule goes on until you switch it off in All automations.</Banner> : undefined}

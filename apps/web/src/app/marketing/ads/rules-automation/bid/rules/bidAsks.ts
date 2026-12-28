@@ -24,7 +24,7 @@ export const bidAsks: AskCalls = {
   back: async (good, yes) => {
     const out: Record<string, Answered> = {}, amazon = good.filter((l) => !l.ebay)
     if (yes) {
-      for (const group of new Set(amazon.map((l) => l.group))) for (const [id, r] of Object.entries(await undoAsks(group, amazon.filter((l) => l.group === group).map((l) => l.id)))) out[id] = { ok: r.ok, words: r.ok ? 'Taken back: it waits again' : r.words }
+      for (const group of new Set(amazon.map((l) => l.group))) for (const [id, r] of Object.entries(await undoAsks(group, amazon.filter((l) => l.group === group).map((l) => l.id), (id) => amazon.find((l) => l.id === id)?.currency ?? null))) out[id] = { ok: r.ok, words: r.ok ? 'Taken back: it waits again' : r.words, ...(r.go ? { go: r.go } : {}) }
       for (const l of good.filter((x) => x.ebay)) { const r = await takeBackEbay(l.id); out[l.id] = { ok: r.ok, words: r.ok ? 'Taken back' : r.detail } }
       return out
     }

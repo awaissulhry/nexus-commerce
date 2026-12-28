@@ -9,6 +9,7 @@
  *   order     channels, markets and places stand as the API lists them (largest ads cost first), never by a list of our own
  *   money     one total for each currency. Two currencies are never added, and no rate is used.
  */
+import { listOf, sideBySide } from '../_parts/words'
 import { adsMarketName, adsPlaceId, isAdsMarketCode, parseAdsPlaceId, type AdsPlaceSplit } from '@nexus/shared/ads-places'
 import { channelLabel } from '@nexus/shared/channel-label'
 import { formatMoney } from '../_shell/adsMarkets'
@@ -81,12 +82,23 @@ export function withWhere(query: string | URLSearchParams, choice: WhereChoice):
   return rest ? `${rest}&${mine}` : mine
 }
 
-/** A link to another page of the platform that takes the choice along. A link that says its own "where" keeps it. */
+/**
+ * The markets a link takes along that names only channels (`?chs=ebay`): those chosen for these channels, so "eBay" on a page
+ * about Germany leads to eBay Germany. None when it names its markets itself, or when these channels are not in the choice.
+ */
+function marketsAlong(link: URLSearchParams, choice: WhereChoice): string[] {
+  const channels = channelsOf(link.get('chs'))
+  if (!channels.length || isAll(link.get('chs')) || link.has('mks') || link.has('at')) return []
+  if (choice.places) return list(choice.places.filter((p) => channels.includes(p.split('-')[0]!)).map((p) => p.split('-')[1] ?? '').join(','), (v) => v || null)
+  return choice.markets && channels.every((c) => !choice.channels || choice.channels.includes(c)) ? [...choice.markets] : []
+}
+/** A link to another page of the platform that takes the choice along. A link that says its own "where" keeps it; one that names only channels keeps the chosen markets too (`mks=all`: every market on purpose). */
 export function hrefWithWhere(href: string, choice: WhereChoice): string {
   const hashAt = href.indexOf('#')
   const hash = hashAt < 0 ? '' : href.slice(hashAt)
   const [path = '', query = ''] = (hashAt < 0 ? href : href.slice(0, hashAt)).split('?')
-  if (whereFromAddress(new URLSearchParams(query))) return href
+  const own = new URLSearchParams(query)
+  if (whereFromAddress(own)) { const markets = marketsAlong(own, choice); return markets.length ? `${path}?${query}&mks=${markets.join(',')}${hash}` : href }
   return `${path}?${withWhere(query, choice)}${hash}`
 }
 
@@ -210,16 +222,30 @@ export function resolveWhere(asked: WhereChoice, all: readonly AdsPlace[]): Wher
   }
 }
 
+/** Does the choice name this channel alone? Known without the list of places. */
+export const onlyThis = (choice: WhereChoice, channel: string): boolean => (choice.places ? choice.places.length > 0 && choice.places.every((p) => p.split('-')[0] === channel) : choice.channels?.length === 1 && choice.channels[0] === channel)
+
 /** Is this place in the choice? A market of null is a channel's row for every market. */
 export function hasPlace(now: Pick<WhereNow, 'places'>, channel: string, market?: string | null): boolean {
   const c = channel.toLowerCase()
   return now.places.some((p) => p.channel.toLowerCase() === c && (market == null || p.market === market.toUpperCase()))
 }
 
+/**
+ * The same question while the list of places could not be read: what the choice itself says. Without it every shop would be "not
+ * chosen", and a page of eBay would speak of nothing but Google and Meta. Only Amazon and eBay are taken for given; whether the
+ * business has another channel nobody knows then.
+ */
+export function chosenPlace(choice: WhereChoice, channel: string, market?: string | null): boolean {
+  const c = channel.toLowerCase(), m = market?.toUpperCase() ?? null
+  if (choice.places) return choice.places.some((p) => { const [shop, at] = p.split('-'); return shop === c && (m === null || at?.toUpperCase() === m) })
+  return (choice.channels ? choice.channels.includes(c) : c === 'amazon' || c === 'ebay') && (m === null || !choice.markets || choice.markets.includes(m))
+}
+
 // ── words ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** "Italy, France and Spain". */
-export const listWords = (xs: readonly string[]): string => (xs.length < 2 ? xs[0] ?? '' : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+export { listOf as listWords }
 /** "Amazon +2": what a closed list says when its names do not fit. */
 export const shortList = (xs: readonly string[], most = 1): string => (xs.length <= most ? xs.join(', ') : `${xs.slice(0, 1).join('')} +${xs.length - 1}`)
 
@@ -230,9 +256,9 @@ export const channelName = (channel: string, cards: readonly AdsChannel[]): stri
 
 /** The choice in words, for a page's sentences: "Amazon and eBay, all markets", "Amazon Italy and eBay Germany". */
 export function whereWords(choice: WhereChoice, now: WhereNow, cards: readonly AdsChannel[]): string {
-  if (choice.places) return now.places.length ? listWords(now.places.map((p) => p.name)) : 'No place'
+  if (choice.places) return now.places.length ? listOf(now.places.map((p) => p.name)) : 'No place'
   const channels = now.channels.length ? now.channels : choice.channels ?? []
-  return `${choice.channels ? listWords(channels.map((c) => channelName(c, cards))) : 'All channels'}, ${choice.markets ? listWords(choice.markets.map(marketName)) : 'all markets'}`
+  return `${choice.channels ? listOf(channels.map((c) => channelName(c, cards))) : 'All channels'}, ${choice.markets ? listOf(choice.markets.map(marketName)) : 'all markets'}`
 }
 
 /** The closed bar on a phone has room for two words, so it says only what was picked: "Everything", "Amazon +1", "Amazon, Italy", "6 places". */
@@ -280,7 +306,7 @@ export function costOf(places: readonly AdsPlace[]): CostSum {
   return { sums, notRead, hidden }
 }
 /** "€13,340 + £1,622"; '' when no amount is known. */
-export const costWords = (sum: CostSum): string => sum.sums.map((s) => moneyWords(s.currency, s.spendCents)).join(' + ')
+export const costWords = (sum: CostSum): string => sideBySide(sum.sums.map((s) => moneyWords(s.currency, s.spendCents)))
 /** Beside a list's row: its cost, "No ads" when nothing runs there, "Not read" when its numbers never came. */
 export function costNote(places: readonly AdsPlace[]): string {
   const live = places.filter((p) => p.hasAds)
@@ -292,13 +318,13 @@ export function costNote(places: readonly AdsPlace[]): string {
 /** The sentence under the open bar. `days` is the window the costs are of. */
 export function whereFoot(now: WhereNow, days: number, cards: readonly AdsChannel[]): { count: string; text: string } {
   const sum = costOf(now.places)
-  const names = (cs: readonly string[]) => listWords(cs.map((c) => channelName(c, cards)))
+  const names = (cs: readonly string[]) => listOf(cs.map((c) => channelName(c, cards)))
   const said = [
     sum.sums.length ? `ads cost ${costWords(sum)} in ${days} days.` : sum.hidden || !now.places.length ? '' : `the ads cost of the last ${days} days is not read yet.`,
-    sum.sums.length && sum.notRead.length ? `Not read: ${listWords(sum.notRead.map((p) => p.name))}.` : '',
+    sum.sums.length && sum.notRead.length ? `Not read: ${listOf(sum.notRead.map((p) => p.name))}.` : '',
     now.noAds.length ? `${names(now.noAds)} ${now.noAds.length === 1 ? 'has' : 'have'} no ads there.` : '',
     now.noMarket.length ? `${names(now.noMarket)} ${now.noMarket.length === 1 ? 'does' : 'do'} not say a market, so ${now.noMarket.length === 1 ? 'it is' : 'they are'} left out.` : '',
-    now.unknown.length ? `This link also names ${listWords(now.unknown)}: this business has no ads there.` : '',
+    now.unknown.length ? `This link also names ${listOf(now.unknown)}: this business has no ads there.` : '',
   ].filter(Boolean)
   return { count: `${now.places.length} ${now.places.length === 1 ? 'place' : 'places'}`, text: said.join(' ') }
 }
@@ -327,7 +353,7 @@ export function quickPicks(all: readonly AdsPlace[], cards: readonly AdsChannel[
   const europe = markets.filter((m) => regionOf(m) === 'Europe')
   return [
     pick('all', 'All', {}),
-    ...(start.length > 1 && channels.length > start.length ? [pick('start', listWords(start.map((c) => channelName(c, cards))), { channels: start })] : []),
+    ...(start.length > 1 && channels.length > start.length ? [pick('start', listOf(start.map((c) => channelName(c, cards))), { channels: start })] : []),
     ...(channels.length > 1 ? start.map((c) => pick(`only-${c}`, `Only ${channelName(c, cards)}`, { channels: [c] })) : []),
     ...(hasRegions(markets) && europe.length > 1 ? [pick('europe', 'Europe', { markets: europe })] : []),
   ]

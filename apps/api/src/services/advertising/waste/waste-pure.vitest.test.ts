@@ -217,6 +217,10 @@ describe('tiles and rows come from one set (Bid audit M1)', () => {
     // Step 4 — the Protected tile: the rows show=protected answers.
     expect(rows.filter((r) => showMatches(r, 'protected')).map((r) => r.id)).toEqual(['h'])
     expect(rows.filter(isWasting).length).toBe(t.wasting)
+    // `work`: every row that one of the lists shows, and none of the quiet ones.
+    expect(rows.filter((r) => showMatches(r, 'work')).map((r) => r.id)).toEqual(['a', 'b', 'e', 'f', 'h', 'i'])
+    expect(showMatches(row('j', { askOnly: true, waiting: rows[5]!.waiting }), 'work')).toBe(true)
+    expect(showMatches(row('k', { askOnly: true }), 'work')).toBe(false)
   })
   it('money is never added across currencies: several → null, the split per currency and why', () => {
     const t = totalsOf([row('a', {}), row('b', { currency: 'GBP', d: { ...row('x', {}).d!, spendCents: 700 } })], 'wasting', { negated: 0 })

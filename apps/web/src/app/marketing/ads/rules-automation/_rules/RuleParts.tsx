@@ -34,24 +34,32 @@ export function RuleModes({ page, rule, mode, held, onMode }: { page: RulePage; 
   )
 }
 
-export function RuleWhere({ rule, draft, picked, options, held, changeHref, onDraft }: { rule: BidRuleRow; draft: WhereDraft; picked: readonly string[]; options: ScopeOptionsAnswer; held: string | null; changeHref: string; onDraft: (d: WhereDraft) => void }) {
-  const cover = coverOf(draft, picked, options), open = whereOpen(draft), pool = campaignsIn(options, draft.market), codes = [...new Set(options.campaigns.map((c) => c.marketplace).filter((m): m is string => !!m))].sort()
+/** Market, campaigns and products a rule may act on. */
+export function WhereBoxes({ draft, picked, options, held, onDraft }: { draft: WhereDraft; picked: readonly string[]; options: ScopeOptionsAnswer; held: string | null; onDraft: (d: WhereDraft) => void }) {
+  const pool = campaignsIn(options, draft.market), codes = [...new Set(options.campaigns.map((c) => c.marketplace).filter((m): m is string => !!m))].sort()
   const set = (p: Partial<WhereDraft>) => { if (!held) onDraft({ ...draft, ...p }) }
   const line = options.productLines.find((l) => l.id === draft.line), ports = options.portfolios.filter((p) => pool.some((c) => c.portfolioId === p.externalPortfolioId))
   const box = (label: string, value: string, onChange: (v: string) => void, list: Array<{ value: string; label: string }>, more: { searchable?: boolean; placeholder?: string } = {}) => (
     <Field label={label}>{held ? <Button heldReason={held}>{list.find((x) => x.value === value)?.label ?? '–'}</Button> : <Listbox width="100%" ariaLabel={label} value={value} onChange={onChange} options={list} {...more} />}</Field>
   )
   return (
+    <div className="ads-b-where">
+      {box('Market', draft.market, (v) => set({ market: v }), [{ value: '', label: 'All markets' }, ...codes.map((c) => ({ value: c, label: marketName(c) }))])}
+      {box('Campaigns', draft.camps, (v) => set({ camps: v as WhereDraft['camps'] }), [{ value: 'all', label: picked.length ? `The ${picked.length} you picked` : 'All campaigns' }, { value: 'port', label: picked.length ? 'Of them: one portfolio' : 'One portfolio' }, { value: 'camp', label: picked.length ? 'Of them: one campaign' : 'One campaign' }])}
+      {box('Products', draft.prod, (v) => set({ prod: v as WhereDraft['prod'] }), [{ value: 'all', label: 'All products' }, { value: 'line', label: 'One product' }, { value: 'size', label: 'One variation' }])}
+      {draft.camps === 'port' && box('Which portfolio', draft.port, (v) => set({ port: v }), ports.map((p) => ({ value: p.externalPortfolioId, label: `${p.name} (${pool.filter((c) => c.portfolioId === p.externalPortfolioId).length})` })), { searchable: true, placeholder: 'Pick a portfolio' })}
+      {draft.camps === 'camp' && box('Which campaign', draft.camp, (v) => set({ camp: v }), pool.filter((c) => !picked.length || picked.includes(c.id)).map((c) => ({ value: c.id, label: c.name })), { searchable: true, placeholder: 'Pick a campaign' })}
+      {draft.prod !== 'all' && box('Which product', draft.line, (v) => set({ line: v, size: '' }), options.productLines.map((l) => ({ value: l.id, label: l.name })), { searchable: true, placeholder: 'Pick a product' })}
+      {draft.prod === 'size' && box('Which variation', draft.size, (v) => set({ size: v }), (line?.children ?? []).map((c) => ({ value: c.id, label: c.name || c.sku })), { searchable: true, placeholder: 'Pick one' })}
+    </div>
+  )
+}
+
+export function RuleWhere({ rule, draft, picked, options, held, changeHref, onDraft }: { rule: BidRuleRow; draft: WhereDraft; picked: readonly string[]; options: ScopeOptionsAnswer; held: string | null; changeHref: string; onDraft: (d: WhereDraft) => void }) {
+  const cover = coverOf(draft, picked, options), open = whereOpen(draft)
+  return (
     <Card header="Where it may act" headingLevel={3} headerAction={<span className="ads-sub">{open ? 'Pick one more' : cover.hit ? <>Covers <b>{cover.hit}</b> of {cover.of} Amazon campaigns</> : <b className="ads-b-bad">0 campaigns: it can do nothing</b>}</span>}>
-      <div className="ads-b-where">
-        {box('Market', draft.market, (v) => set({ market: v }), [{ value: '', label: 'All markets' }, ...codes.map((c) => ({ value: c, label: marketName(c) }))])}
-        {box('Campaigns', draft.camps, (v) => set({ camps: v as WhereDraft['camps'] }), [{ value: 'all', label: picked.length ? `The ${picked.length} you picked` : 'All campaigns' }, { value: 'port', label: picked.length ? 'Of them: one portfolio' : 'One portfolio' }, { value: 'camp', label: picked.length ? 'Of them: one campaign' : 'One campaign' }])}
-        {box('Products', draft.prod, (v) => set({ prod: v as WhereDraft['prod'] }), [{ value: 'all', label: 'All products' }, { value: 'line', label: 'One product' }, { value: 'size', label: 'One variation' }])}
-        {draft.camps === 'port' && box('Which portfolio', draft.port, (v) => set({ port: v }), ports.map((p) => ({ value: p.externalPortfolioId, label: `${p.name} (${pool.filter((c) => c.portfolioId === p.externalPortfolioId).length})` })), { searchable: true, placeholder: 'Pick a portfolio' })}
-        {draft.camps === 'camp' && box('Which campaign', draft.camp, (v) => set({ camp: v }), pool.filter((c) => !picked.length || picked.includes(c.id)).map((c) => ({ value: c.id, label: c.name })), { searchable: true, placeholder: 'Pick a campaign' })}
-        {draft.prod !== 'all' && box('Which product', draft.line, (v) => set({ line: v, size: '' }), options.productLines.map((l) => ({ value: l.id, label: l.name })), { searchable: true, placeholder: 'Pick a product' })}
-        {draft.prod === 'size' && box('Which variation', draft.size, (v) => set({ size: v }), (line?.children ?? []).map((c) => ({ value: c.id, label: c.name || c.sku })), { searchable: true, placeholder: 'Pick one' })}
-      </div>
+      <WhereBoxes draft={draft} picked={picked} options={options} held={held} onDraft={onDraft} />
       <p className="ads-sub ads-b-now">Now: <Refs row={rule} set="scope" />{draft.camps === 'port' && ' A campaign without a portfolio is never reached.'}{picked.length > 0 && <> You picked the campaigns one by one: <AdsLink className="ads-link" href={changeHref}>change them</AdsLink>.</>}</p>
     </Card>
   )

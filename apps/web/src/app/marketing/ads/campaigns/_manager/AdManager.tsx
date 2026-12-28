@@ -64,6 +64,10 @@ export function AdManager() {
   const places = view.days ? own.data : where.list.answer
   const testMode = where.places.some((p) => isAdsTestMode(p.whyReadOnly))
   const [dock, setDock] = useState(false)
+  // On eBay the tab counts listings, with an ad or without; the server counts ads, and a listing can have two.
+  const [listed, setListed] = useState<number | null>(null)
+  // The same set as long as the markets are the same: a new one empties what is ticked in the list.
+  const names = where.markets.join(), chosen = useMemo(() => (names ? new Set(names.split(',')) : null), [names])
   const [graphLines, setGraphLines] = useState<MetricKey[]>(['spend', ''])
   useEffect(() => { setGraphLines(stored(LINES_KEY, (x) => (Array.isArray(x) ? (x as string[]) : []), stored('h10-am-graph-metrics', metricsFromOld, [])).slice(0, 2)) }, [])
 
@@ -90,16 +94,16 @@ export function AdManager() {
   if (look) return page(<LookPage channel={look} days={range} />)
 
   const own30 = { from: view.days?.from ?? places?.window.from ?? ymd(range.start), to: view.days?.to ?? places?.window.to ?? ymd(range.end) }
-  const list = listings ? <EbayListings q={view.q} onWords={(q) => set({ q })} markets={where.markets.length ? new Set(where.markets) : null} days={own30} phone={phone} testMode={testMode} tools={tools} onChanged={changed} /> : ours
+  const list = listings ? <EbayListings onCount={setListed} q={view.q} onWords={(q) => set({ q })} markets={chosen} days={own30} phone={phone} testMode={testMode} tools={tools} onChanged={changed} /> : ours
 
   const age = answer && places ? ageWords(places.places.filter((p) => answer.places.some((x) => x.id === p.id))) : ''
   const shown = <>
     <Stamps channels={where.channels} />
     <div className="am-levels" ref={levels}>
-      <Tabs ariaLabel="Show by" overflow="scroll" active={level} onChange={(l) => set({ level: l as AdsManagerLevel })} tabs={LEVELS.filter((l) => l !== 'portfolios' || !onlyEbay).map((l) => ({ id: l, label: levelWords(l, onlyEbay).tab, count: tabs.data?.tabs[l] ?? undefined }))} />
-      <div className="r"><Button size="sm" onClick={() => router.push(`${ADS}/rules-automation/bid/new-bid`)}><Workflow size={13} aria-hidden /> New rule</Button><Button size="sm" variant="primary" onClick={() => router.push(onlyEbay ? `${ADS}/ebay/campaigns/new` : `${ADS}/campaign-builder`)}><Plus size={14} aria-hidden /> New campaign</Button></div>
+      <Tabs ariaLabel="Show by" overflow="scroll" active={level} onChange={(l) => set({ level: l as AdsManagerLevel })} tabs={LEVELS.filter((l) => l !== 'portfolios' || !onlyEbay).map((l) => ({ id: l, label: levelWords(l, onlyEbay).tab, count: (onlyEbay && l === 'ads' ? listed : tabs.data?.tabs[l]) ?? undefined }))} />
+      <div className="r"><Button size="sm" onClick={() => router.push(onlyEbay ? `${ADS}/ebay/automation/rules/new` : `${ADS}/rules-automation/bid/new-bid`)}><Workflow size={13} aria-hidden /> New rule</Button><Button size="sm" variant="primary" onClick={() => router.push(`${ADS}/create`)}><Plus size={14} aria-hidden /> New campaign</Button></div>
     </div>
-    {testMode && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops" action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Change it in Ads settings</Button>}>You can try every button. Changes stay in Nexus.</Banner>}
+    {testMode && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops" action={<Button size="sm" onClick={() => router.push('/marketing/ads/settings?tab=connections')}>Change it in Ads settings</Button>}>You can try every button. Changes stay in Nexus.</Banner>}
     {summary.error && !summary.data ? <NotRead what="The numbers" why={summary.error} again={() => summary.again()} />
       : tiles ? <Tiles tiles={tiles} days={summary.data!.comparison?.days ?? null} on={view.graph ? onGraph : NONE} onPress={pressTile} />
         : <TilesReading />}

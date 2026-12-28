@@ -13,7 +13,7 @@ import type { Suggestion } from '../../suggestions/_shared/types'
 import { heldWhy, isTest, shopHeldWhy, type Step } from '../_manager/changes'
 import { count, dayWords, money, percent, readNumber, whenCap } from '../_manager/format'
 import type { Opening } from '../_manager/windows/Windows'
-import { Card, Go, NotRead, Planned, Reading, Table } from '../_manager/parts'
+import { Card, Go, NotRead, Reading, Table } from '../_manager/parts'
 import { noteChange, useAgain, useRead } from '../_manager/read'
 import { ASKS_ITSELF, MODES, modeWords } from '../_manager/rules'
 import { MODE_OF_LEVEL, type RuleLevel } from '../../rules-automation/bid/rules/bidRulesModel'
@@ -24,6 +24,7 @@ import { POSTURE_WORDS, lockPlan, posturePlan, rateLimitsPlan, type Part, type P
 import { driftWords, ebayAsk, ruleAsk, type Drift, type EbayProposal } from './waiting'
 import { Waiting } from './Waiting'
 import { serverWords } from '../../_shared/serverWords'
+import { Planned } from '../../_parts/Planned'
 import { NEEDS_MONEY } from '../../_shared/whole'
 
 const ADS = '/marketing/ads'
@@ -43,7 +44,7 @@ export function placeOf(w: AdsOneWorker): string {
     default: return w.all != null ? `${w.all} ${w.all === 1 ? 'campaign' : 'campaigns'}` : 'Picked campaigns'
   }
 }
-const hrefOf = (w: AdsOneWorker) => (w.kind === 'plan' ? `${ADS}/rules-automation/dayparting` : w.kind === 'nexus' ? `${ADS}/budget-manager` : w.kind === 'brain' ? `${ADS}/autopilot` : `${ADS}/rules-automation/${TAB[w.changes]}?rule=${encodeURIComponent(w.id)}`)
+const hrefOf = (w: AdsOneWorker) => (w.kind === 'plan' ? `${ADS}/rules-automation/dayparting` : w.kind === 'nexus' ? `${ADS}/budget-manager` : w.kind === 'brain' ? `${ADS}/ai-advertising?tab=brain` : `${ADS}/rules-automation/${TAB[w.changes]}?rule=${encodeURIComponent(w.id)}`)
 
 const questions = (of: 'campaign' | 'portfolio', id: string) => `/advertising/suggestions?${new URLSearchParams({ status: 'pending', [of]: id, limit: '1000' })}`
 /** What works here, from strong to weak. `modes`: the mode can be changed here, and each rule says how many questions wait (the page of a portfolio). */
@@ -149,7 +150,7 @@ export function EbayAutomation({ stamp, line: l, onSteps, onChanged }: Omit<Auto
       <Waiting asks={asks} onRead={() => read.again()} all={asks.length} of="this campaign" test={test} held={held} onChanged={onChanged} />
       {d.rateDiscovery && <RateFinder f={d.rateDiscovery} currency={l.currency} />}
       {l.status !== 'ended' && <Card title="Not the same as at eBay" sub={d.drifts.length ? 'Somebody changed it at eBay. You say what is right.' : undefined}>
-        {!d.drifts.length ? <p className="am-sub">All is the same: eBay has what Nexus set last.</p> : <Table min={660} label="Not the same" density="roomy" stackOnPhone columns={['What', 'In Nexus', 'At eBay', '']} widths={['40%', '16%', '16%', '28%']} align={[undefined, 'right', 'right', 'right']} rows={d.drifts.map((x) => { const w = driftWords(x, names, l.currency), key = `${x.kind}${x.listingId ?? ''}`; return { id: key, cells: [<b key="w">{w.what}</b>, w.nexus, w.ebay, fixed[key] ? <Tag key="f" tone={/^(Taken|Sent)/.test(fixed[key]!) ? 'positive' : 'danger'}>{fixed[key]}</Tag> : <span key="a" className="am-ends"><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'accept')}>Take eBay’s</Go><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'reapply')}>Send mine again</Go></span>] } })} />}
+        {!d.drifts.length ? <p className="am-sub">All is the same: eBay has what Nexus set last.</p> : <Table min={660} label="Not the same" density="roomy" stackOnPhone columns={['What', 'In Nexus', 'At eBay', '']} widths={['40%', '16%', '16%', '28%']} align={[undefined, 'right', 'right', 'right']} rows={d.drifts.map((x) => { const w = driftWords(x, names, l.currency), key = `${x.kind}${x.listingId ?? ''}`; return { id: key, cells: [<b key="w">{w.what}</b>, w.nexus, w.ebay, fixed[key] ? <Tag key="f" tone={/^(Taken|Sent)/.test(fixed[key]!) ? 'positive' : 'danger'}>{fixed[key]}</Tag> : <span key="a" className="am-ends"><Go size="sm" busy={busy === key} heldReason={held ?? (x.nexusValue === undefined ? NEEDS_MONEY : null)} onClick={() => void repair(x, 'accept')}>Take eBay’s</Go><Go size="sm" busy={busy === key} heldReason={held ?? (x.nexusValue === undefined ? NEEDS_MONEY : null)} onClick={() => void repair(x, 'reapply')}>Send mine again</Go></span>] } })} />}
       </Card>}
     </div>
   )

@@ -133,10 +133,11 @@ export async function marketsOf(raw: string): Promise<string[] | { error: string
 
 const acosOf = (spend: number, sales: number) => (sales > 0 ? Math.round((spend / sales) * 1000) / 10 : null)
 
-export function planProductOf(p: EngineProduct, facts: Pick<MarketFacts, 'pauses'>): PlanProduct {
+export function planProductOf(p: EngineProduct, facts: Pick<MarketFacts, 'pauses' | 'olderBid'>): PlanProduct {
   return {
     productId: p.productId, market: p.market, label: p.sku || p.name, facts: p.facts, portfolioId: p.portfolioId, storedFor: p.storedFor,
     paused: new Set(facts.pauses.keys()), brainRuns: p.enrolled && leverActs(p.lever),
+    olderBid: (campaignId, portfolioId) => facts.olderBid(campaignId, portfolioId, p.productId),
   }
 }
 

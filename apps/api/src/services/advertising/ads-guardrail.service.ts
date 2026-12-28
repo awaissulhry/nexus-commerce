@@ -16,6 +16,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { done, refused, type ServiceOutcome } from '../automation/service-outcome.js'
+import { onceMore } from './once-more.js'
 
 export const SPEND_CEILING_GRAINS: readonly string[] = ['CAMPAIGN', 'LINE', 'PORTFOLIO', 'MARKET']
 export const BID_POLICY_GRAINS: readonly string[] = ['LINE', 'PORTFOLIO', 'MARKET']
@@ -94,11 +95,12 @@ export async function setBidPolicy(b: BidPolicyInput, actor: string): Promise<Se
     return refused(400, { error: `minBidCents (${b.minBidCents}¢) is above maxBidCents (${b.maxBidCents}¢)` })
   }
   const before = await prisma.adBidPolicy.findUnique({ where: { grain_scopeId: workspaceKey({ grain: b.grain, scopeId: b.scopeId }) } })
-  const row = await prisma.adBidPolicy.upsert({
-    where: { grain_scopeId: workspaceKey({ grain: b.grain, scopeId: b.scopeId }) },
-    create: { grain: b.grain, scopeId: b.scopeId, label: b.label.trim(), minBidCents: b.minBidCents ?? null, maxBidCents: b.maxBidCents ?? null, enabled: b.enabled ?? true, note: b.note ?? null, createdBy: 'operator' },
-    update: { label: b.label.trim(), minBidCents: b.minBidCents ?? null, maxBidCents: b.maxBidCents ?? null, ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(b.note !== undefined ? { note: b.note } : {}) },
-  })
+  const { grain, scopeId } = b, label = b.label.trim()
+  const row = await onceMore(() => prisma.adBidPolicy.upsert({
+    where: { grain_scopeId: workspaceKey({ grain, scopeId }) },
+    create: { grain, scopeId, label, minBidCents: b.minBidCents ?? null, maxBidCents: b.maxBidCents ?? null, enabled: b.enabled ?? true, note: b.note ?? null, createdBy: 'operator' },
+    update: { label, minBidCents: b.minBidCents ?? null, maxBidCents: b.maxBidCents ?? null, ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(b.note !== undefined ? { note: b.note } : {}) },
+  }))
   await audit(actor, 'set_bid_policy', 'BID_POLICY', row.id, config(before), config(row), `${row.grain} ${row.label}: ${row.minBidCents ?? '–'}¢…${row.maxBidCents ?? '–'}¢${row.enabled ? '' : ' (off)'}`)
   return done({ policy: row })
 }

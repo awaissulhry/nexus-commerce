@@ -11,7 +11,28 @@
  *             store `targetAcos: 30` and a `campaignIds` list, and the handler refuses both, so every such rule was
  *             inert. "Max Impressions", "Max Orders" and "Custom" have no engine in Nexus: no rule is created and the
  *             answer says so ("not running yet"). They used to store `set_bid_strategy`, which nothing handles.
+ *   · A campaign that a screen makes is born "Dynamic bids - down only". The route says it, whatever its caller sends
+ *             (`downOnly…`); the services keep their three strategies for the other callers.
  */
+
+/** The strategy every campaign made on a screen starts with: Amazon may lower a bid, never raise it. */
+export const SCREEN_BIDDING = 'legacyForSales' as const
+
+/** A launch body of the wizard, Quick or Guided without a strategy of its own: the launch then takes down only. */
+export function downOnlyCampaigns<T extends object>(body: T): T {
+  const campaigns = (body as { campaigns?: unknown })?.campaigns
+  if (!Array.isArray(campaigns)) return body
+  return { ...body, campaigns: campaigns.map((c) => {
+    if (!c || typeof c !== 'object') return c
+    const { biddingStrategy: _asked, ...rest } = c as Record<string, unknown>
+    return rest
+  }) }
+}
+
+/** The plan of a copy: its campaigns take everything of their sources but the strategy. */
+export function downOnlyPlan<T extends { campaigns: Array<{ biddingStrategy: string | null }> }>(plan: T): T {
+  return { ...plan, campaigns: plan.campaigns.map((c) => (c.biddingStrategy === 'LEGACY_FOR_SALES' ? c : { ...c, biddingStrategy: 'LEGACY_FOR_SALES' })) }
+}
 
 export function launchMarketRefusal(market: unknown): string | null {
   const m = typeof market === 'string' ? market.trim() : ''

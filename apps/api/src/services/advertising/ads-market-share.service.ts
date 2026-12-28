@@ -28,8 +28,12 @@
  *
  * 3. **ASIN-level rows only.** The table holds brand-level rows (`asin IS NULL`) beside ASIN-level
  *    ones for the same query and week. Summing both counts the same impressions twice.
+ *
+ * 4. **The market of a search is counted once.** Amazon repeats it on the row of each of our products; adding it up made our part
+ *    smaller by the number of our products there. The rows come from sqp-once.ts, as in Coverage and in the report.
  */
 import prisma from '../../db.js'
+import { sqpBySearch } from './sqp-once.js'
 
 /** A week holding less than this share of the window's median row count cannot be compared. */
 const THIN_COVERAGE = 0.25
@@ -56,7 +60,7 @@ export interface ShareStage {
 
 export interface ShareWeek {
   week: string
-  /** Query rows Amazon delivered for this week. The scale every share below is computed over. */
+  /** Searches Amazon sent for this week. The scale every share below is computed over. */
   rows: number
   impressionShare: number | null
   clickShare: number | null
@@ -127,19 +131,16 @@ export async function marketShare(opts: {
       imp_b: number; imp_t: number; clk_b: number; clk_t: number
       cart_b: number; cart_t: number; buy_b: number; buy_t: number
     }>>(`
-      SELECT TO_CHAR("startDate", 'YYYY-MM-DD') AS week, COUNT(*)::int AS rows,
-             SUM("impressionsBrand")::bigint AS imp_b, SUM("impressionsTotal")::bigint AS imp_t,
-             SUM("clicksBrand")::bigint      AS clk_b, SUM("clicksTotal")::bigint      AS clk_t,
-             SUM("cartAddsBrand")::bigint    AS cart_b, SUM("cartAddsTotal")::bigint   AS cart_t,
-             SUM("purchasesBrand")::bigint   AS buy_b, SUM("purchasesTotal")::bigint   AS buy_t
-      FROM "SearchQueryPerformance"
-      WHERE "marketplace" = $1 AND "asin" IS NOT NULL
+      SELECT TO_CHAR(x.week, 'YYYY-MM-DD') AS week, COUNT(*)::int AS rows,
+             SUM(x.impressions_ours)::bigint AS imp_b, SUM(x.impressions_market)::bigint AS imp_t, SUM(x.clicks_ours)::bigint AS clk_b, SUM(x.clicks_market)::bigint AS clk_t,
+             SUM(x.cartadds_ours)::bigint AS cart_b, SUM(x.cartadds_market)::bigint AS cart_t, SUM(x.purchases_ours)::bigint AS buy_b, SUM(x.purchases_market)::bigint AS buy_t
+      FROM (${sqpBySearch('s."marketplace" = $1')}) x
       GROUP BY 1 ORDER BY 1 DESC LIMIT $2`, market, weeksWanted),
 
     prisma.$queryRawUnsafe<Array<{ marketplace: string; last: Date | null; weeks: number; queries: number }>>(`
       SELECT "marketplace", MAX("startDate") AS last,
              COUNT(DISTINCT "startDate")::int AS weeks, COUNT(DISTINCT "searchQuery")::int AS queries
-      FROM "SearchQueryPerformance" WHERE "asin" IS NOT NULL
+      FROM "SearchQueryPerformance" WHERE "asin" IS NOT NULL AND "reportPeriod" = 'WEEK'
       GROUP BY 1 ORDER BY 1`),
   ])
 
@@ -175,13 +176,9 @@ export async function marketShare(opts: {
     ? await prisma.$queryRawUnsafe<Array<{
       query: string; mkt: number; ours: number; clk: number; buy_t: number; buy_b: number
     }>>(`
-      SELECT "searchQuery" AS query,
-             SUM("impressionsTotal")::bigint AS mkt, SUM("impressionsBrand")::bigint AS ours,
-             SUM("clicksBrand")::bigint AS clk,
-             SUM("purchasesTotal")::bigint AS buy_t, SUM("purchasesBrand")::bigint AS buy_b
-      FROM "SearchQueryPerformance"
-      WHERE "marketplace" = $1 AND "asin" IS NOT NULL AND "startDate" = $2::date
-      GROUP BY 1 ORDER BY 2 DESC LIMIT $3`, market, newest.week, queryLimit)
+      SELECT x.term AS query, x.impressions_market::bigint AS mkt, x.impressions_ours::bigint AS ours, x.clicks_ours::bigint AS clk, x.purchases_market::bigint AS buy_t, x.purchases_ours::bigint AS buy_b
+      FROM (${sqpBySearch('s."marketplace" = $1 AND s."startDate" = $2::date')}) x
+      ORDER BY 2 DESC, 1 LIMIT $3`, market, newest.week, queryLimit)
     : []
 
   const queries: ShareQuery[] = queryRows.map((r) => ({
@@ -216,7 +213,7 @@ export async function marketShare(opts: {
     'Amazon reports the market’s total and our slice of it. It never names another brand, so a competitor-by-competitor comparison is not derivable from this feed — what is shown is our own share on a query, including on a competitor’s brand name.',
   ]
   if (thinWeeks.length) {
-    caveats.push(`${thinWeeks.length === 1 ? 'One week is' : `${thinWeeks.length} weeks are`} below ${thinBelow} query rows against a window median of ${medianRows} and cannot be compared with the rest: ${thinWeeks.join(', ')}.`)
+    caveats.push(`${thinWeeks.length === 1 ? 'One week is' : `${thinWeeks.length} weeks are`} below ${thinBelow} searches against a window median of ${medianRows} and cannot be compared with the rest: ${thinWeeks.join(', ')}.`)
   }
   if (mine?.lagDays != null && mine.lagDays > 21) {
     caveats.push(`This market's newest week is ${mine.lagDays} days old — late even for a weekly feed published in arrears.`)

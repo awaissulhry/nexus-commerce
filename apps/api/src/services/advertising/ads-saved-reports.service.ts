@@ -301,7 +301,11 @@ export async function restoreVersion(id: string, version: number): Promise<Saved
 export async function archiveSavedReport(id: string): Promise<void> {
   const existing = await prisma.savedReport.findUnique({ where: { id } })
   if (!existing) throw new SavedReportError('Saved report not found', 404)
-  await prisma.savedReport.update({ where: { id }, data: { isArchived: true } })
+  // Its mails end with it: the report is gone from every list, so nobody could find and stop a mail that goes on.
+  await prisma.$transaction([
+    prisma.reportSchedule.updateMany({ where: { savedReportId: id, isActive: true }, data: { isActive: false } }),
+    prisma.savedReport.update({ where: { id }, data: { isArchived: true } }),
+  ])
 }
 
 export async function markRun(id: string): Promise<void> {

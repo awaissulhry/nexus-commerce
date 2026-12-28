@@ -43,6 +43,29 @@ export interface ContestFlags {
   hasEvidence: boolean
 }
 
+/** What a contest needs before a page may say "the second one only costs". */
+export const CLEAR = {
+  /** The one that stays sold at least once, on this many clicks. */
+  stayClicks: 5,
+  /** Another one that sold nothing had at least this many clicks. */
+  goClicks: 5,
+  /** Another one that sold costs at least this many times as much for its sales. */
+  acosTimes: 1.2,
+} as const
+export interface ClearInput { clicks: number; orders: number; spendCents: number; acos: number | null; /** How many other products its ad group shows. */ alsoSells: number }
+export type ContestClear = 'clear' | 'look' | 'unknown'
+/**
+ * How clear it is which one stays. `unknown`: nobody was seen, so nobody knows. `clear`: the product is known, the one that stays sells,
+ * each other one that cost money sold nothing or costs clearly more, and none of them shows another product, which a stop there would
+ * hide too. All the rest is for a person to look at. Pure.
+ */
+export function clearOf(c: { productKnown: boolean; hasEvidence: boolean; stay: ClearInput; others: readonly ClearInput[] }): ContestClear {
+  if (!c.hasEvidence) return 'unknown'
+  const { stay } = c, spent = c.others.filter((o) => o.spendCents > 0)
+  const worse = (o: ClearInput) => (o.orders === 0 ? o.clicks >= CLEAR.goClicks : o.acos != null && stay.acos != null && o.acos >= stay.acos * CLEAR.acosTimes)
+  return c.productKnown && stay.orders > 0 && stay.clicks >= CLEAR.stayClicks && spent.length > 0 && spent.every(worse) && c.others.every((o) => o.alsoSells === 0) ? 'clear' : 'look'
+}
+
 export function contestFlags(contenders: FlagInput[]): ContestFlags {
   const keys = new Set(contenders.map((c) => c.portfolioId ?? NO_PORTFOLIO))
   const real = [...keys].filter((k) => k !== NO_PORTFOLIO).length

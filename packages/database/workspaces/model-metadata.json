@@ -7183,6 +7183,14 @@
       "fields": []
     },
     {
+      "name": "AdsAlertMark",
+      "fields": []
+    },
+    {
+      "name": "AdsAlertLimit",
+      "fields": []
+    },
+    {
       "name": "AdBlueprintApplication",
       "fields": []
     },

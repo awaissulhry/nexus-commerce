@@ -3,7 +3,7 @@ import { pressHooks } from '../services/advertising/person-window.js'
 import { rightsOf } from './advertising-manager.routes.js'
 import { seesRight } from '../lib/auth/sees-money.js'
 import { changeRefusal, mailRefusal, refusalFor, reportRefusal, takeMail } from '../services/advertising/ads-report-maker.js'
-import { snapshotWithoutMoney, wordsWithoutAmounts } from '../services/advertising/one/history.js'
+import { refusalWithoutAmounts, snapshotWithoutMoney, withoutAmounts, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import { FIELDS } from '@nexus/shared/permissions'
 /**
@@ -1308,6 +1308,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       // 'ALL' and an empty value both mean the ratio view; a bad code is not silently a market.
       marketplace: market && market !== 'ALL' && /^[A-Z]{2,12}$/.test(market) ? market : null,
       node: q.node ?? null,
+      brand: q.brand ?? null,
       weeks: q.weeks ? Number(q.weeks) : undefined,
     })
   })
@@ -1384,7 +1385,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         search: q.search ?? null, groupBy: list(q.groupBy), columns: list(q.columns),
         sort: null, page: 1,
         compare: (q.compare === 'none' || q.compare === 'yoy' ? q.compare : 'previous'),
-        metrics: list(q.metrics),
+        metrics: list(q.metrics), currency: q.currency ?? null,
       }, seesRight(request))
       reply.header('Cache-Control', 'private, max-age=60')
       return out
@@ -1688,7 +1689,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   // Upload → PREVIEW. Parses, stages and reports the arithmetic. Writes nothing
   // that any report can see until the operator commits.
-  fastify.post('/advertising/reporting/imports/preview', async (request, reply) => {
+  // A file of some months has many lines: more than the 1 MB a request may have elsewhere.
+  fastify.post('/advertising/reporting/imports/preview', { bodyLimit: 30 * 1024 * 1024 }, async (request, reply) => {
     const body = request.body as { fileName?: string; content?: string }
     const svc = await import('../services/advertising/ads-console-import.service.js')
     try {
@@ -1916,10 +1918,12 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
    * BID.S5 — bid-bounds policies at MARKET/PORTFOLIO/LINE grain (the campaign grain is the
    * Campaign columns, edited via the guardrails PATCH). Same CRUD shape as the spend ceilings.
    */
-  fastify.get('/advertising/bid-policies', async (_request, reply) => {
+  fastify.get('/advertising/bid-policies', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     const { listBidPolicies } = await import('../services/advertising/ads-guardrail.service.js')
-    return listBidPolicies()
+    const all = await listBidPolicies()
+    // A lowest and a highest bid are money of the ads, here as in the limits of the Ads settings.
+    return rightsOf(request).adSpend ? all : { policies: all.policies.map(({ minBidCents: _low, maxBidCents: _high, ...p }) => p) }
   })
 
   fastify.put('/advertising/bid-policies', async (request, reply) => {
@@ -2159,15 +2163,17 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       cur.byReason[r.reason] = (cur.byReason[r.reason] ?? 0) + r.count
       if (r.lastAt > cur.lastAt) { cur.lastAt = r.lastAt; cur.lastReason = r.lastReason }
     }
+    // A refusal is a sentence with the bid and the limit in it, some of them as bare numbers: no list of names finds them.
+    const sees = rightsOf(request).adSpend, said = (reason: string) => (sees ? reason : refusalWithoutAmounts(withoutAmounts(reason)))
     return {
       recordStarts: '2026-08-15',
       windowDays: days,
       byKind: byKind.map((g) => ({ deniedAt: g.deniedAt, count: g._count._all })),
-      recent,
+      recent: recent.map((r) => ({ ...r, ...(sees ? {} : { payloadValueCents: undefined }), reason: said(r.reason) })),
       // 🔴 A refusal is never a failure. Nothing in here may be folded into a failure rate.
       automation: {
         recordStarts: '2026-08-16',
-        byActor: [...byActor.values()].sort((a, b) => b.total - a.total),
+        byActor: [...byActor.values()].sort((a, b) => b.total - a.total).map((a) => ({ ...a, lastReason: said(a.lastReason) })),
         byDay: autoRows.map((r) => ({ dayUtc: r.dayUtc, actorId: r.actorId, reason: r.reason, count: r.count })),
       },
     }

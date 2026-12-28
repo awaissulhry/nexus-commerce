@@ -1,26 +1,16 @@
-/**
- * Share of Voice — the Rules & Automation tab for SOV rules.
- *
- * U3 (2026-08-18) — this route now mounts `SovRulesClient`: page header · tab bar · ONE rules card,
- * which is what Helium 10's Share of Voice tab is (study
- * `docs/2026-08-16-ra-h10-reference-study.md` §3.9).
- *
- * `ShareOfVoiceClient` — the fourteen-block market-share report this replaced — is PARKED, not
- * deleted: the files sit untouched beside this one, each with a PARKED header, and
- * `docs/2026-08-16-ra-parked-sections.md` names where each section is headed (Analytics › Coverage,
- * Reporting). Every SOV endpoint is still served.
- *
- * Suspense stays: the client reads `useSearchParams`.
- */
-import { Suspense } from 'react'
-import { SovRulesClient } from './SovRulesClient'
+/** Share of voice is a part of the page Rank & share: every old address opens what it opened, there. */
+import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { workspaceHref } from '@/lib/workspaces/paths'
+import { makerHref } from '../_maker/kinds'
+import { fromShareOfVoice } from '../keyword-tracker/address'
 
 export const dynamic = 'force-dynamic'
 
-export default function Page() {
-  return (
-    <Suspense fallback={null}>
-      <SovRulesClient />
-    </Suspense>
-  )
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(await searchParams)) { const one = Array.isArray(v) ? v[0] : v; if (one !== undefined) q.set(k, one) }
+  // An old link that makes or changes a rule of this page goes on to the rule maker.
+  const to = q.get('ruleId') || q.get('builder') === 'new' ? makerHref('sov', { ruleId: q.get('ruleId'), market: q.get('market') }) : `/marketing/ads/rules-automation/keyword-tracker?${fromShareOfVoice(q.toString())}`
+  redirect(workspaceHref((await headers()).get('x-nexus-page-workspace'), to))
 }

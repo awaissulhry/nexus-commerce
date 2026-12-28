@@ -27,6 +27,7 @@ import { RowMenu, type MenuAt } from './RowMenu'
 import { Go, NotRead, Reading, useCopy } from './parts'
 import { getJson, linesPath, useChoices, useCompare, useLines } from './read'
 import { isLine, lineRow, productRows, totalRows, type Opened, type Row } from './rows'
+import { searchUse } from './searchUse'
 import type { Outcome } from './send'
 import { wrote } from './send'
 import { bidPlan, type SmallLine } from './small'
@@ -171,7 +172,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
     pick: (key, values) => { const filters = { ...view.filters }; if (values.length) filters[key] = values; else delete filters[key]; set({ filters }) },
     range: (key, r) => { const ranges = { ...view.ranges }; if (r) ranges[key] = r; else delete ranges[key]; set({ ranges }) },
     type: (key, words) => setTyped((t) => ({ ...t, [key]: words })),
-  }, scope), [level, view, choices.data, typed, set, scope?.in, scope?.groups]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, scope, onlyEbay), [level, view, choices.data, typed, set, scope?.in, scope?.groups, onlyEbay]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── one line's product: its campaigns, read when it is opened ──
   const expand = useCallback((p: AdsManagerProductLine) => {
@@ -280,8 +281,8 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
     }
     if (level === 'products') { const ps = of<AdsManagerProductLine>('products'), ids = ps.map((p) => p.id); return <>{doing(`Goal and mode of ${ps.length}…`, () => open({ kind: 'goals', products: ps }), { primary: true })}{doing('Budgets…', () => open({ kind: 'change', products: ids, what: 'budget' }))}{doing('Sleep or pause…', () => open({ kind: 'change', products: ids, what: 'onoff' }))}<span className="am-small am-sub">{count(ps.reduce((a, p) => a + Object.values(p.campaigns).reduce((x, y) => x + y, 0), 0))} campaigns behind them</span></> }
     if (level === 'portfolios') { const ps = of<AdsManagerPortfolioLine>('portfolios').filter((p) => p.portfolio); return <>{doing('Change the cap…', () => open({ kind: 'cap', line: ps[0]! }), { why: ps.length === 1 ? null : 'One cap at a time' })}{doing('Put a rule on it…', () => open({ kind: 'where', portfolio: ps[0]! }), { why: ps.length === 1 ? null : 'A rule works in one place: pick one portfolio' })}{doing('Archive…', () => open({ kind: 'archive', lines: ps }), { why: ps.length ? null : '“No portfolio” is no portfolio' })}</> }
-    if (level === 'searches') { const ss = of<AdsManagerSearchLine>('searches'), fresh = ss.filter((s) => s.state === 'new' && s.channel === 'AMAZON'); const why = fresh.length ? null : 'Only new searches of Amazon can be used here'; return <>{doing(`Make ${fresh.length} ${fresh.length === 1 ? 'keyword' : 'keywords'}…`, () => open({ kind: 'keyword', lines: fresh }), { primary: true, why })}{doing(`Block ${fresh.length}…`, () => open({ kind: 'block', lines: fresh }), { why })}</> }
-    if (level === 'keywords') { const ks = of<AdsManagerKeywordLine>('keywords'); return <>{doing(`Change bid of ${ks.length}…`, () => open({ kind: 'bids', lines: ks }), { primary: true })}{doing('Use Amazon’s idea…', () => open({ kind: 'bids', lines: ks, how: 'idea' }))}{run(ks).slice(0, 2)}{doing('Only I set it…', () => open({ kind: 'mode', to: 'MANUAL', lines: ks }))}{run(ks)[2]}</> }
+    if (level === 'searches') { const { lines: fresh, why: no } = searchUse(of<AdsManagerSearchLine>('searches')), why = no ?? fresh.map(heldWhy).find(Boolean) ?? null; return <>{doing(`Make ${fresh.length} ${fresh.length === 1 ? 'keyword' : 'keywords'}…`, () => open({ kind: 'keyword', lines: fresh }), { primary: true, why })}{doing(`Block ${fresh.length}…`, () => open({ kind: 'block', lines: fresh }), { why })}</> }
+    if (level === 'keywords') { const ks = of<AdsManagerKeywordLine>('keywords'); return <>{doing(`Change bid of ${ks.length}…`, () => open({ kind: 'bids', lines: ks }), { primary: true })}{ks.some((k) => k.channel === 'AMAZON') && doing('Use Amazon’s idea…', () => open({ kind: 'bids', lines: ks, how: 'idea' }))}{run(ks).slice(0, 2)}{ks.some((k) => k.channel === 'AMAZON') && doing('Only I set it…', () => open({ kind: 'mode', to: 'MANUAL', lines: ks }))}{run(ks)[2]}</> }
     if (level === 'groups') { const gs = of<AdsManagerGroupLine>('groups'); return <>{doing(`Start bid of ${gs.length}…`, () => open({ kind: 'bids', lines: gs }), { primary: true })}{run(gs)}</> }
     return <>{run(of<SmallLine>('ads'))}</>
   }
@@ -299,7 +300,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
     if (l.level === 'products') return [
       { id: 'o', label: 'Do I earn?', onSelect: () => open({ kind: 'product', id: l.id, tab: 'money' }) }, { id: 'g', label: 'Goal and mode…', onSelect: () => open({ kind: 'product', id: l.id, tab: 'goal' }) }, { id: 'c', label: 'See its campaigns', onSelect: () => campaignsOf(l) },
       { id: 'b', label: 'Budgets of all its campaigns…', onSelect: () => open({ kind: 'change', products: [l.id], what: 'budget' }) }, { id: 's', label: 'Sleep or pause all…', onSelect: () => open({ kind: 'change', products: [l.id], what: 'onoff' }) },
-      { id: 'n', label: 'New campaign for it…', href: inBusiness(`${ADS}/campaign-builder`) }, sep, { id: 'p', label: 'Open the product in Commerce', href: inBusiness(`/products/${l.id}/edit`), target: '_blank' },
+      { id: 'n', label: 'New campaign for it…', href: inBusiness(`${ADS}/create`) }, sep, { id: 'p', label: 'Open the product in Commerce', href: inBusiness(`/products/${l.id}/edit`), target: '_blank' },
     ]
     if (l.level === 'portfolios') {
       const see: MenuItemDef = { id: 's', label: 'See its campaigns', onSelect: () => set({ level: 'campaigns', filters: { portfolio: [l.id] }, ranges: {} }) }
@@ -311,13 +312,13 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
       const eb = l.channel === 'EBAY', off = heldWhy(l), held = off ? { disabled: true, description: off } : {}
       return [
         { id: 'o', label: 'Open', href: inBusiness(world.current.campaignHref(l)) }, { id: 'c', label: 'Change…', onSelect: () => openChange([l], eb && l.kind === 'ebay_general' ? 'rate' : 'budget'), ...held }, { id: 'p', label: eb ? 'Pause or start…' : 'Sleep or pause…', onSelect: () => openChange([l], 'onoff'), ...held },
-        { id: 'a', label: 'At the shop: why, and my last change…', onSelect: () => open({ kind: 'shop', line: l }) }, ...(eb ? [] : [{ id: 'r', label: 'Rules…', onSelect: () => openChange([l], 'rule'), ...held }]), { id: 'h', label: 'History', href: inBusiness(eb ? `${world.current.campaignHref(l)}?tab=activity` : `${ADS}/changelog?campaignId=${l.id}`) },
-        eb ? { id: 'd', label: 'Copy the campaign…', onSelect: () => open({ kind: 'copy', line: l }), ...held } : { id: 'd', label: 'Copy the campaign…', href: inBusiness(`${ADS}/campaign-builder/replicate`) },
+        { id: 'a', label: 'At the shop: why, and my last change…', onSelect: () => open({ kind: 'shop', line: l }) }, ...(eb ? [] : [{ id: 'r', label: 'Rules…', onSelect: () => openChange([l], 'rule'), ...held }]), { id: 'h', label: 'History', href: inBusiness(eb ? `${world.current.campaignHref(l)}?tab=activity` : `${ADS}/changelog?campaign=${l.id}`) },
+        eb ? { id: 'd', label: 'Copy the campaign…', onSelect: () => open({ kind: 'copy', line: l }), ...held } : { id: 'd', label: 'Copy the campaign…', href: inBusiness(`${ADS}/create/replicate?campaigns=${encodeURIComponent(l.id)}${l.market ? `&market=${l.market}` : ''}`) },
         ...(eb || !l.shopId ? [] : [{ id: 'f', label: 'Give to a Claude worker…', href: inBusiness(`/fleet/assignments?new=1&targetKind=CAMPAIGN&targetId=${encodeURIComponent(l.shopId)}&targetLabel=${encodeURIComponent(l.name)}`) }]), sep,
         { id: 'x', label: eb ? 'End for ever…' : 'Archive for ever…', onSelect: () => open({ kind: 'change', ids: [l.id], what: 'onoff', start: 'archive' }), ...held },
       ]
     }
-    if (l.level === 'searches') { const ok = l.state === 'new' && l.channel === 'AMAZON' && !heldWhy(l); return [{ id: 'k', label: 'Make it a keyword…', disabled: !ok, onSelect: () => open({ kind: 'keyword', lines: [l] }) }, { id: 'b', label: 'Block it…', disabled: !ok, onSelect: () => open({ kind: 'block', lines: [l] }) }, ...(l.campaign ? [{ id: 'o', label: 'Open its campaign', href: inBusiness(world.current.campaignHref({ channel: l.channel, id: l.campaign.id })) }] : [])] }
+    if (l.level === 'searches') { const ok = !searchUse([l]).why && !heldWhy(l); return [{ id: 'k', label: 'Make it a keyword…', disabled: !ok, onSelect: () => open({ kind: 'keyword', lines: [l] }) }, { id: 'b', label: 'Block it…', disabled: !ok, onSelect: () => open({ kind: 'block', lines: [l] }) }, ...(l.campaign ? [{ id: 'o', label: 'Open its campaign', href: inBusiness(world.current.campaignHref({ channel: l.channel, id: l.campaign.id })) }] : [])] }
     const off = shopHeldWhy(l), held = off ? { disabled: true, description: off } : {}, isOn = l.status === 'on' || l.status === 'sleeping'
     const flip: MenuItemDef = { id: 'p', label: isOn ? 'Pause…' : 'Turn on…', onSelect: () => (l.level === 'keywords' && l.keptOff && !isOn ? open({ kind: 'kept', line: l }) : open({ kind: 'run', to: isOn ? 'pause' : 'on', lines: [l] })), ...held }
     const gone: MenuItemDef = { id: 'x', label: 'Archive for ever…', onSelect: () => open({ kind: 'run', to: 'archive', lines: [l] }), ...held }
@@ -337,7 +338,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
     {level === 'campaigns' && !scope && <Listbox size="sm" width={148} ariaLabel="Columns" value={view.set} onChange={(v) => (v === 'own' ? set({ set: 'own', cols: ownCols ?? view.cols ?? [...SETS.money.cols] }) : set({ set: v as SetId }))} options={[...Object.entries(SETS).map(([value, s]) => ({ value, label: s.label })), ...(view.set === 'own' || ownCols ? [{ value: 'own', label: 'My columns' }] : [])]} />}
     {viewsMenu}
     <ToolbarButton icon={<Columns3 size={14} />} label="Columns" onClick={() => setColumnsOpen(true)} />
-    <ToolbarButton icon={<Download size={14} />} label="Export or change in Excel" onClick={() => open({ kind: 'export' })} />
+    <ToolbarButton icon={<Download size={14} />} label="Export or change in Excel" onClick={() => open({ kind: 'export', picked: of<Line>('campaigns').filter((l) => l.channel === 'AMAZON').map((l) => l.id) })} />
     {actions}
     {level === 'portfolios' && <><Button size="sm" onClick={() => open({ kind: 'syncPortfolios' })}><RefreshCw size={13} aria-hidden /> Read from Amazon</Button><Button size="sm" onClick={() => open({ kind: 'cap', line: null })}><Plus size={13} aria-hidden /> New portfolio</Button></>}
   </>

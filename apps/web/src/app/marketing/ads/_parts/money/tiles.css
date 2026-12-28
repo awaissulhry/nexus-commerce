@@ -1,0 +1,4 @@
+/* The tiles of a page: a big number takes a smaller letter, long words go on in the next line. */
+.ads-m-tiles .nds-metric-body { container-type: inline-size; min-width: 0; }
+.ads-m-tiles .nds-metric .hint, .ads-m-tiles .nds-metric .lbl { min-width: 0; overflow-wrap: anywhere; }
+.ads-m-fig { font-size: min(1em, calc(100cqi / var(--n, 1))); white-space: nowrap; }

@@ -5,6 +5,8 @@ import { useMemo, useState } from 'react'
 import { Undo2 } from 'lucide-react'
 import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
+import { askedBacks } from '../../_shared/askedBack'
+import { plainWords } from '../../_shared/serverWords'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call, useRead } from '../../rules-automation/dayparting/_data/api'
 import { whenSaid } from '../../rules-automation/dayparting/_model/clock'
@@ -48,14 +50,21 @@ export function Changes({ ask, days, currencyOf, held, empty, why = true, places
           })} />
       )}
       {checks.length > shown.length && <div><Button size="sm" onClick={() => setAll(true)}>Show {many(checks.length - shown.length, 'older check')}</Button></div>}
-      {back && <Review title={back.length === 1 ? 'Take back 1 change' : `Take back ${back.length} changes`} summary="The old value goes back to Amazon in about 1 minute. A value that somebody changed later stays." saveLabel={`Take back ${back.length}`} doneVerb="taken back" changes={back.map((c) => ({ id: c.id, where: c.name, what: c.place ?? 'Budget a day', now: c.to, next: c.from }))}
-        send={async () => {
-          const out: Results = {}
-          for (const c of back) { const r = await call<{ reversed?: number; reason?: string }>('POST', `changes/${encodeURIComponent(c.back!)}/undo`, {}); out[c.id] = r.ok && r.body?.reversed ? { ok: true, words: `Back to ${c.from}, on its way` } : { ok: false, words: r.body?.reason || r.error || 'It was not taken back' } }
-          emitAdsChange(places ? 'ads.placement.changed' : 'ads.rule.changed')
-          return out
-        }}
-        onSent={() => { void read.again(); onChanged?.() }} onClose={() => setBack(null)} />}
+      {back && <BackWindow changes={back} event={places ? 'ads.placement.changed' : 'ads.rule.changed'} onSent={() => { void read.again(); onChanged?.() }} onClose={() => setBack(null)} />}
     </div>
   )
+}
+
+/** The old value of each of these goes back, line by line. */
+export function BackWindow({ changes, event, onSent, onClose }: { changes: readonly MoneyChange[]; event: Parameters<typeof emitAdsChange>[0]; onSent: () => void; onClose: () => void }) {
+  const [back] = useState(changes)
+  return <Review title={back.length === 1 ? 'Take back 1 change' : `Take back ${back.length} changes`} summary="The old value goes back to Amazon in about 1 minute. A value that somebody changed later stays." saveLabel={`Take back ${back.length}`} doneVerb="taken back" changes={back.map((c) => ({ id: c.id, where: c.name, what: c.place ?? 'Budget a day', now: c.to, next: c.from }))}
+    send={async () => {
+      const out: Results = {}
+      const said = await askedBacks(back, (c, yes) => call<{ reversed?: number; reason?: string }>('POST', `changes/${encodeURIComponent(c.back!)}/undo`, yes), { inTurn: true })
+      for (const [c, r] of said) { out[c.id] = r.ok && r.body?.reversed ? { ok: true, words: `Back to ${c.from}, on its way` } : { ok: false, words: plainWords(r.body?.reason || r.error) || 'It was not taken back' } }
+      emitAdsChange(event)
+      return out
+    }}
+    onSent={onSent} onClose={onClose} />
 }

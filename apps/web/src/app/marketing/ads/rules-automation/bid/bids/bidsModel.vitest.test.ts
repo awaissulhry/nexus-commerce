@@ -117,7 +117,7 @@ describe('a bid two writers write', () => {
 
 describe('match', () => {
   it('a group of an automatic campaign has no words of its own: its code is said in words, a keyword stays as it is', () => {
-    expect(['SEARCH_CLOSE_MATCH', 'QUERY_BROAD_REL_MATCHES', 'ASIN_ACCESSORY_RELATED', 'rain jacket', 'B0FX000001', 'GTX_PRO'].map(keywordSaid)).toEqual(['Close match', 'Loose match', 'Complements', 'rain jacket', 'B0FX000001', 'GTX_PRO'])
+    expect(['SEARCH_CLOSE_MATCH', 'QUERY_BROAD_REL_MATCHES', 'ASIN_ACCESSORY_RELATED', 'rain jacket', 'B0FX000001', 'GTX_PRO'].map(keywordSaid)).toEqual(['Close match', 'Loose match', 'Products bought with it', 'rain jacket', 'B0FX000001', 'GTX_PRO'])
     expect(matchWord('QUERY_HIGH_REL_MATCHES')).toBe('Close')
   })
   it('says Amazon\'s match types in one word', () => {

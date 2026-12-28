@@ -131,6 +131,13 @@ describe.skipIf(!concurrentDatabaseUrl())('the lists of the Ad Manager, by busin
     expect(await names({ state: ['blocked'], group: [group] })).toEqual([])
   })
 
+  it('searches beside the days before: eBay alone gives sums of 30 days, so nothing is compared and nothing breaks', async () => {
+    const compare = (channels: string[]) => inside(ONE, () => managerCompare({ ...ask('searches'), channels, markets: ['IT'], keys: ['ebay:x'] }, RIGHTS))
+    expect(await compare(['EBAY'])).toMatchObject({ level: 'searches', lines: {}, totals: [] })
+    // One market of Amazon: its days are asked for as pairs, and no value is left over in the statement.
+    expect((await compare(['AMAZON'])).totals.every((t) => t.channel === 'AMAZON')).toBe(true)
+  })
+
   it('a business without anything has empty lists, and without a business nothing is answered', async () => {
     const a = await inside(EMPTY, () => Promise.all(ADS_MANAGER_LEVELS.map((level) => managerLines(ask(level), RIGHTS))))
     for (const x of a) expect(x).toMatchObject({ lines: [], totals: [], places: [], page: { lines: 0, pages: 1 } })

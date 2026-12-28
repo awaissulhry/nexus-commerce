@@ -11,7 +11,7 @@ import { RULE_KINDS, type RuleKind, type RulePlaceKey, type RuleStay, type RuleT
 import prisma from '../../../db.js'
 import { brainOwnedCampaignIds } from '../bid-brain/live.js'
 import { labelFor } from '../bid-grid.service.js'
-import { isBidRule } from '../bid-rules/pure.js'
+import { changesBids } from '../bid-rules/pure.js'
 import { maybeTranslateAdsRule, isBudgetRuleOfAnyShape } from '../ads-rule-adapter.service.js'
 import { PLACEMENT_PRODUCT, PLACEMENT_REST, PLACEMENT_TOP } from '../ads-placement-math.js'
 import { runDraftPreview } from '../ads-rule-preview.service.js'
@@ -45,6 +45,9 @@ const SPECS: Readonly<Partial<Record<RuleKind, Spec>>> = {
   budget: { slug: 'budget', handler: 'budget_apply', days: 7, defaultDays: 7, target: false, contexts: async (d) => (await evaluator()).buildCampaignBudgetContexts(d), also: [{ key: 'Budget Utilization', field: 'campaign.budgetUtilization' }] },
   placement: { slug: 'placement', handler: 'placement_apply', days: 7, defaultDays: 7, target: false, contexts: async (d) => (await evaluator()).buildCampaignBudgetContexts(d), also: [] },
 }
+
+/** The keywords as a rule about share or about searches sees them, each campaign with its name (bid-rules/preview.ts tests a saved one with them). */
+export const rankContexts = (slug: 'sov' | 'keyword-tracker'): Promise<unknown[]> => SPECS[slug]!.contexts(30)
 
 const PLACE: Readonly<Record<string, RulePlaceKey>> = { [PLACEMENT_TOP]: 'tos', [PLACEMENT_REST]: 'ros', [PLACEMENT_PRODUCT]: 'pdp' }
 const PAIR = /^€?([\d.]+)[¢%]?\s*→\s*€?([\d.]+)[¢%]?$/
@@ -208,10 +211,9 @@ async function schedulesOn(picked: string[]): Promise<number> {
 }
 
 const isPlacementRule = (actions: unknown) => listOf(actions).some((a) => ['placement', 'placement_apply', 'set_placement_multiplier', 'defend_top_of_search'].includes(String(a.type ?? '')))
-const isKeywordBidRule = (actions: unknown) => isBidRule(actions) || listOf(actions).some((a) => a.type === 'sov' || a.type === 'keyword-tracker')
 /** Rules that are on and change the same thing in the same campaigns: the order in the list decides between them. */
 async function otherRules(kind: RuleKind, picked: string[], market: string | null, own: string | null): Promise<RuleTryAnswer['others']> {
-  const same = kind === 'budget' ? isBudgetRuleOfAnyShape : kind === 'placement' ? isPlacementRule : isKeywordBidRule
+  const same = kind === 'budget' ? isBudgetRuleOfAnyShape : kind === 'placement' ? isPlacementRule : changesBids
   const { value: rules } = await remember('rules', () => prisma.automationRule.findMany({
     where: { domain: 'advertising', enabled: true, autonomyLevel: { not: 'OFF' } }, orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
     select: { id: true, name: true, actions: true, scopeMarketplace: true, scopePortfolioId: true, scopeCampaignId: true, scopeProductId: true },

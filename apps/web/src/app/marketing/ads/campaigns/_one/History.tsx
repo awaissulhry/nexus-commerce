@@ -14,6 +14,8 @@ import { getJson, noteChange, useAgain, useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { resendStep } from './plans'
 import { SHOP_SAYS, backFor, fits, fromTo, whatWords, whoWords, type HistoryKind } from './history'
+import { askedBack } from '../../_shared/askedBack'
+import { leftWords } from '../../_shared/leftOut'
 import { plainWords, serverWords } from '../../_shared/serverWords'
 import { whyWords } from '../_manager/why'
 import { wentBack, whyNotBack } from '../../_shared/wentBack'
@@ -33,16 +35,17 @@ export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, a
     try { const a = await getJson<AdsOneHistory>(`/advertising/one/history?${new URLSearchParams({ [of]: id, before })}`); setOlder((x) => [...x, ...a.changes.filter((c) => ![...first.changes, ...x].some((y) => y.id === c.id))]); setNext(a.older ?? a.from); setSince(a.older ?? a.from); setError({}) } catch (e) { setError({ older: e instanceof Error ? e.message : String(e) }) } finally { setBusy(null) }
   }
   const back = async (c: AdsOneChange) => {
-    if (c.back.can === 'no') return
+    const way = c.back
+    if (way.can === 'no') return
     setBusy(c.id)
     try {
-      const { status, body } = await post({ method: 'POST', path: c.back.can === 'back' ? `/api/advertising/changes/${encodeURIComponent(c.back.id)}/undo` : `/api/ebay-ads/automation/proposals/${encodeURIComponent(c.back.id)}/rollback`, body: {} })
+      const { status, body } = await askedBack((yes) => post({ method: 'POST', path: way.can === 'back' ? `/api/advertising/changes/${encodeURIComponent(way.id)}/undo` : `/api/ebay-ads/automation/proposals/${encodeURIComponent(way.id)}/rollback`, body: yes }))
       noteChange()
-      if (wentBack(status, body)) { setGone((g) => new Set([...g, c.id])); setError((e) => ({ ...e, [c.id]: '' })); onChanged() } else setError((e) => ({ ...e, [c.id]: serverWords(whyNotBack(body), { currency: c.currency, shop: ebay ? 'eBay' : 'Amazon', status }) }))
+      if (wentBack(status, body)) { setGone((g) => new Set([...g, c.id])); setError((e) => ({ ...e, [c.id]: leftWords((body as { detail?: string }).detail) ?? '' })); onChanged() } else setError((e) => ({ ...e, [c.id]: serverWords(whyNotBack(body), { currency: c.currency, shop: ebay ? 'eBay' : 'Amazon', status }) }))
     } catch { setError((e) => ({ ...e, [c.id]: 'No answer from Nexus. Look at the list again.' })) } finally { setBusy(null) }
   }
   const wayBack = (c: AdsOneChange) => {
-    if (gone.has(c.id)) return <Tag tone="info">Taken back</Tag>
+    if (gone.has(c.id)) return error[c.id] ? <span className="am-ends"><Tag tone="info">Taken back</Tag><span className="am-small am-warnword">{error[c.id]}</span></span> : <Tag tone="info">Taken back</Tag>
     const at = backFor(c), again = resendStep(c, line)
     if (at === 'back' || at === 'rule') return <span className="am-ends"><Go size="sm" busy={busy === c.id} onClick={() => void back(c)} aria-label={`Take back: ${whatWords(c)}`}>Take back</Go>{error[c.id] && <span className="am-small am-warnword">{error[c.id]}</span>}</span>
     if (again) return <Button size="sm" heldReason={held ?? undefined} onClick={() => onSteps([again])} aria-label={`${c.resend!.way === 'again' ? 'Send again' : 'Set back'}: ${whatWords(c)}`}>{c.resend!.way === 'again' ? 'Send again…' : `Set it back to ${again.next}…`}</Button>

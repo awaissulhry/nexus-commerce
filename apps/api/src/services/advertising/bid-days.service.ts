@@ -14,7 +14,7 @@ import { normalBidCents } from './normal-bid.js'
 import { collapseBidChanges, sparkOf } from './bid-owner.js'
 import { loadChanges } from './bid-rows.service.js'
 import { BRAIN_ROW_ID, ruleActors } from './bid-rules/read.js'
-import { isBidRule } from './bid-rules/pure.js'
+import { changesBids } from './bid-rules/pure.js'
 import { BRAIN_ACTOR } from './bid-brain/live.js'
 
 const DAY = 86_400_000
@@ -44,7 +44,7 @@ export async function bidRuleDays(id: string, days: number, market: string | nul
   const brain = id === BRAIN_ROW_ID
   if (!brain) {
     const rule = await prisma.automationRule.findUnique({ where: { id }, select: { actions: true } })
-    if (!rule || !isBidRule(rule.actions)) return { ok: false, status: 404, error: `No bid rule ${id} in this business.` }
+    if (!rule || !changesBids(rule.actions)) return { ok: false, status: 404, error: `No bid rule ${id} in this business.` }
   }
   const from = firstDay(now, days)
   const inMarket = market ? Prisma.sql`JOIN "AdTarget" t ON t.id = l."entityId" JOIN "AdGroup" g ON g.id = t."adGroupId" JOIN "Campaign" c ON c.id = g."campaignId" AND c.marketplace = ${market}` : Prisma.empty

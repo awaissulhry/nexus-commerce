@@ -10,6 +10,7 @@
  *
  * Before: view=terms, list=skipped, tab=results, rq / sq for the words of the rules and the sources, other words in `show`.
  */
+import { marketToWhere } from '../../_where/oldMarket'
 import { modesOf, ruleTabOf, type RuleTab } from '../bid/address'
 import { showOf, type Show } from './searches/searchModel'
 
@@ -35,7 +36,7 @@ export const sourceTabOf = (raw: string | null | undefined): SourceTab => ((SOUR
 
 export { ruleTabOf, showOf, type RuleTab, type Show }
 
-/** An address of the page before, in the words of this one; null when it is one of now. The market is read by the bar "Where". */
+/** An address of the page before, in the words of this one; null when it is one of now. Its market is the one of the bar "Where". */
 export function modernAddress(search: string): string | null {
   const q = new URLSearchParams(search), was = q.toString(), view = viewOf(q.get('view'))
   if (q.get('view') === 'terms') q.delete('view')
@@ -48,6 +49,7 @@ export function modernAddress(search: string): string | null {
     if (view === 'sources') { const n = sourceShowOf(show); if (n) q.set('show', n); else q.delete('show') }
   }
   if (view === 'rules' && q.get('archived') === '1') { q.set('show', 'arch'); q.delete('archived') }
+  marketToWhere(q)
   const now = q.toString()
   return now === was ? null : now
 }

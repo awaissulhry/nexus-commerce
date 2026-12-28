@@ -180,15 +180,35 @@ export interface AdsShopChange {
   previousTacos?: number | null
 }
 
+/**
+ * A number of "what a sale leaves", with the sales tax counted in and with the tax taken out, in the unit of the field it stands
+ * beside. That field holds the one in force; `held` says why it is still the one with the tax (null: the one without it is).
+ * Not there at all: the tax rate of the market is not known, so there is only the number with the tax in it.
+ */
+export interface AdsTaxPair { withTax?: number; withoutTax?: number; held: 'off' | 'not_proven' | null }
+/**
+ * A market or a product that loses money before any ad, once the tax in its sales is taken out: what it sold with that tax, its costs, and
+ * the tax. The amounts are not there for a person who may not see margins and the sales of the shop both.
+ */
+export interface AdsLosing { id: string; soldCents?: number; costsCents?: number; taxCents?: number }
+
 /** What is left in one currency. "Known" = sales of products with a cost price. */
 export interface AdsProfitSum {
   currency: string
+  /** All sales of these places, with the postage a buyer paid; and the part of them with a known product cost, without postage. */
+  shopSalesCents?: number
+  knownSalesCents?: number
   /** What the known sales leave after product cost and fees, before ads. */
   profitBeforeAdsCents?: number
   /** The whole ads cost of these places on the same days. */
   spendCents?: number
   /** Before ads minus ads. null while too few sales have a known cost (`ADS_PROFIT_MIN_KNOWN_PCT`): it would be wrong. */
   profitAfterAdsCents?: number | null
+  /** What a sale leaves for ads, percent: the number in force, and both beside it. All places added up, each with its own tax, then counted once. null: too few costs are known. */
+  leavesPct?: number | null
+  leavesTax?: AdsTaxPair
+  /** The places of it that lose money before any ad, the biggest loss first. They count as a loss in both numbers. */
+  losing?: AdsLosing[]
   /** The share of the sales with a known product cost, 0 to 100. */
   costKnownPct: number
   /** The share of the sales whose cost is only an estimate, 0 to 100 (part of the known ones). */
@@ -202,6 +222,8 @@ export interface AdsPlacesShop {
   /** The counted days, as days × places: the shop sales are known and the ads were read. */
   read: AdsRead
   sums: AdsShopSum[]
+  /** The same for each place of `places`, on its own counted days, the largest sales first. `withoutMarket` is in none of them. */
+  byPlace: Array<AdsShopSum & { place: string }>
   /** null when the window has no finished day; `sums` is empty when no day is known on both sides. */
   compare: { read: AdsRead; sums: AdsShopChange[] } | null
   /**

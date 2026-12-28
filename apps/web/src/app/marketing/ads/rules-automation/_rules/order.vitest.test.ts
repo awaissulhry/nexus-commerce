@@ -1,13 +1,12 @@
 /** Rows of requests that belong together, against a small server that keeps the rule: what stands there after a refusal, a lost answer, and the way back. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { restoreMode as backMoney, saveMode as saveMoney } from '../_money/saveMode'
 import { saveRule, type Send } from '../_maker/save'
 import type { BidRuleRow } from '../bid/rules/bidRulesModel'
 import { bidPage } from '../bid/rules/bidPage'
 import { harvestPage } from '../keyword-harvest/rules/harvestPage'
 import { inOrder, runLines, wayOfScope, type WayLine } from './inOrder'
 import { saveModes, wayOfPick, type WhereChange } from './modeRows'
-import { saveMode, type ScopeValue } from './ruleApi'
+import { restoreMode as backMoney, saveMode, saveMode as saveMoney, type ScopeValue } from './ruleApi'
 import { afterBack, linesStand, rulesStand } from './stands'
 
 interface Rule { level: string; control: 'manual' | 'automate' | null; market: string | null; text: string }
@@ -64,7 +63,7 @@ it('less or more: a rule on Auto that only asks does less on Watch, and more whe
 })
 
 describe('the switch inside of a rule', () => {
-  const ways: Array<[string, () => Promise<{ ok: boolean; words?: string }>]> = [['a bid rule', () => saveMode('r', 'WATCH')], ['a budget or placement rule', () => { type = 'budget'; return saveMoney('r', 'WATCH') }]]
+  const ways: Array<[string, () => Promise<{ ok: boolean; words?: string }>]> = [['a bid rule', () => saveMode('r', 'WATCH')], ['a budget or placement rule', () => { type = 'budget'; return saveMode('r', 'WATCH') }]]
   for (const [name, watch] of ways) it(`${name} on Auto that only asks, picked on Watch: it never works alone, whatever is refused or lost`, async () => {
     for (const no of [() => {}, () => { refuse = /level/ }, () => { lose = /level|switch manual/ }, () => { lose = /switch/ }]) { start({ level: 'AUTO', control: 'manual' }); trace = []; refuse = null; lose = null; no(); await watch(); expect(trace.some(alone)).toBe(false) }
     start({ level: 'AUTO', control: 'manual' }); refuse = null; lose = null; expect((await watch()).ok).toBe(true); expect(rule).toMatchObject({ level: 'OBSERVE', control: 'automate' })

@@ -5,8 +5,14 @@
  * uploaded file, plus the cell addressing that makes an error message something
  * an operator can navigate to rather than just read.
  */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
-import { looksLikeXlsx, assertNotZipBomb, columnLetter, MAX_ISSUES, MAX_ROWS } from './import-validate.js'
+import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
+import { looksLikeXlsx, assertNotZipBomb, columnLetter, validateBulksheetStreaming, MAX_ISSUES, MAX_ROWS } from './import-validate.js'
+import { validateRow } from '@nexus/shared/ads-bulksheet'
 import { isExcelJsStreamOrderingBug } from './spreadsheet-adapter.js'
 
 /** Minimal but structurally valid ZIP: one stored entry, real EOCD. */
@@ -112,5 +118,59 @@ describe('documented caps', () => {
   it('are the ones the README and the error messages promise', () => {
     expect(MAX_ROWS).toBe(100_000)
     expect(MAX_ISSUES).toBe(5_000)
+  })
+})
+
+describe('the numbers that are only to read', () => {
+  // The download writes 0 for the sales of a keyword that sold nothing. Nobody can change that cell, so it is no mistake.
+  it('never hold a line back: a keyword without a sale can get a new bid', () => {
+    const line: Record<string, string> = { Product: 'Sponsored Products', Entity: 'Keyword', Operation: 'Update', 'Campaign ID': '4000000000001', 'Ad group ID': '5000000000001', 'Keyword ID': '8000000000001', Bid: '0.41', Impressions: '605', Clicks: '0', Spend: '0', Sales: '0', Orders: '0', CPC: '0', ROAS: '0' }
+    expect(validateRow((h) => line[h] ?? '')).toMatchObject({ ok: true, issues: [] })
+    expect(validateRow((h) => ({ ...line, Bid: 'abc' })[h] ?? '').issues.map((i) => i.column)).toEqual(['Bid'])
+    expect(validateRow((h) => ({ ...line, Entity: 'Campaign', 'Daily budget': '0' })[h] ?? '').issues.map((i) => i.column)).toEqual(['Daily budget'])
+  })
+})
+
+describe('a file kept by another program than Excel', () => {
+  const book = async (change: (xml: string) => string, part: string) => {
+    const wb = new ExcelJS.Workbook()
+    wb.addWorksheet('README').addRows([['Nexus — Amazon Ads bulksheet'], ['Read this first']])
+    wb.addWorksheet('Sponsored Products Campaigns').addRows([['Product', 'Entity', 'Operation', 'Keyword ID', 'Bid'], ['Sponsored Products', 'Keyword', 'Update', '8000000000001', 0.4]])
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer())
+    zip.file(part, change(await zip.file(part)!.async('string')))
+    const dir = mkdtempSync(join(tmpdir(), 'bulksheet-')), file = join(dir, 'file.xlsx'), rows: unknown[] = []
+    try {
+      writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+      const read = await validateBulksheetStreaming(file, async (batch) => { rows.push(...batch) })
+      return { error: read.structuralError, sheet: read.sheet, rows: rows.length }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  const good = { error: undefined, sheet: 'Sponsored Products Campaigns', rows: 1 }
+
+  it('is read, also when its sheets stand under addresses that the streaming reader does not know', async () => {
+    expect(await book((x) => x.replaceAll('Target="worksheets/', 'Target="/xl/worksheets/'), 'xl/_rels/workbook.xml.rels')).toEqual(good)
+  })
+
+  // The download has notes on its heads. Some programs keep a note in a folder of its own, and the reader then broke on the whole file.
+  it('is read, also when its notes stand under an address that the reader does not know', async () => {
+    const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Sponsored Products Campaigns')
+    ws.addRows([['Product', 'Entity', 'Operation', 'Keyword ID', 'Bid'], ['Sponsored Products', 'Keyword', 'Update', '8000000000001', 0.4]])
+    ws.getCell('C1').note = 'Create, Update or Archive'
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer()), rels = 'xl/worksheets/_rels/sheet1.xml.rels', part = async (n: string) => zip.file(n)!.async('string')
+    zip.file('xl/comments/comment1.xml', await part('xl/comments1.xml')); zip.remove('xl/comments1.xml')
+    zip.file(rels, (await part(rels)).replace('Target="../comments1.xml"', 'Target="/xl/comments/comment1.xml"'))
+    zip.file('xl/_rels/workbook.xml.rels', (await part('xl/_rels/workbook.xml.rels')).replaceAll('Target="worksheets/', 'Target="/xl/worksheets/'))
+    const rows: Array<{ values: Record<string, string> }> = [], dir = mkdtempSync(join(tmpdir(), 'bulksheet-')), file = join(dir, 'file.xlsx')
+    try {
+      writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+      expect((await validateBulksheetStreaming(file, async (batch) => { rows.push(...(batch as never[])) })).structuralError).toBeUndefined()
+      expect(rows).toHaveLength(1); expect(JSON.stringify(rows[0])).toContain('0.4')
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  it('as Excel writes it: a sheet that can be seen says nothing about that', async () => {
+    expect(await book((x) => x.replaceAll(' state="visible"', ''), 'xl/workbook.xml')).toEqual(good)
   })
 })

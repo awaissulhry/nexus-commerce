@@ -9,6 +9,7 @@ import {
   type AdsChange, type AdsChannelCard, type AdsChannelPart, type AdsCompare, type AdsCost, type AdsNumbers, type AdsPart, type AdsPlaceSplit,
   type AdsPlace, type AdsPlacesDay, type AdsPlacesShop, type AdsPlacesSummary, type AdsRead, type AdsShopGap,
 } from '@nexus/shared/ads-places'
+import { goalTogether, onePct, pairPct, type SoldPart } from '../goal-limit.js'
 import { currencyExponent, microsToMinor } from '../../marketing/meta-ads/money.js'
 
 /** A place as the sums need it. */
@@ -36,7 +37,11 @@ export interface DayFact {
 export interface ShopFact { channel: string; place: string | null; date: string; currency: string; grossRevenueCents: number }
 
 /** What the sales with a known product cost left on one day, before ads. */
-export interface ProfitFact { place: string; date: string; profitBeforeAdsCents: number; knownSalesCents: number; estimatedSalesCents: number }
+export interface ProfitFact {
+  place: string; date: string; profitBeforeAdsCents: number; knownSalesCents: number; estimatedSalesCents: number
+  /** The sales tax inside `knownSalesCents`; null: the rate of the market is not known. */
+  taxCents?: number | null
+}
 
 export interface PlaceFacts {
   ads: DayFact[]
@@ -294,6 +299,15 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
   const largest = (a: { currency: string; grossRevenueCents: number }, b: typeof a) => b.grossRevenueCents - a.grossRevenueCents || a.currency.localeCompare(b.currency)
   const now = add(days, counts)
   const sums = currenciesOf(now.total).map((currency) => one(now.total, currency)).sort(largest)
+  const byPlace = inShop.flatMap((p) => {
+    const at: ShopDay = { sales: new Map(), spend: new Map() }
+    for (const day of days) {
+      if (!counts(p, day)) continue
+      for (const r of shopRows.get(`${p.id}|${day}`) ?? []) addCents(at.sales, r.currency, r.grossRevenueCents)
+      for (const r of facts.rows(p.id, day)) addMicros(at.spend, r.currency, r.costMicros)
+    }
+    return currenciesOf(at).map((currency) => ({ place: p.id, ...one(at, currency) }))
+  }).sort(largest)
 
   // Against the days before: like the ads, only days known on both sides.
   const c = w.comparison
@@ -327,7 +341,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
   // Profit: the same places and days, only where fees and product cost are known.
   const profitGaps: AdsPlacesShop['profit']['leftOut'] = [...leftOut]
   const profitPlaces: PlaceRow[] = []
-  const byCurrency = new Map<string, { before: number; known: number; estimated: number; sales: number; spend: bigint }>()
+  const byCurrency = new Map<string, { before: number; known: number; estimated: number; sales: number; spend: bigint; parts: SoldPart[] }>()
   const profitRows = new Map(data.profit.map((r) => [`${r.place}|${r.date}`, r]))
   for (const p of inShop) {
     const counted = days.filter((day) => counts(p, day))
@@ -337,8 +351,10 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     if (!data.profitChannels.has(p.channel)) { profitGaps.push({ place: p.id, why: 'fees_not_known' }); continue }
     if (!currency || !rows.some((r) => r.knownSalesCents > 0)) { profitGaps.push({ place: p.id, why: 'cost_not_known' }); continue }
     profitPlaces.push(p)
-    const at = byCurrency.get(currency) ?? { before: 0, known: 0, estimated: 0, sales: 0, spend: 0n }
+    const at = byCurrency.get(currency) ?? { before: 0, known: 0, estimated: 0, sales: 0, spend: 0n, parts: [] }
     for (const r of rows) { at.before += r.profitBeforeAdsCents; at.known += r.knownSalesCents; at.estimated += r.estimatedSalesCents }
+    const all = (of: (r: ProfitFact) => number) => rows.reduce((n, r) => n + of(r), 0)
+    at.parts.push({ id: p.id, grossCents: all((r) => r.knownSalesCents), leftCents: all((r) => r.profitBeforeAdsCents), taxCents: rows.some((r) => r.taxCents == null) ? null : all((r) => r.taxCents!) })
     for (const r of sales) at.sales += r.grossRevenueCents
     for (const day of counted) for (const r of facts.rows(p.id, day)) if (r.currency === currency) at.spend += r.costMicros
     byCurrency.set(currency, at)
@@ -347,11 +363,17 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     const spendCents = microsToMinor(x.spend, currencyExponent(currency))
     // The known sales are counted without postage, all sales with it: never more than the whole.
     const known = Math.min(100, share(x.known, Math.max(x.sales, x.known)) ?? 0)
+    const said = known >= ADS_PROFIT_MIN_KNOWN_PCT ? goalTogether(x.parts) : null, leaves = said?.limit ?? null, leavesTax = pairPct(leaves)
     return {
       currency,
+      shopSalesCents: Math.max(x.sales, x.known),
+      knownSalesCents: x.known,
       profitBeforeAdsCents: x.before,
       spendCents,
       profitAfterAdsCents: known >= ADS_PROFIT_MIN_KNOWN_PCT ? x.before - spendCents : null,
+      leavesPct: leaves ? onePct(leaves.inForce) : null,
+      ...(leavesTax ? { leavesTax } : {}),
+      ...(said?.losing.length ? { losing: said.losing } : {}),
       costKnownPct: known,
       costEstimatedPct: Math.min(known, share(x.estimated, Math.max(x.sales, x.known)) ?? 0),
     }
@@ -362,6 +384,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     leftOut,
     read: { days: now.read, of: places.length * days.length },
     sums,
+    byPlace,
     compare,
     withoutMarket: [...lost.values()].sort((a, b) => b.grossRevenueCents - a.grossRevenueCents),
     profit: { places: profitPlaces.map((p) => p.id), leftOut: profitGaps, sums: profitSums, notTakenOff: ['vat', 'returns'] },

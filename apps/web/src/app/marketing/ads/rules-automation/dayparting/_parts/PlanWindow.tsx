@@ -7,7 +7,9 @@ import { Banner, Listbox, MetricStrip, Modal, Sparkline, SummaryTable } from '@/
 import { DetailModal } from '@/design-system/patterns'
 import { Button, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
-import { LOSES_MONEY } from '../../../_shared/whole'
+import { askedBack } from '../../../_shared/askedBack'
+import { plainWords } from '../../../_shared/serverWords'
+import { CHANGE_NEEDS_MONEY } from '../../../_shared/whole'
 import { hidesValues } from '../_model/planDraft'
 import { AdsLink } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
@@ -140,9 +142,9 @@ function DidTab({ p, mine, may, onChanged }: { p: Plan; mine: readonly CampaignR
   const back = async () => {
     if (!ask?.c.undoActionLogId) return
     setBusy(true)
-    const res = await call<{ reversed?: number; reason?: string }>('POST', `changes/${ask.c.undoActionLogId}/undo`, { reason: 'taken back from the hourly plan' })
+    const res = await askedBack((yes) => call<{ reversed?: number; reason?: string }>('POST', `changes/${ask.c.undoActionLogId}/undo`, { reason: 'taken back from the hourly plan', ...yes }))
     setBusy(false); setAsk(null)
-    setSaid(res.ok && res.body?.reversed ? { ok: true, words: `${res.body.reversed} ${res.body.reversed === 1 ? 'change is' : 'changes are'} taken back. It lasts until the next level starts.` } : { ok: false, words: res.body?.reason ?? res.error })
+    setSaid(res.ok && res.body?.reversed ? { ok: true, words: `${res.body.reversed} ${res.body.reversed === 1 ? 'change is' : 'changes are'} taken back. It lasts until the next level starts.` } : { ok: false, words: plainWords(res.body?.reason ?? res.error) || 'It was not taken back' })
     if (res.ok) { emitAdsChange('ads.bid.changed'); void read.again(); onChanged() }
   }
   return (
@@ -192,7 +194,7 @@ function CampsTab({ p, mine, board, rows, may, onChanged }: { p: Plan; mine: rea
         rows={[...mine.map((c) => { const acos = acosOf({ spend: c.c.spendCents ?? null, sales: c.c.salesCents ?? null }), words = own(c); return { id: c.id, cells: [
           <AdsLink key="a" className="ads-link" href={`/marketing/ads/campaigns/${c.id}`}>{c.c.name}</AdsLink>,
           c.c.whyNoWrite || !p.on || !c.level || c.c.middleBidCents == null ? '–' : cents(clickCosts(c.level, c.c.middleBidCents), c.c.currency), c.c.today.changes,
-          words.length ? <span key="o" className="ads-row tight" title={words.map((w) => w.words).join(' · ')}><Tag tone="info">{words[0]!.short}</Tag>{words.length > 1 && <span className="ads-sub">+{words.length - 1}</span>}{may && <Button size="xs" heldReason={busy ? 'One moment…' : hidesValues(p.stored, seesMoney) ? LOSES_MONEY : null} onClick={() => void clear(c)} aria-label={`Take the own values of ${c.c.name} away`}>Take it away</Button>}</span> : <span key="o" className="ads-muted">None</span>,
+          words.length ? <span key="o" className="ads-row tight" title={words.map((w) => w.words).join(' · ')}><Tag tone="info">{words[0]!.short}</Tag>{words.length > 1 && <span className="ads-sub">+{words.length - 1}</span>}{may && <Button size="xs" heldReason={busy ? 'One moment…' : hidesValues(p.stored, seesMoney) ? CHANGE_NEEDS_MONEY : null} onClick={() => void clear(c)} aria-label={`Take the own values of ${c.c.name} away`}>Take it away</Button>}</span> : <span key="o" className="ads-muted">None</span>,
           cents(c.c.spendCents, c.c.currency, 0), acos == null ? '–' : `${Math.round(acos)}%`, <AtAmazon key="t" row={c} timezone={p.timezone} onLook={() => setLook(c)} />] } }),
         ...p.strays.map((c) => ({ id: c.id, cells: [c.name, '–', 0, '', '–', '–', <Tag key="t">{statusOf(c.status) === 'archived' ? 'Archived' : 'Not possible here'}</Tag>] }))]} />
       {look && <CampaignLook row={look} test={board.test} onClose={() => setLook(null)} />}

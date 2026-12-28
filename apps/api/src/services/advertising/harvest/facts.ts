@@ -25,6 +25,8 @@ import type { HarvestProductFacts, StoredDestinationFact } from '../brain/harves
 import type { DueProduct } from '../brain/terms-shadow.js'
 import type { LeverEffective, TermDecision } from '../brain/terms.js'
 import type { HarvestMatch } from './write.js'
+import { pickBidPolicy } from '../ads-write-gate.js'
+import type { OlderBid } from './plan.js'
 import { landingDecisionsMany, landingPairKey, type LandingDecision } from '../harvest-landing-guard.js'
 
 const OVERRIDE_SELECT = { id: true, productId: true, marketplace: true, scope: true, campaignId: true, kind: true, key: true, ref: true, value: true, by: true, reason: true, createdAt: true, endedAt: true } as const
@@ -102,6 +104,8 @@ export interface MarketFacts {
   groupNames: Map<string, { id: string; name: string; campaignId: string }>
   records: Map<string, RecordRow>
   pauses: Map<string, { by: string; at: Date }>
+  /** The older limits of a bid (bid policies) for a campaign of the market, or for a new one of this product line in this portfolio. */
+  olderBid: (campaignId: string | null, portfolioId: string | null, line: string) => OlderBid
   /** Products skipped because they own no campaign in the market (named, never silent). */
   skipped: Array<{ productId: string; why: string }>
 }
@@ -176,6 +180,7 @@ export async function loadMarketFacts(market: string, opts: { productId?: string
     prisma.adsHarvestSourcePause.findMany({ select: { adGroupId: true, pausedBy: true, createdAt: true } }),
     prisma.adsHarvestDestination.findMany({ select: { scopeGrain: true, scopeId: true, matchType: true, adGroupId: true, negateAtSource: true } }),
   ])
+  const olderBid = await olderBidOf(code, campaigns)
   const portfolios = new Map<string, string>()
   for (const p of portfolioRows) portfolios.set(p.externalPortfolioId, p.name)
   const groupNames = new Map(groups.map((g) => [g.id, g]))
@@ -223,7 +228,20 @@ export async function loadMarketFacts(market: string, opts: { productId?: string
   }
   return {
     market: code, now, windowDays: hm?.terms.windowDays ?? 60, dataDay: hm?.terms.dataDay ?? now,
-    products, campaigns, portfolios, groupNames, records, pauses, skipped: hm?.skipped ?? [],
+    products, campaigns, portfolios, groupNames, records, pauses, olderBid, skipped: hm?.skipped ?? [],
+  }
+}
+
+/** The older limits as the write gate reads them (`pickBidPolicy`), with one read for all campaigns of the market; without any, nothing more is read. */
+async function olderBidOf(market: string, campaigns: ReadonlyMap<string, CampaignInfo>): Promise<MarketFacts['olderBid']> {
+  const rows = await prisma.adBidPolicy.findMany({ where: { enabled: true, grain: { in: ['LINE', 'PORTFOLIO', 'MARKET'] } }, select: { grain: true, scopeId: true, label: true, minBidCents: true, maxBidCents: true } })
+  if (!rows.length) return () => ({ min: null, max: null })
+  const ads = rows.some((r) => r.grain === 'LINE') ? await prisma.adProductAd.findMany({ where: { adGroup: { campaignId: { in: [...campaigns.keys()] } } }, select: { adGroup: { select: { campaignId: true } }, product: { select: { parentId: true } } } }) : []
+  const lines = new Map<string, Set<string>>()
+  for (const a of ads) if (a.product?.parentId) lines.set(a.adGroup.campaignId, (lines.get(a.adGroup.campaignId) ?? new Set()).add(a.product.parentId))
+  return (campaignId, portfolioId, line) => {
+    const c = campaignId ? campaigns.get(campaignId) : null, portfolio = c ? c.portfolioId : portfolioId, place = c?.marketplace ?? market
+    return pickBidPolicy(rows.filter((r) => r.grain === 'LINE' || r.scopeId === (r.grain === 'PORTFOLIO' ? portfolio : place)), campaignId ? lines.get(campaignId) ?? new Set() : new Set([line]))
   }
 }
 

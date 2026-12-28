@@ -34,9 +34,9 @@ import { filterTargetIds } from '../bid-delivery.js'
 import type { ScopeIdLists } from '../ads-scope-lists.js'
 import { withoutUndonePairs } from '../bid-owner.js'
 import {
-  ARCHIVED_ADS_DOMAIN, autoGateHold, brainNextFullRun, brainScheduleWords, dayKey, EFFECT_LOOKBACK_DAYS, effectOf, effectWindows, isBidRule,
+  ARCHIVED_ADS_DOMAIN, autoGateHold, brainNextFullRun, brainScheduleWords, changesBids, dayKey, EFFECT_LOOKBACK_DAYS, effectOf, effectWindows, inFamily,
   brainMode, brainStopOf, modeActs, nextQuarter, ruleMode, ruleRunTimes, ruleSentence, ruleWords, scheduleWords, utcDay,
-  type AccountPosture, type BidRuleMode, type BrainStop, type CampaignSplit, type Effect, type Hold, type PerfDay, type RuleWords,
+  type AccountPosture, type BidRuleMode, type BrainStop, type CampaignSplit, type Effect, type Hold, type PerfDay, type RuleFamily, type RuleWords,
 } from './pure.js'
 
 /** Ad-spend money of the bid-rules answers: hidden whole from a person without financials.adspend.view. */
@@ -456,13 +456,15 @@ function pickedCampaigns(actions: unknown): string[] {
  */
 export interface ListBidRulesQuery extends ScopeIdLists {
   market?: string | null
+  /** Whose rules: the ones of the page Bids (the Brain first), or the ones of Rank & share (no Brain: it reads no share). */
+  family?: RuleFamily
   /** Several markets at once: only what waits is counted inside them (the reader keeps the rules itself). */
   markets?: readonly string[] | null
 }
 
 /** GET /advertising/bid-rules — every bid rule of this business (the brain first), in the market asked or every market. */
 export async function listBidRules(q: ListBidRulesQuery, opts: { now?: Date } = {}): Promise<{ market: string | null; rules: BidRuleRow[]; totals: BidRulesTotals }> {
-  const now = opts.now ?? new Date()
+  const now = opts.now ?? new Date(), family = q.family ?? 'bid'
   const market = normMarket(q.market)
   // What waits is counted for the markets asked, as the list of the questions shows it (a question without a market is always counted).
   const askedIn = [...new Set([market, ...(q.markets ?? []).map(normMarket)].filter((m): m is string => !!m))]
@@ -473,7 +475,7 @@ export async function listBidRules(q: ListBidRulesQuery, opts: { now?: Date } = 
     where: { domain: { in: ['advertising', ARCHIVED_ADS_DOMAIN] } },
     select: RULE_SELECT,
     orderBy: [{ name: 'asc' }],
-  }) as RuleRecord[]).filter((r) => isBidRule(r.actions))
+  }) as RuleRecord[]).filter((r) => inFamily(family, r.actions))
   const inMarket = (r: RuleRecord) => !market || !r.scopeMarketplace || normMarket(r.scopeMarketplace) === market
   const rules = all.filter(inMarket)
   const otherMarkets = all.filter((r) => !inMarket(r) && r.domain !== ARCHIVED_ADS_DOMAIN).length
@@ -610,7 +612,7 @@ export async function listBidRules(q: ListBidRulesQuery, opts: { now?: Date } = 
     for (const row of rows) if (row.scope.product) row.scope.product.name = named.get(row.scope.product.id) ?? row.scope.product.id
   }
 
-  const brain = await brainRow({ market, now, posture, owned, book, writes: writesOf.get(BRAIN_ROW_ID) ?? [], effect: effectFor(BRAIN_ROW_ID) })
+  const brain = family === 'rank' ? null : await brainRow({ market, now, posture, owned, book, writes: writesOf.get(BRAIN_ROW_ID) ?? [], effect: effectFor(BRAIN_ROW_ID) })
 
   // Clashes: keywords two different automatic writers changed within 24 hours, per day (the brain's diff view's own count),
   // inside the filter bar's picks when the page sends them.
@@ -631,13 +633,13 @@ export async function listBidRules(q: ListBidRulesQuery, opts: { now?: Date } = 
     rules: active.length,
     on: active.filter((r) => r.mode.set !== 'OFF').length,
     waiting: active.reduce((n, r) => n + r.waiting, 0),
-    bidsChanged7d: active.reduce((n, r) => n + r.changed7d.bids, 0) + brain.changed7d.bids,
+    bidsChanged7d: active.reduce((n, r) => n + r.changed7d.bids, 0) + (brain?.changed7d.bids ?? 0),
     clashes,
     archived: rows.length - active.length,
     otherMarkets,
   }
   const order = (r: BidRuleRow) => (r.archived ? 2 : r.mode.set === 'OFF' ? 1 : 0)
-  return { market, rules: [brain, ...rows.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name))], totals }
+  return { market, rules: [...(brain ? [brain] : []), ...rows.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name))], totals }
 }
 
 // ── the brain's pseudo-row ──────────────────────────────────────────────────────────────────────────────────────────
@@ -746,7 +748,7 @@ export async function bidRuleHistory(id: string, q: { days?: number; market?: st
   let actors = [BRAIN_ACTOR]
   if (id !== BRAIN_ROW_ID) {
     const rule = await prisma.automationRule.findUnique({ where: { id }, select: { id: true, name: true, domain: true, actions: true } })
-    if (!rule || (rule.domain !== 'advertising' && rule.domain !== ARCHIVED_ADS_DOMAIN) || !isBidRule(rule.actions)) return { error: `No bid rule ${id} in this business.`, status: 404 }
+    if (!rule || (rule.domain !== 'advertising' && rule.domain !== ARCHIVED_ADS_DOMAIN) || !changesBids(rule.actions)) return { error: `No bid rule ${id} in this business.`, status: 404 }
     name = rule.name
     actors = ruleActors(id)
   }

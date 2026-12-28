@@ -154,7 +154,7 @@ const OLD_NAMES: Readonly<Record<string, string>> = {
   '/insights/profit': 'profit & cost',
   '/insights/tax': 'invoices reports exports accountant takings corrispettivi iva fatture commercialista',
   '/marketing/content': 'images pictures media',
-  '/marketing/ads/dashboard': 'ads console',
+  '/marketing/ads': 'ads console',
 }
 const withOldNames = (c: Command): Command => (c.href && OLD_NAMES[c.href] ? { ...c, keywords: [c.keywords, OLD_NAMES[c.href]].filter(Boolean).join(' ') } : c)
 

@@ -18,6 +18,7 @@ import { colour, moveIn } from './bits'
 import { GoesBack, LevelForm, OwnLine } from './LevelForm'
 import { NotDone } from '../../../_parts/NotDone'
 import { refusedLine } from '../../../_shared/lostWords'
+import { BoxesOf, useBoxes } from '../../../_parts/boxes'
 
 export type LevelScope = 'here' | 'one' | 'all'
 export interface OwnState { planOwn: OwnValues; campaignOwn: Record<string, OwnValues> }
@@ -46,7 +47,7 @@ export interface AllLevelsProps {
   onRows: (key?: string) => Promise<void>
 }
 export function AllLevels({ rows, own: own0, campaigns, week, use, prices, symbol, examples, start, fresh, onClose, onOwn, onRows }: AllLevelsProps) {
-  const [key, setKey] = useState(fresh ? NEW : start), [made, setMade] = useState<LevelRow | null>(fresh ? newRow(rows) : null)
+  const boxes = useBoxes(), [key, setKey] = useState(fresh ? NEW : start), [made, setMade] = useState<LevelRow | null>(fresh ? newRow(rows) : null)
   const [scope, setScope] = useState<LevelScope>(fresh && !campaigns.length ? 'all' : 'here'), [campaign, setCampaign] = useState(campaigns[0]?.id ?? '')
   const [own, setOwn] = useState(own0), [std, setStd] = useState<Record<string, Own>>({})
   const [gone, setGone] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -65,7 +66,7 @@ export function AllLevels({ rows, own: own0, campaigns, week, use, prices, symbo
     else setOwn(putOwn(own, row.key, changeOwn(under, value, e), one ? campaign : undefined))
   }
   const same = (a: LevelRow, name: string) => a.name.trim().toLowerCase() === name.trim().toLowerCase()
-  const held = !row.name.trim() ? 'Give the level a name first' : all.some((r) => r.key !== row.key && same(r, row.name)) ? 'You have a level with this name' : null
+  const held = boxes.why ? boxes.why : !row.name.trim() ? 'Give the level a name first' : all.some((r) => r.key !== row.key && same(r, row.name)) ? 'You have a level with this name' : null
 
   const save = async () => {
     setBusy(true); setError('')
@@ -104,7 +105,7 @@ export function AllLevels({ rows, own: own0, campaigns, week, use, prices, symbo
   }
   const canBack = scope === 'all' ? row.builtIn : !!value
   return (
-    <>
+    <BoxesOf boxes={boxes}>
       <Modal open onClose={onClose} busy={busy} size="detail" title={isNew ? 'New level' : 'All levels'} subtitle="What each colour does in the hours you paint with it."
         headerActions={<SegmentedControl size="sm" ariaLabel={isNew ? 'Show it in' : 'Change it for'} value={scope} onChange={(v) => setScope(v as LevelScope)} options={[{ value: 'here', label: 'Only this plan', disabled: isNew && !campaigns.length }, { value: 'one', label: 'One campaign', disabled: !campaigns.length }, { value: 'all', label: 'Everywhere' }]} />}
         footer={<>
@@ -142,6 +143,6 @@ export function AllLevels({ rows, own: own0, campaigns, week, use, prices, symbo
         <Modal open onClose={() => setGone(false)} busy={busy} size="sm" title={`Delete “${row.name}”?`} subtitle={plans ? `${usedWords(uses)[0]!.toUpperCase()}${usedWords(uses).slice(1)} use it. These hours then hold nothing: your bids stay as they are.` : 'No plan uses it.'}
           footer={<><span className="ads-grow" /><Button onClick={() => setGone(false)}>Keep it</Button><Button variant="danger" onClick={() => void remove()}>Delete</Button></>} />
       )}
-    </>
+    </BoxesOf>
   )
 }

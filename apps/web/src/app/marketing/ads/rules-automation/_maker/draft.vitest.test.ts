@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { RULE_KINDS } from '@nexus/shared/ads-rule-maker'
 import { bodyOf, beltOf, draftOf, newDraft, partsOf, sameDraft, templateOf, withTemplate, withTerms, type DraftGroup, type RuleDraft, type StoredAnswer } from './draft'
 import { KINDS, type RuleKind } from './kinds'
-import { LOSES_MONEY } from '../../_shared/whole'
+import { CHANGE_NEEDS_MONEY } from '../../_shared/whole'
 import { modeToSend } from './mode'
 import { holdOf, numberProblems, wrongCount } from './problems'
 
@@ -110,7 +110,9 @@ describe('the parts of a save that move', () => {
     const { answer } = stored('mk-budget'), free = { out: 0, noNumbers: false, noSource: [] }, { maxDailyAdSpendCentsEur: _taken, ...rule } = { ...answer.rule, maxDailyAdSpendCentsEur: 4_321 }
     const seen = draftOf('budget', { ...answer, rule: { ...rule, maxDailyAdSpendCentsEur: 4_321 } }), blind = draftOf('budget', { ...answer, rule })
     expect([seen.numbers.spend, holdOf(seen, free)]).toEqual(['43.21', null])
-    expect([blind.numbers.spend, holdOf(blind, free), 'maxDailyAdSpendCentsEur' in wire(bodyOf(blind))]).toEqual(['', LOSES_MONEY, false])
+    expect([blind.numbers.spend, holdOf(blind, free), 'maxDailyAdSpendCentsEur' in wire(bodyOf(blind))]).toEqual(['', CHANGE_NEEDS_MONEY, false])
+    // No limit at all is not the same: the field shows the start value of a new rule, as before.
+    expect(draftOf('budget', { ...answer, rule: { ...rule, maxDailyAdSpendCentsEur: null } }).numbers.spend).toBe('100.00')
   })
   it('all markets is sent as nothing chosen, so that a rule can become wider again', () => {
     const d = draftOf('bid', stored('mk-bid').answer)

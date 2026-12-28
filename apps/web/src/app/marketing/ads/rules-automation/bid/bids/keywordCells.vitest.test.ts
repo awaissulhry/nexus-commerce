@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keywordColumns, type KeywordRow } from './keywordCells'
+import { columnsFor, keywordColumns, type KeywordRow } from './keywordCells'
 
 const cols = (picks: Array<[string, boolean]> = []) => keywordColumns(new Map(picks))
 const ids = (list: ReturnType<typeof cols>) => list.map((c) => c.colId)
@@ -11,6 +11,10 @@ describe('the columns of the keywords', () => {
   it('has every column of the page before, under the same name: saved views go on working', () => {
     expect([...ids(cols())].sort()).toEqual(['acos', 'auto', 'bidNow', 'brainAim', 'campaign', 'changes7d', 'clicks', 'goal', 'keyword', 'lastChange', 'match', 'maxCpc', 'orders', 'owner', 'portfolio', 'spark', 'spend', 'suggested'])
     expect(new Set(ids(cols())).size).toBe(cols().length)
+  })
+
+  it('with eBay alone no column is there that only Amazon or its helpers can fill', () => {
+    expect(ids(columnsFor(cols(), true))).toEqual(['keyword', 'campaign', 'owner', 'bidNow', 'acos', 'spend', 'clicks', 'orders', 'match']); expect(columnsFor(cols(), false)).toHaveLength(cols().length)
   })
 
   it('starts with seven; the others wait in the choice of columns', () => {

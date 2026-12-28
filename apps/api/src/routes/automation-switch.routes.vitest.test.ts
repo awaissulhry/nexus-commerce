@@ -97,4 +97,14 @@ describe('R16 — a person sets an engine switch in the Control Room', () => {
     expect(await inside(() => readEngineSwitch('budget-enforce'))).toBeNull()
     expect(await inside(() => readEngineSwitch('budget-enforce'), OTHER)).toMatchObject({ mode: 'OBSERVE', setBy: 'user:u-owner' })
   })
+
+  it('the judge ("put back what got worse"): a person sets it up to Ask me; Auto is refused with a sentence, whatever the server allows', async () => {
+    Object.assign(process.env, { NEXUS_ENABLE_AMAZON_ADS_CRON: '1', NEXUS_AMAZON_ADS_MODE: 'live' })
+    const ask = await press('auto-undo', { mode: 'PROPOSE', confirm: true })
+    expect([ask.statusCode, ask.json()]).toMatchObject([200, { ok: true, key: 'auto-undo', from: 'OBSERVE', mode: 'PROPOSE' }])
+    const auto = await press('auto-undo', { mode: 'AUTO', confirm: true })
+    expect([auto.statusCode, auto.json()]).toEqual([409, { error: 'Auto-undo cannot be set to Auto here yet: it asks a person before it puts a change back.' }])
+    expect((await inside(() => database.client.automationSwitch.findFirst({ where: { key: 'auto-undo' }, select: { mode: true } })))?.mode).toBe('PROPOSE')
+    expect((await press('auto-undo', { mode: 'OFF' })).json()).toMatchObject({ ok: true, from: 'PROPOSE', mode: 'OFF' })
+  })
 })

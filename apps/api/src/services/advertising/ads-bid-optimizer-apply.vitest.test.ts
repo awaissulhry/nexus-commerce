@@ -49,6 +49,13 @@ describe('applyBidOptimization', () => {
     expect(out).toEqual({ applied: 2, dryRun: false, actionLogIds: [], outboundQueueIds: [] })
   })
 
+  it('names each line that changed nothing, with its reason or none when the bid was that already', async () => {
+    const line = (o: object) => ({ ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: null, ...o })
+    bulk.mockResolvedValue({ applied: 2, skipped: 1, failed: 1, chunks: 1, outcomes: [line({ outboundQueueId: 'q1' }), line({ error: 'no_changes' }), line({ ok: false, error: 'writes are off' }), line({ keptForAfterStop: true })] } as never)
+    const out = await applyBidOptimization({ changes: ['t1', 't2', 't3', 't4'].map((targetId) => ({ targetId, proposedBidCents: 30 })) })
+    expect(out).toMatchObject({ applied: 2, notSent: 1, stayed: [{ targetId: 't2', why: null }, { targetId: 't3', why: 'writes are off' }] })
+  })
+
   it('W1-5 — a proposal\'s sources ride on its entry as evidence (which level supplied each number)', async () => {
     const sources = { targetAcosPct: { level: 'campaign', value: 25 }, maxBidCents: { level: 'market', value: 90, label: 'Test market (IT)', version: 2 } }
     await applyBidOptimization({ changes: [{ targetId: 't1', proposedBidCents: 30, sources }, { targetId: 't2', proposedBidCents: 45 }] })

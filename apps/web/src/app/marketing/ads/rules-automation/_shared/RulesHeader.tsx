@@ -35,7 +35,7 @@ export function RulesHeader({
   // 2026-10-11 — the two stacked on two rows at 390, 114 and 168px wide).
   const narrow = useNarrow()
   const ads = useAdsMarketplaceOptional()
-  const changeLogHref = channel === 'ebay' ? '/marketing/ads/ebay/change-log' : '/marketing/ads/changelog'
+  const changeLogHref = channel === 'ebay' ? '/marketing/ads/changelog?chs=ebay' : '/marketing/ads/changelog'
   // The same window rule as the ads header: 7 complete days ending yesterday, unless the page holds the range.
   const [ownRange, setOwnRange] = useState(() => lastCompleteDays(7))
   const shownRange = dateRange ?? ownRange

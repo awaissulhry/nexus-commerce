@@ -125,7 +125,8 @@ export interface WeeklyDigest {
     measured: boolean
     note: string
   } | null
-  delivery: { failedWrites: number; deadLetters: number }
+  /** Null: it could not be counted. Never 0 then: that says all arrived. */
+  delivery: { failedWrites: number | null; deadLetters: number | null }
   /**
    * NEG.8 — the negatives section. Built by `negatives-record.service.ts` so the number in the
    * Monday email and the number on the Negative Targeting page come from ONE builder; a second
@@ -183,6 +184,13 @@ export function digestWindow(mode: 'current' | 'previous', now = new Date()): { 
   }
 }
 
+/** Any finished week by its Monday (YYYY-MM-DD), Monday to Sunday as the two above; the running one ends today. */
+export function digestWeek(monday: string, now = new Date()): ReturnType<typeof digestWindow> {
+  const from = new Date(`${monday}T00:00:00Z`), to = new Date(from.getTime() + 7 * DAY - 1), running = digestWindow('current', now)
+  if (from.getTime() === running.from.getTime()) return running
+  return { from, to, label: `${isoDate(from)} → ${isoDate(to)}`, complete: true }
+}
+
 /** Recipients, operator-controlled. No default: mailing someone who never asked is worse than
  *  not mailing at all, and an empty list is a state the panel can show and fix. */
 export function digestRecipients(): string[] {
@@ -210,10 +218,10 @@ function gateState(): WeeklyDigest['gates'] {
 }
 
 export async function getWeeklyDigest(
-  mode: 'current' | 'previous' = 'current',
+  mode: 'current' | 'previous' | { monday: string } = 'current',
   now = new Date(),
 ): Promise<WeeklyDigest> {
-  const win = digestWindow(mode, now)
+  const win = typeof mode === 'string' ? digestWindow(mode, now) : digestWeek(mode.monday, now)
 
   const [rules, execs, suggestions, budgetActions, actionCounts, proposals, graduation, coverageLatest, haltNotices, guardState, peakHourRows, failedWrites, deadLetters] = await Promise.all([
     prisma.automationRule.findMany({
@@ -278,8 +286,8 @@ export async function getWeeklyDigest(
         GROUP BY date, hour
       ) x
     `, isoDate(win.from), isoDate(win.to)).catch(() => []),
-    prisma.adMutation.count({ where: { state: 'FAILED', createdAt: { gte: win.from, lte: win.to } } }).catch(() => 0),
-    prisma.outboundSyncQueue.count({ where: { isDead: true, createdAt: { gte: win.from, lte: win.to } } }).catch(() => 0),
+    prisma.adMutation.count({ where: { state: 'FAILED', createdAt: { gte: win.from, lte: win.to } } }).catch(() => null),
+    prisma.outboundSyncQueue.count({ where: { isDead: true, createdAt: { gte: win.from, lte: win.to } } }).catch(() => null),
   ])
 
   const ruleName = new Map(rules.map((r) => [r.id, r]))

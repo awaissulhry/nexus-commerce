@@ -3,33 +3,18 @@
  * request that Nexus approves and carries out some seconds later (`_shared/harvestApi.ts`), so it can be stopped until then; the
  * block where a search was found is written only after its keyword stands at Amazon. Nothing here throws.
  */
-import { stopChange, type Stopped } from '../../../_parts/stopChange'
-import { STOP_LOST } from '../../../_parts/stopTime'
-import { saysLost } from '../../../_shared/lostWords'
-import { byPress, queuedIn } from '../../../_parts/press'
-import { stopAtOf, type Queued } from '../../../_parts/stopTime'
+import { byPress } from '../../../_parts/press'
 import { decideAsks } from '../../_rules/ruleApi'
-import { applyHarvest, decideWaiting, previewHarvest, skipTerms, takeBackApproval, undoHarvests, unskipTerms, type Sent } from '../_shared/harvestApi'
-import { shownStamp, type DecideAnswer, type HarvestCandidateRow, type HarvestTo, type PreviewAnswer, type PreviewBody, type RequestAnswer, type SkipAnswer, type SkipDays } from '../_shared/types'
+import { answered, requested, stopWith } from '../../_searches/requests'
+import type { Answer as Said, RowSaid } from '../../_searches/useActs'
+import { applyHarvest, decideWaiting, previewHarvest, skipTerms, undoHarvests, unskipTerms, type Sent } from '../_shared/harvestApi'
+import { shownStamp, type HarvestCandidateRow, type HarvestTo, type PreviewAnswer, type PreviewBody, type RequestAnswer, type SkipAnswer, type SkipDays } from '../_shared/types'
 import { takeBack } from '../harvest-to/harvestToApi'
-import { questions, shownRow, skipAgain, type Row } from './searchModel'
+import { isPart, questions, shownRow, skipAgain, type Row } from './searchModel'
 
-/** What can be stopped, and the rows it stops: one request can hold many searches. */
-export interface Stop extends Queued { rows: string[] }
-export interface RowSaid { ok: boolean; words: string }
-export interface Answer {
-  rows: Record<string, RowSaid>
-  /** What can still be stopped, and until when. `queueId` names the way (`stopOne`). */
-  queued: Stop[]
-  /** Requests that wait for the code of an authenticator app before they go. */
-  codes: string[]
-  /** The answer was lost, and the server had the press already. */
-  known?: true
-  /** They moved since the page was read, so nothing was sent: the rows as they are now. */
-  changed?: HarvestCandidateRow[]
-}
-/** The server asks for the approver's code (it does not since October, but it may again). */
-const CODE = new Set(['mfa_required', 'mfa_invalid'])
+export type { RowSaid, Stop } from '../../_searches/useActs'
+/** `changed`: they moved since the page was read, so nothing was sent: the rows as they are now. */
+export interface Answer extends Said { changed?: HarvestCandidateRow[] }
 const NO_ANSWER = 'No answer for this one'
 /** One request holds every search of a press: when one of them moved, none goes. */
 const WITH_IT = 'Not sent: another search of this press changed. Press again'
@@ -38,27 +23,8 @@ const MAX = { decide: 200, undo: 200, skip: 5000 }
 const parts = <T,>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
 const all = (rows: readonly { id: string }[], said: RowSaid): Record<string, RowSaid> => Object.fromEntries(rows.map((r) => [r.id, said]))
 
-/**
- * How a thing is stopped, written before its id: a yes waits again after it (`ask:`), what a person started by hand is gone
- * (`own:`), a change that already stands in the queue leaves it (`queue:`).
- */
-export async function stopOne(id: string): Promise<Stopped> {
-  const at = id.indexOf(':'), way = id.slice(0, at), of = id.slice(at + 1)
-  if (way === 'queue') return stopChange(of)
-  const out = way === 'own' ? await takeBack(of, 'scheduled') : await takeBackApproval(of)
-  if (out.ok) return { ok: true, sent: false, words: way === 'own' ? 'Stopped. Nothing was sent' : 'Stopped. It waits for you again' }
-  const late = /too late|already (executing|executed|applied|done)|going to Amazon/i.test(out.words)
-  // No answer, or Nexus could not do it: nothing is decided, and Stop stays.
-  if (!late && ('status' in out ? !out.status || out.status >= 500 : saysLost(out.words))) return { ok: false, sent: false, again: true, words: STOP_LOST }
-  return { ok: false, sent: late, words: late ? 'Too late to stop it: Amazon gets it now' : `Not stopped: ${out.words}` }
-}
-
-/** What an approved request says: on its way until then, or why not. */
-function requested(way: 'own' | 'ask', id: string, a: { ok: boolean; executeAfter?: string | null; error?: string; code?: string }): { said: RowSaid; queued: Queued[]; code: boolean } {
-  if (a.ok) { const at = stopAtOf(a.executeAfter); return { said: { ok: true, words: 'On its way' }, queued: at ? [{ queueId: `${way}:${id}`, stopAt: at }] : [], code: false } }
-  const code = !!a.code && CODE.has(a.code)
-  return { said: { ok: false, words: code ? 'It waits for the code of your authenticator app' : a.error ?? 'Not approved' }, queued: [], code }
-}
+/** How a thing is stopped, by the word before its id (`_searches/requests.ts`). */
+export const stopOne = stopWith((id) => takeBack(id, 'scheduled'))
 export const ofRequest = (rows: readonly { id: string }[], out: Sent<RequestAnswer>): Answer => {
   if (!out.ok) {
     const moved = new Set(out.changed?.map((c) => c.id))
@@ -71,12 +37,15 @@ export const ofRequest = (rows: readonly { id: string }[], out: Sent<RequestAnsw
 /** Something a person has to see before it goes: a new campaign and its budget, a limit of their own that it passes. */
 export const mustLook = (p: Pick<PreviewAnswer, 'totals' | 'pastOwnLimits'>): boolean => p.totals.campaigns > 0 || p.totals.portfolios > 0 || !!p.pastOwnLimits?.length
 
+/** "Finish it" sends the blocks that are missing. Somebody paused or removed its keyword since: then it would start one, with a bid that its row does not show. */
+const bidsAgain = (rows: readonly Row[], p: Pick<PreviewAnswer, 'steps'>): boolean => p.steps.some((s) => (s.kind === 'keyword' || s.kind === 'enable') && rows.some((r) => r.id === s.candidateId && isPart(r.c)))
+
 export const plainBody = (rows: readonly Row[], to?: HarvestTo): PreviewBody => ({ items: rows.map((r) => ({ candidateId: r.id, match: 'EXACT' as const, ...(to ? { to } : {}) })) })
 /** One press: each search to the place Nexus says. `look`: it cannot go without a look first. */
 export async function harvestNow(rows: readonly Row[]): Promise<Answer | 'look'> {
   const body = plainBody(rows), plan = await previewHarvest(body)
   if (!plan.ok) return { rows: all(rows, { ok: false, words: plan.words }), queued: [], codes: [] }
-  if (mustLook(plan.data)) return 'look'
+  if (mustLook(plan.data) || bidsAgain(rows, plan.data)) return 'look'
   const no = new Map(plan.data.blocked.map((b) => [b.candidateId, b.reason])), go = rows.filter((r) => !no.has(r.id)), left = Object.fromEntries([...no].map(([id, words]) => [id, { ok: false, words }]))
   if (!plan.data.totals.ok || !go.length) return { rows: { ...all(rows, { ok: false, words: 'Nothing can go now' }), ...left }, queued: [], codes: [] }
   // Each search goes with what its row says, so what nobody saw is never sent.
@@ -101,12 +70,7 @@ export async function decideRows(rows: readonly Row[], yes: boolean): Promise<An
   out.queued = byPress(out.queued, (x, y) => ({ ...x, rows: [...new Set([...x.rows, ...y.rows])] }))
   return out
 }
-/** One question's answer. The yes to a rule's question goes at once, or waits its seconds when the server names what it queued. */
-export function answered(a: DecideAnswer['results'][number], yes: boolean): { known?: true; said: RowSaid; queued: Queued[]; code: boolean } {
-  if (a.ok && !yes) return { said: { ok: true, words: 'No, saved' }, queued: [], code: false }
-  if (a.ok && a.queued) return { said: { ok: true, words: a.known ?? 'On its way' }, ...(a.known ? { known: true as const } : {}), queued: (a.queue ? [a.queue] : a.queued.flatMap((q) => queuedIn(a.press ?? null, q) ?? [])).map((q) => ({ ...q, queueId: `queue:${q.queueId}` })), code: false }
-  return requested('ask', a.approvalId, a)
-}
+export { answered }
 /** A no that is taken back: only a rule's question can wait again, a closed request cannot. */
 export async function askAgain(rows: readonly Row[]): Promise<Record<string, RowSaid>> {
   const mine = rows.filter((r) => r.c.waiting?.kind === 'rule-ask'), out = await decideAsks(mine.map((r) => ({ id: r.c.waiting!.approvalId, kind: 'restore' as const })))

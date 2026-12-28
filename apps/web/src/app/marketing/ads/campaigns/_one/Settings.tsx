@@ -15,13 +15,15 @@ import { currencySymbol } from '../../_shell/adsMarkets'
 import { GOAL_WORDS, TYPE_WORDS, heldWhy, isBrand, isEbay, shopHeldWhy, typeWords, type BidGoal, type BiddingType, type Lane, type Step } from '../_manager/changes'
 import { count, dayWords, money, percent, readNumber } from '../_manager/format'
 import { isGoingBack } from '../_manager/levels'
-import { Card, GoesTo, NotRead, Planned, useCopy } from '../_manager/parts'
+import { Card, GoesTo, NotRead, useCopy } from '../_manager/parts'
 import { useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { NumberOrNone } from '../_manager/windows/ChangeWindow'
 import { WhoTag, rateSpan } from './FactBar'
 import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
 import { CODE, openShop, euro, groupSteps, stepsOf, wayNow, wrongIn, type Form, type Pair } from './settings'
+import { Planned } from '../../_parts/Planned'
+import { BoxesOf, useBoxes } from '../../_parts/boxes'
 
 type Setter = AdsManagerCampaignLine['setBy']
 const YOU: Setter = { kind: 'person', name: null, id: null, also: [] }
@@ -72,7 +74,7 @@ export interface SettingsProps { head: AdsOneCampaign; about: AdsOneAbout | null
 export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfolio, onProducts, onCopy }: SettingsProps) {
   const copy = useCopy()
   const l = head.line, s = l.settings!, e = head.ebay, router = useRouter(), ebay = isEbay(l), shop = ebay ? 'eBay' : 'Amazon', cur = l.currency, sign = currencySymbol(cur)
-  const [form, setForm] = useState<Form>({}), [round, setRound] = useState(0), drop = () => { setForm({}); setRound((n) => n + 1) }, put = (x: Form) => setForm((f) => ({ ...f, ...x }))
+  const boxes = useBoxes(), [form, setForm] = useState<Form>({}), [round, setRound] = useState(0), drop = () => { setForm({}); setRound((n) => n + 1) }, put = (x: Form) => setForm((f) => ({ ...f, ...x }))
   // After a save the page has the new values: the form starts again from them.
   const now = JSON.stringify([l.name, l.portfolio, s]); useAfterFirst(drop, now)
   const loses = about?.losesOver?.min ?? null, bad = wrongIn(form, l), steps = stepsOf(l, form, e, loses), brand = isBrand(l), planned = l.setBy?.kind === 'plan' || l.setBy?.kind === 'brain'
@@ -83,7 +85,7 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
   const was = wayNow(l, e), way = form.way?.by ?? was.by, monthly = Math.round((readNumber(form.budget ?? '') ?? (s.budgetCents ?? 0) / 100) * 30.4 * 100), gone = l.status === 'archived' || l.status === 'ended'
   const number = (label: string, value: string | null, none: string, on: (v: string | null) => void, o: { prefix?: string; suffix?: string } = {}) => <NumberOrNone label={label} value={value} none={none} onChange={on} {...o} />
   return (
-    <Held.Provider value={{ shop: shopHeldWhy(l) ?? (gone ? 'It is over: nothing of it can change any more' : null), nexus: heldWhy(l) }}><div className="am-col am-gap" key={round}>
+    <Held.Provider value={{ shop: shopHeldWhy(l) ?? (gone ? 'It is over: nothing of it can change any more' : null), nexus: heldWhy(l) }}><BoxesOf boxes={boxes}><div className="am-col am-gap" key={round}>
       <Card title="The campaign" sub={off ? 'Made at eBay. Only the money can change here.' : ebay ? 'Name and days.' : 'Name, days and folder.'}><div>
         {!off && <Line name="Name" to={shop}><span className="am-w420"><Input size="sm" defaultValue={l.name} aria-label="Name" maxLength={128} onChange={(x) => put({ name: x.target.value })} /></span><Bad why={bad.name} /></Line>}
         {!ebay && <Folder line={l} value={form.portfolio === undefined ? l.portfolio : form.portfolio} onPick={(portfolio) => put({ portfolio })} onNew={onNewPortfolio} />}
@@ -120,8 +122,8 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
 
       {off ? <p className="am-help"><Info size={14} aria-hidden /><span>eBay picks the listings, the places and the price of a click. Its numbers are in the tiles above.</span></p> : <Products line={l} total={s.products} onAll={onProducts} />}
       <section className="am-card"><div><Line name={ebay ? 'End for ever' : 'Archive'} sub="It never comes back" to={shop}><Button size="sm" variant="danger-outline" disabled={gone} onClick={onArchive}>{ebay ? 'End the campaign…' : 'Archive the campaign…'}</Button><span className="am-sub">{gone ? 'It is over already.' : ebay ? (off ? 'You can make a new one only in Seller Hub.' : 'The history stays, and its listings are free for another campaign.') : 'For a short stop use the switch at the top: “Sleep” wakes up in a minute.'}</span></Line></div></section>
-      <Bar steps={steps} bad={Object.values(bad)[0] ?? null} shop={shop} onSave={() => onSave(steps)} onDrop={drop} />
-    </div></Held.Provider>
+      <Bar steps={steps} bad={boxes.why ?? Object.values(bad)[0] ?? null} shop={shop} onSave={() => onSave(steps)} onDrop={drop} />
+    </div></BoxesOf></Held.Provider>
   )
 }
 

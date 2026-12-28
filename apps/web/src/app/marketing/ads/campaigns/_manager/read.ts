@@ -50,6 +50,8 @@ export interface Read<T> {
   error: string | null
   /** The server knows no such thing (404): not a fault of the reading. */
   missing?: boolean
+  /** The server said that this person may not see it (403). Any other error is a fault of the reading. */
+  denied?: boolean
   /** When `data` was read. */
   at: number | null
   again: (fresh?: boolean) => void
@@ -59,7 +61,7 @@ export interface Read<T> {
 export function useRead<T>(path: string | null, o: { /** Show nothing instead of the answer to another question. */ strict?: boolean } = {}): Read<T> {
   const [round, setRound] = useState(0)
   const [got, setGot] = useState<{ path: string; data: T; at: number } | null>(null)
-  const [failed, setFailed] = useState<{ path: string; error: string; missing: boolean } | null>(null)
+  const [failed, setFailed] = useState<{ path: string; error: string; missing: boolean; denied: boolean } | null>(null)
   const fresh = useRef(false)
   useEffect(() => {
     if (!path) return
@@ -70,13 +72,13 @@ export function useRead<T>(path: string | null, o: { /** Show nothing instead of
     fresh.current = false
     getJson<T>(now && /\/(manager\/lines|one\/\w+\/)/.test(path) ? `${path}&fresh=1` : path, stop.signal)
       .then((data) => { keep(path, data); setGot({ path, data, at: Date.now() }); setFailed(null) })
-      .catch((e: unknown) => { if (!stop.signal.aborted) setFailed({ path, error: e instanceof Error ? e.message : String(e), missing: e instanceof ReadError && e.status === 404 }) })
+      .catch((e: unknown) => { if (!stop.signal.aborted) setFailed({ path, error: e instanceof Error ? e.message : String(e), missing: e instanceof ReadError && e.status === 404, denied: e instanceof ReadError && e.status === 403 }) })
     return () => stop.abort()
   }, [path, round])
   const again = useCallback((now = true) => { fresh.current = now; setRound((n) => n + 1) }, [])
   const mine = got && (got.path === path || !o.strict) ? got : null
   return useMemo(() => ({
-    data: path ? mine?.data ?? null : null, waiting: !!path && mine?.path !== path && failed?.path !== path, error: failed && failed.path === path ? failed.error : null, missing: failed?.path === path && failed.missing, at: mine?.path === path ? mine.at : null, again,
+    data: path ? mine?.data ?? null : null, waiting: !!path && mine?.path !== path && failed?.path !== path, error: failed && failed.path === path ? failed.error : null, missing: failed?.path === path && failed.missing, denied: failed?.path === path && failed.denied, at: mine?.path === path ? mine.at : null, again,
   }), [path, mine, failed, again])
 }
 

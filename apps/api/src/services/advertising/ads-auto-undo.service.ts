@@ -959,12 +959,12 @@ export async function planJudgedUndo(judgementId: string, approvalId?: string | 
 }
 
 /** A person approved it: put the value back as the approved request (its change set), and record it on the judgement. */
-export async function runJudgedUndo(judgementId: string, run: { actor: `user:${string}` | `automation:${string}`; reason: string; manual: boolean; changeSetId: string }): Promise<{ ok: true; actionLogId: string | null } | { ok: false; error: string }> {
+export async function runJudgedUndo(judgementId: string, run: { actor: `user:${string}` | `automation:${string}`; reason: string; manual: boolean; changeSetId: string; /** The page What works: an old value past a limit of the person is asked about, or they said yes to it (rollback.service.ts). */ ownLimits?: 'ask' | 'yes' }): Promise<{ ok: true; actionLogId: string | null } | { ok: false; error: string }> {
   const j = await prisma.adsAutoUndoJudgement.findUnique({ where: { id: judgementId }, select: { actionLogId: true, actor: true, entityType: true, entityId: true, origin: true } })
   if (!j) return { ok: false, error: 'That auto-undo judgement is not found in this business.' }
   if (j.origin === 'brain') return { ok: false, error: 'A change of a brain lever is put back through its own request (the lever\'s tool), never here.' }
   const { reverseJudgedWrite } = await import('./rollback.service.js')
-  const out = await reverseJudgedWrite({ actionLogId: j.actionLogId, actor: run.actor, reason: run.reason, manual: run.manual, changeSetId: run.changeSetId })
+  const out = await reverseJudgedWrite({ actionLogId: j.actionLogId, actor: run.actor, reason: run.reason, manual: run.manual, changeSetId: run.changeSetId, ...(run.ownLimits ? { ownLimits: run.ownLimits } : {}) })
   if ('reason' in out) return { ok: false, error: out.reason }
   // BB-10 — a bid brain change put back on a person's word: its keyword pinned and its campaign held too.
   await holdBrainAfterUndo({ actor: j.actor, entityType: j.entityType, entityId: j.entityId, by: run.actor, why: `judgement ${judgementId}, request ${run.changeSetId}` })

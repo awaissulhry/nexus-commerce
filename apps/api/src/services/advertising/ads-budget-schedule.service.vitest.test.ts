@@ -195,3 +195,14 @@ describe('4b — window values are read and range-checked before anything is sto
     expect(await inside(() => patchBudgetSchedule('nope', { windows: [{ day: 1, adj: 'set', value: 'abc' }] }, 'user:awais'))).toBeNull()
   })
 })
+
+describe('the first and the last day', () => {
+  it('a schedule that would start after its last day is refused, new or changed; nothing is written, and other edits of an old one still go', async () => {
+    const days = (startDate: string | null, endDate: string | null, neverExpire = false) => ({ startDate, endDate, neverExpire }), after = { invalid: { error: expect.stringContaining('after its last day') } }
+    expect(await inside(() => createBudgetSchedule({ name: 'Wrong days', campaigns: pick('fd-a'), windows: WINDOW, ...days('2026-05-10', '2026-05-01') }, 'user:u1'))).toMatchObject(after)
+    const made = await inside(() => createBudgetSchedule({ name: 'Right days', campaigns: pick('fd-b'), windows: WINDOW, ...days('2026-05-01', '2026-05-10') }, 'user:u1')), id = (made as { schedule: { id: string } }).schedule.id
+    expect(await inside(() => patchBudgetSchedule(id, { startDate: '2026-05-11' }, 'user:u1'))).toMatchObject(after); expect(await inside(() => patchBudgetSchedule(id, { endDate: '2026-04-30' }, 'user:u1'))).toMatchObject(after)
+    expect(await inside(() => patchBudgetSchedule(id, { startDate: '2026-05-10' }, 'user:u1'))).toMatchObject({ schedule: { startDate: new Date('2026-05-10') } }); expect(await inside(() => patchBudgetSchedule(id, { startDate: '2026-06-01', neverExpire: true }, 'user:u1'))).toMatchObject({ schedule: { neverExpire: true } })
+    expect(await inside(() => patchBudgetSchedule(id, { neverExpire: false }, 'user:u1'))).toMatchObject(after); expect(await inside(() => patchBudgetSchedule(id, { name: 'Another name' }, 'user:u1'))).toMatchObject({ schedule: { name: 'Another name' } }); expect(await inside(() => patchBudgetSchedule('nope', { startDate: '2026-06-01' }, 'user:u1'))).toBeNull()
+  })
+})

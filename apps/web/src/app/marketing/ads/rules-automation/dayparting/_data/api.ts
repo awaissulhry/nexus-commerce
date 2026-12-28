@@ -17,7 +17,7 @@ const wordsOf = (body: unknown): string => {
   return typeof b?.error === 'string' && b.error.trim() ? b.error.trim() : typeof b?.message === 'string' ? b.message : ''
 }
 
-export async function call<T = unknown>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<Answer<T>> {
+export async function call<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<Answer<T>> {
   const lost = method === 'GET' ? NO_ANSWER : lostWords(method === 'DELETE' ? 'deleted' : 'saved')
   try {
     const res = await fetch(`${getBackendUrl()}/api/advertising/${path}`, {
