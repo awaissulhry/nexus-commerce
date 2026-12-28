@@ -6,7 +6,7 @@ vi.mock('../../../db.js', () => ({ default: {} }))
 import { digestWeek } from '../ads-weekly-digest.service.js'
 import { spanOf } from '../../../routes/advertising-today.routes.js'
 import { strongest, troubleOf } from './helpers.js'
-import { fits, goalOf, headOf, inPlaces, makerOf, romeDay, sortedLog, wentOf, wholeFrom, withHelp, type LogLine, type LogQuery } from './log.js'
+import { fits, goalOf, headOf, inPlaces, makerOf, onlyChanges, romeDay, sortedLog, wentOf, wholeFrom, withHelp, type LogLine, type LogQuery } from './log.js'
 import { movesOf } from './weeks.js'
 
 const job = { source: 'automation', origin: { kind: 'job', id: null, name: null } } as never, rule = { source: 'automation', origin: { kind: 'rule', id: 'r1', name: 'Too dear' } } as never
@@ -79,6 +79,12 @@ describe('more changes than are read', () => {
     expect([cut.lines.map((l) => l.id), cut.older]).toEqual([['ebay:1', 'amazon:2', 'amazon:1'], '2026-03-09T09:00:00.000Z'])
   })
   it('all of it is read: every line stays, and no date is named', () => { const whole = wholeFrom(lines, null); expect([whole.lines.length, whole.lines.at(-1)!.id, whole.older]).toEqual([4, 'ebay:0', null]) })
+})
+describe('a look is no change', () => {
+  it('🔴 what Nexus only looked at is not in the list and not in its tiles: it would stand there as a change without a reason', () => {
+    const all = [line({ id: 'a' }), line({ id: 'b', what: 'checked', maker: 'engine', why: null, before: null, after: null }), line({ id: 'c', what: 'page_one_saw', maker: 'engine', why: null })]
+    expect(onlyChanges(all).map((l) => l.id)).toEqual(['a'])
+  })
 })
 describe('the tiles', () => {
   it('count changes, not notes and not what the shop did; one line can be many changes', () => {

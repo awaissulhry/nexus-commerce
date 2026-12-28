@@ -19,7 +19,7 @@ import { AdsLink, AdsPage, useWhere } from '../_frame'
 import { useFrameFacts } from '../_frame/FrameFacts'
 import { sinceWords } from '../_frame/frameFacts'
 import { StopWindow } from '../_frame/StopWindow'
-import { count, percent, whenCap, ymd } from '../campaigns/_manager/format'
+import { count, percent, whenCap, ymd, whenWords } from '../campaigns/_manager/format'
 import { useChoices, useRead, useSteadyQuery } from '../campaigns/_manager/read'
 import { Dates } from '../_parts/Dates'
 import { ListCard, serverSort } from '../_parts/ListCard'
@@ -103,7 +103,7 @@ export function ChangeLog() {
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner>}
       {view === 'weeks' ? <Weeks where={where} views={VIEWS} asked={q.get('week')} onWeek={(week) => put({ week })} onView={setView} held={held} /> : <>
         <Tiles minTileWidth={200} metrics={[
-          { label: 'Changes today', value: h ? count(h.today) : head.error ? '–' : '…', accent: 'var(--nds-primary)', hint: h ? (h.newest ? `Newest ${whenCap(h.newest).toLowerCase().replace(/^today /, '')}` : 'Nothing in these days') : head.error ? 'Could not be read' : 'Reading…', trend, onClick: () => put({ ...CLEAR, view: null }) },
+          { label: 'Changes today', value: h ? count(h.today) : head.error ? '–' : '…', accent: 'var(--nds-primary)', hint: h ? (h.newest ? `Newest ${whenWords(h.newest).replace(/^today /, '')}` : 'Nothing in these days') : head.error ? 'Could not be read' : 'Reading…', trend, onClick: () => put({ ...CLEAR, view: null }) },
           { label: 'By hand', value: h ? count(h.byYou) : head.error ? '–' : '…', accent: 'var(--nds-viz-cat-4)', hint: h?.people ? `By ${plural(h.people, 'person', 'people')}, ${inDays}` : cap(inDays), onClick: () => choose({ maker: c.maker.includes('you') ? null : 'you', view: null }), active: c.maker.includes('you') },
           { label: 'On their way', value: fateless ? '–' : h ? count(h.onTheirWay) : head.error ? '–' : '…', accent: 'var(--nds-viz-cat-1)', hint: fateless ? 'Could not be read' : h?.onTheirWay ? 'What has not left can be stopped' : 'Nothing is on its way', onClick: () => flip('on_its_way'), active: only('on_its_way') },
           { label: 'Did not arrive', value: fateless ? '–' : h ? count(bad) : head.error ? '–' : '…', accent: 'var(--nds-danger)', hint: fateless ? 'Could not be read' : h ? `${h.notArrived.held} held back by Nexus, ${h.notArrived.refused} refused by the shop` : '', onClick: () => flip('bad'), active: only('bad') },
