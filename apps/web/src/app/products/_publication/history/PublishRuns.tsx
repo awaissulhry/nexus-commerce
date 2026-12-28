@@ -31,6 +31,7 @@ import {
   EMPTY_FILTERS, PAGE_SIZE, RUN_TILES, WHAT_CHIPS, activeFilterCount, activeFilterTokens, applyTile, isFiltered, listView, tileActive, toggleWhat,
   usePublishRuns, useRunFilterOptions, useRunTileCounts, type FilterToken, type PublishRunsScope, type RunFilters, type StartedPreset,
 } from './usePublishRuns'
+import { PlannedList } from '../plans/PlannedList'
 import styles from './publishRuns.module.css'
 
 export type PublishRunsProps = PublishRunsScope
@@ -295,6 +296,8 @@ export function PublishRuns(props: PublishRunsProps) {
       className={dock.reserve ? `${styles.runs} ${styles.docked}` : styles.runs}
       style={dock.reserve ? ({ '--runs-dock-reserve': `${dock.reserve}px` } as CSSProperties) : undefined}
     >
+      {/* What still waits for its hour, over what went out. */}
+      <PlannedList productId={scope.scope === 'product' ? scope.productId : undefined} />
       {missing.length > 0 && (
         <Banner tone="neutral" title="Some publishes are not in this list">
           <ul className={styles.notes}>

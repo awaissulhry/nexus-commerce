@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import Link from '@/lib/workspaces/Link'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Printer, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
+import { AlertTriangle, Copy, Download, Images, ListChecks, MoreHorizontal, Plus, Printer, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
 
 import { getBackendUrl } from '@/lib/backend-url'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -102,6 +102,10 @@ import { DensityControl, NumberChips, type NumberChip } from './_shell/SheetCont
 import { FiltersButton, FiltersRow, useFilterBar } from '@/app/_shared/filter-bar'
 import { BAR_CODE_HINT, BAR_CODE_OPTS, CHANNEL_DIFFERS_HINT, CHANNEL_DIFFERS_OPTS, PRODUCT_FILTER_GROUPS, STOCK_HINT, type ProductFilter } from './_shell/filterGroups'
 import { openPrintSheets } from '../_print/printSheets'
+import { LiveManyHost } from '../_live-many/LiveManyHost'
+import { openReadLive } from '../_live-many/readLive'
+import { openPhotosMany } from '../_photos-many/ask'
+import { PhotosManyHost } from '../_photos-many/PhotosManyHost'
 import { ProductsPublishDialog } from '../_publication/dialog/ProductsPublishDialog'
 import { GridViewsMenu } from './GridViewsMenu'
 import { FamilyFooter } from './FamilyFooter'
@@ -713,6 +717,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   const mayNot = (right: string, name: string, what: string) => (checking ? 'Checking your access…' : authStatus !== 'authed' || has(right) ? null : needsPermission(name, what))
   const editHeld = mayNot('products.edit', 'Edit products', 'change it here')
   const publishHeld = mayNot('products.publish', 'Publish products', 'send it to a channel')
+  const readHeld = mayNot('listings.flatfile.edit', 'Edit listings in bulk', 'read from a shop here')
   const createHeld = mayNot('products.create', 'Create products', 'make a new one')
   /** What the ⋯ column, the right-click menu and a phone card offer for one row: one list (`rowActions`). */
   const verbs = useMemo<RowActionDeps>(() => {
@@ -1656,6 +1661,11 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   const groupNames = grouped && gridApi && !gridApi.isDestroyed()
     ? gridApi.getRowGroupColumns().flatMap((column) => { const c = columns.find((one) => one.key === column.getColId()); return c ? [columnLabel(c)] : [] })
     : []
+  /* What was done on the older file pages, for many products in one window. */
+  const manyWork = [
+    { id: 'read', label: 'Read from the shop', icon: <Download size={14} aria-hidden />, held: readHeld ?? editHeld, most: BULK_MAX, open: openReadLive },
+    { id: 'send photos of', label: 'Send only the photos', icon: <Images size={14} aria-hidden />, held: publishHeld, most: BULK_MAX, open: openPhotosMany },
+  ]
   /* Ticked rows: one bar in the same place and of the same height, with the number, the reach and every action in sight. */
   const working = busy ? 'Working…' : null
   const selectionBar = (
@@ -1679,6 +1689,9 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
           <Button size="sm" heldReason={working} title="Print sheets" onClick={() => { const rows = reviewed('print', BULK_MAX); if (rows) openPrintSheets(rows.map((r) => r.id)) }}><Printer size={13} /> <SelectionLabel>Print sheets</SelectionLabel></Button>
           <Button size="sm" heldReason={editHeld ?? working} title="Duplicate" onClick={() => { const rows = reviewed('copy', BULK_MAX); if (rows) void changes.duplicateBulk(rows) }}><Copy size={13} /> <SelectionLabel>Duplicate</SelectionLabel></Button>
           <Button size="sm" heldReason={editHeld ?? working} title="Delete" onClick={() => { const rows = reviewed('delete'); if (rows) setDeleting(rows) }}><Trash2 size={13} /> <SelectionLabel>Delete</SelectionLabel></Button>
+          <Menu align="right" touch={phone} label={<MoreHorizontal size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': 'More for the selected products' }} items={manyWork.map(({ id, label, icon, held, most, open }) => ({
+            id, label, icon, disabled: !!(held ?? working), description: held ?? working ?? undefined, onSelect: () => { const rows = reviewed(id, most); if (rows) open(rows.map((r) => r.id)) },
+          }))} />
         </GridSelectionActions>
       </GridToolbar>
     </div>
@@ -1865,6 +1878,8 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       )}
 
       <BulkEditModal open={bulkEditOpen} onClose={() => setBulkEditOpen(false)} selection={selection.rows} busy={busy} onSubmit={applyBulkEdit} />
+      <LiveManyHost onSaved={refetch} />
+      <PhotosManyHost />
       {publishing && <ProductsPublishDialog productIds={publishing.ids} familyCount={publishing.families} stopSelling={publishing.end} onClose={() => setPublishing(null)} />}
       {deleting && (
         <DeleteQuestion

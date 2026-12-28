@@ -307,6 +307,8 @@ export const ENTRIES: Entry[] = [
   RW(F.productsView, F.productsPublish, (_m, p) => p === '/api/publications' || p.startsWith('/api/publications/')),
   // Sheet publish parity, step 5 — a publication batch sends reviews to channels; reading or cancelling one is part of publishing.
   P(F.productsPublish, (_m, p) => p === '/api/publication-batches' || p.startsWith('/api/publication-batches/')),
+  // Publish on a day: seeing the plans is a view, as the publish history; planning, moving and taking back is publishing.
+  RW(F.productsView, F.productsPublish, (_m, p) => p === '/api/publish-plans' || p.startsWith('/api/publish-plans/')),
   // Sheet publish parity, step 7 — the Status column's changes. Ending a live listing is a delete (house rule A-10, like
   // /api/ebay/flat-file/delete); pausing, resuming and relisting are publishing. The state read is a GET under the
   // /api/products prefix rule (products.view). Both rules precede that prefix rule.
@@ -810,6 +812,9 @@ export const ENTRIES: Entry[] = [
   P(F.productsView, (_m, p) => /^\/api\/products\/[^/]+\/media\/(?:places|place|live)$/.test(p)),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/media\/(?:uploads|photos)(?:\/|$)/.test(p)),
   RW(F.productsView, F.productsPublish, (_m, p) => p === '/api/media/plan-move' || p.startsWith('/api/media/plan-move/')),
+  // Only the photos of many products (28 December 2026): the same right as "Publish photos" of one.
+  P(F.productsView, (m, p) => m === 'POST' && p === '/api/media/photos-many/plan'),
+  RW(F.productsView, F.productsPublish, (_m, p) => p === '/api/media/photos-many' || p.startsWith('/api/media/photos-many/')),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/media(?:\/ops|\/switch|\/switch-preview|\/library(?:\/lookalikes)?|\/amazon-archive(?:\/file|\/prepare)?)?$/.test(p)),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/videos$/.test(p)),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/images-workspace\/ebay$/.test(p)),
@@ -872,6 +877,8 @@ export const ENTRIES: Entry[] = [
   P(F.aiRun, (m, p) => m === 'POST' && (p === '/api/products-tabs/texts/runs' || /^\/api\/products-tabs\/copy\/[^/]+\/words$/.test(p) || /^\/api\/products-tabs\/texts\/drafts\/[^/]+\/write$/.test(p))),
   // Drawing the pages of a price list, and the same pages as a PDF: a read with a long question.
   P(F.productsView, (m, p) => m === 'POST' && (p === '/api/products-tabs/sheets' || p === '/api/products-tabs/sheets/pdf' || /^\/api\/products-tabs\/copy\/[^/]+\/plan$/.test(p))),
+  // Read from the shop, for many: the right of the older file pages that did it. Taking over also asks products.edit (the route).
+  P(F.listingsFlatfileEdit, pfx('/api/products-tabs/read-live')),
   // The eBay item: a look asks eBay, a repair changes what stands there. Both belong to the people who may publish.
   P(F.productsPublish, (m, p) => m === 'POST' && /^\/api\/products-tabs\/ebay-item(?:-undo)?\//.test(p)),
   RW(F.productsView, F.productsEdit, pfx('/api/products-tabs')),

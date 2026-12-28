@@ -5,6 +5,7 @@
  */
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import { lowBidWriteOf } from './low-bid-memory.js'
 
 const NOT_TAKEN_BACK = 'Not taken back: '
 /** What the log says about a change whose way back did not arrive; null: nothing of that. Pure. */
@@ -15,10 +16,14 @@ const takenBackBy = async (queueId: string): Promise<string[]> => (await prisma.
 /** Is this write the way back of something? A write whose tries are over is asked: nothing sends a budget, a state or a name again. */
 export const isWayBack = async (queueId: string): Promise<boolean> => (await takenBackBy(queueId).catch(() => [])).length > 0
 
-/** This write ended without reaching Amazon. Never throws: the worker goes on. */
+/**
+ * This write ended without reaching Amazon. Never throws: the worker goes on. The normal bid after an hour of a plan is asked for again by the low-bid watch
+ * (`base-back`, take-back-hour.ts): that one is still on its way back.
+ */
 export async function takeBackEnded(queueId: string, why: string | null | undefined): Promise<void> {
   try {
     const ids = await takenBackBy(queueId)
+    if (ids.length && lowBidWriteOf((await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } }))?.payload) === 'base-back') return
     if (ids.length) await prisma.advertisingActionLog.updateMany({ where: { id: { in: ids }, rolledBackAt: { not: null } }, data: { rolledBackAt: null, rollbackReason: `${NOT_TAKEN_BACK}${why?.trim() || 'Amazon did not get the old value'}`.slice(0, 500) } })
   } catch (err) {
     logger.warn('[take-back] a way back did not arrive, and its change could not be marked as standing', { queueId, error: err instanceof Error ? err.message : String(err) })

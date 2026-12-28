@@ -53,8 +53,73 @@ describe('the same day', () => {
 })
 describe('🔴 the raise of a budget schedule, taken back the same day', () => {
   const PLAN = { actor: 'automation:budget-schedule-s1', manual: false }
+  it.each([[35, 50.75], [20, 30], [10, 20]])('%s → %s and back: the old budget arrives', async (from, to) => {
+    const id = await set(from, to, PLAN); expect((await undo(id)).body.reversed).toBe(1); await drain(); expect([shop.budgets, await budget(), !!(await row(id)).rolledBackAt]).toEqual([[to, from], from, true])
+  })
   it('what it gave back is still no beginning of a day: a person who wants the raised one again is told at the press', async () => {
     const up = await set(20, 40, PLAN); await older(up, 30); const id = await set(40, 20, PLAN), r = await undo(id); expect(r.body).toMatchObject({ ok: false, reversed: 0, reason: expect.stringMatching(/budget-move limit/) }); expect((await row(id)).rolledBackAt).toBeNull()
+  })
+})
+describe('🔴 several budgets of one campaign in one press', () => {
+  const press = async (from: number, ...steps: number[]) => { const ids: string[] = []; let was = from; for (const to of steps) { ids.push(await set(was, to)); was = to } await inside(() => db().advertisingActionLog.updateMany({ where: { id: { in: ids } }, data: { executionId: 'one-press' } })); shop.budgets = []; return ids }
+  it.each([[10, 20, 40, 9], [40, 25, 22], [10, 15, 20]])('%s → %s … goes back to the first one with one write, whatever stood between', async (from, ...steps) => {
+    const ids = await press(from, ...steps); expect(await undo(ids[0]!)).toMatchObject({ status: 200, body: { ok: true, reversed: steps.length } }); await drain()
+    expect([shop.budgets, await budget(), (await Promise.all(ids.map(row))).every((r) => !!r.rolledBackAt)]).toEqual([[from], from, true])
+  })
+  it('refused as it leaves: none of them is marked, and it can be pressed again', async () => {
+    const ids = await press(10, 12, 13); await undo(ids[0]!); world.gate = () => denied('spend_ceiling'); await drain(); expect([await budget(), (await Promise.all(ids.map(row))).map((r) => r.rolledBackAt)]).toEqual([13, [null, null]])
+    world.gate = () => OPEN; await undo(ids[0]!); await drain(); expect([await budget(), shop.budgets]).toEqual([10, [10]])
+  })
+  it('the first one is too far for one day: the limit is the reason, not "Changed since"', async () => {
+    const ids = await press(10, 20, 30); for (const id of ids) await older(id, 23.5); await inside(() => db().advertisingActionLog.updateMany({ data: { createdAt: new Date(new Date().setUTCHours(0, 0, 0, 0) - 60_000) } }))
+    expect((await undo(ids[0]!)).body).toMatchObject({ ok: false, reversed: 0, reason: expect.stringMatching(/budget-move limit/) }); expect(await budget()).toBe(30)
+  })
+})
+describe('🔴 one keyword changed twice in one press, and a stop holds its bid low somewhere between', () => {
+  const RANK = 'automation:rank-defend-plan1' as const
+  /** The normal bid: what stands now, or what comes back when the stop ends. And what Amazon has when the stop is over. */
+  const normal = () => inside(async () => { const t = await db().adTarget.findUniqueOrThrow({ where: { id: 't1' } }); return t.suppressedFromBidCents ?? t.bidCents })
+  const steps = {
+    set: (to: number) => async () => { const r = await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: to }, actor: 'user:kim', manual: true, askGate: true, applyImmediately: true, changeSetId: 'one-press' } as never)); expect(r.error).toBeNull(); await drain() },
+    stop: async () => { const { suppressCampaignBids } = await import('./ads-bid-suppression.service.js'); await inside(() => suppressCampaignBids('c', { actor: RANK, reason: 'night' })); await drain() },
+    end: async () => { const { restoreCampaignBids } = await import('./ads-bid-suppression.service.js'); await inside(() => restoreCampaignBids('c', { actor: RANK, reason: 'day' })); await drain(); await drain() },
+  }
+  const { set: to, stop, end } = steps
+  it.each([
+    ['both before the stop, taken back while it holds', [to(45), to(50), stop]],
+    ['one before the stop and one while it holds', [to(45), stop, to(50)]],
+    ['both while it holds', [stop, to(45), to(50)]],
+    ['both before the stop, taken back after its end', [to(45), to(50), stop, end]],
+    ['one before, one while it holds, taken back after its end', [to(45), stop, to(50), end]],
+    ['no stop at all', [to(45), to(50)]],
+  ] as const)('%s: all of it goes back, or nothing', async (_name, does) => {
+    world.gate = () => OPEN; for (const step of does) await step(); const was = await normal(); expect(was).toBe(50)
+    const any = await inside(() => db().advertisingActionLog.findFirstOrThrow({ where: { executionId: 'one-press' } })), r = await undo(any.id); await drain()
+    const now = await normal(), left = await inside(() => db().advertisingActionLog.count({ where: { executionId: 'one-press', rolledBackAt: null } }))
+    // Never 45, the bid between; and what the answer says is what stands.
+    expect([35, 50], r.body.reason).toContain(now); expect([r.body.reversed, left], r.body.reason).toEqual(now === 35 ? [2, 0] : [0, 2])
+    await end(); expect(world.amazon.get('X-t1')).toBe(now)
+  })
+})
+describe('🔴 one step takes back only what its own lines changed', () => {
+  type Patch = { bidCents?: number; status?: 'ENABLED' | 'PAUSED' }
+  /** `press`: a line of the press of Kim; else somebody else, on their own. */
+  const word = async (patch: Patch, press = true) => { const r = await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch, actor: press ? 'user:kim' : 'user:lee', manual: true, applyImmediately: true, ...(press ? { changeSetId: 'one-press' } : {}) } as never)); expect(r.error).toBeNull(); await drain(); return r.actionLogId! }
+  const keyword = () => inside(async () => { const t = await db().adTarget.findUniqueOrThrow({ where: { id: 't1' } }); return [t.bidCents, t.status] })
+  beforeEach(() => { world.gate = () => OPEN })
+  it('a campaign that somebody pauses between two budgets of one press stays paused', async () => {
+    const one = await set(10, 12); await inside(() => updateCampaignWithSync({ campaignId: 'c', patch: { status: 'PAUSED' }, actor: 'user:lee', manual: true, applyImmediately: true } as never)); await drain(); const two = await set(12, 14)
+    await inside(() => db().advertisingActionLog.updateMany({ where: { id: { in: [one, two] } }, data: { executionId: 'one-press' } })); expect((await undo(two)).body).toMatchObject({ ok: true, reversed: 2 }); await drain()
+    expect([await budget(), (await inside(() => db().campaign.findUniqueOrThrow({ where: { id: 'c' } }))).status]).toEqual([10, 'PAUSED'])
+  })
+  it('a keyword that somebody pauses between two bids of one press stays paused', async () => {
+    await word({ bidCents: 45 }); await word({ status: 'PAUSED' }, false); const id = await word({ bidCents: 55 }); expect((await undo(id)).body).toMatchObject({ ok: true, reversed: 2 }); await drain(); expect(await keyword()).toEqual([35, 'PAUSED'])
+  })
+  it('the pause is a line of the same press: all three go back, and the answer says three', async () => {
+    await word({ bidCents: 45 }); await word({ status: 'PAUSED' }); const id = await word({ bidCents: 55 }); expect((await undo(id)).body).toMatchObject({ ok: true, reversed: 3 }); await drain(); expect(await keyword()).toEqual([35, 'ENABLED'])
+  })
+  it('a line of a bid AND a state, then the state, then the bid: line by line, all of it', async () => {
+    await word({ bidCents: 45, status: 'PAUSED' }); await word({ status: 'ENABLED' }); const id = await word({ bidCents: 55 }); expect((await undo(id)).body).toMatchObject({ ok: true, reversed: 3 }); await drain(); expect(await keyword()).toEqual([35, 'ENABLED'])
   })
 })
 describe('what the worker would refuse', () => {

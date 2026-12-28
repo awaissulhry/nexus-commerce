@@ -255,6 +255,17 @@ export interface AdsManagerCampaignLine extends LineInCampaign {
   new?: AdsManagerNew
 }
 
+/**
+ * "Nobody sets the bids": a campaign that is on, and no hourly plan, goal, rule or person sets its bids. A rule for all campaigns that sets
+ * bids by itself counts; one that only watches, or asks first, does not. Only kinds whose bid or rate can be set from here: Smart and
+ * Offsite are set by eBay. One meaning for the number and for the list: ALONE asks the lines of the Ad Manager, isAlone looks at one.
+ */
+export const ALONE = { status: ['on'], who: ['nobody'], kind: ['sp_manual', 'sp_auto', 'ebay_general', 'ebay_priority'] } as const satisfies { status: readonly AdsManagerStatus[]; who: readonly AdsManagerSetter[]; kind: readonly AdsManagerKind[] }
+export const isAlone = (l: Pick<AdsManagerCampaignLine, 'status' | 'setBy' | 'kind'>): boolean => {
+  const { status, who, kind }: { status: readonly string[]; who: readonly string[]; kind: readonly string[] } = ALONE
+  return status.includes(l.status) && kind.includes(l.kind) && who.includes(l.setBy?.kind ?? '')
+}
+
 export interface AdsManagerGroupLine extends LineBelowCampaign {
   level: 'groups'
   campaign: AdsManagerRef

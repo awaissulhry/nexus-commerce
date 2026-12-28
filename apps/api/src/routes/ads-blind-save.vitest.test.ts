@@ -11,6 +11,7 @@ import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import { withWorkspace } from '../lib/workspace-context.js'
+import { installAdsSavesForReader } from '../services/advertising/saves-for-reader.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -53,7 +54,7 @@ beforeAll(async () => {
   })
   app = Fastify()
   app.addHook('onRequest', (request, _reply, done) => { (request as any).__rbacResolved = who; (request as any).authUser = { id: 'u1', roleKeys: [], permissionsVersion: 1 }; void inside(async () => done()) })
-  app.addHook('preSerialization', financialFilterHook)
+  app.addHook('preSerialization', financialFilterHook); installAdsSavesForReader(app)
   for (const f of ['advertising', 'ebay-ads']) await app.register((await import(/* @vite-ignore */ `./${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
 }, 300_000)

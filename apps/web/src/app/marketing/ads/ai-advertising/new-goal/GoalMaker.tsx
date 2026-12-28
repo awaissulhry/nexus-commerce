@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Crosshair, Crown, Eye, FolderSearch, PackageOpen, PackagePlus, Plus, Radar, Scale, Search, Sprout, Star, Trash2, TrendingUp, Wallet, WalletCards } from 'lucide-react'
 import { Banner, Disclosure, Field, Modal, SummaryTable, Tabs, Thumbnail } from '@/design-system/components'
-import { Button, Input, RadioCard, Tag, TagInput, Textarea, Toggle, ToolbarButton } from '@/design-system/primitives'
+import { Button, Input, RadioCard, Tag, Textarea, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage } from '../../_frame'
 import { ADS_ROOT } from '../../_frame/menu'
@@ -35,6 +35,7 @@ import { usePermission } from '@/lib/auth/AuthProvider'
 import { CHANGE_NEEDS_MONEY, NEEDS_ADS, NEEDS_LEAVES } from '../../_shared/whole'
 import { NotDone } from '../../_parts/NotDone'
 import { OwnNumber } from '../../_parts/OwnNumber'
+import { WordsBox } from '../../_parts/WordsBox'
 import '../../create/_makers/makers.css'
 import '../../rules-automation/_maker/maker.css'
 
@@ -145,7 +146,7 @@ function Money({ f, set, currency: cur, day, ideas, held }: { f: GoalForm; set: 
 
 function Words({ f, set, currency: cur, sug, reading, onAgain }: { f: GoalForm; set: Set; currency: string; sug: Suggest | null; reading: boolean; /** The ideas could not be read. */ onAgain?: () => void }) {
   const [tab, setTab] = useState('ideas'), [text, setText] = useState(''), ideas = useMemo(() => oneEach(sug?.keywords ?? []), [sug]), whole = sug?.keywordSource === 'ngrams', typed = typedWords(text), room = MOST - f.words.length, has = new Set(f.words.map((w) => w.toLowerCase())), add = (list: readonly string[]) => set((x) => ({ words: [...new Map([...x.words, ...list].map((w) => [w.toLowerCase(), w])).values()].slice(0, MOST) }))
-  const list = (label: string, key: 'words' | 'not' | 'targets' | 'away', hint: string, ph = 'Add a word') => <Field label={`${label} (${f[key].length} of ${MOST})`} hint={hint}><TagInput value={f[key]} maxTags={MOST} onChange={(v) => set({ [key]: v.slice(0, MOST) } as Partial<GoalForm>)} placeholder={ph} aria-label={label} /></Field>
+  const list = (label: string, key: 'words' | 'not' | 'targets' | 'away', hint: string, ph = 'Add a word') => <Field label={`${label} (${f[key].length} of ${MOST})`} hint={hint}><WordsBox value={f[key]} maxTags={MOST} onChange={(v) => set({ [key]: v.slice(0, MOST) } as Partial<GoalForm>)} placeholder={ph} aria-label={label} /></Field>
   return (
     <Card step={4} done={f.words.length > 0} title="Words to start with" sub="Not needed. Nexus finds more words from what buyers type.">
       <div className="ads-two">

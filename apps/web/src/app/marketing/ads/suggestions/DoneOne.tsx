@@ -9,8 +9,9 @@ import { DetailModal } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { AdsLink } from '../_frame'
 import { whenCap } from '../campaigns/_manager/format'
+import { NotDone } from '../_parts/NotDone'
 import { Swap } from '../_parts/Swap'
-import { goBack, lookBefore, lookEbay, type Before } from '../_today/back'
+import { goBack, lookBefore, lookEbay, type Before, type Left } from '../_today/back'
 import { TakeBack } from '../_today/ChangeWindow'
 import { DaysGraph } from '../_today/DaysGraph'
 import { valueWords } from '../_today/values'
@@ -18,7 +19,7 @@ import { byName, byWords, KIND_LABEL, nameWords, shopName, whereWords, whyWords 
 import { nextFor, SHOP, shopHint } from './cols'
 import { askerHref, placeHref } from './links'
 
-export function DoneOne({ a, view, ids, held, onGo, onClose, onAgain, onBack }: { a: AdsTodayAsk; view: string; ids: readonly string[]; held: string | null; onGo: (id: string) => void; onClose: () => void; /** It waits again, or wakes up. */ onAgain: () => void; /** It went back. `left`: a part of it stayed, and why. */ onBack: (left: string | null) => void }) {
+export function DoneOne({ a, view, ids, held, onGo, onClose, onAgain, onBack }: { a: AdsTodayAsk; view: string; ids: readonly string[]; held: string | null; onGo: (id: string) => void; onClose: () => void; /** It waits again, or wakes up. */ onAgain: () => void; /** It went back. `left`: a part of it stayed, and why. */ onBack: (left: Left | null) => void }) {
   const [before, setBefore] = useState<Before | null>(null), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
   useEffect(() => { setBefore(null); setBad(null) }, [a.id])
   const d = a.done, plus = a.does === 'place', was = valueWords(d?.from ?? a.now, a.currency, plus), is = valueWords(d?.to ?? a.next, a.currency, plus), failed = d?.shop === 'held' || d?.shop === 'refused', shop = shopName(a), who = askerHref(a), at = placeHref(a), back = d?.back && !d.returned && (!d.back.until || Date.parse(d.back.until) > Date.now()) ? d.back : null
@@ -32,7 +33,7 @@ export function DoneOne({ a, view, ids, held, onGo, onClose, onAgain, onBack }: 
           <Button variant={before ? 'primary' : 'secondary'} heldReason={held} disabled={busy} onClick={() => void (before ? go() : ask())}><Swap icon={<Undo2 size={14} aria-hidden />} now={busy ? 'One moment…' : before ? (before.together > 1 ? `Yes, take back all ${before.together}` : `Yes, back to ${was}`) : 'Take back…'} all={['One moment…', `Yes, back to ${was}`]} /></Button></>
           : <><span className="ads-sub">{d?.returned ? 'This was taken back.' : d?.shop === 'skipped' ? 'It was right already when you said yes. There is nothing to take back.' : 'This cannot go back with one press any more. Set the value by hand in the campaign.'}</span><span className="ads-grow" /><Button onClick={onClose}>Close</Button></>}>
       <div className="ads-col ads-gap">
-        {bad && <Banner tone="danger" title="Not all of it went back">{bad}</Banner>}
+        {bad && <NotDone title={/^\d/.test(bad) ? 'Not all of it went back' : 'It did not go back'} words={bad} />}
         <div className="ads-t-big"><span><em>Before</em><b>{was}</b></span><ArrowRight size={20} aria-hidden /><span><em>{failed || view !== 'you' ? 'Wanted' : 'After'}</em><b>{is}</b></span><span className="w"><em>{view === 'you' ? d?.who ?? 'Answered' : 'Answered'}</em><b className="ads-t-when">{whenCap(d?.at ?? a.askedAt)}</b></span></div>
         {failed && <Banner tone={d!.shop === 'held' ? 'warning' : 'danger'} title={d!.shop === 'held' ? 'Nexus held it back: nothing was sent' : 'The shop refused it'}>{shopHint(a) ?? 'No reason was written.'}</Banner>}
         {before && <TakeBack from={was} to={is} together={before.together} over={before.over} ask={false} />}

@@ -58,6 +58,10 @@
  *   · `settings/company-postgres.vitest.test.ts` (Settings, 2026-12-25) — eight saves of one opened company form: one is saved.
  *   · `pim/family-moves-race-postgres.vitest.test.ts` (Products › Families, 2026-12-25) — five persons put sizes into five families at
  *     once and all are done; two who want the same size: one gets it, the other one reads why not.
+ *   · `publish-plan/planned-publish-postgres.vitest.test.ts` (Publish on a day, 2026-12-28) — three servers that look at once, a server
+ *     whose lease ended, a take-back or a move at the moment of the hand-over: one batch or none, never two.
+ *   · `products-tabs/read-live-race-postgres.vitest.test.ts` (Products, 2026-12-28) — "Read from the shop" pressed by six at once is
+ *     one change; what somebody types at that moment is never lost.
  *   · `fulfillment/part-ship-race-postgres.vitest.test.ts` (part shipments, 2026-12-10) — "Ship what we have" clicked twice or
  *     five times at once splits the order once; an Amazon partial read never takes the held parcel's holds.
  *   · `fulfillment/outbound-events-postgres.vitest.test.ts` (Outbound T7, 2026-12-09) — shipment.created from the one creator and
@@ -345,6 +349,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'one mail to a supplier (six presses at once, a press after no answer; an old window never approves numbers nobody saw)', file: 'src/services/supply/partner-mail-once-postgres.vitest.test.ts', expect: 7 },
   { name: 'a stock step taken back once (eight Undos of one step at once, two steps of one product at once, pieces that are sold)', file: 'src/services/change-history/undo-once-postgres.vitest.test.ts', expect: 3 },
   { name: 'the company form saved once (eight saves of one opened form at once: one is saved, seven hear it)', file: 'src/services/settings/company-postgres.vitest.test.ts', expect: 1 },
+  { name: 'read from the shop, several at once (six press the same ticks: one change, one Undo; four Undos: once; a value typed at the same moment is never lost; another business sees nothing of it)', file: 'src/services/products-tabs/read-live-race-postgres.vitest.test.ts', expect: 3 },
   { name: 'family moves at the same moment (five moves into five families all go; one size wanted by two goes once)', file: 'src/services/pim/family-moves-race-postgres.vitest.test.ts', expect: 2 },
   { name: 'a purchase order moves once (08 S9: five sends at once, one e-mail; a send racing a cancel, one wins)', file: 'src/services/supply/po-transition-concurrency.vitest.test.ts', expect: 3 },
   { name: 'the create_po rule action drafts once (Replenishment PR 2: five runs on one recommendation at once, one DRAFT)', file: 'src/services/replenishment/automation-create-po-postgres.vitest.test.ts', expect: 2 },
@@ -406,12 +411,14 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'Link copy: variations inherit an attribute with no column in the receiving business (AE.3)', file: 'src/services/assortment/copy-inherited-attribute.vitest.test.ts', expect: 3 },
   { name: 'one photo everywhere (images server: the same file from two windows is one photo, delete and replace with their way back)', file: 'src/services/images/media-library-edit.service.vitest.test.ts', expect: 16 },
   { name: 'publish photos as a job (images server: the same press at the same moment sends once, stop, retry, lost answers)', file: 'src/services/images/media-publish.service.vitest.test.ts', expect: 19 },
+  { name: 'only the photos of many products (one press, a run for each family: the same press and two people at the same moment send once; stop, retry, another business)', file: 'src/services/images/photos-many.service.vitest.test.ts', expect: 21 },
   { name: 'media plan layers (images rebuild P1: edits to one layer, compare-and-swap retry under a real race, account, alias and Amazon market checks)', file: 'src/services/images/media-plan.service.vitest.test.ts', expect: 23 },
   { name: 'product media pop-up save (Lane C: one save bound by expect; two pop-ups on one set or one list, one wins; a gallery save is announced)', file: 'src/services/images/media-popup-save.vitest.test.ts', expect: 4 },
   { name: 'price door race (product sheet Step 2.2 Gate 2, A-17 retry)', file: 'src/services/pim/price-door-concurrency.vitest.test.ts', expect: 14 },
   { name: 'draft listings race (product sheet create path step 2: two concurrent first saves create one set)', file: 'src/services/pim/draft-listing-postgres.vitest.test.ts', expect: 2 },
   { name: 'publication batch races (sheet publish parity step 5: two senders claim once, cancel vs send, two batches from one set of reviews)', file: 'src/services/pim/publication-batch-postgres.vitest.test.ts', expect: 3 },
   { name: 'mixed Publish lifecycle children (build shape v2 P6: two resumes of one batch, and two runs past the header, never send a Status change or Delete twice)', file: 'src/services/pim/publication-batch-lifecycle-postgres.vitest.test.ts', expect: 2 },
+  { name: 'publish on a day: never twice (three servers at once, a lease that ends in the middle, a take-back or a move at the moment of the hand-over, two windows for one place) and the mark of a Shopify product', file: 'src/services/publish-plan/planned-publish-postgres.vitest.test.ts', expect: 6 },
   { name: 'live listings race (step 7: two recorders, or a draft creator and a recorder, leave one live row)', file: 'src/services/pim/live-listing-postgres.vitest.test.ts', expect: 2 },
   { name: 'first theme save race (product sheet create path step 4: two concurrent version-0 saves, one draft, one 409)', file: 'src/services/pim/family-projection-postgres.vitest.test.ts', expect: 1 },
   { name: 'eBay price read-back dedupe (JSON-path key, classes, 24 h, per business)', file: 'src/services/ebay-price-readback-postgres.vitest.test.ts', expect: 4 },

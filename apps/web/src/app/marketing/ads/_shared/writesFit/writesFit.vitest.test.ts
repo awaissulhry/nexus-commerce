@@ -7,8 +7,9 @@
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { check, named, placeOf, type Checked } from './fits'
-import { routeBodies } from './routeBodies'
-import { webWrites } from './webWrites'
+import { droppedSends, listFaults, type Known } from './knownNames'
+import { routeBodies, type Route } from './routeBodies'
+import { webWrites, type Write } from './webWrites'
 
 const WEB = join(__dirname, '../../../../../..'), API = join(WEB, '../api/src'), SHARED = join(WEB, '../../packages/shared'), ADS = join(__dirname, '../..')
 
@@ -119,8 +120,8 @@ const BLIND: readonly string[] = [
 ]
 
 describe('the ads pages and their server', () => {
-  let out: Checked, unread: string[]
-  beforeAll(() => { const web = webWrites(WEB, ADS); out = check(web.writes, routeBodies(API, SHARED)); unread = web.unread }, 300_000)
+  let out: Checked, unread: string[], writes: Write[], routes: Route[], known: Known
+  beforeAll(async () => { known = (await import(join(API, 'services/advertising/known-fields.ts'))) as Known; const web = webWrites(WEB, ADS); writes = web.writes; routes = routeBodies(API, SHARED); out = check(writes, routes); unread = web.unread }, 300_000)
   it('are both read: hundreds of writes, each with its route', () => { expect(out.seen).toBeGreaterThan(450) })
   it('every write fits: no name that the server refuses or drops, nothing that it needs is missing', () => {
     expect(out.faults.filter((f) => !RIGHT.some(([place, says]) => placeOf(f) === place && says.test(f)))).toEqual([])
@@ -129,6 +130,13 @@ describe('the ads pages and their server', () => {
   it('no new write hides its names from this check, and one that shows them leaves the list', () => {
     const now = [...new Set([...out.blind.map(placeOf), ...unread.map(named)])].sort()
     expect({ new: now.filter((x) => !BLIND.includes(x)), better: BLIND.filter((x) => !now.includes(x)) }).toEqual({ new: [], better: [] })
+  })
+  it('🔴 the list of the names that a route takes holds just what the code of each route reads', () => expect(listFaults(routes, known)).toEqual([]))
+  it('🔴 no page sends a name that the server would drop', () => { const { no, seen } = droppedSends(writes, routes, known); expect(no).toEqual([]); expect(seen).toBeGreaterThan(45) })
+  it('it turns red when a name is missing in the list, or stands there for nothing', () => {
+    const PINS = 'PATCH /advertising/campaigns/:id/pins', short: Known = { ...known, TAKES: { ...known.TAKES, [PINS]: 'pinBids pinPlacement pinNote' } }
+    expect(listFaults(routes, short)).toEqual([`${PINS}: the code reads “pinBudget”, and the list does not have it`]); expect(droppedSends(writes, routes, short).no.length).toBeGreaterThan(0)
+    expect(listFaults(routes, { ...known, TAKES: { ...known.TAKES, [PINS]: `${known.TAKES[PINS]} lockBudget`, 'POST /advertising/nowhere': 'a' } })).toEqual([`${PINS}: “lockBudget” stands in the list, and the code does not read it`, 'POST /advertising/nowhere: no such route'])
   })
 })
 

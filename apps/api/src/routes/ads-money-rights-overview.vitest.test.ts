@@ -16,6 +16,7 @@ import { financialFilterHook } from '../lib/auth/field-filter.js'
 import { RESTRICTED_FIELDS } from '../lib/auth/financial-fields.js'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { withWorkspace } from '../lib/workspace-context.js'
+import { installAdsSavesForReader } from '../services/advertising/saves-for-reader.js'
 import { ago, asker, fillMoneyWorld, moneySeen, NOBODY, NOW, OWNER, PRICE, reads, SPEND, walk, type Allowed, type Says } from '../test-support/ads-money-rights.js'
 import { fillMorePages } from '../test-support/ads-money-rights-more.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
@@ -138,7 +139,7 @@ beforeAll(async () => {
   app = Fastify()
   app.addHook('onRoute', (r) => { if (r.method === 'GET') found.push(r.url.replace(/^\/api/, '')) })
   app.addHook('onRequest', (request, _reply, done) => { (request as any).__rbacResolved = who; (request as any).authUser = { id: 'u1', roleKeys: [], permissionsVersion: 1 }; void inside(async () => done()) })
-  app.addHook('preSerialization', financialFilterHook)
+  app.addHook('preSerialization', financialFilterHook); installAdsSavesForReader(app)
   for (const f of FILES) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
   // The drawer of an engine asks the list of all jobs. The server reads it at the start; here the first question would wait until each job is translated.

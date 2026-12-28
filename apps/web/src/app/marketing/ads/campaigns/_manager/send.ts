@@ -18,12 +18,13 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { askedBacks, type BackAnswer } from '../../_shared/askedBack'
 import { confirmed, readNeedsConfirmation } from '../../_shared/sendAnyway'
-import { limitsWords, plainWords, serverWords, type Told } from '../../_shared/serverWords'
+import { limitsWords, notBackSaid, plainWords, serverWords, type Told } from '../../_shared/serverWords'
 import { newPress, pressIn, queuedIn, saysStopped, sendPress, stopAll, type KnownPress, type Press, type PressIn } from '../../_parts/press'
 import { HELD } from '../../_parts/stopTime'
 import { backSteps, jobsOf, type Job, type Req, type Step } from './changes'
 import { noteChange } from './read'
 import { wentBack, whyNotBack } from '../../_shared/wentBack'
+import { normalBackWords } from '../../_shared/normalBack'
 
 export type Happened = 'on_its_way' | 'saved' | 'waits' | 'refused' | 'not_sent' | 'nothing' | 'failed' | 'stopped' | 'back' | 'tested'
 export interface Outcome { step: Step; state: Happened; why?: string; /** The waiting row of the change, and its press: that is stopped as one. */ queueId?: string; pressId?: string; /** Until when it can be stopped, by this browser's clock; none: it went at once. */ stopAt?: number; /** Its line in the change log: it can be taken back. */ logId?: string; limits?: string[] }
@@ -183,11 +184,11 @@ export async function takeBack(outcomes: readonly Outcome[], send: Post = post):
   }
   const said = await askedBacks<Outcome | 'own', BackAnswer>([...logged, ...(own.length ? ['own' as const] : [])], (o, yes) => (o === 'own' ? write(!!yes.confirmOwnLimits)
     : send({ method: 'POST', path: `/api/advertising/changes/${encodeURIComponent(o.logId!)}/undo`, body: { reason: 'taken back in the Ad Manager', ...yes } }).catch(() => ({ status: 0, body: {} }))))
-  const undone = logged.map((o): Outcome => { const { status, body } = said.get(o)!; return !status ? { ...o, why: `${NOT_BACK}: no answer from Nexus. Look at it again` } : wentBack(status, body) ? { ...o, state: 'back' } : { ...o, why: `${NOT_BACK}: ${serverWords(whyNotBack(body), { ...told(o.step), status })}` } })
+  const undone = logged.map((o): Outcome => { const { status, body } = said.get(o)!; return !status ? { ...o, why: `${NOT_BACK}: no answer from Nexus. Look at it again` } : wentBack(status, body) ? { ...o, state: 'back', why: normalBackWords(body) ?? undefined } : { ...o, why: notBackSaid(serverWords(whyNotBack(body), { ...told(o.step), status })) } })
   noteChange()
   // An undo that did not work leaves its line as it was, and that is one that was sent: only an old value that was written again is "back" by being sent.
-  const byId = new Map<string, Outcome>([...undone.map((o) => [o.step.id, o] as const), ...[...again.values()].map((o): [string, Outcome] => [o.step.id.replace(/^back:/, ''), wrote(o) ? { ...o, state: 'back' } : o])])
-  return outcomes.map((o) => { const b = byId.get(o.step.id); return !b ? o : b.state === 'back' ? { ...o, state: 'back' as const, why: undefined } : { ...o, why: b.why && !b.why.startsWith(NOT_BACK) ? `${NOT_BACK}: ${b.why}` : b.why ?? NOT_BACK } })
+  const byId = new Map<string, Outcome>([...undone.map((o) => [o.step.id, o] as const), ...[...again.values()].map((o): [string, Outcome] => [o.step.id.replace(/^back:/, ''), wrote(o) ? { ...o, state: 'back', why: undefined } : o])])
+  return outcomes.map((o) => { const b = byId.get(o.step.id); return !b ? o : b.state === 'back' ? { ...o, state: 'back' as const, why: b.why } : { ...o, why: b.why && !b.why.startsWith(NOT_BACK) ? `${NOT_BACK}: ${b.why}` : b.why ?? NOT_BACK } })
 }
 /** Can this be stopped, or taken back? */
 export const canStop = (o: Outcome, now = Date.now()): boolean => o.state === 'on_its_way' && !!o.queueId && (o.stopAt ?? 0) > now

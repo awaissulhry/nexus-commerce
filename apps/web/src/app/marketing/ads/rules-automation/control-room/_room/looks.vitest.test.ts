@@ -16,6 +16,6 @@ describe('three things to look at', () => {
 })
 describe('trouble', () => {
   const e = (key: string, o: Partial<Exception> = {}): Exception => ({ key, severity: 'info', title: 'Server words', detail: '', count: 2, amountCents: null, amountNote: '', action: null, since: null, ...o })
-  it('what needs a person first; what the page says elsewhere is not said twice', () => expect(troubleOf([h('a', { trouble: 'no_campaign' })], [e('no-cost-data'), e('failed-mutations', { severity: 'critical' }), e('decisions-waiting'), e('graduation')], 3).map((l) => [l.serious, l.title])).toEqual([[true, '2 changes did not arrive at Amazon'], [false, '“Rule a”: no campaign'], [false, '2 products with ads have no cost'], [false, '3 campaigns have no helper']]))
+  it('what needs a person first; what the page says elsewhere is not said twice', () => expect(troubleOf([h('a', { trouble: 'no_campaign' })], [e('no-cost-data'), e('failed-mutations', { severity: 'critical' }), e('decisions-waiting'), e('graduation')], 3).map((l) => [l.serious, l.title])).toEqual([[true, '2 changes did not arrive at Amazon'], [false, '“Rule a”: no campaign'], [false, '2 products with ads have no cost'], [false, 'Nobody sets the bids of 3 campaigns']]))
   it('something new from the server keeps its own words, and has a way to go', () => expect(troubleOf([], [e('brand-new')], null)).toEqual([expect.objectContaining({ title: 'Server words', href: '/marketing/ads/health' })]))
 })

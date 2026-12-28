@@ -45,10 +45,10 @@ import { isAdsMonth } from '@nexus/shared/ads-month'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import type { AdsActor } from '../services/advertising/ads-mutation.service.js'
+import { noteUnknownFields } from '../services/advertising/known-fields.js'
 import { pressHooks } from '../services/advertising/person-window.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { budgetBoard, emptyHours, runsOut, scheduleEffect, scheduleHistory, setBudgets, setStartValues } from '../services/advertising/money-pages/budgets.js'
-import { limitsForReader } from '../services/advertising/limits-for-reader.js'
 import { lookLess, payLess, placeDays, placesBoard, setPlaces } from '../services/advertising/money-pages/places.js'
 import { listMoneyRules, moneyRuleDays, setMoneyRuleArchived } from '../services/advertising/money-pages/rules.js'
 import { monthBoard, monthLimits, nextLook, pastMonths } from '../services/advertising/money-pages/month.js'
@@ -107,8 +107,8 @@ const RULE = z.object({ kind: KIND, id: ID })
 
 const advertisingMoneyPagesRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preSerialization', financialFilterHookWith(MONEY_PAGES_MONEY))
-  app.addHook('preSerialization', limitsForReader)
   app.addHook('onRequest', async (_request, reply) => { reply.header('Cache-Control', 'no-store') })
+  noteUnknownFields(app) // known-fields.ts
   pressHooks(app) // one press, one time, one id
   // The reads other pages keep for some minutes begin again after a write, as after the one-campaign routes.
   app.addHook('onResponse', async (request, reply) => {

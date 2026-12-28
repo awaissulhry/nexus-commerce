@@ -97,6 +97,12 @@ export async function amazonReadDays(places: readonly PlaceRow[], from: string, 
   return new Map(places.map((p) => [p.id, daysInside(jobs.filter((j) => j.place === p.id), from, to)]))
 }
 
+/** The same by market code, as a report names its markets. */
+export async function amazonDaysSent(markets: readonly string[], from: string, to: string, reports?: readonly string[]): Promise<Map<string, Set<string>>> {
+  const jobs = await takenIn({ from, to, reports })
+  return new Map(markets.map((m) => [m, daysInside(jobs.filter((j) => j.place === adsPlaceId(CHANNEL, adsMarketCode(m) || null)), from, to)]))
+}
+
 interface AdsRow { marketplace: string; currency: string; date: Date; views: bigint; clicks: bigint; cost: bigint; sales: bigint; orders: bigint }
 
 async function ads(places: PlaceRow[], from: string, to: string) {

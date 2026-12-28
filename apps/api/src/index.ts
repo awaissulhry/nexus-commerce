@@ -69,6 +69,7 @@ import { customersRoutes } from "./routes/customers.routes.js";
 import { catalogSafeRoutes } from "./routes/catalog-safe.routes.js";
 import catalogOrganizeRoutes from "./routes/catalog-organize.routes.js";
 import productsTabsRoutes from "./routes/products-tabs.routes.js";
+import productsReadLiveRoutes from "./routes/products-read-live.routes.js";
 import productsPapersRoutes from "./routes/products-papers.routes.js";
 import healthRoutes from "./routes/health.js";
 import amazonRoutes from "./routes/amazon.routes.js";
@@ -221,6 +222,7 @@ import productsSheetRoutes from "./routes/products-sheet.routes.js";
 import productStudioRoutes from "./routes/product-studio.routes.js";
 import publicationHistoryRoutes from "./routes/publication-history.routes.js";
 import publicationBatchRoutes from "./routes/publication-batches.routes.js";
+import publishPlansRoutes from "./routes/publish-plans.routes.js";
 import listingActionRoutes from "./routes/listing-actions.routes.js";
 import sheetDeleteRowsRoutes from "./routes/sheet-delete-rows.routes.js";
 import channelIdRoutes from "./routes/channel-id.routes.js";
@@ -344,6 +346,7 @@ import { registerCommandIdempotency } from './lib/command-idempotency.js';
 import { endEventStreamsOnClose } from './lib/sse.js';
 import { installStockPoolRefusalReplies } from './lib/stock-pool-refusal.js';
 import { installServerBusyReplies } from './lib/server-busy.js';
+import { installAdsSavesForReader } from './services/advertising/saves-for-reader.js';
 import { markProcessReady } from './lib/runtime-status/process-snapshot.js';
 import { startRuntimeStatusPublisher } from './services/runtime-status/publisher.service.js';
 
@@ -643,6 +646,8 @@ app.addHook('preHandler', rbacHook);
 // too) and is a no-op in shadow mode. SSE + export writers bypass this and
 // call filterFinancialPayload() directly (S2 follow-up).
 app.addHook('preSerialization', financialFilterHook);
+// The answer to a save of the ads, for a person who may change them and not see their money: no bid of now, no limit, also in a refusal.
+installAdsSavesForReader(app);
 // Shared stock by SKU (Owner D1, 2026-10-01): a rename or delete of a product that shares stock is refused by the
 // database; reply 409 with its sentence ("… Disconnect it first …"). Every other error goes on to the default handler.
 installStockPoolRefusalReplies(app);
@@ -704,6 +709,7 @@ app.register(catalogRoutes, { prefix: '/api/catalog' });
 registerProductGraph(app);
 app.register(catalogOrganizeRoutes, { prefix: '/api/catalog' });
 app.register(productsTabsRoutes, { prefix: '/api' });
+app.register(productsReadLiveRoutes, { prefix: '/api' });
 app.register(productsPapersRoutes, { prefix: '/api' });
 // S.0 / C-2 — listing-health.routes declares full /api/catalog/... paths
 // internally, so register without a prefix. See DEVELOPMENT.md "Health
@@ -891,6 +897,8 @@ app.register(productStudioRoutes, { prefix: '/api' });
 app.register(publicationHistoryRoutes, { prefix: '/api' });
 // Sheet publish parity, step 5 — one family to several destinations in one action: /api/publication-batches (products.publish).
 app.register(publicationBatchRoutes, { prefix: '/api' });
+// Publish on a day: plans of a person that go out at their hour (jobs/planned-publish.job.ts): /api/publish-plans.
+app.register(publishPlansRoutes, { prefix: '/api' });
 // Sheet publish parity, step 7 — the Status column: /api/products/:id/listing-actions (state: products.view; pause/resume/relist: products.publish; end: products.delete).
 app.register(listingActionRoutes, { prefix: '/api' });
 // Delete rows from the product sheet (Owner 2026-10-06): /api/products/:id/sheet-rows/{delete/preview,delete/run,restore} (preview: products.view; run, restore: products.delete).

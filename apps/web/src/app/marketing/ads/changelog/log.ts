@@ -1,5 +1,5 @@
 /** The choice of the Change log as the server reads it, old saved links, and the words of its filters. Pure (`log.vitest.test.ts`). */
-import { ADS_TODAY_MAKERS, type AdsTodayMaker, type AdsTodayRun, type AdsTodayStep } from '@nexus/shared/ads-today'
+import { ADS_TODAY_MAKERS, type AdsTodayLogHead, type AdsTodayMaker, type AdsTodayRun, type AdsTodayStep } from '@nexus/shared/ads-today'
 import { ymd } from '../campaigns/_manager/format'
 
 /** What a change was about: one word of the page holds the kinds of the API that belong to it. */
@@ -39,6 +39,8 @@ export function queryOf(c: LogChoice, where: Record<string, string>, head = fals
   if (c.sort !== 'when' || c.dir !== 'desc') { p.set('sort', c.sort); p.set('dir', c.dir) }
   return p.toString()
 }
+/** The first number: the changes of today, or, when today is not in the chosen days, all of these days. */
+export const firstTile = (h: Pick<AdsTodayLogHead, 'today' | 'byDay'>, to: string, today: string): { label: string; n: number } => (to < today ? { label: 'Changes', n: h.byDay.reduce((sum, d) => sum + d.n, 0) } : { label: 'Changes today', n: h.today })
 export const isNarrowed = (c: LogChoice): boolean => c.maker.length > 0 || c.what.length > 0 || c.went.length > 0 || !!(c.by || c.product || c.campaign || c.portfolio || c.q.trim()) || c.back || c.noname || c.noreason
 /** Everything a person can choose, taken away: for "Show all changes". */
 export const CLEAR: Readonly<Record<string, null>> = { maker: null, what: null, went: null, by: null, product: null, campaign: null, portfolio: null, q: null, back: null, noname: null, noreason: null, page: null }

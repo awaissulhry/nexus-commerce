@@ -558,6 +558,24 @@ export function heldTickRefusal(entry: Pick<PreparedPlanSubmit['destinations'][n
   return null
 }
 
+/**
+ * What stands against the content reviews of one Publish, for `checkReviews`: a review of another product, place or listing than
+ * the one asked for, or one that ticks a held row. A sentence, or null.
+ */
+export function contentRefusal(prepared: PreparedPlanSubmit): (row: { id: string; productId: string | null; aliasKey: string | null }, data: Record<string, any>, label: string) => string | null {
+  const byReview = new Map(prepared.destinations.flatMap(entry => entry.content ? [[entry.content.reviewId, entry] as const] : []))
+  return (row, data, label) => {
+    const entry = byReview.get(row.id)!
+    const scope = object(data.scope)
+    if (row.productId !== prepared.familyId || scope.channel !== entry.scope.channel || scope.marketplace !== entry.scope.marketplace || scope.accountId !== entry.scope.accountId)
+      return `${label}: this review is for another product or destination. Review again.`
+    // Aliases (Owner 2026-10-05): the review must be of the same listing there — the main listing, or that alias.
+    if ((row.aliasKey ?? '') !== entry.destination.aliasKey)
+      return `${entry.label}: this review is for ${row.aliasKey ? 'another listing (an alias)' : 'the main listing'} on this market, not the listing chosen. Review again.`
+    return heldTickRefusal(entry, data)
+  }
+}
+
 /** Clear the plan's "No longer applies" values (only those unchanged since the review). Never throws. */
 export async function clearOutgrown(values: PlanValueRef[]): Promise<number> {
   let cleared = 0

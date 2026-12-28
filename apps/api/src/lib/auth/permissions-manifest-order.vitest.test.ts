@@ -66,6 +66,11 @@ describe('permission manifest ordering', () => {
     ['POST', '/api/publication-batches', 'products.publish'],
     ['GET', '/api/publication-batches/:id', 'products.publish'],
     ['POST', '/api/publication-batches/:id/cancel', 'products.publish'],
+    // Publish on a day: the plans are seen like the publish history; planning, moving and taking back is publishing.
+    ['GET', '/api/publish-plans', 'products.view'],
+    ['POST', '/api/publish-plans', 'products.publish'],
+    ['POST', '/api/publish-plans/move', 'products.publish'],
+    ['POST', '/api/publish-plans/take-back', 'products.publish'],
     // Sheet publish parity, step 7 — ending a live listing is a delete; the other Status changes are publishing.
     ['POST', '/api/products/:id/listing-actions/end/preview', 'products.delete'],
     ['POST', '/api/products/:id/listing-actions/end/run', 'products.delete'],

@@ -5,7 +5,7 @@
 import type { AdsRoom, AdsRoomClosed, AdsRoomDial, AdsRoomHeld, AdsRoomHelper, AdsRoomJob, AdsRoomKind, AdsRoomNow, AdsRoomStep, AdsRoomTrouble } from '@nexus/shared/ads-room'
 import { ADS_ROOM_JOBS, ADS_ROOM_STEPS, nowOf, roomRank } from '@nexus/shared/ads-room'
 import type { ClaudeRule, ClaudeRules, ClaudeTrust } from '@/app/settings/ai/claude/claudeWords'
-import { monthSpent } from '../../../_shared/ebayMonth'
+import { monthSpent } from '@nexus/shared/ads-ebay-stop'
 import { plainWords } from '../../../_shared/serverWords'
 import { CLAUDE_AD_TOOLS } from '../claudeKinds'
 

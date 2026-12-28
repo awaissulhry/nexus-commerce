@@ -1,4 +1,5 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
+import { ebayMarketStoppedWords, ebayStoppedWords } from '@nexus/shared/ads-ebay-stop'
 /**
  * E4 (eBay Ads) — THE audited write layer. Every mutation flows through
  * executeOp(): validate → guardrails → gate (checkMarketingWriteGate) →
@@ -135,18 +136,23 @@ export async function loadBreakEvens(marketplaceShort: string, listingIds: strin
   return new Map(rows.map((r) => [r.itemId, { be: r.breakEvenAdRatePct != null ? Number(r.breakEvenAdRatePct.toString()) : null, status: r.dataStatus }]))
 }
 
+/** eBay ads are stopped: no fault of Nexus. The route answers 409 with `says`; the message stays the one of the log and of Claude's tools. */
+export class EbayAdsStoppedError extends Error {
+  constructor(message: string, readonly says: string) { super(message); this.name = 'EbayAdsStoppedError' }
+}
 /** Why every eBay ad write in this market is halted right now (the kill switch, or the halted state); null when not. */
-export async function ebayWritesHalted(marketplace: string): Promise<string | null> {
+export const ebayWritesHalted = async (marketplace: string): Promise<string | null> => (await haltOf(marketplace))?.message ?? null
+async function haltOf(marketplace: string): Promise<{ message: string; says: string } | null> {
   const ceiling = await prisma.marketingSpendCeiling.findFirst({ where: { channel: 'EBAY', marketplace, killSwitch: true } })
-  if (ceiling) return `kill switch is ON for EBAY/${marketplace} — all ad writes are halted`
+  if (ceiling) return { message: `kill switch is ON for EBAY/${marketplace} — all ad writes are halted`, says: ebayMarketStoppedWords(marketplace) }
   const state = await prisma.marketingAutomationState.findUnique({ where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) } })
-  if (state?.halted) return `eBay ads automation state is HALTED (${state.haltReason ?? 'no reason recorded'}) — writes blocked`
+  if (state?.halted) return { message: `eBay ads automation state is HALTED (${state.haltReason ?? 'no reason recorded'}) — writes blocked`, says: ebayStoppedWords(state.haltReason) }
   return null
 }
 
 async function killSwitchCheck(marketplace: string): Promise<void> {
-  const halted = await ebayWritesHalted(marketplace)
-  if (halted) throw new Error(halted)
+  const halted = await haltOf(marketplace)
+  if (halted) throw new EbayAdsStoppedError(halted.message, halted.says)
 }
 
 async function audit(params: {
