@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
-
+import { SEES_ALL } from './ads-report-rights.js'
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
 const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
@@ -32,7 +32,7 @@ describe('the market of a search is counted once', () => {
   it('Coverage, Market share and the report say the same part', async () => {
     const [{ getCoverageScoreboard }, { marketShare }, { runReport }] = await Promise.all([import('./ads-coverage.service.js'), import('./ads-market-share.service.js'), import('./ads-report-runner.service.js')])
     const coverage = await inside(() => getCoverageScoreboard({ marketplace: 'IT' })), share = await inside(() => marketShare({ marketplace: 'IT' }))
-    const report = await inside(() => runReport({ reportId: 'sqp', from: WEEK, to: WEEK, marketplaces: ['IT'], adProducts: [], search: null, groupBy: ['searchQuery'], columns: ['searchQuery', 'impressionsTotal', 'impressionsBrand', 'impressionShare'], sort: null, page: 1, pageSize: 50 }))
+    const report = await inside(() => runReport({ reportId: 'sqp', from: WEEK, to: WEEK, marketplaces: ['IT'], adProducts: [], search: null, groupBy: ['searchQuery'], columns: ['searchQuery', 'impressionsTotal', 'impressionsBrand', 'impressionShare'], sort: null, page: 1, pageSize: 50 }, SEES_ALL))
     expect(coverage.totals).toMatchObject({ terms: 2, marketImpressions: 160_000, ourImpressions: 16_000, share: 0.1 })
     expect(share.funnel.map((s) => [s.id, s.ours, s.market, s.share])).toEqual([['impressions', 16_000, 160_000, 0.1], ['clicks', 160, 1_600, 0.1], ['cartAdds', 2, 160, 0.0125], ['purchases', 2, 80, 0.025]])
     expect(report.totals).toMatchObject({ impressionsTotal: 160_000, impressionsBrand: 16_000, impressionShare: 0.1 })
