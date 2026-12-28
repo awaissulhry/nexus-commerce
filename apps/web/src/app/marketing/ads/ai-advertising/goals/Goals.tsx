@@ -56,8 +56,8 @@ const against = (now: number | null | undefined, was: number | null | undefined,
 
 export function Goals({ q, put, where, markets }: { q: URLSearchParams; put: (change: AddressChange, step?: boolean) => void; where: Where; markets: readonly string[] | null }) {
   const days = windowOf(q), read = useRead<AdsGoalsAnswer>(`/advertising/ai-goals/page?from=${days.from}&to=${days.to}${markets?.length ? `&markets=${markets.join(',')}` : ''}`), bar = useRead<AdsTopBar>('/advertising/top-bar'), router = useRouter(), a = read.data
-  const mayCampaigns = usePermission(FEATURES.adsCampaignsManage), held = mayCampaigns ? null : 'Needs the permission to change campaigns', test = bar.data?.channels.amazon?.testMode === true, again = useRef(read.again); again.current = read.again
-  const t = useGoalActs(async () => { noteChange(); again.current(true) }), s = useQuestions({ ready: !!a, view: 'waiting', amazon: { on: true, markets: null }, ebay: NOWHERE, test, paused: !!q.get('open') || q.get('asks') === '1', only: ONLY })
+  const mayCampaigns = usePermission(FEATURES.adsCampaignsManage), held = mayCampaigns ? null : 'Needs the permission to change campaigns', test = bar.data?.channels.amazon?.testMode === true, again = useRef(read.again), asksAgain = useRef(() => {}); again.current = read.again
+  const t = useGoalActs(async () => { noteChange(); again.current(true); asksAgain.current() /* a goal that is on again can be answered again */ }), s = useQuestions({ ready: !!a, view: 'waiting', amazon: { on: true, markets: null }, ebay: NOWHERE, test, paused: !!q.get('open') || q.get('asks') === '1', only: ONLY }); asksAgain.current = s.again
   const [draft, setDraft] = useState<Readonly<Record<string, 'OFF' | 'ASK'>>>({}), [look, setLook] = useState(false), [text, setText] = useState(q.get('q') ?? ''), [many, setMany] = useState<{ what: 'mode' | 'archive'; goals: AdsGoalLine[] } | null>(null), [budget, setBudget] = useState<string[] | null>(null), [gone, setGone] = useState(false), [start, setStart] = useState<string | null>(null)
   const [spend, setSpend] = useState(NO_RANGE), [acos, setAcos] = useState(NO_RANGE), order = useRef<() => string[]>(() => [])
 
