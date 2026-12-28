@@ -214,6 +214,16 @@ describe('the change log', () => {
     sees = MONEY; expect([(await no()).ok, await status()]).toEqual([true, 'REJECTED'])
     await inside(() => db().ebayAdsProposal.deleteMany({}))
   })
+  it('🔴 a yes to an idea whose number moved: who may not see money hears that it moved, and no amount', async () => {
+    await inside(async () => {
+      await db().adGroup.create({ data: { id: 'g7', campaignId: 'c1', name: 'Group', defaultBidCents: 50, status: 'ENABLED' } as never })
+      await db().adTarget.create({ data: { id: 't7', adGroupId: 'g7', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: 'red lamp', bidCents: 157, status: 'ENABLED' } as never })
+    })
+    const yes = async () => (await ask<{ results: Array<{ ok: boolean; error: string; changed: { now: number | null; next: number | null } }> }>('POST', 'ideas', { ideas: [{ id: 'bid:t7', kind: 'bid', payload: { changes: [{ targetId: 't7', proposedBidCents: 42 }] }, shown: { now: 35, next: 42 } }] })).results[0]!
+    const all = await yes(); expect([all.ok, all.changed.now, all.changed.next, all.error]).toEqual([false, 157, 42, expect.stringContaining('1.57')])
+    sees = ['ads.view', 'ads.campaigns.manage']
+    const no = await yes(); expect([no.ok, no.changed.now, no.changed.next]).toEqual([false, null, null]); expect(no.error).not.toMatch(/\d/)
+  })
   it('looks and weeks answer, and a week that was never counted says so', async () => {
     expect((await ask<{ runs: AdsTodayRun[] }>('GET', 'runs')).runs).toEqual([])
     await ask('GET', 'run?id=amazon:none', undefined, 404)
