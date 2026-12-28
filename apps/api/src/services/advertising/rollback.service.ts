@@ -203,21 +203,44 @@ export async function wasSbSdWrite(log: { outboundQueueId?: string | null }): Pr
  */
 const aPersons = (args: { onlyIfStillStands?: boolean; manual?: boolean; ownLimits?: 'ask' | 'yes' }, ids: string[]) => ({ expectAfter: args.onlyIfStillStands === true, askGate: args.onlyIfStillStands === true, confirmOwnLimits: args.ownLimits === 'yes', ...(args.manual === true ? { evidence: { takesBack: ids } } : {}) })
 
+/** What one step puts back: the bid, the default bid or the budget; and what a stop remembers of a bid. */
+const STEP_FIELD: Record<string, string> = { AD_TARGET: 'bidCents', AD_GROUP: 'defaultBidCents', CAMPAIGN: 'dailyBudget' }
+const STEP_MEMORIES = ['suppressedFromBidCents', 'baseBidFromCents']
+
 /**
  * Several budgets (or bids) of one thing in one press or one run: a person takes them back as one step, from what the last one left to what stood before
  * the first. Step by step the gate was asked for each value between, and one of these can be too far for one day though the first budget is not.
  * `logs`: newest first. Each answer is one step with the rows it takes back. Anything else, and whoever is no person, goes row by row as before.
+ *
+ * A row holds the whole state of its thing, not only what it changed. So a step carries its one field and nothing else: a campaign that somebody paused
+ * between two budgets stays paused. A row that changed the budget and more of the same thing: all rows of that thing go back one by one.
+ *
+ * The last bids of the press were set while a stop held it low, the first ones before: only the memory of the stop can go back now. It goes back to the
+ * bid before the whole press; row by row it stopped halfway, at the bid that the stop had found.
  */
 function inOneStep<L extends AdLog>(logs: readonly L[], args: { onlyIfStillStands?: boolean }): Array<{ log: L; rows: L[] }> {
-  const steps = new Map<string, L[]>()
-  for (const l of logs) {
-    const whole = args.onlyIfStillStands === true && (l.actionType === 'AD_BUDGET_UPDATE' || l.actionType === 'AD_BID_UPDATE') && (l.amazonResponseStatus === 'SUCCESS' || l.amazonResponseStatus === 'PENDING') && !isGiveBackLog(l), key = whole ? `${l.actionType}:${l.entityType}:${l.entityId}` : l.id
-    steps.set(key, [...steps.get(key) ?? [], l])
+  const thing = (l: AdLog) => `${l.entityType}:${l.entityId}`, of = (p: unknown) => (p ?? {}) as Record<string, unknown>, field = (l: AdLog) => STEP_FIELD[l.entityType] ?? ''
+  const mixed = new Set(logs.filter((l) => { const f = undoFieldsOf(l); return f.length > 1 && f.includes(field(l)) }).map(thing))
+  const whole = (l: AdLog) => args.onlyIfStillStands === true && !mixed.has(thing(l)) && undoFieldsOf(l)[0] === field(l) && (l.actionType === 'AD_BUDGET_UPDATE' || l.actionType === 'AD_BID_UPDATE') && (l.amazonResponseStatus === 'SUCCESS' || l.amazonResponseStatus === 'PENDING') && !isGiveBackLog(l)
+  /** The rows of a thing whose newest bids are only remembered by a stop, right after bids that had arrived: how many are only remembered. 0: no such thing. */
+  const remembered = (rows: readonly L[]): number => {
+    const n = rows.findIndex((r) => !isMemoryEdit(r)), stop = of(rows[n - 1]?.payloadBefore)
+    return n > 0 && rows.slice(n).every(whole) && stop.suppressedFromBidCents === of(rows[n]!.payloadAfter)[field(rows[n]!)] && (stop.baseBidFromCents == null || stop.baseBidFromCents === stop.suppressedFromBidCents) ? n : 0
   }
+  const steps = new Map<string, L[]>(), chains = new Map<string, L[]>()
+  for (const l of logs) if (whole(l) || isMemoryEdit(l)) chains.set(thing(l), [...chains.get(thing(l)) ?? [], l])
+  const held = new Set(args.onlyIfStillStands === true ? [...chains].filter(([, rows]) => remembered(rows) > 0).map(([t]) => t) : [])
+  for (const l of logs) { const key = whole(l) || (held.has(thing(l)) && isMemoryEdit(l)) ? thing(l) : l.id; steps.set(key, [...steps.get(key) ?? [], l]) }
   return [...steps.values()].flatMap((rows) => {
-    const last = rows[0]!, first = rows.at(-1)!, of = (p: unknown) => (p ?? {}) as Record<string, unknown>
+    const last = rows[0]!, first = rows.at(-1)!
     if (rows.length === 1) return [{ log: last, rows }]
-    const log = { ...first, payloadBefore: rows.reduce((all, r) => ({ ...all, ...of(r.payloadBefore) }), {}), payloadAfter: [...rows].reverse().reduce((all, r) => ({ ...all, ...of(r.payloadAfter) }), {}) } as L
+    const n = remembered(rows)
+    if (n) {
+      const stop = of(rows[n - 1]!.payloadBefore), old = of(first.payloadBefore), bid = old[field(first)]
+      return [{ log: { ...last, payloadBefore: { ...stop, suppressedFromBidCents: bid, ...(stop.baseBidFromCents == null ? {} : { baseBidFromCents: old.baseBidFromCents ?? bid }) } } as L, rows }]
+    }
+    const own = (p: unknown) => Object.fromEntries(Object.entries(of(p)).filter(([k]) => k === field(last) || STEP_MEMORIES.includes(k)))
+    const log = { ...first, payloadBefore: rows.reduce((all, r) => ({ ...all, ...own(r.payloadBefore) }), {}), payloadAfter: [...rows].reverse().reduce((all, r) => ({ ...all, ...own(r.payloadAfter) }), {}) } as L
     // It ended where it began: nothing is one step, so each row goes back by itself.
     return undoFieldsOf(log).length ? [{ log, rows }] : rows.map((r) => ({ log: r, rows: [r] }))
   })
