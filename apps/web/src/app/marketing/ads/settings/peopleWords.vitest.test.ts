@@ -16,5 +16,15 @@ describe('the list', () => {
 })
 describe('the way back of a limit', () => {
   it('writes the numbers of before; empty stays empty', () => { expect(backValues(version({ changes: [{ field: 'maxBidCents', direction: null, maxBidCents: { from: 120, to: 150 } }, { field: 'minBidCents', direction: null, minBidCents: { from: null, to: 5 } }] }))).toEqual({ maxBidCents: 120, minBidCents: null }) })
+  it('a group goes back with the names that the server takes, not with the ones of the history: it was refused, and nothing could be taken back', () => {
+    const back = (field: string, from: object | null) => backValues(version({ changes: [{ field, direction: null, [field]: { from, to: null } }] }))
+    expect(back('target', { targetKind: 'ACOS', targetPct: 30, targetLoPct: null, targetHiPct: 34 })).toEqual({ target: { kind: 'ACOS', pct: 30, loPct: null, hiPct: 34 } })
+    expect(back('harvest', { harvestMinOrders: 2, harvestMinClicks: 5, harvestMaxAcosPct: null, harvestWindowDays: 30 })).toEqual({ harvest: { minOrders: 2, minClicks: 5, maxAcosPct: null, windowDays: 30 } })
+    expect(back('negate', { negateMinClicks: 9, negateMinSpendCents: 700, negateMaxOrders: 0, negateWindowDays: 60 })).toEqual({ negate: { minClicks: 9, minSpendCents: 700, maxOrders: 0, windowDays: 60 } })
+    expect(back('stop', { stopMethod: 'LOW_BIDS', stopBidCents: 2 })).toEqual({ stop: { method: 'LOW_BIDS', bidCents: 2 } })
+    expect([back('target', null), back('target', { targetKind: 'ACOS', targetPct: 30 })]).toEqual([{ target: null }, { target: { kind: 'ACOS', pct: 30 } }])
+    // A part that this person may not see is not there: the group does not go back with a hole in it.
+    expect(back('stop', { stopMethod: 'LOW_BIDS' })).toEqual({})
+  })
   it('never the stage of a product, never hidden money, never a removed line', () => { expect([backValues(version({ changes: [{ field: 'goal', direction: null, goal: { from: 'LAUNCH', to: 'GROW' } }, { field: 'maxBidCents', direction: null }] })), backValues(version({ op: 'remove' }))]).toEqual([{}, {}]) })
 })
