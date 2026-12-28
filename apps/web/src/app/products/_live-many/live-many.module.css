@@ -15,7 +15,7 @@
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-16); min-inline-size: 0; }
 .head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--nds-space-10); }
 .head > div { min-inline-size: 0; }
-.head > button { flex: none; }
+.head > :last-child { flex: none; }
 .trouble { margin: 0; padding-inline-start: var(--nds-space-16); }
 .row, .names { display: grid; grid-template-columns: 20px minmax(110px, 0.8fr) minmax(0, 1fr) 14px minmax(0, 1.2fr); align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-6) var(--nds-space-10); }
 .names { margin-block-end: calc(-1 * var(--nds-space-8)); padding-block: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
