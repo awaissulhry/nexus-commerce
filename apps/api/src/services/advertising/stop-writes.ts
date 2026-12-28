@@ -106,6 +106,11 @@ interface Left { why: string; silentSince: Date }
  */
 export async function stopLeft(pressId: string, left: Left): Promise<StopAnswer & { stands: string[] }> {
   const { stands, ...out } = await stop({ pressId }, undefined, left)
+  // They hear "send it again": then what Nexus had only saved of it does not stand either, in the name of who pressed.
+  if (out.ok) {
+    const by = (await prisma.adPress.findUnique({ where: { id: pressId }, select: { pressedBy: true } }))?.pressedBy
+    await savedGoesBack([pressId], { id: by?.startsWith('user:') ? by.slice('user:'.length) : null, may: () => true })
+  }
   return { ...answerOf(out), stands: stands ?? [] }
 }
 

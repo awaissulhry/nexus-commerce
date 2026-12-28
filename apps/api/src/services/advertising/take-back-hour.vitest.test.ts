@@ -305,6 +305,11 @@ describe('an hourly plan', () => {
         await press(async (id) => { await many([{ adTargetId: 't1', bidCents: 45 }]); expect(await row('t1')).toMatchObject({ low: 45 }); expect(await stopPress(id, WHO)).toMatchObject({ ok: true, count: 0, tookBack: [expect.any(String)] }); after = await many([{ adTargetId: 't2', bidCents: 65 }]) })
         expect(after!).toMatchObject({ applied: 0, failed: 1 }); expect(await row('t1')).toMatchObject({ low: 35 }); await start(); expect(await inTheEnd('t1')).toBe(35)
       })
+      it('🔴 the process ended in the middle of the press: Nexus stops what is there, and this one goes back too', async () => {
+        const { stopLeftPresses } = await import('./left-presses.js'); await hour('plus')
+        await press(async (id) => { await many([{ adTargetId: 't1', bidCents: 42 }, { adTargetId: 't2', bidCents: 65 }]); await db().adPress.updateMany({ where: { id }, data: { aliveAt: new Date(Date.now() - 3_600_000) } }); expect(await stopLeftPresses()).toEqual({ stopped: 1 }) })
+        expect(await row('t1')).toMatchObject({ bid: 42, base: 35 }); world.sent = []; await later(1); await drain(); expect(world.sent).toEqual([]); expect(await inTheEnd('t1')).toBe(35)
+      })
       it('too late to stop: nothing is stopped, and this one stays too', async () => {
         const { stopPress } = await import('./stop-writes.js'); await hour('plus'); const { id } = await press(() => many([{ adTargetId: 't1', bidCents: 42 }, { adTargetId: 't2', bidCents: 65 }])); await later(1); await drain()
         const out = await inside(() => stopPress(id, WHO)); expect(out.ok).toBe(false); expect(out.tookBack).toBeUndefined(); expect(await row('t1')).toMatchObject({ base: 42 })
@@ -323,6 +328,7 @@ describe('an hourly plan', () => {
       for (const f of ['bid', undefined]) expect(await of(f)).toEqual([expect.objectContaining({ field: 'bid', oldValue: '35', newValue: '42', nexusOnly: true, delivery: null, undoable: true, undoActionLogId: line })]); expect(await of('defaultBid')).toEqual([])
       expect([...await inside(() => personBidTargetIds({ targetIds: ['t1'] }))]).toEqual(['t1']); expect((await inside(() => load(day.from, day.to, false, false, true))).lines.find((l) => l.id === `amazon:a:${line}:bid`)).toMatchObject({ what: 'bid', before: '35', after: '42', went: 'nexus', back: { can: 'back', id: line } }); await back(line); expect(await of()).toEqual([expect.objectContaining({ undoable: false, undoActionLogId: null, undoBlockedReason: 'Already undone.' })])
     })
+  })
   /**
    * The rule behind all of the cases above: whatever became of the bids of one press, it goes back to the bid from before it, or it stays whole and the answer
    * says what stands. Every one alone, each 3rd mix of two, each 17th of three and each 97th of four, a keyword and an ad group in turn, with and without a later hour.
