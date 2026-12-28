@@ -35,7 +35,7 @@ import { asksFirst, oldValueOf, type AsksFirst, type OldValue } from './undo-own
 import { whoSet } from './who-set.js'
 import { changedSinceSaid } from './yes-shown.js'
 import { takeBackStands } from './take-back-end.js'
-import { NOT_KNOWN, bidNow, holdersOf, hourChangeOf, isBidEntity, normalNow, normalSetBy, rememberBack, runsHours, wayBackInHour, type BidNow, type RunsHours, type WayBack } from './take-back-hour.js'
+import { BRAIN_HOLDS, NOT_KNOWN, bidNow, holdersOf, hourChangeOf, isBidEntity, normalNow, normalSetBy, rememberBack, runsHours, wayBackInHour, type BidNow, type RunsHours, type WayBack } from './take-back-hour.js'
 
 const ROLLBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Surfaced to the UI so the button can explain itself rather than no-op. */
@@ -216,8 +216,9 @@ async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payl
     const to = Number((log.payloadAfter as Payload)[log.entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'])
     return now.base === to ? { no: NOT_KNOWN(money(to / 100, (await currentValues(log.entityType, log.entityId))?.currency)) } : null
   }
-  const way = wayBackInHour(c, now, await holdersOf(log.entityType, log.entityId, now, runs))
-  return way.do === 'moved' ? 'moved' : { now, way }
+  const who = await holdersOf(log.entityType, log.entityId, now, runs), way = wayBackInHour(c, now, who)
+  if (way.do === 'moved') return 'moved'
+  return who.brain && way.do === 'remember' ? { no: BRAIN_HOLDS } : { now, way }
 }
 
 /** Nothing goes to Amazon: the plan sets the hour's bid from the old normal bid at its next look, a stop gives it back when it ends. */
@@ -818,18 +819,22 @@ function changedSinceWords(log: AdLog, fields: readonly string[]): Promise<strin
 async function judgedByNormalBid(entityType: string, entityId: string, rows: readonly StandRow[]): Promise<{ no: string | null } | null> {
   if (entityType !== 'AD_TARGET' && entityType !== 'AD_GROUP') return null
   const field = entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
-  let inHour = false, set: number | null = null
+  let inHour = false, set: number | null = null, newest: StandRow | null = null
   for (const r of rows) {
     const c = await hourChangeOf(r)
     const way = c === 'unknown' ? await hourWayBack(r) : null
     if (way && way !== 'moved' && 'no' in way) return { no: way.no }
-    if (c && c !== 'unknown') { inHour = true; set = c.set }
+    if (c && c !== 'unknown') { inHour = true; set = c.set; newest = r }
     else if (undoFieldsOf(r).includes(field)) { inHour = false; set = null }
     // A newer bid of the same press that a stop only remembers: that one is the normal bid now, and it goes back first.
     else if (inHour && isMemoryEdit(r as AdLog)) set = await normalSetBy(r)
   }
   const now = inHour ? await bidNow(entityType, entityId) : null
-  return now && { no: normalNow(now) === set ? null : await normalMoved(entityType, entityId) }
+  if (!now) return null
+  if (normalNow(now) !== set) return { no: await normalMoved(entityType, entityId) }
+  // It stands, but who holds the bid low may not read what goes back.
+  const way = newest && now.bid < normalNow(now) ? await hourWayBack(newest) : null
+  return { no: way && way !== 'moved' && 'no' in way ? way.no : null }
 }
 
 /**

@@ -31,7 +31,7 @@ export type WayBack =
 export const normalNow = (now: BidNow): number => normalBidCents({ bidCents: now.bid, suppressedFromBidCents: now.low, baseBidFromCents: now.base })
 
 /** Who still does something with this bid by himself: a stop in force gives it back when it ends, a plan sets the bid of its hour at the next look. */
-export interface Holders { stop: boolean; hour: boolean }
+export interface Holders { stop: boolean; hour: boolean; /** The Brain runs the bids under that stop: it gives them back from its own log, and does not read what Nexus remembers. */ brain?: boolean }
 
 /** Pure. */
 export function wayBackInHour(c: HourChange, now: BidNow, who: Holders): WayBack {
@@ -51,29 +51,41 @@ const HOUR_MS = 3_600_000
 /** Does a plan or a schedule run the hours of this campaign's bids right now? */
 export type RunsHours = (entity: BidEntity, campaignId: string) => Promise<boolean>
 /**
- * One that is on for this campaign, whose job is allowed to change bids and has looked in the last hour. What cannot be read is no: the bid is sent then.
- * Asked once for each campaign of one press.
+ * One that is on for this campaign, whose job is allowed to change bids, does not leave the campaign alone and has looked in the last hour. What cannot be
+ * read is no: the bid is sent then. What is the same for the whole business is asked once for one press, the rest once for each campaign.
  */
 export function runsHours(): RunsHours {
-  const asked = new Map<string, Promise<boolean>>()
-  return (entity, campaignId) => {
-    const key = `${entity}:${campaignId}`, known = asked.get(key) ?? looks(entity, campaignId).catch(() => false)
-    asked.set(key, known)
-    return known
-  }
+  const once = new Map<string, Promise<unknown>>()
+  const ask = <T>(key: string, read: () => Promise<T>): Promise<T> => { const known = (once.get(key) as Promise<T> | undefined) ?? read(); once.set(key, known); return known }
+  return (entity, campaignId) => ask(`${entity}:${campaignId}`, () => looks(entity, campaignId, ask).catch(() => false))
 }
-async function looks(entity: BidEntity, campaignId: string): Promise<boolean> {
-  const { rankHeldNow, releaseWaitWhy } = await import('./rank-release.service.js'), { readEnginePosture } = await import('./ads-engine-guard.js'), { isGoalMode } = await import('../../jobs/ad-rank-defend.job.js')
-  if ((await readEnginePosture()).posture !== 'auto') return false
+type Job = 'rank-defend' | 'dayparting'
+async function looks(entity: BidEntity, campaignId: string, once: <T>(key: string, read: () => Promise<T>) => Promise<T>): Promise<boolean> {
+  const { rankHeldNow, releaseWaitWhy } = await import('./rank-release.service.js'), { readEnginePosture } = await import('./ads-engine-guard.js'), { RANK_BRAIN_LEVERS, isGoalMode, isServingStatus } = await import('../../jobs/ad-rank-defend.job.js')
+  if ((await once('posture', readEnginePosture)).posture !== 'auto') return false
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { status: true } })
+  if (!isServingStatus(campaign?.status)) return false // the jobs decide nothing for one that does not serve
   const schedules = await prisma.adSchedule.findMany({ where: { campaignId, enabled: true }, select: { windows: true, defaultTargetKey: true } }), classic = schedules.filter((s) => !isGoalMode(s.windows, s.defaultTargetKey)).length
-  const jobs = new Map<'rank-defend' | 'dayparting', string>()
-  if (schedules.length > classic || (await rankHeldNow()).held.has(campaignId) && !schedules.length) jobs.set('rank-defend', 'ad-rank-defend')
-  if (classic && entity === 'AD_TARGET') jobs.set('dayparting', 'ad-dayparting') // it gives back the bids of keywords only
-  for (const [engine, jobName] of jobs) {
-    if (await releaseWaitWhy(engine)) continue
-    if (await prisma.cronRun.findFirst({ where: { jobName, status: 'SUCCESS', startedAt: { gte: new Date(Date.now() - HOUR_MS) } }, select: { id: true } })) return true
+  const jobs: Job[] = []
+  if (schedules.length > classic || (!schedules.length && (await once('plans', rankHeldNow)).held.has(campaignId))) jobs.push('rank-defend')
+  if (classic && entity === 'AD_TARGET') jobs.push('dayparting') // it gives back the bids of keywords only
+  if (!jobs.length) return false
+  // One owner for each lever: where the Brain holds the bids, both jobs leave the campaign alone.
+  const { readLeverHolds } = await import('./brain/engine-skips.js')
+  if (await brainRuns('AD_TARGET', campaignId)) return false
+  for (const job of jobs) {
+    const holds = await readLeverHolds([campaignId], { actor: `automation:${job}` }, job)
+    if ((job === 'rank-defend' ? RANK_BRAIN_LEVERS : (['adGroupBids'] as const)).some((lever) => holds.peek(campaignId, lever))) continue
+    if (await once(`wait:${job}`, () => releaseWaitWhy(job))) continue
+    if (await once(`looked:${job}`, () => prisma.cronRun.findFirst({ where: { jobName: `ad-${job}`, status: 'SUCCESS', startedAt: { gte: new Date(Date.now() - HOUR_MS) } }, select: { id: true } }))) return true
   }
   return false
+}
+/** Does the Brain set these bids (bid-brain/live.ts; a default bid: also the brain of a product)? */
+async function brainRuns(entity: BidEntity, campaignId: string): Promise<boolean> {
+  const { brainOwnedCampaignIds } = await import('./bid-brain/live.js'), { readLeverHolds } = await import('./brain/engine-skips.js')
+  if ((await brainOwnedCampaignIds([campaignId])).has(campaignId)) return true
+  return entity === 'AD_GROUP' && (await readLeverHolds([campaignId], { actor: 'automation:rank-defend' }, 'take-back')).peek(campaignId, 'adGroupBids') != null
 }
 /** The newest write of this bid gives the hour's baseline back: the hour is over, also when that write has not arrived. */
 async function givesHourBack(entity: BidEntity, id: string): Promise<boolean> {
@@ -85,7 +97,7 @@ export async function holdersOf(entity: BidEntity, id: string, now: BidNow, runs
   const stops = { id: true, bidsSuppressedAt: true } as const
   const group = entity === 'AD_GROUP' ? await prisma.adGroup.findUnique({ where: { id }, select: { ...stops, campaign: { select: stops } } }) : (await prisma.adTarget.findUnique({ where: { id }, select: { adGroup: { select: { ...stops, campaign: { select: stops } } } } }))?.adGroup
   const stop = !!group && (isStopped(group) || (!!group.campaign && isStopped(group.campaign)))
-  return { stop, hour: now.base != null && !!group?.campaign && !(await givesHourBack(entity, id)) && (await runs(entity, group.campaign.id)) }
+  return { stop, ...(stop && !!group?.campaign && (await brainRuns(entity, group.campaign.id)) ? { brain: true } : {}), hour: now.base != null && !!group?.campaign && !(await givesHourBack(entity, id)) && (await runs(entity, group.campaign.id)) }
 }
 
 interface Line { entityType: string; entityId: string; payloadBefore: unknown; payloadAfter: unknown; outboundQueueId?: string | null; userId?: string | null }
@@ -133,5 +145,7 @@ export async function rememberBack(entityType: string, id: string, now: BidNow, 
   return (entityType === 'AD_TARGET' ? await prisma.adTarget.updateMany({ where: { id, bidCents: now.bid, ...memory }, data }) : await prisma.adGroup.updateMany({ where: { id, defaultBidCents: now.bid, ...memory }, data })).count > 0
 }
 
+/** Why nothing goes back while the Brain holds a bid low under a stop. */
+export const BRAIN_HOLDS = 'Not put back: a stop is on, and the Brain runs the bids of this campaign. It gives them back from its own log. Set the bid you want: the Brain keeps that one.'
 /** Why a line that nobody knows more of does not go back: only the bid of the hour would, and the new one stayed the normal bid. */
 export const NOT_KNOWN = (cents: string): string => `Not put back: this change is older than Nexus' note of the normal bid from before it, and it stands in an hour with bids of its own. Only the bid of this hour would go back; the normal bid would stay ${cents}. Set the bid you want, then both change.`

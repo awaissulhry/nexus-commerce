@@ -148,12 +148,13 @@ describe('nobody runs the hours any more: the take back itself sends the old nor
     'the hourly bids are off for the whole shop': () => inside(() => setEngineSwitch('rank-defend', 'OFF', 'user:kim')),
     'its job has not looked for more than an hour': () => inside(() => db().cronRun.updateMany({ data: { startedAt: new Date(Date.now() - 61 * 60_000) } })),
     'the ads are halted': async () => { ads.halted = true },
+    'the Brain holds its bids since': async () => { vi.stubEnv('NEXUS_BID_BRAIN_MODE', 'live'); await inside(() => db().bidBrainEnrollment.create({ data: { campaignId: 'c', marketplace: 'IT', mode: 'HELD', enrolledBy: 'user:kim' } as never })) },
   } as const
   const refuse = (id: Id, cents: number) => world.refuses.set(`X-${id}`, (n) => (n === cents ? 'HTTP 400 INVALID_ARGUMENT bid' : null))
   /** Half a day later: the worker, the watch and the hourly job as they run then. What stands at Amazon? */
   const halfADay = async (id: Id) => { for (let i = 0; i < 4; i++) { await hoursPass(3); await drain(); await inside(() => runLowBidWatchOnce()); await drain(); await inside(() => runRankDefendCron()); await drain() } return (atAmazon() as Record<Id, number>)[id] }
   afterAll(() => inside(() => setEngineSwitch('rank-defend', 'AUTO', 'user:kim')))
-  afterEach(() => inside(() => db().automationSwitch.deleteMany({})))
+  afterEach(async () => { vi.stubEnv('NEXUS_BID_BRAIN_MODE', ''); await inside(async () => { await db().automationSwitch.deleteMany({}); await db().bidBrainEnrollment.deleteMany({}) }) })
 
   describe.each(Object.keys(GONE) as Array<keyof typeof GONE>)('%s', (how) => {
     /** The job that looks again half a day later still has its hour of +20 %, and makes it from the old normal bid. */
@@ -166,6 +167,7 @@ describe('nobody runs the hours any more: the take back itself sends the old nor
     })
     it.each(BOTH)('🔴 %s: a stop holds the bid', async (id) => {
       await hour('plus'); const line = await set(id, 45); await hour('plus'); await inside(() => stops.suppressCampaignBids('c', { actor: 'user:kim', manual: true, reason: 'stop' })); await drain(); await GONE[how](); await drain()
+      if (how === 'the Brain holds its bids since') { expect(await back(line)).toMatchObject({ ok: false, reversed: 0, sent: [], reason: expect.stringMatching(/^Not put back: a stop is on, and the Brain/) }); return }
       expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [] }); expect(await row(id)).toEqual({ bid: 2, low: NORMAL[id], base: null }); ads.halted = false; await inside(() => stops.restoreCampaignBids('c', { actor: 'user:kim', manual: true, reason: 'start' })); await drain(); expect((atAmazon() as Record<Id, number>)[id]).toBe(NORMAL[id])
     })
   })
