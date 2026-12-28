@@ -339,6 +339,7 @@ import { registerCommandIdempotency } from './lib/command-idempotency.js';
 import { endEventStreamsOnClose } from './lib/sse.js';
 import { installStockPoolRefusalReplies } from './lib/stock-pool-refusal.js';
 import { installServerBusyReplies } from './lib/server-busy.js';
+import { installAdsSavesForReader } from './services/advertising/saves-for-reader.js';
 import { markProcessReady } from './lib/runtime-status/process-snapshot.js';
 import { startRuntimeStatusPublisher } from './services/runtime-status/publisher.service.js';
 
@@ -638,6 +639,8 @@ app.addHook('preHandler', rbacHook);
 // too) and is a no-op in shadow mode. SSE + export writers bypass this and
 // call filterFinancialPayload() directly (S2 follow-up).
 app.addHook('preSerialization', financialFilterHook);
+// The answer to a save of the ads, for a person who may change them and not see their money: no bid of now, no limit, also in a refusal.
+installAdsSavesForReader(app);
 // Shared stock by SKU (Owner D1, 2026-10-01): a rename or delete of a product that shares stock is refused by the
 // database; reply 409 with its sentence ("… Disconnect it first …"). Every other error goes on to the default handler.
 installStockPoolRefusalReplies(app);

@@ -115,7 +115,7 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/a stop holds campaign/, 'A stop holds this campaign now. Change its bidding type when the stop is over'],
   [/refusing (?:an )?unattributable write/, 'Nexus does not find the campaign of this change. Read the page again'],
   // ── it moved meanwhile, it is gone, it is the same ──
-  [/Changed since: now (?:[a-z][a-z ]*? )?(\S+?) \(the screen showed/, (m, o) => `Somebody changed it meanwhile. It is ${/^\d+¢$/.test(m[1]!) ? cents(m[1]!.slice(0, -1), o) : datesIn(m[1]!)} now, and that stays`],
+  [/Changed since: now (?:[a-z][a-z ]*? )?(\S+?) \(the screen showed/, (m, o) => (m[1] === '…' ? 'Somebody changed it meanwhile, and that stays' : `Somebody changed it meanwhile. It is ${/^\d+¢$/.test(m[1]!) ? cents(m[1]!.slice(0, -1), o) : datesIn(m[1]!)} now, and that stays`)],
   [/^(?:the )?(?:stop that held this bid low ended|stop was lifted meanwhile|not sent: the stop was lifted)/i, 'The stop that held this bid low has just ended. Nothing was changed: set it once more'],
   [/a stop only lowers a bid/, 'A stop only lowers a bid, and this one is low already'],
   [/^(?:no_changes)$/, 'It is like this already'],
