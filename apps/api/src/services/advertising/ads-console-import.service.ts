@@ -28,6 +28,7 @@
  */
 import prisma from '../../db.js'
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
+import { CONSOLE_LINE } from './ads-report-specs.js'
 
 export interface ImportError {
   line: number
@@ -335,22 +336,15 @@ export async function previewImport(fileName: string, fileSize: number, text: st
   if (parsed.rows.length) {
     const prior = await prisma.adsConsoleRow.findMany({
       where: { import: { status: 'COMMITTED' } },
+      // The oldest file first: in the map below the newest one wins, as in the report.
+      orderBy: [{ import: { committedAt: 'asc' } }, { import: { createdAt: 'asc' } }],
       select: {
         windowStart: true, windowEnd: true, campaignId: true, adGroupId: true, adId: true,
         targetId: true, searchTerm: true, placement: true, marketplace: true,
         impressions: true, clicks: true, costCents: true, salesCents: true, purchases: true,
       },
     })
-    const k = (r: {
-      windowStart: Date | string; windowEnd: Date | string; campaignId: string
-      adGroupId: string | null; adId: string | null; targetId: string | null
-      searchTerm: string | null; placement: string | null; marketplace: string
-    }) => [
-      typeof r.windowStart === 'string' ? r.windowStart : r.windowStart.toISOString().slice(0, 10),
-      typeof r.windowEnd === 'string' ? r.windowEnd : r.windowEnd.toISOString().slice(0, 10),
-      r.campaignId, r.adGroupId ?? '', r.adId ?? '', r.targetId ?? '',
-      r.searchTerm ?? '', r.placement ?? '', r.marketplace,
-    ].join('')
+    const k = (r: Record<(typeof CONSOLE_LINE)[number], Date | string | null>) => JSON.stringify(CONSOLE_LINE.map((c) => { const v = r[c]; return v instanceof Date ? v.toISOString().slice(0, 10) : v ?? '' }))
     const priorMap = new Map(prior.map((p) => [k(p), p]))
     for (const r of parsed.rows) {
       const p = priorMap.get(k(r))

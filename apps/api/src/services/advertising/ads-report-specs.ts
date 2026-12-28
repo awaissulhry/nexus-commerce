@@ -870,14 +870,21 @@ export const REPORT_SPECS: Record<string, ReportSpec> = {
 // Its window columns are deliberately exposed as dimensions: these rows are
 // LIFETIME AGGREGATES over per-row spans, not a daily series, and hiding that
 // would invite someone to sum across overlapping windows.
+/**
+ * What makes two lines of the files the same line: the same days of the same thing in the same market. `previewImport` compares by the
+ * same words. A file that was read in twice, or a newer one with corrected numbers, counts once: the line of the newest file.
+ */
+export const CONSOLE_LINE = ['windowStart', 'windowEnd', 'campaignId', 'adGroupId', 'adId', 'targetId', 'searchTerm', 'placement', 'marketplace'] as const
+const NEWEST_LINES = `(SELECT DISTINCT ON (${CONSOLE_LINE.map((c) => `r."${c}"`).join(', ')}) r.* FROM "AdsConsoleRow" r JOIN "AdsConsoleImport" i ON i."id" = r."importId"
+  WHERE i."status" = 'COMMITTED' ORDER BY ${CONSOLE_LINE.map((c) => `r."${c}"`).join(', ')}, i."committedAt" DESC NULLS LAST, i."createdAt" DESC)`
 REPORT_SPECS['console-import'] = {
   id: 'console-import',
   title: 'Imported Amazon console report',
-  from: '"AdsConsoleRow" p JOIN "AdsConsoleImport" i ON i."id" = p."importId"',
+  from: `${NEWEST_LINES} p`,
   dateCol: 'p."windowStart"',
   marketCol: 'p."marketplace"',
   adProductCol: 'p."adProduct"',
-  fixedWhere: [`i."status" = 'COMMITTED'`],
+  fixedWhere: [],
   searchCols: ['p."searchTerm"', 'p."campaignName"', 'p."asin"', 'p."sku"'],
   dimensions: [
     dim('searchTerm', 'Search term', 'p."searchTerm"'),
