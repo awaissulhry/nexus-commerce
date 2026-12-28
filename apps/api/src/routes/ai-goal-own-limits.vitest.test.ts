@@ -153,4 +153,17 @@ describe('one budget for all: the campaigns are shared, so the strictest of all 
     const { scaffold: p } = await together({ marketplace: 'IT', products: [PRODUCTS[0], { productId: 'gl-one', asin: 'B0TESTONE1', sku: 'LAMP-ONE', name: 'One lamp', budgetCents: 1000 }] })
     expect([bidsOf(p, 'Shared').page, p.startHeld.map((h) => [h.place, h.label])]).toEqual([50, [['market', 'Italy']]])
   })
+  it('🔴 a product that Nexus does not know has the limits of the market, and they hold the shared campaigns too', async () => {
+    await setting('DE', '*', 'Germany', { maxBidCents: 50 }); await setting('DE', 'gl-red', 'Red lamp', { minBidCents: 45, maxBidCents: 90 })
+    const strange = [{ asin: 'B0TESTNEW1', sku: 'LAMP-NEW', name: 'New lamp', budgetCents: 1000 }, { productId: 'gl-gone', asin: 'B0TESTGON1', sku: 'LAMP-GONE', name: 'Lamp that is gone', budgetCents: 1000 }]
+    for (const other of strange) {
+      const { scaffold: p } = await together({ products: [PRODUCTS[0], other] })
+      expect([other.name, bidsOf(p, 'Shared')]).toEqual([other.name, { word: 45, groups: [45, 45, 45, 45], page: 50 }])
+      expect(p.startHeld.map((h) => [h.side, h.place, h.label])).toEqual([['max', 'market', 'Germany'], ['min', 'product', 'Red lamp']])
+      // Alone each has its own: the known one its own highest bid, the other one that of the market.
+      const own = (await look({ products: [PRODUCTS[0], other] })).scaffold
+      expect([bidsOf(own, 'B0TESTRED1').page, bidsOf(own, other.asin).page, bidsOf(own, other.asin).word]).toEqual([75, 50, 40])
+    }
+    expect(bidsOf((await together()).scaffold, 'Shared').page).toBe(50) // two known products, one without a limit of its own: the same
+  })
 })

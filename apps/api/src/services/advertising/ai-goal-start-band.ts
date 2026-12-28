@@ -5,7 +5,7 @@
  *
  * A limit holds the campaigns of its own product and no other. A goal with a budget for each product makes campaigns for each
  * product, so the limits are asked for each of them with exactly the products that it will advertise. A goal with one budget
- * for all makes shared campaigns: there the strictest of all their products holds.
+ * for all makes shared campaigns: there the limits of all their products hold together, the strictest one wins.
  */
 import prisma from '../../db.js'
 import { clampBid, limitsOf, strategyMarket, type StrategyLimit } from './ads-strategy/bids.js'
@@ -61,9 +61,11 @@ export async function goalStartBands(place: { marketplace: string | null | undef
   const each = view.empty || !ids.length ? new Map<string, EffectiveStrategy>() : await view.forEachProduct(ids) // one read of the catalog for all sets
   const own = (l: StrategyLimit | null | undefined): StartLimit | null => (l ? { cents: l.value, place: LEVEL[l.source.level], label: l.source.label } : null)
   return Promise.all(place.sets.map(async (set) => {
-    const known = [...new Set(set.filter((id): id is string => !!id))]
-    const s = view.empty ? null : limitsOf(!known.length ? view.forMarket() : (known.length === 1 ? each.get(known[0]!) : undefined) ?? await view.forProducts(known))
-    return stricter(policyBand(rows, set.map((id) => (id ? lineOf.get(id) ?? null : null))), { max: own(s?.maxBidCents), min: own(s?.minBidCents) })
+    const known = [...new Set(set.filter((id): id is string => !!id && each.has(id)))], strange = !set.length || set.some((id) => !id || !each.has(id))
+    const asked = view.empty ? [] : [...(known.length ? [known.length === 1 ? each.get(known[0]!)! : await view.forProducts(known)] : []), ...(strange ? [view.forMarket()] : [])].map(limitsOf)
+    // As the strategy itself does with several products (`safer` of both bids: the lower one). It leaves out a product that it does not know: here that one has the market's.
+    const lower = (key: 'maxBidCents' | 'minBidCents') => own(asked.map((l) => l[key]).filter((l) => l !== null).sort((a, b) => a.value - b.value)[0])
+    return stricter(policyBand(rows, set.map((id) => (id ? lineOf.get(id) ?? null : null))), { max: lower('maxBidCents'), min: lower('minBidCents') })
   }))
 }
 
