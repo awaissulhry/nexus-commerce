@@ -67,7 +67,7 @@ export function StoppedList(p: {
     return ([
       { colId: 'term', headerName: 'Stopped', flex: 1, minWidth: 226, valueGetter: (x) => x.data && stopName(x.data.r.s), cellRenderer: ({ data: l, api }: Cell) => <NameCell card={!api} r={l.r.s} campaign={l.r.s.campaign.name} /> },
       { colId: 'how', headerName: 'How', width: wide(122, (l) => [howSaid(l.r.s).a, howSaid(l.r.s).b]), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && `${howSaid(x.data.r.s).a}, ${howSaid(x.data.r.s).b}`, cellRenderer: ({ data: l }: Cell) => { const h = howSaid(l.r.s); return <Two a={h.a} b={h.b} /> } },
-      { colId: 'product', headerName: 'Product', width: 120, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && productWord(x.data.r.s), cellRenderer: ({ data: l }: Cell) => <ProductCell name={productWord(l.r.s)} market={l.r.s.market} /> },
+      { colId: 'product', headerName: 'Product', width: fitWidth(rows.map((l) => productWord(l.r.s)), { min: 120, max: 146, more: 70 }), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && productWord(x.data.r.s), cellRenderer: ({ data: l }: Cell) => <ProductCell name={productWord(l.r.s)} market={l.r.s.market} /> },
       { colId: 'since', headerName: 'Stopped by', width: wide(150, (l) => [since(l)], 8), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.s.since ?? null, valueFormatter: (x) => (x.data ? `${by(x.data)}, ${since(x.data)}` : ''),
         // A day that nobody knows stands at the end, whichever way the list is turned.
         comparator: (a: string | null, b: string | null, _x: unknown, _y: unknown, down: boolean) => byDay(a, b, down), sortingOrder: ['desc', 'asc', null],
