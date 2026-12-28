@@ -176,12 +176,13 @@ describe('the change log', () => {
   })
   it('🔴 a part that could not be read: the list says so, and no file is made that would look whole', async () => {
     await change({})
-    const broken = vi.spyOn(db().adMutation as unknown as { findMany: () => Promise<unknown> }, 'findMany').mockRejectedValue(new Error('no answer'))
+    // The table is away for a moment: the read of what became of the changes fails, the others do not.
+    await database.db.query('ALTER TABLE "AdMutation" RENAME TO "AdMutationAway"')
     try {
       const l = await ask<AdsTodayLog>('GET', 'log'), h = await ask<AdsTodayLogHead>('GET', 'log-head')
       expect([l.total, l.unread, h.unread]).toEqual([1, [ADS_TODAY_FATE], [ADS_TODAY_FATE]])
       const f = await app.inject({ method: 'GET', url: '/api/advertising/today/log.csv' }); expect([f.statusCode, f.json().error]).toEqual([503, expect.stringContaining('could not be read')])
-    } finally { broken.mockRestore() }
+    } finally { await database.db.query('ALTER TABLE "AdMutationAway" RENAME TO "AdMutation"') }
     expect((await app.inject({ method: 'GET', url: '/api/advertising/today/log.csv' })).statusCode).toBe(200)
   })
   it('🔴 a budget or a rate that somebody changed at eBay itself: that it changed, not from what to what, in the list and in the file', async () => {
@@ -206,7 +207,7 @@ describe('the change log', () => {
     sees = ['ads.view']; expect(await one()).toEqual(['rate', null, null, null])
     await inside(() => db().ebayAdsProposal.deleteMany({}))
   })
-  it('🔴 no to a question of a rule needs the right of the rules; without it the question goes on waiting', async () => {
+  it('🔴 no to a question of eBay needs the right of its rules; without it the question goes on waiting', async () => {
     const { id } = await inside(() => db().ebayAdsProposal.create({ data: { kind: 'adjust_ad_rate', status: 'PENDING', entityRef: { listingId: '900' }, proposedAction: { from: 8, to: 7 }, reasoning: {}, proposedKey: 'k1' } as never }))
     const no = async () => (await ask<{ results: Array<{ ok: boolean; error?: string }> }>('POST', 'answers', { say: 'no', items: [{ from: 'ebay', ref: id }] })).results[0]!, status = async () => (await inside(() => db().ebayAdsProposal.findUnique({ where: { id } })))!.status
     sees = MONEY.filter((p) => p !== 'ads.automation.manage'); expect([(await no()).ok, await status()]).toEqual([false, 'PENDING'])

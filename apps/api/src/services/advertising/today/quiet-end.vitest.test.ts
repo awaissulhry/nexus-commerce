@@ -60,24 +60,25 @@ describe('a word of a person besides a yes', () => {
   it('each question is answered where it lives, and one that is gone says so', async () => {
     db.adsRuleSuggestion.findUnique.mockResolvedValue(null)
     decide.mockResolvedValueOnce([{ id: 'p1', ok: true, detail: 'snoozed' }])
-    const out = await answerAsks('quiet', [{ from: 'rule', ref: 's9' }, { from: 'ebay', ref: 'p1' }, { from: 'idea', ref: 'bid:t1', label: 'kettle' }, { from: 'asked', ref: 'a1' }], { by: 'user:7', days: 30, mayRules: true })
+    const out = await answerAsks('quiet', [{ from: 'rule', ref: 's9' }, { from: 'ebay', ref: 'p1' }, { from: 'idea', ref: 'bid:t1', label: 'kettle' }, { from: 'asked', ref: 'a1' }], { by: 'user:7', days: 30, mayEbay: true })
     expect(out.map((o) => [o.id, o.ok])).toEqual([['rule:s9', false], ['ebay:p1', true], ['idea:bid:t1', true], ['asked:a1', false]])
     expect(out[0]!.error).toMatch(/not there any more/)
     expect(decide).toHaveBeenCalledWith('7', ['p1'], 'reject', 30)
   })
   it('a no to an idea lasts 7 days; for good on eBay is its longest time', async () => {
-    await answerAsks('no', [{ from: 'idea', ref: 'bid:t1' }], { by: 'user:7', days: null, mayRules: true })
+    await answerAsks('no', [{ from: 'idea', ref: 'bid:t1' }], { by: 'user:7', days: null, mayEbay: true })
     const row = (db.adsSuggestionMute.upsert.mock.calls[0]![0] as { create: { reason: string; until: Date } }).create
     expect(row.reason).toBe('no'); expect(Math.round((row.until.getTime() - Date.now()) / 86_400_000)).toBe(7)
-    await answerAsks('quiet', [{ from: 'ebay', ref: 'p2' }], { by: 'user:7', days: null, mayRules: true })
+    await answerAsks('quiet', [{ from: 'ebay', ref: 'p2' }], { by: 'user:7', days: null, mayEbay: true })
     expect(decide).toHaveBeenLastCalledWith('7', ['p2'], 'reject', 3650)
   })
-  it('🔴 the question of a rule of both shops needs the right to change the automation: no word of that person arrives there; an idea does not need it', async () => {
+  it('🔴 a question of eBay needs the right to change the automation, as at its own door: no word of that person arrives there; a rule of Amazon and an idea do not need it', async () => {
     for (const say of ['no', 'quiet', 'again', 'wake'] as const) {
-      const out = await answerAsks(say, [{ from: 'ebay', ref: 'p1' }, { from: 'rule', ref: 's1' }, { from: 'idea', ref: 'bid:t1' }], { by: 'user:7', days: null, mayRules: false })
-      const shut = { ok: false, error: 'The question of a rule needs the permission to change ads automation' }
-      expect(out.slice(0, 2), say).toEqual([{ id: 'ebay:p1', ...shut }, { id: 'rule:s1', ...shut }]); expect(out[2]!.ok, say).toBe(true)
+      const out = await answerAsks(say, [{ from: 'ebay', ref: 'p1' }, { from: 'rule', ref: 's1' }, { from: 'idea', ref: 'bid:t1' }], { by: 'user:7', days: null, mayEbay: false })
+      expect(out[0], say).toEqual({ id: 'ebay:p1', ok: false, error: 'The question of an eBay rule needs the permission to change ads automation' }); expect(out[1]!.error, say).not.toMatch(/permission/); expect(out[2]!.ok, say).toBe(true)
     }
-    expect([decide.mock.calls.length, db.ebayAdsProposal.updateMany.mock.calls.length, db.adsRuleSuggestion.findUnique.mock.calls.length, db.adsRuleSuggestion.updateMany.mock.calls.length]).toEqual([0, 0, 0, 0])
+    expect([decide.mock.calls.length, db.ebayAdsProposal.updateMany.mock.calls.length]).toEqual([0, 0])
+    // The one of Amazon went on to where its question lives.
+    expect(db.adsRuleSuggestion.findUnique.mock.calls.length).toBeGreaterThan(0)
   })
 })
