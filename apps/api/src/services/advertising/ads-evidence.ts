@@ -75,10 +75,10 @@ export interface AdWriteEvidence {
    */
   undoOf?: string
   /**
-   * On the way back of a change that a person took back (rollback.service.ts): the action log row it takes back. When this write does not arrive,
-   * that row is no longer marked as taken back (take-back-end.ts). No gate trusts it.
+   * On the way back of what a person took back (rollback.service.ts): the action log rows it takes back. When this write does not arrive, they are no
+   * longer marked as taken back (take-back-end.ts). No gate trusts it.
    */
-  takesBack?: string
+  takesBack?: string[]
   /** 3A (Owner decided 2026-10-06) — "sent past <limit> by <person>": a person confirmed this write past his own limits. */
   sentPastOwnLimits?: string
   /**

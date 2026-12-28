@@ -51,6 +51,30 @@ describe('the same day', () => {
     expect([await may(2000), (await may(2001))?.allowed, await may(700), (await may(699))?.allowed]).toEqual([null, false, null, false])
   })
 })
+describe('🔴 the raise of a budget schedule, taken back the same day', () => {
+  const PLAN = { actor: 'automation:budget-schedule-s1', manual: false }
+  it.each([[35, 50.75], [20, 30], [10, 20]])('%s → %s and back: the old budget arrives', async (from, to) => {
+    const id = await set(from, to, PLAN); expect((await undo(id)).body.reversed).toBe(1); await drain(); expect([shop.budgets, await budget(), !!(await row(id)).rolledBackAt]).toEqual([[to, from], from, true])
+  })
+  it('what it gave back is still no beginning of a day: a person who wants the raised one again is told at the press', async () => {
+    const up = await set(20, 40, PLAN); await older(up, 30); const id = await set(40, 20, PLAN), r = await undo(id); expect(r.body).toMatchObject({ ok: false, reversed: 0, reason: expect.stringMatching(/budget-move limit/) }); expect((await row(id)).rolledBackAt).toBeNull()
+  })
+})
+describe('🔴 several budgets of one campaign in one press', () => {
+  const press = async (from: number, ...steps: number[]) => { const ids: string[] = []; let was = from; for (const to of steps) { ids.push(await set(was, to)); was = to } await inside(() => db().advertisingActionLog.updateMany({ where: { id: { in: ids } }, data: { executionId: 'one-press' } })); shop.budgets = []; return ids }
+  it.each([[10, 20, 40, 9], [40, 25, 22], [10, 15, 20]])('%s → %s … goes back to the first one with one write, whatever stood between', async (from, ...steps) => {
+    const ids = await press(from, ...steps); expect(await undo(ids[0]!)).toMatchObject({ status: 200, body: { ok: true, reversed: steps.length } }); await drain()
+    expect([shop.budgets, await budget(), (await Promise.all(ids.map(row))).every((r) => !!r.rolledBackAt)]).toEqual([[from], from, true])
+  })
+  it('refused as it leaves: none of them is marked, and it can be pressed again', async () => {
+    const ids = await press(10, 12, 13); await undo(ids[0]!); world.gate = () => denied('spend_ceiling'); await drain(); expect([await budget(), (await Promise.all(ids.map(row))).map((r) => r.rolledBackAt)]).toEqual([13, [null, null]])
+    world.gate = () => OPEN; await undo(ids[0]!); await drain(); expect([await budget(), shop.budgets]).toEqual([10, [10]])
+  })
+  it('the first one is too far for one day: the limit is the reason, not "Changed since"', async () => {
+    const ids = await press(10, 20, 30); for (const id of ids) await older(id, 23.5); await inside(() => db().advertisingActionLog.updateMany({ data: { createdAt: new Date(new Date().setUTCHours(0, 0, 0, 0) - 60_000) } }))
+    expect((await undo(ids[0]!)).body).toMatchObject({ ok: false, reversed: 0, reason: expect.stringMatching(/budget-move limit/) }); expect(await budget()).toBe(30)
+  })
+})
 describe('what the worker would refuse', () => {
   it('🔴 a budget of yesterday, too far for one day: refused at the press, nothing is written, and the change stands as it was', async () => {
     const id = await set(10, 20); await older(id, 30); const queued = await inside(() => db().outboundSyncQueue.count())
@@ -69,6 +93,17 @@ describe('🔴 a way back that did not arrive after all', () => {
     world.gate = () => OPEN; expect((await undo(id)).body.reversed).toBe(1); await drain(); expect([await budget(), !!(await row(id)).rolledBackAt, shop.budgets]).toEqual([10, true, [13, 10]])
   })
   it('Amazon refuses it for good', async () => { const id = await set(10, 13); await undo(id); shop.refuses = 'HTTP 400 INVALID_ARGUMENT: budget not allowed'; await drain(); expect((await row(id)).rolledBackAt).toBeNull(); expect((await row(id)).rollbackReason).toMatch(/^Not taken back: /) })
+  it('Amazon is busy until the tries are over: nothing sends a budget again, so it ends, and can be pressed again', async () => {
+    const id = await set(10, 13); await undo(id); shop.refuses = 'HTTP 503 busy'; for (let i = 0; i < 6; i++) await drain(); await stands(id, 13)
+    shop.refuses = null; expect((await undo(id)).body.reversed).toBe(1); await drain(); expect([await budget(), shop.budgets]).toEqual([10, [13, 10]])
+  })
+  it('a bid in the same case is sent again by the sweep: it stays on its way', async () => {
+    const r = await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 45 }, actor: 'user:kim', manual: true, applyImmediately: true } as never)); await drain(); const id = r.actionLogId!; await undo(id); world.fail = 'HTTP 503 busy'; for (let i = 0; i < 6; i++) await drain(); world.fail = null
+    expect((await row(id)).rolledBackAt).not.toBeNull(); await inside(async () => { await (await import('./ads-write-reconcile.service.js')).reconcileFailedAmazonWrites() }); await drain(); expect(world.amazon.get('X-t1')).toBe(35)
+  })
+  it('it waited more than a day and never left: Nexus has the newer budget again, as Amazon', async () => {
+    const id = await set(10, 13); await undo(id); await inside(async () => { await db().outboundSyncQueue.updateMany({ where: { syncStatus: 'PENDING' }, data: { createdAt: new Date(Date.now() - 30 * 3_600_000) } }); await (await import('../../workers/ads-sync.worker.js')).expireStalePendingAdWrites() }); await stands(id, 13); expect((await undo(id)).body.reversed).toBe(1)
+  })
   it('it is refused before the mark is there', async () => {
     const id = await set(10, 13); let n = 0
     // The first read of the mark's own row waits until the worker is through.
