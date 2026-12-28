@@ -2,6 +2,7 @@
 .xl-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-16); align-items: stretch; }
 .xl-steps > .ads-card { container-type: inline-size; min-width: 0; }
 @media (max-width: 1000px) { .xl-steps { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .xl-picks > .ads-grow { display: none; } }
 .xl-end { margin-top: auto; }
 .xl-three { --least: 92px; }
 .xl-kinds { row-gap: var(--nds-space-6); }

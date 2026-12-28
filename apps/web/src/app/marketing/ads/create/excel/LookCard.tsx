@@ -44,7 +44,7 @@ export function LookCard({ run, phase, first, onChecked }: { run: FileRun; phase
       {asks > 0 && <>
         <Tiles size="sm" metrics={[{ label: 'Goes', value: count(goes), accent: 'var(--nds-success)' }, { label: 'Changed at Amazon since', value: count(l.counts.conflict), accent: 'var(--nds-warning)' }, ...(l.leaving.length ? [{ label: 'Needs your yes', value: count(l.leaving.filter((x) => !yes.has(x.rowIndex)).length), accent: 'var(--nds-warning)' }] : []),
           { label: 'Past your limits', value: '–', hint: 'Nexus asks them when you send. What is over stays, with “Send anyway”' }, { label: 'Skipped', value: count(skipped) }, { label: 'What', value: what.value, hint: what.hint }]} />
-        <div className="ads-row">
+        <div className="ads-row xl-picks">
           {l.counts.conflict > 0 && <><span className="ads-sub">{l.counts.conflict === 1 ? '1 line was' : `${count(l.counts.conflict)} lines were`} changed at Amazon after your download:</span><SegmentedControl size="sm" ariaLabel="Lines that moved" value={moved} onChange={(v) => setMoved(v as Moved)} options={[{ value: 'skip', label: l.counts.conflict === 1 ? 'Leave it' : 'Leave them' }, { value: 'mine', label: 'Take mine' }]} /></>}
           <span className="ads-grow" />{flag && <Button size="sm" variant="link" onClick={() => pick(null)}>Show all lines</Button>}
           <OrderPick value={order} onChange={setOrder} />
