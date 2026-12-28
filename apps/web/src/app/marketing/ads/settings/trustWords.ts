@@ -1,9 +1,11 @@
 /** Ads settings › Trust in words: one line for a value that differs on Amazon or eBay, and what the page says about the last comparison. Pure (`trustWords.vitest.test.ts`). */
 import type { AdsDiffer, AdsDifferWhy, AdsTrustAnswer } from '@nexus/shared/ads-settings'
 import { money, percent } from '../campaigns/_manager/format'
+import { currencyOf } from '../rules-automation/bid/_shared/format'
+import { ebayMarket } from '../_shared/ebayMarket'
 
 /** One difference as the eBay comparison gives it: a rate in percent, a budget in cents. */
-export interface EbayDrift { campaignId: string; campaignName: string; marketplace: string; kind: 'ad_rate' | 'budget' | 'ad_removed'; listingId: string | null; nexusValue: number; ebayValue: number | null; setAt: string }
+export interface EbayDrift { campaignId: string; campaignName: string; marketplace: string; kind: 'ad_rate' | 'budget' | 'ad_removed'; listingId: string | null; /** The name of the listing; null: no listing has this number any more. */ title?: string | null; nexusValue: number; ebayValue: number | null; setAt: string }
 export interface TrustRow {
   id: string; channel: 'AMAZON' | 'EBAY'; kind: string; name: string; campaign: { id: string; name: string } | null; market: string | null
   field: string; nexus: string; shop: string; why: AdsDifferWhy; since: string; needs: boolean; canTake: boolean; /** What "Take theirs" sends as seen. */ seen: string | null
@@ -25,9 +27,10 @@ export function rowOf(d: AdsDiffer): TrustRow {
   const cash = d.currency !== null, side = (c: number | null | undefined) => (c === undefined ? 'Hidden' : c === null ? 'Nothing' : money(c, d.currency!))
   return { id: d.id, channel: 'AMAZON', kind: KIND[d.kind], name: d.name, campaign: d.campaign, market: d.market, field: fieldWord(d.field), nexus: cash ? side(d.nexusCents) : valueWord(d.field, d.nexus), shop: cash ? side(d.shopCents) : valueWord(d.field, d.shop), why: d.why, since: d.since, needs: d.needs, canTake: d.canTake && !(cash && d.shopCents === undefined), seen: cash ? (d.shopCents == null ? null : String(d.shopCents / 100)) : d.shop, doneAt: d.doneAt, by: d.by, canBack: d.canBack, ebay: null }
 }
-export function ebayRowOf(d: EbayDrift, currency = 'EUR'): TrustRow {
-  const v = (x: number | null) => (x === null ? 'Not there' : d.kind === 'budget' ? money(x, currency) : percent(x, 1)), code = d.marketplace.replace(/^EBAY[_-]/, '')
-  return { id: `ebay:${d.campaignId}:${d.kind}:${d.listingId ?? ''}`, channel: 'EBAY', kind: d.listingId ? `Listing ${d.listingId}` : 'Campaign', name: d.campaignName, campaign: { id: d.campaignId, name: d.campaignName }, market: code === 'GB' ? 'UK' : code, field: { ad_rate: 'Ad rate', budget: 'Budget a day', ad_removed: 'Ad' }[d.kind], nexus: v(d.nexusValue), shop: v(d.ebayValue), why: 'theirs', since: d.setAt, needs: true, canTake: true, seen: null, doneAt: null, by: null, canBack: false, ebay: d }
+/** A budget is in the money of its market: pounds in the United Kingdom. */
+export function ebayRowOf(d: EbayDrift): TrustRow {
+  const market = ebayMarket(d.marketplace), currency = currencyOf(market), v = (x: number | null) => (x === null ? 'Not there' : d.kind === 'budget' ? money(x, currency) : percent(x, 1))
+  return { id: `ebay:${d.campaignId}:${d.kind}:${d.listingId ?? ''}`, channel: 'EBAY', kind: d.listingId ? d.title || `Listing ${d.listingId}` : 'Campaign', name: d.campaignName, campaign: { id: d.campaignId, name: d.campaignName }, market, field: { ad_rate: 'Ad rate', budget: 'Budget a day', ad_removed: 'Ad' }[d.kind], nexus: v(d.nexusValue), shop: v(d.ebayValue), why: 'theirs', since: d.setAt, needs: true, canTake: true, seen: null, doneAt: null, by: null, canBack: false, ebay: d }
 }
 
 export interface Said { tone: 'success' | 'warning' | 'neutral'; title: string; words: string }
