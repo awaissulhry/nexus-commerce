@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERVIEW_PARAMS } from '../_lib/stockParams'
 import { lookHrefs } from './overviewLinks'
+import { UNITS_ON } from './parentUnitsModel'
 import {
   FAMILY_NOT_COUNTABLE, lastMoveWords, rowWhere, rowWhereShort, NOT_READ, byProductQuery, cardChips, csvColumns,
   lookChips, matrixCellWords, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, sizeRows, productRows, productsQuery, sizeTitle,
@@ -146,7 +147,7 @@ describe('tiles', () => {
 })
 
 describe('needs a look', () => {
-  const hrefs = { recallsOpen: '/r', pushFailures: '/p', unitsOnParents: '/u', stockoutRisk: '/s', allocationGaps: '/a', fbaChanges24h: '/f', countsOpen: '/c' }
+  const hrefs = { recallsOpen: '/r', pushFailures: '/p', unitsOnParents: '/u', unitsOnDeleted: '/d', stockoutRisk: '/s', allocationGaps: '/a', fbaChanges24h: '/f', countsOpen: '/c' }
   it('only what has something, worst first', () => {
     expect(lookChips({ recallsOpen: 1, pushFailures: 0, stockoutRisk: 5, countsOpen: null }, hrefs).map((c) => [c.label, c.count, c.tone]))
       .toEqual([['Recalled lot', 1, 'danger'], ['Stockout risk', 5, 'warning']])
@@ -155,6 +156,14 @@ describe('needs a look', () => {
     expect(lookChips({ unitsOnParents: 0 }, hrefs)).toEqual([])
     expect(lookChips({ unitsOnParents: 10 }, hrefs)).toEqual([{ id: 'unitsOnParents', label: 'Units on a parent', count: 10, tone: 'warning', href: '/u' }])
     expect(lookHrefs().unitsOnParents).toBe('/fulfillment/stock?look=parent-units')
+  })
+  it('🔴 units on a deleted product have a chip and a list of their own: the list under a number holds what it counts', () => {
+    expect(lookChips({ unitsOnParents: 7, unitsOnDeleted: 3 }, hrefs).map((c) => [c.label, c.count, c.href])).toEqual([['Units on a parent', 7, '/u'], ['Units on a deleted product', 3, '/d']])
+    expect(lookHrefs().unitsOnDeleted).toBe('/fulfillment/stock?look=deleted-units')
+    expect([UNITS_ON.parent.read, UNITS_ON.deleted.read].map((url) => new URLSearchParams(url.split('?')[1]).toString())).toEqual(['parents=1&locationType=WAREHOUSE&pageSize=200', 'deleted=1&locationType=WAREHOUSE&pageSize=200'])
+    // They are here and no channel sells them: then "what the channels may sell" would be untrue.
+    const hint = (k: object) => tilesOf({ totalStockUnits: 15, totalReserved: 0, totalAvailable: 15, ...k } as StockKpis).own.find((t) => t.id === 'available')!.hint
+    expect([hint({}), hint({ unitsOnParents: 7 }), hint({ unitsOnDeleted: 3 })]).toEqual(['what the channels may sell', 'on hand less reserved', 'on hand less reserved'])
   })
 })
 

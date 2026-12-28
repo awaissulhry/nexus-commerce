@@ -24,7 +24,7 @@ describe('the table', () => {
     expect(html).toContain('/marketing/ads/campaigns/c1"'); expect(html).toContain('Top of search')
   })
   it('keeps the number of Nexus beside one of the person’s own, and says what is wrong with it', () => {
-    expect(draw(asks({ a: '60' }))).toContain('Nexus: 115%'); expect(draw(asks({ a: '950' }))).toContain('Amazon takes 900% at most')
+    expect(draw(asks({ a: '60' }))).toContain('Nexus: 115%'); expect(draw(asks({ a: '950' }))).toContain('At most 900%')
   })
   it('after a yes it says the number that was sent', () => {
     const html = draw(asks({ a: '60' }, { yes: true, lines, results: { a: { ok: true, words: 'On its way' } } }))

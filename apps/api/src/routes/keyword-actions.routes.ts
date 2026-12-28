@@ -20,6 +20,7 @@
  * change set — **KT.7 builds no rollback of its own.**
  */
 
+import { limitsForReader } from '../services/advertising/limits-for-reader.js'
 import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising/person-window.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { olderMoney } from '../services/advertising/older-money.js'
@@ -70,6 +71,7 @@ function personOf(request: FastifyRequest, b: Record<string, unknown>): string |
 
 const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => {
   olderMoney(fastify) // the older reads: closed, or without the money, for who may not see it
+  fastify.addHook('preSerialization', limitsForReader)
   pressHooks(fastify) // person-window.ts: one press, one time, one id
   /**
    * The preview. Read-only, and the same code path `POST /propose` re-runs, so the sentence the

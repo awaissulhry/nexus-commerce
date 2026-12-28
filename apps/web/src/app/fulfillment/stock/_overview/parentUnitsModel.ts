@@ -1,5 +1,20 @@
-/** One row of GET /api/stock?parents=1 (listStockRows), as far as "Units on a parent" reads it. */
+/**
+ * The two lists behind "Needs a look": own units that stand on a parent, and own units that stand on a deleted product. The
+ * tiles count both; no table of the page has a row for them. One row of GET /api/stock?parents=1 or ?deleted=1.
+ */
 import type { LocationRow } from '../_window/productWindowModel'
+
+export type UnitsOn = 'parent' | 'deleted'
+export const UNITS_ON: Record<UnitsOn, { read: string; title: string; subtitle: string; none: string }> = {
+  parent: {
+    read: '/api/stock?parents=1&locationType=WAREHOUSE&pageSize=200', title: 'Units on a parent', none: 'No units on a parent now.',
+    subtitle: 'These units are booked on the product itself, not on a size. The numbers above count them; the table has no row for them.',
+  },
+  deleted: {
+    read: '/api/stock?deleted=1&locationType=WAREHOUSE&pageSize=200', title: 'Units on a deleted product', none: 'No units on a deleted product now.',
+    subtitle: 'These units still lie in the warehouse, but their product is deleted. The numbers above count them; the table has no row for them.',
+  },
+}
 
 export interface ParentUnit {
   id: string

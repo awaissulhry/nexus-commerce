@@ -5,7 +5,7 @@
  *   parseValuationParams / serializeValuationParams   the address is the state:
  *        ?view=now|turnover|as-of|layers|year-end  ?q= ?wh= ?brand=a,b ?noCost=1 ?page= ?pageSize=  (Value now)
  *        ?days=7|30|90|180|365 (Turnover) · ?asOf= ?awh= ?fba=1 ?aq= ?apage= (As of) · ?sku= ?lpage= (Cost layers) · ?year=
- *   valueRows(levels, wh)         own WAREHOUSE levels (GET /api/stock) → one row per product: on hand × unit cost
+ *   valueRows(levels, wh)         own WAREHOUSE levels (GET /api/stock?every=1) → one row per product: on hand × unit cost
  *   valueTotals / byWarehouse     the tile, the "no cost yet" warning and the By warehouse panel (same rows, same basis)
  *   byBrand / brandOptions        the By brand panel and the Brand filter (GET /api/stock rows carry the brand, SK-4a)
  *   turnoverRows / channelItems   GET /api/stock/analytics/turnover: per product (fastest first) and sales by channel
@@ -159,7 +159,7 @@ export interface ApiStockLevel {
   id: string
   quantity: number
   location: ApiLocation
-  product: { id: string; sku: string; name: string; costPrice: number | string | null; thumbnailUrl?: string | null; images?: Array<{ url: string }>; brand?: string | null }
+  product: { id: string; sku: string; name: string; costPrice: number | string | null; thumbnailUrl?: string | null; images?: Array<{ url: string }>; brand?: string | null; isParent?: boolean; deleted?: boolean }
 }
 export interface StockLevelsAnswer { items: ApiStockLevel[]; total: number; page: number; pageSize: number; totalPages: number }
 
@@ -179,7 +179,10 @@ export interface ValueRow {
   value: number | null
   /** Share of the valued total, %; null without a value. */
   share: number | null
+  /** The pieces lie in the warehouse, but no table of Stock has a row for them: the product is deleted, or it is a parent. */
+  mark: ValueMark | null
 }
+export type ValueMark = 'Deleted' | 'Parent'
 
 const money2 = (v: number) => Math.round(v * 100) / 100
 function costOf(v: number | string | null | undefined): number | null {
@@ -197,7 +200,7 @@ export function valueRows(levels: readonly ApiStockLevel[], wh = ''): ValueRow[]
     const p = l.product
     const row = by.get(p.id) ?? {
       id: p.id, productId: p.id, sku: p.sku, title: p.name, thumbnailUrl: p.thumbnailUrl ?? p.images?.[0]?.url ?? null,
-      brand: p.brand?.trim() || null, onHand: 0, cost: costOf(p.costPrice), value: null, share: null,
+      brand: p.brand?.trim() || null, onHand: 0, cost: costOf(p.costPrice), value: null, share: null, mark: p.deleted ? 'Deleted' : p.isParent ? 'Parent' : null,
     }
     row.onHand += l.quantity
     by.set(p.id, row)
@@ -245,17 +248,23 @@ export function brandOptions(rows: readonly ValueRow[]): Array<{ value: string; 
   return keys.sort((a, b) => Number(a === NO_BRAND) - Number(b === NO_BRAND) || a.localeCompare(b)).map((k) => ({ value: k, label: brandLabel(k) }))
 }
 
-export interface ValueTotals { units: number; value: number; products: number; noCost: number; noCostUnits: number }
+export interface ValueTotals { units: number; value: number; products: number; noCost: number; noCostUnits: number; /** Of the units: on a parent, on a deleted product. */ onParents: number; onDeleted: number }
 
 export function valueTotals(rows: readonly ValueRow[]): ValueTotals {
-  const out: ValueTotals = { units: 0, value: 0, products: rows.length, noCost: 0, noCostUnits: 0 }
+  const out: ValueTotals = { units: 0, value: 0, products: rows.length, noCost: 0, noCostUnits: 0, onParents: 0, onDeleted: 0 }
   for (const r of rows) {
     out.units += r.onHand
+    if (r.mark === 'Parent') out.onParents += r.onHand
+    else if (r.mark === 'Deleted') out.onDeleted += r.onHand
     if (r.value == null) { out.noCost++; out.noCostUnits += r.onHand } else out.value += r.value
   }
   out.value = money2(out.value)
   return out
 }
+
+/** " · 7 units on a parent · 3 units on a deleted product"; '' when every unit stands on a product that is sold. */
+export const markedWords = (t: Pick<ValueTotals, 'onParents' | 'onDeleted'>): string =>
+  `${t.onParents ? ` · ${unitsWords(t.onParents)} on a parent` : ''}${t.onDeleted ? ` · ${unitsWords(t.onDeleted)} on a deleted product` : ''}`
 
 export interface WarehouseValue { code: string; name: string; units: number; value: number; noCost: number }
 

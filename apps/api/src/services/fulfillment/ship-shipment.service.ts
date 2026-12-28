@@ -36,7 +36,7 @@ import prisma from '../../db.js'
 import { recordRoutingDecision } from '../order-routing.service.js'
 import { logger } from '../../utils/logger.js'
 import { afterOrderHoldsCommit, nothingAfter, owedToOrder, takeShippedUnitsInTx, type OrderHoldsAfterCommit } from '../stock-level.service.js'
-import { canTransition, moveShipment, shipmentStateRefusal, type ShipmentStateRefusal } from './shipment-state.js'
+import { canTransition, CLOSED_ORDER, moveShipment, shipmentStateRefusal, type ShipmentStateRefusal } from './shipment-state.js'
 import { enqueueTrackingUpload } from './tracking-upload.service.js'
 import { AMAZON_FULFILLED_CODE, MCF_NOT_SHIPPING_STATUSES } from './amazon-fulfilled-order.js'
 import { hasPrintedLabel, waitRefusal, WAIT_SELECT } from './order-wait.js'
@@ -55,8 +55,6 @@ export type ShipSource = 'outbound' | 'outbound-bulk' | 'orders-bulk' | 'agent' 
 /** States after which a shipment has left the shelf (its units count in the running total). */
 export const LEFT_STATUSES = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED'] as const
 const LEFT = LEFT_STATUSES as readonly string[]
-/** An order in one of these is not shipped by a person (a carrier scan is still recorded: it is a physical fact). */
-const CLOSED_ORDER = ['CANCELLED', 'REFUNDED']
 
 export interface ShipInput {
   id: string
