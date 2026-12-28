@@ -5,8 +5,9 @@
 import prisma from '../../db.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { envEnabled } from '../../utils/env-flag.js'
+import { logger } from '../../utils/logger.js'
 import { resolveBusinessIdentity } from '../business-identity.service.js'
-import { sendEmail } from '../email/transport.js'
+import { mailRefusedWords, sendEmail } from '../email/transport.js'
 import type { Actor } from '../pim/family-moves.service.js'
 import { SHEET_LANGS, sheetProducts, type SheetLang } from './sheet-data.js'
 import { measure, qrOf, sheetPdf } from './sheet-pdf.js'
@@ -73,7 +74,10 @@ export async function mailSheets(ids: readonly string[], ask: SheetAsk, mail: { 
   const words = mail.words.trim().slice(0, 2_000), subject = `${nameOf(ask)} · ${found.identity.brandName}`
   const text = words || MAIL[firstLang(ask.lang)]
   const sent = await sendEmail({ to, ...(found.identity.emailFrom ? { from: found.identity.emailFrom } : {}), replyTo: actor.email || found.identity.supportEmail, subject, text: `${text}\n\n${found.identity.brandName}`, tag: 'print-sheets', attachments: [{ filename: pdf.name, content: pdf.bytes, contentType: 'application/pdf' }] })
-  if (!sent.ok) throw new SheetError('The mail service did not take the mail. Look at the address, then try again.', 502)
-  await prisma.auditLog.create({ data: { entityType: 'Product', entityId: ids[0], action: 'export', userId: actor.id, before: {}, after: { to, pages: pdf.pages } as never, metadata: { reason: 'print-sheets', who: ask.who, products: ids.length } } })
+  if (!sent.ok) {
+    logger.warn('print sheets: the mail did not go out', { error: sent.error })
+    throw new SheetError(mailRefusedWords(sent, found.identity.emailFrom), 502)
+  }
+  await prisma.auditLog.create({ data: { entityType: 'Product', entityId: ids[0], action: 'export', userId: actor.id, before: {}, after: { to, pages: pdf.pages } as never, metadata: { reason: 'print-sheets', who: ask.who, products: ids.length, mail: sent.messageId ?? null } } })
   return { to, pages: pdf.pages }
 }
