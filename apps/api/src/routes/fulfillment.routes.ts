@@ -5,6 +5,7 @@ import { FBA_SEND_COPY } from '@nexus/shared/fba-send'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { Prisma } from '@prisma/client'
 import { createWorkOrder, draftPurchaseOrders, readDraftPo } from '../services/replenishment/draft-po.service.js'
+import { completeWorkOrder, WorkOrderRefusal, type CompleteWorkOrderInput } from '../services/replenishment/work-order-complete.service.js'
 import { listWorkOrders } from '../services/replenishment/work-order-list.service.js'
 import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
@@ -7197,38 +7198,13 @@ Return ONLY valid JSON, no prose:
     }
   })
 
+  // The pieces are made: once, in one transaction with their stock (services/replenishment/work-order-complete.service.ts).
   fastify.post('/fulfillment/work-orders/:id/complete', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const body = request.body as { actualQuantity?: number; costCents?: number; notes?: string }
-      const wo = await prisma.workOrder.findUnique({ where: { id } })
-      if (!wo) return reply.code(404).send({ error: 'WorkOrder not found' })
-
-      const qty = body.actualQuantity ?? wo.quantity
-      const updated = await prisma.workOrder.update({
-        where: { id },
-        data: {
-          status: 'COMPLETED',
-          completedAt: new Date(),
-          quantity: qty,
-          costCents: body.costCents ?? wo.costCents,
-          notes: body.notes ?? wo.notes,
-        },
-      })
-
-      // Stock the produced units via StockMovement
-      if (qty > 0) {
-        await applyStockMovement({
-          productId: wo.productId,
-          change: qty,
-          reason: 'MANUFACTURING_OUTPUT',
-          referenceType: 'WorkOrder',
-          referenceId: wo.id,
-          actor: 'work-order-complete',
-        })
-      }
-      return updated
+      return await completeWorkOrder(id, (request.body ?? {}) as CompleteWorkOrderInput)
     } catch (error: any) {
+      if (error instanceof WorkOrderRefusal) return reply.code(error.status).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[work-orders/:id/complete] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }

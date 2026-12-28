@@ -297,8 +297,8 @@ const stockLocations: AgentTool = {
     + 'its Sync Control routes (which channels and markets take their number from it; none = all), and its totals '
     + '(SKUs, on hand, reserved, available). Also the channel sync policies: a channel or market whose stock pushes '
     + 'are paused, and the mode new listings start in. ownWarehouses = the Stock page\'s own totals: on hand, reserved and '
-    + 'available of the products that are sold, the value at cost (a cost of 0 or none = not known, skusWithoutCost), and '
-    + 'unitsOnParents: units left on a parent row, in none of these totals (a location\'s own totals still hold them). With '
+    + 'available of every piece in our own warehouses, and the value at cost (a cost of 0 or none = not known, skusWithoutCost). '
+    + 'Of these: unitsOnParents (on a parent, not on a size) and unitsOnDeleted (on a deleted product): no channel sells them. With '
     + 'location: its bins and what is in each. ' + FBA_NOTE,
   async handler(args) {
     const includeInactive = args.includeInactive === true
@@ -330,7 +330,7 @@ const stockLocations: AgentTool = {
         })),
         ownWarehouses: {
           onHand: kpis.totalStockUnits, reserved: kpis.totalReserved, available: kpis.totalAvailable, inTransit: kpis.inTransitUnits,
-          unitsOnParents: kpis.unitsOnParents, stockValue: kpis.totalStockValue, skusWithoutCost: kpis.skusWithoutCost,
+          unitsOnParents: kpis.unitsOnParents, unitsOnDeleted: kpis.unitsOnDeleted, stockValue: kpis.totalStockValue, skusWithoutCost: kpis.skusWithoutCost,
           skus: { total: kpis.totalSkus, out: kpis.stockouts, critical: kpis.critical, low: kpis.low, healthy: kpis.healthy },
         },
         ...(shown.length < locations.length ? { inactiveNotShown: locations.length - shown.length } : {}),

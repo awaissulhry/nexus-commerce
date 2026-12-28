@@ -7,7 +7,7 @@
  *   Sendcloud            [────────│─────■■■■■────]   Active
  *   1 parcel waiting     15:00–17:00 · Recurring Mon–Fri · booked by the daily job today 04:00
  *   Manual (own courier) [────────│──────────────]   Book
- *   1 parcel waiting     No pickup booked: book one or take the parcels to the carrier
+ *   1 parcel waiting     Your own courier: ask it to come … (Book is held: the form asks Sendcloud)
  *                        08:00   11:00   Now 13:48   17:00   20:00
  *
  * Each lane is a DS StageBar meter (the windows as parts, the gaps as track, now as a marker); one bare meter under
@@ -33,7 +33,7 @@ import { NEXUS_ONLY_WORDS, cancelWords, type PickupNotice } from '../../carriers
 import { useCancelPickup } from '../../carriers/_carriers/useCancelPickup'
 import { type PickupsByCarrier, type Read } from './endOfDayApi'
 import {
-  BUY_SHIPPING, LANE_FROM, LANE_TO, PICKED_UP_HELP, PICKUPS_NOTE, axisGap, axisMarkers, carrierName, clock, laneNow, nextPickup,
+  BUY_SHIPPING, LANE_FROM, LANE_TO, NO_BOOK_OWN, OWN_COURIER, PICKED_UP_HELP, PICKUPS_NOTE, axisGap, axisMarkers, carrierName, clock, laneNow, nextPickup,
   outsideWords, pickedUpBody, type LaneView, type TodayPickup,
 } from './endOfDayModel'
 import s from './endOfDay.module.css'
@@ -106,8 +106,9 @@ export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, ware
       <PackageCheck size={13} aria-hidden /> Mark picked up
     </Button>
   )
-  const bookButton = (label: string) => (
-    <Button size="sm" className={touch} onClick={() => setBook(true)} heldReason={permission ?? bookHeld}>
+  // The form asks Sendcloud: never for a parcel that Sendcloud does not carry.
+  const bookButton = (label: string, never: string | null = null) => (
+    <Button size="sm" className={touch} onClick={() => setBook(true)} heldReason={permission ?? never ?? bookHeld}>
       <Calendar size={13} aria-hidden /> {label}
     </Button>
   )
@@ -146,7 +147,7 @@ export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, ware
                       heldReason={cancellingId === p.id ? 'Cancelling…' : null}>Cancel</Button>
                   )}
                 </span>
-              )) : l.code === BUY_SHIPPING ? markButton : bookButton('Book')}
+              )) : l.code === BUY_SHIPPING ? markButton : bookButton('Book', l.code === OWN_COURIER ? NO_BOOK_OWN : null)}
             </span>
           </div>
         ))}

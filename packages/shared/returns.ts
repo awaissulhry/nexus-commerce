@@ -298,6 +298,8 @@ export interface StationView {
   waits: number
   /** What the team wrote at this return, the newest first: the person at the table reads it before the check. */
   teamNotes: string[]
+  /** The buyer gets another size for it, or asked for one: said before the goods are booked, so nobody pays by mistake. null = no. */
+  swap: { title: string; words: string } | null
   grades: GradeEffect[]
   odd: { happens: Happens[]; done: string }
   pay: { mode: 'NOW' | 'THERE' | 'SWAP' | 'PAID' | 'NONE'; picked: boolean; held: string | null; words: string }

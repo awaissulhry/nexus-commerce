@@ -19,6 +19,7 @@ import { workspaceIdForQuery, workspaceKey } from '../../lib/workspace-context.j
 import { logger } from '../../utils/logger.js'
 import { allOrders as purchaseOrders } from '../buying/order-list.js'
 import { urgencyWindows } from '../fulfillment/ship-by-urgency.js'
+import { parcelsStillHere } from '../fulfillment/shipment-read.service.js'
 import { trackingUploadCounts } from '../fulfillment/tracking-upload-read.service.js'
 import { SIGN_IN_ENDED } from '../messages/source-health.js'
 import { listThreads } from '../messages/thread-read.js'
@@ -43,7 +44,7 @@ type Found = Pick<TodayLine, 'count' | 'tone' | 'words'> & { tag?: string | null
  * the owner (25 December 2026).
  */
 const NAMES: Record<TodayLineId, { label: string; good: string; right: string; page: string | null }> = {
-  ship: { label: 'Orders to ship today', good: 'orders to ship', right: FEATURES.outboundManage, page: PAGES.fulfillment }, waits: { label: 'Orders that wait for you', good: 'waiting orders', right: FEATURES.ordersView, page: PAGES.orders }, messages: { label: 'Messages to answer', good: 'messages', right: FEATURES.messagesView, page: PAGES.messages },
+  ship: { label: 'Orders to ship today', good: 'orders to ship', right: FEATURES.outboundManage, page: PAGES.fulfillment }, courier: { label: 'Parcels that wait for the courier', good: 'parcels for the courier', right: FEATURES.outboundManage, page: PAGES.fulfillment }, waits: { label: 'Orders that wait for you', good: 'waiting orders', right: FEATURES.ordersView, page: PAGES.orders }, messages: { label: 'Messages to answer', good: 'messages', right: FEATURES.messagesView, page: PAGES.messages },
   signins: { label: 'Sign-ins that ended', good: 'sign-ins', right: PAGES.settingsIntegrations, page: null }, channels: { label: 'Channel problems', good: 'channels', right: FEATURES.listingsView, page: null }, returns: { label: 'Returns and refunds', good: 'returns and refunds', right: FEATURES.returnsView, page: PAGES.fulfillment },
   prices: { label: 'Prices below the floor', good: 'prices', right: FEATURES.pricingView, page: PAGES.pricing }, buy: { label: 'Buy now', good: 'stock to buy', right: FEATURES.replenishmentView, page: PAGES.fulfillment }, suppliers: { label: 'Orders to suppliers', good: 'orders to suppliers', right: FEATURES.poView, page: PAGES.fulfillment }, approvals: { label: 'Approvals', good: 'approvals', right: PAGES.dashboard, page: PAGES.advertising },
   reviews: { label: 'Reviews to answer', good: 'reviews', right: FEATURES.reviewsView, page: PAGES.reviews }, tracking: { label: 'Tracking numbers that were not sent', good: 'tracking numbers', right: FEATURES.outboundManage, page: PAGES.fulfillment },
@@ -94,6 +95,14 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
       return {
         count: top.today, tone: top.late || top.canGo?.count ? 'danger' : 'warning', tag: top.late ? `${top.late} late` : null, words: top.canGo === null ? 'The stock could not be read' : `${go ? `${many(go, 'open order')} can get ${go === 1 ? 'its' : 'their'} label now${later ? `, ${later === go ? 'due later' : `${later} of them due later`}` : ''}` : 'None can get a label now'}${top.canGo.ask ? `. ${many(top.canGo.ask, 'order')} ${top.canGo.ask === 1 ? 'waits' : 'wait'} for you first` : ''}`,
         button: { label: top.canGo?.count ? `Print ${many(top.canGo.count, 'label')}` : 'Open the ship queue', href: '/fulfillment/outbound' },
+      }
+    },
+    async courier() {
+      // The parcels of End of day: a label, or the own courier's typed number, and nobody pressed "Mark shipped".
+      const { count, old, own } = await parcelsStillHere(now)
+      return {
+        count, tone: old ? 'warning' : 'neutral', tag: old ? `${old} over 2 days` : null, words: ['Ready, not marked shipped yet', own ? `${own} with your own courier` : null].filter(Boolean).join(' · '),
+        button: { label: 'Open End of day', href: '/fulfillment/outbound/end-of-day' },
       }
     },
     async waits() {
