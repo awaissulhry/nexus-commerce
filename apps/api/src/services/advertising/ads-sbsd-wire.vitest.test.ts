@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({ calls: [] as Array<{ url: string; init: RequestIni
 vi.mock('../../db.js', () => ({
   default: {
     adKeywordProtection: { findMany: async () => [] },
+    // The wire asks which products the ads strategy protects: none here.
+    adsStrategy: { findMany: async () => [] },
     campaign: { findFirst: async () => ({ id: 'c-1', marketplace: 'IT' }) },
     adTarget: { findFirst: async () => null },
   },
