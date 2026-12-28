@@ -94,6 +94,8 @@ export function faultsOf(camps: readonly Camp[], d: CampDraft): Array<{ camp: Ca
   return Object.keys(d).flatMap((k) => { const [id, f] = partsOfKey(k), camp = camps.find((c) => c.id === id), words = camp && faultOf(camp, f, d); return camp && words ? [{ camp, words }] : [] })
 }
 
+/** The locks have an address of their own: the one of the limits drops them in silence and says "ok". */
+const pins = (c: Camp, pinBudget: boolean) => ({ method: 'PATCH' as const, path: `/api/advertising/campaigns/${encodeURIComponent(c.line.id)}/pins`, body: { pinBudget } })
 const guard = (c: Camp, body: Record<string, unknown>) => ({ method: 'PATCH' as const, path: `/api/advertising/campaigns/${encodeURIComponent(c.line.id)}/guardrails`, body })
 const say = (c: Camp, cents: number | null) => (cents == null ? 'None' : euro(cents, c.line.currency))
 export function startStep(c: Camp, cents: number | null): Step {
@@ -102,7 +104,7 @@ export function startStep(c: Camp, cents: number | null): Step {
 /** Nexus may change the budget, or not: the lock of the budget. A campaign that is closed for Nexus altogether is opened first. */
 export function maySteps(c: Camp, on: boolean): Step[] {
   if (c.line.channel === 'EBAY') { const p = planOf(c.line, 'may', { may: { on, lowFirst: false } }); return p.state === 'change' ? [{ ...p.step, what: 'Nexus may' }] : [] }
-  const lock = (locked: boolean): Step => ({ id: `lock:${c.id}`, kind: 'limits', line: c.line, what: 'Nexus may change the budget', now: locked ? 'Yes' : 'No', next: locked ? 'No' : 'Yes', note: locked ? 'You still can' : undefined, to: 'nexus', req: guard(c, { pinBudget: locked }), back: guard(c, { pinBudget: !locked }) })
+  const lock = (locked: boolean): Step => ({ id: `lock:${c.id}`, kind: 'limits', line: c.line, what: 'Nexus may change the budget', now: locked ? 'Yes' : 'No', next: locked ? 'No' : 'Yes', note: locked ? 'You still can' : undefined, to: 'nexus', req: pins(c, locked), back: pins(c, !locked) })
   if (!on) return c.locked ? [] : [lock(true)]
   const open = c.line.access.mayWrite === 'only_you' ? planOf(c.line, 'may', { may: { on: true, lowFirst: false } }) : null
   return [...(open?.state === 'change' ? [{ ...open.step, what: 'Nexus may write', note: 'Rules and helpers can change it then' }] : []), ...(c.locked ? [lock(false)] : [])]
