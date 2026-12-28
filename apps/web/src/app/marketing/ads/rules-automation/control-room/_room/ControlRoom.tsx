@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import { countRoom, type AdsRoom, type AdsRoomHelper, type AdsRoomStep } from '@nexus/shared/ads-room'
-import type { AdsOverviewGaps } from '@nexus/shared/ads-overview'
+import type { AdsManagerAnswer } from '@nexus/shared/ads-manager'
 import { claudeApi } from '@/app/settings/ai/claude/claudeApi'
 import { Banner, Modal, Tabs } from '@/design-system/components'
 import { Tiles } from '../../../_parts/money/Tiles'
@@ -18,7 +18,6 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage, useWhere } from '../../../_frame'
 import { useFrameFacts } from '../../../_frame/FrameFacts'
 import { StopWindow } from '../../../_frame/StopWindow'
-import { GapWindow } from '../../../_overview/_windows/GapWindow'
 import { asked } from '../../../_overview/parts'
 import { whenWords } from '../../../campaigns/_manager/format'
 import { useLeave } from '../../../_parts/money/parts'
@@ -30,10 +29,12 @@ import { useLastPart } from '../../../_today/useLastPart'
 import { listOf, plural } from '../../../_today/values'
 import { money, rowAmounts } from '../todayAmounts'
 import { Campaigns } from '../_camps/Campaigns'
+import { GAPS } from '../_camps/camps'
 import { AdsMap } from '../_camps/Map'
+import { useAdsSync } from '../../_shared/adsBus'
 import type { Board } from '../todayBoard'
 import { call, useRead } from '../../dayparting/_data/api'
-import { goesTo, readRoom, ROOM_TABS, showOf, showWord, tabOf, type RoomTab } from './address'
+import { ALONE_ASK, ALONE_LIST, goesTo, readRoom, ROOM_TABS, showOf, showWord, tabOf, type RoomTab } from './address'
 import { ClaudeWindow, CLAUDE_TABS, type ClaudeTab } from './ClaudeWindow'
 import { ClaudeSwitch, Dials, DialWindow } from './Dials'
 import { Helpers } from './Helpers'
@@ -68,7 +69,8 @@ export function ControlRoom() {
   const since = room?.amazon?.stopped ? room.amazon.since : room?.ebay?.since ?? null, head = headOf(room, n && { alone: n.alone, ask: n.ask, today }, since ? whenWords(since) : null), blind = room !== null && (!room.amazon || !room.ebay)
 
   // ── what is wrong ──
-  const board = useRead<Board>('control-room/today', { every: 300_000 }), clash = useRead<Clashes>(tab === 'helpers' ? 'autonomy/conflicts' : null), gaps = useRead<AdsOverviewGaps>(ready ? `overview/gaps?${asked(where, null)}` : null), nobodyGap = gaps.data?.gaps.find((g) => g.id === 'rules') ?? null, nobody = gaps.data ? (nobodyGap ? nobodyGap.amazon + nobodyGap.ebay : 0) : null
+  const board = useRead<Board>('control-room/today', { every: 300_000 }), clash = useRead<Clashes>(tab === 'helpers' ? 'autonomy/conflicts' : null), alone = useRead<AdsManagerAnswer>(ready ? `manager/lines?${asked(where, null, ALONE_ASK)}` : null), nobody = alone.data?.page.lines ?? null, readAlone = alone.again
+  useAdsSync(['ads.rule.changed', 'ads.schedule.changed', 'ads.guardrail.changed'], readAlone)
   const found = amazonOn ? board.data?.exceptions ?? null : null, trouble = useMemo(() => (list ? troubleOf(list, found, null, (e) => rowAmounts(e).map(money).join(' · ') || null) : []), [list, found]), looks = useMemo(() => (list ? looksOf(list, clash.data) : []), [list, clash.data])
   const unread = [...(room?.unread.length ? [`A part of the helpers (${listOf(room.unread)})`] : []), ...(amazonOn && board.error && !board.data ? ['What goes wrong at Amazon'] : [])]
 
@@ -99,7 +101,7 @@ export function ControlRoom() {
         { label: 'Ask you first', value: num(n?.ask, failed), accent: 'var(--nds-primary)', hint: !list ? (failed ? 'Could not be read' : 'Reading…') : waits ? `${plural(waits, 'question')} ${waits === 1 ? 'waits' : 'wait'} for you` : 'No question waits', active: tab === 'helpers' && show === 'ASK', onClick: () => flip('ASK') },
         { label: 'Only watch, or off', value: num(n && n.watch + n.off, failed), accent: 'var(--nds-text-3)', hint: n ? `${n.watch} watch, ${n.off} are off` : failed ? 'Could not be read' : 'Reading…', active: tab === 'helpers' && show === 'quiet', onClick: () => flip('quiet') },
         { label: 'Trouble', value: num(list && (board.data || board.error) ? trouble.length : null, failed), accent: 'var(--nds-danger)', hint: failed ? 'Could not be read' : !list || (!board.data && !board.error) ? 'Reading…' : unread.length ? 'Not all of it was read' : trouble[0]?.title ?? 'Nothing is wrong', onClick: () => put({ win: 'trouble' }, true) },
-        { label: 'Campaigns nobody helps', value: num(nobody, !!gaps.error), accent: 'var(--nds-warning)', hint: nobody == null ? (gaps.error ? 'Could not be read' : 'Reading…') : nobody ? nobodyGap?.names[0] ?? 'No rule, plan or goal' : 'Each one has a helper', onClick: () => put({ win: 'nobody' }, true) },
+        { label: GAPS.none, value: num(nobody, !!alone.error), accent: 'var(--nds-warning)', hint: nobody == null ? (alone.error ? 'Could not be read' : 'Reading…') : nobody ? alone.data!.lines[0]?.name ?? 'No rule, plan or goal' : 'Each campaign has somebody', active: tab === 'campaigns' && q.get('gap') === 'none', onClick: () => put(ALONE_LIST, true) },
       ]} />
       <Tabs size="lg" overflow="scroll" ariaLabel="Control room" tabs={[...tabs]} active={tab} onChange={(t) => { const part = t === 'helpers' ? null : t; keepPart(part); put({ tab: part, show: null, view: null, open: null, in: null, box: null }, true) }} />
       {tab === 'helpers' && (failed ? <NotRead what="The helpers" onRetry={again}>This does not mean that nobody works. Your helpers go on as before. Nexus tries again every minute.</NotRead> : !room || !list ? <ReadingLines rows={9} label="the helpers" /> : <>
@@ -114,8 +116,7 @@ export function ControlRoom() {
       {tab === 'map' && <AdsMap q={q} put={put} held={mayCampaigns ? null : 'Needs the permission to change campaigns'} room={room} />}
 
       {(win === 'stop' || win === 'start') && <StopWindow mode={win} onClose={() => put({ win: null })} onDone={async () => { await facts.readState(); again() }} />}
-      {win === 'trouble' && <TroubleWindow lines={nobody ? [...trouble, ...troubleOf([], [], nobody)] : trouble} unread={unread} reading={!list || (!board.data && !board.error)} again={() => { again(); void board.again() }} onHelper={open} onNobody={() => put({ win: 'nobody' })} onClose={() => put({ win: null })} />}
-      {win === 'nobody' && <GapWindow id="rules" where={where} held={held} onDone={() => { void gaps.again(); again() }} onClose={() => put({ win: null })} />}
+      {win === 'trouble' && <TroubleWindow lines={nobody ? [...trouble, ...troubleOf([], [], nobody)] : trouble} unread={unread} reading={!list || (!board.data && !board.error)} again={() => { again(); void board.again() }} onHelper={open} onNobody={() => put(ALONE_LIST)} onClose={() => put({ win: null })} />}
       {win === 'new' && <NewWindow onlyEbay={!amazonOn} onClose={() => put({ win: null })} />}
       {dial && room?.[dial.shop] && <DialWindow shop={dial.shop} dial={room[dial.shop]!} to={dial.to} held={held} onClose={() => setDial(null)} onDone={(words) => { setDial(null); done(words) }} />}
       {claudeAsk !== null && <ClaudeSwitch pause={claudeAsk} held={claudeAsk ? (mayAi ? null : 'Needs the permission to use the AI') : maySafe ? null : 'Needs the security permission'} onClose={() => setClaudeAsk(null)} onYes={() => pauseClaude(claudeAsk)} />}

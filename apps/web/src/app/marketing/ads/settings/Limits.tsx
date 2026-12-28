@@ -9,7 +9,7 @@ import { FEATURES } from '@nexus/shared/permissions'
 import { Banner, Disclosure, EmptyState, Field, Listbox, Modal, Thumbnail, type MenuItemDef } from '@/design-system/components'
 import type { ColDef } from '@/design-system/grid'
 import { EditModeBar } from '@/design-system/patterns'
-import { Button, Input, SegmentedControl, Skeleton, Tag, TagInput, Toggle } from '@/design-system/primitives'
+import { Button, Input, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, marketName } from '../_frame'
 import { IconTile, SetRow } from '../_insight/parts'
@@ -35,6 +35,7 @@ import { strategyApi, type StrategyChangeBody, type StrategyPreview } from '../r
 import { call, dropRaise, saveRaise } from './settingsApi'
 import '../rules-automation/_searches/searches.css'
 import { Swap } from '../_parts/Swap'
+import { WordsBox } from '../_parts/WordsBox'
 
 const message = (e: unknown) => plainWords(e instanceof Error ? e.message : String(e)), cell = 'nds-ag-cell'
 const Num = ({ r, k }: { r: AdsLimitRow; k: Kind }) => { const s = shownOf(r, k); return s.under ? <span className="ads-two-line ads-h2" data-right><b className="ads-muted">{s.words}</b><em>{s.under}</em></span> : s.own ? <b>{s.words}</b> : <span className="ads-muted">{s.words}</span> }
@@ -43,7 +44,7 @@ export function Limits({ q, put }: { q: URLSearchParams; put: (change: AddressCh
   const read = useRead<AdsLimitsAnswer>('/advertising/ads-settings/limits'), a = read.data, may = usePermission(FEATURES.adsAutomationManage), held = may ? null : 'Needs the permission to change the automation', [text, setText] = useState(''), [level, setLevel] = useState<string[]>([]), [add, setAdd] = useState(false), [remove, setRemove] = useState<{ row: AdsLimitRow; look: { body: StrategyChangeBody; preview: StrategyPreview } } | null>(null), [error, setError] = useState<string | null>(null), order = useRef<() => string[]>(() => [])
   const rows = useMemo(() => (a ? inOrder(a) : null), [a]), shown = useMemo(() => rows?.filter((r) => !level.length || level.includes(r.level)) ?? null, [rows, level]), open = q.get('open') ? rows?.find((r) => r.id === q.get('open')) ?? null : null, hands = useRef({ put }); hands.current = { put }
   const cols = useMemo((): ColDef<AdsLimitRow>[] => [
-    { colId: 'name', headerName: 'Holds for', flex: 1, minWidth: 250, sortable: false, valueGetter: (p) => (p.data ? lineName(p.data) : ''), cellRenderer: (p: { data: AdsLimitRow }) => { const r = p.data; return <span className="ads-i-tree" style={{ paddingLeft: r.level === 'MARKET' ? 0 : 18 }}>{r.level !== 'MARKET' && <CornerDownRight size={14} aria-hidden className="ads-muted" />}{r.level === 'PRODUCT' && <Thumbnail src={r.imageUrl} alt="" />}<span className="ads-two-line nm"><b>{lineName(r)}</b><em>{lineSays(r)}</em></span></span> } },
+    { colId: 'name', headerName: 'Holds for', flex: 1, minWidth: 250, sortable: false, valueGetter: (p) => (p.data ? lineName(p.data) : ''), cellRenderer: (p: { data: AdsLimitRow }) => { const r = p.data; return <span className={r.level === 'MARKET' ? 'ads-i-tree' : 'ads-i-tree ads-i-under'}>{r.level !== 'MARKET' && <CornerDownRight size={14} aria-hidden className="ads-muted" />}{r.level === 'PRODUCT' && <Thumbnail src={r.imageUrl} alt="" />}<span className="ads-two-line nm"><b>{lineName(r)}</b><em>{lineSays(r)}</em></span></span> } },
     ...([['target', 'Target ACoS', 122], ['lo', 'Lowest bid', 116], ['hi', 'Highest bid', 122], ['step', 'Biggest step', 122]] as const).map(([k, headerName, width]): ColDef<AdsLimitRow> => ({ colId: k, headerName, width, type: 'rightAligned', sortable: false, valueGetter: (p) => (p.data ? shownOf(p.data, k).words : ''), cellRenderer: (p: { data: AdsLimitRow }) => <Num r={p.data} k={k} /> })),
     { colId: 'month', headerName: 'Money a month', width: 236, sortable: false, cellClass: cell, valueGetter: (p) => p.data?.month?.capCents, cellRenderer: (p: { data: AdsLimitRow; context: { current: { month?: AdsLimitsAnswer['month'] } } }) => <Month r={p.data} month={p.context.current.month} /> },
     { colId: 'who', hide: true, headerName: 'Changed', width: 190, sortable: false, cellClass: cell, valueGetter: (p) => p.data?.updatedAt, cellRenderer: (p: { data: AdsLimitRow }) => (p.data.updatedAt ? <span className="ads-two-line"><span>{whenCap(p.data.updatedAt)}</span><em>{p.data.updatedBy}</em></span> : <span className="ads-muted">Never</span>) },
@@ -146,7 +147,7 @@ function Words({ held }: { held: string | null }) {
     <Card title="Protected words and products" sub="Nobody may block these words: no rule, no Brain, no Claude. You can." right={<IconTile tone="success"><ShieldCheck size={16} aria-hidden /></IconTile>}>
       {failed && <Banner tone="danger" title="Not all words are saved" onDismiss={() => setFailed(null)}>{failed}</Banner>}
       {error && !all ? <NotRead what="The protected words" onRetry={() => void read()}>They hold as before. {error}</NotRead> : !all ? <Skeleton height={160} /> : <>
-        <Field label={plural(now.length, 'protected word')} hint={<>A search with one of these words is never blocked. <AdsLink className="ads-link" href="/marketing/ads/rules-automation/negative-targeting?protected=1">Choose the kind and the place of each word</AdsLink></>}><TagInput aria-label="Protected words" value={now} disabled={!!held || busy} onChange={setD} placeholder="Add a word, then Enter" /></Field>
+        <Field label={plural(now.length, 'protected word')} hint={<>A search with one of these words is never blocked. <AdsLink className="ads-link" href="/marketing/ads/rules-automation/negative-targeting?protected=1">Choose the kind and the place of each word</AdsLink></>}><WordsBox aria-label="Protected words" value={now} disabled={!!held || busy} onChange={setD} placeholder="Add a word, then Enter" /></Field>
         {more.length > 0 && <Field label={more.length === 1 ? `Why “${more[0]}”` : 'Why these words'} hint="Only a note for you"><Input value={why} maxLength={200} placeholder="For example: our brand" onChange={(e) => setWhy(e.target.value)} /></Field>}
         <p className="ads-sub">You protect a product in its own line of the table above: “Change…”, then “Stops”.</p></>}
       {n > 0 && <EditModeBar message={<><b>{[more.length ? `${plural(more.length, 'word')} more` : null, less.length ? `${plural(less.length, 'word')} not protected any more` : null].filter(Boolean).join(', ')}</b>, not saved</>} count={n} applyLabel={<Swap now={busy ? 'Saving…' : 'Save'} all={['Saving…', 'Save']} />} onApply={() => { if (!busy) void save() }} onDiscard={() => setD(null)} />}

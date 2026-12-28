@@ -6,6 +6,7 @@
  * PGlite with the production schema and the real routes. The bounds are the real ones of the write gate; the gate itself is a recorder, because it
  * lets nothing through without a live account. Every id, name and number is made up.
  */
+import { installAdsSavesForReader } from '../services/advertising/saves-for-reader.js'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../test-support/formula-database.js'
@@ -66,6 +67,7 @@ beforeAll(async () => {
   const { default: advertisingRoutes } = await import('./advertising.routes.js'), { default: keywordActionsRoutes } = await import('./keyword-actions.routes.js')
   app = Fastify()
   app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'kim' }, __rbacResolved: { isOwner: who.owner, permissions: new Set() } }); withWorkspace(business, done) })
+  installAdsSavesForReader(app)
   await app.register(advertisingRoutes, { prefix: '/api' }); await app.register(keywordActionsRoutes, { prefix: '/api' }); await app.register((await import('./advertising-press.routes.js')).default, { prefix: '/api' }); await app.ready()
   await inside(async () => {
     for (const id of ['one', 'set', 'money', 'cap', 'file', 'run', 'track', 'rule']) {

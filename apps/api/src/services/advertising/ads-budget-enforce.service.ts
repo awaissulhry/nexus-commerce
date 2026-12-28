@@ -56,6 +56,7 @@ import { capMarkets } from './ads-strategy/load.js'
 import { openStrategy, stopBidsIn, strategySourceWords, type StrategyView } from './ads-strategy/effective.js'
 import { adGroupFloorDecisions, scopeCapsThisMonth, type ScopeCap } from './ads-strategy/spend.js'
 import { readLeverHolds, type LeverHeld } from './brain/engine-skips.js'
+import { planWantsLow } from './plan-wants-low.js'
 
 const FLOOR_CENTS = 100 // €1/day — Amazon's minimum campaign budget
 /** Actor prefix this engine stamps on Campaign.bidsSuppressedBy when it suppresses. */
@@ -397,32 +398,14 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
 }
 
 /**
- * Of these campaigns, whose stop is over: those whose hourly plan wants them low at this hour. Given back now, they would run at
- * the full bid until the hourly job's next run (at midnight UTC on the 1st of a month, for all of them at once), and that run
- * would count as one more low time of the day. The stop stays this engine's: its first run after the low hour gives them back.
- * Only where the mark is its own; a stop kept beside the plan's floor (a STOP hold) ends at once, and raises nothing. And only
- * while the hourly job really runs this campaign: it is on, looked at its schedule within the last hour, and nobody else holds
- * the levers. A plan that lowers nothing keeps nothing low either.
+ * Of these campaigns, whose stop is over: those whose hourly plan wants them low at this hour (plan-wants-low.ts). The stop stays this
+ * engine's: its first run after the low hour gives them back. Only where the mark is its own; a stop kept beside the plan's floor (a
+ * STOP hold) ends at once, and raises nothing.
  */
-const HOURLY_JOB_LIVES_MS = 60 * 60_000
 async function inALowHour(campaignIds: readonly string[]): Promise<Set<string>> {
   if (!campaignIds.length) return new Set()
-  try {
-    const { rankEngineNow } = await import('./rank-schedule-group.service.js')
-    if (!(await rankEngineNow()).on) return new Set()
-    const { RANK_BRAIN_LEVERS, dbNow } = await import('../../jobs/ad-rank-defend.job.js')
-    const { loadPlanHours } = await import('./bid-brain/plans.js')
-    const { isMinBidSpec } = await import('./bid-brain/plan-hour.js')
-    const mine = await prisma.campaign.findMany({ where: { id: { in: [...campaignIds] }, bidsSuppressedAt: { not: null }, bidsSuppressedBy: { startsWith: BUDGET_ACTOR_PREFIX } }, select: { id: true } })
-    const now = await dbNow(), levers = await readLeverHolds(mine.map((c) => c.id), { actor: 'automation:rank-defend' }, 'budget-enforce low hour')
-    const free = mine.map((c) => c.id).filter((id) => !RANK_BRAIN_LEVERS.some((lever) => levers.skip(id, lever)))
-    const low = [...await loadPlanHours(free, now)].filter(([, h]) => h.spec && isMinBidSpec(h.spec))
-    const alive = low.length ? await prisma.adSchedule.findMany({ where: { id: { in: low.map(([, h]) => h.scheduleId) }, lastEvaluatedAt: { gte: new Date(now.getTime() - HOURLY_JOB_LIVES_MS) } }, select: { campaignId: true } }) : []
-    return new Set(alive.map((s) => s.campaignId))
-  } catch (e) {
-    logger.warn('[budget-enforce] could not read which hourly plans are in a low hour — given back now, as before', { error: (e as Error).message })
-    return new Set()
-  }
+  const mine = await prisma.campaign.findMany({ where: { id: { in: [...campaignIds] }, bidsSuppressedAt: { not: null }, bidsSuppressedBy: { startsWith: BUDGET_ACTOR_PREFIX } }, select: { id: true } }).catch(() => [])
+  return planWantsLow(mine.map((c) => c.id))
 }
 
 /**

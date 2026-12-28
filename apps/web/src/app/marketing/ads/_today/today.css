@@ -93,6 +93,8 @@
 .ads-t-inbox { background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); overflow: hidden; }
 .ads-t-inbox > .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-12) var(--nds-space-16); border-bottom: 1px solid var(--nds-border-subtle); }
 .ads-t-alert { position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr) 200px 180px; gap: var(--nds-space-4) var(--nds-space-14); padding: var(--nds-space-16) var(--nds-space-18); }
+/* On a tablet the words and their buttons come before the size of the chart. After the rule above, or that one wins. */
+@media (min-width: 761px) and (max-width: 1000px) { .ads-t-alert { grid-template-columns: 34px minmax(0, 1fr) 120px 120px; } }
 .ads-t-alert + .ads-t-alert { border-top: 1px solid var(--nds-border-subtle); }
 .ads-t-alert .ads-t-tone { width: 34px; height: 34px; }
 .ads-t-alert .b { min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-4); }

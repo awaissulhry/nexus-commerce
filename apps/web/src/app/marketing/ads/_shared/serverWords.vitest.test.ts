@@ -1,3 +1,4 @@
+import { ebayMarketStoppedWords, ebayStoppedWords } from '@nexus/shared/ads-ebay-stop'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -47,8 +48,15 @@ describe('a refusal', () => {
     expect(serverWords('campaign fxc1 is not on the live-write allowlist (Campaign.liveBidWritesEnabled=false)')).toBe('“Nexus may write” is off for this campaign')
     expect(serverWords("A bid of €0.01 is below Amazon's minimum of €0.02 in IT, so nothing was sent to Amazon.", eur)).toBe('€0.01 is under Amazon’s lowest bid, €0.02')
     expect(serverWords('Changed since: now bid 45¢ (the screen showed bid 40¢). Nothing was written, so the newer value stands.', eur)).toBe('Somebody changed it meanwhile. It is €0.45 now, and that stays')
+    // Who may not see money gets the sentence without its amounts.
+    expect(serverWords('Changed since: now … (the screen showed …). Nothing was written, so the newer value stands.', eur)).toBe('Somebody changed it meanwhile, and that stays')
     expect(serverWords('rate 62% exceeds break-even 38% (pass an explicit override with a reason to force)')).toBe('62% is over what a sale earns, 38%. Say why you want it')
     expect(serverWords('not_found')).toBe('It is not in Nexus any more. Read the page again')
+  })
+  it('the server says a stopped eBay in these words already: they stay as they are', () => {
+    for (const why of ['spend ceiling breached for EBAY_DE', 'Stopped with Stop all', 'eBay stopped in the Control room', 'Prices are wrong today (see the list)', null]) expect(serverWords(ebayStoppedWords(why))).toBe(ebayStoppedWords(why))
+    expect(serverWords(ebayMarketStoppedWords('EBAY_GB'))).toBe('All ads of eBay United Kingdom are stopped by the switch of this market')
+    expect(serverWords('kill switch is ON for EBAY/EBAY_IT — all ad writes are halted')).toBe('All ads of eBay Italy are stopped by the switch of this market')
   })
   it('the stop of eBay says why, and where it starts again', () => {
     const said = (why: string | null) => serverWords(`eBay ads automation state is HALTED${why === null ? '' : ` (${why})`} — writes blocked`), room = 'Start it again in the Control room first'

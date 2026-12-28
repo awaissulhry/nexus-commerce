@@ -18,6 +18,7 @@ const READS = 'only reads', NOBODY = 'no page opens it any more', LOOK = 'up onl
 const DOORS = /autonomy\/rules|automation-rules|rules\/mode|\$\{RULES\}\/mode|automation\/rules|automation\/(?:state|autonomy|resume)|engine-switch|automation\/brain|coverage-(?:sets|terms)|autopilot-plans|\/graduate\b/
 const TOUCHES: Readonly<Record<string, string>> = {
   '_frame/FrameFacts.tsx': READS, '_frame/stopAll.ts': 'Stop all, and Start: `StopWindow.tsx` has the tick', '_overview/_windows/GapWindow.tsx': 'puts campaigns into an eBay rule, after its look; the step stays', '_shared/AutomationDock.tsx': NOBODY, '_shared/RuleAssignModal.tsx': OFF,
+  '_shared/writesFit/knownNames.ts': 'only for a test, no page loads it: it names a route',
   'ai-advertising/brain/Alone.tsx': READS, 'ai-advertising/brain/Brain.tsx': READS, 'ai-advertising/brain/BrainWindow.tsx': READS, 'ai-advertising/brain/Learned.tsx': READS, 'ai-advertising/brain/brainApi.ts': 'behind the looks of the Brain: see who uses it',
   'ai-advertising/goals/goalWords.ts': 'the rule of a goal that is gone: Off or Ask me, its type knows no other step', 'settings/Automation.tsx': JUDGE, 'settings/Limits.tsx': READS,
   'autopilot/AutopilotControlRoom.tsx': NOBODY, 'budget-manager/_camps/Drafts.tsx': OFF,

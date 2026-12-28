@@ -5,6 +5,7 @@ import { ArrowUpRight, Check, Ellipsis, Eye, SlidersHorizontal, Undo2, VolumeX }
 import type { AdsTodayAlert } from '@nexus/shared/ads-today'
 import { Menu, Sparkline } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, ChannelMark } from '../_frame'
 import { Go } from '../campaigns/_manager/parts'
 import { canStop, canTakeBack } from '../campaigns/_manager/send'
@@ -19,7 +20,7 @@ import { chartFormat, chartWords } from './windows'
 export function AlertRow({ a, days, held, test, onOpen, onMark, onLimits }: { a: AdsTodayAlert; days: number; held: string | null; test: boolean; onOpen: (pick: string | null) => void; onMark: Mark; onLimits: () => void }) {
   const flow = useFlow((o) => { const m = markOf(o); if (m) void onMark(m, [a], null, m === 'fixed' ? repairWords(a, a.choices.find((c) => o[0]?.step.id.startsWith(`${a.id}:${c.repair}:`)) ?? a.choices[0]!).label : undefined) }, test)
   const { outcomes: o, phase } = flow, now = useStopClock(o.flatMap((x) => (x.stopAt ? [{ stopAt: x.stopAt }] : []))), done = phase === 'done', good = done && markOf(o) === 'fixed', stop = done && o.some((x) => canStop(x, now)), back = done && !stop && o.some(canTakeBack), bad = done ? o.filter((x) => x.state === 'refused' || x.state === 'failed') : []
-  const I = ALERT_ICON[a.trouble], m = moneyOf(a), title = titleOf(a), seen = a.mark?.state === 'seen', told = phase === 'look' && a.mark && !seen ? a.mark.state : null
+  const I = ALERT_ICON[a.trouble], m = moneyOf(a), sees = usePermission('financials.adspend.view'), title = titleOf(a), seen = a.mark?.state === 'seen', told = phase === 'look' && a.mark && !seen ? a.mark.state : null
   return (
     <article className="ads-t-alert" data-done={good || told === 'fixed' || undefined}>
       <span className="ads-t-tone" data-tone={good || told === 'fixed' ? 'success' : a.serious ? 'danger' : 'warning'}>{good || told === 'fixed' ? <Check size={17} aria-hidden /> : <I size={17} aria-hidden />}</span>
@@ -42,7 +43,7 @@ export function AlertRow({ a, days, held, test, onOpen, onMark, onLimits }: { a:
         </div>
       </div>
       <div className="sp">{a.chart && a.chart.values.some((v) => v != null) && <><Sparkline values={a.chart.values} label={chartWords(a)} shape="line" fluid height={40} format={chartFormat(a)} /><em>{chartWords(a)}, {a.chart.days.length} days</em></>}</div>
-      <div className="ads-t-money"><b>{m.sum}</b><em>{m.under}</em>
+      <div className="ads-t-money"><b>{m.sum}</b><em>{m.sum === '–' && !sees ? 'hidden from you' : m.under}</em>
         <Menu align="right" triggerProps={{ className: 'nds-btn sm icon', 'aria-label': `More for: ${title}` }} label={<Ellipsis size={14} aria-hidden />} items={[
           ...(held ? [] : [seen ? { id: 's', label: 'Not seen yet', icon: <Eye size={14} aria-hidden />, onSelect: () => void onMark('open', [a]) } : { id: 's', label: 'I have seen it', icon: <Eye size={14} aria-hidden />, onSelect: () => void onMark('seen', [a]) }, { id: '7', label: 'Quiet for 7 days', icon: <VolumeX size={14} aria-hidden />, onSelect: () => void onMark('quiet', [a], 7) }, { id: 'x', label: 'Quiet for good', icon: <VolumeX size={14} aria-hidden />, onSelect: () => void onMark('quiet', [a], null) }, { id: 'l', separator: true }]),
           { id: 'c', label: 'Change this limit…', icon: <SlidersHorizontal size={14} aria-hidden />, onSelect: onLimits }, { id: 'o', label: 'Open the page', icon: <ArrowUpRight size={14} aria-hidden />, href: inBusiness(pageOf(a)) },

@@ -171,6 +171,8 @@ describe('an hourly plan', () => {
       await hour('plus'); const one = await set(id, 45); await hour('plus'); expect((await back(one)).normalBack).toEqual(waits('plan', id)); await hour('hold')
       const two = await set(id, 45); expect((await back(two)).normalBack).toBeUndefined(); const three = await set(id, 45); await stop(); expect((await back(three)).normalBack).toEqual(waits('stop', id)); await start()
     }
+    // Whoever may change the ads and not see their money reads the same without the number (saves-for-reader.ts).
+    const { savedFor } = await import('./saves-for-reader.js'), blind = savedFor({ ok: true, reversed: 1, normalBack: waits('plan', 't1') }, { spend: false, left: false }); expect(blind).toMatchObject({ reversed: 1, normalBack: { plan: 1, schedule: 0, stop: 0 } }); expect(JSON.stringify(blind)).not.toContain('35')
     // One press on both, and two lines of one bid: each bid counts once, and no number stands for several.
     await hour('plus'); await set('t1', 45, 'kim', 'both'); await set('t1', 55, 'kim', 'both'); const last = await set('g', 45, 'kim', 'both'); await hour('plus'); expect(await back(last)).toMatchObject({ reversed: 3, normalBack: { plan: 2, schedule: 0, stop: 0, normalBidCents: null, currency: null } })
   })

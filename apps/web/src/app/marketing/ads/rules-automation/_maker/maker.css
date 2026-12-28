@@ -31,6 +31,8 @@
 .ads-rule .conds { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
 .ads-rule { --ads-r-check: 186px; --ads-r-act: 200px; --ads-r-act-wide: 290px; }
 .ads-rule .cond { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+/* A box of its own around "Remove": on a phone it has a place in the line (below), and no rule has to look into the boxes to find it. */
+.ads-r-remove { display: inline-flex; }
 .ads-rule .and { width: 30px; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-3); text-align: right; }
 /* The first of two checks or more stands over the others, which begin with "and". */
 .ads-rule .conds[data-many] > .cond:first-child { padding-left: 38px; }
@@ -168,13 +170,17 @@
   .ads-modes, .ads-r-can, .ads-r-always-ask, .ads-rule-row { grid-template-columns: 1fr; }
   .ads-four { grid-template-columns: 1fr 1fr; }
   .ads-rule { --ads-r-check: 100%; --ads-r-act: 100%; --ads-r-act-wide: 100%; }
-  .ads-rule .conds .cond, .ads-rule .conds[data-many] > .cond:first-child { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(var(--room, 0px), 1fr) 32px; padding-left: 0; }
+  .ads-rule .conds .cond, .ads-rule .conds[data-many] > .cond:first-child { display: grid; grid-auto-flow: dense; grid-template-columns: minmax(0, 1fr) calc(var(--room, 96px) - 40px) 32px; padding-left: 0; }
   .ads-rule-row { padding-inline: var(--nds-space-10); }
   .ads-r-where > * { width: 100%; }
   .ads-rule .conds .cond > :not(.ads-r-full, .and) { min-width: 0; }
-  .ads-rule .conds .ads-val { width: 100%; }
+  /* The number has the room that it has on a wide page. "Remove" stands beside what is checked, so "is more than" is read whole. */
+  .ads-rule .conds .ads-val { width: 100%; grid-column: 2 / -1; }
   .ads-r-where { display: block; }
   .ads-rule .and, .ads-r-where, .ads-rule .conds .cond > .ads-r-full, .ads-rule .conds .cond > .nds-tag { grid-column: 1 / -1; }
+  .ads-rule .conds .cond:has(> .ads-r-remove) > .ads-r-full { grid-column: 1 / 3; }
+  .ads-rule .conds .cond > :not(.ads-r-full, .ads-r-where, .ads-val, .and, .nds-tag, .ads-r-remove) { grid-column: 1; }
+  .ads-rule .conds .cond > .ads-r-remove { grid-column: 3; }
   .ads-rule .conds .cond > .nds-tag { justify-self: start; }
   .ads-rule .and { width: auto; text-align: left; }
   .ads-starters { display: flex; overflow-x: auto; margin-inline: calc(var(--nds-space-14) * -1); padding: 2px var(--nds-space-14) var(--nds-space-6); }

@@ -263,6 +263,8 @@ describe('A2 — ads-overview', () => {
     expect(it_.campaigns).toEqual({ total: 2, enabled: 1, liveWritesAllowed: 1, bidsSuppressed: 0 })
     expect(it_.totals).toEqual({ impressions: 1600, clicks: 50, orders: 3, spendCents: 2110, salesCents: 5678, acos: 2110 / 5678, roas: 5678 / 2110 })
     expect(it_.previous).toMatchObject({ impressions: 500, clicks: 11, orders: 1, spendCents: 432, salesCents: 2468 })
+    // No day of this window has numbers on the same day of the window before: so no change is said.
+    expect(it_.change).toBeNull()
     const days = new Map(it_.days.map((d: Row) => [d.date, d]))
     expect(days.get(ymd(dayBefore(1)))).toMatchObject({ provisional: true, spendCents: 1234, clicks: 31 })
     expect(days.get(ymd(dayBefore(5)))).toMatchObject({ provisional: false, spendCents: 876 })

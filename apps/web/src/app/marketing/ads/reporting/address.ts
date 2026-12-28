@@ -35,7 +35,7 @@ export const daysWords = (d: Days, now = new Date()): Record<'from' | 'to', stri
 const shift = (day: string, by: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY).toISOString().slice(0, 10)
 /** The same weekdays a year before: 52 weeks. */
 export const yearBefore = (d: Days): Days => ({ from: shift(d.from, -364), to: shift(d.to, -364) })
-export const compareWords = (c: Compare, days: number): string => (c === 'before' ? `Compare: ${days} days before` : c === 'year' ? 'Compare: same days last year' : 'Compare: nothing')
+export const compareWords = (c: Compare, days: number): string => (c === 'before' ? `Compare: ${days} ${days === 1 ? 'day' : 'days'} before` : c === 'year' ? 'Compare: same days last year' : 'Compare: nothing')
 export const COMPARES = (days: number) => (['before', 'year', 'none'] as const).map((value) => ({ value, label: compareWords(value, days) }))
 
 /** Old links: other names of the parts, one market in `market`, and Market share, which is Analytics now. */

@@ -32,6 +32,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import Link from '@/lib/workspaces/Link'
+import { stayAt } from '../../../_shared/stay-at/stayAt'
 import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
@@ -188,10 +189,15 @@ export function ValuationScreen() {
   useEffect(() => {
     if (scrolledTo.current === view) return
     const wasFirst = scrolledTo.current === null
-    scrolledTo.current = view
-    if (wasFirst && (view === 'now' || view === 'as-of')) return
-    const el = document.getElementById(`valuation-${view}`)
-    if (el) window.setTimeout(() => el.scrollIntoView({ behavior: wasFirst ? 'auto' : 'smooth', block: 'start' }), 60)
+    if (wasFirst && (view === 'now' || view === 'as-of')) { scrolledTo.current = view; return }
+    // The lists above the part load after the jump: it stays at the part until they stand.
+    let leave = () => {}
+    const jump = window.setTimeout(() => {
+      scrolledTo.current = view
+      const el = document.getElementById(`valuation-${view}`)
+      if (el) leave = stayAt(el, { smooth: !wasFirst })
+    }, 60)
+    return () => { window.clearTimeout(jump); leave() }
   }, [view])
   const pickView = useCallback((v: ValuationView) => setState((q) => ({ ...q, view: v })), [setState])
 

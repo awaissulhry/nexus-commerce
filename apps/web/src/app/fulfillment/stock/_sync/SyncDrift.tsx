@@ -27,6 +27,7 @@ import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
 import { usePageKeys } from '@/lib/page-keys'
+import { stayAt } from '../../../_shared/stay-at/stayAt'
 import { whenWords } from '../../_lib/whenWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
 import { ConflictBanner } from '../../_ui/AreaStates'
@@ -313,16 +314,20 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
   // `&part=pool|upload` on load (the old /pool-drift address lands with part=pool): a desktop scrolls to that section
   // once, after its first read; a phone shows only that section anyway.
   const scrolledOnLoad = useRef(false)
+  // The lists above the part load after the jump: it stays at the part until they stand.
+  const leave = useRef(() => {})
+  useEffect(() => () => leave.current(), [])
+  const goTo = (part: string, smooth: boolean) => { const el = document.getElementById(`drift-${part}`); leave.current(); if (el) leave.current = stayAt(el, { smooth }) }
   const partReady = state.part === 'pool' ? !!pool.data || !!pool.error : state.part === 'upload' ? !!overview : true
   useEffect(() => {
     if (scrolledOnLoad.current || !partReady) return
     scrolledOnLoad.current = true
     if (phone || state.part === 'channel') return
-    document.getElementById(`drift-${state.part}`)?.scrollIntoView({ block: 'start' })
+    goTo(state.part, false)
   }, [partReady, phone, state.part])
   const pickPart = (id: string) => {
     setState((q) => ({ ...q, part: id as DriftPart }))
-    if (!phone) document.getElementById(`drift-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (!phone) goTo(id, true)
   }
   const views = (
     <Tabs ariaLabel="Drift views" touch={phone} overflow={phone ? 'scroll' : undefined}

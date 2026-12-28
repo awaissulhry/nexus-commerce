@@ -8,6 +8,8 @@
 .mk-w64, .mk-w90, .mk-w120, .mk-w230 { display: inline-flex; width: 90px; max-width: 100%; }
 .mk-w64 { width: 64px; }
 .mk-w120 { width: 120px; }
+/* An amount is read whole: "1234.56" fits, and a longer one makes its box longer. */
+.mk-money { width: max(96px, var(--room, 0px)); }
 .mk-w230 { width: 230px; }
 :is(.mk-w64, .mk-w90, .mk-w120, .mk-w230) > * { width: 100%; min-width: 0; }
 /* A name to write takes all the room of its cell, and a second line where it needs one. */
