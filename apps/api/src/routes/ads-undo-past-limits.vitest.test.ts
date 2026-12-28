@@ -66,7 +66,7 @@ beforeAll(async () => {
   const { default: advertisingRoutes } = await import('./advertising.routes.js'), { default: keywordActionsRoutes } = await import('./keyword-actions.routes.js')
   app = Fastify()
   app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'kim' }, __rbacResolved: { isOwner: who.owner, permissions: new Set() } }); withWorkspace(business, done) })
-  await app.register(advertisingRoutes, { prefix: '/api' }); await app.register(keywordActionsRoutes, { prefix: '/api' }); await app.ready()
+  await app.register(advertisingRoutes, { prefix: '/api' }); await app.register(keywordActionsRoutes, { prefix: '/api' }); await app.register((await import('./advertising-press.routes.js')).default, { prefix: '/api' }); await app.ready()
   await inside(async () => {
     for (const id of ['one', 'set', 'money', 'cap', 'file', 'run', 'track', 'rule']) {
       await db().campaign.create({ data: { id, name: `Test ${id}`, type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', externalCampaignId: `EXT-${id}`, dailyBudget: '20.00', dailyBudgetCurrency: 'EUR', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } })
@@ -141,6 +141,9 @@ describe('a person who may not see ad spend', () => {
     vi.stubEnv('NEXUS_RBAC_MODE', 'enforce'); who.owner = false
     try {
       const told = await asks(); for (const r of told) { expect(JSON.stringify(r.body.needsConfirmation)).toContain('It is past your bid or budget limit'); expect(JSON.stringify([r.body.needsConfirmation, r.body.error, r.body.reason, r.body.outcomes])).not.toMatch(amounts) }
+      // Many changes in one press: each goes through its own route, so each answer inside is without amounts too.
+      const press = await send('POST', '/advertising/press', { stopWindow: 'person', requests: [{ method: 'PATCH', path: '/api/advertising/ad-targets/quiet-b', body: { bidCents: 131 } }] })
+      expect(press.body.answers[0].body.needsConfirmation.limits).toEqual([{ limit: 'entity_bounds', reason: 'It is past your bid or budget limit' }]); expect(JSON.stringify(press.body)).not.toMatch(amounts)
       expect(told.slice(0, 3).map((r) => r.body.reason ?? r.body.error)).toEqual(Array(3).fill('This goes past your bid or budget limit. It is your own limit, so you can send it anyway.'))
     } finally { vi.unstubAllEnvs(); who.owner = true }
   })
