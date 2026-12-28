@@ -27,14 +27,14 @@ import { plainWords, serverWords } from '../_shared/serverWords'
 import { NEEDS_MONEY } from '../_shared/whole'
 import { titleOf as alertTitle } from '../health/alert'
 import { listOf, plural } from '../_today/values'
+import { ebayWeekLines, type EbayWeekMover } from './ebayWeek'
 import { weekSays, weekWords } from './log'
 import { LetterWindow, MondayWindow, SendWindow, type Gates } from './windows'
 
 interface Move { id: string; name: string; sales: number; before: number; currency: string | null }
 interface RuleRow { ruleId: string; name: string; level: string; acted: number; proposed: number; denied: number; applied: number; declined: number; failed: number }
 interface Digest { window: { complete: boolean }; gates: Gates; totals: { acted: number; proposed: number; denied: number; applied: number; failed: number }; rules: RuleRow[]; effect: { budgetDeltaCents: number; budgetMoves: number; bidMoves: number; placementMoves: number }; proposals: { pending: number; recoverableCents: number }; graduation: { ready: number; unseen: number; readyNames: string[]; unseenNames: string[] } | null; breaker: { tripsThisWeek: Array<{ at: string; reason: string }>; maxHourlySpendCents: number; spendThresholdIsDefault: boolean }; coverage: { marketplace: string; share: number | null; deltaPct: number | null; measured: boolean } | null; delivery: { failedWrites: number } }
-interface EbayMover { name?: string; adFeesCents?: number; salesCents?: number; soldQty?: number; currency?: string }
-interface Week { monday: string; digest: Digest; moves: { up: Move[]; down: Move[] }; top: Array<{ id: string; name: string; currency: string | null; spendCents: number; salesCents: number; orders: number }>; judge: Record<AdsTodayHelp, number>; ebay: { id: string; payload: { movers?: EbayMover[]; anomalies?: Array<{ type: string; message: string }>; pendingProposals?: unknown[]; autopilotApplied?: unknown[]; economics?: Record<string, number>; generatedAt?: string } | null } | null; missingCosts: number; readAt: string | null; readBy: string | null }
+interface Week { monday: string; digest: Digest; moves: { up: Move[]; down: Move[] }; top: Array<{ id: string; name: string; currency: string | null; spendCents: number; salesCents: number; orders: number }>; judge: Record<AdsTodayHelp, number>; ebay: { id: string; payload: { movers?: EbayWeekMover[]; anomalies?: Array<{ type: string; message: string }>; pendingProposals?: unknown[]; autopilotApplied?: unknown[]; economics?: Record<string, number>; generatedAt?: string } | null } | null; missingCosts: number; readAt: string | null; readBy: string | null }
 const LEVEL: Readonly<Record<string, string>> = { OFF: 'Off', OBSERVE: 'Watch', SUGGEST: 'Ask me', PROPOSE: 'Ask me', AUTO: 'Auto' }
 const Delta = ({ v }: { v: number | null }) => (v == null ? <span className="ads-muted">–</span> : <span className={v >= 0 ? 'ads-t-good' : 'ads-t-bad'}>{v > 0 ? '+' : v < 0 ? '−' : ''}{Math.abs(v).toFixed(0)}%</span>)
 
@@ -55,7 +55,7 @@ export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Wh
   const bar = <div className="ads-row"><SegmentedControl size="sm" ariaLabel="View" options={views} value="weeks" onChange={onView} overflow="scroll" /><span className="ads-sub">One short letter for each week, for {where.words}.</span><span className="ads-grow" /><Button size="sm" onClick={() => setWin('monday')}><Mail size={13} aria-hidden /> Send me this every Monday…</Button></div>
   if (list.error && !weeks) return <>{bar}<NotRead what="The weeks" onRetry={() => list.again()}>This does not mean that nothing happened. {list.error}</NotRead></>
   if (!weeks || !at) return <>{bar}<ReadingLines rows={8} label="the weeks" /></>
-  const words = weekWords(at.monday, at.sunday), row = (id: string, cells: ReactNode[]) => ({ id, cells }), ebayPay = w?.ebay?.payload ?? null, open = (alerts.data?.alerts ?? []).filter((a) => !a.mark), judged = w ? w.judge.better + w.judge.same + w.judge.worse : 0
+  const words = weekWords(at.monday, at.sunday), row = (id: string, cells: ReactNode[]) => ({ id, cells }), ebayPay = w?.ebay?.payload ?? null, ebayWeek = ebayWeekLines(ebayPay?.movers), open = (alerts.data?.alerts ?? []).filter((a) => !a.mark), judged = w ? w.judge.better + w.judge.same + w.judge.worse : 0
   const notCounted = [where.has('amazon') && at.amazon === 'not_counted' ? 'Amazon' : null].filter((x): x is string => !!x)
   return (
     <>
@@ -88,7 +88,8 @@ export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Wh
                 <p className="ads-sub">{judged ? `The judge gave ${plural(judged, 'answer')} for changes that Nexus made alone: ${w.judge.better} better, ${w.judge.same} the same, ${w.judge.worse} worse.${w.judge.few ? ` ${w.judge.few} had too few clicks to say.` : ''} ` : 'The judge gave no answer in this week. '}<AdsLink className="ads-link" href="/marketing/ads/suggestions?view=alone">Look at them</AdsLink></p></Card>
             </div>
             {where.has('ebay') && (w.ebay ? <Card title="eBay in this week" sub={ebayPay?.generatedAt ? `Counted ${whenCap(ebayPay.generatedAt)}. Sales of eBay count up to 30 days after any click.` : undefined}>
-              {ebayPay?.movers?.length ? <BarList label="Ad fees by campaign" format={(v) => money(v, ebayPay.movers![0]!.currency ?? 'EUR', true)} items={ebayPay.movers.filter((m) => (m.currency ?? 'EUR') === (ebayPay.movers![0]!.currency ?? 'EUR')).slice(0, 6).map((m, i) => ({ id: String(i), label: m.name ?? 'A campaign', sub: `sold ${money(m.salesCents ?? 0, m.currency ?? 'EUR', true)}, ${plural(m.soldQty ?? 0, 'piece')}`, value: m.adFeesCents ?? 0 }))} /> : <p className="ads-sub">No campaign of eBay cost money in this week.</p>}
+              {ebayWeek.lines.length ? <BarList label="Ad fees by campaign" format={(v) => money(v, ebayWeek.currency, true)} items={ebayWeek.lines} /> : <p className="ads-sub">No campaign of eBay cost money in this week.</p>}
+              {ebayWeek.others.length > 0 && <p className="ads-sub">In another money: {listOf(ebayWeek.others.slice(0, 3).map((m) => `“${m.name}” ${money(m.feesCents, m.currency, true)}`))}.</p>}
               {!!ebayPay?.anomalies?.length && <ul className="ads-t-short words">{ebayPay.anomalies.slice(0, 8).map((x, i) => <li key={i}><span className="nm"><b>{plainWords(x.message, { shop: 'eBay' })}</b></span></li>)}</ul>}
             </Card> : <Card title="eBay in this week" sub="Not counted: eBay keeps a count from the first week that Nexus counted." />)}
             <Card title="Where the money went" sub="The Amazon campaigns that cost the most in this week, and what they sold." right={<Button size="sm" variant="link" asChild><AdsLink href="/marketing/ads/campaigns">Ad Manager</AdsLink></Button>}>{w.top.length ? <BarList label="Ads cost by campaign" format={(v) => money(v, w.top[0]!.currency, true)} items={w.top.filter((c) => c.currency === w.top[0]!.currency).map((c) => ({ id: c.id, label: c.name, sub: `sold ${money(c.salesCents, c.currency, true)}, ${plural(c.orders, 'order')}`, value: c.spendCents }))} /> : <p className="ads-sub">Not counted.</p>}</Card>
