@@ -177,6 +177,7 @@
   .ads-r-where { display: block; }
   .ads-rule .and, .ads-r-where, .ads-rule .conds .cond > .ads-r-full, .ads-rule .conds .cond > .nds-tag { grid-column: 1 / -1; }
   .ads-rule .conds .cond:has(.nds-tbtn) > .ads-r-full { grid-column: 1 / 3; }
+  .ads-rule .conds .cond > :not(.ads-r-full, .ads-r-where, .ads-val, .and, .nds-tag, .nds-tbtn, :has(> .nds-tbtn)) { grid-column: 1; }
   .ads-rule .conds .cond > :is(.nds-tbtn, :has(> .nds-tbtn)) { grid-column: 3; }
   .ads-rule .conds .cond > .nds-tag { justify-self: start; }
   .ads-rule .and { width: auto; text-align: left; }
