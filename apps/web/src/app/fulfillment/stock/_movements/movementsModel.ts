@@ -15,6 +15,7 @@
  *                                  cannot explain a level (the API's gap check)
  */
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
+import { pastValueFile, type PastCostOf } from '../_lib/pastValue'
 import { COUNT_REASONS } from '../_overview/countModel'
 import { actorWords, dayTime, referenceWords, signed } from '../_window/productWindowModel'
 
@@ -423,6 +424,8 @@ export interface AsOfItem {
   locations?: AsOfPlace[]
   exact: boolean
   fba?: { onHand: number } | null
+  /** The cost of one piece on that day (absent: this person may not see costs). */
+  cost?: PastCostOf
 }
 
 export interface AsOfPlace { locationId: string; code: string; name: string; onHand: number }
@@ -447,15 +450,17 @@ export interface AsOfRow {
   exact: boolean
   fbaThen: number | null
   fbaNow: number | null
+  cost: PastCostOf
   /** One line per own warehouse that held it that day or holds it now; a line itself has none. */
   places: AsOfRow[]
 }
 
-/** The file of a past day: one line per product. `day` as YYYY-MM-DD: it stands in the head. */
-export const asOfFile = (day: string, withAmazon: boolean): Array<{ header: string; value: (r: AsOfRow) => string | number }> => [
+/** The file of a past day: one line per product. `day` as YYYY-MM-DD: it stands in the head. `withValue`: for a person who may see costs. */
+export const asOfFile = (day: string, withAmazon: boolean, withValue = false): Array<{ header: string; value: (r: AsOfRow) => string | number }> => [
   { header: 'SKU', value: (r) => r.sku }, { header: 'Product', value: (r) => r.title }, { header: `On hand (own) at the end of ${day}`, value: (r) => r.then },
   { header: 'On hand (own) now', value: (r) => r.now ?? '' }, { header: 'Since', value: (r) => r.since ?? '' },
   ...(withAmazon ? [{ header: `At Amazon at the end of ${day}`, value: (r: AsOfRow) => r.fbaThen ?? '' }] : []),
+  ...(withValue ? pastValueFile<AsOfRow>(day, (r) => r.then, (r) => r.cost) : []),
   { header: 'The movements add up', value: (r) => (r.exact ? 'yes' : 'no') },
 ]
 
@@ -477,6 +482,7 @@ export function asOfRows(then: readonly AsOfItem[], now: readonly AsOfItem[] | n
       exact: i.exact,
       fbaThen: i.fba ? i.fba.onHand : null,
       fbaNow: t?.fba ? t.fba.onHand : null,
+      cost: i.cost,
       places: placesOf(i, now ? t?.locations ?? [] : null),
     }
   })
@@ -490,7 +496,7 @@ function placesOf(i: AsOfItem, now: readonly AsOfPlace[] | null): AsOfRow[] {
     const nowOnHand = now ? today.get(l.locationId)?.onHand ?? 0 : null
     return {
       id: `${i.productId}~${l.locationId}`, productId: i.productId, sku: l.code, title: l.name || l.code, image: i.thumbnailUrl ?? null,
-      then, now: nowOnHand, since: nowOnHand == null ? null : nowOnHand - then, exact: true, fbaThen: null, fbaNow: null, places: [],
+      then, now: nowOnHand, since: nowOnHand == null ? null : nowOnHand - then, exact: true, fbaThen: null, fbaNow: null, cost: i.cost, places: [],
     }
   })
 }

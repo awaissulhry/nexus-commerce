@@ -208,8 +208,8 @@ export function bookDialog(p: BookPickRead, now: number, timeZone?: string, ctx:
 export function bookHeld(p: BookPickRead | null): string | null {
   if (!p) return 'Reading Amazon\'s pick…'
   if (!p.found) return p.words || 'Amazon has no pick to book: choose in the plan window.'
-  if (p.mode === 'PALLET') return 'A pallet is booked in the plan window (pallet booking comes later).'
-  if (p.estimateCents === null) return 'The pick has no € yet: choose in the plan window.'
+  if (p.mode === 'PALLET') return 'A pallet is booked in the send’s own window, where you see its cost and its 1 hour to take it back: open the send.'
+  if (p.estimateCents === null) return 'Amazon named no price for this pick: choose in the send’s own window.'
   return null
 }
 

@@ -83,6 +83,8 @@ export interface EligibleShippingService {
     deliveryExperience?: string
     carrierWillPickUp?: boolean
   }
+  /** What Amazon says of its protection for this offer; undefined = it said nothing (then the page says nothing either). */
+  protection?: { protected: boolean; lateRisk: boolean }
 }
 
 export interface PurchasedShipment {
@@ -295,7 +297,18 @@ function toAmazonShape(d: ShipmentRequestDetails): any {
   return out
 }
 
+/** Merchant Fulfillment v0 `Benefits`: CLAIMS_PROTECTED among the included ones, or excluded with its reasons (LATE_DELIVERY_RISK …). */
+function protectionOf(benefits: any): EligibleShippingService['protection'] {
+  const included = Array.isArray(benefits?.IncludedBenefits) ? benefits.IncludedBenefits : null
+  const excluded = Array.isArray(benefits?.ExcludedBenefits) ? benefits.ExcludedBenefits : null
+  if (!included && !excluded) return undefined
+  const isProtected = !!included?.includes('CLAIMS_PROTECTED')
+  const lateRisk = !!excluded?.some((b: any) => Array.isArray(b?.ReasonCodes) && b.ReasonCodes.includes('LATE_DELIVERY_RISK'))
+  return isProtected || lateRisk ? { protected: isProtected, lateRisk } : undefined
+}
+
 function fromAmazonService(s: any): EligibleShippingService {
+  const protection = protectionOf(s.Benefits)
   return {
     shippingServiceName: s.ShippingServiceName,
     carrierName: s.CarrierName,
@@ -312,6 +325,7 @@ function fromAmazonService(s: any): EligibleShippingService {
       deliveryExperience: s.ShippingServiceOptions.DeliveryExperience,
       carrierWillPickUp: s.ShippingServiceOptions.CarrierWillPickUp,
     } : undefined,
+    ...(protection ? { protection } : {}),
   }
 }
 

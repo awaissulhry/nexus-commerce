@@ -1,6 +1,6 @@
 /** Settings › Team and access in its new build (25 December 2026): one view for both ways, and the server's rules told before the press. */
 import { describe, expect, it } from 'vitest'
-import { accessHeld, inviteHeld, isLastOwner, LAST_OWNER, reachOf, rightGroups, rightWords, roleDeleteHeld, roleHeld, roleWords, shopsWords, shopWords, teamOfBusiness, teamOfOne, type BusinessRoster, type OneTeam } from './teamModel'
+import { accessHeld, inviteHeld, isLastOwner, LAST_OWNER, reachOf, rightGroups, rightWords, roleDeleteHeld, roleChanges, roleHeld, roleWords, shopsWords, shopWords, teamOfBusiness, teamOfOne, type BusinessRoster, type OneTeam } from './teamModel'
 
 const OWNER = { id: 'r-o', key: 'OWNER', name: 'Owner' }, STAFF = { id: 'r-s', key: 'STAFF', name: 'Staff' }
 const member = (id: string, role: typeof OWNER, status = 'active') => ({ id, status, version: 3, user: { displayName: '', email: `${id}@example.com` }, roles: [{ role }] })
@@ -42,6 +42,12 @@ describe('the rules, before the press', () => {
     expect(roleHeld({ ...role, description: null as never }, { ...form, description: ' ' })).toBe('Nothing is changed yet.')
     expect([roleHeld(role, { ...form, name: 'Staff 2' }), roleHeld(role, { ...form, description: '' }), roleHeld(role, { ...form, permissions: ['orders.view'] }), roleHeld(null, form)]).toEqual([null, null, null, null])
     expect([roleHeld(role, { ...form, name: '' }), roleHeld(null, { ...form, permissions: [] })]).toEqual(['Give it a name first.', 'Tick one right or more.'])
+  })
+  it('🔴 only what was changed in a role goes along, and with the rights those the window showed', () => {
+    const role = { ...team.roles[1], permissions: ['pages.orders', 'orders.view'] }, form = { name: ' Staff ', description: 'Packs', permissions: ['orders.view', 'pages.orders'] }
+    expect(roleChanges(role, form)).toEqual({})
+    expect(roleChanges(role, { ...form, description: 'Packs boxes' })).toEqual({ description: 'Packs boxes' })
+    expect(roleChanges(role, { ...form, permissions: ['orders.view'] })).toEqual({ permissions: ['orders.view'], seen: ['pages.orders', 'orders.view'] })
   })
   it('the shops of a person that are read late change nothing by themselves: "All shops" stood there, and Save took the limit away', () => {
     const access = { membershipId: 'b', restricted: true, connectionIds: ['1', '2'] }

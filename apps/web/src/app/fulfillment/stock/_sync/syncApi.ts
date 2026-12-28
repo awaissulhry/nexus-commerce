@@ -125,7 +125,7 @@ async function post(path: string, body: unknown): Promise<PostAnswer> {
 export const postSyncAction = (body: Record<string, unknown>) => post('/api/stock/sync-control/actions', body)
 
 /** POST /api/stock/sync-control/policies — a channel/market hold or new-listing default. */
-export const postSyncPolicy = (body: { channel: string; marketplace: string; channelConnectionId?: string | null; pushesPaused?: boolean; newListingDefaultMode?: 'FOLLOW' | 'PAUSED' }) =>
+export const postSyncPolicy = (body: { channel: string; marketplace: string; channelConnectionId?: string | null; pushesPaused?: boolean; newListingDefaultMode?: 'FOLLOW' | 'PAUSED'; reason?: string }) =>
   post('/api/stock/sync-control/policies', body)
 
 /** POST /api/stock/sync-control/location-routes — which channels/markets a warehouse feeds. */

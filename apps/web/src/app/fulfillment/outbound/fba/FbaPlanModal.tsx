@@ -45,7 +45,7 @@ import {
   type PlanTab,
 } from './fbaShipments'
 import {
-  PACKING_FEE_ASK, PRICE_COPY, SEND_BOX_COLUMNS, SEND_COST_COLUMNS, SEND_SKU_COLUMNS, SEND_SKU_NOTE, STATE_COPY, beforeWords, endedBanner, optionsEnded, packingFeeHeld, packingFeeStop, priceWords, sendBoxRows, sendCostRows, sendNowTitle,
+  PACKING_FEE_ASK, PRICE_COPY, SEND_BOX_COLUMNS, SEND_COST_COLUMNS, SEND_SKU_COLUMNS, SEND_SKU_NOTE, STATE_COPY, beforeWords, endedBanner, optionsEnded, packingFeeHeld, packingFeeStop, priceWords, sendBoxRows, sendCostRows, sendNowTitle, settledNote,
   sendPill, sendRail, sendRefusal, sendSectionId, sendSkuRows, sendTabOf, sendTabs, sendWait, unknownWords, refreshWords, type SendTab,
 } from './send/sendFrameModel'
 import { SendPackWeigh, packFooter, usePackStation } from './send/SendPackWeigh'
@@ -934,7 +934,7 @@ function PlanNow({ plan, packing = null, now, readAt, refreshFailed, onRefresh, 
   )
 }
 
-/** SKUs (F58): prep category, who preps, barcode, dangerous goods, cases. */
+/** SKUs (F58): who preps, barcode, dangerous goods, cases (Amazon's prep category is in no read: no column of dashes). */
 function SendSkus({ plan }: { plan: FbaPlanView }) {
   const titles = useLineTitles(plan)
   if (plan.lines.length === 0) return <p className={s.note}>Nexus has no SKU line for this plan.</p>
@@ -943,7 +943,7 @@ function SendSkus({ plan }: { plan: FbaPlanView }) {
     cells: [
       <IdentityCell key="p" image={r.imageUrl} title={titles[r.id] ?? <span className="nds-cell-sku">{r.sku}</span>}
         sub={titles[r.id] ? <span className="nds-cell-sku">{r.sku}</span> : undefined} />,
-      r.units, r.prepCategory ?? '—', r.whoPreps, r.barcode, r.dangerous ?? '—', r.cases,
+      r.units, r.whoPreps, r.barcode, r.dangerous, r.cases,
     ],
   }))
   return (
@@ -954,7 +954,7 @@ function SendSkus({ plan }: { plan: FbaPlanView }) {
   )
 }
 
-/** Boxes (F58): every box — contents, FC, plan vs weighed, size, tracking. */
+/** Boxes (F58): every box — contents, FC, weighed, size, tracking (the plan's weights stand in Pack & weigh). */
 function SendBoxes({ plan }: { plan: FbaPlanView }) {
   const all = sendBoxRows(plan)
   const [page, setPage] = useState(0)
@@ -966,11 +966,11 @@ function SendBoxes({ plan }: { plan: FbaPlanView }) {
   const at = Math.min(page, pages - 1)
   const rows = all.slice(at * size, at * size + size).map((r) => ({
     id: r.id,
-    cells: [String(r.n), <span key="c" className={s.mono}>{r.contents}</span>, r.fc, r.planKg ?? '—', r.weighed, r.size, <span key="t" className={s.mono}>{r.tracking}</span>],
+    cells: [String(r.n), <span key="c" className={s.mono}>{r.contents}</span>, r.fc, r.weighed, r.size, <span key="t" className={s.mono}>{r.tracking}</span>],
   }))
   return (
     <div className={s.body}>
-      <SummaryTable label={`${all.length} boxes`} columns={SEND_BOX_COLUMNS} rows={rows} align={['right', undefined, undefined, 'right', 'right']} stackOnPhone />
+      <SummaryTable label={`${all.length} boxes`} columns={SEND_BOX_COLUMNS} rows={rows} align={['right', undefined, undefined, 'right']} stackOnPhone />
       {pages > 1 && (
         <div className={s.row}>
           <span className={s.note}>{`${at * size + 1}–${Math.min(all.length, at * size + size)} of ${all.length}`}</span>
@@ -982,7 +982,7 @@ function SendBoxes({ plan }: { plan: FbaPlanView }) {
   )
 }
 
-/** Costs (F58): at placement, booked, settled by Amazon. Settled comes later (FB-20). */
+/** Costs (F58): at placement, booked, settled by Amazon (its settlement reports). */
 function SendCosts({ plan }: { plan: FbaPlanView }) {
   const rows = sendCostRows(plan).map((r) => ({
     id: r.id,
@@ -990,7 +990,13 @@ function SendCosts({ plan }: { plan: FbaPlanView }) {
       ? [<strong key="l">{r.label}</strong>, <strong key="p">{r.placement}</strong>, <strong key="b">{r.booked}</strong>, <strong key="s">{r.settled}</strong>]
       : [r.label, r.placement, r.booked, r.settled],
   }))
-  return <SummaryTable label="Costs" columns={SEND_COST_COLUMNS} rows={rows} align={[undefined, 'right', 'right', 'right']} stackOnPhone />
+  const note = settledNote(plan)
+  return (
+    <>
+      <SummaryTable label="Costs" columns={SEND_COST_COLUMNS} rows={rows} align={[undefined, 'right', 'right', 'right']} stackOnPhone />
+      {note && <p className={s.note}>{note}</p>}
+    </>
+  )
 }
 
 /** Labels (F55): the previews carry the products' names. */

@@ -33,8 +33,11 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { lenderPoolDemand, POOL_DEMAND_CHANNEL } from './stock-pool/pool-demand.js'
+import { piecesNotWanted } from './sales-aggregate.service.js'
+import { readMethodPins } from './replenishment/forecast-pins.js'
 import {
   forecastDailyDemand,
+  type MethodPins,
   type ForecastResult,
   type ForecastRegime,
 } from './holt-winters.service.js'
@@ -87,6 +90,8 @@ export async function generateForecastForSeries(
   identity: SeriesIdentity,
   signalsCache?: Map<string, SignalsForDay>,
   seasonalIndex?: SeasonalIndexMap,
+  /** The methods a person pinned per kind of SKU; the batch hands them in once. */
+  pins?: MethodPins,
 ): Promise<SeriesForecastResult> {
   const startedAt = Date.now()
 
@@ -120,6 +125,10 @@ export async function generateForecastForSeries(
   const dayMap = new Map<string, number>()
   for (const row of aggregates) {
     dayMap.set(row.day.toISOString().slice(0, 10), row.unitsSold)
+  }
+  // The size that came back for another one was not wanted: the other one counts (its own series has it).
+  for (const piece of pooled ? [] : await piecesNotWanted(prisma, [identity.sku], historyStart)) {
+    if (piece.channel === identity.channel && piece.marketplace === identity.marketplace && dayMap.has(piece.day)) dayMap.set(piece.day, Math.max(0, dayMap.get(piece.day)! - piece.pieces))
   }
   // Capture each history day's calendar date alongside its value so the
   // seasonal de/re-seasonalization can look up the right monthly factor.
@@ -163,7 +172,7 @@ export async function generateForecastForSeries(
     : history
 
   // ── Run Holt-Winters (on the deseasonalized series when applicable) ─
-  const baseline: ForecastResult = forecastDailyDemand(fitHistory, HORIZON_DAYS)
+  const baseline: ForecastResult = forecastDailyDemand(fitHistory, HORIZON_DAYS, {}, pins ?? await readMethodPins())
 
   // ── Resolve external signals ────────────────────────────────────
   const horizonDays: Date[] = []
@@ -218,7 +227,7 @@ export async function generateForecastForSeries(
     // Record the seasonal factor next to the external signals for
     // explainability (RX.C1). `combined` stays holiday×weather×retail so
     // the existing drawer semantics don't change; `season` is additive.
-    const sigOut = { ...sig, season: Math.round(season * 1000) / 1000 }
+    const sigOut = { ...sig, season: Math.round(season * 1000) / 1000, ...(baseline.kind ? { kind: baseline.kind } : {}) }
 
     // R.16 — unique key includes model to support champion +
     // challenger dual-write. v1 still always uses HOLT_WINTERS_V1
@@ -385,6 +394,7 @@ export async function generateForecastsForAll(args: {
   // RX.B1 — compute the category seasonal index ONCE for the whole batch
   // and share it across every series (one pooled-demand query, not N).
   const { map: seasonalMap } = await computeCategorySeasonalIndices()
+  const pins = await readMethodPins()
 
   for (const series of eligible) {
     const productType = productTypeBySku.get(series.sku) ?? null
@@ -405,6 +415,7 @@ export async function generateForecastsForAll(args: {
         { ...series, productType },
         sig,
         seasonalMap,
+        pins,
       )
       byRegime[result.regime]++
       rowsWritten += result.rowsWritten

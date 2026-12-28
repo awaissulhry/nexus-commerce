@@ -143,6 +143,7 @@ export function MoveDialog({ productId, sku, rows, start, onClose, onDone }: {
         <Field label="Units" error={err} hint={src ? `${src.available} available at ${src.code}` : undefined}>
           <Input touch={narrow} inputMode="numeric" autoFocus value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Units to move" />
         </Field>
+        {src && src.available > 0 && <span><Button size="sm" touch={narrow} type="button" onClick={() => setQty(String(src.available))}>All {src.available}</Button></span>}
       </form>
     </Modal>
   )
@@ -164,6 +165,7 @@ export function ReserveDialog({ productId, sku, rows, start, onClose, onDone }: 
   const [reason, setReason] = useState<(typeof HOLD_REASONS)[number]['id']>('MANUAL_HOLD')
   const [orderId, setOrderId] = useState('')
   const [hours, setHours] = useState('')
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string | null>(null)
   const row = own.find((r) => r.locationId === loc) ?? null
@@ -176,7 +178,7 @@ export function ReserveDialog({ productId, sku, rows, start, onClose, onDone }: 
     if (!row || n === null || held) return
     setBusy(true)
     setRefused(null)
-    const a = await reserveStock({ productId, locationId: row.locationId, quantity: n, reason, ...(orderId.trim() ? { orderId: orderId.trim() } : {}), ...(h ? { ttlMs: Math.round(h * 3600_000) } : {}) })
+    const a = await reserveStock({ productId, locationId: row.locationId, quantity: n, reason, ...(orderId.trim() ? { orderId: orderId.trim() } : {}), ...(h ? { ttlMs: Math.round(h * 3600_000) } : {}), ...(note.trim() ? { note: note.trim() } : {}) })
     setBusy(false)
     if (refusedHere(a)) { setRefused(a.words); return }
     onDone(a, `${n} × ${sku} reserved at ${row.code}`)
@@ -209,6 +211,9 @@ export function ReserveDialog({ productId, sku, rows, start, onClose, onDone }: 
         )}
         <Field label="Ends after (hours)" hint={reason === 'PENDING_ORDER' ? 'Empty: until the order ships or is cancelled.' : 'Empty: until you release it.'} error={hoursErr}>
           <Input touch={narrow} inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} aria-label="Ends after hours" />
+        </Field>
+        <Field label="Note" hint="Kept with the reservation. Stock › Reserved shows it.">
+          <Input touch={narrow} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note" />
         </Field>
       </form>
     </Modal>

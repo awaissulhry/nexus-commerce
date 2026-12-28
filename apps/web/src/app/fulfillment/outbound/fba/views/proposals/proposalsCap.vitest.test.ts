@@ -36,7 +36,7 @@ const ownCap = {
 }
 const raw = {
   id: 'p1', ruleId: 'r1', ruleName: 'IT · every brand', runId: 'run1', market: 'IT', from: { id: 'loc', code: 'IT-MAIN' },
-  runDay: '2026-12-14', status: 'PENDING', units: 108, skus: 4, worstBand: 'CRITICAL', planId: null, decidedBy: null, decidedAt: null,
+  runDay: '2026-12-14', status: 'PENDING', units: 108, skus: 4, worstBand: 'CRITICAL', planId: null, decidedByName: null, decidedAt: null,
   skipReason: null, expiresAt: '2026-12-17T02:00:00.000Z', createdAt: '2026-12-14T01:00:00.000Z',
   lines: [
     { productId: 'l', sku: 'GALE-JKT-BLK-L', name: 'GALE jacket black L', cases: [{ cases: 2, unitsPerCase: 24 }], units: 48, looseUnits: 0, proposedUnits: 48, skipped: false, snapshot: snap('HIGH', 47, 48, { limitedBy: null }), cap: null },
@@ -122,7 +122,7 @@ describe('the parts of its rows (markup)', () => {
 
   it('the band under the card: the amber line with its Supply story link, and what Approve does', () => {
     for (const phone of [false, true]) {
-      const out = html(createElement(CardBand, { proposal: p, draft: null, phone, heldReason: null, editing: false, onEdit: none, onCancelEdit: none, onOpenDraft: none, other: null }))
+      const out = html(createElement(CardBand, { proposal: p, draft: null, phone, heldReason: null, editing: false, onEdit: none, onCancelEdit: none, onOpenDraft: none, onNewDraft: none, newDraftHeld: null, other: null }))
       expect(out).toContain('GALE jacket black M waits for own stock.')
       expect(out).toMatch(/href="\/fulfillment\/outbound\/fba\?view=skus&sku=GALE-JKT-BLK-M&market=IT&tab=supply"/)
       expect(out).toContain('Nothing goes to Amazon until a person presses Send there.')

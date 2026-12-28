@@ -24,6 +24,14 @@ import prisma from '../db.js'
 import { completeInbound, inboundNotRecorded, recordInbound } from '../services/cx/ingress/ledger.js'
 import { LEGACY_WORKSPACE_ID } from '../lib/workspace-context.js'
 
+/** When Amazon sent the notice; null = it does not say. */
+function providerTimestampOf(raw: any): Date | null {
+  const said = raw?.EventTime ?? raw?.eventTime ?? raw?.Payload?.EventTime ?? null
+  return typeof said === 'string' && !Number.isNaN(Date.parse(said)) ? new Date(said) : null
+}
+/** The states of an order whose parcel can still be here. */
+const NOT_LEFT: readonly string[] = ['PENDING', 'PROCESSING', 'ON_HOLD', 'PARTIALLY_SHIPPED', 'AWAITING_PAYMENT']
+
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 let running = false
 
@@ -85,8 +93,6 @@ export async function handleSqsMessage(message: SqsOrderMessage, tally: { proces
         let notRecorded = inboundNotRecorded({})
         {
           const raw = msg.rawPayload as any
-          const eventTimeRaw =
-            raw?.EventTime ?? raw?.eventTime ?? raw?.Payload?.EventTime ?? null
           // P2.2 — dedupe on AMAZON's id for the notification, which is what the plan
           // asks for and what survives a redelivery Amazon publishes twice. The SQS
           // `MessageId` used before is the QUEUE's id for one send: stable while a
@@ -99,10 +105,7 @@ export async function handleSqsMessage(message: SqsOrderMessage, tally: { proces
           // a body digest and lose the queue-level idempotency the poller already had.
           const amazonNotificationId =
             raw?.NotificationMetadata?.NotificationId ?? raw?.notificationMetadata?.notificationId ?? null
-          const providerTimestamp =
-            typeof eventTimeRaw === 'string' && !Number.isNaN(Date.parse(eventTimeRaw))
-              ? new Date(eventTimeRaw)
-              : null
+          const providerTimestamp = providerTimestampOf(raw)
           try {
             // CX.4a — through the shared ledger so Amazon and eBay arrivals are the
             // same kind of record. Behaviour is unchanged for this path: a redelivery
@@ -514,8 +517,16 @@ export async function handleSqsMessage(message: SqsOrderMessage, tally: { proces
                   channelOrderId: amazonOrderId,
                 }),
               },
-              select: { id: true, totalPrice: true },
+              select: { id: true, totalPrice: true, status: true, channelConnectionId: true },
             })
+            // A notice that comes late (the first try was refused, the worker stood still) is about a change BEFORE that
+            // window, and the poll starts at the newest order: nobody would read it. For an order that has not left yet that
+            // can be the buyer's wish to cancel, so it is read by its number. At most one more reading of the order.
+            const saidAt = providerTimestampOf(msg.rawPayload)
+            if (row && saidAt && saidAt < since && NOT_LEFT.includes(row.status)) {
+              const missed = await amazonOrdersService.readOne(amazonOrderId, row.channelConnectionId)
+              if (missed) await amazonOrdersService.takeOne(missed.raw, missed.accountId)
+            }
             if (row && Number(row.totalPrice) === 0) {
               try {
                 // GS-RT.4 — target THIS order specifically via the

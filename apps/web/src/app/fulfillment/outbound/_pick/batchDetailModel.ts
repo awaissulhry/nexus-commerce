@@ -165,6 +165,11 @@ export function batchHead(answer: BatchDetailAnswer): BatchHead {
   }
 }
 
+/** How many parcels of a picked batch can get a bought label now: picked or packed, not on hold, not our own courier's. */
+export const labelsToBuy = (answer: BatchDetailAnswer): number =>
+  answer.batch.status === 'PICKED' ? answer.orders.filter((o) => (o.status === 'PICKED' || o.status === 'PACKED') && !o.held && o.carrierCode !== 'MANUAL').length : 0
+export const buyLabelsWords = (n: number): string => `Buy ${n === 1 ? 'the label' : `${n} labels`}…`
+
 /** The done banner: "This batch is picked. Its shipments wait on Pack." (null while the batch is live). */
 export function doneWords(status: PickBatchStatus | string): string | null {
   if (status === 'PICKED') return 'This batch is picked. Its shipments wait on Pack.'
@@ -664,7 +669,7 @@ export function settleFrozen(f: FrozenShapes, answer: PickListAnswer | null): { 
 }
 
 export const SHAPE_DEFS: readonly { id: ShapeId; title: string; mode: 'PILE' | 'ORDER'; hint: string }[] = [
-  { id: 'single', title: 'One line each: labels first', mode: 'PILE', hint: 'Pick one pile, then Pack + print label item by item: no sorting by order. Mark the batch picked before any label is bought: a labelled shipment is skipped.' },
+  { id: 'single', title: 'One line each: labels first', mode: 'PILE', hint: 'Pick one pile, then Pack + print label item by item: no sorting by order. Mark the batch picked before any label is bought: a labelled shipment is skipped. The picked batch then has “Buy labels”: all its parcels chosen, one price, one PDF.' },
   { id: 'multi', title: 'Several lines: pick by order', mode: 'ORDER', hint: "Picked shipment by shipment, so each order's items stay together for Pack." },
 ]
 
@@ -680,7 +685,6 @@ export interface ShapeView {
   createHeld: string | undefined
 }
 
-export const BUY_LABELS_LATER = 'Coming later: buy all labels of a batch at once, in one PDF. Today: Shipments › Label to buy → Buy labels.'
 
 export function shapeView(
   groups: ShapeGroups,

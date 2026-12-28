@@ -114,6 +114,8 @@
 /* In a table, a card and a sentence there is room to go on in the next line; a row of a grid has one line. */
 :is(td, .nds-cardlist-card, .ads-lpanel) .ads-lv :is(.nm, b) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .ads-lv i { flex: none; width: 10px; height: 10px; border-radius: var(--nds-radius-xs); background: var(--lv); }
+/* It only watches what stands in it: for the look it is not there. */
+.ads-as-is { display: contents; }
 .ads-table { container-type: inline-size; min-width: 0; }
 @container (max-width: 780px) {
   .ads-table:not([data-narrow]) > table, .ads-table:not([data-narrow]) tbody, .ads-table:not([data-narrow]) tr { display: block; width: 100%; }
@@ -337,3 +339,6 @@
 .ads-phone-list .nds-cardlist-cardmeta .nds-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .h10-main .nds-banner-action { max-width: 100%; }
 .h10-main .nds-banner-action > .nds-btn { max-width: 100%; height: auto; min-height: var(--nds-control-h-sm, 28px); white-space: normal; overflow-wrap: anywhere; text-align: left; }
+
+/* A number box whose number cannot be sent: the edge of a field in error. Its words stand in the bubble. */
+span.ads-badnum { border-color: var(--nds-danger); }

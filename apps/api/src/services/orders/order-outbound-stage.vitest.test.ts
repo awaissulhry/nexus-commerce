@@ -91,6 +91,14 @@ describe('queueStateOf (lead L6: the Orders list says the Ship queue tab, never 
     expect(queueStateOf(row('o1', { shipSnoozedUntil: '2026-12-11T09:00:00Z' }), 'shipQueue', ready, NOW)).toBe('ready')
   })
 
+  it('🔴 an order without a parcel that a person holds is on hold, as its tab says; one that waits for the buyer or the channel is snoozed', () => {
+    const at = (over: object) => queueStateOf({ ...row('o1'), ...over } as never, 'shipQueue', ready, NOW)
+    expect(at({ shipSnoozeKind: 'UNTIL_RELEASED' })).toBe('held')
+    expect(at({ shipSnoozeKind: 'HOLD', shipSnoozedUntil: '2026-12-11T12:00:00Z' })).toBe('held')
+    expect(at({ shipSnoozeKind: 'SIZE_CHECK', shipSnoozedUntil: '2026-12-11T12:00:00Z' })).toBe('snoozed')
+    expect(at({ shipSnoozeKind: 'UNTIL_RELEASED', cancelOpen: 'ASKED' })).toBe('snoozed')
+  })
+
   it('no word it cannot back: off the queue, no stock read, or an order the read does not hold', () => {
     expect(queueStateOf(row('o1'), 'labelToBuy', ready, NOW)).toBeNull()
     expect(queueStateOf(row('o1'), 'shipQueue', null, NOW)).toBeNull()

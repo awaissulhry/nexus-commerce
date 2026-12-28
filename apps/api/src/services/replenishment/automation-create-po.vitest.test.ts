@@ -149,6 +149,22 @@ describe('create_po — makes one DRAFT and never sends', () => {
     await createPoAction({ type: 'create_po', supplierStrategy: 'fastest' }, ctx, live)
     expect(s.pos[0]).toMatchObject({ supplierId: 'sup-fast', totalCents: 15_000 })
   })
+
+  it("🔴 supplierStrategy 'cheapest' drafts at the lowest known price, not at the preferred supplier", async () => {
+    s.offers.push(offer('sup-no-price', 1, 0), { ...offer('sup-same', 9, 900) })
+    const dry = await createPoAction({ type: 'create_po', supplierStrategy: 'cheapest' }, ctx, { ...live, dryRun: true })
+    // How many were compared, never the amount: the test of a rule shows it to people who may not see costs.
+    expect(dry).toMatchObject({ output: { wouldCreateDraftPo: { supplierId: 'sup-same', supplierChoice: 'cheapest of 4 with a known price' } } })
+    await createPoAction({ type: 'create_po', supplierStrategy: 'cheapest' }, ctx, live)
+    expect(s.pos[0]).toMatchObject({ supplierId: 'sup-same', totalCents: 9_000 })
+  })
+
+  it("'cheapest' when nobody's price is known: the preferred supplier, and it says why", async () => {
+    s.offers = [offer('sup-pref', 30, 0), offer('sup-fast', 5, 0)]
+    expect(await createPoAction({ type: 'create_po', supplierStrategy: 'cheapest' }, ctx, { ...live, dryRun: true })).toMatchObject({ output: { wouldCreateDraftPo: { supplierId: 'sup-pref', supplierChoice: 'preferred supplier: no supplier has a known price' } } })
+    s.rule = { preferredSupplierId: null, isManufactured: false }
+    expect(await createPoAction({ type: 'create_po', supplierStrategy: 'cheapest' }, ctx, live)).toMatchObject({ ok: false, error: expect.stringContaining('No supplier') })
+  })
 })
 
 describe('create_po — no second draft', () => {

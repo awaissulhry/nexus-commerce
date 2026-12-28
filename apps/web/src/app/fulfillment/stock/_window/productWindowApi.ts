@@ -61,7 +61,7 @@ export function readBundle(productId: string, signal?: AbortSignal): Promise<Ans
   return read<ProductBundle>(`/stock/product/${encodeURIComponent(productId)}?family=true`, signal)
 }
 
-export interface BinUnits { binId: string; code: string; units: number }
+export interface BinUnits { binId: string; code: string; units: number; name?: string | null; zone?: string | null }
 
 export async function readBins(productId: string, locationId: string, signal?: AbortSignal): Promise<BinUnits[] | null> {
   const r = await read<{ items?: BinUnits[] }>(`/stock/bins/by-product?productId=${encodeURIComponent(productId)}&locationId=${encodeURIComponent(locationId)}`, signal)
@@ -101,7 +101,7 @@ export function moveStock(b: { productId: string; fromLocationId: string; toLoca
   return write<{ ok: boolean }>(`stock-move:${b.productId}:${b.fromLocationId}:${b.toLocationId}`, '/stock/transfer', b)
 }
 
-export function reserveStock(b: { productId: string; locationId: string; quantity: number; reason: 'MANUAL_HOLD' | 'PENDING_ORDER' | 'PROMOTION'; orderId?: string; ttlMs?: number }) {
+export function reserveStock(b: { productId: string; locationId: string; quantity: number; reason: 'MANUAL_HOLD' | 'PENDING_ORDER' | 'PROMOTION'; orderId?: string; ttlMs?: number; note?: string }) {
   return write<{ ok: boolean }>(`stock-reserve:${b.productId}:${b.locationId}`, '/stock/reserve', b)
 }
 

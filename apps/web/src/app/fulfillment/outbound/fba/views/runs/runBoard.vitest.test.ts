@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { TodayAnswer, TodayVoidWindow } from '../today/todayModel'
 import {
-  BOOKING_LATER_DEFAULT, bookingsOf, decisionsByCard, leftWords, nightBars, nightLabel, nightsNote, nightsOf, nightsSummary, perSkuWords,
+  BOOKING_UNREAD, bookingsOf, decisionsByCard, leftWords, nightBars, nightLabel, nightsNote, nightsOf, nightsSummary, perSkuWords,
   readDecisions, ruleOutcomes, runRowView, sendKind, sendRows, sendsOf, tally, watchOnly,
   type Bookings,
 } from './runBoard'
@@ -79,11 +79,11 @@ describe('reads', () => {
   })
   it('bookings come only from Today\'s void windows; without FB-17 the server\'s reason is kept', () => {
     expect(booked.byPlan.size).toBe(2)
-    expect(booked.later).toBe(BOOKING_LATER_DEFAULT)
+    expect(booked.later).toBe(BOOKING_UNREAD)
     const later = bookingsOf({ lastNight: { comingLater: { booked: 'FB-17 books sends' } } } as unknown as TodayAnswer)
     expect(later).toMatchObject({ later: 'FB-17 books sends' })
     expect(later.byPlan.size).toBe(0)
-    expect(bookingsOf(null).later).toBe(BOOKING_LATER_DEFAULT)
+    expect(bookingsOf(null).later).toBe(BOOKING_UNREAD)
   })
 })
 
@@ -113,8 +113,8 @@ describe('an open run: one line per send (F38)', () => {
   it('without a booking in any read, Auto\'s pass says so and holds € and void with why', () => {
     const none = bookingsOf(today([]))
     const v = sendRows(sendsOf(batch, byCard), { codeOf, bookings: none, now: NOW })
-    expect(v[0]).toMatchObject({ decision: 'Inside limits · Auto', money: '—', moneyHeld: `Coming later: ${BOOKING_LATER_DEFAULT}`, void: { kind: 'text', words: '—', held: `Coming later: ${BOOKING_LATER_DEFAULT}` } })
-    expect(v[1]).toMatchObject({ decision: 'Proposed · approved', moneyHeld: `Coming later: ${BOOKING_LATER_DEFAULT}` })
+    expect(v[0]).toMatchObject({ decision: 'Inside limits · Auto', money: '—', moneyHeld: `Not known: ${BOOKING_UNREAD}`, void: { kind: 'text', words: '—', held: `Not known: ${BOOKING_UNREAD}` } })
+    expect(v[1]).toMatchObject({ decision: 'Proposed · approved', moneyHeld: `Not known: ${BOOKING_UNREAD}` })
     expect(sendKind(sendsOf(batch, byCard)[0], none)).toBe('INSIDE')
   })
   it('the detail read adds the plan when the list had none', () => {
@@ -140,7 +140,7 @@ describe('a run time\'s row', () => {
   })
   it('a booking no read carries yet is "—" with why, never 0', () => {
     const v = runRowView(batch, sendsOf(batch, byCard), bookingsOf(today([])), TZ)
-    expect(v.booked).toEqual({ words: '—', held: `Coming later: ${BOOKING_LATER_DEFAULT}` })
+    expect(v.booked).toEqual({ words: '—', held: `Not known: ${BOOKING_UNREAD}` })
   })
   it('decisions not read: Booked and Stopped for you are "—"', () => {
     const v = runRowView(batch, sendsOf(batch, new Map()), booked, TZ, 'not read')

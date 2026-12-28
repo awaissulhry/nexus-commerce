@@ -20,15 +20,24 @@ import { currentProfileUser } from '../lib/auth/current-user.js'
  *       phase; the destructive action belongs to Phase I (when
  *       multi-user auth ships).
  *
+ *   Requests of buyers (services/privacy/buyer-privacy.service.ts). What is looked for stands in the BODY: an address in a web
+ *   address would stay in the logs of every server on the way.
+ *   GET    /api/settings/privacy/requests            the eBay deletion notices of this business, without personal data
+ *   POST   /api/settings/privacy/buyer/look          { q | orderId } → what we hold, what may go, what stays
+ *   POST   /api/settings/privacy/buyer/file          { q | orderId, format: 'print' | 'json' } → the file
+ *   POST   /api/settings/privacy/buyer/forget        { q | orderId, proof, word } → what may go, goes
+ *
  * Synchronous JSON export is sufficient for GDPR Article 20
  * portability requirements. A real ZIP / async-worker variant is a
  * follow-up; the schema supports it via DataExportRequest.format.
  */
 
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import prisma from '../db.js'
 import { writeSettingsAudit } from '../utils/settings-audit.js'
 import { ORDER_KEEP_MIN_DAYS } from '../services/orders/order-retention.js'
+import { buyerFile, forgetBuyer, lookAtBuyer, PrivacyRefusal } from '../services/privacy/buyer-privacy.service.js'
+import { listPrivacyRequests } from '../services/privacy/customer-privacy.service.js'
 
 // ─── Retention defaults ──────────────────────────────────────────
 // Existing configured order floor. Orders are outside the automatic sweep;
@@ -387,6 +396,33 @@ const settingsPrivacyRoutes: FastifyPluginAsync = async (fastify) => {
       fastify.log.error({ err }, '[settings/privacy/consent POST] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
+  })
+
+  // ────────────────────────────────────────────────────────────
+  // REQUESTS OF BUYERS
+  // ────────────────────────────────────────────────────────────
+
+  type Buyer = { Body: { q?: unknown; orderId?: unknown; format?: unknown; proof?: unknown; word?: unknown } }
+  const refused = (reply: FastifyReply, error: unknown) => {
+    if (error instanceof PrivacyRefusal) return reply.code(error.statusCode).send({ error: error.message })
+    throw error
+  }
+  fastify.get('/settings/privacy/requests', async () => {
+    const { rows } = await listPrivacyRequests({ channel: 'EBAY' }, { take: 20 })
+    return { requests: rows.map((row) => ({ id: row.id, at: row.createdAt.toISOString(), waits: row.status === 'REVIEW_REQUIRED' || row.status === 'HELD', orderId: row.evidenceOrder?.id ?? null, number: row.evidenceOrder?.channelOrderId ?? null })) }
+  })
+  fastify.post<Buyer>('/settings/privacy/buyer/look', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store')
+    try { return await lookAtBuyer(request.body ?? {}) } catch (error) { return refused(reply, error) }
+  })
+  fastify.post<Buyer>('/settings/privacy/buyer/file', async (request, reply) => {
+    try {
+      const file = await buyerFile(request.body ?? {}, request.body?.format === 'json' ? 'json' : 'print')
+      return reply.header('Cache-Control', 'private, no-store').header('Content-Type', file.mime).header('Content-Disposition', `attachment; filename="${file.name}"`).send(file.body)
+    } catch (error) { return refused(reply, error) }
+  })
+  fastify.post<Buyer>('/settings/privacy/buyer/forget', async (request, reply) => {
+    try { return await forgetBuyer(request.body ?? {}) } catch (error) { return refused(reply, error) }
   })
 
   // ────────────────────────────────────────────────────────────

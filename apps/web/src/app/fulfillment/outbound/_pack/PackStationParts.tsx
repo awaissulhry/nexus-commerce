@@ -44,10 +44,10 @@ export function MoveControl({ item, move, onStep }: { item: PackItem; move: numb
   )
 }
 
-/** Scan log: what this screen counted, newest first. Nexus does not store it (the pack call takes no scan log). */
+/** Scan log: what this screen counted, newest first. It goes with "Mark packed" into the history of the order (parcel-change.service.ts). */
 export function ScanLog({ log }: { log: readonly string[] }) {
   return (
-    <Card header="Scan log" description="On this screen only: Nexus does not store it yet" headingLevel={2}>
+    <Card header="Scan log" description="Kept in the history of the order when you pack" headingLevel={2}>
       {log.length > 0 ? (
         <ul className={s.scanlog} aria-label="Scans">
           {log.slice(0, LOG_SHOWN).map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}

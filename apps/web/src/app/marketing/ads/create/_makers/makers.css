@@ -10,9 +10,8 @@
 .mk-w120 { width: 120px; }
 .mk-w230 { width: 230px; }
 :is(.mk-w64, .mk-w90, .mk-w120, .mk-w230) > * { width: 100%; min-width: 0; }
-/* A name to write takes all the room of its cell. */
-.mk-full { display: flex; min-width: 0; }
-.mk-full > * { flex: 1; min-width: 0; }
+/* A name to write takes all the room of its cell, and a second line where it needs one. */
+.nds-textarea.mk-name-area { min-height: var(--nds-control-h-sm); padding: calc((var(--nds-control-h-sm) - 2px - 1.35em) / 2) 9px; font-size: var(--nds-font-size-sm-plus); line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; resize: none; }
 .mk-over { color: var(--nds-danger-strong, var(--nds-danger)); font-weight: var(--nds-font-weight-semibold); }
 .mk-warnic { flex: none; color: var(--nds-warning-strong, var(--nds-warning)); }
 .mk-lv { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; }

@@ -17,6 +17,10 @@ describe('a name that ends in "…"', () => {
 
 describe('its bubble', () => {
   const view = { width: 400, height: 600 }, bubble = { width: 200, height: 40 }
+  it('of a field stands under it, so that its label can be read; over it only when there is no room below', () => {
+    expect(bubbleAt({ left: 100, width: 100, top: 300, bottom: 320 }, bubble, view, true)).toMatchObject({ top: 328, below: true })
+    expect(bubbleAt({ left: 100, width: 100, top: view.height - 40, bottom: view.height - 10 }, bubble, view, true)).toMatchObject({ below: false })
+  })
   it('stands over the middle of the name', () => { expect(bubbleAt({ left: 100, width: 100, top: 300, bottom: 320 }, bubble, view)).toEqual({ left: 50, top: 252, arrow: 100, below: false }) })
   it('stays in the window at its edges, and goes under the name when there is no room above', () => {
     expect(bubbleAt({ left: 380, width: 20, top: 300, bottom: 320 }, bubble, view)).toMatchObject({ left: 192, arrow: 190 })

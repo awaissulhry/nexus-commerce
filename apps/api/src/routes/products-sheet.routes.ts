@@ -30,7 +30,7 @@ import { dictionaryVersion } from '../services/pim/dictionary-version.js'
 import { encodePooledSheetCells, encodeSheetCells } from '@nexus/shared/sheet-cell-wire'
 import { FEATURES as F } from '@nexus/shared/permissions'
 import { outsideDatabaseTransaction } from '../lib/database-context.js'
-import { financialSight, getCatalogueSheet } from '../services/pim/studio-catalogue-sheet.service.js'
+import { financialSight, getCatalogueSheet, LISTED_FILTERS } from '../services/pim/studio-catalogue-sheet.service.js'
 import { withSelectedReferenceNames } from '../services/pim/sheet-reference-names.js'
 import { ScopeNotAvailableError } from '../services/pim/studio-sheet.service.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
@@ -127,7 +127,7 @@ const productsSheetRoutes: FastifyPluginAsync = async (fastify) => {
   /**
    * Bulk Operations (C2) — the studio's own sheet for a PAGE of families: the same rows, columns, cells and compact wire
    * as `GET /products/:id/studio/sheet`, paged by family (never split), with the page's counts. Shared product, or one
-   * channel × market (`channel`, `accountId`, `listed=yes|no`). `rootIds` reads exact families back (≤ 200).
+   * channel × market (`channel`, `accountId`, `listed=yes|no|waiting|blocked`). `rootIds` reads exact families back (≤ 200).
    */
   fastify.get('/products/studio/sheet', async (request, reply) => {
     const q = request.query as Record<string, unknown>
@@ -139,10 +139,11 @@ const productsSheetRoutes: FastifyPluginAsync = async (fastify) => {
       q[name] === undefined || q[name] === '' ? undefined : q[name] === allowed ? allowed : null
     const basePrice = oneOf('basePrice', 'none')
     const readiness = oneOf('readiness', 'missing')
-    const listed = q.listed === undefined || q.listed === '' ? undefined : q.listed === 'yes' || q.listed === 'no' ? q.listed : null
+    const listed = q.listed === undefined || q.listed === '' ? undefined : LISTED_FILTERS.find((one) => one === q.listed) ?? null
     if (basePrice === null) return reply.code(400).send({ error: 'invalid_filter', message: 'basePrice takes only "none"' })
     if (readiness === null) return reply.code(400).send({ error: 'invalid_filter', message: 'readiness takes only "missing"' })
-    if (listed === null) return reply.code(400).send({ error: 'invalid_filter', message: 'listed takes "yes" or "no"' })
+    if (listed === null) return reply.code(400).send({ error: 'invalid_filter', message: `listed takes ${LISTED_FILTERS.join(', ')}` })
+    if (q.priceFollows && q.priceFollows !== 'yes' && q.priceFollows !== 'no') return reply.code(400).send({ error: 'invalid_filter', message: 'priceFollows takes yes or no' })
     // PAGE-2b: listedOn=EBAY:IT[:yes|no],… · priceMin / priceMax · stock=in,low,out (wrong values → 400 invalid_filter).
     const listedOn = csv(q.listedOn).map(parseListedOn)
     if (listedOn.some((c) => c === null)) return reply.code(400).send({ error: 'invalid_filter', message: 'listedOn takes CHANNEL:MARKET or CHANNEL:MARKET:yes|no, e.g. EBAY:IT' })
@@ -162,6 +163,7 @@ const productsSheetRoutes: FastifyPluginAsync = async (fastify) => {
         channel: q.channel ? String(q.channel) : undefined,
         accountId: q.accountId ? String(q.accountId) : undefined,
         listed,
+        priceFollows: (q.priceFollows || undefined) as 'yes' | 'no' | undefined,
         locale: q.locale ? String(q.locale) : undefined,
         page: q.page === undefined ? undefined : Number(q.page),
         limit: q.limit === undefined ? undefined : Number(q.limit),

@@ -9,7 +9,8 @@ import type { FilterDimension } from '@/design-system/patterns'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage, marketName, useWhere } from '../_frame'
-import { NEEDS_MONEY } from '../_shared/whole'
+import { usePermission } from '@/lib/auth/AuthProvider'
+import { NEEDS_LEAVES, NEEDS_MONEY } from '../_shared/whole'
 import { Tiles } from '../_parts/money/Tiles'
 import { Card } from '../_parts/Card'
 import { ListCard, TOTALS_ID } from '../_parts/ListCard'
@@ -54,6 +55,9 @@ function NotMade({ id, not }: { id: string; not: NonNullable<ReturnType<typeof n
     </AdsPage>
   )
 }
+/** What a hidden number needs: who sees what the ads cost still may not see what a sale leaves. */
+const useNeeds = () => (usePermission('financials.adspend.view') ? NEEDS_LEAVES : NEEDS_MONEY)
+
 function Made({ reportId }: { reportId: string }) {
   const [q, put] = useAddress(), where = useWhere(), amazon = whereAsked('amazon', where), ready = where.ready && where.list.state !== 'reading', said = reportSaid(reportId), router = useRouter(), win = WINDOWS.find((w) => w === q.get('win')) ?? null, savedId = q.get('saved'), how = compareOf(q.get('cmp'))
   // ── what is asked ──
@@ -119,7 +123,7 @@ function Made({ reportId }: { reportId: string }) {
 
 /** The tiles, and the picture of the ones that are pressed: two in one, more than two each in its own. */
 function Numbers({ summary: s, error, again, noun, onCurrency }: { summary: SummaryResult | null; error: string | null; again: () => void; noun: string; onCurrency: (c: string) => void }) {
-  const [pick, setPick] = useState<string[] | null>(null)
+  const [pick, setPick] = useState<string[] | null>(null), needs = useNeeds()
   if (error && !s) return <NotRead what="The sums and the picture" onRetry={again}>The lines below are right. {error}</NotRead>
   if (!s) return <><Skeleton height={104} /><Skeleton height={300} /></>
   const metrics = s.metrics.slice(0, TILES), M = new Map(metrics.map((m) => [m.id, m])), shown = (pick ?? firstOf(metrics)).filter((id) => M.has(id) && !M.get(id)!.hidden), on = shown.length ? shown : firstOf(metrics).slice(0, 1), say = (id: string, whole = false) => (v: number) => numberSaid(v, id, M.get(id)!.format, s.currency, whole), label = (id: string) => columnSaid({ id, label: M.get(id)!.label })
@@ -129,9 +133,9 @@ function Numbers({ summary: s, error, again, noun, onCurrency }: { summary: Summ
   return (
     <>
       {(s.currencies?.length ?? 0) > 1 && <div className="ads-row"><span className="ads-sub">Your markets pay in {s.currencies!.length} currencies, which are never one sum. The numbers on top are in</span><Listbox size="sm" width={96} ariaLabel="Currency" value={s.currency} onChange={onCurrency} options={s.currencies!.map((c) => ({ value: c, label: c }))} /></div>}
-      <Tiles metrics={metrics.map((m) => (m.hidden ? { label: label(m.id), value: '–', hint: NEEDS_MONEY } : { label: label(m.id), value: m.current == null ? 'None' : numberSaid(m.current, m.id, m.format, s.currency, true), accent: on.includes(m.id) ? color(m.id) : undefined, ...(by(m) ? { delta: { value: by(m), tone: tone(m) } } : {}), ...(m.previous != null ? { hint: `before ${numberSaid(m.previous, m.id, m.format, s.currency, true)}` } : {}), trend: { values: s.series.map((r) => (typeof r[m.id] === 'number' ? (r[m.id] as number) : null)).filter((v): v is number => v !== null), label: `${label(m.id)}, ${title.toLowerCase()}` }, active: on.includes(m.id), title: 'Press to show it in the picture below', onClick: () => setPick(on.includes(m.id) ? (on.length > 1 ? on.filter((x) => x !== m.id) : on) : [...on, m.id]) }))} />
+      <Tiles metrics={metrics.map((m) => (m.hidden ? { label: label(m.id), value: '–', hint: needs } : { label: label(m.id), value: m.current == null ? 'None' : numberSaid(m.current, m.id, m.format, s.currency, true), accent: on.includes(m.id) ? color(m.id) : undefined, ...(by(m) ? { delta: { value: by(m), tone: tone(m) } } : {}), ...(m.previous != null ? { hint: `before ${numberSaid(m.previous, m.id, m.format, s.currency, true)}` } : {}), trend: { values: s.series.map((r) => (typeof r[m.id] === 'number' ? (r[m.id] as number) : null)).filter((v): v is number => v !== null), label: `${label(m.id)}, ${title.toLowerCase()}` }, active: on.includes(m.id), title: 'Press to show it in the picture below', onClick: () => setPick(on.includes(m.id) ? (on.length > 1 ? on.filter((x) => x !== m.id) : on) : [...on, m.id]) }))} />
       <Card title={title} sub={on.length <= 2 ? 'Press a number above to add it or take it away.' : 'More than two: each one gets its own small picture.'}>
-        {!on.length ? <EmptyState title="No picture" description={`${NEEDS_MONEY}: all numbers of this report are money.`} /> : !rows.length ? <EmptyState title="No picture" description={s.timeSeries ? 'No line in these days.' : 'A line of this report covers its own days, so there is no day by day. The sums above are exact.'} />
+        {!on.length ? <EmptyState title="No picture" description={`${needs}: all numbers of this report are money.`} /> : !rows.length ? <EmptyState title="No picture" description={s.timeSeries ? 'No line in these days.' : 'A line of this report covers its own days, so there is no day by day. The sums above are exact.'} />
           : on.length <= 2 ? <Graph key={on.join()} data={rows} xKey="day" height={230} left={axis(on[0]!, 'left')} right={axis(on[1] ?? on[0]!, on[1] && !same ? 'right' : 'left')} />
             : <div className="ads-i-small">{on.map((id) => <div key={id}><span className="ads-row"><b className="ads-grow">{label(id)}</b><span>{M.get(id)!.current == null ? 'None' : say(id, true)(M.get(id)!.current!)}</span></span><Sparkline fluid shape="line" height={70} values={s.series.map((r) => (typeof r[id] === 'number' ? (r[id] as number) : null))} label={label(id)} format={say(id)} /><span className="ads-row ads-small ads-sub"><span className="ads-grow">{rows[0]!.day}</span><span>{rows.at(-1)!.day}</span></span></div>)}</div>}
         {s.comparedWindow?.todayLeftOut && <p className="ads-small ads-sub">Today is not in the change: its numbers are not complete.</p>}
@@ -143,7 +147,7 @@ function Numbers({ summary: s, error, again, noun, onCurrency }: { summary: Summ
 type Own = { markets: string[] | null; adProducts: string[]; groupBy: string[]; columns: string[]; sortCol: string | null; sortDir: 'asc' | 'desc'; page: number; pageSize: number }
 /** The lines. The server groups, sorts and turns the pages; the list asks it, and shows what came. */
 function Lines({ result: r, busy, noun, reportId, text, onText, own, markets, onChange, asksToday }: { result: ReportResult | null; busy: boolean; noun: string; reportId: string; text: string; onText: (s: string) => void; own: Own; markets: readonly string[]; onChange: (next: Partial<Own>) => void; asksToday: boolean }) {
-  const table = useRef<GridApi<Row> | null>(null), tell = useRef(onChange); tell.current = onChange
+  const table = useRef<GridApi<Row> | null>(null), tell = useRef(onChange), needs = useNeeds(); tell.current = onChange
   const by = r?.applied.groupBy ?? [], dims = r?.columns.filter((c) => c.kind === 'dimension') ?? [], metricIds = r?.columns.filter((c) => c.kind === 'metric').map((c) => c.id) ?? [], sort = r?.applied.sort, currency = r?.currency ?? 'EUR', own_ = by.length > 0 && !own.groupBy.length, words = own_ ? noun : 'lines'
   const say = (row: Row | undefined, c: ColumnMeta) => (!row ? '' : valueSaid(row[c.id], c, String(row.currency ?? currency)))
   const rows = useMemo(() => r?.rows.map((x, i): Row => ({ ...x, id: `${r.page}:${i}` })) ?? null, [r])
@@ -154,9 +158,9 @@ function Lines({ result: r, busy, noun, reportId, text, onText, own, markets, on
     return [
       ...dims.map((c, i): ColDef<Row> => ({ colId: c.id, headerName: columnSaid(c), headerTooltip: c.help, ...(c === first ? { flex: 1, minWidth: 240 } : { width: c.format === 'date' ? 104 : c.id === 'categoryNodeName' ? 230 : 130 }), cellClass: 'nds-ag-cell', comparator: () => 0, ...at(c), valueGetter: (p) => p.data?.[c.id],
         cellRenderer: (p: { data: Row }) => (p.data.id === TOTALS_ID ? (i ? null : <b>All {linesSaid(r.total, words)}</b>) : c.id === link && p.data[c.id] ? <AdsLink className="ads-link" href={`/marketing/ads/campaigns?level=campaigns&chs=amazon&q=${encodeURIComponent(String(p.data[c.id]))}`}>{String(p.data[c.id])}</AdsLink> : <>{say(p.data, c)}</>) })),
-      ...r.options.columns.filter((c) => c.kind === 'metric').map((c): ColDef<Row> => ({ colId: c.id, headerName: columnSaid(c), headerTooltip: c.hidden ? NEEDS_MONEY : c.help, sortable: !c.hidden, width: 116, hide: !metricIds.includes(c.id), type: 'rightAligned', comparator: () => 0, ...at(c), valueGetter: (p) => p.data?.[c.id], valueFormatter: (p) => (p.data ? say(p.data, c) : '') })),
+      ...r.options.columns.filter((c) => c.kind === 'metric').map((c): ColDef<Row> => ({ colId: c.id, headerName: columnSaid(c), headerTooltip: c.hidden ? needs : c.help, sortable: !c.hidden, width: 116, hide: !metricIds.includes(c.id), type: 'rightAligned', comparator: () => 0, ...at(c), valueGetter: (p) => p.data?.[c.id], valueFormatter: (p) => (p.data ? say(p.data, c) : '') })),
     ]
-  }, [r]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r, needs]) // eslint-disable-line react-hooks/exhaustive-deps
   // The order and the columns a person chooses in the table are questions to the server.
   const saved = useMemo(() => ({ initialState: undefined, bind: (api: GridApi<Row>) => {
     api.addEventListener('sortChanged', (e: { source?: string }) => { if (e.source === 'api' || e.source === 'gridOptionsChanged' || e.source === 'gridOptionsUpdated') return; const s = api.getColumnState().find((c) => c.sort); tell.current({ sortCol: s?.colId ?? null, sortDir: s?.sort === 'asc' ? 'asc' : 'desc' }) })

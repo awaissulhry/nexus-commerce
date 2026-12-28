@@ -2,7 +2,6 @@
  * Outbound v2 — the reasons a held button gives (P1-wave1 §1b). A held button is the DS `Button heldReason`: it stays
  * visible, `aria-disabled`, and its tooltip / `aria-description` is this sentence. Pure: Node tests import it.
  *
- *   comingLater(reason?)                     a control drawn on the boards whose backend is not built yet
  *   needsPermission(permission, action)      "You need the Manage outbound permission to change the ship queue."
  *   PURGE_PERMISSION, PURGE_HELD              deleting for ever is its own right on every page (the API: `admin.purge`)
  */
@@ -11,12 +10,6 @@
 function sentence(words: string): string {
   const w = words.trim()
   return /[.!?…]$/.test(w) ? w : `${w}.`
-}
-
-/** "Coming later." or "Coming later: <reason>." — a not-yet-built action, kept on screen as the roadmap. */
-export function comingLater(reason?: string | null): string {
-  const r = reason?.trim()
-  return r ? sentence(`Coming later: ${r}`) : 'Coming later.'
 }
 
 /** needsPermission('Manage outbound', 'change the ship queue') → "You need the Manage outbound permission to change the ship queue." */

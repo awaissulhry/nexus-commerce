@@ -652,7 +652,7 @@ async function commitChannelLanguage(
     }
 
     if (res.status === 404 || res.status === 501) {
-      return { ok: false, reason: 'The channel write path is not deployed yet (PES.5)' }
+      return { ok: false, reason: 'This listing is not here any more. Reload the page.' }
     }
     if (res.status === 409) {
       if (['AMBIGUOUS_CONNECTION', 'LISTING_SCOPE_MISMATCH'].includes(body?.code ?? body?.error)) {
@@ -772,7 +772,7 @@ export async function addListingAlias(input: {
     const res = sent.response
     const body = sent.body
     if (res.status === 404 || res.status === 501) {
-      return { ok: false, reason: 'The alias route is not deployed yet (PES.5 §3.4)' }
+      return { ok: false, reason: 'This listing is not here any more. Reload the page.' }
     }
     if (!res.ok) return { ok: false, reason: body?.message || body?.error || `Refused (HTTP ${res.status})`, ...(keepsKey(res.status, body) ? { unknown: true } : {}) }
     return { ok: true, alias: body as AliasGroup }
@@ -803,7 +803,7 @@ export async function updateListingAlias(input: {
       body: JSON.stringify(patch),
     })
     if (res.status === 404 || res.status === 501) {
-      return { ok: false, reason: 'The alias route is not deployed yet (PES.5 §3.4)' }
+      return { ok: false, reason: 'This listing is not here any more. Reload the page.' }
     }
     if (!res.ok) {
       const body = await res.json().catch(() => null)

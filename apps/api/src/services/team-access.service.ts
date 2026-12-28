@@ -21,6 +21,7 @@ import {
   assertRoleEditable,
   assertRoleDeletable,
   assertValidPermissions,
+  GuardrailError,
 } from '../lib/auth/team-guardrails.js'
 import { OWNER_ROLE_KEY, SYSTEM_ROLES } from '@nexus/shared/permissions'
 
@@ -177,14 +178,14 @@ export async function createRole(opts: {
 
 export async function updateRole(
   roleId: string,
-  patch: { name?: string; description?: string; permissions?: string[]; requireMfa?: boolean },
+  patch: { name?: string; description?: string; permissions?: string[]; requireMfa?: boolean; /** The rights the window showed: others stand now = nothing is saved. */ seen?: string[] },
 ): Promise<void> {
   const role = await (prisma as any).role.findUnique({ where: { id: roleId }, select: { key: true, isSystem: true } })
   if (!role) throw new Error('Role not found')
   assertRoleEditable(role)
   if (patch.permissions) assertValidPermissions(patch.permissions)
-  await (prisma as any).role.update({
-    where: { id: roleId },
+  const saved = await (prisma as any).role.updateMany({
+    where: { id: roleId, ...(patch.permissions !== undefined && patch.seen !== undefined ? { permissions: { equals: patch.seen } } : {}) },
     data: {
       ...(patch.name !== undefined ? { name: patch.name } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
@@ -192,6 +193,7 @@ export async function updateRole(
       ...(patch.requireMfa !== undefined ? { requireMfa: patch.requireMfa } : {}),
     },
   })
+  if (saved.count === 0) throw new GuardrailError('role_changed', 'Somebody changed the rights of this role meanwhile. Nothing was saved: open it again to see what stands now.')
   // A permission change affects everyone holding the role.
   if (patch.permissions !== undefined) await bumpUsersWithRole(roleId)
 }

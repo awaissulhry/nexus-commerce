@@ -7,10 +7,8 @@
  * lists the sends, whoever started them), then what ran by itself last night, then the FBA cover per
  * market, the capacity used this month and the next run.
  *
- * Honest about what is not built (RULING L6): a field the server names in a section's `comingLater` (booking, € since the
- * run, void windows, the carrier, Amazon's option expiry, m³ at Amazon) is drawn where the board draws it, held, with the
- * server's own reason — FB-17 fills booking, € since the run, the void windows, the carrier and the option expiry, so they
- * leave `comingLater` by themselves. The emergency stop, Start again, Book and Void now are FB-17's routes
+ * Honest about what the server does not know: a field it names in a section's `comingLater` (or a type's `unknown`: m³ at
+ * Amazon when a SKU has no size) is drawn as "—" with the server's own reason, never as 0. The emergency stop, Start again, Book and Void now are FB-17's routes
  * (`stopVoidModel.ts`). Nothing here changes an Amazon FBA quantity.
  */
 import { FBA_EXCEPTION_TITLES } from '@nexus/shared/fba-exceptions'
@@ -19,6 +17,7 @@ import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 
 import { needPress } from '../../send/fromNeed'
 import { crossLinkHref } from '../../../../_area/links'
+import { stockHref } from '../../../../stock/_lib/stockRoutes'
 import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
 import type { StatusTone } from '../../../../_ui/statusTone'
 import { ageWords } from '../../fbaBoardModel'
@@ -108,6 +107,8 @@ export interface TodayLow {
   productIds: string[]
   /** Low, and the own warehouse has nothing free to send. */
   noOwnStock: number
+  /** Low, but a person snoozed their suggested sends: no run proposes them (not in `skus`). Missing: an older server. */
+  snoozed?: number
   /** Low, but no units to send could be worked out. */
   notWorkedOut: number
   /** SKUs Amazon gave no number for: not known if they are low. */
@@ -129,7 +130,7 @@ export interface TodayCapacityMarket {
   enteredAt: string | null
   staleDays: number | null
   stale: boolean
-  types: Array<{ type: string; limitM3: number; atAmazonM3: number | null; bookedLastNightM3: number | null; leftM3: number | null }>
+  types: Array<{ type: string; limitM3: number; atAmazonM3: number | null; bookedLastNightM3: number | null; leftM3: number | null; /** Why it is not known: a SKU without a size, old limits, …. */ unknown?: string | null }>
 }
 export type Later = Record<string, string>
 export interface TodayVoidWindow {
@@ -195,12 +196,13 @@ export function parseToday(body: unknown): TodayAnswer | null {
   return { ...t, needsYou: { ...t.needsYou, sends: Array.isArray(t.needsYou.sends) ? t.needsYou.sends : [] } }
 }
 
-/* ── words that come later (RULING L6) ──────────────────────────────────────────────────────────── */
+/* ── what the server does not know ─────────────────────────────────────────────────────────────── */
 
-export const COMING_LATER = 'Coming later'
-/** The reason a field waits, from the section's `comingLater` (the server's own words), or null when it is filled. */
+/** A number the server does not have: said so, with the server's own reason beside it, never a 0. */
+export const NOT_KNOWN = 'Not known'
+/** Why the server does not know a field, from the section's `comingLater` (its own words), or null when it does. */
 export const laterOf = (later: Later | null | undefined, key: string): string | null => (later && typeof later[key] === 'string' ? later[key] : null)
-export const laterWords = (reason: string) => `${COMING_LATER}: ${reason}`
+export const laterWords = (reason: string) => `${NOT_KNOWN}: ${reason}`
 
 /* ── time words (Europe/Rome) ───────────────────────────────────────────────────────────────────── */
 
@@ -338,7 +340,7 @@ export interface CardView {
   /** "7 of 8 checks held" (the checks that passed are counted, not listed, by the read). */
   heldWords: string | null
   fixes: FixView[]
-  /** When Amazon's options end; else why it is not known yet (Coming later). */
+  /** When Amazon's options end; else why it is not known. */
   expiry: { at: string | null; later: string | null }
   decided: string | null
 }
@@ -353,6 +355,8 @@ export function openFixHref(page: string | undefined, card: Pick<TodayCard, 'pro
     case 'RUN_LOG': return `${FBA_HOME}?view=runs`
     case 'REPLENISHMENT': return crossLinkHref('replenishFba')
     case 'INBOUND': return crossLinkHref('inbound')
+    // "Ask Amazon now": the read line of Stock › Amazon FBA.
+    case 'FBA_STOCK': return stockHref('amazonFba')
     // A SKU's listing, case pack or weight: the FBA SKUs view (each SKU's window holds them).
     default: return `${FBA_HOME}?view=skus`
   }
@@ -367,11 +371,8 @@ export interface DecideContext {
 /** What a fix button does: decide on the card, open a page, or held with why. */
 export function fixAction(fix: TodayFix, card: TodayCard, ctx: DecideContext): FixAction {
   if (fix.kind === 'LATER') {
-    // comesWith is either a build step ("FB-18") or the server's own sentence (e.g. "Pallets are off for this market: …").
-    const step = !fix.comesWith || /^FB-\d/.test(fix.comesWith)
-    return { kind: 'held', reason: step
-      ? `${COMING_LATER}${fix.comesWith ? ` (${fix.comesWith})` : ''}: "${fix.words}" is not built yet. Nothing is booked from here.`
-      : `${(fix.comesWith ?? "").replace(/\.$/, '')}. Nothing is booked from here.` }
+    // The server's own sentence why not now (e.g. "Pallets are off for this market: …").
+    return { kind: 'held', reason: `${(fix.comesWith ?? `"${fix.words}" is not possible here`).replace(/\.$/, '')}. Nothing is booked from here.` }
   }
   if (fix.kind === 'OPEN') return { kind: 'link', href: openFixHref(fix.page, card) }
   if (fix.who === 'NEVER') return { kind: 'held', reason: 'Nobody may let this through: it is fixed for every send.' }
@@ -482,7 +483,7 @@ export interface LastNightView {
   tiles: Tile[]
   /** Booked sends whose void window is open (F37 rows: €, who booked, the deadline, Void now), soonest end first. */
   voidRows: TodayVoidWindow[]
-  /** Booked sends and their void windows when the server still lists them as coming later (its reason), else null. */
+  /** Why the server does not know the booked sends and their void windows; null = it does. */
   bookedLater: string | null
   skipped: { title: string; words: string } | null
 }
@@ -506,15 +507,15 @@ export function lastNightView(t: TodayAnswer): LastNightView | null {
   const tiles: Tile[] = [
     {
       id: 'booked', label: 'Sends booked', value: n.booked.count === null ? '—' : String(n.booked.count), later: bookedLater,
-      hint: n.booked.count === null ? COMING_LATER : `${n.booked.byAuto ?? 0} by Auto · ${n.booked.byPerson ?? 0} by a person`,
+      hint: n.booked.count === null ? NOT_KNOWN.toLowerCase() : `${n.booked.byAuto ?? 0} by Auto · ${n.booked.byPerson ?? 0} by a person`,
     },
     {
       id: 'spent', label: `Spent since ${runAt}`, value: n.spentSinceRunCents === null ? '—' : euros(n.spentSinceRunCents), later: spentLater,
-      hint: n.spentSinceRunCents === null ? `${COMING_LATER} · ${month}` : month,
+      hint: month,
     },
     {
       id: 'void', label: 'Void windows open', value: n.voidWindowsOpen === null ? '—' : String(n.voidWindowsOpen), later: voidLater,
-      hint: n.voidWindowsOpen === null ? COMING_LATER : n.voidWindowsOpen === 0 ? 'none open' : 'Void now on each send below',
+      hint: n.voidWindowsOpen === null ? NOT_KNOWN.toLowerCase() : n.voidWindowsOpen === 0 ? 'none open' : 'Void now on each send below',
     },
     {
       id: 'watched', label: 'Watched only', value: String(n.watchedOnly.sends.length), later: null,
@@ -583,7 +584,7 @@ export interface CapacityRow {
   label: string
   limit: number
   limitLabel: string
-  /** At Amazon and booked last night; null = not known (Coming later). */
+  /** At Amazon and booked last night; null = not known (`later` says why). */
   atAmazon: number | null
   booked: number | null
   words: string
@@ -601,10 +602,10 @@ export function capacityViews(t: TodayAnswer): CapacityView[] {
   return t.capacity.markets.map((m) => {
     const rows = m.types.map((ty): CapacityRow => {
       const known = ty.atAmazonM3 !== null && ty.leftM3 !== null
-      const reason = known ? null : laterOf(later, 'atAmazonM3') ?? laterOf(later, 'leftM3')
+      const reason = known ? null : ty.unknown ?? laterOf(later, 'atAmazonM3') ?? laterOf(later, 'leftM3') ?? 'Nexus could not work out what is at Amazon'
       const words = known
         ? `${m3(ty.atAmazonM3!)} at Amazon + ${m3(ty.bookedLastNightM3 ?? 0)} booked last night · ${m3(ty.leftM3!)} left`
-        : `limit ${m3(ty.limitM3)} · at Amazon and left: ${COMING_LATER}`
+        : `limit ${m3(ty.limitM3)} · what is left is not known`
       return {
         type: ty.type, label: STORAGE_WORDS[ty.type] ?? ty.type, limit: ty.limitM3, limitLabel: `Limit ${m3(ty.limitM3)}`,
         atAmazon: ty.atAmazonM3, booked: ty.bookedLastNightM3, words, later: reason,
@@ -670,7 +671,7 @@ export function noRunWords(t: TodayAnswer): string {
 }
 
 export interface LowLine {
-  id: 'send' | 'noStock' | 'waits' | 'notWorkedOut' | 'notRead' | 'failed'
+  id: 'send' | 'snoozed' | 'noStock' | 'waits' | 'notWorkedOut' | 'notRead' | 'failed'
   words: string
   /** What the send button takes (`LowStockSend`); null = no send from this line. */
   send: Pick<TodayLow, 'skus' | 'units' | 'productIds'> | null
@@ -694,6 +695,10 @@ export function lowLines(t: TodayAnswer, now: number, timeZone?: string): LowLin
       send: { skus: low.skus, units: low.units, productIds: low.productIds }, link: null,
     })
   }
+  if (low.snoozed) lines.push({
+    id: 'snoozed', words: `${are(low.snoozed)} at Amazon and snoozed: Nexus does not suggest a send for ${low.snoozed === 1 ? 'it' : 'them'}.`,
+    send: null, link: { label: `Show the snoozed ${low.snoozed === 1 ? 'SKU' : 'SKUs'}`, href: `${FBA_HOME}?view=proposals` },
+  })
   if (low.noOwnStock > 0) lines.push({ id: 'noStock', words: `${are(low.noOwnStock)} and you have no stock to send.`, send: null, link: { label: 'Open Replenishment', href: crossLinkHref('replenishFba') } })
   if (low.notWorkedOut > 0) lines.push({ id: 'notWorkedOut', words: `${are(low.notWorkedOut)}, but Nexus could not work out how many to send.`, send: null, link: toSkus })
   if (low.notRead > 0) lines.push({ id: 'notRead', words: `Could not check ${plural(low.notRead, 'SKU')}: Amazon gave no stock number for ${low.notRead === 1 ? 'it' : 'them'}.`, send: null, link: toSkus })
@@ -702,13 +707,13 @@ export function lowLines(t: TodayAnswer, now: number, timeZone?: string): LowLin
 
 /** The market the server sends to when the press names none. */
 const LOW_MARKET = 'IT'
-/** The low SKUs' button: they are on no draft, so an open draft of the market the press sends to takes them all in. */
+/** The low SKUs' button: they are on no draft, so the open draft of the market the press sends to takes them all in — the
+ *  newest one when there are more (the server lists them newest first, and fills that one). */
 export function lowPress(t: TodayAnswer, low: NonNullable<LowLine['send']>): { label: string; shown: number | null; joins: string | null } {
   const drafts = t.needsYou.sends.filter((x) => x.status === 'DRAFT' && x.market === LOW_MARKET)
-  const units = drafts.reduce((n, d) => n + d.units, 0)
   return {
     ...needPress(low, drafts.map((d) => ({ units: d.units, lines: [] }))),
-    joins: drafts.length === 0 ? null : `They join the open draft (${plural(units, 'unit')}).`,
+    joins: drafts.length === 0 ? null : `They join the ${drafts.length === 1 ? 'open draft' : `newest of the ${drafts.length} open drafts`} (${plural(drafts[0].units, 'unit')}).`,
   }
 }
 

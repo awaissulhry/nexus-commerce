@@ -10,7 +10,7 @@ import {
   TEAMMATE, draftMarket, marketHeld, writeOutcome,
   NOTICES, R4, WRITES_OFF_WORDS, activityItems, withoutCodeNames, addedSkus, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, heldWords, linesOfPlan,
   linesWithAdded, overviewItems, planActions, planHead, productChoices, productSearchUrl, shipmentCards,
-  statusPill, statusWord,
+  readCopy, statusPill, statusWord, type PlanCopy,
 } from './fbaShipments'
 
 /**
@@ -333,5 +333,28 @@ describe('R-V4: no env-var names', () => {
   it('takes the code names out of any sentence', () => {
     expect(withoutCodeNames('Automatic runs are off on this server (NEXUS_FBA_AUTO_RUNS).')).toBe('Automatic runs are off on this server.')
     expect(withoutCodeNames('NEXUS_AMAZON_WRITES')).toBeNull()
+  })
+})
+
+describe('"Copy into a new draft": what the page says', () => {
+  const line = (sku: string, units: number, free: number | null = null) => ({ productId: `p-${sku}`, sku, units, free })
+  const copy = (o: Partial<PlanCopy>) => NOTICES.copied({ planId: 'draft-1', joined: false, added: [line('BAG-1', 10)], leftOut: [], ...o })
+
+  it('everything went in: said as done, and its window opens by itself', () => {
+    expect(copy({})).toEqual({ tone: 'success', title: 'Draft with 1 SKU, 10 units', description: 'Nothing goes to Amazon before “Get Amazon’s price”.' })
+    expect(copy({ joined: true }).description).toContain('They went into the draft that was open already.')
+  })
+
+  it('short or left out: the words stay, with the way to the draft; nothing copied: no way to open', () => {
+    const said = copy({ added: [line('BAG-1', 10, 4)], leftOut: [{ productId: 'p-2', sku: 'CAP-2', units: 3, words: 'CAP-2 is not sold through FBA.' }] })
+    expect(said).toMatchObject({ tone: 'warning', openPlan: 'draft-1' })
+    expect(said.description).toBe('CAP-2 is not sold through FBA. BAG-1: 4 units of 10 free. Nothing goes to Amazon before “Get Amazon’s price”.')
+    const none = copy({ added: [], leftOut: [{ productId: 'p-2', sku: 'CAP-2', units: 3, words: 'CAP-2 is not sold through FBA.' }] })
+    expect(none).toEqual({ tone: 'warning', title: 'Nothing was copied', description: 'CAP-2 is not sold through FBA.' })
+  })
+
+  it('an answer that is no copy is not read as one', () => {
+    expect(readCopy({ error: 'x' })).toBeNull()
+    expect(readCopy(null)).toBeNull()
   })
 })

@@ -30,7 +30,7 @@ import { Product } from '../_window/linesTab'
 import { ShipmentWindow, type WindowLinePart } from '../_window/ShipmentWindow'
 import { lineUnits, receiptRows, type WindowShipment, type WindowTab } from '../_window/windowModel'
 import {
-  QC_ROW_WINDOW, clampTake, lineDecidedUrl, lineDecisions, passBooksWords, waitLead, walkIds,
+  QC_ROW_WINDOW, clampTake, claimedIn, lineDecidedUrl, lineDecisions, passBooksWords, waitLead, walkIds,
   type DecidedAnswer, type QcBucket, type QcRow,
 } from './qcModel'
 import s from './qc.module.css'
@@ -302,6 +302,7 @@ function BucketPart({ row, bucket, held, touch, onPass, onDecide }: {
   onPass: QcRowWindowProps['onPass']; onDecide: QcRowWindowProps['onDecide']
 }) {
   const n = bucket === 'HELD' ? row.held : row.failed
+  const claimed = claimedIn(row, bucket)
   // The count follows the line: a new count (a decision, a receipt) starts again at all of them.
   const key = `${row.id}:${bucket}:${n}`
   const [take, setTakeState] = useState<{ key: string; v: number }>({ key, v: n })
@@ -316,6 +317,7 @@ function BucketPart({ row, bucket, held, touch, onPass, onDecide }: {
       <p className={s.para}>
         <Pill tone={bucket === 'HELD' ? 'warning' : 'danger'} dot size="sm">{bucket === 'HELD' ? 'Held' : 'Failed'} {n}</Pill>{' '}
         {bucket === 'HELD' ? 'Not in stock yet: pass them in, or scrap them' : 'Failed QC, never in stock: scrap them, or pass them after all'}
+        {claimed > 0 && <>. <b>{claimed} of them {claimed === 1 ? 'stands' : 'stand'} in a claim to the supplier</b>: a scrap does not claim {claimed === 1 ? 'it' : 'them'} again</>}
       </p>
       <div className={s.bucketRow}>
         <span className={s.stepper}>

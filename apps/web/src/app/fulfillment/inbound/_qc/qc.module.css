@@ -45,6 +45,8 @@
 .heldFor[data-tone='bad'] { color: var(--nds-danger-text); }
 .heldFor[data-tone='warn'] { color: var(--nds-warning-text); }
 .noteCell { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+/* "3 claimed" is a number: the note beside it gives way, never the tag. */
+.claimedTag { flex: none; }
 .note { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
 .actionCell { display: inline-flex; align-items: center; gap: 6px; }
 
@@ -72,6 +74,12 @@
 .picks { display: flex; flex-wrap: wrap; gap: 6px; }
 .toggleRow { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-12); }
 .toggleRow > span { display: flex; flex-direction: column; gap: 2px; }
+/* What Nexus answered; empty it takes no room. */
+.answers { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.answers:empty { display: none; }
+/* A claim: the supplier and the shipment, then its lines. */
+.claimHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--nds-space-12); margin: 0; padding-bottom: 4px; border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm-plus); }
+.claimName { min-width: 0; overflow-wrap: anywhere; }
 .keyNote { margin: 0; padding-left: var(--nds-space-10); border-left: 3px solid var(--nds-warning-text); font-size: var(--nds-font-size-sm-plus); }
 
 /* A phone (I29OnHoldPhone): the DS card list */

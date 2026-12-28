@@ -3,7 +3,7 @@ import type { Asked, SalesGroup, TaxFile } from './tabs.js'
 import type { TakingsWhy } from '../corrispettivi.service.js'
 import type { InvoiceBuyer } from '../numbers/tax.js'
 import { overviewTab, partInName, profitTab, salesTab, taxBook, taxTab } from './tabs.js'
-import { takingsByDay, type DaySums } from './takings.js'
+import { takingsByDay, type DaySums, type TakingsDay } from './takings.js'
 import { wrongPapers, type WrongPaper } from './wrong-papers.js'
 
 type Cell = string | number | null | undefined
@@ -89,6 +89,54 @@ export async function vatWorkbook(tax: Tax): Promise<Buffer> {
   return Buffer.from(await book.xlsx.writeBuffer())
 }
 
+const TAKINGS_HEAD = ['Day', 'What', 'Orders', 'VAT %', 'Without VAT', 'VAT', 'With VAT', 'Note']
+const TAKINGS_RULE = 'Shop and typed in, to private buyers at home, in euro. A buyer without a VAT number and without a company name is private, also when nobody marked them. What is left out has a line of its own'
+type SumCell = (cents: number | null | undefined) => Cell
+
+/** The lines of one day, the same for the CSV and for Excel; `sum` writes an amount in a column of its own ("12.50", or the number 12.5). */
+function takingsRows(d: TakingsDay, sum: SumCell): Cell[][] {
+  const byRate = (what: string, sums: DaySums, note: string): Cell[][] => sums.byRate.map((r) => [d.day, what, sums.orders, r.rate, sum(r.net), sum(r.vat), sum(r.net + r.vat), note])
+  const joined = (words: Array<string | false | 0 | null | undefined>) => words.filter(Boolean).join('; ')
+  return [
+    ...byRate('In the file of the day', d.file, joined([d.goodsOnly && d.file.sum !== d.file.buyersPaid && `without shipping and discounts: the buyers paid ${euro(d.file.buyersPaid)}`, d.file.toCheck && `${d.file.toCheck} orders without a total`,
+      d.file.notMarked.length && `${d.file.notMarked.length} of them: nobody marked this buyer (${d.file.notMarked.map((o) => o.number).join(', ')})`, d.file.before && `by the earlier rule this day said ${euro(d.file.before.sum)} from ${d.file.before.orders} orders`])),
+    ...(!d.file.byRate.length && d.file.before ? [[d.day, 'In the file of the day', 0, '', '', '', sum(0), `by the earlier rule this day said ${euro(d.file.before.sum)} from ${d.file.before.orders} orders`]] : []),
+    ...(d.file.paidBack ? [[d.day, 'Shop and typed in, paid back on this day', '', '', '', '', sum(-d.file.paidBack), 'not taken off above']] : []),
+    ...d.file.outside.flatMap((o) => o.orders.map((x): Cell[] => [d.day, `Not in the file: ${OUTSIDE[o.why]}`, 1, '', '', '', x.currency === 'EUR' ? sum(x.paid) : '', `${x.number}: ${euro(x.paid)} ${x.currency}`])),
+    ...byRate('Not inside: eBay', d.ebay, joined([d.goodsOnly && d.ebay.sum !== d.ebay.buyersPaid && `without shipping and discounts: the buyers paid ${euro(d.ebay.buyersPaid)}`, d.ebay.withInvoice.orders && `${d.ebay.withInvoice.orders} of these orders have an invoice: ${euro(d.ebay.withInvoice.sum)}`])),
+    ...(d.ebay.paidBack ? [[d.day, 'eBay, paid back on this day', '', '', '', '', sum(-d.ebay.paidBack), 'not taken off above']] : []),
+    ...d.ebay.toCheck.map((order) => [d.day, 'eBay, look at this order', 1, '', '', '', 'not known', `${order}: no total, no country, Livigno or Campione, or not paid in euro. It is in no sum`]),
+  ]
+}
+
+const monthName = (month: string) => new Date(`${month}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+/** The takings by day as an Excel file: a sheet for each month, days as dates, amounts as numbers in euro. The same lines as the CSV. */
+export async function takingsWorkbook(ask: Asked): Promise<{ name: string; body: Buffer }> {
+  const { days: perDay } = await takingsByDay(ask.period)
+  const { default: ExcelJS } = await import('exceljs')
+  const book = new ExcelJS.Workbook()
+  const months = new Map<string, TakingsDay[]>()
+  for (const d of perDay) months.set(d.day.slice(0, 7), [...(months.get(d.day.slice(0, 7)) ?? []), d])
+  for (const [month, ofMonth] of months) {
+    const sheet = book.addWorksheet(monthName(month), { views: [{ state: 'frozen', ySplit: 1 }] })
+    sheet.addRow(TAKINGS_HEAD).font = { bold: true }
+    for (const [day, ...rest] of ofMonth.flatMap((d) => takingsRows(d, (cents) => (cents === null || cents === undefined ? 'not known' : cents / 100)))) {
+      // An empty text in a cell is not an empty cell: Excel would count it.
+      sheet.addRow([new Date(`${day}T00:00:00Z`), ...rest.map((value) => (value === '' ? null : value))])
+    }
+    for (const [i, width] of [12, 40, 9, 9, 14, 12, 14, 90].entries()) sheet.getColumn(i + 1).width = width
+    sheet.getColumn(1).numFmt = 'dd/mm/yyyy'
+    for (const column of [5, 6, 7]) sheet.getColumn(column).numFmt = '#,##0.00 "€"'
+    sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: sheet.rowCount, column: TAKINGS_HEAD.length } }
+  }
+  // Stands last, so that the file opens on the numbers. A file without a sheet does not open at all.
+  const about = book.addWorksheet('About this list')
+  for (const line of [`Takings by day, ${ask.period.firstDay} to ${ask.period.lastDay}`, `${TAKINGS_RULE}.`, 'Always the whole business. Amounts in euro.', ...(perDay.length ? [] : ['No sale to a private buyer at home in these days.'])]) about.addRow([line])
+  about.getColumn(1).width = 120
+  about.getColumn(1).alignment = { wrapText: true, vertical: 'top' }
+  return { name: `takings-by-day_${wholeDays(ask)}.xlsx`, body: Buffer.from(await book.xlsx.writeBuffer()) }
+}
+
 export async function taxFile(ask: Asked, file: TaxFile): Promise<TabFile> {
   const name = `insights-tax-${file}_${days(ask)}.csv`
   if (file === 'orders') {
@@ -116,22 +164,8 @@ export async function taxFile(ask: Asked, file: TaxFile): Promise<TabFile> {
   }
   if (file === 'takings') {
     const { days: perDay } = await takingsByDay(ask.period)
-    const byRate = (day: string, what: string, sums: DaySums, note: string): Cell[][] => sums.byRate.map((r) => [day, what, sums.orders, r.rate, euro(r.net), euro(r.vat), euro(r.net + r.vat), note])
-    const joined = (words: Array<string | false | 0 | null | undefined>) => words.filter(Boolean).join('; ')
     // Always of the whole business, whatever was chosen on the page.
-    return { name: `takings-by-day_${wholeDays(ask)}.csv`, body: table(['Day', 'What', 'Orders', 'VAT %', 'Without VAT', 'VAT', 'With VAT', 'Note'], [
-      ['', 'Rule of this list', '', '', '', '', '', 'Shop and typed in, to private buyers at home, in euro. A buyer without a VAT number and without a company name is private, also when nobody marked them. What is left out has a line of its own'],
-      ...perDay.flatMap((d) => [
-        ...byRate(d.day, 'In the file of the day', d.file, joined([d.goodsOnly && d.file.sum !== d.file.buyersPaid && `without shipping and discounts: the buyers paid ${euro(d.file.buyersPaid)}`, d.file.toCheck && `${d.file.toCheck} orders without a total`,
-          d.file.notMarked.length && `${d.file.notMarked.length} of them: nobody marked this buyer (${d.file.notMarked.map((o) => o.number).join(', ')})`, d.file.before && `by the earlier rule this day said ${euro(d.file.before.sum)} from ${d.file.before.orders} orders`])),
-        ...(!d.file.byRate.length && d.file.before ? [[d.day, 'In the file of the day', 0, '', '', '', '0.00', `by the earlier rule this day said ${euro(d.file.before.sum)} from ${d.file.before.orders} orders`]] : []),
-        ...(d.file.paidBack ? [[d.day, 'Shop and typed in, paid back on this day', '', '', '', '', euro(-d.file.paidBack), 'not taken off above']] : []),
-        ...d.file.outside.flatMap((o) => o.orders.map((x): Cell[] => [d.day, `Not in the file: ${OUTSIDE[o.why]}`, 1, '', '', '', x.currency === 'EUR' ? euro(x.paid) : '', `${x.number}: ${euro(x.paid)} ${x.currency}`])),
-        ...byRate(d.day, 'Not inside: eBay', d.ebay, joined([d.goodsOnly && d.ebay.sum !== d.ebay.buyersPaid && `without shipping and discounts: the buyers paid ${euro(d.ebay.buyersPaid)}`, d.ebay.withInvoice.orders && `${d.ebay.withInvoice.orders} of these orders have an invoice: ${euro(d.ebay.withInvoice.sum)}`])),
-        ...(d.ebay.paidBack ? [[d.day, 'eBay, paid back on this day', '', '', '', '', euro(-d.ebay.paidBack), 'not taken off above']] : []),
-        ...d.ebay.toCheck.map((order) => [d.day, 'eBay, look at this order', 1, '', '', '', 'not known', `${order}: no total, no country, Livigno or Campione, or not paid in euro. It is in no sum`]),
-      ]),
-    ]) }
+    return { name: `takings-by-day_${wholeDays(ask)}.csv`, body: table(TAKINGS_HEAD, [['', 'Rule of this list', '', '', '', '', '', TAKINGS_RULE], ...perDay.flatMap((d) => takingsRows(d, euro))]) }
   }
   const tax = await taxTab(ask)
   if (file === 'invoices') return { name, body: table(['Number', 'Day', 'Buyer', 'Who buys', 'Country', 'VAT number', 'Currency', 'Without VAT', 'VAT', 'State', 'In the takings too'], tax.invoices.map((i) => [i.number, i.day, i.name, BUYERS[i.buyer], i.country, i.vatId, i.currency, euro(i.net), euro(i.vat), i.state, i.takings ? IN_TAKINGS[i.takings] : 'no'])) }

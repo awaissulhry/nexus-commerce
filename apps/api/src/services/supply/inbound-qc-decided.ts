@@ -12,6 +12,7 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
+import { SUPPLIER_NAME, deliverySupplier, fromSuppliers } from './inbound-supplier.js'
 
 const DAY_MS = 86_400_000
 export const QC_DECIDED_ACTIONS = ['all', 'passed', 'scrapped'] as const
@@ -37,7 +38,7 @@ export async function listQcDecided(query: QcDecidedQuery, now = new Date()) {
 
   // Every filter but the action: the per-action counts use the same filters.
   const base: Prisma.InboundQcActionWhereInput = { inboundShipmentItem: { inboundShipment: { deletedAt: null } } }
-  if (query.supplierId) base.inboundShipmentItem = { inboundShipment: { deletedAt: null, purchaseOrder: { supplierId: query.supplierId } } }
+  if (query.supplierId) base.inboundShipmentItem = { inboundShipment: { deletedAt: null, ...fromSuppliers([query.supplierId]) } }
   if (query.from && (QC_DECIDED_FROM as readonly string[]).includes(query.from)) base.fromBucket = query.from
   if (days !== 'all') base.createdAt = { gte: new Date(now.getTime() - Number(days) * DAY_MS) }
   const q = query.q?.trim()
@@ -67,6 +68,7 @@ export async function listQcDecided(query: QcDecidedQuery, now = new Date()) {
                 id: true, reference: true, type: true, status: true,
                 warehouse: { select: { id: true, code: true } },
                 purchaseOrder: { select: { id: true, poNumber: true, supplier: { select: { id: true, name: true } } } },
+                supplier: SUPPLIER_NAME,
               },
             },
           },
@@ -85,19 +87,25 @@ export async function listQcDecided(query: QcDecidedQuery, now = new Date()) {
   ])
   const nameOf = new Map(users.map((u) => [u.id, u.displayName?.trim() || u.email || u.id]))
   const scraps = rows.filter((r) => r.action === 'SCRAP')
-  const problems = scraps.length
-    ? await prisma.inboundDiscrepancy.findMany({
-      where: { reasonCode: 'QUALITY_ISSUE', inboundShipmentItemId: { in: Array.from(new Set(scraps.map((r) => r.inboundShipmentItemId))) } },
-      select: { id: true, status: true, inboundShipmentItemId: true, quantityImpact: true, reportedAt: true },
-    })
-    : []
+  const scrapped = Array.from(new Set(scraps.map((r) => r.inboundShipmentItemId)))
+  const [problems, claims] = scraps.length
+    ? await Promise.all([
+      prisma.inboundDiscrepancy.findMany({
+        where: { reasonCode: 'QUALITY_ISSUE', inboundShipmentItemId: { in: scrapped } },
+        select: { id: true, status: true, inboundShipmentItemId: true, quantityImpact: true, reportedAt: true },
+      }),
+      // Pieces that were claimed before they were scrapped: their claim, no second problem.
+      prisma.inboundClaimLine.findMany({ where: { inboundShipmentItemId: { in: scrapped }, scrapped: { gt: 0 }, discrepancy: { status: { not: 'WAIVED' } } }, select: { inboundShipmentItemId: true, discrepancy: { select: { id: true, status: true, reportedAt: true } } } }),
+    ])
+    : [[], []]
   const problemOf = (r: (typeof rows)[number]) => {
     if (r.action !== 'SCRAP') return null
     const t = r.createdAt.getTime()
     const p = problems
       .filter((x) => x.inboundShipmentItemId === r.inboundShipmentItemId && x.reportedAt.getTime() >= t - 5_000 && x.reportedAt.getTime() <= t + 60_000)
       .sort((a, z) => Math.abs(a.reportedAt.getTime() - t) - Math.abs(z.reportedAt.getTime() - t))[0]
-    return p ? { id: p.id, status: p.status } : null
+    const earlier = p ?? claims.filter((x) => x.inboundShipmentItemId === r.inboundShipmentItemId && x.discrepancy.reportedAt.getTime() < t).map((x) => x.discrepancy).sort((a, z) => z.reportedAt.getTime() - a.reportedAt.getTime())[0]
+    return earlier ? { id: earlier.id, status: earlier.status } : null
   }
   const sumOf = (a: string, field: 'count' | 'units') => {
     const g = byAction.find((x) => x.action === a)
@@ -125,7 +133,7 @@ export async function listQcDecided(query: QcDecidedQuery, now = new Date()) {
         warehouse: s.warehouse ? { id: s.warehouse.id, code: s.warehouse.code } : null,
         problem: problemOf(r),
         purchaseOrder: s.purchaseOrder ? { id: s.purchaseOrder.id, poNumber: s.purchaseOrder.poNumber } : null,
-        supplier: s.purchaseOrder?.supplier ?? null,
+        supplier: deliverySupplier(s),
       }
     }),
   }

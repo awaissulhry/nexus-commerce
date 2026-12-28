@@ -22,7 +22,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 
-export type ModelRegime = 'COLD_START' | 'TRAILING_MEAN_FALLBACK' | 'HOLT_LINEAR' | 'HOLT_WINTERS'
+export type ModelRegime = 'COLD_START' | 'TRAILING_MEAN_FALLBACK' | 'HOLT_LINEAR' | 'CROSTON' | 'SBA' | 'HOLT_WINTERS'
 
 export interface AccuracyRowInput {
   forecastUnits: number
@@ -71,8 +71,13 @@ export function computeAccuracyRow(input: AccuracyRowInput): AccuracyRowComputed
  * Translate a ReplenishmentForecast.generationTag (or absence thereof)
  * into the ModelRegime label we store on accuracy rows. Keeps the
  * regime taxonomy in one place.
+ *
+ * Until 28 December 2026 Croston, SBA and every tag with a season on it ("HOLT_LINEAR+CAT_SEASONAL") counted as HOLT_WINTERS,
+ * a method that never ran. "Fill old accuracy" on Health sets the older rows right.
  */
-export function regimeFromGenerationTag(tag: string | null | undefined): ModelRegime {
+export function regimeFromGenerationTag(full: string | null | undefined): ModelRegime {
+  const tag = full?.split('+')[0]
+  if (tag === 'CROSTON' || tag === 'SBA') return tag
   if (tag === 'COLD_START') return 'COLD_START'
   if (tag === 'TRAILING_MEAN_FALLBACK') return 'TRAILING_MEAN_FALLBACK'
   if (tag === 'HOLT_LINEAR') return 'HOLT_LINEAR'

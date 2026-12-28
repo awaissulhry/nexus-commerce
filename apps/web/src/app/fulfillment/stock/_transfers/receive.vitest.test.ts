@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  afterWords, clampReceive, closeWords, openLinesWords, receiveBody, receiveDraft, receiveTotal, receivedWords, routesOf, routesWords,
+  afterWords, clampReceive, closeWords, hasReceipt, receiptUnits, resultOf, undoReceiptBody, undoReceiptHeld, undoneWords, type LastReceipt, openLinesWords, receiveBody, receiveDraft, receiveTotal, receivedWords, routesOf, routesWords,
   scanReceive, suggestionsOf, type ApiGap, type ApiTransfer, type ApiTransferLine,
 } from './transferModel'
 
@@ -108,5 +108,32 @@ describe('who made it: never a raw actor id', () => {
     expect(personWords('clx9a8b7c6d5e4f3g2h1i0jk')).toBe('A team member')
     expect(personWords('3f2b9c1e-7d4a-4c1b-9e2f-0a1b2c3d4e5f')).toBe('A team member')
     expect(personWords(null)).toBe('System')
+  })
+})
+
+describe('Undo of the last receipt', () => {
+  const receipt = (over: Partial<LastReceipt> = {}): LastReceipt => ({
+    transferId: 't1', number: 'TR-000128', version: 6, at: 'IT-NORDHAUS', can: true, why: null, receivedAt: '2026-12-14T08:12:00Z', receivedBy: 'anna@example.test',
+    lines: [
+      { movementId: 'm1', units: 2, onHand: 5, onHandAfter: 3, inTransitAfter: 4, why: null, product: { sku: 'GALE-GLV-BLK-L', title: null, variant: null, thumbnailUrl: null } },
+      { movementId: 'm2', units: 1, onHand: 1, onHandAfter: 0, inTransitAfter: 2, why: null, product: { sku: 'MOSS-VEST-GRN-M', title: null, variant: null, thumbnailUrl: null } },
+    ], ...over,
+  })
+  it('🔴 is offered while pieces of the transfer stand as received; a move made at once and a closed transfer have none', () => {
+    expect(hasReceipt(partly())).toBe(true)
+    expect(hasReceipt(partly({ status: 'RECEIVED' }))).toBe(true)
+    expect(hasReceipt(partly({ status: 'RECEIVED', readyAt: null }))).toBe(false)
+    expect(hasReceipt(partly({ status: 'CLOSED' }))).toBe(false)
+    expect(hasReceipt(partly({ status: 'IN_TRANSIT', lines: [line('l2', 'X', { quantityShipped: 4, inTransit: 4 })] }))).toBe(false)
+  })
+  it('🔴 sends exactly the receipt that was shown, with its version; a line that cannot go back holds the button with its reason', () => {
+    expect(undoReceiptBody(receipt())).toEqual({ version: 6, movementIds: ['m1', 'm2'] })
+    expect([receiptUnits(receipt()), undoReceiptHeld(receipt())]).toEqual([3, null])
+    const stopped = receipt({ can: false, lines: [receipt().lines[0]!, { ...receipt().lines[1]!, why: '1 piece left this shelf after that.' }] })
+    expect(undoReceiptHeld(stopped)).toBe('1 piece left this shelf after that.')
+    expect(undoReceiptHeld(receipt({ can: false, why: 'This transfer is closed.', lines: [] }))).toBe('This transfer is closed.')
+    expect(undoneWords(receipt())).toBe('3 units of TR-000128 left IT-NORDHAUS again: in transit until they are received.')
+    expect(resultOf(409, { code: 'USED_SINCE', error: 'Not taken back. 1 piece left this shelf after that.' }, { verb: 'undo-receipt', transfer: partly() }))
+      .toMatchObject({ kind: 'conflict', title: 'Not taken back. 1 piece left this shelf after that. Nothing was saved.' })
   })
 })

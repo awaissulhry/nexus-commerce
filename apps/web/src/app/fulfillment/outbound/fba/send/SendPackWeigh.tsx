@@ -444,7 +444,7 @@ function BoxCard({ station: st, view, placed }: { station: PackStation; view: Pa
       <hr className={s.rule} />
       <div className={s.weighRow}>
         <div className={s.stack}>
-          <span className={s.note} title={PACK_COPY.scaleHeld}>{PACK_COPY.scale}</span>
+          <span className={s.note}>{PACK_COPY.scale}</span>
           <span className={s.big}>{kg !== null ? `${kg.toLocaleString('en-GB', { maximumFractionDigits: 2 })} kg` : '— kg'}</span>
         </div>
         <Button variant="quiet" heldReason={isOpen ? null : `Box ${box.boxNumber} is closed`}
@@ -455,7 +455,7 @@ function BoxCard({ station: st, view, placed }: { station: PackStation; view: Pa
       <ProgressBar ariaLabel={`Weight: ${bar.words}`} value={bar.percent} />
       <span className={s.note}>{bar.words}{st.check?.heavy ? ' · Heavy (over 15 kg): a Heavy label goes on top and sides' : ''}</span>
       {(typing || box.weightKg !== null) && isOpen && (
-        <Field label={PACK_COPY.weight} error={err.weightKg} hint={PACK_COPY.scaleHeld}>
+        <Field label={PACK_COPY.weight} error={err.weightKg} hint={PACK_COPY.scaleWords}>
           <Input ref={weightRef} inputMode="decimal" value={f.weightKg} onChange={set('weightKg')} suffix="kg" />
         </Field>
       )}

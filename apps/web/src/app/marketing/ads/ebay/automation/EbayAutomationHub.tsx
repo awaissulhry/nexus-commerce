@@ -17,8 +17,9 @@ import { Banner, Tabs } from '@/design-system/components'
 import { AdsLink, AdsPage } from '../../_frame'
 import { RefreshCw } from 'lucide-react'
 import { StepUp, type Higher } from '../../rules-automation/_rules/StepUp'
-import { ebayWrite, haltNow } from './_lib/press'
+import { ebayWrite, haltNow, startEbay } from './_lib/press'
 import { haltWords } from './_lib/rules'
+import { spentMarkets } from '../../_shared/ebayMonth'
 
 const TABS = [
   { key: 'rules', label: 'Rules' },
@@ -61,17 +62,18 @@ export function EbayAutomationHub() {
     const now = await haltNow()
     if (now) setUp({
       id: 'ebay', name: 'eBay automation', what: 'The stop of eBay', ask: 'Start eBay again?', yes: 'Yes, start it', now: 'Stopped', next: 'Running', note: now.note, ack: 'I understand: rules on Auto change my eBay ads by themselves again.',
-      save: () => ebayWrite('/automation/state', { halted: false }), back: () => ebayWrite('/automation/state', { halted: true, haltReason: now.reason ?? 'operator kill switch' }),
+      save: startEbay, back: () => ebayWrite('/automation/state', { halted: true, haltReason: now.reason ?? 'operator kill switch' }),
     })
   })
 
+  const spent = spentMarkets(state?.ceilings)
   return (
     <AdsPage title="eBay rules" subtitle="A rule asks you, or works alone inside your limits. You see each change, and you can take it back." actions={<Button size="sm" onClick={() => void act(() => postEbayAds('/automation/evaluate', {}), 'The rules looked.')} title="Every rule that is on looks now. One on Auto may change your ads"><RefreshCw size={13} aria-hidden /> Look now</Button>}>
     <div className="h10-rules-page eb-root">
       <SandboxBanner mode={writeMode} />
 
       {state?.state.halted && (
-        <div className="eb-halted"><Banner tone="danger" title="All eBay rules are stopped" action={<Button size="sm" onClick={resume}>Start again…</Button>}>{haltWords(state.state.haltReason)}</Banner></div>
+        <div className="eb-halted"><Banner tone="danger" title="All eBay rules are stopped" action={<Button size="sm" onClick={resume}>Start again…</Button>}>{spent ? `The month limit of ${spent} is used up. Raise it below first: over the limit, eBay stops again at once.` : haltWords(state.state.haltReason)}</Banner></div>
       )}
       {up && <StepUp up={up} onChanged={() => {}} onClose={() => { setUp(null); setBump((b) => b + 1) }} />}
 

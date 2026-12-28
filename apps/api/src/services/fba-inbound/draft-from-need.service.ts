@@ -35,11 +35,12 @@ export async function draftFromNeed(req: FbaDraftFromNeedRequest, who: FbaActor)
     from: req?.from ?? (await defaultStockLocation().catch(() => null))?.code ?? '', market: req?.market ?? 'IT', lines: [],
   }, 'matrix')
   const { location, market } = prepared.target
-  const draftOf = (db: Parameters<typeof openDraftOf>[0]) => openDraftOf(db, location.id, market.marketplaceId)
 
   /* ── what is asked, and the need (read before any lock) ── */
 
   const asked = askedIds === null ? null : await askedProducts(askedIds)
+  // With two drafts open, the one that holds the asked SKUs already is the one to go on with; else the newest.
+  const draftOf = (db: Parameters<typeof openDraftOf>[0]) => openDraftOf(db, location.id, market.marketplaceId, asked?.products.map((p) => p.id))
   const openDraft = await draftOf(prisma)
   const inDraft = openDraft === null ? [] : (await prisma.fbaInboundPlanLine.findMany({ where: { planRowId: openDraft }, select: { productId: true } })).map((l) => l.productId)
   const answer = await needOf({ from: location.code, market: market.code, productIds: asked === null ? null : [...new Set([...asked.products.map((p) => p.id), ...inDraft])] })
@@ -127,7 +128,7 @@ export async function draftFromNeed(req: FbaDraftFromNeedRequest, who: FbaActor)
     const day = plan?.readyToShipOn?.toISOString().slice(0, 10) ?? null
     const today = romeToday()
     const moved = day !== null && day < today ? { from: day, to: nextWorkingDay(today) } : null
-    if (add.length > 0 || moved) planId = (await addToDraftIn(tx, { ...prepared, lines: add, readyToShipOn: moved?.to ?? null }, who, 'matrix')).planId
+    if (add.length > 0 || moved) planId = (await addToDraftIn(tx, { ...prepared, lines: add, readyToShipOn: moved?.to ?? null }, who, 'matrix', { planId })).planId
     return { planId, lines, left, day: moved?.to ?? day, moved }
   }, TX_OPTIONS)
 

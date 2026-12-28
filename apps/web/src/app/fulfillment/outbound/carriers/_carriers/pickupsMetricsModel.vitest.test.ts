@@ -2,6 +2,7 @@
  * Carrier window › Pickups (O31bCarrierPickups) and Metrics (O31cCarrierMetrics): the rows of GET …/pickups, the cancel's
  * words and answers, the tiles of GET …/metrics (live or kept), and the window's tabs now that both are built.
  */
+import { moneyNotes } from './pickupsMetricsModel'
 import { describe, expect, it } from 'vitest'
 import { carrierTabs, parseCarrierParams } from './carrierWindowModel'
 import type { PickupWarehouse } from './pickupForm'
@@ -145,5 +146,15 @@ describe('the window\'s tabs', () => {
     expect(carrierTabs('SENDCLOUD').map((t) => t.id)).toContain('pickups')
     for (const code of ['SENDCLOUD', 'AMAZON_BUY_SHIPPING', 'MANUAL'] as const) expect(carrierTabs(code).map((t) => t.id)).toContain('metrics')
     expect(parseCarrierParams('carrier=AMAZON_BUY_SHIPPING&tab=pickups').tab).toBe('connect')
+  })
+})
+
+describe('labels in other money', () => {
+  it('say how they count: at the rate of their day, or apart in their own money; nothing when all are in euro', () => {
+    expect(moneyNotes({})).toEqual([])
+    expect(moneyNotes({ foreign: { converted: [], apart: [] } })).toEqual([])
+    expect(moneyNotes({ foreign: { converted: [{ currency: 'GBP', count: 2 }], apart: [{ currency: 'SEK', count: 1, totalCostCents: 12000 }] } })).toEqual([
+      '2 labels in GBP count in euro, each at the rate of its day.', expect.stringMatching(/^1 label in SEK for .*120\.00.* is not in the average: Nexus keeps no rate for SEK\.$/),
+    ])
   })
 })

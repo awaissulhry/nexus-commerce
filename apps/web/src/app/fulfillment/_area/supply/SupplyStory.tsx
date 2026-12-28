@@ -15,23 +15,23 @@
  * States (X03): loading, read failed (one empty state with Try again), no events yet, filtered empty, partly read (a
  * warning banner, the rest shown), forecast off, a live event waiting ("1 new event · show": the list does not jump),
  * no cost right ("€ hidden").
- * Coming later, drawn and held with the reason: the chart (no per-day stock read yet) and the Ads chip (ads changes are
- * not in the story yet). Read only: nothing on this tab changes anything, and never an Amazon FBA quantity.
+ * The chart: the pieces at the end of each day, own and Amazon, from the stock movements (GET …/days); a day that is not known has
+ * no bar. Read only: nothing on this tab changes anything, and never an Amazon FBA quantity.
  */
 import { useState, type ReactNode } from 'react'
 import { Download, Filter, History, RefreshCw, AlertCircle } from 'lucide-react'
 import type { SupplyPage } from '@nexus/shared/supply-status'
 import { DayBars, type DayBarsKey } from '@/design-system/charts/day-bars'
 import { Banner, EmptyState } from '@/design-system/components'
-import { Button, FilterChip, Pill, Select, Skeleton, Tooltip } from '@/design-system/primitives'
+import { Button, FilterChip, Pill, Select, Skeleton } from '@/design-system/primitives'
 import { SupplyCard, SupplyStoryTimeline, type SupplyLinkComponent, type SupplyStoryGroup } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
-import { comingLater } from '../../_lib/heldWords'
+import { usePolledList } from '@/lib/sync/use-polled-list'
 import {
-  CHART_LATER, EMPTY_TITLE, EMPTY_WORDS, FORECAST_OFF_TITLE, FORECAST_OFF_WORDS, RANGE_OPTIONS, READ_FAILED_TITLE, RULES_HREF,
-  STORY_CHIPS, aheadByChip, arrivedWords, chipCount, chipLabel, csvName, filterByChip, filteredEmptyTitle, filteredEmptyWords,
-  hereHrefOf, isStoryRange, newEventWords, olderButtonWords, readFailedWords, shownWords, storyGroups, storyState,
-  warningBanner, type StoryChip, type StoryGroupView, type StoryRange,
+  EMPTY_TITLE, EMPTY_WORDS, FORECAST_OFF_TITLE, FORECAST_OFF_WORDS, RANGE_OPTIONS, READ_FAILED_TITLE, RULES_HREF,
+  STORY_CHIPS, aheadByChip, arrivedWords, chipCount, chipLabel, csvName, daysUrl, filterByChip, filteredEmptyTitle, filteredEmptyWords,
+  hereHrefOf, isStoryRange, newEventWords, olderButtonWords, readFailedWords, shownWords, storyChart, storyGroups, storyState,
+  warningBanner, type StoryChip, type StoryGroupView, type StoryRange, type SupplyDaysAnswer,
 } from './supplyStoryModel'
 import { useSupplyStatus, type SupplyStatusRead } from './useSupplyStatus'
 import { useSupplyStory, type SupplyStoryRead } from './useSupplyStory'
@@ -40,15 +40,12 @@ import s from './supplyStory.module.css'
 
 const LINK = Link as unknown as SupplyLinkComponent
 
-/** The chart's key (X02): own blue, Amazon purple, forecast hatched, out of stock red. */
+/** The chart's key (X02): own blue, Amazon purple, out of stock red. */
 export const STORY_CHART_KEYS: readonly DayBarsKey[] = [
-  { id: 'own', label: 'Own warehouses', tone: 'cat-1' },
+  { id: 'own', label: 'Our warehouses', tone: 'cat-1' },
   { id: 'amazon', label: 'At Amazon', tone: 'cat-6' },
-  { id: 'forecast', label: 'Forecast', tone: 'neutral', hatch: true },
   { id: 'out', label: 'Out of stock', tone: 'bad', hatch: false },
 ]
-
-const chartReason = comingLater(CHART_LATER)
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
@@ -73,6 +70,10 @@ export interface SupplyStoryViewProps {
   story: SupplyStoryViewRead
   /** The phone's M card (X04). */
   status?: Pick<SupplyStatusRead, 'status' | 'loading' | 'notJudged' | 'fbaUnread' | 'error'> | null
+  /** The pieces of each day; null = being read. */
+  days?: SupplyDaysAnswer | null
+  /** Why they could not be read. */
+  daysError?: string | null
   chip: StoryChip
   onChip: (chip: StoryChip) => void
   onExport?: () => void
@@ -109,14 +110,6 @@ function toGroups(groups: StoryGroupView[], phone: boolean): SupplyStoryGroup[] 
 
 function Chips({ phone, chip, onChip, story }: { phone: boolean; chip: StoryChip; onChip: (c: StoryChip) => void; story: SupplyStoryViewRead }) {
   const chips = STORY_CHIPS.map((c) => {
-    if (c.held) {
-      const reason = comingLater(c.held)
-      return (
-        <Tooltip key={c.key} label={reason} portal>
-          <FilterChip className={s.held} pressed={false} aria-disabled aria-description={reason} onClick={(e) => e.preventDefault()}>{c.label}</FilterChip>
-        </Tooltip>
-      )
-    }
     const n = chipCount(story.answer, c.key)
     return <FilterChip key={c.key} pressed={chip === c.key} count={n ?? undefined} onClick={() => onChip(c.key)}>{c.label}</FilterChip>
   })
@@ -136,12 +129,19 @@ function Chips({ phone, chip, onChip, story }: { phone: boolean; chip: StoryChip
   )
 }
 
-/** The chart: units per day own + Amazon. Held "Coming later" until the server reads stock per day. */
-function StoryChart({ phone }: { phone: boolean }) {
+/** The chart: the pieces at the end of each day, own + Amazon. It keeps its height while it is read, so the events under it stay. */
+function StoryChart({ phone, days, error }: { phone: boolean; days: SupplyDaysAnswer | null; error: string | null }) {
+  const height = phone ? 96 : 120
+  if (!days) return <div className={`${s.panel} ${s.chart}`} aria-busy={!error}>{error ? <p className={s.muted}>The pieces of each day could not be read: {error}</p> : <Skeleton width="100%" height={height} radius={6} />}</div>
+  const view = storyChart(days)
+  const known = view.bars.some((b) => b.value > 0)
   return (
-    <div className={s.panel} aria-disabled title={chartReason}>
-      <DayBars label={`Units in stock per day, own and Amazon. ${chartReason}`} days={[]} keys={STORY_CHART_KEYS}
-        height={phone ? 96 : 120} labels={{ idle: chartReason, idleTouch: chartReason }} />
+    <div className={`${s.panel} ${s.chart}`}>
+      {known && (
+        <DayBars label={`Pieces in stock at the end of each ${days.rangeDays > 90 ? 'week' : 'day'}, last ${days.rangeDays} days`} days={view.bars} start={view.start} end="Today"
+          keys={view.amazon ? STORY_CHART_KEYS : STORY_CHART_KEYS.filter((k) => k.id !== 'amazon')} height={height} />
+      )}
+      {view.note && <p className={s.muted}>{view.note}</p>}
     </div>
   )
 }
@@ -208,7 +208,7 @@ export function SupplyStoryView(props: SupplyStoryViewProps) {
     const arrived = arrivedWords(story.incomingAt, opts)
     body = (
       <>
-        <StoryChart phone={phone} />
+        <StoryChart phone={phone} days={props.days ?? null} error={props.daysError ?? null} />
         <Chips phone={phone} chip={chip} onChip={onChip} story={story} />
         {warn && (
           <Banner tone="warning" title={warn.title}
@@ -278,6 +278,9 @@ export function SupplyStory({ productId, sku, layout = 'auto', here = null, stre
   const phone = layout === 'phone'
   const story = useSupplyStory(productId, { stream })
   const status = useSupplyStatus(productId, { stream, enabled: phone })
+  const read = usePolledList<SupplyDaysAnswer>({ url: daysUrl(productId, story.range), intervalMs: 300_000, invalidationTypes: ['stock.adjusted', 'inventory.stock_changed'] })
+  // The days of another SKU or range are never drawn as this one's.
+  const days = read.data && read.data.productId === productId && read.data.rangeDays === story.range && Array.isArray(read.data.days) ? read.data : null
   const [chip, setChip] = useState<StoryChip>('all')
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
@@ -291,6 +294,6 @@ export function SupplyStory({ productId, sku, layout = 'auto', here = null, stre
   }
   return (
     <SupplyStoryView productId={productId} sku={sku} layout={layout} here={here} story={story} status={phone ? status : null}
-      chip={chip} onChip={setChip} onExport={onExport} exporting={exporting} exportError={exportError} />
+      days={days} daysError={days ? null : read.error} chip={chip} onChip={setChip} onExport={onExport} exporting={exporting} exportError={exportError} />
   )
 }

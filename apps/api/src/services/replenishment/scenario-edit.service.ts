@@ -28,7 +28,7 @@ function invalid(message: string): never {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
-const COMMON_PARAM_KEYS = ['fromDate', 'toDate', 'skuFilter'] as const
+const COMMON_PARAM_KEYS = ['fromDate', 'toDate', 'skuFilter', 'brandFilter'] as const
 /** The params each kind reads (scenario-planner.service.ts). */
 export const PARAM_KEYS_BY_KIND: Record<ScenarioKind, readonly string[]> = {
   PROMOTIONAL_UPLIFT: [...COMMON_PARAM_KEYS, 'upliftPct'],
@@ -63,6 +63,15 @@ function paramValue(key: string, value: unknown): unknown {
         return v.trim()
       })
       return skus
+    }
+    case 'brandFilter': {
+      if (!Array.isArray(value)) invalid('params.brandFilter must be a list of brands')
+      if (value.length > 100) invalid('params.brandFilter holds at most 100 brands')
+      const brands = value.map((v) => {
+        if (typeof v !== 'string' || v.length > 200) invalid('params.brandFilter must hold brands as text')
+        return v.trim()
+      })
+      return [...new Set(brands)]
     }
     case 'upliftPct':
       // Demand change in %: −50 = half the sales, 200 = three times. Below −100 would be negative demand.

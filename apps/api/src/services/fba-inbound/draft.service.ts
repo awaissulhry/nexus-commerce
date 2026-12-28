@@ -9,8 +9,9 @@
  * the Amazon SKU and the owners are read again at "Send to Amazon", which runs the same checks, holds and job as a plan
  * made at once (`prepareSend` / `commitSend`, send.service.ts).
  *
- * One open draft per From + To: every "add" and every From / To change takes a transaction-scoped advisory lock on that
- * key and reads the open draft inside it. Every change publishes `fba.plan_changed` (status DRAFT; a delete says
+ * One open draft per From + To, until a person approves a suggested send into a NEW draft (`newDraft`): then every "add" goes
+ * into the newest one (`openDraftOf`). Every "add" and every From / To change takes a transaction-scoped advisory lock on
+ * that key and reads the open draft inside it. Every change publishes `fba.plan_changed` (status DRAFT; a delete says
  * CANCELLED) so the page, the Matrix drawer and the Matrix footer re-read.
  */
 import { Prisma } from '@prisma/client'
@@ -24,7 +25,7 @@ import { MAX_CASE_SIZES, MAX_UNITS_PER_CASE } from '@nexus/shared/stock-cases'
 import prisma from '../../db.js'
 import { amazonAccountIdFor } from '../listings/reported-sku.js'
 import { setFbaOwnersIfUnset } from '../stock/stock-cases.service.js'
-import { lineCaseCounts, openDraftOf, planViewIn } from './read.service.js'
+import { lineCaseCounts, openDraftOf, openDraftsOf, planViewIn } from './read.service.js'
 import {
   afterSend, auditOwners, commitSend, draftLineOf, lockPlan, parseMixedBox, parseOwners, prepareSend, publishPlanChanged,
   romeToday, sendRefusal, words,
@@ -65,6 +66,15 @@ export async function lockDraftKey(tx: Tx, locationId: string, marketplaceId: st
 }
 
 const draftName = (target: Target) => `Draft ${target.location.code} → Amazon ${target.market.code}`
+
+/** The name of a draft made now: beside another open one of the same From + To it gets a number, so a person can tell them apart. */
+async function nameForNew(tx: Tx, target: Target): Promise<string> {
+  const base = draftName(target)
+  const taken = new Set((await openDraftsOf(tx, target.location.id, target.market.marketplaceId)).map((d) => d.name))
+  let name = base
+  for (let n = 2; taken.has(name); n++) name = `${base} · ${n}`
+  return name
+}
 
 /* ── the lines as sent ────────────────────────────────────────────────────────────────────────── */
 
@@ -190,18 +200,21 @@ export async function prepareAdd(req: FbaDraftAddRequest, source: FbaPlanSource)
   return { target, lines, readyToShipOn, mixedBox, owners }
 }
 
+/** `newDraft`: always a new draft, also when one is open for the same From + To. `planId`: the open draft that the caller chose and locked. */
+interface AddHow { newDraft?: boolean; planId?: string | null }
+
 /** The body of "add to draft" inside the caller's transaction: lock From + To, find or make the open draft, put the lines. */
-async function addPreparedIn(tx: Tx, prepared: PreparedAdd, who: FbaActor, source: FbaPlanSource): Promise<{ planId: string; owners: OwnersChanged }> {
+async function addPreparedIn(tx: Tx, prepared: PreparedAdd, who: FbaActor, source: FbaPlanSource, how: AddHow = {}): Promise<{ planId: string; owners: OwnersChanged }> {
   const { target, lines, readyToShipOn, mixedBox, owners } = prepared
   await lockDraftKey(tx, target.location.id, target.market.marketplaceId)
-  let planId = await openDraftOf(tx, target.location.id, target.market.marketplaceId)
+  let planId = how.newDraft ? null : how.planId ?? await openDraftOf(tx, target.location.id, target.market.marketplaceId, lines.map((line) => line.productId))
   const set: Prisma.FbaInboundPlanV2UpdateInput = { updatedAt: new Date() }
   if (readyToShipOn) set.readyToShipOn = new Date(`${readyToShipOn}T00:00:00.000Z`)
   if (mixedBox) set.mixedBox = mixedBox as unknown as Prisma.InputJsonValue
   if (!planId) {
     planId = (await tx.fbaInboundPlanV2.create({
       data: {
-        status: 'DRAFT', currentStep: 'CREATE', source, createdBy: who.actor, name: draftName(target),
+        status: 'DRAFT', currentStep: 'CREATE', source, createdBy: who.actor, name: await nameForNew(tx, target),
         channelConnectionId: target.market.accountId, marketplaceId: target.market.marketplaceId, sourceLocationId: target.location.id,
         steps: [] as unknown as Prisma.InputJsonValue,
         ...(readyToShipOn ? { readyToShipOn: new Date(`${readyToShipOn}T00:00:00.000Z`) } : {}),
@@ -225,12 +238,12 @@ async function addPreparedIn(tx: Tx, prepared: PreparedAdd, who: FbaActor, sourc
 /**
  * "Add to draft" inside a transaction the caller holds (the FBA automation's Approve: the proposal and the draft change
  * together). Check the request first with `prepareAdd` (it reads, so outside the transaction); then this takes the same
- * lock, makes or finds the open draft, puts the lines and publishes the same event as `addToDraft`. The caller writes the
- * owners' audit (`auditOwners`) after commit.
+ * lock, makes or finds the open draft (`newDraft`: always makes one), puts the lines and publishes the same event as
+ * `addToDraft`. The caller writes the owners' audit (`auditOwners`) after commit.
  */
-export async function addToDraftIn(tx: Tx, prepared: PreparedAdd, who: FbaActor, source: FbaPlanSource): Promise<{ planId: string; owners: OwnersChanged }> {
+export async function addToDraftIn(tx: Tx, prepared: PreparedAdd, who: FbaActor, source: FbaPlanSource, how: AddHow = {}): Promise<{ planId: string; owners: OwnersChanged }> {
   if (!isFbaPlanSource(source)) throw refused('Unknown plan source')
-  return addPreparedIn(tx, prepared, who, source)
+  return addPreparedIn(tx, prepared, who, source, how)
 }
 
 /**

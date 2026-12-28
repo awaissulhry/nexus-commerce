@@ -113,6 +113,23 @@ describe('API-3 — one channel × market for many families', () => {
     expect((await read('EBAY')).totals).toEqual({ scope: 'channel', families: 2, variants: 3, listedHere: 2, notListedHere: 0, waitingForPublish: 0, blocked: 1 })
   })
 
+  it('🔴 a press on "Waiting for Publish" or "Blocked" shows exactly the families that the tile counts', async () => {
+    for (const channel of ['AMAZON', 'EBAY'] as const) {
+      const all = (await read(channel)).totals as { waitingForPublish: number; blocked: number }
+      for (const [listed, n] of [['waiting', all.waitingForPublish], ['blocked', all.blocked]] as const) {
+        const sheet = await read(channel, { listed })
+        expect([sheet.page.families, ids(sheet).length], `${channel} ${listed}`).toEqual([n, n])
+      }
+    }
+    expect(ids(await read('AMAZON', { listed: 'waiting' }))).toEqual([SSR.a.root])
+    // "Price here": the base price or a price of its own, by the rows that sell.
+    const [base, own] = [ids(await read('EBAY', { priceFollows: 'yes' })), ids(await read('EBAY', { priceFollows: 'no' }))]
+    expect([...base, ...own].length).toBeGreaterThan(0)
+    const variants = await scoped(() => prisma.channelListing.findMany({ where: { channel: 'EBAY', aliasKey: '', product: { parentId: { not: null } } }, select: { followMasterPrice: true, product: { select: { parentId: true } } } }))
+    for (const [found, follows] of [[base, true], [own, false]] as const) expect([...found].sort()).toEqual([...new Set(variants.filter((v) => v.followMasterPrice === follows).map((v) => v.product.parentId!))].sort())
+    await expect(read('EBAY', { listed: 'blocked', locale: undefined })).rejects.toMatchObject({ code: 'locale_required' })
+  })
+
   it('Shopify (ruling A): stored values only, said in meta; the store\'s listing market is GLOBAL', async () => {
     const sheet = await read('SHOPIFY')
     expect(sheet.scope).toMatchObject({ channel: 'SHOPIFY', marketplace: 'GLOBAL' })

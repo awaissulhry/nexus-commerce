@@ -9,14 +9,14 @@ import { Button, Checkbox, Input } from '@/design-system/primitives'
 import { useCommandKey } from '@/lib/command-key'
 import { DESK, deskOf, press, read } from '../_lib/api'
 import { useTold } from '../_lib/useTold'
-import { buyerOf, cash, pieceName, plural } from '../_lib/words'
+import { buyerOf, cash, labelWords, pieceName, plural, type LabelSay } from '../_lib/words'
 import { FootWords, NameLine, partStyles as s, Reading, SizeTile } from '../_parts/parts'
 import { changedReturn } from '../_window/useReturn'
 import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
 import { AskWindow, Problem, usePress, useQuestion, WAIT } from './ask'
 
 export type ManyAct = 'approve' | 'decline' | 'here' | 'pay'
-interface Lines { can: number; lines: Array<{ id: string; buyer: string | null; held: string | null; says?: string | null; /** It can go, but a person ticks it: it starts without its tick. */ ask?: boolean; amount: Money | null }>; max: number }
+interface Lines { can: number; lines: Array<{ id: string; buyer: string | null; held: string | null; says?: string | null; /** It can go, but a person ticks it: it starts without its tick. */ ask?: boolean; amount: Money | null; /** Approve: a label can go with this yes. */ label?: LabelSay | null }>; max: number }
 interface Result { id: string; ok: boolean; words: string; undoUntil?: string | null; stepId?: string | null }
 const SAY: Record<ManyAct, { title: (n: number, sum: string) => string; sub: string; /** Nobody is picked, or nobody can. */ none: string; /** The button of that moment. */ word: string; yes: (n: number, sum: string) => string; foot: string; warn?: boolean }> = {
   approve: { none: 'Nobody is picked for a yes', word: 'Approve', title: (n) => `Say yes to ${plural(n, 'buyer')}?`, sub: 'Only where Nexus tells the channel itself. The others are answered one by one', yes: (n) => `Approve ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
@@ -39,6 +39,7 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
   /** The ticks a person changed. A line that asks first starts without its tick. */
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set())
   const [reason, setReason] = useState('')
+  const [withLabel, setWithLabel] = useState(true)
   const [problem, setProblem] = useState<string | null>(null)
   const [results, setResults] = useState<Result[] | null>(null)
   const line = useMemo(() => new Map(data?.lines.map((one) => [one.id, one])), [data])
@@ -46,10 +47,15 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
   const picked = rows.filter((row) => !isOff(row.id) && line.get(row.id) && !line.get(row.id)!.held)
   const sum = sums(picked.map((row) => line.get(row.id)?.amount ?? null))
   const say = SAY[act]
-  const label = picked.length ? say.yes(picked.length, sum) : say.word
+  const labels = picked.flatMap((row) => line.get(row.id)?.label ?? [])
+  const canLabel = !!data?.lines.some((one) => one.label)
+  const saysLabel = labelWords(labels)
+  const yes = picked.length ? say.yes(picked.length, sum) : say.word
+  const more = `${yes}, send ${plural(labels.length, 'label')}`
+  const label = withLabel && labels.length ? more : yes
   const go = () => run(async () => {
     setProblem(null)
-    const answer = await press<{ ok: number; results: Result[] }>(`${DESK}/bulk/${act}`, { items: picked.map((row) => ({ id: row.id, ...(act === 'pay' ? { expect: line.get(row.id)?.amount?.cents } : {}) })), ...(act === 'decline' ? { reason: reason.trim() } : {}) }, key)
+    const answer = await press<{ ok: number; results: Result[] }>(`${DESK}/bulk/${act}`, { items: picked.map((row) => ({ id: row.id, ...(act === 'pay' ? { expect: line.get(row.id)?.amount?.cents } : {}) })), ...(act === 'decline' ? { reason: reason.trim() } : {}), ...(act === 'approve' ? { label: withLabel && labels.length > 0 } : {}) }, key)
     changedReturn(null)
     if (!answer.data) { setProblem(answer.status === 0 && act === 'pay' ? `${answer.error} Some may be paid: look at the list before you press again.` : answer.error); return }
     const done = answer.data.results.filter((one) => one.ok)
@@ -66,7 +72,7 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
   return (
     <AskWindow
       title={results ? 'What happened' : picked.length ? say.title(picked.length, sum) : say.none} about={say.sub} busy={busy} onClose={results ? onDone : onClose} no={results ? 'Close' : 'Not now'} foot={results ? <FootWords>{byId.size - [...byId.values()].filter((one) => one.ok).length} did not go through</FootWords> : <FootWords warn={say.warn}>{say.foot}</FootWords>}
-      main={results ? null : <Button variant={act === 'decline' ? 'danger' : 'primary'} heldReason={busy ? WAIT : reading ? 'Reading…' : !picked.length ? (data.lines.some((one) => !one.held) ? 'Pick at least one.' : 'None of them can do this now.') : act === 'decline' && !reason.trim() ? 'Write why first: the buyers read it.' : picked.length > data.max ? `${data.max} at once at most.` : null} onClick={() => void go()}><SteadyWords now={busy ? 'Doing it…' : label} all={[label, 'Doing it…']} /></Button>}
+      main={results ? null : <Button variant={act === 'decline' ? 'danger' : 'primary'} heldReason={busy ? WAIT : reading ? 'Reading…' : !picked.length ? (data.lines.some((one) => !one.held) ? 'Pick at least one.' : 'None of them can do this now.') : act === 'decline' && !reason.trim() ? 'Write why first: the buyers read it.' : picked.length > data.max ? `${data.max} at once at most.` : null} onClick={() => void go()}><SteadyWords now={busy ? 'Doing it…' : label} all={[yes, 'Doing it…', ...(labels.length ? [more] : [])]} /></Button>}
     >
       <div className={s.ask}>
         {problem && <Problem title="It did not go through">{problem}</Problem>}
@@ -85,6 +91,7 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
             )
           })}
         </div>
+        {canLabel && !results && <div><Checkbox checked={withLabel && labels.length > 0} disabled={!labels.length} onChange={() => setWithLabel(!withLabel)} label={saysLabel.tick} /><p className={s.note}>{saysLabel.note}</p></div>}
       </div>
     </AskWindow>
   )
