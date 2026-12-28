@@ -46,8 +46,8 @@ export function NewCampaign({ market, starts, only, onStarts }: { market: string
           {only !== 'amazon' && group('ebay', 'eBay', EBAY)}
         </div>
       </section>
-      {ready.length > 0 && <section className="ads-card"><div className="hd"><div className="t"><h3>Start from something good</h3><p>Name, rate, days and rules are filled in. You pick the products. You can change all of it before the start.</p></div></div>
-        <div className="mk-tpls">{ready.map((r) => <AdsLink key={r.key} className="mk-tpl" href={r.href}><ChannelMark channel={r.channel} /><span className="ads-two-line"><b>{r.name}</b><em>{r.says}</em></span></AdsLink>)}</div></section>}
+      {(ready.length > 0 || (!eb && sets.state === 'notRead')) && <section className="ads-card"><div className="hd"><div className="t"><h3>Start from something good</h3><p>Name, rate, days and rules are filled in. You pick the products. You can change all of it before the start.</p></div></div>
+        <div className="mk-tpls">{ready.map((r) => <AdsLink key={r.key} className="mk-tpl" href={r.href}><ChannelMark channel={r.channel} /><span className="ads-two-line"><b>{r.name}</b><em>{r.says}</em></span></AdsLink>)}</div>{!eb && sets.state === 'notRead' && <NotRead what="Your saved sets" onRetry={sets.again}>They are not lost.</NotRead>}</section>}
     </>
   )
 }
@@ -72,7 +72,7 @@ const EbayHero = ({ at }: { at: string }) => (
 )
 
 function DraftsCard({ only, starts, onStarts }: { only: Only; starts: readonly AdsStart[] | null; onStarts: () => void }) {
-  const read = useRead<Drafts>(DRAFTS), left = useLeftDrafts(), again = read.again, [gone, setGone] = useState<string[]>([]), [bad, setBad] = useState<string | null>(null), [open, setOpen] = useState<string | null>(null)
+  const read = useRead<Drafts>(DRAFTS), left = useLeftDrafts(), again = read.again, [gone, setGone] = useState<string[]>([]), [bad, setBad] = useState<string | null>(null), [open, setOpen] = useState<string | null>(null), [all, setAll] = useState(false)
   const list = (read.data?.items ?? []).filter((d) => !gone.includes(d.id) && (!only || channelOf(d.maker) === only || (d.maker === 'simple' && only === 'amazon'))), last = openStart(starts ?? [])
   useEffect(() => { if (left.kept) again() }, [left.kept]) // eslint-disable-line react-hooks/exhaustive-deps
   const drop = async (id: string) => { setGone((g) => [...g, id]); setBad(null); try { await forgetDraft(id) } catch { setGone((g) => g.filter((x) => x !== id)); setBad('The draft could not be deleted. It is still there.') } }
@@ -80,12 +80,12 @@ function DraftsCard({ only, starts, onStarts }: { only: Only; starts: readonly A
     <section className="ads-card" aria-label="Drafts"><div className="hd"><div className="t"><h3>Go on where you stopped</h3><p>Saved while you worked.</p></div></div>
       {left.lost.map((l) => <NotKept key={l.key} of={l} onKept={again} />)}
       {read.state === 'notRead' ? <NotRead what="Your drafts" onRetry={read.again}>They are not lost.</NotRead> : (
-        <div>
+        <div className={all ? 'mk-drafts' : undefined}>
           {read.state === 'reading' ? <p className="ads-sub">Reading your drafts…</p> : !list.length && <p className="ads-sub">No drafts. What you begin and do not finish stands here.</p>}
-          {list.slice(0, 5).map((d) => <div className="mk-draft" key={d.id}><ChannelMark channel={channelOf(d.maker)} /><span className="ads-two-line ads-wraps"><b>{d.title || 'No name yet'}</b><em>{draftWords(d, agoWords(d.savedAt))}</em></span><Button size="sm" asChild><AdsLink href={makerHref(CREATE, d.maker, `?draft=${d.id}`)} aria-label={`Go on with ${d.title || 'this draft'}`}>Go on</AdsLink></Button><ToolbarButton size="sm" icon={<Trash2 size={14} />} label={`Delete the draft ${d.title}`} onClick={() => void drop(d.id)} /></div>)}
-          {list.length > 5 && <p className="ads-small ads-sub">and {list.length - 5} older. They come up when you finish or delete one.</p>}
-          {bad && <p className="ads-sub mk-over" role="alert">{bad}</p>}
+          {list.slice(0, all ? undefined : 5).map((d) => <div className="mk-draft" key={d.id}><ChannelMark channel={channelOf(d.maker)} /><span className="ads-two-line ads-wraps"><b>{d.title || 'No name yet'}</b><em>{draftWords(d, agoWords(d.savedAt))}</em></span><Button size="sm" asChild><AdsLink href={makerHref(CREATE, d.maker, `?draft=${d.id}`)} aria-label={`Go on with ${d.title || 'this draft'}`}>Go on</AdsLink></Button><ToolbarButton size="sm" icon={<Trash2 size={14} />} label={`Delete the draft ${d.title}`} onClick={() => void drop(d.id)} /></div>)}
         </div>)}
+      {list.length > 5 && <span><Button size="sm" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show only the last 5' : `Show ${list.length - 5} older`}</Button></span>}
+      {bad && <p className="ads-sub mk-over" role="alert">{bad}</p>}
       {last && (!only || last.start.channel === only) && <div className="mk-draft mk-last"><Rocket size={16} aria-hidden className="ads-muted" /><span className="ads-two-line ads-wraps"><b>{last.start.name} {last.start.market}: {last.start.arrived} of {last.start.asked} arrived</b><em>{last.says}</em></span><Button size="sm" variant="tonal" onClick={() => setOpen(last.start.id)}>Look</Button></div>}
       {open && <StartedBefore id={open} onClose={() => setOpen(null)} onChanged={onStarts} finish={(d) => <Finish of={d} />} />}
     </section>

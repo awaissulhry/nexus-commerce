@@ -1,9 +1,10 @@
 'use client'
 
 /** The fields and cards that every maker of campaigns is built of. One look, one word for one thing. */
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { CalendarDays, Check, CircleX, Moon, Pause, ShieldCheck, TriangleAlert, Wallet, Zap } from 'lucide-react'
 import { DateField, Field, Listbox } from '@/design-system/components'
+import { builderSectionId } from '@/design-system/patterns'
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Tag } from '@/design-system/primitives'
 import { ADS_START_AT, type AdsStartAt } from '@nexus/shared/ads-makers'
 import { Card } from '../../_parts/Card'
@@ -32,9 +33,11 @@ export const MoneyCell = ({ aria, value, onChange, currency, bad, placeholder, s
   <span className="mk-w90" title={bad ?? undefined}><Input size={size} prefix={currencySymbol(currency)} inputMode="decimal" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-label={aria} aria-invalid={bad ? true : undefined} /></span>
 )
 
-export const NameField = ({ label = 'Name', value, onChange, used, most, hint }: { label?: string; value: string; onChange: (v: string) => void; /** The market has this name already. */ used?: string | null; most?: number; hint?: ReactNode }) => (
-  <Field label={label} required error={!value.trim() ? 'Give it a name' : used ?? undefined} hint={hint}><Input value={value} maxLength={most} onChange={(e) => onChange(e.target.value)} /></Field>
-)
+export const NameField = ({ label = 'Name', value, onChange, used, most, hint }: { label?: string; value: string; onChange: (v: string) => void; /** The market has this name already. */ used?: string | null; most?: number; hint?: ReactNode }) => {
+  // A page that opens with a red field blames a person who did nothing yet. The start is held all the same: “Repair this first” says it.
+  const [been, setBeen] = useState(false)
+  return <Field label={label} required error={value.trim() ? used ?? undefined : been ? 'Give it a name' : undefined} hint={hint}><Input value={value} maxLength={most} onChange={(e) => { setBeen(true); onChange(e.target.value) }} onBlur={() => setBeen(true)} /></Field>
+}
 
 export interface MarketOption { code: string; name: string; /** Why nothing can be built there; null when it can. */ why?: string | null; short?: string | null }
 export const MarketField = ({ shop, what, value, options, onChange, state }: { shop: string; /** What a change of the market takes away. */ what: string; value: string; options: readonly MarketOption[]; onChange: (m: string) => void; state?: 'reading' | 'notRead' }) => (
@@ -175,6 +178,12 @@ const KEPT: Readonly<Record<Kept, ReactNode>> = {
   off: 'Nothing of this is kept, because you cannot build here.',
 }
 const Line = ({ tone, children }: { tone: 'ok' | 'warn' | 'bad'; children: ReactNode }) => <span className={`ads-check ${tone === 'bad' ? 'mk-bad' : tone}`}>{tone === 'ok' ? <Check size={14} aria-hidden /> : tone === 'bad' ? <CircleX size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}<span>{children}</span></span>
+/** From what has to be repaired to the step where it stands: into its sight, and the keyboard goes on from there. */
+const toStep = (step: string) => {
+  const at = document.getElementById(builderSectionId(step))
+  at?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  at?.focus({ preventScroll: true })
+}
 /** What comes out, what it can cost, what has to be repaired, what is checked. */
 export function BuildLive({ title = 'What you will get', lines, dayCents, currency, dayWords, stops, checking, checks, seen, onSeen, kept, children }: LiveProps) {
   const warn = checks.some((c) => !c.ok)
@@ -183,7 +192,7 @@ export function BuildLive({ title = 'What you will get', lines, dayCents, curren
       <section><h4>{title}</h4>{lines.map((l, i) => <p className="say" key={i}>{l}</p>)}</section>
       <section><h4>What it can cost</h4>{dayCents == null ? <><span className="big">{money(0, currency, true)} a day</span><Sub>{dayWords ?? 'You pay only when it sells.'}</Sub></> : <><span><span className="big">About {money(dayCents, currency)}</span> <span className="ads-sub">a day</span></span><Sub>{dayWords ?? 'On one day Amazon may spend up to 25% more.'}</Sub></>}</section>
       {children}
-      {stops.length > 0 && <section className="mk-stop"><h4>Repair this first</h4>{stops.map((s) => <Line key={s.id} tone="bad">{s.words}</Line>)}<Sub>The start waits until this is right.</Sub></section>}
+      {stops.length > 0 && <section className="mk-stop"><h4>Repair this first</h4>{stops.map((s) => <Line key={s.id} tone="bad">{s.step ? <Button variant="link" inline wrap onClick={() => toStep(s.step!)}>{s.words}</Button> : s.words}</Line>)}<Sub>The start waits until this is right.</Sub></section>}
       <section><h4>Checked for you</h4>{checks.map((c) => <Line key={c.id} tone={c.ok ? 'ok' : 'warn'}>{c.words}</Line>)}{checking ? <Sub>Asking what the shop would refuse…</Sub> : !checks.length && <Sub>{stops.length ? 'Nexus asks the shop when the red lines are repaired.' : 'Nothing to say.'}</Sub>}{warn && <Checkbox checked={seen} onChange={(e) => onSeen(e.target.checked)} label="I have seen this" />}</section>
       <section>{kept === 'not' ? <Line tone="warn">{KEPT.not}</Line> : <span className="ads-check ok"><ShieldCheck size={14} aria-hidden /><span>{KEPT[kept]}</span></span>}</section>
     </div>
