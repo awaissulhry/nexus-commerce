@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  at, copyDay, dayWords, emptyWeek, engineDayBegins, hiddenHours, hoursOf, lostLowHours, momentIn, next24, nextChange, paint, rowsOfWeek, weekOf, weekOfRows, weekWords, whenWords, windowsOf,
+  at, copyDay, dayWords, emptyWeek, engineDayBegins, hiddenHours, hoursOf, levelThatRuns, lostLowHours, momentIn, next24, nextChange, paint, rowsOfWeek, weekOf, weekOfRows, weekWords, whenWords, windowsOf,
   changedHours, paintSpots, spotsFromText, spotsToText, spotWindows, spotWords, windowsToSave, type PlanWindow, type Week,
 } from './week'
 
@@ -81,6 +81,8 @@ describe('the week of an hourly plan', () => {
     const three = paint(emptyWeek(), 'min', (_d, h) => h < 7 || h === 10 || h === 14)
     expect(of(three)).toBe('Every day 00:00–01:00 and 14:00–15:00')
     expect(of(three, 2)).toBe('Every day 00:00–02:00 and 14:00–15:00')
+    const runs = (d: number, h: number) => levelThatRuns(three, 'rest', lostLowHours(three, 'rest', low, 1), d, h)
+    expect([runs(0, 0), runs(0, 1), runs(0, 10), runs(0, 13), runs(0, 14), runs(0, 15)]).toEqual(['rest', 'min', 'min', 'rest', 'rest', 'rest']) // Monday 00:00 goes on with Sunday 23:00
     // Two by day on Friday only: the night to Saturday is Friday's third.
     expect(of(paint(emptyWeek(), 'min', (d, h) => (d === 4 && (h === 10 || h === 14)) || (d === 5 && h < 7)))).toBe('Sat 00:00–01:00')
     expect(lostLowHours(emptyWeek('own'), 'min', low, 1).size).toBe(0)

@@ -23,7 +23,7 @@ import { clockOf, daySaid, whenSaid } from '../_model/clock'
 import { addUp, bestOf, hourCell, hourGrid, shareIn } from '../_model/hourNumbers'
 import { clickCosts, isLow, levelIn, levelOf, levelSays, levelShort, nameInText, ownWords, priceWords, pushes, withOwn, type LevelRow } from '../_model/levels'
 import { oneLevel, type SpecialDraft } from '../_model/special'
-import { at, engineDayBegins, hh, HOURS, lostLowHours, whenWords, type Week } from '../_model/week'
+import { at, engineDayBegins, hh, HOURS, levelThatRuns, lostLowHours, whenWords, type Week } from '../_model/week'
 import type { PlanTab } from '../_model/address'
 import { Lv } from './bits'
 import { InWords } from './PlanLive'
@@ -117,7 +117,7 @@ function NextTab({ p, touch, mine }: { p: Plan; touch: Touch | null; mine: reado
   return (
     <div className="ads-col ads-gap">
       {!p.on ? <Banner tone="info" title="The plan is off">This is what it would do. It sets nothing now.</Banner> : event && <Banner tone="info" title={`${event.name} rules from ${daySaid(event.startsAt, p.timezone)}`}>{new Date(event.startsAt) > new Date() ? 'Until then the week below counts.' : `Until ${daySaid(event.endsAt, p.timezone, true)}. Then the week goes on.`}</Banner>}
-      {known && <Sparkline values={hours.map((h) => clickCosts(levelIn(p.levels, h.targetKey ?? ''), prices.normal!))} label="Price of a click, next 24 hours" format={prices.money!} fluid height={64} domain={[0, null]} />}
+      {known && <Sparkline values={hours.map((h) => clickCosts(levelIn(p.levels, h.eventName ? h.targetKey ?? '' : late.has(`${(h.dow + 6) % 7}-${h.hour}`) ? levelThatRuns(p.week, p.rest, late, (h.dow + 6) % 7, h.hour) : h.targetKey ?? ''), prices.normal!))} label="Price of a click, next 24 hours" format={prices.money!} fluid height={64} domain={[0, null]} />}
       <Table label="Next 24 hours" columns={['From', 'To', 'Level', 'What Nexus sets', 'A click costs about', 'Note']} align={[undefined, undefined, undefined, undefined, 'right', undefined]}
         rows={runs.map((r, i) => { const l = levelIn(p.levels, r.key); return { id: String(i), cells: [i === 0 ? <b key="n">Now</b> : hh(r.from), hh(r.to), <Lv key="l" level={l} />, r.lost ? 'Nothing' : levelSays(l, prices.money ?? ((c) => (c / 100).toFixed(2))), r.key && !l.gone && !r.lost ? priceWords(l, prices) || '–' : '–', note(r, i)] } })} />
     </div>

@@ -156,6 +156,13 @@ export function lostLowHours(week: Week, rest: string, isLow: (key: string) => b
   return lost
 }
 
+/** The level whose bids run in this hour: in a low hour that does not work, still the one of the hour before. */
+export function levelThatRuns(week: Week, rest: string, lost: ReadonlySet<string>, day: number, hour: number): string {
+  let i = day * 24 + hour
+  for (let n = 0; n < 7 * 24 && lost.has(`${Math.floor(i / 24)}-${i % 24}`); n++) i = (i + 7 * 24 - 1) % (7 * 24)
+  return at(week, rest, Math.floor(i / 24), i % 24)
+}
+
 export interface Moment { day: number; hour: number }
 /** Day and hour of the plan's own clock. */
 export function momentIn(timezone: string, now: Date = new Date()): Moment {
