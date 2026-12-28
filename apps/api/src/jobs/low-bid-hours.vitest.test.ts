@@ -67,6 +67,19 @@ describe('an hourly plan', () => {
     expect((await nexus()).stop).toBe('none')
   })
 
+  it.each([['fixed', { g: 90, t1: 3, t2: 60 }], ['triple', { g: 9, t1: 9, t2: 180 }]] as const)('a normal bid of 3 cents through "%s", then a low hour: 3 cents comes back, never the hour\'s bid', async (first, during) => {
+    await target('triple', { bidMode: 'deltaPct', bidDeltaPct: 200 })
+    await inside(async () => { await db().adGroup.update({ where: { id: 'g' }, data: { defaultBidCents: 3 } }); await db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 3 } }) })
+    world.amazon.set('X-g', 3); world.amazon.set('X-t1', 3)
+    await hour(first)
+    expect(atAmazon()).toEqual(during)
+    await hour('min')
+    for (let i = 0; i < 3; i++) { await hour('hold'); await later(1) }
+    expect(atAmazon()).toEqual({ g: 3, t1: 3, t2: 60 })
+    expect(await bases()).toEqual(NONE)
+    expect((await nexus()).stop).toBe('none')
+  })
+
   it('±% → low → "base bid low": no bid goes up inside the low hours, and the ±% bid is never the normal one', async () => {
     await hour('plus'); await hour('min')
     world.sent = []
