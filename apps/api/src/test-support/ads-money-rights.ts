@@ -4,7 +4,7 @@
  *
  *   keys      no key that ends in Cents or Micros, and none that names money, has a value
  *   amounts   no amount the owner's answer has stands anywhere in it, under whatever name, nor in a sentence or in a file
- *   people    NOBODY sees no money; SPEND sees what the ads cost and sold, and nothing of what a sale leaves
+ *   people    NOBODY sees no money; SPEND sees what the ads cost and sold, and nothing of what a sale leaves; MARGINS the other way round
  */
 import type { FastifyInstance } from 'fastify'
 import { expect } from 'vitest'
@@ -14,7 +14,7 @@ import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import { createOutboundRow } from '../services/outbound-rows.js'
 
 const may = (...fields: string[]): ResolvedPermissions => ({ isOwner: false, permissions: new Set<string>([FEATURES.adsView, FEATURES.adsExport, FEATURES.adsCampaignsManage, ...fields]) })
-export const OWNER: ResolvedPermissions = { isOwner: true, permissions: new Set() }, NOBODY = may(), SPEND = may(FIELDS.financialsAdspendView)
+export const OWNER: ResolvedPermissions = { isOwner: true, permissions: new Set() }, NOBODY = may(), SPEND = may(FIELDS.financialsAdspendView), MARGINS = may(FIELDS.financialsMarginsView)
 /** What the two test markets pay in: it stands in their rows, and everything else reads it there. */
 const PAYS = 'EUR'
 /** A Friday, half past two in Rome. */
@@ -112,9 +112,9 @@ export type Allowed = ReadonlyArray<[route: string, path: string, why: string]>
 export const PRICE: Allowed = [['', 'priceCents', 'the price in the shop: every buyer sees it']]
 
 /** A key that names money, or something that gives money away. */
-const NAMES_MONEY = /(Cents|Micros|Eur)$|^(acos|roas|tacos|acosPct|roasPct|marginPct|earns|earnsPct|losesOver|losesOverPct|cost|costs|spend|profit|revenue|budget|bid|cpc|cpa|money|dailyBudget|xCpa|bidPercentage|ratePct)$/
+const NAMES_MONEY = /(Cents|Micros|Eur|DailyBudget)$|^(acos|roas|tacos|acosPct|roasPct|marginPct|earns|earnsPct|losesOver|losesOverPct|cost|costs|spend|profit|revenue|budget|bid|cpc|cpa|money|dailyBudget|xCpa|bidPercentage|ratePct)$/
 /** The amounts of the business above, in cents: whatever an answer calls them. The price in the shop is not one of them. */
-const SPENT = [71_317, 42_731, 31_337, 91_373, 3_371, 3_719, 4_127, 21_347, 17_939, 25_717, 13_931, 13_627, 11_813, 15_991, 14_243, 7_103, 13_711, 29_327, 611_953, 523_987, 114_047, 12_211, 81_799, 2_903, 42_694, 55_213, 5_009, 4_001, 10_471, 18_427, 66_119, 34_019, 45_007, 38_197, 60_037, 16_661]
+const SPENT = [/* a day of all campaigns, with and without "Again" */ 39_286, 50_573, 71_317, 42_731, 31_337, 91_373, 3_371, 3_719, 4_127, 21_347, 17_939, 25_717, 13_931, 13_627, 11_813, 15_991, 14_243, 7_103, 13_711, 29_327, 611_953, 523_987, 114_047, 12_211, 81_799, 2_903, 42_694, 55_213, 5_009, 4_001, 10_471, 18_427, 66_119, 34_019, 45_007, 38_197, 60_037, 16_661]
 const LEFT = [20_317, 5_713, 101_917, 40_627, 33_527, 15_289, 24_654]
 /** What a sale leaves: the right to see ad spend does not open it. ("targetAcos" has "tAcos" in it, and is a goal of the ads.) */
 const NAMES_MARGIN = /profit|margin|earns|losesOver|break_?even|limitAcos|cogs|productCost|grossRevenue|soldCents|^feesCents$|(?<!targe)tacos|costPrice/i
@@ -191,5 +191,18 @@ export async function moneySeen(ask: Ask, a: Asked, allow: Allowed): Promise<str
   else if (n.status === 200) for (const l of [...(n.body.match(/^(Ads cost|Sales from|All shop sales|Profit)[^\r\n]*/gm) ?? []), ...(n.body.match(/[^\r\n]*(?:[€£$]\s?\d|(?<![\d.])\d+\.\d{1,2}(?![\d.]))[^\r\n]*/g) ?? [])].slice(0, 3)) seen.add(`no money: the file says: ${l.slice(0, 120)}`)
   if (s.status === 200 && s.json) look('ad spend only', s, ofMargin, margin)
   else if (s.status === 200) for (const l of leftInFile(s.body).slice(0, 3)) seen.add(`ad spend only: the file says: ${l}`)
+  return [...seen]
+}
+/** The same look for a person who may see what a sale leaves, and not the money of the ads: no bid, no budget, no ads cost. Empty: clean. */
+export async function adMoneySeen(ask: Ask, a: Asked, allow: Allowed): Promise<string[]> {
+  const m = await ask(a.url, MARGINS, a.body), seen = new Set<string>(), allowed = (path: string) => allow.some(([r, p]) => (!r || r === a.route) && (path === p || path.endsWith(`.${p}`)))
+  if (a.says === 'closed') { expect(m.status).toBe(403); return [] }
+  if (m.json) walk(m.json, (k, v, path, byUnit) => {
+    if (v == null || v === '' || typeof v === 'boolean' || allowed(path) || ofMargin(k, path)) return
+    if (byUnit || isMoney(k)) seen.add(`margins only: ${path} = ${String(v).slice(0, 40)}`)
+    if (typeof v === 'number' && SPENT.includes(Math.abs(Math.round(v)))) seen.add(`margins only: ${path} is an amount: ${v}`)
+    if (typeof v === 'string' && /\d\s?¢/.test(v)) seen.add(`margins only: ${path} says: ${v.slice(0, 80)}`)
+    if (typeof v === 'string' && SPENT.some((x) => new RegExp(`(?<![\\d.,])(${x}|${amountWords(x).map((w) => w.replace(/[.]/g, '\\.')).join('|')})(?![\\d]|[.,]\\d)`).test(v))) seen.add(`margins only: ${path} says: ${v.slice(0, 80)}`)
+  })
   return [...seen]
 }
