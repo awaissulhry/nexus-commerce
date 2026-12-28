@@ -100,7 +100,7 @@ export const SHOP: Readonly<Record<AdsTodayShop, { word: string; tone: 'positive
 export const shopHint = (a: AdsTodayAsk): string | undefined => (a.done?.shop === 'skipped' ? 'When you said yes, it was right already. Nothing was sent.' : a.done?.shop === 'not_known' ? 'Nobody wrote down if the shop took it.' : a.done?.error ? serverWords(a.done.error, { currency: a.currency, shop: shopName(a) }) : undefined)
 export const quietWords = (a: AdsTodayAsk): string => (a.quiet?.until ? `Quiet until ${whenCap(a.quiet.until).replace(/ \d\d:\d\d$/, '')}` : 'Quiet until you wake it up')
 /** A no, too old or quiet: what happens next. */
-export const nextFor = (a: AdsTodayAsk, view: string): string => (view === 'quiet' ? quietWords(a) : view === 'old' ? (a.from === 'goal' ? 'Its goal was switched off. It asks again when the goal is on' : 'It is not true any more') : 'Asks again after 7 days, if it is still true')
+export const nextFor = (a: AdsTodayAsk, view: string): string => (view === 'quiet' ? quietWords(a) : view === 'old' ? (a.from === 'goal' ? 'Goal is off: it asks again when on' : 'It is not true any more') : 'Asks again after 7 days, if it is still true')
 
 export function doneCols(view: string, act: (a: AdsTodayAsk) => void, now: () => number, /** Why this person may not ask it again. */ held: (a: AdsTodayAsk) => string | null = () => null): Col[] {
   const button = (a: AdsTodayAsk) => {
