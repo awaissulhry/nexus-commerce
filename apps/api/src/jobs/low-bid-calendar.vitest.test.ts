@@ -4,8 +4,8 @@
  * (test-support/low-bid-calendar.ts). Whatever happens in between, each bid that comes back is the one its person wants.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { amazonMock, closeWorld, db, dbMock, inside, openWorld, queueMock } from '../test-support/low-bid-world.js'
-import { HOUR, MINUTE, campaign, clockAt, emptyAccount, liveServer, nothingLeft, standsAtAmazon, wanted } from '../test-support/low-bid-calendar.js'
+import { amazonMock, closeWorld, db, dbMock, inside, meanwhile, openWorld, queueMock } from '../test-support/low-bid-world.js'
+import { HOUR, MINUTE, campaign, clockAt, emptyAccount, liveServer, nothingLeft, standsAtAmazon, wanted, wish } from '../test-support/low-bid-calendar.js'
 
 /** The process ends after this many more questions to the database: from then on it asks nothing, and sends nothing. */
 const life = vi.hoisted(() => ({ endsIn: -1, over: false }))
@@ -13,6 +13,7 @@ vi.mock('../db.js', async () => {
   const { default: real } = await dbMock() as { default: Record<PropertyKey, unknown> }
   const alive = (ask: (...a: unknown[]) => unknown) => (...a: unknown[]) => {
     if (life.over || (life.endsIn >= 0 && life.endsIn-- === 0)) { life.over = true; return Promise.reject(new Error('process ended')) }
+    if (vi.isFakeTimers()) vi.setSystemTime(Date.now() + 1) // time goes on with every question
     return ask(...a)
   }
   return { default: new Proxy({}, { get: (_t, model) => {
@@ -29,8 +30,10 @@ const { runRankDefendCron } = await import('./ad-rank-defend.job.js')
 const { runLowBidWatchOnce } = await import('./ads-low-bid-watch.job.js')
 const { drainAdsSyncOnce } = await import('../workers/ads-sync.worker.js')
 const { deleteRankScheduleGroup, saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
+const { claimEntityWrite, updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
 const { patchRankScheduleGroup } = await import('../services/advertising/rank-schedule-group.service.js')
-const { restoreCampaignBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
+const { releasePlanCampaigns } = await import('../services/advertising/rank-release.service.js')
+const { applyBaseBidDelta, restoreAdGroupBids, restoreCampaignBids, suppressAdGroupBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6], PERSON = 'user:u-1' as const, BUDGET = 'automation:budget-manager-cron' as const
 const level = (key: string, over: object = {}) => inside(() => db().rankTarget.create({ data: { key, name: key, placement: 'PLACEMENT_TOP', biasPct: 0, ...over } as never }))
@@ -77,7 +80,7 @@ async function account(start: string, markets: string[] = ['IT']): Promise<void>
 }
 
 describe('a server that ends in the middle', () => {
-  it('between the claim of a write and the taking of its line: sent at the next minute, not a day later', async () => {
+  it('between the claim of a write and the taking of its line: sent after five minutes, not a day later', async () => {
     await account('2026-12-31T21:45:00Z')
     await plan('Night', ['c1'], [low(23, 24), low(0, 7)])
     await quarter()
@@ -88,10 +91,27 @@ describe('a server that ends in the middle', () => {
       const claimed = async () => inside(() => db().adMutation.count({ where: { state: 'IN_FLIGHT' } }))
       for (let n = 1; (await claimed()) === 0; n++) { life.endsIn = n; await drain().catch(() => undefined); life.endsIn = -1; life.over = false }
       expect(await inside(() => db().outboundSyncQueue.count({ where: { syncStatus: 'IN_PROGRESS' } }))).toBe(0)
-      at(now + MINUTE); await drain()
+      at(now + MINUTE); await drain() // the claim may still be a worker's that is sending
+      expect(standsAtAmazon()).not.toEqual(minute.startsWith('2026') ? LOW() : wanted())
+      at(now + 5 * MINUTE); await drain()
       expect({ minute, ...standsAtAmazon() }).toEqual({ minute, ...(minute.startsWith('2026') ? LOW() : wanted()) })
     }
     await nothingLeft('the morning')
+  })
+})
+
+describe('one write, two workers', () => {
+  it('a claim is not taken over while its worker may still be sending, nor when its line is taken; only when it was left behind', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await inside(() => updateAdTargetWithSync({ adTargetId: 'c1-k1', patch: { bidCents: 44 }, actor: PERSON, manual: true, applyImmediately: true }))
+    const line = await inside(() => db().outboundSyncQueue.findFirstOrThrow({ where: { syncStatus: 'PENDING' } }))
+    const claim = () => inside(() => claimEntityWrite('AD_TARGET', 'c1-k1', line.id))
+    expect(await claim()).toBe(true)
+    expect(await claim()).toBe(false)
+    at('2026-12-28T10:04:00Z'); expect(await claim()).toBe(false)
+    at('2026-12-28T10:06:00Z'); expect(await claim()).toBe(true)
+    await inside(() => db().outboundSyncQueue.update({ where: { id: line.id }, data: { syncStatus: 'IN_PROGRESS' } }))
+    at('2026-12-28T10:12:00Z'); expect(await claim()).toBe(false)
   })
 })
 
@@ -131,6 +151,63 @@ describe('a plan that goes while somebody else holds its campaign low', () => {
     at('2026-12-28T11:30:00Z'); await quarter()
     expect(standsAtAmazon()).toEqual(wanted())
     await nothingLeft('after Restore')
+  })
+
+  it('a product plan is switched off in an hour with its own bids, under a stop of a person: the same', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await inside(async () => {
+      for (const at of ['c1', 'x']) await db().adProductAd.deleteMany({ where: { adGroupId: `${at}-g` } })
+      await db().product.deleteMany({ where: { sku: 'TEST-CAL-1' } })
+      const product = await db().product.create({ data: { sku: 'TEST-CAL-1', name: 'Test product', basePrice: '20.00', isParent: true, amazonAsin: 'B0TESTCAL1' } as never })
+      await db().adProductAd.create({ data: { adGroupId: 'c1-g', productId: product.id, asin: 'B0TESTCAL1', sku: 'TEST-CAL-1', externalAdId: 'X-c1-ad' } as never })
+      const p = { id: 'p1', productId: product.id, marketplace: 'IT' }, actor = `automation:rank-plan-${p.id}` as const
+      await applyBaseBidDelta('c1', 40, { actor }); await drainAdsSyncOnce(300)
+      expect(standsAtAmazon()).toEqual({ 'c1-g': 56, 'c1-k1': 49, 'c1-k2': 84, 'c1-k3': 197 })
+      await suppressCampaignBids('c1', { actor: PERSON, manual: true }); await drainAdsSyncOnce(300)
+      await releasePlanCampaigns(p, 'a person switched the product rank plan off'); await drainAdsSyncOnce(300)
+      expect(standsAtAmazon()).toEqual(LOW())
+      at('2026-12-28T10:20:00Z')
+      await restoreCampaignBids('c1', { actor: PERSON, manual: true }); await drainAdsSyncOnce(300)
+    })
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after Restore')
+  })
+
+  it.each([
+    ['the plan is deleted while Restore reads the bids', 'adTarget.findMany', 'restore'],
+    ['Restore runs while the deleted plan hands over its normal bids', 'campaign.findUnique', 'delete'],
+    ['a person sets a bid while Restore reads the bids', 'adTarget.findMany', 'wish'],
+  ] as const)('at the same moment: %s', async (_what, read, first) => {
+    await account('2026-12-28T10:00:00Z')
+    await level('own', { bidMode: 'deltaPct', bidDeltaPct: 40 })
+    const p = await plan('Own bids', ['c1'], [low(11, 13, first === 'wish' ? 'hold' : 'own')])
+    await quarter()
+    await inside(() => suppressCampaignBids('c1', { actor: PERSON, manual: true })); await drain()
+    const restore = () => inside(() => restoreCampaignBids('c1', { actor: PERSON, manual: true }))
+    const goes = () => inside(() => deleteRankScheduleGroup(p.id, { actor: PERSON }))
+    const sets = async () => { wish.set('c1-k2', 77); await inside(() => updateAdTargetWithSync({ adTargetId: 'c1-k2', patch: { bidCents: 77 }, actor: PERSON, manual: true, applyImmediately: true })) }
+    // The first one has its answer only after the other is through.
+    meanwhile(read, 1, first === 'delete' ? restore : first === 'restore' ? goes : sets)
+    await (first === 'delete' ? goes() : restore())
+    await drain()
+    for (let i = 0; i < 3; i++) await quarter() // what was read too early is asked for again
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after both')
+  })
+
+  it('one ad group is stopped on its own (stock, a cap of its product), and the plan is deleted: its normal bids come back', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await level('own', { bidMode: 'deltaPct', bidDeltaPct: 40 })
+    const p = await plan('Own bids', ['c1'], [low(11, 13, 'own')])
+    await quarter()
+    await inside(() => suppressAdGroupBids('c1-g', { actor: BUDGET })); await drain()
+    expect(standsAtAmazon()).toEqual(LOW())
+    await inside(() => deleteRankScheduleGroup(p.id, { actor: PERSON })); await drain()
+    expect(standsAtAmazon()).toEqual(LOW()) // the ad group is the budget's: nothing goes up yet
+    at('2026-12-28T10:30:00Z')
+    await inside(() => restoreAdGroupBids('c1-g', { actor: BUDGET })); await drain(); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the ad group\'s stop')
   })
 
   it('a budget stop came beside its low hour, and it is deleted: when the budget lets go, the normal bids come back', async () => {
