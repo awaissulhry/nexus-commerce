@@ -7,7 +7,6 @@
  */
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { WHERE_PARAMS } from '../_where/whereModel'
-import type { AddressChange } from './useAddress'
 
 /** The part to open, or null: the address asks for something, or nothing that stands on the page was kept. Pure. */
 export function lastPart(search: string, kept: string | null, parts: readonly string[]): string | null {
@@ -17,7 +16,7 @@ export function lastPart(search: string, kept: string | null, parts: readonly st
 
 const keyOf = (page: string) => `nexus.ads.part.${page}`
 /** `parts`: every part but the first. The answer is told each part a person presses; null is the first. */
-export function useLastPart(page: string, word: string, parts: readonly string[], put: (change: AddressChange) => void): (part: string | null) => void {
+export function useLastPart(page: string, word: string, parts: readonly string[], put: (change: Record<string, string>) => void): (part: string | null) => void {
   const now = useRef({ page, word, parts, put }); now.current = { page, word, parts, put }
   useLayoutEffect(() => {
     const p = now.current
