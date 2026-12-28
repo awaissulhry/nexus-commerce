@@ -106,3 +106,5 @@ export function lockBodies(p: Pick<AdsBrainProduct, 'productId' | 'market'>, op:
   if (kind === 'term') return ['negatives', 'harvest'].map((lever) => ({ ...base, lever, ref: `term:${what.trim().toLowerCase().replace(/\s+/g, ' ')}` }))
   return [{ ...base, lever: kind === 'lane' ? 'placements' : 'hours', ref: `${kind}:${what}` }]
 }
+/** Who else stands at a campaign: three names, and how many more. */
+export const othersWords = (names: readonly string[]): string | null => (!names.length ? null : `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`)

@@ -234,6 +234,18 @@ interface RuleRow { id: string; name: string; enabled: boolean; autonomyLevel: s
 
 const actionTypesOf = (actions: unknown): string[] => (Array.isArray(actions) ? actions : []).map((a) => String((a as { type?: unknown })?.type ?? '')).filter(Boolean)
 
+/**
+ * The campaigns that a rule names in what it does: the one of a campaign's own rule, a picked list, or where a harvest looks
+ * and where it puts what it finds. A rule runs on these alone, however wide its scope is. null: something of it names none,
+ * so its scope says where it works.
+ */
+export function campaignsNamedBy(actions: unknown): Set<string> | null {
+  const ids = (list: unknown): string[] => (Array.isArray(list) ? list : []).map((x) => (typeof x === 'string' ? x : String((x as { campaignId?: unknown } | null)?.campaignId ?? ''))).filter(Boolean)
+  const each = (Array.isArray(actions) ? actions as Array<Record<string, unknown>> : []).filter((a) => leversOfRuleAction(String(a?.type ?? '')).length > 0)
+    .map((a) => [...ids([a.campaignId]), ...ids(a.campaignIds), ...ids(a.sources), ...ids(a.destinations)])
+  return each.length > 0 && each.every((x) => x.length > 0) ? new Set(each.flat()) : null
+}
+
 /** The engines' state as the Control Room reads it (getEngineLevers), keyed by engine; null when it could not be read. */
 async function engineFacts(): Promise<{ engines: Map<string, EngineFact>; levers: Array<EngineFact & { warning: string | null }> } | null> {
   try {
@@ -472,6 +484,8 @@ export function configuredWriters(c: CampaignRow & { market: string | null; prod
     if (r.scopeCampaignId && r.scopeCampaignId !== c.id) continue
     if (r.scopeMarketplace && strategyMarket(r.scopeMarketplace) !== c.market) continue
     if (r.scopePortfolioId && r.scopePortfolioId !== c.portfolioId) continue
+    const named = campaignsNamedBy(r.actions)
+    if (named && !named.has(c.id)) continue
     if (r.scopeProductId && !c.productIds.includes(cfg.rootOfRuleProduct.get(r.scopeProductId) ?? r.scopeProductId)) continue
     const levers = [...new Set(actionTypesOf(r.actions).flatMap(leversOfRuleAction))]
     for (const l of levers) add(l, { who: `rule "${r.name}"`, kind: 'rule', state: ruleState(r, cfg.dial), why: `${r.autonomyLevel}${r.dryRun ? ', dry run' : ''}; ${r.scopeCampaignId ? 'this campaign' : r.scopeProductId ? 'its product' : r.scopePortfolioId ? 'its portfolio' : r.scopeMarketplace ? `every ${c.market} campaign` : 'every campaign'}` })
