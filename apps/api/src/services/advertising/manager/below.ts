@@ -144,7 +144,7 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
     ebayListingLinks(listings),
     prisma.product.findMany({ where: { id: { in: [...new Set(listings.flatMap((l) => (l.productId ? [l.productId] : [])))] } }, ...product }),
     items.length ? prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, marketplace: true, price: true, quantity: true, endedAt: true } }) : [],
-    items.length ? prisma.ebayListingEconomics.findMany({ where: { itemId: { in: items } }, select: { itemId: true, ...LIMIT_COLUMNS } }) : [],
+    items.length ? prisma.ebayListingEconomics.findMany({ where: { itemId: { in: items } }, select: { itemId: true, ...LIMIT_COLUMNS, dataStatus: true } }) : [],
     lowOf(ads.filter((x) => isLow.has(x.id)).flatMap((x) => stopOf(x.id, null, x.adGroup, x.adGroup.campaign))),
   ])
   const [ad, listing, ownProduct] = [by(ads, (x) => x.id), by(listings, (x) => x.id), by(own, (p) => p.id)]
@@ -176,7 +176,7 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
           label: link.label, aliasId: link.linked ? link.aliasId : null, linked: link.linked, ratePct: r.kind === 'ebay_general' ? Number(l.bidPercentage ?? l.campaign.bidPercentage ?? NaN) || null : null,
           hidden: l.hiddenReason, gone: l.status === 'STALE' || i?.endedAt != null,
         },
-        stock: i?.quantity ?? null, priceCents: cents(i?.price), losesOverPct: limit.pct == null ? null : round2(limit.pct), ...(limit.tax ? { losesOverTax: limit.tax } : {}),
+        stock: i?.quantity ?? null, priceCents: cents(i?.price), losesOverPct: limit.pct == null ? null : round2(limit.pct), ...(limit.tax ? { losesOverTax: limit.tax } : {}), ...(economy.get(at(l.marketplace, l.listingId))?.dataStatus === 'MISSING_RATE' ? { noRate: true as const } : {}),
       }
     }
     const x = ad.get(r.id), over = x?.product ? loses(x.product.id, r.place) : null

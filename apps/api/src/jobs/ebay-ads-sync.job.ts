@@ -79,7 +79,7 @@ export async function runEbayReportPollOnce(): Promise<unknown> {
 export async function runEbayEconomicsRebuildOnce(): Promise<unknown> {
   return recordCronRun('ebay-ads-economics-rebuild', async () => {
     const r = await rebuildEbayListingEconomics()
-    return `listings=${r.listings} estimated=${r.estimated} missingCogs=${r.missingCogs} missingPrice=${r.missingPrice}`
+    return `listings=${r.listings} estimated=${r.estimated} missingCogs=${r.missingCogs} missingPrice=${r.missingPrice}${r.missingRate ? ` missingRate=${r.missingRate}` : ''}`
   })
 }
 

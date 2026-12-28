@@ -24,6 +24,7 @@ import {
   type ReportRow,
 } from './ads-api-client.js'
 import { coverageWithCost, marginOrUnknown, profitOrUnknown } from './profit-coverage.js'
+import { countInto } from './profit-row.js'
 
 interface IngestSummary {
   profileCount: number
@@ -237,62 +238,27 @@ async function backfillAdSpendToProfit(
     for (const [dateStr, spendCents] of dateMap) {
       if (spendCents === 0) continue
       const date = new Date(`${dateStr}T00:00:00.000Z`)
-      // Pull existing row to recompute trueProfit with ad spend included.
-      const existing = await prisma.productProfitDaily.findUnique({
-        where: {
-          productId_marketplace_date: workspaceKey({
-            productId: pa.productId,
-            marketplace,
-            date,
-          }),
-        },
-        select: {
-          grossRevenueCents: true,
-          cogsCents: true,
-          referralFeesCents: true,
-          fbaFulfillmentFeesCents: true,
-          fbaStorageFeesCents: true,
-          returnsRefundsCents: true,
-          otherFeesCents: true,
-          coverage: true,
-        },
+      // Recompute trueProfit with ad spend included.
+      const written = await countInto({ productId_marketplace_date: workspaceKey({ productId: pa.productId, marketplace, date }) }, (existing) => {
+        // ACR.0.5 — third writer of the same column, same rule: no cost price, no profit
+        // claim. All three must agree or whichever job ran last decides what the console says.
+        const trueProfitCents = profitOrUnknown(
+          existing,
+          existing.grossRevenueCents -
+            existing.cogsCents -
+            existing.referralFeesCents -
+            existing.fbaFulfillmentFeesCents -
+            existing.fbaStorageFeesCents -
+            spendCents -
+            existing.returnsRefundsCents -
+            existing.otherFeesCents,
+        )
+        return {
+          advertisingSpendCents: spendCents, trueProfitCents, trueProfitMarginPct: marginOrUnknown(trueProfitCents, existing.grossRevenueCents),
+          coverage: coverageWithCost(existing.coverage, existing, { hasAdSpend: true }),
+        }
       })
-      if (!existing) continue
-
-      // ACR.0.5 — third writer of the same column, same rule: no cost price, no profit
-      // claim. All three must agree or whichever job ran last decides what the console says.
-      const trueProfitCents = profitOrUnknown(
-        existing,
-        existing.grossRevenueCents -
-          existing.cogsCents -
-          existing.referralFeesCents -
-          existing.fbaFulfillmentFeesCents -
-          existing.fbaStorageFeesCents -
-          spendCents -
-          existing.returnsRefundsCents -
-          existing.otherFeesCents,
-      )
-
-      const marginPct = marginOrUnknown(trueProfitCents, existing.grossRevenueCents)
-
-      const coverage = coverageWithCost(existing.coverage, existing, { hasAdSpend: true })
-
-      await prisma.productProfitDaily.update({
-        where: {
-          productId_marketplace_date: workspaceKey({
-            productId: pa.productId,
-            marketplace,
-            date,
-          }),
-        },
-        data: {
-          advertisingSpendCents: spendCents,
-          trueProfitCents,
-          trueProfitMarginPct: marginPct,
-          coverage,
-        },
-      })
-      updated += 1
+      if (written) updated += 1
     }
   }
   return updated

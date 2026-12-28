@@ -38,6 +38,8 @@ export interface Listing {
   /** What a sale earns before ads, as a part of the price: a rate over it loses money. null: no cost is known. */
   breakEvenPct: number | null
   breakEvenTax?: AdsTaxPair
+  /** Why it is not known: `MISSING_RATE` is a cost without an exchange rate for the money of the listing. */
+  economicsStatus?: string | null
   trailingSales30dCents: number
   conflict: { campaignId: string; campaignName: string; currentRatePct: number | null } | null
 }
