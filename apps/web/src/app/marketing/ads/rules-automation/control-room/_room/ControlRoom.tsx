@@ -69,7 +69,7 @@ export function ControlRoom() {
   // ── what is wrong ──
   const board = useRead<Board>('control-room/today', { every: 300_000 }), clash = useRead<Clashes>(tab === 'helpers' ? 'autonomy/conflicts' : null), gaps = useRead<AdsOverviewGaps>(ready ? `overview/gaps?${asked(where, null)}` : null), nobodyGap = gaps.data?.gaps.find((g) => g.id === 'rules') ?? null, nobody = gaps.data ? (nobodyGap ? nobodyGap.amazon + nobodyGap.ebay : 0) : null
   const found = amazonOn ? board.data?.exceptions ?? null : null, trouble = useMemo(() => (list ? troubleOf(list, found, null, (e) => rowAmounts(e).map(money).join(' · ') || null) : []), [list, found]), looks = useMemo(() => (list ? looksOf(list, clash.data) : []), [list, clash.data])
-  const unread = [...(room?.unread.length ? [`A part of the helpers (${listOf(room.unread)})`] : []), ...(board.error && !board.data ? ['What goes wrong at Amazon'] : [])]
+  const unread = [...(room?.unread.length ? [`A part of the helpers (${listOf(room.unread)})`] : []), ...(amazonOn && board.error && !board.data ? ['What goes wrong at Amazon'] : [])]
 
   // ── one helper, and what is picked ──
   const one = tab === 'helpers' && openId && openId !== 'claude' ? room?.helpers.find((h) => h.id === openId) ?? null : null, windowed = (list ?? []).filter((h) => /^(rule|ebay|engine):/.test(h.id)).map((h) => h.id), byId = useMemo(() => new Map((room?.helpers ?? []).map((h) => [h.id, h])), [room])
