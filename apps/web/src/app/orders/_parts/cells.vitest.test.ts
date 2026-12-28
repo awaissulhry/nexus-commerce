@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/design-system/grid', () => ({ IdentityCell: ({ title, sub }: { title: unknown; sub?: unknown }) => createElement('div', null, title as never, sub as never) }))
-import { holdAfter } from '../_lib/words'
+import { holdAfter, stepVerbs } from '../_lib/words'
 import { StateCell, WaitWords } from './cells'
 
 const need = { kind: 'WANTS_SIZE', chip: 'size', turn: 'YOU', tone: 'warning', title: 'The buyer wants size M, not S', short: 'Do not ship it yet', verbs: [], by: null }
@@ -32,5 +32,11 @@ describe('the buttons of a row in Needs you', () => {
     expect(after('mcf', 'write', 'release')).toEqual(['release'])
     expect(after('write', 'hold')).toEqual([]) // it stands in the row already
     expect(after('change_size', 'reply', 'keep_size')).toEqual([]) // other third ones stand in the order, as before
+  })
+  it('🔴 the order window says Hold once: its bar has the button, so it does not stand beside the next step too', () => {
+    const step = (...ids: string[]) => stepVerbs({ ...need, verbs: ids.map((id) => ({ id, label: id })) } as never).map((verb) => verb.id)
+    expect(step('look_channel', 'hold')).toEqual(['look_channel'])
+    expect(step('ship_part', 'write', 'release')).toEqual(['ship_part', 'write'])
+    expect(step('release', 'write')).toEqual(['release', 'write']) // the next step itself
   })
 })
