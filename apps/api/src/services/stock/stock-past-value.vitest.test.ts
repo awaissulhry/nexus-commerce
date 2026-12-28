@@ -118,7 +118,8 @@ describe('the euro of a past day and of the write-offs', () => {
     const hidden = await call('GET', day, { sees: false })
     expect(hidden.body.items).toHaveLength(5)
     expect(hidden.body.items.every((i: any) => !('cost' in i))).toBe(true)
-    expect(hidden.text).not.toMatch(/4000|4400|unitCostCents/)
+    // Whole numbers only: an id is random and holds "4000" now and then.
+    expect(hidden.text).not.toMatch(/[:,\[](4000|4400)[,}\]]|unitCostCents/)
     // Not asked for: not worked out.
     expect('cost' in (await call('GET', `as-of?date=${romeDay(10)}`)).body.items[0]).toBe(false)
     expect((await call('GET', day, { business: B })).body.items).toEqual([])
