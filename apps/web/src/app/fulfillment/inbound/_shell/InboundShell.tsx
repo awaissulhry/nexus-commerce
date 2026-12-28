@@ -29,16 +29,18 @@ export function useInboundStripReading(): InboundStripBody | null {
 }
 
 export function InboundShell({ children }: { children?: ReactNode }) {
-  const { status } = useAuth()
-  const pipeline = useInboundPipeline(status === 'authed')
+  const { status, has } = useAuth()
+  // A person who may open Inbound but not work in it reads no counts: no strip of dashes and no "Try again" for them.
+  const mayCount = status === 'authed' && has('inbound.manage')
+  const pipeline = useInboundPipeline(mayCount)
   // X07: the Late tile's "· 1 urgent" follows a SKU's supply status (lane F's live hint) — the strip reads again.
-  useSupplyStatusChanged({ enabled: status === 'authed', onEvent: pipeline.retry })
+  useSupplyStatusChanged({ enabled: mayCount, onEvent: pipeline.retry })
   return (
     <StripContext.Provider value={pipeline.strip}>
       <AreaShell
         area={INBOUND_AREA}
         counts={pipeline.counts}
-        strip={path => (showsInboundStrip(path) ? <InboundStrip address={path} state={pipeline} /> : undefined)}
+        strip={path => (showsInboundStrip(path) && (mayCount || status !== 'authed') ? <InboundStrip address={path} state={pipeline} /> : undefined)}
         host={<ShipmentWindowHost />}
       >
         {children}

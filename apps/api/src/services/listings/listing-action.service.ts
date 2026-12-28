@@ -729,6 +729,12 @@ export async function executeListingAction(previewId: string, opts: { actorUserI
   await auditLogService.write({ userId: opts.actorUserId, entityType: 'BulkOperation', entityId: previewId, action: `listing.${action}`,
     metadata: { destination, status, done, rows: results.length, ...(reason ? { reason } : {}) } })
   for (const result of adapterRows) if (result.outcome === 'DONE') publishListingEvent({ type: 'listing.updated', listingId: result.listingId, reason: `listing-action:${action}`, ts: Date.now() })
+  // Listed again: a price that was changed while it had ended waits in Nexus, and goes out now, once.
+  const back = action === 'relist' ? adapterRows.filter(r => r.outcome === 'DONE').map(r => r.listingId) : []
+  if (back.length) {
+    const { sendHeldPrices } = await import('../pim/channel-price-write.service.js')
+    await sendHeldPrices({ listingIds: back, actor, cause: 'publish' })
+  }
   return runResult
 }
 

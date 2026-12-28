@@ -41,6 +41,7 @@ import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
+import { usePageKeys } from '@/lib/page-keys'
 import { OutboundFrame, useOutboundPipelineReading } from '../_shell/OutboundShell'
 import { needsPermission } from '../../_lib/heldWords'
 import { orderHref } from '../_lib/orderParam'
@@ -54,7 +55,7 @@ import {
   SCAN_HINT_DESKTOP, SCAN_HINT_PHONE, SCAN_LABEL_DESKTOP, SCAN_LABEL_PHONE, SHELF_TITLE,
   PACK_HOME_LIMIT, READ_PERMISSION,
   countWords, createCoalescedRead, heldCountFrom, isCut, lookupFailedWords, lookupWords, markReading, matchPicked, noMatchWords,
-  NEXT_TO_PACK_WORDS, SCAN_PLACEHOLDER, itemLineWords, oldestWait, phoneTitle, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords, recheckWords, splitPicked, unitWord,
+  NEXT_TO_PACK_WORDS, SCAN_PLACEHOLDER, oldestWait, phoneTitle, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords, recheckWords, splitPicked, unitWord,
   type BulkRate, type CoalescedRead, type HeldRow, type LookupAnswer, type PackRow, type RateRead, type ScanMatch, type SearchShipment,
 } from './packHomeModel'
 import { LabelIdentity, OrderIdentity, PackLink, PhoneRowMeta, SHELF_PATH, ScanNotice, WaitBar, WaitRow, stationHref, type Notice } from './PackHomeParts'
@@ -100,7 +101,8 @@ const ItemsCell = memo(function ItemsCell({ data }: Cell) {
     <SmallPhotoCell
       image={first.image}
       sku={first.sku}
-      words={itemLineWords(first)}
+      title={first.title}
+      variant={first.variant}
       tail={more > 0 ? <MoreLines lines={data.lines} more={more} /> : null}
     />
   )
@@ -118,7 +120,7 @@ const BatchCell = memo(function BatchCell({ data }: Cell) {
 })
 
 const LabelCell = memo(function LabelCell({ data, context }: Cell) {
-  return data ? <LabelIdentity read={context?.ref.current?.rates[data.id]} /> : null
+  return data ? <LabelIdentity read={context?.ref.current?.rates[data.id]} why={data.askFirst} /> : null
 })
 
 const PackCell = memo(function PackCell({ data }: Cell) {
@@ -126,12 +128,12 @@ const PackCell = memo(function PackCell({ data }: Cell) {
 })
 
 const COLUMNS: ColDef<PackRow>[] = [
-  { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.orderRef ?? '', cellRenderer: OrderCell, minWidth: 280, flex: 320 },
+  { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.orderRef ?? '', cellRenderer: OrderCell, minWidth: 250, flex: 300 },
   { colId: 'wait', headerName: 'Waiting', valueGetter: (p) => p.data?.pickedAt ?? '', cellRenderer: WaitCell, minWidth: 130, width: 133 },
-  { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 220, flex: 330 },
+  { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 230, flex: 350 },
   { colId: 'units', headerName: 'Units', field: 'units', type: 'rightAligned', minWidth: 64, width: 72 },
   { colId: 'batch', headerName: 'Batch', valueGetter: (p) => p.data?.batch ?? '', cellRenderer: BatchCell, minWidth: 120, width: 128 },
-  { colId: 'label', headerName: 'Label (shipping rule)', valueGetter: (p) => p.data?.id ?? '', cellRenderer: LabelCell, minWidth: 220, flex: 238 },
+  { colId: 'label', headerName: 'Label (shipping rule)', valueGetter: (p) => p.data?.id ?? '', cellRenderer: LabelCell, minWidth: 220, flex: 260 },
   { colId: 'pack', headerName: '', headerTooltip: 'Pack', cellRenderer: PackCell, minWidth: 100, width: 110, resizable: false },
 ]
 const ROW_ID: NonNullable<NexusGridProps<PackRow>['getRowId']> = (p) => p.data.id
@@ -289,7 +291,7 @@ export default function PackHome() {
   const now = Date.now()
   const oldest = oldestWait(rows, now)
   const ctxRef = useRef<HomeGridContext>({ rates, firstId: null, now, oldest })
-  ctxRef.current = { rates, firstId: rows[0]?.id ?? null, now, oldest }
+  ctxRef.current = { rates, firstId: rows.find((r) => !r.waits)?.id ?? null, now, oldest }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   useEffect(() => { liveApi()?.refreshCells({ columns: ['label', 'order'], force: true }) }, [rates, rows, liveApi])
   const moveFocus = useCallback((by: number) => {
@@ -316,6 +318,7 @@ export default function PackHome() {
     { key: 'k', label: KEYS_WORDS.previous, run: () => moveFocus(-1), repeat: true },
   ]
   const hints = keyHintWords(useGridShortcuts(hostRef, shortcuts, { enabled: !narrow, fromPage: true }))
+  usePageKeys(narrow ? null : hints)
 
   // ── Words and parts ──
   const answer = picked.data

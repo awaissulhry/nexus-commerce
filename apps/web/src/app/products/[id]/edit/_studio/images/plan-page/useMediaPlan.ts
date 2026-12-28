@@ -6,6 +6,7 @@ import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidatio
 
 import { useSaveReporter } from '../../contracts'
 import { apiGet, apiSend } from '../api'
+import { putEntry, takeEntry, type History } from './history'
 import { applyLocal, computeLayouts, viewAddress, viewKey, withLayer, type LayerView, type MediaRead } from './model'
 
 /**
@@ -22,17 +23,25 @@ export interface OpsResult { rootId: string; key: string; plan: MediaPlan | null
  * A library action in the page's Undo/Redo (W4a/W4b: "same photo", "language versions", "not the same"): `run` does the
  * step on the server and returns the entry that reverses it (or null). Plan edits are ops entries; both share one stack.
  */
-export interface ActionEntry { label: string; run(): Promise<ActionEntry | null> }
-type HistoryEntry = { view: LayerView; ops: MediaOp[]; label: string } | ActionEntry
+export interface ActionEntry { label: string; run(): Promise<ActionEntry | null>; /** On the answer of `run`: what is not as it was, because somebody changed it meanwhile. */ notice?: string | null }
+export type OpsEntry = { view: LayerView; ops: MediaOp[]; label: string }
+type HistoryEntry = OpsEntry | ActionEntry
 const isAction = (entry: HistoryEntry): entry is ActionEntry => 'run' in entry
-export type EditOutcome = { ok: true; undo: MediaOp[] } | { ok: false; message: string }
+/** `entry`: this edit's own step in Undo — a message about the edit undoes exactly it (`undoEdit`). */
+export type EditOutcome = { ok: true; undo: MediaOp[]; entry: OpsEntry } | { ok: false; message: string }
 
 type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; read: MediaRead }
 
 export function useMediaPlan(productId: string) {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [writeError, setWriteError] = useState<{ message: string; retry?: () => void } | null>(null)
-  const [history, setHistory] = useState<{ undo: HistoryEntry[]; redo: HistoryEntry[] }>({ undo: [], redo: [] })
+  const [history, setShown] = useState<History<HistoryEntry>>({ undo: [], redo: [] })
+  // The list as it is NOW: a message made some edits ago must not work with the list of that moment.
+  const historyRef = useRef(history)
+  const setHistory = useCallback((next: History<HistoryEntry> | ((h: History<HistoryEntry>) => History<HistoryEntry>)) => {
+    historyRef.current = typeof next === 'function' ? next(historyRef.current) : next
+    setShown(historyRef.current)
+  }, [])
   const [notice, setNotice] = useState<string | null>(null)
   const reporter = useSaveReporter()
   const writer = useMemo(() => `media-page:${Math.random().toString(36).slice(2)}`, [])
@@ -61,7 +70,8 @@ export function useMediaPlan(productId: string) {
 
   useEffect(() => { void load() }, [load])
 
-  const busy = () => held.current || [...pending.current.values()].some(n => n > 0)
+  const busySaving = () => [...pending.current.values()].some(n => n > 0)
+  const busy = () => held.current || busySaving()
   const refreshTimer = useRef<number | null>(null)
   const refreshSoon = useCallback(() => {
     if (busy()) { stale.current = true; return }
@@ -76,6 +86,8 @@ export function useMediaPlan(productId: string) {
     if (!read || (event.id && event.id !== read.rootId && event.id !== read.productId)) return
     if (event.meta?.writer === writer) return
     const layer = typeof event.meta?.layer === 'string' ? event.meta.layer : null
+    // A place was read, or a send went on: the photos themselves did not change (`usePlaces` hears it).
+    if (layer && /^(LIVE|PUBLISH):/.test(layer)) return
     if (layer && (own.current.get(layer) ?? 0) > Date.now() - 5000) return
     refreshSoon()
   })
@@ -119,52 +131,55 @@ export function useMediaPlan(productId: string) {
       // Later edits of this layer are already on screen; only the last answer may replace it.
       setState(current => current.status !== 'ready' ? current
         : { status: 'ready', read: (pending.current.get(key) ?? 0) > 0 ? current.read : withLayer(current.read, view, res.data.plan, res.data.revision) })
-      const entry: HistoryEntry = { view, ops: res.data.undo, label }
-      setHistory(h => kind === 'undo' ? { undo: h.undo, redo: [entry, ...h.redo].slice(0, 50) }
-        : kind === 'redo' ? { undo: [entry, ...h.undo].slice(0, 50), redo: h.redo }
-        : { undo: [entry, ...h.undo].slice(0, 50), redo: [] })
+      const entry: OpsEntry = { view, ops: res.data.undo, label }
+      setHistory(h => putEntry<HistoryEntry>(h, kind, entry))
       emitInvalidation({ type: 'product-media.changed', id: res.data.rootId, meta: { writer, layer: res.data.key } })
       if (stale.current && !busy()) refreshSoon()
-      return { ok: true, undo: res.data.undo }
+      return { ok: true, undo: res.data.undo, entry }
     })
     queue.current = run.catch(() => undefined)
     return run
-  }, [load, productId, refreshSoon, reporter, writer])
+  }, [load, productId, refreshSoon, reporter, setHistory, writer])
 
   const edit = useCallback((view: LayerView, ops: MediaOp[], label: string) => send(view, ops, label, 'edit'), [send])
   /** A library action done on the server: its way back goes on top of Undo (and Redo is cleared, as for an edit). */
-  const record = useCallback((entry: ActionEntry) => setHistory(h => ({ undo: [entry, ...h.undo].slice(0, 50), redo: [] })), [])
+  const record = useCallback((entry: ActionEntry) => setHistory(h => putEntry<HistoryEntry>(h, 'edit', entry)), [setHistory])
   /** Run one action entry from Undo (or Redo), wherever it is in the stack; its reverse goes on the other stack. */
   const runAction = useCallback(async (entry: ActionEntry, from: 'undo' | 'redo') => {
-    setHistory(h => from === 'undo' ? { ...h, undo: h.undo.filter(e => e !== entry) } : { ...h, redo: h.redo.filter(e => e !== entry) })
+    const taken = takeEntry<HistoryEntry>(historyRef.current, from, entry)
+    if (!taken.entry) return // undone already: the message's button pressed again
+    setHistory(taken.history)
     try {
       const reverse = await entry.run()
-      if (reverse) setHistory(h => from === 'undo' ? { ...h, redo: [reverse, ...h.redo].slice(0, 50) } : { ...h, undo: [reverse, ...h.undo].slice(0, 50) })
+      if (reverse) setHistory(h => putEntry<HistoryEntry>(h, from, reverse))
+      if (reverse?.notice) setNotice(reverse.notice)
     } catch (error) {
       setWriteError({ message: error instanceof Error ? error.message : String(error) })
     }
     await load(true)
-  }, [load])
-  const undo = useCallback(() => {
-    const [entry, ...rest] = history.undo
+  }, [load, setHistory])
+  /** One step back or forward: the newest, or (a message's Undo) exactly the edit the message is about. */
+  const step = useCallback(async (side: 'undo' | 'redo', wanted?: HistoryEntry) => {
+    // An edit that is still being saved is the last thing the person did: its way back comes with the server's answer, so
+    // Undo waits for it. When it could not be saved there is nothing to take back, and an older step stays where it is.
+    const before = historyRef.current[side][0], waits = !wanted && busySaving()
+    for (let last: unknown; last !== queue.current;) { last = queue.current; await last }
+    if (waits && side === 'undo' && historyRef.current.undo[0] === before) return
+    const { entry, history: next } = takeEntry<HistoryEntry>(historyRef.current, side, wanted)
     if (!entry) return
-    if (isAction(entry)) { void runAction(entry, 'undo'); return }
-    setHistory(h => ({ ...h, undo: rest }))
-    void send(entry.view, entry.ops, entry.label, 'undo')
-  }, [history.undo, runAction, send])
-  const redo = useCallback(() => {
-    const [entry, ...rest] = history.redo
-    if (!entry) return
-    if (isAction(entry)) { void runAction(entry, 'redo'); return }
-    setHistory(h => ({ ...h, redo: rest }))
-    void send(entry.view, entry.ops, entry.label, 'redo')
-  }, [history.redo, runAction, send])
+    if (isAction(entry)) { void runAction(entry, side); return }
+    setHistory(next)
+    void send(entry.view, entry.ops, entry.label, side)
+  }, [runAction, send, setHistory])
+  const undo = useCallback(() => { void step('undo') }, [step])
+  const redo = useCallback(() => { void step('redo') }, [step])
+  const undoEdit = useCallback((entry: OpsEntry) => { void step('undo', entry) }, [step])
   const undoAction = useCallback((entry: ActionEntry) => runAction(entry, 'undo'), [runAction])
 
   const layouts = useMemo(() => state.status === 'ready' ? computeLayouts(state.read) : {}, [state])
 
   return {
-    state, layouts, reload: load, edit, undo, redo, hold, record, undoAction,
+    state, layouts, reload: load, edit, undo, redo, undoEdit, hold, record, undoAction,
     canUndo: history.undo.length > 0, canRedo: history.redo.length > 0,
     undoLabel: history.undo[0]?.label ?? null, redoLabel: history.redo[0]?.label ?? null,
     writeError, clearWriteError: () => setWriteError(null), notice, clearNotice: () => setNotice(null),

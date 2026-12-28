@@ -441,3 +441,11 @@ describe('step 8 — an old link to one listing opens the Listing window', () =>
     expect(parseReadinessQuery('?search=GALE-JACKET&drawer=cl_9')).toMatchObject({ q: 'GALE-JACKET', listing: 'cl_9' })
   })
 })
+
+describe('a number typed in a range box', () => {
+  it('🔴 "12,5" pieces do not break the list: whole pieces, and money with cents', () => {
+    expect([step7.rangeValue('qtyMin', 12.5), step7.rangeValue('qtyMax', 12.5), step7.rangeValue('priceMin', 49.905), step7.rangeValue('priceMax', null)]).toEqual(['13', '12', '49.91', ''])
+    // More digits than a price can have: left out, never sent on.
+    expect([step7.rangeValue('priceMax', 12_345_678_901), step7.rangeValue('qtyMin', -3)]).toEqual(['', ''])
+  })
+})

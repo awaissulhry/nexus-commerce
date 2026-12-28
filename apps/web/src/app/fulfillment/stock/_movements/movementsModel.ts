@@ -400,6 +400,14 @@ export interface AsOfRow {
   places: AsOfRow[]
 }
 
+/** The file of a past day: one line per product. `day` as YYYY-MM-DD: it stands in the head. */
+export const asOfFile = (day: string, withAmazon: boolean): Array<{ header: string; value: (r: AsOfRow) => string | number }> => [
+  { header: 'SKU', value: (r) => r.sku }, { header: 'Product', value: (r) => r.title }, { header: `On hand (own) at the end of ${day}`, value: (r) => r.then },
+  { header: 'On hand (own) now', value: (r) => r.now ?? '' }, { header: 'Since', value: (r) => r.since ?? '' },
+  ...(withAmazon ? [{ header: `At Amazon at the end of ${day}`, value: (r: AsOfRow) => r.fbaThen ?? '' }] : []),
+  { header: 'The movements add up', value: (r) => (r.exact ? 'yes' : 'no') },
+]
+
 /** On hand at the end of the day beside today's (the same read for today), joined by product. */
 export function asOfRows(then: readonly AsOfItem[], now: readonly AsOfItem[] | null): AsOfRow[] {
   const today = new Map((now ?? []).map((i) => [i.productId, i]))

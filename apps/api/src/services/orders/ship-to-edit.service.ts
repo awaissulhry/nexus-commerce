@@ -14,6 +14,11 @@
  * live shipments' `version` is bumped. print-label claims its shipment against the version it read with the address
  * (label-attempt.ts), so a purchase that read the old address is refused; a claim that won first makes this edit
  * refuse (labelAttemptId set).
+ * The window writes the whole address, so it says which one it was opened with (`seen`, the same fields). When the order ships to
+ * another one by now (a colleague corrected it, the buyer gave the shop a new one), nothing is saved: 409 ADDRESS_CHANGED. Until
+ * 27 December 2026 a window that stood open put the old street back without a word.
+ * A save that changes nothing writes nothing: until that day it kept the address of the channel as our own copy, and a later correction
+ * of the buyer reached no label.
  * History: one AuditLog row (entityType 'Order', 'ship-to-edit' | 'ship-to-revert') that never holds the street —
  * only which fields changed and the country before and after.
  * When the country changes, the shipping rules (carrier, service, hold) and, before picking, the warehouse routing
@@ -25,12 +30,14 @@ import { publishEvent } from '../../lib/events/publish.js'
 import { logger } from '../../utils/logger.js'
 import { validateAddress, type ValidationIssue } from '../address-validation/index.js'
 import { amazonFulfilledRefusal } from '../fulfillment/amazon-fulfilled-order.js'
+import { lockOrderAndParcels } from '../fulfillment/order-lock.js'
 import { UNLABELLED_STATUSES } from '../fulfillment/shipment-state.js'
 import { hasShipToOverride, shipToAddressInput, shipToOf, type ShipTo, type ShipToOverride } from './ship-to.js'
 
 export const SHIP_TO_AUDIT_ACTIONS = ['ship-to-edit', 'ship-to-revert'] as const
 
 export const AMAZON_ADDRESS_REFUSAL = 'Amazon orders ship to the address on the Amazon order. The buyer changes it on Amazon.'
+export const ADDRESS_CHANGED_REFUSAL = 'Somebody changed this address after you opened it. Nothing was saved. Close this window, open it again and look.'
 export const LABEL_EXISTS_REFUSAL = 'Void the label first: this order has a label, or a label is being bought right now.'
 
 const CLOSED_ORDER_STATUSES = ['CANCELLED', 'SHIPPED', 'DELIVERED', 'REFUNDED', 'RETURNED']
@@ -38,7 +45,7 @@ const FIELDS = ['name', 'company', 'addressLine1', 'addressLine2', 'city', 'stat
 const MAX_LEN = 200
 
 export type ShipToEditCode =
-  | 'ORDER_NOT_FOUND' | 'AMAZON_ORDER' | 'AMAZON_FULFILLED' | 'ORDER_CLOSED' | 'LABEL_EXISTS' | 'ADDRESS_INVALID' | 'NO_OVERRIDE'
+  | 'ORDER_NOT_FOUND' | 'AMAZON_ORDER' | 'AMAZON_FULFILLED' | 'ORDER_CLOSED' | 'LABEL_EXISTS' | 'ADDRESS_INVALID' | 'ADDRESS_CHANGED' | 'NO_OVERRIDE'
 
 export interface ShipToEditAnswer {
   status: number
@@ -77,6 +84,12 @@ function changedFields(before: ShipTo, after: ShipTo): string[] {
   return keys.filter((k) => (before[k] ?? null) !== (after[k] ?? null))
 }
 
+/** The order ships to this address now. Both sides are read the way the form is stored: trimmed and capped. */
+function isThis(now: ShipTo, form: ShipToOverride): boolean {
+  const capped = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, typeof v === 'string' ? clean(v) : v])) as unknown as ShipTo
+  return changedFields(capped, shipToOf({ shippingAddressOverride: form })).length === 0
+}
+
 /** True when a shipment has a label or a purchase running: the address can no longer change under it. */
 export function shipmentBlocksAddressEdit(s: {
   status: string; labelUrl?: string | null; sendcloudParcelId?: string | null; labelAttemptId?: string | null; carrierShipmentId?: string | null
@@ -94,6 +107,8 @@ const refusal = (status: number, code: ShipToEditCode, error: string): ShipToEdi
 export async function setShipToOverride(orderId: string, input: unknown | null, userId: string | null): Promise<ShipToEditAnswer> {
   const revert = input === null
   const override = revert ? null : normaliseShipToInput(input)
+  const opened = (input as { seen?: unknown } | null)?.seen
+  const seen = opened && typeof opened === 'object' ? normaliseShipToInput(opened) : null
 
   let warnings: ValidationIssue[] = []
   if (override) {
@@ -104,12 +119,7 @@ export async function setShipToOverride(orderId: string, input: unknown | null, 
   }
 
   const result = await prisma.$transaction(async (tx: Db) => {
-    const [scope] = await tx.$queryRaw`SELECT COALESCE(NULLIF(current_setting('nexus.workspace_id', true), ''), '') AS "workspaceId"` as Array<{ workspaceId: string }>
-    // The same per-order lock the shipment creator takes: no shipment is born while the address changes.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['nexus-shipment-create', scope?.workspaceId ?? '', orderId])}, 0))`
-    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR NO KEY UPDATE`
-    // Lock the shipments too: a label claim waits for this edit, then sees the bumped version and is refused.
-    await tx.$queryRaw`SELECT id FROM "Shipment" WHERE "orderId" = ${orderId} FOR UPDATE`
+    await lockOrderAndParcels(tx, orderId)
 
     const order = await tx.order.findUnique({
       where: { id: orderId },
@@ -136,6 +146,9 @@ export async function setShipToOverride(orderId: string, input: unknown | null, 
     if (shipments.some(shipmentBlocksAddressEdit)) return { answer: refusal(409, 'LABEL_EXISTS', LABEL_EXISTS_REFUSAL) }
 
     const before = shipToOf(order)
+    // The second press after a lost answer finds its own address: that is no change of somebody else.
+    if (override && seen && !isThis(before, seen) && !isThis(before, override)) return { answer: refusal(409, 'ADDRESS_CHANGED', ADDRESS_CHANGED_REFUSAL) }
+    if (override && isThis(before, override)) return { answer: { status: 200, body: { shipTo: before, warnings, rerouted: false } } }
     const nextOrder = { ...order, shippingAddressOverride: override }
     const after = shipToOf(nextOrder)
 

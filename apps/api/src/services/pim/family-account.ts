@@ -1,3 +1,4 @@
+import { placeName } from '@nexus/shared/listing-readiness'
 import prisma from '../../db.js'
 import { listActiveConnections } from '../connection-resolver.service.js'
 
@@ -16,6 +17,6 @@ export async function readFamilyAccountId(productId: string, channel: string, ma
     prisma.channelListing.findMany({ where: { channel, marketplace, product: { OR: [{ id: familyId }, { parentId: familyId }], deletedAt: null } }, select: { channelConnectionId: true } }),
   ])
   const accountId = familyAccountId(connections.map(c => c.id), listings.map(l => l.channelConnectionId))
-  if (!accountId) throw new Error(`Choose an account for ${channel} · ${marketplace}.`)
+  if (!accountId) throw new Error(`Choose an account for ${placeName(channel, marketplace)}.`)
   return accountId
 }

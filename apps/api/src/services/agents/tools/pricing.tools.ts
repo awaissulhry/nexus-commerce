@@ -21,9 +21,11 @@ import {
   createPricingRule,
   deactivatePricingRule,
   PRICING_RULE_TYPES,
+  pricingRule,
   PricingRuleError,
   updatePricingRule,
   type PricingRuleInput,
+  type PricingRuleView,
 } from '../../pricing/pricing-rule.service.js'
 import { createPromotion, endPromotion, PromotionError } from '../../pricing/promotion.service.js'
 import { cancelScheduledChange, createScheduledChange, resolveUnknownChange, ScheduledChangeError } from '../../pricing/scheduled-price.service.js'
@@ -32,7 +34,8 @@ import { priceBoundsOf, storedPriceReason } from '../../price-bounds.service.js'
 import { masterCurrency } from '../../fx-rate.service.js'
 import type { AgentTool, ToolResult, ToolUndo } from '../tool-types.js'
 import { liveProduct, PRODUCT_NOT_FOUND } from './live-product.js'
-import { accountRefusal, draftMarkdown, draftVolumePromotion, EbayPromotionRefusal, markdownLive, promotionAccount, volumeLive } from '../../pricing/ebay-price-promotion.service.js'
+import { marketCurrency } from '../../pim/market-currency.js'
+import { accountRefusal, draftMarkdown, draftVolumePromotion, EbayPromotionRefusal, markdownLive, markdownNoDiscount, promotionAccount, volumeLive } from '../../pricing/ebay-price-promotion.service.js'
 import { ebayMarkdownBenefit } from '../../ebay-markdown-benefit.js'
 import { validateVolumeTiers } from '../../ebay-volume-pricing.service.js'
 
@@ -60,7 +63,7 @@ const RULE_ACTIONS = ['update', 'create', 'deactivate', 'activate'] as const
 type RuleAction = (typeof RULE_ACTIONS)[number]
 const RULE_FIELDS = ['name', 'type', 'description', 'priority', 'minMarginPercent', 'maxMarginPercent', 'parameters'] as const
 type RuleField = (typeof RULE_FIELDS)[number]
-const SENDS_NOTHING = 'A pricing rule only suggests a price in the pricing engine: nothing is sent to any channel because of it.'
+const SENDS_NOTHING = 'A pricing rule only writes suggestions in Pricing, Auto-pricing: nothing is sent to any channel because of it.'
 const RULE_MAX_PRODUCTS = 250
 
 export const PRICING_RULE_LIMITS = z.object({
@@ -72,13 +75,12 @@ export function pricingRuleWithinLimits(preview: unknown, limits: Record<string,
   return products > Number(limits.maxProducts) ? `it links ${products} products, more than the ${limits.maxProducts} allowed without a person` : null
 }
 
-interface RuleRow { id: string; name: string; type: string; description: string | null; priority: number; minMarginPercent: unknown; maxMarginPercent: unknown; parameters: unknown; isActive: boolean }
+type RuleRow = PricingRuleView
 const ruleFields = (r: RuleRow): Record<RuleField, unknown> => ({
   name: r.name, type: r.type, description: r.description, priority: r.priority,
   minMarginPercent: money(r.minMarginPercent), maxMarginPercent: money(r.maxMarginPercent), parameters: r.parameters,
 })
-const linkedProducts = async (ruleId: string) =>
-  (await prisma.pricingRuleProduct.findMany({ where: { ruleId }, select: { productId: true } })).map((l) => l.productId).sort()
+const linkedProducts = (rule: RuleRow) => [...rule.productIds].sort()
 
 interface RulePlan {
   action: RuleAction
@@ -107,7 +109,7 @@ async function planRule(args: Record<string, unknown>): Promise<RulePlan | Refus
   }
   const ruleId = args.ruleId as string | undefined
   if (!ruleId) return { error: 'ruleId is required (pricing-rules lists them)' }
-  const rule = await prisma.pricingRule.findUnique({ where: { id: ruleId } })
+  const rule = await pricingRule(ruleId)
   if (!rule) return { error: 'Pricing rule not found' }
   if (action === 'deactivate' || action === 'activate') {
     if (rule.isActive === (action === 'activate')) return { error: `Pricing rule "${rule.name}" is already ${rule.isActive ? 'on' : 'off'}.` }
@@ -118,7 +120,7 @@ async function planRule(args: Record<string, unknown>): Promise<RulePlan | Refus
   for (const [field, value] of Object.entries(named) as Array<[RuleField, unknown]>) {
     if (JSON.stringify(current[field] ?? null) !== JSON.stringify(value ?? null)) changes[field] = { from: current[field], to: value }
   }
-  const productsBefore = productIds ? await linkedProducts(rule.id) : null
+  const productsBefore = productIds ? linkedProducts(rule) : null
   const productsChange = productIds && JSON.stringify(productsBefore) !== JSON.stringify(productIds)
   if (!Object.keys(changes).length && !productsChange) return { error: `Nothing to change on pricing rule "${rule.name}": name a field with a new value, or the products it applies to.` }
   return { action, rule, fields: Object.fromEntries(Object.keys(changes).map((k) => [k, named[k as RuleField]])), changes, productsBefore: productsChange ? productsBefore : null, productsAfter: productsChange ? productIds : null, skus }
@@ -128,14 +130,14 @@ const RULE_UNDO: ToolUndo = {
   async current(change) {
     const after = (change.after ?? {}) as { ruleId?: string; isActive?: boolean; fields?: Record<string, unknown>; productIds?: string[] }
     if (!after.ruleId) return null
-    const rule = await prisma.pricingRule.findUnique({ where: { id: after.ruleId } })
+    const rule = await pricingRule(after.ruleId)
     if (!rule) return null
     if ('isActive' in after) return { ruleId: after.ruleId, isActive: rule.isActive }
     const now = ruleFields(rule)
     return {
       ruleId: after.ruleId,
       fields: Object.fromEntries(Object.keys(after.fields ?? {}).map((k) => [k, now[k as RuleField] ?? null])),
-      ...(after.productIds ? { productIds: await linkedProducts(after.ruleId) } : {}),
+      ...(after.productIds ? { productIds: linkedProducts(rule) } : {}),
     }
   },
   request(change) {
@@ -167,7 +169,7 @@ const setPricingRule: AgentTool = {
     parameters: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.union([z.number(), z.string().max(100), z.boolean()])).optional()
       .describe('the rule type\'s settings, e.g. { "offset": 0.5 } or { "percent": 3 }'),
     productIds: z.array(z.string().trim().min(1).max(64)).max(RULE_MAX_PRODUCTS).optional()
-      .describe(`create and update: the products it applies to (0 to ${RULE_MAX_PRODUCTS}); update replaces the list`),
+      .describe(`create and update: the products it applies to (at most ${RULE_MAX_PRODUCTS}; none = ALL products); update replaces the list`),
   }),
   requires: [F.pricingRulesManage],
   category: 'pricing',
@@ -181,22 +183,24 @@ const setPricingRule: AgentTool = {
   withinLimits: pricingRuleWithinLimits,
   undo: RULE_UNDO,
   description:
-    'Create, change, switch off or back on a pricing rule (the pricing engine\'s suggestion rules), and the products '
-    + 'it applies to. A pricing rule sends nothing to any channel: it only suggests a price. Repricing rules (the '
-    + 'automatic repricer) are not these. Waits for a person to approve it in Nexus unless the business lets Claude do '
+    'Create, change, switch off or back on a pricing rule of Pricing, Auto-pricing, and the products it applies to '
+    + '(none: all products). A pricing rule sends nothing to any channel: it only writes suggestions, and a person uses '
+    + 'them. Waits for a person to approve it in Nexus unless the business lets Claude do '
     + 'it itself.',
   async handler(args): Promise<ToolResult> {
     const plan = await planRule(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     const products = plan.productsAfter ?? []
+    // No product named = the rule is for all of them, and the limit counts them all.
+    const all = plan.productsAfter?.length === 0 ? await prisma.product.count({ where: { deletedAt: null, isParent: false } }) : null
     return {
       ok: true,
       preview: {
         action: plan.action,
         rule: plan.rule ? { id: plan.rule.id, name: plan.rule.name, type: plan.rule.type, isActive: plan.rule.isActive } : { name: plan.fields.name, type: plan.fields.type },
         changes: plan.action === 'deactivate' || plan.action === 'activate' ? { active: { from: plan.action === 'activate' ? false : true, to: plan.action === 'activate' } } : plan.changes,
-        products: plan.productsAfter ? { count: products.length, skus: plan.skus.slice(0, PREVIEW_LINES), ...(plan.productsBefore ? { before: plan.productsBefore.length } : {}) } : null,
-        totals: { products: products.length },
+        products: all !== null ? { all: true, count: all, ...(plan.productsBefore ? { before: plan.productsBefore.length } : {}) } : plan.productsAfter ? { count: products.length, skus: plan.skus.slice(0, PREVIEW_LINES), ...(plan.productsBefore ? { before: plan.productsBefore.length } : {}) } : null,
+        totals: { products: all ?? products.length },
         sendsNothing: SENDS_NOTHING,
         note: `${NOT_YET} ${SENDS_NOTHING}`,
       },
@@ -219,13 +223,7 @@ const setPricingRule: AgentTool = {
         await updatePricingRule(id, { isActive: true })
         return { ok: true, data: { ruleId: id, isActive: true }, change: { before: { action: 'activate', ruleId: id }, after: { ruleId: id, isActive: true } } }
       }
-      if (Object.keys(plan.fields).length) await updatePricingRule(id, plan.fields as PricingRuleInput)
-      if (plan.productsAfter) {
-        await prisma.$transaction([
-          prisma.pricingRuleProduct.deleteMany({ where: { ruleId: id, productId: { notIn: plan.productsAfter } } }),
-          prisma.pricingRuleProduct.createMany({ data: plan.productsAfter.filter((p) => !plan.productsBefore?.includes(p)).map((productId) => ({ ruleId: id, productId })) }),
-        ])
-      }
+      await updatePricingRule(id, { ...(plan.fields as PricingRuleInput), ...(plan.productsAfter ? { productIds: plan.productsAfter } : {}) })
       const before = Object.fromEntries(Object.entries(plan.changes).map(([k, c]) => [k, c!.from ?? null]))
       const after = Object.fromEntries(Object.entries(plan.changes).map(([k, c]) => [k, c!.to ?? null]))
       return {
@@ -650,6 +648,8 @@ async function planEbayPromotion(args: Record<string, unknown>): Promise<EbayPro
       // The same check the push makes: only a discount eBay takes is queued (currency is not needed for the check).
       const discount = ebayMarkdownBenefit({ discountType: type === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED_PRICE', discountValue: value, price, currency: '' })
       if (!discount.ok) { problems.push(`${sku} on eBay ${row.marketplace}: ${discount.reason}`); continue }
+      const none = await markdownNoDiscount(row.id, discount.markdownPrice, start, await marketCurrency('EBAY', row.marketplace))
+      if (none) { problems.push(`${sku} on eBay ${row.marketplace}: ${none}`); continue }
       listings.push({ id: row.id, sku, marketplace: row.marketplace, price, markdownPrice: discount.markdownPrice })
     }
     if (problems.length) return { error: `Not queued: ${problems.slice(0, 5).join('; ')}${problems.length > 5 ? `; and ${problems.length - 5} more` : ''}` }
@@ -699,15 +699,15 @@ const setEbayPricePromotion: AgentTool = {
   readOnly: false,
   alwaysAsk: true,
   openWorld: true,
-  // Irreversible from Nexus: no service ends a markdown or volume promotion on eBay (the pages' "end" only marks the
-  // Nexus row), so there is no undo and Claude never goes beyond asking.
+  // A person ends it in Pricing › Sales and offers (on eBay too, 24 December 2026). Claude has no tool that ends it, so there
+  // is no undo here and Claude never goes beyond asking.
   reversibility: 'none',
   maxClaudeTrust: 'ask',
   description:
     'Start an eBay price promotion: a markdown (a price cut on chosen eBay listings, as a percentage or a new price) or '
     + 'volume pricing (2-4 quantity tiers on products of one eBay market). Sent with the business\'s primary eBay account '
     + 'through the eBay marketing publisher; while that publisher is in dry run (the preview says so) the promotion is '
-    + 'recorded and logged, not sent. Nexus cannot end a promotion on eBay: it is ended in eBay Seller Hub. Always waits '
+    + 'recorded and logged, not sent. A person ends it in Pricing, Sales and offers. Always waits '
     + 'for a person to approve it in Nexus.',
   async handler(args): Promise<ToolResult> {
     const plan = await planEbayPromotion(args)
@@ -722,7 +722,7 @@ const setEbayPricePromotion: AgentTool = {
         ...(plan.listings.length ? { listings: plan.listings.slice(0, PREVIEW_LINES).map((l) => ({ sku: l.sku, marketplace: l.marketplace, price: l.price, markdownPrice: l.markdownPrice })), ...(plan.listings.length > PREVIEW_LINES ? { moreListings: plan.listings.length - PREVIEW_LINES } : {}) } : {}),
         ...(plan.volume ? { products: plan.volume.skus.slice(0, PREVIEW_LINES), tiers: plan.volume.tiers, marketplace: plan.volume.marketplace, name: plan.volume.name } : {}),
         totals: { listings: plan.listings.length, products: plan.volume?.skus.length ?? 0 },
-        note: `${NOT_YET} ${plan.live ? 'It is sent to eBay with the primary eBay account and cannot be ended from Nexus (end it in eBay Seller Hub).' : 'The eBay publisher is in dry run here: the promotion is recorded and logged, NOT sent to eBay.'}`,
+        note: `${NOT_YET} ${plan.live ? 'It is sent to eBay with the primary eBay account. A person ends it in Pricing, Sales and offers.' : 'The eBay publisher is in dry run here: the promotion is recorded and logged, NOT sent to eBay.'}`,
       },
     }
   },
@@ -739,9 +739,11 @@ const setEbayPricePromotion: AgentTool = {
     }
     const results: Array<{ sku: string; markdownId: string; ok: boolean; live: boolean; error?: string }> = []
     const { pushMarkdownToEbay } = await import('../../ebay-markdown.service.js')
+    const { followMarkdown } = await import('../../pricing/sales/sale-records.js')
     for (const listing of plan.listings) {
       const markdown = await draftMarkdown({ channelListingId: listing.id, discountType: plan.discount!.type as 'PERCENTAGE' | 'FIXED_PRICE', discountValue: plan.discount!.value, startDate: plan.start, endDate: plan.end })
       const pushed = await pushMarkdownToEbay(prisma as never, markdown.id)
+      await followMarkdown(markdown.id)
       results.push({ sku: listing.sku, markdownId: markdown.id, ok: pushed.ok, live: pushed.liveMode, ...(pushed.error ? { error: pushed.error } : {}) })
     }
     const sent = results.filter((r) => r.ok)

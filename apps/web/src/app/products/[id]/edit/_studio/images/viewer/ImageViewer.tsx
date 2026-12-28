@@ -23,6 +23,7 @@ import { apiSend, routes, type ApiResult } from '../api'
 import { writeSubject } from '../imageWrites'
 import { MASTER_IMAGE_TYPES, type ListingAsset, type MasterAsset, type PushToDamResponse } from '../types'
 import styles from './viewer.module.css'
+import { dayWords } from '@/app/fulfillment/_lib/whenWords'
 
 export interface ImageViewerProps {
   productId: string
@@ -245,7 +246,7 @@ export function ImageViewer({
               <dt>Format</dt>
               <dd>{asset.mimeType ?? <em>not recorded</em>}</dd>
               <dt>Added</dt>
-              <dd>{new Date(asset.createdAt).toLocaleDateString()}</dd>
+              <dd>{dayWords(asset.createdAt)}</dd>
               <dt>Hero</dt>
               <dd>{asset.isPrimary ? 'Yes — the catalog thumbnail follows this' : 'No'}</dd>
             </dl>

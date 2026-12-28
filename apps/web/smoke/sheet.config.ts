@@ -46,5 +46,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'sheet', use: { ...devices['Desktop Chrome'], viewport: { width: 1680, height: 1000 } } }],
+  /* With real scrollbars, as on a computer with a mouse. Headless Chromium hides them, and AG then lays a see-through strip of
+     its own over the last 16 px of the sheet: the arrow of the last column's list lay under it and no click reached it. */
+  projects: [{ name: 'sheet', use: { ...devices['Desktop Chrome'], viewport: { width: 1680, height: 1000 }, launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } } }],
 })

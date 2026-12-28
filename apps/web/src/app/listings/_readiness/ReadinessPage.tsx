@@ -3,13 +3,14 @@
 // client component; this is the frame.
 import { notFound } from 'next/navigation'
 import ProductsNextLayout from '@/app/products/next/layout'
-import { ListingReadinessClient } from './ListingReadinessClient'
+import { Suspense } from 'react'
+import { ListingsSwitch } from '../_missing/ListingsSwitch'
 import { marketOfSegment, type ReadinessLock, type ReadinessStore } from './readinessScope'
 
 export function ReadinessPage({ lock }: { lock: ReadinessLock | null }) {
   return (
     <ProductsNextLayout>
-      <ListingReadinessClient lock={lock} />
+      <Suspense><ListingsSwitch lock={lock} /></Suspense>
     </ProductsNextLayout>
   )
 }

@@ -2,6 +2,9 @@
 import { channelCellDetails } from './channelCellDetails';
 import type { CellDetailsContent } from '../cellDetails';
 import { useUnpinOnNarrowSheet } from '../useNarrowSheet';
+import { useEditorRoom } from '../useEditorRoom';
+import { bulkFormulaOffer } from '../bulkFormulaOffer';
+import { axisLine } from '../axisLine';
 import { reviewCopy } from './reviewCopy';
 import { useSheetPreferences } from '../useSheetPreferences';
 import { useSheetPublicationGuard } from '../useSheetPublicationGuard';
@@ -10,7 +13,7 @@ import { useSheetChips } from '../useSheetChips';
 import { useSheetSaveStatus } from '@/design-system/grid/sheet/useSheetSaveStatus';
 import { useSheetGridBindings } from '../useSheetGridBindings';
 import { useProductSheetInteraction } from '../useProductSheetInteraction';
-import { useSheetGeometry } from '../useSheetGeometry';
+import { useBandForDensity, useSheetGeometry } from '../useSheetGeometry';
 import { formulaCandidates, formulaColumnId } from '../formulaColumns';
 import { ShopifySheetReview } from '../../shopify/ShopifySheetReview';
 import { useSheetUndo, type ResetCellBack } from '@/design-system/grid/sheet/useSheetUndo';
@@ -27,8 +30,10 @@ import { formulaTransfer, sheetEmptyState, type CellEditorContext, type SheetSur
 import { historyLoaderFor, inheritedContextOf } from '../cellEditorContext';
 import { SchemaStatus } from './SchemaStatus';
 import { LOAD_FIELDS_PERMISSION, useMissingFieldsBanner } from './MissingFieldsBanner';
+import { useMappingNotice } from './useMappingNotice';
 import { rulesStatus } from './rulesStatus';
 import { channelLabel, languageLabel } from '../../scopes';
+import { channelPlace } from '@nexus/shared/channel-label';
 import { buildCompareTargets } from '../compareTargets';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { mediaGridTransfer } from '../../media/mediaGridTransfer';
@@ -55,14 +60,14 @@ import type { StudioPublishScope } from '@nexus/shared/studio-publication';
 import { sheetLandingVersion, subscribeSheetLanding, takeSheetLanding } from '@/app/products/_publication/history/runActions';
 import { discardOfferDrafts, offerDraftControls } from './offerDrafts';
 import { useLiveStockCells } from './useLiveStockCells';
-import { BUSINESS_SHEET_COPY, businessGesture, clearsSelectionOn, fillTargetColumns, isBusinessColumnKey, openMatrixTab, reachesBusiness, withBusinessPaste } from './businessColumns';
+import { BUSINESS_SHEET_COPY, businessGesture, clearsSelectionOn, fillTargetColumns, isBusinessColumnKey, reachesBusiness, withBusinessPaste } from './businessColumns';
 import { sheetEventColumn } from '../useProductSheetInteraction';
 import { useCellFormulas } from '../../useCellFormulas';
 import { sheetFormulaLine } from '../formulaWriteLine';
 import { formulaWriteOutcome, sendFormulaEdit, type RecordSheetEdit } from '../formulaUndo';
 import { useActionConfirm } from '@/design-system/grid/actions/ActionConfirm';
 import { wholeListWriteField } from './provenance';
-import { rowProgressUnscorable, channelWriteIdentity, dataPathFor, distinctVariantCount, isCellEditable, offersCascade, orderRows, rowIdOf, summariseAlias, withRowIdentity, crossChannelColumnCount, reviewRowsOf } from './rows';
+import { rowProgressUnscorable, channelWriteIdentity, dataPathFor, distinctVariantCount, isCellEditable, offersCascade, orderRows, rowIdOf, summariseAlias, withRowIdentity, crossChannelColumns, reviewRowsOf } from './rows';
 import { aliasMark, type CascadeIntent } from './provenance';
 import { studioAccountAccess } from '../../accountScope';
 import { keepUnsettledCells } from './saveSettle';
@@ -83,6 +88,8 @@ import { SheetTransfer } from '../../transfer/SheetTransfer';
 import { readinessMeta } from '@/design-system/grid/renderers/readiness';
 import { getBackendUrl } from '@/lib/backend-url';
 import { useLiveRead } from '../../live-read/useLiveRead';
+import type { TakeCell } from '../../live-read/liveReadModel';
+import { CopyMarkets } from '../../copy-markets/CopyMarkets';
 import { channelSurfaceKey } from './persistence';
 import { exportGridCsv, GridExportRefused } from '@/design-system/grid/export/exportGrid';
 import { useLanguageChips } from '../useLanguageChips';
@@ -98,7 +105,7 @@ import { useReferenceNames } from '../useReferenceNames';
 import { referenceSearchText } from '../referenceLabels';
 import { RESERVED_COLUMN_IDS } from '../views';
 import { flaggedColumnKeys } from '../flaggedColumns';
-import { ACTION_ROLE_CANNOT_PUBLISH, CHANNEL_VERB_PERMISSION, actionMenuEntries, channelActions, listingBandActions, type PermissionState } from './channelActions';
+import { ACTION_ROLE_CANNOT_PUBLISH, actionMenuEntries, channelActions, copyToMarkets, openRecordAction, listingBandActions } from './channelActions';
 import { invalidatePublishActions } from '../publishActionsApi';
 import { inactiveStatusMark, isInactiveCell, isWaitingCell, operationToast, publishCellKey, usePublishActions, waitingCountsOf, waitingStatusMark, waitingTotalOf, type PublishCellInput } from '../usePublishActions';
 import { sheetPublishColumnOf, usePublishCellEditing, type PublishCellPlace } from '../usePublishCellEditing';
@@ -106,6 +113,7 @@ import { STATUS_COLUMN, statusColumn, statusSheetColumn, type PublishCellReadSta
 import { ACTION_COLUMN, PublishActionMenu, actionColumn, actionSheetColumn } from './actionColumn';
 import { useDeleteRows } from '../deleteRows/useDeleteRows';
 import { FamilySelectionVerbs } from '../master/FamilySelectionBar';
+import { VerbProblem } from '../master/VerbProblem';
 import type { PublishActionChange } from '@nexus/shared/publish-actions';
 import { ExpandSlot, SELLING_ROW_MARK_CLASS, UNSAVED_ROW_CLASS, isUnsavedRowData, rowCarriesInactiveMark } from '@/design-system/grid';
 import { aliasKeyOf, wireAliasKey, type ChannelScopeChannel, type ChannelSheetRow, type StudioCellValue, type StudioRow } from './types';
@@ -148,6 +156,8 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const { toast } = useToast();
     const onValueRefused = useMemo(() => refusedCells((words) => toast(words, 'danger')), [toast]);
     const languageScope = useStudioScope();
+    /* The place in words ("Shopify", never "Shopify · GLOBAL"). `data.scope.label` stays the KEY of a column's channel facts. */
+    const placeName = channelPlace(channel, marketplace);
     const { accounts, destination, setListing, registerScopeChangeGuard } = languageScope;
     const alternateAccount = !studioAccountAccess(accounts, accountId).supportsPrimaryTools;
     const { data: loadedData, loading: sheetLoading, switching, error, backendMissing, reload, refresh } = useChannelSheet({
@@ -220,7 +230,6 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const [transferIntent, setTransferIntent] = useState<'import' | 'export'>('import');
     const [transferOpen, setTransferOpen] = useState(false);
     const surfaceKey = channelSurfaceKey(channel, marketplace);
-    const [exportNote, setExportNote] = useState<string | null>(null);
     /* P2 (I4-4) — a server row keeps its grid row object: reference names landing, or a read that returns the row
        unchanged, never make AG re-render it, and an edit settled in place (`savedCellPatch.ts`) survives them. */
     const rowObjects = useRef(new WeakMap<object, ChannelSheetRow>());
@@ -240,7 +249,10 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     /* The grid's skeleton rows only before the first read, as on the master sheet. */
     const firstLoad = loading && !reloading;
     // Read live (Owner, 2026-09-26) — one ⋯ item and its drawer; everything else lives in _studio/live-read.
-    const liveRead = useLiveRead({ productId, channel, channelLabel: data?.scope.label ?? channel, marketplace, accountId, aliasKey: selectedAlias, rows });
+    // "Take over" writes like typing does: the grid's own cell edit, one save and one step of Undo (built below, read when pressed).
+    const takeOverRef = useRef<(rowId: string, cells: readonly TakeCell[]) => string[]>(() => []), undoLastRef = useRef<() => void>(() => { }), { has: mayEdit } = useAuth();
+    const liveRead = useLiveRead({ productId, channel, channelLabel: placeName, marketplace, accountId, aliasKey: selectedAlias, rows, language: data?.scope.locale ?? locale, columns: data?.columns,
+        takeOver: (rowId, cells) => takeOverRef.current(rowId, cells), held: mayEdit('products.edit') ? null : 'You do not have the right to change products. Ask an owner.', onUndo: () => undoLastRef.current() });
     const channelRefusal = (key: string, row: ChannelSheetRow): string | null => {
         if (key === IDENTITY_SKU_COLUMN)
             return identitySkuEditability({ kind: 'channel', channel, marketplace }, row).reason;
@@ -257,7 +269,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         const fresh = newRowRefusal(key, row);
         return fresh !== undefined ? fresh : isSlotListKey(key) ? slotListRefusal(key, row, data?.columns ?? [], channelRefusal) : channelRefusal(key, row);
     };
-    const { bandWidthRef, bandDerivedRef, revealCell } = useSheetGeometry({ scope: 'channel', rows, getGridApi, gridReady, recordId: record.rowId });
+    const { bandWidthRef, bandDerivedRef, revealCell, remeasureSoon } = useSheetGeometry({ scope: 'channel', rows, getGridApi, gridReady, recordId: record.rowId });
     const dataRef = useRef(data);
     dataRef.current = data;
     const rowsRef = useRef(rows);
@@ -356,7 +368,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         preview: (rowId, fieldKey, expr, signal) => formulaLive.current.formulas.preview(rowId, fieldKey, expr, signal),
         functions: () => formulaLive.current.formulas.functions,
         // G5 — the editor's own "replace the formula with this value" is a step of ⌘Z too.
-        replaceFormula: (rowId: string, fieldKey: string, value: unknown) => sendFormulaEdit({ rowId, colId: fieldKey, value, before: value }, formulaLive.current.formulas, recordEditRef.current),
+        replaceFormula: (rowId: string, fieldKey: string, value: unknown) => sendFormulaEdit({ rowId, colId: fieldKey, value, before: value, column: dataRef.current?.columns.find(column => column.key === fieldKey) }, formulaLive.current.formulas, recordEditRef.current),
         unavailableReason: (rowId, fieldKey) => formulaLive.current.formulas.unavailableFor(rowId, fieldKey),
         retry: () => formulaLive.current.formulas.reload(),
         sourceLabel: fieldKey => formulaLive.current.formulas.sourceLabelFor(fieldKey),
@@ -423,6 +435,18 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     }, [getGridApi, writer, tracker]);
     /* ⌘Z undoes a whole operation (a fill, a paste) in one step and one save, and still works after the sheet re-reads. */
     const undo = useSheetUndo(writer, getGridApi, { tracker, resetCell: resetCellBack });
+    takeOverRef.current = (rowId, cells) => {
+        const node = getGridApi()?.getRowNode(rowId), row = rowsRef.current.find(r => r.rowId === rowId);
+        if (!node || !row) return cells.map(cell => cell.colId);
+        // What a channel shows belongs to THIS listing: a text that follows the shared one becomes the listing's own (Undo makes
+        // it follow again), and a field that would change every channel is not taken here.
+        const data = (node.data ?? row) as ChannelSheetRow;
+        const open = cells.filter(cell => refusalReason.current(cell.colId, row) === null && (data.values[cell.colId]?.contentAcknowledgement ? !!data.values[cell.colId]?.contentAcknowledgement?.pin.address : !data.values[cell.colId]?.affectsAllChannels));
+        acknowledgePendingEdits(open.filter(cell => data.values[cell.colId]?.contentAcknowledgement && data.values[cell.colId]?.contentAddress === null).map(cell => ({ row: data, colId: cell.colId })), 'pin');
+        undo.operation(() => { for (const cell of open) node.setDataValue(cell.colId, cell.value, 'takeOver'); });
+        return cells.filter(cell => !open.includes(cell)).map(cell => cell.colId);
+    };
+    undoLastRef.current = () => { undo.onKeyDown(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true })); };
     recordEditRef.current = undo.edit;
     /* S11 — the first column's SKU is THIS listing's own (`../identitySkuColumn.tsx`, rules in `../identitySkuEdit.ts`). */
     /* Add rows (R2, R3) — empty rows in page memory; the SKU typed into one creates a draft variation, or a new listing
@@ -521,7 +545,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             describe: (row, colId): CellDetailsContent | null => {
                 const column = data?.columns.find(c => c.key === colId);
                 return column ? channelCellDetails(row, column, {
-                    productLevelOnly: data?.meta?.mapping?.productLevelOnly ?? false, scopeLabel: data?.scope.label ?? '', channel, marketplace,
+                    productLevelOnly: data?.meta?.mapping?.productLevelOnly ?? false, scopeLabel: placeName, channel, marketplace,
                     refusedReasonFor, exprFor: (rowId, colKey) => formulaLive.current.formulas.exprFor(rowId, colKey), tracker, aliasLabel,
                     reset: (targets): Promise<void> => control.reset(targets), cascade: onCascade,
                 }) : null;
@@ -559,10 +583,6 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
        master's parent row does. */
     const bandSpan = useMemo(() => bandColSpan<ChannelSheetRow>({ isBand: (d) => d?.rowKind === 'parent', stopBefore: isProgressColumn }), []);
     const auth = useAuth();
-    const permission: PermissionState = auth.status === 'loading' ? 'checking'
-        : auth.status === 'anon' ? 'no-session'
-            : auth.has(CHANNEL_VERB_PERMISSION) ? 'granted'
-                : 'denied';
     /* ── Build shape v2, P8 — the Status and Action columns, Action ▾, the waiting mark and the inactive chip ─────────
        The values live in `usePublishActions` (never in the row, never in the sheet's writer); a cell edit, a fill, a
        paste, a reset or Action ▾ STAGES its cells in one fence, and they leave as one write per column and value, with
@@ -734,8 +754,13 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             onCellSelectionDeleteStart: () => { g.onCellSelectionDeleteStart(); begin(); }, onCellSelectionDeleteEnd: () => { g.onCellSelectionDeleteEnd(); end(); },
         };
     }, [undo.gridProps, beginPublishOperation, endPublishOperation, sayBusinessReadOnly]);
+    /* A field list arrived (2026-12-24): the columns, and the dot that said "the rules are not downloaded". The server checks
+       the products of that category again by itself; the dot says "Checking…" until its answer is there. */
+    const onRulesLoaded = useCallback(() => { reload(); refreshReadiness(); }, [reload, refreshReadiness]);
     const fieldsBanner = useMissingFieldsBanner({ channel, market: marketplace, missing: data?.meta.schemaMissing ?? [], ready: !!data && !loading && auth.status !== 'loading',
-        canLoad: auth.has(LOAD_FIELDS_PERMISSION), onLoaded: reload });
+        canLoad: auth.has(LOAD_FIELDS_PERMISSION), onLoaded: onRulesLoaded });
+    // Cells a mapping rule fills are empty while the run is late: the sheet says so and reads them again (`mappingNotice.ts`).
+    const mappingBanner = useMappingNotice(loading ? null : data?.meta.mapping, refreshProgress);
     /* Delete rows (Owner 2026-10-06) — the same "Delete…" as the Shared view: a Main listing row deletes the product
        everywhere (to the recycle bin), an extra listing's main row removes that listing only. The selection bar and every
        row menu offer it. An archived listing shown alone leaves the page on every listing again. */
@@ -743,22 +768,16 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         clearSelection(); reload(); refreshReadiness(); invalidatePublishActions(productId); if (selectedAlias !== null) setListing(undefined);
     } });
     const deleteVerbs = useMemo(() => [deleteRows], [deleteRows]);
-    const verbs = useMemo(() => data
-        ? [...channelActions({
-            accountSpecific: alternateAccount,
-            channelConnectionId: data.scope.connectionId,
-            channel,
-            marketplace,
-            scopeLabel: data.scope.label,
-            aliases: data.aliases,
-            permission,
-            siblingMarkets: [],
-            pickMarkets: async () => null,
-            openRecord: (rowId: string) => record.open(rowId, lastDataCell.current ?? undefined),
-            openRecordId: record.rowId,
-        }), deleteRows]
-        : [], [data, channel, marketplace, permission, record.open, record.rowId, alternateAccount, deleteRows]);
+    // "Copy to other markets…": the ticked rows, while its window is open.
+    const [copyRows, setCopyRows] = useState<string[] | null>(null);
+    const recordDeps = useMemo(() => ({
+        openRecord: (rowId: string) => record.open(rowId, lastDataCell.current ?? undefined),
+        openRecordId: record.rowId,
+        channel, copyTo: (productIds: string[]) => setCopyRows(productIds),
+    }), [record.open, record.rowId, channel]);
+    const verbs = useMemo(() => data ? [...channelActions(recordDeps), deleteRows] : [], [data, recordDeps, deleteRows]);
     const { press, problem, clearProblem, confirmElement } = useActionPress<ChannelSheetRow>();
+    const [verbProblem, setVerbProblem] = useState<string | null>(null);
     const isRecordRow = useCallback((r: ChannelSheetRow) => r.rowKind === 'variant', []);
     const menuItems = useMemo(() => actionMenuItems<ChannelSheetRow>({ actions: verbs, onSelect: press, isRecord: isRecordRow }), [verbs, press, isRecordRow]);
     /* Aliases (Owner 2026-10-05) — a listing band's own verbs: show this listing alone (or every listing again) and
@@ -766,7 +785,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const studioProduct = useStudioProduct();
     const [publishListingScope, setPublishListingScope] = useState<StudioPublishScope | null>(null);
     const publishAccount = data?.scope.connectionId ?? accountId ?? null;
-    const bandVerbs = useMemo(() => [...listingBandActions({
+    const bandVerbs = useMemo(() => [openRecordAction(recordDeps), copyToMarkets(recordDeps), ...listingBandActions({
         listingCount: loadedData?.aliases.length ?? 0,
         shownAliasKey: selectedAlias,
         // The `listing=` that shows one listing alone: the alias id, or THIS page's product's own main record — a
@@ -776,7 +795,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         publishListing: (aliasId) => { if (publishAccount) setPublishListingScope(listingPublishScope({ channel, marketplace, accountId: publishAccount }, aliasId)); },
         publishRefusal: studioProduct.deletedAt ? 'This product is deleted, so it cannot be published.'
             : !publishAccount ? 'Choose an account for this market first.' : null,
-    }), deleteRows], [loadedData?.aliases.length, loadedData?.rows, selectedAlias, setListing, publishAccount, channel, marketplace, studioProduct.deletedAt, studioProduct.id, deleteRows]);
+    }), deleteRows], [recordDeps, loadedData?.aliases.length, loadedData?.rows, selectedAlias, setListing, publishAccount, channel, marketplace, studioProduct.deletedAt, studioProduct.id, deleteRows]);
     // A listing band the sheet read — never an empty "new listing" row that has no listing yet.
     const isBandRow = useCallback((r: ChannelSheetRow) => r.rowKind === 'parent' && !isUnsavedRowData(r), []);
     const bandMenuItems = useMemo(() => actionMenuItems<ChannelSheetRow>({ actions: bandVerbs, onSelect: press, isRecord: isBandRow }), [bandVerbs, press, isBandRow]);
@@ -806,7 +825,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const viewCtxNow = useMemo(() => ({
         variationAxes: data?.family?.variationAxes ?? [],
         locale: data?.scope.locale ?? locale ?? '',
-        scopeLabel: data?.scope.label,
+        scopeLabel: placeName,
         flaggedKeys: flaggedColumnKeys(rows),
         requiredKeys: [...new Set(rows.flatMap(row => Object.entries(row.values).filter(([, cell]) => cell.mapped?.requiredByRule).map(([key]) => key)))],
     }), [data, rows, locale]);
@@ -848,8 +867,8 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     // Add rows — a paste on an empty row's SKU fills the empty rows; any other paste is the header-aware one.
     // Amazon Business (step 5 Part 4): a paste that reaches the B2B pair says it is set on the Matrix (`businessColumns.ts`).
     const pasteIntoNewRows = useMemo(() => withoutClipboardEnd(withBusinessPaste(newRowsPaste(newRows.store, headerPaste.processDataFromClipboard), sayBusinessReadOnly)), [newRows.store, headerPaste.processDataFromClipboard, sayBusinessReadOnly]);
-    // The Matrix tab, or — while the sheet holds an unsaved change — the sentence to wait (the tab guard says nothing).
-    const openMatrix = () => openMatrixTab(languageScope, message => toast(message, 'info'));
+    // The Matrix tab. An edit still on its way is saved first, or the studio says what holds the page (`placeChange.ts`).
+    const openMatrix = () => languageScope.setTab('matrix');
     const onBusinessKey = (event: { event?: Event | null; column?: unknown; data?: ChannelSheetRow }): boolean => {
         const key = event.event as KeyboardEvent | null | undefined;
         const api = getGridApi();
@@ -880,7 +899,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const progressColumns = useMemo<ColDef<ChannelSheetRow>[]>(() => {
         const data = scopePage;
         if (!data) return [];
-        const label = data.scope.label;
+        const label = placeName;
         const presence = (field: string): ColumnPresence => {
             const col = getGridApi()?.getColumn(field);
             return !col ? 'absent' : col.isVisible() ? 'visible' : 'hidden';
@@ -905,14 +924,17 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         })];
     }, [scopePage, marketplace, getGridApi, revealCell, refreshProgress]);
     /** The card's "See publish history" (P8): the studio's Activity tab on that publish — a shallow address change. */
-    const canChangeEditor = languageScope.canChangeEditor;
+    const placeHeld = languageScope.placeHeld;
     const openPublishHistory = useCallback((runId: string, sku: string | null) => {
-        if (canChangeEditor && !canChangeEditor())
+        const held = placeHeld?.();
+        if (held) {
+            toastRef.current(held, 'warning', { duration: 9000 });
             return;
+        }
         const url = new URL(window.location.href);
         // A fresh state object: Next's patched pushState then moves `useSearchParams` (see contracts.tsx `flushUrl`).
         window.history.pushState({}, '', `${url.pathname}${publishHistorySearch(url.search, runId, sku)}${url.hash}`);
-    }, [canChangeEditor]);
+    }, [placeHeld]);
     /** Step 3 — the "Last publish" column, right after progress. Channel scopes only (this adapter); master has none. */
     const publishColumns = useMemo<ColDef<ChannelSheetRow>[]>(() => scopePage ? [publishColumn<ChannelSheetRow>({
         value: (row) => publishValueRef.current(row),
@@ -984,10 +1006,12 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     useEffect(() => {
         getGridApi()?.refreshCells({ force: true });
     }, [activeId]);
-    const crossChannelCols = useMemo(() => crossChannelColumnCount(rows.find((r) => r.rowKind === 'variant')), [rows]);
+    /* The columns that write the Shared product, as the sheet shows them: the ten bullet positions are ONE column here
+       ("13 of 76 columns" counted them one by one, beside a sheet of 67). */
+    const crossChannelCols = useMemo(() => crossChannelColumns(rows.find((r) => r.rowKind === 'variant') ?? rows[0], gridColumns), [rows, gridColumns]);
     /* Progress column (2026-09-26) — a member of the column model (Customise, views, locks), built above by the shared
        builder; the channel builder never sees it. */
-    const modelColumns = useMemo(() => data ? withSheetGroups([progressSheetColumn<typeof gridColumns[number]>(SCOPE_PROGRESS_COLUMN, data.scope.label, `Progress on ${data.scope.label}: filled ÷ every field it applies here, required and optional.`), publishSheetColumn<typeof gridColumns[number]>(), statusSheetColumn<typeof gridColumns[number]>(), actionSheetColumn<typeof gridColumns[number]>(), ...gridColumns]) : gridColumns, [data, gridColumns]);
+    const modelColumns = useMemo(() => data ? withSheetGroups([progressSheetColumn<typeof gridColumns[number]>(SCOPE_PROGRESS_COLUMN, placeName, `Progress on ${placeName}: filled ÷ every field it applies here, required and optional.`), publishSheetColumn<typeof gridColumns[number]>(), statusSheetColumn<typeof gridColumns[number]>(), actionSheetColumn<typeof gridColumns[number]>(), ...gridColumns]) : gridColumns, [data, gridColumns]);
     const schemaColumns = useMemo(() => modelColumns as never as StudioSheetColumn[], [modelColumns]);
     const prefsBridge = useMemo<PrefsBridgeOptions>(() => ({
         columns: [{ key: '__identity', locked: true }, ...modelColumns.map((c) => ({ key: c.key }))],
@@ -1026,7 +1050,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
      * columns (LX.15, deferred to VT.2's file).
      */
     editorContextLive.current = (row, key) => data ? {
-        history: historyLoaderFor(row, key, { kind: 'channel', channel: data.scope.channel, marketplace, accountId: accountId ?? undefined, aliasId: row.aliasId ?? '', label: data.scope.label, locale: data.scope.locale }),
+        history: historyLoaderFor(row, key, { kind: 'channel', channel: data.scope.channel, marketplace, accountId: accountId ?? undefined, aliasId: row.aliasId ?? '', label: placeName, locale: data.scope.locale }),
         inherited: inheritedContextOf(row.values?.[key], from => from === row.id ? null : rows.find(candidate => candidate.id === from)?.sku),
     } : null;
     const compareTargets = useMemo<CompareTarget[]>(() => {
@@ -1034,7 +1058,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             return [];
         const aliasId = rows.find(row => row.rowId === record.rowId)?.aliasId ?? '';
         return buildCompareTargets({
-            scope: { kind: 'channel', channel: data.scope.channel, marketplace, accountId, aliasId, label: data.scope.label, locale: data.scope.locale },
+            scope: { kind: 'channel', channel: data.scope.channel, marketplace, accountId, aliasId, label: placeName, locale: data.scope.locale },
             languages: languageScope.options.locales.map(language => language.code),
             primaryLanguage: languageScope.primaryLanguage,
             coordinates: [{ channel: data.scope.channel, marketplace, accountId, ...(aliasId ? { aliasId } : {}), locale: data.scope.locale ?? locale ?? '' }],
@@ -1059,13 +1083,14 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
                 ],
                 narrowed: searchTerm.length > 0 || !!activeId,
             });
-            setExportNote(`${r.rows} rows · ${r.columns} columns → ${r.fileName} · reference table`);
+            toast(`Exported ${r.rows} ${r.rows === 1 ? 'row' : 'rows'} · ${r.columns} columns to ${r.fileName}`, 'success');
         }
         catch (e: unknown) {
-            setExportNote(e instanceof GridExportRefused ? e.message : 'Could not build the file.');
+            toast(e instanceof GridExportRefused ? e.message : 'Could not build the file.', 'danger');
         }
-    }, [data, channel, marketplace, accountId, searchTerm, activeId, sheetColumns, aliasLabelOf]);
+    }, [data, channel, marketplace, accountId, searchTerm, activeId, sheetColumns, aliasLabelOf, toast]);
     const { preferences, columnDialog, openCustomise, openNewView } = useSheetPreferences({ scope: 'channel', sheetColumns, getGridApi, bandWidthRef, bandDerivedRef, revealCell });
+    useBandForDensity(sheetColumns.density, remeasureSoon);
     const getDataPath = useCallback((d: ChannelSheetRow) => dataPathFor(d), []);
     const getRowId = useCallback((p: {
         data: ChannelSheetRow;
@@ -1077,6 +1102,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const bandMenuItemsRef = useRef(bandMenuItems);
     bandMenuItemsRef.current = bandMenuItems;
     useUnpinOnNarrowSheet(getGridApi, gridReady);
+    useEditorRoom(getGridApi, gridReady, (colId) => gridColumns.find(column => column.key === colId));
     const autoGroupColumnDef = useMemo<ColDef<ChannelSheetRow>>(() => ({
         colSpan: bandSpan,
         cellRenderer: (p: ICellRendererParams<ChannelSheetRow>) => {
@@ -1092,8 +1118,9 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
                     return null;
                 return <AliasBandCell {...p} summary={summariseAlias(rowsRef.current, alias)} aliasCount={(dataRef.current?.aliases ?? []).length} menuItems={[...menuItemsRef.current(row), ...bandMenuItemsRef.current(row)]} skuNode={identityNodeRef.current(row)} titleOf={(own) => identityHoverRef.current(row, own)}/>;
             }
-            const axes = familyShowsAxesRef.current ? Object.values(row.axisValues ?? {}).filter(Boolean) : [];
-            const axisTitle = Object.entries(row.axisValues ?? {}).map(([axis, value]) => `${axis}: ${value}`).join(' · ');
+            const line = axisLine(row.axisValues, dataRef.current?.family?.variationAxes ?? []);
+            const axes = familyShowsAxesRef.current ? line.map(entry => entry.value) : [];
+            const axisTitle = line.map(entry => `${entry.axis}: ${entry.value}`).join(' · ');
             return (<IdentityBand expand={<BandExpander node={p.node}/>} role={<ProductRoleChip product={row}/>} image={row.imageUrl} noImage={!row.imageUrl} photoCount={row.imageInherited ? undefined : row.photoCount} imageMark={row.imageInherited ? (<ProvenanceMark provenance="inherited" tooltip="Inherited from the family's picture — this variation has none of its own"/>) : null} sku={row.sku ? identityNodeRef.current(row) : null} secondary={axes.length > 0 ? axes.join(' · ') : null} secondaryTitle={axisTitle || undefined} menuItems={menuItemsRef.current(row)} menuLabel={`Actions for ${row.sku ?? row.rowId}`}/>);
         },
         headerTooltip: 'One group per listing alias; the child SKUs beneath it are shared by every alias',
@@ -1155,7 +1182,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     return {
         scope: 'channel',
         loading: loading, switching, reloading, unavailable: unavailable,
-        errorLabel: `${channelLabel(channel)} · ${marketplace} information`,
+        errorLabel: `${placeName} information`,
         errorMessage: error,
         backendMissing: backendMissing, retry: reload,
         columns: sheetColumns,
@@ -1166,7 +1193,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             selected: selected.length,
             /* P8 — while rows are ticked: Action ▾ fills their Status or Action (it replaces "Mark paused / active").
                Broadcast and Open record stay where they were: the row menus and the drawer. */
-            selectionActions: <FamilySelectionVerbs rows={selected} actions={deleteVerbs}>
+            selectionActions: <FamilySelectionVerbs rows={selected} actions={deleteVerbs} onProblem={setVerbProblem}>
                 <PublishActionMenu entries={actionEntries} selected={selected.length} onChoose={(change) => fillPublishCells(change, selected)} disabled={publishActions.status !== 'ready'}/>
             </FamilySelectionVerbs>,
             onClearSelection: clearSelection,
@@ -1191,7 +1218,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             importDisabled: !data || loading || destination.status !== 'ready' || !auth.has('products.import'),
             loading: loading,
             unavailable: unavailable,
-            overflow: [liveRead.menuItem, ...publishOverflow, ...(rejectedCount ? [{ id: 'show-rejected', label: rejectedFilterMenuLabel(rejectedCount, showRejectedOnly, channel, marketplace), description: 'The rows the channel rejected in the last publish', onSelect: () => setShowRejectedOnly(v => !v) }] : []), ...offerDrafts.menu, { id: 'refresh-progress', label: refreshProgressItem(refreshProgress, progressReadAt).name, description: `Read the progress bars of ${data?.scope.label ?? 'this scope'} again`, disabled: !data, onSelect: refreshProgress }, { id: 'requirements', label: 'Requirements…', disabled: !data, description: 'Inspect the requirements for this category and marketplace.', onSelect: () => setRequirementsOpen(true) }, ...overflowItems, { id: 'formula-history', label: 'Formula history…', disabled: selectedAlias == null && new Set(selected.map(row => row.aliasId ?? '')).size !== 1, description: 'Select rows from one listing to inspect its formula history.', onSelect: () => setFormulaHistoryOpen(true) }, { id: 'bulk-formula', label: 'Apply formula to selected products…', disabled: !selected.length || !formulas.ready || new Set(selected.map(row => row.aliasId ?? '')).size !== 1, onSelect: () => setBulkFormulaRows(selected.map(row => ({ id: row.id, label: row.sku ?? row.id, rowId: row.rowId, aliasKey: row.aliasId ?? '' })).sort((a, b) => Number(a.id === productId) - Number(b.id === productId))) }],
+            overflow: [liveRead.menuItem, ...publishOverflow, ...(rejectedCount ? [{ id: 'show-rejected', label: rejectedFilterMenuLabel(rejectedCount, showRejectedOnly, channel, marketplace), description: 'The rows the channel rejected in the last publish', onSelect: () => setShowRejectedOnly(v => !v) }] : []), ...offerDrafts.menu, { id: 'refresh-progress', label: refreshProgressItem(refreshProgress, progressReadAt).name, description: `Read the progress bars of ${placeName} again`, disabled: !data, onSelect: refreshProgress }, { id: 'requirements', label: 'Requirements…', disabled: !data, description: 'Inspect the requirements for this category and marketplace.', onSelect: () => setRequirementsOpen(true) }, ...overflowItems, { id: 'formula-history', label: 'Formula history…', disabled: selectedAlias == null && loadedData?.aliases.length !== 1 && new Set(selected.map(row => row.aliasId ?? '')).size !== 1, description: selectedAlias == null && loadedData?.aliases.length !== 1 ? 'Tick rows of one listing first.' : 'Every formula change of this listing.', onSelect: () => setFormulaHistoryOpen(true) }, { id: 'bulk-formula', label: 'Apply formula to selected products…', ...bulkFormulaOffer({ selected: selected.length, listings: new Set(selected.map(row => row.aliasId ?? '')).size, ready: formulas.ready, canEdit: auth.has('products.edit') }), onSelect: () => setBulkFormulaRows(selected.map(row => ({ id: row.id, label: row.sku ?? row.id, rowId: row.rowId, aliasKey: row.aliasId ?? '' })).sort((a, b) => Number(a.id === productId) - Number(b.id === productId))) }],
             /* Step 4 (D2, 2026-10-01) — one message per fact: a missing field list or category is said ONCE, by its banner
                above the grid (`useMissingFieldsBanner`, the Shopify notice). The chip, the ⋯ item and an empty-grid notice
                no longer repeat it; the chip stays only as the neutral Requirements note while nothing is missing. */
@@ -1209,7 +1236,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
                 ...(offerDrafts.mark ? [offerDrafts.mark] : []),
             ],
         },
-        toolbarExtra: <>    {liveRead.element}{pendingMasterWrite && (() => {
+        toolbarExtra: <>    {copyRows && <CopyMarkets target={{ productId, from: `${channel}:${marketplace}`, account: data?.scope.connectionId ?? accountId, productIds: copyRows }} held={auth.has('products.edit') ? null : 'You do not have the right to change products. Ask an owner.'} onClose={() => setCopyRows(null)} onSaved={refreshReadiness}/>}{liveRead.element}{pendingMasterWrite && (() => {
                 const pm = pendingMasterWrite;
                 const choices = pm.row.values[pm.colId]?.contentAcknowledgement;
                 /* P1 (report 2 I-7) — ONE answer for the whole paste or fill: every queued edit takes it, each with its own
@@ -1251,7 +1278,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
                 // "a, b and c" — a bare `join(', ')` read as one destination when the reach is two.
                 const reach = choices?.reach.length
                     ? choices.reach.length > 1 ? `${choices.reach.slice(0, -1).join(', ')} and ${choices.reach[choices.reach.length - 1]}` : choices.reach[0]
-                    : data?.scope.label ?? '';
+                    : placeName;
                 const many = pendingWrites.length > 1;
                 return <Banner tone="warning" title={choices ? `${many ? `${pendingWrites.length} edits: ` : ''}${fieldLabel} follows the shared ${language} text` : `${many ? `${pendingWrites.length} edits: ` : ''}${fieldLabel} changes the shared product`} action={<div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--nds-space-2)' }}>
                     <Button autoFocus variant="primary" size="sm" onClick={() => accept('shared')}>{choices?.shared.label ?? 'Save to all channels'}</Button>
@@ -1272,12 +1299,14 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         languagesView: (languageScope.locales?.length ?? 0) > 1,
         findReplace: titles ? { ...titles, rowLabel: (row: ChannelSheetRow) => row.sku, apply: (changes) => writeChangesAsOneOperation(undo.operation, getGridApi, changes) } : undefined,
         footerNote: <SheetFooterNote layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed(); }} source={saveStatus}/>,
-        footerExtra: exportNote ? <span className="nds-cell-sub">{exportNote}</span> : null, footerBefore: null, footerStart: <NewRowsControl {...newRows.control}/>, footerLead: <>    {data && crossChannelCols > 0 && (<span className="nds-cell-muted cs-cross-channel-note" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${crossChannelCols} of ${data.columns.length} columns write the Shared product — every channel sees those edits`}>
-              {crossChannelCols} of {data.columns.length} columns write the Shared product — every channel sees those edits
-            </span>)}</>,
+        footerExtra: null, footerBefore: null, footerStart: <NewRowsControl {...newRows.control}/>, footerLead: crossChannelCols.length > 0 && <span className="nds-cell-muted cs-cross-channel-note" title={`An edit here changes the Shared product, so every channel that follows it changes too: ${crossChannelCols.join(', ')}`}>
+              {crossChannelCols.length} {crossChannelCols.length === 1 ? 'column changes' : 'columns change'} every channel
+            </span>,
         notice: <><FamilyOrderNotice error={familyOrder.error} onRetry={familyOrder.reload}/>{startsDraftHere && <Banner tone={noAccount ? 'warning' : 'info'} title={noAccount ? noAccountTitle(channel) : notListedTitle(channel, marketplace)}>{noAccount ? connectAccountSentence(channel, marketplace) : draftStartSentence(channel, 'edit')}</Banner>}
             {fieldsBanner}
-            {problem && <Banner tone="warning" onDismiss={clearProblem}>{problem}</Banner>}
+            {mappingBanner}
+            <VerbProblem problem={verbProblem} onClose={() => setVerbProblem(null)}/>
+            <VerbProblem problem={problem} onClose={clearProblem}/>
             {/* 2026-09-24 — never a silent short sheet: while the store's field list is not available, say so. The sheet reloads
                 itself when the list arrives (`schemaRevision`), and the metafield columns appear then. */}
             {channel === 'SHOPIFY' && data && !loading && data.meta.schemaMissing.includes(SHOPIFY_FIELDS_UNREAD) && <Banner tone="info" title="Loading this store's Shopify fields">
@@ -1318,7 +1347,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             resolveRow={(id) => rows.find((r) => r.rowId === id) ?? null}
             onRevealCell={revealCell}
             columns={data.columns}
-            scope={{ kind: 'channel', accountId, aliasId: rows.find(r => r.rowId === record.rowId)?.aliasId ?? '', channel: data.scope.channel, marketplace: data.scope.marketplace, label: data.scope.label, locale: data.scope.locale }}
+            scope={{ kind: 'channel', accountId, aliasId: rows.find(r => r.rowId === record.rowId)?.aliasId ?? '', channel: data.scope.channel, marketplace: data.scope.marketplace, label: placeName, locale: data.scope.locale }}
             compareTargets={compareTargets}
             loading={loading}
             error={error}
@@ -1326,8 +1355,10 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             onWrite={async () => ({ state: 'refused' as const, message: DRAWER_READ_ONLY })}
             writesRefused={DRAWER_READ_ONLY}
             // The record's selling state on this destination (its one listing here).
-            selling={{ status: publishActions.status, error: publishActions.error, cellsOf: (id: string) => {
-                    const row = rows.find(r => r.rowId === id);
+            selling={{ status: publishActions.status, error: publishActions.error, cellsOf: () => {
+                    // By the sheet row, not the product id the drawer hands over: that never matched here, and every record
+                    // said "Not listed" while its listing was on sale (2026-12-24).
+                    const row = rows.find(r => r.rowId === record.rowId);
                     const cell = row ? publishCellOf(row) : null;
                     return cell ? [cell] : [];
                 } }}
@@ -1336,12 +1367,12 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             }}/> : null,
         preferences: !unavailable ? preferences : null,
         before: null, beforePreferences: <>{data && <>
-              <SchemaStatus open={requirementsOpen} onClose={() => setRequirementsOpen(false)} channel={channel} market={marketplace} accountId={accountId} categories={[...new Set(rows.map(row => row.productType).filter((v): v is string => !!v))]} categorySources={Object.fromEntries([...new Set(rows.map(row => row.productType).filter((v): v is string => !!v))].map(type => [type, [...new Set(rows.filter(row => row.productType === type).map(row => row.categorySource?.label).filter((v): v is string => !!v))].join('; ')]))} typeConflicts={[...new Set(rows.flatMap(row => row.categorySource?.otherMarketConflicts ?? []))]} missing={data.meta.schemaMissing} downloadable={rulesStatus(channel, marketplace, data.meta.schemaMissing).downloadable} differences={(data.meta.coverage ?? []).flatMap(c => c.marketDifference ? [{ category: c.category, ...c.marketDifference }] : [])} ages={data.meta.schemaAge} onRefreshed={reload}/>
+              <SchemaStatus open={requirementsOpen} onClose={() => setRequirementsOpen(false)} channel={channel} market={marketplace} accountId={accountId} categories={[...new Set(rows.map(row => row.productType).filter((v): v is string => !!v))]} categorySources={Object.fromEntries([...new Set(rows.map(row => row.productType).filter((v): v is string => !!v))].map(type => [type, [...new Set(rows.filter(row => row.productType === type).map(row => row.categorySource?.label).filter((v): v is string => !!v))].join('; ')]))} typeConflicts={[...new Set(rows.flatMap(row => row.categorySource?.otherMarketConflicts ?? []))]} missing={data.meta.schemaMissing} downloadable={rulesStatus(channel, marketplace, data.meta.schemaMissing).downloadable} differences={(data.meta.coverage ?? []).flatMap(c => c.marketDifference ? [{ category: c.category, ...c.marketDifference }] : [])} ages={data.meta.schemaAge} onRefreshed={onRulesLoaded}/>
               
               {preflightAlias && (<Modal open onClose={() => {
                         if (!reviewBusy)
                             setPreflightAlias(null);
-                    }} title={`${reviewCopy(reviewPath != null ? 'synchronize' : 'check').title} · ${data.scope.label} · ${aliasMark(preflightAlias.position)}`} subtitle={reviewCopy(reviewPath != null ? 'synchronize' : 'check').subtitle} size="lg">
+                    }} title={`${reviewCopy(reviewPath != null ? 'synchronize' : 'check').title} · ${placeName} · ${aliasMark(preflightAlias.position)}`} subtitle={reviewCopy(reviewPath != null ? 'synchronize' : 'check').subtitle} size="lg">
                   <>{reviewPath ? <ShopifySheetReview key={reviewPath} path={reviewPath} schema={shopifySchema} onBusyChange={setReviewBusy} onChanged={() => void quietRefresh(() => !tracker.hasOpenChanges)}/> : <AliasPublishControl alias={preflightAlias} rows={rows} channel={channel} marketplace={marketplace} autoRun/>}</>
                 </Modal>)}
         </>}
@@ -1349,7 +1380,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             {listResetConfirm.element}
             {control.element}
             {reloadConfirm.element}</>, afterPreferences: <>
-    {formulaHistoryOpen && <FormulaHistoryDialog familyProductId={productId} coordinate={{ scope: 'channel', channel, marketplace, market: marketplace, locale: data?.scope.locale ?? locale ?? '', channelConnectionId: data?.scope.connectionId ?? accountId ?? undefined, aliasKey: selectedAlias ?? selected[0]?.aliasId ?? '' }} onClose={() => setFormulaHistoryOpen(false)} onApplied={() => { formulas.reload(); void refresh(() => true); }}/>}
+    {formulaHistoryOpen && <FormulaHistoryDialog familyProductId={productId} coordinate={{ scope: 'channel', channel, marketplace, market: marketplace, locale: data?.scope.locale ?? locale ?? '', channelConnectionId: data?.scope.connectionId ?? accountId ?? undefined, aliasKey: selectedAlias ?? selected[0]?.aliasId ?? loadedData?.aliases[0]?.id ?? '' }} onClose={() => setFormulaHistoryOpen(false)} onApplied={() => { formulas.reload(); void refresh(() => true); }}/>}
     {bulkFormulaRows && data && <FormulaBulkDialog rows={bulkFormulaRows} columns={data.columns} coordinate={{ scope: 'channel', channel, marketplace, market: marketplace, locale: data?.scope.locale ?? locale ?? '', channelConnectionId: data?.scope.connectionId ?? accountId ?? undefined, aliasKey: bulkFormulaRows[0]?.aliasKey ?? '' }} functions={formulas.functions} preview={(id, key, expr, signal) => formulas.preview(bulkFormulaRows.find(row => row.id === id)!.rowId, key, expr, signal)} candidatesFor={(id, fieldKey) => { const row = rows.find(row => row.rowId === bulkFormulaRows.find(item => item.id === id)?.rowId); return row ? candidatesFor(row, fieldKey) : []; }} onClose={() => setBulkFormulaRows(null)} onApplied={() => { formulas.reload(); void refresh(() => true); }}/>}</>, after: <><SheetTransfer open={transferOpen} intent={transferIntent} onClose={() => setTransferOpen(false)} productId={productId} market={marketplace} channel={channel} accountId={accountId} aliasKey={selectedAlias} locale={locale} selectedIds={selected.map(row => row.id)} onReference={() => onExport('view')} visibleFields={expandSlotListKeys(sheetColumns.visibleAttributeKeys(), gridColumns).flatMap(key => { const c = data?.columns.find(c => c.key === key); return c ? [c.slot?.of ?? c.key, ...Object.values(c.channels ?? {}).flatMap(channel => [channel.key, channel.attribute])] : []; })} onApplied={() => { formulas.reload(); reload(); familyOrder.reload(); }}/>
         {mediaEditor.element}
         {shopifyEditor.element}

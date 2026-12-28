@@ -5,18 +5,19 @@
  * OrderFinancialEvent.AmazonOrderId to an existing Order row, and
  * writes a summary FinancialTransaction per order.
  *
- * One FinancialTransaction row per Amazon order event:
+ * One FinancialTransaction row per Amazon event (an order can have several):
  *   - transactionType: 'Order'   → principal charges
  *   - transactionType: 'Refund'  → refund events (separate row)
  *
- * Idempotency: checks (orderId, transactionType, amazonTransactionId)
- * before inserting — safe to re-run over the same date window.
+ * Idempotency: per order, under a lock, the records of a read are counted against the stored rows
+ * (recordsToAdd) before inserting — safe to re-run over the same date window.
  *
  * Rate limits:
  *   listFinancialEvents: 0.5 req/s (restore_rate 2)
- *   Call with 30-day chunks. Daily cron uses yesterday window.
+ *   Call with 30-day chunks. The daily cron asks for the last three days (syncLastDaysFinancialEvents).
  */
 
+import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import {
   AmazonService,
@@ -132,24 +133,64 @@ interface FinancialSyncSummary {
   rawEventSample?: unknown
 }
 
-async function processOrderEvent(event: AmazonOrderFinancialEvent): Promise<{ created: number; skipped: number }> {
-  const amazonOrderId = event.AmazonOrderId
-  if (!amazonOrderId) return { created: 0, skipped: 1 }
+type RecordRow = Prisma.FinancialTransactionUncheckedCreateInput
+type RecordKind = 'Order' | 'Refund'
 
-  // Find the matching Order in Nexus
-  const order = await prisma.order.findFirst({
-    where: { channel: 'AMAZON', channelOrderId: amazonOrderId },
-    select: { id: true, currencyCode: true },
+const secondOf = (row: Pick<RecordRow, 'transactionDate'>) => Math.floor(new Date(row.transactionDate).getTime() / 1000)
+const centsOf = (amount: unknown) => Math.round(Number(amount) * 100)
+
+/**
+ * Pure: which records of one read are not stored yet. An order can have several records of a kind (one for each parcel, one
+ * for each refund), also two in the SAME second and with the same amount. So they are counted: per second, a record with an
+ * equal amount takes one stored row, and what is left takes a stored row of another amount (older code worked the amount out
+ * in another way). The n-th record needs the n-th row; a second read of the same days finds a row for each and adds nothing.
+ * A stored row of 0.00 (a record an old fault could not read) takes no record that has an amount.
+ */
+export function recordsToAdd<R extends Pick<RecordRow, 'transactionDate' | 'amount'>>(records: readonly R[], stored: ReadonlyArray<{ transactionDate: Date; amount: unknown }>): R[] {
+  const free = new Map<number, number[]>()
+  for (const row of stored) free.set(secondOf(row), [...(free.get(secondOf(row)) ?? []), centsOf(row.amount)])
+  const left = records.filter((record) => {
+    const rows = free.get(secondOf(record))
+    const i = rows?.indexOf(centsOf(record.amount)) ?? -1
+    if (i < 0) return true
+    rows!.splice(i, 1)
+    return false
   })
-
-  if (!order) return { created: 0, skipped: 1 }
-
-  // Idempotency: skip if we already have an Order-type tx for this Amazon order
-  const existing = await prisma.financialTransaction.findFirst({
-    where: { orderId: order.id, transactionType: 'Order', amazonTransactionId: amazonOrderId },
-    select: { id: true },
+  return left.filter((record) => {
+    const rows = free.get(secondOf(record))
+    const i = rows?.findIndex((cents) => cents !== 0 || centsOf(record.amount) === 0) ?? -1
+    if (i < 0) return true
+    rows!.splice(i, 1)
+    return false
   })
-  if (existing) return { created: 0, skipped: 1 }
+}
+
+/** Amazon said the day of this record. Without it `transactionDate` is the moment of the read, another one each night. */
+const hasDay = (row: { amazonMetadata?: unknown }): boolean => !!(row.amazonMetadata as { postedDate?: string } | null | undefined)?.postedDate
+/** Records without a day cannot be counted by their second: of each amount only as many are new as there are more than stored ones without a day. */
+function withoutDayToAdd<R extends Pick<RecordRow, 'amount'>>(records: readonly R[], stored: ReadonlyArray<{ amount: unknown }>): R[] {
+  const free = stored.map((row) => centsOf(row.amount))
+  return records.filter((record) => { const i = free.indexOf(centsOf(record.amount)); if (i >= 0) free.splice(i, 1); return i < 0 })
+}
+
+/** Stores the records of one order that are not here yet. The order's row is locked: two runs at once cannot both add one. */
+async function saveRecords(orderId: string, kind: RecordKind, records: RecordRow[]): Promise<RecordRow[]> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
+    const stored = await tx.financialTransaction.findMany({ where: { orderId, transactionType: kind, amazonTransactionId: String(records[0].amazonTransactionId) }, select: { transactionDate: true, amount: true, amazonMetadata: true } })
+    const added = [...recordsToAdd(records.filter(hasDay), stored), ...withoutDayToAdd(records.filter((r) => !hasDay(r)), stored.filter((r) => !hasDay(r)))]
+    if (added.length) await tx.financialTransaction.createMany({ data: added })
+    return added
+  })
+}
+
+interface HeldOrder { id: string; currencyCode: string | null }
+const heldOrder = (amazonOrderId: string): Promise<HeldOrder | null> =>
+  prisma.order.findFirst({ where: { channel: 'AMAZON', channelOrderId: amazonOrderId }, select: { id: true, currencyCode: true } })
+
+/** The row of one sales record. */
+function orderRow(event: AmazonOrderFinancialEvent, amazonOrderId: string, order: HeldOrder): RecordRow {
+  const postedDate = event.PostedDate ? new Date(event.PostedDate) : new Date()
 
   // Aggregate all item-level charges across all shipment items
   const allItemCharges = (event.ShipmentItemList ?? []).flatMap(i => i.ItemChargeList ?? [])
@@ -192,10 +233,7 @@ async function processOrderEvent(event: AmazonOrderFinancialEvent): Promise<{ cr
   const currencyCode = event.ShipmentItemList?.[0]?.ItemChargeList?.[0]?.ChargeAmount?.CurrencyCode
     ?? order.currencyCode ?? 'EUR'
 
-  const postedDate = event.PostedDate ? new Date(event.PostedDate) : new Date()
-
-  await prisma.financialTransaction.create({
-    data: {
+  return {
       amazonTransactionId: amazonOrderId,
       orderId: order.id,
       transactionType: 'Order',
@@ -224,42 +262,29 @@ async function processOrderEvent(event: AmazonOrderFinancialEvent): Promise<{ cr
         fbaFee,
         otherFees,
       },
-    },
-  })
-
-  return { created: 1, skipped: 0 }
+  }
 }
 
-async function processRefundEvent(event: AmazonRefundEvent): Promise<{ created: number; skipped: number }> {
-  const amazonOrderId = event.AmazonOrderId
-  if (!amazonOrderId) return { created: 0, skipped: 1 }
-
-  const order = await prisma.order.findFirst({
-    where: { channel: 'AMAZON', channelOrderId: amazonOrderId },
-    select: { id: true, currencyCode: true },
-  })
-  if (!order) return { created: 0, skipped: 1 }
-
-  const existing = await prisma.financialTransaction.findFirst({
-    where: { orderId: order.id, transactionType: 'Refund', amazonTransactionId: amazonOrderId },
-    select: { id: true },
-  })
-  if (existing) return { created: 0, skipped: 1 }
+/** The row of one refund record. */
+function refundRow(event: AmazonRefundEvent, amazonOrderId: string, order: HeldOrder): RecordRow {
+  const postedDate = event.PostedDate ? new Date(event.PostedDate) : new Date()
 
   const allCharges = (event.ShipmentItemAdjustmentList ?? []).flatMap(i => i.ItemChargeAdjustmentList ?? [])
   const allFees = (event.ShipmentItemAdjustmentList ?? []).flatMap(i => i.ItemFeeAdjustmentList ?? [])
 
   const refundAmount = Math.abs(sumCharges(allCharges, 'Principal'))
   const refundFee = sumFees(allFees, 'RefundCommission', 'Commission')
+  // The price above is without its VAT. Which fee came back and which was taken: one sum of both says neither.
+  const refundedTax = Math.abs(sumCharges(allCharges, 'Tax') + sumCharges(allCharges, 'MarketplaceFacilitatorTax-Principal'))
+  const refundedShipping = Math.abs(sumCharges(allCharges, 'ShippingCharge') + sumCharges(allCharges, 'ShippingTax'))
 
   const currencyCode = allCharges[0]?.ChargeAmount?.CurrencyCode ?? order.currencyCode ?? 'EUR'
 
-  await prisma.financialTransaction.create({
-    data: {
+  return {
       amazonTransactionId: amazonOrderId,
       orderId: order.id,
       transactionType: 'Refund',
-      transactionDate: event.PostedDate ? new Date(event.PostedDate) : new Date(),
+      transactionDate: postedDate,
       amount: -refundAmount,
       currencyCode,
       amazonFee: refundFee,
@@ -271,11 +296,8 @@ async function processRefundEvent(event: AmazonRefundEvent): Promise<{ created: 
       grossRevenue: -refundAmount,
       netRevenue: -(refundAmount - refundFee),
       status: 'Completed',
-      amazonMetadata: { postedDate: event.PostedDate, isRefund: true },
-    },
-  })
-
-  return { created: 1, skipped: 0 }
+      amazonMetadata: { postedDate: event.PostedDate, isRefund: true, tax: refundedTax, shipping: refundedShipping, feeBack: sumFees(allFees, 'Commission'), feeTaken: sumFees(allFees, 'RefundCommission') },
+  }
 }
 
 export async function syncFinancialEvents(
@@ -308,25 +330,24 @@ export async function syncFinancialEvents(
   // sample so operator can eyeball whether IDs are mismatched format.
   const unmatchedIds: string[] = []
 
-  for (const event of payload.orderEvents) {
-    const r = await processOrderEvent(event)
-    txCreated += r.created
-    txSkipped += r.skipped
-    if (r.created > 0) {
-      ordersMatched++
-    } else {
-      ordersSkipped++
-      if (event.AmazonOrderId && unmatchedIds.length < 10) {
-        unmatchedIds.push(event.AmazonOrderId)
+  /** The records of one read, order by order: they are counted together (see recordsToAdd). */
+  const save = async <E extends { AmazonOrderId?: string }>(kind: RecordKind, events: readonly E[], rowOf: (event: E, id: string, order: HeldOrder) => RecordRow) => {
+    const byOrder = new Map<string, E[]>()
+    for (const event of events) byOrder.set(event.AmazonOrderId ?? '', [...(byOrder.get(event.AmazonOrderId ?? '') ?? []), event])
+    for (const [id, own] of byOrder) {
+      const order = id ? await heldOrder(id) : null
+      const added = order ? (await saveRecords(order.id, kind, own.map((event) => rowOf(event, id, order)))).length : 0
+      txCreated += added
+      txSkipped += own.length - added
+      if (kind === 'Order') {
+        ordersMatched += added
+        ordersSkipped += own.length - added
+        if (!added && id && unmatchedIds.length < 10) unmatchedIds.push(id)
       }
     }
   }
-
-  for (const event of payload.refundEvents) {
-    const r = await processRefundEvent(event)
-    txCreated += r.created
-    txSkipped += r.skipped
-  }
+  await save('Order', payload.orderEvents, orderRow)
+  await save('Refund', payload.refundEvents, refundRow)
 
   // Pull a small sample of our own AMAZON channelOrderIds from the
   // same window so the operator can compare format side-by-side.
@@ -403,12 +424,14 @@ export async function syncFinancialEvents(
   }
 }
 
-/** Convenience: sync yesterday's financial events. Used by daily cron. */
-export async function syncYesterdayFinancialEvents(): Promise<FinancialSyncSummary> {
+/**
+ * The daily cron: the last days, each whole, until midnight. Three and not one: a night without a run, or a record that Amazon
+ * posts a day late, was lost for good. A day that is read again adds nothing (recordsToAdd).
+ */
+export async function syncLastDaysFinancialEvents(days = 3): Promise<FinancialSyncSummary> {
   const now = new Date()
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate()) // midnight today
-  const start = new Date(end.getTime() - 24 * 60 * 60 * 1000) // midnight yesterday
-  return syncFinancialEvents(start, end)
+  return syncFinancialEvents(new Date(end.getTime() - days * 24 * 60 * 60 * 1000), end)
 }
 
 // ─────────────────────────────────────────────────────────────────────

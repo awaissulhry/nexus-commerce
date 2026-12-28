@@ -11,6 +11,8 @@
  * file field (Files tab after create), Old FBA and Transfer types (they live in Outbound and Stock).
  */
 import { CARRIER_TRACKING } from '../_arrivals/arrivalsModel'
+import { countProblem } from '@/lib/typed-count'
+import { amountError } from '@/lib/typed-money'
 import { centsOf, rateValue } from '../_window/costsModel'
 
 export type CreateType = 'SUPPLIER' | 'MANUFACTURING'
@@ -29,7 +31,7 @@ export type ExtraCostKey = (typeof EXTRA_COSTS)[number]['key']
 
 export const CREATE_WORDS = {
   title: 'New inbound',
-  subtitle: 'Saves as a draft. Nothing is expected in stock until you mark it submitted.',
+  subtitle: 'Saves as a draft. Its units are expected in stock when you mark it as expected.',
   poTitle: 'Ordering from a supplier? Send the purchase order',
   poText: 'A sent PO is on Arrivals as Expected at once, with its lines. Make one here only for deliveries without a PO, or our own manufacturing.',
   referenceHint: 'Supplier invoice or delivery note',
@@ -38,6 +40,8 @@ export const CREATE_WORDS = {
   notHere: 'Old FBA and Transfer types (FBA → Outbound › FBA, transfers → Stock › Transfers). Supplier link without a PO: coming later. ASN file: Files tab after create.',
   foot: 'Draft · you can edit everything until the first unit is received',
   find: 'Find a product by SKU, name or brand',
+  /** The same in the box on a phone. */
+  findShort: 'SKU, name or brand',
   typeMore: 'Type two letters or more of a SKU, a name or a brand.',
   noMatch: 'No product matches. A parent product cannot be expected: pick one of its sizes or colours.',
 } as const
@@ -160,8 +164,9 @@ export function readPaste(text: string): PasteRead {
     if (i === 0 && qtyText && !/^\d+$/.test(qtyText) && /qty|quantity|sku/i.test(line)) return
     if (!sku) { bad.push(`Line ${i + 1}: no SKU.`); return }
     if (!/^\d+$/.test(qtyText) || Number(qtyText) <= 0) { bad.push(`Line ${i + 1} (${sku}): the quantity must be a whole number above 0.`); return }
-    if (costText && centsOf(costText) === undefined) { bad.push(`Line ${i + 1} (${sku}): the unit cost "${costText}" is not an amount like 42.50.`); return }
-    rows.push({ sku, qty: Number(qtyText), cost: costText.replace(',', '.'), line: i + 1 })
+    const cents = centsOf(costText)
+    if (cents === undefined) { bad.push(`Line ${i + 1} (${sku}): ${amountError(costText, `the unit cost "${costText}" is not an amount like 42.50.`)}`); return }
+    rows.push({ sku, qty: Number(qtyText), cost: cents === null ? '' : (cents / 100).toFixed(2), line: i + 1 })
   })
   return { rows, bad }
 }
@@ -295,16 +300,16 @@ export function createBody(d: CreateDraft): { ok: true; body: CreateBody } | { o
   const extras: Partial<Record<ExtraCostKey, number>> = {}
   for (const e of EXTRA_COSTS) {
     const c = centsOf(d.extras[e.key])
-    if (c === undefined) errors[e.key] = 'An amount like 120.00'
+    if (c === undefined) errors[e.key] = amountError(d.extras[e.key], 'An amount like 120.00')
     else if (c !== null) extras[e.key] = c
   }
   if (d.lines.length === 0) errors.lines = 'Add at least one product.'
   const items: CreateBody['items'] = []
   for (const l of d.lines) {
     const q = l.qty.trim()
-    if (!/^\d+$/.test(q) || Number(q) <= 0) errors[`qty:${l.key}`] = 'A whole number above 0.'
+    if (!/^\d+$/.test(q) || Number(q) <= 0) errors[`qty:${l.key}`] = q && Number(q) !== 0 ? countProblem(q) ?? 'A whole number above 0.' : 'A whole number above 0.'
     const c = centsOf(l.cost)
-    if (c === undefined) errors[`cost:${l.key}`] = 'An amount like 42.50'
+    if (c === undefined) errors[`cost:${l.key}`] = amountError(l.cost, 'An amount like 42.50')
     items.push({ productId: l.productId, sku: l.sku, quantityExpected: Number(q), ...(c != null ? { unitCostCents: c } : {}) })
   }
   if (Object.keys(errors).length) return { ok: false, errors }
@@ -338,6 +343,6 @@ export function problemsWords(errors: Partial<Record<CreateField, string>>): str
 /** A refused create, in words: the server's sentence (TRANSFER_MOVED, FBA_MOVED, BAD_INPUT, OVER_PO …) or its status. */
 export function createRefusal(body: { error?: unknown; code?: unknown } | null, status: number): string {
   const error = typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : null
-  if (status === 403) return 'You need the "Manage inbound" right (inbound.manage) to make a shipment.'
+  if (status === 403) return 'You need the "Manage inbound" right to make a shipment.'
   return error ?? `Nexus answered ${status}. Nothing was made.`
 }

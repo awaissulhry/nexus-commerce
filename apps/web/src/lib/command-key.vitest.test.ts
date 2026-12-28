@@ -277,14 +277,26 @@ describe('the API’s command receipts', () => {
       '/api/advertising/waste/waiting/decide',
       // MCP full control C6 — "Keep only these N steps" on a plan, in the approvals drawer (grid/PlanSteps.tsx).
       '/api/agent/fleet/approvals/:id/plan-amend',
+      // Calendar — a new reminder or note (marketing/calendar/_parts/CalendarPage.tsx, through pricing/_lib/api.ts `command`).
+      '/api/calendar/entries',
       // Add rows (R2) — the SKU typed into an empty product-sheet row creates a variation (also the studio's "Add child",
       // the list wizard's new variants and the legacy catalog editor).
       '/api/catalog/products/:parentId/children',
       '/api/categories/schema/download',
+      // Settings › Change history — Undo: one key per press (channels/_parts/UndoAsk.tsx).
+      '/api/change-history/:id/undo',
+      // Channels — "Fix 9": the values and the sending again (channels/_problems/FixWindow.tsx).
+      '/api/channel-desk/problems/fix',
       // C8 / C5 — Undo on Claude's activity page; Claude's Pause and Resume.
       '/api/claude/changes/:id/undo',
       '/api/claude/pause',
       '/api/claude/resume',
+      // The order window — a note about the buyer (orders/_window/acts.ts `addBuyerNote`).
+      '/api/customers/:id/notes',
+      // Settings › Change history › Deleted — "Delete for good" (settings/_history/Deleted.tsx).
+      '/api/deleted/for-good',
+      // Pricing › Sales — a new "Buy more, pay less": one offer in the list for one press (pricing/_sales/BuyMoreWindow.tsx `submit`).
+      '/api/ebay/volume-promotions',
       // ISR v2 S (FW-29) — a box size added (Cartons, the Box select).
       '/api/fba/box-sizes',
       // ISR v2 F (FB-9) — a case pack marked as weighed.
@@ -349,9 +361,13 @@ describe('the API’s command receipts', () => {
       '/api/fulfillment/carriers/:code/services/sync',
       '/api/fulfillment/carriers/:code/test',
       '/api/fulfillment/carriers/metrics/refresh',
+      // Buying › Suppliers › a new product — "Send the pack": one mail to the factory (replenishment/_suppliers/ProjectWindow.tsx `Pack`).
+      '/api/fulfillment/development/projects/:id/send-pack',
       // Outbound v2 FNSKU labels — "Save as template" under a new name (fulfillment/outbound/fba/labels/FnskuLabelsClient.tsx
       // `saveTemplate`, through sendCommand; a save over a template is a PUT and carries no key).
       '/api/fulfillment/fnsku/templates',
+      // Orders › Needs you — the Undo of "Release" for ticked orders (orders/_window/acts.ts `putHoldsBack`).
+      '/api/fulfillment/outbound/orders/release/undo',
       // Outbound T10 — Retry and "Send missing" on Tracking to channels (fulfillment/outbound/tracking/_tracking/TrackingClient.tsx
       // `confirmAsk`, through sendCommand).
       '/api/fulfillment/outbound/tracking-uploads/retry',
@@ -374,13 +390,13 @@ describe('the API’s command receipts', () => {
       // ISR v2 R (RE-8) — the slow-movers actions on Replenishment › Insights (_insights/SlowMoversSection.tsx).
       '/api/fulfillment/replenishment/slow-movers/:id/flag-write-off',
       '/api/fulfillment/replenishment/slow-movers/:id/suggest-markdown',
-      // Stock breach #2 — a return's Restock (ReturnsWorkspace.tsx `action('restock')`).
+      // Stock breach #2 — a return's Restock (Scan in puts the goods into stock through the same service).
       '/api/fulfillment/returns/:id/restock',
       // Outbound v2 Warehouse routing — Save of a NEW rule (fulfillment/outbound/routing/_routing/RoutingClient.tsx `save`,
       // one key per editor session, kept while the outcome is unknown).
       '/api/fulfillment/routing-rules',
       // Outbound v2 — Buy label (one press, one label), Split (one press, one parcel) and Void (one press, one void): the
-      // Shipments sheet's Buy label and bulk Buy (shipments/_ship/ShipmentsScreen.tsx), the order popup's parcels Buy label and
+      // Shipments sheet's Buy label and bulk Buy (shipments/_ship/ShipmentsScreen.tsx), the order window's parcels Buy label and
       // Void (_order/ParcelsTab.tsx), the pack station's Split (PackStation.tsx).
       '/api/fulfillment/shipments/:id/print-label',
       '/api/fulfillment/shipments/:id/split',
@@ -390,16 +406,35 @@ describe('the API’s command receipts', () => {
       // Outbound v2 (B7) — the Shipments sheet's bulk "Mark shipped" (shipments/_ship/shipmentsApi.ts bulkMarkShipped,
       // sendCommand, one key per set of parcels).
       '/api/fulfillment/shipments/bulk-mark-shipped',
+      // Insights — a note on a day of the chart, and the mail to the accountant (insights/_overview/NotesWindow.tsx,
+      // insights/_tax/SendWindow.tsx: one key per open window).
+      '/api/insights/tabs/notes',
+      '/api/insights/tabs/tax/export/send',
+      // The listing wizard: Submit, and Retry of one channel or of all failed ones (list-wizard/steps/Step9Submit.tsx).
+      '/api/listing-wizard/:id/retry',
       '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',
       '/api/listings/:id/channel-id/unlink',
+      // Listings, many at once: Set price, Follow master, Stop following master and Undo (listingCommand), Push now, the drawer's Snap to master.
+      '/api/listings/bulk-action',
+      // Messages — Send and "Send again" in a chat (messages/_lib/useChatBox.ts, messages/_chats/Conversation.tsx: one key per
+      // chat, one per message); an automatic draft sent from the Automatic page comes with that page.
+      '/api/messages/automation/runs/:id/send',
+      '/api/messages/messages/:id/again',
+      '/api/messages/threads/:id/messages',
       // Outbound v2 — "Save draft" in Contact buyer (orders/[id]/_outbound/ContactBuyerModal.tsx, through sendCommand).
       '/api/orders/:id/buyer-messages/draft',
-      // Outbound v2 order page (B7) — Request a review, Send to SDI, Issue invoice, Move to Trash and Restore
-      // (orders/[id]/OrderDetailClient.tsx `keyed`; the list's BulkActionBar.tsx runs the bulk ones through sendCommand).
+      // Orders, the order window — "Yes, it shipped" and its Undo (outbound/_order/CancelAnswer.tsx, orders/_window/acts.ts).
+      '/api/orders/:id/cancel/answer',
+      '/api/orders/:id/cancel/answer/undo',
+      // Orders, the order window — another size is sent, and the way back (orders/_window/SizeWindow.tsx).
+      '/api/orders/:id/change-size',
+      '/api/orders/:id/change-size/:changeId/undo',
+      // Orders — ask for a review, send to the tax office, make invoices, to the trash and back (orders/_window/acts.ts and
+      // MoneyPart.tsx, through `send` of messages/_lib/api.ts, which calls sendCommand).
       '/api/orders/:id/fattura-pa/dispatch',
-      // Outbound v2 — Add note: the order popup's Activity tab (sendKeyed) and the old order page (OrderDetailClient.tsx).
+      // Add a note: the one order window (orders/_window/Notes.tsx).
       '/api/orders/:id/notes',
       '/api/orders/:id/request-review',
       '/api/orders/bulk-issue-invoices',
@@ -408,11 +443,31 @@ describe('the API’s command receipts', () => {
       '/api/pim/attach-to-parent',
       '/api/pim/category-workspace/EBAY/site-assignments',
       '/api/pim/promote-to-parent',
+      // Pricing — every press that changes what buyers see: a price, a sale, "End now", a price on a later day, a suggestion,
+      // and the Undo of each (pricing/_lib/api.ts `command`: one key for each press; the windows of a sale and a rule hold their own).
+      '/api/pricing/auto/rules',
+      '/api/pricing/auto/suggestions/use',
+      '/api/pricing/changes/:id/undo',
+      '/api/pricing/planned',
+      '/api/pricing/planned/end',
+      '/api/pricing/planned/undo-end',
+      '/api/pricing/prices',
+      '/api/pricing/prices/send-again',
+      '/api/pricing/sales',
+      '/api/pricing/sales/:id/end',
+      '/api/pricing/sales/:id/put-back',
+      '/api/pricing/sales/:id/undo-end',
+      '/api/pricing/sales/leftovers/end',
+      // Products — "Send by mail" of the print sheets (products/_print/PrintSheets.tsx `post`).
+      '/api/products-tabs/sheets/mail',
       // Add rows (R3) — the SKU typed into an empty "Listing (alias)" row creates a listing alias.
       '/api/products/:id/aliases',
       // S10 — "Delete the old SKU again" in Publish history after a SKU move.
       '/api/products/:id/studio-publication/:reviewId/delete-old-sku',
       '/api/products/bulk-save',
+      // Returns — every press that pays, answers, checks, swaps or makes a return (fulfillment/returns/_asks, _scan).
+      '/api/returns/desk/:id/approve', '/api/returns/desk/:id/check', '/api/returns/desk/:id/compare/again', '/api/returns/desk/:id/decline', '/api/returns/desk/:id/paid', '/api/returns/desk/:id/pay', '/api/returns/desk/:id/swap',
+      '/api/returns/desk/bulk/approve', '/api/returns/desk/bulk/decline', '/api/returns/desk/bulk/here', '/api/returns/desk/bulk/pay', '/api/returns/desk/from-order', '/api/returns/desk/parcel',
       // Reviews › Requests (PR C) — a test e-mail, a bulk change of the picked requests, Run now and a bulk change of the
       // picked rules, through reviewsSend with `idempotent`, which keys them with sendCommand.
       '/api/review-emails/test',
@@ -460,6 +515,8 @@ describe('the API’s command receipts', () => {
       '/api/stock/adjust-location',
       // ISR v2 K (SK-1) — set many levels: Overview bulk Adjust.
       '/api/stock/adjust-locations',
+      // Stock › Locations — a move from one bin to another (_locations/locationsApi.ts `moveUnits`).
+      '/api/stock/bins/move',
       // ISR v2 K (SK-1) — bulk move, a quantity per row, free units only.
       '/api/stock/bulk-transfer',
       // Stock W2-1 — place, release and write off a non-sellable hold. No web caller yet (the API route only); the walk below
@@ -467,6 +524,9 @@ describe('the API’s command receipts', () => {
       '/api/stock/holds',
       '/api/stock/holds/:id/release',
       '/api/stock/holds/:id/write-off',
+      // Stock › Valuation — cost layers put right for the ticked products, and taken back (_valuation/LayerCheck.tsx).
+      '/api/stock/layer-check/match',
+      '/api/stock/layer-check/undo',
       // Outbound v2 MCF orders — Cancel at Amazon, one key per order (fulfillment/outbound/mcf/_mcf/McfClient.tsx
       // `confirmCancel`, through sendCommand).
       '/api/stock/mcf/:id/cancel',
@@ -497,8 +557,8 @@ describe('the API’s command receipts', () => {
       'DELETE /api/fba/box-sizes/:id',
       // ISR v2 F (FB-14) — a proof file deleted (soft; refused while a claim holds it).
       'DELETE /api/fba/inbound/proof/:id',
-      // Outbound v2 order page (B7) — a note's Delete and Pin / Unpin (orders/[id]/_outbound/NotesCard.tsx `change`), a
-      // line's VAT rate (OrderDetailClient.tsx `setVat`), all through sendCommand.
+      // The order window — a note's Delete and Pin / Unpin (orders/_window/acts.ts `changeNote`), a line's VAT rate
+      // (MoneyPart.tsx `setVat`), all through sendCommand.
       // Outbound v2 FNSKU labels (PR 6) — Save over a template, Set as default, Rename, Delete (FnskuLabelsClient.tsx
       // `saveTemplate` / `manage`, through sendCommand).
       'DELETE /api/fulfillment/fnsku/templates/:id',
@@ -606,15 +666,20 @@ describe('the API’s command receipts', () => {
     expect(pickups).toMatch(/headers\.set\(IDEMPOTENCY_KEY_HEADER, key\)/)
     expect(pickups).toMatch(/fetch\(url, \{ \.\.\.init, headers \}\)/)
     expect(keyedBody(path.join('app', 'fulfillment', 'outbound', '_order', 'ParcelsTab.tsx'))).toMatch(/\bsendCommand\(commandKeyFor\(/)
-    // The order page builds its paths without `/api` (`keyed`) or from a base url (NotesCard `${url}/${id}`), so the walk
-    // cannot see them: held to sendCommand by name (B7 — request-review, SDI, invoice, Trash, Restore, VAT, note Pin / Delete).
+    // The presses of Orders go through one door, `send(…, { key })` of Messages, so the walk cannot see their paths: that door is
+    // held to sendCommand by name (request-review, SDI, invoice, trash, restore, VAT, note, size).
     for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
-      path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
+      path.join('app', 'messages', '_lib', 'api.ts')]) {
       expect(readFileSync(path.join(src, door), 'utf8'), door).toMatch(/\bsendCommand(<[^>]*>)?\(/)
     }
-    // And they write orders through nothing else: no bare fetch of an /orders/ path with a write method.
-    for (const door of [path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
-      const code = withoutComments(readFileSync(path.join(src, door), 'utf8'))
+    // And Orders writes through nothing else: no file of it has a bare fetch with a write method, and a press that must not run
+    // twice hands over its key.
+    const keyed = readFileSync(path.join(src, 'app', 'orders', '_window', 'acts.ts'), 'utf8')
+    for (const press of ['/change-size`', '/undo`', 'takePieces })', 'bulk-issue-invoices', 'bulk-request-reviews', 'bulk-soft-delete', 'bulk-restore', '/notes`']) {
+      expect(keyed.split('\n').filter((line) => line.includes(press) && !line.includes('commandKeyFor(')), press).toEqual([])
+    }
+    for (const door of readdirSync(path.join(src, 'app', 'orders'), { recursive: true }).map(String).filter((name) => /\.tsx?$/.test(name) && !name.includes('vitest'))) {
+      const code = withoutComments(readFileSync(path.join(src, 'app', 'orders', door), 'utf8'))
       // Each fetch( call up to the next `;` or the next fetch( (a write's method follows its path).
       const bareWrites = code.split(/\bfetch\(/).slice(1).map((call) => call.split(';')[0]!)
         .filter((call) => /\/orders\b/.test(call) && /method:\s*['"](POST|PATCH|PUT|DELETE)['"]/.test(call))

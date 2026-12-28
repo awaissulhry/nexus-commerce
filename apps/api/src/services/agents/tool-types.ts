@@ -13,6 +13,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import type { z } from 'zod'
 import type { FEATURES, FIELDS } from '@nexus/shared/permissions'
+import type { AskedOrder } from './person-locks.js'
 
 /**
  * 4A (Owner decided 2026-10-06) — set while `execute` carries out a request a standing rule approved (`decisionVia:
@@ -118,6 +119,9 @@ export function decidedViaOf(decisionVia: string | null | undefined): DecidedVia
  *   totals     counts, `{ [what]: number }` in camelCase ("listingsSent" reads "listings sent"); numbers only.
  *   warning / warnings   a sentence, or several, a person must read before approving (a paused listing, a price
  *              outside a pricing floor): shown in a warning box.
+ *   askFirst / leftOut / aboutOrders   orders that a person must look at first, each `{ orderId, order, why }` (tools/ask-first.ts):
+ *              the change goes on with them (then a person always decides the request) · it left them out · it only stops them.
+ *              They stand before every other line of the card, and in the line that a code in Claude confirms.
  *   sku / product   the one product it changes: its SKU and its name (strings). The card says "on <name> (SKU …)".
  *
  * Whether it can be undone and whether it reaches a marketplace or a buyer come from the tool's own `reversibility`
@@ -129,6 +133,9 @@ export interface PreviewConvention {
   totals?: Record<string, number>
   warning?: string
   warnings?: string[]
+  askFirst?: AskedOrder[]
+  leftOut?: AskedOrder[]
+  aboutOrders?: AskedOrder[]
   sku?: string
   product?: string
 }

@@ -46,7 +46,7 @@ async function member(userId: string, workspaceId: string, roleId: string) {
 }
 
 async function leave(userId: string, workspaceId: string) {
-  await db.workspaceMembership.update({ where: { workspaceId_userId: { workspaceId, userId } }, data: { status: 'removed' } })
+  await db.workspaceMembership.update({ where: { workspaceId_userId: { workspaceId, userId } }, data: { status: 'revoked' } })
 }
 
 const APPS = {

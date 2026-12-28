@@ -1,3 +1,6 @@
+// The pure module, not the barrel: this file is tested in node.
+import { isMacPlatform } from '@/design-system/patterns/editModeBarKeys'
+
 /**
  * §14.6 — when the sheet's six-shortcut footer hint is on screen.
  *
@@ -50,6 +53,14 @@ export function shortcutHintState(retired: HintRetirement, override: boolean | n
  */
 export function retiresOnSave(lastSavedAt: Date | string | number | null | undefined): boolean {
   return lastSavedAt != null
+}
+
+/**
+ * The keys of the sheet, in words (2026-12-24). The line ended in a bare "⌘Z" on every computer: that key does not exist
+ * on Windows or Linux, and it did not say what it does. `platform` is `navigator.platform`.
+ */
+export function sheetKeysHint(platform: string | null | undefined): string {
+  return `Enter opens a cell, Enter again saves it · ↑ ↓ and Tab move · drag the corner to fill · ${isMacPlatform(platform) ? '⌘Z' : 'Ctrl+Z'} undoes`
 }
 
 const KEY = 'nexus.studio.sheet.shortcutHint.retired'

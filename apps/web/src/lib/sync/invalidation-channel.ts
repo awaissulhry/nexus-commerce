@@ -77,6 +77,8 @@ export type InvalidationType =
   | 'shipment.updated'
   | 'shipment.deleted'
   | 'order.shipped'
+  // Returns — a press on a return (yes, checked, paid, swapped, a note). `meta.returnId` = which; null = several.
+  | 'return.changed'
   // W6.2 — scheduled bulk-action events. Cross-tab sync for the
   // schedules drawer so creating a schedule in one tab updates the
   // list in another.

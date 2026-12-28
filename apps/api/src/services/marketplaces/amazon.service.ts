@@ -134,6 +134,8 @@ export interface AmazonOrderItemRaw {
   ItemTax?: { CurrencyCode: string; Amount: string }
   ShippingTax?: { CurrencyCode: string; Amount: string }
   PromotionDiscount?: { CurrencyCode: string; Amount: string }
+  /** The buyer pressed Cancel on Amazon: the seller has to say yes (v0 `BuyerRequestedCancel`). Stored with the line as Amazon sent it. */
+  BuyerRequestedCancel?: { IsBuyerRequestedCancel?: string | boolean; BuyerCancelReason?: string }
 }
 
 /** Single FBA inventory row mapped from getInventorySummaries.

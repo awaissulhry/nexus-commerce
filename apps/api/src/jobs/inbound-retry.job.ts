@@ -121,7 +121,7 @@ export async function runInboundRetrySweep(now?: Date): Promise<InboundRetryStat
           // own body and names no Nexus account, and deducing one means "the only
           // connected account" — the ambient resolution the MAP.3 ratchet forbids.
           signal.throwIfAborted()
-          await handler(stored.payload, { connectionId: stored.connectionId, eventType: stored.eventType, channel: stored.channel, signal })
+          await handler(stored.payload, { connectionId: stored.connectionId, eventType: stored.eventType, channel: stored.channel, eventId: stored.id, signal })
         })
         return true
       })

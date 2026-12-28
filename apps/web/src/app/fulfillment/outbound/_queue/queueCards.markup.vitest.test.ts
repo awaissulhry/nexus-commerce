@@ -53,6 +53,10 @@ describe('ship queue phone card', () => {
     expect(t).toContain('1 order · Ship by, soonest first')
   })
 
+  it('🔴 an order that a person must look at first says why on its card', () => {
+    expect(text(draw({ rows: [row({ askFirst: 'The buyer wants size 43, not 42' })] }))).toMatch(/402-1 The buyer wants size 43, not 42 Amazon IT/)
+  })
+
   it('a short order: "Create anyway…" (asks first) and Ship what we have; Snoozed adds Wake now; On hold: Release alone', () => {
     const short = text(draw({ rows: [row(SHORT)], verbs: verbs({ tab: 'waiting' }) }))
     expect(short).toContain('0 of 2 · GALE-M')
@@ -62,6 +66,8 @@ describe('ship queue phone card', () => {
     expect(snoozed).toContain('Snoozed until')
     expect(snoozed).toContain(WAKE_NOW)
     const held = text(draw({ rows: [row({ hold: { shipmentId: 's1', heldAt: null, reason: 'Address check' } })], verbs: verbs({ tab: 'held' }) }))
+    // Why it waits is read on the row itself: the mark alone says "Manual" for everything a person typed.
+    expect(held).toContain('Held: Address check')
     expect(held).toContain('Address Address check')
     expect(held).toContain('Release')
     expect(held).not.toContain('Create shipment')

@@ -133,7 +133,7 @@ export function RuleModal({ rule, heldReason, busy, error, conflict, onClose, on
             </Field>
             <p className={s.muted}>Conditions and actions are picked from lists (no JSON). The JSON stays readable under &quot;Show as JSON&quot; for support.</p>
             <Disclosure summary="Show as JSON">
-              <pre className={s.mono}>{JSON.stringify({ conditions: ruleBody(form, rule ?? undefined).conditions, actions: ruleBody(form, rule ?? undefined).actions }, null, 2)}</pre>
+              <pre className={`${s.mono} ${s.json}`}>{JSON.stringify({ conditions: ruleBody(form, rule ?? undefined).conditions, actions: ruleBody(form, rule ?? undefined).actions }, null, 2)}</pre>
             </Disclosure>
           </div>
         </div>

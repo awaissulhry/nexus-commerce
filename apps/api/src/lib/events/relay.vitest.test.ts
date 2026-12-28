@@ -11,9 +11,10 @@
 // real Postgres in the integration run, not here — asserting on query text
 // would only be testing that a string still says what I typed.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-const { $transaction, $queryRaw, updateMany, $executeRaw } = vi.hoisted(() => ({
+const { $transaction, $queryRaw, updateMany, $executeRaw, businesses } = vi.hoisted(() => ({
+  businesses: vi.fn(),
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
   updateMany: vi.fn(),
@@ -25,14 +26,24 @@ vi.mock('../../db.js', () => ({
     $transaction,
     $queryRaw,
     $executeRaw,
+    workspace: { findMany: businesses },
     eventOutbox: { updateMany, count: vi.fn(), findFirst: vi.fn() },
   },
 }))
 
-import { relayOnce, pruneOutbox, nextDelayMs, notifyPublished, relayDelayMs, stopRelay } from './relay.js'
+import { relayOnce as relayBare, pruneOutbox as pruneBare, nextDelayMs, notifyPublished, relayDelayMs, stopRelay } from './relay.js'
+import { withWorkspace, workspaceContext } from '../workspace-context.js'
+import { TEST_BUSINESS } from '../../test-support/business.js'
 import type { EventBroker } from './broker.js'
 
 const CONFIG = { batchSize: 10, maxAttempts: 5, retentionDays: 7 }
+
+/**
+ * The loop (`startRelay`) belongs to the process and calls both without a business; with profiles on they visit every active
+ * business themselves (the block "one relay, several businesses"). The rest of the file looks at one business.
+ */
+const relayOnce: typeof relayBare = (...args) => withWorkspace(TEST_BUSINESS, () => relayBare(...args))
+const pruneOutbox: typeof pruneBare = (...args) => withWorkspace(TEST_BUSINESS, () => pruneBare(...args))
 
 function row(id: string, subject: string) {
   return {
@@ -41,6 +52,7 @@ function row(id: string, subject: string) {
     type: 'product.updated',
     version: 1,
     accountId: null,
+    workspaceId: 'business-a',
     subject,
     correlationId: 'corr-1',
     causationId: null,
@@ -98,6 +110,7 @@ describe('relayOnce', () => {
       version: 1,
       occurredAt: '2026-08-31T12:00:00.000Z',
       accountId: null,
+      workspaceId: 'business-a',
       subject: 'p1',
       correlationId: 'corr-1',
       causationId: null,
@@ -173,6 +186,34 @@ describe('pruneOutbox', () => {
   })
 })
 
+describe('one relay, several businesses (profiles on)', () => {
+  beforeEach(() => {
+    vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+    businesses.mockResolvedValue([{ id: 'business-a' }, { id: 'business-b' }])
+  })
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('called bare, it drains each active business inside that business, and adds the counts', async () => {
+    const claimedIn: Array<string | undefined> = []
+    wireTransaction([row('1', 'p1')], [])
+    $queryRaw.mockImplementation(async () => { claimedIn.push(workspaceContext()?.workspaceId); return [row('1', 'p1')] })
+    const publish = vi.fn(async () => {})
+
+    const result = await relayBare({ name: 'test', publish, subscribe: vi.fn(), close: vi.fn() } as unknown as EventBroker, CONFIG)
+
+    expect(businesses).toHaveBeenCalledWith(expect.objectContaining({ where: { status: 'active' } }))
+    expect(claimedIn).toEqual(['business-a', 'business-b'])
+    expect(publish).toHaveBeenCalledTimes(2)
+    expect(result).toEqual({ claimed: 2, published: 2, failed: 0 })
+  })
+
+  it('prunes each active business too', async () => {
+    const prunedIn: Array<string | undefined> = []
+    $executeRaw.mockImplementation(async () => { prunedIn.push(workspaceContext()?.workspaceId); return 3 })
+    expect(await pruneBare(CONFIG)).toBe(6)
+    expect(prunedIn).toEqual(['business-a', 'business-b'])
+  })
+})
 
 describe('adaptive backoff', () => {
   // The defect this exists to prevent shipped once: a fixed 1s tick against an

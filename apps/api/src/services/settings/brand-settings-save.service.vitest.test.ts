@@ -44,7 +44,7 @@ beforeAll(async () => {
   freezeGoldenClock()
   await inGoldenBusiness(async () => {
     await state.db.client.brandSettings.deleteMany({})
-    await state.db.client.auditLog.deleteMany({ where: { entityType: 'Settings' } })
+    await state.db.db.exec('TRUNCATE "AuditLog"') // a row of it cannot be deleted (audit_log_no_delete)
   })
   app = await goldenApp([
     { plugin: brandSettingsRoutes, prefix: '/api' },

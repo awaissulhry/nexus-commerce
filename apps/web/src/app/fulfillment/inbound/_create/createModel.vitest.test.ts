@@ -115,7 +115,7 @@ describe('New inbound (I11) — the form', () => {
 
   it('a refused create says the server sentence; 403 names the right', () => {
     expect(createRefusal({ error: 'FBA shipments live in Outbound › FBA shipments', code: 'FBA_MOVED' }, 400)).toBe('FBA shipments live in Outbound › FBA shipments')
-    expect(createRefusal(null, 403)).toBe('You need the "Manage inbound" right (inbound.manage) to make a shipment.')
+    expect(createRefusal(null, 403)).toBe('You need the "Manage inbound" right to make a shipment.')
     expect(createRefusal(null, 500)).toBe('Nexus answered 500. Nothing was made.')
   })
 })

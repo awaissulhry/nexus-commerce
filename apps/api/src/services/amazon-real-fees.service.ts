@@ -12,6 +12,8 @@
  */
 
 import prisma from '../db.js'
+import { WorkspaceCache } from '../lib/workspace-cache.js'
+import { valueOfLine } from './orders/line-money.js'
 
 const DAY = 86_400_000
 const num = (v: unknown): number => (v == null ? 0 : Number(v as never))
@@ -55,6 +57,7 @@ export async function getRealAmazonFeeRates(days = 90): Promise<RealFeeRates> {
       order: { channel: 'AMAZON', purchaseDate: { gte: since } },
     },
     select: {
+      orderId: true,
       amazonFee: true,
       fbaFee: true,
       paymentServicesFee: true,
@@ -81,7 +84,11 @@ export async function getRealAmazonFeeRates(days = 90): Promise<RealFeeRates> {
   const byMkt = new Map<string, Acc>()
   const blend = mk()
 
+  // An order can have several records (one for each parcel): it is still one order.
+  const seen = new Set<string>()
   for (const r of rows) {
+    const isNew = !seen.has(r.orderId)
+    seen.add(r.orderId)
     const mkt = r.order?.marketplace ?? 'UNKNOWN'
     if (!byMkt.has(mkt)) byMkt.set(mkt, mk())
     const a = byMkt.get(mkt)!
@@ -91,7 +98,7 @@ export async function getRealAmazonFeeRates(days = 90): Promise<RealFeeRates> {
     const pay = Math.abs(num(r.paymentServicesFee))
     const rev = num(r.grossRevenue)
     for (const acc of [a, blend]) {
-      acc.orders += 1
+      if (isNew) acc.orders += 1
       acc.grossRevenue += rev
       acc.referralAndOther += referral
       acc.fba += fba
@@ -202,7 +209,7 @@ export async function getRealFeeRatesBySku(
   for (const it of items)
     orderRev.set(
       it.orderId,
-      (orderRev.get(it.orderId) ?? 0) + num(it.price) * it.quantity,
+      (orderRev.get(it.orderId) ?? 0) + valueOfLine('AMAZON', it) / 100,
     )
 
   interface Acc {
@@ -215,7 +222,7 @@ export async function getRealFeeRatesBySku(
   const bySku = new Map<string, Acc>()
   let attributedFees = 0
   for (const it of items) {
-    const itemRev = num(it.price) * it.quantity
+    const itemRev = valueOfLine('AMAZON', it) / 100
     const base = orderRev.get(it.orderId) ?? 0
     const orderFees = feesByOrder.get(it.orderId) ?? 0
     const attributed = base > 0 ? orderFees * (itemRev / base) : 0
@@ -374,7 +381,7 @@ export async function getRealReferralRateResolver(
   for (const it of items)
     orderRev.set(
       it.orderId,
-      (orderRev.get(it.orderId) ?? 0) + num(it.price) * it.quantity,
+      (orderRev.get(it.orderId) ?? 0) + valueOfLine('AMAZON', it) / 100,
     )
 
   type RR = { rev: number; ref: number }
@@ -382,7 +389,7 @@ export async function getRealReferralRateResolver(
   const perMarket = new Map<string, RR>()
   const overall: RR = { rev: 0, ref: 0 }
   for (const it of items) {
-    const itemRev = num(it.price) * it.quantity
+    const itemRev = valueOfLine('AMAZON', it) / 100
     const base = orderRev.get(it.orderId) ?? 0
     const orderRef = refByOrder.get(it.orderId) ?? 0
     const attributed = base > 0 ? orderRef * (itemRev / base) : 0
@@ -441,15 +448,16 @@ export async function getRealReferralRateResolver(
   }
 }
 
-// Cached ~1h so the daily rollup builds it once per run, not per product.
-let _refResolver: { at: number; r: ReferralResolver } | null = null
+// Cached ~1h so the daily rollup builds it once per run, not per product. One for each business: the rollup runs for all of them
+// in one process, and until 24 December 2026 the second one counted its profit with the fee shares of the first.
+const refResolvers = new WorkspaceCache<'referral', { at: number; r: ReferralResolver }>(1)
 export async function getCachedReferralResolver(
   days = 90,
 ): Promise<ReferralResolver> {
-  if (_refResolver && Date.now() - _refResolver.at < 3_600_000)
-    return _refResolver.r
+  const kept = refResolvers.get('referral')
+  if (kept && Date.now() - kept.at < 3_600_000) return kept.r
   const r = await getRealReferralRateResolver(days)
-  _refResolver = { at: Date.now(), r }
+  refResolvers.set('referral', { at: Date.now(), r })
   return r
 }
 
@@ -604,12 +612,12 @@ export async function getRealCombinedRateByMarketplace(
   for (const it of items)
     orderRev.set(
       it.orderId,
-      (orderRev.get(it.orderId) ?? 0) + num(it.price) * it.quantity,
+      (orderRev.get(it.orderId) ?? 0) + valueOfLine('AMAZON', it) / 100,
     )
   const perMkt = new Map<string, { rev: number; fee: number }>()
   const overall = { rev: 0, fee: 0 }
   for (const it of items) {
-    const itemRev = num(it.price) * it.quantity
+    const itemRev = valueOfLine('AMAZON', it) / 100
     const base = orderRev.get(it.orderId) ?? 0
     const orderFee = feeByOrder.get(it.orderId) ?? 0
     const attributed = base > 0 ? orderFee * (itemRev / base) : 0

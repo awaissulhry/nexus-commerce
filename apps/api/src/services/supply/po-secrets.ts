@@ -11,6 +11,16 @@ export const PO_SECRET_OMIT = { supplierAckToken: true, approverAckToken: true }
 const SECRET_KEYS = new Set(Object.keys(PO_SECRET_OMIT))
 
 /**
+ * The answer of a step of an order, without the two links it mailed. The mails go to the approver and to the supplier; the person
+ * who pressed gets only whether they went. (Until 2026-12-25 the answer had the approver's link: who may only make orders could
+ * open it and say yes to their own order over the limit.)
+ */
+export function withoutMailedLinks<T extends { supplierEmail?: { ok: boolean; emailDelivery: unknown }; approverEmail?: { ok: boolean; emailDelivery: unknown } }>(moved: T) {
+  const only = (mail: { ok: boolean; emailDelivery: unknown } | undefined) => mail && { ok: mail.ok, emailDelivery: mail.emailDelivery }
+  return { ...moved, supplierEmail: only(moved.supplierEmail), approverEmail: only(moved.approverEmail) }
+}
+
+/**
  * The payload without the token keys, anywhere in it (a PO in a list, a supplier's POs, a shipment's PO). Only plain
  * objects and arrays are walked; anything else (a Date, a Buffer, a string) is returned as it is. A payload with no
  * such key is returned unchanged, not copied.

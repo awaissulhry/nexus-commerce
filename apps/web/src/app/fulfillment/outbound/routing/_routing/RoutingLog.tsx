@@ -28,6 +28,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
+import { usePageKeys } from '@/lib/page-keys'
 import { needsPermission } from '../../../_lib/heldWords'
 import { ReadError } from '../../../_ui/ReadError'
 import type { RoutingRule, Warehouse } from './routingModel'
@@ -80,7 +81,7 @@ type CellProps = ICellRendererParams<LogRow> & { context: { current: { hrefFor: 
 const OrderCell = memo(function OrderCell({ data, context }: CellProps) {
   if (!data) return null
   const link = <Link href={context.current.hrefFor(data.orderId)} className="nds-cell-title-link" title={`Opens Orders in Nexus: order ${data.order}`} onClick={(e) => e.stopPropagation()}>{data.order}</Link>
-  return <IdentityCell noImage title={link} sub={data.orderSub ? <span>{data.orderSub}</span> : undefined} />
+  return <IdentityCell noImage title={link} sub={data.orderSub || undefined} />
 })
 
 const MethodCell = memo(function MethodCell({ data }: CellProps) {
@@ -195,6 +196,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
     },
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: keysOn, fromPage: true })
+  usePageKeys(narrow ? null : LOG_KEY_HINTS)
 
   const empty = emptyWords(answer?.decisions.length ?? 0)
   // R-V1: one error per failed read — the card when nothing is shown, a warning banner over decisions already shown.

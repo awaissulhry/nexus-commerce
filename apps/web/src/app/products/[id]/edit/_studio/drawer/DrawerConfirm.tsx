@@ -232,25 +232,28 @@ function ConfirmCard({
             onChange={(e) => setAcked(e.target.checked)}
           />
         )}
-        <Button size="sm" data-confirm-cancel="" onClick={onCancel}>
-          {req.cancelLabel ?? 'Cancel'}
-        </Button>
-        <Button
-          size="sm"
-          variant={tone === 'danger' ? 'danger' : 'primary'}
-          disabled={blocked}
-          // A disabled control must be able to say why it is disabled.
-          title={
-            blocked
-              ? req.requireTyped && typed.trim() !== req.requireTyped
-                ? `Type “${req.requireTyped}” exactly to continue`
-                : `Tick “${req.acknowledge}” to continue`
-              : undefined
-          }
-          onClick={onConfirm}
-        >
-          {req.confirmLabel}
-        </Button>
+        {/* The two answers stay beside each other: in a narrow panel they go under the tick together. */}
+        <span className={styles.confirmAnswers}>
+          <Button size="sm" data-confirm-cancel="" onClick={onCancel}>
+            {req.cancelLabel ?? 'Cancel'}
+          </Button>
+          <Button
+            size="sm"
+            variant={tone === 'danger' ? 'danger' : 'primary'}
+            disabled={blocked}
+            // A disabled control must be able to say why it is disabled.
+            title={
+              blocked
+                ? req.requireTyped && typed.trim() !== req.requireTyped
+                  ? `Type “${req.requireTyped}” exactly to continue`
+                  : `Tick “${req.acknowledge}” to continue`
+                : undefined
+            }
+            onClick={onConfirm}
+          >
+            {req.confirmLabel}
+          </Button>
+        </span>
       </div>
     </div>
   )

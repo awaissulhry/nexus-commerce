@@ -97,7 +97,7 @@ export function UndoLastModal({ row, onClose, onDone, feedback, held = null }: U
           <>
             <div className={s.lineHead}>
               <span className={s.tileMain}>
-                <span className={s.tileTitle}>{lineTitle(undo.view.line as never)}</span>
+                <span className={s.tileTitle} title={lineTitle(undo.view.line as never)}>{lineTitle(undo.view.line as never)}</span>
                 <span className={s.tileSku}>{undo.view.line.sku}</span>
               </span>
             </div>

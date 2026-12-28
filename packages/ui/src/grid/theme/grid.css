@@ -210,6 +210,9 @@
 
 /* The same child look in a FLAT list whose page puts the children under their parent itself (`nds-grid-kid`, the DataGrid's
    class for the same thing): the rows are all level 0 for AG. A DataGrid keeps its own (datagrid.css). */
+/* DataGrid: a row that has just come has the height of one line until its words are measured; until then they stay in it. Before,
+   the words of one row lay over the next for 0.1 to 1 second after each press that brought new rows. */
+.nds-ag-dg .ag-row { overflow: clip; }
 .nds-ag-nexus:not(.nds-dg-grid) .ag-row.nds-grid-kid { background-color: var(--nds-grid-child-bg); }
 .nds-ag-nexus:not(.nds-dg-grid) .ag-row.nds-grid-kid.ag-row-hover { background-color: var(--nds-grid-child-hover-bg); }
 .nds-ag-nexus:not(.nds-dg-grid) .ag-row.nds-grid-kid::after {
@@ -514,7 +517,7 @@
    past that a tag gives way too (it shrinks ten times slower, its whole text on hover); a link or count stays whole. */
 .nds-cell-sub > .nds-cell-sku { flex: 0 10 auto; min-width: 5ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nds-cell-sub > .nds-tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.nds-cell-sub > :not(.nds-cell-sku):not(.nds-tag) { flex: none; }
+.nds-cell-sub > :not(.nds-cell-sku):not(.nds-tag):not(.nds-cell-value-text) { flex: none; }
 /* `--nds-font-mono` exists as of 2026-09-01 and resolves to JetBrains Mono, which the app already
    loads; this line inlined the OS stack and so every SKU in the sheet rendered in the wrong face.
    The fallback is kept deliberately — it keeps the cell readable if the token is ever removed, and
@@ -1418,6 +1421,19 @@
 /* `GridToolbar wrap` (2026-10-26): the bar may take a second line at any width; the right-hand group, kept on one line by
    its owner, moves down whole and stays right (`.nds-toolbar > .grow + *`). */
 .nds-grid-card > .nds-toolbar.wrap { flex-wrap: wrap; row-gap: var(--nds-space-8); }
+/* A tablet (2026-12-27): the bar takes a second line there too. On one line the filter chips stood in a column of three, "Views" lay
+   on them and "Export CSV" was cut. The selection buttons keep the room that is left on the line and fold as on a desktop. */
+@media (max-width: 1199px) {
+  @container (max-width: 1000px) {
+    .nds-grid-card > .nds-toolbar { flex-wrap: wrap; row-gap: var(--nds-space-8); }
+    .nds-grid-card > .nds-toolbar > .nds-grid-selbar { flex: 99 1 0; }
+  }
+  /* Folded to its icons, or with nothing to fold (Stock: Adjust, Move, Reserve, More), it keeps the width of its buttons and the
+     right-hand group goes to the next line. With no least width "Export ticked" lay on "More". */
+  @container (min-width: 641px) and (max-width: 1000px) {
+    .nds-grid-card > .nds-toolbar > .nds-grid-selbar[data-fit~="icons"] { min-width: min-content; }
+  }
+}
 @container (max-width: 640px) {
   .nds-grid-card > .nds-toolbar { flex-wrap: wrap; row-gap: var(--nds-space-8); }
   /* A count longer than the phone's card takes a second line; on one line the card cut its end (audit 14, 2026-12-15). */
@@ -1489,6 +1505,8 @@
    (`data-nds-fab-on-page`, `lib/fabOnPage.ts`); while it is, the tail of the hint line stays clear of it as before. */
 .nds-grid-sheet-status { font-size: 12.5px; color: var(--nds-text-2); }
 :root[data-nds-fab-on-page] .nds-grid-sheet .nds-grid-sheet-status { padding-right: var(--nds-fab-reserve-inline, 128px); }
+/* A count and its word stay on one line ("13 rows", "1 refused"): on a phone they stood under each other. The note beside them gives way. */
+:is(.nds-grid-sheet-status, .nds-grid-sheet-status-live) > :is(span:first-child, .nds-grid-sheet-status-pending, .nds-grid-sheet-status-refused) { flex: none; white-space: nowrap; }
 .nds-grid-sheet-status-pending { color: var(--nds-warning-strong); }
 .nds-grid-sheet-status-refused { color: var(--nds-danger-text); }
 
@@ -1704,6 +1722,13 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
    read the same number) and changes only what the number is here. Overriding `.nds-field`'s height
    directly would have hit 40px and quietly reintroduced the step on every selection toggle. */
 .nds-grid-sheet { --nds-grid-toolbar-slot-h: 28px; }
+
+/* `nds-grid-sheets-grow` on a panel that scrolls: on a phone, a notice over the rows or a longer foot makes the sheet higher than its
+   floor (`--nds-grid-sheet-min`); it never takes the rows. */
+@media (max-width: 760px) {
+  .nds-grid-sheets-grow .nds-grid-sheet { height: auto; }
+  .nds-grid-sheets-grow .cs-sheet-body { flex: 1 0 280px; }
+}
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
    AG's popup layer, on the DS scale (AG.1, hub #232 · DS.1's ruling · DS.2's measurement).
@@ -2199,6 +2224,82 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
 @media (max-width: 1279px) {
   .nds-gridcard.nds-grid-sheet .nds-toolbar { padding-block: var(--nds-space-6); }
 }
+/* ── The grid on a phone (25 December 2026) ──────────────────────────────────────────────────────────────────────────────────────────
+   `.nds-phone-touch` (styles/patterns.css) makes every control 44 px high at 760 px and below. The parts of the grid that hold them kept
+   their desktop heights: the search box and "Compact / Cozy / Spacious" were cut through the middle, "Add rows" was cut in the foot.
+   It stands here because it must come after the two rules above it, which are as strong. The desktop does not change. */
+@media (max-width: 760px) {
+  /* A row of a sheet keeps its height: a button in it is as high as the row lets it be, never cut by it. */
+  .nds-phone-touch .ag-row .nds-btn:not(.inline),
+  .nds-phone-touch .ag-row .nds-listbox-btn,
+  .nds-phone-touch .ag-row .nds-fchip {
+    min-height: 32px;
+  }
+  /* The search box and the selection cluster of the bar are as high as the buttons beside them. */
+  .nds-phone-touch :is(.nds-ag-wrap, .nds-gridcard, .nds-grid-sheet) {
+    --nds-grid-toolbar-slot-h: 44px;
+  }
+  /* A search box in a bar has a height of its own (`.nds-toolbar .nds-field.xs`, 28 px), which beats the variable. */
+  .nds-phone-touch .nds-toolbar .nds-grid-search .nds-field {
+    height: auto;
+    min-height: 44px;
+  }
+  /* The buttons of a sheet's bar in straight lines from the left: "Columns" and "Rows" side by side (they were 3 px too wide), then the
+     switch with "Customise", then "Export". Before, they stood at the right and the left edge in turns, in one line more. */
+  .nds-phone-touch .nds-grid-sheet .nds-toolbar {
+    column-gap: 6px;
+    padding-inline: 4px;
+  }
+  .nds-phone-touch .nds-grid-sheet .nds-toolbar > .grow + *,
+  .nds-phone-touch .nds-grid-sheet .nds-sheet-toolbar-actions {
+    justify-content: flex-start;
+    margin-inline-start: 0;
+  }
+  .nds-phone-touch .nds-grid-sheet .nds-grid-footstrip {
+    height: auto;
+    min-height: 36px;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    padding-block: 4px;
+  }
+  /* "37 products selected · reaches 2,253 listings", "Saved column layout unavailable": a finger cannot ask for the rest. */
+  .nds-phone-touch .nds-grid-sheet .nds-toolbar > .cnt,
+  .nds-phone-touch .nds-grid-sheet .nds-grid-sheet-note-text {
+    white-space: normal;
+  }
+  .nds-phone-touch .nds-grid-sheet .nds-grid-footstrip .cnt {
+    white-space: nowrap;
+  }
+  /* The help about keys (Enter, arrows, Tab) is for a keyboard. */
+  .nds-phone-touch .nds-grid-sheet-note.hint {
+    display: none;
+  }
+  /* The foot of a list. The words have the whole line, the numbers of the pages stand under them. Before, "Next" stood outside the card, and
+     a press on it pulled the whole card to the left (Replenishment › Insights). */
+  .nds-phone-touch .nds-grid-footstrip.nds-grid-sheet-status {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-8);
+  }
+  /* Its notes go under each other when they have no room beside each other. In one line, "Reconnect … in Settings" got 28 px: one word per
+     line, 244 px high, and the rows of the eBay sheet were pushed out of the card (27 December 2026). */
+  .nds-phone-touch .nds-grid-sheet-status-live {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-4);
+  }
+  .nds-phone-touch .nds-grid-sheet-noteslot {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-4);
+  }
+  .nds-phone-touch .nds-grid-sheet-status-live > .nds-grid-footstrip-grow {
+    display: none;
+  }
+  .nds-phone-touch .nds-grid-sheetfoot-pages {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
 /* 2026-10-05 — while the toolbar SCROLLS sideways (≥ 1280px; below it wraps and never scrolls), its scrollbar gets a
    band of its own instead of being drawn over the controls (the Tabs rule in components.css: `useHorizontalOverflow`
    marks the bar, the band is 14px, measured). The 40px band is fixed, so it GROWS rather than squashes: an overlay
@@ -2359,6 +2460,7 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
    does: the same row, the strip's own gap, and it takes the rest of the width. */
 .nds-grid-sheet-status-live { display: flex; align-items: center; gap: inherit; flex: 1 1 0; min-width: 0; align-self: stretch; }
 @media (max-width: 760px) {
+  .nds-grid-sheet-status-start { border-right: 0; }
   .nds-grid-sheet-status-start .nds-grid-sheet-status-wide { display: none; }
 }
 /* `GridSheetFooter` (Outbound v2 round 2, L2): the ONE footer of a docked sheet page — count · pages + rows per page
@@ -2422,6 +2524,11 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
   --nds-grid-more-end: 1;
   --nds-grid-lift-end: -4px 0 6px -3px rgb(var(--nds-shadow-rgb) / 0.08);
 }
+/* The fade stays inside its table: without this it lies over a bar that stands still while the page moves (the words of a
+   button in the band faded, 25 December 2026). Only the rows: a menu of the table hangs outside `.ag-root`. */
+.nds-ag-nexus .ag-root {
+  isolation: isolate;
+}
 .nds-ag-nexus .ag-root::before,
 .nds-ag-nexus .ag-root::after {
   content: '';
@@ -2442,6 +2549,11 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
   right: calc(var(--ag-internal-pinned-right-sticky-offset, 0px) + var(--nds-grid-edge-end, var(--nds-grid-pinned-right, 0px)));
   background: linear-gradient(to left, var(--nds-grid-bg), transparent);
   opacity: var(--nds-grid-more-end);
+}
+/* Where scrollbars float over the page (a tablet, a Mac while it scrolls) AG paints their 16 px strip in the row colour, over
+   the end of every row: the lines stop short and the last button is cut. The strip is see-through; the bar itself shows. */
+.nds-ag-nexus .ag-scrollbar-invisible > * {
+  background: transparent;
 }
 .nds-ag-nexus .ag-grid-pinned-left-cells {
   box-shadow: var(--nds-grid-lift-start);
@@ -2476,17 +2588,21 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
 /* 2. A renderer's root is never wider than its cell (a row of chips shrinks its chips instead of running out of the cell;
       the actions cell fits its own column, `renderers/actionsFit.ts`), and a box of plain words — the root itself, or a
       line of a two-line root ("SEED-WO-0001" over its style) — ends in "…": it inherits the cell's `nowrap`, so a box that
-      wraps or clamps keeps doing so. A control keeps its own box. `:where()`: a page's own rule for its cell always wins.
+      wraps or clamps keeps doing so. A control or a picture keeps its own box. `:where()`: a page's own rule for its cell always wins.
       Never in a cell that opens up for a DS tooltip (PN.1). */
 :where(.nds-ag-nexus .ag-cell-value:not([data-nds-tip])) > :where(:not(.nds-cell-actions)) {
   min-width: 0;
   max-width: 100%;
 }
-:where(.nds-ag-nexus .ag-cell-value:not([data-nds-tip])) > :where([data-nds-plain]):not(button, input, select, textarea, [role='button']),
-:where(.nds-ag-nexus .ag-cell-value:not([data-nds-tip])) > * > :where([data-nds-plain]):not(button, input, select, textarea, [role='button']) {
+:where(.nds-ag-nexus .ag-cell-value:not([data-nds-tip])) > :where([data-nds-plain]):not(button, input, select, textarea, [role='button'], img, svg),
+:where(.nds-ag-nexus .ag-cell-value:not([data-nds-tip])) > * > :where([data-nds-plain]):not(button, input, select, textarea, [role='button'], img, svg) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* In a cell the column takes its width from the words: a pill, a tag, a chip or a button has no cap of its own there (styles/primitives.css), and the
+   words of a pill hold the column open and break where the page lets them. */
+.nds-ag-nexus { --nds-cell-cap: none; }
+.nds-ag-nexus .nds-pill:not(.is-truncated) > .nds-pill-text { flex: 0 1 auto; min-width: auto; max-width: none; overflow: visible; }
 /* 3. A status chip of plain words (DS Pill / Tag) keeps its words inside its capsule and ends in "…", as the chip's own
       `truncate` draws it (`.nds-pill.is-truncated`, `.nds-tag.is-truncated`, primitives.css). A chip with a dot or an icon
       is left as it is. */
@@ -2520,3 +2636,9 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
    so they still read as controls. The words in the cells say why; the tone only helps the eye. */
 .nds-ag-wrap .ag-row.nds-row-group:not(.ag-row-selected) { background-color: var(--nds-surface-sunken); }
 .nds-ag-wrap .ag-row.nds-row-dim .ag-cell { color: var(--nds-text-3); }
+
+/* Rows that measure themselves (`autoHeight`): AG draws them one line high first, so for a moment their words lay on each
+   other. The words come when the rows are tall enough (`rowsHoldTheirWords.ts`, 25 December 2026). */
+.nds-ag-wrap[data-rows-measured='no'] .ag-cell-auto-height .ag-cell-wrapper {
+  visibility: hidden;
+}

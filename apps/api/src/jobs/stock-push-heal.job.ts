@@ -184,23 +184,29 @@ interface HealListing {
   channelConnection: { isActive: boolean; authStatus: string } | null
 }
 
+type PushMethod = (args: { listingFulfillmentMethod: string | null; channel: string; fbaBucket: number; productFulfillmentMethod: string | null }) => 'FBA' | 'FBM'
+
 /**
  * The cascade's own decision for this listing (resolveIntendedQuantity over the ledger loadSyncLedgers gives — its
  * own stock or the pool), plus the gates every push takes. Null = heal it. Pure.
  */
-export function listingGate(
-  listing: HealListing | undefined,
-  ledger: ProductLedger | undefined,
-  policies: PolicyMap,
-  pushMethod: (args: { listingFulfillmentMethod: string | null; channel: string; fbaBucket: number; productFulfillmentMethod: string | null }) => 'FBA' | 'FBM',
-): SkipReason | null {
-  if (!listing) return 'listing_gone'
-  if (!QUANTITY_PUSH_CHANNELS.has(listing.channel)) return 'not_a_push_channel'
-  if (!listing.product || listing.product.deletedAt) return 'product_deleted'
-  if (isStillDraftListing(listing)) return 'still_draft'
-  if (assertPushAllowed(listing)) return 'push_locked'
+export function listingGate(listing: HealListing | undefined, ledger: ProductLedger | undefined, policies: PolicyMap, pushMethod: PushMethod): SkipReason | null {
+  return listingStockNow(listing, ledger, policies, pushMethod).skip
+}
+
+/**
+ * The gate with its number: what this listing should show now. `nexus_number_differs` carries it too (the listing holds an
+ * older one): the heal leaves that to the cascade, a person's "Push now" writes it and sends it. No number for any other skip.
+ */
+export function listingStockNow(listing: HealListing | undefined, ledger: ProductLedger | undefined, policies: PolicyMap, pushMethod: PushMethod): { skip: SkipReason | null; quantity: number | null } {
+  const no = (skip: SkipReason) => ({ skip, quantity: null })
+  if (!listing) return no('listing_gone')
+  if (!QUANTITY_PUSH_CHANNELS.has(listing.channel)) return no('not_a_push_channel')
+  if (!listing.product || listing.product.deletedAt) return no('product_deleted')
+  if (isStillDraftListing(listing)) return no('still_draft')
+  if (assertPushAllowed(listing)) return no('push_locked')
   const account = listing.channelConnection
-  if (account && (!account.isActive || ACCOUNT_DOWN.has(account.authStatus))) return 'account_down'
+  if (account && (!account.isActive || ACCOUNT_DOWN.has(account.authStatus))) return no('account_down')
   const resolution: IntendedResolution = resolveIntendedQuantity({
     channel: listing.channel,
     marketplace: listing.marketplace,
@@ -219,12 +225,12 @@ export function listingGate(
     ...ledgerInputs(ledger, listing.sourceLocationCodes ?? []),
   })
   switch (resolution.kind) {
-    case 'FBA_EXCLUDED': return 'fba'
-    case 'CLOSED': return 'closed'
-    case 'PAUSED': return 'paused'
-    case 'UNCOUNTED': return 'uncounted'
-    case 'PINNED': return listing.quantity == null ? 'uncounted' : null
-    case 'FOLLOW': return listing.quantity === resolution.quantity ? null : 'nexus_number_differs'
+    case 'FBA_EXCLUDED': return no('fba')
+    case 'CLOSED': return no('closed')
+    case 'PAUSED': return no('paused')
+    case 'UNCOUNTED': return no('uncounted')
+    case 'PINNED': return listing.quantity == null ? no('uncounted') : { skip: null, quantity: listing.quantity }
+    case 'FOLLOW': return { skip: listing.quantity === resolution.quantity ? null : 'nexus_number_differs', quantity: resolution.quantity }
   }
 }
 

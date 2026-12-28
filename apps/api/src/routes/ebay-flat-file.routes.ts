@@ -1,3 +1,7 @@
+import { parseLocaleNumber } from '../lib/parse-locale-number.js'
+import { sessionActor } from '../lib/auth/request-permission.js'
+import { flatFilePriceProblems } from '../services/pricing/flat-file-prices.js'
+import { writeChannelPrices } from '../services/pim/channel-price-write.service.js'
 import { assertPublishAllowed, assertPushAllowed, isStillDraftListing, sellingPaused, type PushRefusal } from '@nexus/shared/push-lock'
 import { marketCurrency } from '../services/pim/market-currency.js'
 import { createOutboundRow } from '../services/outbound-rows.js'
@@ -57,8 +61,7 @@ import { stampPendingSync } from '../services/flat-file/pending-sync-stamp.js';
 import { pushSharedListings, POOL_DEFAULT_QTY_SENTINEL, type SharedListingResult } from '../services/ebay-shared-listing-push.service.js';
 import { callTradingApi, siteIdForMarket } from '../services/ebay-trading-api.service.js';
 import { reconcileMembershipsFromEbay, parseLiveVariations } from '../services/ebay-membership-reconcile.service.js';
-import { adoptSkulessVariations } from '../services/ebay-variation-relabel.service.js';
-import { relabelListingToPoolSkus } from '../services/ebay-variation-relabel.service.js';
+import { itemParentSku, sendItemSkus } from '../services/ebay-item-skus.service.js';
 import { addVariationsToListing } from '../services/ebay-variation-add.service.js';
 import { applyVariationOrderForFamily } from '../services/ebay-variation-order-apply.service.js';
 import { MARKETS, type Market, toMarketplaceId, toChannelMarket, buildFlatRow, packSharedFields, applyEbayFlatFileSnapshot, buildBestOfferTerms, resolveQuantityLimitPerBuyer, resolvePerMarketContent } from '../services/ebay-variation-push.service.js';
@@ -974,7 +977,8 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
           // must mean "no change", never "set price/qty to 0" (a stray blank
           // qty cell was ZEROING live listings).
           const numOrNull = (v: unknown) => (v == null || String(v).trim() === '' ? null : Number(v));
-          const newPrice = numOrNull(row[`${prefix}_price`]);
+          // "25,90" is 25.90: Number() made it "not a number".
+          const newPrice = parseLocaleNumber(row[`${prefix}_price`]);
           const newQty = numOrNull(row[`${prefix}_qty`]);
           const itemId = (row[`${prefix}_item_id`] as string | null) ?? null;
           const status = (row[`${prefix}_status`] as string | null) ?? null;
@@ -1061,7 +1065,6 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
             ...(isActiveMp
               ? { title: sharedPacked.title, description: sharedPacked.description }
               : {}),
-            price: newPrice ?? undefined,
             quantity: newQty ?? undefined,
             // externalListingId + listingStatus are SERVER-ASSIGNED at publish time
             // (eBay hands back the ItemID). NEVER clobber them from the often-empty
@@ -1152,22 +1155,14 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
           const priceChanged = newPrice != null && oldPrice !== newPrice;
           const qtyChanged = newQty != null && oldQty !== newQty;
 
-          if (priceChanged && !stillDraft) {
-            const qRow = await createOutboundRow(prisma, {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              data: {
-                channelListingId: listingId,
-                targetChannel: 'EBAY' as any,
-                targetRegion: region,
-                syncStatus: 'PENDING' as any,
-                syncType: 'PRICE_UPDATE',
-                holdUntil: null,
-                payload: { price: newPrice, currency: await marketCurrency('EBAY', mp) }, // P4.4a
-              } as any,
-              select: { id: true, productId: true, syncType: true, holdUntil: true },
-            });
-            // RT.2 — instant lane (holdUntil null ⇒ delay 0); cron backstops.
-            void fireOutboundJobs([qRow], { source: 'EBAY_FLAT_FILE_SAVE' })
+          // The typed price is the listing's own price, through the ONE price door: floor, ceiling, history, 30 seconds
+          // to undo and one row to send. It was a raw write that kept "follows the master", so the next change of the
+          // master price took it away again, and a row of its own that waited for nobody.
+          if (priceChanged) {
+            const [written] = (await writeChannelPrices({
+              targets: [{ listingId, price: newPrice, unguardedReason: 'flat-file-import' }], actor: sessionActor(request) ?? 'ebay-flat-file', source: 'MANUAL_OVERRIDE', reason: 'eBay flat file',
+            })).results;
+            if (written?.outcome === 'refused') rowErrors.push({ sku, rowId: String((row as Record<string, unknown>)._rowId ?? '') || undefined, error: `${mp}: ${written.reason}` });
           }
 
           if (qtyChanged && !stillDraft) {
@@ -1610,6 +1605,11 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
           const refusal = isStillDraftListing(listing) ? assertPublishAllowed(listing) : assertPushAllowed(listing);
           if (refusal) return reply.code(409).send({ error: refusal.code, message: heldRowSentence(row, listing, refusal), refusal });
         }
+      }
+      for (const mp of targetMarkets) {
+        const typed = rows.filter((row) => row._shared !== true && !['skip', 'deactivate', 'end'].includes(String(row.row_action ?? '').trim().toLowerCase()));
+        const [problem] = await flatFilePriceProblems('EBAY', mp, typed.map((row) => ({ sku: String(row.sku ?? ''), price: row[`${mp.toLowerCase()}_price`] ?? row.price })));
+        if (problem) return reply.code(409).send({ error: 'PRICE_REFUSED', message: `Nothing was sent to eBay ${mp}. ${problem.error}` });
       }
     } catch (error) {
       return reply.code(503).send({ error: 'PUSH_CONTROL_UNAVAILABLE', message: error instanceof Error ? error.message : 'The stored listing controls could not be established.' });
@@ -2268,7 +2268,7 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
               // properly by reconciling memberships from eBay truth first.
               if (memberSkus.size === 0) {
                 try {
-                  const rec = await reconcileMembershipsFromEbay(famItemIdForAdd, mp, { oauthToken: token, connectionId: connection.id })
+                  const rec = await reconcileMembershipsFromEbay(famItemIdForAdd, mp, { oauthToken: token, connectionId: connection.id }, undefined, { sendLabel: true })
                   request.log.info({ itemId: famItemIdForAdd, rewritten: rec.rewritten }, 'ebay/push: first-adopt reconcile')
                   const again = await prisma.sharedListingMembership.findMany({
                     where: { marketplace: mp, itemId: famItemIdForAdd },
@@ -3204,32 +3204,11 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
         return reply.code(503).send({ error: `Failed to get eBay token: ${err instanceof Error ? err.message : String(err)}` })
       }
       try {
-        // Incident #42 — the listing's OWN parent SKU (its CL product) beats
-        // pool-derived resolution: an ALT shell's memberships must group
-        // under the SHELL, not the pool family's primary parent.
-        let preferredParentSku: string | undefined
-        try {
-          const ownerCl = await prisma.channelListing.findFirst({
-            where: { channel: 'EBAY', externalListingId: itemId, product: { deletedAt: null, parentId: null } },
-            select: { product: { select: { sku: true } } },
-          })
-          if (ownerCl?.product?.sku && !/^\d+$/.test(ownerCl.product.sku)) preferredParentSku = ownerCl.product.sku
-        } catch { /* preferred parent is best-effort */ }
-
-        let result = await reconcileMembershipsFromEbay(itemId, marketplace, { oauthToken: token, connectionId: connection.id }, preferredParentSku)
-        // Incident #42 — SKU-less variations (the Saponette case) can't become
-        // memberships until pool SKUs exist on eBay. Adopt them (write pool
-        // SKUs onto the live variations by specifics match), then reconcile
-        // again so the final state is ordinary: one operation for the operator.
-        let skulessAdoption: Awaited<ReturnType<typeof adoptSkulessVariations>> | undefined
-        if (result.skuless > 0) {
-          skulessAdoption = await adoptSkulessVariations(itemId, marketplace, { oauthToken: token, connectionId: connection.id }, preferredParentSku)
-          if (skulessAdoption.adopted > 0) {
-            result = await reconcileMembershipsFromEbay(itemId, marketplace, { oauthToken: token, connectionId: connection.id }, preferredParentSku)
-          }
-        }
+        // Incident #42 — the listing's OWN parent SKU (its CL product) beats pool-derived resolution. 24 December 2026: this
+        // verb only READS eBay. The sizes without a SKU and the item's custom label are written by "relabel-item", which asks.
+        const result = await reconcileMembershipsFromEbay(itemId, marketplace, { oauthToken: token, connectionId: connection.id }, await itemParentSku(itemId))
         await clearFileExclusionForItem(itemId, marketplace, request.log)
-        return reply.send({ ...result, ...(skulessAdoption ? { skulessAdoption } : {}) })
+        return reply.send(result)
       } catch (err: unknown) {
         request.log.error(err, 'reconcile-item failed')
         return reply.code(502).send({ error: err instanceof Error ? err.message : 'Reconcile failed' })
@@ -3367,7 +3346,7 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
         return reply.code(503).send({ error: `Failed to get eBay token: ${err instanceof Error ? err.message : String(err)}` })
       }
       try {
-        const result = await relabelListingToPoolSkus(itemId, marketplace, { oauthToken: token, connectionId: connection.id })
+        const result = await sendItemSkus(itemId, marketplace, { oauthToken: token, connectionId: connection.id })
         await clearFileExclusionForItem(itemId, marketplace, request.log)
         return reply.send(result)
       } catch (err: unknown) {
@@ -3998,7 +3977,7 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
     const { marketplace = 'IT', skus } = request.body ?? {};
     const jobId = startEbayPullPreviewJob({
       marketplace,
-      skus: Array.isArray(skus) && skus.length > 0 ? skus : undefined,
+      skus: Array.isArray(skus) ? skus : undefined,
     });
     return reply.send({ jobId });
   });

@@ -2,7 +2,7 @@
 
 /**
  * G.0 — shared SavedViewsButton extracted from
- * apps/web/src/app/products/_components/SavedViewsButton.tsx.
+ * the products grid (its own copy is gone).
  *
  * The only change from the original is the addition of `tKeyPrefix`
  * (default 'products') so future consumers can namespace their own

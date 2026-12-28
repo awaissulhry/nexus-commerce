@@ -20,6 +20,7 @@ import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
+import { usePageKeys } from '@/lib/page-keys'
 
 import { ReadError } from '../../../_ui/ReadError'
 import { rangeWords } from '../../../_ui/AreaGridFooter'
@@ -151,6 +152,7 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
   }
 
   // ── keys: J / K walk the runs, Enter opens the focused one, R Run now ──
+  usePageKeys(ctx.phone ? null : KEY_HINTS)
   const windowOpen = params.has('plan') || params.has('exception')
   const table = useRef<RunTableHandle>(null)
   useEffect(() => {

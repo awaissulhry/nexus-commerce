@@ -129,6 +129,9 @@ export type ProductRow = {
     mostUrgentStatus: 'PENDING' | 'FAILED' | 'DEAD' | 'SYNCED' | null
   } | null
   tags?: Array<{ id: string; name: string; color: string | null; icon?: string | null }>
+  /** The products grid only: a variation's own words ("Nero · M"), and on a main product the variation the search found. */
+  variant?: string | null
+  foundSize?: { id: string; sku: string; more: number } | null
   updatedAt: string
   createdAt: string
 }

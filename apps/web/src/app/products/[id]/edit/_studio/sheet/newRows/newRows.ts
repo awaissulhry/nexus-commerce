@@ -67,6 +67,8 @@ export const NEW_ROWS_WORDS = {
   unknown: 'Not confirmed',
   created: 'Created',
   typeSku: 'Type the SKU',
+  /** Under "Type the SKU" on a row nothing was typed in yet. */
+  waiting: 'New row, not saved',
   /** Every cell of an empty row but its SKU. */
   locked: 'Type the SKU first; it creates the row.',
   newVariation: 'New variation: type its SKU to create it',
@@ -137,7 +139,7 @@ export function newRowSkuProblem(raw: string, ctx: NewRowSkuContext): string | n
   if (rule) return rule
   if (ctx.kind === 'variation') {
     const family = blocking(validateNewVariation({ sku, name: sku, axisValues: {} }, ctx.family)).find((p) => p.field === 'sku')
-    if (family) return `${family.message}.`
+    if (family) return family.message
   }
   const onSheet = findSame(sku, ctx.takenSkus)
   if (onSheet) return `${onSheet} is already on this sheet. Choose another SKU.`

@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileCheck2, Printer, RotateCw } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { Banner, Card, EmptyState, Thumbnail } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { GridDensityProvider } from '@/design-system/lib/density'
@@ -79,7 +80,7 @@ export function CustomsTab({ order }: CustomsTabProps) {
           )
         }
         const v = customsView(r.pre, { items: order.items, n: i + 1, of: parcels.length })
-        const form = api(`${ship(p.id)}/customs-declaration.html`)
+        const form = fileUrl(`/api${ship(p.id)}/customs-declaration.html`)
         if (v.inside) {
           return (
             <Card key={p.id} header={parcels.length > 1 ? `Parcel ${i + 1} of ${parcels.length}` : undefined} headingLevel={3}>

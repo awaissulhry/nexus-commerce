@@ -15,6 +15,7 @@
  *   · `prisma migrate diff` from each database to the PR's `schema.prisma` leaves the SAME statements
  *     (both keep the known SET DEFAULT residue and the deployed-only extras, so those cancel out);
  *   · the row-level-security layer is the same: policies, RLS flags and the runtime role's grants.
+ * Both without prisma/live-locks.sql: that file holds what `schema.prisma` cannot say, made from the migrations themselves.
  * Column ORDER is not compared: a migration appends a column, a fresh CREATE TABLE places it in model
  * order, and nothing reads the order.
  *
@@ -72,10 +73,10 @@ await admin.connect()
 for (const db of ['nexus_upgrade_a_test', 'nexus_upgrade_b_test']) await admin.query(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`)
 await admin.end()
 
-step('A: bootstrap the BASE commit', TSX, ['scripts/ci/prepare-test-database.mts', '--url', A, '--database-dir', join(BASE_DIR, 'packages', 'database'), '--no-markets'])
+step('A: bootstrap the BASE commit', TSX, ['scripts/ci/prepare-test-database.mts', '--url', A, '--database-dir', join(BASE_DIR, 'packages', 'database'), '--no-markets', '--without-live-locks'])
 // The production release command, as Railway's pre-deploy step runs it: `npm run db:migrate:deploy` from the repo root.
 step('A: apply the PR\'s migrations with the production release command', process.execPath, ['packages/database/scripts/migrate-direct.mjs'], { DATABASE_URL: A, MIGRATION_DATABASE_URL: A, NODE_ENV: 'test' }, ROOT)
-step('B: bootstrap the PR head', TSX, ['scripts/ci/prepare-test-database.mts', '--url', B, '--no-markets'])
+step('B: bootstrap the PR head', TSX, ['scripts/ci/prepare-test-database.mts', '--url', B, '--no-markets', '--without-live-locks'])
 
 const problems = []
 

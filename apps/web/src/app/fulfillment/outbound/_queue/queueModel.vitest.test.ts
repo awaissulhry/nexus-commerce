@@ -22,7 +22,7 @@ const order = (over: Partial<QueueOrder> = {}): QueueOrder => ({
 
 const answer = (over: Partial<QueueAnswer['counts']> = {}): QueueAnswer => ({
   tab: 'ready', items: [], total: 0, page: 1, pageSize: 50, totalPages: 1,
-  counts: { overdue: 2, today: 0, tomorrow: 1, thisWeek: 4, later: 0, unknown: 3, byChannel: { AMAZON: 9 }, tabs: { ready: 9, waiting: 2, held: 0, snoozed: 1 }, ...over },
+  counts: { overdue: 2, today: 0, tomorrow: 1, thisWeek: 4, later: 0, unknown: 3, byChannel: { AMAZON: 9 }, tabs: { ready: 9, waiting: 2, held: 0, snoozed: 1, unpaid: 0 }, ...over },
 })
 
 describe('the API query', () => {
@@ -34,9 +34,9 @@ describe('the API query', () => {
 })
 
 describe('tabs and urgency', () => {
-  it('four tabs in order, keys 1–4, counted by the server; unknown stays null (not 0)', () => {
-    expect(TAB_DEFS.map((t) => [t.id, t.key])).toEqual([['ready', '1'], ['waiting', '2'], ['held', '3'], ['snoozed', '4']])
-    expect(TAB_DEFS.map((t) => tabCount(answer(), t.id))).toEqual([9, 2, 0, 1])
+  it('five tabs in order, keys 1–5, counted by the server; unknown stays null (not 0)', () => {
+    expect(TAB_DEFS.map((t) => [t.id, t.key])).toEqual([['ready', '1'], ['waiting', '2'], ['held', '3'], ['snoozed', '4'], ['unpaid', '5']])
+    expect(TAB_DEFS.map((t) => tabCount(answer(), t.id))).toEqual([9, 2, 0, 1, 0])
     expect(tabCount(null, 'ready')).toBeNull()
   })
 

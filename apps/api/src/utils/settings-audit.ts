@@ -28,6 +28,8 @@ export type SettingsAuditKey =
   | 'meta-conversions-api'
   // Meta consent PR 2 — "Upload customer lists to Meta": recorded, never reverted from the history (settings-audit.routes.ts).
   | 'meta-customer-lists'
+  // Insights › Tax, "New invoices and takings count shipping and discounts": recorded, never reverted from the history.
+  | 'paper-rule'
 
 const KEY_LABEL: Record<SettingsAuditKey, string> = {
   account: 'Business',
@@ -39,6 +41,7 @@ const KEY_LABEL: Record<SettingsAuditKey, string> = {
   terminology: 'Terminology',
   'meta-conversions-api': 'Meta · Send sales to Meta',
   'meta-customer-lists': 'Meta · Upload customer lists to Meta',
+  'paper-rule': 'Tax · New invoices and takings',
 }
 
 export type SettingsAuditAction = 'update' | 'create' | 'delete'

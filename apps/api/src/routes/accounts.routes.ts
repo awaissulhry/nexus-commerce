@@ -36,6 +36,7 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import prisma from "../db.js";
 import { logger } from "../utils/logger.js";
+import { SIGN_IN_ENDED_STATES } from "../services/cx/sign-in-ended.service.js";
 import {
   listActiveConnections,
   CONNECTION_PUBLIC_SELECT,
@@ -187,8 +188,14 @@ const accountsRoutes: FastifyPluginAsync = async (fastify) => {
     const row = await prisma.channelConnection.findUnique({ where: { id: request.params.id } });
     if (!row) return reply.code(404).send({ success: false, error: "Account not found" });
     if (!row.isActive) {
-      return reply.code(409).send({ success: false, error: "A disconnected account cannot be primary" });
+      return reply.code(409).send({ success: false, error: "This account is disconnected, so it cannot be the main account." });
     }
+    // Work that names no account goes to the main one: with an ended sign-in nothing of it would arrive.
+    if (SIGN_IN_ENDED_STATES.includes(row.authStatus)) {
+      return reply.code(409).send({ success: false, error: "The sign-in of this account ended. Sign in again first, then make it the main account." });
+    }
+    const before = await prisma.channelConnection.findFirst({ where: { channelType: row.channelType, isPrimary: true }, select: { id: true, displayName: true, accountLabel: true } });
+    if (before?.id === row.id) return reply.send({ success: true, before: row.id });
 
     // Order matters. `ChannelConnection_channelType_primary_key` is a partial
     // unique index on (channelType) WHERE isPrimary — so the outgoing primary
@@ -205,7 +212,13 @@ const accountsRoutes: FastifyPluginAsync = async (fastify) => {
     ]);
 
     logger.info("MAP.4 primary account changed", { channel: row.channelType, accountId: row.id });
-    return reply.send({ success: true });
+    const nameOf = (account: { displayName: string | null; accountLabel: string | null } | null) => account?.accountLabel?.trim() || account?.displayName?.trim() || null;
+    await prisma.auditLog.create({ data: {
+      userId: (request as { authUser?: { id?: string } }).authUser?.id ?? null, ip: request.ip, entityType: "ChannelConnection", entityId: row.id, action: "main-account",
+      before: { mainAccount: nameOf(before), name: nameOf(row) }, after: { mainAccount: nameOf(row), name: nameOf(row) }, metadata: { channel: row.channelType, was: before?.id ?? null },
+    } });
+    // `before`: the page offers the way back.
+    return reply.send({ success: true, before: before?.id ?? null });
   });
 
   // ── MAP.4 — disconnect, without destroying anything ──────────────
@@ -224,8 +237,8 @@ const accountsRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(409).send({
         success: false,
         error:
-          "This is the primary account for its channel. Make another account primary first, " +
-          "so ambient work has somewhere to go.",
+          "This is the main account of the channel. Make another account the main one first: " +
+          "new listings and photos that name no account go to it.",
         code: "PRIMARY_ACCOUNT",
       });
     }

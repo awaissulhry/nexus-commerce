@@ -48,12 +48,12 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { PURGE_HELD, PURGE_PERMISSION, comingLater, needsPermission } from '../../_lib/heldWords'
 import { readAnswerWords, thrownWords } from '../../_lib/readErrorWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
@@ -97,11 +97,11 @@ const CHECKING = 'Checking your access…'
 const WORKING = 'Working…'
 const SAVE_VIEWS = needsPermission('Edit products', 'save views')
 const RECEIVE_DESK_LATER = comingLater('receiving several shipments at once. Open one at a time')
-const BULK_STATUS_LATER = comingLater('no bulk status change on the server yet')
+const BULK_STATUS_LATER = comingLater('one new status for many shipments. Open one at a time')
 const SCAN_PLACEHOLDER = 'Scan PO, reference, tracking or SKU'
 const SEARCH_PLACEHOLDER = 'Search ref, PO, SKU, tracking'
 const DENSITY_KEY = 'inbound.arrivals.density'
-const PO_LIST = '/fulfillment/purchase-orders'
+const PO_LIST = '/fulfillment/replenishment/purchase-orders'
 const SUBTITLE = 'Deliveries we expect from suppliers and from our own manufacturing'
 
 const rowIdOf = (r: ArrivalSheetRow) => r.id
@@ -131,7 +131,7 @@ export default function ArrivalsClient() {
 }
 
 function Arrivals() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const business = workspaceFromPath(usePathname() ?? '/')
   const { toast } = useToast()
@@ -248,10 +248,11 @@ function Arrivals() {
   const restoreRef = useRef<(row: ArrivalRow) => void>(() => {})
   const purgeRef = useRef<(row: ArrivalRow) => void>(() => {})
   const heldRef = useRef<string | null>(null)
+  const purgeHeldRef = useRef<string | null>(null)
   const verbs = useMemo<ArrivalVerbs>(() => ({
-    shipmentHref, open: openShipment, qcHref, scoped: (href) => workspaceHref(business, href), trash: state.trash,
-    restore: (row) => restoreRef.current(row), purge: (row) => purgeRef.current(row), get held() { return heldRef.current },
-  }), [shipmentHref, openShipment, qcHref, business, state.trash])
+    shipmentHref, open: openShipment, qcHref, scoped: (href) => workspaceHref(business, href), trash: state.trash, mayReceive: canManage,
+    restore: (row) => restoreRef.current(row), purge: (row) => purgeRef.current(row), get held() { return heldRef.current }, get purgeHeld() { return purgeHeldRef.current },
+  }), [shipmentHref, openShipment, qcHref, business, state.trash, canManage])
   const verbsRef = useRef<ArrivalVerbs>(verbs)
   verbsRef.current = verbs
   const done = state.stage === 'done'
@@ -340,8 +341,11 @@ function Arrivals() {
   // A write the server refused or partly kept (a 409, or shipments that received stock meanwhile): ONE banner (I08).
   const [conflict, setConflict] = useState<string | null>(null)
   const held = !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : undefined
+  // Deleting for good is its own right; the API refuses it to everybody else.
+  const purgeHeld = held ?? (authStatus !== 'authed' || has(PURGE_PERMISSION) ? undefined : PURGE_HELD)
   heldRef.current = held ?? null
-  useEffect(() => { liveApi()?.refreshCells({ columns: ['actions'], force: true }) }, [held, liveApi])
+  purgeHeldRef.current = purgeHeld ?? null
+  useEffect(() => { liveApi()?.refreshCells({ columns: ['actions'], force: true }) }, [held, purgeHeld, canManage, liveApi])
   const flipBin = useCallback(async (verb: 'bulk-soft-delete' | 'bulk-restore' | 'bulk-hard-delete', picked: ArrivalRow[]) => {
     if (picked.length === 0) return
     setRunning(true)
@@ -543,7 +547,8 @@ function Arrivals() {
           disabled={scanning}
         />
       </span>
-      <Button size="sm" asChild><Link href={RECEIVE_DESK}><ScanLine size={13} aria-hidden /> Receive</Link></Button>
+      {canManage ? <Button size="sm" asChild><Link href={RECEIVE_DESK}><ScanLine size={13} aria-hidden /> Receive</Link></Button>
+        : <Button size="sm" heldReason={MANAGE}><ScanLine size={13} aria-hidden /> Receive</Button>}
       <Button size="sm" variant="primary" onClick={newInbound} heldReason={held}><Plus size={13} aria-hidden /> New inbound</Button>
     </>
   )
@@ -569,7 +574,7 @@ function Arrivals() {
           <Button size="sm" variant="primary" onClick={() => void flipBin('bulk-restore', selected)} heldReason={held}>
             <ArchiveRestore size={13} aria-hidden /> <SelectionLabel>Restore {selected.length}</SelectionLabel>
           </Button>
-          <Button size="sm" variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={held}>
+          <Button size="sm" variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={purgeHeld}>
             <Trash2 size={13} aria-hidden /> <SelectionLabel>Delete permanently…</SelectionLabel>
           </Button>
         </>
@@ -625,7 +630,7 @@ function Arrivals() {
       {state.trash ? (
         <>
           <Button touch variant="primary" onClick={() => void flipBin('bulk-restore', selected)} heldReason={held}>Restore {selected.length}</Button>
-          <Button touch variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={held}>Delete permanently…</Button>
+          <Button touch variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={purgeHeld}>Delete permanently…</Button>
         </>
       ) : (
         <>
@@ -654,7 +659,7 @@ function Arrivals() {
           type="search"
           fieldClassName={s.phoneSearch}
           aria-label="Search reference, PO number, SKU or tracking number"
-          placeholder="Search ref, PO, SKU"
+          placeholder="Ref, PO or SKU"
           leadingIcon={<Search size={15} aria-hidden />}
           value={searchDraft}
           onChange={(e) => setSearchDraft(e.target.value)}
@@ -788,7 +793,7 @@ function Arrivals() {
               <Button
                 size="sm"
                 variant="danger"
-                heldReason={held ?? (purgeable.length === 0 ? 'None of them can be deleted' : purgeTyped.trim() !== PURGE_WORD ? `Type ${PURGE_WORD} to confirm` : undefined)}
+                heldReason={purgeHeld ?? (purgeable.length === 0 ? 'None of them can be deleted' : purgeTyped.trim() !== PURGE_WORD ? `Type ${PURGE_WORD} to confirm` : undefined)}
                 onClick={() => { const picked = purgeable; setPurgeAsk(null); void flipBin('bulk-hard-delete', picked) }}
               >
                 <Trash2 size={13} aria-hidden /> Delete {purgeable.length} permanently
@@ -821,7 +826,7 @@ function Arrivals() {
           onClose={() => setTrashAsk(null)}
           size="md"
           title={`Move ${trashAsk.length} ${trashAsk.length === 1 ? 'shipment' : 'shipments'} to trash?`}
-          subtitle="Trash keeps them 30 days. Restore brings them back as they were."
+          subtitle="They stay in the trash until you delete them for good. Restore brings them back as they were."
           footer={(
             <>
               <Button size="sm" onClick={() => setTrashAsk(null)}>{split.kept.length ? (trashAsk.length === 2 ? 'Keep both' : 'Keep them') : 'Keep them'}</Button>

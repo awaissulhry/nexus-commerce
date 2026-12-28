@@ -27,6 +27,9 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import prisma from '../db.js'
 import { listInbox, markNotificationsRead } from '../services/notification-inbox.service.js'
+import { signInState } from '../services/cx/sign-in-ended.service.js'
+import { ensureLoaded } from '../lib/auth/guards.js'
+import { hasPermission, resolvePermissions } from '../lib/auth/rbac.js'
 
 /**
  * The session's user, or a 401. Never a fallback identity: a shared default id is how
@@ -39,6 +42,12 @@ function userIdFor(request: FastifyRequest, reply: FastifyReply): string | null 
     return null
   }
   return id
+}
+
+async function mayConnectChannels(request: FastifyRequest): Promise<boolean> {
+  await ensureLoaded(request)
+  if (!request.authUser) return false
+  return hasPermission(request.__rbacResolved ?? await resolvePermissions(request.authUser), 'channels.connect')
 }
 
 const notificationsRoutes: FastifyPluginAsync = async (fastify) => {
@@ -54,6 +63,13 @@ const notificationsRoutes: FastifyPluginAsync = async (fastify) => {
     )
     // Unread first, then read rows fill the room left — see the service for why.
     return listInbox(userId, { unreadOnly, limit })
+  })
+
+  // The red bar on every page: the shop accounts of this business whose sign-in ended (services/cx/sign-in-ended.service.ts).
+  // For everyone who is signed in; only the people who may connect a channel are offered the repair, the others read who may.
+  fastify.get('/notifications/sign-in', async (request, reply) => {
+    if (!userIdFor(request, reply)) return reply
+    return signInState(await mayConnectChannels(request))
   })
 
   fastify.post<{ Params: { id: string } }>(

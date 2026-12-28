@@ -15,6 +15,7 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { publishInboundEvent } from '../inbound-events.service.js'
+import { settleQuietly } from './goods-cost.js'
 import { PO_SECRET_OMIT } from './po-secrets.js'
 import { readStatusHistory, recordStatusChanges } from './inbound-status-history.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
@@ -291,6 +292,8 @@ export interface InboundWriteOpts {
   expectedVersion?: number
   actor?: string | null
   source?: 'page' | 'claude'
+  /** The rate in this body is a stored one: its day. Left out: a person typed the rate. */
+  rateOf?: Date | null
 }
 
 const COST_FIELDS = ['currencyCode', 'exchangeRate', 'shippingCostCents', 'customsCostCents', 'dutiesCostCents', 'insuranceCostCents'] as const
@@ -336,7 +339,7 @@ export async function setInboundCosts(id: string, body: InboundCostsInput, opts:
     const lineChanges = items
       .map((it) => ({ it, line: lines.get(it.id)! }))
       .filter(({ it, line }) => line.unitCostCents !== it.unitCostCents)
-    await tx.inboundShipment.update({ where: { id }, data: { ...data, version: { increment: 1 } } })
+    await tx.inboundShipment.update({ where: { id }, data: { ...data, ...(data.exchangeRate !== undefined ? { exchangeRateOf: opts.rateOf ?? null } : {}), version: { increment: 1 } } })
     for (const { it } of lineChanges) {
       await tx.inboundShipmentItem.update({ where: { id: it.id }, data: { unitCostCents: it.unitCostCents } })
     }
@@ -354,6 +357,8 @@ export async function setInboundCosts(id: string, body: InboundCostsInput, opts:
     }
     return { version: ship.version + 1 }
   })
+  // Goods that came in while the rate or the price was not known get their right cost now.
+  await settleQuietly({ shipmentIds: [id] }, { actor: opts.actor, source: 'costs-typed' })
   publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'costs', ts: Date.now() })
   return done
 }

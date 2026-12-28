@@ -22,6 +22,8 @@ import { apiGet, apiSend, routes, type ApiResult } from '../api'
 import { writeSubject } from '../imageWrites'
 import type { MasterAsset } from '../types'
 import styles from './duplicates.module.css'
+import { dayWords } from '@/app/fulfillment/_lib/whenWords'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 export interface DuplicatesModalProps {
   open: boolean
@@ -141,7 +143,7 @@ export function DuplicatesModal({ open, productId, onClose, onDeleted, onLocate,
                   <span>{img.type}</span>
                   <span>{img.width != null && img.height != null ? `${img.width}×${img.height}` : 'size unknown'}</span>
                   <span>{formatBytes(img.fileSize)}</span>
-                  <span>added {new Date(img.createdAt).toLocaleDateString()}</span>
+                  <span>added {dayWords(img.createdAt)}</span>
                   {img.isPrimary && <span className={styles.memberHero}>hero image</span>}
                 </figcaption>
                 <div className={styles.memberActions}>
@@ -151,7 +153,7 @@ export function DuplicatesModal({ open, productId, onClose, onDeleted, onLocate,
                     disabled={busyId === img.id}
                     onClick={() => void remove(img)}
                   >
-                    {busyId === img.id ? 'Deleting…' : 'Delete'}
+                    <SteadyWords now={busyId === img.id ? 'Deleting…' : 'Delete'} all={['Delete', 'Deleting…']} />
                   </Button>
                 </div>
               </figure>

@@ -95,6 +95,6 @@ describe('the Other businesses page is a proper studio tab surface', () => {
     for (const rule of ['flex: 1;', 'min-height: 0;', 'overflow-y: auto;', 'overflow-x: hidden;', 'font-size: var(--nds-font-size-base);']) expect(page).toContain(rule)
   })
   it('its content sits in a TooltipPortalProvider', () => {
-    expect(read('./SharingTab.tsx')).toMatch(/<TooltipPortalProvider>\s*<div className=\{styles\.page\}>/)
+    expect(read('./SharingTab.tsx')).toMatch(/<TooltipPortalProvider>\s*<div className=\{styles\.page\}[^>]*>/)
   })
 })

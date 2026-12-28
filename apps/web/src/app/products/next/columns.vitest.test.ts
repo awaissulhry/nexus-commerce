@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ProductRow } from '../_types'
-import { buildPageColumns, columnLabel, pageColumnExportValue, pageColumnValue } from './columns'
+import { buildPageColumns, columnLabel, groupRowValue, projectColDefs, pageColumnExportValue, pageColumnValue } from './columns'
 
-const columns = buildPageColumns({ activeChannels: [], onDuplicate: () => {}, onOpenInventory: () => {}, navigate: () => {} })
+const columns = buildPageColumns({ activeChannels: [], onDuplicate: () => {}, navigate: () => {} })
 const column = (key: string) => columns.find(c => c.key === key)!
 const row: ProductRow = {
   createdAt: '2026-09-01T08:00:00Z', id: 'one', name: 'Jacket', sku: 'JACKET-M', brand: 'Brand', productType: 'Jacket', status: 'ACTIVE',
@@ -13,9 +13,26 @@ const row: ProductRow = {
   coverage: { AMAZON: { total: 1, live: 1, draft: 0, error: 0 } },
 }
 
+describe('rows folded into groups', () => {
+  const group = { id: 'group:status:ACTIVE', __group: true, groupColId: 'status', groupKey: 'ACTIVE', childCount: 35, totalStock: 900 } as never
+  it('the column that makes the groups holds the group\'s key: AG opens a group with it', () => {
+    expect(groupRowValue(column('status'), group)).toBe('ACTIVE')
+    expect(groupRowValue(column('brand'), group)).toBeNull()
+    expect(groupRowValue(column('available'), group)).toBe(900)
+  })
+  it('a group is no product: no Edit and no dash where a column has no total', () => {
+    const defs = projectColDefs(columns, { lockedColumns: [], filterDefFor: () => ({}) })
+    const drawn = (key: string, value: unknown) => (defs.find((d) => d.colId === key)!.cellRendererSelector as (p: unknown) => unknown)({ data: group, value })
+    expect(drawn('actions', null)).toBeDefined()
+    expect(drawn('channels', null)).toBeDefined()
+    expect(drawn('available', 900)).toBeUndefined()
+    expect((defs.find((d) => d.colId === 'actions')!.cellRendererSelector as (p: unknown) => unknown)({ data: row, value: null })).toBeUndefined()
+  })
+})
+
 describe('product column and export parity', () => {
   it('exports the displayed identity and measures in their displayed units', () => {
-    for (const [key, expected] of Object.entries({ product: 'Jacket', brand: 'Brand', productType: 'Jacket', status: 'ACTIVE', price: 12.34, available: 7, sales: 24.68, units: 3, tags: 'Winter', channels: '1 live', updated: row.updatedAt })) {
+    for (const [key, expected] of Object.entries({ product: 'Jacket', brand: 'Brand', productType: 'Jacket', status: 'Active', price: 12.34, available: 7, sales: 24.68, units: 3, tags: 'Winter', channels: '1 live', updated: row.updatedAt })) {
       expect(pageColumnExportValue(column(key), row), key).toEqual(expected)
     }
     expect(columnLabel(column('sales'))).toBe('Sales (7d)')

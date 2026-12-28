@@ -168,7 +168,7 @@ describe('wiring (P5.2)', () => {
     // v0 carries all 1,792 rows and 108 successful calls. This slice must not have
     // changed how it reads anything.
     expect(svc).toContain('export async function syncFinancialEvents(')
-    expect(svc).toContain('export async function syncYesterdayFinancialEvents(')
+    expect(svc).toContain('export async function syncLastDaysFinancialEvents(')
     expect(svc).toContain('amazonService.fetchFinancialEvents(windowStart, windowEnd)')
   })
 })

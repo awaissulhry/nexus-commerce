@@ -22,6 +22,7 @@ import { cdnFit } from '@/design-system/lib/cdn-image'
 
 import type { MasterAsset } from '../types'
 import styles from '../images.module.css'
+import { dayWords } from '@/app/fulfillment/_lib/whenWords'
 
 export interface GalleryTileProps {
   asset: MasterAsset
@@ -103,7 +104,7 @@ export const GalleryTile = memo(function GalleryTile({
         <span className={styles.tileMarks}>
           {asset.isPrimary && <span className={`${styles.mark} ${styles.markOn}`} title="Hero image — the catalog thumbnail follows this">⚑</span>}
           {asset.derivedFromImageId && <span className={styles.mark} title="Edited from another master image">✎</span>}
-          {analysed && <span className={styles.mark} title={`Analysed ${new Date(asset.aiAnalyzedAt!).toLocaleDateString()}`}>✦</span>}
+          {analysed && <span className={styles.mark} title={`Analysed ${dayWords(asset.aiAnalyzedAt!)}`}>✦</span>}
           {damDrifted && <span className={`${styles.mark} ${styles.markDrift}`} title="The linked DAM asset has changed since this was added — re-link or re-upload">⚠</span>}
         </span>
         {/*

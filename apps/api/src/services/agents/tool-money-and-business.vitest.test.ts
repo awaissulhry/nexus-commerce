@@ -75,10 +75,12 @@ interface Seeded {
   customerId: string; reviewId: string
   /** 07 O8 — an order with no shipment yet, a draft shipment, and one with a Sendcloud label. */
   freeOrderId: string; draftShipmentId: string; parcelShipmentId: string; sentShipmentId: string
+  /** An order of a size, and the other size on the shelf. */
+  sizedOrderId: string
   /** 07 O11 — a Shopify order whose buyer may be e-mailed. */
   messageOrderId: string
   /** 07 O12 — a REQUESTED return of the paid order; a shipped order with a line to return; an inspected return. */
-  returnId: string; returnableOrderId: string; returnableLineId: string; inspectedReturnId: string
+  returnId: string; returnableOrderId: string; billableOrderId: string; returnableLineId: string; inspectedReturnId: string
   /** 07 O13 — an Amazon order delivered 10 days ago (a review may be asked for). */
   reviewableOrderId: string
   /** Reviews eBay REST (PR G) — an eBay sale waiting for the seller's feedback for the buyer. */
@@ -1031,7 +1033,9 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   // 07 O9 — confirm a labelled shipment (preview only).
   'confirm-shipment': (ids) => ({ shipments: [{ shipmentId: ids.parcelShipmentId }] }),
   // 07 O10 — previews only here.
-  'cancel-order': (ids) => ({ orderId: ids.freeOrderId, reason: 'Money test cancel' }),
+  'cancel-order': (ids) => ({ orderId: ids.freeOrderId, reason: 'The buyer asked to cancel (money test)' }),
+  // Another size (preview only; its switch is on: ENV below).
+  'change-order-size': (ids) => ({ orderId: ids.sizedOrderId, size: '43' }),
   // 07 O12 — returns and refunds (previews only here; the eBay refund is not sent).
   'create-return': (ids) => ({ orderId: ids.returnableOrderId, items: [{ orderItemId: ids.returnableLineId, quantity: 1 }] }),
   'update-return': (ids) => ({ returns: [{ returnId: ids.returnId, action: 'authorize' }] }),
@@ -1046,7 +1050,8 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'apply-review-timing-winner': (ids) => ({ testId: ids.doneTimingTestId, armId: 'before' }),
   'apply-review-ab-winner': (ids) => ({ testId: ids.doneAbTestId, armId: 'before' }),
   // 07 O14 — preview only (the company identity is seeded below).
-  'issue-fiscal-document': (ids) => ({ orderIds: [ids.returnableOrderId] }),
+  // An order with a total: without one no number is given (fiscal-paper.ts).
+  'issue-fiscal-document': (ids) => ({ orderIds: [ids.billableOrderId] }),
   // 07 O17 — previews only (the pickup carrier is MANUAL; the account is switched on for its runs only).
   'schedule-pickup': () => ({ carrier: 'MANUAL', date: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10) }),
   'sync-orders-now': (ids) => ({ channel: 'EBAY', accountId: ids.syncAccountId }),
@@ -1148,7 +1153,7 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
 }
 
 /** A switch a tool's preview reads, set for that tool's runs only (07 O13: an eBay reply is refused while replies are off). */
-const ENV: Record<string, Record<string, string>> = { 'reply-to-review': { NEXUS_EBAY_REAL_API: 'true' } }
+const ENV: Record<string, Record<string, string>> = { 'change-order-size': { NEXUS_ENABLE_CHANGE_SIZE: 'true' }, 'reply-to-review': { NEXUS_EBAY_REAL_API: 'true' } }
 /** 07 O17 — rows a tool's preview needs live only for its own runs (an active account would reach other tools). */
 const ROWS: Record<string, { on: () => Promise<unknown>; off: () => Promise<unknown> }> = {
   'sync-orders-now': {
@@ -1493,6 +1498,14 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       } as never,
       include: { items: true },
     })
+    // A paid order with a total and the name of its buyer (eBay's customerName is the nickname), for the invoice; years old, so that no number of today changes.
+    const billable = await db.order.create({
+      data: {
+        channel: 'EBAY', channelOrderId: `${mark}-ORDER-BILL`, marketplace: 'IT', currencyCode: 'EUR', totalPrice: '12.20', status: 'DELIVERED', fulfillmentMethod: 'MFN',
+        customerName: `${mark} Buyer`, customerEmail: `${mark.toLowerCase()}.bill@example.test`, shippingAddress: { name: `${mark} Payer`, city: 'Milano' }, purchaseDate: new Date('2020-01-10T10:00:00Z'),
+        items: { create: [{ sku: `${mark}-BILL-SKU`, quantity: 1, price: '12.20' }] },
+      } as never,
+    })
     const inspected = await db.return.create({
       data: { orderId: returnable.id, channel: 'EBAY', marketplace: 'IT', rmaNumber: `${mark}-RMA-2`, status: 'INSPECTING', items: { create: [{ sku: `${mark}-RET-SKU`, quantity: 1, conditionGrade: 'GOOD' }] } } as never,
     })
@@ -1518,6 +1531,10 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
     // 08 S6 — stock the stock changes act on: two own warehouses, a level, and a count with a counted item.
     const warehouse = await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: `${mark}-WH`, name: `${mark} warehouse` } })
     const second = await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: `${mark}-WH2`, name: `${mark} second warehouse` } })
+    const boots = await db.product.create({ data: { sku: `${mark}-BOOTS`, name: `${mark} boots`, basePrice: 0, isParent: true } as never })
+    const sizes = await Promise.all(['42', '43'].map((size) => db.product.create({ data: { sku: `${mark}-BOOTS-${size}`, name: `${mark} boots ${size}`, basePrice: 0, parentId: boots.id, variantAttributes: { Size: size } } as never })))
+    await db.stockLevel.create({ data: { productId: sizes[1].id, locationId: second.id, quantity: 3, available: 3 } })
+    const sizedOrder = await db.order.create({ data: { channel: 'EBAY', channelOrderId: `${mark}-ORDER-SIZE`, marketplace: 'IT', currencyCode: 'EUR', totalPrice: '0.00', status: 'PROCESSING', customerName: `${mark} Buyer`, customerEmail: `${mark.toLowerCase()}.size@example.test`, shippingAddress: { city: 'Milano' }, purchaseDate: new Date(), items: { create: [{ sku: sizes[0].sku, productId: sizes[0].id, quantity: 1, price: '0.00' }] } } as never })
     await db.stockLevel.create({ data: { productId: product.id, locationId: warehouse.id, quantity: 7, reserved: 0, available: 7 } })
     const lot = await db.lot.create({ data: { productId: product.id, lotNumber: `${mark}-LOT`, unitsReceived: 5, unitsRemaining: 5 } })
     const count = await db.cycleCount.create({
@@ -1587,7 +1604,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       },
     } as never) as unknown as { id: string }
     // Plan mcp-tools PR 5 — an FBA rule and its waiting proposal. Fixed ids, as above.
-    await db.fbaAutomationRule.create({ data: { id: `${mark}-fba-rule`, name: `${mark} FBA rule`, level: 'SUGGEST', market: 'IT', trigger: { reorderPoint: true }, createdBy: 'auto' } as never })
+    await db.fbaAutomationRule.create({ data: { id: `${mark}-fba-rule`, name: `${mark} FBA rule`, level: 'PROPOSE', market: 'IT', trigger: { reorderPoint: true }, createdBy: 'auto' } as never })
     await db.fbaAutomationProposal.create({ data: {
       id: `${mark}-fba-proposal`, ruleId: `${mark}-fba-rule`, market: 'IT', fromLocationId: warehouse.id, runDay: new Date('2026-12-15'), units: 1, skus: 1, expiresAt: new Date('2099-01-01'),
       lines: [{ productId: product.id, sku: product.sku, cases: [], looseUnits: 1, units: 1, snapshotId: null, skipped: false, proposedUnits: 1 }],
@@ -1606,8 +1623,8 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       ruleId: rule.id, alertEventId: alertEvent.id, assetId: asset.id, stageId: reviewStage.id, themeId: theme.id,
       attributeId: attribute.id, productFamilyId: productFamily.id, categoryId: category.id,
       customerId: customer.id, reviewId: review.id,
-      freeOrderId: freeOrder.id, draftShipmentId: draftShipment.id, parcelShipmentId: labelled.id, sentShipmentId: sent.id, messageOrderId: messageOrder.id,
-      returnId: ret.id, returnableOrderId: returnable.id, returnableLineId: (returnable as unknown as { items: Array<{ id: string }> }).items[0].id, inspectedReturnId: inspected.id,
+      sizedOrderId: sizedOrder.id, freeOrderId: freeOrder.id, draftShipmentId: draftShipment.id, parcelShipmentId: labelled.id, sentShipmentId: sent.id, messageOrderId: messageOrder.id,
+      returnId: ret.id, returnableOrderId: returnable.id, billableOrderId: billable.id, returnableLineId: (returnable as unknown as { items: Array<{ id: string }> }).items[0].id, inspectedReturnId: inspected.id,
       reviewableOrderId: reviewable.id,
       buyerFeedbackLineId: buyerLine.id,
       timingTestId: timingTest.id, doneTimingTestId: doneTimingTest.id, doneAbTestId: doneAbTest.id,
@@ -1732,10 +1749,12 @@ describe('MCP.2 — money a person may not see never comes back', () => {
   const tools = () => listTools().filter((tool) => !AI_DRAFTS.has(tool.name) && tool.name !== 'confirm-change' && tool.name !== 'report-ads-run' && !mcpOnlyMeta.has(tool.name))
 
   it('the money-cleared run really reads the seeded money (positive control)', async () => {
+    // Sales are without VAT since 2026-12-24 (services/numbers/definition.ts). The buyers paid 3,000.03 in Italy (22 %) and
+    // 7.77 on Amazon Germany (19 %): 2,459.04 + 6.53.
     const analytics = await run(cleared(A), 'product-analytics', ARGS['product-analytics'](seeded[A]))
-    expect(analytics.visible?.data).toMatchObject({ unitsSold: 3, revenueByCurrency: { EUR: 3000.03 } })
+    expect(analytics.visible?.data).toMatchObject({ unitsSold: 3, revenueByCurrency: { EUR: 2459.04 } })
     const insights = await run(cleared(A), 'insights-metric', ARGS['insights-metric'](seeded[A]))
-    expect(insights.visible?.data).toMatchObject({ revenueByCurrency: { EUR: 3007.8 } })
+    expect(insights.visible?.data).toMatchObject({ revenueByCurrency: { EUR: 2465.57 } })
   })
 
   it('a money value is found wherever it stands, but not inside a random row id', () => {
@@ -1745,6 +1764,16 @@ describe('MCP.2 — money a person may not see never comes back', () => {
       expect(leaked(['1000'], JSON.stringify(answer)), JSON.stringify(answer)).toEqual(['1000'])
     }
   })
+
+  /**
+   * price-explain works its floor out from the cost: under a key that is no money when a person typed the floor. Without the right to costs
+   * the answer is made without that floor and says so (pricing-read.vitest.test.ts holds both answers). Here: all the rest is the same.
+   */
+  const withoutCostFloor = (name: string, answer: any): any => {
+    if (name !== 'price-explain' || !answer?.data) return answer
+    const { floor: _floor, floorHidden: _hidden, ...constraints } = answer.data.constraints
+    return { ...answer, data: { ...answer.data, constraints, warnings: answer.data.warnings.filter((words: string) => !/ below the floor /.test(words)) } }
+  }
 
   it('for every tool: the same answer minus exactly the money', async () => {
     const problems: string[] = []
@@ -1780,7 +1809,7 @@ describe('MCP.2 — money a person may not see never comes back', () => {
       const stripped = JSON.parse(
         JSON.stringify(full.visible, (key, value) => (key && restricted(key) ? undefined : value)),
       )
-      if (JSON.stringify(stripped) !== text) problems.push(`${tool.name}: differs beyond the money`)
+      if (JSON.stringify(withoutCostFloor(tool.name, stripped)) !== JSON.stringify(withoutCostFloor(tool.name, partial.visible))) problems.push(`${tool.name}: differs beyond the money`)
     }
     expect(problems).toEqual([])
   }, EVERY_TOOL_TIMEOUT)
@@ -1788,7 +1817,7 @@ describe('MCP.2 — money a person may not see never comes back', () => {
   it('a revenue grant reveals revenue, and only revenue', async () => {
     const revenueOnly = principal(A, [...EVERY_ACTION, FIELDS.financialsRevenueView])
     const out = await run(revenueOnly, 'product-analytics', ARGS['product-analytics'](seeded[A]))
-    expect(out.visible?.data).toMatchObject({ revenueByCurrency: { EUR: 3000.03 } })
+    expect(out.visible?.data).toMatchObject({ revenueByCurrency: { EUR: 2459.04 } }) // 3,000.03 without 22 % VAT
     const operatorOut = await run(operator(A), 'product-analytics', ARGS['product-analytics'](seeded[A]))
     expect(operatorOut.visible?.data).not.toHaveProperty('revenueByCurrency')
     expect(operatorOut.visible?.data).toMatchObject({ unitsSold: 3 })

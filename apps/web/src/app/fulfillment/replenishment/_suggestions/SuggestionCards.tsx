@@ -30,6 +30,7 @@ import s from './suggestions.module.css'
 
 const CARD_COLUMNS: ColDef<DisplayRow>[] = [
   { colId: 'head', headerName: 'Supply status', valueGetter: p => (p.data?.kind === 'family' ? p.data.family.name : p.data?.row.sku ?? '') },
+  { colId: 'level', headerName: 'State' },
   { colId: 'product', headerName: 'Product' },
   { colId: 'cover', headerName: 'Cover' },
   { colId: 'stock', headerName: 'Stock' },
@@ -53,10 +54,12 @@ function cardFields(v: RowVerbs) {
         ? <span className={s.cardHead}><b>{d.family.name}</b></span>
         : <span className={s.cardHead}><Link href={v.windowHref(d.row.sku)} scroll={false} className="nds-cardlist-link">{d.row.name}</Link></span>,
     },
+    // The state is an `aside`, not `cardMeta`: that one cut it ("O…"); an aside goes under a long name as a whole.
+    level: { role: 'aside' as const, draw: levelOf },
     product: {
       role: 'subtitle' as const,
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
-        ? d.family.dismissed ? `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.dismissed} of ${d.family.variations} sizes dismissed` : `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.needing} of ${d.family.variations} sizes need stock · order ${d.family.orderQty} · ${euros(d.family.valueCents)}${d.family.supplierName ? ` · ${d.family.supplierName}` : ''}`
+        ? d.family.dismissed ? `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.dismissed} of ${d.family.variations} sizes dismissed` : `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.needing} of ${d.family.variations} sizes need stock · order ${d.family.orderQty}${Number.isNaN(d.family.valueCents) ? ' · cost hidden' : ` · ${euros(d.family.valueCents)}`}${d.family.supplierName ? ` · ${d.family.supplierName}` : ''}`
         : <span className={s.cellStack}><SkuTag>{d.row.sku}</SkuTag><OrderBy days={d.row.orderByInDays} words={orderByWords(d.row)} /></span>,
     },
     cover: { role: 'field' as const, draw: (d: DisplayRow) => sku(d, r => `${coverWords(r)} · ${round1(r.velocity)} a day`) },
@@ -76,7 +79,7 @@ function cardFields(v: RowVerbs) {
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
         ? d.family.dismissed
           ? <Button touch heldReason={v.heldReason} onClick={() => v.bringBackFamily(d.family)}>Bring back · {d.family.dismissed} sizes</Button>
-          : <Button touch heldReason={d.family.needing ? v.heldReason : 'No size needs an order'} onClick={() => v.draftFamily(d.family)}>Draft PO · {d.family.needing} sizes</Button>
+          : <Button touch heldReason={d.family.needing ? v.heldReason : 'No size needs an order'} onClick={() => v.draftFamily(d.family)}>Order · {d.family.needing} {d.family.needing === 1 ? 'size' : 'sizes'}</Button>
         : <span className={s.cardActions}><RowAction r={d.row} v={v} /><RowMenu r={d.row} v={v} /></span>,
     },
   }
@@ -111,7 +114,6 @@ export function SuggestionCards({ rows, tree, verbs, count, meta, search, tools,
       rowId={d => d.id}
       tree={tree}
       photo={photoOf}
-      cardMeta={levelOf}
       columns={CARD_COLUMNS}
       fields={cardFields(verbs)}
       count={count}

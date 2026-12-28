@@ -8,6 +8,7 @@ import type { ReadinessChip, ReadinessDestination, ReadinessLiveSummary } from '
 import { AG_AUTO_COL } from '@/design-system/grid/columns/columnPrefs'
 import {
   channelIdWords,
+  searchWords,
   destinationColumnsReady,
   filterModelOf,
   filtersFromModel,
@@ -65,12 +66,20 @@ describe('the columns per page scope', () => {
     for (const scope of ['all', 'store', 'market'] as const) expect(listingColumnsFor(scope, { live: false, currencies: ['EUR'] })).toEqual([])
   })
 
+  it('🔴 the search box asks for the id of its own channel; the page of all channels names the two best known', () => {
+    expect(searchWords(true, 'ETSY')).toEqual({ placeholder: 'SKU, name, Listing ID…', label: 'Search SKU, name or Listing ID' })
+    expect(searchWords(true, 'SHOPIFY').placeholder).toBe('SKU, name, Product ID…')
+    expect(searchWords(true, 'AMAZON').placeholder).toBe('SKU, name, ASIN…')
+    expect(searchWords(true, null)).toEqual({ placeholder: 'SKU, name, ASIN, Item ID…', label: 'Search SKU, name, ASIN or Item ID' })
+    expect(searchWords(false, 'ETSY').placeholder).toBe('SKU or name')
+  })
+
   it('Customise: a market page shows them (Readiness, the channel\'s own id word); a store page offers them hidden; On the channel waits on a market page', () => {
     const market = readinessColumnSpecs('market', { live: true, listingColumns: listingColumnsFor('market', { live: true, currencies: [] }), channel: 'AMAZON' })
     expect(market.map((c) => [c.key, c.label, c.shown])).toEqual([
       ['product', 'Product', true], ['markets', 'Readiness', true], ['status', 'Status', true], ['price', 'Price', true], ['qty', 'Qty', true], ['channelId', 'ASIN', true],
       ['lastPush', 'Last push', true], ['synced', 'Synced', true], ['messages', 'Channel messages', true], ['live', 'On the channel', false],
-      ['nextStep', 'Next step', true], ['checked', 'Checked', true], ['actions', 'Actions', true],
+      ['nextStep', 'Next step', true], ['checked', 'Checked', false], ['actions', 'Actions', true],
     ])
     const store = readinessColumnSpecs('store', { live: true, listingColumns: listingColumnsFor('store', { live: true, currencies: ['EUR', 'GBP'] }), channel: 'EBAY' })
     expect(store.filter((c) => !c.shown).map((c) => c.key)).toEqual(['status', 'qty', 'channelId', 'lastPush', 'synced', 'messages'])

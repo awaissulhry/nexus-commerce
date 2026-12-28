@@ -102,7 +102,8 @@ export async function refreshFeeEstimates(
   let feesWritten = 0
   let errors = 0
   for (const listing of listings) {
-    const asin = listing.externalParentId ?? listing.externalListingId
+    // The size's own ASIN: Amazon gives no fees for the parent.
+    const asin = listing.externalListingId ?? listing.externalParentId
     if (!asin) continue
 
     // Estimate at the current listed price (or fall back to a placeholder
@@ -182,6 +183,27 @@ interface CompetitiveRefreshResult {
   durationMs: number
 }
 
+export interface OffersRead { /** The cheapest OTHER seller. */ lowest: number | null; buyBox: number | null; buyBoxSellerId: string | null; buyBoxFulfillment: string | null; isOurOffer: boolean }
+/**
+ * Amazon's offers for one ASIN. Our own offer is no competitor: counted as one, "one cent under the cheapest seller" went
+ * one cent under ourselves, again and again.
+ */
+export function readOffers(offers: ReadonlyArray<{ ListingPrice?: { Amount?: unknown }; SellerId?: string; IsBuyBoxWinner?: boolean; IsFulfilledByAmazon?: boolean }>, ourSellerId: string | null | undefined): OffersRead {
+  const read: OffersRead = { lowest: null, buyBox: null, buyBoxSellerId: null, buyBoxFulfillment: null, isOurOffer: false }
+  for (const o of offers) {
+    const price = o?.ListingPrice?.Amount
+    if (typeof price !== 'number') continue
+    const ours = !!ourSellerId && o.SellerId === ourSellerId
+    if (!ours && (read.lowest === null || price < read.lowest)) read.lowest = price
+    if (o.IsBuyBoxWinner !== true) continue
+    read.buyBox = price
+    read.buyBoxSellerId = o.SellerId ?? null
+    read.buyBoxFulfillment = o.IsFulfilledByAmazon === true ? 'FBA' : 'FBM'
+    read.isOurOffer = ours
+  }
+  return read
+}
+
 /**
  * Pull GetItemOffersBatch for every Amazon ChannelListing on the given
  * marketplace. Persists lowestCompetitorPrice + Product.buyBoxPrice.
@@ -229,7 +251,8 @@ export async function refreshCompetitivePricing(
   for (let i = 0; i < listings.length; i += 20) {
     const batch = listings.slice(i, i + 20)
     const requests = batch.map((l) => {
-      const asin = l.externalParentId ?? l.externalListingId
+      // The size's own ASIN. The parent has no offers: asked with it, a size had no Buy Box and no other sellers.
+      const asin = l.externalListingId ?? l.externalParentId
       return {
         Uri: `/products/pricing/v0/items/${asin}/offers`,
         Method: 'GET',
@@ -260,29 +283,13 @@ export async function refreshCompetitivePricing(
         const offers = r?.body?.payload?.Offers ?? []
         const ourSellerId =
           (await getAmazonSellerId())
-        let lowest: number | null = null
-        let buyBox: number | null = null
-        let buyBoxSellerId: string | null = null
-        let buyBoxFulfillment: string | null = null
-        let isOurOffer = false
-        for (const o of offers) {
-          const price = o?.ListingPrice?.Amount
-          if (typeof price !== 'number') continue
-          if (lowest == null || price < lowest) lowest = price
-          if (o?.IsBuyBoxWinner === true) {
-            buyBox = price
-            buyBoxSellerId = o?.SellerId ?? null
-            buyBoxFulfillment = o?.IsFulfilledByAmazon === true ? 'FBA' : 'FBM'
-            if (ourSellerId && buyBoxSellerId === ourSellerId) {
-              isOurOffer = true
-            }
-          }
-        }
+        const { lowest, buyBox, buyBoxSellerId, buyBoxFulfillment, isOurOffer } = readOffers(offers, ourSellerId)
         if (lowest != null || buyBox != null) {
           await prisma.channelListing.update({
             where: { id: listing.id },
             data: {
-              lowestCompetitorPrice: lowest != null ? lowest.toFixed(2) : undefined,
+              // null when nobody else sells it (any more): an old number would be matched for ever.
+              lowestCompetitorPrice: lowest != null ? lowest.toFixed(2) : null,
               competitorFetchedAt: new Date(),
             },
           })

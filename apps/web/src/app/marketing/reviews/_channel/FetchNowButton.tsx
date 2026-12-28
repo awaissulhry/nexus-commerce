@@ -9,6 +9,7 @@
  * connected, or a fetch is already running.
  */
 import { useState } from 'react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useToast } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { reviewsSend } from '../_lib/reviewsFetch'
@@ -32,6 +33,6 @@ export function FetchNowButton({ held, fetching = false, onDone }: { held: strin
   }
 
   return reason
-    ? <Button size="sm" heldReason={reason}>{busy || fetching ? 'Fetching…' : 'Fetch now'}</Button>
-    : <Button size="sm" onClick={() => void fetchNow()}>Fetch now</Button>
+    ? <Button size="sm" heldReason={reason}><SteadyWords now={busy || fetching ? 'Fetching…' : 'Fetch now'} all={['Fetching…', 'Fetch now']} /></Button>
+    : <Button size="sm" onClick={() => void fetchNow()}><SteadyWords now="Fetch now" all={['Fetching…', 'Fetch now']} /></Button>
 }

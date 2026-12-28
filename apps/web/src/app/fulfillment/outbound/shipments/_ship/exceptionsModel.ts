@@ -14,8 +14,8 @@
  * the boards.
  */
 import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
+import { webAddress } from '@/lib/web-address'
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
-import { draftLanguage, type ContactOrder } from '../../../../orders/[id]/_outbound/orderDetailOutbound'
 import { CHANNEL_LABEL } from '../../_lib/outboundWords'
 import { whenInSentence } from '../../../_lib/whenWords'
 import { PRINTED_HELD, printedBulkHeld, type StepBanner } from './printedModel'
@@ -30,10 +30,12 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 // ── Exceptions ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The board's row kinds: what the problem's own button does. */
-export type ExcKind = 'nopickup' | 'upload' | 'returned' | 'track'
+export type ExcKind = 'nopickup' | 'upload' | 'returned' | 'labelpaid' | 'address' | 'track'
 
 export function excKind(row: ShipRow): ExcKind {
   if (row.status === 'RETURNED' || row.exceptionReason === 'RETURNED' || row.exceptionReason === 'RETURNED_TO_SENDER') return 'returned'
+  if (row.exceptionReason === 'LABEL_STILL_PAID') return 'labelpaid'
+  if (row.exceptionReason === 'LABEL_OUTDATED') return 'address'
   if (row.exceptionReason === 'NO_PICKUP_48H') return 'nopickup'
   if (row.exceptionReason === 'UPLOAD_FAILED') return 'upload'
   return 'track'
@@ -42,8 +44,8 @@ export function excKind(row: ShipRow): ExcKind {
 /** The upload statuses a retry takes (apps/api tracking-upload-read RETRYABLE_STATUSES). */
 const RETRYABLE = ['FAILED', 'DEAD_LETTER']
 
-/** Void label…: only a printed label (board canVoid). */
-export const canVoid = (row: ShipRow) => row.status === 'LABEL_PRINTED'
+/** Void label…: a printed label (board canVoid), and the paid label of a cancelled order. */
+export const canVoid = (row: ShipRow) => row.status === 'LABEL_PRINTED' || row.exceptionReason === 'LABEL_STILL_PAID'
 /** Retry tracking: only where the newest tracking upload failed or stopped (board canRetry: To channel "Failed"). */
 export const canRetry = (row: ShipRow) => !!row.trackingUpload?.id && RETRYABLE.includes(row.trackingUpload.status)
 /**
@@ -78,6 +80,7 @@ export const EXC_WORDS = {
   releaseUnsure: 'Not sure it was released: it waits for the next read',
   retryNone: 'No ticked parcel has a failed tracking upload',
   voidNone: 'No ticked parcel has a printed label',
+  shipNone: 'No ticked parcel waits for its pickup',
   bulkMax: `Up to ${BULK_MAX} at a time: untick some`,
 } as const
 
@@ -85,12 +88,14 @@ export const EXC_WORDS = {
 export function excMain(row: ShipRow, now: number = Date.now()): { label: string; held: string | null } | null {
   switch (excKind(row)) {
     case 'returned': return null
+    case 'labelpaid':
+    case 'address': return { label: 'Void label…', held: null }
     case 'nopickup': return { label: 'Mark shipped', held: null }
     case 'upload':
       if (canRetry(row)) return { label: 'Retry tracking', held: null }
       if (retryQueued(row)) return { label: 'Retry queued', held: retryQueuedWords(row, now) }
       return { label: 'Retry tracking', held: EXC_WORDS.noRetry }
-    case 'track': return { label: 'Track', held: row.trackingUrl ? null : EXC_WORDS.noTrackingPage }
+    case 'track': return { label: 'Track', held: webAddress(row.trackingUrl) ? null : EXC_WORDS.noTrackingPage }
   }
 }
 
@@ -108,9 +113,13 @@ export function trackWords(row: ShipRow, opened: boolean): StepBanner {
 export function excBulk(ticked: readonly ShipRow[], blocked: Readonly<Record<string, string>>, running: boolean, held: string | null) {
   const retry = ticked.filter(canRetry)
   const voids = ticked.filter(canVoid)
+  const ship = ticked.filter((row) => row.status === 'LABEL_PRINTED' && excKind(row) === 'nopickup')
   return {
     retry,
     void: voids,
+    /** Printed, no pickup after 48 h: the carrier took them and nobody said so (06-19). */
+    ship,
+    shipHeld: ship.length === 0 ? EXC_WORDS.shipNone : held ?? printedBulkHeld(ship, blocked, running).ship,
     retryHeld: retry.length === 0 ? EXC_WORDS.retryNone : held ?? printedBulkHeld(retry, blocked, running).ship,
     voidHeld: voids.length === 0 ? EXC_WORDS.voidNone : held ?? printedBulkHeld(voids, blocked, running).void,
   }
@@ -155,8 +164,8 @@ export function retryAnswer(rows: readonly ShipRow[], answered: { status: number
   const skipped = (body.skipped ?? []).map((s) => skipWord(s.reason))
   const skippedLine = skipped.length ? ` Skipped ${skipped.length}: ${[...new Set(skipped)].join('; ')}.` : ''
   if (requeued === 0) return { kind: 'refused', banner: { tone: 'warning', title: 'No upload was queued again', desc: skipped.length ? skippedLine.trim() : 'Nothing was sent.' } }
-  if (one) return { kind: 'done', banner: { tone: 'success', title: `Retry queued for ${one}`, desc: `The paced upload job sends it in the next minutes.${skippedLine}` } }
-  return { kind: 'done', banner: { tone: 'success', title: 'Retry queued', desc: `${plural(requeued, 'tracking upload')} ${requeued === 1 ? 'goes' : 'go'} out with the paced job.${skippedLine}` } }
+  if (one) return { kind: 'done', banner: { tone: 'success', title: `Retry queued for ${one}`, desc: `Nexus sends it in the next few minutes.${skippedLine}` } }
+  return { kind: 'done', banner: { tone: 'success', title: 'Retry queued', desc: `${plural(requeued, 'tracking upload')} ${requeued === 1 ? 'goes' : 'go'} out in the next few minutes.${skippedLine}` } }
 }
 
 /** Release's answer (POST bulk-release; not keyed: a second press is skipped, never released twice). */
@@ -171,30 +180,12 @@ export function releaseAnswer(row: ShipRow, status: number | null, body: ({ rele
   return { kind: 'refused', banner: { tone: b.tone, title: b.title, desc: b.desc ?? '' } }
 }
 
-// ── Contact buyer (R8: the order page's draft modal, orders/[id]/_outbound/ContactBuyerModal) ─────────────────────
-
-/** The order Contact customer… writes about; none when the parcel has no order. */
-export function contactOrderOf(row: ShipRow): ContactOrder | null {
-  const o = row.order
-  return o ? { id: o.id, channel: o.channel, marketplace: o.marketplace ?? null, customerName: o.customerName ?? '' } : null
-}
+// ── Contact buyer: the chat of the order (orders/_window/MessagesTab) ───────────────────────────────────────────────
 
 export const CONTACT_NO_ORDER = 'This parcel has no order to write about'
 
 /**
- * The Message hint over the exception's starting words, which are English (no translation here; lead ruling 12-11). The
- * draft's language is named once, in the modal's subtitle (lead L10): an English draft needs no word on it; an Italian
- * one says its starting words are not Italian yet.
- */
-export function contactHint(o: Pick<ContactOrder, 'marketplace'>): string {
-  const lang = draftLanguage(o)
-  return lang === 'English'
-    ? 'Ready-made words: change them before it is sent if needed.'
-    : `These words are in English: change them to ${lang} before it is sent.`
-}
-
-/**
- * The draft the modal starts with: a carrier delay for a carrier problem, and words true to the exception for the others
+ * The words the chat starts with, in English (the box beside them takes the buyer's language): a carrier delay for a carrier problem, and words true to the exception for the others
  * (lead ruling 12-11: a failed tracking upload is not "delayed with the carrier").
  */
 export function contactDraft(row: ShipRow): string {
@@ -213,6 +204,8 @@ export function contactDraft(row: ShipRow): string {
     case 'returned': return row.status === 'RETURNED'
       ? `Hello, ${parcel} came back to us. We are checking it now. ${back}`
       : `Hello, ${parcel} is on its way back to us: the carrier could not deliver it. We are checking it now. ${back}`
+    case 'labelpaid': return `Hello, your order ${ref(row)} is cancelled, so we do not send the parcel.`
+    case 'address': return `Hello, we saw your new address for order ${ref(row)}. We print a new label now, so ${what ? 'it' : 'the parcel'} goes to the new address.`
     case 'track': return `Hello, ${parcel} is delayed with the carrier. We are checking it now and will write again within one working day. Sorry for the wait.`
   }
 }
@@ -235,9 +228,9 @@ export function deleteHeld(ticked: readonly ShipRow[]): string | null {
 }
 
 /** Restore n and Delete permanently, for the ticked rows: held reasons (null = free). */
-export function trashBulkHeld(ticked: readonly ShipRow[], blocked: Readonly<Record<string, string>>, running: boolean, held: string | null) {
+export function trashBulkHeld(ticked: readonly ShipRow[], blocked: Readonly<Record<string, string>>, running: boolean, held: string | null, purgeHeld: string | null = null) {
   const base = running ? PRINTED_HELD.running : ticked.some((r) => blocked[r.id]) ? PRINTED_HELD.blocked : ticked.length > BULK_MAX ? EXC_WORDS.bulkMax : null
-  return { restore: held ?? base, delete: held ?? deleteHeld(ticked) ?? base }
+  return { restore: held ?? base, delete: held ?? purgeHeld ?? deleteHeld(ticked) ?? base }
 }
 
 export const DELETE_WORDS = {

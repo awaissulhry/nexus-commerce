@@ -305,3 +305,27 @@ describe('P1.2 — eBay read / write / action / setup', () => {
     expect(ebayKind(method, url)).toBe(kind)
   })
 })
+
+describe('Messages — a buyer\'s words never reach the call ledger, also when the call fails', () => {
+  const words = 'Buongiorno Marta, la taglia L arriva domani'
+  const kept = () => JSON.stringify(h.ledger)
+  const action = (over: Partial<GatewayRequest>): GatewayRequest => ({ channel: 'EBAY', operation: 'message.sendMessage', kind: 'action', connectionId: 'ebay-A', url: 'https://api.ebay.com/commerce/message/v1/send_message', method: 'POST', body: JSON.stringify({ conversationId: 'c', messageText: words }), ...over })
+
+  it('eBay Message API, Amazon Messaging and Trading member messages: only the size and the channel\'s own error words', async () => {
+    h.answers.push(() => json({ errors: [{ errorId: 355001, message: 'The recipient does not accept messages.' }], echoed: words }, 400))
+    await gatewayCall(action({}))
+    h.answers.push(() => json({ errors: [{ code: 'InvalidInput', message: 'Text is not valid.' }], text: words }, 400))
+    await gatewayCall(action({ channel: 'AMAZON_SP', operation: 'messaging.confirmOrderDetails', connectionId: 'amz-A', url: 'https://sellingpartnerapi-eu.amazon.com/messaging/v1/orders/1/messages/confirmOrderDetails', body: JSON.stringify({ text: words }) }))
+    h.answers.push(() => new Response(`<R><Ack>Failure</Ack><Errors><LongMessage>Not allowed.</LongMessage></Errors><Body>${words}</Body></R>`, { status: 200 }))
+    await gatewayCall(action({ operation: 'trading.AddMemberMessageAAQToPartner', url: 'https://api.ebay.com/ws/api.dll', auth: 'none', body: `<R><Body>${words}</Body><RecipientID>test_rider</RecipientID></R>`, answerOk: (text) => !/Failure/.test(text) }))
+    expect(h.ledger).toHaveLength(3)
+    expect(h.ledger.map((row) => row.success)).toEqual([false, false, false])
+    expect(kept()).not.toMatch(/Marta|taglia|test_rider/)
+    expect(h.ledger[0].requestPayload).toMatchObject({ bytes: expect.any(Number) })
+    expect(h.ledger.map((row) => row.responsePayload.errors[0].message)).toEqual(['The recipient does not accept messages.', 'Text is not valid.', 'Not allowed.'])
+  })
+
+  it('the new personal keys are hidden in every other call too', () => {
+    expect(ledgerSafeBody({ senderUsername: 'test_rider', otherPartyUsername: 'x', messageText: words, orderId: '1' })).toEqual({ senderUsername: '[personal]', otherPartyUsername: '[personal]', messageText: '[personal]', orderId: '1' })
+  })
+})

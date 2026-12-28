@@ -19,11 +19,19 @@
 import { URGENCIES, romeKeyStart, urgencyOf, urgencyShipByWhere, urgencyWindows, type Urgency } from './ship-by-urgency.js'
 import prisma from '../../db.js'
 import { voidUnconfirmedIds } from './void-unconfirmed.js'
+import { askField, asksOf } from './ask-first.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
+import { doesNotWaitWhere, hiddenUntil, hasPrintedLabel, hiddenWhere, notHiddenWhere, standsStill, WAIT_SELECT, type WaitRow } from './order-wait.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
+import { notPaidIds, openPayments } from '../orders/unpaid.js'
+import { isStillPaid, notStillPaidWhere, stillPaidWhere } from './label-still-paid.js'
+import { CUSTOMS_PRODUCT, customsGaps, customsPieces, customsWords, leavesTheEu } from './customs-goods.js'
+import { parcelWeightGrams } from './parcel-weight.js'
+import { addressMovedWhere, addressNotMovedWhere, isAddressMoved } from '../orders/address-moved.js'
 import { parcelLines } from './parcel-lines.js'
 import { ORDER_FLAG_SELECT, productWeightGrams, rowDisplay, withoutOrderMetadata } from './row-display.js'
+import { linePrices } from '../orders/line-money.js'
 
 function safeNum(v: unknown, fallback?: number): number | undefined {
   if (v == null) return fallback
@@ -58,8 +66,9 @@ export function pendingOrdersWhere(q: any, options: { amazonShips?: 'exclude' | 
 
   const where: any = {
     // Part shipments — an order whose held parcel waits for stock stays on the On hold tab after its first parcel left
-    // (Nexus then sets PARTIALLY_SHIPPED).
-    status: { in: (options.shipments === 'onHold' ? ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED'] : ['PENDING', 'PROCESSING']) as any[] },
+    // (Nexus then sets PARTIALLY_SHIPPED). An order that is itself "On hold" stands there too: its held parcel was counted on
+    // the tile and the list behind the tile was empty.
+    status: { in: (options.shipments === 'onHold' ? ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED', 'ON_HOLD'] : ['PENDING', 'PROCESSING']) as any[] },
     // Exclude orders that already have an active shipment. Cancelled
     // shipments don't count — operator may have voided + needs to
     // re-create from scratch.
@@ -100,13 +109,21 @@ export function pendingOrdersWhere(q: any, options: { amazonShips?: 'exclude' | 
   return { where: options.amazonShips === 'only' ? { AND: [where, AMAZON_SHIPS_WHERE] } : where, now, t24, t48, t7d }
 }
 
+/** The orders that can be sent now or once their goods are here: in the queue, not put aside, and paid (or paid on delivery). */
+export async function toShipWhere(now: Date) {
+  return { AND: [pendingOrdersWhere({}).where, notHiddenWhere(now), { id: { notIn: await notPaidIds() } }] }
+}
+
 /** The ship queue's page, filters and counts, exactly as GET /fulfillment/outbound/pending-orders answers them. */
 export async function pendingOrdersQueue(q: any) {
   const page = Math.max(1, safeNum(q.page, 1) ?? 1)
   const pageSize = Math.min(200, safeNum(q.pageSize, 50) ?? 50)
   const sort = (q.sort as string) || 'ship-by-asc'
 
-  const { where, now, t24, t48, t7d } = pendingOrdersWhere(q)
+  const { where: filtered, now, t24, t48, t7d } = pendingOrdersWhere(q)
+  // A parcel that waits is not to ship: this answer has no word for it, so it leaves the order out.
+  const free = doesNotWaitWhere(now)
+  const where: any = { AND: [filtered, free] }
 
   // Sort. Postgres sorts NULLs last for ASC by default in Prisma 5+.
   let orderBy: any = [{ shipByDate: 'asc' }, { purchaseDate: 'asc' }]
@@ -150,13 +167,14 @@ export async function pendingOrdersQueue(q: any) {
   // serialize Decimal → number to keep the wire shape JSON-safe
   // (D.2 lesson — see TECH_DEBT.md on Decimal+gzip).
   const decorated = items.map(({ shippingAddressOverride, ...o }) => {
+    const prices = linePrices(o)
     const totalQuantity = o.items.reduce((n, it) => n + it.quantity, 0)
     return {
       ...o,
       // The effective ship-to country (the Nexus override, else the channel's, in any spelling).
       shipToCountry: shipToCountryOf({ shippingAddress: o.shippingAddress, shippingAddressOverride }),
       totalPrice: Number(o.totalPrice),
-      items: o.items.map((it) => ({ ...it, price: Number(it.price) })),
+      items: o.items.map((it, i) => ({ ...it, ...prices[i] })),
       itemCount: o.items.length,
       totalQuantity,
       urgency: urgencyOf(o.shipByDate, { now, tomorrowStart: t24, dayAfterStart: t48, weekEnd: t7d }),
@@ -166,19 +184,20 @@ export async function pendingOrdersQueue(q: any) {
   // Counts — cheap aggregate queries against the same base where
   // (minus the urgency filter so the count chips reflect "of all
   // pending orders matching channel/search, how many overdue?").
-  const baseWhere: any = { ...where }
-  delete baseWhere.AND
-  delete baseWhere.OR
+  const base: any = { ...filtered }
+  delete base.AND
+  delete base.OR
   // Re-apply non-urgency clauses
   if (q.search?.trim()) {
     const s = q.search.trim()
-    baseWhere.OR = [
+    base.OR = [
       { channelOrderId: { contains: s, mode: 'insensitive' } },
       { customerName: { contains: s, mode: 'insensitive' } },
       { customerEmail: { contains: s, mode: 'insensitive' } },
       { items: { some: { sku: { contains: s, mode: 'insensitive' } } } },
     ]
   }
+  const baseWhere: any = { AND: [base, free] }
 
   const [overdue, today, tomorrow, thisWeek, later, unknown, byChannelRows] =
     await Promise.all([
@@ -210,7 +229,7 @@ export async function pendingOrdersQueue(q: any) {
 
 // ── Outbound T5 — the Ship queue's tabs ─────────────────────────────────────────────────────────────────────────────
 
-export const SHIP_QUEUE_TABS = ['ready', 'waiting', 'held', 'snoozed'] as const
+export const SHIP_QUEUE_TABS = ['ready', 'waiting', 'unpaid', 'held', 'snoozed'] as const
 export type ShipQueueTab = (typeof SHIP_QUEUE_TABS)[number]
 
 /**
@@ -223,18 +242,18 @@ export function parseShipQueueTab(value: unknown): ShipQueueTab | null {
   if (v === 'waiting' || v === 'waitingstock' || v === 'waiting-stock') return 'waiting'
   if (v === 'held' || v === 'hold' || v === 'onhold' || v === 'on-hold') return 'held'
   if (v === 'snoozed') return 'snoozed'
+  if (v === 'unpaid' || v === 'notpaid' || v === 'not-paid') return 'unpaid'
   return 'ready'
 }
-
-const notSnoozed = (now: Date) => ({ OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }] })
 
 /**
  * Outbound T6 — the Outbound nav badge (GET /sidebar/counts → operations.shipQueue): the orders on the Ready and
  * Waiting for stock tabs, one count. Ready and Waiting split the not-snoozed queue by stock, so together they are the
- * queue's base (no filters) minus the snoozed: one COUNT, no readiness read. On hold and Snoozed are left out.
+ * queue's base (no filters) minus the snoozed and the ones that are not paid yet: one COUNT, no readiness read. On hold, Not
+ * paid yet and Snoozed are left out.
  */
-export function shipQueueToShipCount(now: Date = new Date()): Promise<number> {
-  return prisma.order.count({ where: { AND: [pendingOrdersWhere({}).where, notSnoozed(now)] } })
+export async function shipQueueToShipCount(now: Date = new Date()): Promise<number> {
+  return prisma.order.count({ where: await toShipWhere(now) })
 }
 
 /**
@@ -242,10 +261,13 @@ export function shipQueueToShipCount(now: Date = new Date()): Promise<number> {
  * as the legacy answer, plus `counts.tabs` and per-order stock readiness (ship-readiness.ts).
  *   ready    no live shipment, not snoozed, stock covers every line
  *   waiting  no live shipment, not snoozed, stock short (or a line with no product link)
+ *   unpaid   no live shipment, not snoozed, and the channel says: not paid (orders/unpaid.ts); never in the two above
  *   held     the order's shipment is ON_HOLD (release it to ship)
- *   snoozed  no live shipment, shipSnoozedUntil in the future
+ *   snoozed  no live shipment, hidden until later, or its parcel waits (order-wait.ts; `wait` says why)
  * `counts.tabs` follows every filter (urgency too); the urgency / channel counts are for the chosen tab, without the
  * urgency filter, as in the legacy answer. READ ONLY.
+ * `askFirst` on a row: why a person must look at this order first (ask-first.ts). `?askFirst=out` ("Select all n matching") leaves these
+ * orders out of the rows and of `total`, and `leftOut` says how many they are; the counts stay as they are.
  */
 export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   const page = Math.max(1, safeNum(q.page, 1) ?? 1)
@@ -260,26 +282,32 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   const heldBase = pendingOrdersWhere(noUrgency, { shipments: 'onHold' }).where
 
   // Readiness over the whole competing queue (no channel / search / urgency filter: they all share the stock).
-  const { readiness, readyIds, shortIds } = await loadShipReadiness(
+  const [{ readiness, readyIds, shortIds, notPaidIds: unpaidIds }, payments] = await Promise.all([loadShipReadiness(
     pendingOrdersWhere({}).where,
     pendingOrdersWhere({}, { shipments: 'onHold' }).where,
     now,
-  )
+  ), openPayments()])
 
   // Held orders have a shipment, so they are never in the other three (whose base is "no live shipment").
   const tabClause = {
-    ready: { AND: [notSnoozed(now), { id: { in: readyIds } }] },
-    waiting: { AND: [notSnoozed(now), { id: { in: shortIds } }] },
-    snoozed: { shipSnoozedUntil: { gt: now } },
+    ready: { AND: [notHiddenWhere(now), { id: { in: readyIds } }] },
+    waiting: { AND: [notHiddenWhere(now), { id: { in: shortIds } }] },
+    unpaid: { AND: [notHiddenWhere(now), { id: { in: unpaidIds } }] },
+    snoozed: hiddenWhere(now),
   }
-  const where = tab === 'held' ? heldFiltered : { AND: [filtered.where, tabClause[tab]] }
+  // The rest of a part shipment ("Ship what we have") whose stock is here now: said on its row, and a filter of the On hold tab.
+  const restHereWhere = { id: { in: [...readiness].filter(([, r]) => r.stockState === 'READY').map(([id]) => id) }, shipments: { some: { status: 'ON_HOLD' as any, heldReason: 'Waiting for stock', deletedAt: null } } }
+  const matching = tab === 'held' ? (q.here === '1' ? { AND: [heldFiltered, restHereWhere] } : heldFiltered) : { AND: [filtered.where, tabClause[tab]] }
+  const out = q.askFirst === 'out' ? [...(await asksOf((await prisma.order.findMany({ where: matching, select: { id: true } })).map((o) => o.id))).keys()] : null
+  const where = out?.length ? { AND: [matching, { id: { notIn: out } }] } : matching
   const countBase = tab === 'held' ? heldBase : { AND: [queueBase, tabClause[tab]] }
 
   let orderBy: any = [{ shipByDate: 'asc' }, { purchaseDate: 'asc' }]
   if (sort === 'value-desc') orderBy = [{ totalPrice: 'desc' }, { shipByDate: 'asc' }]
   else if (sort === 'age-desc') orderBy = [{ purchaseDate: 'asc' }, { shipByDate: 'asc' }]
 
-  const [total, items, ready, waiting, held, snoozed, overdue, today, tomorrow, thisWeek, later, unknown, byChannelRows] = await Promise.all([
+  const [restHere, total, items, ready, waiting, unpaid, held, snoozed, overdue, today, tomorrow, thisWeek, later, unknown, byChannelRows] = await Promise.all([
+    tab === 'held' ? prisma.order.count({ where: { AND: [heldFiltered, restHereWhere] } }) : 0,
     prisma.order.count({ where }),
     prisma.order.findMany({
       where,
@@ -307,6 +335,10 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
         createdAt: true,
         shipSnoozedUntil: true,
         shipSnoozedBy: true,
+        shipSnoozeKind: true,
+        shipSnoozeReason: true,
+        cancelOpen: true,
+        changeOpen: true,
         items: {
           select: { id: true, sku: true, quantity: true, productId: true, price: true },
         },
@@ -317,6 +349,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
     }),
     prisma.order.count({ where: { AND: [filtered.where, tabClause.ready] } }),
     prisma.order.count({ where: { AND: [filtered.where, tabClause.waiting] } }),
+    prisma.order.count({ where: { AND: [filtered.where, tabClause.unpaid] } }),
     prisma.order.count({ where: heldFiltered }),
     prisma.order.count({ where: { AND: [filtered.where, tabClause.snoozed] } }),
     prisma.order.count({ where: { AND: [countBase, { shipByDate: { lt: now } }] } }),
@@ -330,12 +363,17 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
 
   const unknownReadiness: ShipReadiness = { stockState: 'SHORT', shortUnits: 0, shortLines: [] }
   // Outbound v2 — every line's title · variant · photo and the order's tags (3 queries for the page).
-  const display = await rowDisplay({ productIds: items.flatMap((o: any) => o.items.map((it: any) => it.productId)), orderIds: items.map((o: any) => o.id) })
+  const [display, asks] = await Promise.all([
+    rowDisplay({ productIds: items.flatMap((o: any) => o.items.map((it: any) => it.productId)), orderIds: items.map((o: any) => o.id) }),
+    asksOf(out ? [] : items.map((o: any) => o.id)),
+  ])
   const decorated = items.map((o: any) => {
+    const prices = linePrices(o)
     const totalQuantity = o.items.reduce((n: number, it: any) => n + it.quantity, 0)
     const r = readiness.get(o.id) ?? unknownReadiness
-    const { shipments, shipSnoozedUntil, shipSnoozedBy, shippingAddressOverride, ...rest } = withoutOrderMetadata(o)
-    const snoozedNow = shipSnoozedUntil != null && shipSnoozedUntil.getTime() > now.getTime()
+    const { shipments, shipSnoozedUntil: _until, shipSnoozedBy, shipSnoozeKind: _kind, shipSnoozeReason: _reason, cancelOpen: _cancel, changeOpen: _change, shippingAddressOverride, ...rest } = withoutOrderMetadata(o)
+    const snoozedUntil = hiddenUntil(o, now)
+    const wait = standsStill(o, now)
     const { fulfilment, isBusinessOrder } = display.flags(o)
     return {
       ...rest,
@@ -344,15 +382,20 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
       // The effective ship-to country (the Nexus override, else the channel's, in any spelling).
       shipToCountry: shipToCountryOf({ shippingAddress: o.shippingAddress, shippingAddressOverride }),
       totalPrice: Number(o.totalPrice),
-      items: o.items.map((it: any) => ({ ...it, price: Number(it.price), ...display.line(it.productId) })),
+      items: o.items.map((it: any, i: number) => ({ ...it, ...prices[i], ...display.line(it.productId) })),
       itemCount: o.items.length,
       totalQuantity,
       urgency: urgencyOf(o.shipByDate, { now, tomorrowStart: t24, dayAfterStart: t48, weekEnd: t7d }),
       stockState: r.stockState,
       shortUnits: r.shortUnits,
       shortLines: r.shortLines,
-      snoozedUntil: snoozedNow ? shipSnoozedUntil : null,
-      snoozedBy: snoozedNow ? shipSnoozedBy : null,
+      snoozedUntil,
+      snoozedBy: snoozedUntil ? shipSnoozedBy : null,
+      // The parcel itself waits (the buyer was asked, or somebody holds it): no shipment, no label until then.
+      ...(wait ? { wait: { kind: wait.kind, reason: wait.reason } } : {}),
+      // Not paid yet, or paid at the door: said on the row, whatever tab it stands on.
+      ...(payments.has(o.id) ? { payment: payments.get(o.id)! } : {}),
+      ...askField(asks, o.id),
       ...(tab === 'held'
         ? { hold: shipments?.[0] ? { shipmentId: shipments[0].id, heldAt: shipments[0].heldAt, reason: shipments[0].heldReason, warehouseCode: shipments[0].warehouse?.code ?? null } : null }
         : {}),
@@ -369,7 +412,8 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
     page,
     pageSize,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    counts: { overdue, today, tomorrow, thisWeek, later, unknown, byChannel, tabs: { ready, waiting, held, snoozed } },
+    ...(out ? { leftOut: out.length } : {}),
+    counts: { overdue, today, tomorrow, thisWeek, later, unknown, byChannel, tabs: { ready, waiting, unpaid, held, snoozed }, ...(tab === 'held' ? { restHere } : {}) },
   }
 }
 
@@ -410,7 +454,7 @@ export function parseShipmentsTab(value: unknown): ShipmentTab | null {
  *   in_transit     SHIPPED, IN_TRANSIT, and not an exception (no failed upload, no exception scan, not 72 h unscanned)
  *   delivered      DELIVERED
  *   exceptions     the last scan is EXCEPTION / DELIVERY_ATTEMPTED / RETURNED_TO_SENDER and the shipment is neither
- *                  DELIVERED nor CANCELLED; or RETURNED; or the tracking upload to the channel failed
+ *                  DELIVERED nor CANCELLED; or RETURNED; or cancelled with a label that is still paid; or printed before the buyer changed the address; or the tracking upload to the channel failed
  *                  (trackingPushError, not CANCELLED); or LABEL_PRINTED with no pickup 48 h after the label; or a
  *                  Sendcloud shipment SHIPPED with no carrier scan for 72 h (only Sendcloud sends scans)
  *   bin            deletedAt set
@@ -431,6 +475,7 @@ export function shipmentTabWhere(tab: ShipmentTab, now: Date): any {
         AND: [
           { OR: [{ lastTrackingCode: null }, { lastTrackingCode: { notIn: [...EXCEPTION_TRACKING_CODES] } }] },
           { OR: [{ labelPrintedAt: { gte: labelCutoff } }, { labelPrintedAt: null, createdAt: { gte: labelCutoff } }] },
+          addressNotMovedWhere,
         ],
       }
     }
@@ -466,6 +511,8 @@ export function shipmentTabWhere(tab: ShipmentTab, now: Date): any {
         OR: [
           { lastTrackingCode: { in: [...EXCEPTION_TRACKING_CODES] }, status: { notIn: ['DELIVERED', 'CANCELLED'] } },
           { status: 'RETURNED' },
+          stillPaidWhere,
+          addressMovedWhere,
           { trackingPushError: { not: null }, status: { not: 'CANCELLED' } },
           {
             status: 'LABEL_PRINTED',
@@ -484,10 +531,11 @@ export function shipmentTabWhere(tab: ShipmentTab, now: Date): any {
 
 /** Why a shipment is on the Exceptions tab (Outbound v2, the Shipments screen's reason column). */
 export type ExceptionReason =
-  | 'EXCEPTION' | 'DELIVERY_ATTEMPTED' | 'RETURNED_TO_SENDER' | 'RETURNED' | 'UPLOAD_FAILED' | 'NO_PICKUP_48H' | 'NO_SCAN_72H'
+  | 'EXCEPTION' | 'DELIVERY_ATTEMPTED' | 'RETURNED_TO_SENDER' | 'RETURNED' | 'LABEL_STILL_PAID' | 'LABEL_OUTDATED' | 'UPLOAD_FAILED' | 'NO_PICKUP_48H' | 'NO_SCAN_72H'
 
 export interface ExceptionReasonRow {
   status: string
+  heldReason?: string | null
   deletedAt?: Date | null
   lastTrackingCode?: string | null
   lastTrackingAt?: Date | null
@@ -510,6 +558,10 @@ export function exceptionReasonOf(row: ExceptionReasonRow, now: Date): Exception
     return code as ExceptionReason
   }
   if (row.status === 'RETURNED') return 'RETURNED'
+  // Its order is cancelled and nobody took the label back (label-still-paid.ts).
+  if (isStillPaid(row)) return 'LABEL_STILL_PAID'
+  // The buyer changed the address at the shop after the label was printed (orders/address-moved.ts).
+  if (isAddressMoved(row)) return 'LABEL_OUTDATED'
   if (row.trackingPushError != null && row.status !== 'CANCELLED') return 'UPLOAD_FAILED'
   if (row.status === 'LABEL_PRINTED' && (row.labelPrintedAt ? before(row.labelPrintedAt, LABEL_NO_PICKUP_HOURS) : before(row.createdAt, LABEL_NO_PICKUP_HOURS))) {
     return 'NO_PICKUP_48H'
@@ -537,7 +589,7 @@ export function parseShipmentStages(value: unknown): ShipmentStage[] {
 
 /** Every exception reason, in `exceptionReasonOf`'s order. */
 export const EXCEPTION_REASONS: readonly ExceptionReason[] = [
-  'EXCEPTION', 'DELIVERY_ATTEMPTED', 'RETURNED_TO_SENDER', 'RETURNED', 'UPLOAD_FAILED', 'NO_PICKUP_48H', 'NO_SCAN_72H',
+  'EXCEPTION', 'DELIVERY_ATTEMPTED', 'RETURNED_TO_SENDER', 'RETURNED', 'LABEL_STILL_PAID', 'LABEL_OUTDATED', 'UPLOAD_FAILED', 'NO_PICKUP_48H', 'NO_SCAN_72H',
 ]
 
 /** `reason` from the query: a comma list of ExceptionReason, any case, `-` or `_`; unknown words dropped. */
@@ -549,7 +601,7 @@ export function parseExceptionReasons(value: unknown): ExceptionReason[] {
 
 /**
  * The `where` of the shipments whose `exceptionReasonOf` is exactly `reason`: that rule's own test AND "not" every rule
- * before it (the function's order: scan code › RETURNED › upload failed › no pickup 48 h › no scan 72 h), so a row
+ * before it (the function's order: scan code › RETURNED › label still paid › new address after the label › upload failed › no pickup 48 h › no scan 72 h), so a row
  * matches one reason only and Σ over the reasons = the Exceptions tab. Live rows only.
  * The "not" clauses are written out NULL-safe: a plain NOT over `lastTrackingCode IN (…)` is NULL for a row with no
  * scan, and SQL would drop that row.
@@ -568,6 +620,8 @@ export function exceptionReasonWhere(reason: ExceptionReason, now: Date): any {
       isNot: { OR: [{ lastTrackingCode: null }, { lastTrackingCode: { notIn: codes } }, { status: { in: ['DELIVERED', 'CANCELLED'] } }] },
     },
     { reasons: ['RETURNED'], is: { status: 'RETURNED' }, isNot: { status: { not: 'RETURNED' } } },
+    { reasons: ['LABEL_STILL_PAID'], is: stillPaidWhere, isNot: notStillPaidWhere },
+    { reasons: ['LABEL_OUTDATED'], is: addressMovedWhere, isNot: addressNotMovedWhere },
     {
       reasons: ['UPLOAD_FAILED'],
       is: { trackingPushError: { not: null }, status: { not: 'CANCELLED' } },
@@ -668,7 +722,7 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
       include: {
         items: true,
         warehouse: { select: { code: true, name: true } },
-        order: { select: { id: true, marketplace: true, channelOrderId: true, customerName: true, ...ORDER_FLAG_SELECT } },
+        order: { select: { id: true, marketplace: true, channelOrderId: true, customerName: true, ...WAIT_SELECT, ...ORDER_FLAG_SELECT } },
         trackingMessageLogs: { select: TRACKING_UPLOAD_SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1 },
       },
       orderBy,
@@ -680,8 +734,10 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
 
   // Outbound v2 — each line's title · variant · photo and the order's tags (3 queries for the page).
   const display = await rowDisplay({ productIds: items.flatMap((s) => s.items.map((it) => it.productId)), orderIds: items.map((s) => s.orderId) })
+  // Why a person must look at the order first (ask-first.ts), while its parcel is here and can still go.
+  const canStillGo = (s: { status: string; orderId: string | null }) => (tab === 'label_to_buy' || tab === 'label_printed' || tab === 'exceptions') && s.status !== 'CANCELLED' ? s.orderId : null
   // A label whose void has no known outcome (void-unconfirmed.ts): Mark shipped and Void are refused until checked.
-  const unconfirmed = await voidUnconfirmedIds(prisma, items)
+  const [unconfirmed, payments, asks] = await Promise.all([voidUnconfirmedIds(prisma, items), openPayments(), asksOf(items.map(canStillGo))])
   // Trash (board O21 "Moved to trash · by M. Prova"): who moved each row, from its newest soft-delete audit row.
   const binnedBy = tab === 'bin' ? await binnedByNames(items.map((s) => s.id)) : new Map<string, string | null>()
   return {
@@ -694,7 +750,10 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
       exceptionReason: exceptionReasonOf(s, now),
       trackingUpload: trackingMessageLogs[0] ?? null,
       items: s.items.map((it) => ({ ...it, ...display.line(it.productId) })),
-      order: s.order ? { ...withoutOrderMetadata(s.order), ...pickFlags(display.flags(s.order)) } : null,
+      ...waitField(s.order, now, hasPrintedLabel(s)),
+      ...(s.orderId && payments.has(s.orderId) ? { payment: payments.get(s.orderId)! } : {}),
+      ...askField(asks, canStillGo(s)),
+      order: s.order ? { ...withoutWaitColumns(withoutOrderMetadata(s.order)), ...pickFlags(display.flags(s.order)) } : null,
     })),
     total,
     page,
@@ -725,6 +784,15 @@ export async function binnedByNames(shipmentIds: readonly string[]): Promise<Map
   return new Map([...newest].map(([id, userId]) => [id, userId ? names.get(userId) ?? null : null]))
 }
 
+/** `wait` on a shipment that cannot be labelled or shipped now, because its order's parcel waits, a cancel or a change is open, or the buyer is blocked (`until` null: no end time; a printed label goes); nothing on any other. */
+function waitField(order: WaitRow | null | undefined, now = new Date(), printed = false): { wait?: { until: string | null; reason: string; blocked?: true } } {
+  const wait = order ? standsStill(order, now, { printed }) : null
+  return wait ? { wait: { until: wait.until?.toISOString() ?? null, reason: wait.reason, ...(wait.kind === 'BLOCKED' ? { blocked: true as const } : {}) } } : {}
+}
+function withoutWaitColumns<T extends WaitRow>({ shipByDate: _by, shipSnoozedUntil: _until, shipSnoozeKind: _kind, shipSnoozeReason: _reason, cancelOpen: _cancel, changeOpen: _change, ...order }: T) {
+  return order
+}
+
 /** The tags a shipment row shows for its order (isPrime is already the order's own column). */
 function pickFlags(flags: { fulfilment: string; isBusinessOrder: boolean }) {
   return { fulfilment: flags.fulfilment, isBusinessOrder: flags.isBusinessOrder }
@@ -738,16 +806,18 @@ function pickFlags(flags: { fulfilment: string; isBusinessOrder: boolean }) {
 export async function shipmentById(id: string) {
   const shipment = await prisma.shipment.findUnique({
     where: { id },
-    include: { items: true, warehouse: true },
+    include: { items: true, warehouse: true, order: { select: WAIT_SELECT } },
   })
   if (!shipment) return null
+  const { order, ...parcel } = shipment
   const productIds = shipment.items.map((it) => it.productId)
-  const [display, weights] = await Promise.all([rowDisplay({ productIds, orderIds: [] }), productWeightGrams(productIds)])
+  const [display, weights, payments, asks] = await Promise.all([rowDisplay({ productIds, orderIds: [] }), productWeightGrams(productIds), openPayments(), asksOf([parcel.orderId])])
+  const payment = parcel.orderId ? payments.get(parcel.orderId) : undefined
   const items = shipment.items.map((it) => ({ ...it, ...display.line(it.productId), unitWeightGrams: (it.productId && weights.get(it.productId)) ?? null }))
   const suggestedWeightGrams = items.length > 0 && items.every((it) => it.unitWeightGrams != null)
     ? items.reduce((sum, it) => sum + it.unitWeightGrams! * it.quantity, 0)
     : null
-  return { ...shipment, items, suggestedWeightGrams }
+  return { ...parcel, items, suggestedWeightGrams, ...waitField(order, new Date(), hasPrintedLabel(parcel)), ...(payment ? { payment } : {}), ...askField(asks, parcel.orderId) }
 }
 
 /** What GET /fulfillment/shipments/:id/rates answers: its status code and body. */
@@ -766,7 +836,7 @@ export async function shipmentRates(id: string, warn: (detail: Record<string, un
 
 /**
  * Outbound v2 — what a bulk rate read shares between its parcels: the carriers' rate-shop preferences (one read) and
- * Sendcloud's methods per weight | country (one carrier read for parcels of the same weight going to the same country).
+ * Sendcloud's methods per weight | country | warehouse (one carrier read for parcels of the same weight going to the same country).
  */
 export interface RatesMemo {
   prefs?: ReturnType<typeof readCarrierPrefs>
@@ -776,10 +846,11 @@ const readCarrierPrefs = () => prisma.carrier.findMany({ select: { code: true, p
 export const newRatesMemo = (): RatesMemo => ({ sendcloud: new Map() })
 
 type SendcloudModule = typeof import('../sendcloud/index.js')
-function sendcloudMethods(sendcloud: SendcloudModule, weightKg: number, country: string, memo?: RatesMemo) {
-  const read = async () => sendcloud.listShippingMethods(await sendcloud.resolveCredentials(), { weightKg, toCountry: country })
+/** On the account of the warehouse, as the label is bought. */
+function sendcloudMethods(sendcloud: SendcloudModule, weightKg: number, country: string, warehouseId: string | null, memo?: RatesMemo) {
+  const read = async () => sendcloud.listShippingMethods(await sendcloud.resolveCredentials(warehouseId), { weightKg, toCountry: country })
   if (!memo) return read()
-  const key = `${weightKg}|${country}`
+  const key = `${weightKg}|${country}|${warehouseId ?? ''}`
   let methods = memo.sendcloud.get(key)
   if (!methods) {
     methods = read()
@@ -812,10 +883,12 @@ export function chosenServiceRate<R extends { source: string; carrier: string; s
   return null
 }
 
-/** The rate shop for one shipment, and the service already chosen on it (the bulk read matches it). */
-async function loadShipmentRates(id: string, warn: (detail: Record<string, unknown>, message: string) => void, memo?: RatesMemo): Promise<{
+/** The rate shop for one shipment, and the service already chosen on it (the bulk read matches it). `typed`: grams on the scale that are not saved yet. */
+async function loadShipmentRates(id: string, warn: (detail: Record<string, unknown>, message: string) => void, memo?: RatesMemo, typed?: number): Promise<{
   answer: ShipmentRatesAnswer
   chosen: ChosenService
+  /** Why Sendcloud sells no label for it yet: customs asks for more (customs-goods.ts). */
+  customs?: string
 }> {
   const shipment = await prisma.shipment.findUnique({
     where: { id },
@@ -827,7 +900,7 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
           shippingAddressOverride: true,
           channel: true,
           channelOrderId: true,
-          items: { select: { id: true, quantity: true, amazonMetadata: true } },
+          items: { select: { id: true, sku: true, productId: true, quantity: true, amazonMetadata: true, product: { select: CUSTOMS_PRODUCT } } },
         },
       },
       items: { select: { orderItemId: true, quantity: true } },
@@ -841,7 +914,9 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
   if (!shipment.order) return { answer: { status: 400 as const, body: { error: 'Shipment has no order' } }, chosen }
 
   const country = shipToCountryOf(shipment.order) ?? 'IT'
-  const weightKg = (shipment.weightGrams ?? 1500) / 1000
+  // The weight the label is bought with (parcel-weight.ts): another one would ask for a price that is not sold.
+  const lines = parcelLines(shipment.order.items, shipment.items).lines
+  const weightGrams = parcelWeightGrams(typed ?? shipment.weightGrams, lines), weightKg = weightGrams / 1000
 
   const sendcloud = await import('../sendcloud/index.js')
   const rates: Array<{
@@ -882,7 +957,7 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
 
   if (includeSendcloud) {
     try {
-      const methods = await sendcloudMethods(sendcloud, weightKg, country, memo)
+      const methods = await sendcloudMethods(sendcloud, weightKg, country, shipment.warehouseId, memo)
       for (const m of methods) {
         rates.push({
           source: 'SENDCLOUD',
@@ -912,7 +987,7 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
       try {
         const buyShipping = await import('../amazon-pushback/buy-shipping.js')
         // Part shipments — the parcel's own lines (the whole order for a whole parcel).
-        const itemList = parcelLines(shipment.order.items, shipment.items).lines.map((it) => {
+        const itemList = lines.map((it) => {
           const meta = it.amazonMetadata as any
           return {
             orderItemId: meta?.OrderItemId ?? meta?.orderItemId ?? it.id,
@@ -930,7 +1005,7 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
             postalCode: wh.postalCode,
             countryCode: wh.country,
           },
-          weightGrams: shipment.weightGrams ?? Math.round(weightKg * 1000),
+          weightGrams,
         })
         for (const s of services) {
           rates.push({
@@ -951,7 +1026,8 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
   }
 
   rates.sort((a, b) => a.priceEur - b.priceEur)
-  return { answer: { status: 200 as const, body: { rates, weightKg, destinationCountry: country } }, chosen }
+  const gaps = leavesTheEu(country) ? customsGaps(await customsPieces(lines)) : []
+  return { answer: { status: 200 as const, body: { rates, weightKg, destinationCountry: country } }, chosen, ...(gaps.length ? { customs: customsWords(country, gaps) } : {}) }
 }
 
 /** The most parcels one bulk rate read takes. */
@@ -959,8 +1035,8 @@ export const BULK_RATES_MAX = 50
 const BULK_RATES_CONCURRENCY = 4
 
 export type BulkRate =
-  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode: string; source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING'; matched: 'SERVICE' | 'CHEAPEST' }
-  | { id: string; error: string }
+  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode: string; source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING'; matched: 'SERVICE' | 'CHEAPEST'; /** The channel says that the order is not paid: the page asks once before it buys. */ notPaid?: true; /** Why a person must look at the order first (ask-first.ts). */ askFirst?: string }
+  | { id: string; error: string; askFirst?: string }
 export type ShipmentRatesBulkAnswer = { status: 400; body: { error: string } } | { status: 200; body: { results: BulkRate[] } }
 
 /**
@@ -969,12 +1045,18 @@ export type ShipmentRatesBulkAnswer = { status: 400; body: { error: string } } |
  * (`'CHEAPEST'`), or `{ error }` in the rate shop's own words. 1–50 ids (repeats count once), 4 parcels at a time;
  * parcels of the same weight to the same country share one Sendcloud read. READ ONLY: nothing is bought.
  */
-export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<string, unknown>, message: string) => void): Promise<ShipmentRatesBulkAnswer> {
+export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<string, unknown>, message: string) => void, typedGrams?: unknown): Promise<ShipmentRatesBulkAnswer> {
   const list = Array.isArray(ids) ? Array.from(new Set(ids.filter((x): x is string => typeof x === 'string' && x.trim() !== ''))) : []
   if (list.length === 0 || list.length > BULK_RATES_MAX) {
     return { status: 400, body: { error: `Send between 1 and ${BULK_RATES_MAX} shipment ids.` } }
   }
+  // One parcel on the scale: the price for the weight that stands there, before it is saved.
+  const typed = list.length === 1 && typeof typedGrams === 'number' && Number.isInteger(typedGrams) && typedGrams > 0 && typedGrams <= 1_000_000 ? typedGrams : undefined
   const memo = newRatesMemo()
+  const [payments, parcels] = await Promise.all([openPayments(), prisma.shipment.findMany({ where: { id: { in: list } }, select: { id: true, orderId: true } })])
+  const notPaid = new Set(parcels.filter((p) => p.orderId && payments.get(p.orderId) === 'NOT_PAID').map((p) => p.id))
+  // Beside the carriers, who take longer: the reasons cost no time.
+  const reasons = asksOf(parcels.map((p) => p.orderId))
   const results: BulkRate[] = new Array(list.length)
   let next = 0
   const worker = async () => {
@@ -982,19 +1064,21 @@ export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<stri
       const index = next++
       const id = list[index]
       try {
-        const { answer, chosen } = await loadShipmentRates(id, warn, memo)
+        const { answer, chosen, customs } = await loadShipmentRates(id, warn, memo, typed)
         if (answer.status !== 200) { results[index] = { id, error: answer.body.error }; continue }
         const rates = answer.body.rates
         const service = chosenServiceRate(rates, chosen)
         const rate = service ?? rates[0]
+        if (rate?.source === 'SENDCLOUD' && customs) { results[index] = { id, error: customs }; continue }
         results[index] = rate
-          ? { id, priceEur: rate.priceEur, carrier: rate.carrier, serviceName: rate.serviceName, serviceCode: rate.serviceCode, source: rate.source, matched: service ? 'SERVICE' : 'CHEAPEST' }
+          ? { id, priceEur: rate.priceEur, carrier: rate.carrier, serviceName: rate.serviceName, serviceCode: rate.serviceCode, source: rate.source, matched: service ? 'SERVICE' : 'CHEAPEST', ...(notPaid.has(id) ? { notPaid: true as const } : {}) }
           : { id, error: 'No carrier offers a rate for this parcel.' }
       } catch (err: any) {
         results[index] = { id, error: err?.message ?? String(err) }
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(BULK_RATES_CONCURRENCY, list.length) }, worker))
-  return { status: 200, body: { results } }
+  const [asks] = await Promise.all([reasons, Promise.all(Array.from({ length: Math.min(BULK_RATES_CONCURRENCY, list.length) }, worker))])
+  const orderOf = new Map(parcels.map((p) => [p.id, p.orderId]))
+  return { status: 200, body: { results: results.map((r) => ({ ...r, ...askField(asks, orderOf.get(r.id)) })) } }
 }

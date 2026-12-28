@@ -1,0 +1,30 @@
+/* The cells of a return, layout only: the same in To do, All returns, the phone cards, the station and the windows. */
+.line { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; max-width: 100%; white-space: nowrap; }
+/* `max-width`: the second line of a picture cell lets nothing in it shrink, so without it the words were cut through a letter. */
+.cut { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strong { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.plain { font-weight: var(--nds-font-weight-normal); }
+/* The sign goes when the cell is narrow: the words say it, and a state is never cut. */
+.factBox { display: block; inline-size: 100%; min-width: 0; container-type: inline-size; }
+.glyph { display: grid; place-items: center; flex: none; inline-size: 26px; block-size: 26px; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); color: var(--nds-text-2); }
+.glyph[data-tone='danger'] { background: var(--nds-danger-soft); color: var(--nds-danger-text); }
+.glyph[data-tone='warning'] { background: var(--nds-warning-soft); color: var(--nds-warning-text); }
+.glyph[data-tone='info'] { background: var(--nds-info-soft); color: var(--nds-info-text); }
+.glyph[data-tone='success'] { background: var(--nds-success-soft); color: var(--nds-success-text); }
+.fact[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
+.fact[data-tone='warning'] { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.due { display: inline-flex; align-items: center; gap: var(--nds-space-4); min-width: 0; max-width: 100%; white-space: nowrap; }
+.due svg { flex: none; }
+.due b { font-weight: var(--nds-font-weight-semibold); }
+.due[data-tone='danger'] { color: var(--nds-danger-text); }
+.due[data-tone='warning'] { color: var(--nds-warning-text); }
+.left { min-width: 0; overflow: hidden; font-size: var(--nds-font-size-sm); text-overflow: ellipsis; }
+.said { display: inline-flex; align-items: center; gap: var(--nds-space-4); min-width: 0; max-width: 100%; }
+.said svg { flex: none; }
+.photos { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.none { color: var(--nds-text-2); }
+@container (max-width: 183px) { .factBox .glyph { display: none; } }
+/* The reason is never cut: a narrow column shows its shorter word alone (the buyer's English words stand on hover), a wide one the whole. */
+.whyBox { display: block; inline-size: 100%; min-width: 0; container-type: inline-size; }
+.small { display: none; }
+@container (max-width: 150px) { .whyBox .wide, .whyBox .plain { display: none; } .whyBox .small { display: inline; } }

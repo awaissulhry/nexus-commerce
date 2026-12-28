@@ -122,17 +122,19 @@ describe('switching to the photo plan keeps an eBay listing\'s own photos, laid 
     // ALT3 — the Nero sizes disagree: no axis and no sets; its gallery follows Shared.
     expect(layer(ids.alt3).plan).toEqual({ version: 1, axis: null, sets: {} })
     for (const key of [ids.alt2, ids.alt3]) expect(blocking(preview, layerKey(key))).toEqual([])
-    // ALT4 — nothing of its own: no layer, it follows the Shared photos as before.
-    expect(layer(ids.alt4)).toBeUndefined()
-    // Instrument control: the projection does block a listing whose values have no set — ALT4 follows a Shared layer with
-    // no axis (the family's colour applies) and no value sets (the library curation, as before this change).
-    expect(blocking(preview, layerKey(ids.alt4))).toEqual(expect.arrayContaining([expect.stringContaining('has no photos')]))
+    // ALT4 — nothing of its own: today eBay shows the Shared photos for every variation. Following the Shared layer, its colours
+    // would have no photos and block every publish, so it gets a layer that says exactly what eBay shows today (2026-12-25).
+    const today = { source: 'its photos of today', plan: { version: 1, axis: null, sets: { common: set(ids.cover, ids.n1, ids.n2, ids.g1) } } }
+    expect(layer(ids.alt4)).toMatchObject(today)
+    expect(blocking(preview, layerKey(ids.alt4))).toEqual([])
     // ALT5 — Product media before the adopted shell's builder rows; ALT6 — its eBay media draft before both (what Publish sends).
     expect(layer(ids.alt5)).toMatchObject({ source: 'Product media', plan: { sets: { common: set(ids.n1) } } })
     expect(layer(ids.alt6)).toMatchObject({ source: 'eBay media draft', plan: { sets: { common: set(ids.g1) } } })
     // ALT7 — an unreadable list is named and left out (the preview still works); ALT8 — a list of only a video is no list.
-    expect(layer(ids.alt7)).toBeUndefined()
-    expect(layer(ids.alt8)).toBeUndefined()
+    expect(layer(ids.alt7)).toMatchObject(today)
+    expect(layer(ids.alt8)).toMatchObject(today)
+    // A list that cannot be read is the one thing here a person must look at: the product does not start by itself.
+    expect(preview.decide).toEqual([{ key: layerKey(ids.alt7), changes: [], stops: [], notes: ['A saved photo list of this listing cannot be read.'] }])
     expect(preview.report).toEqual(expect.arrayContaining([
       'ALT3: variations with the same Colore show different photos, so it shows its gallery for every variation — as eBay does today.',
       'ALT7: 1 saved Product media list could not be read and was left out; that row shows the listing\'s photos.',

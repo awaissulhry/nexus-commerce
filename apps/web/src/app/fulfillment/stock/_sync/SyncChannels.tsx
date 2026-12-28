@@ -25,8 +25,8 @@ import { ModeBar } from './syncColumns'
 import { type ChannelCard, type HeldBanner, type NumberTile } from './syncModel'
 import s from './sync.module.css'
 
-export const PUBLISH_LATER = comingLater('no read gives each channel’s publish mode (Live or Dry run) yet')
-export const LAST_PUSH_LATER = comingLater('no read gives each channel’s last stock push and its failures in the last 24 h yet')
+export const PUBLISH_LATER = comingLater('you cannot see here yet if a channel is live or only a dry run')
+export const LAST_PUSH_LATER = comingLater('you cannot see here yet when stock was last sent to each channel')
 
 export const HOW_CHOSEN =
   'How each listing’s number is chosen, first rule wins: FBA is never pushed; a held channel policy holds it; a held listing holds it; a pin sends the pinned number; Follow sends what is available in the warehouses that feed that channel and market, minus the buffer, never below 0. No warehouse feeds it: Uncounted, nothing is sent (never a made-up 0).'
@@ -74,9 +74,10 @@ export interface ChannelTableProps {
 const CARD_KEY = (c: ChannelCard) => c.channel
 
 export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease, heldReason, reading }: ChannelTableProps) {
+  // Together 1,144 px: whole on a 1280 screen (its box is 1,146). On a wider one every column grows by its share.
   const columns = useMemo<Array<Column<ChannelCard>>>(() => [
     {
-      key: 'channel', label: 'Channel', width: 120,
+      key: 'channel', label: 'Channel', width: 104,
       render: (c) => (
         <span className={s.chanName}>
           <b>{c.label}</b>
@@ -85,7 +86,7 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
       ),
     },
     {
-      key: 'state', label: <TipText help={PUBLISH_LATER}>Publish · stock sync</TipText>, width: 190,
+      key: 'state', label: <TipText help={PUBLISH_LATER}>Publish · stock sync</TipText>, width: 158,
       render: (c) => (
         <span className={s.chanState}>
           <TipText help={PUBLISH_LATER}><Tag tone="neutral">Publish: coming later</Tag></TipText>
@@ -95,10 +96,10 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
         </span>
       ),
     },
-    { key: 'modes', label: 'Rows by mode', width: 190, render: (c) => <ModeBar byMode={c.byMode} /> },
-    { key: 'push', label: 'Last push · failures 24 h', width: 170, render: () => <TipText help={LAST_PUSH_LATER}><span className={s.later}>Coming later</span></TipText> },
+    { key: 'modes', label: 'Rows by mode', width: 168, render: (c) => <ModeBar byMode={c.byMode} /> },
+    { key: 'push', label: 'Last push · failures 24 h', width: 156, render: () => <TipText help={LAST_PUSH_LATER}><span className={s.later}>Coming later</span></TipText> },
     {
-      key: 'markets', label: 'Markets · new listings', width: 180,
+      key: 'markets', label: 'Markets · new listings', width: 166,
       render: (c) => (
         <span className={s.twoLine}>
           <span className={s.markets}>
@@ -108,9 +109,9 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
         </span>
       ),
     },
-    { key: 'note', label: 'Note', width: 200, render: (c) => <span className={s.note}>{c.held ? 'Held: quantities are not sent here; listings keep selling at the last number.' : c.note ?? ''}</span> },
+    { key: 'note', label: 'Note', width: 150, render: (c) => <span className={s.note}>{c.held ? 'Held: quantities are not sent here; listings keep selling at the last number.' : c.note ?? ''}</span> },
     {
-      key: 'actions', label: '', align: 'right', width: 250, stickyRight: true,
+      key: 'actions', label: '', align: 'right', width: 242, stickyRight: true,
       render: (c) => (
         <span className={s.rowActions}>
           <Link href={pushHref} className="nds-cell-title-link">Push health</Link>
@@ -133,7 +134,7 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
 
 export function NumbersFold({ tiles, routesHref }: { tiles: readonly NumberTile[]; routesHref: string }) {
   const [open, setOpen] = useState(false)
-  const metrics: Metric[] = tiles.map((t) => ({ label: t.label, value: t.value ?? '…', title: t.help }))
+  const metrics: Metric[] = tiles.map((t) => ({ label: t.label, value: t.value?.toLocaleString('en-GB') ?? '…', title: t.help }))
   return (
     <section className={s.numbers} aria-label="Numbers">
       <div className={s.numbersHead}>
@@ -143,7 +144,7 @@ export function NumbersFold({ tiles, routesHref }: { tiles: readonly NumberTile[
         {!open && (
           <span className={s.numbersLine}>
             {tiles.map((t, i) => (
-              <span key={t.key}>{i > 0 ? ' · ' : ''}<TipText help={t.help}><span>{t.label} <b>{t.value ?? '…'}</b></span></TipText></span>
+              <span key={t.key}>{i > 0 ? ' · ' : ''}<TipText help={t.help}><span>{t.label} <b>{t.value?.toLocaleString('en-GB') ?? '…'}</b></span></TipText></span>
             ))}
           </span>
         )}

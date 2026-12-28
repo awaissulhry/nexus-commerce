@@ -2,7 +2,8 @@
  * Outbound v2 (ov2/api-buyer-draft) — "Contact buyer" on the Outbound screens (order popup, Ship queue) saves a DRAFT a
  * person sends later; this page never sends (services/comms/buyer-message.service.ts; no database call here).
  *
- *   POST /api/orders/:id/buyer-messages/draft  { template?, message? }  → the draft, or 400 { error } with the same
+ *   POST /api/orders/:id/buyer-messages/draft  { template?, message? }  → the draft and its chat (`threadId`: Messages opens
+ *                                              it, Send stands there), or 400 { error } with the same
  *                                              sentence a send would refuse with (Amazon needs a template, opted-out
  *                                              buyer, no e-mail on file, unknown order, …). orders.edit; one draft per
  *                                              Idempotency-Key (COMMAND_SCOPES 'buyer-message-draft').

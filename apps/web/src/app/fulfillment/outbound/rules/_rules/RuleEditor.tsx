@@ -136,7 +136,7 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
         footer={(
           <>
             <Button onClick={requestClose} heldReason={saving ? 'Saving…' : null}>Cancel</Button>
-            <Button variant="primary" onClick={() => void save()} heldReason={saving ? 'Saving…' : null}>Save rule</Button>
+            <Button variant="primary" onClick={() => void save()} heldReason={saving ? 'Saving…' : !isNew && !isDirty(form, start) ? 'Nothing is changed yet.' : null}>Save rule</Button>
           </>
         )}
       >
@@ -214,7 +214,7 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
                 </Select>
               </Field>
               <Field label="SKU list" hint="Comma between; capitals do not matter">
-                <Input {...text('skus')} placeholder="XAVIA-HLM-WHT-M, XAVIA-HLM-WHT-L" />
+                <Input {...text('skus')} placeholder="JACKET-BLK-M, JACKET-BLK-L" />
               </Field>
             </div>
           </section>

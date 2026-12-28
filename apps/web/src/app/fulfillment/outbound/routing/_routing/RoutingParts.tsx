@@ -28,7 +28,7 @@ export function MethodTag({ method }: { method: string }) {
 }
 
 export function ShipsFrom({ code, name }: { code: string; name: string }) {
-  return <IdentityCell noImage title={code} sub={<span>{name}</span>} />
+  return <IdentityCell noImage title={code} sub={name} />
 }
 
 export const ScoreWarehouseCell = memo(function ScoreWarehouseCell({ data }: ICellRendererParams<ScoreRow>) {

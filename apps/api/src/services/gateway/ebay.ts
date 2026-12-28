@@ -14,8 +14,9 @@ const READ_POSTS = /\/(bulk_get_[a-z_]+|search[a-z_]*|translate|find)$/
  * Actions with their own switch (GatewayRequest.kind 'action'): refunds, shipping fulfilments,
  * cancellations, returns, feedback, labels (NEXUS_ENABLE_EBAY_SHIP_CONFIRM, …_ORDER_CANCEL), and marketing —
  * promotions, markdowns, Promoted Listings (NEXUS_EBAY_MARKDOWN_LIVE, NEXUS_EBAY_VOLUME_LIVE, the ads gate).
+ * An answer to a buyer (commerce/message; NEXUS_ENABLE_EBAY_MESSAGING and NEXUS_MESSAGES_LIVE_ROUTES) is one too.
  */
-const ACTION_PATHS = /^\/(sell\/fulfillment|post-order|sell\/logistics|commerce\/feedback|sell\/marketing)\//
+const ACTION_PATHS = /^\/(sell\/fulfillment|post-order|sell\/logistics|commerce\/feedback|commerce\/message|sell\/marketing)\//
 
 export function ebayKind(method: string, url: string): GatewayRequest['kind'] {
   if (method.toUpperCase() === 'GET') return 'read'

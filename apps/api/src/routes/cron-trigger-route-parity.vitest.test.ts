@@ -1,5 +1,5 @@
 /**
- * ADS AUTONOMY W4-8 — POST /sync-logs/cron/:jobName/trigger (the Sync Logs hub's and the Ads Control Room's "Run now")
+ * ADS AUTONOMY W4-8 — POST /sync-logs/cron/:jobName/trigger (Channels › Activity's and the Ads Control Room's "Run now")
  * answers byte for byte as before its logic moved into startCronByHand (sync-logs/cron-trigger.service.ts), which Claude's
  * run-ad-engine-now uses to start an engine: one path, never a second.
  *

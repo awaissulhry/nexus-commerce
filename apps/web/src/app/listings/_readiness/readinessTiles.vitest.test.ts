@@ -27,14 +27,14 @@ describe('the tiles ⇄ the state', () => {
   it('the numbers are the API’s stats, one state per tile', () => {
     expect(READINESS_TILES.map((t) => tileCount(stats, t))).toEqual([1240, 310, 420, 380, 100, 30])
   })
-  it('one row (2026-10-26): All · Blocked · Warnings with live data (Live · Errors follow); Ready and Not set up without it', () => {
+  it('one row (2026-10-26): All · Blocked · Warnings with live data (Live · Errors follow); Ready and Not listed without it', () => {
     expect(rowReadinessTiles(true)).toEqual(['all', 'blocked', 'warn'])
     expect(rowReadinessTiles(false)).toEqual(['all', 'blocked', 'warn', 'ready', 'absent'])
   })
   it('Filters › Readiness offers every state in the design system’s words; an older notChecked link stays readable', () => {
     expect(readinessFilterOptions('').map((o) => o.value)).toEqual(['', 'blocked', 'warn', 'ready', 'absent', 'notComputed'])
-    expect(readinessFilterOptions('').map((o) => o.label)).toEqual(['All', 'Blocked', 'Warnings', 'Ready', 'Not set up', 'Not computed'])
-    expect(readinessFilterOptions('notChecked').at(-1)).toEqual({ value: 'notChecked', label: 'Not set up or not computed' })
+    expect(readinessFilterOptions('').map((o) => o.label)).toEqual(['All', 'Blocked', 'Warnings', 'Ready', 'Not listed', 'Not computed'])
+    expect(readinessFilterOptions('notChecked').at(-1)).toEqual({ value: 'notChecked', label: 'Not listed or not computed' })
   })
   it('the toolbar counts the listings under the current state', () => {
     expect(listingsInView(stats, '')).toBe(1240)
@@ -47,13 +47,13 @@ describe('the tiles ⇄ the state', () => {
 
 describe('the tiles’ words are the design system’s', () => {
   it('every state tile uses readinessMeta: one state, one name, as on the chips', () => {
-    for (const state of ['blocked', 'warn', 'ready', 'absent', 'notComputed'] as const) expect(tileLabel(state)).toBe(readinessMeta(state, 'scope').label)
+    for (const state of ['blocked', 'warn', 'ready', 'notComputed'] as const) expect(tileLabel(state)).toBe(readinessMeta(state, 'scope').label)
     expect(tileLabel('all')).toBe('All')
-    expect(tileLabel('absent')).toBe('Not set up')
+    expect(tileLabel('absent')).toBe('Not listed')
     expect(tileLabel('notComputed')).toBe('Not computed')
   })
   it('the grey tiles say what they hold', () => {
-    expect(tileHint('absent')).toBe('nothing set up yet')
+    expect(tileHint('absent')).toBe('nothing on that market')
     expect(tileHint('notComputed')).toBe('checked within minutes')
   })
   it('the dots follow the readiness tones', () => {

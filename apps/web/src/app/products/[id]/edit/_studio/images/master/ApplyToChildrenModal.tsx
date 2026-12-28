@@ -22,6 +22,7 @@ import { useCallback, useState } from 'react'
 import { Modal } from '@/design-system/components'
 import { Button, Radio } from '@/design-system/primitives'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { apiSend, routes, type ApiResult } from '../api'
 import { writeSubject } from '../imageWrites'
 import styles from './duplicates.module.css'
@@ -74,6 +75,7 @@ export function ApplyToChildrenModal({
 
   if (!open) return null
 
+  const words = mode === 'replace' ? `Replace images on ${childCount} SKUs` : `Add to ${childCount} SKUs`
   return (
     <Modal
       open
@@ -88,7 +90,7 @@ export function ApplyToChildrenModal({
           <>
             <Button size="sm" variant="ghost" disabled={running} onClick={() => setConfirming(false)}>Back</Button>
             <Button size="sm" variant="primary" disabled={running} onClick={() => void run()}>
-              {running ? 'Applying…' : mode === 'replace' ? `Replace images on ${childCount} SKUs` : `Add to ${childCount} SKUs`}
+              <SteadyWords now={running ? 'Applying…' : words} all={[words, 'Applying…']} />
             </Button>
           </>
         ) : (

@@ -47,7 +47,7 @@ export const LOG_LIMIT = 50
 export const LOG_PERMISSION = 'orders.routing.manage'
 export const LOG_PERMISSION_NAME = 'Manage order routing'
 export const LOG_FOOT_NOTE = 'A decision is saved each time a shipment is created.'
-export const MORE_FILTERS_HELD = comingLater('the log read filters by method only')
+export const MORE_FILTERS_HELD = comingLater('more filters. Today: by method only')
 export const TABS_LABEL = 'Warehouse routing'
 
 /** The keys of the page: 1–2 pick a tab (the info icon of each tab lists them). */

@@ -11,6 +11,7 @@ import {
   newStep,
   ruleBody,
   saveHeld,
+  stepAsks,
   type RuleForm,
   type StoredRule,
   type TemplateRow,
@@ -70,6 +71,27 @@ describe('Wait for approval', () => {
     const form = formFromRule(stored({ actions: [{ ...(stored().actions as object[])[0], requireApproval: false }] }), templates)
     expect(form.approval).toBe(false)
     expect(approvalBanner(false, { prices: true, stock: false })).toMatchObject({ tone: 'warning', title: 'Price changes will run without a person' })
+  })
+})
+
+describe('a price a rule sets', () => {
+  const step = (over: object) => ({ ...newStep('create_bulk_job'), productType: 'Helmet', how: 'ABSOLUTE', ...over })
+  const held = (over: object) => saveHeld({ ...NEW_RULE_FORM, name: 'Rule', steps: [step(over)] }, ok)
+  const sent = (over: object) => (ruleBody({ ...NEW_RULE_FORM, name: 'Rule', steps: [step(over)] }, templates).actions[0] as { actionPayload: { value: number } }).actionPayload.value
+  it('🔴 "Set to € 1.200" is asked, never a price of 1.20', () => {
+    expect(held({ value: '1.200' })).toBe('Action 1: 1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
+    expect(held({ how: 'DELTA', value: '-1.200' })).toBe('Action 1: -1.200 can be -1200 or -1,2. Type -1200 or -1,2.')
+    expect(held({ value: 'ten' })).toBe('Action 1: enter a number')
+    expect([stepAsks(step({ value: '1.200' })), stepAsks(step({ value: '1200' })), stepAsks(step({ how: 'PERCENT', value: '1.200' }))]).toEqual(['1.200 can be 1200 or 1,2. Type 1200 or 1,2.', undefined, undefined])
+    expect([held({ value: '1.234,50' }), sent({ value: '1.234,50' }), sent({ how: 'DELTA', value: '-2,50' })]).toEqual([null, 1234.5, -2.5])
+    expect(sent({ how: 'PERCENT', value: '1.250' })).toBe(1.25)
+    expect(sent({ jobKind: 'INVENTORY_UPDATE', value: '1.200' })).toBe(1200)
+  })
+  it('🔴 the number of a template too: "2,50" of a flat markup went out as 2', () => {
+    const markup: TemplateRow = { id: 'tpl-markup', name: 'Flat markup', actionType: 'PRICING_UPDATE', actionPayload: { adjustmentType: 'DELTA', value: '${delta}' }, parameters: [{ name: 'delta', label: 'Amount to add', type: 'number', required: true }] }
+    const form = (delta: string): RuleForm => ({ ...NEW_RULE_FORM, name: 'Rule', steps: [{ ...newStep('apply_bulk_template'), templateId: 'tpl-markup', params: { delta } }] })
+    expect(ruleBody(form('2,50'), [markup]).actions[0]).toMatchObject({ params: { delta: '2.5' } })
+    expect(saveHeld(form('1.200'), { ...ok, templates: [markup] })).toBe('Action 1: Amount to add: 1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
   })
 })
 

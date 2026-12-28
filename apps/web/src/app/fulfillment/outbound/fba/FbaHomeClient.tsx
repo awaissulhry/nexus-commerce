@@ -38,11 +38,12 @@ import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 
 import {
   FBA_ROUTES, commandSlot, isFbaPlanEvent, planProductIds, readOnePlanAnswer, readPlanAnswer, readPlanListAnswer,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { usePageKeys } from '@/lib/page-keys'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import { OutboundFrame } from '../_shell/OutboundShell'
@@ -52,7 +53,7 @@ import { FbaPlanModal } from './FbaPlanModal'
 import { NewSendPicker, startSendNow } from './send/NewSend'
 import { boardOrder, buildBoard, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
 import {
-  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, needsViewWritten, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
+  FBA_HOME_VIEWS, HOME_COPY, VIEW_KEYS, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, needsViewWritten, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
   type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView, type StockRead,
 } from './fbaHome'
 import ProposalsView from './views/ProposalsView'
@@ -67,6 +68,7 @@ import { withViewParams, type FbaViewContext } from './views/viewContext'
 import { ExceptionWindow } from './views/exceptions/ExceptionWindow'
 import { ExceptionsList } from './views/exceptions/ExceptionsList'
 import { codeFilter, exceptionsListRoute, listCards, readExceptionList } from './views/exceptions/exceptionsModel'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useGet } from './views/useGet'
 import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, withoutCodeNames, writeOutcome, type Notice } from './fbaShipments'
 import { ReadError } from '../../_ui/ReadError'
@@ -93,7 +95,7 @@ const openButton = (id: string): HTMLElement | null => document.querySelector<HT
 
 export default function FbaHomeClient() {
   useListingEvents()
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { status: authStatus, has } = useAuth()
   const canManage = authStatus !== 'authed' || has('inbound.manage')
@@ -388,6 +390,7 @@ export default function FbaHomeClient() {
   const shownAges = readAgesWords(today?.readAges, Date.now(), TIME_ZONE, stockRead) ?? ages
   const narrow = useNarrow()
   const phone = narrow
+  usePageKeys(phone ? null : VIEW_KEYS)
   const pill = automationPill(auto, { timeZone: TIME_ZONE, failed: autoFailed })
   const shipmentsCount = board ? board.total : null
   const tabs = FBA_HOME_VIEWS.map((v) => ({
@@ -445,7 +448,7 @@ export default function FbaHomeClient() {
       {automationMenu}
       {stopButton}
       <Button size="sm" asChild><Link href={fnskuHref()}><Barcode size={13} aria-hidden /> {HOME_COPY.printLabels}</Link></Button>
-      <Button size="sm" variant="primary" heldReason={held ?? (starting ? 'Opening the send…' : null)} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> {starting ? 'Opening…' : HOME_COPY.newDraft}</Button>
+      <Button size="sm" variant="primary" heldReason={held ?? (starting ? 'Opening the send…' : null)} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> <SteadyWords now={starting ? 'Opening…' : HOME_COPY.newDraft} all={[HOME_COPY.newDraft, 'Opening…']} /></Button>
     </>
   )
 

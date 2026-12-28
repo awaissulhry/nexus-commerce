@@ -1283,3 +1283,9 @@
   font-size: 13px;
   font-weight: 600;
 }
+
+/* The lens, the search and the download stand in lines of their own where one line has no room for them (a phone). */
+@media (max-width: 760px) {
+  .sba > .nds-toolbar { flex-wrap: wrap; }
+  .sba > .nds-toolbar .sba-searchfield { flex: 1 1 100%; }
+}

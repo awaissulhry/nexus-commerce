@@ -131,6 +131,8 @@ export function DetailPopover({ trigger, triggerLabel, triggerClassName, panelCl
         onKeyDown={(event) => { if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); close({ returnFocus: true }) } }}
         onMouseEnter={hoverIn}
         onMouseLeave={hoverOut}
+        // A right click asks for the menu of the row: the panel lay over it (its menu stands under this layer).
+        onContextMenu={() => { clearTimeout(hoverTimer.current); if (open) close() }}
       >
         {trigger}
       </button>

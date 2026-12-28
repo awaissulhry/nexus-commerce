@@ -68,15 +68,16 @@ export function SetColumnDialog({ request, onApply, onClose }: { request: SetCol
       : column.kind === 'longtext'
         ? <Textarea value={typeof draft === 'string' ? draft : ''} onChange={e => setDraft(e.target.value)} rows={4} />
         : <Input value={typeof draft === 'string' ? draft : ''} onChange={e => setDraft(e.target.value)} inputMode={column.kind === 'number' ? 'decimal' : undefined} />
-  const words = setColumnWords({ label: column.label, rows, locked }, value === null)
+  const words = setColumnWords({ label: column.label, rows, locked, kind: column.kind }, value === null)
   return (
     <Modal open size="md" readable title={words.title} onClose={onClose} footer={<>
       <Button size="sm" variant="secondary" onClick={onClose}>Cancel</Button>
-      <Button size="sm" variant="primary" disabled={rows === 0} onClick={() => onApply(value)}>{words.confirm}</Button>
+      {/* Empty clears every row: that is the red action, never the blue one a person presses without reading. */}
+      <Button size="sm" variant={value === null ? 'danger' : 'primary'} disabled={rows === 0} onClick={() => onApply(value)}>{words.confirm}</Button>
     </>}>
       <div className="ps-dialog-body">
         <p>{words.lead}</p>
-        <Field label={column.label} hint={list ? 'Leave it empty to clear every row.' : 'Leave it empty to clear every row. A value outside the list is kept and flagged, as a paste is.'}>{control}</Field>
+        <Field label={column.label} hint={words.hint}>{control}</Field>
         {choice && column.mode === 'open' && (
           <Field label="Or your own value" hint={`${column.label} takes a value that is not in the list.`}>
             <Input value={own} onChange={e => setOwn(e.target.value)} />

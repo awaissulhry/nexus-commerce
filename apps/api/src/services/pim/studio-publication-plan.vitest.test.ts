@@ -12,7 +12,13 @@ vi.mock('./mapping/resolve-batch.service.js', () => ({ resolveBatch: m.resolve }
 vi.mock('./market-languages.js', () => ({ marketLanguages: m.languages }))
 // A-32 — the primary content language is pinned here, whatever a local .env says.
 vi.mock('./content-locale.js', async (importOriginal) => ({ ...(await importOriginal<object>()), PRIMARY_CONTENT_LOCALE: 'it' }))
-vi.mock('./publish-review-gate.js', () => ({ resolvePublishContent: async () => [], publishContentIssues: (...args: unknown[]) => m.content(...args), requireReviewedContent: () => false }))
+// The text rule (`rowTextProblems`) is proved in publish-review-gate's own tests; here: what a test says about the text, plus A-32's real rule.
+vi.mock('./publish-review-gate.js', async () => {
+  const { foreignOwnTextIssues } = await import('./foreign-own-text.js')
+  return { rowTextProblems: (input: any) => [...m.content().map((i: any) => ({ ...i, severity: i.severity === 'ERROR' ? 'error' : 'warning' })),
+    ...foreignOwnTextIssues({ ...input, marketLanguages: input.languages }).map(i => ({ ...i, severity: 'warning' }))]
+    .filter(i => !(input.variationText && ['title', 'description'].includes(i.field))) }
+})
 import { readPublicationFacts, publicationScope, publicationDigest } from './studio-publication-plan.js'
 import { permissionForRoute } from '../../lib/auth/permissions-manifest.js'
 const scope = { channel: 'AMAZON', marketplace: 'IT', accountId: 'account-b', listingId: 'alias-parent' }
@@ -134,7 +140,7 @@ it('🔴 VTR step 0: a variant with NO listing row here is not included — the 
   m.listingRead.mockResolvedValue([{ id: 'alias-parent', productId: 'parent' }])
   const empty = await readPublicationFacts('parent', scope)
   expect(empty.products.map(p => p.id)).toEqual(['parent'])
-  expect(empty.issues).toContainEqual(expect.objectContaining({ severity: 'error', message: 'This family has no included variants to publish.' }))
+  expect(empty.issues).toContainEqual(expect.objectContaining({ severity: 'error', message: 'No variant is ticked for this place. Tick them on Variants, then check again.' }))
 })
 
 it('VTR step 0: the family root and a single product keep their answer — only a VARIANT needs its own row', async () => {
@@ -334,7 +340,7 @@ it('P4: an eBay family with no row here yet publishes all its variants, and the 
   const facts = await readPublicationFacts('parent', ebay)
   expect(facts.products.map(p => p.id).sort()).toEqual(['child', 'excluded', 'parent'])
   expect(facts.issues).toContainEqual({ severity: 'warning', message: 'No variant had an eBay row here yet, so all 2 variants are included. Publishing starts their eBay rows.' })
-  expect(facts.issues.some(i => i.message === 'This family has no included variants to publish.')).toBe(false)
+  expect(facts.issues.some(i => i.message === 'No variant is ticked for this place. Tick them on Variants, then check again.')).toBe(false)
   // Only the main row started: still unstarted for its variants.
   m.listingRead.mockResolvedValue([{ id: 'alias-parent', productId: 'parent' }])
   expect((await readPublicationFacts('parent', ebay)).products).toHaveLength(3)
@@ -351,7 +357,7 @@ it('P4 control: a started eBay family, an alias, and Amazon keep the VTR step-0 
   m.listingRead.mockResolvedValue([])
   const alias = await readPublicationFacts('parent', { ...scope, channel: 'EBAY' })
   expect(alias.products.map(p => p.id)).toEqual(['parent'])
-  expect(alias.issues).toContainEqual(expect.objectContaining({ message: 'This family has no included variants to publish.' }))
+  expect(alias.issues).toContainEqual(expect.objectContaining({ message: 'No variant is ticked for this place. Tick them on Variants, then check again.' }))
   // Amazon: unchanged.
   m.destination.mockResolvedValue({ familyId: 'parent', accountId: 'account-b', aliasKey: '' })
   expect((await readPublicationFacts('parent', scope)).products.map(p => p.id)).toEqual(['parent'])

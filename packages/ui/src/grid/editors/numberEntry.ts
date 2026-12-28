@@ -28,7 +28,16 @@ export const NUMBER_ONLY_MESSAGE = 'Numbers only — the value was kept.'
  */
 const DRAFT = /^([+-]?)(\d*)(?:[.,](\d*))?(?:([eE])([+-]?)(\d*))?$/
 
+/**
+ * A number with thousands separators, as people and spreadsheets write it: `1.234,56`, `1,234.56`, `1.234.567`, or the
+ * beginning of one. Before 2026-12-24 the second separator was refused letter by letter while the digits after it went in,
+ * so typing `1.234,56` stored 1.23456: a price a thousand times too low.
+ * One separator alone stays the DECIMAL one (`1.234` is 1.234), as before.
+ */
+const GROUPED = /^[+-]?\d{1,3}(?:(?:\.\d{3})+(?:,\d*|\.\d{0,3})|(?:,\d{3})+(?:\.\d*|,\d{0,3}))$/
+
 export function isNumberDraft(raw: string): boolean {
+  if (GROUPED.test(raw.trim())) return true
   const m = DRAFT.exec(raw.trim())
   if (!m) return false
   if (m[4] && !(m[2] || m[3])) return false
@@ -77,6 +86,16 @@ export function acceptNumberEdit(prev: string, next: string, allowFormula: boole
  * as `12.5` and not as a string the server refuses. Anything that is not a number draft (a formula) is untouched.
  */
 export function numberCommitText(text: string): string {
+  const typed = text.trim()
+  if (GROUPED.test(typed)) {
+    const separators = typed.replace(/[^.,]/g, '')
+    const first = separators[0]
+    const decimal = separators.at(-1) === first ? null : separators.at(-1)!
+    // `1.234.5` stops in the middle of a group: it is no number, and the server's refusal says so.
+    if (!decimal && typed.split(first).at(-1)!.length !== 3) return text
+    const whole = typed.split(first).join('')
+    return decimal ? whole.replace(decimal, '.') : whole
+  }
   if (!isNumberDraft(text)) return text
-  return text.trim().replace(',', '.')
+  return typed.replace(',', '.')
 }

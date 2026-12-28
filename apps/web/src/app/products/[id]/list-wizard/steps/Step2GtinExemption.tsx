@@ -17,6 +17,8 @@ import type { StepProps } from '../ListWizardClient'
 import { Modal, ModalFooter } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { DateField } from '@/design-system/components/DateField'
+import { dayWords } from '@/app/fulfillment/_lib/whenWords'
+import wizard from '../wizard.module.css'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
 
@@ -470,7 +472,7 @@ function ApplyFlow({
         title="Product images"
         description="Amazon requires at least 9 images: ≥1000×1000 px, JPG/PNG, brand visible. We use the images already on this product."
       >
-        <div className="flex items-center gap-2 mb-3">
+        <div className={cn('flex items-center gap-2 mb-3', wizard.wrap)}>
           <button
             type="button"
             onClick={runValidation}
@@ -519,7 +521,7 @@ function ApplyFlow({
                   <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0" />
                 )}
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                  <div className={cn('flex items-center gap-2 text-slate-700 dark:text-slate-300', wizard.facts)}>
                     <ImageIcon className="w-3 h-3 text-tertiary dark:text-slate-500" />
                     <span className="font-mono text-xs tabular-nums w-12">
                       img-{String(idx + 1).padStart(2, '0')}
@@ -563,7 +565,7 @@ function ApplyFlow({
         title="Brand letter"
         description="Pre-filled from your account settings + the trademark info above. Download the PDF to read it; the package below bundles it for you."
       >
-        <div className="flex items-center gap-2">
+        <div className={cn('flex items-center gap-2', wizard.wrap)}>
           <a
             href={downloadUrl('pdf')}
             target="_blank"
@@ -659,7 +661,7 @@ function ApplyFlow({
             <p className="text-md text-emerald-800">
               ✨ Approved on{' '}
               {app.approvedAt
-                ? new Date(app.approvedAt).toLocaleDateString()
+                ? dayWords(app.approvedAt)
                 : ''}{' '}
               — every future {app.brandName} listing on Amazon{' '}
               {marketplace} now skips this step automatically.
@@ -670,7 +672,7 @@ function ApplyFlow({
               <div>
                 Rejected
                 {app.rejectedAt
-                  ? ` on ${new Date(app.rejectedAt).toLocaleDateString()}`
+                  ? ` on ${dayWords(app.rejectedAt)}`
                   : ''}
                 .
               </div>

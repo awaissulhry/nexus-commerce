@@ -10,10 +10,11 @@
  *                          refusal keeps its words (INSUFFICIENT_AVAILABLE, NO_STOCK_LEVEL, PROTECTED_LOCATION …).
  */
 import { useState } from 'react'
-import { Field, Modal, useNarrow } from '@/design-system/components'
+import { Banner, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Select } from '@/design-system/primitives'
 import { parseCount } from '../_overview/countModel'
 import { resolveProduct } from '../_window/productWindowApi'
+import { refusedHere } from '../_window/WindowDialogs'
 import { placeHold, type NewHoldReason, type WriteAnswer } from './reservedApi'
 import s from './reserved.module.css'
 
@@ -62,6 +63,7 @@ export function NewReservationDialog({ warehouses, onClose, onDone }: {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [skuError, setSkuError] = useState<string | null>(null)
+  const [refused, setRefused] = useState<string | null>(null)
   const n = parseCount(qty)
   const qtyError = n === null ? 'Type a whole number.' : n <= 0 ? 'Reserve at least 1.' : null
   const held = busy ? 'Reserving…'
@@ -73,10 +75,12 @@ export function NewReservationDialog({ warehouses, onClose, onDone }: {
     if (held || n === null) return
     setBusy(true)
     setSkuError(null)
+    setRefused(null)
     try {
       const found = await resolveProduct(sku.trim(), null)
       if (!found.ok || !found.body) { setSkuError(found.words ?? 'No product has this SKU.'); return }
       const a = await placeHold({ productId: found.body.id, locationId: loc, quantity: n, reason: why, ...(why === 'PENDING_ORDER' ? { orderId: orderId.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}) })
+      if (refusedHere(a)) { setRefused(a.error ?? 'The server said no. Nothing was reserved.'); return }
       onDone(a, `${n} × ${sku.trim()} reserved at ${code}`)
     } finally {
       setBusy(false)
@@ -89,6 +93,7 @@ export function NewReservationDialog({ warehouses, onClose, onDone }: {
         <Button variant="primary" touch={narrow} heldReason={held} onClick={() => void save()}>Reserve</Button>
       </>}>
       <form className={s.dialogForm} onSubmit={(e) => { e.preventDefault(); void save() }}>
+        {refused && <Banner tone="danger" title="Not reserved">{refused}</Banner>}
         <Field label="SKU" error={skuError} hint="A size’s own SKU: a parent holds no units.">
           <Input touch={narrow} autoFocus value={sku} onChange={(e) => { setSku(e.target.value); setSkuError(null) }} aria-label="SKU" />
         </Field>

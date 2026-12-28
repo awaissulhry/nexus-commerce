@@ -25,7 +25,6 @@ vi.mock('../lib/queue.js', () => {
   }
 })
 
-import { readFileSync } from 'node:fs'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
 const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
@@ -133,14 +132,6 @@ describe('IB-2c — a late flag is one history row', () => {
 describe('IB-5 — a create tap has one key: a retry never makes a second shipment', () => {
   const tap = (key: string, reference: string) => ({ type: 'SUPPLIER', reference, idempotencyKey: key, items: [{ sku: 'SKU-IC', productId: id.product, quantityExpected: 2 }] })
   const made = (reference: string) => scoped(() => db().inboundShipment.count({ where: { reference } }))
-
-  // The test database is built from schema.prisma, which cannot hold a partial unique index: apply the migration's own.
-  beforeAll(async () => {
-    const sql = readFileSync(new URL('../../../../packages/database/prisma/migrations/20261214k_inbound_create_key/migration.sql', import.meta.url), 'utf8')
-    const index = sql.slice(sql.indexOf('CREATE UNIQUE INDEX'))
-    expect(index).toContain('WHERE "createKey" IS NOT NULL')
-    await database.db.exec(index)
-  })
 
   it('🔴 the same key again (first answer lost) returns the first shipment; one row', async () => {
     const first = await post('/api/fulfillment/inbound', tap('tap-ib5-a', 'TEST-IB5-A'))

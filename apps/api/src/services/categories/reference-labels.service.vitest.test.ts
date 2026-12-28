@@ -14,6 +14,9 @@ vi.mock('../connection-resolver.service.js', () => ({ resolveChannelConnectionId
 vi.mock('../../lib/amazon-sp-client.js', () => ({ getAmazonSellerId: () => 'seller', getAmazonSpClient: mocks.client }))
 vi.mock('./schema-document.js', () => ({ downloadAmazonSchema: async (schema: any) => (await fetch(schema.link.resource)).json(), schemaFingerprint: () => 'test-schema' }))
 import { amazonReferenceLabels, cachedCategoryLabels, sellerShippingTemplateLabels } from './reference-labels.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 beforeEach(() => {
   vi.clearAllMocks()

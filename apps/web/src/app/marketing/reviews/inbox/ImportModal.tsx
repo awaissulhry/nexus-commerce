@@ -2,7 +2,7 @@
 
 /**
  * Reviews › Inbox › Import reviews (build spec §3.2 "Import", the Inbox-import board): a DS `Modal` with a `Stepper` —
- * File · Match columns · Check · Done; a done step can be opened again until the import ran.
+ * File · Columns · Check · Done; a done step can be opened again until the import ran.
  *
  *   File   drop a .csv / .tsv / .xlsx / .json (up to 10 MB) and say where it is from (Amazon export, Shopify review app,
  *          Etsy, another file) and, for Amazon and other files, the market.

@@ -29,6 +29,14 @@ describe('canonical Studio content wire', () => {
     expect(studioContentFacts(undefined, mapped, undefined, 'fr')).toMatchObject({ tier: 'computed', language: 'it', requested: 'fr', provenance: { member: 'mapped' } })
     expect(studioContentFacts(undefined, mapped, { expr: '$name', lastError: 'Name is too long.' }, 'fr').provenance).toEqual({ member: 'refused', from: 'Name is too long.' })
   })
+  it('🔴 a fact that the listing holds itself is in the language of the place, never "Italian, shown as a fallback"', () => {
+    const source = resolveContent({ product, field: 'name', address: { requested: 'fr' } })
+    const own = { status: 'mapped', provenance: 'override', value: 'Cuir' } as ResolvedCell
+    expect(source.language).toBe('it')
+    expect(studioContentFacts(source, own, undefined, 'fr', 'Amazon · FR')).toEqual({ tier: 'computed', language: 'fr', requested: 'fr', provenance: { member: 'pinned', from: 'French · Amazon · FR · pin' } })
+    // What comes from the shared product by a rule stays what it is: not translated.
+    expect(studioContentFacts(source, { ...own, provenance: 'catalogRule' } as ResolvedCell, undefined, 'fr').language).toBe('it')
+  })
   it('keeps an explicit list clear on the wire', () => {
     expect(contentWireValue([], 'list')).toEqual([])
     expect(contentWireValue(null, 'list')).toEqual([])

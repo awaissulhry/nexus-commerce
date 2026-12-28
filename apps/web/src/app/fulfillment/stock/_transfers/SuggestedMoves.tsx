@@ -73,7 +73,7 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
     <div className={s.filterRow} style={{ justifyContent: 'space-between', paddingTop: 'var(--nds-space-10)' }}>
       <span className={s.headerEnd}>
         {ticked.size > 0 ? <b>{ticked.size} ticked</b> : <b>{rows?.length ?? '—'} {rows?.length === 1 ? 'suggestion' : 'suggestions'}</b>}
-        <span className={s.sub}>{routesWords(routes)}</span>
+        <span className={s.sub} title={routesWords(routes)}>{routesWords(routes)}</span>
       </span>
       <span className={s.headerEnd}>
         {!narrow && ticked.size > 0 && <Button size="sm" variant="quiet" onClick={() => setTicked(new Set())}>Clear</Button>}
@@ -144,7 +144,7 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
           A product shows here when one own warehouse has 5 or fewer and another holds more than four times its low-stock alert. The suggestion fills the short side without emptying the other. Amazon FBA and Shopify never appear: they cannot send or take a transfer. Reorder points live in <Link href={replenishHref}>Replenishment › Rules</Link>.
         </p>
         {rows && rows.length >= GAPS_LIMIT && (
-          <Banner tone="info" title={comingLater(`more than ${GAPS_LIMIT} suggestions at once: the server reads the first ${GAPS_LIMIT}; make these, then read again`)} />
+          <Banner tone="info" title={comingLater(`more than ${GAPS_LIMIT} suggestions at once. Make these, then read again`)} />
         )}
       </div>
       <div className={s.sheet}>

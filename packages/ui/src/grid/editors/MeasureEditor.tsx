@@ -20,7 +20,9 @@ export interface MeasureEditorParams {
   label?: string
   value?: unknown
   column: { getActualWidth(): number }
-  stopEditing: (cancel?: boolean) => void
+  /** AG's own: its argument says "do not move to the next cell". It never cancels; `api.stopEditing(true)` does. */
+  stopEditing: (suppressNavigateAfterEdit?: boolean) => void
+  api?: { stopEditing: (cancel?: boolean) => void }
   onValueChange?: (value: unknown) => void
   eGridCell?: HTMLElement
   eventKey?: string | null
@@ -83,7 +85,8 @@ export const MeasureEditor = forwardRef<unknown, MeasureEditorParams>(function M
           value={m.unit ?? undefined}
           onCommit={(u) => report({ value: m.value, unit: u })}
           onKeyChoice={(u) => { if (u !== null && u !== m.unit) report({ value: m.value, unit: u }) }}
-          onCancel={() => stopEditing(true)}
+          /* Escape in the unit list saved the value typed so far (2026-12-24): the prop ends the edit, the api drops it. */
+          onCancel={() => (props.api ? props.api.stopEditing(true) : stopEditing(true))}
           emptyLabel="No units"
         />
       )}

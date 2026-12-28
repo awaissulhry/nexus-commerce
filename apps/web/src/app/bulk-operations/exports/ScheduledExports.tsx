@@ -16,6 +16,7 @@ import {
   GridCard, GridSelectionActions, GridToolbar, NexusGrid, SelectionLabel, gridGeometry, type GridApi,
 } from '@/design-system/grid'
 import { Button, Skeleton } from '@/design-system/primitives'
+import { useSameOrder } from '../_shell/sameOrder'
 import { SCHEDULE_COLUMNS, type ScheduleCellContext, type ScheduleCellHandlers } from './scheduledColumns'
 import { deleteSchedules, saveScheduleAgain, setSchedulesEnabled, type SchedulesState } from './exportsApi'
 import {
@@ -37,7 +38,7 @@ export default function ScheduledExports({ schedules, onNew }: ScheduledExportsP
   const [api, setApi] = useState<GridApi<ScheduleRow> | null>(null)
   const [ticked, setTicked] = useState<ScheduleRow[]>([])
   const [busy, setBusy] = useState(false)
-  const rows = schedules.rows
+  const rows = useSameOrder(schedules.rows)
   const now = new Date()
 
   const clear = useCallback(() => { if (api && !api.isDestroyed()) api.deselectAll() }, [api])

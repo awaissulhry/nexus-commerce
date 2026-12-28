@@ -127,6 +127,11 @@ describe('units and the next step', () => {
 
   it('keeps trashed, cancelled and old shipments read only', () => {
     expect(heroOf({ ...po0412(), deletedAt: '2026-12-10T00:00:00Z' }, NOW).action).toBeNull()
+    // A draft made by hand has no purchase order to send: its way on is a button here ("Send its purchase order" led nowhere).
+    const draft = { ...po0412(), status: 'DRAFT', items: po0412().items.map((l) => ({ ...l, quantityReceived: 0, quantityHeld: 0, quantityFailed: 0, quantityScrapped: 0 })) }
+    expect(heroOf({ ...draft, purchaseOrder: null }, NOW)).toMatchObject({ title: 'Draft: its units are not expected yet', action: { kind: 'expect', label: 'Mark as expected' } })
+    expect(heroOf(draft, NOW)).toMatchObject({ title: 'Draft: not sent to the supplier yet', action: null })
+    expect(milestonesOf({ ...draft, purchaseOrder: null }, NOW)[0].note).toBe('Draft')
     expect(heroOf({ ...po0412(), status: 'CANCELLED' }, NOW).title).toBe('Cancelled')
     expect(heroOf({ ...po0412(), type: 'FBA' }, NOW).title).toBe('Old FBA shipment: read only')
     expect(canReceive({ ...po0412(), status: 'CLOSED' })).toBe(false)
@@ -189,6 +194,17 @@ describe('the Receipts table and Undo', () => {
     expect(rows[rows.length - 1].id).toBe('r1')
   })
 
+  it('names the person of a receipt: the name the server sends, never the stored id', () => {
+    const s = po0412()
+    const id = 'smoke_f7254710-f152-4c11-833b-b62d440655bc'
+    s.items = [{ ...s.items[3], receipts: [{ ...rc('r7', 'l4', 6, 'PASS', '2026-12-14T09:41:00.000Z'), receivedBy: id, receivedByName: 'Luca Bianchi' }] }]
+    expect(receiptRows(s, NOW)[0].who).toBe('Luca Bianchi')
+    expect(undoOf(s, NOW)?.words).toContain('Luca Bianchi')
+    expect(liveReceiptWords({ ...s, items: [{ ...s.items[0], receipts: [] }] }, s)).toMatch(/^Luca Bianchi received 6 /)
+    s.items[0].receipts![0].receivedByName = null
+    expect(receiptRows(s, NOW)[0].who).toBe('A Nexus user')
+  })
+
   it('undoes the newest receipt as a lower total from the total the screen saw', () => {
     const u = undoOf(po0412(), NOW)
     expect(u?.held).toBeNull()
@@ -217,6 +233,19 @@ describe('the Receipts table and Undo', () => {
     // One held unit was decided meanwhile: nothing is undone, and it says why.
     s.items[0].quantityHeld = 1
     expect(undoOf(s, NOW)?.held).toBe('Only 1 of these units are still held: decide them in Quality check.')
+  })
+
+  it('after one Undo the save before it can be undone too, until none is left', () => {
+    const s = po0412()
+    const first = rc('a1', 'l4', 5, 'PASS', '2026-12-14T09:00:00.000Z')
+    const second = rc('a2', 'l4', 5, 'PASS', '2026-12-14T09:10:00.000Z')
+    const back = (id: string, at: string) => ({ ...rc(`x-${id}`, 'l4', -5, 'PASS', at), idempotencyKey: `undo:${id}` })
+    const on = (quantityReceived: number, receipts: WindowReceipt[]) => { s.items = [{ ...s.items[0], id: 'l4', quantityExpected: 10, quantityReceived, receipts }]; return undoOf(s, NOW) }
+    expect(on(10, [first, second])?.receipt.id).toBe('a2')
+    const next = on(5, [first, second, back('a2', '2026-12-14T09:20:00.000Z')])
+    expect([next?.receipt.id, next?.held, next?.after]).toEqual(['a1', null, 0])
+    expect(undoBody(next!).items).toMatchObject([{ expectedReceived: 5, quantityReceived: 0, idempotencyKey: 'undo:a1' }])
+    expect(on(0, [first, second, back('a2', '2026-12-14T09:20:00.000Z'), back('a1', '2026-12-14T09:21:00.000Z')])).toBeNull()
   })
 
   it('holds the undo of a correction and of a closed shipment', () => {

@@ -26,7 +26,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Boxes, ChevronLeft, FileText, ScanLine } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Modal, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { Banner, Card, EmptyState, Field, Modal, ToastProvider, useActionConfirm, useNarrow, useToast } from '@/design-system/components'
 import { FEEDBACK_FLASH_MS, confirmFeedback } from '@/design-system/floor'
 import {
   GridCard, GridFooterStrip, GridKeyHint, NexusGrid, useGridShortcuts,
@@ -36,13 +36,18 @@ import { GridToolbar } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl, Select, Skeleton, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
+import { askFirstAsk } from '../_lib/askFirst'
+import { notPaidAsk } from '../_lib/notPaid'
+import { emptyTab, labelHref } from '../_lib/openPaper'
 import { useScanGuard } from '../_lib/useScanGuard'
 import { keyHintWords } from '../../_lib/keyHintWords'
 import { outboundHref } from '../_lib/outboundRoutes'
@@ -68,6 +73,7 @@ import {
 import { CustomsCard, ItemIdentity, LabelCard, LineCells, MoveControl, PackEndView, ScanHero, ScanLog, SoundSwitch, WeightGauge, type LastScan } from './PackStationParts'
 import s from './pack.module.css'
 import { readFailedTitle } from '../../_lib/readErrorWords'
+import { whenInSentence } from '../../_lib/whenWords'
 
 const PACK_HOME = outboundHref('pack')
 const api = (path: string) => `${getBackendUrl()}/api${path}`
@@ -107,7 +113,8 @@ const BASE_COLUMNS: ColDef<LineRow>[] = [
 ]
 const SPLIT_COLUMNS: ColDef<LineRow>[] = [
   ...BASE_COLUMNS,
-  { colId: 'move', headerName: 'Move to new parcel', valueGetter: (p) => p.data?.move ?? 0, cellRenderer: MoveCell, minWidth: 200, width: 210 },
+  // Pinned: beside a wide "Scanned" it stood out of sight at 1280, and Split asks for exactly this number.
+  { colId: 'move', headerName: 'Move to new parcel', valueGetter: (p) => p.data?.move ?? 0, cellRenderer: MoveCell, minWidth: 200, width: 210, pinned: 'right' },
 ]
 
 export default function PackStation({ shipmentId }: { shipmentId: string }) {
@@ -137,13 +144,28 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const [rateAt, setRateAt] = useState<Date | null>(null)
   const [form, setForm] = useState<PackForm>({ weight: '', length: '', width: '', height: '' })
 
+  // The price is for the weight on the scale (06-12): the label is bought with it, so a price for another weight is not sold.
+  const scale = useRef<number | undefined>(undefined)
+  const askedRate = useRef(0)
   const readRate = useCallback(async () => {
+    const mine = ++askedRate.current
     setRate((r) => r ?? { state: 'reading' })
-    const r = await readJson<{ results?: BulkRate[]; error?: unknown }>('/fulfillment/shipments/bulk-rates', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids: [shipmentId] }) })
+    const r = await readJson<{ results?: BulkRate[]; error?: unknown }>('/fulfillment/shipments/bulk-rates', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids: [shipmentId], ...(scale.current ? { weightGrams: scale.current } : {}) }) })
+    if (mine !== askedRate.current) return // a newer weight was asked meanwhile
     const read = r.ok ? ratesFrom([shipmentId], r.body)[shipmentId] : ratesFailed([shipmentId], r.status == null ? 'No answer from Nexus.' : readFailWords(r.status, r.body, 'the rate'))[shipmentId]
     setRate(read)
     setRateAt(new Date())
   }, [shipmentId])
+
+  // Another weight on the scale: the price goes away at once, and the new one is asked when the packer stops typing.
+  const typedGrams = packBody(form, []).weightGrams
+  useEffect(() => {
+    if (scale.current === typedGrams) return
+    scale.current = typedGrams
+    setRate({ state: 'reading' })
+    const wait = window.setTimeout(() => void readRate(), 500)
+    return () => window.clearTimeout(wait)
+  }, [typedGrams, readRate])
 
   // The parcel on the screen, for a read that comes back later: the ticks were made on its lines.
   const shown = useRef<PackShipment | null>(null)
@@ -262,11 +284,15 @@ function Station({ shipmentId }: { shipmentId: string }) {
   // ── Writes ──
   const [busy, setBusy] = useState<Busy>(null)
   const [result, setResult] = useState<Result | null>(null)
+  // Packed in this sitting: the toast says it. "Packed before" is for a parcel that somebody packed earlier, and its banner would push the page down.
+  const [packedNow, setPackedNow] = useState(false)
   const status = shipment?.status ?? ''
   const unrecorded = shipment && readUnrecorded()[shipment.id] ? NOT_RECORDED : null
   const holdInput = { status, heldReason: shipment?.heldReason, items, counts, weight: form.weight, sizes: [form.length, form.width, form.height], busy: busy !== null, canManage }
-  const packHeld = shipment ? packOnlyHeld(holdInput) : 'Reading…'
-  const printHeld = shipment ? printHeldReason({ ...holdInput, rate, customs, customsError: customs ? null : customsError, unrecorded }) : 'Reading…'
+  // An old tab or a link from before: the parcel went to the trash, and the order can have another one by now.
+  const inTrash = shipment?.deletedAt ? 'This parcel is in the trash. The order can have another one: look at the order first.' : null
+  const packHeld = inTrash ?? (shipment ? packOnlyHeld(holdInput) : 'Reading…')
+  const printHeld = inTrash ?? (shipment ? printHeldReason({ ...holdInput, wait: shipment.wait, rate, customs, customsError: customs ? null : customsError, unrecorded }) : 'Reading…')
 
   const pack = useCallback(async (): Promise<boolean> => {
     // The goods as they are now, not as they were when the station was opened: the ticks were made on what stood here.
@@ -290,6 +316,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     setResult(null)
     try {
       if (!(await pack())) return
+      setPackedNow(true)
       toast(packedToast(ref), 'success')
       emitInvalidation({ type: 'shipment.updated', id: shipmentId })
       await load(false)
@@ -331,9 +358,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
 
   /** Opened inside the press (a tab opened after the answer is blocked); the label's address follows. */
   const openTab = () => {
-    const tab = window.open('', '_blank')
-    if (tab) tab.opener = null
-    return tab
+    return emptyTab()
   }
 
   /** The keyed buy at the rate on screen; its answer becomes the end. The parcel is packed already. */
@@ -342,7 +367,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     const r = await buyLabel(shipmentId, buyBody(rate.rate))
     const a = buyAnswer(r.status, r.body, ref)
     if (a.kind === 'bought') {
-      if (a.labelUrl && tab) tab.location.href = a.labelUrl
+      if (a.labelUrl && tab) tab.location.href = labelHref(shipmentId)
       else tab?.close()
       setStay(false)
       setEnd({ kind: 'bought', service: rate.rate.serviceName, via: viaWords(rate.rate), paid: a.paidEur != null ? moneyWords(a.paidEur, 'EUR') : null, tracking: a.tracking, labelUrl: a.labelUrl })
@@ -362,8 +387,13 @@ function Station({ shipmentId }: { shipmentId: string }) {
     emitInvalidation({ type: 'shipment.updated', id: shipmentId })
   }, [rate, shipmentId, ref, shipment, readNext, readRate])
 
+  // One question before a label that a person should look at first, or that nobody paid yet.
+  const { ask, element: labelQuestion } = useActionConfirm()
+  const why = shipment?.askFirst
   const packAndPrint = useCallback(async () => {
     if (printHeld || rate?.state !== 'ok') return
+    const question = why ? askFirstAsk(ref, why, rate.rate.notPaid) : rate.rate.notPaid ? notPaidAsk(ref) : null
+    if (question && !(await ask(question))) return
     const tab = openTab()
     setBusy('print')
     setResult(null)
@@ -375,7 +405,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     } finally {
       setBusy(null)
     }
-  }, [printHeld, rate, pack, shipmentId, buy, load])
+  }, [printHeld, rate, pack, shipmentId, buy, load, ask, why, ref])
 
   const tryAgainHeld = busy ? 'Working…' : rate?.state === 'ok' ? null : rate?.state === 'none' ? `No price: ${rate.why.replace(/[.!?]+$/, '')}` : 'Reading the price…'
   const tryAgain = useCallback(async () => {
@@ -399,7 +429,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
       tab?.close()
       toast(r.ok ? REPRINT_WORDS.noLabel : r.status == null ? 'No answer from Nexus: press Reprint label again.' : refusalWords(r.status, r.body, 'reprint the label'), 'danger')
     } else if (tab) {
-      tab.location.href = url
+      tab.location.href = labelHref(shipmentId)
       toast(REPRINT_WORDS.opened, 'success')
     } else {
       toast(REPRINT_WORDS.blocked, 'warning')
@@ -467,8 +497,38 @@ function Station({ shipmentId }: { shipmentId: string }) {
     }
   }, [reason, note, shipmentId, toast, ref, load])
 
+  // ── The parcel waits (the buyer was asked, or somebody holds the order) ──
+  const [freeing, setFreeing] = useState(false)
+  const orderId = shipment?.orderId ?? null
+  const release = useCallback(async (shipAnyway = false) => {
+    if (!orderId) return
+    setFreeing(true)
+    try {
+      const res = await readJson<ShipmentRefusalBody & { skipped?: Array<{ detail?: string }> }>('/fulfillment/outbound/orders/release', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ orderIds: [orderId], ...(shipAnyway ? { shipAnyway: true } : {}) }) })
+      if (!res.ok) { setResult({ tone: 'danger', title: 'Not released', desc: res.status == null ? 'No answer from Nexus: reload to see whether it waits.' : refusalWords(res.status, res.body, 'release it') }); return }
+      const stays = res.body?.skipped?.[0]
+      if (stays) { setResult({ tone: 'warning', title: 'Not released', desc: stays.detail ?? 'It does not wait any more. Read the parcel again.' }); await load(false); return }
+      setResult(null)
+      toast(`${ref} released: you can print its label.`, 'success')
+      emitInvalidation({ type: 'shipment.updated', id: shipmentId })
+      await load(false)
+      // The button that had the focus is gone.
+      scanRef.current?.focus()
+    } finally {
+      setFreeing(false)
+    }
+  }, [orderId, toast, ref, shipmentId, load])
+  // The wait ends by itself: the page reads the parcel again at that moment, nobody has to reload.
+  const waitUntil = shipment?.wait?.until ?? null
+  useEffect(() => {
+    if (!waitUntil) return
+    const ms = Math.min(Math.max(1_000, Date.parse(waitUntil) - Date.now() + 1_000), 2 ** 31 - 1)
+    const t = window.setTimeout(() => void load(false), ms)
+    return () => window.clearTimeout(t)
+  }, [waitUntil, load])
+
   const printSlip = useCallback(() => {
-    window.open(api(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}/pack-slip.html`), '_blank', 'noopener')
+    window.open(fileUrl(`/api/fulfillment/shipments/${encodeURIComponent(shipmentId)}/pack-slip.html`), '_blank', 'noopener')
   }, [shipmentId])
 
   // ── Keys (the ONE key hint sits in the lines' footer) ──
@@ -493,6 +553,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
   ]
   const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !!shipment, fromPage: true })
   const keyHints = useMemo(() => [SCANNER_HINT, ...keyHintWords(hints).map((h) => ({ ...h, disabled: false }))], [hints])
+  usePageKeys(keyHintWords(hints))
 
   const actions = (
     <>
@@ -543,7 +604,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     )
   }
 
-  const blocked = statusBlock(status, shipment.heldReason)
+  const blocked = inTrash ?? statusBlock(status, shipment.heldReason)
   const notPicked = notPickedNotice(status)
   const set = (key: keyof PackForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }))
   const compareHref = shipment.orderId ? orderHref(`${PACK_HOME}/${encodeURIComponent(shipmentId)}?section=parcels`, shipment.orderId, shipmentId) : null
@@ -561,6 +622,8 @@ function Station({ shipmentId }: { shipmentId: string }) {
       footer={<GridFooterStrip><GridKeyHint placement="pager" hints={keyHints} /></GridFooterStrip>}
     >
       <NexusGrid<LineRow>
+        // Another set of columns is another grid: AG does not share the width again when one column is added.
+        key={mode}
         // `plain`: the grid is as tall as its rows (audit r2: AG's autoHeight kept a 150 px empty band under 1–2 lines).
         plain
         plainMaxHeight={2000}
@@ -591,8 +654,21 @@ function Station({ shipmentId }: { shipmentId: string }) {
       onOpenOrder={orderLink ? () => router.push(orderLink) : null}
     />
   ) : null
+  const wait = !blocked && !end ? shipment.wait : undefined
   const banners = (
     <>
+      {wait && (
+        <Banner tone="warning" title={wait.until ? `This parcel waits until ${whenInSentence(wait.until)}` : 'Do not ship this parcel'}
+          action={wait.until ? <Button size="sm" touch={narrow} onClick={() => void release()} heldReason={freeing ? 'Working…' : null}>Release</Button>
+            : wait.blocked ? <Button size="sm" touch={narrow} onClick={() => void release(true)} heldReason={freeing ? 'Working…' : null}>Ship anyway</Button> : undefined}>
+          {wait.reason.replace(/[.!?]+$/, '')}. {wait.until ? 'Pack it if you like, but print no label yet. After that time it ships as ordered.' : wait.blocked ? 'Print no label. Ship it anyway, or open the order to cancel it.' : 'Put it aside. Open the order to see the answer.'}
+        </Banner>
+      )}
+      {why && !wait && !blocked && !end && (
+        <Banner tone="warning" title="Look at this order first" action={orderLink ? <Button size="sm" touch={narrow} asChild><Link href={orderLink}>Open the order</Link></Button> : undefined}>
+          {why}. You can pack it. Nexus asks once before it buys the label.
+        </Banner>
+      )}
       {blocked && !end && (
         <Banner tone="warning" title="Not packable now" action={status === 'ON_HOLD' ? <Button size="sm" asChild><Link href={outboundHref('shipQueue', { tab: 'held' })}>Problem shelf</Link></Button> : undefined}>
           {blocked}
@@ -603,7 +679,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
           {notPicked.words}
         </Banner>
       )}
-      {!blocked && !end && status === 'PACKED' && !result && (
+      {!blocked && !end && status === 'PACKED' && !result && !packedNow && (
         <Banner tone="info" title="Packed before">Packing again stores the new weight and size.</Banner>
       )}
       {changed && !end && (
@@ -643,7 +719,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
       </div>
     </Modal>
   )
-  const tags = order?.channel ? <OrderTags channel={order.channel} fulfilment={order.fulfilment} prime={!!order.isPrime} business={!!order.isBusinessOrder} hideChannel /> : null
+  const tags = order?.channel ? <OrderTags channel={order.channel} fulfilment={order.fulfilment} prime={!!order.isPrime} business={!!order.isBusinessOrder} payment={shipment.payment} hideChannel /> : null
 
   // ── Phone (O17) ──
   if (narrow) {
@@ -680,6 +756,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
           onProblem={openHold}
         />
         {holdModal}
+        {labelQuestion}
       </OutboundFrame>
     )
   }
@@ -697,6 +774,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
           </div>
         </div>
         {holdModal}
+        {labelQuestion}
       </OutboundFrame>
     )
   }

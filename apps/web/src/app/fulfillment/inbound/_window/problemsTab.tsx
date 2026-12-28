@@ -13,6 +13,7 @@ import { AlertTriangle, ArrowRight, Download, Mail, Plus } from 'lucide-react'
 import { Card, EmptyState, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Pill, SegmentedControl, Select, Textarea } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { Hidden, withLock } from '../../../_shared/hidden/Hidden'
 import { centsWords } from '../../_lib/money'
 import { Product } from './linesTab'
 import {
@@ -65,8 +66,8 @@ export function ProblemsTab({ shipment, reportHref, allHref, allHeld, held, send
       <div className={s.problemsHead}>
         <span className={s.problemsSum}>
           <Pill tone={sum.open ? 'warning' : 'neutral'} dot size="sm">{sum.open} open</Pill>
-          <span><b>{centsWords(sum.atStakeCents, 'EUR')}</b> at stake</span>
-          {!narrow && <span className={s.muted}>· {sum.unpriced} unpriced</span>}
+          <span><b>{Number.isNaN(sum.atStakeCents) ? <Hidden /> : centsWords(sum.atStakeCents, 'EUR')}</b> at stake</span>
+          {!narrow && !Number.isNaN(sum.atStakeCents) && <span className={s.muted}>· {sum.unpriced} unpriced</span>}
         </span>
         {!narrow && (
           <span className={s.problemsTools}>
@@ -116,7 +117,7 @@ function ProblemCard({ row, held, touch, onAct, onAsk }: {
       <p className={s.problemMeta}>
         {row.qty && <b>{row.qty}</b>}
         {row.qty && ' · '}
-        {row.money ? <>{row.money.main}{row.money.original && <span className={s.muted}> {row.money.original}</span>} at stake</> : 'not priced'}
+        {row.money ? <>{withLock(row.money.main)}{row.money.original && <span className={s.muted}> {row.money.original}</span>} at stake</> : 'not priced'}
         {' · '}{row.who} · {row.when}
       </p>
       <p className={s.para}>{row.text}</p>

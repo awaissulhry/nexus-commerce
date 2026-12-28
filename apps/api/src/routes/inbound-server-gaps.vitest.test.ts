@@ -96,9 +96,10 @@ describe('IB-7 supplier scorecard', () => {
     expect(res.json().fillRate).toEqual({ shipmentCount: 2, unitsExpected: 30, unitsReceived: 28, percent: (28 / 30) * 100 })
   })
 
-  it('🔴 2 · spend in euro × the shipment rate; no rate → kept in USD, never converted; old total unchanged', async () => {
+  it('🔴 2 · spend in euro × the shipment rate; no rate → kept in USD, never converted; the total never adds dollars to euros', async () => {
     const spend = (await get('/api/fulfillment/suppliers/g7-sup/scorecard?windowDays=90')).json().spend
-    expect(spend).toMatchObject({ totalCents: 17000, currencyCode: 'USD', poCount: 3, eurCents: 9000 + 2000 })
+    expect(spend).toMatchObject({ totalCents: 15000, currencyCode: 'USD', poCount: 3, eurCents: 9000 + 2000 })
+    expect(spend.byCurrency).toEqual([{ currencyCode: 'USD', totalCents: 15000, poCount: 2 }, { currencyCode: 'EUR', totalCents: 2000, poCount: 1 }])
     expect(spend.unconverted).toEqual([{ currencyCode: 'USD', cents: 5000, poCount: 1 }])
   })
 })

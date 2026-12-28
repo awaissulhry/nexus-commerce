@@ -10,6 +10,7 @@ import { amazonOrdersService } from '../services/amazon-orders.service.js'
 import { amazonInventoryService } from '../services/amazon-inventory.service.js'
 import { amazonSpApiClient } from '../clients/amazon-sp-api.client.js'
 import prisma from '../db.js'
+import { whatStays } from '../services/products/stays-under-deleted.js'
 import { assertCanDeleteRelationshipProduct, relationshipProduct, relationshipTransaction, unlinkProducts } from '../services/pim/product-relationship.service.js'
 import {
   detectVariationGroups,
@@ -139,98 +140,6 @@ const amazonRoutes: FastifyPluginAsync = async (fastify) => {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
       })
-    }
-  })
-
-  // POST /api/amazon/products/cleanup-bad-parents
-  // Find phantom parents (placeholder PARENT-* SKU, null amazonAsin, or
-  // 0 stock + 0 price), unlink their children, and delete them.
-  fastify.post('/products/cleanup-bad-parents', async (_request, reply) => {
-    try {
-      const phantomParents = await prisma.product.findMany({
-        where: {
-          isParent: true,
-          OR: [
-            { sku: { contains: 'PARENT-' } },
-            { sku: { contains: '-PARENT' } },
-            { amazonAsin: null },
-            { AND: [{ totalStock: 0 }, { basePrice: 0 }] },
-          ],
-        },
-        include: { children: { select: { id: true, sku: true } } },
-      })
-
-      let childrenUnlinked = 0
-      for (const parent of phantomParents) {
-        const r = await prisma.product.updateMany({
-          where: { parentId: parent.id },
-          data: { parentId: null, parentAsin: null, isParent: false },
-        })
-        childrenUnlinked += r.count
-      }
-
-      const deleted = await prisma.product.deleteMany({
-        where: { id: { in: phantomParents.map((p) => p.id) } },
-      })
-
-      return {
-        success: true,
-        deletedPhantomParents: deleted.count,
-        skus: phantomParents.map((p) => p.sku),
-        childrenUnlinked,
-      }
-    } catch (error: any) {
-      fastify.log.error({ err: error }, '[cleanup-bad-parents] failed')
-      return reply.code(500).send({ success: false, error: error?.message ?? String(error) })
-    }
-  })
-
-  // POST /api/amazon/products/clear-hierarchy
-  // Emergency reset: unlinks all parent/child relationships and deletes phantom
-  // PARENT-* placeholder records created by the old /products route.
-  fastify.post('/products/clear-hierarchy', async (request, reply) => {
-    try {
-      // 1. Unlink all children
-      const unlinkResult = await prisma.product.updateMany({
-        where: { parentId: { not: null } },
-        data: { parentId: null, parentAsin: null },
-      })
-      // 2. Reset all isParent flags and variationTheme
-      const resetParents = await prisma.product.updateMany({
-        where: { isParent: true },
-        data: { isParent: false, variationTheme: null },
-      })
-      // 3. Delete phantom PARENT-* placeholder records (created by old /products sync)
-      const deletePhantoms = await prisma.product.deleteMany({
-        where: { sku: { startsWith: 'PARENT-' } },
-      })
-      // 4. Strip variations from categoryAttributes on all Amazon products
-      const allAmazon = await prisma.product.findMany({
-        where: { syncChannels: { has: 'AMAZON' } },
-        select: { id: true, categoryAttributes: true },
-      })
-      let strippedVariations = 0
-      for (const p of allAmazon) {
-        const ca = p.categoryAttributes
-        if (ca && typeof ca === 'object' && !Array.isArray(ca) && (ca as any).variations) {
-          const { variations: _drop, ...rest } = ca as any
-          await prisma.product.update({
-            where: { id: p.id },
-            data: { categoryAttributes: rest },
-          })
-          strippedVariations++
-        }
-      }
-      return {
-        success: true,
-        childrenUnlinked: unlinkResult.count,
-        parentsReset: resetParents.count,
-        phantomsDeleted: deletePhantoms.count,
-        variationsStripped: strippedVariations,
-      }
-    } catch (error: any) {
-      fastify.log.error({ err: error }, '[clear-hierarchy] failed')
-      return reply.code(500).send({ success: false, error: error?.message ?? String(error) })
     }
   })
 
@@ -1050,7 +959,7 @@ const amazonRoutes: FastifyPluginAsync = async (fastify) => {
         await relationshipTransaction(async tx => {
           await relationshipProduct(tx, masterId)
           const children = await tx.product.findMany({ where: { parentId: masterId }, select: { id: true } })
-          await assertCanDeleteRelationshipProduct(tx, [masterId, ...children.map(child => child.id)])
+          await assertCanDeleteRelationshipProduct(tx, [masterId, ...children.map(child => child.id)], [masterId])
           await tx.product.updateMany({ where: { parentId: masterId }, data: { parentId: null, version: { increment: 1 } } })
           await tx.product.delete({ where: { id: masterId } })
           await productReadCacheService.refreshInTransaction(tx, [masterId, ...children.map(child => child.id)])
@@ -1139,6 +1048,10 @@ const amazonRoutes: FastifyPluginAsync = async (fastify) => {
           }
 
           if (!confirmedAbsent) continue
+
+          // The rule of every delete for good: pieces, cost layers, transfers and recalls keep their product.
+          const held = (await whatStays([local.id])).get(local.id)
+          if (held) { skippedReasons.push({ sku, reason: held.reason }); continue }
 
           // 3. Unlink any children that pointed to this product, then delete.
           // ChannelListing cleanup is best-effort: if the table doesn't
@@ -1681,14 +1594,12 @@ const amazonRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  // POST /api/amazon/aplus/sync — Phase 9 metadata reconciliation.
-  // Pulls all A+ Content documents from Amazon for the marketplace and
-  // upserts them into APlusContent. Body: { marketplaceId? }.
-  fastify.post<{ Body?: { marketplaceId?: string } }>('/aplus/sync', async (request, reply) => {
-    const { pullAPlusContentMetadata } = await import('../services/aplus-amazon-pull.service.js')
+  // POST /api/amazon/aplus/sync — reads the A+ documents and Brand Stories of every Amazon market into Nexus: the same read as
+  // "Read again" in Content › A+ content (services/aplus/aplus-read.service.ts).
+  fastify.post('/aplus/sync', async (_request, reply) => {
+    const { readAplusNow } = await import('../services/aplus/aplus-read.service.js')
     try {
-      const summary = await pullAPlusContentMetadata({ marketplaceId: request.body?.marketplaceId })
-      return { success: true, ...summary }
+      return { success: true, ...await readAplusNow() }
     } catch (err) {
       fastify.log.error({ err }, '[amazon/aplus/sync] failed')
       return reply.code(500).send({ success: false, error: err instanceof Error ? err.message : String(err) })

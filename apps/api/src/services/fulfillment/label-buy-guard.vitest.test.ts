@@ -198,6 +198,18 @@ describe('Buy label buys the picked rate at the price seen, or nothing', () => {
     expect(answer.body).toMatchObject({ id, status: 'LABEL_PRINTED', serviceName: 'Test Express', costCents: 1250, currencyCode: 'EUR', trackingNumber: expect.stringMatching(/^TEST-SC-/) })
   })
 
+  it('🔴 a parcel in the trash: no label is bought for it, and it is not packed; back from the trash it can go', async () => {
+    // Its page stays open in a tab, or in the history of the browser, and the order has another parcel by then: that would be a second paid label.
+    const id = await shipment('SENDCLOUD', { deletedAt: new Date() })
+    const bought = await buy(id, sendcloudPick())
+    expect([bought.status, bought.body.code], JSON.stringify(bought.body)).toEqual([409, 'SHIPMENT_IN_TRASH'])
+    expect(carrier.parcels, 'nothing was asked at the carrier').toHaveLength(0)
+    const packed = await post(`/fulfillment/shipments/${id}/pack`, { weightGrams: 500 })
+    expect([packed.status, packed.body.code]).toEqual([409, 'SHIPMENT_IN_TRASH'])
+    expect((await read(id)).weightGrams).toBe(900)
+    await inside(() => database.client.shipment.update({ where: { id }, data: { deletedAt: null } }))
+    expect((await buy(id, sendcloudPick())).status).toBe(200)
+  })
   it('Sendcloud: the picked method wins over the service map (map → 3001, pick → 3002: the create call gets 3002)', async () => {
     const id = await shipment('SENDCLOUD')
     carrier.serviceMap = 3001
@@ -432,6 +444,28 @@ describe('a paid label that could not be recorded holds the shipment (ov2/api-la
     expect(answer.body.error).toBe(`A label was bought at the carrier (Sendcloud (brt), Sendcloud parcel ${parcelId}, tracking TEST-SC-${parcelId}, about €12.50 (estimate)) but not recorded. The shipment is now on hold: void it at the carrier or record it before buying again.`)
     const [audit] = await audits(id, 'label-bought-not-recorded')
     expect(audit?.metadata).toMatchObject({ carrier: 'SENDCLOUD', carrierShipmentId: parcelId, trackingNumber: `TEST-SC-${parcelId}`, costCents: 1250, held: true })
+  })
+
+  it('🔴 who may not see what things cost reads the same words without the price: the label may be paid, and which one it is', async () => {
+    const { filterFinancialPayload } = await import('../../lib/auth/field-filter.js')
+    const says = async (carrierCode: 'AMAZON_BUY_SHIPPING' | 'SENDCLOUD') => {
+      const id = await shipment(carrierCode)
+      carrier.during = meanwhile(id, { labelAttemptId: null, labelAttemptAt: null })
+      const answer = await buy(id, carrierCode === 'SENDCLOUD' ? sendcloudPick() : undefined)
+      const all = { reason: (await read(id)).heldReason, error: answer.body.error }
+      const seen = (...rights: string[]) => filterFinancialPayload(all, { isOwner: false, permissions: new Set(['orders.fulfill', ...rights]) }, '/api/orders/:id')
+      expect(seen('financials.costs.view')).toEqual(all)
+      return { parcel: answer.body.carrierShipmentId, without: seen() }
+    }
+    expect((await says('AMAZON_BUY_SHIPPING')).without).toEqual({
+      reason: 'Label bought at the carrier but not recorded: Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9. Void it at the carrier or record it before buying again.',
+      error: 'A label was bought at the carrier (Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9) but not recorded. The shipment is now on hold: void it at the carrier or record it before buying again.',
+    })
+    const { parcel, without } = await says('SENDCLOUD')
+    expect(without).toEqual({
+      reason: `Label bought at the carrier but not recorded: Sendcloud (brt), Sendcloud parcel ${parcel}, tracking TEST-SC-${parcel}. Void it at the carrier or record it before buying again.`,
+      error: `A label was bought at the carrier (Sendcloud (brt), Sendcloud parcel ${parcel}, tracking TEST-SC-${parcel}) but not recorded. The shipment is now on hold: void it at the carrier or record it before buying again.`,
+    })
   })
 
   it('after that 409 a second buy (a new Idempotency-Key, and no key) is refused; the carrier is never called again', async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cellHoverNote, crossChannelColumnCount, channelWriteGate } from './rows'
+import { cellHoverNote, crossChannelColumns, channelWriteGate } from './rows'
 import type { StudioCellValue } from './types'
 import { channelWriteIdentity } from './rows'
 import { emptyLedger, ledgerPending, ledgerResolved, ledgerState, type SaveLedger } from '../../saveState'
@@ -43,15 +43,19 @@ describe('cellHoverNote', () => {
   })
 })
 
-describe('crossChannelColumnCount', () => {
-  it('counts only the cells that leave this channel', () => {
-    expect(crossChannelColumnCount({ values: {
-      a: cell({ affectsAllChannels: true }), b: cell({ affectsAllChannels: true }), c: cell({}),
-    } })).toBe(2)
+describe('crossChannelColumns', () => {
+  const shared = { value: 'x', affectsAllChannels: true, editable: true, writable: true } as never
+  const own = { value: 'x', affectsAllChannels: false, editable: true, writable: true } as never
+  it('names the columns whose edit reaches every channel, never a read-only one', () => {
+    const columns = [{ key: 'name', label: 'Title' }, { key: 'price', label: 'Price' }, { key: '__parentSku', label: 'Parent SKU' }]
+    expect(crossChannelColumns({ values: { name: shared, price: own, __parentSku: { value: 'x', affectsAllChannels: true, editable: false, writable: false } as never } }, columns)).toEqual(['Title'])
   })
-  it('is 0 for a row with no values, so the caller omits the notice', () => {
-    expect(crossChannelColumnCount(undefined)).toBe(0)
+  it('counts a list drawn as one cell once, as the person sees it', () => {
+    const keys = ['b_1', 'b_2', 'b_3']
+    const columns = [{ key: 'slots:b', label: 'Bullet points', slotGroup: { keys } }, ...keys.map(key => ({ key, label: `Bullet ${key}` })), { key: 'name', label: 'Title' }]
+    expect(crossChannelColumns({ values: { b_1: shared, b_2: shared, b_3: shared, name: shared } }, columns)).toEqual(['Bullet points', 'Title'])
   })
+  it('is empty without a row', () => { expect(crossChannelColumns(undefined, [])).toEqual([]) })
 })
 
 describe('channelWriteGate — the reason now blocks (#513)', () => {

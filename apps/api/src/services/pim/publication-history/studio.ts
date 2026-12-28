@@ -28,6 +28,7 @@
  *    (`changes.review.photosOnly`) of the rows the filter scans — a second exception to the rule above, like the
  *    reference search: a person choosing a filter, not a page load.
  */
+import { variationBag } from '../shared-variation-values.js'
 import { Prisma } from '@prisma/client'
 import { channelLabel } from '@nexus/shared/channel-label'
 import type { HistoryCounts, HistoryCoverage, HistoryProduct, HistoryProductResult, HistoryRun, HistoryRunDetail, HistoryState, HistoryStep } from '@nexus/shared/publication-history'
@@ -349,7 +350,7 @@ async function detail(localId: string, now: Date): Promise<HistoryRunDetail | nu
   const skipped = Array.isArray(review.skipped) ? review.skipped : []
   const productIds = [...new Set([...rows.map(r => r.productId), ...skipped.map(s => s.productId), ...journals.map(j => j.productId).filter((id): id is string => !!id)])]
   const [products, listings] = await Promise.all([
-    prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, sku: true, parentId: true, variantAttributes: true } }),
+    prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, sku: true, parentId: true, variantAttributes: true, categoryAttributes: true } }),
     prisma.channelListing.findMany({ where: { id: { in: journals.map(j => j.listingId) } }, select: { id: true, externalListingId: true } }),
   ])
   const productOf = new Map(products.map(p => [p.id, p] as const))
@@ -382,7 +383,7 @@ async function detail(localId: string, now: Date): Promise<HistoryRunDetail | nu
       : [...new Set((Array.isArray(journal.fields) ? journal.fields : []).filter((f): f is string => typeof f === 'string' && f.trim() !== ''))]) : []
     const chosen = selected.size ? reviewChanges.filter(change => change.productId === productId && selected.has(change.id)) : []
     entries.set(productId, {
-      productId, sku, variationLabel: product?.parentId ? variationLabel(product.variantAttributes) : null,
+      productId, sku, variationLabel: product?.parentId ? variationLabel(variationBag(product)) : null,
       result: productResult(entry?.status, row.status, sentNothing, delivered),
       message: skippedReason ?? (typeof entry?.message === 'string' && entry.message ? entry.message : null),
       code: issues.find(issue => issue.code)?.code ?? null,

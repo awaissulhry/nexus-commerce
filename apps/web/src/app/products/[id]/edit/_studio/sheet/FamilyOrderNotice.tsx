@@ -11,7 +11,7 @@ export function FamilyOrderNotice({ error, onRetry }: { error: string | null; on
   if (!error) return null
   return (
     <Banner tone="warning" title="The variation order could not be read" action={<Button size="sm" onClick={onRetry}>Try again</Button>}>
-      {error} — until it is read, the rows may not follow the variation order.
+      Until it is read, the rows can stand in another order.
     </Banner>
   )
 }

@@ -36,6 +36,7 @@ import { loadSharedInventoryTargets } from './shared-inventory-targets.js'
 import { publicationReplaces, type PublicationChangeInput } from './studio-publication-changes.js'
 import type { PublicationFacts } from './studio-publication-plan.js'
 import type { AmazonPublication } from './studio-publication-amazon.js'
+import { noDiscount, notLowerPart } from '../pricing/prices/lowest-price.js'
 
 /** The two roots this lane owns on a live listing (the content review skips them; `list_price` is a normal root line). */
 export const OFFER_ROOTS: ReadonlySet<string> = new Set(['purchasable_offer', 'fulfillment_availability'])
@@ -164,6 +165,8 @@ export interface OfferLaneInput {
   /** The Amazon EU markets a fulfilment setting reaches (IT DE FR ES); one or none outside the EU group. */
   euMarkets: string[]
   today: string
+  /** Why the saved sale is no discount any more (not lower than the 30 days before it), or null. */
+  saleHeld?: string | null
 }
 
 /** PURE — the review lines of one live listing's offer draft, and what compiling them needs. */
@@ -228,7 +231,7 @@ export function planAmazonOfferLines(input: OfferLaneInput): { inputs: Publicati
     const fulfilment = rootOfLeaf(leaf) === 'fulfillment_availability'
     const ours = sendable(leaf, values), nexus = sendable(leaf, input.live.values), theirs = amazon ? sendable(leaf, amazon) : null
     const refusal = [readRefusal, input.isParent ? amazonOfferFieldFor(field)?.parentReason : null, amazonOfferLeafRefusal(leaf, value, input.today),
-      fulfilment ? fulfilmentRefusal : noPrice, leaf === 'our_price' ? floor : null, BOUNDED.includes(leaf) ? sellerBounds : null, amazonBoundRefusal(leaf)]
+      fulfilment ? fulfilmentRefusal : noPrice, leaf === 'our_price' ? floor : null, leaf === 'sale' ? input.saleHeld ?? null : null, BOUNDED.includes(leaf) ? sellerBounds : null, amazonBoundRefusal(leaf)]
       .find((r): r is string => !!r)
 
     let label: string
@@ -281,11 +284,15 @@ export async function amazonOfferLines(facts: PublicationFacts, product: { produ
   const sent = fulfilment ? await loadAmazonSendQuantity(prisma as never, { listingId: listing.id }) : null
   const group = fulfilment ? await loadSharedInventoryTargets(prisma, { id: listing.id, productId: listing.productId, channel: listing.channel,
     marketplace: listing.marketplace, channelConnectionId: listing.channelConnectionId, aliasKey: listing.aliasKey, version: listing.version }) : null
+  // The sale was looked at when it was saved; prices can have changed since.
+  const sale = publish.draft?.leaves.sale ? publish.values.sale : null, wish = sale?.start && sale.end ? { listingId: listing.id, saleCents: Math.round(sale.price * 100), firstDay: sale.start } : null
+  const lowest = wish && (await noDiscount([wish])).get(listing.id)
   const planned = planAmazonOfferLines({ productId: product.productId, sku: product.sku, isParent: owner.isParent === true, listingId: listing.id,
     marketplaceId: read.marketplaceId, currency: String(facts.destination.currency ?? ''), masterCurrency: masterCurrency(), live, publish,
     remote: read.remote, refusal: read.refusal, rule: { pricingRule: listing.pricingRule, priceAdjustmentPercent: listing.priceAdjustmentPercent },
     bounds: priceBoundsOf(owner), quantity: sent && { fba: sent.fba, refusal: sent.refusal },
-    euMarkets: group && 'targets' in group ? group.targets.map((t) => t.marketplace) : [listing.marketplace], today: new Date().toISOString().slice(0, 10) })
+    euMarkets: group && 'targets' in group ? group.targets.map((t) => t.marketplace) : [listing.marketplace], today: new Date().toISOString().slice(0, 10),
+    saleHeld: lowest ? `The sale is no discount: ${notLowerPart(lowest, String(facts.destination.currency ?? masterCurrency()))}. Change the sale price in the sheet.` : null })
   if (planned.plan) product.offer = planned.plan
   return planned.inputs
 }

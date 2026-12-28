@@ -17,6 +17,7 @@
 import {
   SUPPLY_LEVELS, type SupplyFamilySummary, type SupplyLevel, type SupplyPage, type SupplyStatus, type SupplyWhich,
 } from '@nexus/shared/supply-status'
+import { sharePercents } from '@/design-system/charts/stage-bar'
 import { SUPPLY_LABELS } from '@/design-system/viz/supply/SupplyLabels'
 import { supplyCoverText } from '@/design-system/viz/supply/supplyModel'
 
@@ -289,7 +290,8 @@ export function ladderSummary(counts: Partial<Record<SupplyLevel, number>>, wher
   const total = SUPPLY_LEVELS.reduce((n, l) => n + (counts[l] ?? 0), 0)
   const out = counts.OUT ?? 0
   const atRisk = out + (counts.CRITICAL ?? 0)
-  const pct = total > 0 ? Math.round((out / total) * 100) : 0
+  // The chips under this line use the same rule, so "Out" never says 31 % here and 32 % there.
+  const pct = sharePercents(SUPPLY_LEVELS.map((l) => counts[l] ?? 0))[SUPPLY_LEVELS.indexOf('OUT')]
   const scope = where === 'OWN' ? 'own' : where === 'FBA' ? 'Amazon FBA' : where === 'BOTH' ? 'own and Amazon both' : 'own + Amazon'
   return {
     total, scope,

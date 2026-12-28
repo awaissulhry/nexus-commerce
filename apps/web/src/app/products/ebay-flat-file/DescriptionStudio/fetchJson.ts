@@ -13,6 +13,13 @@ export type FetchResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; status?: number; aborted?: boolean; body?: unknown }
 
+/** The reason in an error answer. Fastify puts "Internal Server Error" in `error` and the sentence in `message`. */
+export function serverReason(body: unknown, fallback: string): string {
+  const { error, message, statusCode } = (body && typeof body === 'object' ? body : {}) as { error?: unknown; message?: unknown; statusCode?: unknown }
+  const said = statusCode !== undefined ? message : error ?? message
+  return typeof said === 'string' && said.trim() ? said.trim() : fallback
+}
+
 export async function fetchJson<T>(url: string, init?: RequestInit): Promise<FetchResult<T>> {
   let res: Response
   try {
@@ -21,7 +28,7 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<Fet
     if (e instanceof DOMException && e.name === 'AbortError') {
       return { ok: false, error: 'aborted', aborted: true }
     }
-    return { ok: false, error: e instanceof Error ? e.message : 'Network error' }
+    return { ok: false, error: 'Nexus could not reach its server. Check the connection, then try again.' }
   }
   const text = await res.text().catch(() => '')
   let body: unknown = null
@@ -33,10 +40,10 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<Fet
     }
   }
   if (!res.ok) {
-    const serverError = (body as { error?: string } | null)?.error
     return {
       ok: false,
-      error: serverError ?? (text ? text.slice(0, 300) : `HTTP ${res.status}`),
+      // A bare "Internal Server Error" is not a sentence for a person.
+      error: serverReason(body, res.status >= 500 || !text || body ? `The server could not answer (${res.status}). Try again in a moment.` : text.slice(0, 300)),
       status: res.status,
       body,
     }

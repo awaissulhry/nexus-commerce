@@ -34,7 +34,7 @@ export async function recordStatusChanges(
 /** The newest 50 history rows of a shipment (status changes, bin moves, detail, expected-qty, cost and lot/expiry edits, late flags), with the person's name. */
 export async function readStatusHistory(shipmentId: string) {
   const rows = await prisma.auditLog.findMany({
-    where: { entityType: 'InboundShipment', entityId: shipmentId, action: { in: ['status', 'soft-delete', 'restore', 'details', 'expected-qty', 'cost-estimated', 'costs', 'compliance', 'late-flag'] } },
+    where: { entityType: 'InboundShipment', entityId: shipmentId, action: { in: ['status', 'soft-delete', 'restore', 'details', 'expected-qty', 'cost-estimated', 'cost-set', 'costs', 'compliance', 'late-flag'] } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 50,
     select: { id: true, action: true, before: true, after: true, metadata: true, userId: true, createdAt: true },

@@ -11,7 +11,8 @@
  *
  *   Above the grid (scrolls away)  the carrier onboarding banner, the tabs, the Due bar (its chips filter by ship-by)
  *                                  beside the Today bar (GET /outbound/today; QueueBars, visual pass P1 §3.1)
- *   Grid (GridCard dock, fill)     one API page at a time; real multi-select; ticking the whole page offers "Select all
+ *   Grid (GridCard dock, fill)     one API page at a time; real multi-select (an order that a person must look at first says
+ *                                  why in its row and starts without its tick, useAskTicks); ticking the whole page offers "Select all
  *                                  N matching" (O02d: the bulk then reads every matching order, 200 a page, and acts in
  *                                  calls of 200); the bulk bar (O04): Create n shipments · Hold (held: it works through
  *                                  a shipment) · Release · Snooze until… · Wake · Clear; Waiting for stock adds Ship what
@@ -50,24 +51,29 @@ import {
 import { BulkResultModal, FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
 import { useOrderEventsRefresh, type UseOrderEventsRefreshOptions } from '@/hooks/use-order-events-refresh'
+import { useSteadyBar } from '@/app/_shared/steady-bar/useSteadyBar'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { aloneKeys, useScanGuard } from '../_lib/useScanGuard'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { orderHref, parseOrderParam, withOrder } from '../_lib/orderParam'
 import { MoneyButton } from '../_ui/MoneyButton'
 import { buyAnswer, sendKeyed } from '../_order/ParcelsTab'
 import type { Rate } from '../_order/parcelsModel'
 import { BANNER_START, BUYING, bannerReducer, bannerView, buyRequest, createdShipmentOf, type BannerEvent, type BannerShipment, type BannerState } from './createdBanner'
+import { NOT_PAID_CODE, notPaidAsk, paidOrNot } from '../_lib/notPaid'
+import { isPaidLabelHold, paidLabelAsk } from '../_lib/paidLabel'
 import { usePublishOrderList } from '../_lib/orderList'
 import { SCAN_LABEL, queueScan } from '../_lib/scan'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { readAnswerWords, thrownWords } from '../../_lib/readErrorWords'
 import { ReadError } from '../../_ui/ReadError'
 import { ScanBox } from '../_ui/ScanBox'
+import { useAskTicks } from '../_ui/useAskTicks'
+import { waitForYou } from '../_lib/askFirst'
 import { OUTBOUND_ROOT, outboundHref } from '../_lib/outboundRoutes'
 import {
   OUTBOUND_SHIPMENTS, SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
@@ -75,7 +81,7 @@ import {
 } from '../_lib/outboundParams'
 import { actionWidthToSet, partShipShown, rateWidthToSet, shipQueueColumns, stockWidthToSet, type RowVerbs } from './queueColumns'
 import {
-  CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
+  REST_HERE, CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
   PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier, cardCountWords, orderCountWords, queueKeyHints,
   sameHeldRows, type BulkRate, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
@@ -83,6 +89,7 @@ import {
 import { PartShipButton } from './PartShipButton'
 import { QueueCards } from './QueueCards'
 import { EndState } from '@/design-system/components/EndState'
+import { usePageKeys } from '@/lib/page-keys'
 import { QueueBars, type TodayRead } from './QueueBars'
 import { earnedAllClear, todayFrom } from './queueBarsModel'
 import {
@@ -167,7 +174,7 @@ export default function ShipQueueClient() {
 }
 
 function ShipQueue() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { toast } = useToast()
   const confirm = useActionConfirm()
@@ -429,26 +436,38 @@ function ShipQueue() {
   useEffect(() => { const api = liveApi(); if (api) fitAction(api) }, [shortOnPage, fitAction, liveApi])
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  // "Select all N matching" (O02d) was taken: the bulk acts on every order of the tab under the filters, not the page.
-  const [allMatching, setAllMatching] = useState(false)
+  // "Select all N matching" (O02d) was taken: the bulk acts on every order of the tab under the filters, not the page. The orders that a
+  // person must look at first are not in it (the server leaves them out): `count` can go, `waiting` more wait.
+  const [taken, setTaken] = useState<{ count: number; waiting: number } | null>(null)
+  const allMatching = taken !== null
   const matchAbort = useRef<AbortController | null>(null)
+  const sayNone = useCallback(() => toast('Every order here waits for you first. Its row says why: tick it by hand.', 'info'), [toast])
+  const { gridPress, cardPress, watchPress } = useAskTicks<QueueOrder>({ rows, ticked: selectedIds, setTicked: setSelectedIds, api: liveApi, onNone: sayNone })
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<QueueOrder>['onSelectionChanged']>>((e) => {
+    if (gridPress(e)) return
     const ticked = e.api.getSelectedRows().map((r) => r.id)
     setSelectedIds(ticked)
-    if (!allMatchingHolds(e.source, ticked.length, e.api.getDisplayedRowCount())) setAllMatching(false)
-  }, [])
+    const canGo = rowsRef.current.filter((r) => !r.askFirst)
+    if (!allMatchingHolds(e.source, canGo.filter((r) => ticked.includes(r.id)).length, canGo.length)) setTaken(null)
+  }, [gridPress])
   // With "all matching" on, an order a fresh read brought in is ticked too (the bulk still asks when the number moved).
-  useEffect(() => { if (allMatching) liveApi()?.selectAll('currentPage') }, [rows, allMatching, liveApi])
+  useEffect(() => {
+    const api = allMatching ? liveApi() : null
+    const nodes = api ? rows.flatMap((r) => (r.askFirst ? [] : api.getRowNode(r.id) ?? [])) : []
+    if (api && nodes.length > 0) api.setNodesSelected({ nodes, newValue: true })
+  }, [rows, allMatching, liveApi])
   const selected = useMemo(() => rows.filter((r) => selectedIds.includes(r.id)), [rows, selectedIds])
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
   // The phone's cards tick through `selectedIds` alone (no grid): Clear empties it too.
-  const clearSelection = useCallback(() => { setAllMatching(false); setSelectedIds([]); liveApi()?.deselectAll() }, [liveApi])
+  const clearSelection = useCallback(() => { setTaken(null); setSelectedIds([]); liveApi()?.deselectAll() }, [liveApi])
   // The grid and the cards do not share ticks: a change of form starts with none.
   useEffect(() => { clearSelection() }, [narrow, clearSelection])
   // A new tab, filter or page is a new list: nothing stays ticked from the old one.
   useEffect(() => {
     liveApi()?.deselectAll()
     setSelectedIds([])
-    setAllMatching(false)
+    setTaken(null)
     // A select-all read for the old list stops (a write that already started is never stopped).
     matchAbort.current?.abort()
   }, [readKey, liveApi])
@@ -482,16 +501,14 @@ function ShipQueue() {
 
   // ── "Select all N matching" (O02d): every matching order, read 200 a page under the same tab and filters ──
   const total = answer?.total ?? 0
-  // The number the person took with "Select all N matching": the list moves by itself, so a bulk checks against this one.
-  const takenTotal = useRef(0)
-  const takeAllMatching = useCallback(() => { takenTotal.current = total; setAllMatching(true) }, [total])
   // Page 1, then on to the answer's own page count. A change of tab or filter aborts it ('aborted': nothing is said).
-  const readMatching = useCallback(async (): Promise<QueueOrder[] | string | 'aborted'> => {
+  const readMatching = useCallback(async (): Promise<{ orders: QueueOrder[]; waiting: number } | string | 'aborted'> => {
     matchAbort.current?.abort()
     const controller = new AbortController()
     matchAbort.current = controller
     const state = stateRef.current
     const pages: QueueOrder[][] = []
+    let waiting = 0
     try {
       for (let page = 1, last = 1; page <= last; page++) {
         const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/pending-orders?${matchingQuery(state, page)}`, { cache: 'no-store', signal: controller.signal })
@@ -499,6 +516,7 @@ function ShipQueue() {
         if (!res.ok) return await readError(res)
         const body = (await res.json()) as QueueAnswer
         pages.push(body.items ?? [])
+        waiting = body.leftOut ?? 0
         last = Math.max(1, body.totalPages ?? 1)
       }
     } catch (e) {
@@ -507,24 +525,33 @@ function ShipQueue() {
     } finally {
       if (matchAbort.current === controller) matchAbort.current = null
     }
-    return controller.signal.aborted ? 'aborted' : uniqueOrders(pages)
+    return controller.signal.aborted ? 'aborted' : { orders: uniqueOrders(pages), waiting }
   }, [])
+  // The number the person takes with "Select all N matching": the list moves by itself, so a bulk checks against this one.
+  const takeAllMatching = useCallback(async () => {
+    const all = await readMatching()
+    if (all === 'aborted') return
+    if (typeof all === 'string') { toast(`The matching orders could not be read: ${all}`, 'danger'); return }
+    // A tick was taken away while it was read: the page is not taken whole any more.
+    if (rowsRef.current.some((r) => !r.askFirst && !selectedRef.current.includes(r))) return
+    setTaken({ count: all.orders.length, waiting: all.waiting })
+  }, [readMatching, toast])
   /**
-   * What the bulk bar acts on: the ticked rows, or with "all matching" every matching order. When that number is not
-   * the one the person saw, it asks first with the real number. Null: nothing to act on (a failed read says why; an
+   * What the bulk bar acts on: the ticked rows, or with "all matching" every matching order that can go, and the ones ticked by hand.
+   * When that number is not the one the person saw, it asks first with the real number. Null: nothing to act on (a failed read says why; an
    * aborted read or a "no" says nothing).
    */
   const bulkTargets = useCallback(async (verb: BulkVerbWords): Promise<QueueOrder[] | null> => {
-    if (!allMatching) return selected
-    const seen = takenTotal.current
+    if (!taken) return selected
     const all = await readMatching()
     if (all === 'aborted') return null
     if (typeof all === 'string') { toast(`The matching orders could not be read: ${all}`, 'danger'); return null }
-    if (all.length === 0) { toast('No order matches now.', 'warning'); return null }
-    const ask = countChangedAsk(seen, all.length, verb)
+    const byHand = selected.filter((r) => r.askFirst)
+    if (all.orders.length + byHand.length === 0) { toast('No order matches now.', 'warning'); return null }
+    const ask = countChangedAsk(taken.count, all.orders.length, verb)
     if (ask && !(await confirm.ask({ level: 'confirm', ...ask }))) return null
-    return all
-  }, [allMatching, selected, readMatching, toast, confirm])
+    return uniqueOrders([all.orders, byHand])
+  }, [taken, selected, readMatching, toast, confirm])
 
   // ── "Shipment created" (O02b): the new shipment's rate, and Buy label through the popup's keyed purchase ──
   const [created, setCreated] = useState<Created | null>(null)
@@ -576,7 +603,10 @@ function ShipQueue() {
     const req = c?.state.kind === 'offer' ? buyRequest(c.state) : null
     if (!c || !req) return
     step(c.gen, { type: 'buy' })
-    const r = await sendKeyed(req.intent, 'POST', req.path, req.body)
+    let r = await sendKeyed(req.intent, 'POST', req.path, req.body)
+    if ((r.body as { code?: string } | null)?.code === NOT_PAID_CODE && await confirm.ask(notPaidAsk(rows.find((x) => x.id === c.orderId)?.channelOrderId ?? null))) {
+      r = await sendKeyed(`${req.intent}:not-paid-ok`, 'POST', req.path, paidOrNot(req.body, true))
+    }
     const flash = buyAnswer(r, 1, rows.find((x) => x.id === c.orderId)?.channel ?? undefined)
     step(c.gen, { type: 'buy-answer', ok: r.ok, flash })
     if (r.ok) emitInvalidation({ type: 'shipment.updated', meta: { count: 1 } })
@@ -695,12 +725,15 @@ function ShipQueue() {
     if (ids.length === 0) return
     const until = verb === 'snooze' && choice ? snoozeUntil(choice, new Date()).toISOString() : undefined
     const label = (id: string) => orders.find((o) => o.id === id)?.channelOrderId ?? id
+    // One parcel with a paid label that is not in Nexus: the person says that it is void. Among many it stays on hold, with the reason.
+    const paid = verb === 'release' && orders.length === 1 && isPaidLabelHold(orders[0].hold?.reason) ? orders[0] : null
+    if (paid && !(await confirm.ask(paidLabelAsk(paid.channelOrderId, paid.hold!.reason!)))) return
     await withBusy(ids, async () => {
       let tally = NO_VERB
       for (const part of bulkChunks(ids)) {
         try {
           const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/orders/${verb}`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: part, ...(until ? { until } : {}) }),
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: part, ...(until ? { until } : {}), ...(paid ? { labelSettled: true } : {}) }),
           })
           tally = addVerbAnswer(tally, part, res.ok
             ? { ok: true, ...(await res.json() as { released?: number; snoozed?: number; woken?: number; until?: string; skipped?: Skipped[] }) }
@@ -720,7 +753,7 @@ function ShipQueue() {
       clearSelection()
       void load()
     })
-  }, [withBusy, toast, clearSelection, load])
+  }, [confirm, withBusy, toast, clearSelection, load])
 
   // ── One bulk at a time (a second press while one is open sends nothing); the verbs hold with "Working…" meanwhile ──
   const [running, setRunning] = useState(false)
@@ -788,7 +821,7 @@ function ShipQueue() {
     { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; node?.setSelected(!node.isSelected()) } },
     { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r) openOrder(r.id) } },
     // A key starts at most one run, like the buttons (the runner refuses a second while one is open).
-    { key: 'c', label: 'Create shipment(s)', run: () => void runner.run(async () => doCreate(await targetOrders(BULK_VERB_WORDS.create))), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : buyingLabel ? BUYING : false },
+    { key: 'c', label: 'Create shipments', run: () => void runner.run(async () => doCreate(await targetOrders(BULK_VERB_WORDS.create))), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : buyingLabel ? BUYING : false },
     { key: 'z', label: 'Snooze 1 hour', run: () => void runner.run(async () => doVerb('snooze', await targetOrders(BULK_VERB_WORDS.snooze), '1h')), disabled: !actions.snooze ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : false },
     ...TAB_DEFS.map((t) => ({ key: t.key, label: t.label, run: () => setState((q) => ({ ...q, tab: t.id, page: 1 })) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
@@ -796,8 +829,10 @@ function ShipQueue() {
   // The keys walk the grid: none on a phone (no grid, no key hint).
   // A scan while nothing has the focus: no letter of the code is a key (06-11).
   const alone = useScanGuard({ enabled: !orderOpen && !narrow })
+  useSteadyBar(hostRef, selected.length > 0)
   const hints = useGridShortcuts(hostRef, aloneKeys(alone, shortcuts), { enabled: !orderOpen && !narrow, fromPage: true })
   const keyHints = useMemo(() => queueKeyHints(hints), [hints])
+  usePageKeys(narrow ? null : keyHints)
 
   // ── Tabs, tiles, filters ──
   const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipQueueTab, page: 1 })), [setState])
@@ -815,6 +850,7 @@ function ShipQueue() {
   // Visual pass (P1 §2, board V02): the filters are chips in the grid toolbar — Channel, Market, Due — and Sort is a chip
   // at their end. Due is the same filter as the ship-by tiles (one filter, two controls).
   const dueChoices = useMemo(() => URGENCY_DEFS.map((d) => ({ value: d.id, label: d.label, count: urgencyCount(answer, d.id) ?? undefined })), [answer])
+  const restHere = answer?.counts.restHere ?? 0
   const dimensions = useMemo<FilterDimension[]>(() => [
     { key: 'channel', label: 'Channel', kind: 'multiselect', allLabel: 'All channels', options: channelOptions, value: state.channel, onChange: (next) => setState((q) => ({ ...q, channel: [...next].sort(), page: 1 })) },
     { key: 'market', label: 'Market', kind: 'multiselect', allLabel: 'All markets', options: marketChoices, value: state.market, onChange: (next) => setState((q) => ({ ...q, market: [...next].sort(), page: 1 })) },
@@ -822,7 +858,12 @@ function ShipQueue() {
       key: 'due', label: 'Due', kind: 'multiselect', allLabel: 'Any ship-by', options: dueChoices, value: state.urgency,
       onChange: (next) => setState((q) => ({ ...q, urgency: URGENCY_DEFS.map((d) => d.id).filter((id) => next.includes(id)), page: 1 })),
     },
-  ], [channelOptions, marketChoices, dueChoices, state.channel, state.market, state.urgency, setState])
+    // Only where it says something: the rest of a part shipment, and its stock came (06-21).
+    ...(state.tab === 'held' && (state.here || restHere > 0) ? [{
+      key: 'here', label: 'Stock', kind: 'multiselect' as const, allLabel: 'Any', options: [{ value: 'here', label: `${REST_HERE.word} (${restHere})` }], value: state.here ? ['here'] : [],
+      onChange: (next: string[]) => setState(({ here: _here, ...q }) => ({ ...q, ...(next.length ? { here: true as const } : {}), page: 1 })),
+    }] : []),
+  ], [state.tab, state.here, restHere, channelOptions, marketChoices, dueChoices, state.channel, state.market, state.urgency, setState])
   const sortChip = useMemo(() => ({
     options: SORT_OPTIONS, value: state.sort, onChange: (next: string) => setState((q) => ({ ...q, sort: next as ShipQueueSort, page: 1 })),
   }), [state.sort, setState])
@@ -863,7 +904,11 @@ function ShipQueue() {
 
   // ── Bulk bar ──
   const held = !canManage ? MANAGE : checking ? CHECKING : running || busy.size > 0 ? WORKING : undefined
-  const ticked = allMatching ? total : selected.length
+  // Ticked by hand although a person must look at them first; the others like them are said beside the count.
+  const byHand = selected.filter((r) => r.askFirst).length
+  const canGo = rows.filter((r) => !r.askFirst).length
+  const ticked = taken ? taken.count + byHand : selected.length
+  const waiting = waitForYou((taken ? taken.waiting : rows.length - canGo) - byHand)
   const snoozeItems: MenuItemDef[] = SNOOZE_CHOICES.map((c) => ({ id: `snooze-${c.id}`, label: c.label, onSelect: () => void onTargets(BULK_VERB_WORDS.snooze, (o) => doVerb('snooze', o, c.id))() }))
   const bulkActions = selected.length === 0 ? null : (
     <GridSelectionActions>
@@ -904,7 +949,15 @@ function ShipQueue() {
   const onPageSize = useCallback((pageSize: number) => setState((q) => ({ ...q, pageSize, page: 1 })), [setState])
 
   const count = selected.length
-    ? <SelectAllMatching ticked={selected.length} onPage={rows.length} total={total} all={allMatching} noun={NOUN} onSelectAll={takeAllMatching} />
+    ? (
+      <>
+        <SelectAllMatching
+          ticked={selected.length - byHand} onPage={canGo} total={taken ? ticked : total > rows.length ? total : canGo} all={allMatching} noun={NOUN} onSelectAll={() => void takeAllMatching()}
+          labels={{ selected: () => `Selected ${selected.length} of ${rows.length} on this page` }}
+        />
+        {waiting && ` · ${waiting}`}
+      </>
+    )
     : failed ? 'Not read' : answer ? orderCountWords(total, filtered) : 'Reading…'
 
   // ── Shared by the grid and the cards ──
@@ -1004,7 +1057,7 @@ function ShipQueue() {
           </>
         )}
       >
-        <div ref={hostRef} className={s.phone}>
+        <div ref={hostRef} className={s.phone} onClickCapture={watchPress}>
           {scanOpen && <ScanBox scope={scanScope} touch autoFocus />}
           {banners}
           <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" touch />
@@ -1012,23 +1065,23 @@ function ShipQueue() {
           <QueueCards
             rows={failed ? [] : answer ? rows : null}
             verbs={verbsRef.current}
-            count={answer ? cardCountWords(total, filtered, sortLabel) : undefined}
+            count={answer ? [cardCountWords(total, filtered, sortLabel), selected.length > 0 ? waiting : null].filter(Boolean).join(' · ') : undefined}
             search={(
               <Input
                 ref={searchRef}
                 type="search"
                 aria-label={SEARCH_LABEL}
-                placeholder="Search or scan"
+                placeholder="Search"
                 touch
                 leadingIcon={<Search size={15} aria-hidden />}
                 value={searchDraft}
                 onChange={(e) => setSearchDraft(e.target.value)}
               />
             )}
-            tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />}
+            tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0) + (state.here ? 1 : 0)} />}
             state={cardState}
             selected={selectedIds}
-            onSelect={setSelectedIds}
+            onSelect={cardPress}
             actions={phoneBulk}
           />
           {!failed && pageCount > 1 && pager}
@@ -1087,7 +1140,7 @@ function ShipQueue() {
                       onChange={(e) => setSearchDraft(e.target.value)}
                     />
                   </GridSearchSlot>
-                  <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />
+                  <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0) + (state.here ? 1 : 0)} />
                 </>
               )}
             </GridToolbar>

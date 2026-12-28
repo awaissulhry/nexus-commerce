@@ -12,6 +12,7 @@ import { amazonChannelKey } from '@nexus/shared/channel-mapping'
 import { ignoredReason, unmappedReason, type ReaderMapping } from '../channel-mapping/decisions.js'
 import { AMAZON_LISTING_SKU_KEYS } from '../channel-mapping/defaults.js'
 import { AMAZON_OFFER_FIELDS, AMAZON_SUB_ATTRIBUTE, rootOfLeaf, type AmazonOfferLeaf } from '../amazon/offer-fields.js'
+import { isMoneyKey, moneyReadsTwoWays } from '../../lib/typed-money.js'
 
 /**
  * CFI (R-CFI-1, `docs/channel-file-import/BUILD.md`) — the Owner's native Amazon template, read AS IS.
@@ -585,14 +586,16 @@ export function mapAmazonWorkbook(parsed: AmazonTemplateParse, specs: Map<string
       else { issue(currencyCell.header, `The file's prices are in ${currencyCell.raw}; Amazon ${destination.marketplace} sells in ${destination.currency}`); log(currencyCell.header, 'refused', { reason: 'currency differs from the market' }) }
     }
     if (priceCell) {
-      const value = toNumber(priceCell.raw)
+      const value = toNumber(priceCell.raw), asked = moneyReadsTwoWays(priceCell.raw)
       if (!currencyOk) log(priceCell.header, 'refused', { reason: 'currency differs from the market' })
+      else if (asked) { issue(priceCell.header, asked); log(priceCell.header, 'refused', { reason: 'price reads two ways' }) }
       else if (value === null || value < 0) { issue(priceCell.header, 'Enter the price as a number'); log(priceCell.header, 'refused', { reason: 'price is not a number' }) }
       else { out.rows.push({ ...identityRow, field: 'price', value }); log(priceCell.header, 'row', { field: 'price' }) }
     }
     if (sale.headers.length) {
-      const value = sale.value !== undefined ? toNumber(sale.value) : null
+      const value = sale.value !== undefined ? toNumber(sale.value) : null, asked = moneyReadsTwoWays(sale.value)
       if (!currencyOk) for (const h of sale.headers) log(h, 'refused', { reason: 'currency differs from the market' })
+      else if (asked) { issue(sale.headers[0], asked); for (const h of sale.headers) log(h, 'refused', { reason: 'price reads two ways' }) }
       else if (sale.value === undefined || value === null || !sale.start || !sale.end) {
         issue(sale.headers[0], 'A sale price needs its value, start date and end date together')
         for (const h of sale.headers) log(h, 'refused', { reason: 'incomplete sale window' })
@@ -608,7 +611,7 @@ export function mapAmazonWorkbook(parsed: AmazonTemplateParse, specs: Map<string
     for (const { field, locale, values } of grouped.values()) {
       values.sort((a, b) => { for (let i = 0; i < Math.max(a.slots.length, b.slots.length); i++) { const d = (a.slots[i] ?? 1) - (b.slots[i] ?? 1); if (d) return d } return 0 })
       const typed = (value: string): unknown => {
-        if (field.kind === 'number') { const number = toNumber(value); if (number === null) throw new Error('Enter a finite number, using a decimal point'); return number }
+        if (field.kind === 'number') { const asked = isMoneyKey(field.attribute) ? moneyReadsTwoWays(value) : null; if (asked) throw new Error(asked); const number = toNumber(value); if (number === null) throw new Error('Enter a finite number, using a decimal point'); return number }
         if (field.kind === 'boolean') { const b = booleanOf(value, fileLanguage); if (b === null) throw new Error('No unambiguous boolean translation exists'); return b }
         if (field.kind === 'date') return excelDate(value)
         return value

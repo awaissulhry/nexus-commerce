@@ -14,15 +14,18 @@
  *
  * Money is euros as the API answers it (bulk rates: priceEur; a bought label: costCents). Words copied from the boards.
  */
+import type { OrderPayment } from '@nexus/shared/orders'
 import { channelWords, type FulfilmentInput } from '../../_lib/outboundWords'
 
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
 import { moneyWords } from '../../../_lib/money'
+import { standsHeld, type StandsStill } from '../../../_lib/standsStill'
 import { dayWords, whenInSentence, whenWords } from '../../../_lib/whenWords'
 import { statusTone } from '../../../_ui/statusTone'
 import { answerWords } from '../../../_lib/readErrorWords'
 import { durationWords, hoursBetween } from '../../../_lib/ageWords'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
+import { paidOrNot } from '../../_lib/notPaid'
 import { SHIP_REASONS, reasonApi, type ShipReason } from './stageModel'
 
 const FULFILMENTS: readonly string[] = ['FBM', 'FBA', 'MCF', 'OWN', 'Shopify', 'Own warehouse']
@@ -187,7 +190,7 @@ export function shipApiQuery(state: ShipParams): string {
 
 // ── The API's rows ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type ExceptionReason = 'EXCEPTION' | 'DELIVERY_ATTEMPTED' | 'RETURNED_TO_SENDER' | 'RETURNED' | 'UPLOAD_FAILED' | 'NO_PICKUP_48H' | 'NO_SCAN_72H'
+export type ExceptionReason = 'LABEL_STILL_PAID' | 'LABEL_OUTDATED' | 'EXCEPTION' | 'DELIVERY_ATTEMPTED' | 'RETURNED_TO_SENDER' | 'RETURNED' | 'UPLOAD_FAILED' | 'NO_PICKUP_48H' | 'NO_SCAN_72H'
 
 /** A shipment as GET /fulfillment/shipments?tab= answers it (the fields the screen reads). */
 export interface ShipRow {
@@ -217,9 +220,19 @@ export interface ShipRow {
   /** Trash: who moved it there (the API's soft-delete audit row); null when unknown. */
   deletedByName?: string | null
   lastTrackingAt?: string | null
+  lastTrackingCode?: string | null
   trackingPushedAt?: string | null
   trackingPushError?: string | null
   splitFromShipmentId?: string | null
+  /** The parcel waits (the buyer was asked, or somebody holds the order): no label, no Mark shipped until then. */
+  /** It waits until a time, or a cancel of its order is open at the channel (`until` null). */
+  wait?: StandsStill
+  /** The channel says: not paid yet, or paid at the door. */
+  payment?: OrderPayment
+  /** Why a person must look at its order first (`_lib/askFirst.ts`); said while the parcel is still here. */
+  askFirst?: string
+  /** Why it stands on hold; on a cancelled parcel: why its label is still paid. */
+  heldReason?: string | null
   warehouse?: { code: string; name: string } | null
   items: Array<{ sku: string; quantity: number; title?: string | null; variant?: string | null; thumbnailUrl?: string | null }>
   order?: {
@@ -250,8 +263,8 @@ export interface ShipListAnswer {
 
 /** POST /fulfillment/shipments/bulk-rates, one id: the rate the parcel would get, or why there is none. */
 export type BulkRate =
-  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode?: string; source: string; matched?: 'SERVICE' | 'CHEAPEST' }
-  | { id: string; error: string }
+  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode?: string; source: string; matched?: 'SERVICE' | 'CHEAPEST'; /** The channel says that the order is not paid: asked once before the label is bought. */ notPaid?: true; /** Why a person must look at the order first. */ askFirst?: string }
+  | { id: string; error: string; askFirst?: string }
 
 /** A row's rate read: not read yet, being read, read, or refused with the API's words. */
 /** `at`: when the answer came (ms); a list read after it re-reads the rate, so a stale price does not stay on a button. */
@@ -342,6 +355,11 @@ export function exceptionWords(row: ShipRow, now: Date): { text: string; tone: T
       return { text: 'Returned to sender', tone: 'danger', sub: row.lastTrackingAt ? `Carrier sent it back ${dayWords(row.lastTrackingAt, { now })}` : 'Carrier sent it back' }
     case 'RETURNED':
       return { text: 'Returned', tone: 'danger', sub: 'The parcel came back' }
+    case 'LABEL_STILL_PAID':
+      // "Cancelled, the label is still paid: <why>." (the API writes it): the sentence after the colon.
+      return { text: 'Do not send it: the order is cancelled', tone: 'danger', sub: (row.heldReason ?? '').split(': ').slice(1).join(': ') || 'Its label is still paid' }
+    case 'LABEL_OUTDATED':
+      return { text: 'Do not send it: the buyer has a new address', tone: 'danger', sub: 'The label has the old one. Void it, then buy a new one' }
     case 'UPLOAD_FAILED':
       return { text: 'Tracking upload failed', tone: 'danger', sub: row.trackingUpload?.lastError || row.trackingPushError || 'The channel refused it' }
     case 'EXCEPTION':
@@ -428,6 +446,7 @@ export interface ShipRowView {
   fulfilment: FulfilmentInput | null
   prime: boolean
   business: boolean
+  payment?: OrderPayment
   lines: OrderLineItem[]
   stTone: Tone
   stText: string
@@ -471,10 +490,11 @@ export function shipRowView(row: ShipRow, tab: ShipTab, now: Date, rate?: RateRe
     fulfilment: FULFILMENTS.includes(o?.fulfilment as FulfilmentInput) ? (o?.fulfilment as FulfilmentInput) : null,
     prime: !!o?.isPrime,
     business: !!o?.isBusinessOrder,
+    payment: row.payment,
     lines: rowLines(row),
-    stTone: exc ? exc.tone : stTone,
-    stText: exc ? exc.text : stWord,
-    stSub: exc ? exc.sub : tab === 'trash' ? `Was ${stWord.toLowerCase()}` : row.warehouse?.code ?? 'No warehouse',
+    stTone: exc ? exc.tone : row.wait ? 'warning' : stTone,
+    stText: exc ? exc.text : row.wait ? 'Waits' : stWord,
+    stSub: exc ? exc.sub : row.wait ? (row.wait.until ? `until ${whenInSentence(row.wait.until, { now })}` : 'a cancel is asked') : tab === 'trash' ? `Was ${stWord.toLowerCase()}` : row.warehouse?.code ?? 'No warehouse',
     carrier: carrierWord(carrierCode),
     service: serviceText,
     tracking,
@@ -582,12 +602,18 @@ export function stepHeldReason(ticked: readonly ShipRow[], blocked: Blocked): st
   return 'A ticked parcel’s last label buy is not settled: reload or open its order first'
 }
 
+/** The grey reason on Buy, Mark shipped and Reprint while the parcel waits; null = it does not. */
+export const waitHeld = (row: Pick<ShipRow, 'wait'>): string | null =>
+  (row.wait ? standsHeld(row.wait) : null)
+
 export interface BuyItem {
   id: string
   orderRef: string
   /** "XAVIA-GLV-RED-S × 1" (+n). */
   line: string
   rate: Extract<BulkRate, { priceEur: number }>
+  /** Ticked by hand although a person must look at the order first: the question before the purchase says why once more. */
+  askFirst?: string
 }
 
 /** "XAVIA-GLV-RED-S × 1 +1" */
@@ -604,23 +630,26 @@ export function buyPlan(rows: readonly ShipRow[], ticked: ReadonlySet<string>, r
   let unknown = 0
   let busy = 0
   let unrecorded = 0
+  let waits = 0
   for (const row of rows) {
     if (!ticked.has(row.id)) continue
     if (row.carrierCode === 'MANUAL') { manual += 1; continue }
+    if (row.wait) { waits += 1; continue }
     if (blocked[row.id] === NOT_RECORDED) { unrecorded += 1; continue }
     if (blocked[row.id]) { busy += 1; continue }
     const r = rates[row.id]
     if (r?.state !== 'read') { unknown += 1; continue }
-    items.push({ id: row.id, orderRef: row.order?.channelOrderId || 'No order', line: lineWords(row), rate: r.rate })
+    items.push({ id: row.id, orderRef: row.order?.channelOrderId || 'No order', line: lineWords(row), rate: r.rate, ...(row.askFirst ? { askFirst: row.askFirst } : {}) })
   }
   const total = Math.round(items.reduce((sum, it) => sum + it.rate.priceEur, 0) * 100) / 100
-  return { items, total, manual, unknown, busy, unrecorded }
+  return { items, total, manual, unknown, busy, unrecorded, waits }
 }
 
 /** Why "Buy labels" is held when nothing ticked can be bought. */
-export function buyHeldReason(plan: { items: unknown[]; manual: number; unknown: number; busy?: number; unrecorded?: number }, running = false): string | null {
+export function buyHeldReason(plan: { items: unknown[]; manual: number; unknown: number; busy?: number; unrecorded?: number; waits?: number }, running = false): string | null {
   if (running) return 'Labels are being bought: wait for the run to finish'
   if (plan.items.length > 0) return null
+  if (plan.waits && !plan.busy && !plan.unrecorded && plan.unknown === 0 && plan.manual === 0) return 'The ticked parcels wait: release their orders first'
   if (plan.unrecorded && !plan.busy && plan.unknown === 0 && plan.manual === 0) return NOT_RECORDED
   if (plan.busy && plan.unknown === 0 && plan.manual === 0) return 'The ticked parcels are being bought or wait for a reload'
   if (plan.manual > 0 && plan.unknown === 0 && !plan.busy) return MANUAL_NO_LABEL
@@ -631,13 +660,14 @@ export function buyHeldReason(plan: { items: unknown[]; manual: number; unknown:
  * The ticked parcels "Buy n labels" leaves out, in words (audit r2: "Buy 1 label" with 2 ticked said nothing about the
  * other), or null when it takes every ticked parcel (or none: the held reason says why).
  */
-export function buyLeftOutWords(plan: { items: unknown[]; manual: number; unknown: number; busy?: number; unrecorded?: number }): string | null {
+export function buyLeftOutWords(plan: { items: unknown[]; manual: number; unknown: number; busy?: number; unrecorded?: number; waits?: number }): string | null {
   if (plan.items.length === 0) return null
   const parts = [
     plan.manual ? `${plan.manual} with a manual carrier (Enter tracking)` : '',
     plan.unknown ? `${plan.unknown} with no price read yet` : '',
     plan.busy ? `${plan.busy} being bought` : '',
     plan.unrecorded ? `${plan.unrecorded} not settled yet` : '',
+    plan.waits ? `${plan.waits} that ${plan.waits === 1 ? 'waits' : 'wait'}` : '',
   ].filter(Boolean)
   return parts.length ? `Leaves out ${parts.join(', ')}` : null
 }
@@ -646,7 +676,8 @@ export const labelsWord = (n: number) => (n === 1 ? 'label' : 'labels')
 
 /** POST /shipments/:id/print-label body: the rate shown, so the server buys it at most at this price or refuses. */
 export function buyBody(rate: Extract<BulkRate, { priceEur: number }>) {
-  return { source: rate.source, carrier: rate.carrier, serviceName: rate.serviceName, priceCents: Math.round(rate.priceEur * 100), currencyCode: 'EUR' }
+  // Every page asks before it buys for an order that is not paid (`rate.notPaid`, _lib/notPaid.ts); the body carries that yes.
+  return paidOrNot({ source: rate.source, carrier: rate.carrier, serviceName: rate.serviceName, priceCents: Math.round(rate.priceEur * 100), currencyCode: 'EUR' }, rate.notPaid)
 }
 
 /** A buy-confirm line: "402-… · XAVIA-GLV-RED-S × 1 · €6.20 · Sendcloud · GLS Business Parcel 0-2 kg". */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BATCH_EDIT_PERMISSION, BATCH_NAV_LABELS, BUY_LABELS_LATER, NOTHING_TO_MARK, STALE_TITLE, UNSURE_WRITE_WORDS, batchHead, batchWriteHeld,
   cancelWords, cancelledWords, doneWords, isLiveBatch, keepShapes, markBatchLabel, orderCardWords, parseBatchParam,
-  pickedResult, pileApartWords, pileLines, pileTickWords, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
+  batchAsks, pickedResult, pileApartWords, pileLines, pileTickWords, shapeAsks, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
   viewOfMode, withBatch, writeOutcome,
   type BatchDetailAnswer,
 } from './batchDetailModel'
@@ -149,6 +149,13 @@ describe('Mark batch picked: the answer (O-14e)', () => {
     expect(skipWords({ status: 'PICKED', reason: 'STATUS' })).toBe('already picked: only a shipment not picked yet is marked.')
     expect(skipWords({ status: 'PACKED', reason: 'STATUS' })).toBe('already packed: only a shipment not picked yet is marked.')
     expect(skipWords({ status: 'READY_TO_PICK', reason: 'BINNED' })).toBe('in Trash: restore it first.')
+    expect(skipWords({ status: 'DRAFT', reason: 'ASK_FIRST', why: 'The buyer wants size 43, not 42' })).toBe('it waits for you first: The buyer wants size 43, not 42. It is back on To pick.')
+  })
+
+  it('asks first about an order that a person must look at, never about one that it does not move', () => {
+    const why = 'The buyer wants size 43, not 42', at = (i: number, over: object) => ({ ...answer.orders[0], shipmentId: `a${i}`, orderRef: `#${i}`, status: 'DRAFT', held: false, askFirst: undefined, ...over })
+    expect(batchAsks([at(1, {}), at(2, { askFirst: why }), at(3, { askFirst: why, held: true }), at(4, { askFirst: why, status: 'PICKED' })])).toEqual({ rows: [{ id: 'a2', ref: '#2', why }], rest: 1 })
+    expect(batchAsks([at(1, {})])).toEqual({ rows: [], rest: 1 })
   })
 })
 
@@ -204,6 +211,14 @@ describe('Batches by order shape (O13b)', () => {
     expect(shapeGroups(toPick, 'other')).toEqual({ single: [], multi: [] })
     expect(shapeCountWords(g.single, 'PILE')).toEqual({ count: '2 shipments', sub: '3 units · Pick to pile' })
     expect(shapeSubtitle({ id: 'wh', label: 'IT-MAIN' }, false)).toBe('The free shipments on To pick (IT-MAIN), split by how many lines they have.')
+  })
+
+  it('🔴 a shipment that a person must look at first is in no group, and the dialog names it', () => {
+    const w = toPick.warehouses[0]!
+    const asks = { ...toPick, warehouses: [{ ...w, shipments: w.shipments.map((s) => (s.shipmentId === 'a' ? { ...s, askFirst: 'The buyer wants size 43, not 42' } : s)) }] }
+    expect(shapeGroups(asks, 'wh').single.map((s) => s.shipmentId)).toEqual(['d'])
+    expect(shapeAsks(asks, 'wh')).toEqual([{ id: 'a', ref: '402-1', why: 'The buyer wants size 43, not 42' }])
+    expect(shapeAsks(toPick, 'wh')).toEqual([])
   })
 
   it('the groups are frozen: a read never adds a shipment, and drops one that left (or joined a batch)', () => {

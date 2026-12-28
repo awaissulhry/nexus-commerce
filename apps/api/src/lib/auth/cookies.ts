@@ -103,9 +103,12 @@ function baseAttrs(httpOnly: boolean): CookieAttrs {
   }
 }
 
-/** Options for @fastify/cookie setCookie for the session cookie. */
-export function sessionCookieOptions(): CookieAttrs & { maxAge: number } {
-  return { ...baseAttrs(true), maxAge: Math.floor(SESSION_TTL_ABSOLUTE_MS / 1000) }
+/**
+ * Options for @fastify/cookie setCookie for the session cookie. `stay` false ("Stay signed in on this device" not ticked): the same
+ * cookie without a lifetime, so it ends with the browser. The session on the server is the same either way.
+ */
+export function sessionCookieOptions(stay = true): CookieAttrs & { maxAge?: number } {
+  return { ...baseAttrs(true), ...(stay ? { maxAge: Math.floor(SESSION_TTL_ABSOLUTE_MS / 1000) } : {}) }
 }
 
 /** Options for the readable double-submit CSRF cookie. */

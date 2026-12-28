@@ -71,8 +71,31 @@ export function queueStatusOf(r: Pick<RequestFacts, 'status' | 'scheduledFor' | 
  */
 export const EBAY_ASKS_CODE = 'EBAY_ASKS'
 export const EBAY_ASKS_WORDS = 'Not sent — eBay asks the buyer for feedback itself'
+/** The channels Nexus asks buyers on, by the clock and by hand: Amazon (its own request) and Shopify (our review e-mail). eBay asks its own. */
+export const ASKED_CHANNELS: readonly string[] = ['AMAZON', 'SHOPIFY']
+/** What a rule of another channel says when a person runs it. An order made by hand is asked by nobody: the parcel of a swap is one. */
+export const NOT_ASKED_RULE_WORDS = 'Nexus asks only Amazon and Shopify buyers for a review, so this rule finds no orders.'
 /** What an eBay rule says, wherever a rule is shown or run: it e-mails nobody, and no rule can change that. */
 export const EBAY_RULE_WORDS = 'eBay buyers are not e-mailed — eBay asks its buyers for feedback itself, so no rule can e-mail them.'
+
+/**
+ * The buyer answered "How was it?". The page after the answer shows the link to a public review, the same to a happy and to an
+ * unhappy buyer (the Owner, 24 December 2026), so our own review mail does not go out after it. (Before, only an unhappy
+ * buyer was left out: DIVERTED_NEGATIVE, which older rows still carry.)
+ */
+export const ANSWERED_CODE = 'ANSWERED_ON_PAGE'
+export const ANSWERED_WORDS = 'The buyer answered “How was it?” — the page showed the review link, so no second mail goes out'
+
+/**
+ * Our own review mail has a last day too, as Amazon's request has day 30: when sending was switched off, paused or broken
+ * for long, the requests that waited do not all go out at once when it opens again. A rule that asks late keeps two weeks.
+ */
+export const OWN_LAST_DAY = 60
+export const TOO_LATE_CODE = 'TOO_LATE'
+export const TOO_LATE_WORDS = 'The delivery was too long ago — too late to ask'
+export function ownMailTooLate(deliveredAt: Date | null, ruleDay: number | null | undefined, now: Date): boolean {
+  return !!deliveredAt && now.getTime() - deliveredAt.getTime() > Math.max(OWN_LAST_DAY, (ruleDay ?? 0) + 14) * DAY_MS
+}
 
 /** The provider / Nexus codes a row can carry in `providerResponseCode` that decide its reason on their own. */
 export const CODE_REASON: Record<string, ReasonKey> = {
@@ -83,8 +106,11 @@ export const CODE_REASON: Record<string, ReasonKey> = {
   EBAY_ASKS: 'ebay_asks',
   UNKNOWN_MARKETPLACE: 'unknown_market',
   OUTSIDE_WINDOW: 'window_closed',
+  TOO_LATE: 'too_late',
   SUPPRESSED: 'do_not_email',
   DIVERTED_NEGATIVE: 'unhappy_check',
+  ANSWERED_ON_PAGE: 'answered_check',
+  CHAT_OPEN: 'chat_open',
   NO_RESPONSE_NO_FALLBACK: 'no_check_answer',
   // PR J — the holdout group of a timing test (review-scheduler.service.ts): not asked on purpose.
   TIMING_TEST_HOLDOUT: 'holdout',
@@ -120,15 +146,26 @@ export function stopBeforeSend(order: OrderBeforeSend): 'has_refund' | 'has_acti
   return order.status === 'RETURNED' || order.returns.some((r) => OPEN_RETURN.includes(r.status)) ? 'has_active_return' : null
 }
 
+/** The buyer's chats about the order (Messages): what they are about and whether they are done. */
+export interface ChatBeforeSend { topic: string | null; state: string }
+/** A waiting request whose buyer has an open chat; the same code when Amazon's last day passed meanwhile. */
+export const CHAT_OPEN_CODE = 'CHAT_OPEN'
+/**
+ * While a chat about a problem, a return or the size is open, the request waits. When the chat is done the buyer is asked
+ * like every buyer: nobody is left out because of what they wrote (never only the happy buyers are asked).
+ */
+export const chatIsOpen = (chats: readonly ChatBeforeSend[]): boolean =>
+  chats.some((chat) => ['PROBLEM', 'RETURN', 'SIZE'].includes(chat.topic ?? '') && chat.state !== 'DONE')
+
 export type ReasonKey =
   // waiting for a try
-  | 'first_try_waits' | 'due_now' | 'check_sent' | 'amazon_too_early'
+  | 'first_try_waits' | 'due_now' | 'check_sent' | 'amazon_too_early' | 'chat_open'
   // failed (retrying or not)
   | 'amazon_no_answer' | 'amazon_refused' | 'check_email_failed' | 'email_bounced' | 'email_not_set_up' | 'sender_missing' | 'email_failed'
   // sent
   | 'sent_amazon' | 'sent_email'
   // not asked
-  | 'skipped_by_hand' | 'already_asked' | 'amazon_off' | 'email_off' | 'ebay_asks' | 'unknown_market' | 'window_closed' | 'do_not_email' | 'unhappy_check'
+  | 'skipped_by_hand' | 'already_asked' | 'amazon_off' | 'email_off' | 'ebay_asks' | 'unknown_market' | 'window_closed' | 'too_late' | 'do_not_email' | 'unhappy_check' | 'answered_check'
   | 'no_check_answer' | 'refunded' | 'return_open' | 'cancelled' | 'asked_recently' | 'rule_skips' | 'not_delivered' | 'holdout'
   | 'no_order_number' | 'no_email' | 'no_request_call' | 'not_asked_other'
 
@@ -138,6 +175,7 @@ export const REASON_FACET_WORDS: Record<ReasonKey, string> = {
   due_now: 'Goes at the next run',
   check_sent: '“How was it?” sent — waits for the answer',
   amazon_too_early: 'Amazon: too early — tries again tomorrow',
+  chat_open: 'The buyer’s chat is open',
   amazon_no_answer: 'Amazon did not answer',
   amazon_refused: 'Amazon refused the request',
   check_email_failed: 'The “How was it?” email could not be sent',
@@ -154,8 +192,10 @@ export const REASON_FACET_WORDS: Record<ReasonKey, string> = {
   ebay_asks: 'eBay asks the buyer itself — not e-mailed',
   unknown_market: 'Unknown Amazon market',
   window_closed: 'Past Amazon’s day 30 — too late to ask',
+  too_late: TOO_LATE_WORDS,
   do_not_email: 'Buyer is on the do-not-email list',
   unhappy_check: 'Unhappy answer to “How was it?”',
+  answered_check: 'Answered “How was it?” — review link shown on the page',
   no_check_answer: 'No answer to “How was it?”',
   refunded: 'Refunded',
   return_open: 'A return was open',
@@ -228,6 +268,7 @@ export function reasonKeyOf(r: RequestFacts, now: Date): ReasonKey {
       const at = r.scheduledFor ?? null
       if (r.status === 'SCHEDULED' && at && at.getTime() <= now.getTime()) return 'due_now'
       if (r.status === 'SCHEDULED' && at && r.providerResponseCode === 'OUTSIDE_WINDOW') return 'amazon_too_early'
+      if (r.status === 'SCHEDULED' && at && r.providerResponseCode === CHAT_OPEN_CODE) return 'chat_open'
       if (r.sentimentCheck?.sentimentEmailSentAt && r.sentimentCheck.response === 'NONE') return 'check_sent'
       return 'first_try_waits'
     }
@@ -270,7 +311,10 @@ function reasonWords(key: ReasonKey, r: RequestFacts): string {
     case 'ebay_asks': return EBAY_ASKS_WORDS
     case 'unknown_market': return 'Nexus does not know this order’s Amazon market'
     case 'window_closed': return 'Past Amazon’s day 30 — too late to ask'
+    case 'too_late': return TOO_LATE_WORDS
     case 'do_not_email': return doNotEmailWords(r.suppressedReason)
+    case 'answered_check': return ANSWERED_WORDS
+    case 'chat_open': return r.status === 'SCHEDULED' ? 'The buyer’s chat is open — waits until it is done' : 'The buyer’s chat was open until Amazon’s day 30 — too late to ask'
     case 'unhappy_check': return 'The buyer answered “How was it?” unhappily — passed to support, not asked'
     case 'no_check_answer': return 'No answer to “How was it?” in 5 days — the rule does not ask then'
     case 'refunded': return /in Nexus/i.test(r.suppressedReason ?? '') ? 'Refunded in Nexus — refunded buyers are not asked' : 'Refunded — the rule skips refunds'
@@ -403,6 +447,10 @@ export function sendNowHeldFor(r: HeldFacts, now: Date): string | null {
   if (isHoldout(r)) return HOLDOUT_HELD
   if (isEbay(r.channel)) return EBAY_ASKS_WORDS
   if (status === 'SKIPPED' || status === 'SUPPRESSED') return 'Not in the queue — use Allow again first'
+  // The sender refuses these too, also by hand (stopBeforeSend).
+  if (r.isCancelled) return 'The order is cancelled'
+  if (r.hasRefund) return 'The order was refunded — refunded buyers are not asked'
+  if (r.hasOpenReturn) return 'The return is still open — no review is asked for'
   if (status === 'SCHEDULED' && r.sentimentCheck?.sentimentEmailSentAt && r.sentimentCheck.response === 'NONE') {
     return 'Waits for the buyer’s answer to “How was it?” (up to 5 days) — the rule asks after that'
   }
@@ -459,6 +507,7 @@ export function allowAgainHeldFor(r: HeldFacts, now: Date): string | null {
   if (key === 'holdout') return HOLDOUT_HELD
   if (key === 'already_asked') return 'Amazon already asked this buyer — one request per order'
   if (key === 'do_not_email') return 'The buyer is on the do-not-email list — only they can undo that'
+  if (key === 'too_late') return TOO_LATE_WORDS
   if (r.isCancelled || key === 'cancelled') return 'The order is cancelled'
   if (r.hasRefund || key === 'refunded') return 'The order was refunded — refunded buyers are not asked'
   if (r.hasOpenReturn) return 'The return is still open — allow it again when the return closes'

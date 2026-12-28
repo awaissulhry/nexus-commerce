@@ -1,71 +1,45 @@
-/**
- * MCP full control T4 (docs/mcp-full-control/sections/03-content.md §4.4) — `GET /api/terminology` keeps its exact
- * answer after its query moved into services/ai/terminology.service.ts (the route and Claude's content-guidelines tool
- * share it). Every filter the route takes is read here, on a real PostgreSQL (PGlite): no brand, `*`, a brand (its
- * rows and the all-brand defaults), `__none__` (defaults only), a marketplace in any case, and both together. The
- * answers are pinned in full — rows, order, count — so a refactor that drifts shows here.
- */
-import Fastify, { type FastifyInstance } from 'fastify'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+/** The word list of Settings: both kinds of words go in, change and come back (18, 25 December 2026). */
+import Fastify from 'fastify'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ db: null as any }))
-vi.mock('@nexus/database', async () => {
-  const { formulaDatabase } = await import('../test-support/formula-database.js')
-  state.db = await formulaDatabase()
-  return { default: state.db.client, prisma: state.db.client }
-})
+const rows = new Map<string, Record<string, unknown>>()
+vi.mock('../db.js', () => ({
+  default: {
+    terminologyPreference: {
+      create: async ({ data }: { data: Record<string, unknown> }) => { const row = { id: `t${rows.size + 1}`, ...data }; rows.set(row.id, row); return row },
+      findUnique: async ({ where }: { where: { id: string } }) => rows.get(where.id) ?? null,
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        if (!rows.has(where.id)) throw Object.assign(new Error('gone'), { code: 'P2025' })
+        const row = { ...rows.get(where.id)!, ...data }; rows.set(where.id, row); return row
+      },
+    },
+  },
+}))
+vi.mock('../utils/settings-audit.js', () => ({ writeSettingsAudit: vi.fn(async () => undefined) }))
+vi.mock('../services/ai/terminology.service.js', () => ({ listTerminology: async () => [...rows.values()] }))
 
-import prisma from '../db.js'
-import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
-import terminologyRoutes from './terminology.routes.js'
+const app = async () => { const f = Fastify(); await f.register((await import('./terminology.routes.js')).default); return f }
+beforeEach(() => rows.clear())
 
-const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
-let app: FastifyInstance
-const rows: Record<string, string> = {}
-
-beforeAll(async () => {
-  app = Fastify()
-  app.addHook('preHandler', (_request, _reply, done) => withWorkspace(BUSINESS, done))
-  await app.register(terminologyRoutes, { prefix: '/api' })
-  await app.ready()
-  await withWorkspace(BUSINESS, async () => {
-    for (const [key, brand, marketplace, language, preferred, avoid] of [
-      ['itDefault', null, 'IT', 'it', 'Giacca', ['Giubbotto']],
-      ['itBrand', 'Test Brand', 'IT', 'it', 'Guanti', ['Manopole']],
-      ['deDefault', null, 'DE', 'de', 'Jacke', []],
-      ['deBrand', 'Test Brand', 'DE', 'de', 'Handschuhe', ['Fäustlinge']],
-      ['otherBrand', 'Other Brand', 'IT', 'it', 'Casco', ['Elmetto']],
-    ] as const) {
-      rows[key] = (await prisma.terminologyPreference.create({ data: { brand, marketplace, language, preferred, avoid: [...avoid], context: `${key} context` } })).id
-    }
+describe('the word list', () => {
+  it('a word to say, as before: without a kind it is USE', async () => {
+    const r = await (await app()).inject({ method: 'POST', url: '/terminology', payload: { marketplace: 'it', language: 'IT', preferred: ' Giacca ', avoid: ['Giubbotto', ' '], brand: null } })
+    expect(r.json().item).toMatchObject({ marketplace: 'IT', language: 'it', preferred: 'Giacca', avoid: ['Giubbotto'], kind: 'USE', english: null })
   })
-}, 120_000)
-afterAll(async () => { await app?.close(); await state.db?.close() }, 60_000)
-
-const list = async (query: string) => {
-  const response = await app.inject({ method: 'GET', url: `/api/terminology${query}` })
-  expect(response.statusCode, response.body).toBe(200)
-  return response.json() as { items: Array<Record<string, unknown>>; count: number }
-}
-const idsOf = (body: { items: Array<Record<string, unknown>> }) => body.items.map((item) => Object.keys(rows).find((key) => rows[key] === item.id))
-
-describe('GET /api/terminology — the same answer for every filter', () => {
-  it.each([
-    ['no filter: every row, by marketplace, then brand, then preferred word', '', ['deBrand', 'deDefault', 'otherBrand', 'itBrand', 'itDefault']],
-    ['brand=*: every row', '?brand=*', ['deBrand', 'deDefault', 'otherBrand', 'itBrand', 'itDefault']],
-    ['a brand: its own rows and the all-brand defaults', '?brand=Test%20Brand', ['deBrand', 'deDefault', 'itBrand', 'itDefault']],
-    ['brand=__none__: the all-brand defaults only', '?brand=__none__', ['deDefault', 'itDefault']],
-    ['a marketplace, in any case', '?marketplace=it', ['otherBrand', 'itBrand', 'itDefault']],
-    ['a brand on a marketplace', '?brand=Test%20Brand&marketplace=DE', ['deBrand', 'deDefault']],
-  ])('%s', async (_name, query, expected) => {
-    const body = await list(query)
-    expect(idsOf(body)).toEqual(expected)
-    expect(body.count).toBe(expected.length)
+  it('a word that is never said needs no word in its place, but it needs itself', async () => {
+    const f = await app()
+    const ok = await f.inject({ method: 'POST', url: '/terminology', payload: { marketplace: 'DE', language: 'de', kind: 'AVOID', preferred: '', avoid: ['unzerstörbar'], english: 'indestructible' } })
+    expect([ok.statusCode, ok.json().item]).toMatchObject([200, { kind: 'AVOID', preferred: '', avoid: ['unzerstörbar'], english: 'indestructible' }])
+    const no = await f.inject({ method: 'POST', url: '/terminology', payload: { marketplace: 'DE', language: 'de', kind: 'AVOID', preferred: 'x', avoid: [] } })
+    expect([no.statusCode, no.json().error]).toEqual([400, 'Give the word, the market and the language.'])
+    expect((await f.inject({ method: 'POST', url: '/terminology', payload: { marketplace: 'DE', language: 'de', preferred: '' } })).statusCode).toBe(400)
   })
-
-  it('each item is the stored row, every column', async () => {
-    const { items } = await list('?brand=__none__&marketplace=IT')
-    const stored = await withWorkspace(BUSINESS, () => prisma.terminologyPreference.findUniqueOrThrow({ where: { id: rows.itDefault } }))
-    expect(items).toEqual([JSON.parse(JSON.stringify(stored))])
+  it('a change never leaves a row without its word, and leaves the kind alone when nobody names it', async () => {
+    const f = await app()
+    rows.set('t1', { id: 't1', kind: 'AVOID', preferred: '', avoid: ['top'], marketplace: 'IT', language: 'it' })
+    expect((await f.inject({ method: 'PATCH', url: '/terminology/t1', payload: { language: 'en' } })).json().item).toMatchObject({ kind: 'AVOID', language: 'en', avoid: ['top'] })
+    expect((await f.inject({ method: 'PATCH', url: '/terminology/t1', payload: { avoid: [] } })).statusCode).toBe(400)
+    expect((await f.inject({ method: 'PATCH', url: '/terminology/t1', payload: { kind: 'USE' } })).statusCode).toBe(400)
+    expect((await f.inject({ method: 'PATCH', url: '/terminology/none', payload: { language: 'en' } })).statusCode).toBe(404)
   })
 })

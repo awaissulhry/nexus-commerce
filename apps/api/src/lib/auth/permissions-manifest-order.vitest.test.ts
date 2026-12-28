@@ -37,7 +37,11 @@ describe('permission manifest ordering', () => {
     // The neighbours, so a future carve-out cannot widen past the one route it meant to name.
     ['POST', '/api/ebay/flat-file/save', 'listings.flatfile.edit'],
     ['POST', '/api/amazon/flat-file/save', 'listings.flatfile.edit'],
-    ['POST', '/api/products/bulk-hard-delete', 'products.delete'],
+    ['POST', '/api/products/bulk-hard-delete', 'admin.purge'],
+    // What new invoices and takings count is a setting of the business, not a report; its look and its neighbours stay reports.
+    ['PUT', '/api/insights/tabs/tax/paper-rule', 'settings.workspace.edit'],
+    ['GET', '/api/insights/tabs/tax/paper-rule', 'insights.view'],
+    ['PUT', '/api/insights/tabs/tax/rate', 'reports.run'],
     ['POST', '/api/products/operational-impact', 'products.view'],
     ['GET', '/api/products/operational-impact', 'products.view'],
     ['POST', '/api/products/delist-cascade/cancel', 'products.delete'],
@@ -331,6 +335,9 @@ describe('permission manifest ordering', () => {
     // return could also refund it.
     expect(permissionForRoute('POST', '/api/fulfillment/returns/:id/refund')).toBe('orders.refund')
     expect(permissionForRoute('POST', '/api/fulfillment/returns/:id/refund/retry')).toBe('orders.refund')
+    // 24 December 2026 — "I have paid it" and the look at the channel are about the buyer's money too.
+    expect(permissionForRoute('POST', '/api/fulfillment/returns/:id/refund/confirm-paid')).toBe('orders.refund')
+    expect(permissionForRoute('POST', '/api/fulfillment/returns/:id/refund/check')).toBe('orders.refund')
     // The neighbours: refund READS stay with returns.view, the other return writes with returns.process.
     expect(permissionForRoute('GET', '/api/fulfillment/returns/:id/refunds')).toBe('returns.view')
     expect(permissionForRoute('GET', '/api/fulfillment/returns/:id/refund/retry-status')).toBe('returns.view')
@@ -391,6 +398,12 @@ describe('permission manifest ordering', () => {
     expect(permissionForRoute('POST', '/api/fulfillment/replenishment/bulk-draft-po')).toBe('replenishment.run')
     expect(permissionForRoute('POST', '/api/fulfillment/inbound/:id/receive')).toBe('inbound.manage')
     expect(permissionForRoute('PATCH', '/api/products/:id')).toBe('products.edit')
+  })
+
+  it('a new search index is for who may repair, a search is for who may look (15-18)', () => {
+    expect(permissionForRoute('POST', '/admin/search/backfill')).toBe('admin.repair')
+    expect(permissionForRoute('GET', '/admin/search/status')).toBe('admin.view')
+    expect(permissionForRoute('GET', '/api/products/search')).toBe('products.view')
   })
 
   it('PES.5 studio routes inherit the products prefix rule', () => {

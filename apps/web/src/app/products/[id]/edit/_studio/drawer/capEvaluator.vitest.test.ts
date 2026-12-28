@@ -82,7 +82,7 @@ describe('HtmlField carries the cap for rich-text columns', () => {
   })
 
   it('still suppresses the RecordField counter for longtext, so there is exactly one', () => {
-    expect(field).toMatch(/kind !== 'longtext'/)
+    expect(field).toMatch(/capReading\.cap != null && !\(column\.kind === 'longtext' && isRichText\(/)
   })
 })
 

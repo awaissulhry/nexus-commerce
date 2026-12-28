@@ -42,6 +42,7 @@ export type InboundEvent =
 // into each. EPHEMERAL lane: these are refresh hints, not durable facts.
 
 import { createCrossReplicaBus } from '../lib/events/bus.js'
+import { recheckSupplyOfShipment } from './supply/supply-change.service.js'
 import { toSupplyLive, type SupplyLiveMessage } from './supply/supply-live.js'
 import type { EventType } from '@nexus/events'
 
@@ -59,8 +60,13 @@ const bus = createCrossReplicaBus<InboundEvent>({
   mapRemote: (event) => (event.type === 'supply.status_changed' ? toSupplyLive(event as never) : event),
 })
 
+/** Changes of a shipment that move no goods and no date. */
+const PAPER_ONLY = new Set(['photos', 'attachment', 'costs', 'compliance'])
+
 export function publishInboundEvent(event: InboundEvent): void {
   bus.publish(event)
+  // What arrives, and when, decides the supply level and the next step of its SKUs. Never throws, never waits.
+  if (event.type === 'inbound.created' || event.type === 'inbound.received' || event.type === 'inbound.cancelled' || (event.type === 'inbound.updated' && !PAPER_ONLY.has(event.reason ?? ''))) recheckSupplyOfShipment(event.shipmentId)
 }
 
 export function subscribeInboundEvents(listener: Listener): () => void {

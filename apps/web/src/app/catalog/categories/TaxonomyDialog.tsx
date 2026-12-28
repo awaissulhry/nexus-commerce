@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { DataGrid } from '@/design-system/grid/datagrid'
 import { Button, Pill } from '@/design-system/primitives'
 import { AsyncListboxPanel, Banner, EmptyState, KeyValue, Modal, Pagination } from '@/design-system/components'
@@ -47,8 +48,8 @@ export function TaxonomyDialog({ source, assignment, token, revision, onClose, o
     subtitle={assignment ? `${assignment.categoryPath} → ${source.label} · ${source.market}` : `Local taxonomy · ${source.market}`}
     size="xl" onClose={() => { if (!busy) onClose() }} footer={<>
       <Button size="sm" disabled={busy} onClick={onClose}>Close</Button>
-      {assignment?.mapping?.marketplace === source.market && !job && <Button size="sm" disabled={busy} onClick={() => void review(true)}>Review reset to inheritance</Button>}
-      {assignment && !job && <Button size="sm" variant="primary" disabled={busy || !canReview || (selected === assignment.mapping?.channelCategoryId && !!assignment.mapping?.reviewedAt)} onClick={() => void review()}>{busy ? 'Preparing review…' : 'Review assignment'}</Button>}
+      {assignment?.mapping?.marketplace === source.market && !job && <Button size="sm" disabled={busy} onClick={() => void review(true)}>See what changes without it</Button>}
+      {assignment && !job && <Button size="sm" variant="primary" disabled={busy || !canReview || (selected === assignment.mapping?.channelCategoryId && !!assignment.mapping?.reviewedAt)} onClick={() => void review()}><SteadyWords now={busy ? 'Looking…' : 'See what changes'} all={['Looking…', 'See what changes']} /></Button>}
     </>}>
     {source.error && <Banner tone="warning" title="Refresh needs attention">{source.error}</Banner>}
     {error && <Banner tone="danger">{error}</Banner>}
@@ -62,14 +63,14 @@ export function TaxonomyDialog({ source, assignment, token, revision, onClose, o
         {!!results.data?.pages && results.data.pages > 1 && <Pagination page={page} pageCount={results.data.pages} onPage={setPage} />}
       </div>
       <section className={styles.detail} aria-label="Category requirements" aria-busy={details.loading}>
-        {!selected ? <EmptyState title="Choose a category" description="Inspect its requirements before assigning products." /> : details.error ? <Banner tone="danger" action={<Button size="sm" onClick={() => setRetry(v => v + 1)}>Retry</Button>}>{details.error}</Banner> : !details.data ? <p role="status">Loading requirements…</p> : <div className={styles.stack}>
+        {!selected ? <EmptyState title="Choose a category" description="Inspect its requirements before assigning products." /> : details.error ? <Banner tone="danger" action={<Button size="sm" onClick={() => setRetry(v => v + 1)}>Try again</Button>}>{details.error}</Banner> : !details.data ? <p role="status">Loading requirements…</p> : <div className={styles.stack}>
           <h2>{details.data.node.name}</h2><p className={styles.secondary}>{details.data.node.path}</p>
           <KeyValue items={[{ label: 'Category ID', value: details.data.node.externalId }, { label: 'Scope', value: `${source.label} · ${source.market}` }]} />
           {source.kind === 'productTypes' && <Banner tone="info">Amazon product types determine attribute requirements. Browse-node placement remains a separate listing field.</Banner>}
           {details.data.state === 'notAssignable' ? <Banner tone="warning">Choose a leaf category to assign products.</Banner>
             : ['missing', 'stale'].includes(details.data.state) ? <Banner tone="warning" title={details.data.state === 'missing' ? 'Requirements are not cached yet' : 'Requirements need a refresh'} action={<Button size="sm" disabled={busy || queued} onClick={() => void refresh(selected)}>{queued ? 'Refresh queued' : 'Refresh requirements'}</Button>}>Requirements must be current before an assignment can be reviewed.</Banner>
             : details.data.state === 'store' ? <Banner tone="info">These are Shopify’s standard category attributes. Required custom fields and validation are configured separately for each connected store.</Banner>
-            : <Pill tone="success">Requirements available</Pill>}
+            : <div><Pill tone="success">Requirements available</Pill></div>}
           {!!fields.length && <><p>{fields.length} fields · {fields.filter(f => f.required).length} marked required. Conditional requirements depend on the product’s values.</p>
             <DataGrid ariaLabel="Category field preview" rows={fields.slice(0, 10)} rowKey={f => f.key} columns={[{ key: 'name', label: 'Field', render: f => f.label }, { key: 'required', label: 'Requirement', render: f => f.required ? 'Required' : 'Optional or conditional' }]} />
             {fields.length > 10 && <p className={styles.secondary}>Showing the first 10 fields. Open attribute mappings to work with the complete field set.</p>}</>}

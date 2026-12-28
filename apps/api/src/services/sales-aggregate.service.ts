@@ -20,10 +20,17 @@
  *   a report-derived row exists, this service preserves it — it ONLY
  *   overwrites rows whose existing source is ORDER_ITEM or unset. The
  *   forecaster always reads the canonical row regardless of source.
+ *
+ * The parcel of a swap (Order.replacesReturnId) is no order and no sale, but its piece leaves the shelf: its new size needs
+ * stock as after a sale. So `unitsSold` holds the piece (the forecast, the reorder pages and the days of stock read it, and
+ * they take no return off either), `ordersCount` does not count it, and a page that says "sold" takes it off: `swapPieces`.
  */
 
+import type { PrismaClient } from '@nexus/database'
+import { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
+import { lineValueSql } from './orders/line-money.js'
 
 interface RefreshArgs {
   /** Inclusive start date (UTC, day boundary). */
@@ -48,7 +55,7 @@ interface RefreshResult {
  * Re-aggregate OrderItem rows in a date window into DailySalesAggregate.
  *
  * The aggregate query groups by `(sku, channel, marketplace, day)` and
- * sums quantity + price * quantity. Marketplace coalesces to 'GLOBAL' for
+ * sums the pieces and what was paid. Marketplace coalesces to 'GLOBAL' for
  * legacy Order rows where the column is null.
  *
  * Postgres `INSERT ... ON CONFLICT DO UPDATE` ensures we don't trample
@@ -97,7 +104,7 @@ export async function refreshSalesAggregates(
   //                                (PRIMARY — includes shipping/tax
   //                                so DailySalesAggregate.grossRevenue
   //                                actually means *gross*)
-  //      - else oi.price > 0     → use oi.price * oi.quantity
+  //      - else oi.price > 0     → use the value of the line (orders/line-money.ts)
   //                                (FALLBACK for the SHIPPED+€0 long
   //                                tail where SP-API withheld OrderTotal
   //                                but item prices are real)
@@ -122,7 +129,9 @@ export async function refreshSalesAggregates(
         oi.sku,
         oi.quantity,
         oi.price,
+        ${lineValueSql('o', 'oi').sql} AS line_value,
         o.id AS order_id,
+        o."replacesReturnId" IS NOT NULL AS is_swap,
         o.channel::text AS channel,
         COALESCE(o.marketplace, 'GLOBAL') AS marketplace,
         o."totalPrice" AS order_total,
@@ -160,11 +169,11 @@ export async function refreshSalesAggregates(
           WHEN order_total IS NOT NULL AND order_total > 0 AND order_qty_total > 0
             THEN order_total * (quantity::numeric / order_qty_total)
           WHEN price IS NOT NULL AND price > 0
-            THEN price * quantity
+            THEN line_value
           ELSE 0
         END
       )::numeric(14,2) AS "grossRevenue",
-      COUNT(DISTINCT order_id)::int AS "ordersCount",
+      (COUNT(DISTINCT order_id) FILTER (WHERE NOT is_swap))::int AS "ordersCount",
       'ORDER_ITEM' AS source,
       NOW() AS "createdAt",
       NOW() AS "updatedAt"
@@ -229,6 +238,24 @@ export async function refreshSalesAggregates(
     rowsSkipped: Number(deleted) || 0,
     durationMs,
   }
+}
+
+export interface SwapPieces { sku: string; channel: string; marketplace: string; /** The row's own day, YYYY-MM-DD. */ day: string; pieces: number }
+/**
+ * The pieces in `unitsSold` that nobody bought: the new size of a swap, per row of the table. Only what the row holds already: a parcel
+ * made after the row was written is not in it yet.
+ */
+export async function swapPieces(db: Pick<PrismaClient, '$queryRaw'>, skus: readonly string[], since: Date): Promise<SwapPieces[]> {
+  if (!skus.length) return []
+  return db.$queryRaw<SwapPieces[]>`
+    SELECT d.sku, d.channel, d.marketplace, to_char(d.day, 'YYYY-MM-DD') AS day, SUM(i.quantity)::int AS pieces
+      FROM "Order" o
+      JOIN "OrderItem" i ON i."orderId" = o.id
+      JOIN "DailySalesAggregate" d ON d.sku = i.sku AND d.channel = o.channel::text AND d.marketplace = COALESCE(o.marketplace, 'GLOBAL')
+       AND d.day = date_trunc('day', COALESCE(o."purchaseDate", o."createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome')::date
+     WHERE o."replacesReturnId" IS NOT NULL AND o.status <> 'CANCELLED' AND d.source = 'ORDER_ITEM' AND o."createdAt" <= d."updatedAt"
+       AND i.sku IN (${Prisma.join([...skus])}) AND d.day >= ${since}::date
+     GROUP BY d.id, d.sku, d.channel, d.marketplace, d.day`
 }
 
 /**

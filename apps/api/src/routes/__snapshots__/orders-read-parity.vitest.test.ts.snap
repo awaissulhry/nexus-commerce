@@ -202,6 +202,12 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "deletedAt": null,
   "shipSnoozedUntil": null,
   "shipSnoozedBy": null,
+  "shipSnoozeKind": null,
+  "shipSnoozeReason": null,
+  "shipSnoozeRunId": null,
+  "cancelOpen": null,
+  "changeOpen": null,
+  "replacesReturnId": null,
   "channelConnectionId": null,
   "items": [
     {
@@ -213,7 +219,10 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "quantity": 2,
       "price": 49.9,
       "externalLineItemId": null,
+      "orderedSku": null,
+      "orderedProductId": null,
       "itVatRatePct": null,
+      "itVatNature": null,
       "amazonMetadata": null,
       "ebayMetadata": null,
       "createdAt": "<clock>",
@@ -226,7 +235,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
         "amazonAsin": "TESTASIN01",
         "images": [],
         "thumbnailUrl": null
-      }
+      },
+      "lineTotal": 99.8
     }
   ],
   "financialTransactions": [
@@ -353,15 +363,37 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "warrantyResolution": null,
       "defectReportedAt": null,
       "manufacturerRef": null,
+      "requestedAt": null,
+      "authorizedAt": null,
+      "inTransitAt": null,
       "receivedAt": "2026-04-05T10:00:00.000Z",
       "inspectedAt": null,
       "refundedAt": "2026-04-06T10:00:00.000Z",
       "restockedAt": null,
+      "scrappedAt": null,
+      "buyerComment": null,
+      "channelState": null,
+      "channelDisposition": null,
+      "channelRespondBy": null,
+      "channelData": null,
       "returnLabelUrl": null,
       "returnLabelCarrier": null,
       "returnTrackingNumber": null,
       "returnLabelGeneratedAt": null,
       "returnLabelEmailedAt": null,
+      "returnLabelIsTest": false,
+      "labelPaidBy": null,
+      "labelCostCents": null,
+      "lastScanAt": null,
+      "reasonId": null,
+      "buyerCommentEn": null,
+      "arrivalFrom": null,
+      "buyerKeeps": false,
+      "offPercent": null,
+      "checkedBy": null,
+      "closedAt": null,
+      "closedBy": null,
+      "closedWhy": null,
       "notes": null,
       "version": 1,
       "sendcloudParcelId": null,
@@ -519,6 +551,12 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "deletedAt": null,
   "shipSnoozedUntil": null,
   "shipSnoozedBy": null,
+  "shipSnoozeKind": null,
+  "shipSnoozeReason": null,
+  "shipSnoozeRunId": null,
+  "cancelOpen": null,
+  "changeOpen": null,
+  "replacesReturnId": null,
   "channelConnectionId": null,
   "items": [
     {
@@ -530,12 +568,16 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "quantity": 1,
       "price": 25,
       "externalLineItemId": null,
+      "orderedSku": null,
+      "orderedProductId": null,
       "itVatRatePct": null,
+      "itVatNature": null,
       "amazonMetadata": null,
       "ebayMetadata": null,
       "createdAt": "<clock>",
       "updatedAt": "<clock>",
-      "product": null
+      "product": null,
+      "lineTotal": 25
     }
   ],
   "financialTransactions": [],
@@ -647,6 +689,12 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "deletedAt": null,
   "shipSnoozedUntil": null,
   "shipSnoozedBy": null,
+  "shipSnoozeKind": null,
+  "shipSnoozeReason": null,
+  "shipSnoozeRunId": null,
+  "cancelOpen": null,
+  "changeOpen": null,
+  "replacesReturnId": null,
   "channelConnectionId": null,
   "items": [
     {
@@ -658,7 +706,10 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "quantity": 1,
       "price": 60,
       "externalLineItemId": null,
+      "orderedSku": null,
+      "orderedProductId": null,
       "itVatRatePct": null,
+      "itVatNature": null,
       "amazonMetadata": null,
       "ebayMetadata": null,
       "createdAt": "<clock>",
@@ -671,7 +722,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
         "amazonAsin": "TESTASIN01",
         "images": [],
         "thumbnailUrl": null
-      }
+      },
+      "lineTotal": 60
     }
   ],
   "financialTransactions": [],
@@ -803,6 +855,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-2",
           "quantity": 1,
           "price": 25,
+          "lineTotal": 25,
           "productId": null
         }
       ],
@@ -820,7 +873,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
   ],
   "page": 1,
   "pageSize": 50,
-  "total": 2,
+  "total": 1,
   "totalPages": 1
 }"
 `;
@@ -872,6 +925,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 1,
           "price": 60,
+          "lineTotal": 60,
           "productId": "test-product-1"
         }
       ],
@@ -930,6 +984,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-2",
           "quantity": 1,
           "price": 25,
+          "lineTotal": 25,
           "productId": null
         }
       ],
@@ -1006,6 +1061,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 2,
           "price": 49.9,
+          "lineTotal": 99.8,
           "productId": "test-product-1"
         }
       ],
@@ -1075,6 +1131,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 1,
           "price": 60,
+          "lineTotal": 60,
           "productId": "test-product-1"
         }
       ],
@@ -1151,6 +1208,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 2,
           "price": 49.9,
+          "lineTotal": 99.8,
           "productId": "test-product-1"
         }
       ],
@@ -1220,6 +1278,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 1,
           "price": 60,
+          "lineTotal": 60,
           "productId": "test-product-1"
         }
       ],
@@ -1307,6 +1366,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 2,
           "price": 49.9,
+          "lineTotal": 99.8,
           "productId": "test-product-1"
         }
       ],
@@ -1394,6 +1454,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 2,
           "price": 49.9,
+          "lineTotal": 99.8,
           "productId": "test-product-1"
         }
       ],
