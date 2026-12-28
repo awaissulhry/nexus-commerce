@@ -4,7 +4,7 @@
  * (test-support/low-bid-calendar.ts). Whatever happens in between, each bid that comes back is the one its person wants.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { amazonMock, closeWorld, db, dbMock, inside, meanwhile, openWorld, queueMock } from '../test-support/low-bid-world.js'
+import { amazonMock, closeWorld, db, dbMock, inside, meanwhile, openWorld, queueMock, world } from '../test-support/low-bid-world.js'
 import { HOUR, MINUTE, campaign, clockAt, emptyAccount, liveServer, nothingLeft, standsAtAmazon, wanted, wish } from '../test-support/low-bid-calendar.js'
 
 /** The process ends after this many more questions to the database: from then on it asks nothing, and sends nothing. */
@@ -257,6 +257,18 @@ describe('a budget stop that ends', () => {
     await nothingLeft('after New Year')
   })
 
+  it('a bid a person sets while the stop waits for the end of the low hour is what comes back', async () => {
+    await december()
+    at('2026-12-31T23:45:00Z'); await quarter()
+    at('2027-01-01T00:00:00Z'); await budgets()
+    wish.set('c1-k2', 77); await inside(() => updateAdTargetWithSync({ adTargetId: 'c1-k2', patch: { bidCents: 77 }, actor: PERSON, manual: true, applyImmediately: true }))
+    await quarter(); await budgets()
+    expect(standsAtAmazon()).toEqual({ ...LOW('c1'), ...wanted('c2') })
+    at('2027-01-01T05:45:00Z'); await quarter(); at('2027-01-01T06:00:00Z'); await budgets(); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the low hour')
+  })
+
   it.each(['hourly bids are switched off for this business', 'ads automation only suggests', 'the hourly job stands still'])('%s: the plan lowers nothing, so it keeps nothing low', async (why) => {
     await december()
     if (why.startsWith('the hourly job')) { at('2026-12-31T22:00:00Z'); await quarter() } // it ran two hours ago for the last time
@@ -361,6 +373,7 @@ describe('a person sets a bid while an engine goes through the bids of the campa
     }
     expect(wish.get('c1-k2')).toBe(77)
     expect(standsAtAmazon()).toEqual(wanted())
+    for (const id of ['c1-k1', 'c1-k3']) expect(world.sent.filter((x) => x.id === `X-${id}`).map((x) => x.cents)).toEqual([1.2, 1.5, 1].map((x) => Math.round(wanted('c1')[id]! * x))) // a keyword nobody touched: once for each level
     await nothingLeft('after the hours')
   })
 })
