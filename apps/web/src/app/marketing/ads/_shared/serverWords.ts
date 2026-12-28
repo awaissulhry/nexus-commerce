@@ -30,6 +30,7 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/^(?:TypeError: )?(?:failed to fetch|load failed|networkerror\b.*|network request failed)\.?$/i, NO_LINE],
   [/^Your earlier \w+ is still running|^The same request is still running/, 'It is on its way already. Wait a little, then look at the list'],
   [/^This \w+ was not applied: an earlier attempt|^This Idempotency-Key was already used/, 'Not sent: another one was on its way. Look at the list, then try again'],
+  [/^It is already an? (exact|phrase|broad|product) keyword of this product(?: in "(.+)")?: one owner per term/, (m) => `This product has it as ${m[1] === 'exact' ? 'an' : 'a'} ${m[1]} keyword already${m[2] ? `, in “${m[2]}”` : ''}. Two of them would bid against each other`],
   // ── the person's own limits ──
   // For somebody who may not see money the server leaves the amounts out: "bid … exceeds the … ceiling".
   [/bid … exceeds the … ceiling/, 'The bid is over your highest bid'], [/bid … is below the … floor/, 'The bid is under your lowest bid'], [/budget … exceeds Campaign\.maxBudgetCents/, 'The budget is over your highest budget'], [/budget … is below Campaign\.minBudgetCents/, 'The budget is under your lowest budget'],
