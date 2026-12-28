@@ -163,6 +163,14 @@ export function reviewOf(lines: readonly MonthLine[], draft: MonthDraft, month: 
 /** Markets with a plan for no month at all are only read; they are not warned about. */
 export const withoutPlan = (lines: readonly MonthLine[], of: (l: MonthLine) => number | null | undefined): MonthLine[] => lines.filter((l) => !l.row.standing && !l.row.tag && !l.held && of(l) === null && (l.row.last.budgetCents != null || l.row.plan.budgetCents != null))
 
+/** What still guards markets without a budget in a new month: the budget of last month does not, their limit in Ads settings does. */
+export function guardWords(begun: readonly MonthLine[]): string {
+  const bare = begun.filter((l) => l.row.settingsLimitCents == null), kept = begun.filter((l) => l.row.settingsLimitCents != null), names = (ls: readonly MonthLine[]) => listOf(ls.map((l) => placeWords(l.row)))
+  return [
+    bare.length ? `Nothing guards ${kept.length ? names(bare) : bare.length === 1 ? 'this market' : 'these markets'} now: no limit, no helper.` : '',
+    kept.length ? `${bare.length ? names(kept) : kept.length === 1 ? 'It' : 'They'} ${kept.length === 1 ? 'has only its limit' : 'have only their limits'} from Ads settings (${listOf(kept.map((l) => euro0(l.row.settingsLimitCents!, l.row.currency)))}), and no helper.` : '',
+  ].filter(Boolean).join(' ')
+}
 /** "Amazon Germany: no money left from about 26 December, then very low bids until 1 January". */
 export function troubleWords(l: MonthLine, month: string): string {
   const who = placeWords(l.row), over = l.look.overCents ?? 0, first = dayWords(adsMonthPlus(month, 1), 1)
