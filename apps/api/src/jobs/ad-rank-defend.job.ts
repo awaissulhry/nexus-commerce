@@ -32,7 +32,7 @@ import { computeStep, resolveActiveTargetKey, cpcCapPct, strategyHeadroom, type 
 import { placesNotSet } from '../services/advertising/places-not-set.js'
 import { setSearchPlacement, buildBlendedAdjustments } from '../services/advertising/ads-top-of-search.service.js'
 import { updateAdGroupWithSync, type AdsActor } from '../services/advertising/ads-mutation.service.js'
-import { suppressCampaignBids, restoreCampaignBids, refloorCampaignBids, normaliseFloorCents, applyBaseBidDelta, revertBaseBidDelta, finishStop, stopsLeftOpen } from '../services/advertising/ads-bid-suppression.service.js'
+import { suppressCampaignBids, restoreCampaignBids, refloorCampaignBids, normaliseFloorCents, applyBaseBidDelta, revertBaseBidDelta, finishStop, stopsLeftOpen, SUPPRESSION_FLOOR_CENTS } from '../services/advertising/ads-bid-suppression.service.js'
 import { isHeldLow, isLifting, isStopped } from '../services/advertising/normal-bid.js'
 import { detectSelfCompetition, type CampaignTargeting, type SelfCompetitionConflict } from '../services/advertising/rank-self-competition.js'
 import { clampPct, deltaBidCents } from '../services/advertising/ads-placement-math.js'
@@ -222,7 +222,7 @@ export function firstWriteIntent(camp: Pick<CampRow, 'dynamicBidding' | 'bidsSup
     return spec.biasPct != null && cur(spec.placement) !== clampPct(spec.biasPct) ? 'placement' : 'none'
   }
   if ((isStopped(camp) || isLifting(camp)) && spec.bidMode !== 'suppress') return 'restore'
-  if (spec.bidMode === 'suppress' && !isStopped(camp)) return 'suppress'
+  if (spec.bidMode === 'suppress' && (!isStopped(camp) || normaliseFloorCents(camp.bidsSuppressedFloorCents) > SUPPRESSION_FLOOR_CENTS)) return 'suppress'
   const placementMoves = spec.lanes && spec.lanes.length
     ? !samePlacements(live, buildBlendedAdjustments(live, spec.lanes.map((l) => ({ placement: l.placement, percentage: clampPct(l.biasPct ?? 0) }))))
     : cur(spec.placement) !== clampPct(spec.biasPct ?? 0) || (spec.placement === 'PLACEMENT_TOP' ? cur('PLACEMENT_REST_OF_SEARCH') : spec.placement === 'PLACEMENT_REST_OF_SEARCH' ? cur('PLACEMENT_TOP') : 0) > 0
@@ -295,6 +295,14 @@ async function applyBaseBidDirective(camp: CampRow, spec: RankTargetSpec, ctx: B
   if (!mode || mode === 'hold') return none
   if (mode === 'suppress') {
     if (isStopped(camp)) {
+      // Right after a Min-bid hour with a higher lowest bid (5¢, say): this hour's lowest is 2¢, so the bids come down to it.
+      if (normaliseFloorCents(camp.bidsSuppressedFloorCents) > SUPPRESSION_FLOOR_CENTS) {
+        if (!allow('floor')) return none
+        try { n = await refloorCampaignBids(camp.id, { actor: ctx.actor as AdsActor, floorCents: SUPPRESSION_FLOOR_CENTS, reason: 'rank base-bid = suppress (placements stay set)' }) }
+        catch (e) { logger.warn('[rank-defend] base-bid suppress failed', { campaignId: camp.id, error: (e as Error).message }) }
+        writes.suppress += n
+        return { applied: n, keptServing: false }
+      }
       if (!ctx.stopLeftOpen || !allow('floor')) return none
       try { n = await finishStop(camp.id, { actor: ctx.actor as AdsActor, reason: 'rank base-bid = suppress: a bid was still above the stop' }) }
       catch (e) { logger.warn('[rank-defend] a stop could not be finished', { campaignId: camp.id, error: (e as Error).message }) }

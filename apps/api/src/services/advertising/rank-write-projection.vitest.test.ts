@@ -15,6 +15,7 @@ const TARGETS: Record<string, RankTargetSpec> = {
   minbidTop0: spec({ key: 'minbidTop0', pause: true, biasPct: 0 }),
   blend: spec({ key: 'blend', biasPct: 0, lanes: [{ placement: 'PLACEMENT_TOP', biasPct: 80 }, { placement: 'PLACEMENT_REST_OF_SEARCH', biasPct: 20 }] }),
   absolute: spec({ key: 'absolute', biasPct: 50, bidMode: 'absolute', bidValueCents: 60 }),
+  lowest: spec({ key: 'lowest', biasPct: 50, bidMode: 'suppress' }),
   delta: spec({ key: 'delta', biasPct: 50, bidMode: 'deltaPct', bidDeltaPct: 20 }),
 }
 const specFor = (k: string) => TARGETS[k] ?? null
@@ -49,6 +50,12 @@ describe('2c projectRankWrites — what the painted week asks Amazon for', () =>
     const p = project([every(0, 4, 'minbid'), every(4, 8, 'minbid5')], 'top50')
     // In at 00:00 (10), re-floor at 04:00 (10), out at 08:00 (10).
     expect(p.byKind).toEqual({ restore: 70, suppress: 140, placement: 0, base: 0 })
+  })
+
+  it('from a Min-bid hour at 5 cents to "bids as low as possible": every bid goes one step further down', () => {
+    // In at 00:00 (10), down to 2 cents at 04:00 (10), out at 08:00 (10).
+    expect(project([every(0, 4, 'minbid5'), every(4, 8, 'lowest')], 'top50').byKind).toEqual({ restore: 70, suppress: 140, placement: 0, base: 0 })
+    expect(project([every(0, 4, 'minbid'), every(4, 8, 'lowest')], 'top50').byKind).toEqual({ restore: 70, suppress: 70, placement: 0, base: 0 })
   })
 
   it('scales with the bids a campaign holds and is nothing for a campaign with none', () => {
