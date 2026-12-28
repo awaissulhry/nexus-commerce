@@ -39,14 +39,19 @@ export function Box({ title, sub, action, children, className, pad = true, id }:
 
 export const productHref = (productId: string | null): string | null => (productId ? `/products/${encodeURIComponent(productId)}/edit` : null)
 
+/** A name that leads to its page; plain words when there is no page, or when this person may not open it. */
+export function NameTo({ href, title, className = f.name, children }: { href: string | null | undefined; title?: string; className?: string; children: ReactNode }) {
+  const mayOpen = useMayOpen()
+  return href && mayOpen(href) ? <Link className={className} href={href} title={title}>{children}</Link> : <span className={className} title={title}>{children}</span>
+}
+
 /** photo · name · small line. */
 export function ProductLine({ photo, name, sub, href }: { photo: string | null; name: string; sub?: ReactNode; href?: string | null }) {
-  const short = shortTitle(name), mayOpen = useMayOpen()
   return (
     <span className={f.product}>
       <Thumbnail src={photo} alt="" />
       <span className={f.productWords}>
-        {href && mayOpen(href) ? <Link className={f.productName} href={href} title={name}>{short}</Link> : <span className={f.productName} title={name}>{short}</span>}
+        <NameTo className={f.productName} href={href} title={name}>{shortTitle(name)}</NameTo>
         {sub && <span className={`${f.small} ${f.oneLine}`}>{sub}</span>}
       </span>
     </span>

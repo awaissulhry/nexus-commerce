@@ -5,32 +5,41 @@
  * stands under the brushes of the plan page and in the window "All levels". It changes nothing by itself: every change goes
  * up as a `LevelEdit`, and the caller lays it on the plan, on one campaign or on the level's standard.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { Button, Checkbox, Input, NumberStepper, Select, Tag, Tooltip } from '@/design-system/primitives'
+import { Button, Checkbox, Input, Select, Tag, Tooltip } from '@/design-system/primitives'
+import { Bubble } from '../../../_frame/Bubble'
+import { useBoxesHere } from '../../../_parts/boxes'
+import { PercentStepper } from '../../../_parts/PercentStepper'
 import { roomFor } from '../../../_parts/fieldRoom'
-import { readAmount } from '../../../_shared/budgetInput'
 import { CHANGE_NEEDS_MONEY, NEEDS_MONEY } from '../../../_shared/whole'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { bidIn, editHeld, LIMITS, LOWEST_CENTS, ownWords, PLACES, priceWords, ticked, without, type Base, type Level, type LevelEdit, type LevelRow, type Own, type PriceKit, type Reach } from '../_model/levels'
+import { amountTyped } from '../_model/amountTyped'
 import { weekWords, type Week } from '../_model/week'
 import { colour } from './bits'
 
-/** An amount a person types ("0,45"): the page hears it as cents, when it is one. Left empty: null, where that is allowed. */
+/** An amount a person types ("0,45"): the page hears it as cents, when it is one. Left empty: null, where that is allowed. What is no amount stays as it is typed, says why, and holds the save. */
 export function MoneyInput({ cents, onCents, symbol, label, min = LOWEST_CENTS, empty, held }: { cents: number | null; onCents: (v: number | null) => void; symbol: string; label: string; min?: number; empty?: string; held?: string | null }) {
-  const shown = cents == null ? '' : (cents / 100).toFixed(2)
-  const [text, setText] = useState(shown), [wrong, setWrong] = useState(false)
-  useEffect(() => { setText((t) => ((readAmount(t) ?? -1) * 100 === cents ? t : shown)); setWrong(false) }, [shown, cents])
-  const read = (raw: string): number | null | undefined => {
-    if (!raw.trim()) return empty === undefined ? undefined : null
-    const v = readAmount(raw)
-    return v == null || Math.round(v * 100) < min ? undefined : Math.round(v * 100)
+  const id = useId(), tell = useBoxesHere()?.tell, box = useRef<HTMLInputElement>(null), shown = cents == null ? '' : (cents / 100).toFixed(2)
+  const [text, setText] = useState(shown), [why, setWhy] = useState<string | null>(null), [says, setSays] = useState(false)
+  const came = useRef(cents), fresh = useRef(false), base = useRef(cents)
+  useLayoutEffect(() => {
+    const outside = !fresh.current && cents !== base.current
+    fresh.current = false; base.current = cents
+    if (outside) { setText(shown); setWhy(null) }
+  })
+  useLayoutEffect(() => { tell?.(id, why); return () => tell?.(id, null) }, [tell, id, why])
+  useEffect(() => { if (!why) { setSays(false); return } const t = setTimeout(() => setSays(true), 600); return () => clearTimeout(t) }, [text, why])
+  const typed = (raw: string) => {
+    const now = amountTyped(raw, { min, mayBeEmpty: empty !== undefined, came: came.current, say: (c) => `${symbol}${(c / 100).toFixed(2)}` })
+    fresh.current = true; setText(raw); setWhy(now.why); if (now.cents !== cents) onCents(now.cents)
   }
   return (
     <span className="ads-val" style={roomFor(text)}>
-      <Input size="sm" prefix={symbol || undefined} inputMode="decimal" aria-label={label} value={text} placeholder={empty} aria-invalid={wrong || undefined} title={wrong ? `At least ${symbol}${(min / 100).toFixed(2)}` : undefined} disabled={!!held}
-        onChange={(e) => { setText(e.target.value); const v = read(e.target.value); setWrong(v === undefined); if (v !== undefined) onCents(v) }}
-        onBlur={() => { if (wrong) { setText(shown); setWrong(false) } }} />
+      <Input ref={box} size="sm" prefix={symbol || undefined} inputMode="decimal" aria-label={label} value={text} placeholder={empty} aria-invalid={why ? true : undefined} aria-description={why ?? undefined} disabled={!!held}
+        onFocus={() => { if (!why) came.current = cents }} onChange={(e) => typed(e.target.value)} onBlur={() => { if (why) setSays(true) }} />
+      {says && why && box.current && <Bubble words={[why]} at={box.current} />}
     </span>
   )
 }
@@ -63,7 +72,7 @@ export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit,
         return (
           <div className="c" key={p.id} data-on={v != null}>
             {why ? <Tooltip label={why} portal>{box}</Tooltip> : box}
-            {v != null ? <NumberStepper size="sm" value={v} min={LIMITS.place[0]} max={LIMITS.place[1]} step={5} suffix="%" onChange={(n) => onEdit({ place: p.id, pct: n })} aria-label={`${p.name}, plus percent`} disabled={readOnly || lanes} /> : <span className="off">{not[0]}</span>}
+            {v != null ? <PercentStepper size="sm" value={v} min={LIMITS.place[0]} max={LIMITS.place[1]} step={5} suffix="%" onChange={(n) => onEdit({ place: p.id, pct: n })} aria-label={`${p.name}, plus percent`} disabled={readOnly || lanes} /> : <span className="off">{not[0]}</span>}
             <em>{v == null ? not[1] : price.startsWith('×') ? <>a click about <b>{price}</b> my bid</> : price ? <>a click about <b>{price}</b></> : 'over the bid itself'}</em>
           </div>
         )
@@ -76,7 +85,7 @@ export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit,
               <option value="keep">Keep my bids</option><option value="pct">My bids, plus or minus %</option><option value="set">One fixed bid</option><option value="floor">As low as possible, {amount(LOWEST_CENTS)}</option>
             </Select>
           )}
-          {l.base === 'pct' && <NumberStepper size="sm" value={l.pct} min={LIMITS.pct[0]} max={LIMITS.pct[1]} step={5} suffix="%" onChange={(pct) => onEdit({ pct })} aria-label="Bids plus or minus percent" disabled={readOnly} />}
+          {l.base === 'pct' && <PercentStepper size="sm" value={l.pct} min={LIMITS.pct[0]} max={LIMITS.pct[1]} step={5} suffix="%" onChange={(pct) => onEdit({ pct })} aria-label="Bids plus or minus percent" disabled={readOnly} />}
           {l.base === 'set' && <MoneyInput cents={l.fixedCents} symbol={symbol} label="Fixed bid" onCents={(c) => c != null && onEdit({ fixedCents: c })} held={readOnly ? 'look' : null} />}
           {low && <MoneyInput cents={l.floorCents} symbol={symbol} label="Lowest bid" onCents={(c) => c != null && onEdit({ floorCents: c })} held={readOnly ? 'look' : null} />}
         </span>

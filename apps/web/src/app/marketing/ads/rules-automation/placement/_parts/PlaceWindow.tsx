@@ -5,7 +5,8 @@ import { useMemo, useState } from 'react'
 import { Clock, LockKeyhole } from 'lucide-react'
 import { Banner } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
-import { Button, NumberStepper, Tag } from '@/design-system/primitives'
+import { Button, Tag } from '@/design-system/primitives'
+import { PercentStepper } from '../../../_parts/PercentStepper'
 import { AdsLink, marketName } from '../../../_frame'
 import { Graph, Table, Tiles } from '../../../_parts/money/Fit'
 import { Changes } from '../../../_parts/money/ChangeTable'
@@ -18,6 +19,7 @@ import { movedOf, acosAt, at, bestOf, clickAt, ownerOf, placeName, planned, PLAC
 import { editsOf, keyOf, type Draft } from '../_model/draft'
 import { LessBody, LessReview, SendReview, useLess } from './Send'
 import { limitsFrom, losesWords } from '../../../_shared/leaves'
+import { BoxesOf, useBoxes } from '../../../_parts/boxes'
 
 export const PLACE_TABS = ['now', 'move', 'history'] as const
 export type PlaceTab = (typeof PLACE_TABS)[number]
@@ -27,12 +29,12 @@ export function PlaceWindow({ c, b, portfolio, tab: asked, onTab, nav, held, onL
   c: PlaceCamp; b: PlacesBoard; portfolio: string; tab: string | null; onTab: (t: PlaceTab) => void; nav: { ids: string[]; onGo: (id: string) => void; total?: number }; held: string | null; onLock: () => void; onSent: () => void; onClose: () => void
 }) {
   const read = c.noWrite?.kind === 'read', locked = !!c.lock?.places, tab: PlaceTab = PLACE_TABS.includes(asked as PlaceTab) && !(asked === 'move' && read) ? (asked as PlaceTab) : 'now', best = bestOf(c), owner = ownerOf(c), hold = held ?? (shutOf(c, 'top') && shutOf(c, 'rest') && shutOf(c, 'page'))
-  const [v, setV] = useState<Draft>({}), [look, setLook] = useState<null | 'places' | 'less'>(null), byId = useMemo(() => new Map([[c.id, c]]), [c]), edits = editsOf(v, byId).filter((e) => e.to !== e.from), less = useLess(useMemo(() => [{ c, best: best ?? 'top', moved: movedOf(c, best) }], [c, best])), shutAll = held ?? shutForAll(c)
+  const boxes = useBoxes(), [v, setV] = useState<Draft>({}), [look, setLook] = useState<null | 'places' | 'less'>(null), byId = useMemo(() => new Map([[c.id, c]]), [c]), edits = editsOf(v, byId).filter((e) => e.to !== e.from), less = useLess(useMemo(() => [{ c, best: best ?? 'top', moved: movedOf(c, best) }], [c, best])), shutAll = held ?? shutForAll(c)
   const value = (k: PlaceKey) => { const x = v[keyOf(c.id, k)]; return x ?? at(c, k).pct }, sub = best && acosAt(c, best) != null ? `${placeName(best)} ${best === 'page' ? 'sell' : 'sells'} best: ACoS ${pct(acosAt(c, best))}.${c.limitAcosPct != null ? ` ${losesWords(limitsFrom(c.limitAcosPct, c.limitAcosTax)!, 'This product loses money over an ACoS of')}` : ''}` : undefined
-  return (<>
+  return (<BoxesOf boxes={boxes}>
     <DetailModal open fixedHeight onClose={onClose} title={c.name} subtitle={sub} meta={<>{!locked && <WhoTag who={owner} title={c.noWrite?.why} />}{c.marketplace && <Tag>{marketName(c.marketplace)}</Tag>}<Tag>{portfolio || 'No portfolio'}</Tag>{c.middleBidCents != null && <Tag>Middle bid {euro(c.middleBidCents, c.currency)}</Tag>}{locked && <Tag tone="warning">Locked</Tag>}</>}
       actions={read ? undefined : <Button size="sm" heldReason={held} onClick={onLock}><LockKeyhole size={13} aria-hidden /> {locked ? 'Open the lock…' : 'Lock…'}</Button>} nav={{ ids: nav.ids, current: c.id, onGo: nav.onGo, noun: 'campaign', ...(nav.total ? { total: nav.total } : {}) }} activeTab={tab} onTabChange={(t) => onTab(t as PlaceTab)} tabs={[{ id: 'now', label: 'The three places' }, ...(read ? [] : [{ id: 'move', label: 'Pay less in the weak places' }]), { id: 'history', label: 'History' }]}
-      footer={read ? undefined : tab === 'now' ? <><span className="ads-sub">{hold ? `${hold}.` : edits.length ? `${edits.length} changed, not sent` : 'Change a % and send'}</span><span className="ads-grow" /><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={hold ?? (edits.length ? edits.find((e) => e.fault)?.fault ?? null : 'Nothing changed yet')} onClick={() => setLook('places')}>Send to Amazon</Button></>
+      footer={read ? undefined : tab === 'now' ? <><span className="ads-sub">{hold ?? boxes.why ? `${hold ?? boxes.why}.` : edits.length ? `${edits.length} changed, not sent` : 'Change a % and send'}</span><span className="ads-grow" /><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={hold ?? boxes.why ?? (edits.length ? edits.find((e) => e.fault)?.fault ?? null : 'Nothing changed yet')} onClick={() => setLook('places')}>Send to Amazon</Button></>
         : tab === 'move' ? <><span className="ads-grow" /><Button variant="primary" heldReason={shutAll ?? (best ? null : 'No place has enough clicks to say which one sells best') ?? (less.on.length ? null : 'Pick it first')} onClick={() => setLook('less')}>Look and save…</Button></> : undefined}>
       {tab === 'now' && <div className="ads-col ads-gap">
         {c.noWrite && <Banner tone="info" title={read ? 'Only read' : 'Closed for Nexus'} action={<Button size="sm" asChild><AdsLink href={read ? '/marketing/ads/settings?tab=connections' : '/marketing/ads/rules-automation/control-room?tab=campaigns'}>Let Nexus write…</AdsLink></Button>}>{c.noWrite.why}. You see all numbers. A change is made at Amazon.</Banner>}
@@ -46,7 +48,7 @@ export function PlaceWindow({ c, b, portfolio, tab: asked, onTab, nav, held, onL
             <div className="ads-card" key={p.key}><div className="ads-row"><b>{p.name}</b><span className="ads-grow" />{best === p.key && <Tag tone="positive">Sells best</Tag>}{(verdict === 'loses' || verdict === 'noSale') && <Tag tone="danger">{verdict === 'noSale' ? 'No sale' : 'Loses money'}</Tag>}</div>
               {range ? <span className="set"><Clock size={14} aria-hidden /><b>+{n.pct}%</b><span className="ads-sub">the plan sets it, {range.from === range.to ? `always +${range.to}%` : `${range.from} to ${range.to}%`}</span></span>
                 : shut ? <span className="set">{locked && <LockKeyhole size={14} aria-hidden />}<b>+{n.pct}%</b><span className="ads-sub">{locked ? 'locked' : read ? 'only read' : c.brain ? 'the Brain sets it' : 'closed'}</span></span>
-                : <div className="set"><NumberStepper size="sm" value={value(p.key)} min={0} max={900} step={5} suffix="%" aria-label={`${p.name}, percent`} onChange={(x) => setV({ ...v, [keyOf(c.id, p.key)]: Math.round(Math.min(900, Math.max(0, Number(x) || 0))) })} />{cost != null && <span className="ads-sub">a click up to <b>{euro(cost, c.currency)}</b></span>}{n.old != null && value(p.key) === n.pct && <span className="ads-sub">was +{n.old}%, on its way</span>}</div>}
+                : <div className="set"><PercentStepper size="sm" value={value(p.key)} min={0} max={900} step={5} suffix="%" aria-label={`${p.name}, percent`} onChange={(x) => setV({ ...v, [keyOf(c.id, p.key)]: x })} />{cost != null && <span className="ads-sub">a click up to <b>{euro(cost, c.currency)}</b></span>}{n.old != null && value(p.key) === n.pct && <span className="ads-sub">was +{n.old}%, on its way</span>}</div>}
               <Table label={p.name} columns={[`${b.days} days`, ' ']} align={[undefined, 'right']} rows={[
                 ...(n.spendCents === undefined ? [] : [{ id: 'a', cells: ['ACoS', <b key="b">{a == null ? (n.clicks ? 'No sale' : '–') : pct(a)}</b>] }, { id: 's', cells: ['Spend', euro0(n.spendCents, c.currency)] }, { id: 'v', cells: ['Sales', euro0(n.salesCents, c.currency)] }]), { id: 'c', cells: ['Clicks', int(n.clicks)] },
                 ...(n.spendCents === undefined ? [] : [{ id: 'p', cells: ['Price of a click', n.clicks ? euro(Math.round(n.spendCents / n.clicks), c.currency) : '–'] }]), { id: 'o', cells: ['Orders', int(n.orders)] }, { id: 'r', cells: ['Orders per 100 clicks', n.clicks ? pct((n.orders / n.clicks) * 100, 1) : '–'] }, { id: 'w', cells: ['Views', int(n.views)] }, { id: 't', cells: ['Clicks per 100 views', n.views ? pct((n.clicks / n.views) * 100, 1) : '–'] },
@@ -61,7 +63,7 @@ export function PlaceWindow({ c, b, portfolio, tab: asked, onTab, nav, held, onL
     </DetailModal>
     {look === 'places' && <SendReview atOnce edits={edits} onSent={(went) => { setV((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !went.includes(k)))); onSent() }} onClose={() => setLook(null)} />}
     {look === 'less' && <LessReview list={less.on} less={less.less} onSent={onSent} onClose={() => setLook(null)} />}
-  </>)
+  </BoxesOf>)
 }
 
 function Days({ id, currency }: { id: string; currency: string | null }) {

@@ -11,7 +11,7 @@ import type { ReviewResult } from '@/design-system/patterns'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { withoutWorkspace } from '@/lib/workspaces/paths'
 import { guardLeaving } from '../../rules-automation/_shared/leaveGuard'
-import { centsOf, clock, euro } from './format'
+import { centsOf, clock, euro, signOf } from './format'
 import './money.css'
 
 /** One day, 24 hours: green while there is money, striped red when it is gone. The hour stands beside it in words. */
@@ -55,7 +55,7 @@ export function EditNum({ value, was, unit, label, onChange, bad, held, quiet, n
   if (held) return <span className="ads-m-held" role="note" style={w ? ({ '--w': `${w}px` } as CSSProperties) : undefined} title={held} aria-label={`${label}: ${show(value)}. ${held}`}>{show(value)}</span>
   return (
     <span className="ads-m-edit" data-new={(changed && !bad) || undefined} data-bad={!!bad || undefined} title={bad ?? undefined} style={wide}>
-      <span className="box"><Input size="xs" inputMode="decimal" aria-label={bad ? `${label}. ${bad}` : label} aria-invalid={!!bad || undefined} value={t} placeholder={none} prefix={unit === '€' ? '€' : undefined} suffix={unit === '%' ? '%' : undefined}
+      <span className="box"><Input size="xs" inputMode="decimal" aria-label={bad ? `${label}. ${bad}` : label} aria-invalid={!!bad || undefined} value={t} placeholder={none} prefix={unit === '€' ? signOf(currency) : undefined} suffix={unit === '%' ? '%' : undefined}
         onChange={(e) => { if (e.target.value.length > (unit === '%' ? 4 : MOST_LETTERS)) return; setT(e.target.value); onChange(readOf(e.target.value, unit)) }} /></span>
       {changed && !quiet && <span className="was">was {show(was ?? null)}</span>}
     </span>

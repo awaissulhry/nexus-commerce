@@ -125,7 +125,8 @@ export interface WeeklyDigest {
     measured: boolean
     note: string
   } | null
-  delivery: { failedWrites: number; deadLetters: number }
+  /** Null: it could not be counted. Never 0 then: that says all arrived. */
+  delivery: { failedWrites: number | null; deadLetters: number | null }
   /**
    * NEG.8 — the negatives section. Built by `negatives-record.service.ts` so the number in the
    * Monday email and the number on the Negative Targeting page come from ONE builder; a second
@@ -285,8 +286,8 @@ export async function getWeeklyDigest(
         GROUP BY date, hour
       ) x
     `, isoDate(win.from), isoDate(win.to)).catch(() => []),
-    prisma.adMutation.count({ where: { state: 'FAILED', createdAt: { gte: win.from, lte: win.to } } }).catch(() => 0),
-    prisma.outboundSyncQueue.count({ where: { isDead: true, createdAt: { gte: win.from, lte: win.to } } }).catch(() => 0),
+    prisma.adMutation.count({ where: { state: 'FAILED', createdAt: { gte: win.from, lte: win.to } } }).catch(() => null),
+    prisma.outboundSyncQueue.count({ where: { isDead: true, createdAt: { gte: win.from, lte: win.to } } }).catch(() => null),
   ])
 
   const ruleName = new Map(rules.map((r) => [r.id, r]))

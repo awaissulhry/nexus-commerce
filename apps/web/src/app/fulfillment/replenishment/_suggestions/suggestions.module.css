@@ -27,6 +27,9 @@
   gap: var(--nds-space-8);
 }
 
+/* The "i" behind the short rule of a preset stands in its line: a picture is a block here and would take a line of its own. */
+.ruleTip { display: inline-flex; vertical-align: -2px; }
+
 /* Supply status bar (left) beside the presets, Basis chip and shared-stock line (right), as on R01. */
 .tierRow {
   display: grid;
@@ -64,6 +67,20 @@
   gap: var(--nds-space-8);
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
+}
+
+/* What a preset lists, in words, under the presets (a phone: over the cards). */
+.presetRule {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* "New · 2 in 30 d": the tag and the pieces on one line. */
+.newSpeed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
 }
 
 .mutedLine {

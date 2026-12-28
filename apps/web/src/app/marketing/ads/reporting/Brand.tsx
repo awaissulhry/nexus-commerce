@@ -10,7 +10,7 @@ import { ShareBar } from '../_insight/parts'
 import { Card } from '../_parts/Card'
 import { NotRead } from '../_parts/states'
 import { Table } from '../_parts/Table'
-import { listOf } from '../_today/values'
+import { listOf, plural } from '../_today/values'
 import type { AddressChange } from '../_today/useAddress'
 import { count, dayWords, percent } from '../campaigns/_manager/format'
 import { Blocks } from './Blocks'
@@ -25,20 +25,21 @@ const BLOCKS: readonly SectionSpec[] = [
 /** Amazon counts a week in arrears; three weeks without a new one is late. */
 const LATE = 21
 
-function useBrand(market: string | null, node: string | null, round: number) {
-  const key = market ? `${market}|${node ?? ''}` : null, [got, setGot] = useState<{ key: string; data: BrandStrategy } | null>(null), [failed, setFailed] = useState<{ key: string; words: string } | null>(null)
+function useBrand(market: string | null, node: string | null, brand: string | null, round: number) {
+  const key = market ? `${market}|${node ?? ''}|${brand ?? ''}` : null, [got, setGot] = useState<{ key: string; data: BrandStrategy } | null>(null), [failed, setFailed] = useState<{ key: string; words: string } | null>(null)
   useEffect(() => {
     if (!market || !key) return
     const stop = new AbortController()
-    fetchBrandStrategy({ marketplace: market, node, weeks: 26 }, stop.signal).then((data) => { setGot({ key, data }); setFailed(null) }, (e: unknown) => { if (!stop.signal.aborted) setFailed({ key, words: (e as Error).message }) })
+    fetchBrandStrategy({ marketplace: market, node, weeks: 26, brand }, stop.signal).then((data) => { setGot({ key, data }); setFailed(null) }, (e: unknown) => { if (!stop.signal.aborted) setFailed({ key, words: (e as Error).message }) })
     return () => stop.abort()
   }, [key, round]) // eslint-disable-line react-hooks/exhaustive-deps
   return { data: got?.data ?? null, now: got?.key === key, error: failed && failed.key === key ? failed.words : null }
 }
 
 export function Brand({ q, put, markets, arrange, round, again }: { q: URLSearchParams; put: (change: AddressChange) => void; /** The Amazon markets chosen in "Where"; null: all. */ markets: readonly string[] | null; arrange: boolean; round: number; again: () => void }) {
-  const all = useBrand('all', null, round), held = (all.data?.byMarket ?? []).map((m) => m.marketplace).filter((m) => !markets || markets.includes(m)), asked = q.get('bm'), market = asked && held.includes(asked) ? asked : held[0] ?? null
-  const one = useBrand(market, q.get('cat'), round), a = one.data
+  // One brand at a time: two brands of one business are never compared with each other, nor added.
+  const name = q.get('brand'), all = useBrand('all', null, name, round), brands = all.data?.brands ?? [], held = (all.data?.byMarket ?? []).map((m) => m.marketplace).filter((m) => !markets || markets.includes(m)), asked = q.get('bm'), market = asked && held.includes(asked) ? asked : held[0] ?? null
+  const one = useBrand(market, q.get('cat'), name ?? all.data?.brandName ?? null, round), a = one.data
   if (all.error && !all.data) return <NotRead what="The brand numbers" onRetry={again}>{all.error}</NotRead>
   if (!all.data) return <div className="ads-col" role="status" aria-label="Reading the brand numbers"><Skeleton height={220} /><Skeleton height={300} /></div>
   if (!market) return <Card title="No brand numbers here"><EmptyState title={markets?.length ? `Amazon sent none for ${listOf(markets.map(marketName))}` : 'Amazon sent none yet'} description="Amazon sends them once a week, for brands in its Brand Registry." /></Card>
@@ -50,7 +51,7 @@ export function Brand({ q, put, markets, arrange, round, again }: { q: URLSearch
   ].map((x) => ({ ...x, counts: a.stages.find((s) => s.id === x.id)?.metrics ?? [] }))
   return (
     <div className="ads-col ads-gap" aria-busy={!one.now || undefined}>
-      <div className="ads-row"><span className="ads-sub">Beside the others of</span>
+      <div className="ads-row">{brands.length > 1 && <Listbox size="sm" width={180} ariaLabel="Brand" value={a.brandName ?? ''} onChange={(v) => put({ brand: v === brands[0] ? null : v, cat: null })} options={brands.map((b) => ({ value: b, label: b }))} />}<span className="ads-sub">{brands.length > 1 ? 'beside the others of' : 'Beside the others of'}</span>
         {held.length > 1 ? <Listbox size="sm" width={150} ariaLabel="Market" value={market} onChange={(v) => put({ bm: v, cat: null })} options={held.map((m) => ({ value: m, label: marketName(m) }))} /> : <b>{marketName(market)}</b>}
         {a.nodes.length > 1 ? <Listbox size="sm" width={280} ariaLabel="Category" value={a.node?.name ?? ''} onChange={(v) => put({ cat: a.nodes.find((n) => n.name === v)?.isRoot ? null : v })} options={a.nodes.map((n) => ({ value: n.name, label: nodeWords(n.name) }))} /> : a.node && <b className="ads-any">{nodeWords(a.node.name)}</b>}
         <span className="ads-sub">{week ? `Week of ${week}. ` : ''}Amazon sends brand numbers once a week, some days later.</span>{a.lagDays != null && a.lagDays > LATE && <Tag tone="warning">Late: {a.lagDays} days old</Tag>}</div>
@@ -62,7 +63,7 @@ export function Brand({ q, put, markets, arrange, round, again }: { q: URLSearch
         far: <BesideMiddle a={a} place={place} />,
         new: <NewAndOld weeks={weeks} last={a.benchmarks.find((b) => b.id === 'newToBrandCustomerRate')} week={week} />,
         time: <OverTime weeks={weeks} q={q} put={put} />,
-        markets: <Card title="By market" sub="Points, and how far you are from the middle brand of each market. Numbers of two markets are never added."><Table label="Points by market" columns={['Market', 'Known', 'Liked', 'Bought', 'Looks', 'In the cart', 'Buyers']} widths={['20%']} align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right']} rows={all.data.byMarket.map((m) => { const over = (id: string) => timesOf(m.benchmarks.find((b) => b.id === id)); return { id: m.marketplace, cells: [<b key="b">{marketName(m.marketplace)}</b>, points(m.indices.awareness) ?? '–', points(m.indices.consideration) ?? '–', points(m.indices.sales) ?? '–', over('viewedDetailPageOnly'), over('addToCarts'), over('brandCustomers')] } })} /><p className="ads-small ads-sub">5.3× = five times as many as the middle brand of that market. Each market is measured in its own largest category.</p></Card>,
+        markets: <Card title="By market" sub="Points, and how far you are from the middle brand of each market. Numbers of two markets are never added."><Table narrow="mid" label="Points by market" columns={['Market', 'Known', 'Liked', 'Bought', 'Looks', 'In the cart', 'Buyers']} widths={['20%']} align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right']} rows={all.data.byMarket.map((m) => { const over = (id: string) => timesOf(m.benchmarks.find((b) => b.id === id)); return { id: m.marketplace, cells: [<b key="b">{marketName(m.marketplace)}</b>, points(m.indices.awareness) ?? '–', points(m.indices.consideration) ?? '–', points(m.indices.sales) ?? '–', over('viewedDetailPageOnly'), over('addToCarts'), over('brandCustomers')] } })} /><p className="ads-small ads-sub">5.3× = five times as many as the middle brand of that market. Each market is measured in its own largest category.</p></Card>,
         tree: <Card title="Categories" sub="All categories where Amazon counts your brand. The same buyers are counted at each depth, so these lines are never added."><Table label="Categories" columns={['Category', 'Depth', 'Weeks', 'Known', 'Liked', 'Bought', 'Buyers', '']} widths={['34%']} align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right', 'right']} rows={a.nodes.map((n) => ({ id: n.name, cells: [<b key="b" className="ads-i-long">{nodeWords(n.name)}</b>, n.depth, n.weeks, points(n.latest?.awareness) ?? '–', points(n.latest?.consideration) ?? '–', points(n.latest?.sales) ?? '–', count(n.latest?.brandCustomers), n.name === a.node?.name ? <Tag key="u" tone="info">Used above</Tag> : <Button key="u" size="sm" onClick={() => put({ cat: n.isRoot ? null : n.name })}>Use it</Button>] }))} /></Card>,
       }}</Blocks>}
     </div>
@@ -100,7 +101,7 @@ function OverTime({ weeks, q, put }: { weeks: readonly BrandDay[]; q: URLSearchP
   const a = lineKey(q.get('line'), 'known'), b = lineKey(q.get('line2'), 'bought'), pt = (k: LineKey) => 'points' in LINES[k], people = (k: LineKey) => k === 'buyers' || k === 'mid', same = (pt(a) && pt(b)) || (people(a) && people(b))
   const side = (k: LineKey, axis: 'left' | 'right', n: 1 | 2) => ({ key: k, label: LINES[k].label, color: `var(--nds-viz-cat-${n})`, axis, format: count, ...(pt(k) ? { domain: [0, 100] as [number, number], ticks: [0, 25, 50, 75, 100] } : {}) })
   return (
-    <Card title="Over time" sub={weeks.length ? `${weeks.length} weeks, ${weeks[0]!.day} to ${weeks.at(-1)!.day}. One point is one week.` : 'No week yet'} right={<TwoLines l={a} r={b} put={put} options={Object.entries(LINES).map(([value, l]) => ({ value, label: l.label }))} />}>
+    <Card title="Over time" sub={weeks.length ? `${plural(weeks.length, 'week')}, ${weeks[0]!.day} to ${weeks.at(-1)!.day}. One point is one week.` : 'No week yet'} right={<TwoLines l={a} r={b} put={put} options={Object.entries(LINES).map(([value, l]) => ({ value, label: l.label }))} />}>
       <Graph key={a + b} data={weeks as unknown as Array<Record<string, unknown>>} xKey="day" height={236} left={side(a, 'left', 1)} right={side(b, same ? 'left' : 'right', 2)} />
       {(pt(a) || pt(b)) && <p className="ads-small ads-sub">Known, Liked and Bought are points from 0 to 100, not percent.</p>}
     </Card>

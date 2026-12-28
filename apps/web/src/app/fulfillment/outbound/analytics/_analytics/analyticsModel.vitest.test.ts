@@ -4,13 +4,15 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  EMPTY, EXPORT_HELD, analyticsUrl, busiestFirst, carrierRows, carrierWords, channelWords, costInsight, costView, countNoun, dayWords,
+  EMPTY, analyticsUrl, busiestFirst, carrierRows, carrierWords, channelWords, costInsight, costView, countNoun, dayWords,
   daysQuery, hoursWords, lateHot, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
   readFailedWords, shareBar, sourceWords, tilesFor, trendView, windowOptions, windowWords,
   bucketRows, carrierBars, channelBars, costBars, dayShipmentsQuery, marketBars, noPackerWords, pickedWords, previousTotals, shippedVsWords,
   spreadWords, tileDeltas,
   type AnalyticsAnswer,
 } from './analyticsModel'
+import { csvColumns, csvRows, exportHeld } from './analyticsCsv'
+import { toCsv } from '@/design-system/grid/export/gridCsv'
 import { centsWords } from '../../../_lib/money'
 import { isNoRight } from '../../../_lib/readErrorWords'
 
@@ -297,7 +299,6 @@ describe('the cost check', () => {
 
 describe('held controls and failures', () => {
   it('Export CSV is held with its reason', () => {
-    expect(EXPORT_HELD).toBe('Coming later: the analytics read has no CSV export yet.')
   })
 
   it('a refused read names the permission; any other keeps the server\'s words', () => {
@@ -451,5 +452,44 @@ describe('Packed by', () => {
     expect(rows.map((r) => [r.id, r.name, r.old])).toEqual([
       ['u1', 'Sara M.', false], ['u9', 'A teammate', false], ['hidden-1', 'A teammate', false], ['banco 3', 'banco 3', true],
     ])
+  })
+})
+
+describe('Export CSV', () => {
+  const file = (a: AnalyticsAnswer) => toCsv(csvRows(a), csvColumns(a)).split('\r\n')
+  it('every card of the page in one file, in the words of the page, with plain numbers', () => {
+    const lines = file(answer())
+    expect(lines[0]).toBe('Part,Name,Shipped,On time,Late,Late rate (%),"Time to ship, median (hours)","Time to ship, average (hours)","Created to packed, median (minutes)",Shipments with a label cost,Label cost (EUR),Average label cost (EUR)')
+    expect(lines).toContain('All,3 days,412,389,23,5.6,18.6,,,367,2512.83,6.85')
+    expect(lines).toContain('Day,2026-12-08,21,18,2,10.0,20.5,,,20,130.00,6.50')
+    expect(lines).toContain('Time to ship,Under 12 h,142,,,,,,,,,')
+    expect(lines).toContain('Carrier,Sendcloud,248,229,17,6.9,,,,236,1736.00,7.36')
+    expect(lines).toContain('Channel,Amazon,208,201,7,3.4,,14.2,,,,')
+    expect(lines).toContain('Market,Amazon · no market,58,54,4,6.9,,,,,,')
+    expect(lines).toContain('Label cost by source,Sendcloud method price (estimated),236,,,,,,,236,1736.00,7.36')
+    expect(lines).toContain('Packed by,Sara M.,231,,,,,,11,,,')
+    expect(lines).toHaveLength(1 + 1 + 3 + 5 + 3 + 3 + 4 + 2 + 3)
+  })
+  it('what is not known is an empty cell, never 0', () => {
+    const lines = file(answer())
+    expect(lines).toContain('Day,2026-12-09,0,0,0,,,,,0,,')
+    expect(lines).toContain('Carrier,Manual carrier,33,0,0,,,,,0,,')
+    expect(lines).toContain('Packed by,Luca R.,164,,,,,,,,,')
+  })
+  it('🔴 a person who may not see what labels cost gets a file without those columns', () => {
+    const shown = answer()
+    const a = answer({
+      totals: { shipped: 412 } as never,
+      cost: { ...shown.cost, bySource: shown.cost.bySource.map(({ totalCostCents: _c, ...x }) => x as never), estimatedCostCents: undefined as never },
+      byCarrier: shown.byCarrier.map(({ totalCostCents: _t, avgCostCents: _a, ...x }) => x as never),
+      trend: shown.trend.map(({ costCents: _c, ...x }) => x),
+    })
+    const text = file(a).join('\n')
+    expect(text).not.toMatch(/cost \(EUR\)|Shipments with a label cost|NaN|Hidden|undefined/)
+    expect(text).toContain('Carrier,Sendcloud,248,229,17,6.9,,,')
+  })
+  it('the button waits while it reads, after a failed read and when nothing was shipped', () => {
+    expect([exportHeld(null, false), exportHeld(null, true), exportHeld(answer({ totals: { shipped: 0, totalCostCents: 0, avgCostCents: null } }), false), exportHeld(answer(), true)])
+      .toEqual(['Reading the numbers…', 'The numbers could not be read', 'Nothing shipped in this window', null])
   })
 })

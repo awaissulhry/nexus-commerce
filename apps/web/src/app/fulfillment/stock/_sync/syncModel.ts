@@ -18,6 +18,7 @@ import {
   INACTIVE_ROW, MODE_LABEL, actionCounts, actionLabel, listingTarget,
   type Mode, type ProductMaster, type Row, type SyncVariant,
 } from '../sync-control/sync-control-shared'
+import { whenWords, type WhenOptions } from '../../_lib/whenWords'
 import type { SyncParams } from './syncParams'
 
 export type { Mode, ProductMaster, Row, SyncVariant }
@@ -58,6 +59,17 @@ export interface SyncLocation {
   stockUnits: number
 }
 
+/** One channel's way out (absent from an older API). */
+export interface PushStatus {
+  channel: string
+  /** The publish switch the server asks before each write: live · dry-run · sandbox · gated (off). */
+  mode: string
+  /** The newest stock number that arrived there; null = none in the last 30 days (older ones are not kept). */
+  lastSentAt: string | null
+  /** Stock numbers that failed in the last 24 hours and still wait. */
+  failed24h: number
+}
+
 export interface SyncOverview {
   summary: {
     rows: number
@@ -76,6 +88,7 @@ export interface SyncOverview {
   policyRows?: SyncPolicy[]
   sellsFrom?: Array<{ channel: string; marketplace: string; sourceLocationCodes: string[] }>
   audit: SyncAuditRow[]
+  pushes?: PushStatus[]
   uploadVsPool?: Array<{ id: string; createdAt: string; channel: string; errorMessage: string; resolutionStatus: string; productId?: string | null; productSku?: string | null; name?: string | null; imageUrl?: string | null; variant?: string | null }>
 }
 
@@ -199,6 +212,36 @@ export function channelCards(rows: readonly Row[], policies: readonly SyncPolicy
 }
 
 const EU_MARKETS = new Set(['IT', 'DE', 'FR', 'ES', 'NL', 'BE', 'PL', 'SE', 'IE'])
+
+type Said = { words: string; tone: 'success' | 'warning' | 'neutral'; help: string }
+const PUBLISH_SAID: Record<string, Said> = {
+  live: { words: 'Publish: live', tone: 'success', help: 'Nexus may write to this channel: when a stock number changes, it is sent.' },
+  'dry-run': { words: 'Publish: dry run', tone: 'warning', help: 'Nexus does every step but the last one: no stock number reaches this channel.' },
+  sandbox: { words: 'Publish: test site', tone: 'warning', help: 'Nexus writes to the test site of this channel: no buyer sees it.' },
+  gated: { words: 'Publish: off', tone: 'warning', help: 'Publishing to this channel is switched off on the server: no stock number is sent.' },
+}
+
+/** Live, a dry run, the test site or off; a word this page does not know is shown as it is. */
+export function publishSaid(p: PushStatus | undefined): Said {
+  if (!p) return { words: 'Publish: …', tone: 'neutral', help: 'Reading if this channel is live.' }
+  return PUBLISH_SAID[p.mode] ?? { words: `Publish: ${p.mode}`, tone: 'neutral', help: '' }
+}
+
+/** "Sending" only when a number can arrive: on a dry run nothing is sent, whatever the policies say. */
+export function sendingWords(p: PushStatus | undefined, partlyHeld: boolean): string {
+  if (p && p.mode !== 'live') return 'Nothing is sent'
+  return partlyHeld ? 'Sending · part held' : 'Sending'
+}
+
+/** The last stock number that arrived, and what failed: "Today 09:20" + "2 failed in 24 h". */
+export function lastPushWords(p: PushStatus | undefined, when: WhenOptions = {}): { last: string; failed: string; bad: boolean } {
+  if (!p) return { last: '…', failed: '', bad: false }
+  return {
+    last: p.lastSentAt ? whenWords(p.lastSentAt, when) : 'None in 30 days',
+    failed: p.failed24h ? `${p.failed24h.toLocaleString('en-GB')} failed in 24 h` : 'none failed in 24 h',
+    bad: p.failed24h > 0,
+  }
+}
 
 // ── Held banners (Etsy-style, one per held policy) ──
 

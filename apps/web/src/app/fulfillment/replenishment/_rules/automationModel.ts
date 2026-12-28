@@ -5,6 +5,7 @@
  *   modeOf / capsWords        "On · mode" (Dry run / Live) and "Per day" (20 · max €500)
  *   filterRules               search · State · Trigger
  *   executionWords            a run row: Acted / Dry run / No match / Skipped / Failed + what happened
+ *   testVerdict / testRows    "Test": what the rule would do with one SKU, and each condition beside the SKU's own value
  *   formOf / ruleErrors / ruleBody   the rule form (lists, never JSON) ⇄ the PATCH / POST body
  *
  * Conditions and actions are picked from lists. A condition on a field the list does not know is kept as it is
@@ -12,12 +13,13 @@
  */
 import { matrixNumberText, matrixNumberTextAmbiguous } from '@/design-system/grid/renderers/matrixCells'
 import { amountError, typedAmount, typedCents, typedWhole } from '@/lib/typed-money'
-import { euros, whenWords } from '../_plan/planWords'
+import { euros, plural, whenWords } from '../_plan/planWords'
+
+/** The rule form tests nothing: the test reads the saved rule. */
+export const TEST_SAVED = 'Save the rule first. Then test it on a SKU under the list, before you switch it on.'
 
 // ── Coming later (RULINGS L6: drawn, held, with the reason) ─────────────────────────────────────────────────────────
 
-/** Test against one suggestion's facts: the test route takes a context, but nothing builds one suggestion's facts yet. */
-export const TEST_LATER = 'Coming later: test a rule on one suggestion.'
 /** The business-wide level Off / Propose / Auto: today the level is set per rule, on the central Automations page or by Claude. */
 export const LEVEL_LATER = 'Coming later: one level for all rules. Today each rule has its own level.'
 /** Start again after an Emergency stop: the stop switches every rule off; there is no stored "stopped" state to lift. */
@@ -128,13 +130,22 @@ export function valueText(field: string, value: unknown): string {
   return String(value)
 }
 
+/** A fact with its unit, as a person reads it: "€500", "85 %", "3 d", "yes"; not known → "not known". */
+export function factWords(field: string, value: unknown): string {
+  const f = fieldOf(field)
+  if (value == null || value === '') return 'not known'
+  if (f?.kind === 'money' && typeof value === 'number') return euros(value)
+  if (f?.kind === 'percent' && typeof value === 'number') return `${valueText(field, value)} %`
+  return `${valueText(field, value)}${f?.unit && f.unit !== '×' ? ` ${f.unit}` : f?.unit ?? ''}`
+}
+
 /** One condition in a sentence: "value ≤ €500", "class A", "days of cover < 3 d". */
 export function conditionWords(c: RuleCondition): string {
   const f = fieldOf(c.field)
   const label = (f?.label ?? c.field).toLowerCase()
   if (c.op === 'exists') return `${label} known`
   if (f?.kind === 'bool') return `${label} ${c.value === true ? 'yes' : c.value === false ? 'no' : valueText(c.field, c.value)}`
-  const shown = f?.kind === 'money' && typeof c.value === 'number' ? euros(c.value) : f?.kind === 'percent' && typeof c.value === 'number' ? `${valueText(c.field, c.value)} %` : `${valueText(c.field, c.value)}${f?.unit && f.unit !== '×' ? ` ${f.unit}` : f?.unit ?? ''}`
+  const shown = factWords(c.field, c.value ?? '') === 'not known' ? '' : factWords(c.field, c.value)
   if (c.op === 'in') return `${label} ${shown.split(', ').join(' or ')}`
   if (c.op === 'eq') return `${label} ${shown}`
   return `${label} ${opOf(c.op)?.sign ?? c.op} ${shown}`
@@ -257,6 +268,43 @@ export function executionWords(e: RuleExecution): { result: string; tone: RunTon
     default: return { result: e.status, tone: 'neutral', what }
   }
 }
+
+// ── Test on one SKU (GET …/automation/rules/:id/on-sku, rule-test.service.ts) ────────────────────────────────────────
+
+export interface RuleTestAnswer {
+  sku: string
+  /** NOTHING: the trigger hands this SKU to no rule now. NOT_NOW: it has the facts, the trigger does not fire for them. */
+  trigger: 'FIRES' | 'NOT_NOW' | 'NOTHING'
+  matched: boolean
+  conditions: Array<RuleCondition & { actual?: unknown; hidden?: true; ok: boolean }>
+  actions: Array<{ type: string; ok: boolean; error?: string; pieces?: number }>
+}
+
+const NOTHING_HANDED: Record<string, string> = {
+  cron_tick: 'The SKU is switched off.',
+  demand_spike_detected: 'Its sales did not jump against the forecast.',
+  imbalance_detected: 'None of its locations is much fuller than another.',
+}
+const ACTION_ERRORS: Record<string, string> = { VALUE_CAP_EXCEEDED: 'the order is over the most € of one run' }
+
+/** What the rule would do with this SKU now, in one line and its reason. */
+export function testVerdict(a: RuleTestAnswer, rule: Pick<AutoRule, 'trigger' | 'enabled' | 'dryRun' | 'actions'>): { tone: 'success' | 'neutral' | 'warning'; title: string; text: string } {
+  if (a.trigger === 'NOTHING') return { tone: 'neutral', title: `This rule does not see ${a.sku} now`, text: NOTHING_HANDED[rule.trigger] ?? 'Nexus has no stored suggestion for it. Suggestions are stored each night at 04:30.' }
+  const missing = a.conditions.filter(c => !c.ok).length
+  if (!a.matched) return { tone: 'neutral', title: `This rule leaves ${a.sku} alone`, text: a.conditions.length ? `${missing} of ${plural(a.conditions.length, 'condition', 'conditions')} ${missing === 1 ? 'does' : 'do'} not fit.` : 'Its conditions do not fit.' }
+  if (a.trigger === 'NOT_NOW') return { tone: 'neutral', title: `This rule does not see ${a.sku} now`, text: 'Its conditions fit, but the SKU does not run out within 3 days.' }
+  const stored = actionsOf(rule)
+  const does = a.actions.map((x, i) => {
+    const words = actionWords(stored[i]?.type === x.type ? stored[i]! : { type: x.type })
+    return x.ok ? `${words}${x.pieces ? `, ${plural(x.pieces, 'piece', 'pieces')}` : ''}` : `not "${words}": ${ACTION_ERRORS[x.error ?? ''] ?? x.error ?? 'it would fail'}`
+  })
+  const mode = !rule.enabled ? ' The rule is off: nothing happens until you switch it on.' : rule.dryRun ? ' It is in dry run: it only writes down what it would do.' : ''
+  return { tone: a.actions.some(x => !x.ok) ? 'warning' : 'success', title: `This rule takes ${a.sku}`, text: `It would: ${does.join(' · ') || 'nothing'}.${mode}` }
+}
+
+/** Each condition, the SKU's own value, and if it fits. */
+export const testRows = (a: RuleTestAnswer): Array<{ wants: string; has: string; ok: boolean }> =>
+  a.conditions.map(c => ({ wants: conditionWords(c), has: c.hidden ? 'cost hidden' : factWords(c.field, c.actual), ok: c.ok }))
 
 // ── The form ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 

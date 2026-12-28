@@ -31,6 +31,10 @@ export function notMade(id: string): { title: string; more: string; opens?: Said
   const said = reportSaid(id)
   return said.opens ? { title: 'This one stands on another page', more: `${said.answers}.`, opens: said.opens } : { title: NOT_MADE, more: `${said.answers}. Nothing is broken: this one cannot be opened, saved or sent by mail.` }
 }
+/** Reports that open with the numbers of any channel (`ReportOne.tsx`); all others are made from what Amazon sends. */
+export const ANY_CHANNEL: readonly string[] = ['campaign', 'advertised-product']
+/** The ones that say something about eBay: those, and its own. */
+export const ofEbay = (rows: readonly ReportRow[]): ReportRow[] => rows.filter((r) => r.said.channel === 'EBAY' || ANY_CHANNEL.includes(r.id))
 export const reportSaid = (id: string): Said => SAID[id] ?? { name: REPORT_CATALOGUE.find((r) => r.id === id)?.title ?? id, answers: '', about: 'Ads', noun: 'lines', channel: 'AMAZON' }
 
 // ── why a report has the data it has ──────────────────────────────────────────────

@@ -6,7 +6,9 @@
  *                 pay (an invoice) comes without its address for a person who may not see that: its row says why
  *   addFileBody   POST /fulfillment/inbound/:id/attachments { kind, url, filename } — "Added by" is the signed-in person
  *                 (the server takes it from the session, never from the body)
- *   UPLOAD_HELD / REMOVE_HELD   upload and remove have no route yet (backend N4 / N5): drawn, held, with the reason
+ *   uploadPath    POST …/attachments/upload?kind= (one file, multipart): kept where the papers of an order are kept
+ *   removePath    DELETE …/attachments/:fileId: the row goes, the history says who took it off. Not for a photo from Receive (it is on
+ *                 the line), nor for a paper that says what we pay when this person may not see that and did not add it themself
  */
 import { shortDay } from '../_arrivals/arrivalsModel'
 import { fileHeld } from '../../replenishment/_buying/buyingWords'
@@ -39,8 +41,15 @@ export function kindWords(kind: string): string {
   return FILE_KINDS.find((k) => k.code === kind.toUpperCase())?.word ?? 'Other'
 }
 
-export const UPLOAD_HELD = 'Coming later: file upload'
-export const REMOVE_HELD = 'Coming later: removing a file'
+/** The server's own limit (services/supply/inbound-files.ts). */
+export const FILE_MAX_BYTES = 20 * 1024 * 1024
+export const uploadPath = (shipmentId: string, kind: string) => `/fulfillment/inbound/${encodeURIComponent(shipmentId)}/attachments/upload?kind=${encodeURIComponent(kind)}`
+export const removePath = (shipmentId: string, fileId: string) => `/fulfillment/inbound/${encodeURIComponent(shipmentId)}/attachments/${encodeURIComponent(fileId)}`
+
+const PHOTO_STAYS = 'This photo was taken at Receive. It stays with its line.'
+const CLOSED_STAYS = 'This file can show what we pay. You may not see that, so you cannot remove it.'
+/** Under the drop zone: how big a file may be, and as what it will stand in the list. */
+export const dropHint = (kind: string) => `Any file up to 20 MB. It is added as: ${kindWords(kind)}.`
 
 export interface FileRow {
   id: string
@@ -53,6 +62,8 @@ export interface FileRow {
   held: string | null
   added: string
   fromReceive: boolean
+  /** Why it cannot be taken off; null: it can. */
+  removeHeld: string | null
 }
 
 /** "https://drive.example/…/DRG-INV-88119.pdf": the host and the last part. */
@@ -94,6 +105,7 @@ export function fileRows(s: FileShipment, now: number = Date.now(), meId?: strin
       held: fileHeld({ href: f.url, kind: f.kind.toUpperCase() }),
       added: [actorWords(f.uploadedBy, meId, f.uploadedByName), shortDay(f.uploadedAt, now)].join(' · '),
       fromReceive: false,
+      removeHeld: f.url === null && !(meId && f.uploadedBy === meId) ? CLOSED_STAYS : null,
     }))
   const known = new Set(own.map((f) => f.url))
   const photos: FileRow[] = []
@@ -102,7 +114,7 @@ export function fileRows(s: FileShipment, now: number = Date.now(), meId?: strin
     urls.forEach((url, i) => {
       if (known.has(url)) return
       known.add(url)
-      photos.push({ id: `${l.id}:photo:${i}`, kind: 'Photo', name: `${l.sku} photo ${i + 1}`, url, shortUrl: shortUrl(url), held: null, added: `${l.sku} · from Receive`, fromReceive: true })
+      photos.push({ id: `${l.id}:photo:${i}`, kind: 'Photo', name: `${l.sku} photo ${i + 1}`, url, shortUrl: shortUrl(url), held: null, added: `${l.sku} · from Receive`, fromReceive: true, removeHeld: PHOTO_STAYS })
     })
   }
   return [...own, ...photos]

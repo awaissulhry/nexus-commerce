@@ -43,7 +43,7 @@ import { StockSupplyLadder, SupplyDeskChip, SupplyPhonePill, supplyDeskItem, sup
 import { useStockSupply, useSupplyMatch } from '../../_area/supply/useStockSupply'
 import { windowHref } from '../../_area/window/windowParam'
 import { usePublishProductList } from '../_window/productList'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
@@ -56,11 +56,12 @@ import {
   hasOverviewState, legacyStatusLevels, overviewFiltersOn, parseOverviewParams, serializeOverviewParams,
   type OverviewLayout, type OverviewParams, type OverviewSort,
 } from '../_lib/stockParams'
+import { INSIGHTS_READ_URL } from '../_lib/insightsRead'
 import { stockHref } from '../_lib/stockRoutes'
 import { UNDO_MS, countKeyName, countPayload, savedWords, staleWords, undoKeyName, undoPayload, undoStaleWords, type CountAnswer } from './countModel'
 import { readFamily, sendCount } from './overviewApi'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, columnsThatFit, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, PRODUCT_MIN, productWidth, type OverviewGridContext } from './overviewColumns'
-import { PARENT_UNITS, lookHrefs, stockLink } from './overviewLinks'
+import { DELETED_UNITS, PARENT_UNITS, lookHrefs, stockLink } from './overviewLinks'
 import {
   familiesBySize,
   SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeRows,
@@ -142,6 +143,7 @@ export function OverviewScreen() {
   const filtersOn = overviewFiltersOn(state) + supplyFiltersOn(parseSupplyFilter(query))
   const filtered = filtersOn > 0
   const navigate = useCallback((next: string) => router.replace(next ? `${PATH}?${next}` : PATH, { scroll: false }), [router])
+  const look = search?.get('look')
   const closeLook = useCallback(() => {
     const p = new URLSearchParams(queryRef.current)
     p.delete('look')
@@ -161,7 +163,7 @@ export function OverviewScreen() {
   const byProduct = useAreaLive<ByProductAnswer>({ url: listReady && !table ? `/api/stock/by-product?${byProductQuery(state, match.stockIds)}` : null, stream: 'none', invalidationTypes: INVALIDATE })
   const kpis = useAreaLive<StockKpis>({ url: canView ? '/api/stock/kpis' : null, stream: 'none', invalidationTypes: INVALIDATE })
   const locations = usePolledList<LocationsAnswer>({ url: canView ? '/api/stock/locations' : null, intervalMs: 120_000 })
-  const insights = usePolledList<InsightsAnswer>({ url: canView ? '/api/stock/insights' : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
+  const insights = usePolledList<InsightsAnswer>({ url: canView ? INSIGHTS_READ_URL : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
   const sync = usePolledList<SyncStatus>({ url: canView ? '/api/stock/sync-status' : null, intervalMs: 60_000 })
   // The queue of the pushes is for who may open the admin pages; the chip says the rest without it.
   const push = usePolledList<PushHealth>({ url: canView && (authStatus !== 'authed' || has('admin.view')) ? '/api/admin/push-health' : null, intervalMs: 60_000 })
@@ -184,6 +186,7 @@ export function OverviewScreen() {
     recallsOpen: recalls.data?.total ?? null,
     pushFailures: sync.data?.outboundQueue.failed ?? null,
     unitsOnParents: kpis.data?.unitsOnParents ?? null,
+    unitsOnDeleted: kpis.data?.unitsOnDeleted ?? null,
     stockoutRisk: insights.data?.stockoutRisk?.length ?? null,
     allocationGaps: insights.data?.allocationGaps?.length ?? null,
     countsOpen: cycles.data?.counts ? cycles.data.counts.filter((c) => c.status === 'DRAFT' || c.status === 'IN_PROGRESS').length : null,
@@ -330,9 +333,7 @@ export function OverviewScreen() {
       { id: 'adjust', label: 'Adjust stock…', disabled: true, description: IN_WINDOW },
       { id: 'transfer', label: 'Transfer…', disabled: true, description: 'Open the product, then press Move. Or make a transfer in Stock › Transfers.' },
       { id: 'reserve', label: 'Reserve…', disabled: true, description: IN_WINDOW },
-      stockLink('movements')
-        ? { id: 'moves', label: 'See movements', href: stockLink('movements', { q: row.sku }) ?? undefined }
-        : { id: 'moves', label: 'See movements', disabled: true, description: comingLater('the Movements page is built next') },
+      { id: 'moves', label: 'See movements', href: stockHref('movements', { q: row.sku }) },
     ],
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
@@ -702,7 +703,7 @@ export function OverviewScreen() {
           )}
         </div>
         {bulk.dialogs}
-        {canView && search?.get('look') === PARENT_UNITS && <ParentUnits phone={phone} held={countHeld} onClose={closeLook} onWritten={refreshAll} />}
+        {canView && (look === PARENT_UNITS || look === DELETED_UNITS) && <ParentUnits key={look} on={look === PARENT_UNITS ? 'parent' : 'deleted'} phone={phone} held={countHeld} onClose={closeLook} onWritten={refreshAll} />}
         {!phone && (
           <div className={s.sheet}>
             <GridCard dock toolbar={toolbar} footer={footer}>

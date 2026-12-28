@@ -380,7 +380,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
   )
   return (
     <>
-      <MakerPage crumb={edit ? was.name : 'New plan'} title={edit ? was.name : 'New hourly bid plan'} subtitle="Decide what your ads pay in every hour of the week. Nexus sets it by itself." back={HOURLY_BIDS} dirty={dirty} busy={busy}
+      <MakerPage amazonOnly="plan" crumb={edit ? was.name : 'New plan'} title={edit ? was.name : 'New hourly bid plan'} subtitle="Decide what your ads pay in every hour of the week. Nexus sets it by itself." back={HOURLY_BIDS} dirty={dirty} busy={busy}
         save={edit ? 'Save changes' : auto ? 'Create and start' : 'Create plan'} held={edit && !changed && !held ? 'Nothing is changed yet' : held} onSave={() => void save()}
         message={<span className="ads-said"><b>{d.name.trim() || 'No name yet'}</b><span><i aria-hidden>·</i>{plural(ids.length)} · {auto ? (edit && was.auto ? 'works within 15 minutes' : 'starts within 15 minutes') : edit && was.auto ? 'stops, and every low bid goes back' : 'saved, it sets nothing yet'}</span></span>}
         notice={error ? <NotDone title="Not saved" words={error} onDismiss={() => setError('')} /> : moved ? <Banner tone="warning" title={`This plan was saved somewhere else, ${whenSaid(live!.changedAt).replace(/^[TY]/, (x) => x.toLowerCase())}`} action={<Button size="sm" onClick={() => take(live!)}>Read it again</Button>}>{changed ? 'Save writes your version over it. To see the new one first, read it again: what you changed here is lost then.' : 'You see the one of before.'}</Banner> : start.note === 'classic' ? <Banner tone="info" title="Made from an old schedule">Look at the week before you save. The old schedule goes on until you switch it off in All automations.</Banner> : undefined}

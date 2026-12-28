@@ -64,7 +64,7 @@ export async function applyPacing(args: { changes: Array<{ campaignId: string; p
       if (r.ok) applied++
       else { why.add(r.error ?? 'refused by the budget write'); logger.warn('[AX.10] pacing not accepted', { campaignId: c.campaignId, error: r.error }) }
     }
-    catch (e) { logger.warn('[AX.10] pacing apply failed', { campaignId: c.campaignId, error: (e as Error).message }) }
+    catch (e) { why.add('It could not be saved'); logger.warn('[AX.10] pacing apply failed', { campaignId: c.campaignId, error: (e as Error).message }) }
   }
   return { applied, ...(why.size ? { notSentReasons: [...why].slice(0, 3) } : {}) }
 }

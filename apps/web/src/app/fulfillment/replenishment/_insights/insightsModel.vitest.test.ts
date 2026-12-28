@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   abcView, cannibalRows, eoqCsv, eoqNote, eoqRows, filterEoq, newListingChoices, newListingWords, recomputeWords, unitEuros,
-  type EoqAnswer, type EoqRecommendation,
+  type EoqAnswer, type EoqRecommendation, jumpRows,
 } from './insightsModel'
 
 function rec(over: Partial<EoqRecommendation> & { sku: string }): EoqRecommendation {
@@ -64,5 +64,20 @@ describe('cannibalization and a new listing', () => {
     expect(newListingWords({ sku: 'X', comparableCount: 2, estimatedVelocityPerDay: 0.6, windowDays: 30, comparables: [{ sku: 'A', velocityPerDay: 1 }, { sku: 'B', velocityPerDay: 0.2 }] }))
       .toEqual({ like: 'A, B', first30: '≈ 18 units' })
     expect(newListingWords({ sku: 'X', comparableCount: 0, estimatedVelocityPerDay: null, windowDays: 30, comparables: [] })?.first30).toBe('Not measured yet')
+  })
+})
+
+describe('sales jumps', () => {
+  it('a row says how fast now and before, and where', () => {
+    const jumps = [{ productId: 'p', sku: 'GALE-M', name: 'Jacket M', channel: 'AMAZON', marketplace: 'IT', perDayNow: 4, perDayBefore: 0.933, ratio: 4.286 }, { productId: 'q', sku: 'BOOT', name: 'Boot', channel: 'SHOPIFY', marketplace: 'GLOBAL', perDayNow: 1.25, perDayBefore: 0.6, ratio: 2.08 }]
+    expect(jumpRows({ total: 2, jumps })).toEqual([
+      { id: 'GALE-M:AMAZON:IT', sku: 'GALE-M', name: 'Jacket M', where: 'Amazon IT', speed: '4 a day, was 0.9', times: '×4.3' },
+      { id: 'BOOT:SHOPIFY:GLOBAL', sku: 'BOOT', name: 'Boot', where: 'Shopify', speed: '1.3 a day, was 0.6', times: '×2.1' },
+    ])
+  })
+  it('not read is not "none found"', () => {
+    expect(jumpRows(null)).toBeNull()
+    expect(jumpRows({} as never)).toBeNull()
+    expect(jumpRows({ total: 0, jumps: [] })).toEqual([])
   })
 })

@@ -160,6 +160,15 @@ describe('the bids that a limit of the person holds ("Pay less")', () => {
   })
 })
 
+describe('a goal and its plan', () => {
+  it('🔴 the highest bid of the plan and the ACoS of the goals are only for who may see the money of the ads', async () => {
+    const all = await ask('/advertising/ai-goals/lamps', OWNER); expect(all.body).toMatch(/"maxBidCents":5417/)
+    const no = await ask('/advertising/ai-goals/lamps', NOBODY); expect([no.status, /5417|"maxBidCents"/.test(no.body)]).toEqual([200, false])
+    const key = (body: unknown) => { let n = 0; walk(body, (k, v) => { if (k === 'acosPct' && v != null) n++ }); return n }
+    expect(key((await ask('/advertising/ai-goals/summary?marketplace=IT', NOBODY)).json)).toBe(0)
+  })
+})
+
 describe('an amount that is not in cents', () => {
   it('the budget of tomorrow is in the plan of a day, and only who may see money reads it', async () => {
     const change = async (as: typeof OWNER) => ((await ask('/advertising/room/next', as)).json as { lines: Array<{ name: string; change: { how: string; value: number } | null }> }).lines.filter((l) => l.name === 'Test day').map((l) => l.change)

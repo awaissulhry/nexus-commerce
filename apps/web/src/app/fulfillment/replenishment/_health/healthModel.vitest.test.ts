@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  accuracyOverallWords, accuracyRows, backfillRange, backtestWords, biasRows, countWords, cronWords, didWords, dryRunWords, everyWords,
+  accuracyOverallWords, accuracyRows, backfillRange, backtestWords, biasRows, countWords, cronWords, didWords, dryRunWords, everyWords, failedSkusOf, failedSkusWords,
   filterJobs, filterWords, firstRunWords, gateWords, healthFrom, healthLateCount, jobAction, jobState, lastRunWords,
   lostSalesWords, modelRows, modelWords, needsLook, noRunYet, pipelineWords, rebuildBody, scheduledWords, seasonalityRows,
   signedPercent, whenWords, type BiasAnswer, type HealthJob,
@@ -66,6 +66,20 @@ describe('a job’s state, late and the menu count', () => {
     expect(needsLook(jobs, NOW).map(j => j.key)).toEqual(['b', 'c'])
     expect(healthLateCount({ readAt: '', jobs, counts: { total: 4, on: 3, off: 1, unknown: 0 } }, NOW)).toBe(2)
     expect(healthLateCount(null, NOW)).toBeNull()
+  })
+})
+
+describe('"Show the SKUs"', () => {
+  const partly = (key: string, failedSkus: { skus: string[]; more: number } | null) => job({ key, label: key, lastRun: { ...job({ key }).lastRun!, outcome: 'partial', failedSkus } })
+  it('the SKUs of every job that needs a look; auto-PO opens the supplier, a forecast the forecast', () => {
+    const list = failedSkusOf([partly('forecast', { skus: ['A', 'B'], more: 0 }), partly('autoPo', { skus: ['C'], more: 0 }), partly('fbaRestock', null), job({ key: 'ok' })], NOW)
+    expect(list.map(f => [f.key, f.skus, f.tab])).toEqual([['forecast', ['A', 'B'], 'forecast'], ['autoPo', ['C'], 'supplier']])
+    expect(failedSkusWords(list[0])).toBe('2 SKUs · forecast')
+    expect(failedSkusWords({ ...list[1], label: 'Auto-PO' })).toBe('1 SKU · Auto-PO')
+    expect(failedSkusWords({ ...list[0], label: 'Forecast', more: 12 })).toBe('14 SKUs · Forecast, the first 2 are shown')
+  })
+  it('a run that named none, and an answer of an older server: nothing to show', () => {
+    expect(failedSkusOf([partly('forecast', null), partly('x', { skus: [], more: 0 }), job({ key: 'late', lastSuccessAt: '2026-12-12T02:45:00Z' })], NOW)).toEqual([])
   })
 })
 

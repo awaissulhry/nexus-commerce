@@ -7,6 +7,8 @@
  *     &page=  &pageSize=               the grid's page (25 · 50 · 100 · 200 · 500; History: 50 · 100 · 200)
  *     &scope=  &field=                 History (ST-14, S18): the audit's Scope (LISTING · MEMBERSHIP · LOCATION · POLICY)
  *                                      and Field filters, both server side
+ *     &actor=  &from=  &to=  &hq=      History: who (as stored, comma-separated), the days (YYYY-MM-DD, both in) and its own
+ *                                      search (`q` is the listings' search: it finds product names, History does not), all server side
  *     &excel=1  &master=               the Excel round trip (ST-14, S18b), its export scoped to the filters above, or to
  *                                      one product (`master`, from the product sync page)
  *     &status=                         Push health (ST-15, S19): the push statuses shown; absent = "Needs you" (Dead,
@@ -73,6 +75,13 @@ export interface SyncParams {
   scope: HistoryScope | ''
   /** History: one audit field (`pinnedUntil`, `syncRoutes` …), or ''. */
   field: string
+  /** History: who made the change, as stored (an e-mail, `excel:<e-mail>`, `system:…`). */
+  actors: string[]
+  /** History: the days, YYYY-MM-DD, both inclusive; '' = open. */
+  from: string
+  to: string
+  /** History: its search (the target or the reason contains it). */
+  hq: string
   /** The Excel round trip is open (S18b). */
   excel: boolean
   /** The Excel round trip's export is one product's (its master id), or ''. */
@@ -91,7 +100,7 @@ export interface SyncParams {
 
 export const DEFAULT_SYNC_PARAMS: SyncParams = {
   tab: 'overview', view: 'products', q: '', channels: [], markets: [], modes: [], lanes: [], family: '', drift: false,
-  page: 1, pageSize: DEFAULT_SYNC_PAGE_SIZE, scope: '', field: '', excel: false, master: '',
+  page: 1, pageSize: DEFAULT_SYNC_PAGE_SIZE, scope: '', field: '', actors: [], from: '', to: '', hq: '', excel: false, master: '',
   pushStatus: [...NEEDS_YOU], driftStatus: 'OPEN', part: 'channel', healthy: false, productId: '',
 }
 
@@ -107,6 +116,13 @@ function list(value: string | null, allowed?: readonly string[]): string[] {
 function positive(value: string | null, fallback: number): number {
   const n = Number.parseInt(value ?? '', 10)
   return Number.isFinite(n) && n > 0 ? n : fallback
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+/** A day of the calendar, or '' (31 February is none). */
+const day = (value: string | null): string => {
+  const t = (value ?? '').trim()
+  return DAY.test(t) && !Number.isNaN(Date.parse(`${t}T00:00:00Z`)) && new Date(`${t}T00:00:00Z`).toISOString().slice(0, 10) === t ? t : ''
 }
 
 export function parseSyncParams(search: SearchInput): SyncParams {
@@ -136,6 +152,10 @@ export function parseSyncParams(search: SearchInput): SyncParams {
     pageSize: sizes.includes(size) ? size : DEFAULT_SYNC_PAGE_SIZE,
     scope: (HISTORY_SCOPES as readonly string[]).includes(scope) ? (scope as HistoryScope) : '',
     field: (p.get('field') ?? '').trim().replace(/[^A-Za-z]/g, ''),
+    actors: [...new Set((p.get('actor') ?? '').split(',').map((v) => v.trim()).filter(Boolean))],
+    from: day(p.get('from')),
+    to: day(p.get('to')),
+    hq: (p.get('hq') ?? '').trim(),
     excel: p.get('excel') === '1',
     master: (p.get('master') ?? '').trim(),
     pushStatus: rawStatus == null || rawStatus.trim() === '' ? [...NEEDS_YOU]
@@ -163,6 +183,10 @@ export function serializeSyncParams(s: SyncParams): string {
   if (s.pageSize !== DEFAULT_SYNC_PAGE_SIZE) p.set('pageSize', String(s.pageSize))
   if (s.scope) p.set('scope', s.scope)
   if (s.field) p.set('field', s.field)
+  if (s.actors.length) p.set('actor', s.actors.join(','))
+  if (s.from) p.set('from', s.from)
+  if (s.to) p.set('to', s.to)
+  if (s.hq) p.set('hq', s.hq)
   if (s.excel) p.set('excel', '1')
   if (s.master) p.set('master', s.master)
   if (!sameList(s.pushStatus, NEEDS_YOU)) p.set('status', s.pushStatus.length ? s.pushStatus.join(',') : 'all')

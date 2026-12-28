@@ -1,4 +1,5 @@
 import { channelLabel } from '@nexus/shared/channel-label'
+import { whenInSentence, type WhenOptions } from '../../_lib/whenWords'
 
 /**
  * ISR v2 ST-17 — Stock › Locations (boards S12, S12b, S12P): the pure part. Node tests import it.
@@ -126,6 +127,8 @@ export interface ApiShopifyLocation {
   isActive: boolean
   skuCount: number
   totalQuantity: number
+  /** When Shopify last sent a stock number of this location (absent from an older API). */
+  lastReportAt?: string | null
 }
 export interface ApiDiscover { total: number; created: number; updated: number; unchanged: number; errors: Array<{ externalLocationId: string; error: string }> }
 export interface ApiBinProduct { productId: string; sku: string | null; name: string | null; units: number }
@@ -386,11 +389,14 @@ export const addressEditable = (row: LocationRow | null) => !row || !!row.wareho
 
 // ── Shopify locations ──
 
-export interface ShopifyRow { id: string; name: string; code: string; isActive: boolean; skus: number; units: number }
+export interface ShopifyRow { id: string; name: string; code: string; isActive: boolean; skus: number; units: number; reported: string }
 
-export function shopifyRows(list: readonly ApiShopifyLocation[]): ShopifyRow[] {
+/** Shopify tells Nexus each change of a number by itself: "Last number today 09:20", or that none came yet. */
+const reportedWords = (at: string | null | undefined, when: WhenOptions): string => (at ? `Last number ${whenInSentence(at, when)}` : 'No number from Shopify yet')
+
+export function shopifyRows(list: readonly ApiShopifyLocation[], when: WhenOptions = {}): ShopifyRow[] {
   return list
-    .map((l) => ({ id: l.id, name: l.name, code: l.code, isActive: l.isActive, skus: l.skuCount, units: l.totalQuantity }))
+    .map((l) => ({ id: l.id, name: l.name, code: l.code, isActive: l.isActive, skus: l.skuCount, units: l.totalQuantity, reported: reportedWords(l.lastReportAt, when) }))
     .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name))
 }
 

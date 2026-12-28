@@ -53,7 +53,7 @@ import {
   DEFAULT_COLDEF, ROW_ID, SORTABLE_COLDEF, TURNOVER_COLUMNS, VALUE_COLUMNS, columnSpecs, type ValuationGridContext,
 } from './valuationColumns'
 import {
-  PAGE_SIZES, TURNOVER_DAYS, VALUATION_VIEWS, VIEW_WORDS, byWarehouse, channelTotals, dohWords, parseValuationParams, ratioWords,
+  PAGE_SIZES, TURNOVER_DAYS, VALUATION_VIEWS, VIEW_WORDS, byWarehouse, channelTotals, dohWords, markedWords, parseValuationParams, ratioWords,
   serializeValuationParams, turnoverRows, brandMatches, brandOptions, byBrand, unitsWords, valueMatches, valueRows, valueTotals, viewGroup, warehouseCodes, worthWords, yearEnd,
   type ApiStockLevel, type StockLevelsAnswer, type TurnoverAnswer, type ValuationParams, type ValuationView, type ValueRow,
 } from './valuationModel'
@@ -65,7 +65,7 @@ const INVALIDATE: InvalidationType[] = ['inbound.received', 'stock.adjusted', 's
 const VALUE_CSV: Array<{ header: string; value: (r: ValueRow) => string | number }> = [
   { header: 'SKU', value: (r) => r.sku }, { header: 'Product', value: (r) => r.title }, { header: 'Brand', value: (r) => r.brand ?? '' }, { header: 'On hand (own)', value: (r) => r.onHand },
   { header: 'Unit cost (EUR)', value: (r) => (r.cost == null ? '' : r.cost) }, { header: 'Value (EUR)', value: (r) => (r.value == null ? '' : r.value) },
-  { header: 'Share %', value: (r) => (r.share == null ? '' : r.share) },
+  { header: 'Share %', value: (r) => (r.share == null ? '' : r.share) }, { header: 'Deleted or parent', value: (r) => r.mark ?? '' },
 ]
 
 interface SheetView { columns?: string[]; density?: GridDensityName }
@@ -125,7 +125,7 @@ export function ValuationScreen() {
   // ── Reads ──
   const { connected } = useInboundEvents()
   const own = useOwnLevels(canView && canCosts)
-  const kpis = useAreaLive<{ fbaOnHand: number; unitsOnParents?: number }>({ url: canView ? KPIS_URL : null, stream: 'none', invalidationTypes: INVALIDATE, intervalMs: 120_000 })
+  const kpis = useAreaLive<{ fbaOnHand: number }>({ url: canView ? KPIS_URL : null, stream: 'none', invalidationTypes: INVALIDATE, intervalMs: 120_000 })
   const t365 = useAreaLive<TurnoverAnswer>({ url: canView && canCosts ? turnoverUrl(365) : null, stream: 'none', intervalMs: 300_000 })
   const tDays = useAreaLive<TurnoverAnswer>({ url: canView && canCosts && group === 'value' && state.days !== 365 ? turnoverUrl(state.days) : null, stream: 'none', intervalMs: 300_000 })
   const turnover = state.days === 365 ? t365 : tDays
@@ -211,7 +211,7 @@ export function ValuationScreen() {
     {
       label: 'Value at cost · own warehouses',
       value: totals ? moneyWords(totals.value) : dash(own.readFailed),
-      hint: totals ? `${unitsWords(totals.units)} · unit cost · today ${timeWords(own.updatedAt)}${totals.noCost ? ` · ${unitsWords(totals.noCostUnits)} without a cost` : ''}${kpis.data?.unitsOnParents ? ` · ${unitsWords(kpis.data.unitsOnParents)} on a parent product, which Overview leaves out` : ''}` : own.readFailed ? 'not read' : undefined,
+      hint: totals ? `${unitsWords(totals.units)} · unit cost · today ${timeWords(own.updatedAt)}${totals.noCost ? ` · ${unitsWords(totals.noCostUnits)} without a cost` : ''}${markedWords(totals)}` : own.readFailed ? 'not read' : undefined,
     },
     { label: 'Turnover · 365 d', value: o365 ? ratioWords(o365.allTurnoverRatio) : dash(t365.readFailed), hint: o365 ? 'all channels’ COGS ÷ own + Amazon FBA stock at cost' : t365.readFailed ? 'not read' : undefined },
     { label: 'Days on hand', value: o365 ? dohWords(o365.allDaysOfInventory) : dash(t365.readFailed), hint: o365 ? 'own + Amazon FBA, at the last 365 days’ pace' : t365.readFailed ? 'not read' : undefined },
@@ -396,7 +396,7 @@ export function ValuationScreen() {
             {view === 'now' && <>
               <div className={s.phoneMeta}><span>Own warehouses · at cost</span><LiveNote updatedAt={own.updatedAt} live={connected} failed={own.refreshFailed} reading={reading} onRefresh={refreshAll} phone /></div>
               <div className={s.phoneTiles}><MetricStrip metrics={[
-                { label: 'Value at cost', value: totals ? moneyWords(totals.value, 'EUR', { decimals: 'whole' }) : dash(own.readFailed), hint: totals ? `${unitsWords(totals.units)} · own warehouses` : undefined },
+                { label: 'Value at cost', value: totals ? moneyWords(totals.value, 'EUR', { decimals: 'whole' }) : dash(own.readFailed), hint: totals ? `${unitsWords(totals.units)} · own warehouses${markedWords(totals)}` : undefined },
                 { label: 'Turnover · 365 d', value: o365 ? ratioWords(o365.allTurnoverRatio) : dash(t365.readFailed), hint: o365 ? `own + Amazon FBA · ${dohWords(o365.allDaysOfInventory)} on hand` : undefined },
               ]} /></div>
               {own.readFailed && <ReadError thing="the valuation" error={own.error ?? 'The server did not answer.'} shown={false} onRetry={refreshAll} reading={reading} />}
@@ -406,7 +406,7 @@ export function ValuationScreen() {
                 <h2 id="valuation-biggest" className={s.cardTitle}>Biggest value</h2>
                 {allRows && allRows.length === 0 && <p className={s.muted}>No own stock to value.</p>}
                 <ul className={s.plainList}>{(allRows ?? []).slice(0, 3).map((r) => (
-                  <li key={r.id}><Link href={productHref(r.sku)} scroll={false} className="nds-cell-title-link">{r.title}</Link><span className={s.sub}>{r.sku}</span><span className={s.listNums}><b>{r.value == null ? '—' : moneyWords(r.value, 'EUR', { decimals: 'whole' })}</b></span></li>
+                  <li key={r.id}><Link href={productHref(r.sku)} scroll={false} className="nds-cell-title-link">{r.title}</Link><span className={s.sub}>{r.sku}{r.mark && ` · ${r.mark}`}</span><span className={s.listNums}><b>{r.value == null ? '—' : moneyWords(r.value, 'EUR', { decimals: 'whole' })}</b></span></li>
                 ))}</ul>
               </section>
               <section className={s.card} aria-labelledby="valuation-ye-phone">

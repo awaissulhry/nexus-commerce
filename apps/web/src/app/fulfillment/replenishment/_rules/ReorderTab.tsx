@@ -3,7 +3,8 @@
 /**
  * Rules › Reorder settings (board R17).
  *
- *   Notice    old Stock reorder points (N1) — Coming later: no read lists them yet
+ *   Notice    old Stock reorder points (N1), only when some differ from these settings (GET …/old-reorder-points): Review
+ *             lists them beside the number of now; a person opens the SKU and types it. Nothing is taken over by itself
  *   List      Product · Supplier · lead · MOQ · Reorder point (auto / by hand) · Reorder qty · Safety (worked out) ·
  *             Auto-PO (switch; "Not replenished" when off) · ✎
  *             The sizes of one product stand under it (look/TABLE-RULES.md); its ✎ and its tick take all its sizes.
@@ -17,7 +18,7 @@
  */
 import { useCallback, useMemo, useState } from 'react'
 import { Pencil, Search } from 'lucide-react'
-import { Banner, EmptyState, useToast } from '@/design-system/components'
+import { Banner, EmptyState, Modal, SummaryTable, useToast } from '@/design-system/components'
 import { GridCard, GridSelectionActions, SelectionLabel, SkuTag, csvFileName, downloadCsv, type ColDef } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
@@ -39,15 +40,14 @@ import { PlanFooter } from '../_plan/PlanFooter'
 import { answerError, csvLines, plural, readFailedWords } from '../_plan/planWords'
 import { SKU_WINDOW } from '../_lib/replParams'
 import {
-  NO_REORDER_FILTERS, REORDER_FAMILY, REORDER_VIEWS, bulkRows, bulkWords, familySupplier, filterReorder, pointCell, qtyCell, reorderCsvRows, reorderFiltered,
+  NO_REORDER_FILTERS, REORDER_FAMILY, REORDER_VIEWS, bulkRows, bulkWords, familySupplier, filterReorder, oldPointWords, pointCell, qtyCell, reorderCsvRows, reorderFiltered,
   reorderRows, rulePatch, safetyWords, spanWords, staleWords, supplierLine, supplierMissing, supplierPatch,
-  type BulkAnswer, type ByHand, type BuyMake, type OnOff, type ReorderFilters, type ReorderForm, type ReorderRow, type ReorderSource,
+  type BulkAnswer, type ByHand, type BuyMake, type OldPoint, type OnOff, type ReorderFilters, type ReorderForm, type ReorderRow, type ReorderSource,
 } from './reorderModel'
 import { ReorderModal, type CatalogRow } from './ReorderModal'
 import { RULES_API, RULES_PATH, type RulesContext, type StoredRulesRead } from './rulesShared'
 import s from './rules.module.css'
 
-const OLD_POINTS_LATER = 'Coming later: Nexus cannot yet list the SKUs whose old Stock reorder point differs from these settings.'
 const ON_OFF = [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]
 
 /** A product with its sizes on this page, or one SKU. */
@@ -92,6 +92,9 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
   const [conflict, setConflict] = useState<string | null>(null)
   const [formConflict, setFormConflict] = useState<string | null>(null)
   const [noticeOff, setNoticeOff] = useState(false)
+  const [review, setReview] = useState(false)
+  const oldPoints = usePolledList<{ items: OldPoint[] }>({ url: enabled ? `${RULES_API}/old-reorder-points` : null, intervalMs: 600_000 })
+  const old = Array.isArray(oldPoints.data?.items) ? oldPoints.data!.items : []
 
   const sources = useMemo(() => (Array.isArray(read.data?.suggestions) ? read.data!.suggestions : null), [read.data])
   const rows = useMemo(() => (sources && stored.data ? reorderRows(sources, stored.data) : null), [sources, stored.data])
@@ -121,7 +124,7 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
   const byId = useMemo(() => new Map((rows ?? []).map(r => [r.productId, r])), [rows])
   const editRows = (editing ?? []).map(id => byId.get(id)).filter((r): r is ReorderRow => !!r)
   const tickedRows = [...ticked].map(id => byId.get(id)).filter((r): r is ReorderRow => !!r)
-  const refresh = useCallback(() => { read.refetch(); stored.refetch(); suppliers.refetch() }, [read, stored, suppliers])
+  const refresh = useCallback(() => { read.refetch(); stored.refetch(); suppliers.refetch(); oldPoints.refetch() }, [read, stored, suppliers, oldPoints])
   const setF = (patch: Partial<ReorderFilters>) => { setFilters(f => ({ ...f, ...patch })); setOffset(0) }
   const view = REORDER_VIEWS.find(v => JSON.stringify(v.filters) === JSON.stringify(filters))?.id ?? ''
   const hrefFor = (sku: string) => windowHref(SKU_WINDOW, `${RULES_PATH}?tab=reorder`, sku)
@@ -392,9 +395,9 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
       {rows && (read.error || stored.error) && <RefreshFailedBanner thing="the reorder settings" error={readFailedWords(read.error ?? stored.error)} at={read.lastFetchedAt} onRetry={refresh} reading={read.loading || stored.loading} />}
       {conflict && <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refresh() }} reading={stored.loading} />}
       {!ctx.canRun && <Banner tone="info" title="You can look, not change">Your role can read rules and reorder settings. Changes need the &quot;Run replenishment&quot; permission.</Banner>}
-      {!noticeOff && (
-        <Banner tone="info" title="Old Stock reorder points" onDismiss={() => setNoticeOff(true)} action={<Button size="sm" touch={ctx.narrow} heldReason={OLD_POINTS_LATER}>Review</Button>}>
-          A reorder point typed on the old Stock page can be used as a reorder point here. {OLD_POINTS_LATER}
+      {!noticeOff && old.length > 0 && (
+        <Banner tone="info" title={`${plural(old.length, 'SKU has', 'SKUs have')} another reorder point from the old Stock page`} onDismiss={() => setNoticeOff(true)} action={<Button size="sm" touch={ctx.narrow} onClick={() => setReview(true)}>Review</Button>}>
+          The suggestions do not use those old numbers. Type one here if it must count.
         </Banner>
       )}
       {ctx.narrow && !failed ? (
@@ -428,6 +431,29 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
         </GridCard>
       )}
 
+      {review && (
+        <Modal open size="lg" onClose={() => setReview(false)} title="Reorder points from the old Stock page" subtitle="Only the number in Here now counts. Edit opens the SKU: type the number that must count from now on." footer={<Button onClick={() => setReview(false)}>Close</Button>}>
+          {old.length === 0 ? <p className={s.muted}>No old number is different any more.</p> : (
+            <SummaryTable
+              label="Reorder points from the old Stock page"
+              stackOnPhone
+              columns={['Product', 'Old Stock page', 'Here now', 'Edit']}
+              align={[undefined, undefined, 'right', 'right']}
+              widths={[undefined, '28%', '110px', '88px']}
+              rows={old.map(o => {
+                const r = byId.get(o.productId)
+                const now = r ? pointCell(r) : null
+                return { id: o.productId, cells: [
+                  <span key="p" className={s.cellStack}><span>{o.name}</span><SkuTag>{o.sku}</SkuTag></span>,
+                  <span key="o" className={s.cellStack}>{o.places.map(p => <span key={p.code}>{oldPointWords({ places: [p] })}</span>)}</span>,
+                  now ? `${now.value.toLocaleString('en-GB')} · ${now.by}` : '—',
+                  <Button key="e" size="sm" touch={ctx.narrow} aria-label={`Edit ${o.sku}`} heldReason={ctx.heldReason ?? (r ? null : 'This SKU is not in the list of Replenishment')} onClick={() => { setReview(false); open([o.productId]) }}>Edit</Button>,
+                ] }
+              })}
+            />
+          )}
+        </Modal>
+      )}
       {editing && editRows.length > 0 && (
         <ReorderModal
           rows={editRows}

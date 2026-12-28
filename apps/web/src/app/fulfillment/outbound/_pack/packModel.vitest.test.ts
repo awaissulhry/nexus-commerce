@@ -4,11 +4,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  BOX_PRESETS_HELD, MANAGE, countScan, customsCard, customsHold, holdReasonText, holdToast, leftWords, logLine,
+  MANAGE, countScan, customsCard, customsHold, holdReasonText, holdToast, leftWords, logLine,
   labelCard, moveHeld, packBody, packOnlyHeld, parcelRef, phoneHeld, printHeld, printLine, printWord, problemHeld, scanNotice,
   linesChanged, changedLinesNotice, measure, measureError, notPickedNotice, splitPlan, splitToast, startForm, statusBlock, stepMove, weightGauge, NO_PRODUCT_WEIGHT, whoWords,
   addExtra, lastScanWords, lineCellWords, lineCells, linesWords, ringView, scanFlash, soundOn, SOUND_KEY,
   type CustomsPreflight, type HoldInput, type PackItem, type PackShipment,
+  savedBoxesHeld, withBox,
 } from './packModel'
 import type { RateRead } from './packHomeModel'
 
@@ -101,8 +102,16 @@ describe('box', () => {
     })
   })
 
-  it('Box presets is held as Coming later', () => {
-    expect(BOX_PRESETS_HELD).toBe('Coming later: your saved box sizes are only used for sends to Amazon (Outbound › FBA). Type the size of this box here.')
+  it('🔴 a saved box fills the three sides and leaves the weight; it goes to the server like typed numbers', () => {
+    const form = withBox({ weight: '1200', length: '', width: '7', height: '' }, { lengthCm: 55, widthCm: 40.5, heightCm: 12 })
+    expect(form).toEqual({ weight: '1200', length: '55', width: '40.5', height: '12' })
+    expect(packBody(form, ITEMS)).toMatchObject({ weightGrams: 1200, lengthCm: 55, widthCm: 40.5, heightCm: 12 })
+  })
+  it('Saved boxes waits only when there is nothing to pick, and says what to do', () => {
+    const box = { id: 'b1', name: 'Our box M', lengthCm: 55, widthCm: 40, heightCm: 40, emptyKg: 0.4, maxKg: 15 }
+    expect([savedBoxesHeld(null), savedBoxesHeld({ ok: false }), savedBoxesHeld({ ok: true, sizes: [] }), savedBoxesHeld({ ok: true, sizes: [box] })]).toEqual([
+      'Reading the box sizes…', 'The box sizes could not be read. Type the size of this box.', 'No box size is saved yet. Save yours in Outbound › FBA, in a send: Box sizes.', null,
+    ])
   })
 })
 

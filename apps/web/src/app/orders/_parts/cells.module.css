@@ -10,6 +10,8 @@
 .under { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 .due { display: inline-flex; align-items: center; gap: var(--nds-space-4); white-space: nowrap; }
 .due svg { flex: none; }
+/* A whole reason on a phone card: it takes a second line. */
+.wrap { white-space: normal; overflow-wrap: anywhere; }
 .due[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
 .due[data-tone='warning'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-semibold); }
 .minus { color: var(--nds-danger-text); }

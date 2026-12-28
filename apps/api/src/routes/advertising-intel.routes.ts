@@ -3,7 +3,7 @@ import { pressHooks } from '../services/advertising/person-window.js'
 import { rightsOf } from './advertising-manager.routes.js'
 import { seesRight } from '../lib/auth/sees-money.js'
 import { changeRefusal, mailRefusal, refusalFor, reportRefusal, takeMail } from '../services/advertising/ads-report-maker.js'
-import { snapshotWithoutMoney, wordsWithoutAmounts } from '../services/advertising/one/history.js'
+import { refusalWithoutAmounts, snapshotWithoutMoney, withoutAmounts, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * Apex C.2 — advertising intelligence routes (profit-native target ACOS).
@@ -14,7 +14,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * under the same /api prefix.
  */
 
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { Prisma } from '@prisma/client'
 import { FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
@@ -1313,6 +1313,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       // 'ALL' and an empty value both mean the ratio view; a bad code is not silently a market.
       marketplace: market && market !== 'ALL' && /^[A-Z]{2,12}$/.test(market) ? market : null,
       node: q.node ?? null,
+      brand: q.brand ?? null,
       weeks: q.weeks ? Number(q.weeks) : undefined,
     })
   })
@@ -1599,8 +1600,16 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // PUBLIC — see permissions-manifest. Unauthenticated by design.
+  // Each opening counts a whole report, and anybody can ask for one: at most 60 a minute for one link, and 60 for one address. Counted beside the
+  // limit of the whole server, and off with it (NEXUS_DISABLE_RATE_LIMIT).
+  const opened = (keyGenerator: (request: FastifyRequest) => string) => (fastify.hasDecorator('createRateLimit') ? fastify.createRateLimit({ max: 60, timeWindow: '1 minute', keyGenerator }) : null)
+  const eachLink = opened((r) => (r.params as { token: string }).token), eachAddress = opened((r) => r.ip)
   fastify.get('/advertising/reporting/public/share/:token', async (request, reply) => {
     const { token } = request.params as { token: string }
+    for (const count of [eachAddress, eachLink]) {
+      const seen = await count?.(request)
+      if (seen?.isAllowed === false && seen.isExceeded) return reply.code(429).header('Retry-After', String(seen.ttlInSeconds)).send({ error: 'This page was opened too often. Wait a minute, then open it again.' })
+    }
     const svc = await import('../services/advertising/ads-report-shares.service.js')
     try {
       const out = await svc.resolveShareLink(token)
@@ -1612,9 +1621,10 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       reply.header('X-Robots-Tag', 'noindex, nofollow')
       return out
     } catch (e) {
-      const err = e as { status?: number; message?: string }
-      // Same response for missing, expired and revoked — see the service.
-      return reply.code(err.status ?? 404).send({ error: err.message ?? 'This link is not valid, or has expired' })
+      // Same response for missing, expired and revoked — see the service. The words of anything else that breaks are for us, not for a stranger.
+      if (e instanceof svc.ShareLinkError) return reply.code(e.status).send({ error: e.message })
+      request.log.error({ err: e }, 'a shared report could not be made')
+      return reply.code(503).send({ error: 'This report cannot be shown now. Try again in a few minutes.' })
     }
   })
 
@@ -2158,15 +2168,17 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       cur.byReason[r.reason] = (cur.byReason[r.reason] ?? 0) + r.count
       if (r.lastAt > cur.lastAt) { cur.lastAt = r.lastAt; cur.lastReason = r.lastReason }
     }
+    // A refusal is a sentence with the bid and the limit in it, some of them as bare numbers: no list of names finds them.
+    const sees = rightsOf(request).adSpend, said = (reason: string) => (sees ? reason : refusalWithoutAmounts(withoutAmounts(reason)))
     return {
       recordStarts: '2026-08-15',
       windowDays: days,
       byKind: byKind.map((g) => ({ deniedAt: g.deniedAt, count: g._count._all })),
-      recent,
+      recent: recent.map((r) => ({ ...r, ...(sees ? {} : { payloadValueCents: undefined }), reason: said(r.reason) })),
       // 🔴 A refusal is never a failure. Nothing in here may be folded into a failure rate.
       automation: {
         recordStarts: '2026-08-16',
-        byActor: [...byActor.values()].sort((a, b) => b.total - a.total),
+        byActor: [...byActor.values()].sort((a, b) => b.total - a.total).map((a) => ({ ...a, lastReason: said(a.lastReason) })),
         byDay: autoRows.map((r) => ({ dayUtc: r.dayUtc, actorId: r.actorId, reason: r.reason, count: r.count })),
       },
     }

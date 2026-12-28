@@ -4,10 +4,9 @@
 import { Link2 } from 'lucide-react'
 import { DetailPopover, Sparkline } from '@/design-system/components'
 import { IdentityCell, numericColumn, SkuTag, type ColDef, type ICellRendererParams } from '@/design-system/grid'
-import Link from '@/lib/workspaces/Link'
 import type { SalesGroup, SalesRow } from '../_lib/answers'
 import { count, dayWithName, dayWords, euros, euros0, IN_GRID, NO_RATE, NOT_KNOWN, pct, plural, roomFor, shortTitle, signed } from '../_lib/words'
-import { Change, ChannelName, Euros, productHref } from '../_parts/parts'
+import { Change, ChannelName, Euros, NameTo, productHref } from '../_parts/parts'
 import f from '../_parts/insights.module.css'
 import s from './sales.module.css'
 
@@ -53,7 +52,7 @@ export function salesColumns(by: SalesGroup, versus: string, rows: readonly Pick
         if (by === 'channel') return <ChannelName channel={r.key} name={name} />
         if (!photo) return name
         const href = productHref(r.productId)
-        return <IdentityCell image={r.photo} title={href ? <Link className={f.name} href={href} title={r.name}>{name}</Link> : <span className={f.name} title={r.name}>{name}</span>} sub={<>{r.sku && <SkuTag>{r.sku}</SkuTag>}{by === 'product' && r.sub ? ` · ${r.sub}` : ''}{r.together.length > 0 && <> <Together row={r} /></>}</>} />
+        return <IdentityCell image={r.photo} title={<NameTo href={href} title={r.name}>{name}</NameTo>} sub={<>{r.sku && <SkuTag>{r.sku}</SkuTag>}{by === 'product' && r.sub ? ` · ${r.sub}` : ''}{r.together.length > 0 && <> <Together row={r} /></>}</>} />
       },
     },
     {

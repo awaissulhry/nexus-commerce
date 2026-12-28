@@ -85,21 +85,35 @@ export const modesWords = (goals: readonly AdsGoalLine[]): string => (['AUTO', '
 
 // ── the days ─────────────────────────────────────────────────────────────────
 
-export interface DayPoint { day: string; spend: number; sales: number; orders: number; acos: number | null }
+export interface DayPoint { day: string; spend: number; sales: number; orders: number; clicks: number; acos: number | null }
+/** The numbers of the picture this browser kept, as before. Nothing kept: all four stand there. One or two of them: two. */
+export const PICTURE_KEY = 'aiad-chart-metrics'
+export const FOUR = ['spend', 'sales', 'acos', 'orders'] as const
+export function fourKept(raw: string | null): boolean {
+  try { const v: unknown = JSON.parse(raw ?? 'null'), n = Array.isArray(v) ? FOUR.filter((k) => v.includes(k)).length : 0; return n === 0 || n > 2 } catch { return true }
+}
 /** The days of some goals in one currency, up to the newest day that was read: a day without a line cost nothing. ACoS without a sale is a gap. `units`: cents of one unit. */
 export function daysOf(a: Pick<AdsGoalsAnswer, 'days' | 'window' | 'through'>, currency: string, ids: ReadonlySet<string> | null, units: number): DayPoint[] {
-  const by = new Map<string, { spend: number; sales: number; orders: number }>()
-  for (const d of a.days) if (d.currency === currency && (!ids || ids.has(d.goalId))) { const x = by.get(d.day) ?? { spend: 0, sales: 0, orders: 0 }; x.spend += d.spendCents ?? 0; x.sales += d.salesCents ?? 0; x.orders += d.orders; by.set(d.day, x) }
+  const by = new Map<string, { spend: number; sales: number; orders: number; clicks: number }>()
+  for (const d of a.days) if (d.currency === currency && (!ids || ids.has(d.goalId))) { const x = by.get(d.day) ?? { spend: 0, sales: 0, orders: 0, clicks: 0 }; x.spend += d.spendCents ?? 0; x.sales += d.salesCents ?? 0; x.orders += d.orders; x.clicks += d.clicks; by.set(d.day, x) }
   const out: DayPoint[] = []
   for (let t = Date.parse(`${a.window.from}T00:00:00Z`), end = Date.parse(`${a.through && a.through < a.window.to ? a.through : a.window.to}T00:00:00Z`); t <= end; t += 86_400_000) {
     const day = new Date(t).toISOString().slice(0, 10), x = by.get(day)
-    out.push({ day, spend: (x?.spend ?? 0) / units, sales: (x?.sales ?? 0) / units, orders: x?.orders ?? 0, acos: x && x.sales > 0 ? (x.spend / x.sales) * 100 : null })
+    out.push({ day, spend: (x?.spend ?? 0) / units, sales: (x?.sales ?? 0) / units, orders: x?.orders ?? 0, clicks: x?.clicks ?? 0, acos: x && x.sales > 0 ? (x.spend / x.sales) * 100 : null })
   }
   return out
 }
 
+/** Where the page looks, inside of a sentence: "in all markets", "in Amazon Italy". */
+export const inPlaces = (words: string): string => `in ${/^All\b/.test(words) ? `a${words.slice(1)}` : words}`
+/** The tile "Waiting for you": what is not known yet, or could not be read, is said, never "nothing". */
+export const waitsTile = (n: number, reading: boolean, broken: boolean): { value: string; hint: string; tone: 'warning' | 'success' | 'neutral' } =>
+  broken ? (n ? { value: `Over ${count(n)}`, hint: 'some could not be read', tone: 'warning' } : { value: 'Not read', hint: 'something may wait here', tone: 'neutral' })
+    : reading ? { value: '…', hint: 'looking for questions', tone: 'neutral' } : n ? { value: count(n), hint: 'look, and say yes or no', tone: 'warning' } : { value: '0', hint: 'nothing waits here', tone: 'success' }
 /** All lines as one, of one currency. A number that this person may not see in a line is not in the sum either: absent, never 0. */
 export function sumOf<L extends AdsGoalLine & { picked: 'OFF' | 'ASK' | null; waits: number | null }>(rows: readonly L[], id: string, name: string): L {
   const n = (f: (g: L) => number | null | undefined) => rows.reduce((x, g) => x + (f(g) ?? 0), 0), cash = (f: (g: L) => number | undefined) => (rows.some((g) => f(g) === undefined) ? undefined : n(f)), spendCents = cash((g) => g.numbers.spendCents), salesCents = cash((g) => g.numbers.salesCents), known = rows.filter((g) => g.earnedCents != null)
   return { ...rows[0]!, id, name, state: 'runs', picked: null, waits: rows.some((g) => g.waits === null) ? null : n((g) => g.waits), products: n((g) => g.products), budget: { nowCents: cash((g) => (g.state === 'draft' ? 0 : g.budget.nowCents)), shared: false, usedPct: null }, numbers: { spendCents, salesCents, acosPct: spendCents === undefined || salesCents === undefined ? undefined : salesCents ? Math.round((spendCents / salesCents) * 1000) / 10 : null, orders: n((g) => g.numbers.orders), clicks: n((g) => g.numbers.clicks), views: n((g) => g.numbers.views) }, earnedCents: rows.some((g) => g.earnedCents === undefined) ? undefined : known.length === rows.filter((g) => g.state !== 'draft').length ? n((g) => g.earnedCents) : null, changes7d: n((g) => g.changes7d) }
 }
+/** The two numbers of the picture: never the same one twice, that would be one line drawn two times. */
+export const twoOf = <K extends string>(left: K, right: K, others: readonly K[]): [K, K] => [left, right === left ? others.find((k) => k !== left) ?? right : right]

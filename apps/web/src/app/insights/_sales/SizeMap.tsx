@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { PackageX, Undo2 } from 'lucide-react'
 import { EmptyState, Thumbnail } from '@/design-system/components'
 import { Button, SegmentedControl, Skeleton } from '@/design-system/primitives'
+import { useMayOpen } from '@/lib/auth/use-may-open'
 import Link from '@/lib/workspaces/Link'
 import type { SizeCell, SizeRow, SizesAnswer } from '../_lib/answers'
 import { soldShade } from '../_lib/model'
@@ -59,6 +60,7 @@ function blocksOf(a: SizesAnswer, most: number): Block[] {
 
 export function SizeMap({ read, mode, onMode, touch, start }: { read: Read<SizesAnswer> & { again: () => void }; mode: SizeMode; onMode: (mode: SizeMode) => void; touch: boolean; start: string | null }) {
   const root = useRef<HTMLDivElement>(null)
+  const mayOpen = useMayOpen()
   const [all, setAll] = useState(false)
   const [at, setAt] = useState<[number, number]>([0, 0])
   const [open, setOpen] = useState<string | null>(start)
@@ -149,7 +151,7 @@ export function SizeMap({ read, mode, onMode, touch, start }: { read: Read<Sizes
             {picked.cell.coming?.order
               ? <Button size="sm" touch={touch} asChild><Link href={`/fulfillment/replenishment/purchase-orders?view=all&po=${encodeURIComponent(picked.cell.coming.order.id)}`}>Open order</Link></Button>
               : <Button size="sm" touch={touch} asChild><Link href={`/fulfillment/replenishment?sku=${encodeURIComponent(picked.cell.sku)}`}>Reorder</Link></Button>}
-            <Button size="sm" touch={touch} asChild><Link href={productHref(picked.cell.productId)!}>Open product</Link></Button>
+            {mayOpen('/products') && <Button size="sm" touch={touch} asChild><Link href={productHref(picked.cell.productId)!}>Open product</Link></Button>}
           </>
         ) : <span className={s.legend}>{LEGEND[mode]}</span>}
       </div>

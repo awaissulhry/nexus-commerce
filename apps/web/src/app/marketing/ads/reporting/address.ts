@@ -4,6 +4,7 @@
  *
  *   tab      business (no word) · brand · explorer · hours · reports
  *   from, to the days; without them the last 30 finished days          cmp   before (no word) · year · none
+ *   brand    one of several brands (part Brand)
  *   view     a saved view                                              cat, line, line2, by, in   what a part shows
  */
 import type { AdsPlacesDay, AdsPlacesSummary } from '@nexus/shared/ads-places'

@@ -169,7 +169,10 @@ export interface BrandMarketRatio {
 
 export interface BrandStrategy {
   marketplace: string
+  /** The one brand all numbers here are of. */
   brandName: string | null
+  /** All brands that Amazon counts for this business, the one with the most buyers first. */
+  brands: string[]
   node: BrandNode | null
   nodes: BrandNode[]
   week: string | null
@@ -282,8 +285,8 @@ function buildBands(metrics: Record<string, unknown> | null): BrandBand[] {
   }]
 }
 
-/** All rows we hold, newest first, for one market — the caller picks the node. */
-async function rowsFor(marketplace: string | null): Promise<Row[]> {
+/** All rows we hold, newest first — the caller picks the brand, the market and the node. */
+async function rowsHeld(): Promise<Row[]> {
   return prisma.$queryRawUnsafe<Row[]>(`
     SELECT "marketplace", "brandName", "categoryNodeName", "categoryNodeTreeName",
            "computationDate", "metrics",
@@ -292,8 +295,17 @@ async function rowsFor(marketplace: string | null): Promise<Row[]> {
            "brandedSearchesOnly", "brandedSearchesAndDetailPageViews",
            "newToBrandCustomerRate", "customerConversionRate"
     FROM "AmazonAdsBrandBuildingMetric"
-    ${marketplace ? 'WHERE "marketplace" = $1' : ''}
-    ORDER BY "computationDate" DESC`, ...(marketplace ? [marketplace] : []))
+    ORDER BY "computationDate" DESC`)
+}
+
+/** The brands of these rows, the one with the most buyers in its newest week first; two alike by their name. Pure. */
+export function brandsOf(rows: ReadonlyArray<Pick<Row, 'brandName' | 'computationDate' | 'brandCustomers'>>): string[] {
+  const newest = new Map<string, { at: number; buyers: number }>()
+  for (const r of rows) {
+    const at = r.computationDate.getTime(), had = newest.get(r.brandName), buyers = r.brandCustomers ?? 0
+    if (!had || at > had.at || (at === had.at && buyers > had.buyers)) newest.set(r.brandName, { at, buyers })
+  }
+  return [...newest].sort(([a, x], [b, y]) => y.buyers - x.buyers || a.localeCompare(b)).map(([name]) => name)
 }
 
 export async function brandStrategy(opts: {
@@ -301,6 +313,8 @@ export async function brandStrategy(opts: {
   sees: Sees
   /** A single market, or null for the all-markets ratio view. */
   marketplace: string | null
+  /** One of the brands of this business. Omitted, or not one of them: the one with the most buyers. */
+  brand?: string | null
   /** Category node to read. Omitted = each market's root (its shallowest node). */
   node?: string | null
   /** How many weeks of history to return in the series. */
@@ -309,12 +323,18 @@ export async function brandStrategy(opts: {
   const started = Date.now()
   const weeksWanted = Math.max(1, Math.min(52, opts.weeks ?? 12))
 
-  const [all, freshRows] = await Promise.all([
-    rowsFor(opts.marketplace),
+  const [every, freshRows] = await Promise.all([
+    rowsHeld(),
     prisma.$queryRawUnsafe<Array<{ marketplace: string; last: Date | null; nodes: number }>>(`
       SELECT "marketplace", MAX("computationDate") AS last, COUNT(DISTINCT "categoryNodeName")::int AS nodes
       FROM "AmazonAdsBrandBuildingMetric" GROUP BY 1 ORDER BY 1`),
   ])
+
+  // Two brands of one business are two lines of Amazon for the same week and category. Only one of them is read: a week is never compared with a week of
+  // the other brand. The first one is chosen over all markets, so that another market does not show another brand; only where it is not sold the next one stands.
+  const brands = brandsOf(every), here = new Set(every.filter((r) => !opts.marketplace || r.marketplace === opts.marketplace).map((r) => r.brandName))
+  const brand = opts.brand && brands.includes(opts.brand) ? opts.brand : brands.find((b) => here.has(b)) ?? brands[0] ?? null
+  const all = every.filter((r) => r.brandName === brand && (!opts.marketplace || r.marketplace === opts.marketplace))
 
   const today = new Date()
   const freshness: BrandMarketFreshness[] = freshRows.map((r) => ({
@@ -356,7 +376,7 @@ export async function brandStrategy(opts: {
     }
     caveats.push('Across markets only RATIOS are comparable: each market is measured against its own category tree, and the four trees are different objects. Nothing here is summed across markets.')
     return {
-      marketplace: 'ALL', brandName: null, node: null, nodes: [], week: null,
+      marketplace: 'ALL', brandName: brand, brands, node: null, nodes: [], week: null,
       weeksHeld: 0, firstWeek: null, lastWeek: null, lagDays: null,
       freshness,
       indices: { awareness: null, consideration: null, sales: null },
@@ -448,7 +468,8 @@ export async function brandStrategy(opts: {
 
   return {
     marketplace: opts.marketplace,
-    brandName: latest?.brandName ?? null,
+    brandName: brand,
+    brands,
     node,
     nodes,
     week: lastWeek,

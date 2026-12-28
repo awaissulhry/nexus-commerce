@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import { moneyFrom } from './ads-report-currency.js'
+import { SEES_ALL } from './ads-report-rights.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
@@ -21,7 +22,7 @@ beforeAll(async () => {
 }, 180_000)
 afterAll(async () => { await database?.close() })
 
-const run = async (marketplaces: string[], groupBy: string[] = []) => { const { runReport } = await import('./ads-report-runner.service.js'); return inside(() => runReport({ reportId: 'campaign', from: DAY, to: DAY, marketplaces, adProducts: [], search: null, groupBy, columns: ['cost', 'sales'], sort: null, page: 1, pageSize: 50 })) }
+const run = async (marketplaces: string[], groupBy: string[] = []) => { const { runReport } = await import('./ads-report-runner.service.js'); return inside(() => runReport({ reportId: 'campaign', from: DAY, to: DAY, marketplaces, adProducts: [], search: null, groupBy, columns: ['cost', 'sales'], sort: null, page: 1, pageSize: 50 }, SEES_ALL)) }
 
 describe('a report with markets of two currencies', () => {
   it('every line says its currency, and there is one total for each', async () => {
@@ -41,12 +42,12 @@ describe('a report with markets of two currencies', () => {
     expect([gbp.totals!.cost, gbp.currency]).toEqual([10, 'GBP'])
   })
   it('the tiles tell one currency at a time, with its markets alone', async () => {
-    const { reportSummary } = await import('./ads-report-summary.service.js'), sum = (currency?: string) => inside(() => reportSummary({ reportId: 'campaign', from: DAY, to: DAY, marketplaces: [], adProducts: [], search: null, groupBy: [], columns: [], sort: null, page: 1, compare: 'none', metrics: ['cost'], currency }))
+    const { reportSummary } = await import('./ads-report-summary.service.js'), sum = (currency?: string) => inside(() => reportSummary({ reportId: 'campaign', from: DAY, to: DAY, marketplaces: [], adProducts: [], search: null, groupBy: [], columns: [], sort: null, page: 1, compare: 'none', metrics: ['cost'], currency }, SEES_ALL))
     const eur = await sum(), gbp = await sum('GBP')
     expect([eur.currency, eur.metrics[0]!.current, eur.series[0]!.cost, gbp.currency, gbp.metrics[0]!.current]).toEqual(['EUR', 20, 20, 'GBP', 10])
   })
   it('the file has a line of totals for each currency', async () => {
-    const { exportReport } = await import('./ads-report-export.service.js'), f = await inside(() => exportReport({ reportId: 'campaign', from: DAY, to: DAY, marketplaces: [], adProducts: [], search: null, groupBy: ['marketplace'], columns: ['cost'], sort: null }, 'csv'))
+    const { exportReport } = await import('./ads-report-export.service.js'), f = await inside(() => exportReport({ reportId: 'campaign', from: DAY, to: DAY, marketplaces: [], adProducts: [], search: null, groupBy: ['marketplace'], columns: ['cost'], sort: null }, 'csv', SEES_ALL))
     expect(f.body.toString('utf8').split('\r\n')[0]).toContain('Currency')
     expect(f.manifest.currency).toBe('each line its own: EUR, GBP')
   })

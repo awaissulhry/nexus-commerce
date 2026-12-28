@@ -180,7 +180,7 @@ function HealthPage() {
     setBacktest(r.ok ? { body: r.body, error: null, running: false } : { body: null, error: r.words, running: false })
   }, [])
 
-  const windowHref = useCallback((sku: string) => areaWindowHref(SKU_WINDOW, HEALTH_PATH, sku, undefined, 'forecast'), [])
+  const windowHref = useCallback((sku: string, tab: 'forecast' | 'supplier' = 'forecast') => areaWindowHref(SKU_WINDOW, HEALTH_PATH, sku, undefined, tab), [])
 
   const go = useCallback((next: string) => {
     const sec = next === 'quality' ? 'quality' : 'jobs'
@@ -243,6 +243,7 @@ function HealthPage() {
               onRun={runJob}
               onDryRun={dryRun}
               onPipeline={() => setPipelineOpen(true)}
+              windowHref={windowHref}
             />
             <RepairCards
               narrow={narrow}

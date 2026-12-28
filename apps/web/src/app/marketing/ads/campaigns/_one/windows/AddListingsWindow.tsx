@@ -8,7 +8,8 @@ import type { AdsTaxPair } from '@nexus/shared/ads-places'
 import { limitsFrom, losesWords } from '../../../_shared/leaves'
 import { Banner, Field, Modal, Thumbnail, ToolbarButton } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/lib/density'
-import { Button, Input, NumberStepper, SegmentedControl, Textarea } from '@/design-system/primitives'
+import { Button, Input, SegmentedControl, Textarea } from '@/design-system/primitives'
+import { PercentStepper } from '../../../_parts/PercentStepper'
 import { isTest, type Step } from '../../_manager/changes'
 import { listingGroups, type EbayListing, type WireListings } from '../../_manager/ebayListings'
 import { count, money } from '../../_manager/format'
@@ -18,13 +19,14 @@ import type { Outcome } from '../../_manager/send'
 import { BlindReason, losesSaid, Unknown, promoteStep } from '../../_manager/windows/EbayWindows'
 import { DoneFoot, Results, outcomeWords, useFlow } from '../../_manager/windows/flow'
 import { marketplaceOf } from '../listings'
+import { BoxesOf, useBoxes } from '../../../_parts/boxes'
 
 interface Pick_ { id: string; name: string; imageUrl: string | null; losesOver: number | null | undefined; losesOverTax?: AdsTaxPair; priceCents: number | null; currency: string }
 const pickOf = (l: EbayListing): Pick_ => ({ id: l.itemId, name: l.title, imageUrl: l.imageUrl, losesOver: l.losesOver, losesOverTax: l.losesOverTax, priceCents: l.priceCents, currency: l.currency })
 const MOST = 60
 
 export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManagerCampaignLine; onClose: () => void; onChanged: (o: readonly Outcome[]) => void }) {
-  const flow = useFlow(onChanged, isTest(line)), general = line.kind === 'ebay_general', shopRate = line.settings?.rateBy === 'shop', marketplace = marketplaceOf(line.market)
+  const boxes = useBoxes(), flow = useFlow(onChanged, isTest(line)), general = line.kind === 'ebay_general', shopRate = line.settings?.rateBy === 'shop', marketplace = marketplaceOf(line.market)
   const read = useRead<WireListings>(`/ebay-ads/products?${new URLSearchParams({ marketplace })}`), [q, setQ] = useState(''), [from, setFrom] = useState<'find' | 'type'>('find'), [typed, setTyped] = useState(''), [list, setList] = useState<Pick_[]>([]), [rate, setRate] = useState(line.settings?.ratePct ?? 8), [why, setWhy] = useState('')
   const all = useMemo(() => (read.data ? listingGroups(read.data, new Map()).flatMap((g) => g.listings).filter((l) => l.market === line.market) : null), [read.data, line.market])
   const found = useMemo(() => { const w = q.trim().toLowerCase(); return (all ?? []).filter((l) => !w || l.title.toLowerCase().includes(w) || l.itemId.includes(w)) }, [all, q])
@@ -33,11 +35,11 @@ export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManag
   const steps = list.map((l): Step => { const s = promoteStep({ key: l.id, id: l.id, name: l.name, channel: 'EBAY' }, { id: line.id, name: line.name, marketplace }, rate, why); if (general && !shopRate) return s; const { defaultRatePct: _rate, ...body } = s.req.body; return { ...s, next: line.name, req: { ...s.req, body } } })
   const done = flow.phase === 'done', test = isTest(line)
   return (
-    <Modal className="am-win" open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : 'Add listings'} subtitle={done ? undefined : `To ${line.name}. ${general ? 'You pay the rate only when the ad brings a sale.' : 'You pay for each click.'}`}
-      footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesTo to={test ? 'Nexus' : 'eBay'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={!list.length ? 'Pick a listing first' : over.length && !why.trim() ? 'Write why first: this rate loses money' : null} onClick={() => flow.start(steps)}>Add {list.length || ''} {list.length === 1 ? 'listing' : 'listings'}</Go></>}>
+    <BoxesOf boxes={boxes}><Modal className="am-win" open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : 'Add listings'} subtitle={done ? undefined : `To ${line.name}. ${general ? 'You pay the rate only when the ad brings a sale.' : 'You pay for each click.'}`}
+      footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesTo to={test ? 'Nexus' : 'eBay'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={boxes.why ? boxes.why : !list.length ? 'Pick a listing first' : over.length && !why.trim() ? 'Write why first: this rate loses money' : null} onClick={() => flow.start(steps)}>Add {list.length || ''} {list.length === 1 ? 'listing' : 'listings'}</Go></>}>
       {done ? <Results outcomes={flow.outcomes} noun="Listing" /> : (
         <div className="am-col am-gap">
-          {general && (shopRate ? <p className="am-sub">eBay sets the rate of each listing, every day, up to your limit.</p> : <div className="am-setbox"><Field label="Rate" hint="Each one can get its own rate later"><NumberStepper size="sm" value={rate} min={2} max={100} step={0.5} suffix="%" onChange={setRate} aria-label="Rate" /></Field></div>)}
+          {general && (shopRate ? <p className="am-sub">eBay sets the rate of each listing, every day, up to your limit.</p> : <div className="am-setbox"><Field label="Rate" hint="Each one can get its own rate later"><PercentStepper size="sm" value={rate} min={2} max={100} step={0.5} suffix="%" onChange={setRate} aria-label="Rate" /></Field></div>)}
           {over.length > 0 && <><Banner tone="warning" title="This rate loses money">{over.length === 1 ? `“${over[0]!.name}” ${losesSaid(over[0]!)}` : `${over.length} of these listings lose money at this rate.`}</Banner><Field label="Why do you want this?"><Input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="For example: a push of two weeks" /></Field></>}
           {general && !shopRate && <BlindReason list={list} why={why} onChange={setWhy} />}
           <div className="am-pick">
@@ -54,6 +56,6 @@ export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManag
           </div>
         </div>
       )}
-    </Modal>
+    </Modal></BoxesOf>
   )
 }

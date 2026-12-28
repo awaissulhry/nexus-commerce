@@ -3,10 +3,12 @@
  * person wrote. Real requests on PostgreSQL (PGlite, production schema), business profiles ON, with the hooks of the server. A report
  * answers with columns by their id, so the filter by field names never saw them. Every name and amount is made up.
  */
+import rateLimit from '@fastify/rate-limit'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
+import { permissionForRoute, PUBLIC } from '../lib/auth/permissions-manifest.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import { withWorkspace } from '../lib/workspace-context.js'
 import { REPORT_SPECS } from '../services/advertising/ads-report-specs.js'
@@ -192,7 +194,15 @@ describe('what leaves the page', () => {
     await may(NOBODY); const gone = { numbers: ['Spend'], why: 'Test person may not see money (any more)' }
     expect([(await goes(own.id)).head, await opened(), await listed()]).toEqual(['Campaign,Market,Clicks', [false, true, ['cost']], [gone, gone]])
     await may(SPEND); expect([(await goes(own.id)).head, (await opened())[0]]).toEqual(['Campaign,Market,Clicks,Spend', true])
-    await leaves(); expect([(await goes(own.id)).head, (await opened())[0]]).toEqual(['Campaign,Market,Clicks', false])
+    // They leave the business: the mail goes on without the money, the link is over. Nobody can take it over: a new link is made in a moment.
+    await leaves(); const item = async () => ((await ask('/advertising/reporting/shares', OWNER)).json as any).items.find((x: any) => x.id === link.link.id), door = async () => { const r = await ask(`/advertising/reporting/public/share/${link.token}`, NOBODY); return [r.status, r.status === 200 ? null : (r.json as any).error] }
+    expect([(await goes(own.id)).head, await door()]).toEqual(['Campaign,Market,Clicks', [404, 'This link is not valid, or has expired']])
+    expect(await item()).toMatchObject({ isActive: false, isExpired: true, revokedAt: null, over: 'Test person is not in this business any more' })
+    expect(await as('u2', async () => (await send('POST', `shares/${link.link.id}/show-money`, OWNER)).status)).toBe(404)
+    // Their account is closed: the same. They are back: it opens again.
+    await people(); expect([await door(), (await item()).over]).toEqual([[200, null], undefined])
+    await database.db.query(`UPDATE "UserProfile" SET status = 'suspended' WHERE id = 'u1'`); expect([await door(), (await item()).isActive]).toEqual([[404, 'This link is not valid, or has expired'], false])
+    await database.db.query(`UPDATE "UserProfile" SET status = 'active' WHERE id = 'u1'`); await may(NOBODY); expect(await door()).toEqual([200, null])
     // Where nothing is hidden there is nothing to take: a harmless one of the owner stays theirs, and shows the money they add later.
     const theirs = await save(['clicks']), harmless = await as('u2', () => mail(theirs, OWNER)); expect((await send('POST', `schedules/${harmless.id}/show-money`, NOBODY)).status).toBe(200)
     await send('PATCH', `saved/${theirs}`, OWNER, { query: { reportId: 'campaign', columns: ['clicks', 'cost'] } }); expect((await goes(harmless.id)).head).toBe('Campaign,Market,Clicks,Spend')
@@ -201,10 +211,46 @@ describe('what leaves the page', () => {
     expect(await press(NOBODY)).toEqual([403, 403]); expect((await goes(own.id)).head).toBe('Campaign,Market,Clicks')
     expect(await as('u2', () => press(OWNER))).toEqual([200, 200]); expect([(await goes(own.id)).head, (await opened())[0], await listed()]).toEqual(['Campaign,Market,Clicks,Spend', true, [null, null]])
   })
+  it('🔴 somebody without a login gets the table of the link and nothing more: one answer for each link that does not open, and no word of what broke inside', async () => {
+    const { as } = await people(), c = database.client as any, made = async () => (await as('u2', () => send('POST', 'shares', OWNER, { reportId: 'campaign', query: { reportId: 'campaign', columns: ['clicks'] } }))).json as { link: { id: string }; token: string }
+    const read = async (token: string) => { const r = await ask(`/advertising/reporting/public/share/${token}`, { isOwner: false, permissions: new Set() }); return [r.status, r.json] as [number, any] }
+    const good = await made(), [status, seen] = await read(good.token); expect(status).toBe(200)
+    expect([Object.keys(seen).sort(), Object.keys(seen.result).sort()]).toEqual([['expiresAt', 'label', 'reportId', 'result', 'title'], ['columns', 'rows', 'total', 'totals']])
+    // Never one, taken back, over: the same.
+    const no = [404, { error: 'This link is not valid, or has expired' }], back = await made(), over = await made()
+    await send('DELETE', `shares/${back.link.id}`, OWNER); await inside(() => c.reportShareLink.update({ where: { id: over.link.id }, data: { expiresAt: new Date('2026-01-01T00:00:00Z') } }))
+    expect([await read(`${good.token}x`), await read(back.token), await read(over.token)]).toEqual([no, no, no])
+    // Something breaks: the words of it stay with us.
+    const broken = await made(); await inside(() => c.reportShareLink.update({ where: { id: broken.link.id }, data: { reportId: 'secret_table' } }))
+    const [code, answer] = await read(broken.token); expect([code, JSON.stringify(answer)]).toEqual([503, JSON.stringify({ error: 'This report cannot be shown now. Try again in a few minutes.' })])
+    // Without a login this one read is open, and no other of Reporting.
+    const may = (m: string, p: string) => permissionForRoute(m, `/api/advertising/reporting/${p}`) === PUBLIC
+    expect([may('GET', 'public/share/x'), may('POST', 'public/share/x'), may('DELETE', 'public/share/x'), may('GET', 'public/other'), may('GET', 'shares'), may('GET', 'run'), may('GET', 'summary'), may('GET', 'export.csv'), may('POST', 'shares/x/show-money')]).toEqual([true, ...Array(8).fill(false)])
+  })
   it('🔴 a link and a mail show ACoS and ROAS too, for their maker may see them', async () => {
     const { as } = await people(), token = (await as('u2', () => send('POST', 'shares', OWNER, { reportId: 'campaign', query: { reportId: 'campaign', from: '2026-02-15', to: '2026-03-20', columns: ['clicks', 'acos', 'roas'] } }))).json.token as string
     const r = ((await ask(`/advertising/reporting/public/share/${token}`, NOBODY)).json as { result: Run }).result; expect(inRun(r).map((x) => x.split(' ')[0])).toEqual(expect.arrayContaining(['acos', 'roas']))
     const own = await as('u2', async () => mail(await save(['clicks', 'acos', 'roas']), OWNER)); expect((await goes(own.id)).head).toBe('Campaign,Market,Clicks,ACOS,ROAS')
+  })
+  it('🔴 one link opens 60 times in a minute, and one address opens 60: then it says so in plain words, and after a minute it opens again', async () => {
+    const { as } = await people(), made = async () => (await as('u2', () => send('POST', 'shares', OWNER, { reportId: 'campaign', query: { reportId: 'campaign', columns: ['clicks'] } }))).json.token as string, one = await made(), two = await made()
+    const door = Fastify({ trustProxy: 1 }); await door.register(rateLimit, { global: true, max: 2000, timeWindow: '1 minute' })
+    door.addHook('onRequest', (_request, _reply, done) => { void inside(async () => done()) })
+    await door.register((await import('./advertising-intel.routes.js')).default, { prefix: '/api' }); await door.ready()
+    const opens = async (token: string, address: string, path = `public/share/${token}`) => { const r = await door.inject({ method: 'GET', url: `/api/advertising/reporting/${path}`, headers: { 'x-forwarded-for': address } }); return [r.statusCode, r.headers['retry-after'], r.json().error] }
+    const many = async (n: number, token: (i: number) => string, address: (i: number) => string) => { const seen = new Set<number>(); for (let i = 0; i < n; i++) seen.add((await opens(token(i), address(i)))[0] as number); return [...seen] }
+    const words = 'This page was opened too often. Wait a minute, then open it again.', at = Date.now()
+    try {
+      // One link, from many addresses.
+      expect(await many(60, () => one, (i) => `203.0.113.${i}`)).toEqual([200]); expect(await opens(one, '203.0.113.99')).toEqual([429, '60', words])
+      expect((await opens(two, '203.0.113.99'))[0]).toBe(200)
+      // One address that tries many keys: another reader does not feel it.
+      expect(await many(60, (i) => `${'x'.repeat(40)}${i}`, () => '198.51.100.7')).toEqual([404]); expect(await opens('y'.repeat(43), '198.51.100.7')).toEqual([429, '60', words])
+      expect([(await opens(two, '198.51.100.7'))[0], (await opens(two, '198.51.100.8'))[0]]).toEqual([429, 200])
+      // Only this read is counted so.
+      expect((await opens('', '198.51.100.7', 'coverage'))[0]).toBe(200)
+      vi.setSystemTime(at + 61_000); expect([(await opens(one, '203.0.113.99'))[0], (await opens(two, '198.51.100.7'))[0]]).toEqual([200, 200])
+    } finally { vi.setSystemTime(at); await door.close() }
   })
   it('🔴 a link and a mail of before, whose maker nobody wrote down, show no money until somebody with the right presses', async () => {
     const { as } = await people(), c = database.client as any, saved = await save(['clicks', 'cost'])

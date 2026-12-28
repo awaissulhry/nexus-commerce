@@ -73,8 +73,8 @@ function colsOf(all: boolean, group: Group): Col[] {
       const before = p.node?.rowIndex ? p.api?.getDisplayedRowAtIndex(p.node.rowIndex - 1)?.data : undefined // a card on a phone has no table: it says its group
       return before && by(before) === by(p.data) ? <span className="ads-muted" aria-label={by(p.data)}>·</span> : <b title={by(p.data)}>{by(p.data)}</b>
     } } satisfies Col]),
-    { colId: 'name', headerName: 'What', width: group === 'none' ? 322 : 296, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon={all} /> },
-    { colId: 'why', headerName: 'Why', width: 308, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), equals: () => false, cellRenderer: (p: P) => <Why a={p.data} told={p.context.current.toldOf(p.data.id)} /> },
+    { colId: 'name', headerName: 'What', flex: 1, minWidth: group === 'none' ? 322 : 296, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon={all} /> },
+    { colId: 'why', headerName: 'Why', width: 296, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), equals: () => false, cellRenderer: (p: P) => <Why a={p.data} told={p.context.current.toldOf(p.data.id)} /> },
     { colId: 'now', headerName: 'Now', width: 100, type: right, valueGetter: (p) => (p.data ? valueWords(p.data.now, p.data.currency, p.data.does === 'place') : ''), cellRenderer: (p: P) => <span className="ads-num">{valueWords(p.data.now, p.data.currency, p.data.does === 'place')}</span> },
     { colId: 'next', headerName: 'New', width: 148, valueGetter: (p) => (p.data ? nextWords(p.data, null) : ''), cellClass: cell, cellRenderer: (p: P) => <NewValue key={`${p.data.id}|${boxStart(p.data)}|${p.context.current.toldOf(p.data.id) ? 1 : 0}`} a={p.data} hands={p.context.current} /> },
     { colId: 'money', headerName: 'A month', width: 124, type: right, valueGetter: (p) => p.data?.money?.cents ?? null, cellRenderer: (p: P) => <Month a={p.data} /> },
@@ -88,7 +88,7 @@ function colsOf(all: boolean, group: Group): Col[] {
     { colId: 'match', headerName: 'Match', width: 100, hide: true, cellClass: cell, valueGetter: (p) => (p.data?.match ? p.data.match.charAt(0) + p.data.match.slice(1).toLowerCase().replace(/_/g, ' ') : '–') }, { colId: 'ruleName', headerName: 'Rule or goal', width: 170, hide: true, cellClass: cell, valueGetter: (p) => (p.data ? byName(p.data) : '') },
     { colId: 'who', headerName: 'Who asks', width: 116, hide: true, cellClass: cell, valueGetter: (p) => (p.data ? WHO[p.data.by.kind] : '') }, { colId: 'window', headerName: 'Days it looked at', width: 142, hide: true, cellClass: cell, valueGetter: (p) => (p.data?.over ?? (p.data?.numbers ? `${p.data.numbers.days} days` : '–')) },
     { colId: 'scope', headerName: 'Where it is blocked', width: 158, hide: true, cellClass: cell, valueGetter: (p) => (p.data?.does === 'block' ? p.data.group?.name ?? p.data.campaign?.name ?? 'Its campaign' : '–') }, { colId: 'seen', headerName: 'Checked again', width: 142, hide: true, cellClass: cell, valueGetter: (p) => (p.data?.seenAt ? whenCap(p.data.seenAt) : '–') },
-    { colId: 'age', headerName: 'Asked', flex: 1, minWidth: 98, cellClass: cell, comparator: (_a, _b, x, y) => (x.data && y.data ? y.data.askedAt.localeCompare(x.data.askedAt) : 0), valueGetter: (p) => (p.data ? daysAgo(p.data.askedAt) : null), equals: () => false,
+    { colId: 'age', headerName: 'Asked', width: 98, cellClass: cell, comparator: (_a, _b, x, y) => (x.data && y.data ? y.data.askedAt.localeCompare(x.data.askedAt) : 0), valueGetter: (p) => (p.data ? daysAgo(p.data.askedAt) : null), equals: () => false,
       cellRenderer: (p: P) => { const t = p.context.current.toldOf(p.data.id); return t?.ok ? <Tag tone={t.queued ? 'info' : t.words.startsWith('No') ? 'neutral' : 'positive'} title={t.note}>{t.words}</Tag> : <span title={whenCap(p.data.askedAt)}>{ageWords(p.data.askedAt)}</span> } },
   ]
 }
@@ -98,18 +98,18 @@ export const SHOP: Readonly<Record<AdsTodayShop, { word: string; tone: 'positive
   arrived: { word: 'Arrived', tone: 'positive' }, on_its_way: { word: 'On its way', tone: 'info' }, held: { word: 'Held back', tone: 'warning' }, refused: { word: 'Refused', tone: 'danger' }, skipped: { word: 'Skipped', tone: 'neutral' }, not_known: { word: 'Not known', tone: 'neutral' }, test: { word: 'Test, not sent', tone: 'neutral' },
 }
 export const shopHint = (a: AdsTodayAsk): string | undefined => (a.done?.shop === 'skipped' ? 'When you said yes, it was right already. Nothing was sent.' : a.done?.shop === 'not_known' ? 'Nobody wrote down if the shop took it.' : a.done?.error ? serverWords(a.done.error, { currency: a.currency, shop: shopName(a) }) : undefined)
-export const quietWords = (a: AdsTodayAsk): string => (a.quiet?.until ? `Quiet until ${whenCap(a.quiet.until).replace(/ \d\d:\d\d$/, '')}` : 'Quiet for good')
+export const quietWords = (a: AdsTodayAsk): string => (a.quiet?.until ? `Quiet until ${whenCap(a.quiet.until).replace(/ \d\d:\d\d$/, '')}` : 'Quiet until you wake it up')
 /** A no, too old or quiet: what happens next. */
 export const nextFor = (a: AdsTodayAsk, view: string): string => (view === 'quiet' ? quietWords(a) : view === 'old' ? (a.from === 'goal' ? 'Its goal was switched off. It asks again when the goal is on' : 'It is not true any more') : 'Asks again after 7 days, if it is still true')
 
-export function doneCols(view: string, act: (a: AdsTodayAsk) => void, now: () => number): Col[] {
+export function doneCols(view: string, act: (a: AdsTodayAsk) => void, now: () => number, /** Why this person may not ask it again. */ held: (a: AdsTodayAsk) => string | null = () => null): Col[] {
   const button = (a: AdsTodayAsk) => {
     // A question of a goal ends with its goal, and comes back with it: there is nothing to press.
     if (view === 'old' && a.from === 'goal') return null
-    if (view !== 'you') return <Button size="xs" onClick={() => act(a)}><RotateCcw size={12} aria-hidden /> {view === 'quiet' ? 'Wake it up' : 'Ask me again'}</Button>
+    if (view !== 'you') return <Button size="xs" heldReason={held(a)} onClick={() => act(a)}><RotateCcw size={12} aria-hidden /> {view === 'quiet' ? 'Wake it up' : 'Ask me again'}</Button>
     const d = a.done
     if (d?.returned) return <span className="ads-muted ads-small">Taken back</span>
-    if (d?.shop === 'held' || d?.shop === 'refused') return <Button size="xs" onClick={() => act(a)}><RotateCcw size={12} aria-hidden /> Ask me again</Button>
+    if (d?.shop === 'held' || d?.shop === 'refused') return <Button size="xs" heldReason={held(a)} onClick={() => act(a)}><RotateCcw size={12} aria-hidden /> Ask me again</Button>
     if (d?.back && (!d.back.until || Date.parse(d.back.until) > now())) return <Button size="xs" onClick={() => act(a)}>Take back…</Button>
     return <span className="ads-muted ads-small">{d?.shop === 'skipped' ? 'Nothing to take back' : 'Too late'}</span>
   }

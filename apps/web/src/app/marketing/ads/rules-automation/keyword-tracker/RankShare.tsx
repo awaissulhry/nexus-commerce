@@ -45,13 +45,14 @@ import { RuleDetailPending } from '../bid/rules/RulePanel'
 import { useBidRuleTasks } from '../bid/rules/useBidRuleTasks'
 import { ACCOUNTS } from '../negative-targeting/waste/rows'
 import { AboutWindow } from './AboutWindow'
-import { adDaysOf, LAND, modernAddress, ruleShowOf, ruleTabOf, showOf, viewOf, weekOf, winOf, wordTabOf, type RuleShow, type View, type Win } from './address'
+import { useLastPart } from '../../_today/useLastPart'
+import { adDaysOf, LAND, modernAddress, ruleShowOf, ruleTabOf, showOf, viewOf, VIEWS as VIEW_NAMES, weekOf, winOf, wordTabOf, type RuleShow, type View, type Win } from './address'
 import { BidWindow } from './BidWindow'
 import { FileWindow } from './FileWindow'
 import { ListsWindow } from './ListsWindow'
 import { OlderViews } from './OlderViews'
 import { PlacesFile } from './PlacesFile'
-import { big, changeWords, countsOf, fits, int, nextAbout, pct, searchText, SHOW_WORD, topFrom, totalsOf, weekAge, weekWords, type Row, type Show } from './rank'
+import { big, byWeek, changeWords, countsOf, fits, int, nextAbout, pct, searchText, SHOW_WORD, topFrom, totalsOf, weekAge, weekWords, type Row, type Show } from './rank'
 import { RankList, ROOM, type Opens } from './RankList'
 import { readMarkets as readReport, type Asked } from './rankApi'
 import { RankRuleWindow } from './rules/RankRuleWindow'
@@ -83,6 +84,8 @@ function Page() {
     const text = p.toString().replace(/%2C/g, ','), href = text ? `?${text}` : '?'
     if (push) router.push(href, { scroll: false }); else router.replace(href, { scroll: false })
   }, [router])
+
+  const keepPart = useLastPart('rank-share', 'view', VIEW_NAMES.slice(1), put)
 
   // ── where: a share belongs to one market ──
   const { on: amazon, markets } = useMemo(() => whereAsked('amazon', where), [where]), onlyEbay = !amazon && whereAsked('ebay', where).on, { readMarkets, ready: accounts, error: accountsUnread } = useAdsMarketplace(), noAccount = accounts && !accountsUnread && !readMarkets.length
@@ -162,7 +165,7 @@ function Page() {
   ]
 
   // ── small pieces of the page ──
-  const viewSwitch = { views: VIEWS, view, onView: (n: string) => goView(n as View) }, dims = scopeDims(filter), one = (k: 'product' | 'portfolio' | 'campaign'): FilterDimension => ({ key: k, label: dims[k].label, kind: 'listbox', options: (dims[k] as { options: { value: string; label: string }[] }).options, value: filter.picks[k][0] ?? '', onChange: (n: string) => filter.clear(n ? { [k]: n } : {}), searchable: true, heldReason: (dims[k] as { heldReason?: string }).heldReason }) as FilterDimension
+  const viewSwitch = { views: VIEWS, view, onView: (n: string) => { keepPart(n === 'keywords' ? null : n); goView(n as View) } }, dims = scopeDims(filter), one = (k: 'product' | 'portfolio' | 'campaign'): FilterDimension => ({ key: k, label: dims[k].label, kind: 'listbox', options: (dims[k] as { options: { value: string; label: string }[] }).options, value: filter.picks[k][0] ?? '', onChange: (n: string) => filter.clear(n ? { [k]: n } : {}), searchable: true, heldReason: (dims[k] as { heldReason?: string }).heldReason }) as FilterDimension
   const listDim: FilterDimension = { key: 'list', label: 'List', kind: 'listbox', value: isMarket ? (listAt && listAt !== 'all' ? list?.id ?? '' : '') : listAt === 'all' ? 'all' : list?.id ?? '', onChange: (n: string) => { clearActs(); put({ list: n || null }) }, options: [...(isMarket ? [] : lists && lists.length > 1 ? [{ value: 'all', label: 'All my lists' }] : []), ...(lists ?? []).map((l) => ({ value: l.id, label: l.name, count: l.words.length }))] } as FilterDimension
   const fresh = rulesRead.error && rulesRead.a && view === 'rules' ? { tone: 'danger' as const, word: 'Not updating' } : d.error && d.rows ? { tone: 'danger' as const, word: 'Not updating' } : d.reading ? { tone: 'info' as const, word: 'Reading…' } : d.at ? { tone: 'success' as const, word: `Checked ${relWords(new Date(d.at).toISOString())}` } : null, pill = fresh && <span title={fresh.tone === 'danger' ? 'The last try failed. You see the numbers of before.' : undefined}><Pill tone={fresh.tone} dot size="sm">{fresh.word}</Pill></span>
   const saidLine = said && <div className="ads-h-news"><Banner tone={said.tone} title={<Wraps>{said.words}</Wraps>} onDismiss={() => setSaid(null)} action={said.back && <Button size="sm" heldReason={backing ? 'Taking back…' : null} onClick={() => void (async () => { setBacking(true); const r = await said.back!(); setBacking(false); setSaid(r) })()}><Undo2 size={13} aria-hidden /> Take back</Button>}>{said.back ? 'It counts from the next check.' : undefined}</Banner></div>
@@ -188,7 +191,7 @@ function Page() {
       : isMarket && a && !shown ? <EmptyState icon={<Radar size={26} aria-hidden />} title={`Amazon sent no report for ${land} yet`} description="It needs your registered brand and a product on sale there. The first week comes about 10 days after it ends." action={<Button onClick={() => openWin('about')}>About these numbers</Button>} />
         : counts && !counts[show] && show !== 'all' ? <EmptyState title={`Nothing stands under “${SHOW_WORD[show]}”`} description="When there is one, it stands here." action={<Button size="sm" onClick={() => goShow('all')}>Show all</Button>} /> : undefined
   const connect = <EmptyState icon={<Store size={26} aria-hidden />} title="Connect your Amazon Ads account first" description="Nexus reads your searches from Amazon. It takes about 2 minutes, and the first week comes in some days." action={<Button variant="primary" asChild><AdsLink href={ACCOUNTS}>Connect Amazon Ads</AdsLink></Button>} />
-  const refused = periods.filter((k) => k.refused), rulesSay = strip && <div className="ads-dataline ads-r-say"><Info size={14} aria-hidden /><span className="say">{used.length ? <>The rules use {used.map((k, i) => <span key={k.marketplace}>{i > 0 && ', '}<b>{marketName(k.marketplace)}, week {joined(weekWords(k.week!))}</b></span>)}. </> : <b>No market has a week that is new enough, so these rules move no bid. </b>}{refused.length > 0 && <><b>{refused.map((k) => marketName(k.marketplace)).join(', ')} {refused.length === 1 ? 'is' : 'are'} left out:</b> no full week that is new enough, so no bid moves there. </>}{stripOf && stripOf.measured > 0 && <>To choose a good limit: of your {int(stripOf.enabledKeywords)} keywords{codes.length === 1 ? ` in ${land}` : ''}, <b>{int(stripOf.measured)} have a share</b>. The middle one is <b>{pct(stripOf.medianPct, 2)}</b>, and <b>{int(stripOf.underOnePct)} are under 1%</b>.</>}</span><Button size="sm" variant="link" onClick={() => openWin('about')}>About these numbers</Button></div>
+  const refused = periods.filter((k) => k.refused), rulesSay = strip && <div className="ads-dataline ads-r-say"><Info size={14} aria-hidden /><span className="say">{used.length ? <>The rules use {byWeek(used).map(({ week: w, markets }, i) => <span key={w}>{i > 0 && ', '}<b>week {joined(weekWords(w))}</b> in {markets.map(marketName).join(', ').replace(/, ([^,]*)$/, ' and $1')}</span>)}. </> : <b>No market has a week that is new enough, so these rules move no bid. </b>}{refused.length > 0 && <><b>{refused.map((k) => marketName(k.marketplace)).join(', ')} {refused.length === 1 ? 'is' : 'are'} left out:</b> no full week that is new enough, so no bid moves there. </>}{stripOf && stripOf.measured > 0 && <>To choose a good limit: of your {int(stripOf.enabledKeywords)} keywords{codes.length === 1 ? ` in ${land}` : ''}, <b>{int(stripOf.measured)} have a share</b>. The middle one is <b>{pct(stripOf.medianPct, 2)}</b>, and <b>{int(stripOf.underOnePct)} are under 1%</b>.</>}</span><Button size="sm" variant="link" onClick={() => openWin('about')}>About these numbers</Button></div>
   const newRules = [{ label: 'Rule about our share', note: 'Bid more where buyers do not see us, less where we lead', href: makerHref('sov', { market: ruleMarket }) }, { label: 'Rule about searches', note: 'Bid more when more people search for a word', href: makerHref('keyword-tracker', { market: ruleMarket }) }]
 
   return (

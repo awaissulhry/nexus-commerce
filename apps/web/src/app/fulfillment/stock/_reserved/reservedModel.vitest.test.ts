@@ -17,18 +17,23 @@ function hold(over: Partial<ApiReservation>): ApiReservation {
 
 describe('reserved address', () => {
   it('reads the tab (?kind=), search, type and location; writes back only what differs', () => {
-    const s = parseReservedParams('kind=expired&q=gale&type=damaged,manual,nope&location=IT-MAIN&page=2&product=X')
-    expect(s).toEqual({ kind: 'expired', q: 'gale', type: ['manual', 'damaged'], location: ['IT-MAIN'], page: 2, pageSize: 50 })
+    const s = parseReservedParams('kind=expired&q=gale&type=damaged,manual,nope&location=IT-MAIN&source=hand,EBAY,moon&page=2&product=X')
+    expect(s).toEqual({ kind: 'expired', q: 'gale', type: ['manual', 'damaged'], location: ['IT-MAIN'], source: ['EBAY', 'HAND'], page: 2, pageSize: 50 })
     expect(serializeReservedParams(DEFAULT_RESERVED_PARAMS)).toBe('')
-    expect(serializeReservedParams(s, 'product=X')).toBe('product=X&kind=expired&q=gale&type=manual%2Cdamaged&location=IT-MAIN&page=2')
+    expect(serializeReservedParams(s, 'product=X')).toBe('product=X&kind=expired&q=gale&type=manual%2Cdamaged&location=IT-MAIN&source=EBAY%2CHAND&page=2')
     expect(parseReservedParams('kind=holds').kind).toBe('active')
-    expect(reservedFiltersOn(s)).toBe(3)
-    expect(clearedReserved(s)).toMatchObject({ kind: 'expired', q: '', type: [], location: [], page: 1 })
+    expect(reservedFiltersOn(s)).toBe(4)
+    expect(clearedReserved(s)).toMatchObject({ kind: 'expired', q: '', type: [], location: [], source: [], page: 1 })
   })
 
   it('reads the open set as status=active (expired inside) and the settled tabs as they are', () => {
     expect(reservationsQuery('expired', 200, null)).toBe('status=active&limit=200')
     expect(reservationsQuery('consumed', 50, 'c/1')).toBe('status=consumed&limit=50&cursor=c%2F1')
+  })
+
+  it('a settled tab takes the filters to the server: it is paged there', () => {
+    const s = parseReservedParams('kind=consumed&q=902-7&type=order,fbaSend&location=IT-MAIN&source=ebay')
+    expect(decodeURIComponent(reservationsQuery(s.kind, 50, null, s))).toBe('status=consumed&limit=50&kind=order,fbaSend&location=IT-MAIN&source=EBAY&q=902-7')
   })
 })
 
@@ -56,6 +61,14 @@ describe('reserved rows', () => {
     expect(fba).toMatchObject({ source: 'Outbound', forWords: 'FBA15K2', canRelease: false })
     // Inbound's QC hold is released on Inbound, not here.
     expect(reservedRow(hold({ reason: 'QC_HOLD' }))).toMatchObject({ kindWord: 'Inbound QC', canRelease: false, settlesBy: 'Released on Inbound › QC' })
+  })
+
+  it('made by hand: by whom and the note; never an id', () => {
+    const made = (over: Partial<ApiReservation>) => reservedRow(hold(over))
+    expect(made({ reason: 'PROMOTION', madeBy: { actor: 'cmabcdefghijklmnopqrstuvw', name: 'Anna Test', note: 'for the window' } })).toMatchObject({ source: 'By hand', sourceId: 'HAND', forWords: 'Promotion', forLine: 'by Anna Test · for the window' })
+    expect(made({ madeBy: { actor: 'cmabcdefghijklmnopqrstuvw', name: null, note: null } }).forLine).toBe('by A team member')
+    expect(made({ madeBy: { actor: 'manual-reserve', name: null, note: null } }).forLine).toBeNull()
+    expect(made({}).forLine).toBeNull()
   })
 
   it('a settled hold offers nothing', () => {
@@ -90,6 +103,9 @@ describe('the open set', () => {
     expect(openRows(rows, { ...DEFAULT_RESERVED_PARAMS, kind: 'expired' }).map((r) => r.id)).toEqual(['e'])
     expect(openRows(rows, { ...DEFAULT_RESERVED_PARAMS, type: ['order'] }).map((r) => r.id)).toEqual(['b', 'c'])
     expect(openRows(rows, { ...DEFAULT_RESERVED_PARAMS, location: ['IT-RICCIONE'] })).toEqual([])
+    const sold = reservedRow(hold({ id: 'f', reason: 'OPEN_ORDER', orderId: 'o2', order: { channel: 'EBAY', channelLabel: 'eBay', marketplace: 'IT', number: '11-1' } }))
+    expect(openRows([...rows, sold], { ...DEFAULT_RESERVED_PARAMS, source: ['EBAY'] }).map((r) => r.id)).toEqual(['f'])
+    expect(openRows([...rows, sold], { ...DEFAULT_RESERVED_PARAMS, source: ['HAND'] }).map((r) => r.id)).toEqual(['a', 'd'])
   })
 
   it('adds up the tiles', () => {

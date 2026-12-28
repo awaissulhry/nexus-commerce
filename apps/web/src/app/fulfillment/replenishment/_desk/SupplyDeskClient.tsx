@@ -10,7 +10,7 @@
  *               Amazon only · Both, at-risk counts per lane)
  *   Cards       by the page that acts (countsByPage; Out of them red), each opens that page; phone: one line
  *   Grid        Product · Level + where · Own cover · Amazon cover · pipeline dots · Next step · Acts in · open;
- *               toolbar = count · search · Level · Where · Acts in (held) · Brand (held) · Sort | Views · Columns · Export
+ *               toolbar = count · search · Level · Where · Acts in · Brand · Sort | Views · Columns · Export
  *               (the sizes of one product stand under it; the product's row shows its worst size)
  *   Phone       the same rows as cards (the DS card list), the page that acts at the card's foot
  *
@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Boxes, Inbox, Package, RefreshCw, Search, Truck, Users } from 'lucide-react'
-import type { SupplyListRow, SupplyStatus, SupplyWhich } from '@nexus/shared/supply-status'
+import { SUPPLY_PAGES, type SupplyListRow, type SupplyStatus, type SupplyWhich } from '@nexus/shared/supply-status'
 import { Banner, EmptyState, MetricStrip, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, NexusGrid, SkuTag,
@@ -41,7 +41,6 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import type { SupplyListAnswer } from '../../_area/supply/stockSupplyModel'
 import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import { windowHref as areaWindowHref } from '../../_area/window/windowParam'
-import { comingLater } from '../../_lib/heldWords'
 import { keyHintWords } from '../../_lib/keyHintWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
@@ -59,7 +58,7 @@ import { ReplFrame } from '../_shell/ReplShell'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, NextWords, deskColumns, type DeskRow, type DeskVerbs } from './deskColumns'
 import {
   AT_RISK_LEVELS, DEFAULT_DESK, DESK_FAMILY, SORT_CHOICES, WHERE_LANES, actsInWords, addressHasDeskKeys, atRiskSummary, deskAddress, deskCsv,
-  deskListUrl, deskQuery, hasFilters, pageCards, pageCardsLine, sendPress, shownSize, shownWords, whereChips, whereCountsOf, worstWords,
+  actsInOptions, brandOptions, deskListUrl, deskQuery, hasFilters, pageCards, pageCardsLine, sendPress, shownSize, shownWords, whereChips, whereCountsOf, worstWords,
   type AtRiskLevel, type DeskSort, type DeskState,
 } from './deskModel'
 import s from './desk.module.css'
@@ -67,10 +66,6 @@ import s from './desk.module.css'
 export const DESK_PATH = `${REPL_ROOT}/supply-desk`
 const TITLE = 'Supply desk'
 const SUBTITLE = 'Every SKU at risk, own and at Amazon, and the page that takes the next step'
-const HELD = {
-  actsIn: comingLater('you cannot filter by page yet. The cards above show the counts'),
-  brand: comingLater('you cannot filter by brand yet'),
-}
 const rowIdOf = (d: DeskRow) => d.id
 const isFamily = (d: DeskRow) => d.kind === 'family'
 const sizesOf = (d: DeskRow) => childrenOfFamily(d, DESK_FAMILY)
@@ -80,7 +75,7 @@ const PAGE_ICON = { replenishment: RefreshCw, inbound: Package, stock: Boxes, ou
 /** Export reads every matching row, a page of 200 at a time, at most this many. */
 const EXPORT_MAX = 2_000
 
-type ViewState = Pick<DeskState, 'levels' | 'where' | 'sort' | 'pageSize'>
+type ViewState = Pick<DeskState, 'levels' | 'where' | 'actsIn' | 'brands' | 'sort' | 'pageSize'>
 
 /** The window's keys stay in the address while the page's own state changes. */
 function withWindowKeys(next: string, current: string): string {
@@ -121,7 +116,7 @@ function SupplyDeskPage() {
 
   // ── Reads: the list (its countsByWhere feeds the Where chips); live on supply.status_changed ──
   const inbound = useInboundEvents()
-  const list = usePolledList<Omit<SupplyListAnswer, 'rows'> & { rows: SupplyListRow[];  outByPage?: Record<string, number>; countsByWhere?: Partial<Record<SupplyWhich, number>> }>({ url: on ? deskListUrl(state) : null, intervalMs: 60_000 })
+  const list = usePolledList<Omit<SupplyListAnswer, 'rows'> & { rows: SupplyListRow[]; brands?: Array<{ name: string; count: number }>; outByPage?: Record<string, number>; countsByWhere?: Partial<Record<SupplyWhich, number>> }>({ url: on ? deskListUrl(state) : null, intervalMs: 60_000 })
   const refresh = useCallback(() => { list.refetch() }, [list])
   const refreshRef = useRef(refresh)
   refreshRef.current = refresh
@@ -174,7 +169,7 @@ function SupplyDeskPage() {
   const gridState = useGridState<ViewState>({
     surface: 'replenishment-supply-desk',
     baseUrl: getBackendUrl(),
-    getPageState: () => ({ levels: stateRef.current.levels, where: stateRef.current.where, sort: stateRef.current.sort, pageSize: stateRef.current.pageSize }),
+    getPageState: () => { const { levels, where, actsIn, brands, sort, pageSize } = stateRef.current; return { levels, where, actsIn, brands, sort, pageSize } },
     applyPageState: (v) => {
       const first = !appliedOnce.current
       appliedOnce.current = true
@@ -183,6 +178,9 @@ function SupplyDeskPage() {
         ...q,
         levels: AT_RISK_LEVELS.filter((l) => (v?.levels ?? []).includes(l)),
         where: v?.where && (WHERE_LANES as readonly string[]).includes(v.where) ? v.where : null,
+        // A view saved before these two filters has none of them.
+        actsIn: SUPPLY_PAGES.filter((p) => (v?.actsIn ?? []).includes(p)),
+        brands: (v?.brands ?? []).filter((b) => typeof b === 'string'),
         sort: SORT_CHOICES.some((c) => c.value === v?.sort) ? (v!.sort as DeskSort) : DEFAULT_DESK.sort,
         pageSize: typeof v?.pageSize === 'number' ? v.pageSize : q.pageSize,
         page: 1,
@@ -310,15 +308,21 @@ function SupplyDeskPage() {
       options: whereChips(whereCounts).map((c) => ({ value: c.value ?? '', label: c.label, ...(c.count != null ? { count: c.count } : {}) })),
       onChange: (next) => setWhere((WHERE_LANES as readonly string[]).includes(next) ? (next as SupplyWhich) : null),
     },
-    { key: 'actsIn', label: 'Acts in', kind: 'multiselect', value: [], options: [], onChange: () => {}, heldReason: HELD.actsIn },
-    { key: 'brand', label: 'Brand', kind: 'multiselect', value: [], options: [], onChange: () => {}, heldReason: HELD.brand },
+    {
+      key: 'actsIn', label: 'Acts in', kind: 'multiselect', allLabel: 'Every page', value: state.actsIn, options: actsInOptions(cards),
+      onChange: (next) => setState((q) => ({ ...q, actsIn: SUPPLY_PAGES.filter((p) => next.includes(p)), page: 1 })),
+    },
+    {
+      key: 'brand', label: 'Brand', kind: 'multiselect', allLabel: 'Every brand', searchable: true, value: state.brands, options: brandOptions(answer?.brands, state.brands),
+      onChange: (next) => setState((q) => ({ ...q, brands: [...next], page: 1 })),
+    },
   ]
   const sortChip = {
     options: SORT_CHOICES.map((c) => ({ ...c })),
     value: state.sort,
     onChange: (next: string) => setState((q) => ({ ...q, sort: (SORT_CHOICES.find((c) => c.value === next)?.value ?? 'level'), page: 1 })),
   }
-  const activeCount = (state.levels.length ? 1 : 0) + (state.where ? 1 : 0) + (state.q ? 1 : 0)
+  const activeCount = (state.levels.length ? 1 : 0) + (state.where ? 1 : 0) + (state.actsIn.length ? 1 : 0) + (state.brands.length ? 1 : 0) + (state.q ? 1 : 0)
 
   // ── Pieces ──
   const readFailed = <ReadError thing="the supply status" error={list.error} shown={false} onRetry={refresh} reading={list.loading} />

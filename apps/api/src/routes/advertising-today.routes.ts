@@ -21,8 +21,8 @@
  */
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { ADS_TODAY_FROM, ADS_TODAY_MAKERS, ADS_TODAY_VIEWS, type AdsTodayAlerts, type AdsTodayAsks, type AdsTodayValue } from '@nexus/shared/ads-today'
-import { FIELDS } from '@nexus/shared/permissions'
+import { ADS_TODAY_FROM, ADS_TODAY_MAKERS, ADS_TODAY_VIEWS, type AdsTodayAlerts, type AdsTodayAsk, type AdsTodayAsks, type AdsTodayValue } from '@nexus/shared/ads-today'
+import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { csvDocument } from '../lib/csv.js'
 import { inboxViewer } from '../services/agent-fleet/approval-inbox.service.js'
 import { addCustomEvent } from '../services/advertising/ads-events.service.js'
@@ -31,20 +31,23 @@ import { limitsList } from '../services/advertising/today/alerts-pure.js'
 import { answerAsks } from '../services/advertising/today/answers.js'
 import { asksOf } from '../services/advertising/today/asks.js'
 import { healthNow } from '../services/advertising/today/helpers.js'
-import { IDEAS_BODY, yesToIdeas } from '../services/advertising/today/ideas.js'
+import { IDEAS_BODY, yesToIdeas, type IdeaAnswer } from '../services/advertising/today/ideas.js'
 import { judgeNow, kindsNow } from '../services/advertising/today/kinds.js'
-import { logHead, logLines, logOf, type LogQuery } from '../services/advertising/today/log.js'
+import { LOG_SORTS, logHead, logLines, logOf, type LogQuery } from '../services/advertising/today/log.js'
 import { LIMITS_BODY, limitsNow, mark, MARKS_BODY, setLimits } from '../services/advertising/today/marks.js'
 import { runLines, runsOf } from '../services/advertising/today/runs.js'
 import { weekOf, weeksOf } from '../services/advertising/today/weeks.js'
+import { withoutAmounts } from '../services/advertising/makers/money.js'
+import { changedWithoutAmounts } from '../services/advertising/yes-shown.js'
 import { romeMidnight } from '../services/advertising/top-bar/top-bar.service.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { pressHooks } from '../services/advertising/person-window.js'
 import { answerWithoutLimit } from '../lib/auth/limit-words.js'
 import { DAY, answer, rightsOf } from './advertising-manager.routes.js'
+import { hasPermission } from '../lib/auth/rbac.js'
 import { seesRight } from '../lib/auth/sees-money.js'
 
-const QUESTIONS = z.object({ from: z.enum(ADS_TODAY_FROM), view: z.enum(ADS_TODAY_VIEWS).default('waiting') })
+const QUESTIONS = z.object({ from: z.enum(ADS_TODAY_FROM), view: z.enum(ADS_TODAY_VIEWS).default('waiting'), older: z.enum(['1']).optional().transform((v) => v === '1') })
 const ANSWERS = z.object({
   say: z.enum(['no', 'quiet', 'again', 'wake', 'done']), days: z.number().int().min(1).max(365).nullable().default(null),
   items: z.array(z.object({ from: z.enum(ADS_TODAY_FROM), ref: z.string().min(1).max(300), label: z.string().max(300).optional() })).min(1).max(1000),
@@ -65,8 +68,8 @@ export function spanOf(q: { from?: string; to?: string }, now = new Date()): { f
 const text = z.string().max(200).optional().transform((s) => s || null)
 const LOG = SPAN.extend({
   hourly: on, channels: list(), markets: list(), at: list(), maker: list(ADS_TODAY_MAKERS), what: list(), went: list(), by: z.string().max(8000).optional().transform((s) => s || null), campaign: text, portfolio: text, product: text, help: list(['better', 'same', 'worse', 'few'] as const), q: z.string().max(200).default(''), back: on, noname: on, noreason: on,
-  page: z.coerce.number().int().min(1).max(1000).default(1), per: z.coerce.number().int().min(1).max(200).default(50),
-}).transform((q): LogQuery => ({ ...spanOf(q), hourly: q.hourly, channels: q.channels.length ? q.channels : null, markets: q.markets.length ? q.markets : null, places: q.at.length ? q.at : null, maker: q.maker, what: q.what, went: q.went, by: q.by, campaign: q.campaign, portfolio: q.portfolio, product: q.product, help: q.help, q: q.q, canBack: q.back, noName: q.noname, noReason: q.noreason, page: q.page, per: q.per }))
+  page: z.coerce.number().int().min(1).max(1000).default(1), per: z.coerce.number().int().min(1).max(200).default(50), sort: z.enum(LOG_SORTS).default('when'), dir: z.enum(['asc', 'desc']).default('desc'),
+}).transform((q): LogQuery => ({ ...spanOf(q), hourly: q.hourly, channels: q.channels.length ? q.channels : null, markets: q.markets.length ? q.markets : null, places: q.at.length ? q.at : null, maker: q.maker, what: q.what, went: q.went, by: q.by, campaign: q.campaign, portfolio: q.portfolio, product: q.product, help: q.help, q: q.q, canBack: q.back, noName: q.noname, noReason: q.noreason, page: q.page, per: q.per, sort: q.sort, dir: q.dir }))
 const personOf = (request: FastifyRequest): string => { const id = (request as { authUser?: { id?: string } }).authUser?.id, asked = request.headers['x-actor-id']; return id ? `user:${id}` : typeof asked === 'string' && asked ? `user:${asked}` : 'operator' }
 
 /** Money under a name the shared list does not have. The sales here are those from ads, so one right opens all of it. */
@@ -75,19 +78,28 @@ export const ADS_TODAY_MONEY: Readonly<Record<string, string>> = Object.fromEntr
 const emptied = (v: unknown): unknown => (Array.isArray(v) ? v.map(emptied) : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Object.prototype.hasOwnProperty.call(ADS_TODAY_MONEY, k) ? null : emptied(x)])) : v)
 /** Money a person may not see leaves the answer: the sums, the bids and the reasons, which name them. */
 function withoutMoney(a: AdsTodayAsks): AdsTodayAsks {
-  const hide = (v: AdsTodayValue | null | undefined): AdsTodayValue | null => (v?.unit === 'money' ? null : v ?? null)
-  return { ...a, items: a.items.map((i) => ({ ...i, stampMoney: undefined, says: undefined, now: hide(i.now), next: hide(i.next), why: null, checks: null, money: null, numbers: i.numbers && { ...i.numbers, spendCents: null, salesCents: null }, lands: i.lands.map((l) => ({ ...l, bidCents: null })), apply: undefined, noYes: i.noYes ?? 'no_money', done: i.done && { ...i.done, from: hide(i.done.from), to: hide(i.done.to), note: null, error: null } })) }
+  // The ad rate of eBay is what an ad costs, as a bid is.
+  const hide = (i: AdsTodayAsk, v: AdsTodayValue | null | undefined): AdsTodayValue | null => (v?.unit === 'money' || i.does === 'rate' ? null : v ?? null)
+  // The list comes with the most money first: that order would tell it. The oldest question first, then.
+  return { ...a, items: [...a.items].sort((x, y) => (a.view === 'waiting' ? x.askedAt.localeCompare(y.askedAt) || x.id.localeCompare(y.id) : 0)).map((i) => ({ ...i, stampMoney: undefined, says: undefined, now: hide(i, i.now), next: hide(i, i.next), goal: i.does === 'rate' ? null : i.goal, why: null, checks: null, money: null, numbers: i.numbers && { ...i.numbers, spendCents: null, salesCents: null }, lands: i.lands.map((l) => ({ ...l, bidCents: null })), apply: undefined, noYes: i.noYes ?? 'no_money', done: i.done && { ...i.done, from: hide(i, i.done.from), to: hide(i, i.done.to), note: null, error: null } })) }
 }
 
 /** What a sale of a listing leaves is a margin: the number itself, and the reasons of the rule that name it. */
 const withoutMargins = (a: AdsTodayAsks): AdsTodayAsks => ({ ...a, items: a.items.map((i) => (i.from !== 'ebay' ? i : { ...i, goal: null, leavesPct: undefined, leavesTax: undefined, why: i.why && /break-?even/i.test(i.why) ? null : i.why, checks: i.checks && /break_?even/i.test(i.checks) ? null : i.checks })) })
 
-/** The same for the alerts: that there is trouble may be seen, not what it costs, nor the bids a repair would write. */
-const alertsWithoutMoney = (a: AdsTodayAlerts): AdsTodayAlerts => ({ ...a, alerts: a.alerts.map((x) => ({ ...x, facts: { n: x.campaigns.length }, moneyCents: null, chart: null, choices: [] })), fixed: [], quiet: [] })
+/** A yes that was refused says why, often with an amount: "converted 2 orders (€…)". */
+const ideaWithoutMoney = (r: IdeaAnswer): IdeaAnswer => { const out = changedWithoutAmounts(r, false); return out.error ? { ...out, error: withoutAmounts(out.error) } : out }
+/** The same for the alerts: that there is trouble may be seen, not what it costs (nor by their order), nor the bids a repair would write. */
+const alertsWithoutMoney = (a: AdsTodayAlerts): AdsTodayAlerts => ({ ...a, alerts: [...a.alerts].sort((x, y) => Number(y.serious) - Number(x.serious) || x.id.localeCompare(y.id)).map((x) => ({ ...x, facts: { n: x.campaigns.length }, moneyCents: null, chart: null, choices: [] })), fixed: [], quiet: [] })
 /** Money in whole units for a spreadsheet; the rest as it is. */
 const valueOut = (unit: string, v: string | null): string => (v === null ? '' : unit === 'money' && Number.isFinite(Number(v)) ? (Number(v) / 100).toFixed(2) : v)
 const COLUMNS = ['when', 'shop', 'market', 'who', 'name', 'what', 'about', 'campaign', 'before', 'after', 'unit', 'currency', 'changes', 'at the shop', 'why', 'error']
 
+/** The questions of eBay's rules have a right of their own (`/ebay-ads/automation/proposals/decide`): no other door may be wider. Those of Amazon do not. */
+function mayAutomate(request: FastifyRequest): boolean {
+  if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return true
+  return !!request.__rbacResolved && hasPermission(request.__rbacResolved, FEATURES.adsAutomationManage)
+}
 /** What a product costs has a right of its own, beside the one of the ad spend. */
 const seesCosts = (request: FastifyRequest): boolean => rightsOf(request).adSpend && seesRight(request)(FIELDS.financialsCostsView)
 
@@ -107,8 +119,11 @@ const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
   app.get('/advertising/today/log.csv', async (request, reply) => {
     const q = LOG.safeParse(request.query)
     if (!q.success) return reply.code(400).send({ error: 'the query is not one this file takes' })
-    const may = rightsOf(request), all = await logLines(q.data, !may.adSpend, seesCosts(request)), lines = may.margins ? all : answerWithoutLimit(all), day = (d: Date) => d.toISOString().slice(0, 10)
-    const body = csvDocument(COLUMNS, lines.map((l) => [l.at, l.channel, l.market ?? '', l.maker, l.by ?? '', l.what, l.name, l.campaign?.name ?? '', valueOut(l.unit, l.before), valueOut(l.unit, l.after), l.unit, l.currency ?? '', l.count, l.went, l.why ?? '', l.error ?? '']))
+    const may = rightsOf(request), { lines: all, older, unread } = await logLines(q.data, !may.adSpend, seesCosts(request)), lines = may.margins ? all : answerWithoutLimit(all), day = (d: Date) => d.toISOString().slice(0, 10)
+    // A file goes on without its page: what is missing has to stand in it, and with a whole part missing there is none.
+    if (unread.some((part) => part !== 'hourly')) return reply.code(503).send({ error: `The file was not made: ${unread.join(', ')} could not be read. Try again.` })
+    const cut = older ? [[older, '', '', '', '', 'not in this file', 'Every change before this time: there are more in these days than one file holds. Choose fewer days.', '', '', '', '', '', '', '', '', '']] : []
+    const body = csvDocument(COLUMNS, [...lines.map((l) => [l.at, l.channel, l.market ?? '', l.maker, l.by ?? '', l.what, l.name, l.campaign?.name ?? '', valueOut(l.unit, l.before), valueOut(l.unit, l.after), l.unit, l.currency ?? '', l.count, l.went, l.why ?? '', l.error ?? '']), ...cut])
     return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="ads-changes_${day(q.data.from)}_${day(q.data.to)}.csv"`).header('Cache-Control', 'no-store').send(`\uFEFF${body}`)
   })
   app.get('/advertising/today/runs', (request, reply) => answer(reply, SPAN, request.query, async (q) => { const { from, to } = spanOf(q); return { from: from.toISOString(), to: to.toISOString(), runs: await runsOf(from, to) } }))
@@ -127,8 +142,8 @@ const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
     const row = await addCustomEvent({ note: b.words ? `${b.note}\n${b.words}` : b.note, ...(b.product ? { entityType: 'PRODUCT', entityId: b.product } : {}), userId: personOf(request), ...past })
     return { ok: true, id: row.id }
   }))
-  app.post('/advertising/today/answers', (request, reply) => answer(reply, ANSWERS, request.body, async (b) => ({ results: await answerAsks(b.say, b.items, { by: personOf(request), days: b.days }) })))
-  app.post('/advertising/today/ideas', { bodyLimit: 2 * 1024 * 1024 }, (request, reply) => answer(reply, IDEAS_BODY, request.body, async (b) => { const id = personOf(request); return { results: await yesToIdeas(b.ideas, stopWindowOf((request.body as { stopWindow?: string }).stopWindow), id === 'operator' ? undefined : id) } }))
+  app.post('/advertising/today/answers', (request, reply) => answer(reply, ANSWERS, request.body, async (b) => ({ results: await answerAsks(b.say, b.items, { by: personOf(request), days: b.days, mayEbay: mayAutomate(request) }) })))
+  app.post('/advertising/today/ideas', { bodyLimit: 2 * 1024 * 1024 }, (request, reply) => answer(reply, IDEAS_BODY, request.body, async (b) => { const id = personOf(request); const results = await yesToIdeas(b.ideas, stopWindowOf((request.body as { stopWindow?: string }).stopWindow), id === 'operator' ? undefined : id); return { results: rightsOf(request).adSpend ? results : results.map(ideaWithoutMoney) } }))
 }
 
 export default advertisingTodayRoutes

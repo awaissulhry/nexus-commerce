@@ -9,7 +9,8 @@ import { nowOf, roomRank } from '@nexus/shared/ads-room'
 import type { AdsTodayLog } from '@nexus/shared/ads-today'
 import { Banner, Disclosure, KeyValue, Modal } from '@/design-system/components'
 import { DetailModal, type DetailNav, type ReviewConflict } from '@/design-system/patterns'
-import { Button, Checkbox, Input, NumberStepper, SegmentedControl, Skeleton, Tag, Tooltip } from '@/design-system/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Skeleton, Tag, Tooltip } from '@/design-system/primitives'
+import { PercentStepper } from '../../../_parts/PercentStepper'
 import { FIELDS } from '@nexus/shared/permissions'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, marketName } from '../../../_frame'
@@ -32,6 +33,7 @@ import { ADS_ROOM_STEPS, closedWords, ENGINE, heldWords, LIMITS, logOf, mayPick,
 import { LookAndSave, type LookLine } from './LookAndSave'
 import { archiveHeld, lookNowEbay, runNow } from './saves'
 import { NEEDS_MONEY } from '../../../_shared/whole'
+import { BoxesOf, useBoxes } from '../../../_parts/boxes'
 
 export const HELPER_TABS = ['what', 'runs', 'did', 'limits'] as const
 export type HelperTab = (typeof HELPER_TABS)[number]
@@ -53,7 +55,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
 
   // ── what is changed and not saved ──
   const limits = (o?.limits ?? []).filter((l) => l.key in typed && typedOf(l.value, l.unit) !== typed[l.key]!.trim()), wrong = limits.find((l) => limitTyped(typed[l.key]!, l.unit) === undefined), n = (step !== h.step ? 1 : 0) + (order !== null && order !== h.order ? 1 : 0) + (moved ? 1 : 0) + limits.length
-  const why = held ?? (n === 0 ? 'Nothing is changed yet' : wrong ? `“${LIMIT[wrong.key]?.name ?? wrong.key}” needs a number` : where && whereOpen(where) ? 'Pick where it may act first' : moved && cover?.hit === 0 ? 'The place it may act in has 0 campaigns. Pick another one' : null)
+  const boxes = useBoxes(), why = held ?? (boxes.why ? boxes.why : n === 0 ? 'Nothing is changed yet' : wrong ? `“${LIMIT[wrong.key]?.name ?? wrong.key}” needs a number` : where && whereOpen(where) ? 'Pick where it may act first' : moved && cover?.hit === 0 ? 'The place it may act in has 0 campaigns. Pick another one' : null)
   const lines = (): LookLine[] => helperLines({ h, name, dial, step, order, limits: limits.map((l) => ({ now: l, next: limitTyped(typed[l.key]!, l.unit) ?? null })), place: moved && was && where && options.data ? { was, next: where, options: options.data, hit: cover?.hit ?? null } : null })
   /** All that is about to be written is read again: somebody else may have changed it a minute ago. */
   const check = async (): Promise<ReviewConflict[] | string> => {
@@ -81,7 +83,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
           <div className="ads-cr-gate"><Test v={o.proof.days} max={o.proof.daysNeeded} w="days old" /><Test v={o.proof.checks} max={o.proof.checksNeeded} w="looks" /><Test v={o.proof.finds} max={o.proof.findsNeeded} w={o.proof.finds === 1 || o.proof.findsNeeded === 1 ? 'find' : 'finds'} /></div>
           {o.proof.other.length > 0 && <p className="ads-check warn"><TriangleAlert size={14} aria-hidden /><span>Also missing: {o.proof.other.map((x) => plainWords(x)).join(', ')}.</span></p>}
           {h.ready ? step !== 'AUTO' && <span><Button size="sm" heldReason={held} onClick={() => setStep('AUTO')}><Zap size={13} aria-hidden /> Put it on Auto</Button></span> : <p className="say ads-muted">Days on Watch count too. After that you decide: nothing goes to Auto by itself.</p>}</section>}
-        {rule && <section><h4>Who wins</h4><div className="ads-cr-order"><NumberStepper size="sm" min={1} max={999} disabled={!!held} value={order ?? h.order ?? 100} onChange={setOrder} aria-label="Its place in the order" /><span>When two rules want the same thing, the lower number goes first. 100 is normal.</span></div></section>}
+        {rule && <section><h4>Who wins</h4><div className="ads-cr-order"><PercentStepper size="sm" min={1} max={999} disabled={!!held} value={order ?? h.order ?? 100} onChange={setOrder} aria-label="Its place in the order" /><span>When two rules want the same thing, the lower number goes first. 100 is normal.</span></div></section>}
       </div>
       <div className="ads-cr-box">
         <section><h4>Where it may act</h4>
@@ -119,7 +121,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
   const says = o?.says ? plainWords(o.says) || o.says : h.key ? ENGINE[h.key]?.says ?? 'Part of Nexus' : h.channel === 'ebay' ? 'A rule of eBay' : undefined
   const startHeld = heldRun ?? (h.step === 'OFF' ? 'It is off. Put it on another step first' : h.channel === 'ebay' ? null : !o?.run ? 'It cannot be started by hand' : o.run.held ? told(o.run.held) : null), shelfHeld = held ?? archiveHeld(h)
   return (
-    <>
+    <BoxesOf boxes={boxes}>
       <DetailModal open onClose={onClose} title={<Wraps>{name}</Wraps>} subtitle={says && <Wraps>{says}</Wraps>} nav={nav} activeTab={tab} onTabChange={(t) => onTab(t as HelperTab)}
         meta={<><Tag tone={now.step === 'AUTO' ? 'positive' : now.step === 'OFF' ? 'neutral' : 'info'}>{WORD[now.step]}</Tag><Tag>{h.channel === 'ebay' ? 'Rule of eBay' : h.kind === 'rule' ? 'Rule' : h.kind === 'brain' ? 'Brain' : 'Helper of Nexus'}</Tag><Tag>{h.market ? marketName(h.market) : 'All markets'}</Tag>{h.reach && <Tag>{h.reach.n} of {h.reach.of} campaigns</Tag>}</>}
         actions={h.kind === 'rule' ? <>{h.channel === 'ebay' ? <Button size="sm" heldReason={startHeld} onClick={() => setRun(true)}><Play size={13} aria-hidden /> Look now…</Button> : h.href && <Button size="sm" asChild><AdsLink href={`${h.href}&tab=try`}>Try it</AdsLink></Button>}{h.href && <Button size="sm" asChild><AdsLink href={h.href}><Pencil size={13} aria-hidden /> Change the rule</AdsLink></Button>}</>
@@ -137,7 +139,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
       {look && <LookAndSave lines={lines()} title={`Look and save ${plural(n, 'change')}`} saveLabel={`Save ${n}`} summary={`“${name}”. It counts from its next look. You can put it back at any time.`} ack={step === 'AUTO' && h.step !== 'AUTO' ? 'I understand: it changes my ads by itself from its next look.' : 'I understand: it may do more than now.'} check={check} onClose={() => setLook(false)}
         onChanged={(saved) => { onSaved(saved.includes('step') ? [h.id] : []); if (saved.includes('order')) setOrder(null); if (saved.includes('where')) setWhere(null); setTyped((t) => Object.fromEntries(Object.entries(t).filter(([k]) => !saved.includes(k)))); void one.again(); void stored.again() }} />}
       {run && <RunWindow name={name} what={runSays(h, h.step, nowOf(h, h.step, dial))} onClose={() => setRun(false)} go={() => (h.channel === 'ebay' ? lookNowEbay(ruleId) : runNow(o!.run!.job))} onDone={() => { setRun(false); setRan(true); onTab('runs'); window.setTimeout(() => void one.again(), 2500) }} />}
-    </>
+    </BoxesOf>
   )
 }
 function Test({ v, max, w }: { v: number; max: number; w: string }) { const ok = v >= max, I = ok ? CheckCircle2 : Circle; return <span data-ok={ok}><I size={14} aria-label={ok ? 'done' : 'not yet'} /><b>{ok && v > max ? v.toLocaleString('en-GB') : `${v} of ${max}`}</b> {w}<i aria-hidden><u style={{ width: `${Math.min(100, (v / max) * 100)}%` }} /></i></span> }

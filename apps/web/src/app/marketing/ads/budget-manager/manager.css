@@ -56,6 +56,7 @@
 .ads-m-map .tile:empty { padding: 0; }
 .ads-m-map .tile[aria-pressed='true'] { outline: 2px solid var(--nds-primary); outline-offset: -2px; }
 .ads-m-map .t .moon { position: absolute; right: 4px; bottom: 4px; }
+.ads-m-map .t[data-low] .tile > :last-child { max-width: calc(100% - 14px); }
 .ads-m-map-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-16); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .ads-m-map-key span { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 .ads-m-map-key i { width: 14px; height: 14px; border-radius: var(--nds-radius-xs); background: color-mix(in srgb, var(--c) var(--m), var(--nds-surface)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--nds-border)); }

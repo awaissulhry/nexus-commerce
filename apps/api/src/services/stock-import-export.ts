@@ -81,24 +81,13 @@ export function summarizeControlState(
   return { follow: 'Follow' }
 }
 
-export async function buildStockExport(locationCode: string) {
-  const location = await prisma.stockLocation.findUnique({
-    where: { workspace_code: workspaceKey({ code: locationCode }) },
-    select: { id: true, type: true },
+/** Every product that holds its own stock, with how its own listings follow it: the rows of both stock files. */
+async function exportedProducts() {
+  const products = await prisma.product.findMany({
+    where: { deletedAt: null, isParent: false },
+    select: { id: true, sku: true, name: true, ean: true },
+    orderBy: { sku: 'asc' },
   })
-  if (!location) return null
-  const [products, levels] = await Promise.all([
-    prisma.product.findMany({
-      where: { deletedAt: null, isParent: false },
-      select: { id: true, sku: true, name: true, ean: true },
-      orderBy: { sku: 'asc' },
-    }),
-    prisma.stockLevel.findMany({
-      where: { locationId: location.id, variationId: null },
-      select: { productId: true, quantity: true, reserved: true, available: true },
-    }),
-  ])
-  const byProduct = new Map(levels.map((l) => [l.productId, l] as const))
   // SC.4 — control-state columns so an exported sheet is a faithful snapshot
   // that round-trips through the import's follow/buffer columns.
   const controlListings = await prisma.channelListing.findMany({
@@ -115,15 +104,59 @@ export async function buildStockExport(locationCode: string) {
     arr.push({ followMasterQuantity: cl.followMasterQuantity, syncPaused: cl.syncPaused, stockBuffer: cl.stockBuffer ?? 0 })
     ctrlByProduct.set(cl.productId, arr)
   }
+  return products.map((p) => {
+    const ctrl = ctrlByProduct.get(p.id) ?? []
+    return { ...p, follow: summarizeControlState(ctrl).follow, buffer: ctrl.reduce((mx, c) => Math.max(mx, c.stockBuffer), 0) }
+  })
+}
+
+export async function buildStockExport(locationCode: string) {
+  const location = await prisma.stockLocation.findUnique({
+    where: { workspace_code: workspaceKey({ code: locationCode }) },
+    select: { id: true, type: true },
+  })
+  if (!location) return null
+  const [products, levels] = await Promise.all([
+    exportedProducts(),
+    prisma.stockLevel.findMany({
+      where: { locationId: location.id, variationId: null },
+      select: { productId: true, quantity: true, reserved: true, available: true },
+    }),
+  ])
+  const byProduct = new Map(levels.map((l) => [l.productId, l] as const))
   return {
     headers: ['sku', 'quantity', 'name', 'ean', 'reserved', 'available', 'follow', 'buffer'],
     textCols: [0, 3, 6],
     rows: products.map((p) => {
       const l = byProduct.get(p.id)
-      const ctrl = ctrlByProduct.get(p.id) ?? []
-      const { follow } = summarizeControlState(ctrl)
-      const buffer = ctrl.reduce((mx, c) => Math.max(mx, c.stockBuffer), 0)
-      return [p.sku, l?.quantity ?? 0, p.name, p.ean ?? '', l?.reserved ?? 0, l?.available ?? 0, follow, buffer]
+      return [p.sku, l?.quantity ?? 0, p.name, p.ean ?? '', l?.reserved ?? 0, l?.available ?? 0, p.follow, p.buffer]
+    }),
+  }
+}
+
+/**
+ * One file with every own warehouse beside each other: one line per product, its sums first, then three columns per warehouse. For
+ * reading, not for the import: a file is imported into ONE location, so no column here is called "quantity".
+ * Amazon FBA and Shopify are not in it, as in the file of one location: their numbers are Amazon's and Shopify's.
+ */
+export async function buildAllStockExport() {
+  const places = await prisma.stockLocation.findMany({ where: { type: 'WAREHOUSE', isActive: true }, select: { id: true, code: true }, orderBy: { code: 'asc' } })
+  const [products, levels] = await Promise.all([
+    exportedProducts(),
+    prisma.stockLevel.findMany({
+      where: { locationId: { in: places.map((l) => l.id) }, variationId: null },
+      select: { productId: true, locationId: true, quantity: true, reserved: true, available: true },
+    }),
+  ])
+  const at = new Map(levels.map((l) => [`${l.productId} ${l.locationId}`, l] as const))
+  return {
+    headers: ['sku', 'name', 'ean', 'on hand (all)', 'reserved (all)', 'available (all)',
+      ...places.flatMap((l) => [`${l.code} on hand`, `${l.code} reserved`, `${l.code} available`]), 'follow', 'buffer'],
+    textCols: [0, 2],
+    rows: products.map((p) => {
+      const mine = places.map((l) => at.get(`${p.id} ${l.id}`) ?? { quantity: 0, reserved: 0, available: 0 })
+      const sum = (of: 'quantity' | 'reserved' | 'available') => mine.reduce((t, l) => t + l[of], 0)
+      return [p.sku, p.name, p.ean ?? '', sum('quantity'), sum('reserved'), sum('available'), ...mine.flatMap((l) => [l.quantity, l.reserved, l.available]), p.follow, p.buffer]
     }),
   }
 }

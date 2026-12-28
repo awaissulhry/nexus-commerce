@@ -116,7 +116,7 @@
 
 /* ── ST-14 History (S18) ── */
 .historyTab { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
-.chartLater { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px dashed var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); font-size: var(--nds-font-size-sm); }
+.dayChart { display: flex; flex-direction: column; color: var(--nds-text); gap: var(--nds-space-6); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); font-size: var(--nds-font-size-sm); min-width: 0; }
 .before { color: var(--nds-text-2); text-decoration: line-through; }
 
 /* ── ST-14 Excel round trip (S18b) ── */

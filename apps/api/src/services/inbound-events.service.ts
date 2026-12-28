@@ -61,7 +61,7 @@ const bus = createCrossReplicaBus<InboundEvent>({
 })
 
 /** Changes of a shipment that move no goods and no date. */
-const PAPER_ONLY = new Set(['photos', 'attachment', 'costs', 'compliance'])
+const PAPER_ONLY = new Set(['photos', 'attachment', 'attachment-removed', 'costs', 'compliance'])
 
 export function publishInboundEvent(event: InboundEvent): void {
   bus.publish(event)

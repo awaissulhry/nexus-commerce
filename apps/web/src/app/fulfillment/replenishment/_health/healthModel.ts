@@ -9,6 +9,7 @@
  *   whenWords(job)          "02:45 UTC" + "03:45 Rome"; "Mon 04:00 UTC"; "every 15 min"; Outbound job → "Outbound"
  *   jobState(job, now)      ok · partial · failed · running · late · never · off · outbound · unknown
  *   needsLook(rows)         the jobs of the banner "2 of 11 jobs need a look" (failed, partly, late) = the menu's count
+ *   failedSkusOf(rows)      "Show the SKUs": what the last run of these jobs failed on, when it named them
  *   lastRunWords(job, now)  "Today 03:45 · 41 s", "Not run since 9 Dec", "Run now 13 Dec 11:02" (Rome clock)
  *   gateWords(job)          "NEXUS_ENABLE_FORECAST_CRON=1", "…_ABC_CRON", "NEXUS_ENABLE_AUTOMATION_RULE_CRON not 1"
  *
@@ -40,6 +41,8 @@ export interface HealthJob {
     outcome: RunOutcome
     ok: boolean | null
     summary: string | null
+    /** The SKUs this run failed on; null (or absent, an older server): it named none. */
+    failedSkus?: { skus: string[]; more: number } | null
     triggeredBy: string
   } | null
   lastSuccessAt: string | null
@@ -181,6 +184,22 @@ export function needsLook(jobs: readonly HealthJob[], now: Date = new Date()): H
     const st = jobState(j, now)
     return st === 'failed' || st === 'partial' || st === 'late'
   })
+}
+
+export interface FailedSkusOf { key: string; label: string; skus: string[]; more: number; tab: 'forecast' | 'supplier' }
+
+/** Per job that needs a look: the SKUs its last run failed on, and the tab of the SKU window where a person repairs it. */
+export function failedSkusOf(jobs: readonly HealthJob[], now: Date = new Date()): FailedSkusOf[] {
+  return needsLook(jobs, now).flatMap(j => {
+    const f = j.lastRun?.failedSkus
+    return f?.skus.length ? [{ key: j.key, label: j.label, skus: f.skus, more: f.more, tab: j.key === 'autoPo' ? 'supplier' as const : 'forecast' as const }] : []
+  })
+}
+
+/** "3 SKUs · Forecast", "62 SKUs · Forecast, the first 50 are shown". */
+export function failedSkusWords(f: FailedSkusOf): string {
+  const n = f.skus.length + f.more
+  return `${n} ${n === 1 ? 'SKU' : 'SKUs'} · ${f.label}${f.more ? `, the first ${f.skus.length} are shown` : ''}`
 }
 
 /** The menu badge (`healthLate`): how many jobs need a look; null when the read failed (unknown ≠ 0). */

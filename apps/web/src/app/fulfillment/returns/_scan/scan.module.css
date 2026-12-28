@@ -49,7 +49,7 @@
 .said { display: flex; flex-direction: column; gap: 2px; padding: var(--nds-space-10) var(--nds-space-12); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
 .said b { color: var(--nds-text); }
 .said > * { overflow-wrap: anywhere; }
-.said[data-team] { background: var(--nds-warning-soft); color: var(--nds-text); }
+.said[data-team], .said[data-swap] { background: var(--nds-warning-soft); color: var(--nds-text); }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); color: var(--nds-text-2); }
 .push { margin-block-start: auto; }
 .wide > * { inline-size: 100%; max-inline-size: none; }

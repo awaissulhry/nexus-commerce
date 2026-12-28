@@ -141,11 +141,20 @@ export function healthOf(alerts: AdsTodayAlerts | null, health: AdsTodayHealth |
   const unread = [...alerts.unread, ...(health ? health.unread : ['stock and helpers'])]
   return { now: Math.max(0, 100 - pulls.reduce((n, p) => n + p.loss, 0)), pulls, unread }
 }
+/** What pulls it down most, in a few words: the tile says it without a press. */
+const PULL: Readonly<Record<string, string>> = { serious: 'serious alerts', look: 'alerts to look at', sold: 'sold out', empty: 'no money left', old: 'old stock', alone: 'no rule runs alone', looks: 'looks that failed' }
+export function pullWords(pulls: readonly Pull[]): string {
+  const by = [...pulls].sort((x, y) => y.loss - x.loss), more = by.length - 2
+  return by.slice(0, 2).map((p) => `−${p.loss} ${PULL[p.id] ?? p.label}`).join(', ') + (more > 0 ? `, and ${more} more` : '')
+}
 export const healthWords = (n: number): string => (n >= 80 ? 'Good' : n >= 50 ? 'Needs a look' : 'Bad')
 
 // ── stock ───────────────────────────────────────────────────────────────────────────────────────
 
 export const HOLD: Readonly<Record<AdsTodayHold['trouble'], { word: string; tone: 'danger' | 'warning' | 'info' | 'positive' }>> = { sold_out: { word: 'Sold out', tone: 'danger' }, back: { word: 'Back in stock', tone: 'positive' }, ends_soon: { word: 'Ends soon', tone: 'warning' }, buy_box: { word: 'Buy box lost', tone: 'warning' }, sizes_gone: { word: 'Sizes gone', tone: 'warning' }, old_stock: { word: 'Old stock', tone: 'info' } }
+const HOLD_SHORT: Readonly<Record<AdsTodayHold['trouble'], string>> = { sold_out: 'sold out', back: 'may have the bids back', ends_soon: 'ending soon', buy_box: 'without the buy box', sizes_gone: 'with sizes gone', old_stock: 'with old stock' }
+/** What is wrong with the products of the card, each kind that there is with its number. Pure. */
+export const holdsWords = (holds: ReadonlyArray<Pick<AdsTodayHold, 'trouble'>>): string => listOf((Object.keys(HOLD_SHORT) as Array<AdsTodayHold['trouble']>).flatMap((k) => { const n = holds.filter((h) => h.trouble === k).length; return n ? [`${n} ${HOLD_SHORT[k]}`] : [] }))
 export const stockWords = (h: AdsTodayHold): string => (h.units == null ? 'Not known' : h.trouble === 'old_stock' && h.oldUnits ? `${count(h.oldUnits)} old of ${count(h.units)}` : h.daysLeft != null && h.units > 0 ? `${count(h.units)}, about ${plural(h.daysLeft, 'day')}` : count(h.units))
 export const nextWords = (h: AdsTodayHold): string => (h.next ? `${dayWords(h.next.day)}${h.next.units ? `, ${count(h.next.units)}` : ''}` : 'None known')
 
@@ -173,3 +182,8 @@ export function limitOf(l: LimitWords, text: string): number | null {
   return !/^\d+(\.\d+)?$/.test(s) || n < l.min || n > l.max ? null : Math.round(n * (l.times ?? 1) * 100) / 100
 }
 export const limitText = (l: LimitWords, n: number | null): string => (n == null ? '' : String(n / (l.times ?? 1)))
+
+/** The helpers of the chosen shops. One of them is of eBay, all others work on Amazon: with only one shop chosen the others say nothing about it. */
+const helpersFor = <T extends { id: string }>(list: readonly T[], shops: { amazon: boolean; ebay: boolean }): T[] => (shops.amazon === shops.ebay ? [...list] : list.filter((h) => (h.id === 'ebay') === shops.ebay))
+/** What is said of the helpers, and what their trouble takes from the health, is of the chosen shops. */
+export const ofShops = (h: AdsTodayHealth | null, shops: { amazon: boolean; ebay: boolean }): AdsTodayHealth | null => (h?.helpers ? { ...h, helpers: helpersFor(h.helpers, shops) } : h)

@@ -203,26 +203,6 @@ export async function wasSbSdWrite(log: { outboundQueueId?: string | null }): Pr
  */
 const aPersons = (args: { onlyIfStillStands?: boolean; manual?: boolean; ownLimits?: 'ask' | 'yes' }, ids: string[]) => ({ expectAfter: args.onlyIfStillStands === true, askGate: args.onlyIfStillStands === true, confirmOwnLimits: args.ownLimits === 'yes', ...(args.manual === true ? { evidence: { takesBack: ids } } : {}) })
 
-/**
- * Several budgets (or bids) of one thing in one press or one run: a person takes them back as one step, from what the last one left to what stood before
- * the first. Step by step the gate was asked for each value between, and one of these can be too far for one day though the first budget is not.
- * `logs`: newest first. Each answer is one step with the rows it takes back. Anything else, and whoever is no person, goes row by row as before.
- */
-function inOneStep<L extends AdLog>(logs: readonly L[], args: { onlyIfStillStands?: boolean }): Array<{ log: L; rows: L[] }> {
-  const steps = new Map<string, L[]>()
-  for (const l of logs) {
-    const whole = args.onlyIfStillStands === true && (l.actionType === 'AD_BUDGET_UPDATE' || l.actionType === 'AD_BID_UPDATE') && (l.amazonResponseStatus === 'SUCCESS' || l.amazonResponseStatus === 'PENDING') && !isGiveBackLog(l), key = whole ? `${l.actionType}:${l.entityType}:${l.entityId}` : l.id
-    steps.set(key, [...steps.get(key) ?? [], l])
-  }
-  return [...steps.values()].flatMap((rows) => {
-    const last = rows[0]!, first = rows.at(-1)!, of = (p: unknown) => (p ?? {}) as Record<string, unknown>
-    if (rows.length === 1) return [{ log: last, rows }]
-    const log = { ...first, payloadBefore: rows.reduce((all, r) => ({ ...all, ...of(r.payloadBefore) }), {}), payloadAfter: [...rows].reverse().reduce((all, r) => ({ ...all, ...of(r.payloadAfter) }), {}) } as L
-    // It ended where it began: nothing is one step, so each row goes back by itself.
-    return undoFieldsOf(log).length ? [{ log, rows }] : rows.map((r) => ({ log: r, rows: [r] }))
-  })
-}
-
 async function reverseOne(
   log: AdLog,
   actor: AdsActor,
@@ -983,35 +963,35 @@ export async function rollbackByChangeSetId(args: {
   const stamp = args.stampChangeSetId && args.stampChangeSetId !== args.changeSetId ? args.stampChangeSetId : null
   // Editing correctness (group 3) — judged per entity before the first write: the reversals' own rows are later writes.
   const movedOf = args.onlyIfStillStands ? await changedSinceByEntity(logs) : new Map<string, string | null>()
-  const steps = inOneStep(logs, args), asks = await askedFirst(steps.map((s) => s.log).filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args)
+  const asks = await askedFirst(logs.filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args)
   if (asks) return asks
-  for (const { log, rows } of steps) {
+  for (const log of logs) {
     const base = { actionLogId: log.id, actionType: log.actionType, entityType: log.entityType, entityId: log.entityId }
     const moved = movedOf.get(`${log.entityType}:${log.entityId}`)
     if (moved) {
-      out.skipped += rows.length
-      out.changedSince = (out.changedSince ?? 0) + rows.length
-      for (const x of rows) out.details.push({ ...base, actionLogId: x.id, outcome: 'SKIPPED', reason: moved })
+      out.skipped += 1
+      out.changedSince = (out.changedSince ?? 0) + 1
+      out.details.push({ ...base, outcome: 'SKIPPED', reason: moved })
       continue
     }
-    const r = await reverseOne(log, args.actor, args.reason, args.manual === true, stamp, args.allowSbSd === true, false, aPersons(args, rows.map((x) => x.id)))
+    const r = await reverseOne(log, args.actor, args.reason, args.manual === true, stamp, args.allowSbSd === true, false, aPersons(args, [log.id]))
     if (r.changedSince) {
-      out.skipped += rows.length
-      out.changedSince = (out.changedSince ?? 0) + rows.length
-      for (const x of rows) out.details.push({ ...base, actionLogId: x.id, outcome: 'SKIPPED', reason: r.reason })
+      out.skipped += 1
+      out.changedSince = (out.changedSince ?? 0) + 1
+      out.details.push({ ...base, outcome: 'SKIPPED', reason: r.reason })
       continue
     }
     if (r.ok && !r.skipped) {
-      out.reversed += rows.length
-      for (const x of rows) out.details.push({ ...base, actionLogId: x.id, outcome: 'REVERSED' })
-      for (const x of rows) await markUndone(x.id, args.reason, r.actionLogId)
+      out.reversed += 1
+      out.details.push({ ...base, outcome: 'REVERSED' })
+      await markUndone(log.id, args.reason, r.actionLogId)
     } else if (r.skipped) {
-      out.skipped += rows.length
-      for (const x of rows) out.details.push({ ...base, actionLogId: x.id, outcome: 'SKIPPED', reason: r.reason })
+      out.skipped += 1
+      out.details.push({ ...base, outcome: 'SKIPPED', reason: r.reason })
     } else {
-      out.failed += rows.length
+      out.failed += 1
       out.ok = false
-      for (const x of rows) out.details.push({ ...base, actionLogId: x.id, outcome: 'FAILED', reason: r.reason })
+      out.details.push({ ...base, outcome: 'FAILED', reason: r.reason })
     }
   }
   noteChangedSince(out, logs.length)
@@ -1037,9 +1017,8 @@ async function noteFailed(out: RollbackOutcome, total: number): Promise<void> {
     for (const g of of('AD_GROUP').length ? await prisma.adGroup.findMany({ where: { id: { in: of('AD_GROUP') } }, select: { id: true, name: true } }) : []) names.set(g.id, `ad group "${g.name}"`)
     for (const c of of('CAMPAIGN').length ? await prisma.campaign.findMany({ where: { id: { in: of('CAMPAIGN') } }, select: { id: true, name: true } }) : []) names.set(c.id, `campaign "${c.name}"`)
   } catch { /* without names: the ids below */ }
-  // Several changes of one thing were taken back as one step: it is named once.
-  const each = [...new Map(failed.map((d) => [`${d.entityType}:${d.entityId}:${d.reason}`, d])).values()], words = each.slice(0, 3).map((d) => `${names.get(d.entityId) ?? `${d.entityType} ${d.entityId}`}: ${d.reason ?? 'refused'}`)
-  out.reason = [out.reason, `${failed.length} of ${total} changes not undone — ${words.join('; ')}${each.length > 3 ? `; and ${each.length - 3} more` : ''}. Undo again to put back what is left.`].filter(Boolean).join(' ')
+  const words = failed.slice(0, 3).map((d) => `${names.get(d.entityId) ?? `${d.entityType} ${d.entityId}`}: ${d.reason ?? 'refused'}`)
+  out.reason = [out.reason, `${failed.length} of ${total} changes not undone — ${words.join('; ')}${failed.length > 3 ? `; and ${failed.length - 3} more` : ''}. Undo again to put back what is left.`].filter(Boolean).join(' ')
 }
 
 /**
@@ -1155,34 +1134,34 @@ export async function rollbackByExecutionId(args: {
 
   // Editing correctness (group 3) — judged per entity before the first write, as rollbackByChangeSetId.
   const movedOf = args.onlyIfStillStands ? await changedSinceByEntity(logs) : new Map<string, string | null>()
-  const steps = inOneStep(logs, args), asks = await askedFirst(steps.map((s) => s.log).filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args)
+  const asks = await askedFirst(logs.filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args)
   if (asks) return asks
-  for (const { log, rows } of steps) {
+  for (const log of logs) {
     const base = { actionLogId: log.id, actionType: log.actionType, entityType: log.entityType, entityId: log.entityId }
     const moved = movedOf.get(`${log.entityType}:${log.entityId}`)
     const r = moved
       ? { ok: false, changedSince: true, reason: moved, skipped: false }
-      : await reverseOne(log, args.actor, args.reason, args.manual === true, null, false, false, aPersons(args, rows.map((x) => x.id)))
+      : await reverseOne(log, args.actor, args.reason, args.manual === true, null, false, false, aPersons(args, [log.id]))
     if (r.changedSince) {
-      out.skipped += rows.length
-      out.changedSince = (out.changedSince ?? 0) + rows.length
-      for (const x of rows) out.details.push({ ...base, actionLogId: x.id, outcome: 'SKIPPED', reason: r.reason })
+      out.skipped += 1
+      out.changedSince = (out.changedSince ?? 0) + 1
+      out.details.push({ ...base, outcome: 'SKIPPED', reason: r.reason })
       continue
     }
     if (r.ok && !r.skipped) {
-      out.reversed += rows.length
-      for (const x of rows) out.details.push({
-        actionLogId: x.id,
+      out.reversed += 1
+      out.details.push({
+        actionLogId: log.id,
         actionType: log.actionType,
         entityType: log.entityType,
         entityId: log.entityId,
         outcome: 'REVERSED',
       })
-      for (const x of rows) await markUndone(x.id, args.reason, r.actionLogId)
+      await markUndone(log.id, args.reason, r.actionLogId)
     } else if (r.skipped) {
-      out.skipped += rows.length
-      for (const x of rows) out.details.push({
-        actionLogId: x.id,
+      out.skipped += 1
+      out.details.push({
+        actionLogId: log.id,
         actionType: log.actionType,
         entityType: log.entityType,
         entityId: log.entityId,
@@ -1190,10 +1169,10 @@ export async function rollbackByExecutionId(args: {
         reason: r.reason,
       })
     } else {
-      out.failed += rows.length
+      out.failed += 1
       out.ok = false
-      for (const x of rows) out.details.push({
-        actionLogId: x.id,
+      out.details.push({
+        actionLogId: log.id,
         actionType: log.actionType,
         entityType: log.entityType,
         entityId: log.entityId,

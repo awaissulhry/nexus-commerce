@@ -91,6 +91,12 @@ describe('eBay', () => {
     expect(all[0]!.choices.map((c) => [c.repair, c.lines[0]!.now, c.lines[0]!.next])).toEqual([['drift_back', { unit: 'money', v: 700 }, { unit: 'money', v: 900 }], ['drift_keep', { unit: 'money', v: 700 }, { unit: 'money', v: 700 }]])
     expect(all[1]!.choices[0]!.lines[0]!.name).toBe('Red lamp')
   })
+  it('names the product of the listings that changed; several products are no product', () => {
+    const of = (_id: string, item: string | null) => ({ ...about(_id), product: item === 'cap' ? { id: 'p-cap', name: 'Cap' } : { id: 'p-vest', name: 'Vest' } }), gone = (listingId: string) => drift({ kind: 'ad_removed', listingId, nexusValue: 8, ebayValue: null } as never)
+    expect(driftAlerts([gone('cap')], new Map(), of)[0]!.product).toEqual({ id: 'p-cap', name: 'Cap' })
+    expect(driftAlerts([gone('vest'), gone('vest-alias')], new Map(), of)[0]!.product).toEqual({ id: 'p-vest', name: 'Vest' })
+    expect(driftAlerts([gone('vest'), gone('cap')], new Map(), of)[0]!.product).toBeNull()
+  })
   it('one that is on quiet stays quiet only while it is the same change', () => {
     const id = (rows: DriftRow[]) => driftAlerts(rows, new Map(), about)[0]!.id
     expect(id([drift({}), drift({ campaignId: 'e2' })])).toBe(id([drift({ campaignId: 'e2' }), drift({})]))

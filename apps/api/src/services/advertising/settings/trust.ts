@@ -4,6 +4,7 @@
  * the value of the shop, and take that back. Nothing here sends a change to a shop.
  */
 import type { AdsDiffer, AdsDifferWhy, AdsLaunchCheck, AdsTakeAnswer, AdsTrustAnswer } from '@nexus/shared/ads-settings'
+import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import prisma from '../../../db.js'
 import type { DriftClass } from '../../ads-core/drift.js'
 import { currencyOf } from '../places/amazon.js'
@@ -110,11 +111,19 @@ async function lastLaunches(): Promise<AdsLaunchCheck[]> {
 
 // ── compare all now ───────────────────────────────────────────────────
 
-/** Starts the comparison in the background and answers at once. One at a time for a business: a second press finds the first. It repairs nothing. */
-export async function startCompare(run: () => Promise<void>, now = new Date()): Promise<{ started: boolean }> {
-  const going = await prisma.cronRun.findFirst({ where: { jobName: COMPARE_JOB, status: 'RUNNING', startedAt: { gte: new Date(now.getTime() - RUN_MS) } }, select: { id: true } })
-  if (going) return { started: false }
-  void run().catch(() => undefined) // the run writes its own end, also a bad one
+/**
+ * Starts the comparison in the background and answers at once. One at a time for a business: the press makes the row of the run itself,
+ * under a lock, so a second press at the same moment finds it. It repairs nothing.
+ */
+export async function startCompare(run: (runId: string) => Promise<void>, now = new Date()): Promise<{ started: boolean }> {
+  const id = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify([COMPARE_JOB, workspaceIdForQuery()])}, 0))`
+    const going = await tx.cronRun.findFirst({ where: { jobName: COMPARE_JOB, status: 'RUNNING', startedAt: { gte: new Date(now.getTime() - RUN_MS) } }, select: { id: true } })
+    return going ? null : (await tx.cronRun.create({ data: { jobName: COMPARE_JOB, status: 'RUNNING', triggeredBy: 'manual' }, select: { id: true } })).id
+  })
+  if (!id) return { started: false }
+  // The run writes its own end, also a bad one. One that never began would say "running" until its time is over.
+  void run(id).catch((e: unknown) => prisma.cronRun.updateMany({ where: { id, status: 'RUNNING' }, data: { status: 'FAILED', finishedAt: new Date(), errorMessage: e instanceof Error ? e.message : String(e) } })).catch(() => undefined)
   return { started: true }
 }
 

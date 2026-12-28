@@ -4,7 +4,7 @@
  * Replenishment › Suggestions — "Draft POs for n ticked SKUs" (board R03, steps 2 and 3). One dialog, grouped by supplier
  * NAME (`bulkModel.draftGroups`): per supplier its currency, lead time and total; the open-draft guard (a line whose
  * drafts cover the need is left out, one on a draft that holds too little raises it, "raises PO-… 1 → 22"; the server adds
- * new lines to the open draft, so "Make a new PO" is held); quantities that
+ * new lines to the open draft; a new PO beside it is made in the Order window, `_buying/OrderDialog`); quantities that
  * step by the case pack; MOQ raises named with their cost and "Order N anyway"; the container fill (FCL/LCL, CBM, kg,
  * freight, the 90-day top-up); the reason for a changed quantity (overrideNotes). Work orders apart; SKUs with no
  * supplier listed under "Not drafted", not lost.
@@ -209,7 +209,6 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
           </Banner>
           <div className={s.groupActions}>
             <Button size="sm" asChild><Link href={poHref(g.openDraft.purchaseOrderId)}><ExternalLink size={13} aria-hidden /> Open {g.openDraft.poNumber}</Link></Button>
-            <Button size="sm" heldReason="Coming later: the server adds new lines to the open draft; a second PO for the same supplier needs new backend.">Make a new PO</Button>
             <Button size="sm" active={g.skipped} aria-pressed={g.skipped} onClick={() => edit(gi, x => ({ ...x, skipped: !x.skipped }))}>Skip this supplier</Button>
           </div>
         </>

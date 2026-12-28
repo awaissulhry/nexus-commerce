@@ -233,11 +233,11 @@ describe('lot-trace', () => {
 })
 
 describe('stock-locations — totals and bins', () => {
-  it('ownWarehouses is the Stock page\'s own strip: units on a parent are apart, a cost of 0 is not known', async () => {
+  it('ownWarehouses is the Stock page\'s own strip: units on a parent are in it and named, a cost of 0 is not known', async () => {
     const { readStockKpis } = await import('../../stock/stock-kpis.service.js')
     const k = await inside(() => readStockKpis())
     const { ownWarehouses } = await ask('stock-locations')
-    expect(ownWarehouses).toMatchObject({ onHand: 34, reserved: 6, available: 28, unitsOnParents: 10, stockValue: 1131.9, skusWithoutCost: 1 })
+    expect(ownWarehouses).toMatchObject({ onHand: 44, reserved: 6, available: 38, unitsOnParents: 10, unitsOnDeleted: 0, stockValue: 1131.9, skusWithoutCost: 2 })
     expect([ownWarehouses.onHand, ownWarehouses.reserved, ownWarehouses.available, ownWarehouses.unitsOnParents, ownWarehouses.stockValue, ownWarehouses.skus.out])
       .toEqual([k.totalStockUnits, k.totalReserved, k.totalAvailable, k.unitsOnParents, k.totalStockValue, k.stockouts])
   })

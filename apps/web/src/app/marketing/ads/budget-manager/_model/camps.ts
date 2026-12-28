@@ -4,7 +4,7 @@
  * Manager's own (`campaigns/_manager/changes.ts`), so a budget changed here goes the same way, with the same gate, the same
  * question about one's own limits, the same Stop and the same way back. Pure.
  */
-import type { AdsManagerAnswer, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
+import type { AdsManagerAnswer, AdsManagerCampaignLine, AdsManagerGroupLine } from '@nexus/shared/ads-manager'
 import type { ReviewChange } from '@/design-system/patterns'
 import { budgetPast, heldWhy, isTest, planOf, shopHeldWhy, type Step } from '../../campaigns/_manager/changes'
 import { budgetFault, euro } from '../../_parts/money/format'
@@ -97,6 +97,8 @@ export function faultsOf(camps: readonly Camp[], d: CampDraft): Array<{ camp: Ca
   return Object.keys(d).flatMap((k) => { const [id, f] = partsOfKey(k), camp = camps.find((c) => c.id === id), words = camp && faultOf(camp, f, d); return camp && words ? [{ camp, words }] : [] })
 }
 
+/** The locks have an address of their own: the one of the limits drops them in silence and says "ok". */
+const pins = (c: Camp, pinBudget: boolean) => ({ method: 'PATCH' as const, path: `/api/advertising/campaigns/${encodeURIComponent(c.line.id)}/pins`, body: { pinBudget } })
 const guard = (c: Camp, body: Record<string, unknown>) => ({ method: 'PATCH' as const, path: `/api/advertising/campaigns/${encodeURIComponent(c.line.id)}/guardrails`, body })
 const say = (c: Camp, cents: number | null) => (cents == null ? 'None' : euro(cents, c.line.currency))
 export function startStep(c: Camp, cents: number | null): Step {
@@ -105,7 +107,7 @@ export function startStep(c: Camp, cents: number | null): Step {
 /** Nexus may change the budget, or not: the lock of the budget. A campaign that is closed for Nexus altogether is opened first. */
 export function maySteps(c: Camp, on: boolean): Step[] {
   if (c.line.channel === 'EBAY') { const p = planOf(c.line, 'may', { may: { on, lowFirst: false } }); return p.state === 'change' ? [{ ...p.step, what: 'Nexus may' }] : [] }
-  const lock = (locked: boolean): Step => ({ id: `lock:${c.id}`, kind: 'limits', line: c.line, what: 'Nexus may change the budget', now: locked ? 'Yes' : 'No', next: locked ? 'No' : 'Yes', note: locked ? 'You still can' : undefined, to: 'nexus', req: guard(c, { pinBudget: locked }), back: guard(c, { pinBudget: !locked }) })
+  const lock = (locked: boolean): Step => ({ id: `lock:${c.id}`, kind: 'limits', line: c.line, what: 'Nexus may change the budget', now: locked ? 'Yes' : 'No', next: locked ? 'No' : 'Yes', note: locked ? 'You still can' : undefined, to: 'nexus', req: pins(c, locked), back: pins(c, !locked) })
   if (!on) return c.locked ? [] : [lock(true)]
   const open = c.line.access.mayWrite === 'only_you' ? planOf(c.line, 'may', { may: { on: true, lowFirst: false } }) : null
   return [...(open?.state === 'change' ? [{ ...open.step, what: 'Nexus may write', note: 'Rules and helpers can change it then' }] : []), ...(c.locked ? [lock(false)] : [])]
@@ -160,6 +162,16 @@ export function tiles(values: readonly number[], box: Rect): Rect[] {
     i = j
   }
   return out
+}
+/** Ad groups as tiles of the same map: each stands with its own money, and earns or loses by what the product of its campaign earns. */
+export function groupTiles(groups: readonly AdsManagerGroupLine[], camps: readonly Camp[]): Camp[] {
+  const by = new Map(camps.map((c) => [`${c.line.channel}:${c.line.id}`, c]))
+  return groups.flatMap((g): Camp[] => { const c = by.get(`${g.channel}:${g.campaign.id}`); return c ? [{ ...c, id: g.key, budget: 0, empty: false, sleeps: g.status === 'sleeping' ? c.sleeps : null, line: { ...c.line, key: g.key, id: g.id, name: g.name, status: g.status, numbers: g.numbers } }] : [] })
+}
+/** The size of each tile: what it spent. One that spent nothing gets a small one, so that it can be pressed. */
+export function inGroups(list: readonly Camp[]): number[] {
+  const spent = list.map((c) => c.line.numbers.spendCents ?? 0), all = spent.reduce((a, b) => a + b, 0) || 1, least = all * Math.min(0.005, 0.3 / Math.max(1, list.length))
+  return spent.map((v) => Math.max(v, least))
 }
 /** 0 earns well · 1 earns · 2 close to break-even · 3 loses · 4 not known */
 export const earnBand = (c: Camp): 0 | 1 | 2 | 3 | 4 => { const a = c.line.numbers.acos, l = c.earnsTo; return loses(c) ? 3 : a == null || l == null ? 4 : a > l * 0.85 ? 2 : a > l * 0.55 ? 1 : 0 }

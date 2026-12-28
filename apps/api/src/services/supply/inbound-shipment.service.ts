@@ -17,7 +17,7 @@ import prisma from '../../db.js'
 import { publishInboundEvent } from '../inbound-events.service.js'
 import { settleQuietly } from './goods-cost.js'
 import { PO_SECRET_OMIT } from './po-secrets.js'
-import { readStatusHistory, recordStatusChanges } from './inbound-status-history.js'
+import { readQcDecisions, readStatusHistory, recordStatusChanges } from './inbound-status-history.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
 import { userNames } from './inbound-user-names.js'
 import { caseSizes } from './inbound-scan-facts.js'
@@ -236,9 +236,10 @@ export async function readInboundShipment(id: string) {
   const insuranceCents = shipment.insuranceCostCents ?? 0
   const totalCents = goodsCents + shippingCents + customsCents + dutiesCents + insuranceCents
 
+  const decisions = await readQcDecisions(shipment.id)
   const people = [
     ...shipment.items.flatMap((i) => [...i.receipts.map((r) => r.receivedBy), ...i.discrepancies.map((d) => d.reportedBy)]),
-    ...shipment.attachments.map((a) => a.uploadedBy), ...shipment.discrepancies.map((d) => d.reportedBy),
+    ...shipment.attachments.map((a) => a.uploadedBy), ...shipment.discrepancies.map((d) => d.reportedBy), ...decisions.map((d) => d.actor),
   ]
   const [products, history, nameOf, perCase] = await Promise.all([
     lineProducts(shipment.items.map((i) => i.productId)), readStatusHistory(shipment.id), userNames(people),
@@ -250,6 +251,11 @@ export async function readInboundShipment(id: string) {
     // IB-7 — the supplier's name (the shipment has no supplier of its own: it is the PO's); null without a PO or supplier.
     supplierName: shipment.purchaseOrder?.supplier?.name ?? null,
     history,
+    // What Quality check decided after the goods came in: passed into stock or scrapped, by whom and why.
+    qcDecisions: decisions.map((d) => ({
+      id: d.id, sku: d.inboundShipmentItem.sku, action: d.action === 'RELEASE' ? 'passed' : 'scrapped', from: d.fromBucket, quantity: d.quantity,
+      reason: d.reason, at: d.createdAt, by: d.actor, byName: named(d.actor),
+    })),
     attachments: shipment.attachments.map((a) => ({ ...a, uploadedByName: named(a.uploadedBy) })),
     discrepancies: shipment.discrepancies.map((d) => ({ ...d, reportedByName: named(d.reportedBy) })),
     items: shipment.items.map(({ purchaseOrderItem, ...i }) => ({

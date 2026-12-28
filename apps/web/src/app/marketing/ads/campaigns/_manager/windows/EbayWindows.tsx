@@ -6,9 +6,10 @@ import { CheckCircle2, Info, Package } from 'lucide-react'
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import { Banner, Field, Listbox, Modal, SummaryTable, Thumbnail } from '@/design-system/components'
-import { Button, Checkbox, Input, NumberStepper, RadioCard, SegmentedControl, Tag, Textarea, Toggle } from '@/design-system/primitives'
+import { Button, Checkbox, Input, RadioCard, SegmentedControl, Tag, Textarea, Toggle } from '@/design-system/primitives'
+import { PercentStepper } from '../../../_parts/PercentStepper'
 import type { Step } from '../changes'
-import { generalRate, type EbayListing, type ListingGroup } from '../ebayListings'
+import { generalRate, homeOf, type EbayListing, type ListingGroup } from '../ebayListings'
 import { count, money, ordersWords, percent, readNumber } from '../format'
 import { Go, GoesTo, NotRead, Reading, Table } from '../parts'
 import { getJson, noteChange } from '../read'
@@ -20,6 +21,7 @@ import { Planned } from '../../../_parts/Planned'
 import { NEEDS_MARGINS, whole } from '../../../_shared/whole'
 import { leavesWords, limitsFrom, losesWords } from '../../../_shared/leaves'
 import { TwoLimits } from '../../../_parts/TwoLimits'
+import { BoxesOf, useBoxes } from '../../../_parts/boxes'
 
 const E = '/api/ebay-ads'
 type Changed = (o: readonly Outcome[]) => void
@@ -41,28 +43,35 @@ export const promoteStep = (l: { key: string; id: string; name: string; channel:
 })
 const removeSteps = (l: EbayListing): Step[] => l.runs.filter((r) => r.general).map((r): Step => ({ id: `out:${l.key}:${r.id}`, kind: 'run', line: lineOf(l), now: r.name, next: 'Out of the ads', to: 'shop', stops: true, many: `ebay:remove:${r.id}`, req: { method: 'POST', path: `${E}/campaigns/${encodeURIComponent(r.id)}/ads/remove`, body: { listingIds: [l.itemId] } } }))
 
+/** The ads of a group as they are wanted. What goes out waits for what goes in: when eBay does not take the new one, the others keep their ads. */
+export function winsSteps(g: ListingGroup, want: ReadonlySet<string>, home: ReturnType<typeof homeOf>, rate: number): Step[] {
+  const general = (l: EbayListing) => l.runs.some((r) => r.general)
+  const goes = home ? g.listings.filter((l) => want.has(l.key) && !general(l)).map((l) => promoteStep(lineOf(l), home, rate, '')) : []
+  return [...goes, ...g.listings.filter((l) => !want.has(l.key)).flatMap(removeSteps).map((s) => (goes[0] ? { ...s, after: goes[0].id } : s))]
+}
+
 export function PromoteWindow({ listings, chosen, testMode, onClose, onChanged }: Pick<WindowProps, 'testMode' | 'onClose'> & { onChanged: Changed; listings?: string[]; chosen?: EbayListing[] }) {
-  const flow = useFlow(onChanged, testMode), list = chosen ?? [], markets = [...new Set(list.map((l) => l.market))], camps = useGeneral(markets.length === 1 ? markets[0]! : null)
+  const boxes = useBoxes(), flow = useFlow(onChanged, testMode), list = chosen ?? [], markets = [...new Set(list.map((l) => l.market))], camps = useGeneral(markets.length === 1 ? markets[0]! : null)
   const [camp, setCamp] = useState(''), [rate, setRate] = useState(8), [why, setWhy] = useState(''), [pasted, setPasted] = useState((listings ?? []).join('\n'))
   useEffect(() => { if (!camp && camps.list?.[0]) setCamp(camps.list[0].id) }, [camps.list, camp])
   const c = camps.list?.find((x) => x.id === camp), numbers = pasted.split(/[\s,;]+/).filter((x) => /^\d{9,15}$/.test(x)), over = list.filter((l) => l.losesOver != null && rate > l.losesOver)
   const target = c && { id: c.id, name: c.name, marketplace: `EBAY_${c.market === 'UK' ? 'GB' : c.market}` }
   const steps = target ? [...list.map((l) => promoteStep(lineOf(l), target, rate, why)), ...numbers.filter((x) => !list.some((l) => l.itemId === x)).map((x) => promoteStep({ key: x, id: x, name: x, channel: 'EBAY' }, target, rate, why))] : []
-  const done = flow.phase === 'done', held = markets.length > 1 ? 'These listings are in different markets: take one market at a time' : !steps.length ? (target ? 'Paste at least one eBay number' : 'Pick a campaign first') : over.length && !why.trim() ? 'Write why first: this rate loses money' : null
+  const done = flow.phase === 'done', held = markets.length > 1 ? 'These listings are in different markets: take one market at a time' : boxes.why ? boxes.why : !steps.length ? (target ? 'Paste at least one eBay number' : 'Pick a campaign first') : over.length && !why.trim() ? 'Write why first: this rate loses money' : null
   return (
-    <Modal className="am-win" open onClose={onClose} size="lg" title={done ? outcomeWords(flow.outcomes) : list.length ? `Promote ${list.length} ${list.length === 1 ? 'listing' : 'listings'}` : 'Promote listings'} subtitle={done ? undefined : 'You pay the rate only when the ad brings a sale.'}
+    <BoxesOf boxes={boxes}><Modal className="am-win" open onClose={onClose} size="lg" title={done ? outcomeWords(flow.outcomes) : list.length ? `Promote ${list.length} ${list.length === 1 ? 'listing' : 'listings'}` : 'Promote listings'} subtitle={done ? undefined : 'You pay the rate only when the ad brings a sale.'}
       footer={done ? <DoneFoot flow={flow} onClose={onClose} test={testMode} /> : <><GoesTo to={testMode ? 'Nexus' : 'eBay'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={held} onClick={() => flow.start(steps)}>Promote {steps.length || ''}</Go></>}>
       {done ? <Results outcomes={flow.outcomes} noun="Listing" /> : (
         <div className="am-col am-gap">
           {camps.error && <NotRead what="The campaigns" why={camps.error} />}
-          <div className="am-setbox"><Field label="Campaign" hint="A campaign by a rule takes its listings by itself"><Listbox size="sm" searchable width={280} value={camp} emptyIsPlaceholder placeholder={camps.list ? (camps.list.length ? 'Pick a campaign' : 'No General campaign here yet') : 'Reading…'} onChange={setCamp} options={(camps.list ?? []).map((x) => ({ value: x.id, label: x.name }))} /></Field><Field label="Rate"><NumberStepper size="sm" value={rate} min={2} max={100} step={0.5} suffix="%" onChange={setRate} aria-label="Rate" /></Field></div>
+          <div className="am-setbox"><Field label="Campaign" hint="A campaign by a rule takes its listings by itself"><Listbox size="sm" searchable width={280} value={camp} emptyIsPlaceholder placeholder={camps.list ? (camps.list.length ? 'Pick a campaign' : 'No General campaign here yet') : 'Reading…'} onChange={setCamp} options={(camps.list ?? []).map((x) => ({ value: x.id, label: x.name }))} /></Field><Field label="Rate"><PercentStepper size="sm" value={rate} min={2} max={100} step={0.5} suffix="%" onChange={setRate} aria-label="Rate" /></Field></div>
           {over.length > 0 && <><Banner tone="warning" title="This rate loses money">{over.length === 1 ? `“${over[0]!.title}” ${losesSaid(over[0]!)}` : `${over.length} of these listings lose money at this rate.`}</Banner><Field label="Why do you want this?"><Input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="For example: a push of two weeks" /></Field></>}
           <BlindReason list={list} why={why} onChange={setWhy} />
           {list.length > 0 ? <Table min={760} label="Listings" density="roomy" stackOnPhone columns={['Listing', 'Price', 'Loses over', 'A sale costs']} widths={['52%', '16%', '16%', '16%']} align={[undefined, 'right', 'right', 'right']} rows={list.map((l) => ({ id: l.key, cells: [<span key="p" className="am-two"><b>{l.title}</b><em>{l.itemId}</em>{l.losesOver == null && <Unknown losesOver={l.losesOver} />}</span>, money(l.priceCents, l.currency), l.losesOver == null ? <span key="u" className="am-muted">{l.losesOver === undefined ? '–' : 'Cost not known'}</span> : <Loses key="l" l={l} />, <b key="b">{l.priceCents == null ? '–' : money((l.priceCents * rate) / 100, l.currency)}</b>] }))} />
             : <Field label="eBay numbers" hint={`One on each line, or with spaces. ${numbers.length} found`}><Textarea rows={4} value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="eBay numbers" placeholder="256568121061" /></Field>}
         </div>
       )}
-    </Modal>
+    </Modal></BoxesOf>
   )
 }
 
@@ -132,23 +141,23 @@ export function TakeOutWindow({ list, testMode, onClose, onChanged }: { list: Eb
 
 /** One product in one market: which of its listings should get the ads? */
 export function WinsWindow({ g, testMode, onClose, onChanged }: { g: ListingGroup; testMode: boolean; onClose: () => void; onChanged: Changed }) {
-  const flow = useFlow(onChanged, testMode), [how, setHow] = useState<'all' | 'best' | 'pick'>(g.best ? 'best' : 'pick'), [on, setOn] = useState<string[]>(g.listings.filter((l) => l.runs.some((r) => r.general)).map((l) => l.key))
-  const home = useMemo(() => { const from = g.best ?? g.listings.find((l) => l.runs.some((r) => r.general)); const r = from?.runs.find((x) => x.general); return r && from ? { id: r.id, name: r.name, marketplace: from.marketplace, rate: r.ratePct ?? 8 } : null }, [g])
+  const boxes = useBoxes(), flow = useFlow(onChanged, testMode), [how, setHow] = useState<'all' | 'best' | 'pick'>(g.best ? 'best' : 'pick'), [on, setOn] = useState<string[]>(g.listings.filter((l) => l.runs.some((r) => r.general)).map((l) => l.key))
+  const home = useMemo(() => homeOf(g), [g])
   const [rate, setRate] = useState(home?.rate ?? 8), want = new Set(how === 'all' ? g.listings.map((l) => l.key) : how === 'best' ? (g.best ? [g.best.key] : []) : on)
-  const steps = g.listings.flatMap((l) => { const has = l.runs.some((r) => r.general); return want.has(l.key) && !has && home ? [promoteStep(lineOf(l), home, rate, '')] : !want.has(l.key) && has ? removeSteps(l) : [] })
+  const steps = winsSteps(g, want, home, rate)
   const main = g.listings.find((l) => l.main), lost = g.listings.filter((l) => l.clicks > 0 && !l.orders), lostFees = whole(lost, (l) => l.feesCents), out = steps.filter((s) => s.stops).length, done = flow.phase === 'done'
   return (
-    <Modal className="am-win" open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : `${g.name}: ${g.listings.length} ${g.listings.length === 1 ? 'listing' : 'listings'} in ${adsMarketName(g.market)}`} subtitle={done ? undefined : 'They sell the same pieces from one stock. Only the listing that brings the sale costs a fee.'}
-      footer={done ? <DoneFoot flow={flow} onClose={onClose} test={testMode} /> : <><span className="am-sub">{out ? `${out} ${out === 1 ? 'listing leaves' : 'listings leave'} the ads. They stay for sale.` : 'Nothing leaves the ads.'}</span><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={steps.length ? null : how !== 'best' && !home ? 'Promote one of them first: then the others can join its campaign' : 'This is how it is now'} onClick={() => flow.start(steps)}>Save {steps.length || ''}</Go></>}>
+    <BoxesOf boxes={boxes}><Modal className="am-win" open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : `${g.name}: ${g.listings.length} ${g.listings.length === 1 ? 'listing' : 'listings'} in ${adsMarketName(g.market)}`} subtitle={done ? undefined : 'They sell the same pieces from one stock. Only the listing that brings the sale costs a fee.'}
+      footer={done ? <DoneFoot flow={flow} onClose={onClose} test={testMode} /> : <><span className="am-sub">{out ? `${out} ${out === 1 ? 'listing leaves' : 'listings leave'} the ads. They stay for sale.` : 'Nothing leaves the ads.'}</span><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={boxes.why ? boxes.why : steps.length ? null : how !== 'best' && !home ? 'Promote one of them first: then the others can join its campaign' : 'This is how it is now'} onClick={() => flow.start(steps)}>Save {steps.length || ''}</Go></>}>
       {done ? <Results outcomes={flow.outcomes} noun="Listing" /> : <div className="am-col am-gap">
         {g.best && main && g.best !== main && <Banner tone="info" title={`“${g.best.label}” sells better than your main listing`}>{ordersWords(g.best.orders)} orders against {ordersWords(main.orders)}. 30 days are not much: look again in two weeks.</Banner>}
         <div className="am-three"><RadioCard name="wins" checked={how === 'all'} selected={how === 'all'} onChange={() => setHow('all')} title="All listings" description="Each one with its own rate. Buyers can meet you more than once." /><RadioCard name="wins" checked={how === 'best'} selected={how === 'best'} disabled={!g.best} onChange={() => setHow('best')} title="Only the best one" description={<>Now, once. That Nexus asks you when another one becomes the best is <Planned /></>} /><RadioCard name="wins" checked={how === 'pick'} selected={how === 'pick'} onChange={() => setHow('pick')} title="I choose" description="Turn each listing on or off below." /></div>
         <Table min={760} label="Listings" density="roomy" stackOnPhone columns={['Ad', 'Listing', 'Price', 'Views', 'Clicks', 'Orders', 'Fees', 'Sales', 'Rate']} widths={['7%', '30%', '9%', '9%', '8%', '8%', '9%', '9%', '11%']} align={[undefined, undefined, 'right', 'right', 'right', 'right', 'right', 'right', 'right']} rows={g.listings.map((l) => ({ id: l.key, cells: [<Toggle key="t" checked={want.has(l.key)} disabled={how !== 'pick'} aria-label={`Ad for ${l.label}`} onChange={(v) => setOn(v ? [...on, l.key] : on.filter((x) => x !== l.key))} />, <span key="n" className="am-two"><span className="am-lv"><b>{l.label}</b>{l === g.best && <Tag tone="positive">Sells best</Tag>}</span><em>{l.itemId} · {l.title}</em></span>, money(l.priceCents, l.currency), count(l.views), count(l.clicks), ordersWords(l.orders), money(l.feesCents, l.currency), money(l.salesCents, l.currency, true), percent(generalRate(l), 1)] }))} />
-        {steps.some((s) => !s.stops) && home && <div className="am-setbox"><Field label={`Rate of the new ones, in “${home.name}”`}><NumberStepper size="sm" value={rate} min={2} max={100} step={0.5} suffix="%" onChange={setRate} aria-label="Rate" /></Field></div>}
+        {steps.some((s) => !s.stops) && home && <div className="am-setbox"><Field label={`Rate of the new ones, in “${home.name}”`}><PercentStepper size="sm" value={rate} min={2} max={100} step={0.5} suffix="%" onChange={setRate} aria-label="Rate" /></Field></div>}
         <p className="am-check"><Package size={14} aria-hidden /><span>{g.stock == null ? 'One stock for all of them.' : <b>One stock of {count(g.stock)}.</b>} When it is empty, the ads of all of them stop together.</span></p>
         {lost.length > 0 && <p className="am-small am-sub">{lost.length} {lost.length === 1 ? 'listing' : 'listings'} got clicks and no order{lostFees == null ? '' : `: ${money(lostFees, lost[0]!.currency)} of fees`}.</p>}
       </div>}
-    </Modal>
+    </Modal></BoxesOf>
   )
 }
 

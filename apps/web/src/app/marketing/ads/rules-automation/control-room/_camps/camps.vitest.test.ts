@@ -55,6 +55,7 @@ it('what somebody else changed since is said, only for what the draft touches', 
 describe('what to look at, and the groups', () => {
   const none = camp(line('n', { auto: { rules: [], locks: [], budgetSetBy: who('nobody'), ebay: null }, portfolio: null }, { minBidCents: null, maxBidCents: null }))
   it('no helper, no limit', () => { expect([hasGap(none, 'none'), hasGap(none, 'both'), hasGap(a, 'none'), hasGap(a, 'hi'), hasGap(none, 'low')]).toEqual([true, true, false, false, false]) })
+  it('eBay has no portfolios: its campaigns stand together under its name, apart from those of Amazon without one', () => { const e = { ...camp(line('e', { channel: 'EBAY', portfolio: null })), ebay: true }, g = groupsOf([none, e], 'portfolio', (m) => m); expect(g.map((x) => x.name).sort()).toEqual(['No portfolio', 'eBay campaigns']); expect([inGroup(e, 'portfolio', 'ebay'), inGroup(none, 'portfolio', 'ebay')]).toEqual([true, false]) })
   it('by portfolio, product and market, the biggest first', () => { const g = groupsOf([a, camp(line('b')), none], 'portfolio', (m) => m); expect(g.map((x) => [x.name, x.n, x.none, x.limits])).toEqual([['Lamps', 2, 0, 2], ['No portfolio', 1, 1, 0]]); expect(g[0]!.budgets).toEqual([{ currency: 'EUR', cents: 2000 }]); expect(groupsOf([a], 'market', () => 'Italy')[0]!.name).toBe('Amazon Italy'); expect(inGroup(a, 'product', 'x')).toBe(true); expect(inGroup(none, 'portfolio', '-')).toBe(true) })
 })
 describe('the map', () => {

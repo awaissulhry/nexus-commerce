@@ -6,7 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MethodTag } from './RoutingParts'
 import {
-  LOG_FOOT_NOTE, LOG_KEY_HINTS, METHOD_OPTIONS, flowNodes, flowWords, logTabCount, methodParam, withMethod, MORE_FILTERS_HELD, emptyWords, filterRows, logCountWords, logMethodOf, logRows, tabForKey, tabOf, withTab,
+  LOG_FOOT_NOTE, LOG_KEY_HINTS, METHOD_OPTIONS, NO_FILTERS, emptyWords, filterCount, filtersOf, flowNodes, flowWords, logCountWords, logMethodOf, logQuery, logRows, tabForKey, tabOf,
+  warehouseChoices, withFilters, withTab,
   type LogDecision,
 } from './routingLogModel'
 import { KEY_HINTS, type RoutingRule, type Warehouse } from './routingModel'
@@ -32,20 +33,24 @@ describe('the tab in the address', () => {
   it('withTab keeps the other keys; Rules drops the key', () => {
     expect(withTab('order=o1', 'log')).toBe('order=o1&tab=log')
     expect(withTab('?tab=log&order=o1', 'rules')).toBe('order=o1')
-    expect(withTab('tab=log&method=scored', 'rules')).toBe('')
+    expect(withTab('tab=log&method=scored&channel=EBAY&warehouse=w1&from=2026-12-01&to=2026-12-09', 'rules')).toBe('')
   })
-  it('?method= keeps the filter: a known method, else all', () => {
-    expect(methodParam('tab=log&method=scored')).toBe('scored')
-    expect(methodParam('method=toString')).toBe('')
-    expect(methodParam('method=junk')).toBe('')
-    expect(withMethod('tab=log', 'fallback')).toBe('tab=log&method=fallback')
-    expect(withMethod('tab=log&method=fallback', '')).toBe('tab=log')
+  it('the filters stand in the address, so a reload and a shared link show the same; what nobody can choose is left out', () => {
+    expect(filtersOf('tab=log&method=scored&channel=EBAY&warehouse=wh_1&from=2026-12-01&to=2026-12-09')).toEqual({ method: 'scored', channel: 'EBAY', warehouse: 'wh_1', from: '2026-12-01', to: '2026-12-09' })
+    expect(filtersOf('method=toString&channel=BOL&from=2026-02-30&to=junk')).toEqual(NO_FILTERS)
+    expect(withFilters('tab=log&order=o1', { channel: 'EBAY' })).toBe('tab=log&order=o1&channel=EBAY')
+    expect(withFilters('tab=log&method=fallback&channel=EBAY', { method: '' })).toBe('tab=log&channel=EBAY')
+    expect(withFilters('tab=log&method=fallback&channel=EBAY&from=2026-12-01', NO_FILTERS)).toBe('tab=log')
   })
-  it('the Log tab counts the rows read, and none when the read is full (there may be more)', () => {
-    expect(logTabCount(3)).toBe(3)
-    expect(logTabCount(0)).toBe(0)
-    expect(logTabCount(50)).toBeNull()
-    expect(logTabCount(null)).toBeNull()
+  it('🔴 every filter goes to the server: it looks through the whole log, not only through the last 50', () => {
+    expect(logQuery(NO_FILTERS)).toBe('')
+    expect(logQuery({ method: 'none', channel: 'EBAY', warehouse: 'wh_1', from: '2026-12-01', to: '2026-12-09' })).toBe('limit=200&method=none&channel=EBAY&warehouseId=wh_1&from=2026-12-01&to=2026-12-09')
+    expect(logQuery({ ...NO_FILTERS, to: '2026-12-09' })).toBe('limit=200&to=2026-12-09')
+    expect([filterCount(NO_FILTERS), filterCount({ ...NO_FILTERS, from: '2026-12-01', to: '2026-12-09' }), filterCount({ ...NO_FILTERS, method: 'rule', channel: 'EBAY' })]).toEqual([0, 1, 2])
+  })
+  it('the warehouses to choose: of the rules, then others of the log; the chosen one is always there', () => {
+    expect(warehouseChoices([MAIN], [{ id: MAIN.id, code: 'OLD', name: 'x' }, { id: NORD.id, code: 'IT-NORD', name: 'y' }], '').map((o) => o.label)).toEqual(['IT-MAIN', 'IT-NORD'])
+    expect(warehouseChoices([MAIN], [], 'wh_gone00ffeeddcc').map((o) => o.label)).toEqual(['IT-MAIN', 'Warehouse …ffeeddcc'])
     expect(LOG_FOOT_NOTE).toBe('A decision is saved each time a shipment is created.')
   })
   it('1 and 2 pick a tab; the info icon lists them on both tabs', () => {
@@ -124,27 +129,23 @@ describe('tiles, filter, counts', () => {
     // Before the read, or nothing logged: "—" everywhere.
     expect(flowNodes(null, null).map((n) => n.value)).toEqual([null, null, null, null, null, null])
     expect(flowNodes([], 2).map((n) => n.value)).toEqual([null, null, null, null, null, null])
-    expect(flowWords(12)).toBe('in the last 12 decisions (the log keeps 50) · click a step to see its decisions')
-    expect(flowWords(1)).toBe('in the last 1 decision (the log keeps 50) · click a step to see its decisions')
+    expect(flowWords(12)).toBe('in the last 12 decisions · click a step to see all of its decisions')
+    expect(flowWords(1)).toBe('in the last 1 decision · click a step to see all of its decisions')
     expect(flowWords(0)).toBe('no decisions logged yet, so no counts')
     expect(flowWords(null)).toBe('reading the last decisions…')
-  })
-  it('a method filters in place; "" shows all', () => {
-    expect(filterRows(rows, 'scored').map((r) => r.id)).toEqual(['b', 'c'])
-    expect(filterRows(rows, '')).toHaveLength(4)
   })
   it('the select offers Any way, the five, then the kinds a shipment choice saves', () => {
     expect(METHOD_OPTIONS.map((o) => o.label)).toEqual(['Any way', 'Rule match', 'Scored', 'Shared stock', 'Fallback', 'No warehouse', 'Held stock', 'Chosen by hand', 'Default warehouse'])
     expect(logMethodOf('mystery')).toEqual({ word: 'mystery', tone: 'neutral' })
   })
   it('count and empty words', () => {
-    expect(logCountWords(2, 4)).toBe('2 of the last 4 decisions')
-    expect(logCountWords(0, 0)).toBe('No decisions logged')
-    expect(logCountWords(12, 12)).toBe('12 decisions')
-    expect(logCountWords(1, 1)).toBe('1 decision')
-    expect(emptyWords(0).title).toBe('No routing decisions yet')
-    expect(emptyWords(3).title).toBe('No decision of this kind')
-    expect(MORE_FILTERS_HELD).toBe('Coming later: more filters. Today: by method only.')
+    expect(logCountWords(50, 1312, false)).toBe('The newest 50 of 1,312 decisions')
+    expect(logCountWords(0, 0, false)).toBe('No decisions logged')
+    expect(logCountWords(0, 0, true)).toBe('No decision matches')
+    expect(logCountWords(12, 12, true)).toBe('12 decisions')
+    expect(logCountWords(1, 1, false)).toBe('1 decision')
+    expect(emptyWords(false).title).toBe('No routing decisions yet')
+    expect(emptyWords(true)).toEqual({ title: 'No decision matches', description: 'The whole log was searched. Clear a filter to see more.' })
   })
   it('the method tag (markup)', () => {
     expect(renderToStaticMarkup(createElement(MethodTag, { method: 'fallback' }))).toMatch(/nds-tag warning[^>]*>Fallback</)

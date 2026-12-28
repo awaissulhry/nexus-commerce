@@ -11,7 +11,7 @@ import { Plus, X } from 'lucide-react'
 import { Disclosure, Field, Modal } from '@/design-system/components'
 import { Button, Input, Select, Toggle } from '@/design-system/primitives'
 import {
-  ACTION_KINDS, FIELDS, OPS, STRATEGIES, TEST_LATER, TRIGGERS, emptyRuleForm, formOf, ruleBody, ruleErrors,
+  ACTION_KINDS, FIELDS, OPS, STRATEGIES, TEST_SAVED, TRIGGERS, emptyRuleForm, formOf, ruleBody, ruleErrors,
   type AutoRule, type ConditionRow, type RuleForm,
 } from './automationModel'
 import s from './rules.module.css'
@@ -55,7 +55,7 @@ export function RuleModal({ rule, heldReason, busy, error, conflict, onClose, on
         <div className={s.footerSplit}>
           {rule ? <Button variant="danger-outline" heldReason={held} onClick={() => onDelete(rule)}>Delete rule…</Button> : <span />}
           <span className={s.actions}>
-            <Button heldReason={TEST_LATER}>Test on today&apos;s data</Button>
+            <Button heldReason={TEST_SAVED}>Test on today&apos;s data</Button>
             <Button onClick={onClose}>Cancel</Button>
             <Button variant="primary" heldReason={held} onClick={save}>Save rule</Button>
           </span>

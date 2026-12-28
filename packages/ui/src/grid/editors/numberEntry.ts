@@ -18,6 +18,22 @@ import { isFormulaDraft } from './formulaEditing'
 /** What the operator is told when a keystroke or paste is refused. One sentence, stated where the edit happens. */
 export const NUMBER_ONLY_MESSAGE = 'Numbers only — the value was kept.'
 
+/** The same for a sum: the field says that it does not calculate, and keeps what stood there. */
+export const NO_SUMS_MESSAGE = 'This field does not calculate. The value was kept. Delete this and type the number.'
+const SUM_SIGN = /[=+\-*/×÷:%^()]/
+
+/**
+ * Did this REFUSED edit put in a sign of a sum? Then the digits after it must not go in either: with only the sign refused,
+ * `=10*2` stood there as 102, `10+5` as 105, and Tab saved that as the price (27 December 2026).
+ */
+export function startsSum(prev: string, next: string): boolean {
+  let from = 0
+  while (from < prev.length && prev[from] === next[from]) from += 1
+  let end = 0
+  while (end < prev.length - from && prev[prev.length - 1 - end] === next[next.length - 1 - end]) end += 1
+  return SUM_SIGN.test(next.slice(from, next.length - end))
+}
+
 /**
  * A number, or the beginning of one, as an operator types it: an optional sign, digits, ONE decimal separator
  * (`.` or `,` — the operator's locale decides which they reach for), and an exponent only after a mantissa digit.

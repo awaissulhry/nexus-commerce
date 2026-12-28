@@ -5,13 +5,14 @@
  *
  *   flow     visual pass: the counts per step moved to the page's "How a warehouse is chosen" flow (RoutingFlow); a step
  *            filters the Log, as the Method chip does
- *   toolbar  "12 of the last 50 decisions" · Method chip · Date, channel, warehouse (held: Coming later) · Clear
+ *   toolbar  "The newest 50 of 312 decisions" · Method · Channel · Warehouse · Date · Clear
  *   grid     When · Order (the number opens /orders/<id>; Enter opens the order popup here, `?order=`) · Ships to · Chosen by · Warehouse · Rule · Scores
  *
  * `useRoutingLog` reads GET /api/orders/routing-log?limit=50 (orders.routing.manage) once the page opens, so the Log tab
  * shows its count, again each time the Log tab is opened, and when a shipment is created (that is when a decision is
- * saved; the outbound event stream is mounted here so that event arrives). The method filter is in the address (`?method=`). The rule and warehouse names
- * are joined in `routingLogModel` (a deleted rule shows its id).
+ * saved; the page mounts the outbound event stream once, so that event arrives). With a filter the page reads a second time: the
+ * server looks through the whole log (`logQuery`). The filters are in the address. The rule and warehouse names are joined in
+ * `routingLogModel` (a deleted rule shows its id).
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, History } from 'lucide-react'
@@ -22,53 +23,54 @@ import {
 } from '@/design-system/grid'
 import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
-import { Button, Tag } from '@/design-system/primitives'
+import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
-import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { usePageKeys } from '@/lib/page-keys'
 import { needsPermission } from '../../../_lib/heldWords'
 import { ReadError } from '../../../_ui/ReadError'
-import type { RoutingRule, Warehouse } from './routingModel'
+import { CHANNELS, type RoutingRule, type Warehouse } from './routingModel'
 import { MethodTag } from './RoutingParts'
 import {
-  LOG_FOOT_NOTE, LOG_KEY_HINTS, LOG_LIMIT, LOG_PERMISSION, LOG_PERMISSION_NAME, METHOD_OPTIONS, MORE_FILTERS_HELD,
-  SCORE_MAX, emptyWords, filterRows, logCountWords, logRows, type LogAnswer, type LogRow,
+  LOG_FOOT_NOTE, LOG_KEY_HINTS, LOG_LIMIT, LOG_PERMISSION, LOG_PERMISSION_NAME, METHOD_OPTIONS, NO_FILTERS,
+  SCORE_MAX, emptyWords, filterCount, logCountWords, logRows, warehouseChoices, type LogAnswer, type LogFilters, type LogRow,
 } from './routingLogModel'
 import s from './routing.module.css'
 
 export interface LogRead { answer: LogAnswer | null; error: string | null; status: number | null }
 
-/** The log read: once the page opens, again on every created shipment. Null until the first answer. */
-export function useRoutingLog(): { read: LogRead | null; reload: () => void } {
+/** The log read: once the page opens, again on every created shipment. Null until the first answer. `query`: another read than the last 50 (`logQuery`); null = none. */
+export function useRoutingLog(query: string | null = `limit=${LOG_LIMIT}`): { read: LogRead | null; reload: () => void } {
   const { status: authStatus, has } = useAuth()
   const allowed = authStatus !== 'authed' || has(LOG_PERMISSION)
   const [read, setRead] = useState<LogRead | null>(null)
   const abort = useRef<AbortController | null>(null)
   const load = useCallback(async () => {
     abort.current?.abort()
+    if (query === null) return
     const controller = new AbortController()
     abort.current = controller
     try {
-      const res = await fetch(`${getBackendUrl()}/api/orders/routing-log?limit=${LOG_LIMIT}`, { cache: 'no-store', signal: controller.signal })
+      const res = await fetch(`${getBackendUrl()}/api/orders/routing-log?${query}`, { cache: 'no-store', signal: controller.signal })
       const body = (await res.json().catch(() => null)) as (LogAnswer & { error?: string }) | null
       if (controller.signal.aborted) return
       setRead((prev) => (res.ok && Array.isArray(body?.decisions)
-        ? { answer: { decisions: body.decisions, warehouses: Array.isArray(body.warehouses) ? body.warehouses : [] }, error: null, status: res.status }
+        ? { answer: { decisions: body.decisions, warehouses: Array.isArray(body.warehouses) ? body.warehouses : [], total: typeof body.total === 'number' ? body.total : body.decisions.length }, error: null, status: res.status }
         : { answer: prev?.answer ?? null, error: body?.error ?? `Nexus answered ${res.status}.`, status: res.status }))
     } catch (e) {
       if (controller.signal.aborted) return
       setRead((prev) => ({ answer: prev?.answer ?? null, error: e instanceof Error ? e.message : 'The routing log did not answer.', status: null }))
     }
-  }, [])
+  }, [query])
   useEffect(() => {
+    // Another question: the rows of the last one are not its answer.
+    setRead(null)
     if (allowed) void load()
     else setRead({ answer: null, error: 'forbidden', status: 403 })
   }, [allowed, load])
   useEffect(() => () => abort.current?.abort(), [])
-  useOutboundEvents() // the SSE stream that brings shipment.created to this tab
   useInvalidationChannel(['shipment.created'], () => { if (allowed) void load() })
   const reload = useCallback(() => { if (allowed) void load() }, [allowed, load])
   return { read, reload }
@@ -136,7 +138,8 @@ const CARD_FIELDS = {
 
 // ── The tab ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder, keysOn, method, onMethod }: {
+export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder, keysOn, filters, onFilters }: {
+  /** The answer to the filters in the address (without one: the last 50). */
   read: LogRead | null
   reload: () => void
   rules: readonly RoutingRule[]
@@ -145,25 +148,26 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
   openOrder: (orderId: string) => void
   /** Off while the order (or a modal) is open. */
   keysOn: boolean
-  /** The method filter, from the address ('' = all). */
-  method: string
-  onMethod: (method: string) => void
+  /** From the address ('' = all). */
+  filters: LogFilters
+  onFilters: (next: Partial<LogFilters>) => void
 }) {
   const narrow = useNarrow()
   const phone = useCardList()
-  const setMethod = onMethod
   const answer = read?.answer ?? null
   const forbidden = read?.status === 403
   const failed = !!read?.error && !answer
-  const all = useMemo(() => (answer ? logRows(answer.decisions, rules, warehouses, answer.warehouses) : []), [answer, rules, warehouses])
-  const rows = useMemo(() => filterRows(all, method), [all, method])
+  const rows = useMemo(() => (answer ? logRows(answer.decisions, rules, warehouses, answer.warehouses) : []), [answer, rules, warehouses])
+  const active = filterCount(filters)
 
-  // The toolbar chips (board O32b / V02): Method; the other filters are not in the read yet (held).
   const dimensions = useMemo<FilterDimension[]>(() => [
-    { key: 'method', label: 'Method', kind: 'select', options: METHOD_OPTIONS.filter((o) => o.value !== ''), value: method, onChange: (next) => setMethod(next) },
-  ], [method, setMethod])
-  const filterBar = <FilterBar layout={phone ? 'inline' : 'chips'} dimensions={dimensions} onClear={() => setMethod('')} activeCount={method ? 1 : 0} />
-  const moreHeld = <Button size="sm" className={s.touch} heldReason={MORE_FILTERS_HELD}>Date, channel, warehouse <Tag tone="neutral">Coming later</Tag></Button>
+    { key: 'method', label: 'Method', kind: 'select', options: METHOD_OPTIONS.filter((o) => o.value !== ''), value: filters.method, onChange: (method) => onFilters({ method }) },
+    { key: 'channel', label: 'Channel', kind: 'select', options: [...CHANNELS], value: filters.channel, onChange: (channel) => onFilters({ channel }) },
+    { key: 'warehouse', label: 'Warehouse', kind: 'select', options: warehouseChoices(warehouses, answer?.warehouses ?? [], filters.warehouse), value: filters.warehouse, onChange: (warehouse) => onFilters({ warehouse }) },
+    { key: 'day', label: 'Date', kind: 'dateRange', from: filters.from, to: filters.to, onChange: (from, to) => onFilters({ from, to }) },
+  ], [filters, onFilters, warehouses, answer])
+  const clear = useCallback(() => onFilters(NO_FILTERS), [onFilters])
+  const filterBar = <FilterBar layout={phone ? 'inline' : 'chips'} dimensions={dimensions} onClear={active ? clear : undefined} activeCount={active} />
 
   const context = useRef({ hrefFor })
   context.current = { hrefFor }
@@ -198,15 +202,15 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
   useGridShortcuts(hostRef, shortcuts, { enabled: keysOn, fromPage: true })
   usePageKeys(narrow ? null : LOG_KEY_HINTS)
 
-  const empty = emptyWords(answer?.decisions.length ?? 0)
+  const empty = emptyWords(active > 0)
   // R-V1: one error per failed read — the card when nothing is shown, a warning banner over decisions already shown.
   const state = failed ? (forbidden
     ? <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="You cannot see the routing log" description={needsPermission(LOG_PERMISSION_NAME, 'see the routing log')} />
     : <ReadError thing="the routing log" error={read?.error} shown={false} onRetry={reload} />
   ) : !answer ? null : rows.length === 0 ? (
-    <EmptyState icon={<History size={20} aria-hidden />} title={empty.title} description={empty.description} />
+    <EmptyState icon={<History size={20} aria-hidden />} title={empty.title} description={empty.description} action={active ? <Button size="sm" className={s.touch} onClick={clear}>Clear the filters</Button> : undefined} />
   ) : null
-  const count = answer ? logCountWords(rows.length, answer.decisions.length) : undefined
+  const count = answer ? logCountWords(rows.length, answer.total, active > 0) : undefined
   // Round 2 (L1 / L4): the tiles and the filter above at the sheet pages' 16 px inset; the grid docked edge to edge under
   // the pinned band, or on a phone the decisions as cards (the order number opens the order's page).
   return (
@@ -226,7 +230,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
             hrefOf={(row) => hrefFor(row.orderId)}
             linkAs={Link}
             count={count}
-            tools={<>{filterBar}{moreHeld}</>}
+            tools={filterBar}
             state={state}
           />
         </div>
@@ -234,7 +238,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
         <div ref={hostRef} className={s.sheet}>
           <GridCard
             dock
-            toolbar={<GridToolbar count={count}>{filterBar}{moreHeld}</GridToolbar>}
+            toolbar={<GridToolbar count={count}>{filterBar}</GridToolbar>}
             // The DS's one sheet footer (round 2, L2): the log's note and the `?` keys.
             footer={<GridSheetFooter count={LOG_FOOT_NOTE} hints={narrow ? null : LOG_KEY_HINTS} touch={narrow} />}
           >

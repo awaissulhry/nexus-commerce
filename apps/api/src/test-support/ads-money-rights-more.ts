@@ -15,6 +15,9 @@ export async function fillMorePages(c: any): Promise<void> {
   await c.adBidPolicy.create({ data: { grain: 'MARKET', scopeId: 'IT', label: 'Italy', maxBidCents: 9_127, enabled: true } })
   await c.adSpendCeiling.create({ data: { grain: 'PORTFOLIO', scopeId: 'PF-1', label: 'Test portfolio', dailyCapCents: 31_019, enabled: true } })
 
+  // What a limit stopped: the bid and the limit stand in a sentence.
+  await c.adWriteRefusal.create({ data: { deniedAt: 'entity_bounds', reason: 'bid 7129¢ exceeds the 7121¢ ceiling (Campaign.maxBidCents on words)', entityType: 'AD_TARGET', entityId: 't-words', campaignId: 'words', marketplace: 'IT', payloadValueCents: 7_129, createdAt: ago(1) } })
+
   // A size without a cost, beside one that has it.
   await c.product.create({ data: { id: 'lamp-m', sku: 'LAMP-M', name: 'Test lamp M', parentId: 'lamp', basePrice: '513.71', status: 'ACTIVE' } })
 
@@ -28,7 +31,7 @@ export async function fillMorePages(c: any): Promise<void> {
   }
 
   // A goal with its plan, its limits and the budget of its product.
-  const plan = await c.autopilotPlan.create({ data: { id: 'goal-plan', name: 'Test goal of lamps', marketplace: 'IT', goal: 'BALANCED', autonomy: 'SUGGEST', campaignIds: ['words'], guardrails: { targetAcosPct: 29, bidMinCents: 1_213, bidMaxCents: 6_427, dailyBudgetCents: 23_801 } } })
+  const plan = await c.autopilotPlan.create({ data: { id: 'goal-plan', name: 'Test goal of lamps', marketplace: 'IT', goal: 'BALANCED', autonomy: 'SUGGEST', campaignIds: ['words'], guardrails: { targetAcosPct: 29, maxBidCents: 5_417, bidMinCents: 1_213, bidMaxCents: 6_427, dailyBudgetCents: 23_801 } } })
   await c.adProductGoal.create({ data: { id: 'lamps', name: 'Test goal of lamps', aiTarget: 'SALES', budgetMode: 'SHARED', totalBudgetCents: 23_801, marketplace: 'IT', targetAcosPct: 29, bidMinCents: 1_213, bidMaxCents: 6_427, planId: plan.id, status: 'ACTIVE', products: [{ productId: 'lamp-s', asin: 'B0LAMP0001', sku: 'LAMP-S', name: 'Test lamp S', budgetCents: 23_801 }] } })
 
   // Tomorrow the budget of a campaign is set to an amount; and a rule may move so much in one change and in one day.

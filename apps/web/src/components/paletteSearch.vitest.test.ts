@@ -36,7 +36,7 @@ describe('the search window', () => {
     const lead = (typed: string) => paletteFound(COMMANDS, [], typed).flat.map((c) => c.href)
     for (const [typed, page] of [
       ['inbox', '/messages'], ['organize', '/catalog/organize'], ['gap analysis', '/listings?view=missing'], ['drafts', '/products?view=unfinished'], ['bulk operations', '/bulk-operations'],
-      ['amazon italy', '/listings'], ['profit & cost', '/insights/profit'], ['listing push queue', '/channels/activity'], ['ads console', '/marketing/ads/dashboard'], ['images', '/marketing/content'], ['invoices', '/insights/tax'],
+      ['amazon italy', '/listings'], ['profit & cost', '/insights/profit'], ['listing push queue', '/channels/activity'], ['ads console', '/marketing/ads'], ['images', '/marketing/content'], ['invoices', '/insights/tax'],
     ]) expect(lead(typed), typed).toContain(page)
     expect(lead('drafts')[0]).toBe('/products?view=unfinished')
     expect(lead('inbox')[0]).toBe('/messages')

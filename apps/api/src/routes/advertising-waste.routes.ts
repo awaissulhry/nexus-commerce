@@ -78,6 +78,7 @@ import { z } from 'zod'
 import { FIELDS } from '@nexus/shared/permissions'
 import { financialPayloadCopy } from '../lib/auth/field-filter.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
+import { refusalWithoutAmounts, withoutAmounts } from '../services/advertising/one/history.js'
 import { readHistory } from '../services/advertising/waste/history.js'
 import { viewerNamed } from '../services/advertising/waste/owner.js'
 import { isMoneySort, MAX_LIST_SIZE, WASTE_MONEY } from '../services/advertising/waste/pure.js'
@@ -118,7 +119,15 @@ function seesAdSpend(request: FastifyRequest): boolean {
 function withoutHiddenMoney<T>(request: FastifyRequest, payload: T): T {
   const named = viewerNamed(payload, request.authUser?.id ?? null)
   if (!moneyFiltered()) return named
-  return financialPayloadCopy(named, request.__rbacResolved ?? NO_PERMISSIONS, WASTE_MONEY)
+  const out = financialPayloadCopy(named, request.__rbacResolved ?? NO_PERMISSIONS, WASTE_MONEY)
+  return seesAdSpend(request) ? out : (whyWithoutAmounts(out) as T)
+}
+/** Why something was done or refused is a sentence: "bid 71¢ exceeds the 70¢ ceiling". No list of names finds the bid in it. A refusal has bare numbers, too. */
+function whyWithoutAmounts(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(whyWithoutAmounts)
+  if (!v || Object.getPrototypeOf(v) !== Object.prototype) return v
+  const o = v as Record<string, unknown>, refused = o.action === 'refused' || o.delivery === 'REFUSED' || o.delivery === 'FAILED'
+  return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, k === 'why' && typeof x === 'string' ? (refused ? refusalWithoutAmounts(withoutAmounts(x)) : withoutAmounts(x)) : whyWithoutAmounts(x)]))
 }
 
 function badQuery(reply: FastifyReply, error: z.ZodError) {

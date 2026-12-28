@@ -73,6 +73,19 @@ export interface WindowHistoryRow {
   by?: { id: string; name: string } | string | null
 }
 
+export interface WindowQcDecision {
+  id: string
+  sku: string
+  action: 'passed' | 'scrapped'
+  from: 'HELD' | 'FAILED' | 'PASSED' | string
+  quantity: number
+  reason: string | null
+  at: string
+  /** The user id, or what an older row kept; `byName` is the person's name when it is an id. */
+  by: string | null
+  byName?: string | null
+}
+
 export interface WindowShipment extends Omit<ArrivalRow, 'items' | 'purchaseOrder'> {
   version: number
   currencyCode?: string | null
@@ -88,6 +101,8 @@ export interface WindowShipment extends Omit<ArrivalRow, 'items' | 'purchaseOrde
     supplier?: { id: string; name: string } | null
   } | null
   history?: WindowHistoryRow[]
+  /** What Quality check decided after the goods came in, newest first. */
+  qcDecisions?: WindowQcDecision[]
   items: WindowLine[]
 }
 

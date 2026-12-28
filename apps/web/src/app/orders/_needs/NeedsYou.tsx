@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PackageOpen, RotateCw, Search } from 'lucide-react'
 import { WENT_CHIP } from '@nexus/shared/order-needs'
 import type { NeedsYouView, OrderRow } from '@nexus/shared/orders'
-import { Banner, EmptyState, useNarrow } from '@/design-system/components'
+import { Banner, EmptyState, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, GridSheetFooter, gridSelection, NexusGrid, numericColumn, type ColDef, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar, LiveNote } from '@/design-system/patterns'
@@ -25,7 +25,7 @@ import { useNow } from '../../messages/_lib/useNow'
 import { ChannelMark } from '../../messages/_parts/ChannelMark'
 import { ordersHref } from '../_lib/ordersRoutes'
 import { useListGrid } from '../_lib/usePageKeys'
-import { moreLinesWords, pieceWords, plural, productWords, rowHas, totalWords } from '../_lib/words'
+import { holdAfter, moreLinesWords, pieceWords, plural, productWords, rowHas, totalWords } from '../_lib/words'
 import { BuyerCell, DueLines, DueWords, MoneyLines, OrderCell, ProductCell, WhyCell } from '../_parts/cells'
 import { RowLink } from '../_parts/RowLink'
 import { useBulk } from '../_parts/useBulk'
@@ -91,6 +91,8 @@ export function NeedsYou() {
   const verbsOf = useCallback((row: OrderRow): RowVerb<OrderRow>[] => (row.need?.verbs ?? []).slice(0, 2).map((verb, i) => ({
     id: verb.id, label: verb.label, tone: i === 0 ? 'primary' : undefined, ariaLabel: () => `${verb.label}: ${row.number}`, disabled: () => verb.held ?? null, onClick: () => press(verb, row),
   })), [press])
+  // Two buttons fit into a row; "Hold" (or "Release") as a third one stands behind the ⋯ of its row.
+  const moreOf = useCallback((row: OrderRow): MenuItemDef[] => holdAfter(row).map((verb) => ({ id: verb.id, label: verb.label, disabled: !!verb.held, description: verb.held, onSelect: () => press(verb, row) })), [press])
   const nowRef = useRef(now)
   nowRef.current = now
   const columns = useMemo<ColDef<OrderRow>[]>(() => {
@@ -102,9 +104,9 @@ export function NeedsYou() {
       { ...still, colId: 'buyer', headerName: 'Buyer', flex: 1, minWidth: 130, cellRenderer: cell((row) => <BuyerCell row={row} total={!wide} />) },
       { ...still, colId: 'due', headerName: 'Ship by', width: 146, cellRenderer: cell((row) => <DueLines row={row} now={nowRef.current} />) },
       ...(wide ? [{ ...still, ...numericColumn, colId: 'money', headerName: 'Total', width: 116, cellRenderer: cell((row) => <MoneyLines row={row} />) }] : []),
-      actionsColumn<OrderRow>({ primary: (row) => (row ? verbsOf(row) as never : []) }),
+      actionsColumn<OrderRow>({ primary: (row) => (row ? verbsOf(row) as never : []), items: (row) => (row ? moreOf(row) : []), menuLabel: (row) => `More for ${row.number}` }),
     ]
-  }, [verbsOf, wide])
+  }, [verbsOf, moreOf, wide])
 
   const bulk = useBulk({ ids: ticked, rows: all, clear, narrow })
   const searchBox = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Order, buyer or SKU" aria-label="Search the orders that wait" />
@@ -155,7 +157,7 @@ export function NeedsYou() {
                 short: { role: 'subtitle', draw: (row) => <span className={s.wrap}>{row.need?.short}</span> },
                 items: { role: 'field', draw: (row) => <span>{productWords(row.lines[0])}{row.lines[0] && <> · <b>{pieceWords(row.lines[0])}</b></>} {moreLinesWords(row)}</span> },
                 buyer: { role: 'field', draw: (row) => <span className={s.tags}><ChannelMark channel={row.channel} market={row.market} /> {[row.buyer, totalWords(row)].filter(Boolean).join(' · ')}</span> },
-                act: { role: 'footer', draw: (row) => { const verbs = (row.need?.verbs ?? []).slice(0, 2); return verbs.length ? <span className={s.cardBtns}>{verbs.map((verb, i) => <Button key={verb.id} touch variant={i === 0 ? 'primary' : 'secondary'} heldReason={verb.held ?? (acts.busy ? 'One moment…' : null)} aria-label={`${verb.label}: ${row.number}`} onClick={() => press(verb, row)}>{verb.label}</Button>)}</span> : <Button touch onClick={() => openOrder(row.id)}>Open</Button> } },
+                act: { role: 'footer', draw: (row) => { const verbs = [...(row.need?.verbs ?? []).slice(0, 2), ...holdAfter(row)]; return verbs.length ? <span className={s.cardBtns}>{verbs.map((verb, i) => <Button key={verb.id} touch variant={i === 0 ? 'primary' : 'secondary'} heldReason={verb.held ?? (acts.busy ? 'One moment…' : null)} aria-label={`${verb.label}: ${row.number}`} onClick={() => press(verb, row)}>{verb.label}</Button>)}</span> : <Button touch onClick={() => openOrder(row.id)}>Open</Button> } },
               }}
               count={view ? <><b>{rows.length}</b> {rows.length === 1 ? 'order waits' : 'orders wait'} for you</> : undefined}
               meta={<LiveNote updatedAt={needs.at} live={live} pollSeconds={60} failed={!!needs.error} reading={needs.reading} />} search={searchBox} touch

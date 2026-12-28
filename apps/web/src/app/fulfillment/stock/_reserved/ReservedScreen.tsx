@@ -8,16 +8,15 @@
  *   Tiles    Reserved units · For orders · Manual and promotion · Damaged and quarantine · Expired, not released
  *   Tabs     Active · Expired (past its end, not released: the old page had no chip) · Consumed · Released · All, with
  *            their totals (`?kind=`)
- *   Sheet    Kind · Source · For · Product · Where · Units · Ends (ticks) · State · Action; search, Kind, Location and
- *            Product chips in the address; Views · Columns · Export CSV; the one grid footer. Release (a person's hold,
+ *   Sheet    Kind · Source · For (made by hand: by whom, and the note) · Product · Where · Units · Ends (ticks) · State ·
+ *            Action; search, Kind, Location, Product and Source chips in the address, on every tab; Views · Columns · Export
+ *            CSV (every row that matches, not only the page); the one grid footer. Release (a person's hold,
  *            with a confirm) and Write off (damaged / quarantined) send ONE write per press with its Idempotency-Key; a
  *            refusal (pool_hold 409, ALREADY_SETTLED …) keeps the server's words in one banner + "Load the new numbers".
  *   Phone    the card list with the countdown; Select → tick boxes → the bottom bar "Release reservations".
  *
  * The open reservations (Active, Expired) are read whole, every page by cursor (the old page stopped at 200), so their
- * filters, tiles and counts are exact. Consumed / Released / All page by cursor on the server; it cannot filter them
- * by kind, location or product, so those chips are held there with the reason. The Source chip and a note of its own
- * are Coming later (BE: the read carries neither who made a hold nor its note).
+ * filters, tiles and counts are exact. Consumed / Released / All page by cursor on the server, which filters them there.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Search } from 'lucide-react'
@@ -41,7 +40,7 @@ import Link from '@/lib/workspaces/Link'
 import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
@@ -53,11 +52,11 @@ import { cursorStep } from '../_movements/movementsModel'
 import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
 import { stockLink } from '../_overview/overviewLinks'
 import { usePublishProductList } from '../_window/productList'
-import { OPEN_READ_CAP, readRest, releaseHold, writeOffHold, type WriteAnswer } from './reservedApi'
+import { FILE_CAP, FILE_FULL, OPEN_READ_CAP, readRest, readSettled, releaseHold, writeOffHold, type WriteAnswer } from './reservedApi'
 import { EndsWords, RESERVED_COLUMNS, RESERVED_COLUMN_SPECS, RESERVED_DEFAULT_COLDEF, RESERVED_DEFAULT_VISIBLE, type ReservedGridContext } from './reservedColumns'
 import { ConfirmDialog, NewReservationDialog } from './ReservedDialogs'
 import {
-  KIND_IDS, KIND_WORDS, OPEN_TABS, RESERVED_TABS, TAB_WORDS, clearedReserved, openRows, parseReservedParams,
+  KIND_IDS, KIND_WORDS, OPEN_TABS, RESERVED_TABS, SOURCE_IDS, SOURCE_WORDS, TAB_WORDS, clearedReserved, openRows, parseReservedParams,
   refusalWords, reservationsQuery, reservedFiltersOn, reservedRow, reservedTiles, serializeReservedParams, unitsWords,
   type ApiReservation, type KindId, type ReservationsAnswer, type ReservedParams, type ReservedRow, type ReservedTab,
 } from './reservedModel'
@@ -71,10 +70,8 @@ const ROW_ID: NonNullable<NexusGridProps<ReservedRow>['getRowId']> = (p) => p.da
 // The tick rule sits in the selection itself: the grid does not read its own `isRowSelectable` beside one.
 const SELECTION = gridSelection<ReservedRow>({ selectAll: 'filtered', isRowSelectable: (n) => !!n.data?.canRelease }) as NexusGridProps<ReservedRow>['rowSelection']
 const READ_WORDS = 'The reservations read did not answer. Check the connection, then try again.'
-const SETTLED_HELD = comingLater('you cannot filter used or freed reservations by kind, location or product yet. Use Active or Expired')
-const SOURCE_LATER = comingLater('you cannot filter by source yet, or see who made a reservation')
 const CSV: Array<{ header: string; value: (r: ReservedRow) => string | number }> = [
-  { header: 'Kind', value: (r) => r.kindWord }, { header: 'Source', value: (r) => r.source }, { header: 'For', value: (r) => r.forWords },
+  { header: 'Kind', value: (r) => r.kindWord }, { header: 'Source', value: (r) => r.source }, { header: 'For', value: (r) => [r.forWords, r.forLine].filter(Boolean).join(' · ') },
   { header: 'SKU', value: (r) => r.sku }, { header: 'Product', value: (r) => r.title }, { header: 'Where', value: (r) => r.where },
   { header: 'Units', value: (r) => r.units }, { header: 'Ends', value: (r) => r.expiresAt }, { header: 'State', value: (r) => r.stateWord },
 ]
@@ -118,7 +115,7 @@ export function ReservedScreen() {
     router.replace(next ? `${PATH}?${next}` : PATH, { scroll: false })
   }, [router])
   const open = OPEN_TABS.includes(state.kind)
-  const filtersOn = open ? reservedFiltersOn(state) : 0
+  const filtersOn = reservedFiltersOn(state)
   const clearAll = useCallback(() => setState(clearedReserved), [setState])
 
   // ── Reads: the open set whole; the settled tab paged; each tab's total ──
@@ -148,7 +145,7 @@ export function ReservedScreen() {
   // The settled tab: one server page at a time, by cursor (the cursor after N rows learnt as pages are read).
   const offset = (state.page - 1) * state.pageSize
   const known = useRef<{ sig: string; map: Map<number, string | null> }>({ sig: '', map: new Map([[0, null]]) })
-  const sig = `${state.kind}:${state.pageSize}`
+  const sig = reservationsQuery(state.kind, state.pageSize, null, state)
   if (known.current.sig !== sig) known.current = { sig, map: new Map([[0, null]]) }
   const [, setTick] = useState(0)
   const step = cursorStep(known.current.map, offset, 200)
@@ -159,7 +156,7 @@ export function ReservedScreen() {
     const at = sig
     void (async () => {
       try {
-        const res = await fetch(`${getBackendUrl()}/api/stock/reservations?${reservationsQuery(stateRef.current.kind, step.step, step.cursor)}`, { cache: 'no-store', signal: ctl.signal })
+        const res = await fetch(`${getBackendUrl()}/api/stock/reservations?${reservationsQuery(stateRef.current.kind, step.step, step.cursor, stateRef.current)}`, { cache: 'no-store', signal: ctl.signal })
         if (!res.ok) { setWalkFailed(true); return }
         const body = (await res.json()) as ReservationsAnswer
         if (known.current.sig !== at) return
@@ -171,13 +168,18 @@ export function ReservedScreen() {
     })()
     return () => ctl.abort()
   }, [open, canView, step.ready, step.ready ? 0 : step.from, step.ready ? 0 : step.step, sig, setState]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A filtered tab's own number (the tabs keep the number of all): the first page brings it, another page asks with one row.
+  const matching = useAreaLive<ReservationsAnswer>({
+    url: !open && canView && filtersOn > 0 && offset > 0 ? `/api/stock/reservations?${reservationsQuery(state.kind, 1, null, state)}` : null, stream: 'none', invalidationTypes: INVALIDATE,
+  })
   const settled = useAreaLive<ReservationsAnswer>({
-    url: !open && canView && step.ready ? `/api/stock/reservations?${reservationsQuery(state.kind, state.pageSize, step.cursor)}` : null,
+    url: !open && canView && step.ready ? `/api/stock/reservations?${reservationsQuery(state.kind, state.pageSize, step.cursor, state)}` : null,
     stream: 'none', invalidationTypes: INVALIDATE,
   })
   useEffect(() => {
     const next = settled.data?.nextCursor
-    if (next && !known.current.map.has(offset + state.pageSize)) known.current.map.set(offset + state.pageSize, next)
+    // The newest answer wins: right after a filter changed, the rows of the old one still stand here.
+    if (next) known.current.map.set(offset + state.pageSize, next)
   }, [settled.data, offset, state.pageSize])
 
   const locations = usePolledList<LocationsAnswer>({ url: canView ? '/api/stock/locations' : null, intervalMs: 120_000 })
@@ -185,8 +187,8 @@ export function ReservedScreen() {
 
   const refreshAll = useCallback(() => {
     setWalkFailed(false); setRestFailed(false)
-    first.refresh(); settled.refresh(); consumedTotal.refresh(); releasedTotal.refresh(); allTotal.refresh(); locations.refetch()
-  }, [first, settled, consumedTotal, releasedTotal, allTotal, locations])
+    first.refresh(); settled.refresh(); matching.refresh(); consumedTotal.refresh(); releasedTotal.refresh(); allTotal.refresh(); locations.refetch()
+  }, [first, settled, matching, consumedTotal, releasedTotal, allTotal, locations])
 
   // ── The clock: Ends ticks every 30 s ──
   const [now, setNow] = useState(() => Date.now())
@@ -198,7 +200,7 @@ export function ReservedScreen() {
   const rowsOffset = open && tabRows && offset >= tabRows.length ? 0 : offset
   const activeCount = openAll?.filter((r) => r.state === 'active').length ?? null
   const expiredCount = openAll?.filter((r) => r.state === 'expired').length ?? null
-  const total = open ? (openComplete && tabRows ? tabRows.length : null) : offset === 0 ? settled.data?.total ?? null : (state.kind === 'consumed' ? consumedTotal : state.kind === 'released' ? releasedTotal : allTotal).data?.total ?? null
+  const total = open ? (openComplete && tabRows ? tabRows.length : null) : offset === 0 ? settled.data?.total ?? null : filtersOn > 0 ? matching.data?.total ?? null : (state.kind === 'consumed' ? consumedTotal : state.kind === 'released' ? releasedTotal : allTotal).data?.total ?? null
   usePublishProductList('Reserved', useMemo(() => rows.filter((r) => r.sku !== '—').map((r) => ({ sku: r.sku, productId: r.productId, parentId: null, title: r.title })), [rows]))
   const productHref = useCallback((sku: string) => windowHref(PRODUCT_WINDOW, query ? `${PATH}?${query}` : PATH, sku), [query])
 
@@ -344,26 +346,39 @@ export function ReservedScreen() {
   const tabs = <Tabs ariaLabel="Reservations by state" size="lg" overflow="scroll" touch={phone} tabs={RESERVED_TABS.map((t) => ({ id: t, label: TAB_WORDS[t], count: tabCount(t) }))} active={state.kind} onChange={(id) => setState((q) => ({ ...q, kind: id as ReservedTab, page: 1 }))} />
 
   // ── Toolbar ──
-  const skus = useMemo(() => [...new Set((openAll ?? []).filter((r) => r.state !== 'consumed' && r.sku !== '—').map((r) => r.sku))].sort(), [openAll])
+  // The SKUs to pick from: the open ones on Active and Expired, the ones of this page on the settled tabs (the search finds the others).
+  const skus = useMemo(() => [...new Set([...(open ? openAll ?? [] : rows).filter((r) => r.sku !== '—').map((r) => r.sku), ...(state.q && !open ? [state.q] : [])])].sort(), [open, openAll, rows, state.q])
   const dimensions: FilterDimension[] = [
     {
       key: 'type', label: 'Kind', kind: 'multiselect', options: KIND_IDS.map((k) => ({ value: k, label: KIND_WORDS[k] })),
       value: state.type, onChange: (v) => setState((q) => ({ ...q, type: KIND_IDS.filter((k) => v.includes(k)) as KindId[], page: 1 })),
-      heldReason: open ? null : SETTLED_HELD,
     },
     {
       key: 'location', label: 'Location', kind: 'multiselect', options: warehouses.map((w) => ({ value: w.code, label: w.code })),
       value: state.location, onChange: (location) => setState((q) => ({ ...q, location, page: 1 })),
-      heldReason: open ? (warehouses.length ? null : 'Reading the warehouses…') : SETTLED_HELD,
+      heldReason: warehouses.length ? null : 'Reading the warehouses…',
     },
     {
       key: 'product', label: 'Product', kind: 'multiselect', searchable: true, options: skus.map((v) => ({ value: v, label: v })),
       value: state.q && skus.includes(state.q) ? [state.q] : [], onChange: (v) => setState((q) => ({ ...q, q: v[v.length - 1] ?? '', page: 1 })),
-      heldReason: open ? (skus.length ? null : 'Nothing reserved to pick from.') : SETTLED_HELD,
+      heldReason: skus.length ? null : 'Nothing reserved to pick from.',
     },
-    { key: 'source', label: 'Source', kind: 'multiselect', options: [], value: [], onChange: () => undefined, heldReason: SOURCE_LATER },
+    {
+      key: 'source', label: 'Source', kind: 'multiselect', options: SOURCE_IDS.map((id) => ({ value: id, label: SOURCE_WORDS[id] })),
+      value: state.source, onChange: (v) => setState((q) => ({ ...q, source: SOURCE_IDS.filter((id) => v.includes(id)), page: 1 })),
+    },
   ]
-  const exportRows = () => downloadCsv(csvFileName(`stock-reserved-${state.kind}`, { filtered: filtersOn > 0 }), toCsv(tabRows ?? [], CSV))
+  // The open rows are all here; a settled tab shows one page, so its file reads them all.
+  const [filing, setFiling] = useState(false)
+  const exportRows = async () => {
+    setFiling(true)
+    try {
+      downloadCsv(csvFileName(`stock-reserved-${state.kind}`, { filtered: filtersOn > 0 }), toCsv(open ? tabRows ?? [] : (await readSettled(state)).map(reservedRow), CSV))
+    } catch (e) {
+      toast(`The file did not come: ${e instanceof Error ? e.message : String(e)}`, 'danger')
+    } finally { setFiling(false) }
+  }
+  const fileHeld = filing ? 'Preparing the file…' : !tabRows?.length ? 'No rows to export' : !open && (total ?? 0) > FILE_CAP ? FILE_FULL : null
   const words = (n: number | null) => (n == null ? undefined : <><b>{n.toLocaleString('en-GB')}</b> {TAB_WORDS[state.kind].toLowerCase()}{filtersOn ? ' match' : ''}</>)
   const selectedRows = useMemo(() => rows.filter((r) => r.canRelease && ticked.includes(r.id)), [rows, ticked])
   const releaseTicked = (
@@ -389,13 +404,13 @@ export function ReservedScreen() {
             onColumns={(next) => { setVisible(next); gridState.markDirty() }}
             density={density}
             onDensity={(d) => { setDensity(d); gridState.markDirty() }}
-            onExport={exportRows}
-            exportHeldReason={tabRows && tabRows.length ? null : 'No rows to export'}
+            onExport={() => void exportRows()}
+            exportHeldReason={fileHeld}
           />
         )}
       >
         <GridSearchSlot>
-          <Input ref={searchRef} type="search" size="sm" aria-label="Search SKU, product or order number" placeholder="Search SKU, order number" leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} disabled={!open} title={open ? undefined : SETTLED_HELD} />
+          <Input ref={searchRef} type="search" size="sm" aria-label="Search SKU, product or order number" placeholder="Search SKU, order number" leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />
         </GridSearchSlot>
       </GridToolbar>
       <div className={s.filterRow}>
@@ -466,7 +481,7 @@ export function ReservedScreen() {
         ? <Banner tone="danger" title={refusal.title} onDismiss={() => setRefusal(null)} action={<Button size="sm" onClick={() => { setRefusal(null); refreshAll() }}>Load the new numbers</Button>}><ul className={s.refusals}>{refusal.more.map((m) => <li key={m}>{m}</li>)}</ul></Banner>
         : <ConflictBanner sentence={`${refusal.title} ${refusal.line}`} onReload={() => { setRefusal(null); refreshAll() }} reading={reading} />)}
       {listRead.refreshFailed && <RefreshFailedBanner thing="the reservations" error={READ_WORDS} at={listRead.updatedAt} onRetry={refreshAll} reading={reading} />}
-      {open && rest?.cut && <Banner tone="info" title={`Showing the newest ${OPEN_READ_CAP.toLocaleString('en-GB')} open reservations`}>Older open reservations are not in these numbers. Narrow by kind or location to see them.</Banner>}
+      {open && rest?.cut && <Banner tone="info" title={`Showing the newest ${OPEN_READ_CAP.toLocaleString('en-GB')} open reservations`}>Older open reservations are not in these numbers. To find one, use the tab All: its filters read every reservation.</Banner>}
     </>
   )
   const dialogs = pending && (
@@ -535,7 +550,7 @@ export function ReservedScreen() {
                   <LiveNote updatedAt={listRead.updatedAt} live={connected} failed={listRead.refreshFailed} reading={reading} onRefresh={refreshAll} phone />
                 </span>
               )}
-              search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU, product or order number" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} disabled={!open} />}
+              search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU, product or order number" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />}
               tools={<FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn} />}
               state={readFailed ? body : tabRows && rows.length === 0 && (!open || openComplete) ? <GridNoRowsOverlay {...noRows} /> : null}
               isRowSelectable={(r) => (r.canRelease ? null : r.settlesBy ?? 'Only a reservation made by hand can be released here.')}

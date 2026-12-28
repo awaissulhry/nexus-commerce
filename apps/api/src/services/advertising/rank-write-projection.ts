@@ -111,6 +111,8 @@ function hour(s: State, spec: RankTargetSpec | null, c: ProjectionCampaign, entr
   if (spec.bidMode === 'suppress' && !next.floored) {
     if (entriesToday >= MAX_MIN_BID_ENTRIES_PER_DAY) return { s: next, entered: false, kept: true }
     n.suppress += bids; next.floored = true; next.floorCents = 2; entered = true
+  } else if (spec.bidMode === 'suppress' && next.floorCents > 2) { // from a Min-bid hour with a higher lowest bid
+    n.suppress += bids; next.floorCents = 2
   } else if (spec.bidMode === 'absolute' && spec.bidValueCents != null && spec.bidValueCents > 0) {
     if (s.absCents !== spec.bidValueCents) { n.base += Math.max(0, c.adGroups); next.absCents = spec.bidValueCents }
   } else if (spec.bidMode === 'deltaPct' && spec.bidDeltaPct != null) {

@@ -6,8 +6,9 @@ import { useMemo, useState } from 'react'
 import { ArrowRight, Check } from 'lucide-react'
 import { EmptyState, Modal } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
-import { Button, Checkbox, NumberStepper, RadioCard, SegmentedControl } from '@/design-system/primitives'
+import { Button, Checkbox, RadioCard, SegmentedControl } from '@/design-system/primitives'
 import { queued, sendLines, WAITS_SHORT, wayBack, waysOf, wentWords, type Ways } from '../../../_parts/money/back'
+import { PercentStepper } from '../../../_parts/PercentStepper'
 import { euro, many, pct } from '../../../_parts/money/format'
 import type { Line } from '../../../_parts/money/parts'
 import { Review, type Results } from '../../../_parts/money/Review'
@@ -18,6 +19,7 @@ import { useRead } from '../../dayparting/_data/api'
 import { justMovedWords, movedCount, type JustMoved } from '../../../_parts/money/justMoved'
 import { costSay, manyOf, requestOf, type Edit, type How } from '../_model/draft'
 import { Table } from '../../../_parts/money/Fit'
+import { BoxesOf, useBoxes } from '../../../_parts/boxes'
 
 /** New percents to Amazon, in parts of 25 campaigns; the answer for each line of the window. */
 export async function sendPlaces(edits: ReadonlyArray<Pick<Edit, 'key' | 'c' | 'place' | 'to'>>, reason?: string): Promise<{ results: Results; ways: Ways }> {
@@ -38,17 +40,17 @@ export function SendReview({ edits, title, atOnce, onSent, onClose }: { edits: r
 }
 
 export function SetWindow({ rows, onSent, onClose }: { rows: readonly PlaceCamp[]; onSent: () => void; onClose: (r: Results | null) => void }) {
-  const [how, setHow] = useState<How>('set'), [on, setOn] = useState<PlaceKey[]>(['top']), [v, setV] = useState<Record<PlaceKey, number>>({ top: 50, rest: 0, page: 20 }), [look, setLook] = useState(false), list = manyOf(rows, how, on, v), go = list.filter((m) => m.changes.length), out = list.length - go.length, middle = rows.map((r) => r.middleBidCents).filter((x): x is number => x != null).sort((a, b) => a - b), bid = middle.length ? middle[Math.floor(middle.length / 2)]! : null, currency = rows[0]?.currency
+  const boxes = useBoxes(), [how, setHow] = useState<How>('set'), [on, setOn] = useState<PlaceKey[]>(['top']), [v, setV] = useState<Record<PlaceKey, number>>({ top: 50, rest: 0, page: 20 }), [look, setLook] = useState(false), list = manyOf(rows, how, on, v), go = list.filter((m) => m.changes.length), out = list.length - go.length, middle = rows.map((r) => r.middleBidCents).filter((x): x is number => x != null).sort((a, b) => a - b), bid = middle.length ? middle[Math.floor(middle.length / 2)]! : null, currency = rows[0]?.currency
   const edits: Edit[] = go.flatMap((m) => m.changes.map((c) => ({ key: `${m.c.id}:${c.place}`, c: m.c, place: c.place, from: c.from, to: c.to, fault: null })))
   if (look) return <SendReview atOnce edits={edits} title={`Set the places of ${many(go.length, 'campaign')}`} onSent={onSent} onClose={onClose} />
   return (
-    <Modal open className="ads-m-top" onClose={() => onClose(null)} size="xl" title={`Set the places of ${many(rows.length, 'campaign')}`} subtitle="Only the places you tick change. The others stay as they are." footer={<><span className="ads-sub">{go.length} {go.length === 1 ? 'changes' : 'change'}{out > 0 && `, ${out} ${out === 1 ? 'is' : 'are'} left out`}</span><span className="ads-grow" /><Button onClick={() => onClose(null)}>Cancel</Button><Button variant="primary" heldReason={!on.length ? 'Tick a place first' : go.length ? null : 'Nothing would change'} onClick={() => setLook(true)}>Send {go.length} to Amazon</Button></>}>
+    <BoxesOf boxes={boxes}><Modal open className="ads-m-top" onClose={() => onClose(null)} size="xl" title={`Set the places of ${many(rows.length, 'campaign')}`} subtitle="Only the places you tick change. The others stay as they are." footer={<><span className="ads-sub">{go.length} {go.length === 1 ? 'changes' : 'change'}{out > 0 && `, ${out} ${out === 1 ? 'is' : 'are'} left out`}</span><span className="ads-grow" /><Button onClick={() => onClose(null)}>Cancel</Button><Button variant="primary" heldReason={!on.length ? 'Tick a place first' : boxes.why ? boxes.why : go.length ? null : 'Nothing would change'} onClick={() => setLook(true)}>Send {go.length} to Amazon</Button></>}>
       <div className="ads-col ads-gap">
         <div className="ads-three" role="radiogroup" aria-label="How">{([['set', 'Set to', 'The same % for each.'], ['up', 'Raise by', 'Points on top: +50% becomes +60%.'], ['down', 'Lower by', 'Points less, never under 0%.']] as const).map(([k, t, s]) => <RadioCard key={k} name="how" checked={how === k} selected={how === k} onChange={() => setHow(k)} title={t} description={s} />)}</div>
-        <div className="ads-places">{PLACES.map((p) => { const is = on.includes(p.key), cost = bid == null ? null : how === 'set' ? clickAt({ middleBidCents: bid }, v[p.key]) : null; return <div key={p.key} className="pl" data-on={is}><Checkbox checked={is} onChange={(e) => setOn(e.target.checked ? [...on, p.key] : on.filter((x) => x !== p.key))} label={<b>{p.name}</b>} />{is ? <><NumberStepper size="sm" value={v[p.key]} min={0} max={900} step={5} suffix="%" aria-label={`${p.name}, percent`} onChange={(x) => setV({ ...v, [p.key]: Math.round(Math.min(900, Math.max(0, Number(x) || 0))) })} /><span className="ads-sub">{cost != null ? <>a click of {euro(bid, currency)} costs up to <b>{euro(cost, currency)}</b></> : <span className={how === 'set' ? 'ads-ghost' : undefined} aria-hidden={how === 'set' || undefined}>points</span>}</span></> : <span className="ads-sub">stays as it is</span>}</div> })}</div>
+        <div className="ads-places">{PLACES.map((p) => { const is = on.includes(p.key), cost = bid == null ? null : how === 'set' ? clickAt({ middleBidCents: bid }, v[p.key]) : null; return <div key={p.key} className="pl" data-on={is}><Checkbox checked={is} onChange={(e) => setOn(e.target.checked ? [...on, p.key] : on.filter((x) => x !== p.key))} label={<b>{p.name}</b>} />{is ? <><PercentStepper size="sm" value={v[p.key]} min={0} max={900} step={5} suffix="%" aria-label={`${p.name}, percent`} onChange={(x) => setV({ ...v, [p.key]: x })} /><span className="ads-sub">{cost != null ? <>a click of {euro(bid, currency)} costs up to <b>{euro(cost, currency)}</b></> : <span className={how === 'set' ? 'ads-ghost' : undefined} aria-hidden={how === 'set' || undefined}>points</span>}</span></> : <span className="ads-sub">stays as it is</span>}</div> })}</div>
         <Table label="Before and after" density="roomy" stackOnPhone columns={['Campaign', 'Before → after', 'Note']} align={[undefined, undefined, 'left']} widths={['40%', '26%', '34%']} rows={[...go, ...list.filter((m) => !m.changes.length)].map((m) => ({ id: m.c.id, tone: m.changes.length ? undefined : 'muted' as const, cells: [<b key="n">{m.c.name}</b>, m.changes.length ? <span key="b" className="ads-row">{m.changes.map((c) => <span key={c.place} className="ads-ba">{on.length > 1 && <em className="ads-m-pl">{PLACES.find((p) => p.key === c.place)!.short}</em>}+{c.from}% <ArrowRight size={11} aria-label="to" /> <b>+{c.to}%</b></span>)}</span> : <span key="b" className="ads-muted">{on.map((k) => `+${at(m.c, k).pct}%`).join(', ') || '–'}</span>, m.changes.length ? <span key="w">{m.held.length ? `${m.held.map((h) => placeName(h.place)).join(' and ')} left out: ${m.held[0]!.why}` : 'Goes to Amazon'}</span> : <span key="w">{m.out ? `Left out: ${m.out}` : 'Tick a place'}</span>] }))} />
       </div>
-    </Modal>
+    </Modal></BoxesOf>
   )
 }
 

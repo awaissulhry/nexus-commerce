@@ -131,6 +131,8 @@ export function RulesList(p: RulesListProps) {
   }
   const doing = useRef<Doing>({ open: p.open, menu }); doing.current = { open: p.open, menu }
   const orders = (p.lines ?? []).some((l) => page.helped(l.row)?.unit === ' orders'), cols = useMemo(() => columns(page, doing, picks, orders), [page, picks, orders])
+  // The same list as long as its lines are the same: a new one at each draw would draw the rows on top again, and names wait for it.
+  const top = useMemo(() => (p.brain || p.beside ? [p.brain, p.beside].flatMap((l) => l ?? []) : undefined), [p.brain, p.beside])
 
   const state = useRef<Page>({}); state.current = { show: p.shows.join(',') || null, archived: p.archived, mode: p.modes.join(',') || null }
   const restoring = useRef(false)
@@ -148,7 +150,7 @@ export function RulesList(p: RulesListProps) {
   const n = Object.keys(p.draft).length
   const words = useMemo(() => (l: RuleLine) => `${l.row.name} ${l.row.words?.line ?? ''} ${l.row.sentence} ${l.row.market ?? ''} ${[...l.row.scope.portfolios, ...l.row.scope.campaigns, ...l.row.scope.adGroups, ...l.row.changed7d.campaigns].map((r) => r.name).join(' ')}`, [])
   return (<>
-    <ListCard<RuleLine> unread={p.unread} key={p.archived ? 'archived' : 'rules'} noun={p.archived ? 'archived' : 'rules'} one={p.archived ? 'archived' : 'rule'} searchWords="Search rules" room={p.room} rows={p.lines} pinned={p.brain || p.beside ? [p.brain, p.beside].flatMap((l) => l ?? []) : undefined} total={p.total} cols={cols} searchIn={words} remember={page.list.file} saved={saved} kind="two-line" pager={false} order={p.order}
+    <ListCard<RuleLine> unread={p.unread} key={p.archived ? 'archived' : 'rules'} noun={p.archived ? 'archived' : 'rules'} one={p.archived ? 'archived' : 'rule'} searchWords="Search rules" room={p.room} rows={p.lines} pinned={top} total={p.total} cols={cols} searchIn={words} remember={page.list.file} saved={saved} kind="two-line" pager={false} order={p.order}
       {...p.viewSwitch} q={p.q} onQ={(q) => p.put({ q: q || null })} filters={p.chips?.filters ?? [modeFilter, ...(dims ? [dims.portfolio, dims.product] : [])]} more={p.chips?.more ?? [...(dims ? [dims.campaign, dims.adGroup] : []), showFilter, archivedFilter]} onClear={p.clearAll}
       handlers={{ onMode: p.held ? undefined : (l: RuleLine, next: string) => { if (!l.block) p.setDraft((d) => (isEbay(l.row) && next === 'WATCH' ? d : page.pick(d, l.row, next as BidMode))) } }}
       onOpen={(l) => p.open(l.id)} hrefOf={p.hrefOf && ((l) => p.hrefOf!(l.id))} rowMenu={menu} rowMenuName={(l) => `More for ${l.row.name}`} nothing={p.nothing ?? <EmptyState title="No rule here" description="Nothing fits your search and your filters." action={<Button size="sm" onClick={p.clearAll}>Clear all</Button>} />}

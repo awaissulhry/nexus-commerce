@@ -59,7 +59,7 @@ export function HourlyBids() {
     return (
       <AdsPage title={TITLE} subtitle={SUB} where={{ only: ['amazon'] }}>
         <Card title="Hours on eBay"><EmptyState title="eBay has no hours" description="eBay tells us what an ad did in a day, not in an hour. So Nexus cannot find your best hours there. On eBay the rate and the keyword bids work with rules."
-          action={<span className="ads-row tight"><Button variant="primary" asChild><AdsLink href="/marketing/ads/ebay/automation">Open the eBay rules</AdsLink></Button><Button onClick={() => where.set({ channels: ['amazon'], markets: null, places: null })}>Show Amazon</Button></span>} /></Card>
+          action={<span className="ads-row tight"><Button variant="primary" asChild><AdsLink href="/marketing/ads/rules-automation/bid">Open rates and bids</AdsLink></Button><Button onClick={() => where.set({ channels: ['amazon'], markets: null, places: null })}>Show Amazon</Button></span>} /></Card>
       </AdsPage>
     )
   }

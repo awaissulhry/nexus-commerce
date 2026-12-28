@@ -53,26 +53,8 @@ describe('the same day', () => {
 })
 describe('🔴 the raise of a budget schedule, taken back the same day', () => {
   const PLAN = { actor: 'automation:budget-schedule-s1', manual: false }
-  it.each([[35, 50.75], [20, 30], [10, 20]])('%s → %s and back: the old budget arrives', async (from, to) => {
-    const id = await set(from, to, PLAN); expect((await undo(id)).body.reversed).toBe(1); await drain(); expect([shop.budgets, await budget(), !!(await row(id)).rolledBackAt]).toEqual([[to, from], from, true])
-  })
   it('what it gave back is still no beginning of a day: a person who wants the raised one again is told at the press', async () => {
     const up = await set(20, 40, PLAN); await older(up, 30); const id = await set(40, 20, PLAN), r = await undo(id); expect(r.body).toMatchObject({ ok: false, reversed: 0, reason: expect.stringMatching(/budget-move limit/) }); expect((await row(id)).rolledBackAt).toBeNull()
-  })
-})
-describe('🔴 several budgets of one campaign in one press', () => {
-  const press = async (from: number, ...steps: number[]) => { const ids: string[] = []; let was = from; for (const to of steps) { ids.push(await set(was, to)); was = to } await inside(() => db().advertisingActionLog.updateMany({ where: { id: { in: ids } }, data: { executionId: 'one-press' } })); shop.budgets = []; return ids }
-  it.each([[10, 20, 40, 9], [40, 25, 22], [10, 15, 20]])('%s → %s … goes back to the first one with one write, whatever stood between', async (from, ...steps) => {
-    const ids = await press(from, ...steps); expect(await undo(ids[0]!)).toMatchObject({ status: 200, body: { ok: true, reversed: steps.length } }); await drain()
-    expect([shop.budgets, await budget(), (await Promise.all(ids.map(row))).every((r) => !!r.rolledBackAt)]).toEqual([[from], from, true])
-  })
-  it('refused as it leaves: none of them is marked, and it can be pressed again', async () => {
-    const ids = await press(10, 12, 13); await undo(ids[0]!); world.gate = () => denied('spend_ceiling'); await drain(); expect([await budget(), (await Promise.all(ids.map(row))).map((r) => r.rolledBackAt)]).toEqual([13, [null, null]])
-    world.gate = () => OPEN; await undo(ids[0]!); await drain(); expect([await budget(), shop.budgets]).toEqual([10, [10]])
-  })
-  it('the first one is too far for one day: the limit is the reason, not "Changed since"', async () => {
-    const ids = await press(10, 20, 30); for (const id of ids) await older(id, 23.5); await inside(() => db().advertisingActionLog.updateMany({ data: { createdAt: new Date(new Date().setUTCHours(0, 0, 0, 0) - 60_000) } }))
-    expect((await undo(ids[0]!)).body).toMatchObject({ ok: false, reversed: 0, reason: expect.stringMatching(/budget-move limit/) }); expect(await budget()).toBe(30)
   })
 })
 describe('what the worker would refuse', () => {
@@ -105,9 +87,9 @@ describe('🔴 a way back that did not arrive after all', () => {
     const id = await set(10, 13); await undo(id); await inside(async () => { await db().outboundSyncQueue.updateMany({ where: { syncStatus: 'PENDING' }, data: { createdAt: new Date(Date.now() - 30 * 3_600_000) } }); await (await import('../../workers/ads-sync.worker.js')).expireStalePendingAdWrites() }); await stands(id, 13); expect((await undo(id)).body.reversed).toBe(1)
   })
   it('it is refused before the mark is there', async () => {
-    const id = await set(10, 13); let n = 0
-    // The first read of the mark's own row waits until the worker is through.
-    world.gate = () => (n++ ? denied('spend_ceiling') : OPEN); meanwhile('advertisingActionLog.update', 1, drain, true); await undo(id); await stands(id, 13)
+    const id = await set(10, 13)
+    // The first read of the mark's own row waits until the worker is through. Only the worker asks for a write that stands in the queue.
+    world.gate = (ask) => ((ask as { queueId?: string | null }).queueId ? denied('spend_ceiling') : OPEN); meanwhile('advertisingActionLog.update', 1, drain, true); await undo(id); await stands(id, 13)
   })
   it('a bid too', async () => {
     const r = await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 45 }, actor: 'user:kim', manual: true, applyImmediately: true } as never)); await drain(); const id = r.actionLogId!

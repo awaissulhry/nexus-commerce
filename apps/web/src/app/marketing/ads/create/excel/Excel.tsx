@@ -3,12 +3,15 @@
 /** Change many things in one file: download, change in Excel, upload, look, send, take back. All on one page. */
 import { useCallback, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { CircleCheck, FileSpreadsheet, Info } from 'lucide-react'
+import { CircleCheck, Eye, FileSpreadsheet, Info } from 'lucide-react'
 import { Banner, FileDropzone, JobProgress } from '@/design-system/components'
 import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
+import { FIELDS } from '@nexus/shared/permissions'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useWhere } from '../../_frame'
 import { Card } from '../../_parts/Card'
+import { NEEDS_ADS, NEEDS_MONEY } from '../../_shared/whole'
 import { NotRead } from '../../_parts/states'
 import { count } from '../../campaigns/_manager/format'
 import { useRead } from '../_makers/api'
@@ -30,6 +33,8 @@ const FIRST: Omit<SendAsk, 'anyway'> & { of: string | null } = { of: null, moved
 
 export function Excel() {
   const q = useSearchParams(), router = useRouter(), where = useWhere(), job = q.get('job'), asked = q.get('shop'), shop: Shop = asked === 'ebay' ? 'ebay' : asked === 'amazon' || job ? 'amazon' : where.only('EBAY') ? 'ebay' : 'amazon'
+  // A file is full of bids and budgets: who may not see money gets none, and who may not change ads brings none in.
+  const sees = usePermission(FIELDS.financialsAdspendView), may = usePermission('ads.campaigns.manage'), noFile = sees ? null : NEEDS_MONEY, noUp = noFile ?? (may ? null : NEEDS_ADS)
   const files = useRead<Files>('bulk/imports?limit=25'), reload = files.again
   const goTo = useCallback((p: Record<string, string | null>, replace = false) => { const next = new URLSearchParams(q.toString()); next.set('tab', 'excel'); for (const [k, v] of Object.entries(p)) { if (v === null) next.delete(k); else next.set(k, v) } const to = `${CREATE}?${next.toString()}`; if (replace) router.replace(to, { scroll: false }); else router.push(to, { scroll: false }) }, [q, router])
   const onJob = useCallback((id: string | null) => goTo({ job: id, step: null }, true), [goTo])
@@ -44,9 +49,9 @@ export function Excel() {
   return (
     <>
       <div className="xl-steps">
-        <Card step={1} title="Download" sub="Your campaigns as a file.">{amazon ? <DownloadChoices first={first} lead={lead} /> : <EbayDownload first={first} lead={lead} />}</Card>
+        <Card step={1} title="Download" sub="Your campaigns as a file.">{amazon ? <DownloadChoices first={first} lead={lead} closed={noFile} /> : <EbayDownload first={first} lead={lead} closed={noFile} />}</Card>
         <Card step={2} title="Change it in Excel" sub={amazon ? 'Five things to know.' : 'Three things to know.'}><Know amazon={amazon} /></Card>
-        <Card step={3} title="Upload" sub="Nexus reads it and shows every change. Nothing is sent yet.">{amazon ? <AmazonUpload run={run} /> : <EbayUpload run={eb} />}</Card>
+        <Card step={3} title="Upload" sub="Nexus reads it and shows every change. Nothing is sent yet.">{noUp && first ? <p className="ads-check"><Eye size={15} aria-hidden /><span>{noUp}. The owner of the business gives it.</span></p> : amazon ? <AmazonUpload run={run} /> : <EbayUpload run={eb} />}</Card>
       </div>
       {bad && <Banner tone="warning" title="No file" onDismiss={() => setBad(null)}>{bad}.</Banner>}
       {amazon && p.at === 'look' && <LookCard key={p.look.planToken} run={sendAs} phase={p} first={last.of === p.look.planToken ? last : null} onChecked={() => void checked(p.id, p.name)} />}
@@ -54,7 +59,7 @@ export function Excel() {
       {amazon && p.at === 'done' && <DoneCard run={sendAs} phase={p} ask={last} words={words?.of === p.id ? words : null} onStop={() => void stop()} onBack={() => setBack({ id: p.id, name: p.done.job.filename ?? 'this file', rows: p.done.rows.length < p.done.job.successRows ? null : p.done.rows })} onChecked={() => void checked(p.id, p.done.job.filename)} onAgain={() => { setWords(null); run.lookAgain() }} />}
       {!amazon && e.at !== 'start' && e.at !== 'reading' && <EbayLookCard run={eb} phase={e} />}
       {words && words.of !== open && <Banner tone={words.ok ? 'success' : 'warning'} title={words.ok ? 'Taken back' : 'Not all of it went back'} onDismiss={() => setWords(null)}>{words.words}{/[.!?]$/.test(words.words) ? '' : '.'}</Banner>}
-      <FilesBefore files={files} shown={amazon ? open : null} busy={run.busy === 'back'} onBack={setBack} onChecked={(id, name) => void checked(id, name)} />
+      <FilesBefore files={files} shown={amazon ? open : null} busy={run.busy === 'back'} closed={{ look: noFile, back: noUp }} onBack={setBack} onChecked={(id, name) => void checked(id, name)} />
       {amazon && run.lot && <LotWindow run={sendAs} lot={run.lot} />}
       {back && <BackWindow ask={back} busy={run.busy === 'back'} onClose={() => setBack(null)} onBack={() => void takeBack()} />}
     </>

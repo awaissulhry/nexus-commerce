@@ -21,6 +21,9 @@ export const PUBLIC_PREFIXES: readonly string[] = [
   '/po/',
   '/track/',
   '/unsubscribed',
+  // A report shared with a link: whoever gets it has no account. The page asks one thing, the report of that token, and the API answers that alone
+  // without a login (permissions-manifest). With the slash at the end: no other page of `/shared` opens by this line.
+  '/shared/report/',
   '/settings/channels/ebay-callback',
   // MCP.5 — connecting Claude: the page carries Claude's whole request in its query, and a guard that
   // bounced a signed-out visitor to login would drop it. The page signs in with the full query itself.

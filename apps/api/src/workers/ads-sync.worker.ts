@@ -84,6 +84,8 @@ export interface AdMutationPayload {
  * (Amazon's ids are numeric), so counting every numeric value made each portfolio move "worth" billions of cents and the
  * value cap refused it.
  */
+/** Where a notice about changes that did not land leads: the change log, with only what did not arrive. */
+const FAILED_WRITES_HREF = '/marketing/ads/changelog?went=bad'
 const VALUE_FIELDS = new Set(['bid', 'defaultBid', 'dailyBudget', 'budgetAmount'])
 
 /**
@@ -1042,9 +1044,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
         severity: 'warn',
         title: 'An Amazon write failed — the change did not land',
         body: `${payload.entityType} · ${fields} · ${(result.error ?? 'no error text').slice(0, 140)}`,
-        href: fields.includes('bid')
-          ? '/marketing/ads/rules-automation/bid#bid-activity'
-          : '/marketing/ads/rules-automation/automations?view=ledger',
+        href: FAILED_WRITES_HREF,
         meta: { queueId, entityType: payload.entityType, entityId: payload.entityId },
       }))
       .catch(() => { /* a notification failure never breaks settlement */ })
@@ -1057,7 +1057,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
         severity: 'warn',
         title: lowBid === 'stop' ? 'Amazon is busy: low bids are not in force yet' : 'Amazon is busy: bids have not come back yet',
         body: `Nexus asks again every ${LOW_BID_RETRY_MAX_MINUTES} minutes until Amazon takes them · ${(result.error ?? 'no error text').slice(0, 140)}`,
-        href: '/marketing/ads/rules-automation/automations?view=ledger',
+        href: '/marketing/ads/changelog',
         meta: { queueId, entityType: payload.entityType, entityId: payload.entityId },
       }))
       .catch(() => { /* a notification failure never breaks settlement */ })
@@ -1187,7 +1187,7 @@ export async function reclaimCrashedAdWrites(
         severity: 'warn',
         title: 'Staged ad writes expired unsent',
         body: `${stale.length} write${stale.length === 1 ? '' : 's'} crashed mid-dispatch and went stale — dead-lettered, not re-applied.`,
-        href: '/marketing/ads/rules-automation/automations?view=ledger',
+        href: FAILED_WRITES_HREF,
         meta: { count: stale.length },
       }))
       .catch(() => { /* best-effort */ })
@@ -1272,7 +1272,7 @@ export async function expireStalePendingAdWrites(now: Date = new Date()): Promis
       severity: 'warn',
       title: 'Queued ad writes expired unsent',
       body: `${ids.length} write${ids.length === 1 ? '' : 's'} waited more than a day without being sent — dead-lettered, not applied.`,
-      href: '/marketing/ads/rules-automation/automations?view=ledger',
+      href: FAILED_WRITES_HREF,
       meta: { count: ids.length },
     }))
     .catch(() => { /* best-effort */ })

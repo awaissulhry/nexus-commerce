@@ -14,6 +14,7 @@ import { LIMIT_COLUMNS, storedLimit } from '../ads-core/ebay-margin.js'
 import { openTax } from '../ads-core/market-tax.js'
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
 import { NOT_STORE_PHOTO } from '../images/store-photos.js'
+import { ebayItemFamilies } from '../advertising/manager/products.js'
 
 export interface BuilderTemplate {
   key: string; label: string; strategy: 'CPS' | 'CPC'
@@ -34,6 +35,8 @@ export interface PlanListing {
   itemId: string; title: string | null; priceCents: number | null; quantity: number | null
   // EV2 — picker thumbnails + family grouping (eBay gallery image, catalog MAIN fallback)
   imageUrl: string | null; productId: string | null; productName: string | null
+  /** The product with all its sizes: every listing of it, main or alias, stands under this one. */
+  family: { id: string; name: string } | null
   breakEvenPct: number | null; breakEvenTax?: AdsTaxPair; economicsStatus: string | null
   computedRatePct: number | null; rateSource: string
   trailingSales30dCents: number; forecastMonthlyFeeCents: number | null
@@ -62,7 +65,7 @@ export async function buildListingPlan(opts: {
     select: { itemId: true, title: true, price: true, quantity: true, imageUrl: true, productIds: true },
   })
   const itemIds = live.map((l) => l.itemId)
-  const [tax, eco, conflicts, facts30] = await Promise.all([
+  const [tax, eco, conflicts, facts30, familyOf] = await Promise.all([
     openTax('EBAY'),
     prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: itemIds.length ? itemIds : ['−'] } }, select: { itemId: true, ...LIMIT_COLUMNS, dataStatus: true } }),
     prisma.ebayAd.findMany({
@@ -74,15 +77,16 @@ export async function buildListingPlan(opts: {
       where: { entityType: 'LISTING', entityId: { in: itemIds.length ? itemIds : ['−'] }, date: { gte: new Date(Date.now() - 30 * 86_400_000) } },
       _sum: { salesCents: true, adFeesCents: true },
     }),
+    ebayItemFamilies(itemIds),
   ])
   const ecoBy = new Map(eco.map((e) => [e.itemId, e]))
   const conflictBy = new Map(conflicts.map((c) => [c.listingId!, c]))
   const salesBy = new Map(facts30.map((f) => [f.entityId, f._sum.salesCents ?? 0]))
   // EV2 — catalog fallback images + product names for family grouping
   const pids = [...new Set(live.flatMap((l) => l.productIds))]
-  const [prods, mains] = pids.length
+  const [prods, mains] = pids.length || familyOf.size
     ? await Promise.all([
-        prisma.product.findMany({ where: { id: { in: pids } }, select: { id: true, name: true, sku: true } }),
+        prisma.product.findMany({ where: { id: { in: [...new Set([...pids, ...familyOf.values()])] } }, select: { id: true, name: true, sku: true } }),
         prisma.productImage.findMany({ where: { productId: { in: pids }, type: 'MAIN', ...NOT_STORE_PHOTO }, orderBy: { sortOrder: 'asc' }, select: { productId: true, url: true } }),
       ])
     : [[], []]
@@ -99,7 +103,7 @@ export async function buildListingPlan(opts: {
     const computedRatePct = opts.strategy === 'CPS' ? base != null ? partOf(base) : below ?? fallbackRatePct : null
     const trailingSales = salesBy.get(l.itemId) ?? 0
     const conflict = conflictBy.get(l.itemId)
-    const pid = l.productIds[0] ?? null
+    const pid = l.productIds[0] ?? null, family = prodBy.get(familyOf.get(l.itemId) ?? '')
     return {
       itemId: l.itemId,
       title: l.title,
@@ -108,6 +112,7 @@ export async function buildListingPlan(opts: {
       imageUrl: l.imageUrl ?? (pid ? mainBy.get(pid) ?? null : null),
       productId: pid,
       productName: pid ? prodBy.get(pid)?.name ?? prodBy.get(pid)?.sku ?? null : null,
+      family: family ? { id: family.id, name: family.name ?? family.sku } : null,
       breakEvenPct: be, ...(limit.tax ? { breakEvenTax: limit.tax } : {}),
       economicsStatus: e?.dataStatus ?? null,
       computedRatePct,

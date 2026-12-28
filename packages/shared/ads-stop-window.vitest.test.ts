@@ -14,8 +14,10 @@ describe('the time to stop a change', () => {
       ['apps/api/src/services/advertising/stop-window.ts', 'PERSON_STOP_WINDOW_MS = STOP_WINDOW_MS'],
       ['apps/api/src/services/agent-fleet/approval-inbox.service.ts', 'UNDO_WINDOW_MS = STOP_WINDOW_MS'],
       ['apps/web/src/app/marketing/ads/_parts/stopTime.ts', 'WAIT_SECONDS = STOP_WINDOW_SECONDS'],
-      ['apps/web/src/app/marketing/ads/rules-automation/negative-targeting/waste/useWasteReview.tsx', ': STOP_WINDOW_MS'],
-      ['apps/web/src/app/marketing/ads/rules-automation/negative-targeting/waste/protectionModel.ts', '+ STOP_WINDOW_MS'],
+      ['apps/web/src/app/marketing/ads/_parts/stopTime.ts', 'BRAIN_SECONDS = STOP_WINDOW_SECONDS'],
+      ['apps/web/src/app/marketing/ads/_parts/press.ts', 'now + WAIT_SECONDS * 1000'],
+      ['apps/web/src/app/marketing/ads/rules-automation/negative-targeting/waste/useWasteTasks.tsx', "import { stopAtOf } from '../../../_parts/stopTime'"],
+      ['apps/web/src/app/marketing/ads/rules-automation/negative-targeting/waste/wasteCalls.ts', "import { byPress } from '../../../_parts/press'"],
     ]) expect(read(path!), path).toContain(name)
   })
 })

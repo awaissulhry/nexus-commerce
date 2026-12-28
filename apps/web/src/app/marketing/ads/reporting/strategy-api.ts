@@ -81,7 +81,9 @@ export interface BrandMarketRatio {
 
 export interface BrandStrategy {
   marketplace: string
+  /** The one brand all numbers here are of, and all brands of this business. */
   brandName: string | null
+  brands?: string[]
   node: BrandNode | null
   nodes: BrandNode[]
   week: string | null
@@ -118,11 +120,12 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export function fetchBrandStrategy(
-  opts: { marketplace: string; node?: string | null; weeks?: number },
+  opts: { marketplace: string; node?: string | null; weeks?: number; brand?: string | null },
   signal?: AbortSignal,
 ): Promise<BrandStrategy> {
   const qs = new URLSearchParams({ marketplace: opts.marketplace })
   if (opts.node) qs.set('node', opts.node)
   if (opts.weeks) qs.set('weeks', String(opts.weeks))
+  if (opts.brand) qs.set('brand', opts.brand)
   return getJson<BrandStrategy>(`/api/advertising/reporting/brand?${qs}`, signal)
 }

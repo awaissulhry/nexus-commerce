@@ -33,6 +33,8 @@ export const PACKS: Readonly<Record<Kind, ReadonlyArray<{ key: string; title: st
 
 export interface Listing {
   itemId: string; title: string | null; priceCents: number | null; quantity: number | null; imageUrl: string | null; productId: string | null; productName: string | null
+  /** The product with all its sizes. */
+  family?: { id: string; name: string } | null
   /** What a sale earns before ads, as a part of the price: a rate over it loses money. null: no cost is known. */
   breakEvenPct: number | null
   breakEvenTax?: AdsTaxPair
@@ -44,7 +46,7 @@ export interface Group { id: string; name: string; bid: string; words: Word[]; b
 export interface EbayForm {
   market: string; name: string; ownName: boolean; from: string; to: string; tpl: Tpl | null
   by: 'hand' | 'rule'; rules: RuleLine[]; join: boolean; one: string
-  way: 'own' | 'dyn'; cap: string; part: string; rates: Record<string, string>
+  way: 'own' | 'dyn'; cap: string; part: string; same: string; rates: Record<string, string>
   got: string[]; moves: string[]; why: string; ack: boolean
   find: boolean; ladder: { from: string; to: string; step: string; days: string }
   groups: Group[]; into: string; day: string; click: string; packs: string[]
@@ -53,7 +55,7 @@ export const emptyGroup = (id: string, name: string): Group => ({ id, name, bid:
 export function ebayStart(kind: Kind, tpl: Tpl | null = null, today = new Date()): EbayForm {
   const t = tpl && TPL[tpl], end = t?.days ? new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + t.days)).toISOString().slice(0, 10) : ''
   return {
-    market: '', name: '', ownName: false, from: '', to: end, tpl, by: tpl === 'margin' ? 'rule' : 'hand', rules: [], join: tpl === 'margin', one: tpl === 'margin' ? '5' : '', way: 'own', cap: '10', part: t?.part ?? '70', rates: {}, got: [], moves: [], why: '', ack: false,
+    market: '', name: '', ownName: false, from: '', to: end, tpl, by: tpl === 'margin' ? 'rule' : 'hand', rules: [], join: tpl === 'margin', one: tpl === 'margin' ? '5' : '', way: 'own', cap: '10', part: t?.part ?? '70', same: '', rates: {}, got: [], moves: [], why: '', ack: false,
     find: false, ladder: { from: '2', to: '8', step: '1', days: '7' }, groups: [emptyGroup('g1', 'Main')], into: 'g1', day: '5.00', click: '0.40', packs: t?.packs ?? PACKS[kind].slice(0, 1).map((p) => p.key),
   }
 }
@@ -86,12 +88,12 @@ export const leavesOf = (l: Pick<Listing, 'breakEvenPct' | 'breakEvenTax'>): Lim
 /** The rate of a listing whose limit Nexus does not know. */
 const plainRate = (f: Pick<EbayForm, 'tpl'>): number => (f.tpl ? TPL[f.tpl].noCost : 5)
 /**
- * Without a rate of its own: a part of the lower number, or the plain one when Nexus does not know its cost. When only the tax is not known,
+ * Without a rate of its own: the one rate for all, when there is one; else a part of the lower number, or the plain one when Nexus does not know its cost. When only the tax is not known,
  * the plain one or the part of the limit of today, whichever is less: a missing tax rate never makes a rate higher.
  */
-export function rateText(f: Pick<EbayForm, 'rates' | 'part' | 'tpl'>, l: Listing): string {
+export function rateText(f: Pick<EbayForm, 'rates' | 'same' | 'part' | 'tpl'>, l: Listing): string {
   const l1 = leavesOf(l), partOf = (most: number) => Math.min(100, Math.max(2, round1((most * (readNumber(f.part) ?? 0)) / 100)))
-  return f.rates[l.itemId] ?? (!l1 ? String(plainRate(f)) : l1.safe !== null ? partOf(l1.safe).toFixed(1) : partOf(l1.first) < plainRate(f) ? partOf(l1.first).toFixed(1) : String(plainRate(f)))
+  return f.rates[l.itemId] ?? (f.same?.trim() ? f.same : !l1 ? String(plainRate(f)) : l1.safe !== null ? partOf(l1.safe).toFixed(1) : partOf(l1.first) < plainRate(f) ? partOf(l1.first).toFixed(1) : String(plainRate(f)))
 }
 export const rateWhy = (v: string): string | null => { const n = readNumber(v); return n != null && n >= 2 && n <= 100 ? null : 'From 2 to 100%' }
 /** The highest rate this listing can get: its own one, or the limit of eBay's. */
@@ -205,7 +207,7 @@ export function fromOld(kind: Kind, text: string | null): EbayForm | null {
   const all = s(p.globalRate), picked = list(p.selected).map(String), resolved = (p.resolutions ?? {}) as Record<string, string>
   return {
     ...start, market: marketFrom(s(p.marketplace)), name: s(p.name), ownName: !!s(p.name).trim(), from: s(p.startDate), to: s(p.endDate), by: p.targetingMode === 'rules' ? 'rule' : 'hand', rules, join: !!p.criterion?.autoSelectFutureInventory, one: s(p.campaignRatePct, start.one), way: p.adRateStrategy === 'DYNAMIC' ? 'dyn' : 'own', cap: s(p.dynamicCapPct, '10'),
-    got: picked, moves: picked.filter((id) => resolved[id] === 'move'), rates: { ...(all ? Object.fromEntries(picked.map((id) => [id, all])) : {}), ...((p.perRate ?? {}) as Record<string, string>) }, ack: list(p.acks).includes('missing-cost'),
+    got: picked, moves: picked.filter((id) => resolved[id] === 'move'), same: all, rates: { ...(all ? Object.fromEntries(picked.map((id) => [id, all])) : {}), ...((p.perRate ?? {}) as Record<string, string>) }, ack: list(p.acks).includes('missing-cost'),
     find: !!p.rateDiscovery?.on, ladder: { from: s(p.rateDiscovery?.floorPct, '2'), to: s(p.rateDiscovery?.capPct, '8'), step: s(p.rateDiscovery?.stepPct, '1'), days: s(p.rateDiscovery?.dwellDays, '7') },
     ...(groups.length ? { groups, into: groups.find((g) => g.name === p!.attachGroup)?.id ?? 'g1' } : {}), day: s(p.budgetEur, '5.00'), click: s(p.maxCpcEur, '0.40'), packs: list(p.rulePacks).map(String),
   }
@@ -217,7 +219,7 @@ export interface Family { key: string; name: string; imageUrl: string | null; li
 /** Listings that share a product stand under it: the same thing for sale under several titles. */
 export function families(list: readonly Listing[]): Family[] {
   const by = new Map<string, Family>()
-  for (const l of list) { const key = l.productId ?? l.itemId, f = by.get(key) ?? { key, name: l.productId ? l.productName ?? l.title ?? l.itemId : l.title ?? l.itemId, imageUrl: l.imageUrl, list: [] }; f.list.push(l); f.imageUrl ??= l.imageUrl; by.set(key, f) }
+  for (const l of list) { const key = l.family?.id ?? l.productId ?? l.itemId, f = by.get(key) ?? { key, name: l.family ? l.family.name : l.productId ? l.productName ?? l.title ?? l.itemId : l.title ?? l.itemId, imageUrl: l.imageUrl, list: [] }; f.list.push(l); f.imageUrl ??= l.imageUrl; by.set(key, f) }
   return [...by.values()].sort((a, b) => b.list.reduce((s, l) => s + l.trailingSales30dCents, 0) - a.list.reduce((s, l) => s + l.trailingSales30dCents, 0) || a.name.localeCompare(b.name))
 }
 /** The one of a family that sold the most in 30 days; none when nothing sold, or when there is no other. */
