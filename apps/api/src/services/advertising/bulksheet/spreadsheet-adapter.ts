@@ -451,14 +451,33 @@ export async function createWriter(): Promise<SpreadsheetWriter> {
   return new ExcelJsWriter(wb, tmpPath)
 }
 
+/** The same workbook without the links of its sheets to their notes. The cells are not touched. */
+async function withoutNotes(file: Buffer): Promise<Buffer> {
+  const { default: JSZip } = await import('jszip')
+  const zip = await JSZip.loadAsync(file)
+  for (const name of Object.keys(zip.files)) {
+    if (/^xl\/worksheets\/_rels\/[^/]+\.rels$/.test(name)) zip.file(name, (await zip.file(name)!.async('string')).replace(/<Relationship\b[^>]*\/(?:comments|vmlDrawing|threadedComment)"[^>]*\/>/g, ''))
+    else if (/^xl\/worksheets\/[^/]+\.xml$/.test(name)) zip.file(name, (await zip.file(name)!.async('string')).replace(/<legacyDrawing\b[^>]*\/>/g, ''))
+  }
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+}
+
 class ExcelJsReader implements SpreadsheetReader {
   async read(input: Buffer | Readable): Promise<ParsedSheet[]> {
     const ExcelJS = await loadExcelJS()
-    const wb = new ExcelJS.Workbook()
+    let wb = new ExcelJS.Workbook()
     // ExcelJS types `load` against its own Buffer flavour; the runtime accepts a
     // Node Buffer unchanged.
-    if (Buffer.isBuffer(input)) await wb.xlsx.load(input as unknown as ArrayBuffer)
-    else await wb.xlsx.read(input)
+    if (Buffer.isBuffer(input)) {
+      try {
+        await wb.xlsx.load(input as unknown as ArrayBuffer)
+      } catch {
+        // Our own download has notes on its heads, and a program that keeps them elsewhere than Excel makes the reader break
+        // on the whole file. Nothing here reads a note: once more without them.
+        wb = new ExcelJS.Workbook()
+        await wb.xlsx.load((await withoutNotes(input)) as unknown as ArrayBuffer)
+      }
+    } else await wb.xlsx.read(input)
 
     const out: ParsedSheet[] = []
     wb.eachSheet((ws) => {

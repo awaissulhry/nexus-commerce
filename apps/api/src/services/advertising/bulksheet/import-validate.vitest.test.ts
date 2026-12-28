@@ -142,6 +142,23 @@ describe('a file kept by another program than Excel', () => {
     expect(await book((x) => x.replaceAll('Target="worksheets/', 'Target="/xl/worksheets/'), 'xl/_rels/workbook.xml.rels')).toEqual(good)
   })
 
+  // The download has notes on its heads. Some programs keep a note in a folder of its own, and the reader then broke on the whole file.
+  it('is read, also when its notes stand under an address that the reader does not know', async () => {
+    const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Sponsored Products Campaigns')
+    ws.addRows([['Product', 'Entity', 'Operation', 'Keyword ID', 'Bid'], ['Sponsored Products', 'Keyword', 'Update', '8000000000001', 0.4]])
+    ws.getCell('C1').note = 'Create, Update or Archive'
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer()), rels = 'xl/worksheets/_rels/sheet1.xml.rels', part = async (n: string) => zip.file(n)!.async('string')
+    zip.file('xl/comments/comment1.xml', await part('xl/comments1.xml')); zip.remove('xl/comments1.xml')
+    zip.file(rels, (await part(rels)).replace('Target="../comments1.xml"', 'Target="/xl/comments/comment1.xml"'))
+    zip.file('xl/_rels/workbook.xml.rels', (await part('xl/_rels/workbook.xml.rels')).replaceAll('Target="worksheets/', 'Target="/xl/worksheets/'))
+    const rows: Array<{ values: Record<string, string> }> = [], dir = mkdtempSync(join(tmpdir(), 'bulksheet-')), file = join(dir, 'file.xlsx')
+    try {
+      writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+      expect((await validateBulksheetStreaming(file, async (batch) => { rows.push(...(batch as never[])) })).structuralError).toBeUndefined()
+      expect(rows).toHaveLength(1); expect(JSON.stringify(rows[0])).toContain('0.4')
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
   it('as Excel writes it: a sheet that can be seen says nothing about that', async () => {
     expect(await book((x) => x.replaceAll(' state="visible"', ''), 'xl/workbook.xml')).toEqual(good)
   })
