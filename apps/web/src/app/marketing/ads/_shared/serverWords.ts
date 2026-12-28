@@ -7,8 +7,8 @@
  *
  * Pure (`serverWords.vitest.test.ts`). Nothing of it may show a field name, an id or a code in brackets.
  */
+import { ebayMarketStoppedWords, ebayStoppedWords, START_IN_ROOM } from '@nexus/shared/ads-ebay-stop'
 import { formatMoney } from '../_shell/adsMarkets'
-import { monthSpent, RAISE_FIRST } from './ebayMonth'
 
 export interface Told { /** The money of the line. None: a number without a sign. */ currency?: string | null; /** The shop this went to. */ shop?: 'Amazon' | 'eBay' }
 type Say = (m: RegExpExecArray, o: Told) => string
@@ -24,18 +24,6 @@ export const datesIn = (text: string): string => text.replace(/\b(\d{4})-(\d{2})
 
 /** The browser found no way to Nexus. */
 export const NO_LINE = 'No answer from Nexus. Look at your internet, then try again'
-/** The Control room can always start again. The button at the top of the page follows Amazon only, and a phone has no room for it. */
-const IN_THE_ROOM = 'Start it again in the Control room first'
-/** The stop of eBay with its reason. Stopped by the money of the month it does not start there (`_frame/stopAll.ts`). */
-function ebayStopped(why: string, o: Told): string {
-  const spent = monthSpent(why)
-  if (spent) return `eBay ads automation stopped itself: ${spent}. ${RAISE_FIRST}`
-  if (/^Stopped with Stop all$/i.test(why)) return `eBay ads automation was stopped with “Stop all”. ${IN_THE_ROOM}`
-  if (/^eBay stopped in the Control room$/i.test(why)) return `eBay ads automation was stopped in the Control room. Start it again there first`
-  if (!why || /^(?:no reason recorded|operator halt)$/i.test(why)) return `eBay ads automation is stopped, and nobody wrote down why. ${IN_THE_ROOM}`
-  const said = clean(why, o)
-  return said ? `eBay ads automation is stopped. The reason: “${said}”. Look at that first, then start it again in the Control room` : 'eBay ads automation is stopped, for a reason that Nexus has no plain words for. Look at it in the Control room first'
-}
 const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   // ── a question of a rule about something that is gone ──
   [/^No (?:local )?(?:ad ?group|ad ?target|campaign|keyword|product ad)\S*(?: \w+){0,3} (?:in context|for \w+=)|\bin context\b/i, 'What it asks about is not in Nexus any more. Say No, and the rule looks again'],
@@ -101,8 +89,11 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/is a (Sponsored (?:Brands|Display))[^.]*campaign\. Nexus changes/, (m) => `Nexus cannot change this of ${m[1]} yet. Change it at Amazon`],
   // ── what holds Nexus ──
   // Why eBay was stopped is never left out: a person must know it before they start it again.
-  [/^ebay ads automation state is halted(?: \((.*)\))?(?: [—-] |$)/i, (m, o) => ebayStopped(m[1] ?? '', o)],
-  [/ads automation is stopped|automation_halted/, `All ads automation is stopped. ${IN_THE_ROOM}`],
+  // The server says it in these words already; the line below is for the notes of older writes.
+  [/^(?:eBay ads automation (?:is |was )?stopped\b|All ads of eBay .+ are stopped by the switch)/, (m) => m.input!],
+  [/^ebay ads automation state is halted(?: \((.*)\))?(?: [—-] |$)/i, (m, o) => ebayStoppedWords(m[1], (t) => clean(t, o))],
+  [/^kill switch is ON for EBAY\/(\w+)/, (m) => ebayMarketStoppedWords(m[1]!)],
+  [/ads automation is stopped|automation_halted/, `All ads automation is stopped. ${START_IN_ROOM}`],
   [/connection mode=|needs production|connection_mode_not_production/, 'This market runs in test mode: nothing goes to Amazon'],
   [/writes are not enabled for this Amazon Ads profile/, 'Nexus may not write to this market yet. You open it in Ads settings'],
   [/live-write allowlist|liveBidWritesEnabled|live bid writes are disabled/, '“Nexus may write” is off for this campaign'],

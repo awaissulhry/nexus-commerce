@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { monthSpent, spentMarkets, stillStopped } from './ebayMonth'
+import { monthSpent } from '@nexus/shared/ads-ebay-stop'
+import { spentMarkets, stillStopped } from './ebayMonth'
 
 const of = (marketplace: string, mtdCents: number, capCents: number) => ({ marketplace, mtdCents, capCents })
 it('names the markets that are at or over their limit, and only those', () => {

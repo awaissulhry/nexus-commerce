@@ -118,6 +118,10 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     if (err instanceof EbayAdsQuotaError) {
       return reply.code(429).send({ error: err.message, source: 'quota', kind: 'RATE_LIMITED', terminal: false })
     }
+    if (err instanceof writes.EbayAdsStoppedError) {
+      logger.info(`[ebay-ads] ${req.method} ${req.url} → stopped: ${err.message}`)
+      return reply.code(409).send({ error: err.says, code: 'ebay_stopped', source: 'nexus', kind: 'STOPPED', terminal: true })
+    }
     // Fastify's own validation / 4xx errors keep their status and message.
     const e = err as { statusCode?: unknown; stack?: string; message?: string }
     const status = typeof e.statusCode === 'number' && e.statusCode >= 400 && e.statusCode < 500 ? e.statusCode : 500
