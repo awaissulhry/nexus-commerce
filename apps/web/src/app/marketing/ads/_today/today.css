@@ -102,7 +102,7 @@
 .ads-t-helper { min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-12) var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
 .ads-t-helper[data-ok='false'] { border-color: var(--nds-danger); }
 .ads-t-helper .h { display: flex; align-items: center; gap: var(--nds-space-8); }
-.ads-t-helper .h b { flex: 1; min-width: 0; font-size: var(--nds-font-size-base); color: var(--nds-text-strong); }
+.ads-t-helper .h b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--nds-font-size-base); color: var(--nds-text-strong); }
 .ads-t-helper .h svg { flex: none; color: var(--nds-success); }
 .ads-t-helper[data-ok='false'] .h svg { color: var(--nds-danger); }
 .ads-t-helper em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
