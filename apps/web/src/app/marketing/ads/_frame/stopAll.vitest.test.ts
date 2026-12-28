@@ -71,6 +71,18 @@ describe('Start lifts only the stops', () => {
     expect(now.map((s) => [s.stopped, s.starts])).toEqual([[false, false], [null, false], [false, false]])
     expect(switchesNow({ amazon: amazon({ degraded: true }), ebay: null, claude: null })[0]).toMatchObject({ stopped: null, starts: false })
   })
+  it('eBay that stops itself again at once is not "started", and says why', async () => {
+    answers({ 'ebay-ads/automation/state': { body: ebay({ haltReason: 'spend ceiling breached for EBAY_DE', haltedBy: 'auto:spend-ceiling' }) } })
+    const [no] = await press('start', ['ebay'])
+    expect(no!.id).toBe('ebay'); expect(no!.why).toContain('the money of the month for eBay Germany is used up')
+    answers({ 'ebay-ads/automation/state': { body: ebay({ halted: false, haltReason: null }) } })
+    expect(await press('start', ['ebay'])).toEqual([])
+  })
+  it('a market over its month limit is told before the press, also when Stop all wrote another reason over it', async () => {
+    const read = async (mtdCents: number) => { answers({ 'advertising/automation/state': { body: amazon() }, 'ebay-ads/automation/state': { body: { state: ebay(), ceilings: [{ marketplace: 'EBAY_IT', mtdCents, capCents: 1000 }, { marketplace: 'EBAY_ES', mtdCents: 1, capCents: 1000 }] } } }); return (await readSwitches())[1] }
+    expect(await read(1200)).toMatchObject({ stopped: true, starts: false, words: 'Stays stopped: the money of the month for eBay Italy is used up. Raise its limit in the eBay rules, then start it there' })
+    expect(await read(200)).toMatchObject({ stopped: true, starts: true })
+  })
   it('reads the three, and one failed read leaves the others', async () => {
     answers({ 'advertising/automation/state': { body: amazon() }, 'ebay-ads/automation/state': { status: 500 } })
     expect((await readSwitches()).map((s) => [s.id, s.stopped])).toEqual([['amazon', true], ['ebay', null], ['claude', true]])

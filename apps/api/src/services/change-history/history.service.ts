@@ -126,6 +126,7 @@ const SETTINGS: Record<string, [string, string, string]> = {
   notifications: ['My alerts', 'My account', '/settings/my-account'], 'api-keys': ['API keys', 'Developer', '/settings/api-keys'], terminology: ['Word list', 'Catalog set-up', '/settings/terminology'],
   'meta-conversions-api': ['Send sales to Meta', 'Channels', '/channels'], 'meta-customer-lists': ['Customer lists to Meta', 'Channels', '/channels'],
   'paper-rule': ['What new invoices and takings count', 'Insights, Tax', '/insights/tax'],
+  'buyer-privacy': ['Request of a buyer', 'Data and privacy', '/settings/privacy'],
 }
 const PRICE_BY: Record<string, string> = { PROMO_START: 'Sale', PROMO_END: 'End of a sale', FX: 'Exchange rate', MASTER_INHERIT: 'Shared price', CHANNEL_FILE_IMPORT: 'A file of the channel' }
 
@@ -217,13 +218,14 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
 /** Purchase orders, deliveries, parcels, returns, suppliers and sales by the number or the name that a person knows; one that is gone keeps the word of its kind. */
 async function papersOf(thing: (type: string) => string[]): Promise<Map<string, { title: string; href: string | null }>> {
   const of = <T>(type: string, read: (ids: string[]) => Promise<T[]>): Promise<T[]> => { const ids = thing(type); return ids.length ? read(ids) : Promise.resolve([]) }
-  const [pos, inbound, parcels, returns, suppliers, sales] = await Promise.all([
+  const [pos, inbound, parcels, returns, suppliers, sales, problems] = await Promise.all([
     of('PurchaseOrder', (ids) => prisma.purchaseOrder.findMany({ where: { id: { in: ids } }, select: { id: true, poNumber: true, deletedAt: true } })),
     of('InboundShipment', (ids) => prisma.inboundShipment.findMany({ where: { id: { in: ids } }, select: { id: true, reference: true, asnNumber: true, deletedAt: true } })),
     of('Shipment', (ids) => prisma.shipment.findMany({ where: { id: { in: ids } }, select: { id: true, trackingNumber: true, order: { select: { id: true, channelOrderId: true } } } })),
     of('Return', (ids) => prisma.return.findMany({ where: { id: { in: ids } }, select: { id: true, rmaNumber: true, order: { select: { id: true, channelOrderId: true } } } })),
     of('Supplier', (ids) => prisma.supplier.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })),
     of('PriceSale', (ids) => prisma.priceSale.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })),
+    of('InboundDiscrepancy', (ids) => prisma.inboundDiscrepancy.findMany({ where: { id: { in: ids } }, select: { id: true, inboundShipment: { select: { id: true, reference: true, asnNumber: true, deletedAt: true } } } })),
   ])
   const order = (o: { id: string } | null) => (o ? `/orders?order=${o.id}` : null)
   return new Map([
@@ -233,6 +235,7 @@ async function papersOf(thing: (type: string) => string[]): Promise<Map<string, 
     ...returns.map((x) => [x.id, { title: `Return ${x.rmaNumber ?? (x.order ? `of order ${x.order.channelOrderId}` : x.id.slice(-6))}`, href: order(x.order) }] as const),
     ...suppliers.map((x) => [x.id, { title: x.name, href: '/fulfillment/replenishment/suppliers' }] as const),
     ...sales.map((x) => [x.id, { title: x.name, href: `/pricing/sales?sale=${x.id}` }] as const),
+    ...problems.map(({ id, inboundShipment: i }) => [id, { title: `Problem of delivery ${i.reference ?? i.asnNumber ?? i.id.slice(-6)}`, href: i.deletedAt ? null : `/fulfillment/inbound?shipment=${i.id}&tab=problems` }] as const),
   ])
 }
 

@@ -110,12 +110,6 @@
   gap: var(--nds-space-8);
 }
 
-.later {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--nds-space-12);
-}
-
 .skeleton {
   display: flex;
   flex-direction: column;
@@ -146,6 +140,19 @@
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   gap: var(--nds-space-12);
   align-items: start;
+}
+
+/* "If …": the words and the chart have their room before a what-if is picked, so nothing below moves when one comes. */
+.ifWords {
+  margin: 0;
+  min-height: 3.2em;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  line-height: 1.6;
+}
+.chartBox {
+  min-width: 0;
+  min-height: 234px;
 }
 
 .chartLine {
@@ -204,6 +211,11 @@
   gap: var(--nds-space-12);
 }
 
+/* A field that picks several is as wide as the fields beside it. */
+.fillField, .fillField :global(.nds-ms-btn) {
+  inline-size: 100%;
+}
+
 .formStack {
   display: flex;
   flex-direction: column;
@@ -225,8 +237,13 @@
   .page {
     padding: var(--nds-space-8) 0 var(--nds-space-24);
   }
+  .ifWords {
+    min-height: 6.4em;
+  }
+  .chartBox {
+    min-height: 204px;
+  }
   .twoCol,
-  .later,
   .formGrid,
   .formTwo {
     grid-template-columns: minmax(0, 1fr);

@@ -202,13 +202,14 @@ const teamRoutes: FastifyPluginAsync = async (fastify) => {
     },
   )
 
-  fastify.patch<{ Params: { id: string }; Body: { name?: string; description?: string; permissions?: string[]; requireMfa?: boolean } }>(
+  fastify.patch<{ Params: { id: string }; Body: { name?: string; description?: string; permissions?: string[]; seen?: string[]; requireMfa?: boolean } }>(
     '/api/team/roles/:id',
     async (req, reply) => {
       const done = await guard(reply, () =>
         updateRole(req.params.id, {
           name: req.body?.name, description: req.body?.description,
           permissions: req.body?.permissions?.filter(isValidPermission), requireMfa: req.body?.requireMfa,
+          seen: Array.isArray(req.body?.seen) ? req.body.seen.map(String) : undefined,
         }),
       )
       if (done === undefined && reply.sent) return

@@ -101,6 +101,25 @@ describe('AB-6 — budget enforcement\'s pacing leaves a held daily budget; its 
     expect(new Set(h.update.mock.calls.map(([a]) => a.campaignId))).toEqual(new Set([ids.gale, ids.misano]))
   })
 
+  it('a stop that ends in a low hour of the hourly plan waits for that hour to end, but not where the brain holds the bids: the plan lowers nothing there', async () => {
+    const c = database.client, BY = 'automation:budget-manager-cron'
+    for (const [name, value] of [['NEXUS_AMAZON_ADS_MODE', 'live'], ['NEXUS_PROCESS_ROLE', 'scheduler'], ['NEXUS_ENABLE_AMAZON_ADS_CRON', '1'], ['NEXUS_ENABLE_RANK_DEFEND', '1']] as const) vi.stubEnv(name, value)
+    h.campaignLeverOwners.mockImplementation(async (campaignIds: string[]) => new Map(campaignIds.filter((id) => id === ids.gale).map((id) => [id, { campaignId: id, name: 'Test GALE exact', market: 'IT', levers: { adGroupBids: OWNED } }])))
+    await inW(async () => {
+      await c.adBudgetPlan.updateMany({ data: { monthlyBudgetCents: 100_000_000, autoPacing: false } })
+      await c.rankTarget.create({ data: { key: 'min', name: 'Low', placement: 'PLACEMENT_TOP', biasPct: 0, pause: true } as never })
+      for (const campaignId of [ids.gale, ids.misano]) {
+        await c.campaign.update({ where: { id: campaignId }, data: { bidsSuppressedAt: new Date(), bidsSuppressedBy: BY, bidsSuppressedFloorCents: 2 } })
+        await c.adSchedule.create({ data: { campaignId, name: 'Low all week', windows: [], defaultTargetKey: 'min', enabled: true, lastEvaluatedAt: new Date() } as never })
+      }
+    })
+    const live = async () => { h.restore.mockClear(); await inW(() => applyBudgetEnforcement({ month, dryRun: false, actor: BY })); return h.restore.mock.calls.map((a) => (a as unknown[])[0]) }
+    expect(await live()).toEqual([ids.gale])
+    // The hourly job has not looked at it for more than an hour: nothing keeps the bids low, also not a level for the whole week.
+    await inW(() => c.adSchedule.updateMany({ data: { lastEvaluatedAt: new Date(Date.now() - 61 * 60_000) } }))
+    expect(new Set(await live())).toEqual(new Set([ids.gale, ids.misano]))
+  })
+
   it('a dry run reads nothing', async () => {
     await inW(() => applyBudgetEnforcement({ month, dryRun: true }))
     expect(h.campaignLeverOwners).not.toHaveBeenCalled()

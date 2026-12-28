@@ -201,10 +201,6 @@ button.code {
   text-overflow: ellipsis;
 }
 
-.start {
-  align-self: flex-start;
-}
-
 .footNote {
   flex: 1;
   font-size: var(--nds-font-size-sm);

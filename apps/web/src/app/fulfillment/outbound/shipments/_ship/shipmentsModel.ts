@@ -89,6 +89,8 @@ export interface ShipParams {
   carrier: string
   /** Warehouse id, '' = every warehouse. */
   warehouse: string
+  /** The code of one pick batch (PL-0912), '' = every parcel. */
+  batch: string
   /** OrderChannel codes; none = every channel. */
   channel: string[]
   /** Label to buy only: the statuses picked by the Stage chip; none = all four. */
@@ -105,10 +107,10 @@ export interface ShipParams {
   q: string
 }
 
-export const DEFAULT_PARAMS: ShipParams = { tab: 'label_to_buy', carrier: '', warehouse: '', channel: [], stage: [], reason: [], from: '', to: '', shippedFrom: '', shippedTo: '', sort: 'newest', q: '' }
+export const DEFAULT_PARAMS: ShipParams = { tab: 'label_to_buy', carrier: '', warehouse: '', batch: '', channel: [], stage: [], reason: [], from: '', to: '', shippedFrom: '', shippedTo: '', sort: 'newest', q: '' }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
-const KEYS = ['tab', 'carrier', 'warehouse', 'channel', 'stage', 'reason', 'from', 'to', 'shippedFrom', 'shippedTo', 'sort', 'q'] as const
+const KEYS = ['tab', 'carrier', 'warehouse', 'batch', 'channel', 'stage', 'reason', 'from', 'to', 'shippedFrom', 'shippedTo', 'sort', 'q'] as const
 
 export function parseShipParams(search: string): ShipParams {
   const p = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
@@ -118,6 +120,7 @@ export function parseShipParams(search: string): ShipParams {
     tab,
     carrier: p.get('carrier')?.trim() ?? '',
     warehouse: p.get('warehouse')?.trim() ?? '',
+    batch: p.get('batch')?.trim() ?? '',
     channel: (p.get('channel') ?? '').split(',').map((c) => c.trim()).filter(Boolean),
     stage: tab === 'label_to_buy' ? SHIP_STAGES.map((st) => st.id).filter((id) => (p.get('stage') ?? '').split(',').includes(id)) : [],
     reason: tab === 'exceptions' ? SHIP_REASONS.map((r) => r.id).filter((id) => (p.get('reason') ?? '').split(',').includes(id)) : [],
@@ -137,6 +140,7 @@ export function serializeShipParams(state: ShipParams, keep = ''): string {
   if (state.tab !== 'label_to_buy') p.set('tab', state.tab)
   if (state.carrier) p.set('carrier', state.carrier)
   if (state.warehouse) p.set('warehouse', state.warehouse)
+  if (state.batch) p.set('batch', state.batch)
   if (state.channel.length) p.set('channel', state.channel.join(','))
   if (state.tab === 'label_to_buy' && state.stage.length) p.set('stage', state.stage.join(','))
   if (state.tab === 'exceptions' && state.reason.length) p.set('reason', state.reason.join(','))
@@ -156,7 +160,7 @@ export function sameParams(a: ShipParams, b: ShipParams): boolean {
 
 /** How many filters are on (the search counts; the tab and the sort do not). */
 export function filtersOn(state: ShipParams): number {
-  return [state.carrier, state.warehouse, state.channel.length ? 'x' : '', state.tab === 'label_to_buy' && state.stage.length ? 'x' : '', state.tab === 'exceptions' && state.reason.length ? 'x' : '', state.from, state.to, state.shippedFrom, state.shippedTo, state.q.trim()].filter(Boolean).length
+  return [state.carrier, state.warehouse, state.batch, state.channel.length ? 'x' : '', state.tab === 'label_to_buy' && state.stage.length ? 'x' : '', state.tab === 'exceptions' && state.reason.length ? 'x' : '', state.from, state.to, state.shippedFrom, state.shippedTo, state.q.trim()].filter(Boolean).length
 }
 
 /** Every filter off; the tab and the sort stay. */
@@ -173,6 +177,7 @@ export function shipApiQuery(state: ShipParams): string {
   p.set('tab', tabDef(state.tab).api)
   if (state.carrier) p.set('carrierCode', state.carrier)
   if (state.warehouse) p.set('warehouseId', state.warehouse)
+  if (state.batch) p.set('batch', state.batch)
   if (state.channel.length) p.set('channel', state.channel.join(','))
   if (state.tab === 'label_to_buy' && state.stage.length) p.set('stage', state.stage.join(','))
   if (state.tab === 'exceptions' && state.reason.length) p.set('reason', state.reason.map(reasonApi).join(','))
@@ -964,4 +969,18 @@ export function csvColumns(tab: ShipTab) {
   if (c.showMoney) cols.push({ header: c.moneyHead, value: (v) => (v.money === '—' ? '' : v.money) })
   if (c.showTrack) cols.push({ header: 'To channel', value: (v) => v.upText })
   return cols
+}
+
+// ── "Buy labels" of a picked batch (Pick lists › a batch): this page with the batch's parcels, already chosen ─────────
+
+/** `?batch=PL-0912&choose=1`: the parcels of the batch that wait for a label, each with its tick. The page drops `choose` once it is done. */
+export const batchLabelsQuery = (code: string): string => `?batch=${encodeURIComponent(code)}&choose=1`
+/** The parcels that start with a tick: all of them but an order that a person must look at first (`_lib/askFirst.ts`). */
+export const chosenAtStart = (rows: ReadonlyArray<Pick<ShipRow, 'id' | 'askFirst'>>): string[] => rows.filter((r) => !r.askFirst).map((r) => r.id)
+/** The address without `choose`, so that a reload or Back never ticks again. */
+export function withoutChoose(query: string): string {
+  const p = new URLSearchParams(query)
+  p.delete('choose')
+  const s = p.toString()
+  return s ? `?${s}` : ''
 }

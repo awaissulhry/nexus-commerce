@@ -3,7 +3,7 @@
 /**
  * ISR v2 IN-4 — New inbound (board I11NewInbound), on the DS Modal (920 px; a full sheet on a phone).
  *
- *   left     the PO note (a sent PO is already Expected) · Type · Warehouse · Expected arrival · Reference · ASN number ·
+ *   left     the PO note (a sent PO is already Expected) · Type · Supplier · Warehouse · Expected arrival · Reference · ASN number ·
  *            Carrier · Tracking number · Own tracking link · Currency · Rate to EUR · Shipping · Customs · Duty ·
  *            Insurance · Notes
  *   right    Lines (product, qty, unit cost in the shipment's currency) with a product search under them, "Goods …",
@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Plus, Search, X } from 'lucide-react'
-import { Banner, Field, Modal, Thumbnail, useNarrow } from '@/design-system/components'
+import { Banner, Field, Listbox, Modal, Thumbnail, useNarrow } from '@/design-system/components'
 import { DateField } from '@/design-system/components/DateField'
 import { Button, Input, SegmentedControl, Select, Skeleton, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -37,6 +37,8 @@ export interface NewInboundDialogProps {
   onCreated: (id: string) => void
   /** The warehouses of the Arrivals filter (null while they are read). */
   warehouses: Array<{ id: string; code: string; name: string; isDefault?: boolean }> | null
+  /** The suppliers of the Arrivals filter (null while they are read). */
+  suppliers: Array<{ id: string; name: string }> | null
   /** Why nothing can be made here (no "Manage inbound" right), or null. */
   held: string | null
 }
@@ -54,10 +56,10 @@ function symbolOf(currency: string): string {
 
 /**
  * The SKU lookup reads the database (IB-7), so a new product is found at once. No SKU match (a name was typed) or an
- * older API: the product search, which also matches names.
+ * older API: the product search, which also matches names. With a supplier: their products first; with nothing typed, theirs alone.
  */
-async function searchProducts(q: string, signal?: AbortSignal): Promise<ProductChoice[]> {
-  const bySku = await fetch(api(skuLookupPath(q)), { cache: 'no-store', signal }).catch((e: unknown) => {
+async function searchProducts(q: string, signal?: AbortSignal, supplierId = ''): Promise<ProductChoice[]> {
+  const bySku = await fetch(api(skuLookupPath(q, supplierId && !q ? 20 : 12, supplierId)), { cache: 'no-store', signal }).catch((e: unknown) => {
     if (signal?.aborted) throw e
     return null
   })
@@ -65,12 +67,13 @@ async function searchProducts(q: string, signal?: AbortSignal): Promise<ProductC
     const hits = productChoices(await bySku.json().catch(() => null))
     if (hits.length) return hits
   }
+  if (!q) return []
   const res = await fetch(api(productSearchPath(q)), { cache: 'no-store', signal })
   if (!res.ok) throw new Error(`The product search did not answer (HTTP ${res.status}).`)
   return productChoices(await res.json().catch(() => null))
 }
 
-export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }: NewInboundDialogProps) {
+export function NewInboundDialog({ open, onClose, onCreated, warehouses, suppliers, held }: NewInboundDialogProps) {
   const narrow = useNarrow()
   const defaultWarehouse = warehouses?.find((w) => w.isDefault)?.id ?? warehouses?.[0]?.id ?? ''
   const [d, setD] = useState<CreateDraft>(() => emptyCreate(defaultWarehouse))
@@ -104,21 +107,22 @@ export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }:
     return () => { live = false }
   }, [open])
 
-  // The product search, 250 ms after the last key.
+  // The product search, 250 ms after the last key. With a supplier chosen and nothing typed: that supplier's products.
+  const supplierId = d.type === 'SUPPLIER' ? d.supplierId : ''
   useEffect(() => {
     const q = query.trim()
-    if (q.length < 2) { setFound([]); setSearching(false); setSearchError(null); return }
+    if (q.length < 2 && !(supplierId && q === '')) { setFound([]); setSearching(false); setSearchError(null); return }
     const ctrl = new AbortController()
     setSearching(true)
     setSearchError(null)
     const t = setTimeout(() => {
-      searchProducts(q, ctrl.signal)
+      searchProducts(q, ctrl.signal, supplierId)
         .then(setFound)
         .catch((e: unknown) => { if (!ctrl.signal.aborted) setSearchError(e instanceof Error ? e.message : String(e)) })
         .finally(() => { if (!ctrl.signal.aborted) setSearching(false) })
-    }, 250)
+    }, q === '' ? 0 : 250)
     return () => { ctrl.abort(); clearTimeout(t) }
-  }, [query])
+  }, [query, supplierId])
 
   const check = useMemo(() => createBody(d), [d])
   const errors: Partial<Record<CreateField, string>> = shown && !check.ok ? check.errors : {}
@@ -194,6 +198,9 @@ export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }:
   const createHeld = held ?? (busy ? 'Creating…' : null)
   const carrierLabel = carriers.find((c) => c.value === d.carrierCode)?.label ?? null
   const q = query.trim()
+  const supplierWord = suppliers?.find((x) => x.id === supplierId)?.name ?? 'this supplier'
+  // The supplier's list offers what is not on the lines yet; a search shows everything it found.
+  const offered = q ? found : found.filter((p) => !d.lines.some((l) => l.productId === p.productId))
 
   const left = (
     <div className={s.stack}>
@@ -201,6 +208,10 @@ export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }:
       <Field label="Type">
         <SegmentedControl ariaLabel="Type" options={CREATE_TYPES.map((t) => ({ value: t.value, label: t.label }))} value={d.type}
           onChange={(v) => set('type', v as CreateType)} />
+      </Field>
+      <Field label="Supplier (optional)" hint={d.type === 'SUPPLIER' ? CREATE_WORDS.supplierHint : 'We make it ourselves: there is no supplier.'}>
+        <Listbox ariaLabel="Supplier" size="sm" width="100%" searchable value={supplierId} disabled={d.type !== 'SUPPLIER' || suppliers === null} onChange={(v) => set('supplierId', v)}
+          options={[{ value: '', label: suppliers === null ? 'Reading the suppliers…' : 'Not said' }, ...(suppliers ?? []).map((x) => ({ value: x.id, label: x.name }))]} />
       </Field>
       <div className={s.pair}>
         <Field label="Warehouse" error={errors.warehouseId}>
@@ -304,23 +315,24 @@ export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }:
         </div>
       </div>
       {errors.lines && <p className={s.error}>{errors.lines}</p>}
-      {q.length > 0 && (
-        <div className={s.found} role="group" aria-label="Products found">
+      {(q.length > 0 || supplierId) && (
+        <div className={s.found} role="group" aria-label={q ? 'Products found' : `Products of ${supplierWord}`}>
+          {!q && offered.length > 0 && <p className={`${s.foundRow} ${s.note}`}>Products of {supplierWord}. Type to find one more, also of another supplier.</p>}
           {searchError && <Banner tone="danger" title={searchError} />}
-          {found.map((p) => (
+          {offered.map((p) => (
             <div key={p.productId} className={s.foundRow}>
               <span className="nds-cell-identity">
                 <Thumbnail src={p.image} alt={p.title} hoverPreview={false} />
                 <span className="nds-cell-identity-meta">
                   <span className="nds-cell-title-row">{p.title}</span>
-                  <span className="nds-cell-sub"><span className="nds-cell-sku">{p.sku}</span></span>
+                  <span className="nds-cell-sub"><span className="nds-cell-sku">{p.sku}</span>{q && p.ofSupplier ? ` · ${supplierWord}` : ''}</span>
                 </span>
               </span>
               <Button size="sm" onClick={() => add(p)} aria-label={`Add ${p.sku}`}><Plus size={13} aria-hidden /> Add</Button>
             </div>
           ))}
           {searching && found.length === 0 && <div className={s.foundRow}><Skeleton height={28} /></div>}
-          {!searching && !searchError && found.length === 0 && <p className={`${s.foundRow} ${s.note}`}>{q.length < 2 ? CREATE_WORDS.typeMore : CREATE_WORDS.noMatch}</p>}
+          {!searching && !searchError && offered.length === 0 && <p className={`${s.foundRow} ${s.note}`}>{q === '' ? (found.length ? `Every product of ${supplierWord} stands on the lines.` : `No product is linked to ${supplierWord} yet. ${CREATE_WORDS.typeMore}`) : q.length < 2 ? CREATE_WORDS.typeMore : CREATE_WORDS.noMatch}</p>}
         </div>
       )}
       <p className={s.note}>

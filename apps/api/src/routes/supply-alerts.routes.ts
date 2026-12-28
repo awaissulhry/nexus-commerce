@@ -2,7 +2,7 @@
  * FBA v3 FB-6 — supply (low-stock) alert settings, per-person SKU snoozes and the delivery log. Nothing here sends
  * an alert (FB-7 does). Boards: design/fba-v3/X15AlertSettings, X14AlertsBell, X17AlertsDeskStates.
  *
- *   GET    /api/settings/notifications/supply-alerts              → { settings, source, seededAt, updatedAt, updatedBy, webhook, phonePush }
+ *   GET    /api/settings/notifications/supply-alerts              → { settings, source, seededAt, updatedAt, updatedBy, webhook, people, bouncesHeard, phonePush }
  *   PUT    /api/settings/notifications/supply-alerts              (Idempotency-Key) only the fields sent → the same shape
  *   GET    /api/settings/notifications/supply-alerts/deliveries   ?status=&channel=&kind=&limit=&cursor= → { deliveries, nextCursor }
  *   POST   /api/settings/notifications/supply-alerts/test         (Idempotency-Key) FB-7 "Send a test" (X15 / X17): one signed
@@ -27,6 +27,7 @@ import {
   saveSupplyAlertSettings,
   snoozeSku,
   unsnoozeSku,
+  withPeople,
 } from '../services/supply/supply-alert-settings.service.js'
 import { sendSupplyAlertTest } from '../services/supply/supply-alert-sender.service.js'
 
@@ -46,9 +47,9 @@ async function answer<T>(reply: FastifyReply, work: () => Promise<T>) {
 const productIdOf = (request: FastifyRequest) => (request.params as { productId: string }).productId
 
 export default async function supplyAlertsRoutes(app: FastifyInstance) {
-  app.get('/settings/notifications/supply-alerts', async (_request, reply) => answer(reply, () => readSupplyAlertSettings()))
+  app.get('/settings/notifications/supply-alerts', async (_request, reply) => answer(reply, async () => withPeople(await readSupplyAlertSettings())))
   app.put('/settings/notifications/supply-alerts', async (request, reply) =>
-    answer(reply, () => saveSupplyAlertSettings(request.body ?? {}, sessionActor(request) ?? null)))
+    answer(reply, async () => withPeople(await saveSupplyAlertSettings(request.body ?? {}, sessionActor(request) ?? null))))
   app.get('/settings/notifications/supply-alerts/deliveries', async (request, reply) =>
     answer(reply, () => listDeliveries((request.query ?? {}) as Record<string, unknown>)))
   // One test per press: the Idempotency-Key names the press (the delivery's dedupe), so a resend replays it.

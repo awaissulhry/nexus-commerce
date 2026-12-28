@@ -10,6 +10,7 @@ import type { WindowEvent } from '@nexus/shared/orders'
 import prisma from '../../db.js'
 import { tryView } from '../order-cancellation/cancel-order.service.js'
 import { triesOf } from '../order-cancellation/cancel-tries.js'
+import { UNTIL_RELEASED } from '../fulfillment/order-wait.js'
 import { NOTICE } from '../messages/thread-facts.js'
 import { channelLabel } from '../pim/matrix-cells.js'
 import { userNames } from '../supply/inbound-user-names.js'
@@ -32,7 +33,7 @@ const ACTS: Record<string, { words: string; tone?: Tone } | null> = {
   'order.change-size': null, hold: { words: 'Put on hold', tone: 'warning' }, release: { words: 'Released' }, 'print-label': { words: 'Label printed', tone: 'success' }, 'void-label': { words: 'Label cancelled' }, 'void-label-failed': { words: 'The carrier did not cancel the label', tone: 'danger' }, 'void-label-unknown': { words: 'Not sure the label was cancelled', tone: 'danger' }, 'void-checked': { words: 'Label checked at the carrier' },
   'label-bought-not-recorded': { words: 'A paid label was not written down', tone: 'danger' }, 'label-purchase-unknown': { words: 'Not sure a label was bought', tone: 'danger' }, 'label-purchase-started': null, 'label-purchase-cleared': null, 'label-purchase-reconciled': { words: 'The label was found at the carrier' },
   'ship-to-edit': { words: 'The address was changed' }, 'ship-to-revert': { words: 'The address is again the one of the channel' }, 'label-address-right': { words: 'A person looked: the address of the label is right' }, 'hard-delete': { words: 'A parcel was deleted for good' }, 'manual-total': { words: 'The total was typed' },
-  'order.invoice-buyer': { words: 'The buyer on the invoice was typed' }, 'order.tax-data': { words: 'Tax data was typed' }, 'mark-shipped': { words: 'Marked shipped by hand' }, 'manual-cancel': { words: 'Cancelled by hand' }, 'shipped-after-cancel': { words: 'A person saw that it shipped all the same' }, 'shipped-after-cancel-undo': { words: 'Its pieces were put back into stock' }, 'invoice-assign': null, 'soft-delete': { words: 'Moved to the trash' }, restore: { words: 'Put back from the trash' }, join: { words: 'Two parcels joined into one' }, split: { words: 'Split into two parcels' }, 'ship-by-backfill': null, 'auto-cancel-from-order': null,
+  'order.invoice-buyer': { words: 'The buyer on the invoice was typed' }, 'order.tax-data': { words: 'Tax data was typed' }, 'mark-shipped': { words: 'Marked shipped by hand' }, 'packed-by-scan': { words: 'Packed: what was scanned' }, 'mark-delivered': { words: 'A parcel was marked delivered by hand' }, 'service-chosen': { words: 'The carrier of a parcel was chosen by hand' }, 'tracking-carrier-changed': { words: 'Another carrier name was chosen for the channel' }, 'rules-rerun': { words: 'The shipping rules chose the carrier again' }, 'manual-cancel': { words: 'Cancelled by hand' }, 'shipped-after-cancel': { words: 'A person saw that it shipped all the same' }, 'shipped-after-cancel-undo': { words: 'Its pieces were put back into stock' }, 'invoice-assign': null, 'soft-delete': { words: 'Moved to the trash' }, restore: { words: 'Put back from the trash' }, join: { words: 'Two parcels joined into one' }, split: { words: 'Split into two parcels' }, 'ship-by-backfill': null, 'auto-cancel-from-order': null,
 }
 /** Another size: what was asked at Shopify, and what came of it; the reason in the words of the person. */
 const changeEvents = (c: SizeChangeRow): Raw[] => [
@@ -72,6 +73,9 @@ export async function orderHistory(orderId: string, may: { chats: boolean }): Pr
     ...acts.flatMap((act): Raw[] => {
       const known = act.action in ACTS ? ACTS[act.action] : { words: sentence(act.action) }
       if (!known) return []
+      // A late order without a parcel is held until somebody releases it: no wait that ends by itself (order-wait.ts UNTIL_RELEASED).
+      if (act.action === 'order.wait' && text(act.after, 'kind') === UNTIL_RELEASED) return [{ at: act.createdAt, words: 'Put on hold until somebody releases it', detail: text(act.after, 'reason'), who: act.userId, tone: 'warning' }]
+      if (act.action === 'order.wait.end' && text(act.before, 'kind') === UNTIL_RELEASED) return [{ at: act.createdAt, words: 'Released', detail: text(act.before, 'reason'), who: act.userId, tone: known.tone }]
       const why = text(act.after, 'reason') ?? text(act.after, 'heldReason') ?? text(act.after, 'why') ?? text(act.before, 'reason')
       return [{ at: act.createdAt, words: known.words, detail: why, who: act.userId, tone: known.tone }]
     }),

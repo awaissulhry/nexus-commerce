@@ -126,6 +126,8 @@ export async function applySettingsRevert(
         code: 400,
         error: 'What new invoices and takings count is changed only in Insights, Tax: there you see first from which day on.',
       }
+    case 'buyer-privacy':
+      return { ok: false, code: 400, error: 'What a buyer asked to delete does not come back.' }
     case 'terminology':
     case 'api-keys':
     case 'profile.password':

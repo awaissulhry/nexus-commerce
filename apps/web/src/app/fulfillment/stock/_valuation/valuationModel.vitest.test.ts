@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { LEVELS_URL, readMoreLevels } from './valuationApi'
 import {
   DEFAULT_VALUATION_PARAMS, NO_BRAND, YEAR_END_FILE, amazonOthers, asOfFile, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse,
-  channelWords, checkWords, defaultAsOf, gapLines, layerRows, layerTotals, markedWords, parseValuationParams, savedLate, savedWords,
+  channelWords, checkWords, defaultAsOf, gapLines, layerRows, layerTotals, markedWords, parseValuationParams, savedByWords, savedLate, savedWords,
   serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, worthWords, yearEnd, yearEndLines, yearEndState, type ApiStockLevel,
   type TurnoverProduct,
 } from './valuationModel'
@@ -112,7 +112,8 @@ describe('as of, layers, year-end', () => {
     )
     expect(rows.map((r) => [r.code, r.then, r.now, r.exact])).toEqual([['IT-MAIN', 3, 4, false], ['IT-RICCIONE', 2, 0, false]])
     expect(asOfFile('2026-12-31').map((c) => [c.header, c.value(rows[0])])).toEqual([
-      ['SKU', 'S1'], ['Product', 'One'], ['Place', 'IT-MAIN'], ['Kind', 'Own warehouse'], ['On hand at the end of 2026-12-31', 3], ['On hand today', 4], ['The movements add up', 'no'],
+      ['SKU', 'S1'], ['Product', 'One'], ['Place', 'IT-MAIN'], ['Kind', 'Own warehouse'], ['On hand at the end of 2026-12-31', 3], ['On hand today', 4],
+      ['Cost of one piece on 2026-12-31 (EUR)', ''], ['Cost of', 'not known'], ['Value at the end of 2026-12-31 (EUR)', ''], ['The movements add up', 'no'],
     ])
     expect(gapLines([{ productId: 'p1', sku: 'S1', levels: [{ code: 'IT-MAIN', quantity: 4, ledgerSum: 3, unexplained: 1 }] }])).toEqual(['S1 at IT-MAIN: the movements add up to 3, the shelf says 4.'])
   })
@@ -161,7 +162,11 @@ describe('as of, layers, year-end', () => {
     const words = (what: string, ...a: Parameters<typeof lines>) => lines(...a).find((l) => l[0] === what)![4]
     expect([words('Saved', 'live', { ...v, source: 'live', saved: null }), words('Layers and shelves', 'snapshot'), words('Note', 'snapshot')]).toEqual(['Live now · not saved yet', 'Nobody compared the cost layers with the shelves.', 'A note'])
     // A year saved in January says so in the file too.
-    expect(words('Saved', 'snapshot', { ...v, saved: { at: '2027-01-02T09:00:00.000Z', valueCents: 968575 } })).toContain('It holds the stock of 2 Jan 2027, not of 31 December 2026.')
+    expect(words('Saved', 'snapshot', { ...v, saved: { at: '2027-01-02T09:00:00.000Z', valueCents: 968575, by: 'Anna Test' } })).toContain('It holds the stock of 2 Jan 2027, not of 31 December 2026.')
+  })
+  it('🔴 says who saved the year: a person, Nexus by itself, or that nobody kept it', () => {
+    const by = (name: string | null) => savedByWords({ saved: { at: '2026-12-31T23:00:00Z', valueCents: 1, by: name } })
+    expect([by('Anna Test'), by('system'), by(null), savedByWords({ saved: null })]).toEqual(['Anna Test', 'Nexus, by itself', 'Not kept for this year', '—'])
   })
   it('says when a year was really saved; one saved in January holds the stock of January', () => {
     const base = { total: { units: 121, valueEurCents: 9685756 }, asOf: '2026-12-31T23:59:59.000Z' }

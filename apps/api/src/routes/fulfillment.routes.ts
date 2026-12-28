@@ -15,7 +15,8 @@ import { forExcel } from '../lib/csv.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
 import { carrierListExtras } from '../services/fulfillment/carrier-list.service.js'
-import { knownLabelCostCents, labelCostSummary, lastLabelAt } from '../services/fulfillment/carrier-metrics.js'
+import { knownLabelCostCents, labelCostSummary, labelCostsInEuro, lastLabelAt } from '../services/fulfillment/carrier-metrics.js'
+import { readRates } from '../services/numbers/sales.js'
 import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentRatesBulk, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
 import { holdOrders, putBackHolds, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
 import { waitRefusal, WAIT_SELECT } from '../services/fulfillment/order-wait.js'
@@ -145,12 +146,7 @@ import {
   type PackItem,
   type ShippingMode,
 } from '../services/container-pack.service.js'
-import {
-  projectWeeklyCashFlow,
-  loadOpenPosForCashFlow,
-  type OpenPo,
-  type SpeculativeRec,
-} from '../services/cash-flow.service.js'
+import { cashFlowWeeks, readCashFlow, saveCashOnHand } from '../services/cash-flow-read.service.js'
 import {
   ingestRestockReportForMarketplace,
   ingestRestockReportsForAllMarketplaces,
@@ -169,7 +165,7 @@ import {
 import { amazonMarketplaceId } from '../services/categories/marketplace-ids.js'
 import { computeFbaSendQty, FbaSendQtyError } from '../services/replenishment/fba-send-qty.service.js'
 import { readSlowMoverPlaces, readSlowMovers } from '../services/replenishment/slow-movers.service.js'
-import { SUGGESTION_EURO_CENTS, suggestionEuroCents } from '../services/replenishment/landed-cost.js'
+import { SUGGESTION_EURO_CENTS } from '../services/replenishment/landed-cost.js'
 import {
   runAutoPoSweep,
   getAutoPoStatus,
@@ -216,6 +212,7 @@ import {
   resolveEffectiveProductTypes,
 } from '../services/category-seasonality.service.js'
 import { forecastDailyDemand } from '../services/holt-winters.service.js'
+import { readMethodPins } from '../services/replenishment/forecast-pins.js'
 import {
   getAccuracyForSku,
   getAccuracyAggregate,
@@ -232,6 +229,7 @@ import {
   updateDiscrepancyStatus as inboundUpdateDiscrepancyStatus,
   bulkUpdateDiscrepancyStatus as inboundBulkUpdateDiscrepancyStatus,
   DiscrepancyStatusChangedError,
+  PiecesClaimedError,
   InboundLotBinError,
   addAttachment as inboundAddAttachment,
   appendItemPhoto as inboundAppendItemPhoto,
@@ -299,8 +297,13 @@ import { barcodeProducts, caseSizes } from '../services/supply/inbound-scan-fact
 import { lookupInboundSkus } from '../services/supply/inbound-sku-lookup.js'
 import { listQcDecided, QC_DECIDED_ACTIONS, QC_DECIDED_DAYS, QC_DECIDED_FROM } from '../services/supply/inbound-qc-decided.js'
 import { listProblems, problemKpis, PROBLEM_SORTS, PROBLEM_TABS, ProblemQueryError } from '../services/supply/inbound-problems.js'
+import { claimedOf, claimsPieces, lyingOf, readStandings } from '../services/supply/inbound-claims.js'
+import { reportPhotos } from '../services/supply/inbound-report-photos.js'
+import { papersFor } from '../services/supply/inbound-files.js'
+import { SUPPLIER_NAME, deliverySupplier } from '../services/supply/inbound-supplier.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 import { shipToCountryOf, shipToOf } from '../services/orders/ship-to.js'
+import { shippingRulesList } from '../services/shipping-rules/rules-list.js'
 import { preflightAddressIssues, type PreflightAddressIssue } from '../services/address-validation/index.js'
 import { SHIP_TO_AUDIT_ACTIONS } from '../services/orders/ship-to-edit.service.js'
 import { readReplenishmentFlow } from '../services/replenishment/flow-counts.service.js'
@@ -394,7 +397,7 @@ async function poApprovalGate(request: FastifyRequest, reply: FastifyReply) {
 }
 
 // Carrier.preferences keys PATCH /fulfillment/carriers/:code/preferences saves.
-const CARRIER_PREFERENCE_KEYS = ['includeInRateShop', 'autoTierEnabled', 'requireSignature'] as const
+const CARRIER_PREFERENCE_KEYS = ['includeInRateShop', 'autoTierEnabled', 'requireSignature', 'signatureOnLabels'] as const
 
 const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // A PO's acknowledgement link tokens are secrets: no fulfillment answer carries them (services/supply/po-secrets.ts).
@@ -1430,17 +1433,18 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       // FX-normalize shipping costs to EUR before summing — shipments span
       // EUR/GBP/SEK/PLN across the 11 markets, so a raw sum mixed currencies
       // into a bogus € total. Fetch each present currency's rate once.
-      const { getFxRate } = await import('../services/fx-rate.service.js')
-      const rateToEur = new Map<string, number>()
+      const { storedFxRate } = await import('../services/fx-rate.service.js')
+      const rateToEur = new Map<string, number | null>()
       for (const cur of new Set([...shipments, ...previousRows].map((s) => s.currencyCode ?? 'EUR'))) {
         if (cur === 'EUR') { rateToEur.set(cur, 1); continue }
-        const r = await getFxRate(prisma, 'EUR', cur) // 1 EUR = r units of `cur`
-        rateToEur.set(cur, r && r > 0 ? r : 1)
+        const r = await storedFxRate(prisma, 'EUR', cur) // 1 EUR = r units of `cur`
+        rateToEur.set(cur, r && r > 0 ? r : null)
       }
-      const toEurCents = (cents: number, cur: string | null): number => {
+      // Null = no rate of this money is stored: its cost is not known in euro. It was added 1:1 before, as if a pound were a euro.
+      const toEurCents = (cents: number, cur: string | null): number | null => {
         const c = cur ?? 'EUR'
-        const r = rateToEur.get(c) ?? 1
-        return c === 'EUR' ? cents : Math.round(cents / r)
+        const r = rateToEur.get(c)
+        return c === 'EUR' ? cents : r ? Math.round(cents / r) : null
       }
 
       for (const s of shipments) {
@@ -1535,8 +1539,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         if (verdict === 'late') previous.late++
         else if (verdict === 'onTime') previous.onTime++
         const known = knownLabelCostCents(s.costCents)
-        if (known != null) {
-          previous.totalCostCents += toEurCents(known, s.currencyCode)
+        const knownEur = known != null ? toEurCents(known, s.currencyCode) : null
+        if (knownEur != null) {
+          previous.totalCostCents += knownEur
           previous.costCount++
         }
       }
@@ -2479,10 +2484,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   const RULE_GONE = 'This rule no longer exists.'
   fastify.get('/fulfillment/shipping-rules', async (_request, reply) => {
     try {
-      const rules = await prisma.shippingRule.findMany({
-        orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
-      })
-      return { items: rules }
+      return await shippingRulesList()
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipping-rules] list failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -2570,6 +2572,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           isPrime?: boolean | null
           hasHazmat?: boolean
           skus?: string[]
+          tagIds?: string[]
         }
       }
 
@@ -2580,20 +2583,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           include: { items: { select: { sku: true, productId: true, quantity: true } } },
         })
         if (!o) return reply.code(404).send({ error: 'Order not found' })
-        const { loadRuleWeightAndHazmat } = await import('../services/shipping-rules/order-facts.js')
-        const facts = await loadRuleWeightAndHazmat(prisma, o.items)
-        const dest = shipToCountryOf(o)
-        ctx = {
-          channel: o.channel,
-          marketplace: o.marketplace,
-          destinationCountry: typeof dest === 'string' ? dest : null,
-          weightGrams: facts.weightGrams,
-          orderTotalCents: Math.round(Number(o.totalPrice) * 100),
-          itemCount: o.items.length,
-          isPrime: o.isPrime ?? null,
-          hasHazmat: facts.hasHazmat,
-          skus: o.items.map((i) => i.sku),
-        }
+        const { loadRuleContext } = await import('../services/shipping-rules/order-facts.js')
+        ctx = await loadRuleContext(prisma, o)
       } else if (body.context) {
         ctx = {
           channel: body.context.channel ?? 'AMAZON',
@@ -2605,6 +2596,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           isPrime: body.context.isPrime ?? null,
           hasHazmat: body.context.hasHazmat ?? false,
           skus: body.context.skus ?? [],
+          tagIds: body.context.tagIds ?? [],
         }
       } else {
         return reply.code(400).send({ error: 'Provide either orderId or context' })
@@ -3132,6 +3124,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
               exchangeRate: true,
               warehouse: { select: { code: true } },
               purchaseOrder: { select: { id: true, poNumber: true, supplier: { select: { id: true, name: true } } } },
+              supplier: SUPPLIER_NAME,
             },
           },
           // IB-6: the receipts still waiting (held / failed): since when, and the lot and bin of the newest one.
@@ -3147,7 +3140,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         ],
       })
 
-      const products = await lineProducts(items.map((i) => i.productId))
+      const [products, claims] = await Promise.all([
+        lineProducts(items.map((i) => i.productId)),
+        readStandings(prisma, items.map((i) => ({ id: i.id, lying: lyingOf(i) }))),
+      ])
 
       return {
         count: items.length,
@@ -3170,6 +3166,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           // QC supervisor can review damage evidence before deciding
           // pass vs scrap.
           photoUrls: it.photoUrls ?? [],
+          // How many of the waiting pieces stand in a claim to the supplier already: those are not claimed again.
+          claimed: claimedOf(claims.get(it.id) ?? []),
           ...qcQueueExtras(it),
           shipment: {
             id: it.inboundShipment.id,
@@ -3177,7 +3175,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             status: it.inboundShipment.status,
             reference: it.inboundShipment.reference,
             expectedAt: it.inboundShipment.expectedAt,
-            supplier: it.inboundShipment.purchaseOrder?.supplier ?? null,
+            supplier: deliverySupplier(it.inboundShipment),
             // IB-6 (additive)
             currencyCode: it.inboundShipment.currencyCode,
             exchangeRate: it.inboundShipment.exchangeRate == null ? null : String(it.inboundShipment.exchangeRate),
@@ -3195,8 +3193,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // IB-7 — the New inbound product search from the database: exact SKU, then SKU prefix, sellable only, ≤ 20, with productId.
   fastify.get('/fulfillment/inbound/sku-lookup', async (request, reply) => {
     try {
-      const q = request.query as { q?: string; limit?: string }
-      return await lookupInboundSkus(q.q, q.limit)
+      const q = request.query as { q?: string; limit?: string; supplierId?: string }
+      return await lookupInboundSkus(q.q, q.limit, q.supplierId)
     } catch (err: any) {
       fastify.log.error({ err }, '[inbound/sku-lookup] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
@@ -3208,8 +3206,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     const shipment = await readInboundShipment(id)
     if (!shipment) return reply.code(404).send({ error: 'Inbound shipment not found' })
     // The papers that say what we pay, as on an order: they stand in the list, their address is only for who may see that.
-    if (await maySeeSupplierMoney(request)) return shipment
-    return { ...shipment, attachments: shipment.attachments.map((a) => (paperShowsWhatWePay(a.kind) ? { ...a, url: null } : a)) }
+    return papersFor(shipment, { mayMoney: await maySeeSupplierMoney(request), actor: sessionActor(request) ?? null })
   })
 
   // H.11 — patch costs. Updates shipment-level cost fields and/or
@@ -3264,9 +3261,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const shipment = await prisma.inboundShipment.findUnique({
         where: { id },
         include: {
-          items: { select: { id: true, sku: true, productId: true } },
-          discrepancies: { orderBy: { reportedAt: 'asc' } },
-          purchaseOrder: { include: { supplier: { select: { name: true, language: true, country: true } } } },
+          items: { select: { id: true, sku: true, productId: true, photoUrls: true } },
+          discrepancies: { orderBy: { reportedAt: 'asc' }, include: { claimLines: { orderBy: { id: 'asc' } } } },
+          purchaseOrder: { include: { supplier: { select: { id: true, name: true, language: true, country: true } } } },
+          supplier: { select: { id: true, name: true, language: true, country: true } },
         },
       })
       if (!shipment) return reply.code(404).send({ error: 'Inbound shipment not found' })
@@ -3288,10 +3286,12 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       // The business that claims, never our own name.
       const brand = { name: brandSettings?.companyName ?? '', addressLines: brandSettings?.addressLines ?? [], logoUrl: brandSettings?.logoUrl ?? null }
 
+      // A scrap of before 28 December wrote its problem without the photos of the line: they are the proof, so they are read from there.
+      const photos = await reportPhotos(allDiscs.map((d) => (d.photoUrls.length || !claimsPieces(d.reasonCode) ? d.photoUrls : itemById.get(d.inboundShipmentItemId ?? '')?.photoUrls ?? [])))
       const pdf = await renderInboundDiscrepancyPdf({
         brand,
         // The person may choose; else the language of the supplier.
-        language: asked === 'en' || asked === 'it' ? asked : pdfLanguage(languageOf(shipment.purchaseOrder, shipment.purchaseOrder?.supplier ?? null)),
+        language: asked === 'en' || asked === 'it' ? asked : pdfLanguage(languageOf(shipment.purchaseOrder, deliverySupplier(shipment))),
         shipment: {
           id: shipment.id,
           reference: shipment.reference,
@@ -3299,9 +3299,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           status: shipment.status,
           expectedAt: shipment.expectedAt,
           arrivedAt: shipment.arrivedAt,
-          supplierName: shipment.purchaseOrder?.supplier?.name ?? null,
+          supplierName: deliverySupplier(shipment)?.name ?? null,
         },
-        discrepancies: allDiscs.map((d) => {
+        discrepancies: allDiscs.map((d, i) => {
           const item = d.inboundShipmentItemId ? itemById.get(d.inboundShipmentItemId) : null
           return {
             reasonCode: d.reasonCode,
@@ -3314,8 +3314,14 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             actualValue: seesCosts || d.reasonCode !== 'COST_VARIANCE' ? d.actualValue : null,
             quantityImpact: d.quantityImpact,
             costImpactCents: seesCosts ? d.costImpactCents : null,
+            ...photos[i],
             sku: item?.sku ?? null,
             productName: item?.productId ? (productNameById.get(item.productId) ?? null) : null,
+            // One claim for several lines (Quality check): each line of it with its pieces.
+            lines: item ? [] : d.claimLines.map((l) => {
+              const on = itemById.get(l.inboundShipmentItemId)
+              return { sku: on?.sku ?? '', productName: on?.productId ? (productNameById.get(on.productId) ?? null) : null, quantity: l.quantity, costImpactCents: seesCosts ? l.costImpactCents : null }
+            }),
           }
         }),
         currencyCode: shipment.currencyCode ?? 'EUR',
@@ -3386,6 +3392,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         type?: 'FBA' | 'SUPPLIER' | 'MANUFACTURING' | 'TRANSFER'
         warehouseId?: string
         purchaseOrderId?: string
+        supplierId?: string | null
         workOrderId?: string
         fbaShipmentId?: string
         reference?: string
@@ -3801,6 +3808,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       return d
     } catch (error: any) {
       if (error instanceof DiscrepancyKeyError) return reply.code(400).send({ error: error.message, code: error.code })
+      if (error instanceof PiecesClaimedError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       fastify.log.error({ err: error }, '[inbound/:id/discrepancies] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -3832,6 +3840,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       if (error instanceof DiscrepancyStatusChangedError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current })
+      if (error instanceof PiecesClaimedError) return reply.code(409).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[inbound/discrepancies/:id PATCH] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -3890,6 +3899,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         status: body.status as any,
         resolutionNotes: typeof body.resolutionNotes === 'string' ? body.resolutionNotes.slice(0, 2000) : undefined,
         rows: rows as Array<{ id: string; fromStatus: string }>,
+        actor: sessionActor(request),
       })
     } catch (error: any) {
       fastify.log.error({ err: error }, '[inbound/discrepancies/bulk-status] failed')
@@ -7202,7 +7212,7 @@ Return ONLY valid JSON, no prose:
   fastify.post('/fulfillment/work-orders/:id/complete', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      return await completeWorkOrder(id, (request.body ?? {}) as CompleteWorkOrderInput)
+      return await completeWorkOrder(id, (request.body ?? {}) as CompleteWorkOrderInput, sessionActor(request))
     } catch (error: any) {
       if (error instanceof WorkOrderRefusal) return reply.code(error.status).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[work-orders/:id/complete] failed')
@@ -7978,6 +7988,8 @@ Return ONLY valid JSON, no prose:
       let oosDays = 0
       let totalDays = 0
       let daysWithSessions = 0
+      // The same methods as the nightly forecast: with the pins a person set.
+      const pins = await readMethodPins()
       const ape: number[] = []
       for (const sku of skus) {
         const m = bySku.get(sku) ?? new Map<string, { u: number; oos: boolean; sessions: number | null }>()
@@ -8007,8 +8019,8 @@ Return ONLY valid JSON, no prose:
         const inStock = train.filter((_, i) => !trainOos[i])
         const inStockRate = inStock.length ? inStock.reduce((a, b) => a + b, 0) / inStock.length : 0
         const uTrain = train.map((v, i) => (trainOos[i] && v === 0 ? inStockRate : v))
-        const fc = forecastDailyDemand(train, holdout)
-        const ufc = forecastDailyDemand(uTrain, holdout)
+        const fc = forecastDailyDemand(train, holdout, {}, pins)
+        const ufc = forecastDailyDemand(uTrain, holdout, {}, pins)
         const fSum = fc.points.reduce((a, p) => a + p.value, 0)
         const ufSum = ufc.points.reduce((a, p) => a + p.value, 0)
         const aSum = test.reduce((a, b) => a + b, 0)
@@ -8284,9 +8296,14 @@ Return ONLY valid JSON, no prose:
       const q = request.query as { limit?: string }
       const limit = Math.max(1, Math.min(500, Number(q.limit) || 50))
       const rows = await getRecommendationHistory(productId, limit)
+      const names = await (await import('../services/supply/inbound-user-names.js')).userNames(rows.map((r) => r.dismissedByUserId))
       return {
         productId,
         history: rows.map((r) => ({
+          // Why it was dismissed, in the person's own words, by whom and when (SKU window › History).
+          dismissedAt: r.dismissedAt,
+          dismissedReason: r.dismissedReason,
+          dismissedBy: names.get(r.dismissedByUserId ?? '') ?? null,
           id: r.id,
           generatedAt: r.generatedAt,
           urgency: r.urgency,
@@ -9664,13 +9681,11 @@ Return ONLY valid JSON, no prose:
 
   // W4.7 — Emergency disable-all. The failsafe the operator reaches
   // for when an automation rule is misbehaving in production. Flips
-  // enabled=false on every rule in the domain (or all domains when
-  // body.allDomains=true). Returns the count + the affected rule
-  // ids so the audit trail / toast can show what changed.
+  // enabled=false on every replenishment rule of this business; another
+  // domain is refused. Returns the count + the affected rule ids so the
+  // audit trail / toast can show what changed.
   //
-  // Reversible: rules can be re-enabled individually from the card.
-  // Their dryRun setting is preserved — the operator's intent ("I
-  // wanted this rule to fire side effects") survives the kill.
+  // Reversible: Rules › "Start again…" lists exactly the rules it switched off; each keeps its level.
   fastify.post(
     '/fulfillment/replenishment/automation/emergency-disable-all',
     async (request, reply) => {
@@ -9681,31 +9696,11 @@ Return ONLY valid JSON, no prose:
         userId?: string
       }
       if (body.allDomains || (body.domain && body.domain !== REPLENISHMENT)) return reply.code(400).send(WRONG_DOMAIN)
-      const where: { enabled: true; domain?: string } = { enabled: true }
-      if (!body.allDomains) where.domain = body.domain ?? 'replenishment'
-      const affected = await prisma.automationRule.findMany({
-        where,
-        select: { id: true, name: true, domain: true },
-      })
-      const result = await prisma.automationRule.updateMany({
-        where,
-        data: { enabled: false },
-      })
-      fastify.log.warn(
-        {
-          count: result.count,
-          domain: body.allDomains ? 'ALL' : (body.domain ?? 'replenishment'),
-          reason: body.reason,
-          userId: body.userId,
-        },
-        '[automation] EMERGENCY_DISABLE_ALL fired',
-      )
-      return {
-        ok: true,
-        disabledCount: result.count,
-        rules: affected,
-        domain: body.allDomains ? 'ALL' : (body.domain ?? 'replenishment'),
-      }
+      // The stop keeps which rules it switched off, for "Start again…" (services/replenishment/automation-state.service.ts).
+      const { stopRules } = await import('../services/replenishment/automation-state.service.js')
+      const affected = await stopRules(sessionActor(request) ?? null)
+      fastify.log.warn({ count: affected.length, domain: REPLENISHMENT, reason: body.reason, userId: sessionActor(request) }, '[automation] EMERGENCY_DISABLE_ALL fired')
+      return { ok: true, disabledCount: affected.length, rules: affected, domain: REPLENISHMENT }
     },
   )
 
@@ -10149,119 +10144,11 @@ Return ONLY valid JSON, no prose:
   })
 
   // ─── R.20 — cash-flow projection ─────────────────────────────────
-  // Returns 13 weekly buckets with outflow (committed POs becoming
-  // due + speculative needsReorder recs) and inflow (trailing-30d
-  // daily revenue × 7). Settings.cashOnHandCents seeds the running
-  // balance; null = projection still runs but won't render the
-  // running-balance line.
+  // The weeks of Plan › Cash flow; `scenarioId` puts "If …" beside them (cash-flow-read.service.ts). Nothing is written.
   fastify.get('/fulfillment/replenishment/cash-flow/projection', async (request, reply) => {
     try {
-      const q = request.query as { horizonWeeks?: string }
-      const horizonWeeks = Math.max(4, Math.min(26, Number(q.horizonWeeks) || 13))
-      const today = new Date()
-      today.setUTCHours(0, 0, 0, 0)
-
-      // Cash on hand from BrandSettings (single-row).
-      const settings = await prisma.brandSettings.findFirst({
-        select: { cashOnHandCents: true },
-      })
-      const cashOnHandCents = settings?.cashOnHandCents ?? null
-
-      // Trailing-30d daily revenue (EUR cents). Pulls from
-      // DailySalesAggregate sum × ASP. For v1 we approximate "revenue"
-      // as `unitsSold × p.basePrice`; orders table has true revenue
-      // but is wider per-row. Trailing mean is robust enough.
-      const since = new Date(today)
-      since.setUTCDate(since.getUTCDate() - 30)
-      const dailyAgg = await prisma.dailySalesAggregate.groupBy({
-        by: ['sku'],
-        where: { day: { gte: since } },
-        _sum: { unitsSold: true },
-      })
-      const skus = dailyAgg.map((r) => r.sku)
-      const productsForRevenue =
-        skus.length > 0
-          ? await prisma.product.findMany({
-              where: { sku: { in: skus } },
-              select: { sku: true, basePrice: true },
-            })
-          : []
-      const priceBySku = new Map(productsForRevenue.map((p) => [p.sku, Number(p.basePrice)]))
-      let revenueCents30d = 0
-      for (const r of dailyAgg) {
-        const units = r._sum.unitsSold ?? 0
-        const price = priceBySku.get(r.sku) ?? 0
-        revenueCents30d += Math.round(units * price * 100)
-      }
-      const dailyRevenueCents = Math.round(revenueCents30d / 30)
-
-      // Open POs: what is still to pay (open units × unit cost, EUR), due on the
-      // best arrival date we hold + terms. Statuses, deleted POs and FX live in
-      // cash-flow.service (loadOpenPosForCashFlow).
-      const openPos: OpenPo[] = await loadOpenPosForCashFlow(prisma)
-
-      // Speculative recs: the newest ACTIVE recommendation per product flagged needsReorder and with no PO made from it.
-      // ISR v2 RE-5: a product holds several ACTIVE rows (one per channel scope), and a row whose PO exists is already in
-      // the open POs above, so without these limits the same money was counted twice.
-      const activeRecs = await prisma.replenishmentRecommendation.findMany({
-        where: { status: 'ACTIVE', needsReorder: true, resultingPoId: null },
-        orderBy: { generatedAt: 'desc' },
-        distinct: ['productId'],
-        select: {
-          productId: true,
-          sku: true,
-          reorderQuantity: true,
-          unitCostCents: true,
-          unitCostCurrency: true,
-          fxRateUsed: true,
-          landedCostPerUnitCents: true,
-          preferredSupplierId: true,
-          isManufactured: true,
-          leadTimeDays: true,
-        },
-      })
-      const supplierIdsForRecs = [
-        ...new Set(activeRecs.map((r) => r.preferredSupplierId).filter(Boolean) as string[]),
-      ]
-      const supplierMeta =
-        supplierIdsForRecs.length > 0
-          ? await prisma.supplier.findMany({
-              where: { id: { in: supplierIdsForRecs } },
-              select: { id: true, name: true, paymentTerms: true },
-            })
-          : []
-      const supplierMetaById = new Map(supplierMeta.map((s) => [s.id, s]))
-      const speculativeRecs: SpeculativeRec[] = activeRecs.map((r) => {
-        const meta = r.preferredSupplierId ? supplierMetaById.get(r.preferredSupplierId) : null
-        return {
-          productId: r.productId,
-          sku: r.sku,
-          unitsRecommended: r.reorderQuantity,
-          landedCostPerUnitCentsEur: suggestionEuroCents(r) ?? 0,
-          preferredSupplierId: r.preferredSupplierId,
-          supplierName: meta?.name ?? null,
-          paymentTerms: meta?.paymentTerms ?? null,
-          isManufactured: r.isManufactured,
-          leadTimeDays: r.leadTimeDays,
-        }
-      })
-
-      const buckets = projectWeeklyCashFlow({
-        today,
-        horizonWeeks,
-        cashOnHandCents,
-        dailyRevenueCents,
-        openPos,
-        speculativeRecs,
-      })
-      return {
-        cashOnHandCents,
-        dailyRevenueCents,
-        openPoCount: openPos.length,
-        speculativeRecCount: speculativeRecs.length,
-        overdueCents: buckets[0]?.overdueCents ?? 0,
-        buckets,
-      }
+      const q = request.query as { horizonWeeks?: string; scenarioId?: string }
+      return await readCashFlow({ weeks: cashFlowWeeks(q.horizonWeeks), scenarioId: q.scenarioId || null })
     } catch (err: any) {
       fastify.log.error({ err }, '[cash-flow/projection] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
@@ -10275,17 +10162,7 @@ Return ONLY valid JSON, no prose:
       if (body.cashOnHandCents != null && (!Number.isFinite(body.cashOnHandCents) || body.cashOnHandCents < 0)) {
         return reply.code(400).send({ error: 'cashOnHandCents must be a non-negative integer or null' })
       }
-      const existing = await prisma.brandSettings.findFirst()
-      if (existing) {
-        await prisma.brandSettings.update({
-          where: { id: existing.id },
-          data: { cashOnHandCents: body.cashOnHandCents ?? null },
-        })
-      } else {
-        await prisma.brandSettings.create({
-          data: { cashOnHandCents: body.cashOnHandCents ?? null },
-        })
-      }
+      await saveCashOnHand(body.cashOnHandCents ?? null)
       return { ok: true, cashOnHandCents: body.cashOnHandCents ?? null }
     } catch (err: any) {
       fastify.log.error({ err }, '[cash-flow/cash-on-hand:put] failed')
@@ -11158,7 +11035,9 @@ Return ONLY valid JSON, no prose:
   // than replacing so a single-key update doesn't clobber other
   // toggles. Only the keys the drawer edits are saved: includeInRateShop
   // (rate shop), autoTierEnabled (Sendcloud service pick) and
-  // requireSignature (still a drawer toggle). Any other key — e.g. the
+  // signatureOnLabels (Amazon Buy Shipping asks for a signature,
+  // label-extras.ts; requireSignature is the older key, which no label
+  // ever read). Any other key — e.g. the
   // removed preferCheapest / preferFastest, which nothing read — is
   // dropped; values already stored are left as they are.
   fastify.patch('/fulfillment/carriers/:code/preferences', async (request, reply) => {
@@ -11283,6 +11162,8 @@ Return ONLY valid JSON, no prose:
       const q = request.query as { windowDays?: string; fresh?: string }
       const windowDays = Math.min(365, Math.max(1, Number(q.windowDays ?? 30) || 30))
       const forceFresh = q.fresh === '1'
+      const since = new Date(Date.now() - windowDays * 86400000)
+      const { perEuro } = await readRates()
 
       // CR.23: prefer the pre-warmed CarrierMetric cache when it
       // exists for this exact (carrier, windowDays) and was computed
@@ -11304,6 +11185,11 @@ Return ONLY valid JSON, no prose:
             const ageMs = Date.now() - cached.computedAt.getTime()
             const FRESH_MS = 25 * 60 * 60 * 1000
             if (ageMs < FRESH_MS) {
+              // The kept numbers are in euro; which labels were in other money is read beside them (few rows, most often none).
+              const other = await prisma.shipment.findMany({
+                where: { carrierCode: code as any, createdAt: { gte: since }, deletedAt: null, NOT: { OR: [{ currencyCode: 'EUR' }, { currencyCode: null }] } },
+                select: { costCents: true, currencyCode: true, labelPrintedAt: true, createdAt: true },
+              })
               // byMarketplace isn't in the cache — return [] for now,
               // operator can ?fresh=1 if they need the breakdown.
               return {
@@ -11324,6 +11210,7 @@ Return ONLY valid JSON, no prose:
                   ? Math.round(Number(cached.medianDeliveryHours))
                   : null,
                 byMarketplace: [],
+                foreign: labelCostsInEuro(other, perEuro).foreign,
                 _cache: { hit: true, computedAt: cached.computedAt, ageHours: Math.round(ageMs / 3_600_000) },
               }
             }
@@ -11331,14 +11218,14 @@ Return ONLY valid JSON, no prose:
         }
       }
 
-      const since = new Date(Date.now() - windowDays * 86400000)
-
       const shipments = await prisma.shipment.findMany({
         where: { carrierCode: code as any, createdAt: { gte: since }, deletedAt: null },
         select: {
           id: true,
           status: true,
           costCents: true,
+          currencyCode: true,
+          labelPrintedAt: true,
           shippedAt: true,
           deliveredAt: true,
           createdAt: true,
@@ -11347,7 +11234,9 @@ Return ONLY valid JSON, no prose:
       })
 
       // No stored cost (0 or none, R12) is "not known", never a price (carrier-metrics.ts): none known → average null ("—").
-      const cost = labelCostSummary(shipments)
+      // Labels in other money count in euro at the rate of their day; without a rate they stand apart, never added.
+      const { costs, foreign } = labelCostsInEuro(shipments, perEuro)
+      const cost = labelCostSummary(costs)
       let onTime = 0
       let late = 0
       let delivered = 0
@@ -11383,6 +11272,7 @@ Return ONLY valid JSON, no prose:
         deliveredCount: delivered,
         avgDeliveryHours: deliveryHoursSamples > 0 ? Math.round(deliveryHoursSum / deliveryHoursSamples) : null,
         byMarketplace: Object.entries(byMarket).map(([marketplace, count]) => ({ marketplace, count })).sort((a, b) => b.count - a.count),
+        foreign,
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[carriers/:code/metrics] failed')

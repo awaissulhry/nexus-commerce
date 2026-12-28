@@ -8,15 +8,16 @@
  *           Quiet hours · Daily digest · Webhook (pick one from Settings › Webhooks, masked secret, Send a test, deliveries)
  *   Save    one PUT with only the changed fields and an Idempotency-Key (lib/command-key); held with its reason while
  *           nothing changed, a value is wrong, or the person may not change settings (X17: Owner and admins only)
- *   Held    "Coming later" (RULINGS L6), the API has no such field: Repeat choices other than once per level change,
- *           picking single people (no read lists members' ids), bounced e-mails (nothing writes BOUNCED)
+ *   Repeat  once per level change (born), each day while Out, each week on Monday: one message with all SKUs that stay
+ *   Who     roles and single people of the business, in one list
+ *   E-mail  the mails that did not arrive: refused at once, or bounced (when the mail service reports it)
  *
  * The pure rules and words are in supplyAlertsModel.ts (Node tests).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, Lock, Send } from 'lucide-react'
+import { Check, Send } from 'lucide-react'
 import { Banner, Card, Field, Modal, MultiSelect, SummaryTable, useToast } from '@/design-system/components'
-import { Button, InfoTip, Input, Pill, Select, Skeleton, TagInput, Toggle, Tooltip } from '@/design-system/primitives'
+import { Button, Input, Pill, Select, Skeleton, TagInput, Toggle } from '@/design-system/primitives'
 import { SupplyLevelPill } from '@/design-system/viz/supply'
 import { FEATURES, SYSTEM_ROLES } from '@nexus/shared/permissions'
 import { useProfileScope } from '@/app/_shared/ProfileScope'
@@ -28,22 +29,20 @@ import { browserWorkspaceId } from '@/lib/workspaces/paths'
 import { DigestExampleModal } from './DigestExampleModal'
 import s from './supplyAlerts.module.css'
 import {
-  ALERT_LEVELS, ALERT_WHERE, BOUNCE_LATER, DAY_WORDS, LEVEL_WORDS, WEEK_DAYS, WHERE_WORDS,
-  answerWords, brandsWords, cancelHeldReason, daysWords, deliveriesOf, eventWords, footerWords,
-  formFromSettings, formProblems, isDirty, isSettingsView, lastTestWords, maskWebhookUrl, putBody, roleOptions,
-  saveHeldReason, secretWords, sentWords, serverWords, testHeldReason, timeZoneChoices, webhookListens, webhooksOf,
-  whoWords,
-  type AlertLevel, type AlertLevelRule, type AlertWhere, type DeliveryView, type SupplyAlertForm,
+  ALERT_LEVELS, ALERT_WHERE, DAY_WORDS, LEVEL_WORDS, REPEATS, REPEAT_WORDS, WEEK_DAYS, WHERE_WORDS,
+  answerWords, bounceWords, brandsWords, cancelHeldReason, daysWords, deliveriesOf, eventWords, footerWords,
+  formFromSettings, formProblems, isDirty, isSettingsView, lastTestWords, mailWords, maskWebhookUrl, putBody, repeatHint, roleOptions,
+  saveHeldReason, secretWords, sentWords, serverWords, splitWho, testHeldReason, timeZoneChoices, webhookListens, webhooksOf,
+  whoOptions, whoValue, whoWords,
+  type AlertLevel, type AlertLevelRule, type AlertWhere, type DeliveryView, type Repeat, type SupplyAlertForm,
   type SupplyAlertSettingsView, type WebhookChoice,
 } from './supplyAlertsModel'
 
 /** The keyed routes live next to their sendCommand calls (command-key.vitest: a keyed route is named only where it is sent). */
 const SUPPLY_ALERTS_PATH = '/api/settings/notifications/supply-alerts'
-const deliveriesPath = (q: { channel?: string; kind?: string; limit: number }) =>
-  `${SUPPLY_ALERTS_PATH}/deliveries?${new URLSearchParams({ ...(q.channel ? { channel: q.channel } : {}), ...(q.kind ? { kind: q.kind } : {}), limit: String(q.limit) }).toString()}`
+const deliveriesPath = (q: { channel?: string; kind?: string; status?: string; limit: number }) =>
+  `${SUPPLY_ALERTS_PATH}/deliveries?${new URLSearchParams({ ...(q.channel ? { channel: q.channel } : {}), ...(q.kind ? { kind: q.kind } : {}), ...(q.status ? { status: q.status } : {}), limit: String(q.limit) }).toString()}`
 
-const REPEAT_LATER = 'Coming later: other repeat choices. Today a SKU alerts once per level change; one that stays Out is only in the digest.'
-const PEOPLE_LATER = 'Pick people: coming later. Today you pick roles; people chosen earlier are kept.'
 const WEBHOOKS_HREF = '/settings/webhooks'
 
 const SYSTEM_ROLE_NAMES: Record<string, string> = Object.fromEntries(Object.entries(SYSTEM_ROLES).map(([key, def]) => [key, def.name]))
@@ -74,6 +73,7 @@ export function SupplyAlertsSection() {
   const [saving, setSaving] = useState(false)
   const [sending, setSending] = useState(false)
   const [deliveries, setDeliveries] = useState<DeliveryView[] | null>(null)
+  const [lostMails, setLostMails] = useState<DeliveryView[] | null>(null)
   const [lastTest, setLastTest] = useState<DeliveryView | null>(null)
   const [webhooks, setWebhooks] = useState<WebhookChoice[] | null>(null)
   const [roleNames, setRoleNames] = useState<Record<string, string>>(SYSTEM_ROLE_NAMES)
@@ -82,10 +82,12 @@ export function SupplyAlertsSection() {
   const [sheetLevel, setSheetLevel] = useState<AlertLevel | null>(null)
 
   const loadLog = useCallback(async () => {
-    const [log, test] = await Promise.all([
+    const [log, test, lost] = await Promise.all([
       readJson(deliveriesPath({ channel: 'WEBHOOK', limit: 10 })).catch(() => null),
       readJson(deliveriesPath({ kind: 'TEST', limit: 1 })).catch(() => null),
+      readJson(deliveriesPath({ channel: 'EMAIL', status: 'FAILED,BOUNCED', limit: 5 })).catch(() => null),
     ])
+    setLostMails(lost?.ok ? deliveriesOf(lost.body) : [])
     setDeliveries(log?.ok ? deliveriesOf(log.body) : [])
     setLastTest(test?.ok ? deliveriesOf(test.body)[0] ?? null : null)
   }, [])
@@ -184,6 +186,8 @@ export function SupplyAlertsSection() {
   const tz = view.settings.timeZone
   const now = new Date()
   const roles = roleOptions(roleNames, [...ALERT_LEVELS.flatMap((l) => form.levels[l].roles), ...form.digestRoles])
+  const people = view.people ?? []
+  const whoOf = (stored: readonly string[]) => whoOptions(roles, people, stored)
   const levelProblems = ALERT_LEVELS.map((l) => problems[l]).filter(Boolean)
 
   // The webhooks that can carry the alerts; the picked one is kept even when the list cannot be read.
@@ -230,7 +234,17 @@ export function SupplyAlertsSection() {
                 <Select key="w" size="sm" aria-label={`${w.label}: where it counts`} value={r.where} onChange={(e) => setLevel(level, { where: e.target.value as AlertWhere })}>
                   {ALERT_WHERE.map((x) => <option key={x} value={x}>{WHERE_WORDS[x]}</option>)}
                 </Select>,
-                <WhoPicker key="p" level={level} rule={r} roles={roles} roleNames={roleNames} onChange={(v) => setLevel(level, { roles: v })} />,
+                <MultiSelect
+                  key="p"
+                  size="sm"
+                  className={s.levelPicker}
+                  ariaLabel={`${w.label}: who hears it`}
+                  options={whoOf(r.userIds)}
+                  value={whoValue(r.roles, r.userIds)}
+                  placeholder="Nobody"
+                  formatLabel={(v) => { const x = splitWho(v); return whoWords(x.roles, x.userIds, roleNames, people) }}
+                  onChange={(v) => setLevel(level, splitWho(v))}
+                />,
               ],
             }
           })}
@@ -261,8 +275,10 @@ export function SupplyAlertsSection() {
 
       <Card header="Rules" headingLevel={2} description="Fewer, better alerts.">
         <div className={s.rowTop}>
-          <Field label="Repeat" hint="A SKU that stays Out is only in the digest" className={s.fieldRepeat}>
-            <Button heldReason={REPEAT_LATER}><Lock size={13} aria-hidden /> Once per level change</Button>
+          <Field label="Repeat" hint={repeatHint(form.repeat, form.digestAt)} className={s.fieldRepeat}>
+            <Select value={form.repeat} onChange={(e) => patch({ repeat: e.target.value as Repeat })}>
+              {REPEATS.map((r) => <option key={r} value={r}>{REPEAT_WORDS[r]}</option>)}
+            </Select>
           </Field>
           <Field label="Only SKUs that sold in" hint="Dead SKUs never alert" error={problems.soldWithinDays} className={s.fieldSold}>
             <Input inputMode="numeric" suffix="days" value={form.soldWithinDays} onChange={(e) => patch({ soldWithinDays: e.target.value })} />
@@ -318,21 +334,19 @@ export function SupplyAlertsSection() {
                 onChange={(v) => patch({ digestDays: v })}
               />
             </Field>
-            <Field label="To · roles" className={s.field}>
+            <Field label="To · roles and people" className={s.field}>
               <MultiSelect
-                ariaLabel="Roles that get the digest"
-                options={roles}
-                value={form.digestRoles}
-                placeholder="No roles"
-                formatLabel={(v) => whoWords(v, [], roleNames)}
-                onChange={(v) => patch({ digestRoles: v })}
+                ariaLabel="Roles and people who get the digest"
+                options={whoOf(form.digestUserIds)}
+                value={whoValue(form.digestRoles, form.digestUserIds)}
+                placeholder="Nobody"
+                formatLabel={(v) => { const x = splitWho(v); return whoWords(x.roles, x.userIds, roleNames, people) }}
+                onChange={(v) => { const x = splitWho(v); patch({ digestRoles: x.roles, digestUserIds: x.userIds }) }}
               />
             </Field>
             <Field
               label="To · e-mail addresses"
-              info={<InfoTip tip={BOUNCE_LATER} />}
               error={problems.digestTo}
-              hint={form.digestUserIds.length ? `Also ${form.digestUserIds.length} ${form.digestUserIds.length === 1 ? 'person' : 'people'} chosen earlier.` : undefined}
               className={s.fieldWide}
             >
               <TagInput aria-label="E-mail addresses that get the digest" value={form.digestEmails} placeholder="Add…" onChange={(v) => patch({ digestEmails: v })} />
@@ -347,7 +361,7 @@ export function SupplyAlertsSection() {
         </div>
       </Card>
 
-      <Card header="Webhook" headingLevel={2} description="Slack, Teams or your own system. One POST per level change + the digest.">
+      <Card header="Webhook" headingLevel={2} description="Slack, Teams or your own system. One POST per level change, per digest and per repeat.">
         <div className={s.stack}>
           <div className={s.row}>
             <Field
@@ -384,16 +398,13 @@ export function SupplyAlertsSection() {
                   columns={['Sent', 'Event', 'SKU', 'Answer', 'Tries']}
                   widths={['12%', '38%', '20%', '22%', '8%']}
                   rows={deliveries.map((d) => {
-                    const a = answerWords(d)
                     return {
                       id: d.id,
                       cells: [
                         sentWords(d.sentAt ?? d.createdAt, tz, now),
                         eventWords(d),
                         d.sku ? <span key="s" className={s.mono}>{d.sku}</span> : '—',
-                        a.held
-                          ? <Button key="a" size="sm" variant="ghost" heldReason={BOUNCE_LATER}><Lock size={13} aria-hidden /> {a.text} · Coming later</Button>
-                          : a.text,
+                        answerWords(d).text,
                         String(d.attempts),
                       ],
                     }
@@ -401,6 +412,26 @@ export function SupplyAlertsSection() {
                 />
               )}
           </div>
+        </div>
+      </Card>
+
+      <Card header="Mails that did not arrive" headingLevel={2} description="Of the alerts and the digest: the last five.">
+        <div className={s.stack}>
+          {lostMails === null
+            ? <Skeleton height={48} />
+            : lostMails.length === 0
+              ? <p className={s.muted}>None that Nexus knows of.</p>
+              : (
+                <SummaryTable
+                  label="Mails that did not arrive"
+                  stackOnPhone
+                  columns={['When', 'To', 'What', 'Why']}
+                  widths={['14%', '28%', '26%', '32%']}
+                  align={['left', 'left', 'left', 'left']}
+                  rows={lostMails.map((d) => ({ id: d.id, cells: [sentWords(d.sentAt ?? d.createdAt, tz, now), d.recipient, mailWords(d), answerWords(d).text] }))}
+                />
+              )}
+          <p className={s.muted}>{bounceWords(view.bouncesHeard === true)}</p>
         </div>
       </Card>
 
@@ -430,14 +461,14 @@ export function SupplyAlertsSection() {
                 {ALERT_WHERE.map((x) => <option key={x} value={x}>{WHERE_WORDS[x]}</option>)}
               </Select>
             </Field>
-            <Field label="Who hears it" hint={PEOPLE_LATER}>
+            <Field label="Who hears it">
               <MultiSelect
                 ariaLabel={`${LEVEL_WORDS[sheetLevel].label}: who hears it`}
-                options={roles}
-                value={form.levels[sheetLevel].roles}
-                placeholder={whoWords([], form.levels[sheetLevel].userIds, roleNames)}
-                formatLabel={(v) => whoWords(v, form.levels[sheetLevel].userIds, roleNames)}
-                onChange={(v) => setLevel(sheetLevel, { roles: v })}
+                options={whoOf(form.levels[sheetLevel].userIds)}
+                value={whoValue(form.levels[sheetLevel].roles, form.levels[sheetLevel].userIds)}
+                placeholder="Nobody"
+                formatLabel={(v) => { const x = splitWho(v); return whoWords(x.roles, x.userIds, roleNames, people) }}
+                onChange={(v) => setLevel(sheetLevel, splitWho(v))}
               />
             </Field>
             {problems[sheetLevel] && <Banner tone="warning">{problems[sheetLevel]}</Banner>}
@@ -447,27 +478,6 @@ export function SupplyAlertsSection() {
 
       <DigestExampleModal open={exampleOpen} onClose={() => setExampleOpen(false)} business={business} at={form.digestAt} />
     </section>
-  )
-}
-
-/** The desktop Who control: the roles picker; its tooltip says picking single people is coming later (RULINGS L6). */
-function WhoPicker({ level, rule, roles, roleNames, onChange }: {
-  level: AlertLevel; rule: AlertLevelRule; roles: Array<{ value: string; label: string }>; roleNames: Record<string, string>; onChange: (v: string[]) => void
-}) {
-  const label = LEVEL_WORDS[level].label
-  return (
-    <Tooltip portal label={<span className={s.lockLine}><Lock size={12} aria-hidden /> {PEOPLE_LATER}</span>}>
-      <MultiSelect
-        size="sm"
-        className={s.levelPicker}
-        ariaLabel={`${label}: who hears it. ${PEOPLE_LATER}`}
-        options={roles}
-        value={rule.roles}
-        placeholder={whoWords([], rule.userIds, roleNames)}
-        formatLabel={(v) => whoWords(v, rule.userIds, roleNames)}
-        onChange={onChange}
-      />
-    </Tooltip>
   )
 }
 

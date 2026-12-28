@@ -5586,6 +5586,9 @@ model NotificationPreference {
   // "off" silences this event entirely (overrides email/sms/inApp).
   digestCadence String @default("instant")
 
+  // Until when this person was told by mail (services/settings/my-mails.service.ts): the next mail tells what came after it.
+  mailedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -5664,6 +5667,9 @@ model SupplyAlertSetting {
   digestEmails    String[]  @default([])
   /// The NotificationWebhook (Settings › Webhooks) the alerts POST to; null = none.
   webhookId       String?
+  /// How often a SKU that stays at its level is told again: null or ONCE = only when the level changes, DAILY_OUT = each
+  /// day while it is Out, WEEKLY = once a week while it is Out, Critical or Low.
+  repeat          String?
   /// When the first evaluation stored every SKU's level without sending (the silent first seed); null = not yet.
   seededAt        DateTime?
   /// The person who saved last (a user id).
@@ -5726,11 +5732,14 @@ model SupplyAlertDelivery {
   answerMs     Int?
   error        String?
   skipReason   String?
+  /// The mail service's id of an e-mail that left: a bounce it reports later names this id.
+  providerMessageId String?
   sentAt       DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   @@unique([workspaceId, dedupeKey, channel, recipient], name: "dedupe", map: "SupplyAlertDelivery_dedupe_key")
+  @@index([workspaceId, providerMessageId])
   @@index([workspaceId])
   @@index([workspaceId, createdAt])
   @@index([workspaceId, status])
@@ -5847,6 +5856,7 @@ model UserProfile {
   // ── Phase S1 relations ──
   roleAssignments    UserRole[]
   resetTokens        PasswordResetToken[]
+  emailChangeTokens  EmailChangeToken[]
   invitationsSent    Invitation[]         @relation("invitedBy")
   /// MCP.4 — apps (Claude) this person connected, one per business and app.
   oauthGrants        OAuthGrant[]
@@ -6133,6 +6143,21 @@ model PasswordResetToken {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+// Another e-mail to sign in with. The link goes to the new address, works once and for an hour; only its hash is kept.
+model EmailChangeToken {
+  id        String      @id @default(cuid())
+  userId    String
+  user      UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  oldEmail  String
+  newEmail  String
+  tokenHash String      @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime    @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // ── Webhook Event Tracking ─────────────────────────────────────────
@@ -6688,11 +6713,14 @@ model Order {
   shipSnoozedBy    String?
   /// Messages — why the parcel waits: null or PERSON = "hide until" (stops no label, as before); SIZE_CHECK, ADDRESS_CHECK
   /// and HOLD stop the parcel until shipSnoozedUntil, and end by themselves by the time compare.
+  /// UNTIL_RELEASED = a person holds a late order that has no parcel yet: no end time (shipSnoozedUntil is empty).
   shipSnoozeKind   String?
   /// Messages — the reason in words ("Waits for the size"). Never a buyer's words.
   shipSnoozeReason String?
   /// Messages — the MessageRuleRun that set the wait; null when a person did.
   shipSnoozeRunId  String?
+  /// Orders — since when a person holds it (UNTIL_RELEASED only): the lists say how old the hold is, so nobody forgets it.
+  shipHeldAt       DateTime?
   /// Orders — a cancel is open at the channel: ASKED (it has it, not done yet) or NOT_SURE (nobody knows). Stops the parcel
   /// at every door of the wait; null again when the channel or a person has answered. Written only together with its
   /// ChannelCancel row (services/order-cancellation/cancel-tries.ts).
@@ -11750,6 +11778,8 @@ model YearEndSnapshot {
   // layers against the shelves, and the goods at Amazon. Null = not kept.
   layerCheck         Json?
   amazonFba          Json?
+  /// Who saved it: a person's id, or "system" when Nexus saved it by itself at the end of the year. Null = saved before 28 December 2026.
+  savedBy            String?
 
   @@unique([workspaceId, year], name: "workspace_year", map: "YearEndSnapshot_workspace_year_key")
   @@index([year])
@@ -12096,6 +12126,9 @@ model Shipment {
   // registry (@nexus/shared/tracking-carriers, e.g. "BRT", "POSTE_ITALIANE"), or the carrier's own name as free text
   // when the registry does not list it. Null → the upload falls back to carrierCode/serviceName (the old behaviour).
   trackingCarrier   String?
+  // What the shipping rule that made this parcel also asks for (services/fulfillment/label-extras.ts): a signature, an insured
+  // sum, a box, words on the parcel. Null = nothing, or the rule does not use them.
+  labelExtras       Json?
   // T11 (G12) — one paid label per shipment. print-label claims the shipment (labelAttemptId = a fresh id,
   // labelAttemptAt = now) before any carrier call and clears both when the label is recorded or the carrier refused.
   // A claim left by a timeout stays, so a retry is refused for 15 minutes; jobs/label-purchase-reconcile.job.ts asks
@@ -12469,6 +12502,8 @@ model Supplier {
   comms           SupplierComm[] // PD.3
   followUps       SupplierFollowUp[] // PD.4
   devCandidates   DevelopmentProjectSupplier[] // PD.5
+  // Deliveries without a purchase order that name this supplier themselves.
+  inboundShipments InboundShipment[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -12961,6 +12996,8 @@ model InboundShipment {
   purchaseOrderId String?
   workOrderId     String?
   asnNumber       String?
+  /// The supplier of a delivery without a purchase order. With an order this stays null: the supplier is the order's.
+  supplierId      String?
 
   // expectedAt = estimated arrival (semantic alias preserved across H.1
   // for caller compatibility — atp.service + several routes already
@@ -13014,6 +13051,7 @@ model InboundShipment {
   warehouse     Warehouse?            @relation(fields: [warehouseId], references: [id])
   purchaseOrder PurchaseOrder?        @relation(fields: [purchaseOrderId], references: [id])
   workOrder     WorkOrder?            @relation(fields: [workOrderId], references: [id])
+  supplier      Supplier?             @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   items         InboundShipmentItem[]
 
   // ── H.1: Side relations ─────────────────────────────────────────────
@@ -13036,6 +13074,7 @@ model InboundShipment {
   @@index([status])
   @@index([fbaShipmentId])
   @@index([purchaseOrderId])
+  @@index([supplierId])
   @@index([carrierCode])
   @@index([trackingNumber])
   @@index([expectedAt])
@@ -13106,11 +13145,39 @@ model InboundDiscrepancy {
 
   inboundShipment     InboundShipment      @relation(fields: [inboundShipmentId], references: [id], onDelete: Cascade)
   inboundShipmentItem InboundShipmentItem? @relation(fields: [inboundShipmentItemId], references: [id], onDelete: SetNull)
+  // The pieces it claims, one row for each line of the delivery (services/supply/inbound-claims.ts).
+  claimLines          InboundClaimLine[]
 
   @@index([inboundShipmentId])
   @@index([inboundShipmentItemId])
   @@index([status])
   @@index([reasonCode])
+  @@index([workspaceId])
+}
+
+/// The pieces of one line of a delivery that a problem claims from the supplier: one row for each problem and line.
+/// A piece stands in one claim only. The four counts say where the claimed pieces lie now, and move along when Quality check
+/// passes or scraps them; what is in none of them was claimed before it was counted in.
+model InboundClaimLine {
+  // Business ownership comes from verified database context.
+  workspaceId           String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                    String   @id @default(cuid())
+  discrepancyId         String
+  inboundShipmentItemId String
+  quantity              Int
+  held                  Int      @default(0)
+  failed                Int      @default(0)
+  passed                Int      @default(0)
+  scrapped              Int      @default(0)
+  /// What these pieces cost us, in the currency of the shipment; null = the line had no cost.
+  costImpactCents       Int?
+  createdAt             DateTime @default(now())
+
+  discrepancy         InboundDiscrepancy  @relation(fields: [discrepancyId], references: [id], onDelete: Cascade)
+  inboundShipmentItem InboundShipmentItem @relation(fields: [inboundShipmentItemId], references: [id], onDelete: Cascade)
+
+  @@index([discrepancyId])
+  @@index([inboundShipmentItemId])
   @@index([workspaceId])
 }
 
@@ -13164,6 +13231,8 @@ model InboundShipmentItem {
 
   // ── H.1: Per-item discrepancies (line-level) ───────────────────────
   discrepancies InboundDiscrepancy[]
+  // Which pieces of this line stand in a claim to the supplier.
+  claimLines    InboundClaimLine[]
 
   // ── H.16: Lot tracking for safety-recall lookups. Different
   // shipments of the same SKU can carry different lots, so this is
@@ -13829,6 +13898,40 @@ model ReplenishmentRule {
 
   @@unique([workspaceId, productId], name: "workspace_productId", map: "ReplenishmentRule_workspace_productId_key")
   @@index([preferredSupplierId])
+  @@index([workspaceId])
+}
+
+/// Replenishment › Rules (28 December 2026): what holds for ALL automation rules of replenishment of one business, one row.
+/// `ceiling` = the most any rule may do (OFF, PROPOSE, AUTO): the evaluator reads it at each run. No row = AUTO, so each rule
+/// does what its own level says. `stoppedRuleIds` = the rules the last emergency stop switched off, until a person decides.
+model ReplenishmentAutomationState {
+  // Business ownership comes from verified database context.
+  workspaceId    String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String    @id @default(cuid())
+  ceiling        String    @default("AUTO")
+  stoppedAt      DateTime?
+  stoppedBy      String?
+  stoppedRuleIds String[]  @default([])
+  updatedBy      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([workspaceId], map: "ReplenishmentAutomationState_workspaceId_key")
+}
+
+/// Replenishment › Health (28 December 2026): the method a person pinned for one kind of SKU (STEADY, NOW_AND_THEN, UNEVEN).
+/// No row = Nexus picks the method by how the SKU sells, as before. The nightly forecast reads it.
+model ForecastMethodPin {
+  // Business ownership comes from verified database context.
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  kind        String
+  method      String
+  pinnedBy    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, kind], name: "workspace_kind", map: "ForecastMethodPin_workspace_kind_key")
   @@index([workspaceId])
 }
 
@@ -15124,6 +15227,34 @@ model FbaSendDecision {
   @@index([workspaceId, runId])
 }
 
+/// FBA suggested sends (20261228l) — "Skip and snooze these SKUs 7 days": no run proposes this SKU for this From → To
+/// before `until`. One row per From warehouse + market + SKU: a second snooze of the same SKU replaces the first. A snooze
+/// ends by itself at `until`, or earlier when a person wakes the SKU up (or undoes the skip): `endedAt` / `endedBy`.
+model FbaSendSnooze {
+  // Business ownership comes from verified database context.
+  workspaceId    String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String    @id @default(cuid())
+  /// Scalars (no FK), like the proposal: the product, the From warehouse (StockLocation.id), the Amazon market code (IT).
+  productId      String
+  fromLocationId String
+  market         String
+  until          DateTime
+  /// Why the person skipped it.
+  reason         String
+  /// The proposal card it was skipped on (FbaAutomationProposal.id).
+  proposalId     String?
+  /// The person (FbaActor.actor).
+  snoozedBy      String
+  snoozedAt      DateTime  @default(now())
+  endedAt        DateTime?
+  endedBy        String?
+
+  @@unique([workspaceId, fromLocationId, market, productId], name: "fromLocationId_market_productId", map: "FbaSendSnooze_fromLocationId_market_productId_key")
+  @@index([workspaceId])
+  @@index([workspaceId, until])
+  @@index([workspaceId, proposalId])
+}
+
 /// FBA v3 FB-14 (20261214l) — the proof an FBA send keeps for a claim (boards F57 "Kept proof", F59): box photos, scale
 /// weights, the box content sent, label and BOL PDFs, the carrier's proof of delivery and Amazon's receipt evidence.
 /// Kept 18 months (keepUntil); the retention cron (NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON, default off) deletes the stored
@@ -15446,6 +15577,81 @@ model FbaRemovalShipment {
 
   @@unique([workspaceId, removalId, amazonShipmentKey], name: "removalId_amazonShipmentKey", map: "FbaRemovalShipment_removalId_amazonShipmentKey_key")
   @@index([inboundShipmentId])
+  @@index([workspaceId])
+}
+
+/// Amazon's own book of our pieces (the inventory ledger, GET_LEDGER_SUMMARY_VIEW_DATA), summed per calendar month: one row
+/// per account, SKU, condition and fulfilment centre. Only read from Amazon, never a stock number of ours: nothing that sells,
+/// counts or buys reads it. A month is written again as a whole on every read. Signs as Amazon's (lost and shipped are negative).
+model FbaLedgerMonth {
+  // Business ownership comes from verified database context.
+  workspaceId       String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                String   @id @default(cuid())
+  /// The Amazon account (ChannelConnection.id). Scalar, no FK (like FbaRemovalOrder.connectionId).
+  connectionId      String
+  /// YYYY-MM.
+  month             String
+  /// The Amazon seller SKU and Amazon's own label number.
+  sku               String
+  fnsku             String   @default("")
+  asin              String?
+  /// Amazon's condition: SELLABLE, DEFECTIVE, CUSTOMER_DAMAGED, WAREHOUSE_DAMAGED, CARRIER_DAMAGED, EXPIRED, ….
+  disposition       String
+  /// The fulfilment centre (MXP5, …); empty when Amazon's file names none.
+  centre            String   @default("")
+  /// Our product, when the SKU names one. Scalar, no FK.
+  productId         String?
+  startBalance      Int      @default(0)
+  endBalance        Int      @default(0)
+  /// On the way between two centres on the last day.
+  inTransit         Int      @default(0)
+  receipts          Int      @default(0)
+  customerShipments Int      @default(0)
+  customerReturns   Int      @default(0)
+  /// Removal orders.
+  vendorReturns     Int      @default(0)
+  transfers         Int      @default(0)
+  found             Int      @default(0)
+  lost              Int      @default(0)
+  damaged           Int      @default(0)
+  disposed          Int      @default(0)
+  otherEvents       Int      @default(0)
+  unknownEvents     Int      @default(0)
+  /// The last day of Amazon's book that is in the row; `endBalance` is of that day.
+  throughDay        DateTime @db.Date
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([workspaceId, connectionId, month, sku, fnsku, disposition, centre], name: "ledger_month_row", map: "FbaLedgerMonth_row_key")
+  @@index([workspaceId, month])
+  @@index([workspaceId, productId])
+}
+
+/// How long our pieces lie at Amazon (GET_FBA_INVENTORY_PLANNING_DATA): the last answer, one row per account, market and SKU.
+/// Only read from Amazon, never a stock number of ours. With Pan-EU the same pieces can stand under several markets: never summed.
+model FbaAgedStock {
+  // Business ownership comes from verified database context.
+  workspaceId   String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String   @id @default(cuid())
+  /// The Amazon account (ChannelConnection.id). Scalar, no FK.
+  connectionId  String
+  marketplaceId String
+  /// The Amazon seller SKU.
+  sku           String
+  asin          String?
+  /// Our product, when the SKU names one. Scalar, no FK.
+  productId     String?
+  /// Pieces by days at Amazon.
+  days0to90     Int      @default(0)
+  days91to180   Int      @default(0)
+  days181to270  Int      @default(0)
+  days271to365  Int      @default(0)
+  days365plus   Int      @default(0)
+  readAt        DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([workspaceId, connectionId, marketplaceId, sku], name: "aged_row", map: "FbaAgedStock_row_key")
   @@index([workspaceId])
 }
 
@@ -18777,6 +18983,23 @@ model ScenarioRun {
 
   @@index([scenarioId, startedAt(sort: Desc)])
   @@index([status, startedAt(sort: Desc)])
+  @@index([workspaceId])
+}
+
+/// Open-to-buy (28 December 2026): what the business wants to spend on orders to suppliers in one month, euro cents without VAT.
+/// It only tells: no order waits for it. No row = no budget for that month.
+model BuyingBudget {
+  // Business ownership comes from verified database context.
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  /// "2027-03": the month the orders are made in, where the business is.
+  month       String
+  amountCents Int
+  updatedBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, month], name: "workspace_month", map: "BuyingBudget_workspace_month_key")
   @@index([workspaceId])
 }
 

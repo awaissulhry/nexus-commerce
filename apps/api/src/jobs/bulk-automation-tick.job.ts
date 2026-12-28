@@ -2,6 +2,8 @@ import { runProfileTimer } from '../lib/cron/workspace-timer.js'
 /**
  * W7.2 — Bulk-ops automation `bulk_cron_tick` emitter.
  *
+ * Also counts the bulk jobs that failed in the last hour and fires `bulk_jobs_failing` when they are many (bulk-ops-triggers.ts).
+ *
  * Fires every 15 min. Mirrors the replenishment 'cron_tick' but
  * scoped to `domain='bulk-operations'` so bulk rules don't fire on
  * the replenishment evaluator's clock and vice versa.
@@ -18,7 +20,7 @@ import { runProfileTimer } from '../lib/cron/workspace-timer.js'
 
 import { recordCronRun } from '../utils/cron-observability.js'
 import { logger } from '../utils/logger.js'
-import { fireBulkCronTick } from '../services/automation/bulk-ops-triggers.js'
+import { fireBulkCronTick, fireBulkJobsFailing } from '../services/automation/bulk-ops-triggers.js'
 
 const TICK_INTERVAL_MS = 15 * 60 * 1000
 
@@ -26,8 +28,11 @@ let tickTimer: NodeJS.Timeout | null = null
 
 export async function runBulkAutomationTickOnce(): Promise<void> {
   await recordCronRun('bulk-automation-tick', async () => {
-    await fireBulkCronTick()
-    return 'fired'
+    // Apart from each other: a failure of the one must not keep the other from its turn.
+    const [tick, failing] = await Promise.allSettled([fireBulkCronTick(), fireBulkJobsFailing()])
+    const broken = [tick, failing].find((one) => one.status === 'rejected')
+    if (broken?.status === 'rejected') throw broken.reason
+    return `fired${failing.status === 'fulfilled' && failing.value.rules > 0 ? ` jobsFailing=${failing.value.failed} rules=${failing.value.rules}` : ''}`
   }).catch((err) => {
     logger.warn(
       `[bulk-automation-tick] failed: ${err instanceof Error ? err.message : String(err)}`,

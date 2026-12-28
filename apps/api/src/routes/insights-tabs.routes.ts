@@ -8,7 +8,7 @@ import { assertRequestPermission } from '../lib/auth/request-permission.js'
 import { moneyOnly, seesMoney } from '../lib/auth/sees-money.js'
 import { addNote, hideNote, readNotes } from '../services/insights/day-notes.js'
 import { LANGUAGES, readDayText, writeDayText, type Language } from '../services/insights/day-text.js'
-import { overviewFile, profitFile, salesFile, taxFile, type TabFile } from '../services/insights/tab-files.js'
+import { overviewFile, profitFile, salesFile, takingsWorkbook, taxFile, type TabFile } from '../services/insights/tab-files.js'
 import { PaperRuleRefused, paperRuleLook, setPaperRule } from '../services/insights/paper-rule-switch.js'
 import { asked, choicesTab, forgetNumbers, overviewTab, profitTab, SALES_GROUPS, salesTab, sizesTab, TAX_FILES, taxTab, withoutCosts, type SalesGroup, type TabQuery, type TaxFile } from '../services/insights/tabs.js'
 import { takingsByDay } from '../services/insights/takings.js'
@@ -78,6 +78,13 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
     const wanted = TAX_FILES.find((f) => f === request.params.file) as TaxFile | undefined
     if (!wanted) throw new PeriodError(`Files: ${TAX_FILES.join(', ')}.`)
     return file(reply, await taxFile(await askedTax(request.query), wanted))
+  }))
+
+  // The takings by day as an Excel file, a sheet for each month; the CSV of the same list stands above (export/takings).
+  app.get<Ask>('/insights/tabs/tax/export/takings.xlsx', money, (request, reply) => answer(request, reply, async () => {
+    const { name, body } = await takingsWorkbook(await askedTax(request.query))
+    reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').header('Content-Disposition', `attachment; filename="${name}"`)
+    return body
   }))
 
   app.get<Ask>('/insights/tabs/tax/export/zip', money, (request, reply) => answer(request, reply, async () => {

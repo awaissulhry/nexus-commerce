@@ -88,6 +88,7 @@ const NO_CHROME_PREFIXES = [
   '/accept-invite',
   '/reset-password',
   '/forgot-password',
+  '/confirm-email',
   '/oauth',
 ]
 

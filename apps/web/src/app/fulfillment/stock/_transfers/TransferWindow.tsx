@@ -8,7 +8,7 @@
  *   Lines    the step tracker (Draft · Ready · In transit · Received · Closed, "Usually 1 d between our warehouses" when
  *            slow), the open units card, the lines (asked, shipped, received, lost, in transit, progress)
  *   Facts    from, to, reference, note, created, version ("sent with every step") and "What happened"
- *   Footer   secondary left (Cancel transfer · Close short…), the next step right (Mark ready · Ship · Receive)
+ *   Footer   secondary left (Cancel transfer · Close short… · Undo the last receipt…), the next step right (Mark ready · Ship · Receive)
  *
  * Every step sends the version it read; a 409 shows the server's sentence and "Load the new numbers" (in `lead`).
  */
@@ -22,7 +22,7 @@ import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { whenWords } from '../../_lib/whenWords'
 import type { TransferWindowTab } from './transferParams'
-import { NEXT_WORDS, historyOf, milestones, transferRow, type ApiTransfer } from './transferModel'
+import { NEXT_WORDS, hasReceipt, historyOf, milestones, transferRow, type ApiTransfer } from './transferModel'
 import { UnitsBarView } from './transferColumns'
 import s from './transfers.module.css'
 
@@ -48,11 +48,13 @@ export interface TransferWindowProps {
   busy: boolean
   onNext: (t: ApiTransfer) => void
   onCancel: (t: ApiTransfer) => void
+  /** The last receipt goes back in transit: the dialog asks with the numbers. */
+  onUndoReceipt: (t: ApiTransfer) => void
   /** Close short (ST-7); null = held with its reason. */
   onCloseShort: ((t: ApiTransfer) => void) | null
   closeShortHeld?: string | null
   /** Stock › Movements, this transfer's lines only. */
-  movementsHref: (transferId: string) => string | null
+  movementsHref: (transferId: string) => string
   productHref: (sku: string) => string
 }
 
@@ -87,6 +89,7 @@ export function TransferWindow(p: TransferWindowProps) {
         {(t.status === 'IN_TRANSIT' || t.status === 'PARTLY_RECEIVED') && (
           <Button touch={narrow} heldReason={held ?? (p.onCloseShort ? null : p.closeShortHeld ?? null)} onClick={() => p.onCloseShort?.(t)}>Close short…</Button>
         )}
+        {hasReceipt(t) && <Button touch={narrow} heldReason={held} onClick={() => p.onUndoReceipt(t)}>Undo the last receipt…</Button>}
       </span>
       <span className={s.footerSide}>
         {row.next && (
@@ -160,7 +163,6 @@ export function TransferWindow(p: TransferWindowProps) {
       </div>
     )
   } else if (t && row) {
-    const movements = p.movementsHref(t.id)
     body = (
       <div className={s.windowBody}>
         <section className={s.card} aria-label="Facts">
@@ -185,9 +187,7 @@ export function TransferWindow(p: TransferWindowProps) {
               </li>
             ))}
           </ul>
-          {movements
-            ? <Link href={movements}>The stock movements of {t.number} (Transfer out, Transfer in, Lost in transit) →</Link>
-            : <span className={s.note}>The stock movements of {t.number} show on Stock › Movements once that page is built.</span>}
+          <Link href={p.movementsHref(t.id)}>The stock movements of {t.number} (Transfer out, Transfer in, Lost in transit) →</Link>
         </section>
       </div>
     )

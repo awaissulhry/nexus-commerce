@@ -52,7 +52,7 @@ export function placeBox(ends: Ends): AskBox {
   const say = (v: number) => `${v}%`
   return {
     what: 'New %', after: '%', most: 4, say, text: String, read: (t) => (/^\d+$/.test(t.trim()) ? Number(t) : t.trim() === '' ? null : NaN),
-    wrong: (v) => (v == null || Number.isNaN(v) ? 'Type a whole number' : v > 900 ? 'Amazon takes 900% at most' : inside(v, ends, say)),
+    wrong: (v) => (v == null || Number.isNaN(v) ? 'Type a whole number' : v > 900 ? 'At most 900%' : inside(v, ends, say)),
     // "A click there costs about 6% less"
     means: (from, to) => (from == null || to == null ? '–' : to === from ? 'No change' : to > from ? `A click there may cost ${Math.round(((to - from) / (100 + from)) * 100)}% more` : `A click there costs about ${Math.round(((from - to) / (100 + from)) * 100)}% less`),
   }

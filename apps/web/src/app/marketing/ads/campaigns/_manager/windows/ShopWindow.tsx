@@ -6,7 +6,7 @@ import { AlertTriangle, CheckCircle2, Clock3, X } from 'lucide-react'
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { Banner, Disclosure, KeyValue, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePathname, useRouter } from '@/lib/workspaces/navigation'
 import { isEbay } from '../changes'
 import { money, whenWords } from '../format'
 import { SHOP_SAYS, SHOP_WORDS, isGoingBack, shopTone } from '../levels'
@@ -29,6 +29,8 @@ export function ShopWindow({ line, onClose, onOpen }: WindowProps & { line: AdsM
     if (!eb) void getJson<DeliveryState>('/advertising/delivery-state', stop.signal).then((d) => setState(d.campaigns[line.id] ?? null)).catch(() => {})
     return () => stop.abort()
   }, [line, eb])
+  // On its own page there is nothing to open.
+  const page = eb ? `/marketing/ads/ebay/campaigns/${l.id}` : `/marketing/ads/campaigns/${l.id}`, here = usePathname() === page
   const d = l.delivery, word = d?.shop ?? 'unknown', ok = word === 'shows', last = d?.lastChange
   const change = (what: string, start?: 'archive') => onOpen({ kind: 'change', ids: [l.id], what, ...(start ? { start } : {}) })
   const portfolio = l.portfolio
@@ -36,7 +38,7 @@ export function ShopWindow({ line, onClose, onOpen }: WindowProps & { line: AdsM
   const words = (Object.keys(SHOP_SAYS) as Array<keyof typeof SHOP_SAYS>).filter((k) => !SHOP_SAYS[k].only || SHOP_SAYS[k].only === channel)
   return (
     <Modal className="am-win" open onClose={onClose} size="lg" title={l.name} subtitle={`What ${shop} does with it now`}
-      footer={<><Button onClick={() => { onClose(); router.push(eb ? `/marketing/ads/ebay/campaigns/${l.id}` : `/marketing/ads/campaigns/${l.id}`) }}>Open the campaign</Button><span className="am-grow" /><Button variant="primary" onClick={onClose}>Close</Button></>}>
+      footer={<>{!here && <Button onClick={() => { onClose(); router.push(page) }}>Open the campaign</Button>}<span className="am-grow" /><Button variant="primary" onClick={onClose}>Close</Button></>}>
       <div className="am-col am-gap">
         <Banner tone={ok ? 'success' : shopTone(word) === 'danger' ? 'danger' : shopTone(word) === 'neutral' ? 'info' : 'warning'} title={ok ? `${shop} shows the ads` : `Not shown: ${SHOP_WORDS[word].charAt(0).toLowerCase()}${SHOP_WORDS[word].slice(1)}`} action={fix[word] && <Button size="sm" onClick={fix[word]![1]}>{fix[word]![0]}</Button>}>
           {SHOP_SAYS[word].says}{l.low && ok ? isGoingBack(l.low) ? ' The old bids are coming back now.' : ' But the bids are very low now, so almost nobody sees them.' : ''}{d?.reasons.length && codesWords(d.reasons) ? ` ${shop} says: ${codesWords(d.reasons)}.` : ''}

@@ -53,6 +53,13 @@ describe('who sees which row', () => {
     expect(lines('Settings', rows)).toEqual(['Change history', 'Deleted'])
     expect(row('Channels', rows)).toBeUndefined()
   })
+  it('Agent Fleet: only pages that do something; no row of a page that is only a plan', () => {
+    const fleet = menu().find((row) => row.label === 'Agent Fleet')!
+    const pages = fleet.children!.flatMap((group) => group.children!.map((page) => page.href))
+    expect(pages).toEqual(['/fleet', '/fleet/approvals', '/fleet/activity', '/fleet/map', '/fleet/workers', '/fleet/workflows', '/fleet/assignments', '/fleet/controls'])
+    // A group opens its own first page.
+    for (const group of fleet.children!) expect(group.href).toBe(group.children![0].href)
+  })
   it('the settings without the change history: the row, and no line under it', () => {
     expect(row('Settings', seen('pages.settings'))).toMatchObject({ href: '/settings', children: [] })
   })

@@ -10,25 +10,28 @@
  *            two places): POST /stock/analytics/abc/recompute, and with "Also recompute suggestions" the 04:30 job now
  *            (POST /sync-logs/cron/replenishment-recompute/trigger, the Admin role)
  *   EOQ      GET /stock/analytics/eoq — Product · Yearly units · Order cost · Unit cost · EOQ · Reorder qty now · Note;
- *            toolbar = what it is · search · Note · Export CSV; "Use as reorder qty" is Coming later (it writes the reorder
- *            setting: Rules › Reorder settings, R17)
- *   Signals  GET …/replenishment/sales-jumps (the finder of the automation rules) + a link to the late purchase orders
+ *            toolbar = what it is · search · Note · ABC × XYZ · Export CSV; "Use as reorder qty" sets the reorder quantity of the one
+ *            SKU (UseQtyDialog; the same number as Rules › Reorder settings, which the list shows). The filters stand in the address
+ *   ABC×XYZ  GET …/replenishment/steadiness — nine cells that filter the order sizes (XyzCard)
+ *   Signals  GET …/replenishment/sales-jumps (the finder of the automation rules) and …/sales-falls + a link to the late orders
  *   Slow movers      SlowMoversSection (kept until the list moves to Stock › Analytics and markdowns to Pricing)
  *   Cannibalization  GET …/replenishment/cannibalization (read)
  *   New listing      GET …/replenishment/products/:id/new-listing-demand (on Estimate)
- *   Kept on Stock    links: slow movers, stockouts, Pan-EU distribution · ABC × XYZ Coming later
+ *   Kept on Stock    links: slow movers, stockouts, Pan-EU distribution
  */
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Info, RefreshCw, Search } from 'lucide-react'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
 import { Card, EmptyState, Modal, SummaryTable, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import { GridCard, csvFileName, downloadCsv } from '@/design-system/grid'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { FilterBar, GridToolbar, LiveNote } from '@/design-system/patterns'
-import { Button, Checkbox, Input, Pill, Select, Skeleton, Tag } from '@/design-system/primitives'
+import { Button, Checkbox, Input, Pill, Select, Skeleton } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
+import { useRouter } from '@/lib/workspaces/navigation'
 import { withLock } from '../../../_shared/hidden/Hidden'
 import { windowHref as areaWindowHref } from '../../_area/window/windowParam'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
@@ -38,15 +41,18 @@ import { REPL_ROOT } from '../_lib/replRoutes'
 import { PO_PAGE } from '../_orders/ordersParams'
 import { PlanFooter } from '../_plan/PlanFooter'
 import { readFailedWords } from '../_plan/planWords'
+import { useStoredRules } from '../_rules/useStoredRules'
 import { ReplFrame } from '../_shell/ReplShell'
 import { LIVE_NOTE_EVERY } from '../_health/healthModel'
 import { postCommand, readOnce } from '../_health/healthWrite'
 import { SlowMoversSection } from './SlowMoversSection'
+import { UseQtyDialog } from './UseQtyDialog'
+import { XyzCard } from './XyzCard'
 import s from '../_health/health.module.css'
 import {
   ABC_MEANING, ABC_TONE, EOQ_NOTE_WORDS, KEPT_ON_STOCK, abcView, cannibalRows, eoqCsv, eoqFootWords, eoqRows, filterEoq,
-  jumpRows, newListingChoices, newListingWords, recomputeWords, unitEuros,
-  type AbcSnapshot, type CannibalFinding, type CannibalRow, type EoqAnswer, type EoqNote, type EoqRow, type NewListingEstimate, type SalesJumpsAnswer,
+  XYZ_CELLS, cellWords, fallRows, insightsQuery, jumpRows, newListingChoices, newListingWords, parseInsights, recomputeWords, steadyOf, steadyWords, unitEuros,
+  type AbcSnapshot, type CannibalFinding, type CannibalRow, type EoqAnswer, type EoqNote, type EoqRow, type InsightsParams, type NewListingEstimate, type SalesFallsAnswer, type SalesJumpsAnswer, type SteadinessAnswer, type XyzCell,
 } from './insightsModel'
 
 export const INSIGHTS_PATH = `${REPL_ROOT}/insights`
@@ -56,9 +62,8 @@ const SUBTITLE = 'ABC classes, order sizes (EOQ) and demand signals'
 
 const ABC_HELD = 'You can look, not change: a recompute needs the "Adjust inventory" permission.'
 const SUGGEST_HELD = 'Recomputing suggestions now needs the Admin role ("Manage sync"); they pick the new classes up at 04:30.'
-const USE_QTY_HELD = 'Coming later: this size is for one SKU in one place, and Rules › Reorder settings keeps one reorder quantity per SKU. Until then, type the quantity there.'
+const USE_QTY_HELD = 'You can look, not change: the reorder quantity needs the "Run replenishment" permission.'
 const SLOW_HELD = 'You can look, not change: this needs the "Run replenishment" permission.'
-const XYZ_HELD = 'Coming later: ABC × XYZ (how steady each SKU sells) needs its own measure.'
 
 export function InsightsClient() {
   return (
@@ -81,13 +86,33 @@ function InsightsPage() {
   const cannibal = usePolledList<{ findings: CannibalFinding[] }>({ url: on ? `${API}/cannibalization` : null, intervalMs: 600_000 })
 
   const jumps = usePolledList<SalesJumpsAnswer>({ url: on ? `${API}/sales-jumps` : null, intervalMs: 600_000 })
+  const falls = usePolledList<SalesFallsAnswer>({ url: on ? `${API}/sales-falls` : null, intervalMs: 600_000 })
+  const steady = usePolledList<SteadinessAnswer>({ url: on ? `${API}/steadiness` : null, intervalMs: 600_000 })
+  const stored = useStoredRules(on)
+
+  // The filters of the order sizes stand in the address: a link and Back bring them again.
+  const router = useRouter()
+  const query = useSearchParams()?.toString() ?? ''
+  const picks = useMemo(() => parseInsights(query), [query])
+  const queryRef = useRef(query); queryRef.current = query
+  const setPicks = useCallback((patch: Partial<InsightsParams>) => {
+    const next = insightsQuery({ ...parseInsights(queryRef.current), ...patch }, queryRef.current)
+    router.replace(next ? `${INSIGHTS_PATH}?${next}` : INSIGHTS_PATH, { scroll: false })
+  }, [router])
 
   const [recomputeOpen, setRecomputeOpen] = useState(false)
   const [alsoSuggest, setAlsoSuggest] = useState(false)
   const [recomputing, setRecomputing] = useState(false)
   const [conflict, setConflict] = useState<string | null>(null)
-  const [q, setQ] = useState('')
-  const [notes, setNotes] = useState<EoqNote[]>([])
+  const { notes, cells } = picks
+  const [q, setQ] = useState(picks.q)
+  useEffect(() => { setQ(picks.q) }, [picks.q])
+  useEffect(() => {
+    if (q.trim() === parseInsights(queryRef.current).q) return
+    const t = setTimeout(() => setPicks({ q }), 300)
+    return () => clearTimeout(t)
+  }, [q, setPicks])
+  const [using, setUsing] = useState<(EoqRow & { eoq: number }) | null>(null)
   const [offset, setOffset] = useState(0)
   const [pageSize, setPageSize] = useState(50)
   const [pick, setPick] = useState<string>('')
@@ -98,17 +123,20 @@ function InsightsPage() {
   const slowHeld = authed && has('replenishment.run') ? null : SLOW_HELD
 
   const view = abcView(abc.data)
-  const rows = useMemo(() => eoqRows(eoq.data), [eoq.data])
-  const shown = useMemo(() => (rows ? filterEoq(rows, { q, notes }) : []), [rows, q, notes])
+  const steadyMap = useMemo(() => steadyOf(steady.data), [steady.data])
+  const rows = useMemo(() => eoqRows(eoq.data, stored.data, steadyMap), [eoq.data, stored.data, steadyMap])
+  const shown = useMemo(() => (rows ? filterEoq(rows, { q, notes, cells }) : []), [rows, q, notes, cells])
   const page = shown.slice(offset, offset + pageSize)
-  const filtered = !!(q.trim() || notes.length)
+  const filtered = !!(q.trim() || notes.length || cells.length)
+  const clear = () => { setQ(''); setPicks({ q: '', notes: [], cells: [] }); setOffset(0) }
   const faster = useMemo(() => jumpRows(jumps.data), [jumps.data])
+  const slower = useMemo(() => fallRows(falls.data), [falls.data])
   const pairs = useMemo(() => cannibalRows(cannibal.data), [cannibal.data])
   const choices = useMemo(() => newListingChoices(rows), [rows])
   const picked = pick || choices[0]?.productId || ''
 
-  const refresh = useCallback(() => { abc.refetch(); eoq.refetch(); cannibal.refetch(); jumps.refetch() }, [abc, eoq, cannibal, jumps])
-  const windowHref = useCallback((sku: string) => areaWindowHref(SKU_WINDOW, INSIGHTS_PATH, sku, undefined, null), [])
+  const refresh = useCallback(() => { abc.refetch(); eoq.refetch(); cannibal.refetch(); jumps.refetch(); falls.refetch(); steady.refetch(); stored.refetch() }, [abc, eoq, cannibal, jumps, falls, steady, stored])
+  const windowHref = useCallback((sku: string) => areaWindowHref(SKU_WINDOW, query ? `${INSIGHTS_PATH}?${query}` : INSIGHTS_PATH, sku, undefined, null), [query])
 
   const recompute = useCallback(async () => {
     setRecomputeOpen(false)
@@ -191,20 +219,21 @@ function InsightsPage() {
   // ── EOQ grid ──
   const columns: Column<EoqRow>[] = [
     {
-      key: 'product', label: 'Product', render: r => (
+      key: 'product', label: 'Product', width: 250, render: r => (
         <span className={s.cellStack}>
           <Link href={windowHref(r.sku)}>{r.name}</Link>
           <span className={s.mono}>{r.sku}{r.place ? ` · ${r.place}` : ''}</span>
         </span>
       ),
     },
-    { key: 'yearly', label: 'Yearly units', numeric: true, render: r => r.yearlyUnits.toLocaleString('en-GB') },
-    { key: 'orderCost', label: 'Order cost', numeric: true, render: r => withLock(unitEuros(r.orderCostCents)) },
-    { key: 'unitCost', label: 'Unit cost', numeric: true, render: r => withLock(unitEuros(r.unitCostCents)) },
-    { key: 'eoq', label: 'EOQ', numeric: true, render: r => <strong>{r.eoq ?? '—'}</strong> },
-    { key: 'now', label: 'Reorder qty now', numeric: true, render: r => r.reorderNow ?? '—' },
-    { key: 'note', label: 'Note', render: r => <Pill tone={EOQ_NOTE_WORDS[r.note].tone}>{EOQ_NOTE_WORDS[r.note].word}</Pill> },
-    { key: 'use', label: '', render: r => (r.eoq == null ? null : <Button size="sm" variant="link" touch={narrow} heldReason={USE_QTY_HELD}>Use as reorder qty</Button>) },
+    { key: 'yearly', label: 'Yearly units', width: 116, numeric: true, render: r => r.yearlyUnits.toLocaleString('en-GB') },
+    { key: 'steady', label: 'Steady', width: 96, render: r => <span className={s.cellStack} title={r.steady?.xyz ? `Weekly sales lie ${Math.round(r.steady.cv! * 100)} % from their average` : undefined}><span className={s.num}>{steadyWords(r.steady)}</span></span> },
+    { key: 'orderCost', label: 'Order cost', width: 110, numeric: true, render: r => withLock(unitEuros(r.orderCostCents)) },
+    { key: 'unitCost', label: 'Unit cost', width: 106, numeric: true, render: r => withLock(unitEuros(r.unitCostCents)) },
+    { key: 'eoq', label: 'EOQ', width: 80, numeric: true, render: r => <strong>{r.eoq ?? '—'}</strong> },
+    { key: 'now', label: 'Reorder qty now', width: 146, numeric: true, render: r => r.reorderNow ?? '—' },
+    { key: 'note', label: 'Note', width: 110, render: r => <Pill tone={EOQ_NOTE_WORDS[r.note].tone}>{EOQ_NOTE_WORDS[r.note].word}</Pill> },
+    { key: 'use', label: '', width: 170, render: r => (r.eoq == null ? null : <Button size="sm" variant="link" touch={narrow} heldReason={slowHeld ? USE_QTY_HELD : r.reorderNow === r.eoq ? 'It is the reorder quantity already' : null} onClick={() => setUsing(r as EoqRow & { eoq: number })}>Use as reorder qty</Button>) },
   ]
   const eoqBody = !rows && eoq.error
     ? <ReadError thing="the order sizes" error={readFailedWords(eoq.error)} shown={false} onRetry={() => eoq.refetch()} reading={eoq.loading} />
@@ -212,7 +241,7 @@ function InsightsPage() {
       ? <div className={s.skeleton} aria-busy="true" aria-label="Reading the order sizes">{[0, 1, 2, 3].map(i => <Skeleton key={i} height={28} />)}</div>
       : shown.length === 0
         ? (filtered
-          ? <EmptyState title="No SKU matches" description="Clear a filter or the search to see more." action={<Button size="sm" onClick={() => { setQ(''); setNotes([]); setOffset(0) }}>Clear filters</Button>} />
+          ? <EmptyState title="No SKU matches" description="Clear a filter or the search to see more." action={<Button size="sm" onClick={clear}>Clear filters</Button>} />
           : <EmptyState title="No stock to size yet" description="EOQ needs a product with stock and a cost price." />)
         : <DataGrid<EoqRow> ariaLabel="Order sizes (EOQ)" size="md" columns={columns} rows={page} rowKey={r => r.id} />
 
@@ -240,6 +269,8 @@ function InsightsPage() {
           {abcBody}
         </Card>
 
+        <XyzCard body={steady.data ?? null} error={steady.error} reading={steady.loading} onRetry={() => steady.refetch()} picked={cells} onPick={next => { setPicks({ cells: next }); setOffset(0) }} />
+
         <GridCard
           toolbar={(
             <GridToolbar
@@ -254,10 +285,14 @@ function InsightsPage() {
                 dimensions={[{
                   key: 'note', label: 'Note', kind: 'multiselect', allLabel: 'Any', value: notes,
                   options: (Object.keys(EOQ_NOTE_WORDS) as EoqNote[]).map(k => ({ value: k, label: EOQ_NOTE_WORDS[k].word })),
-                  onChange: next => { setNotes(next as EoqNote[]); setOffset(0) },
+                  onChange: next => { setPicks({ notes: next as EoqNote[] }); setOffset(0) },
+                }, {
+                  key: 'class', label: 'ABC × XYZ', kind: 'multiselect', allLabel: 'Any', value: cells,
+                  options: XYZ_CELLS.map(c => ({ value: c, label: cellWords(c) })),
+                  onChange: next => { setPicks({ cells: next as XyzCell[] }); setOffset(0) },
                 }]}
-                onClear={filtered ? () => { setQ(''); setNotes([]); setOffset(0) } : undefined}
-                activeCount={(q.trim() ? 1 : 0) + notes.length}
+                onClear={filtered ? clear : undefined}
+                activeCount={(q.trim() ? 1 : 0) + notes.length + cells.length}
               />
             </GridToolbar>
           )}
@@ -271,7 +306,8 @@ function InsightsPage() {
         <SlowMoversSection enabled={on} narrow={narrow} heldReason={slowHeld} />
 
         <div className={s.pair}>
-          <Card padded header="Signals · last 7 days" description="SKUs that sell at least twice as fast as in the last 30 days" headerAction={<Button size="sm" variant="link" touch={narrow} asChild><Link href={`${PO_PAGE}?view=late`}>Late orders</Link></Button>}>
+          <Card padded header="Signals · last 7 days" description="SKUs that sell at least twice as fast as in the last 30 days, or at most half as fast as before" headerAction={<Button size="sm" variant="link" touch={narrow} asChild><Link href={`${PO_PAGE}?view=late`}>Late orders</Link></Button>}>
+            <div className={s.cardBody}>
             {!faster && jumps.error
               ? <ReadError thing="the sales jumps" error={readFailedWords(jumps.error)} shown={false} onRetry={() => jumps.refetch()} reading={jumps.loading} />
               : !faster
@@ -298,6 +334,33 @@ function InsightsPage() {
                     </div>
                   )
                   : <p className={s.muted}>None found: no SKU sells twice as fast as before.</p>}
+            {!slower && falls.error
+              ? <ReadError thing="the falls in sales" error={readFailedWords(falls.error)} shown={false} onRetry={() => falls.refetch()} reading={falls.loading} />
+              : !slower
+                ? <div className={s.skeleton} aria-busy="true" aria-label="Reading the falls in sales">{[0, 1].map(i => <Skeleton key={i} height={24} />)}</div>
+                : slower.length
+                  ? (
+                    <div className={s.cardBody}>
+                      <SummaryTable
+                        label="Falls in sales"
+                        density="roomy"
+                        columns={['Product', 'Sells', 'Slower']}
+                        align={[undefined, 'right', 'right']}
+                        widths={[undefined, '132px', '64px']}
+                        rows={slower.map(r => ({ id: r.id, cells: [
+                          <span key="p" className={s.cellStack}>
+                            <Link href={areaWindowHref(SKU_WINDOW, INSIGHTS_PATH, r.sku, undefined, 'forecast')} scroll={false} className="nds-cell-title-link">{r.name}</Link>
+                            <span className={s.cellSub}>{r.sku} · {r.where}{r.out ? ' · out of stock now' : ''}</span>
+                          </span>,
+                          r.speed,
+                          <strong key="t">{r.down}</strong>,
+                        ] }))}
+                      />
+                      {falls.data!.total > slower.length && <p className={s.muted}>The {slower.length} biggest of {falls.data!.total} are shown.</p>}
+                    </div>
+                  )
+                  : <p className={s.muted}>None found: no SKU that sold a piece a day fell to half of it.</p>}
+            </div>
           </Card>
           <Card padded header="Cannibalization" description="When one SKU sells more, which sells less">
             {!pairs && cannibal.error
@@ -337,10 +400,16 @@ function InsightsPage() {
           </Card>
         </div>
 
-        <span className={s.row}>
-          <Button size="sm" variant="ghost" touch={narrow} heldReason={XYZ_HELD}>ABC × XYZ <Tag>Coming later</Tag></Button>
-        </span>
-
+        {using && (
+          <UseQtyDialog
+            row={using}
+            rows={rows ?? []}
+            narrow={narrow}
+            heldReason={slowHeld ? USE_QTY_HELD : null}
+            onClose={() => setUsing(null)}
+            onSaved={words => { setUsing(null); toast(words, 'success'); stored.refetch() }}
+          />
+        )}
         {recomputeOpen && (
           <Modal
             open

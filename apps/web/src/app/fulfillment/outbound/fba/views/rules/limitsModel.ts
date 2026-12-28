@@ -322,7 +322,18 @@ const shortDay = (iso: string | null) => {
  * The requirements before Auto within limits, each from what the server holds. A missing one keeps that market at
  * Propose (the run's own rule); the dialog only shows them. A fact the server does not keep says so (state `unknown`).
  */
-export function autoRequirements(o: { limits: LimitsRead | null; markets: MarketSettingsRead | null; autoSwitch: boolean; now: number }): Requirement[] {
+/** What a business should have seen before Auto: days on Propose, and cards a person decided. Advice, never a lock. */
+export const TRIED = { days: 14, cards: 10 } as const
+/** The server's count for it (Today's read, `turnOnAuto`); null = not read. */
+export interface TriedFacts { daysOnPropose: number | null; decidedCards: number; words: string }
+export function readTried(status: number, body: unknown): TriedFacts {
+  const b = (body && typeof body === 'object' ? (body as { data?: unknown; turnOnAuto?: unknown }).data ?? body : null) as { turnOnAuto?: Partial<TriedFacts> } | null
+  const t = b?.turnOnAuto
+  if (status < 200 || status >= 300 || !t || typeof t.decidedCards !== 'number') throw new Error('The days on Propose could not be read')
+  return { daysOnPropose: typeof t.daysOnPropose === 'number' ? t.daysOnPropose : null, decidedCards: t.decidedCards, words: typeof t.words === 'string' ? t.words : '' }
+}
+
+export function autoRequirements(o: { limits: LimitsRead | null; markets: MarketSettingsRead | null; tried?: TriedFacts | null; autoSwitch: boolean; now: number }): Requirement[] {
   const month = romeMonth(o.now)
   const active = (o.markets?.markets ?? []).filter((m) => m.active)
   const ticked = active.filter((m) => m.termsAccepted)
@@ -344,8 +355,9 @@ export function autoRequirements(o: { limits: LimitsRead | null; markets: Market
           ].filter(Boolean).join(' · '),
     },
     {
-      id: 'propose', title: '14 days on Propose · 10 cards decided', state: 'unknown',
-      sub: 'Nexus does not count the days on Propose and the decided cards yet: check the Run log before you turn Auto on',
+      id: 'propose', title: `${TRIED.days} days on Propose · ${TRIED.cards} cards decided`,
+      state: !o.tried || o.tried.daysOnPropose === null ? 'unknown' : o.tried.daysOnPropose >= TRIED.days && o.tried.decidedCards >= TRIED.cards ? 'ok' : 'warn',
+      sub: !o.tried ? 'Not read: look in the Run log before you turn Auto on' : o.tried.words,
     },
     {
       id: 'limits', title: 'Limits saved',

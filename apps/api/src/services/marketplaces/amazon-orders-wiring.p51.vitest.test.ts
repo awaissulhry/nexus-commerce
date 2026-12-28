@@ -162,7 +162,7 @@ describe('the switch ON moves the call to 2026-01-01', () => {
     expect(calls[0].query.marketplaceIds).toEqual(['APJ6JRA9NG5V4'])
     expect(typeof calls[0].query.createdAfter).toBe('string')
     expect(calls[0].query.maxResultsPerPage).toBe(100)
-    expect(calls[0].query.includedData).toEqual(['PROCEEDS', 'FULFILLMENT'])
+    expect(calls[0].query.includedData).toEqual(['PROCEEDS', 'FULFILLMENT', 'CANCELLATION'])
     // No v0 key survived the rename — a leftover `MarketplaceIds` would be
     // ignored by the new API and the window would silently widen.
     expect(Object.keys(calls[0].query).filter((k) => /^[A-Z]/.test(k))).toEqual([])

@@ -77,6 +77,25 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 
+/* ── Complete a work order: the fields, then ONE box: what the press books, or why it was refused. It keeps its height,
+   so the buttons under it stay where they are ── */
+.dialogForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+.says {
+  display: grid;
+  min-height: 5lh;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .says { min-height: 7lh; }
+}
+
 /* ── phone ── */
 .phone {
   display: flex;

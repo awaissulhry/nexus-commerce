@@ -38,7 +38,7 @@ export const ReasonCell = memo(function ReasonCell({ data }: ICellRendererParams
 
 export const HappenedCell = memo(function HappenedCell({ data }: ICellRendererParams<ProblemRow>) {
   if (!data) return null
-  return <IdentityCell noImage title={<span className={s.cut} title={data.happened}>{data.happened}</span>} sub={data.change ?? undefined} />
+  return <IdentityCell noImage title={<span className={s.cut} title={data.happened}>{data.happened}</span>} sub={[data.change, data.again].filter(Boolean).length ? <span className={s.cut} title={[data.change, data.again].filter(Boolean).join(' · ')}>{[data.change, data.again].filter(Boolean).join(' · ')}</span> : undefined} />
 })
 
 export const ProductCell = memo(function ProductCell({ data }: ICellRendererParams<ProblemRow>) {
@@ -50,7 +50,7 @@ export const ProductCell = memo(function ProductCell({ data }: ICellRendererPara
     <RowIdentity
       row={data}
       image={p.photo}
-      title={<span className={s.cut} title={p.title}>{p.title}</span>}
+      title={<span className={s.cut} title={data.skus.length > 1 ? data.skus.join(', ') : p.title}>{p.title}</span>}
       sku={p.sku}
       sub={p.variant ? <span className={s.cut} title={p.variant}> · {p.variant}</span> : undefined}
     />
@@ -94,7 +94,8 @@ export const StatusCell = memo(function StatusCell({ data }: ICellRendererParams
 
 export const NoteCell = memo(function NoteCell({ data }: ICellRendererParams<ProblemRow>) {
   if (!data) return null
-  return data.note ? <span className={s.cut} title={data.note}>{data.note}</span> : <span className="nds-cell-muted">—</span>
+  // Every earlier note stands in the hint, the last one in the cell.
+  return data.note ? <span className={s.cut} title={data.steps.filter((x) => x.note).map((x) => `${x.what}: ${x.note}`).join('\n') || data.note}>{data.note}</span> : <span className="nds-cell-muted">—</span>
 })
 
 function live(Render: (p: Cell) => ReactElement | null, verbs: RefObject<ProblemVerbs>, name: string) {

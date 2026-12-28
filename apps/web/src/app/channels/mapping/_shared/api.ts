@@ -247,3 +247,7 @@ export const putVariationRule = (
   json<import('./contracts').VariationRuleSimulation>(variationsPath(channel, code, categoryId), {
     method: 'PUT', body: JSON.stringify(body),
   })
+
+/** `rule` left out: as it is today, without the changes on the page. */
+export const previewVariationRule = (channel: string, code: string, body: { categoryId: string | null; productId: string; rule?: import('./contracts').VariationRuleWrite['rule'] }, signal?: AbortSignal) =>
+  json<import('./contracts').VariationRulePreview>(`${base()}/channel-mapping/${encodeURIComponent(channel)}/${encodeURIComponent(code)}/variations-preview`, { method: 'POST', body: JSON.stringify(body), signal })

@@ -80,7 +80,7 @@ export function parseHomeParams(query: string): FbaHomeParams {
   }
 }
 
-/** A view the home draws (the tabs of views not built yet link to their old pages until then). */
+/** A view the home draws itself. */
 export const viewIsBuilt = (view: FbaHomeView): boolean => FBA_HOME_LIVE_VIEWS.includes(view)
 
 /**

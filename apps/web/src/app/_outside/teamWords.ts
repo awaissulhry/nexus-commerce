@@ -20,6 +20,10 @@ const EN = {
     title: 'Choose a new password', sub: 'For {mail}', long: '12 letters or more', hard: 'Hard to guess: four words that do not belong together are good', out: 'All your other devices are signed out', save: 'Save and sign in', saving: 'Saving…', weak: 'This password is easy to guess. Take a longer one, for example four words.', need: '12 letters or more',
     ended: 'This link has ended', endedS: 'A link is good for 1 hour, and only once.', fresh: 'Send me a new link', saved: 'Your new password works now', savedS: 'Sign in with it.',
   },
+  address: {
+    title: 'Is this your new e-mail?', sub: 'From now on you sign in with {mail}', from: 'Your old address does not open Nexus any more', out: 'All your other devices are signed out', yes: 'Yes, use this e-mail', not: 'It was not you? Close this page: nothing changes.',
+    ended: 'This link has ended', endedS: 'A link is good for 1 hour, and only once. Ask for a new one in “My account”.', fresh: 'Open “My account”', done: 'Your e-mail is changed', doneS: 'Sign in with {mail} from now on.', go: 'Back to “My account”',
+  },
   invite: {
     title: '{who} invites you', titleNobody: 'You are invited', sub: 'to work with {shop}', subNexus: 'to work with Nexus', you: 'You will be: {role}', cannot: 'You cannot {what}', name: 'Your name', pass: 'Choose a password', join: 'Join {shop}', joining: 'One moment…', have: 'I have a Nexus already: sign in', until: 'This invitation is good until {day}.',
     can: { everything: 'Everything, also the team and the money', pack: 'Pack orders and print labels', stock: 'Count stock and take goods in', products: 'Change products and photos', listings: 'Put products on the channels', prices: 'Change prices', answer: 'Answer buyers', buy: 'Order from suppliers', marketing: 'Write content', money: 'See costs and profit', look: 'Look at products, orders and stock' },
@@ -65,6 +69,10 @@ export const TEAM: Record<TeamLang, TeamWords> = {
     reset: {
       title: 'Scegli una nuova password', sub: 'Per {mail}', long: '12 lettere o più', hard: 'Difficile da indovinare: quattro parole che non c’entrano tra loro vanno bene', out: 'Tutti gli altri tuoi dispositivi escono', save: 'Salva ed entra', saving: 'Salvo…', weak: 'Questa password è facile da indovinare. Prendine una più lunga, per esempio quattro parole.', need: '12 lettere o più',
       ended: 'Questo link è finito', endedS: 'Un link vale 1 ora, e una volta sola.', fresh: 'Mandami un nuovo link', saved: 'La nuova password funziona', savedS: 'Usala per accedere.',
+    },
+    address: {
+      title: 'È questa la tua nuova e-mail?', sub: 'Da adesso accedi con {mail}', from: 'Il vecchio indirizzo non apre più Nexus', out: 'Tutti gli altri tuoi dispositivi escono', yes: 'Sì, usa questa e-mail', not: 'Non sei stato tu? Chiudi questa pagina: non cambia niente.',
+      ended: 'Questo link è finito', endedS: 'Un link vale 1 ora, e una volta sola. Chiedine uno nuovo in “Il mio account”.', fresh: 'Apri “Il mio account”', done: 'La tua e-mail è cambiata', doneS: 'Da adesso accedi con {mail}.', go: 'Torna a “Il mio account”',
     },
     invite: {
       title: '{who} ti invita', titleNobody: 'Sei invitato', sub: 'a lavorare con {shop}', subNexus: 'a lavorare con Nexus', you: 'Sarai: {role}', cannot: 'Non puoi {what}', name: 'Il tuo nome', pass: 'Scegli una password', join: 'Entra in {shop}', joining: 'Un momento…', have: 'Ho già un Nexus: accedi', until: 'Questo invito vale fino a {day}.',

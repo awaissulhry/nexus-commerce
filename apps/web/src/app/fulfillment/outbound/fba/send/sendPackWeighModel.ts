@@ -108,9 +108,9 @@ export function readPacking(status: number, body: unknown): { ok: true; view: Pa
 
 export const PACK_COPY = {
   scan: 'Scan an item, a box label, or type a SKU',
-  scale: 'Scale · not connected',
-  /** NEED F/DS: no USB or Bluetooth scale reaches the web yet; the weight is typed (WEIGHT_UNVERIFIED on send). */
-  scaleHeld: 'Coming later: no scale is connected to Nexus yet. Type the weight.',
+  scale: 'Weight',
+  /** The weight is typed (WEIGHT_UNVERIFIED on send): no scale talks to the web page. */
+  scaleWords: 'Put the box on your scale and type what it shows.',
   typeWeight: 'Type the weight',
   weight: 'Weight',
   size: 'Size (from the template; change if the box differs)',

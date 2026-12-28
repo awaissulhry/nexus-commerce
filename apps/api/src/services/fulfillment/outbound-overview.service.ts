@@ -15,10 +15,10 @@
 import prisma from '../../db.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { romeDayKey, romeDayStart, romeHour, romeTodayStart, SHIP_BY_TIME_ZONE } from './ship-by-urgency.js'
-import { hiddenWhere } from './order-wait.js'
+import { putAsideWhere } from './order-wait.js'
 import { loadShipReadiness, ShipQueueTooLargeError } from './ship-readiness.js'
 import {
-  EXCEPTION_REASONS, exceptionReasonOf, pendingOrdersWhere, shipmentTabWhere, shipQueueToShipCount, toShipWhere, type ExceptionReason,
+  EXCEPTION_REASONS, exceptionReasonOf, heldTabWhere, pendingOrdersWhere, shipmentTabWhere, shipQueueToShipCount, toShipWhere, type ExceptionReason,
 } from './shipment-read.service.js'
 import { trackingUploadCounts, type TrackingUploadCounts } from './tracking-upload-read.service.js'
 
@@ -109,10 +109,10 @@ export async function outboundPipeline(now: Date = new Date()): Promise<Outbound
   ] = await Promise.all([
     shipQueueToShipCount(now),
     toShipWhere(now).then((queue) => prisma.order.count({ where: { AND: [queue, { shipByDate: { lt: now } }] } })),
-    prisma.order.count({ where: heldBase }),
+    prisma.order.count({ where: heldTabWhere({}, now) }),
     // A held parcel of a held order is that order's hold: count it once, on the order.
     prisma.shipment.count({ where: { deletedAt: null, status: 'ON_HOLD', OR: [{ orderId: null }, { NOT: { order: heldBase } }] } }),
-    prisma.order.count({ where: { AND: [queueBase, hiddenWhere(now)] } }),
+    prisma.order.count({ where: { AND: [queueBase, putAsideWhere(now)] } }),
     readinessRead,
     prisma.shipment.groupBy({ by: ['status'], where: { deletedAt: null, status: { not: 'CANCELLED' } }, _count: { _all: true } }),
     prisma.shipment.groupBy({

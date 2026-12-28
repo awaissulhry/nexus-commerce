@@ -14,6 +14,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink, marketName } from '../../_frame'
 import { SetRow } from '../../_insight/parts'
 import { Swap } from '../../_parts/Swap'
+import { useTypedKept } from '../../_parts/TypedKept'
 import { Table } from '../../_parts/Table'
 import { currencySymbol } from '../../_shell/adsMarkets'
 import { Planned } from '../../_parts/Planned'
@@ -38,11 +39,11 @@ export interface GoalWindowProps {
   onBudget: () => void; onStart: () => void
 }
 export function GoalWindow({ g, a, ids, tab, onTab, onGo, onClose, t, s, asks, test, held, heldAnswers, onBudget, onStart }: GoalWindowProps) {
-  const router = useRouter(), me = goalDoing(g), wait = held ?? (t.busy ? 'One moment…' : null), draft = g.state === 'draft', waits = asks.filter((x) => !s.told.get(x.id)?.ok).length, by = [g.planId, ...g.rules.map((r) => r.id)].filter((x): x is string => !!x)
+  const router = useRouter(), kept = useTypedKept(onClose), me = goalDoing(g), wait = held ?? (t.busy ? 'One moment…' : null), draft = g.state === 'draft', waits = asks.filter((x) => !s.told.get(x.id)?.ok).length, by = [g.planId, ...g.rules.map((r) => r.id)].filter((x): x is string => !!x)
   return (
-    <DetailModal open fixedHeight onClose={onClose} title={g.name} subtitle={`${wantName(g.aim)}: ${WANT[g.aim]?.says ?? ''}.`} nav={{ ids, current: g.id, onGo, noun: 'goal' }} activeTab={tab} onTabChange={(x) => onTab(x as GoalTab)}
+    <><DetailModal open fixedHeight onClose={kept.close} title={g.name} subtitle={`${wantName(g.aim)}: ${WANT[g.aim]?.says ?? ''}.`} nav={{ ids, current: g.id, onGo: (id) => kept.before(() => onGo(id)), noun: 'goal' }} activeTab={tab} onTabChange={(x) => kept.before(() => onTab(x as GoalTab))}
       meta={<>{draft ? <Tag>Not started</Tag> : <Tag tone={g.mode === 'AUTO' ? 'warning' : g.mode === 'ASK' ? 'info' : 'neutral'}>{MODE[g.mode]}</Tag>}<Tag>{g.market ? marketName(g.market) : 'No market'}</Tag>{g.state === 'part' && <Tag tone="danger">{STATE.part}</Tag>}{g.startedAt && <Tag>Since {dayWords(g.startedAt)}</Tag>}</>}
-      actions={draft ? <Button size="sm" variant="primary" heldReason={held} onClick={onStart}>Start…</Button> : <Button size="sm" onClick={() => router.push(`${NEW}?mode=edit&goal=${encodeURIComponent(g.id)}`)}><Pencil size={13} aria-hidden /> Change the goal</Button>}
+      actions={draft ? <Button size="sm" variant="primary" heldReason={held} onClick={onStart}>Start…</Button> : <Button size="sm" onClick={() => kept.before(() => router.push(`${NEW}?mode=edit&goal=${encodeURIComponent(g.id)}`))}><Pencil size={13} aria-hidden /> Change the goal</Button>}
       tabs={[{ id: 'now', label: 'Now' }, { id: 'waiting', label: 'Waiting', count: waits || undefined }, { id: 'built', label: 'What it built', count: g.campaigns.length || undefined }, { id: 'did', label: 'What it did' }, { id: 'limits', label: 'Limits' }]}>
       <div className="ads-col ads-gap">
         <NewsLine t={t} />
@@ -51,9 +52,9 @@ export function GoalWindow({ g, a, ids, tab, onTab, onGo, onClose, t, s, asks, t
         {tab === 'waiting' && <Asks asks={asks} s={s} held={heldAnswers} test={test} nothing={draft ? 'Nothing waits: the goal was not started yet.' : g.mode === 'OFF' ? <>Nothing waits: the goal is off, so it does not look. <AdsLink className="ads-link" href="/marketing/ads/suggestions?tab=ai&view=old">What it had asked</AdsLink></> : `Nothing waits.${g.lastLookAt ? ` The last look was ${whenCap(g.lastLookAt).replace(/^Today/, 'today')}.` : ''} It looks again every 15 minutes.`} />}
         {tab === 'built' && <Built g={g} onBudget={onBudget} held={heldAnswers} />}
         {tab === 'did' && <Did by={by} held={heldAnswers} nothing={draft ? 'Nothing yet: the goal was not started.' : 'It changed nothing in 30 days.'} />}
-        {tab === 'limits' && <Limits key={`${g.targetPct}|${g.minBidCents}|${g.maxBidCents}`} g={g} t={t} wait={wait} onBudget={onBudget} />}
+        {tab === 'limits' && <div {...kept.watch}><Limits key={`${g.targetPct}|${g.minBidCents}|${g.maxBidCents}`} g={g} t={t} wait={wait} onBudget={onBudget} onSaved={kept.saved} /></div>}
       </div>
-    </DetailModal>
+    </DetailModal>{kept.ask}</>
   )
 }
 
@@ -98,7 +99,7 @@ function Built({ g, onBudget, held }: { g: AdsGoalLine; onBudget: () => void; he
 
 /** What a plan works with when nobody set a highest bid (DEFAULT_GUARDRAILS on the server). */
 const PLAIN_MOST = 300
-function Limits({ g, t, wait, onBudget }: { g: AdsGoalLine; t: GoalActs; wait: string | null; onBudget: () => void }) {
+function Limits({ g, t, wait, onBudget, onSaved }: { g: AdsGoalLine; t: GoalActs; wait: string | null; onBudget: () => void; /** The limits are sent. */ onSaved: () => void }) {
   const cur = g.currency, units = unitsOf(cur), sign = currencySymbol(cur), text = (c: number | null | undefined) => (c == null ? '' : (c / units).toFixed(2)), was = { acos: g.targetPct === null ? '' : String(g.targetPct), least: text(g.minBidCents), most: text(g.maxBidCents) }, [f, setF] = useState(was), at = RULES_AT[g.aim] ?? RULES_AT.SALES!
   const cents = (v: string) => { const n = readNumber(v); return v.trim() && n !== null ? Math.round(n * units) : null }, pct = (v: string) => { const n = readNumber(v); return v.trim() && n !== null ? Math.round(n) : null }
   const change = { ...(pct(f.acos) !== pct(was.acos) ? { targetAcosPct: pct(f.acos) } : {}), ...(cents(f.least) !== cents(was.least) ? { bidMinCents: cents(f.least) } : {}), ...(cents(f.most) !== cents(was.most) ? { bidMaxCents: cents(f.most) } : {}) }, n = Object.keys(change).length, bad = limitStops({ group: g.name, aim: 'balance', ...f }, cur)[0]?.words ?? null, works = worksAt(g)
@@ -114,7 +115,7 @@ function Limits({ g, t, wait, onBudget }: { g: AdsGoalLine; t: GoalActs; wait: s
       </div>
       <p className="ads-sub">Each word starts at the price that Nexus found for it. That can be above your highest bid: the limit holds every change after the start.</p>
       {bad && n > 0 && <p className="ads-check warn" role="status"><span>{bad}</span></p>}
-      <div className="ads-row"><span className="ads-sub ads-grow">Nexus takes new limits at its next look, in 15 minutes at most.</span><Button variant="primary" heldReason={wait ?? (n === 0 ? 'Nothing is changed yet' : bad)} onClick={() => void t.save(goalDoing(g), change)}><Swap now={t.acts[`goal:${g.id}`]?.busy ? 'Saving…' : 'Save limits'} all={['Saving…', 'Save limits']} /></Button></div>
+      <div className="ads-row"><span className="ads-sub ads-grow">Nexus takes new limits at its next look, in 15 minutes at most.</span><Button variant="primary" heldReason={wait ?? (n === 0 ? 'Nothing is changed yet' : bad)} onClick={() => { onSaved(); void t.save(goalDoing(g), change) }}><Swap now={t.acts[`goal:${g.id}`]?.busy ? 'Saving…' : 'Save limits'} all={['Saving…', 'Save limits']} /></Button></div>
     </div>
     <div>
       <SetRow title="Biggest step of a bid" sub={`In one look. It comes from “${wantName(g.aim)}”`}><b>{g.stepPct}%</b></SetRow>

@@ -75,5 +75,5 @@ export function needWords(needs: readonly Need[]): string {
   const [first, second] = needs
   if (!first) return ''
   const end = (words: string) => (/[.!?]$/.test(words) ? words : `${words}.`)
-  return [end(first.short), second && `Also: ${second.title.charAt(0).toLowerCase()}${end(second.title.slice(1))}`].filter(Boolean).join(' ')
+  return [end(first.short), second && `Also: ${end(second.title)}`].filter(Boolean).join(' ')
 }

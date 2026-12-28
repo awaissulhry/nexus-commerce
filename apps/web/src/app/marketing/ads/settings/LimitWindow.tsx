@@ -48,7 +48,7 @@ export function LimitWindow({ line, ids, tab: start = 'money', onGo, onClose, on
   useEffect(() => { setRow(undefined); void read() }, [read])
   const base = useMemo(() => draftOf(row ?? null), [row]), diff = useMemo(() => diffDraft(d, base, line.level, cur), [d, base, line.level, cur]), changed = diff.changed.filter((f) => EDIT.includes(f)), entry = all?.markets[0], wrong = (Object.keys(diff.errors) as FieldKey[])[0] ?? bad?.field ?? null, dirty = changed.length > 0 || takeTargets || takeOld, older = market ? olderOf(line) : null
   /** The two bids of this market after the save. */
-  const after = (): BidLimits => { const v = diff.values as Record<string, number | null | undefined>; return { min: 'minBidCents' in v ? v.minBidCents ?? null : row?.minBidCents ?? null, max: 'maxBidCents' in v ? v.maxBidCents ?? null : row?.maxBidCents ?? null } }
+  const after = (): BidLimits => { const v = diff.values; return { min: 'minBidCents' in v ? v.minBidCents ?? null : row?.minBidCents ?? null, max: 'maxBidCents' in v ? v.maxBidCents ?? null : row?.maxBidCents ?? null } }
   // What "Take it over" would really do, before anybody presses it.
   const taken = older && row !== undefined ? takenOver({ min: row?.minBidCents ?? null, max: row?.maxBidCents ?? null }, older) : null, [again, setAgain] = useState(0)
   useEffect(() => { if (!taken || !sees) return; let on = true; setFirst(null); void lookOlder(line.market, taken).then((a) => on && setFirst(a), () => on && setFirst('unread')); return () => { on = false } }, [line.market, taken?.min, taken?.max, sees, again]) // eslint-disable-line react-hooks/exhaustive-deps

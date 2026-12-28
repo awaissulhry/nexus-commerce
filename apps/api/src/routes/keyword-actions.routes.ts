@@ -20,8 +20,12 @@
  * change set — **KT.7 builds no rollback of its own.**
  */
 
+import { limitsForReader } from '../services/advertising/limits-for-reader.js'
 import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising/person-window.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { olderMoney } from '../services/advertising/older-money.js'
+import { changeWithoutMoney, withoutAmounts } from '../services/advertising/one/history.js'
+import { rightsOf } from './advertising-manager.routes.js'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import prisma from '../db.js'
 import {
@@ -66,6 +70,8 @@ function personOf(request: FastifyRequest, b: Record<string, unknown>): string |
 }
 
 const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => {
+  olderMoney(fastify) // the older reads: closed, or without the money, for who may not see it
+  fastify.addHook('preSerialization', limitsForReader)
   pressHooks(fastify) // person-window.ts: one press, one time, one id
   /**
    * The preview. Read-only, and the same code path `POST /propose` re-runs, so the sentence the
@@ -302,7 +308,9 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
       return { id: best.id, changeSetId: best.executionId, rolledBack: best.rolledBackAt != null }
     }
 
-    const items = await Promise.all(res.items.map(async (it) => {
+    // Who may not see ad spend reads that a bid changed, when, by whom, and what became of it; not from what to what, nor why.
+    const sees = rightsOf(request).adSpend, shown = sees ? res.items : res.items.map(changeWithoutMoney)
+    const items = await Promise.all(shown.map(async (it) => {
       const handle = findHandle(it.entity.id, new Date(it.at).getTime())
         ?? (it.undoActionLogId ? { id: it.undoActionLogId, changeSetId: null, rolledBack: false } : null)
       const undo = handle ? await previewRollbackOfAction(handle.id).catch(() => null) : null
@@ -315,7 +323,7 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
         delivery: it.delivery ? { state: it.delivery.state, lastError: it.delivery.lastError } : null, ...(it.stopped ? { stopped: it.stopped } : {}),
         undo: undo
           ? {
-              eligible: undo.eligible, reason: undo.reason ?? null,
+              eligible: undo.eligible, reason: undo.reason ? (sees ? undo.reason : withoutAmounts(undo.reason)) : null,
               groupedWith: undo.groupedWith ?? 1, changeSetId: undo.changeSetId ?? null,
             }
           // 🔴 no handle is NOT "not undoable" — it is "this row's undo is not offered here".

@@ -259,7 +259,7 @@ function Problems() {
     try {
       if (rowsToMove.length === 1) {
         const r = rowsToMove[0]
-        const body = to === 'REPORTED' ? reopenBody(r.status) : statusBody(r.status, to, note)
+        const body = to === 'REPORTED' ? reopenBody(r.status, note) : statusBody(r.status, to, note)
         const res = await fetch(`${getBackendUrl()}${API}/${encodeURIComponent(r.id)}`, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         })
@@ -689,8 +689,8 @@ function Problems() {
 
 /**
  * Resolve… / Dispute… / Waive… / Reopen… over one or more problems (boards I35, I36, I37). Resolve asks how it ended
- * (Resolved = the supplier made it good · Waived = we let it go). A dispute and a waive need a note; a reopen note is not
- * stored by the server yet (Coming later).
+ * (Resolved = the supplier made it good · Waived = we let it go). A dispute and a waive need a note. A reopen can say why: the
+ * reason stands in the history of the problem, and every earlier note stays there too.
  */
 function MoveDialog({ rows, to: first, held, conflict, onReload, onClose, onSend }: {
   rows: ProblemRow[]; to: PageMove; held: string | null; conflict: string | null; onReload: () => void; onClose: () => void
@@ -748,10 +748,18 @@ function MoveDialog({ rows, to: first, held, conflict, onReload, onClose, onSend
         {to === 'DISPUTED' && (
           <p className={s.info}><b>Nexus does not tell the supplier.</b> It keeps the dispute and its note. Send the supplier report (PDF) from your own mail, or write to the supplier in the messages of the order.</p>
         )}
-        {words.note === 'later' ? (
-          <p className={s.info}>Coming later: a note on a reopen. The server keeps notes on Resolved, Disputed and Waived only; the earlier note stays on the problem.</p>
+        {to === 'REPORTED' && n === 1 && rows[0].steps.some((x) => x.note) && (
+          <div>
+            <p className={s.barHead}>What was written before <span>it stays</span></p>
+            <ul className={s.dialogList}>{rows[0].steps.filter((x) => x.note).map((x) => <li key={x.id}>{x.what}: {x.note}</li>)}</ul>
+          </div>
+        )}
+        {to === 'REPORTED' ? (
+          <Field label="Why is it open again? (optional)" hint="It stands in the history of each problem, with the time. The earlier notes stay.">
+            <Textarea data-autofocus rows={3} value={note} onChange={(e) => setNote(e.target.value)} limit={2000} />
+          </Field>
         ) : (
-          <Field label={words.note === 'required' ? 'Resolution note *' : 'Resolution note (optional)'} hint="Saved on each problem with the time; it shows in Closed, on the shipment's Problems tab and in the supplier report.">
+          <Field label={words.note === 'required' ? 'Resolution note *' : 'Resolution note (optional)'} hint="Saved on each problem with the time; it shows in Closed and on the shipment's Problems tab. Earlier notes stay in its history.">
             <Textarea data-autofocus rows={3} value={note} onChange={(e) => setNote(e.target.value)} limit={2000} />
           </Field>
         )}
@@ -769,11 +777,11 @@ function AddProblemPicker({ onClose, onPick }: { onClose: () => void; onPick: (s
     let live = true
     fetch(`${getBackendUrl()}/api/fulfillment/inbound?page=1&pageSize=200&sortBy=updatedAt&sortDir=desc&status=${encodeURIComponent(OPEN_STATUSES.join(','))}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((b: { items?: Array<{ id: string; reference?: string | null; purchaseOrder?: { poNumber?: string | null; supplier?: { name?: string | null } | null } | null }> } | null) => {
+      .then((b: { items?: Array<{ id: string; reference?: string | null; purchaseOrder?: { poNumber?: string | null; supplier?: { name?: string | null } | null } | null; supplier?: { name?: string | null } | null }> } | null) => {
         if (!live) return
         const items = (b?.items ?? []).map((x) => ({
           id: x.id,
-          name: [x.reference?.trim() || (x.purchaseOrder?.poNumber ? `Expected from ${x.purchaseOrder.poNumber}` : 'Shipment'), x.purchaseOrder?.supplier?.name].filter(Boolean).join(' · '),
+          name: [x.reference?.trim() || (x.purchaseOrder?.poNumber ? `Expected from ${x.purchaseOrder.poNumber}` : 'Shipment'), x.purchaseOrder?.supplier?.name ?? x.supplier?.name].filter(Boolean).join(' · '),
         }))
         setList(items)
         setPicked(items[0]?.id ?? '')

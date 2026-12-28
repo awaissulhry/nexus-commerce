@@ -12,7 +12,7 @@
  *     stockoutTiles(rows)           Stockouts · Days out of stock · Lost units · Lost sales · Lost margin; a sum over
  *                                   rows that do not all know their money says how many it leaves out
  *     stockoutWeeks(rows, …)        new stockouts per week (per day for a 7–30 d window), stacked by warehouse
- *     marginByWarehouse(rows)       where the margin went (the read carries no brand: by warehouse)
+ *     marginBy(rows, by)            where the margin went, by warehouse or by brand (`?by=brand`)
  *
  *   Slow movers (GET …/replenishment/slow-movers?bucket=ALL&minDays=30 — own warehouses, last MOVEMENT, not last sale)
  *     slowRows(items) / filterSlow  Dormant (no movement in 180 d, or never) · Slow (90–180 d) · Idle (under 90 d,
@@ -20,8 +20,9 @@
  *     slowTiles(rows, stockValue)   Dormant · Slow · Capital tied up (and its share of the stock value at cost price)
  *     ageBuckets(rows)              own units by days since the last movement: 30–60 · 60–90 · 90–180 · over 180
  *
- *   Write-offs  (GET /stock/movements?reason=WRITE_OFF&from=…)
- *     writeOffByReason(moves)       units per fiscal reason, read from the movement note's "[PICK]"
+ *   Write-offs  (GET /stock/write-offs?from=…: summed on the server)
+ *     writeOffBars(answer)          pieces per reason (the Italian fiscal words beside it) with their value, biggest first
+ *     writeOffNote(answer)          how sure the value is: pieces at today's cost, pieces without any cost
  *     writeOffWhy(row)              why a slow mover has no "Write off…" (Amazon FBA only, no own shelf), or null
  *     writeOffTargets(rows)         the own shelves the write-off can take from (Adjust's targets, StockBulk)
  *     binWords / writeOffFacts      "bin A-03-2 (9)" and the unit cost, beside each shelf in the dialog
@@ -46,13 +47,20 @@ export const DEFAULT_PAGE_SIZE = 50
 /** The reads ask for this many rows; a full answer says the list may be cut. */
 export const READ_LIMIT = 500
 
+export const MARGIN_SPLITS = ['warehouse', 'brand'] as const
+export type MarginSplit = (typeof MARGIN_SPLITS)[number]
+
 export interface InsightsParams {
   view: InsightsView
   /** Stockouts: the window in days (events that started in it). */
   window: number
   status: string[]
   location: string[]
+  /** Brands (NO_BRAND = products without one). */
+  brand: string[]
   found: string[]
+  /** "Where the margin went": the bars. */
+  by: MarginSplit
   q: string
   /** Slow movers: the groups shown ([] = Dormant and Slow and, below 90 d, Idle). */
   group: string[]
@@ -67,7 +75,7 @@ export interface InsightsParams {
 }
 
 export const DEFAULT_INSIGHTS: InsightsParams = {
-  view: 'stockouts', window: 90, status: [], location: [], found: [], q: '', group: [], idle: 90, marked: false, woWindow: 365, page: 1, pageSize: DEFAULT_PAGE_SIZE,
+  view: 'stockouts', window: 90, status: [], location: [], brand: [], found: [], by: 'warehouse', q: '', group: [], idle: 90, marked: false, woWindow: 365, page: 1, pageSize: DEFAULT_PAGE_SIZE,
 }
 
 const list = (raw: string | null) => [...new Set((raw ?? '').split(',').map((v) => v.trim()).filter(Boolean))]
@@ -89,7 +97,9 @@ export function parseInsightsParams(search: SearchInput): InsightsParams {
     window: oneOf(p.get('window'), WINDOWS, DEFAULT_INSIGHTS.window),
     status: pick(p.get('status'), STOCKOUT_STATUSES),
     location: list(p.get('location')),
+    brand: list(p.get('brand')),
     found: pick(p.get('found'), FOUND_BY),
+    by: p.get('by') === 'brand' ? 'brand' : 'warehouse',
     q: (p.get('q') ?? '').trim(),
     group: pick(p.get('group'), SLOW_GROUPS),
     idle: oneOf(p.get('idle'), IDLE_DAYS, DEFAULT_INSIGHTS.idle),
@@ -100,7 +110,7 @@ export function parseInsightsParams(search: SearchInput): InsightsParams {
   }
 }
 
-const OWN_KEYS = ['view', 'window', 'status', 'location', 'found', 'q', 'group', 'idle', 'marked', 'woWindow', 'page', 'pageSize'] as const
+const OWN_KEYS = ['view', 'window', 'status', 'location', 'brand', 'found', 'by', 'q', 'group', 'idle', 'marked', 'woWindow', 'page', 'pageSize'] as const
 
 export function serializeInsightsParams(s: InsightsParams, keep: SearchInput = ''): string {
   const p = toParams(keep)
@@ -110,7 +120,9 @@ export function serializeInsightsParams(s: InsightsParams, keep: SearchInput = '
   if (s.window !== d.window) p.set('window', String(s.window))
   if (s.status.length) p.set('status', s.status.join(','))
   if (s.location.length) p.set('location', s.location.join(','))
+  if (s.brand.length) p.set('brand', s.brand.join(','))
   if (s.found.length) p.set('found', s.found.join(','))
+  if (s.by !== d.by) p.set('by', s.by)
   if (s.q) p.set('q', s.q)
   if (s.group.length) p.set('group', s.group.join(','))
   if (s.idle !== d.idle) p.set('idle', String(s.idle))
@@ -123,13 +135,13 @@ export function serializeInsightsParams(s: InsightsParams, keep: SearchInput = '
 
 /** The filters on in the view shown (the count beside Clear). */
 export function filtersOn(s: InsightsParams): number {
-  if (s.view === 'stockouts') return [s.q, s.status.length, s.location.length, s.found.length].filter(Boolean).length
+  if (s.view === 'stockouts') return [s.q, s.status.length, s.location.length, s.brand.length, s.found.length].filter(Boolean).length
   if (s.view === 'slow-movers') return [s.q, s.group.length, s.idle !== DEFAULT_INSIGHTS.idle, s.marked].filter(Boolean).length
   return 0
 }
 
 export function cleared(s: InsightsParams): InsightsParams {
-  return { ...s, q: '', status: [], location: [], found: [], group: [], idle: DEFAULT_INSIGHTS.idle, marked: false, page: 1 }
+  return { ...s, q: '', status: [], location: [], brand: [], found: [], group: [], idle: DEFAULT_INSIGHTS.idle, marked: false, page: 1 }
 }
 
 /* ── Words ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -162,6 +174,8 @@ export interface ApiStockout {
   unitCostCents?: number | null
   sellingPriceCents?: number | null
   notes?: string | null
+  /** The product's brand, or its family's (absent from an older API). */
+  brand?: string | null
 }
 export interface StockoutsAnswer { items: ApiStockout[]; count: number }
 export interface StockoutStatus { cron?: { scheduled?: boolean; lastRunAt?: string | null } | null }
@@ -185,6 +199,8 @@ export interface StockoutRow {
   lostMargin: number | null
   foundBy: string
   note: string
+  /** null = the product has none. */
+  brand: string | null
 }
 
 const num = (v: unknown): number | null => {
@@ -213,8 +229,18 @@ export function stockoutRows(items: readonly ApiStockout[], now: number): Stocko
       lostMargin: e.estimatedLostMargin ?? null,
       foundBy: e.detectedBy,
       note: (e.notes ?? '').trim(),
+      brand: e.brand?.trim() || null,
     }
   })
+}
+
+/** The Brand filter's value for a product without a brand. */
+export const NO_BRAND = '(none)'
+export const brandKey = (r: Pick<StockoutRow, 'brand'>): string => r.brand ?? NO_BRAND
+export const brandWords = (key: string): string => (key === NO_BRAND ? 'No brand' : key)
+/** The brands of the window, A to Z; "No brand" last. */
+export function stockoutBrands(rows: readonly StockoutRow[]): Array<{ value: string; label: string }> {
+  return [...new Set(rows.map(brandKey))].sort((a, b) => Number(a === NO_BRAND) - Number(b === NO_BRAND) || a.localeCompare(b)).map((value) => ({ value, label: brandWords(value) }))
 }
 
 export const FOUND_WORDS: Record<string, string> = { cron: 'Sweep', movement: 'Movement', manual: 'Manual' }
@@ -225,6 +251,7 @@ export function filterStockouts(rows: readonly StockoutRow[], p: InsightsParams)
   return rows
     .filter((r) => !p.status.length || p.status.includes(r.open ? 'open' : 'closed'))
     .filter((r) => !p.location.length || p.location.includes(r.locationId))
+    .filter((r) => !p.brand.length || p.brand.includes(brandKey(r)))
     .filter((r) => !p.found.length || p.found.includes(r.foundBy))
     .filter((r) => !q || r.sku.toLowerCase().includes(q))
     .sort((a, b) => (b.lostMargin ?? -1) - (a.lostMargin ?? -1) || b.days - a.days)
@@ -301,16 +328,17 @@ export function stockoutWeeks(rows: readonly StockoutRow[], windowDays: number, 
 
 export interface MarginBar { id: string; label: string; cents: number | null; stockouts: number }
 
-/** Lost margin per warehouse, biggest first; a warehouse whose margin is not known says "—". */
-export function marginByWarehouse(rows: readonly StockoutRow[]): MarginBar[] {
-  const by = new Map<string, MarginBar>()
+/** Lost margin per warehouse or per brand, biggest first; one whose margin is not known says "—". */
+export function marginBy(rows: readonly StockoutRow[], by: MarginSplit): MarginBar[] {
+  const bars = new Map<string, MarginBar>()
   for (const r of rows) {
-    const bar = by.get(r.locationId) ?? { id: r.locationId, label: r.warehouse, cents: null, stockouts: 0 }
+    const id = by === 'brand' ? brandKey(r) : r.locationId
+    const bar = bars.get(id) ?? { id, label: by === 'brand' ? brandWords(id) : r.warehouse, cents: null, stockouts: 0 }
     bar.stockouts += 1
     if (r.lostMargin != null) bar.cents = (bar.cents ?? 0) + r.lostMargin
-    by.set(r.locationId, bar)
+    bars.set(id, bar)
   }
-  return [...by.values()].sort((a, b) => (b.cents ?? -1) - (a.cents ?? -1))
+  return [...bars.values()].sort((a, b) => (b.cents ?? -1) - (a.cents ?? -1) || b.stockouts - a.stockouts || a.label.localeCompare(b.label))
 }
 
 /** "2 Dec → 8 Dec" / "9 Dec → now". */
@@ -459,28 +487,28 @@ export const WRITE_OFF_REASONS = [
   { id: 'DESTRUCTION', label: 'Destruction', fiscal: 'distruzione' },
 ] as const
 export const reasonLabel = (id: string) => {
+  if (id === 'LOST') return 'Lost between two warehouses'
   const r = WRITE_OFF_REASONS.find((x) => x.id === id)
   return r ? `${r.label} (${r.fiscal})` : 'No reason given'
 }
 
-export interface ApiMovement { id: string; change: number; notes?: string | null; reason: string; createdAt: string }
-export interface MovementsAnswer { movements: ApiMovement[]; nextCursor?: string | null; total?: number }
+/** One reason, summed on the server. `valueCents` absent = this person may not see costs; null = no piece of it has a cost. */
+export interface WriteOffReason { id: string; units: number; valueCents?: number | null; unitsAtToday: number; unitsWithoutCost: number }
+export interface WriteOffsAnswer { from: string; costs: boolean; units: number; valueCents?: number | null; unitsAtToday: number; unitsWithoutCost: number; reasons: WriteOffReason[] }
 
-export interface ReasonBar { id: string; label: string; units: number }
+export interface ReasonBar { id: string; label: string; units: number; cents: number | null | undefined }
 
-/** Units written off per reason ("[PICK]" at the note's start), biggest first. */
-export function writeOffByReason(moves: readonly ApiMovement[]): { units: number; bars: ReasonBar[] } {
-  const by = new Map<string, number>()
-  let units = 0
-  for (const m of moves) {
-    if (m.reason !== 'WRITE_OFF' || !(m.change < 0)) continue
-    const pick = /^\s*\[([A-Z_]+)\]/.exec(m.notes ?? '')?.[1] ?? ''
-    const id = WRITE_OFF_REASONS.some((r) => r.id === pick) ? pick : 'OTHER'
-    by.set(id, (by.get(id) ?? 0) + -m.change)
-    units += -m.change
-  }
-  const bars = [...by.entries()].map(([id, u]) => ({ id, label: reasonLabel(id), units: u })).sort((a, b) => b.units - a.units)
-  return { units, bars }
+/** Pieces per reason, biggest first, each with what they were worth. */
+export const writeOffBars = (a: WriteOffsAnswer): ReasonBar[] => a.reasons.map((r) => ({ id: r.id, label: reasonLabel(r.id), units: r.units, cents: a.costs ? r.valueCents : undefined }))
+
+/** The line under the sum: what it is made of, and what is missing in it. */
+export function writeOffNote(a: Pick<WriteOffsAnswer, 'units' | 'unitsAtToday' | 'unitsWithoutCost'>): string {
+  if (a.units === 0) return 'Nothing was written off in these days.'
+  if (a.unitsWithoutCost === a.units) return 'No cost is known for these products. Type the cost in the product sheet.'
+  const parts = ['At cost, without VAT: the cost that was kept when the pieces left.']
+  if (a.unitsAtToday) parts.push(`${plural(a.unitsAtToday, 'piece')} ${a.unitsAtToday === 1 ? 'has' : 'have'} none kept and ${a.unitsAtToday === 1 ? 'counts' : 'count'} at today’s cost.`)
+  if (a.unitsWithoutCost) parts.push(`${plural(a.unitsWithoutCost, 'piece')} ${a.unitsWithoutCost === 1 ? 'has' : 'have'} no cost: not in the value.`)
+  return parts.join(' ')
 }
 
 /** The first day of a window of `days` ending today: `from=YYYY-MM-DD` (both ends inclusive). */

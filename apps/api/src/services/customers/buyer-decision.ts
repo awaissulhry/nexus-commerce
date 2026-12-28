@@ -32,7 +32,8 @@ export async function buyerIds(rootId: string): Promise<string[]> {
 
 /** Every e-mail address of the person behind this one: also of the buyers a person joined with them. A request to forget them means all. */
 export async function emailsOfPerson(email: string): Promise<string[]> {
-  const own = await prisma.customer.findMany({ where: { email: { equals: email, mode: 'insensitive' } }, select: { id: true, joinedIntoId: true } })
+  // `equals` without case is an ILIKE: the `_` of "a_b@…" also finds "axb@…". Only the same letters are the same person.
+  const own = (await prisma.customer.findMany({ where: { email: { equals: email, mode: 'insensitive' } }, select: { id: true, email: true, joinedIntoId: true } })).filter((c) => c.email.toLowerCase() === email.toLowerCase())
   const roots = [...new Set(own.map((c) => c.joinedIntoId ?? c.id))]
   const all = roots.length ? await prisma.customer.findMany({ where: { OR: [{ id: { in: roots } }, { joinedIntoId: { in: roots } }] }, select: { email: true } }) : []
   return [...new Set([email, ...all.map((c) => c.email)].map((address) => address.toLowerCase()))]

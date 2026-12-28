@@ -1119,8 +1119,7 @@ export function WorkersClient() {
           <span className="v">{totals.openFindings}</span>
           <span className="sub">waiting to be used or to expire</span>
         </div>
-        {/* Not a filter: spend is a question about money, and the page that
-            answers it is Cost & value. This tile points there. */}
+        {/* Not a filter: spend is a question about money, not about which workers to show. */}
         <div className="acr-pg-stat">
           <span className="k">Spent, last 7 days</span>
           <span className="v">${totals.cost7d.toFixed(4)}</span>

@@ -20,6 +20,7 @@ import { channelLabel } from '@nexus/shared/channel-label'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
 import { centsWords, moneyWords } from '../../_lib/money'
 import { clockWords } from '../../_lib/whenWords'
+import { pastValueFile, type PastCostOf } from '../_lib/pastValue'
 import { todayIn } from '../_movements/movementsModel'
 
 // ── The address ──
@@ -375,7 +376,7 @@ export function channelTotals(rows: readonly TurnoverChannel[]): Array<TurnoverC
 // ── As of a date (S10b) ──
 
 export interface AsOfLocation { locationId: string; code: string; name: string; type: string; onHand: number }
-export interface AsOfItem { productId: string; sku: string | null; name: string | null; onHand: number; exact: boolean; locations?: AsOfLocation[] }
+export interface AsOfItem { productId: string; sku: string | null; name: string | null; onHand: number; exact: boolean; locations?: AsOfLocation[]; /** The cost of one piece on that day. */ cost?: PastCostOf }
 export interface AsOfGap { productId: string; sku: string | null; levels?: Array<{ code: string; type?: string; quantity: number; ledgerSum: number; unexplained: number }> }
 export interface AsOfAnswer { date: string; asOf: string; items: AsOfItem[]; gaps: { count: number; products: AsOfGap[] }; nextCursor: string | null }
 
@@ -390,6 +391,8 @@ export interface AsOfLocRow {
   then: number
   now: number | null
   exact: boolean
+  /** The cost of one piece on that day; undefined at Amazon: its number is never valued here. */
+  cost: PastCostOf
 }
 
 /** One row per product × location on the day, beside today's number at the same location. */
@@ -403,6 +406,7 @@ export function asOfLocationRows(then: readonly AsOfItem[], now: readonly AsOfIt
       out.push({
         id, productId: i.productId, sku: i.sku ?? '—', title: i.name ?? 'Product no longer in the catalog', code: l.code,
         fba: l.type === 'AMAZON_FBA', then: l.onHand, now: now ? today.get(id) ?? 0 : null, exact: i.exact,
+        cost: l.type === 'AMAZON_FBA' ? undefined : i.cost,
       })
     }
   }
@@ -417,7 +421,9 @@ export function asOfMatches(r: AsOfLocRow, q: string): boolean {
 /** The file of a past day, for the accountant: every row of the page, own warehouses first. `day` as YYYY-MM-DD: it stands in the head. */
 export const asOfFile = (day: string): Array<{ header: string; value: (r: AsOfLocRow) => string | number }> => [
   { header: 'SKU', value: (r) => r.sku }, { header: 'Product', value: (r) => r.title }, { header: 'Place', value: (r) => r.code }, { header: 'Kind', value: (r) => (r.fba ? 'Amazon' : 'Own warehouse') },
-  { header: `On hand at the end of ${day}`, value: (r) => r.then }, { header: 'On hand today', value: (r) => r.now ?? '' }, { header: 'The movements add up', value: (r) => (r.exact ? 'yes' : 'no') },
+  { header: `On hand at the end of ${day}`, value: (r) => r.then }, { header: 'On hand today', value: (r) => r.now ?? '' },
+  ...pastValueFile<AsOfLocRow>(day, (r) => r.then, (r) => r.cost).map((c) => ({ ...c, value: (r: AsOfLocRow) => (r.fba ? '' : c.value(r)) })),
+  { header: 'The movements add up', value: (r) => (r.exact ? 'yes' : 'no') },
 ]
 
 /** The gap check's lines: "GALE-JKT-BLK-L at IT-RICCIONE: the ledger adds up to 3, the shelf says 4." */
@@ -487,7 +493,7 @@ export interface YearEndView {
   /** The goods at Amazon that can be sold, and Amazon's other numbers: not in the value. null = not kept with that year. */
   amazon: { units: number; valueCents: number; unitsWithoutCost: number; others: Array<{ condition: string; units: number }> } | null
   /** When this year was saved last, and the sum it kept; null = never (or the server did not say). */
-  saved: { at: string; valueCents: number } | null
+  saved: { at: string; valueCents: number; by: string | null } | null
   methods: string[]
   vat: string
   currencies: string[]
@@ -573,7 +579,7 @@ export function yearEnd(raw: unknown): YearEndView | null {
     byLocation: locs.sort((a, b) => (b.valueCents ?? 0) - (a.valueCents ?? 0) || a.code.localeCompare(b.code)),
     onTopCents: typeof raw.onTopEurCents === 'number' ? raw.onTopEurCents : null,
     check: yearEndCheck(raw.layerCheck), amazon: amazonGoods(raw.amazonFba),
-    saved: isObj(raw.saved) && typeof raw.saved.at === 'string' ? { at: raw.saved.at, valueCents: Number(raw.saved.valueEurCents ?? 0) } : null,
+    saved: isObj(raw.saved) && typeof raw.saved.at === 'string' ? { at: raw.saved.at, valueCents: Number(raw.saved.valueEurCents ?? 0), by: typeof raw.saved.by === 'string' ? raw.saved.by : null } : null,
     methods, vat, currencies,
   }
 }
@@ -598,6 +604,12 @@ export function savedWords(v: YearEndView, state: 'snapshot' | 'live'): string {
 }
 /** Nexus saves a year itself in the first minute after its end. Until this hour of 1 January it is the stock of 31 December. */
 const IN_TIME_UNTIL = '00:10'
+/** Who saved it: a person, Nexus on the last night of the year, or nobody kept it (a year saved before 28 December 2026). */
+export function savedByWords(v: Pick<YearEndView, 'saved'>): string {
+  if (!v.saved) return '—'
+  return v.saved.by === 'system' ? 'Nexus, by itself' : v.saved.by ?? 'Not kept for this year'
+}
+
 /**
  * A year saved after it was over holds the stock of the day it was saved, not of 31 December: the layers of a past day cannot be read.
  * The day in words, or null when it was saved in time.
@@ -628,6 +640,7 @@ export function yearEndLines(v: YearEndView, state: 'snapshot' | 'live'): YearEn
     words('VAT', v.vat),
     words('Currency', v.currencies.join(' · ') || '—'),
     words('Saved', `${savedWords(v, state)}${late ? `. It holds the stock of ${late}, not of 31 December ${v.year}.` : ''}`),
+    words('Saved by', savedByWords(v)),
     words('Layers and shelves', checkWords(v.check) ?? (v.check ? 'The cost layers agree with the shelves.' : 'Nobody compared the cost layers with the shelves.')),
     words('Note', v.notes ?? '—'),
   ]

@@ -63,7 +63,7 @@ export function Brand({ q, put, markets, arrange, round, again }: { q: URLSearch
         far: <BesideMiddle a={a} place={place} />,
         new: <NewAndOld weeks={weeks} last={a.benchmarks.find((b) => b.id === 'newToBrandCustomerRate')} week={week} />,
         time: <OverTime weeks={weeks} q={q} put={put} />,
-        markets: <Card title="By market" sub="Points, and how far you are from the middle brand of each market. Numbers of two markets are never added."><Table narrow="mid" label="Points by market" columns={['Market', 'Known', 'Liked', 'Bought', 'Looks', 'In the cart', 'Buyers']} widths={['20%']} align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right']} rows={all.data.byMarket.map((m) => { const over = (id: string) => timesOf(m.benchmarks.find((b) => b.id === id)); return { id: m.marketplace, cells: [<b key="b">{marketName(m.marketplace)}</b>, points(m.indices.awareness) ?? '–', points(m.indices.consideration) ?? '–', points(m.indices.sales) ?? '–', over('viewedDetailPageOnly'), over('addToCarts'), over('brandCustomers')] } })} /><p className="ads-small ads-sub">5.3× = five times as many as the middle brand of that market. Each market is measured in its own largest category.</p></Card>,
+        markets: <ByMarket rows={all.data.byMarket} />,
         tree: <Card title="Categories" sub="All categories where Amazon counts your brand. The same buyers are counted at each depth, so these lines are never added."><Table label="Categories" columns={['Category', 'Depth', 'Weeks', 'Known', 'Liked', 'Bought', 'Buyers', '']} widths={['34%']} align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right', 'right']} rows={a.nodes.map((n) => ({ id: n.name, cells: [<b key="b" className="ads-i-long">{nodeWords(n.name)}</b>, n.depth, n.weeks, points(n.latest?.awareness) ?? '–', points(n.latest?.consideration) ?? '–', points(n.latest?.sales) ?? '–', count(n.latest?.brandCustomers), n.name === a.node?.name ? <Tag key="u" tone="info">Used above</Tag> : <Button key="u" size="sm" onClick={() => put({ cat: n.isRoot ? null : n.name })}>Use it</Button>] }))} /></Card>,
       }}</Blocks>}
     </div>
@@ -106,4 +106,14 @@ function OverTime({ weeks, q, put }: { weeks: readonly BrandDay[]; q: URLSearchP
       {(pt(a) || pt(b)) && <p className="ads-small ads-sub">Known, Liked and Bought are points from 0 to 100, not percent.</p>}
     </Card>
   )
+}
+
+const BESIDE = [['viewedDetailPageOnly', 'Looks'], ['addToCarts', 'In the cart'], ['brandCustomers', 'Buyers']] as const
+/** Points of each market, and how far from its middle brand. Amazon sent no middle anywhere: then only the points, and one sentence for it. */
+function ByMarket({ rows }: { rows: BrandStrategy['byMarket'] }) {
+  const of = (m: (typeof rows)[number], id: string) => m.benchmarks.find((b) => b.id === id), far = rows.some((m) => BESIDE.some(([id]) => of(m, id)?.ratio != null))
+  return <Card title="By market" sub={`Points${far ? ', and how far you are from the middle brand of each market' : ' of each market'}. Numbers of two markets are never added.`}>
+    <Table narrow="mid" label="Points by market" columns={['Market', 'Known', 'Liked', 'Bought', ...(far ? BESIDE.map(([, name]) => name) : [])]} widths={[far ? '20%' : '40%']} align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right']} rows={rows.map((m) => ({ id: m.marketplace, cells: [<b key="b">{marketName(m.marketplace)}</b>, ...[m.indices.awareness, m.indices.consideration, m.indices.sales].map((v) => points(v) ?? '–'), ...(far ? BESIDE.map(([id]) => (of(m, id)?.ratio == null ? '–' : timesOf(of(m, id)))) : [])] }))} />
+    <p className="ads-small ads-sub">{far ? '5.3× = five times as many as the middle brand of that market.' : 'Amazon sent no middle brand to stand beside.'} Each market is measured in its own largest category.</p>
+  </Card>
 }

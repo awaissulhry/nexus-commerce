@@ -78,8 +78,8 @@ test.describe('Carriers @outbound', () => {
     await dialog.getByRole('tab', { name: 'Preferences' }).click()
     await expect(dialog.getByRole('switch', { name: 'Show in the rate list' })).toBeVisible()
     await expect(dialog.getByRole('switch', { name: 'Pick a service by destination' })).toBeVisible()
-    await expect(dialog.getByRole('switch', { name: 'Ask for a signature' })).toBeVisible()
-    await expect(dialog.getByText('Saved, not used yet')).toHaveCount(1)
+    // Sendcloud sells a signature as a service of its own: no switch that nothing reads.
+    await expect(dialog.getByRole('switch', { name: 'Ask for a signature' })).toHaveCount(0)
     // #3170: nothing read them, so they are gone.
     await expect(dialog.getByText(/Prefer the (cheapest|fastest)/)).toHaveCount(0)
 
@@ -116,19 +116,12 @@ test.describe('Carriers @outbound', () => {
     await expect(cardButton(page, 'AMAZON_BUY_SHIPPING')).toBeFocused()
   })
 
-  test('a held control is announced and does nothing', async ({ page }) => {
+  test('live or test is said as a setting of the server, with no button for it', async ({ page }) => {
     reseed()
     await open(page, '?carrier=SENDCLOUD')
     const dialog = carrierWindow(page, 'Sendcloud')
-    const held = dialog.getByRole('button', { name: /^Switch to test mode/ })
-    await expect(held).toHaveAttribute('aria-disabled', 'true')
-    await expect(held).toHaveAttribute('aria-description', /^Coming later: test or live labels is a server setting/)
-    const before = page.url()
-    // A real click on it (force: Playwright itself will not click an aria-disabled control).
-    await held.click({ force: true })
-    await expect(dialog).toBeVisible()
-    expect(page.url()).toBe(before)
-    await expect(page.getByRole('dialog', { name: /Disconnect/ })).toHaveCount(0)
+    await expect(dialog.getByText(/it cannot be switched here/)).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /test mode/ })).toHaveCount(0)
   })
 
   test('Disconnect asks once and posts with an Idempotency-Key; Connect Sendcloud puts the keys back', async ({ page }) => {
@@ -418,7 +411,7 @@ test.describe('Carriers @outbound', () => {
     await expect(dialog.getByText('Numbers read again', { exact: true })).toBeVisible()
     await expect(dialog.getByText('Read just now', { exact: true })).toBeVisible()
     // Either the six tiles with the cost note, or the empty state of a window without shipments.
-    await expect(dialog.getByText(/Costs here are not converted to EUR yet|No shipments in the last 7 days\./).first()).toBeVisible()
+    await expect(dialog.getByText(/Average cost|No shipments in the last 7 days\./).first()).toBeVisible()
   })
 
   test('Refresh carrier numbers posts once with its key and says what it rebuilt', async ({ page }) => {

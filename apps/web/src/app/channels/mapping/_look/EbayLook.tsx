@@ -1,6 +1,6 @@
 'use client'
 
-/** eBay look: the frame around our text on eBay (photos, details, policies), and the rules that give an order and a look to many listings. The words come from the product. */
+/** eBay look: the frame around our text on eBay (photos, details, policies), and the rules that give a look to many listings. The words come from the product. */
 import { Tag, SegmentedControl } from '@/design-system/primitives'
 import { EbayDescriptionStudio } from '@/app/products/ebay-flat-file/DescriptionStudio'
 import { usePathname, useRouter, useSearchParams } from '@/lib/workspaces/navigation'
@@ -16,7 +16,7 @@ export function EbayLook() {
     <MappingFrame>
       <div className={s.part}>
         <div className={s.pick}>
-          <SegmentedControl ariaLabel="Part of the eBay look" size="sm" value={part} onChange={go} options={[{ value: 'look', label: 'Look of the text' }, { value: 'order', label: 'Order and rules' }]} />
+          <SegmentedControl ariaLabel="Part of the eBay look" size="sm" value={part} onChange={go} options={[{ value: 'look', label: 'Look of the text' }, { value: 'order', label: 'Rules for many listings' }]} />
           <Tag>Only eBay</Tag>
           {part === 'look' && <span className={s.lead}>A look puts photos, details and your policies around the text of a listing.</span>}
         </div>

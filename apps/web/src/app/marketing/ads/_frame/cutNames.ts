@@ -11,10 +11,10 @@ export interface CutBox { scrollWidth: number; clientWidth: number; scrollHeight
 export const endsInDots = (b: CutBox): boolean =>
   b.overflow !== 'visible' && ((b.textOverflow === 'ellipsis' && b.scrollWidth - b.clientWidth > 1) || (b.lineClamp !== 'none' && b.scrollHeight - b.clientHeight > 1))
 
-/** The bubble over the name: in its middle, inside of the window, and under it only when there is no room above. */
-export function bubbleAt(name: { left: number; width: number; top: number; bottom: number }, bubble: { width: number; height: number }, view: { width: number; height: number }) {
+/** The bubble over the name: in its middle, inside of the window, and under it only when there is no room above. `under`: the other way round, for a field with its label above it. */
+export function bubbleAt(name: { left: number; width: number; top: number; bottom: number }, bubble: { width: number; height: number }, view: { width: number; height: number }, under = false) {
   const middle = name.left + name.width / 2, left = Math.max(8, Math.min(middle - bubble.width / 2, view.width - bubble.width - 8))
-  const below = name.top - bubble.height - 8 < 8 && name.bottom + 8 + bubble.height <= view.height - 8
+  const below = (under || name.top - bubble.height - 8 < 8) && name.bottom + 8 + bubble.height <= view.height - 8
   return { left, top: below ? name.bottom + 8 : Math.max(8, name.top - 8 - bubble.height), arrow: Math.max(10, Math.min(middle - left, bubble.width - 10)), below }
 }
 

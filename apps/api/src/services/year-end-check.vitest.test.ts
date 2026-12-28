@@ -109,9 +109,16 @@ describe('the check beside the year-end sum', () => {
     expect(of2024[0].before.byLocation).toEqual([expect.objectContaining({ units: 121 })])
     // The page says when the sum was really saved: a sum of January is not the one of 31 December.
     const { readYearEndSnapshot, yearEndSaved } = await import('./year-end-snapshot.service.js')
-    const shown = { at: second.snapshotAt.toISOString(), valueEurCents: second.totalValueEurCents }
+    const shown = { at: second.snapshotAt.toISOString(), valueEurCents: second.totalValueEurCents, by: 'system' }
     expect((await inside(() => readYearEndSnapshot(2024)))?.saved).toEqual(shown)
     expect(await inside(() => yearEndSaved(2024))).toEqual(shown)
     expect(await inside(() => yearEndSaved(1999))).toBeNull()
+    // 🔴 Who pressed "Save a snapshot now" is kept, by name; a year from before the column says that nobody kept it.
+    const { snapshotYearEndValuation } = await import('./year-end-snapshot.service.js')
+    await inside(() => db().userProfile.create({ data: { id: 'person-year-end', email: 'anna.year@example.test', displayName: 'Anna Test' } as never }))
+    await inside(() => snapshotYearEndValuation(2023, { by: 'person-year-end' }))
+    expect((await inside(() => yearEndSaved(2023)))?.by).toBe('Anna Test')
+    await inside(() => db().yearEndSnapshot.updateMany({ where: { year: 2023 }, data: { savedBy: null } }))
+    expect((await inside(() => readYearEndSnapshot(2023)))?.saved?.by).toBeNull()
   })
 })
