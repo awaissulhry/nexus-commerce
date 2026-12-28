@@ -9,7 +9,7 @@ import { AdsLink, marketName } from '../../../_frame'
 import type { Touch, Writes } from '../_data/plan'
 import { hourGrid, missedHours, shareIn } from '../_model/hourNumbers'
 import { clickCosts, levelIn, levelSays, nameInText, pushes, type Level, type PriceKit } from '../_model/levels'
-import { at, DAYS, hh, next24, weekWords, type Moment, type Week } from '../_model/week'
+import { at, DAYS, hh, levelThatRuns, next24, weekWords, type Moment, type Week } from '../_model/week'
 import { colour } from './bits'
 
 /** With fewer days of numbers than this, nobody can say yet which hours sell. */
@@ -30,16 +30,18 @@ export function InWords({ week, rest, levels, prices }: { week: Week; rest: stri
 export interface PlanLiveProps {
   week: Week; rest: string; levels: readonly Level[]; prices: PriceKit
   now: Moment; auto: boolean
+  /** Low hours that do not work (`lostLowHours`). */
+  lost: ReadonlySet<string>
   campaigns: number
   touch: { data: Touch | null; error: string | null; loading: boolean }
   writes: { data: Writes | null; error: string | null; loading: boolean }
   /** Why no plan sets anything now; null when they do. */
   engine: string | null
 }
-export function PlanLive({ week, rest, levels, prices, now, auto, campaigns, touch, writes, engine }: PlanLiveProps) {
+export function PlanLive({ week, rest, levels, prices, now, auto, lost, campaigns, touch, writes, engine }: PlanLiveProps) {
   const push = (d: number, h: number) => pushes(levelIn(levels, at(week, rest, d, h)))
   const grid = useMemo(() => hourGrid(touch.data?.hours.cells), [touch.data])
-  const next = next24(week, rest, now), costs = next.map((x) => clickCosts(levelIn(levels, x.key), prices.normal ?? 0))
+  const next = next24(week, rest, now), costs = next.map((x) => clickCosts(levelIn(levels, levelThatRuns(week, rest, lost, x.day, x.hour)), prices.normal ?? 0))
   const known = prices.money && prices.normal != null, fit = shareIn(grid, push), missed = missedHours(grid, push), t = touch.data
   const enough = !!t && t.hours.daysWithData >= ENOUGH_DAYS && fit.orders != null
   const w = writes.data, day = (v: number) => Math.round(v / 7), bidChanges = w ? day(w.byKind.suppress + w.byKind.restore) + day(w.byKind.base) : 0
