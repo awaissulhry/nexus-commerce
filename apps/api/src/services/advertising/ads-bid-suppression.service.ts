@@ -86,8 +86,21 @@ const writeBid = (r: Pick<BidRow, 'entity' | 'id'>, cents: number, opts: BidWrit
     ? updateAdGroupWithSync({ adGroupId: r.id, patch: { defaultBidCents: cents }, ...opts })
     : updateAdTargetWithSync({ adTargetId: r.id, patch: { bidCents: cents }, ...opts })
 
-const saveOnRow = (r: Pick<BidRow, 'entity' | 'id'>, data: { suppressedFromBidCents?: number | null; baseBidFromCents?: number | null }) =>
-  r.entity === 'AD_GROUP' ? prisma.adGroup.update({ where: { id: r.id }, data }) : prisma.adTarget.update({ where: { id: r.id }, data })
+/**
+ * A loop reads all bids of a campaign, then writes them one by one. A bid a person sets in between is a new normal bid, and is
+ * not to be lost under what the loop had read: each write names the row as it was read, and is refused (`changedSince`) when
+ * the row is no longer that. Then the loop reads the row again (a stop), or the next run does.
+ */
+const asRead = (r: BidRow) => ({
+  ...(r.entity === 'AD_GROUP' ? { defaultBidCents: r.bid } : { bidCents: r.bid }), suppressedFromBidCents: r.remembered, ...(r.base !== undefined ? { baseBidFromCents: r.base } : {}),
+})
+const readAgain = async (r: BidRow): Promise<BidRow | undefined> => (r.entity === 'AD_GROUP'
+  ? bidRows([await prisma.adGroup.findUnique({ where: { id: r.id }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true, baseBidFromCents: true } })].flatMap((g) => g ?? []), [])
+  : bidRows([], [await prisma.adTarget.findUnique({ where: { id: r.id }, select: { id: true, adGroupId: true, bidCents: true, suppressedFromBidCents: true, baseBidFromCents: true } })].flatMap((t) => t ?? [])))[0]
+/** Save what a row goes back to, if it still is as it was read. */
+const rememberOnRow = (r: BidRow, suppressedFromBidCents: number) => (r.entity === 'AD_GROUP'
+  ? prisma.adGroup.updateMany({ where: { id: r.id, ...asRead(r) }, data: { suppressedFromBidCents } })
+  : prisma.adTarget.updateMany({ where: { id: r.id, ...asRead(r) }, data: { suppressedFromBidCents } }))
 
 /** Take back a memory saved for a low bid that was not written, if the row still is as it was read. */
 const undoRemember = (r: BidRow, saved: number) =>
@@ -136,17 +149,32 @@ async function writesOf(rows: readonly BidRow[]): Promise<(r: BidRow) => BidWrit
  * Lower these bids to a stop's bid. The bid before is saved first (`keep`: what the row remembers from then on) and again
  * in the same statement as the lower bid, so neither a crash nor a give-back that lands at that moment can leave a low bid
  * with nothing to go back to. One bid that fails never stops the rest. `retry`: a bid Amazon or the gate refused a moment
- * ago waits (waitBeforeRetry).
+ * ago waits (waitBeforeRetry). A row that is no longer as it was read (asRead) is read again and lowered from its new bid: a
+ * stop leaves no bid high.
  */
+const LOOKS = 4
 async function lowerBids(rows: readonly BidRow[], to: (r: BidRow) => number, keep: (r: BidRow) => number, opts: BidWriteOpts, how: { what: string; retry?: boolean }): Promise<{ moved: number; failed: number; waiting: number; refused: Set<string> }> {
   const out = { moved: 0, failed: 0, waiting: 0, refused: new Set<string>() }
   const writes = how.retry ? await writesOf(rows) : null
-  for (const r of rows) {
+  for (const read of rows) {
+    let r = read
     try {
       if (writes && waitBeforeRetry(to(r), writes(r))) { out.waiting++; continue }
-      const remember = keep(r)
-      if (r.remembered !== remember) await saveOnRow(r, { suppressedFromBidCents: remember })
-      const res = await writeBid(r, to(r), { ...opts, lowBid: 'stop', remember: { suppressedFromBidCents: remember } })
+      const lower = async () => {
+        const remember = keep(r)
+        if (r.remembered !== remember && !(await rememberOnRow(r, remember)).count) return null
+        const res = await writeBid(r, to(r), { ...opts, lowBid: 'stop', remember: { suppressedFromBidCents: remember }, expected: asRead({ ...r, remembered: remember }) })
+        return res.changedSince ? null : { remember, res }
+      }
+      let done = await lower(), low = false
+      for (let look = 1; !done && !low && look < LOOKS; look++) {
+        const now = await readAgain(r)
+        low = !now || now.bid <= to(now) // gone, or low already
+        if (!low) { r = now!; done = await lower() }
+      }
+      if (low) continue
+      if (!done) throw new Error('the bid changed at every look')
+      const { remember, res } = done
       if (res.ok) out.moved++
       else if (isStopOver(res)) {
         // Lifted while this ran: the rest is not this stop's to lower any more, and what was remembered for it goes again.
@@ -1114,7 +1142,7 @@ export async function applyBaseBidDelta(
     const { cents: want, reason: why } = held(deltaBidCents(baseline, deltaPct), g.defaultBidCents, g.id)
     if (g.baseBidFromCents != null && g.defaultBidCents === want) continue // already at target
     try {
-      const r = await updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: want }, actor: opts.actor, reason: why, applyImmediately, force: true, remember: remember(g, baseline, want) })
+      const r = await updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: want }, actor: opts.actor, reason: why, applyImmediately, force: true, remember: remember(g, baseline, want), expected: asRead(bidRows([g], [])[0]!) })
       if (r.ok) touched++
     } catch (e) { logger.warn('[base-bid] delta group failed', { adGroupId: g.id, error: (e as Error).message }) }
   }
@@ -1123,7 +1151,7 @@ export async function applyBaseBidDelta(
     const { cents: want, reason: why } = held(deltaBidCents(baseline, deltaPct), t.bidCents, t.adGroupId)
     if (t.baseBidFromCents != null && t.bidCents === want) continue
     try {
-      const r = await updateAdTargetWithSync({ adTargetId: t.id, patch: { bidCents: want }, actor: opts.actor, reason: why, applyImmediately, force: true, remember: remember(t, baseline, want) })
+      const r = await updateAdTargetWithSync({ adTargetId: t.id, patch: { bidCents: want }, actor: opts.actor, reason: why, applyImmediately, force: true, remember: remember(t, baseline, want), expected: asRead(bidRows([], [t])[0]!) })
       if (r.ok) touched++
     } catch (e) { logger.warn('[base-bid] delta target failed', { adTargetId: t.id, error: (e as Error).message }) }
   }
@@ -1165,7 +1193,7 @@ export async function revertBaseBidDelta(
   // left the delta's bid in place and retried every run.
   const boundsOf = due.length ? await giveBackBounds(campaignId, due.map((r) => r.adGroupId)) : null
   const writes = await writesOf(due)
-  let touched = 0, failed = 0, waiting = 0, sent = 0, later = 0
+  let touched = 0, failed = 0, waiting = 0, sent = 0, later = 0, changed = 0
   for (const r of due) {
     if (sent >= (opts.limit ?? Infinity)) { later++; waiting++; continue }
     const was = { baseBidFromCents: base.get(r.id)! }
@@ -1175,8 +1203,9 @@ export async function revertBaseBidDelta(
       if (step.do === 'forget') { await forgetOnRow(r, r.bid, was); touched++; continue }
       if (step.do === 'wait') { waiting++; continue }
       sent++
-      const res = await writeBid(r, back.cents, { actor: opts.actor, reason: back.reason, applyImmediately: opts.applyImmediately ?? true, force: true, lowBid: 'base-back', ...(step.resync ? { forceResync: true } : {}), ...(opts.changeSetId ? { changeSetId: opts.changeSetId } : {}) })
+      const res = await writeBid(r, back.cents, { actor: opts.actor, reason: back.reason, applyImmediately: opts.applyImmediately ?? true, force: true, lowBid: 'base-back', expected: asRead(r), ...(step.resync ? { forceResync: true } : {}), ...(opts.changeSetId ? { changeSetId: opts.changeSetId } : {}) })
       if (res.error === STOPPED_AGAIN) { waiting++; break } // a stop came meanwhile: the next call hands it the baselines
+      if (res.changedSince) { changed++; continue }
       if (res.ok) touched++
       if (res.ok && res.outboundQueueId) waiting++
       else if (res.ok && res.error === 'no_changes' && !(await landedMeanwhile(r, back.cents))) waiting++
@@ -1184,6 +1213,9 @@ export async function revertBaseBidDelta(
       else failed++
     } catch (e) { failed++; logger.warn('[base-bid] revert failed — the baseline is kept, asked again later', { entity: r.entity, id: r.id, error: (e as Error).message }) }
   }
+  // At once, not at the next run: a plan that was deleted has no next run.
+  if (changed && !opts.again) return touched + await revertBaseBidDelta(campaignId, { ...opts, again: true, ...(opts.limit != null ? { limit: Math.max(0, opts.limit - sent) } : {}) })
+  waiting += changed
   if (opts.out) { opts.out.failed += failed; opts.out.waiting += waiting; if (later) opts.out.later = later }
   if (touched) logger.info('[base-bid] reverted delta', { campaignId, touched, waiting, failed })
   return touched
