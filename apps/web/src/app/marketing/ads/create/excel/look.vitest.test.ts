@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askedOf, asksCount, backOf, backParts, goesCount, goesNow, goesWords, linesOf, noteWords, resultOf, sentLine, tooMuch, valueWords, warningsOf, whatWords, type SentRow, type WireJob, type WireLook, type WireRow } from './look'
+import { askedOf, asksCount, backOf, backParts, fileSays, goesCount, goesNow, goesWords, linesOf, noteWords, resultOf, sentLine, tooMuch, valueWords, warningsOf, whatWords, type SentRow, type WireJob, type WireLook, type WireRow } from './look'
 
 const row = (rowIndex: number, p: Partial<WireRow> & { d?: Array<[string, string, string]> }): WireRow => ({ rowIndex, entity: 'Keyword', operation: 'Update', label: 'test jacket', status: 'UPDATE', ...p, diffs: (p.d ?? []).map(([field, current, next]) => ({ field, current, next })) })
 const look = (rows: WireRow[], p: Partial<WireLook> = {}): WireLook => {
@@ -8,6 +8,15 @@ const look = (rows: WireRow[], p: Partial<WireLook> = {}): WireLook => {
 }
 const one = (r: WireRow, p: Partial<WireLook> = {}) => linesOf(look([r], p))[0]!
 const UP = 'Dynamic bids \u2013 up and down', DOWN = 'Dynamic bids \u2013 down only', NONE = new Set<number>()
+
+describe('a file that is not taken', () => {
+  it('says what to do, without the words of the program', () => {
+    const says = ['That is not an .xlsx file (its first bytes are not a ZIP header). CSV support is a separate path.', '.xlsm is accepted for reading elsewhere but not for round-trip upload — macros cannot be preserved.', 'File exceeds the 50 MB upload limit. Split it by campaign type or date range.', 'File has more than 100000 rows. Split it by campaign type or date range.', 'File has 120000 rows on "A"; the limit is 100000. Split it by campaign type or date range.', 'This does not look like a bulksheet: no "Entity" column. Found: x. Download a fresh template and edit that.', 'No data sheet found. Expected a sheet of bulksheet rows alongside README/Dictionary.', 'Refused: ZIP64 archives are not accepted.', 'Validation failed: undefined is not a function'].map(fileSays)
+    for (const s of says) expect(s).not.toMatch(/ZIP|CSV|bulksheet|round-trip|README|template|undefined|Refused/)
+    expect(says.map((s) => s.split('.')[0])).toEqual(['This is not a file of Excel', 'A file with macros (', 'The file is over 50 MB', 'The file has too many lines: 100,000 at most', 'The file has too many lines: 100,000 at most', 'This is not the file that Nexus made', 'This is not the file that Nexus made', 'Nexus cannot read this file', 'Nexus cannot read this file'])
+    expect(fileSays('Another reason')).toBe('Another reason')
+  })
+})
 
 describe('a line in plain words', () => {
   it('a bid ten times higher asks for the comma; a budget says more or less money', () => {

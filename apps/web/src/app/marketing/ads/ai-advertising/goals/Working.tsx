@@ -23,7 +23,7 @@ export function Working({ a, t, held, heldBack, onOpen }: { a: AdsGoalsAnswer; t
   const rows = workingOf(a), alone = rows.filter((r) => r.state === 'alone').length, wait = held ?? (t.busy ? 'One moment…' : null), [all, setAll] = useState(false), [did, setDid] = useState<Row | null>(null), says = accountSays(a.account)
   const off = (list: readonly Row[]) => void t.step(list.map(doingOf), () => 'OFF'), ask = (r: Row) => void t.step([doingOf(r)], () => 'ASK')
   return (
-    <Card title={<span className="ads-row tight"><IconTile tone={rows.length ? 'warning' : 'success'}>{rows.length ? <Bot size={16} aria-hidden /> : <CheckCircle2 size={16} aria-hidden />}</IconTile>{alone ? `${plural(alone, 'thing')} ${alone === 1 ? 'works' : 'work'} alone now` : rows.length ? 'A goal is off, and its rules go on' : 'No goal works alone now'}</span>}
+    <Card title={<span className="ads-row tight ads-nowrap"><IconTile tone={rows.length ? 'warning' : 'success'}>{rows.length ? <Bot size={16} aria-hidden /> : <CheckCircle2 size={16} aria-hidden />}</IconTile>{alone ? `${plural(alone, 'thing')} ${alone === 1 ? 'works' : 'work'} alone now` : rows.length ? 'A goal is off, and its rules go on' : 'No goal works alone now'}</span>}
       sub={rows.length ? 'It does not ask you first. It stays inside your limits. You can end each one here, at once.' : 'Each goal asks you before it changes a bid, a budget or a word.'}
       right={rows.length > 1 ? <Button variant="danger" heldReason={wait} onClick={() => setAll(true)}><CircleStop size={14} aria-hidden /> Switch off…</Button> : undefined}>
       <NewsLine t={t} />
