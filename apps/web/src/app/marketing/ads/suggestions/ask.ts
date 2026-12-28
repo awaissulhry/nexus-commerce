@@ -245,6 +245,23 @@ export function grouped(lines: readonly AdsTodayAsk[], g: Group): AdsTodayAsk[] 
 }
 export { acosOf }
 
+// ── the keys and the links ──
+
+/** What a key does in a list: the questions that wait take an answer; what was said no to, went away or is quiet can come back. */
+export function keyDoes(key: string, view: string): 'next' | 'back' | 'yes' | 'no' | 'quiet' | 'again' | null {
+  if (view === 'alone') return null
+  if (key === 'j' || key === 'k') return key === 'j' ? 'next' : 'back'
+  if (view === 'waiting') return key === 'a' ? 'yes' : key === 'e' ? 'no' : key === 'p' ? 'quiet' : null
+  return key === 'r' && view !== 'you' ? 'again' : null
+}
+const LINKED = { campaign: 'this campaign', group: 'this ad group', portfolio: 'this portfolio', product: 'this product' } as const
+export type Linked = Partial<Record<keyof typeof LINKED, string | null>>
+/** A link asked for one campaign (or ad group, portfolio, product) and nothing in the list is of it: which one, in words; null: it was found, or not asked. */
+export const linkedToNothing = (asked: Linked, all: readonly AdsTodayAsk[]): string | null => {
+  const key = (Object.keys(LINKED) as Array<keyof typeof LINKED>).find((k) => asked[k] && !all.some((a) => a[k]?.id === asked[k]))
+  return key ? LINKED[key] : null
+}
+
 // ── the address ─────────────────────────────────────────────────────────────────────────────────
 
 const OLD_TAB: Readonly<Record<string, string>> = { ai: 'ai', bids: 'bid', 'new-keywords': 'new', negatives: 'block', budget: 'budget', placement: 'place', recommendations: 'all', other: 'other' }

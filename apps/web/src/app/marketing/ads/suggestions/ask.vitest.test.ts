@@ -1,10 +1,11 @@
 /** The questions in words, their filters, their order, and what one yes sends. Made-up names and numbers. */
 import { describe, expect, it } from 'vitest'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
-import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
+import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, keyDoes, linkedToNothing, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
 import { switchedOn } from './columnsBefore'
 import { afterAnswer, linesNow } from '../_shared/waitingList'
 import { stayWords } from './LimitsWindow'
+import { groupHref } from './links'
 import { worth } from './YesBar'
 import { ebayWith, freshAsk, HOW, readPress, requestsOf, shownWith, stillFresh, type AskLine } from './send'
 
@@ -161,5 +162,23 @@ describe('one yes', () => {
   it('one past a limit of their own is asked about first', () => {
     const limits = [{ limit: 'max', reason: 'bid 200¢ exceeds the 150¢ ceiling' }]
     expect(readPress([rule], { answers: [{ status: 200, body: { results: [{ id: 'r1', ok: false, needsConfirmation: { limits } }] } }] }, at).past).toEqual([{ ask: rule, limits }])
+  })
+})
+
+describe('the keys and the links of the list', () => {
+  it('J and K move in every list; R asks again what was said no to, went away or is quiet', () => {
+    expect(['j', 'k', 'a', 'e', 'p', 'r'].map((k) => keyDoes(k, 'waiting'))).toEqual(['next', 'back', 'yes', 'no', 'quiet', null])
+    for (const view of ['no', 'old', 'quiet']) expect(['j', 'a', 'e', 'p', 'r'].map((k) => keyDoes(k, view))).toEqual(['next', null, null, null, 'again'])
+    expect([keyDoes('r', 'you'), keyDoes('j', 'alone'), keyDoes('r', 'alone')]).toEqual([null, null, null])
+  })
+  it('a link about one campaign says when nothing waits there', () => {
+    expect(linkedToNothing({ campaign: 'c9' }, [ask()])).toBe('this campaign')
+    expect(linkedToNothing({ campaign: 'c1', product: 'p1' }, [ask()])).toBeNull()
+    expect(linkedToNothing({ campaign: null, group: null }, [])).toBeNull()
+  })
+  it('a question opens its ad group, with its keyword marked', () => {
+    expect(groupHref(ask({ group: { id: 'g1', name: 'Red' }, target: 't1' }))).toBe('/marketing/ads/campaigns/c1/ad-groups/g1?tab=targets&focus=t1')
+    expect(groupHref(ask({ group: { id: 'g1', name: 'Red' } }))).toBe('/marketing/ads/campaigns/c1/ad-groups/g1?tab=targets')
+    expect([groupHref(ask()), groupHref(ask({ channel: 'ebay', group: { id: 'g1', name: 'Red' } }))]).toEqual([null, null])
   })
 })
