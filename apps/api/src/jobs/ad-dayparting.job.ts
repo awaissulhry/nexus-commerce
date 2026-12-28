@@ -126,7 +126,8 @@ export function readSnapshot(stored: unknown): MultiplierSnapshot {
   return { base, mult, set, ...(later.length ? { later } : {}) }
 }
 
-const scaled = (base: number, mult: number) => Math.max(5, Math.round(base * (1 + mult / 100)))
+/** Under 5¢ a bid is switched off by its price: no hour switches it on. */
+const scaled = (base: number, mult: number) => (base < 5 ? base : Math.max(5, Math.round(base * (1 + mult / 100))))
 
 /**
  * 2d — the snapshot's targets the window still owns: those whose bid now (for a floored campaign, the bid its floor
@@ -167,6 +168,10 @@ async function whoseBids(scheduleId: string, snap: MultiplierSnapshot, rows: rea
     else (await setBySomebodyElse(r.id, now.get(r.id) ?? null, scheduleId) ? out.other : out.window).push(r)
   }
   return out
+}
+/** Another writer's bid stays as it is, so the baseline the window kept for it goes. */
+async function leaveToOthers(other: readonly BidRow[]): Promise<void> {
+  for (const r of other) if (r.baseBidFromCents != null) await prisma.adTarget.updateMany({ where: { id: r.id, bidCents: r.bidCents, baseBidFromCents: r.baseBidFromCents }, data: { baseBidFromCents: null } })
 }
 /** A write of this very bid by another actor, and none by the window's. */
 async function setBySomebodyElse(adTargetId: string, cents: number | null, scheduleId: string): Promise<boolean> {
@@ -225,7 +230,7 @@ async function askWindowAgain(scheduleId: string, snap: MultiplierSnapshot, may:
     if (!due.length || !may()) return 0
     let n = 0
     for (const r of due) {
-      const res = await updateAdTargetWithSync({ adTargetId: r.id, patch: { bidCents: snap.set![r.id]! }, actor, reason: `bid multiplier ${snap.mult}% (asked again: it had not landed)`, applyImmediately: true, forceResync: true, remember: { baseBidFromCents: r.baseBidFromCents! } })
+      const res = await updateAdTargetWithSync({ adTargetId: r.id, patch: { bidCents: snap.set![r.id]! }, actor, reason: `bid multiplier ${snap.mult}% (asked again: it had not landed)`, applyImmediately: true, forceResync: true, ...expectedOf(r), remember: { baseBidFromCents: r.baseBidFromCents! } })
       if (res.ok) n++
     }
     return n
@@ -244,8 +249,7 @@ async function leaveMultiplier(s: { id: string; campaignId: string }, snap: Mult
   const { window, person, other } = await whoseBids(s.id, snap, await readBids(ids), floored)
   // The bid from before the window, or the one a person set inside it (their own bid: nothing to write).
   const owned = [...window, ...person].map((r) => ({ id: r.id, base: r.baseBidFromCents ?? snap.base[r.id], was: r }))
-  // Another writer's bid stays as it is, so the baseline the window kept for it goes.
-  for (const r of other) if (r.baseBidFromCents != null) await prisma.adTarget.updateMany({ where: { id: r.id, baseBidFromCents: r.baseBidFromCents }, data: { baseBidFromCents: null } })
+  await leaveToOthers(other)
   if (floored) {
     for (const o of owned) {
       await prisma.adTarget.updateMany({ where: { id: o.id, suppressedFromBidCents: { not: null }, baseBidFromCents: o.was.baseBidFromCents }, data: { suppressedFromBidCents: o.base, baseBidFromCents: null } })
@@ -441,16 +445,21 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
       }
     } else if (cutOff && !floored && allow('forward')) {
       const rows = await readBids(Object.keys(snap.base))
-      const mine = rows.filter((r) => r.baseBidFromCents === snap.base[r.id] || (r.baseBidFromCents == null && r.bidCents === snap.base[r.id]))
+      // Not reached yet, put back since, or the window's own; a bid another writer set since stays, as at a change of the window.
+      const atBase = (r: BidRow) => r.bidCents === snap.base[r.id] && (r.baseBidFromCents ?? r.bidCents) === snap.base[r.id]
+      const { window, other } = await whoseBids(s.id, snap, rows.filter((r) => !atBase(r)), false)
+      const mine = [...rows.filter(atBase), ...window]
       try {
+        await leaveToOthers(other)
         const n = await applyMultiplier(s.id, { ...Object.fromEntries(mine.map((r) => [r.id, snap.base[r.id]])), ...(await laterBases(snap)) }, effMult!, `bid multiplier ${effMult! >= 0 ? '+' : ''}${effMult}% (finished)`)
         bidsAdjusted += n; writes += n
       } catch (e) { logger.warn('[dayparting] bid multiply not finished', { scheduleId: s.id, error: (e as Error).message }) }
     } else if (action === 'transition' && !floored && allow('forward')) {
       // TRANSITION between two multiplier windows: re-apply from base at new level. 2d — only to the bids the window
       // still owns; a bid a person changed in the window leaves the snapshot and stays as they set it.
-      const owned = (await whoseBids(s.id, snap, await readBids(Object.keys(snap.base)), false)).window.map((r) => r.id)
+      const { window, other } = await whoseBids(s.id, snap, await readBids(Object.keys(snap.base)), false), owned = window.map((r) => r.id)
       try {
+        await leaveToOthers(other)
         const n = await applyMultiplier(s.id, { ...Object.fromEntries(owned.map((id) => [id, snap.base[id]])), ...(await laterBases(snap)) }, effMult, `bid multiplier ${effMult >= 0 ? '+' : ''}${effMult}% (transition)`)
         bidsAdjusted += n; writes += n
         logger.info('[dayparting] bid multiplier transitioned', { scheduleId: s.id, from: snap.mult, to: effMult, targets: n })

@@ -89,7 +89,7 @@ const writeBid = (r: Pick<BidRow, 'entity' | 'id'>, cents: number, opts: BidWrit
 /**
  * A loop reads all bids of a campaign, then writes them one by one. A bid a person sets in between is a new normal bid, and is
  * not to be lost under what the loop had read: each write names the row as it was read, and is refused (`changedSince`) when
- * the row is no longer that. Then the loop reads the row again (a stop), or the next run does.
+ * the row is no longer that. Then the loop looks at the row again, from what it is now.
  */
 const asRead = (r: BidRow) => ({
   ...(r.entity === 'AD_GROUP' ? { defaultBidCents: r.bid } : { bidCents: r.bid }), suppressedFromBidCents: r.remembered, ...(r.base !== undefined ? { baseBidFromCents: r.base } : {}),
@@ -1110,11 +1110,11 @@ export async function finishAdGroupStop(adGroupId: string, opts: { actor: AdsAct
 export async function applyBaseBidDelta(
   campaignId: string, deltaPct: number,
   // W1-5 — `holds`: a run's collector for the bids the ads strategy band held (its run line).
-  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; holds?: BidHoldLog },
+  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; holds?: BidHoldLog; /** Its own second look. */ again?: boolean },
 ): Promise<number> {
   const reason = opts.reason ?? `rank base-bid ${deltaPct >= 0 ? '+' : ''}${deltaPct}%`
   const applyImmediately = opts.applyImmediately ?? true
-  let touched = 0
+  let touched = 0, changed = 0
   // W1-6b — never inside an ad group floored on its own: a base-bid move would lift its floor.
   // Nor on a bid a stop still holds low (its give-back was refused, say): the change would start from the stop's bid.
   const camp = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { marketplace: true } })
@@ -1143,7 +1143,7 @@ export async function applyBaseBidDelta(
     if (g.baseBidFromCents != null && g.defaultBidCents === want) continue // already at target
     try {
       const r = await updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: want }, actor: opts.actor, reason: why, applyImmediately, force: true, remember: remember(g, baseline, want), expected: asRead(bidRows([g], [])[0]!) })
-      if (r.ok) touched++
+      if (r.ok) touched++; else if (r.changedSince) changed++
     } catch (e) { logger.warn('[base-bid] delta group failed', { adGroupId: g.id, error: (e as Error).message }) }
   }
   for (const t of targets) {
@@ -1152,9 +1152,11 @@ export async function applyBaseBidDelta(
     if (t.baseBidFromCents != null && t.bidCents === want) continue
     try {
       const r = await updateAdTargetWithSync({ adTargetId: t.id, patch: { bidCents: want }, actor: opts.actor, reason: why, applyImmediately, force: true, remember: remember(t, baseline, want), expected: asRead(bidRows([], [t])[0]!) })
-      if (r.ok) touched++
+      if (r.ok) touched++; else if (r.changedSince) changed++
     } catch (e) { logger.warn('[base-bid] delta target failed', { adTargetId: t.id, error: (e as Error).message }) }
   }
+  // A row that moved while this ran (a way back that landed, a person's new bid) is looked at once more, from what it is now (its holds are told already).
+  if (changed && !opts.again) return touched + await applyBaseBidDelta(campaignId, deltaPct, { ...opts, holds: undefined, again: true })
   if (touched) logger.info('[base-bid] applied delta', { campaignId, deltaPct, touched })
   return touched
 }

@@ -14,6 +14,7 @@ import { FIELDS } from '@nexus/shared/permissions'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
 import { withWorkspace } from '../lib/workspace-context.js'
+import { installAdsSavesForReader } from '../services/advertising/saves-for-reader.js'
 import { adMoneySeen, ago, asker, fillMoneyWorld, MARGINS, moneySeen, NOBODY, NOW, OWNER, PRICE, reads, SPEND, type Allowed, type Says } from '../test-support/ads-money-rights.js'
 import { NEEDS_MONEY, OLDER_CLOSED, OLDER_HIDDEN } from '../services/advertising/older-money.js'
 import { fillMorePages } from '../test-support/ads-money-rights-more.js'
@@ -294,7 +295,7 @@ beforeAll(async () => {
   app = Fastify()
   app.addHook('onRoute', (r) => { if (r.method === 'GET') found.push(r.url.replace(/^\/api/, '')) })
   app.addHook('onRequest', (request, _reply, done) => { (request as any).__rbacResolved = who; (request as any).authUser = { id: 'u1', roleKeys: [], permissionsVersion: 1 }; void inside(async () => done()) })
-  app.addHook('preSerialization', financialFilterHook)
+  app.addHook('preSerialization', financialFilterHook); installAdsSavesForReader(app)
   for (const f of FILES) await app.register((await import(/* @vite-ignore */ `./${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
 }, 300_000)

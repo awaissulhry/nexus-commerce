@@ -281,6 +281,37 @@ describe('a budget stop that ends', () => {
   })
 })
 
+describe('bids that a person switched off by their price (2 to 4 cents)', () => {
+  const off = async () => { // the first two bids of c1
+    await inside(async () => { await db().adGroup.update({ where: { id: 'c1-g' }, data: { defaultBidCents: 3 } }); await db().adTarget.update({ where: { id: 'c1-k1' }, data: { bidCents: 2 } }) })
+    for (const [id, bid] of [['c1-g', 3], ['c1-k1', 2]] as const) { world.amazon.set(`X-${id}`, bid); wish.set(id, bid) }
+  }
+  it('a price that moves does not switch them on, neither at once nor after a low hour', async () => {
+    const { ACTION_HANDLERS } = (await import('../services/automation-rule.service.js')) as unknown as { ACTION_HANDLERS: Record<string, (...a: unknown[]) => Promise<unknown>> }
+    await import('../services/advertising/automation-action-handlers.js')
+    const price = (oldPriceEur: number, newPriceEur: number) => inside(() => ACTION_HANDLERS.scale_bids_for_price_change!({ type: 'scale_bids_for_price_change', campaignId: 'c1', oldPriceEur, newPriceEur }, {}, { ruleId: 'c0123456789abcdefghijklmn', dryRun: false }))
+    await account('2026-12-28T10:00:00Z'); await off()
+    await price(100, 60); at(now + 6 * MINUTE); await drain() // a rule's change waits some minutes
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 3, 'c1-k1': 2, 'c1-k2': 36, 'c1-k3': 85 })
+    await plan('Low', ['c1'], [low(11, 12)]); await quarter()
+    await price(60, 120); at(now + 6 * MINUTE); await drain()
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 2, 'c1-k1': 2, 'c1-k2': 2, 'c1-k3': 2 })
+    at('2026-12-28T11:00:00Z'); await quarter()
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 3, 'c1-k1': 2, 'c1-k2': 72, 'c1-k3': 170 })
+  })
+
+  it('an hour of the classic multiplier does not switch them on', async () => {
+    const { runDaypartingOnce } = await import('./ad-dayparting.job.js')
+    await account('2026-12-28T10:00:00Z'); await off()
+    await inside(() => db().adSchedule.create({ data: { campaignId: 'c1', name: 'classic', enabled: true, timezone: 'Europe/Rome', windows: [{ startHour: 0, endHour: 12, bidMultiplierPct: -50 }, { startHour: 12, endHour: 24 }] as never } as never }))
+    await inside(() => runDaypartingOnce()); await drain()
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 3, 'c1-k1': 2, 'c1-k2': 30, 'c1-k3': 71 })
+    at('2026-12-28T11:00:00Z'); await inside(() => runDaypartingOnce()); await drain()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hour')
+  })
+})
+
 describe('at most two low times a day', () => {
   it('three low windows: the third start of the day that begins at midnight UTC does not work (the page says these hours: week.ts lostLowHours)', async () => {
     await account('2026-12-29T00:00:00Z')
@@ -375,6 +406,101 @@ describe('a person sets a bid while an engine goes through the bids of the campa
     expect(standsAtAmazon()).toEqual(wanted())
     for (const id of ['c1-k1', 'c1-k3']) expect(world.sent.filter((x) => x.id === `X-${id}`).map((x) => x.cents)).toEqual([1.2, 1.5, 1].map((x) => Math.round(wanted('c1')[id]! * x))) // a keyword nobody touched: once for each level
     await nothingLeft('after the hours')
+  })
+
+  it('an hour of 20 % more comes while the bids of a low hour are landing: every bid gets it at once', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await inside(() => suppressCampaignBids('c1', { actor: ACTOR })); await drain()
+    at(now + HOUR); await inside(() => restoreCampaignBids('c1', { actor: ACTOR })) // on their way, not at Amazon yet
+    meanwhile(read, 1, drain); await inside(() => applyBaseBidDelta('c1', 20, { actor: ACTOR })); await drain()
+    expect(standsAtAmazon()).toEqual(times(1.2))
+    at(now + HOUR); await inside(() => revertBaseBidDelta('c1', { actor: ACTOR })); await drain()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after both hours')
+  })
+
+  const classic = async () => {
+    await account('2026-12-28T10:00:00Z')
+    await inside(() => db().adSchedule.create({ data: { campaignId: 'c1', name: 'classic', enabled: true, timezone: 'Europe/Rome', windows: [{ startHour: 11, endHour: 12, bidMultiplierPct: 20 }, { startHour: 12, endHour: 13, bidMultiplierPct: 50 }, { startHour: 13, endHour: 24 }] as never } as never }))
+  }
+  const runs = async (n: number) => { for (let i = 0; i < n; i++) { await inside(() => runDaypartingOnce()); await drain(); at(now + 15 * MINUTE) } }
+
+  it.each([1, 2, 3])('Amazon had refused the bid of a classic multiplier, and it is asked again: the new bid is the normal one (%i)', async (nth) => {
+    await classic()
+    world.refuses.set('X-c1-k2', 'HTTP 400 INVALID_ARGUMENT bid'); await runs(1); world.refuses.clear()
+    await inside(() => db().$executeRawUnsafe(`UPDATE "AdMutation" SET "createdAt" = "createdAt" - interval '7 hours'`)) // long enough ago to be asked again
+    meanwhile('adMutation.findMany', nth, async () => { await sets('c1-k2', 77)(); await drain() }); await runs(1)
+    expect(wish.get('c1-k2')).toBe(77)
+    for (const clock of ['2026-12-28T11:00:00Z', '2026-12-28T12:00:00Z']) { at(clock); await runs(3) }
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hours')
+  })
+
+  it.each(['in the same hour', 'and the next multiplier comes'] as const)('a rule sets a bid inside an hour of the classic multiplier, %s: it stays, also when a person moves another keyword as the hour begins', async (then) => {
+    await classic()
+    meanwhile(read, 1, async () => { await sets('c1-k2', 77)(); await drain() }); await runs(1)
+    at(now - 14 * MINUTE); await inside(() => updateAdTargetWithSync({ adTargetId: 'c1-k1', patch: { bidCents: 44 }, actor: 'automation:rule-x', applyImmediately: true })); wish.set('c1-k1', 44)
+    at(now + 8 * MINUTE); await drain(); expect(standsAtAmazon('c1')['c1-k1']).toBe(44); at(now + 6 * MINUTE)
+    await runs(2); expect(standsAtAmazon('c1')['c1-k1']).toBe(44)
+    if (then === 'and the next multiplier comes') { at('2026-12-28T11:00:00Z'); await runs(3); expect(standsAtAmazon('c1')['c1-k1']).toBe(44) }
+    at('2026-12-28T12:00:00Z'); await runs(3)
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hours')
+  })
+})
+
+/** One made-up product, advertised in these campaigns. */
+const advertised = (campaigns: readonly string[], totalStock = 5) => inside(async () => {
+  await db().adProductAd.deleteMany({}); await db().product.deleteMany({ where: { sku: 'TEST-CAL-2' } })
+  const product = await db().product.create({ data: { sku: 'TEST-CAL-2', name: 'Test product', basePrice: '20.00', isParent: true, amazonAsin: 'B0TESTCAL2', totalStock } as never })
+  const also = (c: string) => db().adProductAd.create({ data: { adGroupId: `${c}-g`, productId: product.id, asin: 'B0TESTCAL2', sku: 'TEST-CAL-2', externalAdId: `X-${c}-ad` } as never })
+  for (const c of campaigns) await also(c)
+  return { id: product.id as string, also }
+})
+
+describe('the stock check lets go of a campaign', () => {
+  it('in a low hour of its hourly plan: the bids stay low until that hour ends', async () => {
+    vi.stubEnv('NEXUS_ADS_LOW_BID_WATCH', 'act')
+    await account('2026-12-28T16:00:00Z', ['IT', 'IT'])
+    const product = await advertised(['c1', 'c2'], 0)
+    for (const c of ['c1', 'c2']) await inside(() => suppressCampaignBids(c, { actor: 'automation:retail-guard', reason: 'Retail-readiness guard: products unsellable → bids floored (no-pause)' }))
+    await drain(); await plan('Night', ['c1'], [low(23, 24), low(0, 7)])
+    for (const clock of ['2026-12-28T20:00:00Z', '2026-12-28T22:00:00Z']) { at(clock); await quarter(); expect(standsAtAmazon()).toEqual(LOW()) }
+    await inside(() => db().product.update({ where: { id: product.id }, data: { totalStock: 5 } })) // it sells again
+    await inside(() => runLowBidWatchOnce()); await drain() // before the hourly job has its turn
+    expect(standsAtAmazon()).toEqual({ ...LOW('c1'), ...wanted('c2') })
+    at('2026-12-29T05:45:00Z'); await quarter(); expect(standsAtAmazon('c1')).toEqual(LOW('c1'))
+    at('2026-12-29T06:00:00Z'); await quarter(); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the low hour')
+    vi.stubEnv('NEXUS_ADS_LOW_BID_WATCH', '')
+  })
+})
+
+describe('Nexus switches a product plan off by itself, because it reaches too many campaigns', () => {
+  it.each(['min', 'own'])('in an hour of the level %s: the normal bids come back, as when a person switches it off', async (key) => {
+    await account('2026-12-28T10:00:00Z', ['IT', 'IT'])
+    await level('own', { bidMode: 'deltaPct', bidDeltaPct: 40 })
+    const product = await advertised(['c1'])
+    await inside(() => db().productRankPlan.deleteMany({}))
+    await inside(() => db().productRankPlan.create({ data: { id: 'p-many', productId: product.id, marketplace: 'IT', enabled: true, timezone: 'Europe/Rome', defaultTargetKey: 'hold', windows: [{ startHour: 10, endHour: 20, targetKey: key }], maxCampaigns: 1 } as never }))
+    await quarter()
+    expect(standsAtAmazon()).toEqual({ ...(key === 'min' ? LOW('c1') : Object.fromEntries(Object.entries(wanted('c1')).map(([id, bid]) => [id, Math.round(bid * 1.4)]))), ...wanted('c2') })
+    await inside(() => product.also('c2')); await quarter(); await quarter()
+    expect(await inside(() => db().productRankPlan.findUnique({ where: { id: 'p-many' }, select: { enabled: true } }))).toEqual({ enabled: false })
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the plan')
+  })
+
+  it('a bid that something else left raised on the campaign that was one too many is not touched: a person decides that', async () => {
+    await account('2026-12-28T10:00:00Z', ['IT', 'IT'])
+    const product = await advertised(['c1'])
+    await inside(() => db().productRankPlan.deleteMany({}))
+    await inside(() => db().productRankPlan.create({ data: { id: 'p-many', productId: product.id, marketplace: 'IT', enabled: true, timezone: 'Europe/Rome', defaultTargetKey: 'min', windows: [], maxCampaigns: 1 } as never }))
+    await inside(() => applyBaseBidDelta('c2', 40, { actor: 'automation:rank-defend-gone' })); await quarter() // its plan is gone since long
+    const raised = standsAtAmazon('c2'); expect(raised).not.toEqual(wanted('c2'))
+    await inside(() => product.also('c2')); await quarter(); await quarter()
+    expect(standsAtAmazon()).toEqual({ ...wanted('c1'), ...raised })
   })
 })
 

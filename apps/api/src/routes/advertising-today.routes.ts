@@ -45,6 +45,7 @@ import { pressHooks } from '../services/advertising/person-window.js'
 import { DAY, answer, rightsOf } from './advertising-manager.routes.js'
 import { hasPermission } from '../lib/auth/rbac.js'
 import { seesRight } from '../lib/auth/sees-money.js'
+import { noteUnknownFields } from '../services/advertising/known-fields.js'
 
 const QUESTIONS = z.object({ from: z.enum(ADS_TODAY_FROM), view: z.enum(ADS_TODAY_VIEWS).default('waiting'), older: z.enum(['1']).optional().transform((v) => v === '1') })
 const ANSWERS = z.object({
@@ -100,6 +101,7 @@ function mayAutomate(request: FastifyRequest): boolean {
 const seesCosts = (request: FastifyRequest): boolean => rightsOf(request).adSpend && seesRight(request)(FIELDS.financialsCostsView)
 
 const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
+  noteUnknownFields(app) // known-fields.ts
   pressHooks(app)
   app.addHook('preSerialization', async (request, _reply, body) => (rightsOf(request).adSpend ? body : emptied(body)))
   app.get('/advertising/today/questions', (request, reply) => answer(reply, QUESTIONS, request.query, async (q) => { const a = await asksOf(q, q.from === 'asked' ? await inboxViewer(request) : null); return rightsOf(request).adSpend ? a : withoutMoney(a) }))

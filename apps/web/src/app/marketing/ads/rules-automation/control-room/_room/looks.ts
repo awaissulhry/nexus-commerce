@@ -1,6 +1,7 @@
 /** What a person should look at: helpers that are in each other's way, and the lines of the window "Trouble". Pure (`looks.vitest.test.ts`). */
 import type { AdsRoomHelper } from '@nexus/shared/ads-room'
 import { plural } from '../../../_today/values'
+import { ALONE_SAYS } from '../_camps/camps'
 import { waitingSince, type Exception } from '../todayBoard'
 import { ADS, nameOf, TROUBLE } from './model'
 
@@ -51,6 +52,6 @@ export function troubleOf(list: readonly AdsRoomHelper[], found: readonly Except
     const w = KNOWN[e.key]?.(e.count) ?? { title: e.title, button: 'Look', href: e.action?.href ?? `${ADS}/health` }, since = waitingSince(e.since), much = amount(e)
     return { id: e.key, serious: e.severity === 'critical', ...w, says: [much, since && `The oldest waits ${since}`].filter(Boolean).join('. ') }
   })
-  const none: TroubleLine[] = nobody ? [{ id: 'nobody', serious: false, title: `${plural(nobody, 'campaign')} ${nobody === 1 ? 'has' : 'have'} no helper`, says: 'No rule, plan or goal looks after them.', button: 'Show them', href: '#nobody' }] : []
+  const none: TroubleLine[] = nobody ? [{ id: 'nobody', serious: false, title: `Nobody sets the bids of ${plural(nobody, 'campaign')}`, says: ALONE_SAYS, button: 'Show them', href: '#nobody' }] : []
   return [...mine, ...board, ...none].sort((a, b) => Number(b.serious) - Number(a.serious))
 }
