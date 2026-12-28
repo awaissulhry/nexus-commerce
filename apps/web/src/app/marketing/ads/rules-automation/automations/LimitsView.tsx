@@ -26,7 +26,8 @@ interface Ceiling {
   grain: 'CAMPAIGN' | 'LINE' | 'PORTFOLIO' | 'MARKET'
   scopeId: string
   label: string
-  dailyCapCents: number | null
+  /** null: opened, not set yet. Absent: this person may not see it. */
+  dailyCapCents?: number | null
   enabled: boolean
   note: string | null
 }
@@ -158,7 +159,7 @@ export function LimitsView({ scopeOptions, global }: {
             columns={[
               { key: 'scope', label: 'Scope', render: (c) => <>{c.label}</> },
               { key: 'grain', label: 'Grain', render: (c) => <>{GRAIN_WORD[c.grain]}</> },
-              { key: 'cap', label: 'Daily cap', align: 'right', render: (c) => (c.dailyCapCents == null
+              { key: 'cap', label: 'Daily cap', align: 'right', render: (c) => (c.dailyCapCents === undefined ? <i title="You need the permission to see the money of the ads">Hidden</i> : c.dailyCapCents === null
                 ? <i title="Opened but not set — resolves to NO_CEILING; it does NOT mean unlimited.">not set</i>
                 : <>{money(c.dailyCapCents)}</>) },
               { key: 'on', label: 'On', render: (c) => <Toggle checked={c.enabled} aria-label={`Ceiling for ${c.label}`} disabled={busy} onClick={() => void toggle(c)} /> },

@@ -6,6 +6,7 @@ import { CirclePause, ExternalLink, Rocket } from 'lucide-react'
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { Banner, KeyValue, Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { AdsLink, marketName } from '../../_frame'
 import { Card } from '../../_parts/Card'
@@ -17,6 +18,7 @@ import { everyLine } from '../../budget-manager/_data/useCamps'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call, useRead } from '../../rules-automation/dayparting/_data/api'
 import { serverWords } from '../../_shared/serverWords'
+import { NEEDS_MONEY } from '../../_shared/whole'
 
 /** The only thing that really stops the cost on eBay: its ads have a rate and no bid, so there is no "very low". Each campaign is asked for itself, at once. */
 export function EbayPause({ query, onDone, onClose }: { query: Record<string, string>; onDone: () => void; onClose: () => void }) {
@@ -36,10 +38,10 @@ export function EbayPause({ query, onDone, onClose }: { query: Record<string, st
 interface Digest { window: { label: string }; gates: { state: 'off' | 'dry-run' | 'live'; recipientCount: number } }
 /** Who gets the mail and when is set on the server; here a person sees it, reads the letter and can send one now. */
 export function MailWindow({ held, onClose }: { held: string | null; onClose: () => void }) {
-  const read = useRead<Digest>('digest/weekly?mode=previous'), g = read.data?.gates, [sure, setSure] = useState(false), [said, setSaid] = useState<{ ok: boolean; title: string; words: string } | null>(null), [busy, setBusy] = useState(false)
+  const seesMoney = usePermission('financials.adspend.view'), read = useRead<Digest>('digest/weekly?mode=previous'), g = read.data?.gates, [sure, setSure] = useState(false), [said, setSaid] = useState<{ ok: boolean; title: string; words: string } | null>(null), [busy, setBusy] = useState(false)
   const send = async () => { setBusy(true); const a = await call<{ status?: string; recipients?: string[]; reason?: string; error?: string }>('POST', 'digest/weekly/send', { mode: 'previous' }), s = a.body?.status; setBusy(false); setSure(false); setSaid(a.ok && s === 'SENT' ? { ok: true, title: 'It is sent', words: `To ${many(a.body?.recipients?.length ?? 0, 'person', 'people')}.` } : { ok: false, title: s === 'SKIPPED' || s === 'DRY_RUN' ? 'Nothing was sent' : 'It was not sent', words: s === 'SKIPPED' ? 'No address is set on this server.' : s === 'DRY_RUN' ? 'The letter was made, but mails from Nexus are off on this server.' : a.error || 'The mail server did not take it.' }) }
   return (
-    <Modal open onClose={onClose} size="lg" title="Send me this" subtitle="One short letter about the week of your ads, every Monday." footer={<><Button asChild><a href={`${getBackendUrl()}/api/advertising/digest/weekly/preview?mode=previous`} target="_blank" rel="noopener">Look at the letter <ExternalLink size={13} aria-hidden /></a></Button><span className="ads-grow" />{sure ? <><span className="ads-sub">Send it to {many(g?.recipientCount ?? 0, 'person', 'people')} now?</span><Button onClick={() => setSure(false)}>No</Button><Button variant="primary" aria-busy={busy || undefined} heldReason={busy ? 'One moment…' : null} onClick={() => void send()}>Yes, send it</Button></> : <><Button heldReason={held ?? (!g ? 'Reading who gets it' : g.recipientCount ? null : 'No address is set on this server')} onClick={() => setSure(true)}>Send one now…</Button><Button variant="primary" onClick={onClose}>Close</Button></>}</>}>
+    <Modal open onClose={onClose} size="lg" title="Send me this" subtitle="One short letter about the week of your ads, every Monday." footer={<>{seesMoney ? <Button asChild><a href={`${getBackendUrl()}/api/advertising/digest/weekly/preview?mode=previous`} target="_blank" rel="noopener">Look at the letter <ExternalLink size={13} aria-hidden /></a></Button> : <Button heldReason={NEEDS_MONEY}>Look at the letter</Button>}<span className="ads-grow" />{sure ? <><span className="ads-sub">Send it to {many(g?.recipientCount ?? 0, 'person', 'people')} now?</span><Button onClick={() => setSure(false)}>No</Button><Button variant="primary" aria-busy={busy || undefined} heldReason={busy ? 'One moment…' : null} onClick={() => void send()}>Yes, send it</Button></> : <><Button heldReason={held ?? (!g ? 'Reading who gets it' : g.recipientCount ? null : 'No address is set on this server')} onClick={() => setSure(true)}>Send one now…</Button><Button variant="primary" onClick={onClose}>Close</Button></>}</>}>
       <div className="ads-col ads-gap">
         {said && <Banner tone={said.ok ? 'success' : 'warning'} title={said.title}>{said.words}</Banner>}
         {read.error && !g ? <NotRead what="Who gets the letter" onRetry={() => void read.again()}>It goes out as before.</NotRead> : !g ? <ReadingLines rows={3} label="who gets the letter" /> : <>
