@@ -33,7 +33,7 @@ import { asksOf } from '../services/advertising/today/asks.js'
 import { healthNow } from '../services/advertising/today/helpers.js'
 import { IDEAS_BODY, yesToIdeas } from '../services/advertising/today/ideas.js'
 import { judgeNow, kindsNow } from '../services/advertising/today/kinds.js'
-import { logHead, logLines, logOf, type LogQuery } from '../services/advertising/today/log.js'
+import { LOG_SORTS, logHead, logLines, logOf, type LogQuery } from '../services/advertising/today/log.js'
 import { LIMITS_BODY, limitsNow, mark, MARKS_BODY, setLimits } from '../services/advertising/today/marks.js'
 import { runLines, runsOf } from '../services/advertising/today/runs.js'
 import { weekOf, weeksOf } from '../services/advertising/today/weeks.js'
@@ -44,7 +44,7 @@ import { DAY, answer, rightsOf } from './advertising-manager.routes.js'
 import { hasPermission } from '../lib/auth/rbac.js'
 import { seesRight } from '../lib/auth/sees-money.js'
 
-const QUESTIONS = z.object({ from: z.enum(ADS_TODAY_FROM), view: z.enum(ADS_TODAY_VIEWS).default('waiting') })
+const QUESTIONS = z.object({ from: z.enum(ADS_TODAY_FROM), view: z.enum(ADS_TODAY_VIEWS).default('waiting'), older: z.enum(['1']).optional().transform((v) => v === '1') })
 const ANSWERS = z.object({
   say: z.enum(['no', 'quiet', 'again', 'wake', 'done']), days: z.number().int().min(1).max(365).nullable().default(null),
   items: z.array(z.object({ from: z.enum(ADS_TODAY_FROM), ref: z.string().min(1).max(300), label: z.string().max(300).optional() })).min(1).max(1000),
@@ -65,8 +65,8 @@ export function spanOf(q: { from?: string; to?: string }, now = new Date()): { f
 const text = z.string().max(200).optional().transform((s) => s || null)
 const LOG = SPAN.extend({
   hourly: on, channels: list(), markets: list(), at: list(), maker: list(ADS_TODAY_MAKERS), what: list(), went: list(), by: z.string().max(8000).optional().transform((s) => s || null), campaign: text, portfolio: text, product: text, help: list(['better', 'same', 'worse', 'few'] as const), q: z.string().max(200).default(''), back: on, noname: on, noreason: on,
-  page: z.coerce.number().int().min(1).max(1000).default(1), per: z.coerce.number().int().min(1).max(200).default(50),
-}).transform((q): LogQuery => ({ ...spanOf(q), hourly: q.hourly, channels: q.channels.length ? q.channels : null, markets: q.markets.length ? q.markets : null, places: q.at.length ? q.at : null, maker: q.maker, what: q.what, went: q.went, by: q.by, campaign: q.campaign, portfolio: q.portfolio, product: q.product, help: q.help, q: q.q, canBack: q.back, noName: q.noname, noReason: q.noreason, page: q.page, per: q.per }))
+  page: z.coerce.number().int().min(1).max(1000).default(1), per: z.coerce.number().int().min(1).max(200).default(50), sort: z.enum(LOG_SORTS).default('when'), dir: z.enum(['asc', 'desc']).default('desc'),
+}).transform((q): LogQuery => ({ ...spanOf(q), hourly: q.hourly, channels: q.channels.length ? q.channels : null, markets: q.markets.length ? q.markets : null, places: q.at.length ? q.at : null, maker: q.maker, what: q.what, went: q.went, by: q.by, campaign: q.campaign, portfolio: q.portfolio, product: q.product, help: q.help, q: q.q, canBack: q.back, noName: q.noname, noReason: q.noreason, page: q.page, per: q.per, sort: q.sort, dir: q.dir }))
 const personOf = (request: FastifyRequest): string => { const id = (request as { authUser?: { id?: string } }).authUser?.id, asked = request.headers['x-actor-id']; return id ? `user:${id}` : typeof asked === 'string' && asked ? `user:${asked}` : 'operator' }
 
 /** Money under a name the shared list does not have. The sales here are those from ads, so one right opens all of it. */

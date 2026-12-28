@@ -26,13 +26,14 @@ import { SaveBar } from '../../../_parts/SaveBar'
 import { NotRead, ReadingLines } from '../../../_parts/states'
 import { whereAsked } from '../../../_parts/whereAsked'
 import { useAddress } from '../../../_today/useAddress'
+import { useLastPart } from '../../../_today/useLastPart'
 import { listOf, plural } from '../../../_today/values'
 import { money, rowAmounts } from '../todayAmounts'
 import { Campaigns } from '../_camps/Campaigns'
 import { AdsMap } from '../_camps/Map'
 import type { Board } from '../todayBoard'
 import { call, useRead } from '../../dayparting/_data/api'
-import { goesTo, readRoom, showOf, showWord, tabOf, type RoomTab } from './address'
+import { goesTo, readRoom, ROOM_TABS, showOf, showWord, tabOf, type RoomTab } from './address'
 import { ClaudeWindow, CLAUDE_TABS, type ClaudeTab } from './ClaudeWindow'
 import { ClaudeSwitch, Dials, DialWindow } from './Dials'
 import { Helpers } from './Helpers'
@@ -74,6 +75,7 @@ export function ControlRoom() {
   // ── one helper, and what is picked ──
   const one = tab === 'helpers' && openId && openId !== 'claude' ? room?.helpers.find((h) => h.id === openId) ?? null : null, windowed = (list ?? []).filter((h) => /^(rule|ebay|engine):/.test(h.id)).map((h) => h.id), byId = useMemo(() => new Map((room?.helpers ?? []).map((h) => [h.id, h])), [room])
   const inTab = q.get('in'), helperTab: HelperTab = (HELPER_TABS as readonly string[]).includes(inTab ?? '') ? (inTab as HelperTab) : 'what', claudeTab: ClaudeTab = (CLAUDE_TABS as readonly string[]).includes(inTab ?? '') ? (inTab as ClaudeTab) : 'kinds'
+  const keepPart = useLastPart('control-room', 'tab', ROOM_TABS.slice(1), put)
   const open = useCallback((id: string) => put({ tab: null, open: id, in: null, win: null }, true), [put]), shut = () => put({ open: null, in: null, kind: null }), setShow = (s: Show) => put({ show: showWord(s), tab: null }), flip = (s: Exclude<Show, null>) => setShow(tab === 'helpers' && show === s ? null : s)
   const ids = Object.keys(draft), changed = ids.flatMap((id) => { const h = byId.get(id); return h ? [h] : [] })
   const reviewLines = (): LookLine[] => changed.map((h) => { const to = draft[h.id]!; return { change: changeOf(h, to, room![h.channel]), ...stepWays(h, h.step, to) } })
@@ -99,7 +101,7 @@ export function ControlRoom() {
         { label: 'Trouble', value: num(list && (board.data || board.error) ? trouble.length : null, failed), accent: 'var(--nds-danger)', hint: failed ? 'Could not be read' : !list || (!board.data && !board.error) ? 'Reading…' : unread.length ? 'Not all of it was read' : trouble[0]?.title ?? 'Nothing is wrong', onClick: () => put({ win: 'trouble' }, true) },
         { label: 'Campaigns nobody helps', value: num(nobody, !!gaps.error), accent: 'var(--nds-warning)', hint: nobody == null ? (gaps.error ? 'Could not be read' : 'Reading…') : nobody ? nobodyGap?.names[0] ?? 'No rule, plan or goal' : 'Each one has a helper', onClick: () => put({ win: 'nobody' }, true) },
       ]} />
-      <Tabs size="lg" overflow="scroll" ariaLabel="Control room" tabs={[...tabs]} active={tab} onChange={(t) => put({ tab: t === 'helpers' ? null : t, show: null, view: null, open: null, in: null, box: null }, true)} />
+      <Tabs size="lg" overflow="scroll" ariaLabel="Control room" tabs={[...tabs]} active={tab} onChange={(t) => { const part = t === 'helpers' ? null : t; keepPart(part); put({ tab: part, show: null, view: null, open: null, in: null, box: null }, true) }} />
       {tab === 'helpers' && (failed ? <NotRead what="The helpers" onRetry={again}>This does not mean that nobody works. Your helpers go on as before. Nexus tries again every minute.</NotRead> : !room || !list ? <ReadingLines rows={9} label="the helpers" /> : <>
         {unread.length > 0 && <NotRead what={listOf(unread)} onRetry={again}>What was not read is missing in the list. This does not mean that it does nothing.</NotRead>}
         {looks.length > 0 && <Banner tone="warning" title={`${plural(looks.length, 'thing')} to look at`}><ul className="ads-cr-looks">{looks.map((l) => <li key={l.id}><span><b>{l.title}.</b> {l.says}</span><Button size="sm" onClick={() => open(l.helper)}>{l.button}</Button></li>)}</ul></Banner>}

@@ -141,6 +141,12 @@ export function healthOf(alerts: AdsTodayAlerts | null, health: AdsTodayHealth |
   const unread = [...alerts.unread, ...(health ? health.unread : ['stock and helpers'])]
   return { now: Math.max(0, 100 - pulls.reduce((n, p) => n + p.loss, 0)), pulls, unread }
 }
+/** What pulls it down most, in a few words: the tile says it without a press. */
+const PULL: Readonly<Record<string, string>> = { serious: 'serious alerts', look: 'alerts to look at', sold: 'sold out', empty: 'no money left', old: 'old stock', alone: 'no rule runs alone', looks: 'looks that failed' }
+export function pullWords(pulls: readonly Pull[]): string {
+  const by = [...pulls].sort((x, y) => y.loss - x.loss), more = by.length - 2
+  return by.slice(0, 2).map((p) => `−${p.loss} ${PULL[p.id] ?? p.label}`).join(', ') + (more > 0 ? `, and ${more} more` : '')
+}
 export const healthWords = (n: number): string => (n >= 80 ? 'Good' : n >= 50 ? 'Needs a look' : 'Bad')
 
 // ── stock ───────────────────────────────────────────────────────────────────────────────────────

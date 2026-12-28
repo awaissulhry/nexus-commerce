@@ -4,7 +4,7 @@
  * Goals: Nexus builds campaigns for a product and looks after them. First what works without asking, with the buttons that end it; then
  * the numbers, every goal with its step, how they do day by day, and what Nexus did.
  */
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Archive, Plus, Target } from 'lucide-react'
 import type { AdsGoalLine, AdsGoalsAnswer } from '@nexus/shared/ads-goals'
@@ -14,7 +14,7 @@ import { Banner, EmptyState, Listbox, Thumbnail, type MenuItemDef } from '@/desi
 import { Tiles } from '../../_parts/money/Tiles'
 import { modeColumn, type ColDef } from '@/design-system/grid'
 import { DetailModal, EditModeBar, type FilterDimension } from '@/design-system/patterns'
-import { Button, Skeleton, Tag } from '@/design-system/primitives'
+import { Button, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { FEATURES } from '@nexus/shared/permissions'
@@ -34,7 +34,7 @@ import { Asks, asksOf } from './Asks'
 import { listIn } from './address'
 import { Did } from './Did'
 import { GOAL_TABS, GoalWindow, type GoalTab } from './GoalWindow'
-import { chosen, daysOf, goalDoing, heldStep, MODE, modesWords, NO_RANGE, planDoing, searchIn, STATE, sumOf, targetOf, WANT, wantName, worksAt, type Choice } from './goalWords'
+import { chosen, daysOf, FOUR, fourKept, goalDoing, heldStep, MODE, modesWords, NO_RANGE, PICTURE_KEY, planDoing, searchIn, STATE, sumOf, targetOf, WANT, wantName, worksAt, type Choice } from './goalWords'
 import { useGoalActs } from './useGoalActs'
 import { ArchiveGoals, GoneGoals, LookModes, ManyModes, StartGoal } from './windows'
 import { Working } from './Working'
@@ -57,6 +57,9 @@ export function Goals({ q, put, where, markets }: { q: URLSearchParams; put: (ch
   const mayCampaigns = usePermission(FEATURES.adsCampaignsManage), held = mayCampaigns ? null : 'Needs the permission to change campaigns', test = bar.data?.channels.amazon?.testMode === true, again = useRef(read.again); again.current = read.again
   const t = useGoalActs(async () => { noteChange(); again.current(true) }), s = useQuestions({ ready: !!a, view: 'waiting', amazon: { on: true, markets: null }, ebay: NOWHERE, test, paused: !!q.get('open') || q.get('asks') === '1', only: ONLY })
   const [draft, setDraft] = useState<Readonly<Record<string, 'OFF' | 'ASK'>>>({}), [look, setLook] = useState(false), [text, setText] = useState(q.get('q') ?? ''), [many, setMany] = useState<{ what: 'mode' | 'archive'; goals: AdsGoalLine[] } | null>(null), [budget, setBudget] = useState<string[] | null>(null), [gone, setGone] = useState(false), [start, setStart] = useState<string | null>(null)
+  const [four, setFourNow] = useState(true), setFour = (on: boolean, change: AddressChange = {}) => { setFourNow(on); put(on ? { line: null, line2: null } : change); try { window.localStorage.setItem(PICTURE_KEY, JSON.stringify(on ? FOUR : FOUR.filter((k) => k === 'spend' || k === 'acos'))) } catch { /* a private window keeps nothing */ } }
+  // A link that names a number shows the two of that link.
+  useEffect(() => { try { setFourNow(!q.get('line') && !q.get('line2') && fourKept(window.localStorage.getItem(PICTURE_KEY))) } catch { /* it starts with all four */ } }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [spend, setSpend] = useState(NO_RANGE), [acos, setAcos] = useState(NO_RANGE), order = useRef<() => string[]>(() => [])
 
   const idsOf = useCallback((g: Pick<AdsGoalLine, 'planId' | 'rules'>) => new Set([g.planId, ...g.rules.map((r) => r.id)].filter((x): x is string => !!x)), []), knownAsks = !s.reading.length && !s.broken.length
@@ -101,9 +104,9 @@ export function Goals({ q, put, where, markets }: { q: URLSearchParams; put: (ch
       <Tiles metrics={[
         { label: 'Waiting for you', value: knownAsks ? count(waits) : s.broken.length ? 'Not read' : '…', accent: waits ? 'var(--nds-warning)' : 'var(--nds-success)', hint: waits ? 'look, and say yes or no' : 'nothing waits here', ...(waits ? { onClick: () => put({ asks: '1' }, true) } : {}) },
         { label: 'Goals', value: count(a.goals.length), accent: 'var(--nds-primary)', hint: modesWords(a.goals) || (a.goals.length ? 'not started' : `in ${where.words}`) },
-        { label: 'Spend', value: money(main?.now.spendCents, cur, true), hint: others.length ? `and ${others.map((o) => money(o.now.spendCents, o.currency, true)).join(', ')}` : built.some((g) => g.budget.nowCents === undefined) ? NEEDS_MONEY : `up to ${money(built.reduce((n, g) => n + (g.budget.nowCents ?? 0), 0), cur, true)} a day`, delta: against(main?.now.spendCents, main?.before.spendCents, false), onClick: () => put({ line: null }) },
-        { label: 'Sales from ads', value: money(main?.now.salesCents, cur, true), hint: plural(main?.now.orders ?? 0, 'order'), delta: against(main?.now.salesCents, main?.before.salesCents, true), onClick: () => put({ line: 'sales' }) },
-        { label: 'ACoS', value: percent(main?.now.acosPct), hint: main && main.now.acosPct === undefined ? NEEDS_MONEY : a.through ? `numbers up to ${dayWords(a.through)}` : 'no number yet', delta: against(main?.now.acosPct, main?.before.acosPct, false, true), onClick: () => put({ line2: null }) },
+        { label: 'Spend', value: money(main?.now.spendCents, cur, true), hint: others.length ? `and ${others.map((o) => money(o.now.spendCents, o.currency, true)).join(', ')}` : built.some((g) => g.budget.nowCents === undefined) ? NEEDS_MONEY : `up to ${money(built.reduce((n, g) => n + (g.budget.nowCents ?? 0), 0), cur, true)} a day`, delta: against(main?.now.spendCents, main?.before.spendCents, false), onClick: () => setFour(false, { line: null }) },
+        { label: 'Sales from ads', value: money(main?.now.salesCents, cur, true), hint: plural(main?.now.orders ?? 0, 'order'), delta: against(main?.now.salesCents, main?.before.salesCents, true), onClick: () => setFour(false, { line: 'sales' }) },
+        { label: 'ACoS', value: percent(main?.now.acosPct), hint: main && main.now.acosPct === undefined ? NEEDS_MONEY : a.through ? `numbers up to ${dayWords(a.through)}` : 'no number yet', delta: against(main?.now.acosPct, main?.before.acosPct, false, true), onClick: () => setFour(false, { line2: null }) },
       ]} />
       <ListCard<Line> noun="goals" rows={lines} total={a.goals.length} cols={cols} kind="media" pager={lines.length > 50} remember="ads-goals" searchWords="Search a goal" searchIn={searchIn} q={text} onQ={(v) => { setText(v); put({ q: v.trim() || null }) }} order={order} onOpen={(g) => { if (g.id !== TOTALS_ID) go(g.id) }} rowMenu={menu} rowMenuName={(g) => `More for ${g.name}`} onClear={clear}
         handlers={{ onMode: (g: Line, next: string) => setDraft((d) => { const { [g.id]: _, ...rest } = d; return next === g.mode || (next !== 'OFF' && next !== 'ASK') ? rest : { ...rest, [g.id]: next } }) }}
@@ -116,8 +119,11 @@ export function Goals({ q, put, where, markets }: { q: URLSearchParams; put: (ch
         cardSub={(g) => `${wantName(g.aim)}, ${g.market ? marketName(g.market) : 'no market'}`} cardMeta={(g) => (g.state === 'draft' ? <Tag>Not started</Tag> : g.waits ? <Tag tone="info">{plural(g.waits, 'question')}</Tag> : null)} />
       {a.plans.length > 0 && <Card title="Plans without a goal" sub="The Super Wizard and Claude can make a plan that no goal names. It looks after its campaigns the same way."><Table narrow label="Plans without a goal" columns={['Plan', 'Campaigns', 'Step', 'Last 7 days', '']} widths={['38%', '14%', '14%', '16%', '18%']} align={[undefined, 'right', undefined, 'right', 'right']} rows={a.plans.map((p) => { const d = planDoing(p), w = held ?? (t.busy ? 'One moment…' : null); return { id: p.planId, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{p.name}</b><em>{marketName(p.market)}{p.dayLimitCents ? `, all budgets together at most ${money(p.dayLimitCents, p.currency, true)} a day` : ''}</em></span>, count(p.campaigns), <Tag key="t" tone={p.mode === 'AUTO' ? 'warning' : p.mode === 'ASK' ? 'info' : 'neutral'}>{t.acts[d.id]?.busy ? t.acts[d.id]!.words : MODE[p.mode]}</Tag>, plural(p.changes7d, 'change'), <span key="b" className="ads-row tight ads-i-end">{p.mode !== 'OFF' && <Button size="sm" heldReason={w} onClick={() => void t.step([d], () => 'OFF')}>Off</Button>}{p.mode !== 'ASK' && <Button size="sm" heldReason={w} onClick={() => void t.step([d], () => 'ASK')}>Ask me</Button>}</span>] } })} /></Card>}
       {built.length > 0 && <div className="ads-i-split">
-        <Card title="How the goals do" sub={`All campaigns that goals built${others.length ? `, only the markets in ${cur}` : ''}. ${dayWords(a.window.from)} to ${dayWords(a.window.to)}.${hides ? ` Only the orders: ${NEEDS_MONEY.toLowerCase()}.` : ''}`} right={hides ? undefined : <div className="ads-row tight"><Listbox size="sm" width={104} ariaLabel="Left number" value={l} onChange={(v) => put({ line: v === 'spend' ? null : v })} options={Object.entries(METRIC).map(([value, m]) => ({ value, label: m.label }))} /><span className="ads-muted">and</span><Listbox size="sm" width={104} ariaLabel="Right number" value={r} onChange={(v) => put({ line2: v === 'acos' ? null : v })} options={Object.entries(METRIC).map(([value, m]) => ({ value, label: m.label }))} /></div>}>
-          {points.length > 1 ? <Graph data={points} xKey="day" height={286} left={axis(l, 'left')} right={axis(r, 'right')} /> : <p className="ads-sub">The first numbers come one day after a start.</p>}
+        <Card title="How the goals do" sub={`All campaigns that goals built${others.length ? `, only the markets in ${cur}` : ''}. ${dayWords(a.window.from)} to ${dayWords(a.window.to)}.${hides ? ` Only the orders: ${NEEDS_MONEY.toLowerCase()}.` : ''}`} right={hides ? undefined : <div className="ads-row tight">{!four && <><Listbox size="sm" width={104} ariaLabel="Left number" value={l} onChange={(v) => put({ line: v === 'spend' ? null : v })} options={Object.entries(METRIC).map(([value, m]) => ({ value, label: m.label }))} /><span className="ads-muted">and</span><Listbox size="sm" width={104} ariaLabel="Right number" value={r} onChange={(v) => put({ line2: v === 'acos' ? null : v })} options={Object.entries(METRIC).map(([value, m]) => ({ value, label: m.label }))} /></>}<SegmentedControl size="sm" ariaLabel="How many numbers" value={four ? '4' : '2'} onChange={(v) => setFour(v === '4')} options={[{ value: '2', label: 'Two' }, { value: '4', label: 'All four' }]} /></div>}>
+          {points.length > 1 && four && !hides ? <>{/* Money has one scale; a percent and a number of orders each need their own. */}
+            <Graph data={points} xKey="day" height={150} left={axis('spend', 'left')} right={axis('sales', 'left')} />
+            <Graph data={points} xKey="day" height={150} left={{ ...axis('acos', 'left'), axisLabel: METRIC.acos.label }} right={{ ...axis('orders', 'right'), axisLabel: METRIC.orders.label }} /></>
+            : points.length > 1 ? <Graph data={points} xKey="day" height={286} left={axis(l, 'left')} right={axis(r, 'right')} /> : <p className="ads-sub">The first numbers come one day after a start.</p>}
         </Card>
         <Card title="What Nexus did for you" sub={`${plural(built.reduce((n, g) => n + g.changes7d, 0), 'change')} for the goals in 7 days.`} right={<Button size="sm" variant="link" asChild><AdsLink href="/marketing/ads/changelog?maker=goal">All changes</AdsLink></Button>}>
           <Did by={makerIds.slice(0, 200)} days={7} per={5} short held={held} nothing={waits ? `Nothing yet. ${plural(waits, 'question waits', 'questions wait')} for your yes.` : 'Nothing yet. A change stands here as soon as Nexus makes one.'} />

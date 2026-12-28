@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { adsSwitchedOff } from '@nexus/shared/ads-places'
-import { campKey, campsOf, changed, daySums, earnBand, faultOf, faultsOf, loses, maySteps, reviewSteps, shortName, stepsOf, tiles, whoSets, type Camp } from './camps'
+import { campKey, campsOf, changed, daySums, earnBand, faultOf, faultsOf, groupTiles, inGroups, loses, maySteps, reviewSteps, shortName, stepsOf, tiles, whoSets, type Camp } from './camps'
 import { changesOf, changeWords, commitOf, leftOutOf, readDrafts, ruleOf, sizeWords } from './drafts'
 
 const line = (x: Partial<AdsManagerCampaignLine> = {}, settings: object = {}) => ({
@@ -82,6 +82,12 @@ describe('the map and the sums', () => {
   it('tiles fill the box, as big as their money; nothing at all gives no tile', () => {
     const t = tiles([6, 3, 1], { x: 0, y: 0, w: 200, h: 100 }), area = (i: number) => t[i]!.w * t[i]!.h
     expect(Math.round(t.reduce((a, x) => a + x.w * x.h, 0))).toBe(20_000); expect(area(0) / area(2)).toBeCloseTo(6); expect(tiles([0, 0], { x: 0, y: 0, w: 10, h: 10 }).every((x) => x.w === 0)).toBe(true)
+  })
+  it('ad groups are tiles too: each earns or loses by the cost of the product of its campaign, and one that spent nothing can still be pressed', () => {
+    const c = camp(), g = (id: string, x: object = {}) => ({ level: 'groups', key: `AMAZON:${id}`, id, channel: 'AMAZON', market: 'IT', currency: 'EUR', name: `Group ${id}`, status: 'on', campaign: { id: 'c1', name: 'Lumen | IT | Exact' }, numbers: { spendCents: 5_000, acos: 41 }, startBid: { bidCents: 40 }, ...x }) as never
+    const t = groupTiles([g('g1'), g('g2', { numbers: { spendCents: 0, acos: null } }), g('g3', { campaign: { id: 'other', name: 'Not here' } })], [c])
+    expect(t.map((x) => [x.id, x.line.name, x.line.numbers.spendCents, x.earnsTo])).toEqual([['AMAZON:g1', 'Group g1', 5_000, 30], ['AMAZON:g2', 'Group g2', 0, 30]]); expect(earnBand(t[0]!)).toBe(3)
+    expect(tiles(inGroups(t), { x: 0, y: 0, w: 1_000, h: 400 }).every((r) => r.w > 2 && r.h > 2)).toBe(true)
   })
   it('one sum for each currency, without the paused ones', () => {
     expect(daySums([camp(), camp({ status: 'paused' }), camp({ currency: 'GBP' })])).toEqual([{ currency: 'EUR', cents: 1_000 }, { currency: 'GBP', cents: 1_000 }]); expect(shortName('Lumen | IT | Exact', 'Lumen')).toBe('IT · Exact')

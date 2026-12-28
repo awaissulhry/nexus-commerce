@@ -230,6 +230,10 @@ describe('the frame and the pages fit together', () => {
     const all = adsCommands()
     expect(new Set(all.map((c) => c.href)).size).toBe(all.length)
     expect(all.map((c) => c.label)).toContain('Go to Hourly bids (Advertising)')
+    // Pages of before that are a part of another page now: the search still opens them with one press.
+    const to = (word: string) => all.find((c) => c.label.includes(word))?.href.slice(ADS_ROOT.length)
+    expect([to('Excel files'), to('Map of the ads'), to('limits of campaigns'), to('Audiences'), to('Weeks'), to('Rules of rank')]).toEqual(['/create?tab=excel', '/rules-automation/control-room?tab=map', '/rules-automation/control-room?tab=campaigns', '/analytics?tab=audiences', '/changelog?view=weeks', '/rules-automation/keyword-tracker?view=rules'])
+    for (const c of all) expect(pageOf(c.href), c.href).not.toBeNull()
     expect(all.some((c) => c.href.includes('what-works'))).toBe(true); expect(all.some((c) => c.href.endsWith('/ads/settings'))).toBe(true)
   })
 })

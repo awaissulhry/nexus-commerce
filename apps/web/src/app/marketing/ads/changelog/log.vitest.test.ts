@@ -15,6 +15,11 @@ describe('the choice', () => {
     expect([p.get('what'), p.get('maker'), p.get('went'), p.get('q'), p.get('page'), p.get('channels')]).toEqual(['budget,cap,limits_budget,keyword_new,keywords,found', 'rule', 'bad', 'lamp', '3', 'amazon'])
     expect(new URLSearchParams(queryOf(of('what=budget'), {}, true)).has('what')).toBe(false)
   })
+  it('the order a person pressed goes to the server, which sorts all pages; words nobody knows are the newest first', () => {
+    const asked = (q: string) => { const p = new URLSearchParams(queryOf(of(q), {})); return [p.get('sort'), p.get('dir')] }
+    expect([asked('sort=who&dir=asc'), asked('sort=shop'), asked('sort=when&dir=asc'), asked(''), asked('sort=what')]).toEqual([['who', 'asc'], ['shop', 'desc'], ['when', 'asc'], [null, null], [null, null]])
+    expect(isNarrowed(of('sort=who'))).toBe(false)
+  })
   it('one who asks for the hourly plans sees them; words nobody knows are left out', () => { expect(of('maker=plan').hourly).toBe(true); expect([of('maker=nobody,rule').maker, of('what=x').what, of('page=0').page, of('from=today').from]).toEqual([['rule'], [], 1, '2026-03-04']) })
   it('every kind of change the API names stands under one word, and under one only', () => expect(WHAT.flatMap((w) => w.kinds).sort()).toEqual([...ADS_ONE_KINDS].sort()))
   it('links of the pages before open the same thing', () => {

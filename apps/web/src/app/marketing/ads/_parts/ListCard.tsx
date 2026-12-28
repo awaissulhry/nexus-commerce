@@ -93,6 +93,8 @@ export interface ListCardProps<T extends { id: string }> {
   nothing?: ReactNode
   kind?: GridRowKind
   pager?: boolean
+  /** The server sorts, over all its pages: the order now (null: its own), and what a press on a head asks. The columns say `serverSort(...)`. */
+  sorted?: { now: { colId: string; dir: 'asc' | 'desc' } | null; onChange: (s: { colId: string; dir: 'asc' | 'desc' } | null) => void }
   /** Under the rows, when the server turns the pages (`pager` is then false). */
   foot?: ReactNode
   /** On a phone: the place of a column on the card, the line under its title, what stands at its right. */
@@ -111,6 +113,8 @@ function kept(name: string): Kept[] | null {
 }
 const named = <T,>(c: ColDef<T>) => !!c.colId && !!c.headerName?.trim()
 
+/** Columns whose order the server makes: the arrow shows it, and the grid leaves the rows as they came. The others cannot be sorted. The first of `can` is the server's own order: a third press on another head goes back to it. */
+export const serverSort = <T,>(cols: ColDef<T>[], can: readonly string[], now: { colId: string; dir: 'asc' | 'desc' }): ColDef<T>[] => cols.map((c) => (can.includes(c.colId ?? '') ? { ...c, sortable: true, comparator: () => 0, sort: c.colId === now.colId ? now.dir : null, ...(c.colId === can[0] ? { sortingOrder: ['desc', 'asc'] as const } : {}) } as ColDef<T> : { ...c, sortable: false }))
 /** A column is as wide as its own name with what stands beside it (the sort arrow, the button of the menu), so that a press on it never cuts the name. */
 const roomy = <T,>(cols: ColDef<T>[]): ColDef<T>[] => cols.map((c) => (typeof c.width === 'number' && named(c) ? { ...c, width: Math.max(c.width, fitWidth([c.headerName], { min: 0, more: 30 + (c.sortable === false ? 0 : 16) + (c.suppressHeaderMenuButton ? 0 : 24), px: 11.5, weight: 700 })) } : c))
 
@@ -142,7 +146,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const context = useRef<Record<string, unknown>>({}); context.current = p.handlers ?? {}
   const openCard = useRef(p.onOpen), shutRef = useRef(p.shut); openCard.current = p.onOpen; shutRef.current = p.shut
   const opens = !!p.onOpen && p.cardOpens !== false, onCards = useMemo(() => { const cols = withContext(p.cols, context); return opens ? nameOpens(cols, p.card, (r) => openCard.current?.(r), (r) => r.id === TOTALS_ID || !!shutRef.current?.(r)) : { cols, card: p.card } }, [p.cols, p.card, opens])
-  const table = p.table, ticks = useRef(p.picks); ticks.current = p.picks
+  const table = p.table, ticks = useRef(p.picks), sorted = useRef(p.sorted); ticks.current = p.picks; sorted.current = p.sorted
   const saves = !!p.saved, saved = useRef(p.saved); saved.current = p.saved
   useEffect(() => { if (!saves) setLayout(kept(p.remember)) }, [p.remember, saves])
 
@@ -252,7 +256,11 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
       onRowDataUpdated: (e) => grow(e.api), onViewportChanged: (e) => grow(e.api),
       onColumnResized: (e) => { if (e.source === 'uiColumnResized') for (const c of e.columns ?? []) byHand.current.add(c.getColId()); const c = e.api.getColumn('actions'); if (!c) return; buttonsWidth.current = c.getActualWidth(); if (e.source !== 'uiColumnResized') requestAnimationFrame(() => uncut(e.api)) },
       onFirstDataRendered: (e) => { tick(e.api); requestAnimationFrame(() => uncut(e.api)); grow(e.api) },
-      onSortChanged: (e) => { requestAnimationFrame(() => growHeads(e.api)) },
+      onSortChanged: (e) => {
+        requestAnimationFrame(() => growHeads(e.api))
+        if (!sorted.current || e.source !== 'uiColumnSorted') return
+        const c = e.api.getColumnState().find((s) => s.sort); sorted.current.onChange(c ? { colId: c.colId, dir: c.sort as 'asc' | 'desc' } : null)
+      },
       onSelectionChanged: (e) => {
         if (!ticks.current) { setPicked(e.api.getSelectedRows()); return }
         if (e.source === 'api') return
@@ -276,7 +284,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
         {views && <div className="ads-phone-bar">{views}</div>}
         {p.actions && <div className="ads-phone-bar">{p.actions}</div>}
         <GridCardList<T> label={p.noun} rows={p.rows ? first.slice(0, many + (top?.length ?? 0)) : null} rowId={(r) => r.id} columns={[...onCards.cols.filter((c) => !c.hide), ...under, ...more]}
-          fields={{ ...(hasVerbs ? { __menu: { role: 'footer' as const, hideWhileSelecting: true } } : {}), ...(onCards.card ?? {}), ...(p.cardSub ? { __sub: { role: 'subtitle' as const } } : {}) }} count={count} search={search} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta}
+          fields={{ ...(hasVerbs ? { __menu: { role: 'footer' as const, hideWhileSelecting: true } } : {}), ...(onCards.card ?? {}), ...(p.cardSub ? { __sub: { role: 'subtitle' as const } } : {}) }} {...(p.sorted ? { sort: p.sorted.now, onSortChange: p.sorted.onChange } : {})} count={count} search={search} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta}
           state={p.rows && !first.length ? p.nothing : undefined} more={shown.length > many ? { label: `Show ${Math.min(25, shown.length - many)} more`, onMore: () => setPage(page + 1) } : null}
           selection={p.bulk ? { selected: ticked.map((r) => r.id), onChange: (ids) => pick(shown.filter((r) => ids.includes(r.id))), actions: p.bulk(ticked, clear) } : undefined} />
         {p.foot}

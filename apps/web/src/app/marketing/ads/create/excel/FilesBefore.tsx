@@ -3,7 +3,7 @@
 /** The last 25 files for Amazon, and the way back of each. */
 import { useEffect, useMemo, useState } from 'react'
 import { Download, Undo2 } from 'lucide-react'
-import { Banner, EmptyState, Modal, SummaryTable } from '@/design-system/components'
+import { Banner, EmptyState, Listbox, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Tag, ToolbarButton } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
 import { NotRead, ReadingLines } from '../../_parts/states'
@@ -12,16 +12,17 @@ import { count, whenCap } from '../../campaigns/_manager/format'
 import { read, type Read } from '../../rules-automation/_maker/api'
 import { CREATE } from '../_makers/MakerShell'
 import { Planned } from '../_makers/parts'
+import { FILE_ORDERS, inFileOrder, type FileOrder } from './order'
 import { askedOf, BACK_HOURS, backOf, backParts, byName, MOST_LINES, resultOf, type FileJob, type SentRow } from './look'
 
 export type Files = { items: FileJob[] }
 export interface BackAsk { id: string; name: string; /** Known on the page of the file; else they are read. */ rows: SentRow[] | null }
 
 export function FilesBefore({ files, shown, busy, onBack, onChecked }: { files: Read<Files>; /** The file that is open above. */ shown: string | null; busy: boolean; onBack: (a: BackAsk) => void; onChecked: (id: string, name: string | null) => void }) {
-  const items = files.data?.items ?? [], { again } = files, moving = items.some((j) => j.way?.waits || j.status === 'PROCESSING' || j.status === 'APPLYING')
+  const [order, setOrder] = useState<FileOrder>('when-'), items = useMemo(() => inFileOrder(files.data?.items ?? [], order), [files.data, order]), { again } = files, moving = items.some((j) => j.way?.waits || j.status === 'PROCESSING' || j.status === 'APPLYING')
   useEffect(() => { if (!moving) return; const t = setInterval(again, 8000); return () => clearInterval(t) }, [moving, again])
   return (
-    <section className="ads-card"><div className="hd"><div className="t"><h3>Files before</h3><p>The last 25 files for Amazon. Take back works for {BACK_HOURS} hours. The address of “Look” can be sent to somebody.</p></div></div>
+    <section className="ads-card"><div className="hd"><div className="t"><h3>Files before</h3><p>The last 25 files for Amazon. Take back works for {BACK_HOURS} hours. The address of “Look” can be sent to somebody.</p></div>{items.length > 1 && <Listbox size="sm" width={210} ariaLabel="Order of the files" value={order} onChange={(v) => setOrder(v as FileOrder)} options={FILE_ORDERS.map((o) => ({ ...o }))} />}</div>
       {files.state === 'notRead' && !files.data ? <NotRead what="The files of before" onRetry={again}>Nothing is lost.</NotRead> : !files.data ? <ReadingLines rows={3} label="the files of before" />
         : !items.length ? <EmptyState title="No files yet" description="Every file you bring in stands here, with what it changed and the way back." />
           : <Table label="Files" columns={['File', 'When', 'By', 'Changes', 'Result', '']} widths={['27%', '14%', '12%', '9%', '16%', '22%']} align={[undefined, undefined, undefined, 'right', undefined, 'right']} rows={items.map((j) => { const r = resultOf(j), back = backOf(j); return { id: j.id, cells: [
