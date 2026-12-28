@@ -57,7 +57,7 @@ beforeAll(async () => {
     const role = await db().role.create({ data: { key, name: key, permissions } }), membership = await db().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: id, status } })
     await db().workspaceMemberRole.create({ data: { membershipId: membership.id, roleId: role.id } })
   }
-  await person('ann', 'Ann Test', 'ALL', FULL); await person('olga', 'Olga Owner', 'OWNER', []); await person('bob', 'Bob', 'SOME', FULL.slice(0, 4)); await person('carl', 'Carl', 'GONE', FULL, 'removed')
+  await person('ann', 'Ann Test', 'ALL', FULL); await person('olga', 'Olga Owner', 'OWNER', []); await person('bob', 'Bob', 'SOME', FULL.slice(0, 4)); await person('carl', 'Carl', 'GONE', FULL, 'revoked')
   const market = (channel: string, code: string, vatRate: number | null) => db().marketplace.create({ data: { channel, code, name: `${channel} ${code}`, region: 'EU', currency: 'EUR', language: 'it', vatRate, taxInclusive: vatRate != null } })
   await market('AMAZON', 'IT', 22); await market('AMAZON', 'DE', 19); await market('EBAY', 'IT', 22); await market('EBAY', 'FR', null)
   for (const m of ['IT', 'DE']) await db().amazonAdsConnection.create({ data: { profileId: `P-${m}`, marketplace: m, isActive: true, mode: 'sandbox' } })

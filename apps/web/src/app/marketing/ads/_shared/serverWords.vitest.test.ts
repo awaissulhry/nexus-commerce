@@ -31,7 +31,7 @@ describe('a refusal', () => {
     expect(serverWords("A bid of €0.01 is below Amazon's minimum of €0.02 in IT, so nothing was sent to Amazon.", eur)).toBe('€0.01 is under Amazon’s lowest bid, €0.02')
     expect(serverWords('Changed since: now bid 45¢ (the screen showed bid 40¢). Nothing was written, so the newer value stands.', eur)).toBe('Somebody changed it meanwhile. It is €0.45 now, and that stays')
     expect(serverWords('rate 62% exceeds break-even 38% (pass an explicit override with a reason to force)')).toBe('62% is over what a sale earns, 38%. Say why you want it')
-    expect(serverWords('dynamic cap: rate 62% exceeds break-even 38% (pass an explicit override with a reason to force)')).toBe('It is over what a sale earns, 38%. Say why you want it')
+    expect(serverWords('dynamic cap: rate 62% exceeds break-even 38% (pass an explicit override with a reason to force)')).toBe('62% is over what a sale earns, 38%. Say why you want it')
     expect(serverWords('not_found')).toBe('It is not in Nexus any more. Read the page again')
   })
   it('🔴 the same for a person who may not see what a sale earns: the server leaves the number out, and the words stay', () => {

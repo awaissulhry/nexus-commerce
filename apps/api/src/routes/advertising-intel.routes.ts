@@ -5,7 +5,6 @@ import { seesRight } from '../lib/auth/sees-money.js'
 import { changeRefusal, mailRefusal, refusalFor, reportRefusal, takeMail } from '../services/advertising/ads-report-maker.js'
 import { snapshotWithoutMoney, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
-import { FIELDS } from '@nexus/shared/permissions'
 /**
  * Apex C.2 — advertising intelligence routes (profit-native target ACOS).
  *
