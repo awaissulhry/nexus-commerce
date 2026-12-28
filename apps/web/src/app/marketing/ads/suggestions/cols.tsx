@@ -6,6 +6,7 @@ import { CalendarClock, Diamond, LayoutGrid, MessageSquareText, RotateCcw, Shiel
 import type { AdsTodayAsk, AdsTodayKind, AdsTodayShop } from '@nexus/shared/ads-today'
 import type { ColDef } from '@/design-system/grid'
 import { Button, Input, Tag, Tooltip } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { ChannelMark, marketName } from '../_frame'
 import { count, money, percent, whenCap } from '../campaigns/_manager/format'
 import { currencySymbol } from '../rules-automation/bid/_shared/format'
@@ -37,8 +38,8 @@ function NewValue({ a, hands }: { a: AdsTodayAsk; hands: Hands }) {
   )
 }
 function Month({ a }: { a: AdsTodayAsk }) {
-  const m = monthWords(a)
-  if (!m && a.noYes === 'no_money') return <span className="ads-muted" title={NEEDS_MONEY}>–</span>
+  const m = monthWords(a), sees = usePermission('financials.adspend.view')
+  if (!m && (!sees || a.noYes === 'no_money')) return <span className="ads-muted" title={NEEDS_MONEY}>–</span>
   if (!m) return <span className="ads-muted" title={a.numbers ? 'From these numbers no sum for a month can be told' : 'Nobody measured this one, so nothing can be counted'}>No numbers yet</span>
   return <span className="ads-two-line ads-t-end"><b className="ads-num">{a.money!.pure && <Diamond size={10} fill="currentColor" className="ads-t-pure" role="img" aria-label="Pure waste" />}{m.sum}</b><em>{m.under}</em></span>
 }
@@ -50,8 +51,8 @@ export function Name({ a, icon }: { a: AdsTodayAsk; icon: boolean }) {
 export const Sentence = ({ words, more, bad }: { words: string; /** What a pointer reads beside it. */ more?: string; bad?: boolean }) => <Tooltip label={more ? `${words}. ${more}` : words} portal><span className={bad ? 'ads-t-cut ads-t-bad' : 'ads-t-cut'} tabIndex={0}>{words}</span></Tooltip>
 /** A yes that was refused says why here, where there is room for the reason. A reason that is a sentence has both lines; who asks then stands in its words. */
 /** `line`: how many letters stand in one line of its column; a longer reason takes the line of the maker too. */
-const Why = ({ a, told, line = 44 }: { a: AdsTodayAsk; told?: Told; line?: number }) => (told && !told.ok ? <Sentence words={told.words} bad /> : whyWords(a).length > line ? <Sentence words={whyWords(a)} more={byWords(a)} />
-  : <span className="ads-two-line"><span title={plainWords(a.why, { currency: a.currency, shop: shopName(a) }) || whyWords(a)}>{whyWords(a)}</span><em title={byWords(a)}>{byWords(a)}</em></span>)
+const Why = ({ a, told, line = 44 }: { a: AdsTodayAsk; told?: Told; line?: number }) => { const sees = usePermission('financials.adspend.view'); return (told && !told.ok ? <Sentence words={told.words} bad /> : !sees && !a.numbers && !a.why ? <span className="ads-two-line"><span title={NEEDS_MONEY}>Its numbers are hidden from you</span><em title={byWords(a)}>{byWords(a)}</em></span> : whyWords(a).length > line ? <Sentence words={whyWords(a)} more={byWords(a)} />
+  : <span className="ads-two-line"><span title={plainWords(a.why, { currency: a.currency, shop: shopName(a) }) || whyWords(a)}>{whyWords(a)}</span><em title={byWords(a)}>{byWords(a)}</em></span>) }
 /** ACoS beside the goal it is measured against: green under it, red over it. */
 function Acos({ a }: { a: AdsTodayAsk }) {
   const v = acosOf(a)
