@@ -12,6 +12,10 @@
  *   - A conversation is written from its oldest message to its newest. So a message that was READ from eBay proves that every
  *     message before it is here too. An answer Nexus sent itself proves nothing: the buyer may have written just before it.
  *   - The same message twice is one row (thread-store.ts, the unique key on eBay's message id).
+ *   - Nothing is read again and again either: a conversation that the list shows just as it did when it was read is left alone, and a
+ *     notice of eBay that is here stays as it is. (Live, 28 December 2026: the list of notices names no newest message, so the same 150
+ *     were read every 5 minutes, and the start of the read never moved.)
+ *   - Who wrote is asked twice: with `start_time`, and by the newest conversations without it. eBay's filter alone is not trusted.
  *   - One conversation that cannot be read does not stop the others: the account shows it, and the next run tries again.
  *
  * Our own answers written on eBay's page come in as ours, and settle a send Nexus was not sure about.
@@ -39,11 +43,14 @@ const FIRST_READ_DAYS = 30
 /** One run of one account stops here and goes on in the next one: a first read can hold hundreds of conversations. */
 const MAX_CONVERSATIONS_A_RUN = 150
 const MAX_LIST_PAGES = 20
-const MAX_NOTICE_PAGES = 4
+/** The newest conversations, listed without a start time: so many pages of 50 in each run. */
+const MAX_NEWEST_PAGES = 4
 const MAX_MESSAGE_PAGES = 40
 
 export type EbayReadState = 'read' | 'more' | 'connect_again' | 'off' | 'failed'
-export interface EbayReadResult { state: EbayReadState; chats: number; messages: number; words?: string }
+/** How many conversations the lists named: with buyers since the last read, with buyers by the newest ones, and notices of eBay. */
+export interface EbayListed { people: number; newest: number; notices: number }
+export interface EbayReadResult { state: EbayReadState; chats: number; messages: number; listed: EbayListed; words?: string }
 class EbayNameChanged extends Error {
   constructor() { super('eBay shows another name for this account than Nexus knows. Connect the account again.'); this.name = 'EbayNameChanged' }
 }
@@ -119,10 +126,32 @@ async function bringIn(account: EbayMessageAccount, sourceId: string | null, con
   }
   return { isNew, lastInAt }
 }
-/** The conversations that may hold something Nexus does not have: all but those whose newest message was read already. */
-async function toRead(account: EbayMessageAccount, conversations: EbayConversation[]): Promise<EbayConversation[]> {
+/** When something last happened in it, as the list says: its newest message, else the day it began. Null = the list names no time. */
+const momentOf = (c: EbayConversation): Date | null => c.latest?.at ?? c.createdAt
+
+/** How the list showed a conversation when it was read well: by account and conversation, in this process. Empty after a start: one read more. */
+const readAs = new Map<string, string>()
+const READ_AS_MOST = 20_000
+const keyOf = (account: EbayMessageAccount, c: Conversation) => `${account.id}:${c.id}`
+/** What changes in the list when a message comes: the newest message; where the list does not name it, only how many are not opened yet. */
+const looksOf = (c: EbayConversation): string => createHash('sha256').update(JSON.stringify([c.latest && [c.latest.id, c.latest.at?.toISOString() ?? null, c.latest.sender, c.latest.text, c.latest.read], c.unread])).digest('hex')
+const noteRead = (account: EbayMessageAccount, c: EbayConversation): void => {
+  if (readAs.size >= READ_AS_MOST) readAs.clear()
+  readAs.set(keyOf(account, c), looksOf(c))
+}
+
+/**
+ * The conversations that may hold something Nexus does not have: all but those whose newest message was read already, those the list shows
+ * as it did at the last read, and notices of eBay that are here (one letter each; the list names no newest message for them).
+ * `since`: eBay says that something came in these since the last read. Without a newest message in the list that word counts.
+ */
+async function toRead(account: EbayMessageAccount, conversations: EbayConversation[], since: ReadonlySet<string>): Promise<EbayConversation[]> {
   const known = await knownMessages(conversations.flatMap((c) => (c.latest ? [messageId(c.id, c.latest)] : [])))
+  const silent = conversations.filter((c) => c.type === 'FROM_EBAY' && !c.latest).map((c) => threadKeys.ebay(account.id, c.id))
+  const here = new Set(silent.length ? (await prisma.buyerThread.findMany({ where: { threadKey: { in: silent } }, select: { threadKey: true } })).map((t) => t.threadKey) : [])
   return conversations.filter((c) => {
+    if (here.has(threadKeys.ebay(account.id, c.id))) return false
+    if ((c.latest || !since.has(c.id)) && readAs.get(keyOf(account, c)) === looksOf(c)) return false
     const row = c.latest ? known.get(messageId(c.id, c.latest)) : undefined
     const readSince = !!row && !row.readByBuyer && !!c.latest!.read && same(c.latest!.sender, account.signInName)
     return !row?.proof || readSince
@@ -134,20 +163,21 @@ const wordsOf = (error: unknown): string => (error instanceof EbayMessageReadErr
 
 /** One account. Never throws: the outcome stands on its row (MessageSource) and in the result. */
 export async function syncEbay(source: { id: string; connectionId: string; cursorAt: Date | null }, now = new Date()): Promise<EbayReadResult> {
-  const result: EbayReadResult = { state: 'read', chats: 0, messages: 0 }
+  const result: EbayReadResult = { state: 'read', chats: 0, messages: 0, listed: { people: 0, newest: 0, notices: 0 } }
   const account = await ebayMessageAccount(source.connectionId)
   if (!account || !account.signedIn || !account.hasRight) return { ...result, state: 'connect_again' }
   let lastInAt: Date | null = null
   let failed: unknown = null
   const since = new Date((source.cursorAt?.getTime() ?? now.getTime() - FIRST_READ_DAYS * 24 * 60 * MINUTE) - OVERLAP_MS)
 
-  const readAll = async (conversations: EbayConversation[]): Promise<void> => {
-    for (const conversation of await toRead(account, conversations)) {
+  const readAll = async (conversations: EbayConversation[], came: ReadonlySet<string> = new Set()): Promise<void> => {
+    for (const conversation of await toRead(account, conversations, came)) {
       if (result.chats >= MAX_CONVERSATIONS_A_RUN) { result.state = 'more'; return }
       result.chats++
       try {
         const got = await bringIn(account, source.id, conversation, now)
         result.messages += got.isNew
+        noteRead(account, conversation)
         if (got.lastInAt && (!lastInAt || got.lastInAt > lastInAt)) lastInAt = got.lastInAt
       } catch (error) {
         // Gone at eBay between the list and the read: nothing is there to bring in.
@@ -168,8 +198,14 @@ export async function syncEbay(source: { id: string; connectionId: string; curso
       people.push(...rows)
       if (!more) break
     }
-    await readAll([...new Map(people.map((c) => [c.id, c])).values()])
-    await readAll(await newNotices(account, since))
+    const newest = await newestOf(account, 'FROM_MEMBERS', since, source.cursorAt ? MAX_NEWEST_PAGES : MAX_LIST_PAGES)
+    const buyers = new Map([...newest, ...people].map((c) => [c.id, c]))
+    const notices = await newestOf(account, 'FROM_EBAY', since, MAX_NEWEST_PAGES)
+    const came = new Set(people.map((c) => c.id))
+    result.listed = { people: came.size, newest: newest.length, notices: notices.length }
+    // Buyers first: a run stops after 150, and a notice may wait.
+    await readAll([...buyers.values()], came)
+    await readAll(notices)
   } catch (error) {
     failed = error
   }
@@ -183,13 +219,17 @@ export async function syncEbay(source: { id: string; connectionId: string; curso
   return failed ? { ...result, state: 'failed', words: wordsOf(failed) } : result
 }
 
-/** eBay's own notices. Their list takes no start time: the pages end when a page, newest first, reaches older ones. */
-async function newNotices(account: EbayMessageAccount, since: Date): Promise<EbayConversation[]> {
+/**
+ * The conversations of a kind in which something happened since then, listed without a start time (the notices of eBay take none). The pages
+ * end when a page, newest first, reaches older ones. One without any time is kept: `toRead` leaves it alone once it is here.
+ */
+async function newestOf(account: EbayMessageAccount, type: EbayConversation['type'], since: Date, pages: number): Promise<EbayConversation[]> {
   const found: EbayConversation[] = []
-  for (let page = 0; page < MAX_NOTICE_PAGES; page++) {
-    const { rows, more } = await listConversations(account, { type: 'FROM_EBAY', offset: page * 50 })
-    found.push(...rows.filter((c) => !c.latest?.at || c.latest.at >= since))
-    const times = rows.map((c) => c.latest?.at?.getTime() ?? Infinity)
+  for (let page = 0; page < pages; page++) {
+    const { rows, more } = await listConversations(account, { type, offset: page * 50 })
+    // One that began long ago can hold a new message: when the list does not name its newest one, what is not opened yet counts too.
+    found.push(...rows.filter((c) => { const at = momentOf(c); return !at || at >= since || (type === 'FROM_MEMBERS' && !c.latest?.at && (c.unread ?? 0) > 0) }))
+    const times = rows.map((c) => momentOf(c)?.getTime() ?? Infinity)
     const newestFirst = times.every((time, i) => i === 0 || time <= times[i - 1])
     if (!more || (newestFirst && times[times.length - 1] < since.getTime())) break
   }
@@ -197,19 +237,20 @@ async function newNotices(account: EbayMessageAccount, since: Date): Promise<Eba
 }
 
 const running = new Set<string>()
-export interface EbayRunSummary { accounts: number; read: number; more: number; connectAgain: number; off: number; failed: number; chats: number; messages: number; skipped?: boolean }
+export interface EbayRunSummary { accounts: number; read: number; more: number; connectAgain: number; off: number; failed: number; chats: number; messages: number; listed: EbayListed; skipped?: boolean }
 /** Every eBay account of this business. A run that is still busy (a first read) is not started a second time beside itself. */
 export async function syncAllEbay(now = new Date()): Promise<EbayRunSummary> {
-  const summary: EbayRunSummary = { accounts: 0, read: 0, more: 0, connectAgain: 0, off: 0, failed: 0, chats: 0, messages: 0 }
+  const summary: EbayRunSummary = { accounts: 0, read: 0, more: 0, connectAgain: 0, off: 0, failed: 0, chats: 0, messages: 0, listed: { people: 0, newest: 0, notices: 0 } }
   const business = workspaceIdForQuery()
   if (running.has(business)) return { ...summary, skipped: true }
   running.add(business)
   try {
     for (const source of await ensureEbaySources()) {
       summary.accounts++
-      const result: EbayReadResult = source.isOn ? await syncEbay(source, now) : { state: 'off', chats: 0, messages: 0 }
+      const result: EbayReadResult = source.isOn ? await syncEbay(source, now) : { state: 'off', chats: 0, messages: 0, listed: { people: 0, newest: 0, notices: 0 } }
       summary.chats += result.chats
       summary.messages += result.messages
+      for (const kind of ['people', 'newest', 'notices'] as const) summary.listed[kind] += result.listed[kind]
       summary[({ read: 'read', more: 'more', connect_again: 'connectAgain', off: 'off', failed: 'failed' } as const)[result.state]]++
     }
     return summary
