@@ -52,6 +52,8 @@ beforeAll(async () => {
     import('./advertising-intel.routes.js'),
   ])
   app = Fastify()
+  // The owner asks: who may see the money of an answer is tested in ads-money-rights*.
+  app.addHook('onRequest', async (request) => { request.__rbacResolved = { isOwner: true, permissions: new Set() } })
   app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.register(advertisingIntelRoutes, { prefix: '/api' })

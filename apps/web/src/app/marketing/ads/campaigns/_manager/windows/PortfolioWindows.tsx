@@ -84,7 +84,7 @@ export function RenameWindow({ line: p, testMode, onClose, onChanged }: WindowPr
   return (
     <Modal className="am-win" open onClose={onClose} size="sm" title={`A new name for ${p.name}`} subtitle="Amazon gets the new name. Its campaigns stay in it."
       footer={done?.ok ? <><KeepFocus /><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><b>{done.words}</b></span><span className="am-grow" />{name.trim() !== p.name && <Go busy={busy} onClick={() => { setName(p.name); void save(p.name) }}><Undo2 size={14} aria-hidden /> Take back</Go>}<Button variant="primary" onClick={onClose}>Done</Button></> : <><GoesTo to={testMode ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!name.trim() ? 'Type a name first' : name.trim() === p.name ? 'The name is the same as now' : null} onClick={() => void save(name.trim())}>Save the name</Go></>}>
-      <div className="am-col am-gap"><Said done={done} /><Field label="Name"><Input data-autofocus value={name} onChange={(e) => setName(e.target.value)} /></Field></div>
+      <div className="am-col am-gap"><Said done={done} /><Field label="Name">{/* After the save a new text would not be sent: "Done" only closes. */}<Input data-autofocus value={name} disabled={!!done?.ok} onChange={(e) => setName(e.target.value)} /></Field></div>
     </Modal>
   )
 }

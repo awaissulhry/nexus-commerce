@@ -175,6 +175,17 @@ export interface SavedStrategy {
 }
 
 /** The body of a preview or a save (apps/api ads-strategy/write.ts STRATEGY_CHANGE_INPUT). */
+/** What a change sets, by the names that the server takes (null: cleared here). A group goes whole, never as single fields: the history and the rows name its parts in another way. */
+export interface StrategyValues {
+  goal?: string | null; goalNote?: string | null
+  target?: { kind: 'ACOS' | 'TACOS'; pct: number; loPct?: number | null; hiPct?: number | null } | null
+  monthlySpendCapCents?: number | null; minBidCents?: number | null; maxBidCents?: number | null; maxChangePct?: number | null; maxActionsPerRun?: number | null; reviewEveryDays?: number | null
+  protect?: boolean | null
+  harvest?: { minOrders: number; minClicks: number; maxAcosPct: number | null; windowDays: number } | null
+  negate?: { minClicks: number; minSpendCents: number; maxOrders: number; windowDays: number } | null
+  stop?: { method: 'LOW_BIDS'; bidCents?: number | null } | null
+  claudeAutonomy?: Partial<Record<string, ClaudeLevel>> | null
+}
 export interface StrategyChangeBody {
   channel: 'AMAZON'
   market: string
@@ -182,7 +193,7 @@ export interface StrategyChangeBody {
   categoryId?: string
   productId?: string
   op?: 'set' | 'remove'
-  values?: Record<string, unknown>
+  values?: StrategyValues
   clearCampaignTargets?: boolean
   restoreCampaignTargets?: Array<{ campaignId: string; targetAcosPct: number | null }>
   expectVersion?: number

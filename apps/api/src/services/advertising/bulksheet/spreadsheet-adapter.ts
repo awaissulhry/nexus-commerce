@@ -189,7 +189,7 @@ async function loadExcelJS(): Promise<ExcelJSModule> {
 }
 
 /** D5 — hidden sheet holding enum ranges for data validation. */
-const LISTS_SHEET = 'Lists'
+export const LISTS_SHEET = 'Lists'
 
 /**
  * 0-based column index → Excel letter. Deliberately local: the identical helper
