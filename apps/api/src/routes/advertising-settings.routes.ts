@@ -55,7 +55,7 @@ const advertisingSettingsRoutes: FastifyPluginAsync = async (app) => {
   })
   app.get('/advertising/ads-settings/connections', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return readConnections() })
   app.get('/advertising/ads-settings/trust', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return readTrust() })
-  app.post('/advertising/ads-settings/compare', async () => startCompare(async () => { const { runStructuralReconcileCron } = await import('../jobs/ads-structural-reconcile.job.js'); await runStructuralReconcileCron({ byHand: true }) }))
+  app.post('/advertising/ads-settings/compare', async () => startCompare(async (runId) => { const { runStructuralReconcileCron } = await import('../jobs/ads-structural-reconcile.job.js'); await runStructuralReconcileCron({ byHand: true, runId }) }))
   app.post('/advertising/ads-settings/take', async (request, reply) => { const b = TAKE.safeParse(request.body); return b.success ? takeTheirs(b.data.items as Array<{ id: string; seen: string | null }>, personOf(request)) : reply.code(400).send({ error: 'Send the lines to take, 500 at most.' }) })
   app.post('/advertising/ads-settings/take-back', async (request, reply) => { const b = BACK.safeParse(request.body); return b.success ? takeBack(b.data.ids, personOf(request)) : reply.code(400).send({ error: 'Send the lines to take back, 500 at most.' }) })
 }

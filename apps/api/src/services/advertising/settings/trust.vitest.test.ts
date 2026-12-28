@@ -68,11 +68,19 @@ describe('the list and its buttons', () => {
     await inside(() => database.client.cronRun.create({ data: { jobName: 'ads-structural-reconcile', status: 'RUNNING' } as never }))
     expect([await inside(() => startCompare(run)), run.mock.calls.length, (await trust()).compared.running]).toEqual([{ started: false }, 1, true])
   })
-  it('🔴 two presses at the same moment start one comparison: the second one waits until the first one stands in the list', async () => {
-    const { startCompare } = await load()
-    await inside(() => database.client.cronRun.deleteMany({}))
-    const run = vi.fn(async () => { await inside(() => database.client.cronRun.create({ data: { jobName: 'ads-structural-reconcile', status: 'RUNNING' } as never })); await new Promise((r) => setTimeout(r, 300)) })
-    const both = await inside(() => Promise.all([startCompare(run), startCompare(run)]))
-    expect([both.map((b) => b.started).sort(), run.mock.calls.length]).toEqual([[false, true], 1])
-  }, 30_000)
+  it('🔴 two presses at the same moment start one comparison, and it writes its end into the row of the press', async () => {
+    const { startCompare } = await load(), c = database.client.cronRun
+    await inside(() => c.deleteMany({}))
+    const run = vi.fn(async (_id: string) => {}), both = await inside(() => Promise.all([startCompare(run), startCompare(run)])), rows = await inside(() => c.findMany({}))
+    expect([both.map((b) => b.started).sort(), run.mock.calls, rows.map((r) => [r.id, r.status, r.triggeredBy])]).toEqual([[false, true], [[rows[0]!.id]], [[rows[0]!.id, 'RUNNING', 'manual']]])
+    const { recordCronRun } = await import('../../../utils/cron-observability.js')
+    await inside(() => recordCronRun('ads-structural-reconcile', async () => 'campaigns=1 entities=2', { triggeredBy: 'manual', runId: rows[0]!.id }))
+    expect((await inside(() => c.findMany({}))).map((r) => [r.id, r.status, r.outputSummary])).toEqual([[rows[0]!.id, 'SUCCESS', 'campaigns=1 entities=2']])
+  })
+  it('a comparison that could not begin does not stay "running"', async () => {
+    const { startCompare } = await load(), c = database.client.cronRun
+    await inside(() => c.deleteMany({}))
+    expect(await inside(() => startCompare(async () => { throw new Error('no module') }))).toEqual({ started: true })
+    await vi.waitFor(async () => expect((await inside(() => c.findMany({}))).map((r) => [r.status, r.errorMessage])).toEqual([['FAILED', 'no module']]))
+  })
 })
