@@ -11,6 +11,7 @@
  * message, and expiry/revocation honoured per request.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
 let shareCreate = vi.fn()
 let shareFindUnique = vi.fn()
@@ -40,7 +41,10 @@ vi.mock('./ads-report-runner.service.js', () => ({
 }))
 
 let ranFor: (right: string) => boolean = () => true
-const svc = await import('./ads-report-shares.service.js')
+const { createShareLink, resolveShareLink } = await import('./ads-report-shares.service.js')
+/** A request is always of one business: the token of a link is made for it. */
+const inside = <T>(work: () => Promise<T>): Promise<T> => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
+const svc = { createShareLink: (a: Parameters<typeof createShareLink>[0]) => inside(() => createShareLink(a)), resolveShareLink: (token: string) => inside(() => resolveShareLink(token)) }
 
 const row = (over: Partial<Record<string, unknown>> = {}) => ({
   id: 'l1', reportId: 'campaign', label: null,
