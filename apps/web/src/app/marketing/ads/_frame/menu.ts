@@ -233,7 +233,6 @@ export const isCommerceHref = (href: string): boolean => !href.startsWith(`${ADS
  * uses `AdsPage` and is not in this list; the test holds list and pages together.
  */
 export const TRAIL_ONLY: readonly RegExp[] = [
-  /^\/marketing\/ads\/ebay\/automation\/rules\//,
   /^\/marketing\/ads\/rules-automation\/builder(\/|$)/,
   /^\/marketing\/ads\/rules-automation\/fleet(\/|$)/,
 ]
