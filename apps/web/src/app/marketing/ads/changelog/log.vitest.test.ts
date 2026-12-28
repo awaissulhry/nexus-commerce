@@ -42,6 +42,9 @@ describe('a change in words', () => {
     expect(of({ what: 'keyword_new', unit: 'money', after: '40' })).toEqual(['Nothing', '€0.40'])
     expect(of({ what: 'bid', after: null })).toEqual(['–', '–'])
   })
+  it('🔴 an ad that somebody took out at eBay is told as an ad that is gone, so the window asks the right question', () => {
+    expect(beforeAfter(change({ channel: 'ebay', maker: 'shop', went: 'changed_there', what: 'listings_out', unit: 'word', before: 'ad', after: 'gone' }))).toEqual(['An ad', 'Gone'])
+  })
   it('a change by hand does not say that something was looked at', () => {
     const evidence = { metric: 'placementBidding', threshold: 25 }
     expect(factsOf(change({ maker: 'you', evidence }))).toEqual([]); expect(factsOf(change({ maker: 'rule', evidence })).map((f) => f.label)).toEqual(['What it looked at', 'Its limit'])

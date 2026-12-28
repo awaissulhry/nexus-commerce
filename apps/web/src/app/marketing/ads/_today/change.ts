@@ -31,7 +31,9 @@ export const HELP: Readonly<Record<AdsTodayHelp, { word: string; tone: 'positive
 export const helpWords = (h: NonNullable<AdsTodayChange['help']>): string | null => (h.was == null && h.is == null ? null : `ACoS ${h.was == null ? 'no sale' : percent(h.was, 0)} → ${h.is == null ? 'no sale' : percent(h.is, 0)}`)
 
 /** The words of a kind of change are the ones of a campaign's history. */
-const asOne = (c: AdsTodayChange): AdsOneChange => ({ ...c, about: c.name && c.name !== c.campaign?.name ? keywordWords(c.name) : null, who: { kind: 'engine', name: c.by }, shop: 'nexus', back: { can: 'no', why: '' } }) as AdsOneChange
+const THERE: Readonly<Record<string, string>> = { ad: 'An ad', gone: 'Gone' }
+const there = (c: AdsTodayChange, v: string | null): string | null => (c.went === 'changed_there' && v != null ? THERE[v] ?? v : v)
+const asOne = (c: AdsTodayChange): AdsOneChange => ({ ...c, before: there(c, c.before), after: there(c, c.after), about: c.name && c.name !== c.campaign?.name ? keywordWords(c.name) : null, who: { kind: 'engine', name: c.by }, shop: 'nexus', back: { can: 'no', why: '' } }) as AdsOneChange
 /** A note is its first line; the rest stands in its window. */
 export const noteLines = (c: AdsTodayChange): [string, string] => { const [first = '', ...rest] = c.name.split('\n'); return [first, rest.join('\n').trim()] }
 export const titleOf = (c: AdsTodayChange): string => (c.went === 'note' ? noteLines(c)[0] : keywordWords(c.name) || c.campaign?.name || whatWords(asOne(c)))

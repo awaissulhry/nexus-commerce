@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Clock, FileDown, NotebookPen, Undo2 } from 'lucide-react'
+import type { AdsTopBar } from '@nexus/shared/ads-top-bar'
 import { ADS_TODAY_FATE, ADS_TODAY_MAKERS, type AdsTodayChange, type AdsTodayLog, type AdsTodayLogHead, type AdsTodayMaker, type AdsTodayRun, type AdsTodayStep } from '@nexus/shared/ads-today'
 import { Banner, EmptyState } from '@/design-system/components'
 import { Tiles } from '../_parts/money/Tiles'
@@ -31,6 +32,7 @@ import { logCols, Who } from '../_today/changeCols'
 import { ChangeWindow, type WentBack } from '../_today/ChangeWindow'
 import { stepWord } from '../_today/Step'
 import { useAddress, type AddressChange } from '../_today/useAddress'
+import { testModeOf, testWords } from '../_today/testMode'
 import { useLastPart } from '../_today/useLastPart'
 import { plural } from '../_today/values'
 import { useStep } from '../rules-automation/_rules/StepUp'
@@ -59,6 +61,7 @@ const controlCols = (back: Hand<Control>): ColDef<Control>[] => [
 
 export function ChangeLog() {
   const [q, put] = useAddress(fromOld), where = useWhere(), facts = useFrameFacts(), query = useSteadyQuery(where), held = usePermission('ads.campaigns.manage') ? null : 'Needs the permission to change campaigns', heldRules = usePermission('ads.automation.manage') ? null : 'Needs the permission to change ads automation'
+  const bar = useRead<AdsTopBar>('/advertising/top-bar'), inTest = testWords(testModeOf(bar.data), { amazon: where.has('AMAZON'), ebay: where.has('EBAY') })
   const keepPart = useLastPart('changelog', 'view', LATER, put)
   const c = useMemo(() => choiceOf(q), [q]), rawView = q.get('view') ?? 'changes', view = VIEWS.some((v) => v.value === rawView) ? rawView : 'changes', win = q.get('win'), openId = q.get('open'), ready = where.ready && where.list.state !== 'reading', changes = view === 'changes'
   // The words follow the keys at once; the server is asked when the hand rests.
@@ -101,6 +104,7 @@ export function ChangeLog() {
   return (
     <AdsPage where title="Change log" subtitle="Everything that changed your ads: who, why, and a way back." actions={<>{view !== 'weeks' && <Dates value={{ start: new Date(`${c.from}T00:00:00`), end: new Date(`${c.to}T00:00:00`) }} onChange={(d) => choose({ from: ymd(d.start), to: ymd(d.end) })} />}<Button size="sm" onClick={() => put({ win: 'note' }, true)}><NotebookPen size={13} aria-hidden /> Add a note</Button></>}>
       {facts.state?.halted && <Banner tone="danger" title={`Everything is stopped ${sinceWords(facts.state.haltedAt)}`} action={<Button size="sm" onClick={() => setStarting(true)}>Start again</Button>}>Nexus changes nothing alone now. You can still take a change back.</Banner>}
+      {inTest && <Banner tone="warning" title={`Test mode: nothing goes to ${inTest}`}>What you take back or stop here changes in Nexus only.</Banner>}
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner>}
       {view === 'weeks' ? <Weeks where={where} views={VIEWS} asked={q.get('week')} onWeek={(week) => put({ week })} onView={setView} held={held} /> : <>
         <Tiles minTileWidth={200} metrics={[
