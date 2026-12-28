@@ -29,6 +29,9 @@
  *                market's readiness, the SKUs left off for a stuck inbound) into the card's exceptions, stored on the
  *                proposal (exceptionCode = the one the card shows). Those the limit checks do not carry go into the
  *                decision as well, so a send with an exception is never a PASS. A fact not known is NEEDS_PERSON.
+ *   9. Snoozes  a SKU a person snoozed for this From → To (snooze.service.ts) is never proposed: it is logged as skipped, with who,
+ *                until when and why, and that Amazon has none when that is so. `counts.snoozed` / `snoozedOut` say how many. Read
+ *                once for the decisions and once more, under the snooze lock, when the cards are stored.
  * The run never calls Amazon and never writes an FBA quantity. The dry run computes the same and writes nothing.
  *
  * On low stock (FBA v3 FB-5, `runLowStock`): one SKU, run by the rule that owns it, only when the rule AND the business
@@ -71,6 +74,7 @@ import { marketReadiness } from './market-settings.service.js'
 import { capacityForLines, linesLoad, readCapacityState, type FbaCapacityState } from './capacity.service.js'
 import type { FbaCapacityLoad } from '@nexus/shared/fba-capacity'
 import { DEFAULT_CHAIN_DEPS, fbaAutoChainTick, type ChainDeps } from './auto-chain.service.js'
+import { activeSnoozes, lockSnoozeKey, snoozeKey, snoozeWords, type Snooze } from './snooze.service.js'
 
 /* ── what a run reads, so a test can hand in fakes ────────────────────────────────────────────── */
 
@@ -179,6 +183,8 @@ export interface SkuDecision {
   skuLimit?: { max: number; left: number } | null
   sendLimited?: boolean
   dayCut?: { max: number; left: number } | null
+  /** A person snoozed this SKU for this From → To. */
+  snoozed?: boolean
 }
 
 export interface ProposalDraft {
@@ -198,6 +204,8 @@ export interface ProposalDraft {
 export interface RunCounts {
   looked: number; due: number; proposed: number; skipped: number; capped: number; inDraft: number; belowMin: number
   units: number; proposals: number
+  /** SKUs a person snoozed (they are in `skipped` too), and how many of them Amazon has none of. */
+  snoozed: number; snoozedOut: number
 }
 
 export interface RunOutcome {
@@ -216,7 +224,7 @@ export interface RunOutcome {
   proposals: ProposalDraft[]
 }
 
-const ZERO_COUNTS: RunCounts = { looked: 0, due: 0, proposed: 0, skipped: 0, capped: 0, inDraft: 0, belowMin: 0, units: 0, proposals: 0 }
+const ZERO_COUNTS: RunCounts = { looked: 0, due: 0, proposed: 0, skipped: 0, capped: 0, inDraft: 0, belowMin: 0, units: 0, proposals: 0, snoozed: 0, snoozedOut: 0 }
 const BAND_RANK: Record<string, number> = { CRITICAL: 0, HIGH: 1, REORDER: 2, OK: 3 }
 const bandRank = (band: string | null) => (band === null ? 4 : BAND_RANK[band] ?? 4)
 const URGENT = new Set(['CRITICAL', 'HIGH'])
@@ -230,6 +238,9 @@ const minOf = (...mins: Array<number | null | undefined>): number | null => {
   const set = mins.filter((c): c is number => typeof c === 'number' && c > 0)
   return set.length ? Math.max(...set) : null
 }
+
+/** Amazon has none to sell; a number Amazon's read did not give is not a 0. */
+const soldOutAtAmazon = (d: Pick<SkuDecision, 'result'>) => d.result.fbaAvailable === 0 && d.result.skip?.code !== 'AMAZON_NOT_READ'
 
 /** Cut a pack to at most `max` units with the same packing rule (whole cases rounded down). */
 function cutTo(max: number, input: FbaSendQtyInput): FbaPack {
@@ -446,6 +457,14 @@ async function work(
     stuckInbound(rowIds, business?.fbaAutoIgnoreStuckDays ?? 30, now),
     prisma.fbaAutomationProposal.findMany({ where: { status: 'PENDING', market: rule.market, ruleId: { not: rule.id } }, select: { lines: true } }),
   ])
+  // The SKUs a person snoozed for these From → To: never proposed, always logged.
+  const sleepers = await activeSnoozes(prisma, { market: rule.market, fromLocationIds: froms.map((f) => f.id) }, now)
+  const sleepOf = new Map(sleepers.map((s) => [snoozeKey(s.fromLocationId, s.productId), s]))
+  const sleepWords = await snoozeWords(sleepers)
+  const asleep = (d: SkuDecision, s: Snooze, words: (s: Snooze) => string): SkuDecision => ({
+    ...d, ours: null, pack: null, decision: 'SKIP', snoozed: true,
+    reason: `${words(s)}${soldOutAtAmazon(d) ? '. Amazon has none left' : ''}`,
+  })
   const inOtherCard = new Set(otherCards.flatMap((card) => linesOf(card.lines).filter((l) => !l.skipped && l.units > 0).map((l) => l.productId)))
 
   const perSkuCap = capOf(rule.maxUnitsPerSku, business?.fbaAutoMaxUnitsPerSku)
@@ -459,6 +478,8 @@ async function work(
       inputs: { ...input, amazonSays: row.amazonSays, name: row.name, thumbnailUrl: row.thumbnailUrl },
       result, steps, band: result.band, cover: result.fbaCover, need: result.need, ours: null, pack: null, decision: 'OK', reason: null,
     }
+    const sleep = sleepOf.get(snoozeKey(from.id, row.productId))
+    if (sleep) return asleep(d, sleep, sleepWords)
     const facts = factOf.get(row.productId) ?? { id: row.productId, brand: null, productType: null, parentId: null }
     const owner = ownerOf(marketRules, facts)
     if (owner && owner.id !== rule.id && owner.level === 'OFF') return { ...d, decision: 'SKIP', reason: `Rule off: "${owner.name}"` }
@@ -676,19 +697,24 @@ async function work(
     return data
   }
 
-  const first1 = decisions.filter((d) => d.fromLocationId === froms[0].id)
-  const counts: RunCounts = {
-    looked: first1.length,
-    due: first1.filter((d) => d.decision !== 'OK' && d.decision !== 'SKIP').length,
-    proposed: proposals.reduce((n, p) => n + p.skus, 0),
-    skipped: first1.filter((d) => d.decision === 'SKIP').length,
-    capped: decisions.filter((d) => d.decision === 'CAPPED').length,
-    inDraft: first1.filter((d) => d.decision === 'IN_DRAFT').length,
-    belowMin: decisions.filter((d) => d.decision === 'BELOW_MIN').length,
-    units: proposals.reduce((n, p) => n + p.units, 0),
-    proposals: proposals.length,
+  const countNow = (): RunCounts => {
+    const first1 = decisions.filter((d) => d.fromLocationId === froms[0].id)
+    const sleeping = decisions.filter((d) => d.snoozed)
+    return {
+      looked: first1.length,
+      due: first1.filter((d) => d.decision !== 'OK' && d.decision !== 'SKIP').length,
+      proposed: proposals.reduce((n, p) => n + p.skus, 0),
+      skipped: first1.filter((d) => d.decision === 'SKIP').length,
+      capped: decisions.filter((d) => d.decision === 'CAPPED').length,
+      inDraft: first1.filter((d) => d.decision === 'IN_DRAFT').length,
+      belowMin: decisions.filter((d) => d.decision === 'BELOW_MIN').length,
+      units: proposals.reduce((n, p) => n + p.units, 0),
+      proposals: proposals.length,
+      snoozed: new Set(sleeping.map((d) => d.productId)).size,
+      snoozedOut: new Set(sleeping.filter(soldOutAtAmazon).map((d) => d.productId)).size,
+    }
   }
-  const outcome: RunOutcome = { ...base, status: 'DONE', skipReason: opts.dryRun ? checks.reason : null, counts, dataAges: checks.ages, decisions, proposals }
+  const outcome: RunOutcome = { ...base, status: 'DONE', skipReason: opts.dryRun ? checks.reason : null, counts: countNow(), dataAges: checks.ages, decisions, proposals }
   if (opts.dryRun) {
     // The Test answers the verdicts too; nothing is written.
     if (deciding) for (const p of proposals) await checkCard(p, p.lines, null)
@@ -698,6 +724,25 @@ async function work(
   // 6. Store, in one transaction.
   const expiresAt = new Date(now.getTime() + FBA_PROPOSAL_TTL_DAYS * DAY_MS)
   await prisma.$transaction(async (tx) => {
+    // A person may have snoozed or woken a SKU while the run worked it out: from here on they wait for this run.
+    for (const from of [...froms].sort((a, b) => a.id.localeCompare(b.id))) await lockSnoozeKey(tx, from.id, rule.market)
+    const nowAsleep = await activeSnoozes(tx, { market: rule.market, fromLocationIds: froms.map((f) => f.id) }, now)
+    const late = nowAsleep.filter((s) => !sleepOf.has(snoozeKey(s.fromLocationId, s.productId)))
+    if (late.length) {
+      const lateOf = new Map(late.map((s) => [snoozeKey(s.fromLocationId, s.productId), s]))
+      for (const [i, d] of decisions.entries()) {
+        const sleep = lateOf.get(snoozeKey(d.fromLocationId, d.productId))
+        if (sleep) decisions[i] = asleep(d, sleep, (s) => `Snoozed by a person while this run worked: ${s.reason}`)
+      }
+      for (const p of proposals.splice(0)) {
+        p.lines = p.lines.filter((line) => !lateOf.has(snoozeKey(p.fromLocationId, line.productId)))
+        Object.assign(p, totalsOf(p.lines))
+        if (p.skus > 0) proposals.push(p)
+      }
+    }
+    const counts = countNow()
+    outcome.counts = counts
+    const sleepingFrom = (fromLocationId: string) => new Set(nowAsleep.filter((s) => s.fromLocationId === fromLocationId).map((s) => s.productId))
     if (decisions.length) {
       await tx.fbaAutomationSkuSnapshot.createMany({
         data: decisions.map((d) => {
@@ -713,7 +758,7 @@ async function work(
       })
     }
     for (const p of proposals) {
-      const card = await (only ? addToOpenCard : storeCard)(tx, rule, runId!, runDay, p, expiresAt)
+      const card = await (only ? addToOpenCard : storeCard)(tx, rule, runId!, runDay, p, expiresAt, sleepingFrom(p.fromLocationId))
       if (deciding) {
         await tx.fbaSendDecision.create({ data: await checkCard(p, card.lines, card.id) })
         // FB-13: the card's exceptions as at this run; a fresh run clears an earlier pick (its facts are new).
@@ -751,9 +796,11 @@ async function capsOf(decisions: readonly SkuDecision[], deps: RunDeps): Promise
 
 /**
  * One card: under the rule + From + market lock, the open card of the same status is EXPIRED and this one made. A
- * PENDING card takes over every line a person edited or skipped on the one it replaces, unchanged.
+ * PENDING card takes over every line a person edited or skipped on the one it replaces, unchanged. `asleep` = the SKUs snoozed
+ * for this From → To now: a line that was skipped with a snooze goes on only while the SKU sleeps, and no other line of a
+ * sleeping SKU goes on.
  */
-async function storeCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p: ProposalDraft, expiresAt: Date): Promise<{ id: string; lines: FbaProposalLine[] }> {
+async function storeCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p: ProposalDraft, expiresAt: Date, asleep: ReadonlySet<string>): Promise<{ id: string; lines: FbaProposalLine[] }> {
   await lockProposalKey(tx, rule.id, p.fromLocationId, rule.market)
   const open = await tx.fbaAutomationProposal.findMany({
     where: { ruleId: rule.id, fromLocationId: p.fromLocationId, market: rule.market, status: p.status },
@@ -761,7 +808,9 @@ async function storeCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p
   })
   let lines = p.lines
   if (p.status === 'PENDING') {
-    const kept = open.flatMap((card) => linesOf(card.lines)).filter((line) => line.editedBy || line.skipped)
+    const kept = open.flatMap((card) => linesOf(card.lines)).filter((line) => (line.skipped
+      ? !line.snoozed || asleep.has(line.productId)
+      : !!line.editedBy && !asleep.has(line.productId)))
     if (kept.length) {
       const byId = new Map(kept.map((line) => [line.productId, line]))
       lines = [...lines.map((line) => byId.get(line.productId) ?? line), ...kept.filter((line) => !lines.some((l) => l.productId === line.productId))]
@@ -786,20 +835,21 @@ async function storeCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p
 /**
  * On low stock: the line(s) go onto the rule's open PENDING card of this From + market; with none open, a new card. An
  * unedited line of the same SKU is replaced by the fresh one; a line a person edited, skipped, or that went into a draft
- * stays as it is. The open card is never expired here (the nightly card keeps its other SKUs).
+ * stays as it is — but for a line that was skipped with a snooze that is over: its fresh one takes its place. The open card is
+ * never expired here (the nightly card keeps its other SKUs).
  */
-async function addToOpenCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p: ProposalDraft, expiresAt: Date): Promise<{ id: string; lines: FbaProposalLine[] }> {
+async function addToOpenCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p: ProposalDraft, expiresAt: Date, asleep: ReadonlySet<string>): Promise<{ id: string; lines: FbaProposalLine[] }> {
   await lockProposalKey(tx, rule.id, p.fromLocationId, rule.market)
   const open = await tx.fbaAutomationProposal.findFirst({
     where: { ruleId: rule.id, fromLocationId: p.fromLocationId, market: rule.market, status: 'PENDING' },
     orderBy: { createdAt: 'desc' }, select: { id: true, lines: true },
   })
-  if (!open) return storeCard(tx, rule, runId, runDay, p, expiresAt)
+  if (!open) return storeCard(tx, rule, runId, runDay, p, expiresAt, asleep)
   const lines = [...linesOf(open.lines)]
   for (const line of p.lines) {
     const at = lines.findIndex((l) => l.productId === line.productId)
     if (at === -1) lines.push(line)
-    else if (!lines[at].editedBy && !lines[at].skipped && !lines[at].inDraft) lines[at] = line
+    else if (lines[at].skipped ? lines[at].snoozed && !asleep.has(line.productId) : !lines[at].editedBy && !lines[at].inDraft) lines[at] = line
   }
   const totals = totalsOf(lines)
   await tx.fbaAutomationProposal.update({ where: { id: open.id }, data: { lines: lines as unknown as Prisma.InputJsonValue, units: totals.units, skus: totals.skus } })
@@ -887,6 +937,7 @@ export async function fbaAutomationTick(now: Date = new Date(), deps: RunDeps = 
     if (done.has(`sched:${rule.id}:${day}`)) continue
     const outcome = await runRule(rule.id, { kind: 'SCHEDULED', now }, deps)
     tally[outcome.status] = (tally[outcome.status] ?? 0) + 1
+    if (outcome.counts.snoozed) tally.SNOOZED = (tally.SNOOZED ?? 0) + outcome.counts.snoozed
   }
   const words = Object.entries(tally).map(([k, v]) => `${k.toLowerCase()}=${v}`).join(' ')
   // FB-17: the Auto chain (parcels only), behind its own gate (server switch, kill switch, levels); else it says why.

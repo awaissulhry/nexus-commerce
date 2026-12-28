@@ -20,7 +20,7 @@ import { Button, Input, SegmentedControl, Textarea, Toggle } from '@/design-syst
 import { getBackendUrl } from '@/lib/backend-url'
 import { newTapKey } from '../_receive/receiveModel'
 import {
-  SCRAP_PICKS, clampTake, doneWords, euro, keyOf, lineAnswerWords, passBody, passTitle, pickReason, planCents, planOf, planUnits, scrapBody,
+  SCRAP_PICKS, claimedAmongPassed, claimedAmongScrapped, clampTake, doneWords, euro, keyOf, lineAnswerWords, passBody, passTitle, pickReason, planCents, planOf, planUnits, scrapBody, scrapClaim,
   scrapTitle, tapKeys, unitsIn, type PlanLine, type QcBucket, type QcRow, type TapKeys,
 } from './qcModel'
 import s from './qc.module.css'
@@ -86,6 +86,10 @@ export function QcDecideDialog({ kind, bucket: start, rows, held, onClose, onDon
   const units = planUnits(plan)
   const money = planCents(plan)
   const moneyWords = `${euro(money.cents)}${money.unpriced ? ` + ${money.unpriced} ${money.unpriced === 1 ? 'line' : 'lines'} not priced` : ''}`
+  const claim = scrapClaim(plan, bucket)
+  const claimWords = `${euro(claim.cents)}${claim.unpriced ? ` + ${claim.unpriced} ${claim.unpriced === 1 ? 'line' : 'lines'} not priced` : ''}`
+  // Pieces the supplier was asked for are about to go into stock: the claim does not go away by itself, so the person is told.
+  const claimedPass = kind === 'pass' ? plan.reduce((n, l) => n + claimedAmongPassed(l.row, bucket, l.take), 0) : 0
   const reasonMissing = kind === 'scrap' && !reason.trim()
   const both = useMemo(() => rows.some((r) => r.held > 0) && rows.some((r) => r.failed > 0), [rows])
   const seenTotal = plan.reduce((n, l) => n + l.seen, 0)
@@ -166,6 +170,11 @@ export function QcDecideDialog({ kind, bucket: start, rows, held, onClose, onDon
             {lostOnly ? stoppedLines.join(' ') : 'Nothing moved on the stopped lines: each says why under its count.'}
           </Banner>
         )}
+        {claimedPass > 0 && (
+          <Banner tone="warning" title={`${claimedPass} of these pieces ${claimedPass === 1 ? 'stands' : 'stand'} in a claim to the supplier`}>
+            They go into stock, and the claim stays in Problems. Are the pieces good? Then waive the claim there.
+          </Banner>
+        )}
         {kind === 'scrap' && (
           <div className={s.fromRow}>
             <span className={s.label}>Scrap from</span>
@@ -213,7 +222,7 @@ export function QcDecideDialog({ kind, bucket: start, rows, held, onClose, onDon
                   </span>
                   <span className={s.muted}>
                     of {l.seen} {bucket === 'HELD' ? 'held' : 'failed'}
-                    {kind === 'pass' ? (r.warehouse ? ` → ${r.warehouse}` : '') : ` · ${euro(r.unitEurCents == null ? null : r.unitEurCents * unitsIn(r, bucket))}`}
+                    {kind === 'pass' ? (r.warehouse ? ` → ${r.warehouse}` : '') : `${claimedAmongScrapped(r, bucket, l.take) ? `, ${claimedAmongScrapped(r, bucket, l.take)} claimed` : ''} · ${euro(r.unitEurCents == null ? null : r.unitEurCents * unitsIn(r, bucket))}`}
                   </span>
                 </div>
                 {stopped[r.id] && <p className={s.lineError}>{stopped[r.id]}</p>}
@@ -234,9 +243,12 @@ export function QcDecideDialog({ kind, bucket: start, rows, held, onClose, onDon
             <div className={s.toggleRow}>
               <span>
                 <span className={s.label}>Report to the supplier</span>
-                <span className={s.muted}>Adds one Quality problem per line with its photos: {moneyWords} to claim. It shows in Problems.</span>
+                <span className={s.muted}>
+                  {claim.claimed > 0 && `${claim.claimed} ${claim.claimed === 1 ? 'piece stands' : 'pieces stand'} in a claim already and ${claim.claimed === 1 ? 'is' : 'are'} not claimed again. `}
+                  {claim.fresh > 0 ? <>Adds one Quality problem per line with its photos{claim.claimed > 0 ? ` for the other ${claim.fresh}` : ''}: {claimWords} to claim. It shows in Problems.</> : claim.claimed > 0 ? 'Nothing new to claim.' : 'Choose at least 1 unit.'}
+                </span>
               </span>
-              <Toggle checked={report} onChange={setReport} aria-label="Report to the supplier" />
+              <Toggle checked={report && claim.fresh > 0} onChange={setReport} disabled={claim.fresh === 0} aria-label="Report to the supplier" />
             </div>
             <div>
               <p className={s.label}>What changes</p>

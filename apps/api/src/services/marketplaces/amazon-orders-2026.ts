@@ -81,12 +81,13 @@ export const AMAZON_BUYER_PII_ALLOWED = false
 /**
  * `includedData` sections needed to fill the v0 shape. `PROCEEDS` carries the
  * order total and every item price; `FULFILLMENT` carries the status and the
- * AFN/MFN answer. `RECIPIENT` and `BUYER` are left out while
+ * AFN/MFN answer; `CANCELLATION` carries the buyer's wish to cancel and its
+ * reason, which v0 sends with the lines unasked. `RECIPIENT` and `BUYER` are left out while
  * `AMAZON_BUYER_PII_ALLOWED` is false (above).
  */
 export const ORDERS_2026_INCLUDED_DATA: readonly string[] = AMAZON_BUYER_PII_ALLOWED
-  ? ['PROCEEDS', 'FULFILLMENT', 'RECIPIENT', 'BUYER']
-  : ['PROCEEDS', 'FULFILLMENT']
+  ? ['PROCEEDS', 'FULFILLMENT', 'CANCELLATION', 'RECIPIENT', 'BUYER']
+  : ['PROCEEDS', 'FULFILLMENT', 'CANCELLATION']
 
 /** Is the 2026-01-01 Orders path on? Off unless explicitly enabled. */
 export function amazonOrders2026Enabled(): boolean {
@@ -120,6 +121,12 @@ export interface OrderItem2026 {
   }
   proceeds?: { proceedsTotal?: Money2026; breakdowns?: ProceedsBreakdown2026[] }
   fulfillment?: { quantityFulfilled?: number; quantityUnfulfilled?: number }
+  /** Behind `includedData=CANCELLATION`. `cancellationRequest.requester`: `BUYER` is the only value Amazon documents. */
+  cancellation?: {
+    cancellationRequest?: { requester?: string; cancelReason?: string }
+    /** The item is cancelled already: the wish is answered. */
+    cancellationExecution?: { cancelledBy?: string; cancelReason?: string }
+  }
 }
 
 export interface Order2026 {
@@ -258,9 +265,21 @@ export function lineTotalOf(item: OrderItem2026): { CurrencyCode: string; Amount
   }
 }
 
+/**
+ * The buyer pressed Cancel, in v0's `BuyerRequestedCancel` (its flag is a string there). Nothing when the buyer did not, and nothing once
+ * the item is cancelled: orders/order-facts.ts reads this to stop the parcel, so a wish that is answered must not stay.
+ */
+function buyerCancelOf(item: OrderItem2026): AmazonOrderItemRaw['BuyerRequestedCancel'] {
+  const asked = item.cancellation?.cancellationRequest
+  if (!asked || !/^buyer$/i.test(asked.requester ?? '') || item.cancellation?.cancellationExecution?.cancelledBy) return undefined
+  return { IsBuyerRequestedCancel: 'true', ...(asked.cancelReason ? { BuyerCancelReason: asked.cancelReason } : {}) }
+}
+
 /** One 2026-01-01 order item, in the v0 `getOrderItems` shape. */
 export function toV0OrderItem(item: OrderItem2026): AmazonOrderItemRaw {
+  const wish = buyerCancelOf(item)
   return {
+    ...(wish ? { BuyerRequestedCancel: wish } : {}),
     ASIN: item.product?.asin ?? '',
     SellerSKU: item.product?.sellerSku,
     OrderItemId: item.orderItemId ?? '',

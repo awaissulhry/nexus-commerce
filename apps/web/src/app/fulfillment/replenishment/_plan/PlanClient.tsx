@@ -67,6 +67,13 @@ export interface PlanContext {
   canRun: boolean
   heldReason: string | null
   live: boolean
+  /** The address: which what-if is open (`scenario`), whether the 12-month plan has it in it (`year=if`), and which one stands beside Cash flow (`if`). */
+  scenarioId: string | null
+  yearIf: boolean
+  ifId: string | null
+  /** Another scenario, or the 12-month plan with or without it: the address changes, the page stays where it is. */
+  show: (next: { scenario?: string | null; year?: 'if' | null }) => void
+  onCashFlow: (scenarioId: string | null) => void
   /** Draws the page header and the tab bar around the tab's own body. */
   frame: (head: PlanHead, body: ReactNode) => ReactElement
 }
@@ -100,7 +107,22 @@ function PlanPage() {
 
   const go = useCallback((next: string) => {
     const t = parsePlanTab(next)
-    router.replace(t === 'what-if' ? PLAN_PATH : `${PLAN_PATH}?tab=${t}`, { scroll: false })
+    // The what-if that stood beside Cash flow is the one What-if opens with.
+    const id = params?.get('if') ?? params?.get('scenario')
+    router.replace(t === 'what-if' ? `${PLAN_PATH}${id ? `?scenario=${encodeURIComponent(id)}` : ''}` : `${PLAN_PATH}?tab=${t}`, { scroll: false })
+  }, [router, params])
+
+  const scenarioId = params?.get('scenario') || null, yearIf = params?.get('year') === 'if', ifId = params?.get('if') || null
+  const show = useCallback((next: { scenario?: string | null; year?: 'if' | null }) => {
+    const p = new URLSearchParams(params?.toString() ?? '')
+    for (const [key, value] of Object.entries(next)) { if (value) p.set(key, value); else p.delete(key) }
+    const q = p.toString()
+    router.replace(q ? `${PLAN_PATH}?${q}` : PLAN_PATH, { scroll: false })
+  }, [params, router])
+  // A way of its own to another tab, so Back leads back to the what-if.
+  const onCashFlow = useCallback((id: string | null) => {
+    if (id) router.push(`${PLAN_PATH}?tab=cash-flow&if=${encodeURIComponent(id)}`)
+    else router.replace(`${PLAN_PATH}?tab=cash-flow`, { scroll: false })
   }, [router])
 
   const heldReason = canRun ? null : RUN_HELD
@@ -145,8 +167,8 @@ function PlanPage() {
     )
   }
 
-  const ctx: PlanContext = { tab, narrow, canRun, heldReason, live: po.connected, frame }
-  if (tab === 'cash-flow') return <CashFlowTab ctx={ctx} enabled={on} onOpenWhatIf={() => go('what-if')} />
+  const ctx: PlanContext = { tab, narrow, canRun, heldReason, live: po.connected, scenarioId, yearIf, ifId, show, onCashFlow, frame }
+  if (tab === 'cash-flow') return <CashFlowTab ctx={ctx} enabled={on} scenarios={scenarioList} onOpenWhatIf={() => go('what-if')} />
   if (tab === 'events') return <EventsTab ctx={ctx} read={events} upcoming={upcoming} rows={eventRows} view={eventView} today={today} />
   return <WhatIfTab ctx={ctx} read={scenarios} list={scenarioList} suppliers={suppliers.data?.items ?? []} />
 }

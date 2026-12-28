@@ -171,6 +171,7 @@ ALTER TABLE "FbaRemovalOrder" ADD CONSTRAINT "FbaRemovalOrder_source_check" CHEC
 ALTER TABLE "FbaRemovalOrder" ADD CONSTRAINT "FbaRemovalOrder_status_check" CHECK ((status = ANY (ARRAY['DRAFT'::text, 'SENDING'::text, 'SENT'::text, 'REJECTED'::text, 'PENDING'::text, 'IN_PROGRESS'::text, 'COMPLETED'::text, 'CANCELLED'::text, 'FAILED'::text])));
 ALTER TABLE "FbaSendDecision" ADD CONSTRAINT "FbaSendDecision_level_check" CHECK ((level = ANY (ARRAY['PROPOSE'::text, 'AUTO'::text])));
 ALTER TABLE "FbaSendDecision" ADD CONSTRAINT "FbaSendDecision_verdict_check" CHECK ((verdict = ANY (ARRAY['PASS'::text, 'STOP'::text, 'NEEDS_PERSON'::text])));
+ALTER TABLE "ForecastMethodPin" ADD CONSTRAINT "ForecastMethodPin_kind_check" CHECK ((kind = ANY (ARRAY['STEADY'::text, 'NOW_AND_THEN'::text, 'UNEVEN'::text])));
 ALTER TABLE "InboundQcAction" ADD CONSTRAINT "InboundQcAction_action_known" CHECK ((action = ANY (ARRAY['RELEASE'::text, 'SCRAP'::text])));
 ALTER TABLE "InboundQcAction" ADD CONSTRAINT "InboundQcAction_from_known" CHECK (("fromBucket" = ANY (ARRAY['HELD'::text, 'FAILED'::text, 'PASSED'::text])));
 ALTER TABLE "InboundQcAction" ADD CONSTRAINT "InboundQcAction_quantity_positive" CHECK ((quantity > 0));
@@ -181,6 +182,7 @@ ALTER TABLE "LotRecall" ADD CONSTRAINT "LotRecall_status_valid" CHECK ((status =
 ALTER TABLE "PickBatch" ADD CONSTRAINT "PickBatch_mode_check" CHECK ((mode = ANY (ARRAY['PILE'::text, 'ORDER'::text])));
 ALTER TABLE "PickBatch" ADD CONSTRAINT "PickBatch_status_check" CHECK ((status = ANY (ARRAY['OPEN'::text, 'PICKING'::text, 'PICKED'::text, 'CANCELLED'::text])));
 ALTER TABLE "PurchaseOrderItem" ADD CONSTRAINT "PurchaseOrderItem_quantityCancelled_check" CHECK (("quantityCancelled" >= 0));
+ALTER TABLE "ReplenishmentAutomationState" ADD CONSTRAINT "ReplenishmentAutomationState_ceiling_check" CHECK ((ceiling = ANY (ARRAY['OFF'::text, 'PROPOSE'::text, 'AUTO'::text])));
 ALTER TABLE "SerialNumber" ADD CONSTRAINT "SerialNumber_status_valid" CHECK ((status = ANY (ARRAY['AVAILABLE'::text, 'RESERVED'::text, 'SHIPPED'::text, 'RETURNED'::text, 'DISPOSED'::text])));
 ALTER TABLE "StockBinQuantity" ADD CONSTRAINT "StockBinQuantity_quantity_nonneg" CHECK ((quantity >= 0));
 ALTER TABLE "StockCostLayer" ADD CONSTRAINT "StockCostLayer_currency_rate_consistency" CHECK ((("costCurrency" = 'EUR'::text) OR ("exchangeRateOnReceive" IS NOT NULL)));
@@ -199,6 +201,7 @@ ALTER TABLE "SupplyAlertDelivery" ADD CONSTRAINT "SupplyAlertDelivery_channel_ch
 ALTER TABLE "SupplyAlertDelivery" ADD CONSTRAINT "SupplyAlertDelivery_kind_check" CHECK ((kind = ANY (ARRAY['LEVEL_CHANGE'::text, 'DIGEST'::text, 'TEST'::text])));
 ALTER TABLE "SupplyAlertDelivery" ADD CONSTRAINT "SupplyAlertDelivery_level_check" CHECK (((level IS NULL) OR (level = ANY (ARRAY['OUT'::text, 'CRITICAL'::text, 'LOW'::text, 'BACK_TO_OK'::text, 'OVER'::text]))));
 ALTER TABLE "SupplyAlertDelivery" ADD CONSTRAINT "SupplyAlertDelivery_status_check" CHECK ((status = ANY (ARRAY['PENDING'::text, 'WAITING'::text, 'SENT'::text, 'FAILED'::text, 'BOUNCED'::text, 'SKIPPED'::text])));
+ALTER TABLE "SupplyAlertSetting" ADD CONSTRAINT "SupplyAlertSetting_repeat_check" CHECK (((repeat IS NULL) OR (repeat = ANY (ARRAY['ONCE'::text, 'DAILY_OUT'::text, 'WEEKLY'::text]))));
 ALTER TABLE "SupplyAlertSnooze" ADD CONSTRAINT "SupplyAlertSnooze_mode_check" CHECK ((mode = ANY (ARRAY['UNTIL'::text, 'LEVEL_CHANGE'::text, 'MUTE'::text])));
 ALTER TABLE "SupplyAlertSnooze" ADD CONSTRAINT "SupplyAlertSnooze_until_check" CHECK (((mode <> 'UNTIL'::text) OR (until IS NOT NULL)));
 ALTER TABLE "SupplyStatusLast" ADD CONSTRAINT "SupplyStatusLast_level_check" CHECK ((level = ANY (ARRAY['OUT'::text, 'CRITICAL'::text, 'LOW'::text, 'OK'::text, 'OVER'::text])));

@@ -77,17 +77,12 @@
 }
 
 .levelPicker {
-  min-width: 150px;
+  width: 100%;
+  min-width: 0;
 }
 
 .mono {
   font-family: var(--nds-font-mono);
-}
-
-.lockLine {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
 }
 
 .footer {
@@ -125,9 +120,11 @@
 }
 
 /* Rules (X15 widths): the labels on one top line, "Only SKUs that sold in" never wraps. */
+/* The words under the choice take one or two lines: the field keeps the room, so nothing under it moves. */
 .fieldRepeat {
   width: 260px;
   max-width: 100%;
+  min-height: 108px;
 }
 
 .fieldSold {

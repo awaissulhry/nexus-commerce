@@ -40,6 +40,8 @@ vi.mock('../db.js', () => ({
     stockMovement: { groupBy: vi.fn(async () => { count('movement'); return db.movements }) },
     replenishmentForecast: { groupBy: vi.fn(async () => { count('forecast'); return db.forecasts }) },
     $queryRaw: vi.fn(async () => { count('sales'); return db.sales }),
+    // No row: no level for all replenishment rules, each does what its own says.
+    replenishmentAutomationState: { findFirst: async () => null },
     automationRule: { count: vi.fn(async () => 0) },
   },
 }))

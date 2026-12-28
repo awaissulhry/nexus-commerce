@@ -3,7 +3,7 @@
  * (orders/_window) reads them.
  */
 import { describe, expect, it } from 'vitest'
-import { itemsCard, stockFacts, type OverviewOrder } from './overviewModel'
+import { itemsCard, lineTaxes, stockFacts, type OverviewOrder } from './overviewModel'
 
 const order = (over: Partial<OverviewOrder> = {}): OverviewOrder => ({
   id: 'o1', channel: 'AMAZON', marketplace: 'IT', channelOrderId: '402-1', status: 'PROCESSING', customerName: 'Giulia Ferri',
@@ -19,21 +19,31 @@ const order = (over: Partial<OverviewOrder> = {}): OverviewOrder => ({
 })
 
 describe('itemsCard', () => {
-  it('lines, totals, VAT and free shipping', () => {
+  it('lines, totals and free shipping', () => {
     const c = itemsCard(order())
     expect(c.sub).toBe('2 lines · 2 units')
-    expect(c.lines[0]).toMatchObject({ lineTotal: '€189.00', qtyPrice: '1 × €189.00', vat: 'IT VAT 22 %', productHref: '/products/p1' })
+    expect(c.lines[0]).toMatchObject({ lineTotal: '€189.00', qtyPrice: '1 × €189.00', productHref: '/products/p1' })
     expect(c.lines[1].productHref).toBeNull()
     expect(c.lines[0].tags.map((t) => t.word)).toEqual(['Amazon IT', 'FBM', 'Prime'])
     expect(c.itemsTotal).toBe('€228.90')
     expect(c.totalHint).toBe('Free shipping; as the channel sent it')
-    expect(c.taxWord).toBe('IT VAT on each line')
   })
-  it('shipping in the total; no VAT stored → coming later per channel', () => {
+  it('shipping in the total', () => {
     const c = itemsCard(order({ channel: 'EBAY', totalPrice: 260.9, items: [{ id: 'i', sku: 'S', quantity: 1, price: 241, itVatRatePct: null }] }))
     expect(c.totalHint).toBe('Items + shipping €19.90, as the channel sent it')
-    expect(c.taxHint).toBe('Coming later: tax per line for eBay')
-    expect(c.lines[0].vat).toBe('Tax not stored')
+  })
+})
+
+describe('the tax of each line, as the channel sent it', () => {
+  const line = (over: object) => ({ id: 'i', sku: 'S', title: 'Jacket', ...over })
+  it('Amazon and eBay: the amount in its money; 0 is no tax', () => {
+    expect(lineTaxes({ channel: 'AMAZON', currencyCode: 'GBP', items: [line({ amazonMetadata: { ItemTax: { Amount: '34.08', CurrencyCode: 'GBP' } } }), line({ id: 'j', amazonMetadata: { ItemTax: { Amount: '0.00', CurrencyCode: 'GBP' } } })] }))
+      .toEqual({ lines: [{ key: 'i', title: 'Jacket', sku: 'S', tax: '£34.08' }], words: null })
+    expect(lineTaxes({ channel: 'EBAY', currencyCode: 'EUR', items: [line({ ebayMetadata: { taxAmount: 0 } })] })).toEqual({ lines: [], words: 'eBay sent no tax with the lines of this order.' })
+  })
+  it('says it when nothing is kept for the channel; an order of our own has no such card', () => {
+    expect(lineTaxes({ channel: 'ETSY', currencyCode: 'EUR', items: [line({})] })?.words).toBe('Nexus keeps no tax for each line of an Etsy order. It stands on Etsy.')
+    expect(lineTaxes({ channel: 'MANUAL', currencyCode: 'EUR', items: [line({})] })).toBeNull()
   })
 })
 

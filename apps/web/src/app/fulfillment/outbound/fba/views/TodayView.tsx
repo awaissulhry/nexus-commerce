@@ -23,7 +23,7 @@
  * an Amazon FBA quantity.
  */
 import type { ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Info, Play, Printer, RotateCcw } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Info, Play, RotateCcw } from 'lucide-react'
 
 import { Banner, Card, Countdown, EmptyState, KeyValue, MetricStrip } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
@@ -258,11 +258,10 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
               <Card padded className={s.bookedLater} data-coming-later>
                 <div className={s.bookedText}>
                   <span className={s.strong}>Booked sends and their void windows</span>
-                  <span className={s.muted}>{laterWords(night.bookedLater)}. Each booked send shows its €, its void deadline and Void now here; one print run for its labels.</span>
+                  <span className={s.muted}>{laterWords(night.bookedLater)}.</span>
                 </div>
                 <div className={s.actions}>
                   <Button size="sm" touch={phone} asChild><Link href={VOID_HREF}>Open</Link></Button>
-                  <Button size="sm" touch={phone} heldReason={laterWords(night.bookedLater)}><Printer size={13} aria-hidden /> Print all</Button>
                 </div>
               </Card>
             )}

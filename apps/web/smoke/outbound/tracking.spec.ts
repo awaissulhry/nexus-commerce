@@ -38,7 +38,6 @@ const cell = (page: Page, colId: string) => page.locator(`.nds-gridcard .ag-row[
 const rowBoxes = (page: Page) => page.locator('.nds-gridcard .ag-row').getByRole('checkbox')
 const detail = (page: Page) => page.getByRole('dialog', { name: /^Tracking upload · / })
 const uploadParam = (page: Page) => new URL(page.url()).searchParams.get('upload')
-const FIX_HELD = 'Coming later: a shipped parcel keeps its carrier. Settings › Carriers maps carrier names per channel.'
 
 test.describe('Tracking to channels @outbound', () => {
   test('tabs switch by click and by key; channel cards and counts are the server\'s', async ({ page }) => {
@@ -126,11 +125,11 @@ test.describe('Tracking to channels @outbound', () => {
     const total = Number((await page.locator('.nds-grid-sheetfoot .nds-grid-sheet-status-live').textContent())!.replace(/\D/g, ''))
     await expect(dialog.locator('.nds-detail-pos')).toHaveText(`1 of ${total}`)
 
-    // The tabs: Items lists the parcel; Request and answer is Coming later.
+    // The tabs: Items lists the parcel; Request and answer reads what was told and answered.
     await dialog.getByRole('tab', { name: 'Items' }).click()
     await expect(dialog.getByText('In this parcel')).toBeVisible()
     await dialog.getByRole('tab', { name: /^Request and answer/ }).click()
-    await expect(dialog.getByText('no read serves it to this screen yet', { exact: false })).toBeVisible()
+    await expect(dialog.getByText(/^What Nexus tells /)).toBeVisible()
     await dialog.getByRole('tab', { name: 'Overview' }).click()
 
     // J / K walk the tab's rows (the address follows).
@@ -173,15 +172,8 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(dialog).toBeVisible()
     await expect(dialog.getByText(/^Last error from /)).toBeVisible()
 
-    // Held, announced, not clickable: it takes the focus (its reason is read), a press and a click change nothing.
-    const fix = dialog.getByRole('button', { name: /Send another carrier name/ })
-    await expect(fix).toHaveAttribute('aria-disabled', 'true')
-    await expect(fix).toHaveAttribute('aria-description', FIX_HELD)
-    await fix.focus()
-    await expect(fix).toBeFocused()
-    await page.keyboard.press('Enter')
-    await fix.click({ force: true })
-    await expect(dialog).toBeVisible()
+    // It opens its own window (the detail closes first); here only that it can be pressed.
+    await expect(dialog.getByRole('button', { name: 'Send another carrier name' })).toBeVisible()
     await expect.poll(() => uploadParam(page)).toBe(id)
 
     // Retry: the detail closes and the list's confirm asks; Cancel gives the focus back to the row's Details.

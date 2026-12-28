@@ -141,6 +141,8 @@ beforeAll(async () => {
   app.addHook('preSerialization', financialFilterHook)
   for (const f of FILES) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
+  // The drawer of an engine asks the list of all jobs. The server reads it at the start; here the first question would wait until each job is translated.
+  await import('../jobs/cron-registry.js')
 }, 300_000)
 afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 60_000)
 

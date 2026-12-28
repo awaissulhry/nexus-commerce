@@ -10,13 +10,14 @@ import { Camera, Clock } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import type { MenuItemDef } from '@/design-system/components'
 import { IdentityCell, actionsColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
-import { Button, Pill } from '@/design-system/primitives'
+import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import {
-  atStakeOf, decidedProblem, decidedTitle, decidedWarehouse, euro, fromWords, heldDays, splitWords, stockWords, unitsIn, whenWords,
+  atStakeOf, claimedWords, decidedProblem, decidedTitle, decidedWarehouse, euro, fromWords, heldDays, splitWords, stockWords, unclaimedIn, unitsIn, whenWords,
   type DecidedItem, type QcBucket, type QcDetail, type QcRow,
 } from './qcModel'
 import { withLock } from '../../../_shared/hidden/Hidden'
+import { claimHeld } from './claimModel'
 import s from './qc.module.css'
 
 export interface QcVerbs {
@@ -31,6 +32,8 @@ export interface QcVerbs {
   poHref: (poId: string) => string
   pass: (row: QcRow) => void
   scrap: (row: QcRow) => void
+  /** The claim dialog for one row. */
+  claim: (row: QcRow) => void
   photos: (row: QcRow) => void
   /** The line the address points at (`?line=`): marked. */
   line: string | null
@@ -131,6 +134,7 @@ function NoteCell({ data, verbs }: Cell<QcRow>) {
           <Camera size={14} aria-hidden /> {data.photos.length}
         </Button>
       ) : <span className={s.muted} title="No photos">0</span>}
+      {claimedWords(data, v.bucket) && <Tag tone="info" className={s.claimedTag} title="These pieces stand in a claim to the supplier. They are not claimed again.">{claimedWords(data, v.bucket)}</Tag>}
       <span className={s.note} title={data.note ?? undefined}>{data.note ?? <span className={s.muted}>No note</span>}</span>
     </span>
   )
@@ -142,6 +146,7 @@ export function qcRowItems(data: QcRow, v: QcVerbs): MenuItemDef[] {
     v.bucket === 'HELD'
       ? { id: 'scrap', label: `Scrap ${data.held} held…`, onSelect: () => v.scrap(data), disabled: !!v.held, description: v.held ?? undefined }
       : { id: 'pass', label: `Pass ${data.failed} failed…`, onSelect: () => v.pass(data), disabled: !!v.held, description: v.held ?? undefined },
+    { id: 'claim', label: unclaimedIn(data, v.bucket) ? `Claim ${unclaimedIn(data, v.bucket)} to the supplier…` : 'Claimed already', onSelect: () => v.claim(data), disabled: !!(v.held ?? claimHeld([data], v.bucket)), description: v.held ?? claimHeld([data], v.bucket) ?? undefined },
     ...(data.photos.length ? [{ id: 'photos', label: `Photos (${data.photos.length})`, onSelect: () => v.photos(data) }] : []),
     { id: 'open', label: 'Open the line', onSelect: () => v.open(data) },
   ]

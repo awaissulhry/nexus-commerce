@@ -39,7 +39,8 @@ const { runEbayFinancialSync } = await import('../jobs/ebay-financial-sync.job.j
 const eur = (n: number) => ({ CurrencyCode: 'EUR', CurrencyAmount: n })
 const sale = (PostedDate: string | undefined, principal: number, fee: number, AmazonOrderId = 'TEST-A-1') => ({ AmazonOrderId, PostedDate, ShipmentItemList: [{ ItemChargeList: [{ ChargeType: 'Principal', ChargeAmount: eur(principal) }], ItemFeeList: [{ FeeType: 'Commission', FeeAmount: eur(-fee) }] }] })
 const back = (PostedDate: string | undefined, principal: number, AmazonOrderId = 'TEST-A-1') => ({ AmazonOrderId, PostedDate, ShipmentItemAdjustmentList: [{ ItemChargeAdjustmentList: [{ ChargeType: 'Principal', ChargeAmount: eur(-principal) }] }] })
-const ebay = (transactionId: string, transactionType: 'SALE' | 'REFUND', transactionDate: string, value: string, fee = '0') => ({ transactionId, transactionType, transactionDate, transactionStatus: 'PAYOUT', orderId: 'TEST-E-1', amount: { value, currency: 'EUR' }, totalFeeAmount: { value: fee, currency: 'EUR' } })
+/** `value` = the order before the fees; eBay's `amount` is what is left after them. */
+const ebay = (transactionId: string, transactionType: 'SALE' | 'REFUND', transactionDate: string, value: string, fee = '0') => ({ transactionId, transactionType, transactionDate, transactionStatus: 'PAYOUT', orderId: 'TEST-E-1', amount: { value: (Number(value) - Number(fee)).toFixed(2), currency: 'EUR' }, totalFeeBasisAmount: { value, currency: 'EUR' }, totalFeeAmount: { value: fee, currency: 'EUR' } })
 
 /** One night, at the hour of the two jobs. */
 const night = async (day: string) => { vi.setSystemTime(new Date(`${day}T02:00:00Z`)); await inShop(runFinancialSync); vi.setSystemTime(new Date(`${day}T03:30:00Z`)); await inShop(runEbayFinancialSync) }
@@ -48,6 +49,7 @@ const stored = async (channel: 'AMAZON' | 'EBAY', transactionType: 'Order' | 'Re
 
 beforeAll(async () => {
   database = await formulaDatabase()
+  await inShop(() => database.client.channelConnection.create({ data: { channelType: 'EBAY', accountLabel: 'test', externalAccountId: 'TEST-SELLER', isActive: true, isPrimary: true } as never }))
   for (const [channel, channelOrderId] of [['AMAZON', 'TEST-A-1'], ['EBAY', 'TEST-E-1']])
     await inShop(() => database.client.order.create({ data: { channel, channelOrderId, marketplace: 'IT', status: 'DELIVERED', totalPrice: '61.00', currencyCode: 'EUR', customerName: 'Test', customerEmail: 't@example.test', shippingAddress: {}, purchaseDate: new Date() } as never }))
 }, 180_000)

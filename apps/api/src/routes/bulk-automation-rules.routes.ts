@@ -23,6 +23,8 @@ import { logger } from '../utils/logger.js'
 import {
   BULK_OPS_TRIGGERS,
   BULK_OPS_ACTION_TYPES,
+  OLD_BURST_TRIGGER,
+  OLD_BURST_WORDS,
   ruleLiveChanges,
 } from '../services/automation/bulk-ops-actions.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
@@ -39,6 +41,9 @@ import {
 } from '../services/automation-rule.service.js'
 
 const DOMAIN = 'bulk-operations'
+
+/** A rule with the old name of "Many bulk jobs fail" never runs, so it is never shown as on. */
+const asItRuns = <R extends { trigger: string; enabled: boolean }>(rule: R): R => (rule.trigger === OLD_BURST_TRIGGER ? { ...rule, enabled: false } : rule)
 
 const TRIGGER_SET = new Set<string>(BULK_OPS_TRIGGERS)
 const ACTION_SET = new Set<string>(BULK_OPS_ACTION_TYPES)
@@ -124,7 +129,7 @@ const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
         take: Math.min(Math.max(q.limit ? Number(q.limit) : 100, 1), 500),
       })
       // BO-AUTO — what each rule changes live, for the list's "Changes live prices / stock" pills and held switches.
-      const withChanges = await Promise.all(rules.map(async (r) => ({ ...r, changes: await ruleLiveChanges(r.actions) })))
+      const withChanges = await Promise.all(rules.map(async (r) => ({ ...asItRuns(r), changes: await ruleLiveChanges(r.actions) })))
       return reply.send({ success: true, rules: withChanges })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
@@ -144,7 +149,7 @@ const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
           .code(404)
           .send({ success: false, error: 'Rule not found' })
       }
-      return reply.send({ success: true, rule })
+      return reply.send({ success: true, rule: asItRuns(rule) })
     },
   )
 
@@ -219,12 +224,14 @@ const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(404).send({ success: false, error: 'Rule not found' })
     }
     const body = request.body ?? {}
-    if (body.trigger !== undefined && !TRIGGER_SET.has(body.trigger)) {
+    if (body.trigger !== undefined && body.trigger !== existing.trigger && !TRIGGER_SET.has(body.trigger)) {
       return reply.code(400).send({
         success: false,
         error: `trigger must be one of: ${Array.from(TRIGGER_SET).join(', ')}`,
       })
     }
+    const isOld = existing.trigger === OLD_BURST_TRIGGER, staysOld = isOld && (body.trigger === undefined || body.trigger === OLD_BURST_TRIGGER)
+    if (staysOld && body.enabled === true) return reply.code(409).send({ success: false, error: OLD_BURST_WORDS, code: 'OLD_TRIGGER' })
     if (body.conditions !== undefined) {
       const r = validateConditions(body.conditions as ConditionsPayload)
       if (!r.ok) {
@@ -254,7 +261,9 @@ const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
     if (body.trigger !== undefined) data.trigger = body.trigger
     if (body.conditions !== undefined) data.conditions = body.conditions
     if (body.actions !== undefined) data.actions = body.actions
-    if (body.enabled !== undefined) data.enabled = body.enabled
+    // It never ran, whatever its switch said: only a person who switches it on now lets it run.
+    if (isOld && body.enabled !== true) data.enabled = false
+    else if (body.enabled !== undefined) data.enabled = body.enabled
     if (body.dryRun !== undefined) data.dryRun = body.dryRun
     if (body.maxExecutionsPerDay !== undefined)
       data.maxExecutionsPerDay = body.maxExecutionsPerDay

@@ -269,14 +269,12 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections, supply: Su
             { label: 'Workers', href: '/fleet/workers' },
             { label: 'Workflows', href: '/fleet/workflows' },
             { label: 'Assignments', href: '/fleet/assignments' },
-            { label: 'Files & data', href: '/fleet/files' },
           ],
         },
         {
           label: 'Govern',
-          href: '/fleet/cost',
+          href: '/fleet/controls',
           children: [
-            { label: 'Cost & value', href: '/fleet/cost' },
             { label: 'Controls', href: '/fleet/controls' },
           ],
         },

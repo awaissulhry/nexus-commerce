@@ -18,9 +18,14 @@
  *   GET    /fba/inbound/automation/proposals?status=&ruleId=&cursor=&limit= → cards + counts per status
  *   GET    /fba/inbound/automation/proposals/:id                     → one card (lines with snapshot, image, FNSKU)
  *   PATCH  /fba/inbound/automation/proposals/:id                     → Edit quantities { lines: [{ productId, units, reason }] }
- *   POST   /fba/inbound/automation/proposals/:id/skip   (Idempotency-Key) → { reason, productIds? }
- *   POST   /fba/inbound/automation/proposals/:id/approve (Idempotency-Key) → { proposal, planId, added, refused }
- *   POST   /fba/inbound/automation/proposals/:id/undo   (Idempotency-Key) → card open again (+ removed lines)
+ *   POST   /fba/inbound/automation/proposals/:id/skip   (Idempotency-Key) → { reason, productIds?, snooze?, shown? } snooze = no run
+ *                                                                      proposes these SKUs for this From → To for 7 days; shown = the
+ *                                                                      SKUs the person saw (another one on the card since → 409)
+ *   POST   /fba/inbound/automation/proposals/:id/approve (Idempotency-Key) → { proposal, planId, added, refused };
+ *                                                                      { newDraft: true } = into a new draft beside the open one
+ *   POST   /fba/inbound/automation/proposals/:id/undo   (Idempotency-Key) → card open again (+ removed lines, awake = snoozes ended)
+ *   GET    /fba/inbound/automation/snoozes                           → the SKUs that sleep: until, by whom, why, Amazon's stock now
+ *   POST   /fba/inbound/automation/snoozes/:id/wake     (Idempotency-Key) → { until } as the page showed it; ends it now
  *   PUT    /fba/inbound/automation/level                             → { mode, reason?, confirm? } the business switch
  *                                                                      (WATCH = OBSERVE; AUTO = server switch + Owner)
  *   GET    /fba/inbound/automation/limits                            → FB-11 limits Auto keeps (defaults, month used, who)
@@ -72,6 +77,7 @@ import {
   automationHome, createRule, deleteRule, listRules, listRuns, readRun, skuHistory, updateRule,
 } from '../services/fba-automation/rules.service.js'
 import { runNow, testRule } from '../services/fba-automation/run.service.js'
+import { listSnoozes, wakeSnooze } from '../services/fba-automation/snooze.service.js'
 import { readFbaSettings, saveFbaSettings } from '../services/fba-automation/settings.service.js'
 import { fbaToday } from '../services/fba-automation/today.service.js'
 import { decideException, listExceptions, readException } from '../services/fba-automation/exceptions.service.js'
@@ -137,8 +143,10 @@ export default async function fbaAutomationRoutes(app: FastifyInstance) {
   app.get('/fba/inbound/automation/proposals/:id', async (request, reply) => answer(reply, () => readProposal(idOf(request))))
   app.patch('/fba/inbound/automation/proposals/:id', async (request, reply) => answer(reply, () => editProposal(idOf(request), body(request), actorOf(request))))
   app.post('/fba/inbound/automation/proposals/:id/skip', async (request, reply) => answer(reply, () => skipProposal(idOf(request), body(request), actorOf(request))))
-  app.post('/fba/inbound/automation/proposals/:id/approve', async (request, reply) => answer(reply, () => approveProposal(idOf(request), actorOf(request))))
+  app.post('/fba/inbound/automation/proposals/:id/approve', async (request, reply) => answer(reply, () => approveProposal(idOf(request), actorOf(request), body(request))))
   app.post('/fba/inbound/automation/proposals/:id/undo', async (request, reply) => answer(reply, () => undoProposal(idOf(request), actorOf(request))))
+  app.get('/fba/inbound/automation/snoozes', async (_request, reply) => answer(reply, () => listSnoozes()))
+  app.post('/fba/inbound/automation/snoozes/:id/wake', async (request, reply) => answer(reply, () => wakeSnooze(idOf(request), body(request), actorOf(request))))
 
   app.put('/fba/inbound/automation/level', async (request, reply) => {
     const b = body(request)

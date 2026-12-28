@@ -219,8 +219,9 @@ export async function logOf(q: LogQuery, hidden: boolean, costs = false): Promis
 export async function logLines(q: LogQuery, hidden: boolean, costs = false): Promise<Pick<Loaded, 'older' | 'unread'> & { lines: readonly LogLine[] }> { const all = await loaded(q, hidden, costs); return { lines: sortedLog(all.lines.filter((l) => inPlaces(l, q) && fits(l, q)), q.sort, q.dir), older: all.older, unread: all.unread } }
 
 /** The tiles and the chips above the list: of the chosen time and places, without the other filters. `what`: only of these kinds (the page about budgets). */
-export async function logHead(q: Pick<LogQuery, 'from' | 'to' | 'hourly' | 'channels' | 'markets' | 'places' | 'what'>, hidden: boolean, now = new Date()): Promise<AdsTodayLogHead> {
-  const all = await loaded(q, hidden)
+export async function logHead(q: Pick<LogQuery, 'from' | 'to' | 'hourly' | 'channels' | 'markets' | 'places' | 'what'>, hidden: boolean, costs = false, now = new Date()): Promise<AdsTodayLogHead> {
+  // Asked with the rights of the list beside it, it is the same read: the page asks for both at once, and it is a long one.
+  const all = await loaded(q, hidden, costs)
   return { from: q.from.toISOString(), to: q.to.toISOString(), ...headOf(all.lines.filter((l) => inPlaces(l, q) && (!q.what.length || q.what.includes(l.what))), romeMidnight(now).toISOString()), hourly: all.hourly, older: all.older, unread: all.unread }
 }
 /** The day a person calls it: 23:30 UTC is the next day already. */

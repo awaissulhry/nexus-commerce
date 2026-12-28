@@ -47,6 +47,8 @@ import { publishPoEvent } from './po-events.service.js'
 import { logger } from '../utils/logger.js'
 import { ensureDeliveryRate, lineLayerCostInTx, poLineCost, type LayerCost } from './supply/goods-cost.js'
 import { recordStatusChanges } from './supply/inbound-status-history.js'
+import { claimsPieces, layDown, lineStandings, lyingOf, moveClaimed, saveStandings, REPORT_ORDER, type Place, type Standing } from './supply/inbound-claims.js'
+import { recordProblemMoves } from './supply/inbound-problem-history.js'
 import { receiveIntoLotInTx } from './lot.service.js'
 import { assignReceivedToBinInTx } from './bin.service.js'
 import { recheckSupply } from './supply/supply-change.service.js'
@@ -125,6 +127,8 @@ export interface QcCounts {
 }
 export type QcBucket = 'PASSED' | 'HELD' | 'FAILED' | 'SCRAPPED'
 const BUCKET_FIELD = { PASSED: 'quantityPassed', HELD: 'quantityHeld', FAILED: 'quantityFailed', SCRAPPED: 'quantityScrapped' } as const
+/** The same places in the words of the claims (supply/inbound-claims.ts). */
+const PLACE_OF = { PASSED: 'passed', HELD: 'held', FAILED: 'failed', SCRAPPED: 'scrapped' } as const satisfies Record<QcBucket, Place>
 const BUCKET_WORD = { PASSED: 'passed (in stock)', HELD: 'held', FAILED: 'failed', SCRAPPED: 'scrapped' } as const
 const QC_COUNT_SELECT = { quantityReceived: true, quantityPassed: true, quantityHeld: true, quantityFailed: true, quantityScrapped: true, qcStatus: true } as const
 
@@ -931,6 +935,8 @@ export interface QcActionResult {
   taken: Array<{ from: QcBucket; quantity: number; stockMovementId: string | null; lotNumber?: string | null; binCode?: string | null; costEstimated?: boolean }>
   counts: QcCounts
   discrepancyId: string | null
+  /** How many of the taken units stand in a claim to the supplier already: a scrap does not claim them again. */
+  claimed: number
   /** True when the key was seen before: nothing new happened. */
   repeated: boolean
 }
@@ -995,7 +1001,7 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
       })
       if (seen.length) {
         const counts = await tx.inboundShipmentItem.findUniqueOrThrow({ where: { id: item.id }, select: QC_COUNT_SELECT })
-        return { repeated: true, counts, taken: seen.map((a) => ({ from: a.fromBucket as QcBucket, quantity: a.quantity, stockMovementId: a.stockMovementId })), moves: [] as StockMovementTxResult[], discrepancyId: null as string | null }
+        return { repeated: true, counts, taken: seen.map((a) => ({ from: a.fromBucket as QcBucket, quantity: a.quantity, stockMovementId: a.stockMovementId })), moves: [] as StockMovementTxResult[], discrepancyId: null as string | null, claimed: 0 }
       }
     }
     const counts = healQcCounts(await tx.inboundShipmentItem.findUniqueOrThrow({ where: { id: item.id }, select: QC_COUNT_SELECT }))
@@ -1010,12 +1016,16 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
     }
     const taken: QcActionResult['taken'] = []
     const moves: StockMovementTxResult[] = []
+    // Pieces that stand in a claim go along with it, and a scrap never claims them a second time.
+    const standings = await lineStandings(tx, item.id, lyingOf(counts))
+    let claimed = 0
     for (const b of order) {
       const n = Math.min(left, counts[BUCKET_FIELD[b]])
       if (n <= 0) continue
       let moved: StockMovementTxResult | null = null
       let applied: { lotNumber: string | null; binCode: string | null } | null = null
       let estimated = false
+      const lyingBefore = lyingOf(counts)
       if (action === 'RELEASE') {
         const cost: LayerCost = sign > 0 ? await lineLayerCostInTx(tx, shipment, item) : { estimated: false }
         moved = await applyStockMovementInTx(tx, {
@@ -1049,6 +1059,7 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
         }
         counts.quantityScrapped += n
       }
+      claimed += moveClaimed(standings, lyingBefore, PLACE_OF[b], action === 'RELEASE' ? 'passed' : 'scrapped', n)
       counts[BUCKET_FIELD[b]] -= n
       if (moved) moves.push(moved)
       await tx.inboundQcAction.create({
@@ -1072,20 +1083,23 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
         qcNotes: item.qcNotes ? `${item.qcNotes}\n${note}` : note,
       },
     })
+    await saveStandings(tx, item.id, standings)
     let discrepancyId: string | null = null
-    if (action === 'SCRAP' && args.reportToSupplier !== false) {
+    const unclaimed = units - claimed
+    if (action === 'SCRAP' && args.reportToSupplier !== false && unclaimed > 0) {
+      // The claim, in the shipment's currency as on a close (SHORT_SHIP); no line cost = not known, so null.
+      const costImpactCents = item.unitCostCents != null ? item.unitCostCents * unclaimed : null
       const d = await tx.inboundDiscrepancy.create({
         data: {
-          inboundShipmentId: shipment.id, inboundShipmentItemId: item.id, reasonCode: 'QUALITY_ISSUE', quantityImpact: units,
-          // The claim, in the shipment's currency as on a close (SHORT_SHIP); no line cost = not known, so null.
-          costImpactCents: item.unitCostCents != null ? item.unitCostCents * units : null,
-          description: args.reason ?? `${units} unit(s) scrapped at QC`, reportedBy: actor,
+          inboundShipmentId: shipment.id, inboundShipmentItemId: item.id, reasonCode: 'QUALITY_ISSUE', quantityImpact: unclaimed, costImpactCents,
+          description: args.reason ?? `${unclaimed} unit(s) scrapped at QC`, photoUrls: item.photoUrls, reportedBy: actor,
+          claimLines: { create: [{ inboundShipmentItemId: item.id, quantity: unclaimed, scrapped: unclaimed, costImpactCents }] },
         },
         select: { id: true },
       })
       discrepancyId = d.id
     }
-    return { repeated: false, counts: { ...counts, qcStatus: qcSummary(counts) }, taken, moves, discrepancyId }
+    return { repeated: false, counts: { ...counts, qcStatus: qcSummary(counts) }, taken, moves, discrepancyId, claimed }
   })
 
   if (!done.repeated) {
@@ -1094,7 +1108,7 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
     publishInboundEvent({ type: 'inbound.updated', shipmentId: shipment.id, reason: action === 'RELEASE' ? 'qc-release' : 'qc-scrap', ts: Date.now() })
     if (done.discrepancyId) publishInboundEvent({ type: 'inbound.discrepancy', shipmentId: shipment.id, ts: Date.now() })
   }
-  return { itemId: item.id, action, taken: done.taken, counts: done.counts, discrepancyId: done.discrepancyId, repeated: done.repeated }
+  return { itemId: item.id, action, taken: done.taken, counts: done.counts, discrepancyId: done.discrepancyId, claimed: done.claimed, repeated: done.repeated }
 }
 
 /** Release held (then failed) units of a line into stock. See applyQcAction. `reason` (IB-8): the Pass note, kept on the
@@ -1148,10 +1162,14 @@ export async function recordDiscrepancy(args: {
       throw new Error('Item does not belong to this shipment')
     }
   }
+  // A problem about pieces that lie here is a claim on them: it says which ones, and a piece of another claim is not claimed again.
+  const units = Math.abs(Math.trunc(Number(args.quantityImpact) || 0))
+  const pieces = args.itemId && units > 0 && claimsPieces(args.reasonCode) ? { itemId: args.itemId, units } : null
 
   try {
-    return await prisma.inboundDiscrepancy.create({
+    return await prisma.$transaction(async (tx) => tx.inboundDiscrepancy.create({
       data: {
+        ...(pieces ? { claimLines: { create: [await claimedByHand(tx, pieces, args.costImpactCents ?? null)] } } : {}),
         inboundShipmentId: args.shipmentId,
         inboundShipmentItemId: args.itemId ?? null,
         reasonCode: args.reasonCode,
@@ -1164,7 +1182,7 @@ export async function recordDiscrepancy(args: {
         reportedBy: args.reportedBy ?? null,
         idempotencyKey: key,
       },
-    })
+    }))
   } catch (error: any) {
     // Two reports with one key at the same moment: the partial unique index lets one in; the other returns that one.
     if (key && error?.code === 'P2002') {
@@ -1173,6 +1191,30 @@ export async function recordDiscrepancy(args: {
     }
     throw error
   }
+}
+
+/** Pieces that stand in a claim to the supplier already (409): asking twice for one piece is refused, whoever asks. */
+export class PiecesClaimedError extends Error {
+  readonly code = 'PIECES_CLAIMED'
+  constructor(message: string) { super(message); this.name = 'PiecesClaimedError' }
+}
+
+/** The row of InboundClaimLine for a problem a person writes down: the line is locked, the pieces are looked for among the free ones. */
+async function claimedByHand(tx: Prisma.TransactionClient, pieces: { itemId: string; units: number }, costImpactCents: number | null) {
+  await tx.$queryRaw`SELECT id FROM "InboundShipmentItem" WHERE id = ${pieces.itemId} FOR UPDATE`
+  const line = await tx.inboundShipmentItem.findUniqueOrThrow({ where: { id: pieces.itemId }, select: { sku: true, ...QC_COUNT_SELECT } })
+  const lying = lyingOf(healQcCounts(line))
+  const standings = await lineStandings(tx, pieces.itemId, lying)
+  const mine: Standing = { rowId: null, discrepancyId: '', status: 'REPORTED', quantity: pieces.units, held: 0, failed: 0, passed: 0, scrapped: 0, live: true, changed: true }
+  const found = layDown(mine, lying, standings, REPORT_ORDER)
+  const others = standings.reduce((n, x) => n + (x.live ? x.quantity : 0), 0)
+  // Pieces that are not counted in yet can be claimed; pieces that another claim holds cannot.
+  if (found < pieces.units && others > 0 && line.quantityReceived > 0) {
+    const free = Math.max(0, line.quantityReceived - others)
+    throw new PiecesClaimedError(`${line.sku}: ${others} of ${line.quantityReceived} pieces stand in a claim to the supplier already, so ${free === 0 ? 'none' : `only ${free}`} can be claimed now. Nothing was written.`)
+  }
+  await saveStandings(tx, pieces.itemId, standings)
+  return { inboundShipmentItemId: pieces.itemId, quantity: pieces.units, held: mine.held, failed: mine.failed, passed: mine.passed, scrapped: mine.scrapped, costImpactCents }
 }
 
 /** A report key refused before anything is written (400). */
@@ -1220,10 +1262,40 @@ function discrepancyStatusData(status: DiscrepancyStatus, resolutionNotes: strin
   return data
 }
 
+/** A problem, locked, with what a step needs to know of it. */
+async function lockProblem(tx: Prisma.TransactionClient, id: string) {
+  const [row] = await tx.$queryRaw<Array<{ id: string; status: string; note: string | null; shipmentId: string }>>`
+    SELECT id, status, "resolutionNotes" AS note, "inboundShipmentId" AS "shipmentId" FROM "InboundDiscrepancy" WHERE id = ${id} FOR UPDATE`
+  return row ?? null
+}
+
+/**
+ * A waived claim holds no pieces. When it is opened again its pieces must still be free: another claim may have asked for them since.
+ * The lines are locked before the problem (as a scrap and a claim lock them), in one order, so two people never wait for each other.
+ */
+async function holdPiecesAgain(tx: Prisma.TransactionClient, problemId: string): Promise<void> {
+  const problem = await tx.inboundDiscrepancy.findUnique({ where: { id: problemId }, select: { status: true, inboundShipmentItemId: true, claimLines: { select: { inboundShipmentItemId: true } } } })
+  if (problem?.status !== 'WAIVED') return
+  const ids = [...new Set([...problem.claimLines.map((l) => l.inboundShipmentItemId), ...(problem.inboundShipmentItemId ? [problem.inboundShipmentItemId] : [])])].sort()
+  for (const itemId of ids) {
+    await tx.$queryRaw`SELECT id FROM "InboundShipmentItem" WHERE id = ${itemId} FOR UPDATE`
+    const line = await tx.inboundShipmentItem.findUniqueOrThrow({ where: { id: itemId }, select: { sku: true, ...QC_COUNT_SELECT } })
+    const lying = lyingOf(healQcCounts(line))
+    const standings = await lineStandings(tx, itemId, lying)
+    const mine = standings.find((x) => x.discrepancyId === problemId)
+    if (!mine) continue
+    Object.assign(mine, { held: 0, failed: 0, passed: 0, scrapped: 0, changed: true })
+    const found = layDown(mine, lying, standings, REPORT_ORDER)
+    const others = standings.reduce((n, x) => n + (x.live ? x.quantity : 0), 0)
+    if (found < mine.quantity && others > 0) throw new PiecesClaimedError(`${line.sku}: its pieces stand in another claim to the supplier now, so this one cannot be opened again. Work on that one.`)
+    await saveStandings(tx, itemId, standings)
+  }
+}
+
 /**
  * Change one problem's status. With `fromStatus` the write is conditional (only while the problem still has the status
  * the screen showed), so two people can never overwrite each other: the second gets DiscrepancyStatusChangedError.
- * Without `fromStatus` it writes as before (old callers).
+ * Without `fromStatus` it writes as before (old callers). Every step and its note stay in the problem's history.
  */
 export async function updateDiscrepancyStatus(args: {
   discrepancyId: string
@@ -1232,24 +1304,16 @@ export async function updateDiscrepancyStatus(args: {
   resolutionNotes?: string
   actor?: string
 }) {
-  const d = await prisma.inboundDiscrepancy.findUnique({
-    where: { id: args.discrepancyId },
-    select: { id: true, inboundShipmentId: true, status: true },
-  })
-  if (!d) throw new NotFoundError('InboundDiscrepancy', args.discrepancyId)
-
-  const data = discrepancyStatusData(args.status, args.resolutionNotes, new Date())
-  const written = await prisma.inboundDiscrepancy.updateMany({
-    where: { id: args.discrepancyId, ...(args.fromStatus ? { status: args.fromStatus } : {}) },
-    data,
-  })
-  if (written.count === 0) {
-    const now = await prisma.inboundDiscrepancy.findUnique({ where: { id: args.discrepancyId }, select: { status: true } })
+  const shipmentId = await prisma.$transaction(async (tx) => {
+    if (args.status !== 'WAIVED') await holdPiecesAgain(tx, args.discrepancyId)
+    const now = await lockProblem(tx, args.discrepancyId)
     if (!now) throw new NotFoundError('InboundDiscrepancy', args.discrepancyId)
-    throw new DiscrepancyStatusChangedError(args.discrepancyId, now.status)
-  }
-
-  await maybeAutoTransition(d.inboundShipmentId)
+    if (args.fromStatus && now.status !== args.fromStatus) throw new DiscrepancyStatusChangedError(args.discrepancyId, now.status)
+    await tx.inboundDiscrepancy.update({ where: { id: args.discrepancyId }, data: discrepancyStatusData(args.status, args.resolutionNotes, new Date()) })
+    await recordProblemMoves(tx, [{ id: now.id, shipmentId: now.shipmentId, from: now.status, to: args.status, note: args.resolutionNotes, noteBefore: now.note }], { actor: args.actor, source: 'page' })
+    return now.shipmentId
+  })
+  await maybeAutoTransition(shipmentId)
   return prisma.inboundDiscrepancy.findUniqueOrThrow({ where: { id: args.discrepancyId } })
 }
 
@@ -1257,35 +1321,37 @@ export async function updateDiscrepancyStatus(args: {
  * N8 — change the status of many problems at once. Each row carries the status the screen showed; a row that moved since
  * is skipped with its current status (nothing written for it). A row already at the target counts as changed, so a
  * repeated click does no harm. Each touched shipment is checked once for its auto move to Reconciled.
+ * A waived claim whose pieces stand in another claim now is skipped too, with the reason in words (`why`).
  */
 export async function bulkUpdateDiscrepancyStatus(args: {
   status: DiscrepancyStatus
   resolutionNotes?: string
   rows: Array<{ id: string; fromStatus: string }>
-}): Promise<{ changed: string[]; skipped: Array<{ id: string; current: string | null }> }> {
-  const now = new Date()
-  const data = discrepancyStatusData(args.status, args.resolutionNotes, now)
-  const ids = Array.from(new Set(args.rows.map((r) => r.id)))
-  const before = await prisma.inboundDiscrepancy.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, inboundShipmentId: true } })
-  const byId = new Map(before.map((d) => [d.id, d]))
+  actor?: string
+}): Promise<{ changed: string[]; skipped: Array<{ id: string; current: string | null; why?: string }> }> {
+  const data = discrepancyStatusData(args.status, args.resolutionNotes, new Date())
   const changed: string[] = []
-  const skipped: Array<{ id: string; current: string | null }> = []
+  const skipped: Array<{ id: string; current: string | null; why?: string }> = []
   const shipments = new Set<string>()
   const seen = new Set<string>()
   for (const row of args.rows) {
     if (seen.has(row.id)) continue
     seen.add(row.id)
-    const d = byId.get(row.id)
-    if (!d) { skipped.push({ id: row.id, current: null }); continue }
-    if (d.status === args.status) { changed.push(row.id); continue }
-    const written = await prisma.inboundDiscrepancy.updateMany({ where: { id: row.id, status: row.fromStatus }, data })
-    if (written.count === 1) {
-      changed.push(row.id)
-      shipments.add(d.inboundShipmentId)
-    } else {
-      const current = await prisma.inboundDiscrepancy.findUnique({ where: { id: row.id }, select: { status: true } })
-      if (current?.status === args.status) changed.push(row.id)
-      else skipped.push({ id: row.id, current: current?.status ?? null })
+    try {
+      await prisma.$transaction(async (tx) => {
+        if (args.status !== 'WAIVED') await holdPiecesAgain(tx, row.id)
+        const now = await lockProblem(tx, row.id)
+        if (!now) { skipped.push({ id: row.id, current: null }); return }
+        if (now.status === args.status) { changed.push(row.id); return }
+        if (now.status !== row.fromStatus) { skipped.push({ id: row.id, current: now.status }); return }
+        await tx.inboundDiscrepancy.update({ where: { id: row.id }, data })
+        await recordProblemMoves(tx, [{ id: now.id, shipmentId: now.shipmentId, from: now.status, to: args.status, note: args.resolutionNotes, noteBefore: now.note }], { actor: args.actor, source: 'bulk' })
+        changed.push(row.id)
+        shipments.add(now.shipmentId)
+      })
+    } catch (error) {
+      if (!(error instanceof PiecesClaimedError)) throw error
+      skipped.push({ id: row.id, current: 'WAIVED', why: error.message })
     }
   }
   for (const shipmentId of shipments) {

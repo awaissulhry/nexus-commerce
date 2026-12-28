@@ -56,6 +56,8 @@ export interface ArrivalRow {
   deletedAt?: string | null
   warehouse?: { code: string; name: string } | null
   purchaseOrder?: { poNumber: string; supplierId?: string | null; supplier?: { id: string; name: string } | null } | null
+  /** The PO's supplier, or the one a shipment without a PO names itself. */
+  supplier?: { id: string; name: string } | null
   workOrder?: { id: string; productId?: string | null; quantity: number } | null
   _count?: { attachments: number; discrepancies: number }
   flags?: { openProblems: number; qcUnits: number }
@@ -200,7 +202,8 @@ export function shipmentTitle(row: ArrivalRow): string {
 
 /** Who sends it: the supplier, "Own manufacturing", or nothing known. */
 export function senderWords(row: ArrivalRow): string | null {
-  if (row.purchaseOrder?.supplier?.name) return row.purchaseOrder.supplier.name
+  const supplier = row.purchaseOrder?.supplier?.name ?? row.supplier?.name
+  if (supplier) return supplier
   if (row.type === 'MANUFACTURING') return 'Own manufacturing'
   return null
 }

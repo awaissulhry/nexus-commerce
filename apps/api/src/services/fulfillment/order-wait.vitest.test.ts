@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import Fastify, { type FastifyInstance } from 'fastify'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
-import { doesNotWaitWhere, endOrderWait, hiddenUntil, hiddenWhere, notHiddenWhere, setOrderWait, waitOf, waitRefusal, waitsWhere, isHidden, stopsParcel, type WaitKind } from './order-wait.js'
+import { doesNotWaitWhere, endOrderWait, heldByPerson, heldByPersonWhere, hiddenUntil, hiddenWhere, notHiddenWhere, setOrderWait, waitOf, waitRefusal, waitsWhere, isHidden, noTimeToHold, openHoldOf, putAsideWhere, stopsParcel, UNTIL_RELEASED, type WaitKind } from './order-wait.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }) }))
@@ -148,9 +148,9 @@ describe('on the database', () => {
       expect(await end(hidden, {})).toBe(false)
       expect((await read(hidden)).shipSnoozedUntil).toEqual(hours(5))
     })
-    it('the four `where`s say exactly what the pure rules say, also with empty columns', async () => {
+    it('the `where`s say exactly what the pure rules say, also with empty columns', async () => {
       const marks: Record<string, unknown>[] = []
-      for (const kind of [null, 'PERSON', 'HOLD', 'SIZE_CHECK']) for (const until of [null, hours(-1), hours(3)]) for (const by of [null, hours(1), hours(26)]) for (const [cancelOpen, changeOpen] of [[null, null], ['ASKED', null], ['NOT_SURE', null], [null, 'ASKED'], [null, 'NOT_SURE']]) marks.push({ shipSnoozeKind: kind, shipSnoozedUntil: until, shipByDate: by, cancelOpen, changeOpen })
+      for (const kind of [null, 'PERSON', 'HOLD', 'SIZE_CHECK', 'BLOCKED', UNTIL_RELEASED]) for (const until of [null, hours(-1), hours(3)]) for (const by of [null, hours(1), hours(26)]) for (const [cancelOpen, changeOpen] of [[null, null], ['ASKED', null], ['NOT_SURE', null], [null, 'ASKED'], [null, 'NOT_SURE']]) marks.push({ shipSnoozeKind: kind, shipSnoozedUntil: until, shipByDate: by, cancelOpen, changeOpen })
       const ids: string[] = []
       for (const mark of marks) ids.push(await order(mark))
       const rows = await inside(() => db().order.findMany({ where: { id: { in: ids } } }))
@@ -160,6 +160,10 @@ describe('on the database', () => {
       expect(await hits(doesNotWaitWhere(NOW))).toEqual(should((r) => !stopsParcel(r, NOW)))
       expect(await hits(hiddenWhere(NOW))).toEqual(should((r) => isHidden(r, NOW)))
       expect(await hits(notHiddenWhere(NOW))).toEqual(should((r) => !isHidden(r, NOW)))
+      // On hold and Snoozed share the hidden orders: each stands in exactly one of the two.
+      expect(await hits(heldByPersonWhere(NOW))).toEqual(should((r) => heldByPerson(r, NOW)))
+      expect(await hits(putAsideWhere(NOW))).toEqual(should((r) => isHidden(r, NOW) && !heldByPerson(r, NOW)))
+      expect(rows.filter((r) => heldByPerson(r, NOW)).every((r) => isHidden(r, NOW))).toBe(true)
       await inside(() => db().order.deleteMany({ where: { id: { in: ids } } }))
     })
   })
@@ -377,6 +381,127 @@ describe('on the database', () => {
         expect(waitOf(await read(id))).toBeNull()
         expect((await inside(() => db().shipment.findUniqueOrThrow({ where: { id: `${id}-s` } }))).status).toBe(after)
       }
+    })
+  })
+
+  describe('🔴 a late order with no parcel yet: held until a person presses Release', () => {
+    const act = (name: string, body: object) => call('POST', `/fulfillment/outbound/orders/${name}`, body)
+    const late = (over: Record<string, unknown> = {}, parcel?: Record<string, unknown>) => order({ shipByDate: hours(-30), ...over }, parcel)
+    const shipments = (id: string) => inside(() => db().shipment.count({ where: { orderId: id } }))
+    const hold = async (over: Record<string, unknown> = {}) => { const id = await late(over); expect((await act('hold', { orderIds: [id], reason: 'Wait for stock' })).body).toEqual({ held: 1, shipments: 0, skipped: [] }); return id }
+
+    it('Hold writes who, why and since when, and no end; a line in the history says it', async () => {
+      const id = await hold()
+      expect(await read(id)).toMatchObject({ shipSnoozeKind: UNTIL_RELEASED, shipSnoozeReason: 'Wait for stock', shipSnoozedBy: USER, shipSnoozedUntil: null, shipSnoozeRunId: null, shipHeldAt: NOW })
+      expect(openHoldOf(await read(id))).toEqual({ reason: 'Wait for stock', since: NOW })
+      const [line] = await inside(() => db().auditLog.findMany({ where: { entityId: id } }))
+      expect(line).toMatchObject({ action: 'order.wait', userId: USER, after: { until: null, kind: UNTIL_RELEASED, reason: 'Wait for stock' } })
+      await act('release', { orderIds: [id] })
+      const { orderHistory } = await import('../orders/order-history.js')
+      const { changesOf } = await import('../change-history/history-words.js')
+      const events = (await inside(() => orderHistory(id, { chats: false })))!.map((e) => [e.words, e.detail])
+      expect(events).toEqual(expect.arrayContaining([['Put on hold until somebody releases it', 'Wait for stock'], ['Released', 'Wait for stock']]))
+      const lines = await inside(() => db().auditLog.findMany({ where: { entityId: id }, orderBy: { createdAt: 'asc' } }))
+      expect(lines.map((row) => changesOf(row, true).changes)).toEqual([[{ label: 'Held until it is released', from: null, to: 'Wait for stock', currency: null }], [{ label: 'On hold', from: 'Wait for stock', to: 'released', currency: null }]])
+    })
+    it('no parcel, no label, no "shipped", not by Amazon, not a week later either; Release opens every door', async () => {
+      const id = await hold({ status: 'PENDING' })
+      const amazon = await hold({ channel: 'AMAZON', fulfillmentMethod: 'FBM' })
+      const no = { status: 409, body: { code: 'ORDER_WAITS', until: null, reason: 'Wait for stock', error: 'Somebody holds this order until it is released. Wait for stock. Press “Release” in the order first.' } }
+      const doors = async () => {
+        expect(await call('POST', '/fulfillment/shipments', { orderId: id })).toEqual(no)
+        expect((await call('POST', '/fulfillment/shipments/bulk-create', { orderIds: [id] })).body).toMatchObject({ created: 0, errors: [{ orderId: id, reason: expect.stringContaining('Somebody holds this order') }] })
+        expect((await call('POST', `/fulfillment/outbound/orders/${id}/ship-what-we-have`, {})).status).toBe(409)
+        expect((await call('POST', '/orders/bulk-mark-shipped', { orderIds: [id] })).body).toMatchObject({ shipped: 0, refused: [{ orderId: id }] })
+        const { purchaseBuyShippingLabel } = await import('../amazon-buy-shipping.service.js')
+        await expect(inside(() => purchaseBuyShippingLabel({ orderId: amazon, serviceId: 'x' }))).rejects.toThrow('Somebody holds this order')
+      }
+      await doors()
+      vi.setSystemTime(hours(24 * 7))
+      await doors()
+      expect([await shipments(id), await shipments(amazon), carrier.labels]).toEqual([0, 0, 0])
+      expect((await act('release', { orderIds: [id] })).body).toEqual({ released: 1, shipments: 0, skipped: [], undo: [id] })
+      expect(await read(id)).toMatchObject({ shipSnoozeKind: null, shipSnoozeReason: null, shipSnoozedBy: null, shipHeldAt: null })
+      expect((await call('POST', '/fulfillment/shipments', { orderId: id })).status).toBe(200)
+    })
+    it('only for a late order without a parcel: every other wait is as it was', async () => {
+      const skipped = async (id: string) => (await act('hold', { orderIds: [id], reason: 'x' })).body.skipped
+      expect(await skipped(await order())).toEqual([{ orderId: expect.any(String), reason: 'NO_SHIPMENT', detail: 'It has no shipment yet and is not late: choose until when it waits.' }])
+      expect(await skipped(await order({ shipByDate: hours(1) }))).toMatchObject([{ reason: 'NO_SHIPMENT' }])
+      expect(await skipped(await order({ shipByDate: null }))).toMatchObject([{ reason: 'NO_SHIPMENT' }])
+      expect(await skipped(await late({ channel: 'AMAZON', fulfillmentMethod: 'FBA' }))).toMatchObject([{ reason: 'REFUSED', detail: 'Amazon ships this order: nobody can hold it.' }])
+      expect(await skipped(await late({ status: 'CANCELLED' }))).toMatchObject([{ reason: 'NOT_OPEN' }])
+      expect(await skipped(await late({ cancelOpen: 'ASKED' }))).toMatchObject([{ reason: 'REFUSED', detail: expect.stringContaining('A cancel of this order is asked') }])
+      // A parcel that stands here is held itself, as always.
+      const parcel = await late({}, { status: 'DRAFT' })
+      expect((await act('hold', { orderIds: [parcel], reason: 'x' })).body).toEqual({ held: 1, shipments: 1, skipped: [] })
+      expect((await read(parcel)).shipSnoozeKind).toBeNull()
+      // A hold that ends by itself is still refused for it: its end has passed.
+      expect((await act('snooze', { orderIds: [await late()], hold: true, reason: 'x' })).body).toMatchObject({ snoozed: 0, skipped: [{ detail: expect.stringContaining('no time left to wait') }] })
+      const row = (over: Record<string, unknown> = {}) => ({ shipByDate: hours(-1), shipments: [], ...over })
+      expect([noTimeToHold(row(), NOW), noTimeToHold(row({ shipByDate: hours(1) }), NOW), noTimeToHold(row({ shipByDate: null }), NOW), noTimeToHold(row({ shipments: [{ status: 'LABEL_PRINTED' }] }), NOW)]).toEqual([
+        null, 'It must ship within 2 hours: there is no time left to wait.', 'This order has no ship-by time, so Nexus does not know when the wait must end.', 'It is late, and its parcel can no longer be held.',
+      ])
+    })
+    it('nothing takes it away without a word: no question to the buyer, no "hide until", no second hold; the channel moves its time, and it stays', async () => {
+      const id = await hold()
+      expect(await wait(id)).toMatchObject({ ok: false })
+      expect((await act('hold', { orderIds: [id], reason: 'Another' })).body).toMatchObject({ held: 0, skipped: [{ reason: 'ALREADY_HELD' }] })
+      await inside(() => db().order.update({ where: { id }, data: { shipByDate: hours(26) } }))
+      expect(await wait(id)).toMatchObject({ ok: false, code: 'PUT_ASIDE' })
+      expect(await wait(id, { kind: 'HOLD', runId: null, until: hours(5) })).toMatchObject({ ok: false, code: 'PUT_ASIDE', words: 'Somebody holds this order until it is released. Release it first.' })
+      expect((await act('snooze', { orderIds: [id], until: hours(3).toISOString() })).body).toMatchObject({ snoozed: 0, skipped: [{ reason: 'WAITS', detail: 'Somebody holds it until it is released: release it first.' }] })
+      expect(await read(id)).toMatchObject({ shipSnoozeKind: UNTIL_RELEASED, shipSnoozeReason: 'Wait for stock' })
+      expect(stopsParcel(await read(id), hours(40))).toBe(true)
+    })
+    it('🔴 the Ship queue: out of Ready and its number, under On hold with the reason, not under Snoozed; Release there ends it', async () => {
+      const { shipQueueToShipCount } = await import('./shipment-read.service.js')
+      const id = await late({ marketplace: 'NL' })
+      const tab = async (name: string) => (await call('GET', `/fulfillment/outbound/pending-orders?marketplace=NL&tab=${name}`)).body
+      const before = await inside(() => shipQueueToShipCount(NOW))
+      expect((await tab('ready')).items.map((o: { id: string }) => o.id)).toEqual([id])
+      await act('hold', { orderIds: [id], reason: 'Wait for stock' })
+      expect((await tab('ready')).items).toEqual([])
+      expect((await tab('snoozed')).items).toEqual([])
+      // An order that waits for a time a person chose stands there too, with that time; the one that asked the buyer stays under Snoozed.
+      const [timed, asked] = [await order({ marketplace: 'NL' }), await order({ marketplace: 'NL' })]
+      expect((await act('snooze', { orderIds: [timed], hold: true, reason: 'Check the buyer', until: hours(5).toISOString() })).body).toMatchObject({ snoozed: 1 })
+      await wait(asked)
+      const held = await tab('held')
+      expect(held.items).toEqual([
+        expect.objectContaining({ id, hold: null, snoozedUntil: null, wait: { kind: UNTIL_RELEASED, reason: 'Wait for stock' } }),
+        expect.objectContaining({ id: timed, hold: null, snoozedUntil: hours(5).toISOString(), wait: { kind: 'HOLD', reason: 'Check the buyer' } }),
+      ])
+      expect([held.total, held.counts.overdue, held.counts.tabs.held, held.counts.tabs.snoozed]).toEqual([2, 1, 2, 1])
+      expect((await tab('snoozed')).items.map((o: { id: string }) => o.id)).toEqual([asked])
+      expect(await inside(() => shipQueueToShipCount(NOW))).toBe(before - 1)
+      expect((await act('release', { orderIds: [id, timed] })).body).toEqual({ released: 2, shipments: 0, skipped: [], undo: [id, timed] })
+      expect((await tab('ready')).items.map((o: { id: string }) => o.id).sort()).toEqual([id, timed].sort())
+      expect((await tab('held')).items).toEqual([])
+    })
+    it('the order window of Outbound says it stands still with no end, and its one step is Release', async () => {
+      const id = await hold()
+      const seen = (await call('GET', `/fulfillment/outbound/orders/${id}`)).body
+      expect(seen).toMatchObject({ wait: { until: null, reason: 'Wait for stock' }, snooze: null, nextAction: { kind: 'end_wait', label: 'Release' } })
+      expect(seen.blockers[0]).toMatchObject({ kind: 'waits' })
+    })
+    it('Undo of the release: the same hold, since the same day, by the same person; not when a parcel is made meanwhile', async () => {
+      const id = await hold()
+      vi.setSystemTime(hours(50))
+      await act('release', { orderIds: [id] })
+      expect((await act('release/undo', { orderIds: [id] })).body).toEqual({ held: 1, skipped: [] })
+      expect(await read(id)).toMatchObject({ shipSnoozeKind: UNTIL_RELEASED, shipSnoozeReason: 'Wait for stock', shipSnoozedBy: USER, shipHeldAt: NOW })
+      await act('release', { orderIds: [id] })
+      expect((await call('POST', '/fulfillment/shipments', { orderId: id })).status).toBe(200)
+      expect((await act('release/undo', { orderIds: [id] })).body).toMatchObject({ held: 0, skipped: [{ reason: 'REFUSED' }] })
+    })
+    it('the buyer is blocked and found safe again: the hold is there as it was', async () => {
+      const { blockOrder, unblockOrder } = await import('./order-wait.js')
+      const id = await hold()
+      expect(await inside(() => db().$transaction((tx) => blockOrder(tx as never, { orderId: id, reason: 'This buyer is blocked', actor: 'boss' })))).toBe(true)
+      expect((await read(id)).shipSnoozeKind).toBe('BLOCKED')
+      expect(await inside(() => db().$transaction((tx) => unblockOrder(tx as never, { orderId: id, actor: 'boss', why: 'safe', goOn: true })))).toBe(true)
+      expect(await read(id)).toMatchObject({ shipSnoozeKind: UNTIL_RELEASED, shipSnoozeReason: 'Wait for stock', shipSnoozedBy: USER, shipHeldAt: NOW })
     })
   })
 })

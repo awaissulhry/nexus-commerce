@@ -1,12 +1,13 @@
 'use client'
 
 /** One new campaign with everything in it: its settings, and each ad group with its start bid, its products and more words. Nothing changes before "Keep". */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, TriangleAlert } from 'lucide-react'
-import { Banner, Field, Listbox, Modal } from '@/design-system/components'
+import { Banner, Field, Listbox } from '@/design-system/components'
 import { Button, Checkbox, Input, SegmentedControl, Textarea } from '@/design-system/primitives'
 import { currencySymbol } from '../../_shell/adsMarkets'
 import { readNumber, unitsOf } from '../../campaigns/_manager/format'
+import { sameAs, TypedModal } from '../../_parts/TypedKept'
 import { MoneyCell, PlacesFields } from '../_makers/parts'
 import { bidWhy, dayWhy, placeWhy, typedWords, type PlacesPct, type Product } from '../_makers/plans'
 import { MATCH, setKeyed, setOut, type Added, type CampaignLook, type PlanEdits } from './edits'
@@ -20,6 +21,7 @@ export function CampWindow({ c, products, currency, onClose, onKeep }: { c: Camp
   const units = unitsOf(currency), all = products.map((p) => ({ id: p.asin || p.sku, name: p.name || p.sku })), was = { top: placeOf(c, 'top'), rest: placeOf(c, 'rest'), page: placeOf(c, 'page') }
   const [name, setName] = useState(c.name), [day, setDay] = useState(c.budget.toFixed(2)), [places, setPlaces] = useState<PlacesPct>({ top: was.top ? String(was.top) : '', rest: was.rest ? String(was.rest) : '', page: was.page ? String(was.page) : '' }), [out, setOff] = useState(c.out), [open, setOpen] = useState<string | null>(c.groups[0]?.id ?? null)
   const [groups, setGroups] = useState<GroupForm[]>(() => c.groups.map((g) => ({ id: g.id, name: g.name, bid: g.bidCents == null ? '' : (g.bidCents / units).toFixed(2), asins: g.asins, out: g.own, words: '', as: 'EXACT' }))), put = (id: string, p: Partial<GroupForm>) => setGroups((l) => l.map((g) => (g.id === id ? { ...g, ...p } : g)))
+  const now = [name, day, places, out, groups], first = useRef(now)
   const why = out ? null : !name.trim() ? 'Give it a name' : dayWhy(day, currency) ? 'The budget is not right' : [places.top, places.rest, places.page].some(placeWhy) ? 'A place is not right' : groups.some((g) => !g.out && !g.name.trim()) ? 'Every ad group needs a name' : groups.some((g) => !g.out && g.bid.trim() && bidWhy(g.bid, currency)) ? 'A start bid is not right' : null
   const keep = () => onKeep((e) => {
     let next = setOut(e, 'removedCampaigns', [c.id], out)
@@ -40,7 +42,7 @@ export function CampWindow({ c, products, currency, onClose, onKeep }: { c: Camp
     return added.length ? { ...next, addedTargets: [...(next.addedTargets ?? []), ...added] } : next
   })
   return (
-    <Modal open onClose={onClose} size="xl" title={name || c.name} subtitle={`Copy of ${c.from}. ${c.auto ? 'Automatic: Amazon picks the searches. A copy cannot change that.' : 'By hand: you pick what it aims at.'}`} footer={<><Button variant={out ? undefined : 'danger-outline'} onClick={() => setOff(!out)}>{out ? 'Build it after all' : 'Do not build this one'}</Button><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={why} onClick={keep}>Keep</Button></>}>
+    <TypedModal open changed={!sameAs(now, first.current)} onClose={onClose} size="xl" title={name || c.name} subtitle={`Copy of ${c.from}. ${c.auto ? 'Automatic: Amazon picks the searches. A copy cannot change that.' : 'By hand: you pick what it aims at.'}`} footer={<><Button variant={out ? undefined : 'danger-outline'} onClick={() => setOff(!out)}>{out ? 'Build it after all' : 'Do not build this one'}</Button><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={why} onClick={keep}>Keep</Button></>}>
       <div className="ads-col ads-gap">
         {out ? <Banner tone="warning" title="This campaign is not built">Its ad groups, words and products stay away too.</Banner> : <>
           <div className="ads-three"><Field label="Name" required error={name.trim() ? undefined : 'Give it a name'}><Input value={name} onChange={(e) => setName(e.target.value)} /></Field><Field label="Budget a day" required error={dayWhy(day, currency) ?? undefined}><Input prefix={currencySymbol(currency)} value={day} inputMode="decimal" onChange={(e) => setDay(e.target.value)} /></Field><Field label="Bidding type" hint="A new campaign always starts with “Down only”"><Listbox width="100%" ariaLabel="Bidding type" value="down" onChange={() => undefined} options={[{ value: 'down', label: 'Down only' }, { value: 'up', label: 'Up and down', disabled: true, title: 'Not for a new campaign' }, { value: 'fix', label: 'Fixed', disabled: true, title: 'Not for a new campaign' }]} /></Field></div>
@@ -61,6 +63,6 @@ export function CampWindow({ c, products, currency, onClose, onKeep }: { c: Camp
             </div>) })}</div>
         </>}
       </div>
-    </Modal>
+    </TypedModal>
   )
 }

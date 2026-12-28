@@ -100,6 +100,8 @@ export const ENTRIES: Entry[] = [
     p === '/api/auth/password/reset-request' ||
     p === '/api/auth/password/reset' ||
     p === '/api/auth/password/reset/preview' ||
+    p === '/api/auth/email/confirm' ||
+    p === '/api/auth/email/confirm/preview' ||
     p === '/api/auth/invitations/accept' ||
     p === '/api/auth/invitations/accept/preview'),
   // MCP.5 — OAuth for connecting Claude (routes/oauth.routes.ts). Claude calls the token,
@@ -122,6 +124,8 @@ export const ENTRIES: Entry[] = [
   P(PG.dashboard, pfx('/api/auth/2fa')),
   // Password changes are self-service; the handler verifies the current password and session.
   P(PG.dashboard, (m, p) => m.toUpperCase() === 'POST' && p === '/api/auth/password/change'),
+  // One's own e-mail: the handler asks for the password (and the code of the phone) and works on req.authUser only.
+  P(PG.dashboard, (_m, p) => p === '/api/auth/email/change'),
 
   // ── Team & Access (S4 console) ──────────────────────────────────
   RW(F.usersManage, F.usersManage, pfx('/api/team/users')),
@@ -170,7 +174,7 @@ export const ENTRIES: Entry[] = [
   // An identity route (personalSettingsRoute); the service reads and revokes the signed-in person's only.
   P(PG.dashboard, (_m, p) => p === '/api/settings/connected-apps' || p.startsWith('/api/settings/connected-apps/')),
   // What reaches ME: the service reads and writes the signed-in person's own row only.
-  P(PG.dashboard, (_m, p) => p === '/api/settings/my-alerts'),
+  P(PG.dashboard, (_m, p) => p === '/api/settings/my-alerts' || p === '/api/settings/my-mails'),
   // FBA v3 FB-6 — supply alert settings + their delivery log: read with settings, changed by Owner / admins (X17).
   RW(F.settingsView, F.settingsNotificationsEdit, pfx('/api/settings/notifications/supply-alerts')),
   RW(F.settingsView, F.settingsNotificationsEdit, pfx('/api/settings/notifications')),
@@ -659,6 +663,8 @@ export const ENTRIES: Entry[] = [
   RW(F.suppliersView, F.replenishmentRun, (_m, p) => p === '/api/fulfillment/suppliers/:id/auto-po'),
   RW(F.suppliersView, F.suppliersManage, pfx('/api/fulfillment/suppliers')),
   RW(F.suppliersView, F.suppliersManage, pfx('/api/fulfillment/development')),
+  // "Ask an admin" of a what-if is made for a person who may only look: it rings a bell inside Nexus and orders nothing.
+  P(F.replenishmentView, (m, p) => m === 'POST' && p === '/api/fulfillment/replenishment/scenarios/:id/ask'),
   RW(F.replenishmentView, F.replenishmentRun, pfx('/api/fulfillment/replenishment')),
   // FBA v3 FB-3 — the one supply status (read only) sits with the replenishment read, not the /api/fulfillment fallback.
   RW(F.replenishmentView, F.replenishmentRun, pfx('/api/fulfillment/supply')),

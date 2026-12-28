@@ -76,10 +76,23 @@ const base = ({ ret, row }: Desk) => ({ returnId: ret.id, orderId: row.order?.id
 const AGAIN = 'AGAIN'
 const NOT_AGAIN = { OR: [{ resultFrom: null }, { resultFrom: { not: AGAIN } }] } satisfies Prisma.ReturnClaimWhereInput
 
+/** The claims of one return are made one after the other: the finder, and every press of "Make a claim". */
+const lockReturn = (tx: Prisma.TransactionClient, returnId: string) => tx.$queryRaw`SELECT id FROM "Return" WHERE id = ${returnId} FOR UPDATE`
+
 async function keep(found: Found): Promise<'new' | 'changed' | 'same'> {
   const old = await prisma.returnClaim.findFirst({ where: { sourceKey: found.sourceKey } })
   if (!old) {
-    try { await prisma.returnClaim.create({ data: found }); return 'new' } catch (error) { if ((error as { code?: string }).code === 'P2002') return 'same'; throw error }
+    try {
+      return await prisma.$transaction(async (tx) => {
+        // A person made this claim by hand already: the finder never asks for the same goods a second time. Only "Do not claim this" leaves them free.
+        if (found.returnId) {
+          await lockReturn(tx, found.returnId)
+          if (await tx.returnClaim.findFirst({ where: { returnId: found.returnId, kind: found.kind, cause: 'BY_HAND', OR: [{ result: null }, { result: { not: 'LEFT' } }] }, select: { id: true } })) return 'same' as const
+        }
+        await tx.returnClaim.create({ data: found })
+        return 'new' as const
+      })
+    } catch (error) { if ((error as { code?: string }).code === 'P2002') return 'same'; throw error }
   }
   if (old.sentAt || old.result || old.resultFrom === AGAIN) return 'same'
   const time = (d: unknown) => (d ? new Date(d as string).getTime() : null)
@@ -341,10 +354,14 @@ export async function makeClaim(returnId: string, body: { kind?: string; why?: s
   const { desks } = await readDesk({ id: returnId }, { context: await deskContext(now) })
   const desk = desks[0]
   if (!desk) return { ok: false, status: 404, code: 'NOT_FOUND', error: 'This return is not here.' }
-  const open = await prisma.returnClaim.findFirst({ where: { returnId, kind, result: null }, select: { id: true } })
-  if (open) return { ok: true, id: open.id }
   const takenAt = desk.facts.refund?.paidAt ?? null
-  const row = await prisma.returnClaim.create({ data: { ...base(desk), sourceKey: `HAND:${returnId}:${kind}:${now.getTime()}`, kind, cause: 'BY_HAND', carrier: kind === 'CARRIER' ? carrierOf(desk.ret) : null, takenAt: kind === 'SAFET' ? takenAt ?? now : takenAt, lastDay: kind === 'SAFET' && takenAt ? after(takenAt, SAFET_DAYS) : null, amountCents: desk.row.paid?.cents ?? null, resultWhy: body.why?.trim().slice(0, 300) || null } })
-  await prisma.auditLog.create({ data: { userId: actor, entityType: 'Return', entityId: returnId, action: 'claim-made', after: { claimId: row.id, kind } } })
+  const { row, made } = await prisma.$transaction(async (tx) => {
+    await lockReturn(tx, returnId)
+    const open = await tx.returnClaim.findFirst({ where: { returnId, kind, result: null }, select: { id: true } })
+    if (open) return { row: open, made: false }
+    const claim = await tx.returnClaim.create({ data: { ...base(desk), sourceKey: `HAND:${returnId}:${kind}:${now.getTime()}`, kind, cause: 'BY_HAND', carrier: kind === 'CARRIER' ? carrierOf(desk.ret) : null, takenAt: kind === 'SAFET' ? takenAt ?? now : takenAt, lastDay: kind === 'SAFET' && takenAt ? after(takenAt, SAFET_DAYS) : null, amountCents: desk.row.paid?.cents ?? null, resultWhy: body.why?.trim().slice(0, 300) || null }, select: { id: true } })
+    return { row: claim, made: true }
+  })
+  if (made) await prisma.auditLog.create({ data: { userId: actor, entityType: 'Return', entityId: returnId, action: 'claim-made', after: { claimId: row.id, kind } } })
   return { ok: true, id: row.id }
 }

@@ -11,7 +11,7 @@ export const START: Choice = { what: 'all', portfolio: '', product: '', market: 
 
 /** The kinds of lines in the words of the page; one of ours may be two of Amazon's. */
 export const KINDS: ReadonlyArray<{ id: string; label: string; entities: readonly string[] }> = [
-  { id: 'portfolios', label: 'Portfolios', entities: ['Portfolio'] }, { id: 'campaigns', label: 'Campaigns', entities: ['Campaign'] }, { id: 'groups', label: 'Ad groups', entities: ['Ad group'] },
+  { id: 'portfolios', label: 'Portfolios, only to read', entities: ['Portfolio'] }, { id: 'campaigns', label: 'Campaigns', entities: ['Campaign'] }, { id: 'groups', label: 'Ad groups', entities: ['Ad group'] },
   { id: 'keywords', label: 'Keywords', entities: ['Keyword'] }, { id: 'aimed', label: 'Products aimed at', entities: ['Product targeting'] },
   { id: 'words', label: 'Blocked words', entities: ['Negative keyword', 'Campaign negative keyword'] }, { id: 'blocked', label: 'Blocked products', entities: ['Negative product targeting'] },
   { id: 'shown', label: 'Products shown', entities: ['Product ad'] }, { id: 'places', label: 'Places, only to read', entities: ['Bidding adjustment'] },

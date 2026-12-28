@@ -9,6 +9,8 @@
 import prisma from '../../../../db.js'
 import { legacyIngress, withIngressWorkspace } from '../../../../lib/workspace-ingress.js'
 import { logger } from '../../../../utils/logger.js'
+import { visitActiveWorkspaces } from '../../../../lib/workspace-sweep.js'
+import { markMailBounced } from '../../../supply/supply-alert-settings.service.js'
 import { claimInbound, runWithInboundClaim } from '../../../cx/ingress/claims.js'
 import { digestOf, InboundDeferred, recordInbound } from '../../../cx/ingress/ledger.js'
 import { verifyStandardWebhook } from '../../../cx/ingress/standard-webhooks.js'
@@ -38,7 +40,9 @@ export async function receiveMail(input: { rawBody: Buffer | null | undefined; h
   }
   let event: { type?: unknown; data?: unknown }
   try { event = JSON.parse(input.rawBody!.toString('utf8')) } catch { return { status: 400, body: { error: 'This is no JSON.' } } }
-  // The provider may tell more (sent, bounced …): not this door's work.
+  // A mail of ours came back: the alert it was says so. Only its id is read; nothing of the mail is kept.
+  if (event.type === 'email.bounced') return { status: 200, body: { received: true, used: await tellBounce(event.data) } }
+  // The provider may tell more (sent, delivered …): not this door's work.
   if (event.type !== MAIL_EVENT.type) return { status: 200, body: { received: true, used: false } }
   const data = (event.data && typeof event.data === 'object' ? event.data : {}) as Record<string, unknown>
   const emailId = typeof data.email_id === 'string' ? data.email_id : null
@@ -61,6 +65,14 @@ export async function receiveMail(input: { rawBody: Buffer | null | undefined; h
     if (!stood) return { status: 503, body: { error: 'The mail could not be written down. Send it again.' } }
   }
   return { status: 200, body: { received: true, used: true } }
+}
+/** No address and no business stand in a bounce: the business is the one whose alert has this id. */
+async function tellBounce(data: unknown): Promise<boolean> {
+  const id = (data as { email_id?: unknown } | null)?.email_id
+  if (typeof id !== 'string' || !id) return false
+  let found = 0
+  await visitActiveWorkspaces(async () => { if (!found) found = await markMailBounced(id) })
+  return found > 0
 }
 const MAIL_ROW = { channel: MAIL_EVENT.channel, eventType: MAIL_EVENT.type, rawBody: null } as const
 

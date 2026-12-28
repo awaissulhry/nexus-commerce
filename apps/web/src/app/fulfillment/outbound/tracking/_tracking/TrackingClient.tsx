@@ -49,12 +49,13 @@ import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import {
   DETAIL_NOT_HERE, ETSY_ONCE, POLL_MS, TRACKING_CHANNELS, TRACKING_PAGE_SIZES, TRACKING_TABS, canTick, channelCards, clearFilters, countWords,
-  detailIds, emptyWords, filtersOn, footWords, dateLabel, keyHints, missingQuery, missingRowView, parseTrackingParams, pressChannel,
+  detailIds, emptyWords, notLiveWords, filtersOn, footWords, dateLabel, keyHints, missingQuery, missingRowView, parseTrackingParams, pressChannel,
   rateLimitNotices, refreshedNotice, retryConfirm, retryResult, rowTickable, sendConfirm, sendMissingResult, statusHeader, switchTab,
   tabColumnHeader, tabCount, tabDef, uploadDetailView, uploadRowView, uploadsQuery, withTrackingParams, type ConfirmWords, type DetailTab,
   type MissingAnswer, type Notice, type RetryAnswer, type SendMissingAnswer, type TrackingParams, type TrackingRowView, type TrackingTab,
   type UploadsAnswer,
 } from './trackingModel'
+import { CarrierNameModal } from './CarrierNameModal'
 import { ChannelCards } from './ChannelCards'
 import { TrackingCards } from './TrackingCards'
 import { TriesDots, TriesNext } from './TriesMeter'
@@ -447,6 +448,18 @@ export default function TrackingClient() {
   // Retry in the detail (as drawn): the detail closes, then the list's confirm asks — so the confirm's Cancel gives the
   // focus back to the row's Details button, where the closed detail put it.
   const pendingRetry = useRef<TrackingRowView | null>(null)
+  // "Send another carrier name" goes the same way: the detail closes, then its own window opens.
+  const pendingFix = useRef<TrackingRowView | null>(null)
+  const [fixing, setFixing] = useState<TrackingRowView | null>(null)
+  const fixFromDetail = useCallback(() => {
+    pendingFix.current = rows.find((r) => r.id === openId && r.canRetry) ?? null
+    if (pendingFix.current) closeDetail()
+  }, [rows, openId, closeDetail])
+  useEffect(() => {
+    if (openId || !pendingFix.current) return
+    setFixing(pendingFix.current)
+    pendingFix.current = null
+  }, [openId])
   const retryFromDetail = useCallback(() => {
     const row = rows.find((r) => r.id === openId && r.canRetry)
     if (!row) return
@@ -682,9 +695,11 @@ export default function TrackingClient() {
         orderHref={orderLinkOf(detailView?.orderId ?? null)}
         onClose={closeDetail}
         onRetry={retryFromDetail}
+        onFix={fixFromDetail}
         heldReason={held}
         returnFocusTo={returnFocusTo}
       />
+      {fixing && <CarrierNameModal key={fixing.id} row={fixing} channel={fixing.channel ?? ''} mode={notLiveWords(mode, fixing.channel ?? '')} onClose={() => setFixing(null)} onSent={(n) => { setNotice(n); setFixing(null); void load() }} />}
       <CountConfirm
         open={!!ask}
         verb={ask?.verb ?? 'retry'}

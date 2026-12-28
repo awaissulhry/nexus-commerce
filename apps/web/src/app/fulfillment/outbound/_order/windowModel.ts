@@ -30,7 +30,7 @@ export interface WindowOrder extends OutboundOrder {
   hold?: { shipmentId: string; reason: string | null; heldAt: string | null } | null
   snooze?: { until: string; byName: string | null } | null
   /** The parcel stands still: the buyer was asked, or somebody holds it. Ends by itself at `until`. */
-  wait?: { until: string; reason: string; byName: string | null } | null
+  wait?: { until: string | null; reason: string; byName: string | null } | null
   /** A cancel is open at the channel; NOT_SURE = a person says what the channel shows. */
   cancel?: { state: 'ASKED' | 'NOT_SURE'; reason: string } | null
   /** A person blocked this buyer: "This buyer is blocked by M. Prova, on Thu 24 Dec". */
@@ -141,8 +141,14 @@ export function heroOf(o: WindowOrder, ctx: HeroContext): Hero {
 
   if (first?.kind === 'waits') {
     const until = o.wait?.until ? whenInSentence(o.wait.until, { now }) : null
+    // A person holds a late order that has no parcel yet: no time ends that, only Release.
+    if (!until) return {
+      tone: 'warning', icon: 'pause', title: `${o.wait?.byName ?? 'Somebody'} holds this order`,
+      desc: `${(o.wait?.reason ?? first.words).replace(/[.!?]+$/, '')}. No parcel and no label until somebody releases it${urgent ? ` (${lower(urgent)})` : ''}.`,
+      action: { kind: 'end_wait' }, label: 'Release',
+    }
     return {
-      tone: 'warning', icon: 'pause', title: `The parcel waits${until ? ` until ${until}` : ''}`,
+      tone: 'warning', icon: 'pause', title: `The parcel waits until ${until}`,
       desc: `${(o.wait?.reason ?? first.words).replace(/[.!?]+$/, '')}. Nobody can print its label before that. Then it ships as ordered${urgent ? ` (${lower(urgent)})` : ''}.`,
       action: { kind: 'end_wait' }, label: 'Release',
     }

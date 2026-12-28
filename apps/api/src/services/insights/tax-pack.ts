@@ -19,7 +19,7 @@ import { sendEmail } from '../email/transport.js'
 import { generateCreditNoteXml, generateFatturaPaXml } from '../fattura-pa.service.js'
 import { invoiceHtml } from '../fiscal-pdf.service.js'
 import { PeriodError } from '../numbers/period.js'
-import { taxFile, vatWorkbook } from './tab-files.js'
+import { takingsWorkbook, taxFile, vatWorkbook } from './tab-files.js'
 import { partInName, partOf, taxTab, type Asked } from './tabs.js'
 
 export const ACCOUNTANT_MAIL_SWITCH = 'NEXUS_ENABLE_ACCOUNTANT_MAIL'
@@ -45,7 +45,8 @@ export async function taxPack(ask: Asked): Promise<TaxPack> {
   add(`vat-by-country_${days}.xlsx`, await vatWorkbook(tax))
   for (const [file, name] of [['oss', 'oss'], ['invoices', 'invoices'], ['credit-notes', 'credit-notes'], ['orders', 'all-orders']] as const) add(`${name}_${days}.csv`, (await taxFile(ask, file)).body)
   // Takings are always of the whole business: in a ZIP of one channel they would be taken for its part.
-  if (!tax.part) { const takings = await taxFile(ask, 'takings'); add(takings.name, takings.body) }
+  // Twice the same list: Excel for a person, CSV for a program of the accountant.
+  if (!tax.part) for (const takings of [await takingsWorkbook(ask), await taxFile(ask, 'takings')]) add(takings.name, takings.body)
   if (tax.paidBefore.length) add(`paid-back-before_${days}.csv`, (await taxFile(ask, 'paid-before')).body)
   if (tax.fix.some((f) => f.kind === 'WRONG_PAPERS') || tax.newPapers.goodsOnly) { const list = await taxFile(ask, 'wrong-papers'); add(list.name, list.body) }
 

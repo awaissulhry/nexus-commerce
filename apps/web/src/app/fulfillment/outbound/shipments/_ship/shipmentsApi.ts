@@ -16,6 +16,7 @@
  *   trashShipments(ids)         POST /api/fulfillment/shipments/bulk-soft-delete
  *   markShipped(id)             POST /api/fulfillment/shipments/:id/mark-shipped           (not keyed: a second press is
  *                                                                                           skipped, never shipped twice)
+ *   markDelivered(id)           POST /api/fulfillment/shipments/:id/mark-delivered         (not keyed: a second press changes nothing)
  *   bulkMarkShipped(ids ≤ 200)  POST /api/fulfillment/shipments/bulk-mark-shipped        (keyed, sendCommand: one key per
  *                                                                                           set of parcels, `ship-bulk:<ids>`)
  *   voidLabel(row)              POST /api/fulfillment/shipments/:id/void-label             (keyed: one key per parcel and
@@ -134,6 +135,10 @@ export const trashShipments = (ids: readonly string[]) =>
   call<{ changed: number; skipped: number; shipments?: unknown[] } & Refusal>('/fulfillment/shipments/bulk-soft-delete', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids }) })
 
 export const packSlipsHref = (orderIds: readonly string[]) => fileUrl(`/api/orders/bulk-packing-slips.html?ids=${orderIds.map(encodeURIComponent).join(',')}`)
+
+/** One parcel arrived. Not keyed: a second press finds it delivered and changes nothing. */
+export const markDelivered = (id: string) =>
+  call<Refusal & { status?: string; orderDelivered?: boolean }>(`/fulfillment/shipments/${encodeURIComponent(id)}/mark-delivered`, { method: 'POST', headers: JSON_HEADERS, body: '{}' })
 
 export const markShipped = (id: string) =>
   call<Refusal & { status?: string }>(`/fulfillment/shipments/${encodeURIComponent(id)}/mark-shipped`, { method: 'POST', headers: JSON_HEADERS, body: '{}' })

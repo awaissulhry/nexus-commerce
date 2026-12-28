@@ -177,6 +177,7 @@ export type BulkVerbWords = (n: number) => string
 
 export const BULK_VERB_WORDS = {
   create: (n: number) => bulkCreateLabel(n),
+  hold: (n: number) => `Hold ${n} ${n === 1 ? 'order' : 'orders'}`,
   release: (n: number) => `Release ${n} ${n === 1 ? 'order' : 'orders'}`,
   snooze: (n: number) => `Snooze ${n} ${n === 1 ? 'order' : 'orders'}`,
   wake: (n: number) => `Wake ${n} ${n === 1 ? 'order' : 'orders'}`,

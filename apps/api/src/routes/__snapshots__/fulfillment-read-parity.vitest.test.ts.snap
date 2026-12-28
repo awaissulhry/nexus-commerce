@@ -957,6 +957,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
   "serviceCode": null,
   "serviceName": "Test Standard",
   "trackingCarrier": null,
+  "labelExtras": null,
   "labelAttemptId": null,
   "labelAttemptAt": null,
   "carrierShipmentId": null,

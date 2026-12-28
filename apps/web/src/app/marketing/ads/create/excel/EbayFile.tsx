@@ -38,7 +38,7 @@ export function EbayUpload({ run }: { run: EbayRun }) {
   return (
     <>
       {p.at === 'start' && <>
-        <FileDropzone onFiles={(f) => { if (f[0]) void run.file(f[0]) }} accept=".csv" hint="The eBay .csv file" />
+        <FileDropzone onFiles={(f) => { if (f[0]) void run.file(f[0]) }} accept=".csv" hint="The eBay .csv file" labels={{ unsupported: () => 'This is not a .csv file. Choose the file that eBay gave you, as it is.' }} />
         {p.words && <Banner tone="danger" title="Not read">{p.words}.</Banner>}
         <Disclosure summary="Or paste lines" open><div className="ads-col xl-paste"><Textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Copy lines from the file and put them here" aria-label="Lines" /><span><Button size="sm" heldReason={text.trim() ? null : 'Paste lines first'} onClick={() => void run.read('Pasted lines', text)}>Read these lines</Button></span></div></Disclosure>
       </>}

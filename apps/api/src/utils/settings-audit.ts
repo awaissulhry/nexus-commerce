@@ -30,6 +30,8 @@ export type SettingsAuditKey =
   | 'meta-customer-lists'
   // Insights › Tax, "New invoices and takings count shipping and discounts": recorded, never reverted from the history.
   | 'paper-rule'
+  // Data and privacy › Requests of buyers: how much was given out or deleted, never for whom. No Undo.
+  | 'buyer-privacy'
 
 const KEY_LABEL: Record<SettingsAuditKey, string> = {
   account: 'Business',
@@ -42,6 +44,7 @@ const KEY_LABEL: Record<SettingsAuditKey, string> = {
   'meta-conversions-api': 'Meta · Send sales to Meta',
   'meta-customer-lists': 'Meta · Upload customer lists to Meta',
   'paper-rule': 'Tax · New invoices and takings',
+  'buyer-privacy': 'Privacy · Request of a buyer',
 }
 
 export type SettingsAuditAction = 'update' | 'create' | 'delete'

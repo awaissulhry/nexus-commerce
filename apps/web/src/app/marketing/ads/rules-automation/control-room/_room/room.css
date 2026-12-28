@@ -201,6 +201,9 @@
 @media (max-width: 1100px) { .ads-cr-map > .in { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .ads-cr-map { --box: 32%; }
+  .ads-cr-map .bx { padding-inline: var(--nds-space-8); }
+  /* A small box takes a second line before it cuts a word, or lets the tick lie on it. */
+  .ads-cr-map .bx b, .ads-cr-map .bx span { white-space: normal; overflow-wrap: anywhere; }
   .ads-cr-map .bx { min-width: 84px; }
   .ads-cr-map .bx.big { min-height: 74px; flex-basis: 45% !important; }
   .ads-cr-map .bx.big b { white-space: normal; overflow-wrap: anywhere; }

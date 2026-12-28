@@ -4,7 +4,7 @@
  * ISR v2 ST-11 — the Valuation sheets' columns (boards S10, S10b). Module constants: the grids get stable identities.
  *   Value now    Product (→ the product window) · On hand · Unit cost · Value · Share · Cost layers →
  *   Turnover     Product · Turnover · Days on hand (amber past half a year, with the number) · Against 10× (fast)
- *   As of        Product · Warehouse · On hand <day> · Today · Value <day> ("—": Coming later, BE-st-5)
+ *   As of        Product · Warehouse · On hand <day> · Today · Value <day> (pieces × the cost of one piece on that day, or today's: said)
  *   Cost layers  Received · From · Units in · Left (bar, "6 left of 10") · Unit cost · Value left · Used up
  */
 import type { RefObject } from 'react'
@@ -14,6 +14,7 @@ import { Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../_lib/money'
 import { dayWords, dohSlow, dohWords, ratioWords, type AsOfLocRow, type LayerRow, type TurnoverRow, type ValueMark, type ValueRow } from './valuationModel'
+import { PastValueCell } from '../_lib/PastValueCell'
 import s from './valuation.module.css'
 
 export interface ValuationGridContext {
@@ -110,9 +111,9 @@ function ThenCell({ data }: Cell<AsOfLocRow>) {
     </span>
   )
 }
-const ASOF_VALUE_LATER = 'Coming later: the € value on a past day.'
 function AsOfValueCell({ data }: Cell<AsOfLocRow>) {
-  return data ? <span className={s.muted} title={ASOF_VALUE_LATER}>—</span> : null
+  if (!data) return null
+  return data.fba ? <span className={s.muted} title="Amazon’s number, read only; never valued here">—</span> : <PastValueCell units={data.then} cost={data.cost} />
 }
 
 export function asOfColumns(dayLabel: string): ColDef<AsOfLocRow>[] {
@@ -121,7 +122,7 @@ export function asOfColumns(dayLabel: string): ColDef<AsOfLocRow>[] {
     { colId: 'code', headerName: 'Warehouse', cellRenderer: WarehouseCell, width: 160 },
     { colId: 'then', headerName: `On hand ${dayLabel}`, cellRenderer: ThenCell, width: 190, ...numericColumn },
     { colId: 'now', headerName: 'Today', valueGetter: (p) => p.data?.now ?? '—', width: 100, ...numericColumn },
-    { colId: 'value', headerName: `Value ${dayLabel}`, headerTooltip: ASOF_VALUE_LATER, cellRenderer: AsOfValueCell, width: 130, ...numericColumn },
+    { colId: 'value', headerName: `Value ${dayLabel}`, headerTooltip: 'Pieces on that day × the cost of one piece on that day, without VAT', cellRenderer: AsOfValueCell, width: 140, ...numericColumn },
   ]
 }
 

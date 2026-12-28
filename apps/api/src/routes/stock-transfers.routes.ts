@@ -14,6 +14,9 @@
  *   POST  /api/stock/transfer-orders/:id/ship     { version? } — releases the holds, TRANSFER_OUT at the source.
  *   POST  /api/stock/transfer-orders/:id/receive  { version?, lines: [{ lineId, quantity }] } — TRANSFER_IN at the
  *         destination; PARTLY_RECEIVED or RECEIVED.
+ *   GET   /api/stock/transfer-orders/:id/last-receipt → { ok, receipt } — what Undo would do, and why it cannot.
+ *   POST  /api/stock/transfer-orders/:id/undo-receipt { version?, movementIds } — the last receipt goes back in transit
+ *         (409 USED_SINCE / RECEIPT_CHANGED / NOTHING_RECEIVED / MOVED_AT_ONCE; stock/transfer-receipt-undo.service.ts).
  *   POST  /api/stock/transfer-orders/:id/close    { version?, mode: 'return' | 'lost', note? } — the rest back to the
  *         source, or written off as TRANSIT_LOST (COGS); CLOSED.
  *   POST  /api/stock/transfer-orders/:id/cancel   { version?, note? } — from DRAFT or READY (holds released).
@@ -48,6 +51,7 @@ import {
   TransferRefusal,
   type TransferStatus,
 } from '../services/stock/stock-transfer.service.js'
+import { readLastReceipt, undoLastReceipt } from '../services/stock/transfer-receipt-undo.service.js'
 import { convertInboundTransfer, CutoverRefusal, listOpenInboundTransfers } from '../services/stock/inbound-transfer-cutover.service.js'
 import { InsufficientStockError, ProtectedLocationError } from '../services/stock-movement.service.js'
 import { StockLevelMissingError } from '../services/stock-level.service.js'
@@ -180,6 +184,25 @@ export default async function stockTransfersRoutes(app: FastifyInstance) {
       return { ok: true, transfer: await receiveTransfer(id, { version: b.version, lines: b.lines, actor: actorOf(request) }) }
     } catch (error) {
       return answerError(request, reply, error, 'receive')
+    }
+  })
+
+  app.get('/stock/transfer-orders/:id/last-receipt', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      return { ok: true, receipt: await readLastReceipt(id) }
+    } catch (error) {
+      return answerError(request, reply, error, 'last receipt')
+    }
+  })
+
+  app.post('/stock/transfer-orders/:id/undo-receipt', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const b = (request.body ?? {}) as Record<string, unknown>
+    try {
+      return { ok: true, transfer: await undoLastReceipt(id, { version: b.version, movementIds: b.movementIds, actor: actorOf(request), userId: request.authUser?.id ?? null }) }
+    } catch (error) {
+      return answerError(request, reply, error, 'undo receipt')
     }
   })
 

@@ -11,7 +11,7 @@
  *   PROMOTIONAL_UPLIFT    "Demand change"  upliftPct (−100 … 10000 %)
  *   LEAD_TIME_DISRUPTION  "Supplier delay" extraDays (0 … 365) · supplierId (optional: every supplier)
  *   SUPPLIER_SWAP         "Supplier swap"  targetSupplierId
- * and for all: fromDate / toDate (RP-4c: the planner keeps to them), skuFilter (SKUs, a trailing * = prefix), horizon.
+ * and for all: fromDate / toDate (RP-4c: the planner keeps to them), skuFilter (SKUs, a trailing * = prefix), brandFilter (brands; '' = no brand), horizon.
  */
 import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { csvLines, dayRange, euros, plural, signedEuros, signedUnits, whenWords } from './planWords'
@@ -28,6 +28,8 @@ export interface ScenarioParams {
   fromDate?: string
   toDate?: string
   skuFilter?: string[]
+  /** Brand names; '' = the SKUs without a brand. */
+  brandFilter?: string[]
   upliftPct?: number
   extraDays?: number
   supplierId?: string
@@ -94,6 +96,7 @@ export function paramsOf(raw: unknown): ScenarioParams {
   if (typeof p.fromDate === 'string') out.fromDate = p.fromDate.slice(0, 10)
   if (typeof p.toDate === 'string') out.toDate = p.toDate.slice(0, 10)
   if (Array.isArray(p.skuFilter)) out.skuFilter = p.skuFilter.filter((s): s is string => typeof s === 'string')
+  if (Array.isArray(p.brandFilter)) out.brandFilter = p.brandFilter.filter((b): b is string => typeof b === 'string')
   if (typeof p.upliftPct === 'number') out.upliftPct = p.upliftPct
   if (typeof p.extraDays === 'number') out.extraDays = p.extraDays
   if (typeof p.supplierId === 'string') out.supplierId = p.supplierId
@@ -106,10 +109,15 @@ const supplierName = (id: string | undefined, suppliers: readonly Supplier[]) =>
 
 const skuWords = (f: string[] | undefined) => (f?.length ? f.slice(0, 3).join(', ') + (f.length > 3 ? ` +${f.length - 3}` : '') : null)
 
+export const NO_BRAND = 'No brand'
+/** "GALE", "GALE, No brand", "GALE, ALPINE +2"; null = every brand. */
+export const brandWords = (f: readonly string[] | undefined): string | null =>
+  f?.length ? f.slice(0, 2).map(b => b || NO_BRAND).join(', ') + (f.length > 2 ? ` +${f.length - 2}` : '') : null
+
 /** The list's second line under the name (R11): "+40 % sales · GALE-*", "+15 d lead time · Shenzhen Ridewear Co.". */
 export function scenarioLine(s: Scenario, suppliers: readonly Supplier[]): string {
   const p = paramsOf(s.params)
-  const skus = skuWords(p.skuFilter)
+  const skus = [brandWords(p.brandFilter), skuWords(p.skuFilter)].filter(Boolean).join(', only ') || null
   switch (s.kind) {
     case 'PROMOTIONAL_UPLIFT': {
       const pct = p.upliftPct ?? 0
@@ -291,12 +299,14 @@ export interface ScenarioForm {
   toDate: string
   /** SKUs, comma or space separated; a trailing * matches a prefix. Empty = every SKU. */
   skus: string
+  /** Brand names, '' = no brand. Empty = every brand. */
+  brands: string[]
   horizonDays: number
   note: string
 }
 
 export function emptyForm(kind: ScenarioKind = 'PROMOTIONAL_UPLIFT'): ScenarioForm {
-  return { name: '', kind, upliftPct: '', extraDays: '', supplierId: '', targetSupplierId: '', fromDate: '', toDate: '', skus: '', horizonDays: 90, note: '' }
+  return { name: '', kind, upliftPct: '', extraDays: '', supplierId: '', targetSupplierId: '', fromDate: '', toDate: '', skus: '', brands: [], horizonDays: 90, note: '' }
 }
 
 export function formOf(s: Scenario): ScenarioForm {
@@ -311,6 +321,7 @@ export function formOf(s: Scenario): ScenarioForm {
     fromDate: p.fromDate ?? '',
     toDate: p.toDate ?? '',
     skus: (p.skuFilter ?? []).join(', '),
+    brands: p.brandFilter ?? [],
     horizonDays: s.horizonDays,
     note: s.description ?? '',
   }
@@ -348,6 +359,7 @@ export function paramsOfForm(f: ScenarioForm): ScenarioParams {
   if (f.toDate) p.toDate = f.toDate
   const skus = skuList(f.skus)
   if (skus.length) p.skuFilter = skus
+  if (f.brands.length) p.brandFilter = [...f.brands]
   if (f.kind === 'PROMOTIONAL_UPLIFT') p.upliftPct = num(f.upliftPct)
   if (f.kind === 'LEAD_TIME_DISRUPTION') {
     p.extraDays = num(f.extraDays)
@@ -365,9 +377,17 @@ export function createBody(f: ScenarioForm) {
 }
 
 const PARAM_KEYS: Record<ScenarioKind, readonly (keyof ScenarioParams)[]> = {
-  PROMOTIONAL_UPLIFT: ['fromDate', 'toDate', 'skuFilter', 'upliftPct'],
-  LEAD_TIME_DISRUPTION: ['fromDate', 'toDate', 'skuFilter', 'extraDays', 'supplierId'],
-  SUPPLIER_SWAP: ['fromDate', 'toDate', 'skuFilter', 'targetSupplierId'],
+  PROMOTIONAL_UPLIFT: ['fromDate', 'toDate', 'skuFilter', 'brandFilter', 'upliftPct'],
+  LEAD_TIME_DISRUPTION: ['fromDate', 'toDate', 'skuFilter', 'brandFilter', 'extraDays', 'supplierId'],
+  SUPPLIER_SWAP: ['fromDate', 'toDate', 'skuFilter', 'brandFilter', 'targetSupplierId'],
+}
+
+/** The brands to pick from, and a brand of the scenario that no product has any more: it stays in the list, so that a save does not lose it. */
+export function brandOptions(brands: ReadonlyArray<{ name: string; skus: number }>, picked: readonly string[]): Array<{ value: string; label: string }> {
+  return [
+    ...brands.map(b => ({ value: b.name, label: `${b.name || NO_BRAND} (${b.skus})` })),
+    ...picked.filter(p => !brands.some(b => b.name === p)).map(p => ({ value: p, label: `${p || NO_BRAND} (0)` })),
+  ]
 }
 
 /**

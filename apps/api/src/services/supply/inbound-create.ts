@@ -6,6 +6,7 @@
  *   - a sent PO  → 409 EXPECTED_EXISTS { shipmentId }: its expected shipment (made now when missing); the page opens it.
  *   - a PO not sent (draft, in review, approved) → 400 PO_NOT_SENT; received or cancelled → 400 PO_NOT_OPEN.
  *   - a line that names a PO line takes at most what that line still has open (as the A5 expected-qty edit): 409 OVER_PO.
+ *   - a delivery without a PO may name its supplier (`supplierId`): one of this business; our own manufacturing has none.
  * The person who made it is the signed-in user, never the body.
  */
 import prisma from '../../db.js'
@@ -30,6 +31,8 @@ export interface InboundCreateInput {
   type: 'SUPPLIER' | 'MANUFACTURING'
   warehouseId?: string
   purchaseOrderId?: string
+  /** The supplier of a delivery without a purchase order. */
+  supplierId?: string | null
   workOrderId?: string
   fbaShipmentId?: string
   reference?: string
@@ -77,6 +80,15 @@ async function refuseSentPo(poId: string, poNumber: string): Promise<never> {
   throw new InboundCreateError('EXPECTED_EXISTS', `${poNumber} is already expected on Inbound: open its shipment instead of making a new one.`, { shipmentId })
 }
 
+/** The supplier the delivery names, checked: of this business (row security scopes the read), and never beside our own manufacturing. */
+async function supplierFor(body: Pick<InboundCreateInput, 'supplierId' | 'type'>): Promise<string | null> {
+  const id = typeof body.supplierId === 'string' ? body.supplierId.trim() : ''
+  if (!id) return null
+  if (body.type !== 'SUPPLIER') throw new InboundCreateError('BAD_INPUT', 'Our own manufacturing has no supplier.')
+  if (!(await prisma.supplier.findFirst({ where: { id }, select: { id: true } }))) throw new InboundCreateError('BAD_INPUT', 'This supplier is not there any more. Choose another one.')
+  return id
+}
+
 export async function createInboundShipment(body: InboundCreateInput, actor?: string | null) {
   const items = Array.isArray(body.items) ? body.items : []
   for (const it of items) {
@@ -97,6 +109,7 @@ export async function createInboundShipment(body: InboundCreateInput, actor?: st
     throw new InboundCreateError('PO_NOT_OPEN', `${po.poNumber} is ${po.status.toLowerCase()}: nothing more is expected from it.`)
   }
 
+  const supplierId = await supplierFor(body)
   const warehouseId = body.warehouseId ?? (await prisma.warehouse.findFirst({ where: { isDefault: true } }))?.id
 
   let shipment
@@ -123,6 +136,7 @@ export async function createInboundShipment(body: InboundCreateInput, actor?: st
           status: 'DRAFT',
           warehouseId,
           purchaseOrderId: null,
+          supplierId,
           workOrderId: body.workOrderId ?? null,
           fbaShipmentId: body.fbaShipmentId ?? null,
           reference: body.reference ?? null,

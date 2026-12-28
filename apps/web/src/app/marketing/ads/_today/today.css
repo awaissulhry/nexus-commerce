@@ -39,6 +39,8 @@
 /* The name in the middle gets shorter, what stands at its two sides is always read. */
 .ads-t-short .nm .ads-t-fit { display: flex; white-space: pre; }
 .ads-t-short .nm .ads-t-fit > i { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+/* On a tablet the middle has no room left to give: the line breaks before it cuts a number. */
+@media (max-width: 1000px) { .ads-t-short .nm .ads-t-fit { display: block; white-space: normal; overflow-wrap: anywhere; } .ads-t-short .nm .ads-t-fit > i { overflow: visible; } }
 .ads-t-short .vl { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.35; }
 .ads-t-short .vl b { display: block; }
 .ads-t-short .vl em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
@@ -64,10 +66,12 @@
 .ads-t-step-cell > em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); line-height: 1.4; }
 .ads-t-step-cell > em svg { display: inline; vertical-align: -1px; }
 .ads-t-stepline { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-8) var(--nds-space-20); padding: var(--nds-space-14) var(--nds-space-18); background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); }
+@media (max-width: 1000px) { .ads-t-stepline { grid-template-columns: minmax(0, 1fr); } }
 .ads-t-stepline .q { display: flex; flex-direction: column; gap: var(--nds-space-6); }
 .ads-t-stepline .q > span { font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
 .ads-t-stepline .m { min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-5); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); line-height: 1.45; }
 .ads-t-stepline .m b { color: var(--nds-text-strong); }
+.ads-t-stepline .m svg { display: inline; vertical-align: -1px; }
 .ads-t-meter { flex: none; display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
 .ads-t-meter i { width: 4px; border-radius: var(--nds-radius-xs); background: var(--nds-border-strong); }
 .ads-t-meter i.on { background: var(--nds-primary); }
@@ -102,7 +106,7 @@
 .ads-t-helper { min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-12) var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
 .ads-t-helper[data-ok='false'] { border-color: var(--nds-danger); }
 .ads-t-helper .h { display: flex; align-items: center; gap: var(--nds-space-8); }
-.ads-t-helper .h b { flex: 1; min-width: 0; font-size: var(--nds-font-size-base); color: var(--nds-text-strong); }
+.ads-t-helper .h b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--nds-font-size-base); color: var(--nds-text-strong); }
 .ads-t-helper .h svg { flex: none; color: var(--nds-success); }
 .ads-t-helper[data-ok='false'] .h svg { color: var(--nds-danger); }
 .ads-t-helper em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
@@ -181,9 +185,7 @@
   .ads-t-end { align-items: flex-start; text-align: left; }
   .ads-t-alert .ads-t-money { white-space: normal; flex-wrap: wrap; }
   /* A line of a phone grows: no name and no number in it is cut. */
-  .ads-t-short .nm > *, .ads-t-short .nm .ads-t-fit { white-space: normal; overflow-wrap: anywhere; }
-  .ads-t-short .nm .ads-t-fit { display: block; }
-  .ads-t-short .nm .ads-t-fit > i { overflow: visible; }
+  .ads-t-short .nm > * { white-space: normal; overflow-wrap: anywhere; }
   .ads-t-short.words > li { flex-wrap: wrap; }
   .ads-t-short.words > li > .nm { flex: 1 1 60%; }
   .ads-t-short.words > li > .nds-btn { margin-left: auto; }

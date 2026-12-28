@@ -12,6 +12,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { formulaDatabase } from '../../test-support/formula-database.js'
+import { FIELDS } from '@nexus/shared/permissions'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -124,8 +125,8 @@ beforeAll(async () => {
     await db().rankTarget.create({ data: { key: 'hold', name: 'Hold, no placement', biasPct: 0 } })
   })
   app = Fastify()
-  // The person a give-back is recorded as (the auth hook's `authUser`; no auth hook runs here).
-  app.addHook('preHandler', (r, _p, done) => { (r as { authUser?: { id: string } }).authUser = { id: 'u-test' }; withWorkspace(business, done) })
+  // The person a give-back is recorded as (the auth hook's `authUser`; no auth hook runs here). They may see what the ads cost.
+  app.addHook('preHandler', (r, _p, done) => { (r as { authUser?: { id: string } }).authUser = { id: 'u-test' }; r.__rbacResolved = { isOwner: false, permissions: new Set<string>([FIELDS.financialsAdspendView]) }; withWorkspace(business, done) })
   const { default: advertisingRoutes } = await import('../../routes/advertising.routes.js')
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.ready()

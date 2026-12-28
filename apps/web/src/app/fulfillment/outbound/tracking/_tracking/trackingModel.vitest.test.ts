@@ -4,7 +4,7 @@ import {
   missingRowView, modeTags, parseTrackingParams, pressChannel, rateLimitNotices, retryConfirm,
   OFF_NO_TRY, retryResult, rowTickable, sendConfirm, sendMissingResult, switchTab, tabColumnHeader, tabCount, triesView,
   uploadRowView, uploadsQuery, withTrackingParams, type MissingRow, type UploadRow,
-  DETAIL_TABS, FIX_CARRIER_HELD, cardLastLine, detailIds, sendingToWords, uploadDetailView,
+  DETAIL_TABS, cardLastLine, detailIds, sendingToWords, uploadDetailView,
 } from './trackingModel'
 import { whenWords } from '../../../_lib/whenWords'
 
@@ -365,7 +365,6 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
     expect(d.error).toEqual({ title: 'Last error from eBay', text: 'eBay refused the carrier name: "BRT Express" is not on its list (code CARRIER)' })
     expect(d.stopped).toBeNull()
     expect(d.canRetry && d.canFix).toBe(true)
-    expect(FIX_CARRIER_HELD).toBe('Coming later: a shipped parcel keeps its carrier. Settings › Carriers maps carrier names per channel.')
   })
 
   it('the Upload and Parcel cards', () => {
@@ -395,7 +394,6 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
     expect(etsy.error).toBeNull()
     expect(etsy.lastTry).toBe('No try yet')
     expect(etsy.sendingTo).toEqual({ label: 'Sending to Etsy', value: 'Dry run', tone: 'warning' })
-    expect(etsy.payloadNote).toBe('Nexus keeps what it sent and what Etsy answered for each try. You cannot see it here yet.')
 
     // A pending row's rate-limit note is not an error from the channel.
     const pending = uploadDetailView(upload({ status: 'PENDING', lastError: 'rate limited', lastErrorCode: 'RATE_LIMITED_LOCAL' }), mode, NOW)
@@ -419,8 +417,8 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
     expect(d.chmk).toBe('eBay')
   })
 
-  it('tabs: Overview · Items · Request and answer (Coming later)', () => {
-    expect(DETAIL_TABS.map((t) => [t.label, t.later])).toEqual([['Overview', false], ['Items', false], ['Request and answer', true]])
+  it('tabs: Overview · Items · Request and answer', () => {
+    expect(DETAIL_TABS.map((t) => t.label)).toEqual(['Overview', 'Items', 'Request and answer'])
   })
 
   it('J / K walk the tab\'s rows on screen in the list\'s order; a missing shipment has no detail', () => {

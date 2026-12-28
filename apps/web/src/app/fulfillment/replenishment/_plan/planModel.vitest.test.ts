@@ -7,7 +7,7 @@ import {
   payments, runningBalances, weekLine, weekRows, weeksWords, type CashProjection,
 } from './cashFlowModel'
 import {
-  changedRows, costSum, costWords, createBody, emptyForm, filterScenarios, formErrors, formOf, lastRunWords, noteWords, patchBody, pickScenario, resultCsv, resultSummary,
+  brandOptions, brandWords, changedRows, costSum, costWords, createBody, emptyForm, filterScenarios, formErrors, formOf, lastRunWords, noteWords, patchBody, pickScenario, resultCsv, resultSummary,
   resultWords, scenarioDates, scenarioLine, type RunOutput, type Scenario,
 } from './whatIfModel'
 import {
@@ -180,6 +180,8 @@ describe('what-if', () => {
   it('list words', () => {
     expect(scenarioLine(scen(), SUPPLIERS)).toBe('+15 d lead time · Shenzhen Ridewear Co.')
     expect(scenarioLine(scen({ kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 40, skuFilter: ['GALE-*'] } }), SUPPLIERS)).toBe('+40 % sales · GALE-*')
+    expect(scenarioLine(scen({ kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 40, brandFilter: ['GALE'] } }), SUPPLIERS)).toBe('+40 % sales · GALE')
+    expect(scenarioLine(scen({ kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 40, brandFilter: ['GALE', '', 'ALPINE'], skuFilter: ['J-*'] } }), SUPPLIERS)).toBe('+40 % sales · GALE, No brand +1, only J-*')
     expect(scenarioLine(scen({ kind: 'SUPPLIER_SWAP', params: { skuFilter: ['XAVIA-HLM*'], targetSupplierId: 'sup2' } }), SUPPLIERS)).toBe('XAVIA-HLM* → Helmet Works GmbH')
     expect(scenarioDates(scen())).toBe('1 Jan – 28 Feb 2027')
     expect(scenarioDates(scen({ params: {} }))).toBe('Next 90 days')
@@ -237,7 +239,7 @@ describe('what-if', () => {
     expect(formErrors(f)).toEqual({})
     const body = patchBody({ ...f, supplierId: '', skus: 'GALE-*, GALE-*  XAVIA-1' }, scen())
     expect(body.expectedUpdatedAt).toBe('2026-12-10T10:00:00Z')
-    expect(body.params).toEqual({ fromDate: '2027-01-01', toDate: '2027-02-28', skuFilter: ['GALE-*', 'XAVIA-1'], extraDays: 15, supplierId: null })
+    expect(body.params).toEqual({ fromDate: '2027-01-01', toDate: '2027-02-28', skuFilter: ['GALE-*', 'XAVIA-1'], brandFilter: null, extraDays: 15, supplierId: null })
     expect(createBody({ ...emptyForm('PROMOTIONAL_UPLIFT'), name: 'BF', upliftPct: '+40' })).toMatchObject({ kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 40 }, isSaved: true })
   })
 })
@@ -299,5 +301,16 @@ describe('events', () => {
     expect(formDeadlineWords(f)).toBe('Wed 16 Dec 2026 = start − prep days')
     expect(eventBody(f, ev())).toMatchObject({ expectedLift: 1.8, prepLeadTimeDays: 75, channel: null, marketplace: 'IT', expectedUpdatedAt: '2026-12-10T10:00:00Z' })
     expect('expectedUpdatedAt' in eventBody(f)).toBe(false)
+  })
+
+  it('a what-if for some brands: the form keeps them, clears them, and a brand that no product has any more is not lost', () => {
+    const saved = scen({ kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 40, brandFilter: ['GALE', ''] } }), form = formOf(saved)
+    expect(form.brands).toEqual(['GALE', ''])
+    expect(patchBody(form, saved).params).toMatchObject({ brandFilter: ['GALE', ''], skuFilter: null })
+    expect(patchBody({ ...form, brands: [] }, saved).params).toMatchObject({ brandFilter: null })
+    expect(createBody({ ...emptyForm(), name: 'x', upliftPct: '40', brands: ['GALE'] }).params).toEqual({ upliftPct: 40, brandFilter: ['GALE'] })
+    expect(createBody({ ...emptyForm(), name: 'x', upliftPct: '40' }).params).toEqual({ upliftPct: 40 })
+    expect(brandOptions([{ name: 'ALPINE', skus: 3 }, { name: '', skus: 2 }], ['GALE', ''])).toEqual([{ value: 'ALPINE', label: 'ALPINE (3)' }, { value: '', label: 'No brand (2)' }, { value: 'GALE', label: 'GALE (0)' }])
+    expect([brandWords([]), brandWords(undefined), brandWords([''])]).toEqual([null, null, 'No brand'])
   })
 })

@@ -6,14 +6,12 @@
  *
  *   storyUrl / statusUrl                    the reads
  *   storyGroups(events, ahead, opts)        ahead first (hollow rings), then the day groups newest first
- *   STORY_CHIPS, chipCount, filterByChip    the page chips (All · Buying · Inbound · Stock · Outbound › FBA · Ads · Alerts)
+ *   STORY_CHIPS, chipCount, filterByChip    the page chips (All · Buying · Inbound · Stock · Outbound › FBA · Alerts)
+ *   daysUrl / storyChart                    the pieces of each day, own + Amazon (GET …/:productId/days)
  *   withFresh / showFresh                   the live refresh: new events wait under "1 new event · show" (no jump)
  *   storyState                              loading · failed · empty · filtered · ready (X03)
  *   warningBanner, readFailedWords, forecastOffWords, olderWords, storyCsv
  *
- * Coming later (the server does not give it yet, drawn held with the reason, as on the board):
- *   - the chart "units per day own + Amazon" (DayBars): no per-day stock read exists;
- *   - the Ads chip: ads changes live in the advertising context, not in the story yet (supply-story.service.ts).
  * Read only: nothing on this tab changes anything, and never an Amazon FBA quantity.
  */
 import { supplyHref, type SupplyEtaSource, type SupplyPage } from '@nexus/shared/supply-status'
@@ -79,50 +77,46 @@ export function storyUrl(productId: string, range: StoryRange, cursor?: string |
   return `/api/fulfillment/supply/${encodeURIComponent(productId)}/story?${q.toString()}`
 }
 
+export const daysUrl = (productId: string, range: StoryRange): string => `/api/fulfillment/supply/${encodeURIComponent(productId)}/days?range=${range}`
+
 export function statusUrl(productId: string): string {
   return `/api/fulfillment/supply/${encodeURIComponent(productId)}`
 }
 
 /* ── the chips ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 
-export type StoryChip = 'all' | SupplyStoryPage | 'ads'
+export type StoryChip = 'all' | SupplyStoryPage
 
-/** Ads changes are not in the story yet (the advertising context keeps them): the chip is held with this reason. */
-export const ADS_LATER = 'ads changes are not in the supply story yet'
-/** No per-day stock read exists yet: the chart is held with this reason. */
-export const CHART_LATER = 'the pieces of each day (own + Amazon)'
+export interface StoryChipDef { key: StoryChip; label: string }
 
-export interface StoryChipDef { key: StoryChip; label: string; held?: string }
-
+/** What ads changed is not told here: ads have their own pages. */
 export const STORY_CHIPS: readonly StoryChipDef[] = [
   { key: 'all', label: 'All' },
   { key: 'replenishment', label: 'Buying' },
   { key: 'inbound', label: 'Inbound' },
   { key: 'stock', label: 'Stock' },
   { key: 'outbound', label: 'Outbound › FBA' },
-  { key: 'ads', label: 'Ads', held: ADS_LATER },
   { key: 'alerts', label: 'Alerts' },
 ]
 
 export const chipLabel = (chip: StoryChip) => STORY_CHIPS.find((c) => c.key === chip)?.label ?? 'All'
 
-/** The chip's count from the answer; null for a held chip (never a made-up 0). */
+/** The chip's count from the answer; null while it is not read (never a made-up 0). */
 export function chipCount(answer: Pick<SupplyStoryAnswer, 'total' | 'countsByPage'> | null, chip: StoryChip): number | null {
-  if (!answer || chip === 'ads') return null
+  if (!answer) return null
   if (chip === 'all') return answer.total
   return answer.countsByPage?.[chip] ?? 0
 }
 
 export function filterByChip(events: readonly SupplyStoryEvent[], chip: StoryChip): SupplyStoryEvent[] {
   if (chip === 'all') return [...events]
-  if (chip === 'ads') return []
   return events.filter((e) => e.page === chip)
 }
 
 /** Ahead under a chip: the chip's page only (the forecast stockout shows under All). */
 export function aheadByChip(ahead: readonly SupplyStoryAhead[], chip: StoryChip): SupplyStoryAhead[] {
   if (chip === 'all') return [...ahead]
-  if (chip === 'ads' || chip === 'alerts') return []
+  if (chip === 'alerts') return []
   return ahead.filter((a) => a.page === chip)
 }
 
@@ -550,4 +544,54 @@ export function storyCsv(events: readonly SupplyStoryEvent[]): string {
 export function csvName(sku: string, chip: StoryChip, range: number): string {
   const safe = sku.replace(/[^\w.-]+/g, '-')
   return `supply-story-${safe}${chip === 'all' ? '' : `-${chip}`}-${range}d.csv`
+}
+
+/* ── the chart: pieces at the end of each day (supply-days.service.ts) ───────────────────────────────────────────── */
+
+/** null = nobody knows what lay there that day. */
+export interface SupplyDay { day: string; own: number | null; amazon: number | null }
+export interface SupplyDaysAnswer { productId: string; rangeDays: number; days: SupplyDay[]; sure: boolean }
+
+export interface StoryBar { id: string; value: number; label: string; parts: { own: number; amazon: number; out: number } }
+export interface StoryChartView {
+  /** Oldest first. A day that is not known has no bar, and says so. */
+  bars: StoryBar[]
+  /** The SKU lay at Amazon on a day of this time: the key and the words name Amazon. */
+  amazon: boolean
+  start: string
+  /** Why there is no chart, or what to know about it. */
+  note: string | null
+}
+
+const pieces = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'piece' : 'pieces'}`
+/** A calendar day in words: "Tue 8 Dec". It has no clock, so no time zone moves it. */
+const dayOf = (day: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${day}T12:00:00Z`)).replace(',', '')
+
+/**
+ * The bars. A year is drawn by week (the pieces at the end of each week): 365 bars would be thinner than a line. A day at 0 is a
+ * short red mark; a day that is not known has no bar at all: the two never look the same.
+ */
+export function storyChart(answer: SupplyDaysAnswer): StoryChartView {
+  const all = answer.days
+  const byWeek = answer.rangeDays > 90
+  const shown = byWeek ? all.filter((_, i) => (all.length - 1 - i) % 7 === 0) : all
+  const amazon = all.some((d) => d.amazon != null)
+  const own = all.some((d) => d.own != null)
+  const top = Math.max(0, ...shown.map((d) => (d.own ?? 0) + (d.amazon ?? 0)))
+  const mark = Math.max(1, Math.round(top * 0.06))
+  const bars = shown.map((d, i): StoryBar => {
+    const when = i === shown.length - 1 ? 'Today' : `${byWeek ? 'End of ' : ''}${dayOf(d.day)}`
+    const known = d.own != null || d.amazon != null
+    const total = (d.own ?? 0) + (d.amazon ?? 0)
+    const whole = (d.own != null || !own) && (d.amazon != null || !amazon)
+    const out = known && whole && total === 0
+    const words = !known ? 'not known' : out ? 'out of stock'
+      : [d.own != null ? `${pieces(d.own)} in our warehouses` : own ? 'our warehouses not known' : null, d.amazon != null ? `${amazon && d.own == null ? pieces(d.amazon) : d.amazon.toLocaleString('en-GB')} at Amazon` : amazon ? 'Amazon not known' : null].filter(Boolean).join(', ')
+    return { id: d.day, value: out ? mark : total, label: `${when}: ${words}`, parts: { own: d.own ?? 0, amazon: d.amazon ?? 0, out: out ? mark : 0 } }
+  })
+  const gaps = shown.some((d) => d.own == null && d.amazon == null)
+  const note = !own && !amazon ? 'No day of this time is known: Nexus has no stock movement of this SKU yet.'
+    : !answer.sure ? 'Some pieces came in without a booking, so the older days are the best guess.'
+      : gaps ? 'A day without a mark is not known: Nexus did not count this SKU yet.' : null
+  return { bars, amazon, start: shown.length ? dayOf(shown[0]!.day) : '', note }
 }

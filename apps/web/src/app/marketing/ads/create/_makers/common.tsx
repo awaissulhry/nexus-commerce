@@ -2,6 +2,7 @@
 
 /** The first cards of the makers of Sponsored Products, and what is checked in all of them. */
 import type { ReactNode } from 'react'
+import { plainWords } from '../../_shared/serverWords'
 import type { Checks } from './launch'
 import { Card, MarketField, NameField, type CheckLine } from './parts'
 import type { Product, Stop } from './plans'
@@ -35,6 +36,6 @@ export const placeStops = (f: PlaceFormPart, step: string, nameWords = 'Give it 
 ]
 /** The words of the server: what Amazon would refuse stops the start, a limit of the person's own only warns. */
 export const refusals = (c: Checks | null): Stop[] => (c?.refusals ?? []).map((words, i) => ({ id: `refused-${i}`, words }))
-export const warnings = (c: Checks | null): CheckLine[] => (c?.warnings ?? []).map((words, i) => ({ id: `warn-${i}`, ok: false, words }))
+export const warnings = (c: Checks | null): CheckLine[] => (c?.warnings ?? []).map((said, i) => ({ id: `warn-${i}`, ok: false, words: plainWords(said).replace(/([^.!?])$/, '$1.') }))
 /** Said only when the shop's rules were really asked. */
 export const goodLines = (c: Checks | null, ...lines: ReactNode[]): CheckLine[] => (c && !c.refusals.length ? lines.map((words, i) => ({ id: `ok-${i}`, ok: true, words })) : [])

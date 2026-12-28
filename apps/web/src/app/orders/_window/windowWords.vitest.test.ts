@@ -102,7 +102,7 @@ describe('the window', () => {
     expect(moneyLines(money({ goods: null, byAmazon: true }), 'Amazon', null).lines.map((l) => l.label)).toEqual(['The buyer paid', 'VAT 22 %', 'Amazon fee (about)', 'Cost of the product'])
   })
   it('the headline says the first reason and the next one', () => {
-    expect(needWords([need({}), need({ title: 'Marco asks when it leaves' })])).toBe('Here 0. Also: marco asks when it leaves.')
+    expect(needWords([need({}), need({ title: 'Marco asks when it leaves' })])).toBe('Here 0. Also: Marco asks when it leaves.')
     expect([needWords([]), wantedSize([need({ kind: 'WANTS_SIZE', verbs: [{ id: 'change_size', label: 'Change size', about: 'L' }] })]), wantedSize([need({})])]).toEqual(['', 'L', null])
     expect([beforeWords({ otherOrders: 0, otherReturns: 0 }), beforeWords({ otherOrders: 2, otherReturns: 1 }), beforeWords({ otherOrders: null, otherReturns: null })]).toEqual(['First order', '2 orders, 1 sent back', 'Not known'])
   })

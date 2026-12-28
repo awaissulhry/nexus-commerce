@@ -28,7 +28,7 @@ import { commandKeyFor, sendCommand, useCommandKey } from '@/lib/command-key'
 import { ConflictBanner } from '../../../../_ui/AreaStates'
 import { writeOutcome } from '../../fbaShipments'
 import { useGet } from '../useGet'
-import { capacityViews, COMING_LATER, monthWords, type TodayAnswer } from '../today/todayModel'
+import { capacityViews, monthWords, type TodayAnswer } from '../today/todayModel'
 import { errorOf } from './settingsModel'
 import {
   LIMITS_COPY, LIMITS_ROUTE, LIMIT_KEY_WORDS, MARKET_SETTINGS_ROUTE, REPLAY_KEYS, REPLAY_ROUTE, capacityBodies,
@@ -206,7 +206,7 @@ export default function LimitsWindow({ today, isOwner, heldReason, onClose, onSa
                     <div className={s.triple}>
                       {types.map((t) => {
                         const row = view?.rows.find((r) => r.type === t)
-                        const fill = row ? (row.atAmazon !== null ? row.words : `${COMING_LATER}: ${row.later ?? 'at Amazon and left are not known yet'}`) : undefined
+                        const fill = row ? (row.atAmazon !== null ? row.words : `How much is left is not known: ${row.later}`) : undefined
                         return (
                           <Field key={t} label={STORAGE_WORDS[t] ?? t} hint={!isOwner ? OWNER_ONLY : fill}>
                             <Input

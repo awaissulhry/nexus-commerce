@@ -33,6 +33,7 @@ import {
   supplierEdit, switchWords,
   type AutoPoRun, type AutoPoStatus, type AutoPoSupplier, type DryRunAnswer, type DryRunRow, type SupplierEdit,
 } from './autoPoModel'
+import { rulesStateFrom } from './automationModel'
 import { useEmergencyStop } from './EmergencyStop'
 import { RULES_API, type RulesContext } from './rulesShared'
 import s from './rules.module.css'
@@ -65,8 +66,11 @@ export function AutoPoTab({ ctx, enabled, suggestions }: AutoPoTabProps) {
   const dueMap = useMemo(() => (due.data?.suggestions ? dueBySupplier(due.data.suggestions, urgencies) : null), [due.data, urgencies])
   const products = useMemo(() => new Map((due.data?.suggestions ?? []).map(r => [r.productId, r])), [due.data])
   const healthLive = !!replRoute('health')?.live
-  const refresh = useCallback(() => { status.refetch(); runs.refetch(); suppliers.refetch(); due.refetch() }, [status, runs, suppliers, due])
-  const emergency = useEmergencyStop({ heldReason: ctx.heldReason, narrow: ctx.narrow, onDone: refresh })
+  // The stop is one for all rules: pressed here or on Automation, its banner and "Start again…" stand on both tabs.
+  const level = usePolledList<unknown>({ url: enabled ? `${RULES_API}/automation/state` : null, intervalMs: 60_000 })
+  const rules = useMemo(() => rulesStateFrom(level.data), [level.data])
+  const refresh = useCallback(() => { status.refetch(); runs.refetch(); suppliers.refetch(); due.refetch(); level.refetch() }, [status, runs, suppliers, due, level])
+  const emergency = useEmergencyStop({ heldReason: ctx.heldReason, narrow: ctx.narrow, stopped: rules?.stopped, ceiling: rules?.ceiling ?? 'AUTO', onDone: refresh })
   const editOf = (x: AutoPoSupplier) => edits[x.id] ?? supplierEdit(x)
   const setEdit = (x: AutoPoSupplier, patch: Partial<SupplierEdit>) => setEdits(e => ({ ...e, [x.id]: { ...editOf(x), ...patch } }))
   const changed = (list ?? []).filter(x => autoPoPatch(x, editOf(x)))

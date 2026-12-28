@@ -4,6 +4,8 @@
  * replenishment-setup read the same. Editing: scenario-edit.service.ts; running: scenario-planner.service.ts.
  */
 import prisma from '../../db.js'
+import { brandKey } from '../scenario-planner.service.js'
+import { brandOf } from '../stock/variant-words.js'
 
 const RUN_FACTS = { id: true, status: true, recsAffected: true, totalUnitsDelta: true, totalCostDeltaCents: true, startedAt: true, durationMs: true, inputs: true } as const
 const RUN_LIST = { ...RUN_FACTS, scenarioId: true, finishedAt: true, errorMessage: true } as const
@@ -35,4 +37,16 @@ export async function listScenarioRuns(scenarioId: string, limit = 20) {
 /** One run with its result (`output`); null when the scenario has no such run. */
 export async function readScenarioRun(scenarioId: string, runId: string) {
   return prisma.scenarioRun.findFirst({ where: { id: runId, scenarioId } })
+}
+
+/** The brands a what-if can be made for, with how many SKUs each has; '' = the SKUs without a brand, last. One brand written in two ways is one. */
+export async function scenarioBrands(): Promise<Array<{ name: string; skus: number }>> {
+  const rows = await prisma.product.findMany({ where: { isParent: false, deletedAt: null }, select: { brand: true, parent: { select: { brand: true } } }, orderBy: { sku: 'asc' } })
+  const found = new Map<string, { name: string; skus: number }>()
+  for (const r of rows) {
+    const name = brandOf(r, r.parent) ?? '', key = brandKey(name), had = found.get(key)
+    if (had) had.skus++
+    else found.set(key, { name, skus: 1 })
+  }
+  return [...found.values()].sort((a, b) => Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name))
 }

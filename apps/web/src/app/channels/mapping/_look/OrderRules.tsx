@@ -3,9 +3,9 @@
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, Drawer, Field, Listbox, OrderedList, ProgressBar } from '@/design-system/components'
+import { Banner, Drawer, Field, Listbox, ProgressBar, SummaryTable } from '@/design-system/components'
 import { DataGrid } from '@/design-system/grid/datagrid'
-import { Button, Input, Textarea } from '@/design-system/primitives'
+import { Button, Input } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { ImpactReview } from '../_shared/ImpactReview'
 import * as api from '../_shared/api'
@@ -13,7 +13,11 @@ import s from './look.module.css'
 
 const initialRule = (): api.PresentationRule => ({ id: crypto.randomUUID(), name: '', version: 0, priority: 10, scope: {} })
 
-/** eBay look › Order and default look: rules for many products at once — the order of colours and sizes, and which look they get. */
+/**
+ * eBay look › Rules for many listings: which look they get. Not the order of colours and sizes: publishing takes that order from the
+ * listing itself (`storedPresentationValues`, ebay-shared-listing-push.service.ts) and never from a rule, so a rule with an order would
+ * promise something that eBay never gets. Until 28 December 2026 the form took an order and refused it at the last step.
+ */
 export function OrderRules() {
   const search = useSearchParams()
   const [market, setMarket] = useState(search.get('market') ?? 'IT')
@@ -21,8 +25,6 @@ export function OrderRules() {
   const [data, setData] = useState<Awaited<ReturnType<typeof api.fetchPresentationRules>> | null>(null)
   const [themes, setThemes] = useState<Array<{ id: string; name: string; version: number; active: boolean }>>([])
   const [draft, setDraft] = useState<api.PresentationRule | null>(null)
-  const [axis, setAxis] = useState('Size')
-  const [values, setValues] = useState('XS\nS\nM\nL\nXL')
   const [review, setReview] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -73,7 +75,7 @@ export function OrderRules() {
     <div className={s.rules}>
       <div className={s.pick}>
         <Listbox size="sm" width={170} value={market} onChange={setMarket} ariaLabel="eBay market" options={markets.map(m => ({ value: m, label: `eBay ${m}` }))} />
-        <span className={s.lead}>A rule sets the order of colours and sizes, and the look, for many listings at once. The rule with the highest number wins. A choice on one listing always wins.</span>
+        <span className={s.lead}>A rule sets the look for many listings at once. The rule with the highest number wins. A choice on one listing always wins. The order of colours and sizes is set on each listing: open the product, then Variations.</span>
         <span className={s.grow} />
         <Button size="sm" variant="primary" heldReason={data ? null : 'The rules are being read'} onClick={() => { setReview(null); setDraft(initialRule()) }}>New rule</Button>
       </div>
@@ -86,7 +88,7 @@ export function OrderRules() {
         { key: 'actions', label: '', render: r => <><Button size="sm" onClick={() => { setReview(null); setDraft(structuredClone(r)) }}>Change</Button><Button size="sm" onClick={() => void preview(r.id, null)}>Review removal</Button></> },
       ]} />}
     </div>
-    <Drawer open={!!draft || !!review} onClose={close} width={review ? 'min(1100px, 96vw)' : 760} title={discard ? 'Leave without saving?' : review ? 'What the rule would change' : 'Rule for the look and the order'} footer={!discard && draft && <Button variant="primary" disabled={busy || !draft.name.trim()} onClick={() => void preview(draft.id, draft)}><SteadyWords now={busy ? 'Preparing review…' : 'Review affected listings'} all={['Preparing review…', 'Review affected listings']} /></Button>}>
+    <Drawer open={!!draft || !!review} onClose={close} width={review ? 'min(1100px, 96vw)' : 760} title={discard ? 'Leave without saving?' : review ? 'What the rule would change' : 'Rule for the look'} footer={!discard && draft && <Button variant="primary" heldReason={busy ? 'One moment…' : !draft.name.trim() ? 'Give the rule a name' : draft.order ? 'Take the order out first' : !draft.themeId ? 'Choose a look' : null} onClick={() => void preview(draft.id, draft)}><SteadyWords now={busy ? 'Preparing review…' : 'Review affected listings'} all={['Preparing review…', 'Review affected listings']} /></Button>}>
       <div style={{ display: 'grid', gap: 'var(--nds-space-12)', padding: 'var(--nds-space-16)', minWidth: 0 }}>
         {discard ? <>
           <Banner tone="warning">Your rule is not saved.</Banner>
@@ -96,22 +98,15 @@ export function OrderRules() {
         {error && <Banner tone="danger">{error}</Banner>}
         {review ? <ImpactReview key={review} jobId={review} onApplied={() => setRefresh(n => n + 1)} /> : draft && <>
           <Field label="Rule name"><Input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></Field>
-          <Field label="Priority" hint="0–100; highest matching priority wins separately for theme and order."><Input type="number" min={0} max={100} value={draft.priority} onChange={e => setDraft({ ...draft, priority: Number(e.target.value) })} /></Field>
-          {([['accountId', 'Account ID'], ['familyId', 'Shared product family ID'], ['sharedCategoryId', 'Shared category ID'], ['marketplaceCategoryId', 'eBay category ID']] as const).map(([key, label]) => <Field key={key} label={label} hint="Optional; leave empty to include all. This selector is checked by the resolver."><Input value={draft.scope[key] ?? ''} onChange={e => {
+          <Field label="Priority" hint="0 to 100. The highest number wins."><Input type="number" min={0} max={100} value={draft.priority} onChange={e => setDraft({ ...draft, priority: Number(e.target.value) })} /></Field>
+          {([['accountId', 'Account ID'], ['familyId', 'Shared product family ID'], ['sharedCategoryId', 'Shared category ID'], ['marketplaceCategoryId', 'eBay category ID']] as const).map(([key, label]) => <Field key={key} label={label} hint="Leave it empty for all."><Input value={draft.scope[key] ?? ''} onChange={e => {
             const scope = { ...draft.scope }; if (e.target.value.trim()) scope[key] = e.target.value.trim(); else delete scope[key]; setDraft({ ...draft, scope })
           }} /></Field>)}
           <Field label="Description theme"><Listbox ariaLabel="Rule description theme" value={draft.themeId ?? ''} onChange={themeId => setDraft({ ...draft, themeId: themeId || undefined })} options={[
             { value: '', label: 'Leave the theme unchanged' }, { value: 'none', label: 'Description body only' }, ...themes.filter(t => t.active).map(t => ({ value: t.id, label: `${t.name} · v${t.version}` })),
           ]} /></Field>
-          <Banner tone="neutral">Variation rules reorder existing axes and values. They do not create variants, choose variation dimensions, or change grid sorting.</Banner>
-          <Field label="Variation axis"><Input value={axis} onChange={e => setAxis(e.target.value)} /></Field>
-          <Field label="Preferred buyer-facing values" hint="One value per line. Other eligible values follow using the existing deterministic order."><Textarea rows={5} value={values} onChange={e => setValues(e.target.value)} /></Field>
-          <Button onClick={() => { if (!axis.trim()) return; const ordered = [...new Set(values.split('\n').map(v => v.trim()).filter(Boolean))]; setDraft({ ...draft, order: { axes: [...new Set([...(draft.order?.axes ?? []), axis.trim()])], values: { ...draft.order?.values, [axis.trim()]: ordered } } }) }}>Add axis order to draft</Button>
-          {draft.order && <><OrderedList label="Buyer-facing axis order" items={draft.order.axes} onChange={axes => setDraft({ ...draft, order: { ...draft.order!, axes } })} />
-            {Object.entries(draft.order.values).map(([name, items]) => <OrderedList key={name} label={`${name} value order`} items={items} onChange={next => setDraft({ ...draft, order: { ...draft.order!, values: { ...draft.order!.values, [name]: next } } })} />)}
-            <Button onClick={() => setDraft({ ...draft, order: undefined })}>Remove variation order from draft</Button>
-            {!data?.orderActivationAvailable && <Banner tone="warning">Variation-order reviews are available. Saving an order rule is unavailable until all listing workflows support it.</Banner>}
-          </>}
+          {draft.order && <Banner tone="warning" title="This rule holds an order of colours and sizes" action={<Button size="sm" onClick={() => setDraft({ ...draft, order: undefined })}>Take the order out</Button>}>Publishing takes the order from each listing, never from a rule. Take it out, and set it on the listing: open the product, then Variations.</Banner>}
+          {draft.order && <SummaryTable label="The order in this rule" align={['left', 'left']} columns={['Choice', 'Order']} rows={draft.order.axes.map(axis => ({ id: axis, cells: [axis, (draft.order!.values[axis] ?? []).join(', ') || 'As it is']  }))} />}
         </>}
         </>}
       </div>
