@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsChannel, AdsPlace } from './places'
 import {
-  WHERE_ALL, WHERE_START, channelsIn, costNote, costOf, costWords, hasPlace, hasRegions, hrefWithWhere, listWords, marketName, moneyWords, onlyThis,
+  WHERE_ALL, WHERE_START, channelsIn, costNote, costOf, costWords, hasPlace, hasRegions, hrefWithWhere, listWords, marketName, moneyWords, onlyThis, chosenPlace,
   parseStoredWhere, pickOf, plainWhere, queryFor, quickPicks, regionOf, resolveWhere, samePick, sameWhere, shortList, whereFoot, whereFromAddress, whereQuery,
   whereShort, whereWords, withWhere, type WhereChoice,
 } from './whereModel'
@@ -75,6 +75,12 @@ describe('the address', () => {
   })
   it('only this channel: also as single places, and never while more than one is chosen', () => {
     expect([onlyThis(choice({ channels: ['ebay'] }), 'ebay'), onlyThis(choice({ places: ['ebay-DE', 'ebay-IT'] }), 'ebay'), onlyThis(choice({ places: ['ebay-DE', 'amazon-IT'] }), 'ebay'), onlyThis(WHERE_START, 'ebay'), onlyThis(WHERE_ALL, 'ebay')]).toEqual([true, true, false, false, false])
+  })
+  it('the list of places could not be read: the choice itself says which shops, and nobody invents Google', () => {
+    const at = choice({ places: ['ebay-DE', 'ebay-UK'] }), ebay = choice({ channels: ['ebay'], markets: ['IT'] })
+    expect([chosenPlace(at, 'EBAY'), chosenPlace(at, 'EBAY', 'UK'), chosenPlace(at, 'EBAY', 'IT'), chosenPlace(at, 'AMAZON')]).toEqual([true, true, false, false])
+    expect([chosenPlace(ebay, 'ebay', 'IT'), chosenPlace(ebay, 'ebay', 'DE'), chosenPlace(ebay, 'AMAZON'), chosenPlace(ebay, 'GOOGLE')]).toEqual([true, false, false, false])
+    expect(['AMAZON', 'EBAY', 'GOOGLE'].map((c) => chosenPlace(WHERE_START, c))).toEqual([true, true, false])
   })
   it('the API takes the same choice', () => {
     expect(whereQuery(WHERE_ALL)).toEqual({})

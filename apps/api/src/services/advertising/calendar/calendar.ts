@@ -39,17 +39,19 @@ export async function adsCalendar(from: string, to: string, now = new Date()): P
     ...specials.map((s): AdsCalDate => { const ids = s.group.schedules.map((x) => x.campaignId); return { ...blank, ...about(ids), id: `special:${s.id}`, kind: 'plan', name: `${s.group.name}: ${s.name}`, from: isoDay(s.startsAt), to: isoDay(new Date(Math.max(s.startsAt.getTime(), s.endsAt.getTime() - 1))), markets: s.group.marketplace ? [s.group.marketplace] : null, n: ids.length, off: !s.enabled || !s.group.enabled, note: s.group.id } }),
     ...landed.values(), ...[...gaps].map(([id, g]): AdsCalDate => ({ ...blank, id: `gap:${id}`, kind: 'trouble', name: name.get(id)!, from: g.from, to: g.to, products: [{ id, name: name.get(id)! }], note: g.free })),
   ].filter((d) => cut(d, from, to)).sort((x, y) => x.from.localeCompare(y.from) || x.name.localeCompare(y.name))
-  const clashes = clashesOf(dates, gaps), read_ = span[0]?.first && span[0].last ? { first: span[0].first, last: span[0].last } : null
+  // The products say themselves what they could not read. Without the stock no gap is known, so none is no "no clash".
+  unread.push(...(board?.unread ?? []).filter((part) => part === 'stock' || part === 'deliveries'))
+  const blind = !board || board.unread.includes('stock'), clashes = clashesOf(dates, gaps), read_ = span[0]?.first && span[0].last ? { first: span[0].first, last: span[0].last } : null
   return {
     from, to, today, dates, clashes, holidays: years.flatMap(holidaysOf).filter((h) => h.day >= from && h.day <= to), demand: demandOf(sold, from, Math.max(1, Math.round((Date.parse(to) - Date.parse(monday(from))) / (7 * 86_400_000))), read_), unread: [...new Set(unread)],
-    ready: dates.filter((d) => d.kind === 'sale' && !d.off && d.to >= today && d.from <= plus(today, READY_DAYS)).map((d) => readyOf(d, dates, board?.products ?? null, clashes.length, gaps)),
+    ready: dates.filter((d) => d.kind === 'sale' && !d.off && d.to >= today && d.from <= plus(today, READY_DAYS)).map((d) => readyOf(d, dates, board?.products ?? null, blind ? null : clashes.length, gaps)),
   }
 }
-/** Six checks before a sale day. What could not be read is not "ready". Pure. */
-export function readyOf(d: AdsCalDate, dates: readonly AdsCalDate[], facts: ReadonlyArray<{ id: string; costMissing: number; stock: { units: number } | null }> | null, clashes: number, gaps: ReadonlyMap<string, { from: string; to: string }>): AdsCalReady {
+/** Six checks before a sale day. What could not be read is not "ready". `clashes` null: the stock was not read. Pure. */
+export function readyOf(d: AdsCalDate, dates: readonly AdsCalDate[], facts: ReadonlyArray<{ id: string; costMissing: number; stock: { units: number } | null }> | null, clashes: number | null, gaps: ReadonlyMap<string, { from: string; to: string }>): AdsCalReady {
   const during = (kind: string) => dates.filter((x) => x.kind === 'plan' && x.id.startsWith(kind) && !x.off && x.from <= d.to && x.to >= d.from), known = facts?.filter((f) => f.stock) ?? [], good = known.filter((f) => { const g = gaps.get(f.id); return !g || g.from > d.to || g.to < d.from }), costs = facts?.filter((f) => !f.costMissing) ?? []
   return { id: d.id, checks: [
-    { id: 'stock', ok: known.length > 0 && good.length === known.length, n: facts ? good.length : null, of: facts ? known.length : null }, { id: 'budget', ok: during('budget:').some((x) => x.up), n: during('budget:').length, of: null }, { id: 'hours', ok: during('special:').length > 0, n: during('special:').length, of: null },
+    { id: 'stock', ok: known.length > 0 && good.length === known.length, n: facts && clashes !== null ? good.length : null, of: facts && clashes !== null ? known.length : null }, { id: 'budget', ok: during('budget:').some((x) => x.up), n: during('budget:').length, of: null }, { id: 'hours', ok: during('special:').length > 0, n: during('special:').length, of: null },
     { id: 'price', ok: d.note === 'price', n: null, of: null }, { id: 'cost', ok: !!facts?.length && costs.length === facts.length, n: facts ? costs.length : null, of: facts?.length ?? null }, { id: 'clash', ok: clashes === 0, n: clashes, of: null },
   ] }
 }

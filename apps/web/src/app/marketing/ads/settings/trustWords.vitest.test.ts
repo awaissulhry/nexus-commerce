@@ -20,6 +20,10 @@ describe('a line', () => {
     expect([ebayRowOf(d), ebayRowOf({ ...d, kind: 'ad_removed', ebayValue: null }), ebayRowOf({ ...d, kind: 'budget', listingId: null, nexusValue: 500, ebayValue: 700 })].map((r) => [r.market, r.field, r.nexus, r.shop])).toEqual([['UK', 'Ad rate', '5.0%', '7.5%'], ['UK', 'Ad', '5.0%', 'Not there'], ['UK', 'Budget a day', '£5.00', '£7.00']])
     expect(ebayRowOf({ ...d, marketplace: 'EBAY_DE', kind: 'budget', listingId: null, nexusValue: 500, ebayValue: 700 }).nexus).toBe('€5.00'); expect([ebayRowOf({ ...d, title: 'Lamp with a warm light' }).kind, ebayRowOf(d).kind]).toEqual(['Lamp with a warm light', 'Listing 9'])
   })
+  it('🔴 eBay without the right to see money: that it differs, no value, and nothing to press blind', () => {
+    const d = { campaignId: 'e', campaignName: 'Lamps', marketplace: 'EBAY_IT', kind: 'budget' as const, listingId: null, setAt: '2026-01-01' }
+    expect(ebayRowOf(d)).toMatchObject({ field: 'Budget a day', nexus: 'Hidden', shop: 'Hidden', canTake: false })
+  })
 })
 describe('the line on top', () => {
   const c = { state: 'fresh' as const, running: false, at: 'x', startedAt: null, failed: null, campaigns: 40, values: 1200, bids: 3 }, when = () => 'today 08:00'

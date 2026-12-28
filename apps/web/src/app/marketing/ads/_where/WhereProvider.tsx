@@ -18,7 +18,7 @@ import { useSearchParams } from '@/lib/workspaces/navigation'
 import { useWorkspaceId } from '@/lib/workspaces/useWorkspace'
 import { readPlaces, type AdsPlace, type AdsPlacesAnswer } from './places'
 import {
-  WHERE_PARAMS, WHERE_START, hasPlace, onlyThis, parseStoredWhere, plainWhere, queryFor, resolveWhere, sameWhere, whereFromAddress, whereWords, withWhere,
+  WHERE_PARAMS, WHERE_START, chosenPlace, hasPlace, onlyThis, parseStoredWhere, plainWhere, queryFor, resolveWhere, sameWhere, whereFromAddress, whereWords, withWhere,
   type WhereChoice, type WhereNow, type WhereSplit,
 } from './whereModel'
 
@@ -133,7 +133,7 @@ export function WhereProvider({ children }: { children: ReactNode }) {
       split: asked.split,
       query: queryFor(asked, places),
       words: whereWords(choice, now, list?.answer?.channels ?? []),
-      has: (channel: string, market?: string | null) => hasPlace(now, channel, market),
+      has: (channel: string, market?: string | null) => (list?.error && !list.answer ? chosenPlace(choice, channel, market) : hasPlace(now, channel, market)),
       only: (channel: string) => (now.channels.length ? now.channels.join() === channel.toLowerCase() : onlyThis(choice, channel.toLowerCase())),
       list: { state: list?.answer ? 'read' as const : list?.error ? 'failed' as const : 'reading' as const, answer: list?.answer ?? null, error: list?.error ?? null, retry },
       set, clear, want, writeAddress,
