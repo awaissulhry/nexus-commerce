@@ -25,6 +25,8 @@ export interface Camp {
   may: boolean
   /** Why nothing of it can be changed here; null: it can. */
   held: string | null
+  /** This person may not see its bids, budgets and target: they are not told, which is not "None". */
+  hidden: boolean
   /** Percent; cents; cents; cents; cents; times the usual price of a click. Null: none. */
   target: number | null; lo: number | null; hi: number | null; bmin: number | null; bmax: number | null; own: number | null
   locks: Readonly<Record<Part, boolean>>
@@ -50,7 +52,7 @@ export function campsOf(lines: readonly Line[], room: AdsRoomCampaigns | null, r
   return lines.map((l) => {
     const s = l.settings, ebay = isEbay(l), locked = l.auto?.locks ?? []
     return {
-      id: l.key, line: l, ebay, may: l.access.mayWrite === 'yes', held: heldWhy(l), target: s?.targetAcosPct ?? null, lo: s?.minBidCents ?? null, hi: s?.maxBidCents ?? null, bmin: s?.minBudgetCents ?? null, bmax: s?.maxBudgetCents ?? null, own: ebay ? null : room?.own[l.id] ?? null,
+      id: l.key, line: l, ebay, may: l.access.mayWrite === 'yes', held: heldWhy(l), hidden: !!s && s.minBidCents === undefined && s.targetAcosPct === undefined, target: s?.targetAcosPct ?? null, lo: s?.minBidCents ?? null, hi: s?.maxBidCents ?? null, bmin: s?.minBudgetCents ?? null, bmax: s?.maxBudgetCents ?? null, own: ebay ? null : room?.own[l.id] ?? null,
       locks: { bids: locked.includes('bids'), places: locked.includes('places'), budget: locked.includes('budget') }, lock: room?.locks[l.id] ?? null, helpers: helpersOf(l), rules: ebay ? [] : rulesOf ? rulesOf(l.id) : null,
       low: l.low && !l.low.goingBack ? { since: l.low.since, by: l.low.by.name ?? BY[l.low.by.kind] ?? 'Nexus' } : null,
     }
@@ -164,7 +166,7 @@ export const statusHeld = (list: readonly Camp[]): string | null => { const why 
 
 export const GAPS = { none: 'No helper', lo: 'No lowest bid', hi: 'No highest bid', both: 'No bid limit at all', low: 'Bids held low', locked: 'Something locked' } as const
 export type Gap = keyof typeof GAPS
-export const hasGap = (c: Camp, g: Gap): boolean => (g === 'none' ? c.helpers.length === 0 && c.line.status !== 'archived' : g === 'low' ? !!c.low : g === 'locked' ? !!lockWords(c.locks) : c.ebay ? false : g === 'lo' ? c.lo === null : g === 'hi' ? c.hi === null : c.lo === null && c.hi === null)
+export const hasGap = (c: Camp, g: Gap): boolean => (g === 'none' ? c.helpers.length === 0 && c.line.status !== 'archived' : g === 'low' ? !!c.low : g === 'locked' ? !!lockWords(c.locks) : c.ebay || c.hidden ? false : g === 'lo' ? c.lo === null : g === 'hi' ? c.hi === null : c.lo === null && c.hi === null)
 export const mayWord = (c: Camp): 'yes' | 'no' | 'read' => (c.held ? 'read' : c.may ? 'yes' : 'no')
 
 export type GroupBy = 'portfolio' | 'product' | 'market'
