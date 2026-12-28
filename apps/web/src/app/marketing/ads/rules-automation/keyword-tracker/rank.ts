@@ -133,6 +133,11 @@ export function byShare(of: (r: Row) => number | null, small: (r: Row) => boolea
 }
 export const searchText = (r: Row): string => `${r.q} ${r.best?.name ?? ''} ${r.best?.asin ?? ''}`
 export const change = (now: number | null, before: number | null): number | null => (now == null || !before ? null : ((now - before) / before) * 100)
+/** The weeks that the rules use, each once with its markets. */
+export function byWeek(used: ReadonlyArray<{ marketplace: string; week: string | null }>): Array<{ week: string; markets: string[] }> {
+  const out = new Map<string, string[]>(); for (const u of used) if (u.week) out.set(u.week, [...(out.get(u.week) ?? []), u.marketplace])
+  return [...out].map(([week, markets]) => ({ week, markets }))
+}
 /** Beside "You are seen more" or "less": do more people search it, or fewer? The same number, or no week to compare, is said so. */
 export function crowdWords(more: boolean, grew: number | null): string {
   if (grew === null) return 'How many searched it the week before is not known.'

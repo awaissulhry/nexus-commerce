@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { share, search, week, weeks, WEEKS } from './fixtures'
-import { byShare, changeWords, countsOf, crowdWords, fits, nextAbout, pct, PLANNED, points, rowsOf, SHOWS, signOf, totalsOf, weekAge, weekWords, type Row } from './rank'
+import { byShare, byWeek, changeWords, countsOf, crowdWords, fits, nextAbout, pct, PLANNED, points, rowsOf, SHOWS, signOf, totalsOf, weekAge, weekWords, type Row } from './rank'
 
 const rows = (list = [search('race jacket')], x = weeks({ 'race jacket': week() }), block: string | null = null) => rowsOf(share(list), x, block)
 const of = (all: Row[], id: string) => all.find((r) => r.id === id)!
 
 describe('a week and a share in words', () => {
+  it('one week is said once, with its markets', () => expect(byWeek([{ marketplace: 'IT', week: '2026-12-13' }, { marketplace: 'DE', week: '2026-12-13' }, { marketplace: 'FR', week: '2026-12-06' }, { marketplace: 'ES', week: null }])).toEqual([{ week: '2026-12-13', markets: ['IT', 'DE'] }, { week: '2026-12-06', markets: ['FR'] }]))
   it('as many searches as before is "same", never "+0%" and never "more people"', () => {
     expect([changeWords(null), changeWords(0), changeWords(-0.3), changeWords(12), changeWords(-7)]).toEqual([null, 'same', 'same', '+12%', '−7%'])
     expect([crowdWords(true, 0), crowdWords(true, 12), crowdWords(true, -7)]).toEqual(['As many people search it as before.', 'And more people search it (+12%).', 'But fewer people search it now. You hold your place in a smaller market.'])

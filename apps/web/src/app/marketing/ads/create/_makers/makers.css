@@ -188,7 +188,8 @@
 @container (max-width: 620px) { .mk-swap { grid-template-columns: 1fr 1fr; } }
 .mk-copygroup { display: flex; flex-direction: column; gap: var(--nds-space-10); padding-top: var(--nds-space-10); }
 .mk-copygroup + .mk-copygroup { border-top: 1px solid var(--nds-border-subtle); }
-.mk-start-left { text-align: left; }
+.mk-into > .nds-btn { display: block; max-width: 100%; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.stack-phone .mk-into > .nds-btn { white-space: normal; overflow-wrap: anywhere; }
 .mk-end { justify-content: flex-end; }
 .mk-indent { flex: none; width: 24px; }
 .ads-pick-row[data-kid] { padding-left: 40px; }

@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {} }), usePathnam
 let page: ReturnType<typeof smallPage>, root: { render: (x: unknown) => void; unmount: () => void } | null = null, letStop = () => {}
 let late = (_: string | undefined): boolean => false
 const sent: string[] = [], until = () => new Date(Date.now() + 18_000).toISOString(), LIMIT = { limits: [{ limit: 'entity_bounds', reason: 'bid 150¢ exceeds the 100¢ ceiling (Campaign.maxBidCents on c)' }] }
-beforeAll(() => {
+beforeAll(async () => {
   const keep = { Event: globalThis.Event, CustomEvent: globalThis.CustomEvent }; page = smallPage('http://localhost/'); Object.assign(globalThis, keep, { IS_REACT_ACT_ENVIRONMENT: true })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.stubGlobal('fetch', async (u: string, i?: RequestInit) => {
@@ -24,7 +24,9 @@ beforeAll(() => {
     const one = (p: string) => (/high/.test(p) && !over ? { status: 409, body: { needsConfirmation: LIMIT } } : { status: 200, body: { ok: true, outboundQueueId: `q-${p}`, ...(p.includes('ebay') ? {} : { stopUntil: until() }) } })
     return answer(b.requests ? { answers: b.requests.map((r) => one(r.path)), pressId: b.pressId, stopUntil: until() } : { ...one(path).body, ...(path.includes('ebay') ? {} : { pressId: b.pressId, stopUntil: until() }) })
   })
-})
+  // The pages are read here, once: on a busy machine that alone took longer than the first test may.
+  await import('react-dom/client'); await import('../_shared/SendAnywayHost'); await import('../rules-automation/bid/bids/bidsApi'); await import('../campaigns/_manager/windows/flow')
+}, 120_000)
 afterAll(async () => { await act(async () => root?.unmount()); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 const settle = () => act(async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 8)) }), words = () => page.document.body.textContent
 const draw = async (el: unknown) => { const { createRoot } = await import('react-dom/client'); if (root) await act(async () => root!.unmount()); page.document.body.replaceChildren(); root = createRoot(page.document.body.appendChild(page.document.createElement('div')) as never) as never; await act(async () => root!.render(el)); await settle() }

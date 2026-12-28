@@ -17,13 +17,13 @@ import { useDetail } from '../../_searches/useDetail'
 import { cash, plural, searches } from '../waste/rows'
 import type { WasteTasks, WordItem } from '../waste/useWasteTasks'
 import { readWord } from '../waste/wasteApi'
-import { alsoSells, blockHeld, placeWhy, productsOf, stopsOf, stopsSaid, termsOf, wordState } from './words'
+import { alsoSells, blockHeld, placeWhy, productsOf, stopsFirst, stopsOf, stopsSaid, termsOf, wordState } from './words'
 import type { WordDetail, WordPlace, WordRow } from './wordsTypes'
 import type { WordOpens } from './WordsList'
 
 /** Every ad group where the word costs money: what a block does there, or why it is left out. `whole`: campaigns in place of ad groups. */
 export function Groups({ v, places, does }: { v: WordRow; places: readonly WordPlace[]; /** Said as "what the block does", else as it is now. */ does?: boolean }) {
-  return <SummaryTable label="Each ad group" density="roomy" stackOnPhone columns={['Campaign, ad group', 'Searches', 'Spent', 'Sold', does ? 'What the block does' : 'Now']} widths={[undefined, '82px', '114px', '60px', '28%']} align={[undefined, 'right', 'right', 'right', 'left']} rows={places.map((p, i) => ({ id: `${i}:${p.adGroupId ?? p.campaignId}`, ...(does && p.state !== 'OPEN' ? { tone: 'muted' as const } : {}), cells: [<Place key="c" campaign={p.campaign} adGroup={p.adGroup} whole={p.level === 'CAMPAIGN'} />, p.terms, cash(v, p.d.spendCents), p.d.orders, does ? (p.state === 'OPEN' ? <span key="a" className="ads-n-after"><Ban size={14} aria-hidden /><b>Stops {searches(p.terms)}</b></span> : <span key="a" className="ads-two-line ads-h-long"><b>Left out</b><em>{placeWhy(p)}</em></span>) : p.state === 'BLOCKED' ? <Tag key="t" tone="positive">Blocked</Tag> : p.state === 'OPEN' ? <Tag key="t" tone="danger">Wasting</Tag> : <span key="t" title={placeWhy(p) ?? undefined}><Tag>Runs</Tag></span>] }))} />
+  return <SummaryTable label="Each ad group" density="roomy" stackOnPhone columns={['Campaign, ad group', 'Searches', 'Spent', 'Sold', does ? 'What the block does' : 'Now']} widths={[undefined, '82px', '114px', '60px', '28%']} align={[undefined, 'right', 'right', 'right', 'left']} rows={(does ? stopsFirst(places) : places).map((p, i) => ({ id: `${i}:${p.adGroupId ?? p.campaignId}`, ...(does && p.state !== 'OPEN' ? { tone: 'muted' as const } : {}), cells: [<Place key="c" campaign={p.campaign} adGroup={p.adGroup} whole={p.level === 'CAMPAIGN'} />, p.terms, cash(v, p.d.spendCents), p.d.orders, does ? (p.state === 'OPEN' ? <span key="a" className="ads-n-after"><Ban size={14} aria-hidden /><b>Stops {searches(p.terms)}</b></span> : <span key="a" className="ads-two-line ads-h-long"><b>Left out</b><em>{placeWhy(p)}</em></span>) : p.state === 'BLOCKED' ? <Tag key="t" tone="positive">Blocked</Tag> : p.state === 'OPEN' ? <Tag key="t" tone="danger">Wasting</Tag> : <span key="t" title={placeWhy(p) ?? undefined}><Tag>Runs</Tag></span>] }))} />
 }
 const Answer = ({ v, d }: { v: WordRow; d: WordDetail }) => {
   const s = stopsOf(d.places), { bad, good } = productsOf(d), state = wordState(v), spent = cash(v, v.d.spendCents), all = s.terms === v.terms

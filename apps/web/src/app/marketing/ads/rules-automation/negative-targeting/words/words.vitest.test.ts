@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alsoSells, blockHeld, blockWord, examplesSaid, fitsWord, placeWhy, stopsOf, termsOf, wordState } from './words'
+import { alsoSells, blockHeld, blockWord, examplesSaid, fitsWord, placeWhy, stopsFirst, stopsOf, termsOf, wordState } from './words'
 import type { WordPlace, WordRow, WordTerm } from './wordsTypes'
 
 const d = (over = {}) => ({ impressions: 100, clicks: 30, orders: 0, spendCents: 2000, ...over })
@@ -38,5 +38,6 @@ describe('a word', () => {
     expect(termsOf([term({}), term({ rowId: 's', adGroup: { id: 'g2', name: 'G2' } }), term({ rowId: 't', text: 'cheap bag', d: d({ spendCents: 9000 }) })])).toEqual([expect.objectContaining({ text: 'cheap bag', places: 1 }), expect.objectContaining({ text: 'cheap tent', places: 2, spend: 4000, clicks: 60 })])
     expect(stopsOf([place(), place({ state: 'NOT_WASTING', campaignId: 'c2' })])).toEqual({ places: 1, campaigns: 1, terms: 2, spend: 2000, orders: 0 })
     expect(placeWhy(place({ state: 'NOT_WASTING', d: d({ orders: 1 }) }))).toBe('It sold once here')
+    expect(stopsFirst([{ state: 'HELD', id: 1 }, { state: 'OPEN', id: 2 }, { state: 'NOT_WASTING', id: 3 }, { state: 'OPEN', id: 4 }] as never[]).map((p) => (p as { id: number }).id)).toEqual([2, 4, 1, 3])
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askedOf, asksCount, backOf, backParts, fileSays, goesCount, goesNow, goesWords, linesOf, noteWords, resultOf, sentLine, tooMuch, valueWords, warningsOf, whatWords, type SentRow, type WireJob, type WireLook, type WireRow } from './look'
+import { askedOf, asksCount, backOf, backParts, backSaid, fileSays, goesCount, goesNow, goesWords, linesOf, noteWords, resultOf, sentLine, tooMuch, valueWords, warningsOf, whatWords, type SentRow, type WireJob, type WireLook, type WireRow } from './look'
 
 const row = (rowIndex: number, p: Partial<WireRow> & { d?: Array<[string, string, string]> }): WireRow => ({ rowIndex, entity: 'Keyword', operation: 'Update', label: 'test jacket', status: 'UPDATE', ...p, diffs: (p.d ?? []).map(([field, current, next]) => ({ field, current, next })) })
 const look = (rows: WireRow[], p: Partial<WireLook> = {}): WireLook => {
@@ -73,7 +73,12 @@ describe('after the send', () => {
     expect(sentLine(sent(1, { status: 'FAILED', before: null, after: null, went: null, errorMessage: 'Bid is no number' }))).toMatchObject({ words: 'Not sent', tone: 'danger', says: 'Bid is no number', changes: [] })
     expect(sentLine(sent(1, { after: { State: 'archived' } })).says).toBe('For ever')
   })
-  it('what goes back, what is archived because it was new, what is gone', () => expect(backParts([sent(1, {}), sent(2, { operation: 'Create' }), sent(3, { after: { State: 'archived' } }), sent(4, { status: 'FAILED' }), sent(5, { went: { state: 'stopped' } })])).toEqual({ back: 1, made: 1, ever: 1 }))
+  it('what goes back, what is archived because it was new, what is gone', () => expect(backParts([sent(1, {}), sent(2, { operation: 'Create' }), sent(3, { after: { State: 'archived' } }), sent(4, { status: 'FAILED' }), sent(5, { went: { state: 'stopped' } })])).toEqual({ back: 1, made: 1, ever: 1, woken: 0 }))
+  it('only what the file itself paused starts again', () => expect(backParts([sent(1, { before: { State: 'enabled' }, after: { State: 'paused' } }), sent(2, { before: { Bid: '0.5' }, after: { Bid: '0.6' } })])).toMatchObject({ back: 2, woken: 1 }))
+  it('what went back, what somebody changed since, what failed', () => {
+    expect(backSaid({ reversed: 2 })).toBe('2 changes went back'); expect(backSaid({ reversed: 1, changedSince: 1, failed: 3 })).toBe('1 change went back. 1 stays: somebody changed it since. 3 could not go back')
+    expect(backSaid({ changedSince: 2, reason: 'Changed since: now 0.70.' })).toBe('Nothing went back. 2 stay: somebody changed them since'); expect(backSaid({ reason: 'It is too late' })).toBe('It is too late'); expect(backSaid({})).toBe('Nothing went back')
+  })
   const at = Date.parse('2026-12-24T12:00:00Z'), job = (p: Partial<WireJob>): WireJob => ({ id: 'j', filename: 'x.xlsx', status: 'COMPLETED', totalRows: 9, successRows: 4, failedRows: 0, skippedRows: 0, errorSummary: null, createdAt: '2026-12-24T10:00:00Z', completedAt: '2026-12-24T10:00:00Z', way: { waits: 0, arrived: 4, refused: 0, stopped: 0, made: 0, back: 0 }, ...p })
   const way = (p: object) => ({ waits: 0, arrived: 0, refused: 0, stopped: 0, made: 0, back: 0, ...p })
   it('take back: for a day, not while it waits, not when nothing went', () => {
