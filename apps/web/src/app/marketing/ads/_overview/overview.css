@@ -50,6 +50,7 @@
 @media (max-width: 760px) {
   .ads-o-plan-head { flex-wrap: wrap; padding: var(--nds-space-16); }
   .ads-o-plan-head .t { flex-basis: 70%; }
+  .ads-o-plan-head p b { white-space: normal; }
   .ads-o-sentence { grid-template-columns: 30px minmax(0, 1fr); padding: var(--nds-space-14) var(--nds-space-16); }
   .ads-o-sentence .ads-t-money { grid-column: 2; flex-direction: row; align-items: baseline; gap: var(--nds-space-6); text-align: left; }
   .ads-o-sentence .acts { grid-column: 2; justify-content: flex-start; min-width: 0; flex-wrap: wrap; margin-top: var(--nds-space-4); }
