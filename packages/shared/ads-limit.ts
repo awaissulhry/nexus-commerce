@@ -36,7 +36,7 @@ export interface LimitForAds {
   inForce: number
   /** Why the number of today is still in force; null: the number without tax is. */
   held: TaxHeld | null
-  /** Only of several products or markets together: how many of them lose money. `today` does not count a loss (it stops at 0), `withoutTax` does. */
+  /** Only of several products together for an engine: how many of them lose money. `today` does not count a loss there (it stops at 0), `withoutTax` does. */
   loses?: number
 }
 
@@ -120,8 +120,9 @@ export interface SoldPart { id: string; grossCents: number; leftCents: number; /
 /**
  * Several products (or markets) under one limit or one goal.
  *
- *   today        as the engines took it before the tax went out: the mean of the single limits, the bigger seller counting more. A part
- *                that loses money counts there as "nothing left", not as a loss, so the mean is too high by that loss.
+ *   today        as it was before the tax went out, and there it was counted in two ways. A page adds the parts up first, so a loss takes
+ *                from the others. An engine (`lossAsZero`) takes the mean of the single limits, the bigger seller counting more: a part
+ *                that loses money counts there as "nothing left", not as a loss, so the mean is too high by that loss (`loses`).
  *   withoutTax   added up first, then counted once: a loss takes from the others. Null as soon as one tax is not known.
  *                Costs without a sale (returns of a market that sold nothing) are a loss too.
  *   losing       the parts that lose money before any ad once the tax is out, the biggest loss first: why the two are so far apart.
@@ -129,7 +130,7 @@ export interface SoldPart { id: string; grossCents: number; leftCents: number; /
  * `withoutTax` is never above `today`: every loss and every tax only takes away. A part whose market still counts with the number of
  * today keeps it in `inForce`, whatever the others do.
  */
-export function goalTogether(parts: readonly SoldPart[], how: Pick<SaleMoney, 'shop' | 'taxOnFees'> = { shop: 'AMAZON' }): { limit: LimitForAds | null; losing: AdsLosing[] } {
+export function goalTogether(parts: readonly SoldPart[], { lossAsZero = false, ...how }: Pick<SaleMoney, 'shop' | 'taxOnFees'> & { lossAsZero?: boolean } = { shop: 'AMAZON' }): { limit: LimitForAds | null; losing: AdsLosing[] } {
   const all = parts.filter((p) => p.grossCents > 0).map((p) => {
     const m: SaleMoney = { ...how, grossCents: p.grossCents, costsCents: p.grossCents - p.leftCents, taxCents: p.taxCents, counts: p.counts, on: p.on ?? false, shopOn: p.shopOn ?? false }
     return { p, x: withoutTaxOf(m), limit: limitForAds(m)! }
@@ -138,15 +139,19 @@ export function goalTogether(parts: readonly SoldPart[], how: Pick<SaleMoney, 's
   const loss = (p: SoldPart) => p.leftCents - (p.taxCents ?? 0), losing = parts.filter((p) => loss(p) < 0).sort((a, b) => loss(a) - loss(b)).map((p) => ({ id: p.id, soldCents: Math.round(p.grossCents), costsCents: Math.round(p.grossCents - p.leftCents), taxCents: Math.round(p.taxCents ?? 0) }))
   if (!all.length) return { limit: null, losing }
   const unsold = parts.reduce((n, p) => n + (p.grossCents > 0 ? 0 : Math.min(0, p.leftCents)), 0)
-  const today = sum(all, (a) => a.limit.today * a.p.grossCents) / sold(all), once = (list: typeof all, most = today) => partOf({ kept: sum(list, (a) => a.x!.kept) + unsold, base: sum(list, (a) => a.x!.base) }, most)
+  // Added up, and then the formula of one sale: to the last digit what the pages said before.
+  const gross = parts.reduce((n, p) => n + p.grossCents, 0), costsCents = gross - parts.reduce((n, p) => n + p.leftCents, 0), taxCents = parts.reduce<number | null>((n, p) => (n === null || p.taxCents === null ? null : n + p.taxCents), 0)
+  const added = lossAsZero ? null : limitForAds({ ...how, grossCents: gross, costsCents, taxCents, on: false }), oneBase = !all.some((a) => a.p.counts === 'with_tax')
+  const today = lossAsZero ? sum(all, (a) => a.limit.today * a.p.grossCents) / sold(all) : added?.today ?? 0
+  const once = (list: typeof all, most = today) => (added?.withoutTax != null && oneBase && list.length === all.length ? added.withoutTax : partOf({ kept: sum(list, (a) => a.x!.kept) + unsold, base: sum(list, (a) => a.x!.base) }, most))
   const free = all.filter((a) => !a.limit.held), held = all.filter((a) => a.limit.held)
   return {
     limit: {
       today,
-      withoutTax: all.every((a) => a.x) ? once(all) : null,
+      withoutTax: all.every((a) => a.x) && (lossAsZero || taxCents !== null) ? once(all) : null,
       inForce: Math.min(today, !free.length ? today : !held.length ? once(free) : (sum(held, (a) => a.limit.today * a.p.grossCents) + once(free, 1) * sold(free)) / sold(all)),
       held: held[0]?.limit.held ?? null,
-      ...(losing.length && parts.length > 1 ? { loses: losing.length } : {}),
+      ...(lossAsZero && losing.length && parts.length > 1 ? { loses: losing.length } : {}),
     },
     losing,
   }

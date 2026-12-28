@@ -32,6 +32,6 @@ describe('the number that every page counts a goal from', () => {
   })
   it('🔴 a loss takes from the others, the biggest loss is named first; costs without a sale are a loss too', () => {
     const good = { id: 'a', grossCents: 100_000, leftCents: 50_000, taxCents: 0 }, bad = { id: 'b', grossCents: 100_000, leftCents: -20_000, taxCents: 10_000 }, back = { id: 'c', grossCents: 0, leftCents: -500, taxCents: 0 }
-    const l = goalTogether([good, back, bad]); expect(pairPct(l.limit)).toEqual({ withTax: 25, withoutTax: 10.3, held: 'off', loses: 2 }); expect(l.losing).toEqual([{ id: 'b', soldCents: 100_000, costsCents: 120_000, taxCents: 10_000 }, { id: 'c', soldCents: 0, costsCents: 500, taxCents: 0 }])
+    const l = goalTogether([good, back, bad]); expect(pairPct(l.limit)).toEqual({ withTax: 14.8, withoutTax: 10.3, held: 'off' }); expect(l.losing).toEqual([{ id: 'b', soldCents: 100_000, costsCents: 120_000, taxCents: 10_000 }, { id: 'c', soldCents: 0, costsCents: 500, taxCents: 0 }])
   })
 })

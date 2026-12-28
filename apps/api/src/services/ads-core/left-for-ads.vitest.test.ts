@@ -119,14 +119,14 @@ describe('never above the number of today', () => {
     }
   })
 
-  it('60,000 groups of products with different rates, switches and proofs; off, it is the mean of before to the last digit', () => {
+  it.each([true, false])('60,000 groups of products with different rates, switches and proofs; off, it is the number of before to the last digit (an engine: %s)', (lossAsZero) => {
     let lower = 0, off = 0
     for (let i = 0; i < 60_000; i++) {
       const shop = r.pick(['AMAZON', 'EBAY'] as const), parts = Array.from({ length: 1 + Math.floor(r.next() * 5) }, () => one(shop).part)
-      const { limit: g } = goalTogether(parts, { shop }), before = mean(parts, shop)
+      const { limit: g } = goalTogether(parts, { shop, lossAsZero }), before = (lossAsZero ? mean : added)(parts, shop)
       if (!g || g.today !== before || !(g.inForce <= g.today) || !(g.inForce >= 0) || (g.withoutTax != null && !(g.withoutTax <= g.today && g.withoutTax >= 0))) throw new Error(`group ${i}: ${JSON.stringify({ parts, g, before })}`)
       if (g.inForce < g.today) lower++
-      const still = goalTogether(parts.map((p) => ({ ...p, on: false })), { shop }).limit!
+      const still = goalTogether(parts.map((p) => ({ ...p, on: false })), { shop, lossAsZero }).limit!
       if (still.inForce !== before || !still.held) throw new Error(`off ${i}: ${JSON.stringify({ parts, still, before })}`); else off++
     }
     expect(lower).toBeGreaterThan(20_000); expect(off).toBe(60_000)
@@ -139,9 +139,14 @@ function mean(parts: readonly SoldPart[], shop: TaxedShop): number {
   for (const p of parts) { sum += limitForAds({ shop, grossCents: p.grossCents, costsCents: p.grossCents - p.leftCents, taxCents: p.taxCents, counts: p.counts, on: false })!.today * p.grossCents; weight += p.grossCents }
   return sum / weight
 }
+/** What the pages did before: added up first, then counted once. */
+function added(parts: readonly SoldPart[], shop: TaxedShop): number {
+  const gross = parts.reduce((n, p) => n + p.grossCents, 0), left = parts.reduce((n, p) => n + p.leftCents, 0)
+  return Math.max(0, (gross - (gross - left)) / gross)
+}
 describe('several products under one limit', () => {
   const part = (id: string, euros: number, costs: number, rate: number | null, o: Partial<SoldPart> = {}): SoldPart => ({ id, grossCents: euros * 100, leftCents: (euros - costs) * 100, taxCents: taxInside(euros * 100, rate), on: true, counts: 'without_tax', ...o })
-  const say = (parts: SoldPart[]) => { const { limit: l, losing } = goalTogether(parts); const pct = (x: number | null) => (x === null ? null : Math.round(x * 1000) / 10); return [pct(l!.today), pct(l!.withoutTax), pct(l!.inForce), l!.held, l!.loses ?? 0, losing.map((x) => x.id)] }
+  const say = (parts: SoldPart[]) => { const { limit: l, losing } = goalTogether(parts, { shop: 'AMAZON', lossAsZero: true }); const pct = (x: number | null) => (x === null ? null : Math.round(x * 1000) / 10); return [pct(l!.today), pct(l!.withoutTax), pct(l!.inForce), l!.held, l!.loses ?? 0, losing.map((x) => x.id)] }
   it('🔴 one of them loses money: off, it counts as 0 as before (20%); on, the loss takes from the other (0%, not 13%)', () => {
     const at = (on: boolean) => [part('good', 1000, 600, 0.22, { on }), part('bad', 1000, 1200, 0.22, { on })]
     expect(say(at(false))).toEqual([20, 0, 20, 'off', 1, ['bad']]); expect(say(at(true))).toEqual([20, 0, 0, null, 1, ['bad']])
@@ -158,6 +163,10 @@ describe('several products under one limit', () => {
   })
   it('without a loss and with one tax it is what each of them alone would say, the bigger seller counting more', () => {
     expect(say([part('a', 300, 150, 0), part('b', 100, 90, 0)])).toEqual([40, 40, 40, null, 0, []])
+  })
+  it('🔴 a page adds up first, with the tax too: a loss was never "nothing left" there, so nothing is to explain', () => {
+    const page = (on: boolean) => goalTogether([part('good', 1000, 600, 0, { on }), part('bad', 1000, 1200, 0, { on })]).limit!
+    expect(page(false)).toEqual({ today: 0.1, withoutTax: 0.1, inForce: 0.1, held: 'off' }); expect(page(true)).toEqual({ today: 0.1, withoutTax: 0.1, inForce: 0.1, held: null })
   })
   it('one product alone is no mean: nothing to explain', () => expect(say([part('bad', 1000, 1200, 0.22)])).toEqual([0, 0, 0, null, 0, ['bad']]))
   it('one market is not proven: it keeps the number of today, the other one counts without the tax', () => {

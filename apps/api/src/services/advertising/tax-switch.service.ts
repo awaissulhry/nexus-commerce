@@ -128,7 +128,7 @@ interface GroupAds { id: string; name: string; campaign: string; market: string;
 /** The ad groups in which a product with a loss pulls the number of the others down: further than the tax alone would. */
 async function lossesOf(groups: readonly GroupAds[], to: To): Promise<AdsTaxLook['losses']> {
   const pulled = groups.flatMap((g) => {
-    const { limit, losing } = goalTogether(g.products.map((x) => x.sold)); if (!limit?.loses || limit.withoutTax == null) return []
+    const { limit, losing } = goalTogether(g.products.map((x) => x.sold), { shop: 'AMAZON', lossAsZero: true }); if (!limit?.loses || limit.withoutTax == null) return []
     const sold = g.products.reduce((n, x) => n + x.grossRevenueCents, 0), asZero = g.products.reduce((n, x) => n + (x.limit.withoutTax ?? 0) * x.grossRevenueCents, 0) / sold
     return limit.withoutTax < asZero - STEP ? [{ g, limit, losing }] : []
   })

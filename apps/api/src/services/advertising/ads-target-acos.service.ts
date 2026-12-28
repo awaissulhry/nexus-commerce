@@ -80,7 +80,7 @@ export function soldOf(id: string, c: ProfitComponents, tax: TaxView, market: st
  * The limit of several products of Amazon under one bid, goal or plan. Off, it is the mean that it always was; on, they are added up
  * first and counted once, so a product that loses money takes from the others (ads-limit.ts `goalTogether`). Null: no cost is known.
  */
-export const togetherOf = (list: ReadonlyArray<Pick<ProductBreakeven, 'sold'>>): LimitForAds | null => goalTogether(list.map((x) => x.sold)).limit
+export const togetherOf = (list: ReadonlyArray<Pick<ProductBreakeven, 'sold'>>): LimitForAds | null => goalTogether(list.map((x) => x.sold), { shop: 'AMAZON', lossAsZero: true }).limit
 
 /**
  * Whether a product's profit rows over a window may set a bid target (computeProductTargetAcos): rows exist, it sold
