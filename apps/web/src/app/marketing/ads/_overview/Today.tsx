@@ -1,7 +1,7 @@
 'use client'
 
 /** Today so far, hour by hour, for Amazon. The other channels tell a day later: there it is yesterday. And: did what Nexus did alone help? */
-import { useCallback } from 'react'
+import { Fragment, useCallback } from 'react'
 import { ArrowRight, RefreshCw } from 'lucide-react'
 import type { AdsOverviewToday } from '@nexus/shared/ads-overview'
 import type { AdsTodayJudge } from '@nexus/shared/ads-today'
@@ -46,7 +46,7 @@ function Yesterday({ where, summary }: Pick<PartProps, 'where' | 'summary'>) {
     <section aria-label="The newest day">
       <div className="ads-o-hd"><h3>{d && d.date === s?.days.at(-1)?.date ? 'Yesterday' : 'The newest day'}</h3><span className="ads-small ads-sub">{names}{d ? `, ${new Date(`${d.date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}` : ''}</span></div>
       {!s ? summary.error ? <p className="ads-sub">It could not be read.</p> : <Skeleton width="100%" height={70} /> : !d ? <p className="ads-sub">No day of these places was read yet.</p>
-        : <div className="ads-o-trio"><span><em>{ebay ? 'Ad fees' : 'Ads cost'}</em><b>{costs.map((c, i) => <Fig key={c.currency}>{`${i ? '+ ' : ''}${euro0(c.spendCents, c.currency)}`}</Fig>)}</b><i>{ebay ? 'can move for 72 hours' : 'as they count it'}</i></span><span><em>Sales with an ad</em><b>{sales.length ? sales.map((x, i) => <Fig key={i}>{`${i ? '· ' : ''}${x.map((y) => euro0(y.cents, y.currency)).join(' + ')}`}</Fig>) : '–'}</b><i>{sales.length > 1 ? 'one for each channel' : ebay ? 'after any click' : 'in your own shop'}</i></span><span><em>Sold</em><b>{d.numbers.orders == null ? '–' : int(d.numbers.orders)}</b><i>from {many(d.numbers.clicks ?? 0, 'click')}</i></span></div>}
+        : <div className="ads-o-trio"><span><em>{ebay ? 'Ad fees' : 'Ads cost'}</em><b>{costs.map((c, i) => <Fragment key={c.currency}>{i ? ' ' : ''}<Fig>{`${i ? '+ ' : ''}${euro0(c.spendCents, c.currency)}`}</Fig></Fragment>)}</b><i>{ebay ? 'can move for 72 hours' : 'as they count it'}</i></span><span><em>Sales with an ad</em><b>{sales.length ? sales.map((x, i) => <Fragment key={i}>{i ? ' ' : ''}<Fig>{`${i ? '· ' : ''}${x.map((y) => euro0(y.cents, y.currency)).join(' + ')}`}</Fig></Fragment>) : '–'}</b><i>{sales.length > 1 ? 'one for each channel' : ebay ? 'after any click' : 'in your own shop'}</i></span><span><em>Sold</em><b>{d.numbers.orders == null ? '–' : int(d.numbers.orders)}</b><i>from {many(d.numbers.clicks ?? 0, 'click')}</i></span></div>}
       <p className="ads-sub">{names} {/ and /.test(names) ? 'tell' : 'tells'} us {/ and /.test(names) ? 'their' : 'its'} numbers one day later, and never by the hour. For Amazon you see today by the hour.</p>
     </section>
   )

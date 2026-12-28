@@ -265,7 +265,7 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
                 <Input size="sm" fieldClassName="eb-cond-num" type="number" min={0} max={7} value={c.excludeRecentDays ?? 0} aria-label="Newest days that do not count"
                   onChange={(e) => setCond(i, { excludeRecentDays: Math.max(0, Math.min(7, Number(e.target.value) || 0)) })} /> days
               </label>
-              <span className="eb-dd dense"><Listbox ariaLabel="Operator" width={90} value={c.op} onChange={(v) => setCond(i, { op: v as RuleOp })}
+              <span className="eb-dd dense"><Listbox ariaLabel="Operator" width={125} value={c.op} onChange={(v) => setCond(i, { op: v as RuleOp })}
                 options={(Object.keys(OP_LABELS) as RuleOp[]).map((o) => ({ value: o, label: OP_LABELS[o] }))} /></span>
               <span className="eb-dd dense"><Listbox ariaLabel="Compare against" width={150} value={c.benchmark ?? '__abs'}
                 onChange={(v) => {
