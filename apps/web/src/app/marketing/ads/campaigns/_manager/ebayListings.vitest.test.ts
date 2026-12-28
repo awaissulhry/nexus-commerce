@@ -1,5 +1,7 @@
 /** eBay's listings under their products. Made-up listings. */
 import { describe, expect, it } from 'vitest'
+import { sendSteps } from './send'
+import { winsSteps } from './windows/EbayWindows'
 import { askListings, generalRate, homeOf, listingGroups, type WireListing, type WireListings } from './ebayListings'
 
 const l = (itemId: string, over: Partial<WireListing> = {}): WireListing => ({
@@ -40,5 +42,21 @@ describe('the listings of eBay', () => {
     expect(ask({ q: 'second' })).toEqual(['2'])
     expect(ask({ markets: new Set(['DE']) })).toEqual(['3'])
     expect(ask({ ranges: { rate: '20..' } })).toEqual(['2'])
+  })
+})
+
+describe('"Which one wins?": only the best one', () => {
+  const g = listingGroups({ products: [{ ...wire.products[0]!, listings: [l('1'), alias('2', 5, { campaigns: [] })] }], unmatchedListings: [] }, new Map([['c1:1', 8]]))[0]!
+  const press = async (promote: { status: number; body: Record<string, unknown> }) => {
+    const sent: string[] = []
+    const out = await sendSteps(winsSteps(g, new Set([g.best!.key]), homeOf(g), 8), { send: async (r) => { sent.push(r.path.replace(/.*ebay-ads\//, '')); await new Promise((ok) => setTimeout(ok, 5)); return /promote/.test(r.path) ? promote : { status: 200, body: { ok: true } } } })
+    return { sent, out: out.map((o) => o.state) }
+  }
+  it('it goes in first, then its sister goes out', async () => {
+    expect((await press({ status: 200, body: { ok: true } })).sent).toEqual(['promote', 'campaigns/c1/ads/remove'])
+  })
+  it('eBay does not take it: its sister stays, so the product keeps an ad', async () => {
+    const { sent, out } = await press({ status: 422, body: { error: 'This listing cannot be promoted.' } })
+    expect(sent).toEqual(['promote']); expect(out).toEqual(['refused', 'refused'])
   })
 })
