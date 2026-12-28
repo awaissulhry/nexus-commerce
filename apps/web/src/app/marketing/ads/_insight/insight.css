@@ -125,3 +125,7 @@
 .ads-i-picks { display: flex; flex-direction: column; max-height: 340px; overflow: auto; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); }
 .ads-i-pick { display: flex; flex: none; align-items: center; gap: var(--nds-space-12); min-height: 50px; padding: var(--nds-space-6) var(--nds-space-12); }
 .ads-i-pick + .ads-i-pick { border-top: 1px solid var(--nds-border-subtle); }
+/* What is in a file: the name and its value on one line, also on a phone. */
+.ads-i-file > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--nds-space-2) var(--nds-space-14); padding: var(--nds-space-8) 0; border-bottom: 1px solid var(--nds-border-subtle); }
+.ads-i-file dt { color: var(--nds-text-2); }
+.ads-i-file dd { margin: 0; font-weight: var(--nds-font-weight-bold); overflow-wrap: anywhere; }
