@@ -263,7 +263,7 @@ describe('a market that is ready only after the press', () => {
     const was = [await limit('d1', 'DE'), await limit('p01', 'IT')], since = (await state('AMAZON')).since
     proven.DE = 'without_tax' // a release
     expect([await limit('d1', 'DE'), await limit('p01', 'IT')]).toEqual(was)
-    expect((await breakevenByProduct(['d1'], ['DE'])).get('d1')!.limit.held).toBe('off')
+    expect((await breakevenByProduct(['d1'], ['DE'])).get('d1')!.limit.held).toBe('waits')
     const s = await state('AMAZON')
     expect(s.markets.map((m) => [m.market, m.state])).toEqual([['DE', 'waits'], ['IT', 'works']])
     expect(s.says).toEqual(['On, but Amazon Germany keeps the number of today: it was not ready when this was switched on, and waits for your yes.'])
