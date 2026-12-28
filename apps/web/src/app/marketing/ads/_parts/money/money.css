@@ -187,7 +187,7 @@
 .ads-m-three .ads-card { padding: var(--nds-space-16); }
 .ads-m-three .set { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); min-height: 32px; }
 .ads-m-lockt { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
-.ads-m-place .ads-m-held { min-width: 0; padding: 0; text-align: left; }
+.ads-m-place .ads-m-held, .ads-phone-list .ads-m-held { min-width: 0; padding: 0; text-align: left; }
 /* The cards of the rule maker ask how much room their step has; in a window the window is the step. */
 /* A box with a tick is as high as one without: the rows under it stay. */
 .ads-m-table .nds-check { min-height: 22px; vertical-align: middle; }

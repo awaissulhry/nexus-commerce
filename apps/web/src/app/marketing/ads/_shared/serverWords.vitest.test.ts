@@ -8,6 +8,20 @@ const eur = { currency: 'EUR' }
 /** What a person must never read: a field, a snake_case code, an id, a cent sign, a bracket with code. */
 const RAW = /¢|\b(?!eBay|iPhone|vCPM)[a-z]+[A-Z]\w*|\b[A-Za-z]+_[A-Za-z_]+|\bc[a-z0-9]{20,}\b|\bfx[a-z]+\d+|[{}<>=]|undefined|\bnull\b|T00:00/
 
+describe('why a rule may not run alone yet', () => {
+  it('no word of the engine is left in it', () => {
+    const said = [
+      '2 executions failed in the last 56 days. A rule that cannot complete its own runs is not a candidate for running them unattended.', '5 weeks of applied proposals, but you corrected the magnitude on 3 of them. Editing before applying is …',
+      '4 clean weeks, but the last one was 70 days ago. Evidence older than 30 days describes an account that has since moved.', '1,204 matches across 4 weeks, no failures — and not one queued proposal. You have never seen …',
+      '4 weeks of clean runs, and 3 proposals waiting on you. It works; you have not yet said whether you agree. Working the priced queue is what turns this into evidence.', '4 weeks of clean runs and nothing waiting. It has proposed 1 time in total — too little decided history to graduate on.',
+      'Has not run inside the window. There is nothing to judge it on yet.', '1 of the 4 weeks needed, 2 proposals applied unchanged. 1 is waiting on you — deciding them is what builds the rest.',
+    ].map((x) => plainWords(x))
+    expect(said).toEqual(['2 looks of it failed in 56 days. It must work without a failure first', 'You said yes in 5 weeks, but 3 times with your own number. Alone it would send its number', 'Your last yes to it is more than 30 days old. Answer its next question first',
+      'It never asked you anything, so nobody knows what it would do. Set it to “Ask me” first', 'It worked 4 weeks without a failure. Now answer its 3 questions: that shows if you agree with it', 'It worked 4 weeks without a failure, but asked you only once. That is too little to know if you agree with it',
+      'It did not look yet in these weeks, so there is nothing to judge', 'You said yes to it in 1 of 4 weeks that it needs'])
+  })
+})
+
 describe('a limit of the person', () => {
   it('says the two numbers in money, without the field and the id', () => {
     expect(serverWords('bid 935¢ exceeds the 190¢ ceiling (Campaign.maxBidCents on fxc00036)', eur)).toBe('€9.35 is over your highest bid, €1.90')
