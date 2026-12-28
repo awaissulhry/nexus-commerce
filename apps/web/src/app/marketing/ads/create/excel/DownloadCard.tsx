@@ -11,6 +11,7 @@ import { MARKET_NAME } from '../../_shell/adsMarkets'
 import { count } from '../../campaigns/_manager/format'
 import { handedOver, KINDS, readKept, START, writeKept, type Choice, type KeptChoice, type What } from './scope'
 import { useDownload } from './useDownload'
+import { TypedModal } from '../../_parts/TypedKept'
 
 const WHAT: ReadonlyArray<{ value: What; label: string }> = [{ value: 'all', label: 'Everything' }, { value: 'portfolio', label: 'One portfolio' }, { value: 'product', label: 'One product' }, { value: 'view', label: 'What I see in the Ad Manager' }, { value: 'selected', label: 'The rows I picked' }]
 const whatAsked = (v: string | null): What => WHAT.find((w) => w.value === v)?.value ?? 'all'
@@ -58,6 +59,6 @@ function ideaOf(c: Choice, portfolio?: string): string {
 }
 function KeepWindow({ used, idea, onClose, onKeep }: { used: readonly string[]; idea: string; onClose: () => void; onKeep: (name: string) => void }) {
   const [name, setName] = useState(idea), t = name.trim()
-  return <Modal open onClose={onClose} size="sm" title="Keep this choice" subtitle="Next time you find it under “My choices”, on this computer." footer={<><Button onClick={onClose}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={t ? null : 'Give it a name'} onClick={() => onKeep(t)}>{used.includes(t) ? 'Replace it' : 'Keep it'}</Button></>}>
-    <Field label="Name" hint={used.includes(t) ? 'You have a choice with this name: this one takes its place' : undefined}><Input value={name} onChange={(e) => setName(e.target.value)} data-autofocus /></Field></Modal>
+  return <TypedModal open onClose={onClose} size="sm" title="Keep this choice" subtitle="Next time you find it under “My choices”, on this computer." footer={<><Button onClick={onClose}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={t ? null : 'Give it a name'} onClick={() => onKeep(t)}>{used.includes(t) ? 'Replace it' : 'Keep it'}</Button></>}>
+    <Field label="Name" hint={used.includes(t) ? 'You have a choice with this name: this one takes its place' : undefined}><Input value={name} onChange={(e) => setName(e.target.value)} data-autofocus /></Field></TypedModal>
 }

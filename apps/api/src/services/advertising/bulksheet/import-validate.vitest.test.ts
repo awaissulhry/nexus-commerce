@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
-import { looksLikeXlsx, assertNotZipBomb, columnLetter, validateBulksheetStreaming, MAX_ISSUES, MAX_ROWS } from './import-validate.js'
+import { looksLikeXlsx, assertNotZipBomb, columnLetter, linePlaces, validateBulksheetStreaming, type StagedRow, MAX_ISSUES, MAX_ROWS } from './import-validate.js'
 import { validateRow } from '@nexus/shared/ads-bulksheet'
 import { isExcelJsStreamOrderingBug } from './spreadsheet-adapter.js'
 
@@ -172,5 +172,29 @@ describe('a file kept by another program than Excel', () => {
 
   it('as Excel writes it: a sheet that can be seen says nothing about that', async () => {
     expect(await book((x) => x.replaceAll(' state="visible"', ''), 'xl/workbook.xml')).toEqual(good)
+  })
+})
+
+describe('a file with more than one sheet', () => {
+  // The download has all of these. "Lists" holds the choices of the drop-down lists, and its first choice list is called Entity.
+  const HEAD = ['Product', 'Entity', 'Operation', 'Portfolio ID', 'Portfolio name', 'Keyword ID', 'Bid']
+  const SHEETS: ReadonlyArray<readonly [string, unknown[][]]> = [
+    ['README', [['Read this first']]], ['My notes', [['Idea'], ['Try blue lamps']]],
+    ['Sponsored Products Campaigns', [HEAD, ['Sponsored Products', 'Keyword', 'Update', null, null, '8000000000001', 0.4], ['Sponsored Products', 'Keyword', 'Update', null, null, '8000000000002', 0.5]]],
+    ['Lists', [['Entity', 'State'], ['Campaign', 'enabled'], ['Keyword', 'paused']]],
+    ['Portfolios', [HEAD, ['Portfolios', 'Portfolio', 'Update', '700000000009', 'Blue lamps']]],
+  ]
+  it.each([['Excel', (x: string) => x], ['another program', (x: string) => x.replaceAll('Target="worksheets/', 'Target="/xl/worksheets/')]])('of %s: the lines of every sheet with lines are read, each in a place of its own', async (_, change) => {
+    const wb = new ExcelJS.Workbook()
+    for (const [name, rows] of SHEETS) wb.addWorksheet(name).addRows(rows as unknown[][])
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer()), rels = 'xl/_rels/workbook.xml.rels'
+    zip.file(rels, change(await zip.file(rels)!.async('string')))
+    const dir = mkdtempSync(join(tmpdir(), 'bulksheet-')), file = join(dir, 'file.xlsx'), rows: StagedRow[] = [], placeOf = linePlaces()
+    try {
+      writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+      const read = await validateBulksheetStreaming(file, async (batch) => { rows.push(...batch) })
+      expect({ error: read.structuralError, sheet: read.sheet, total: read.counts.total }).toEqual({ error: undefined, sheet: 'Sponsored Products Campaigns', total: 3 })
+      expect(rows.map((r) => [r.sheet, r.rowNumber, r.entity, placeOf(r)])).toEqual([['Sponsored Products Campaigns', 2, 'Keyword', 2], ['Sponsored Products Campaigns', 3, 'Keyword', 3], ['Portfolios', 2, 'Portfolio', 5]])
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })

@@ -57,9 +57,20 @@ export function wordsWithoutAmounts(v: unknown, gone?: RegExp): unknown {
   if (Array.isArray(v)) return v.map((x) => wordsWithoutAmounts(x, gone))
   return v && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, gone?.test(k) ? null : wordsWithoutAmounts(x, gone)])) : v
 }
-const PROPOSED = /(Cents|CentsMax|Eur)$|^(value|from|to)$/
-/** A question of a rule for the same person: what it wants to change and why, without the bid or the budget it asks for. */
-export const questionWithoutMoney = <T extends object>(q: T): T => wordsWithoutAmounts({ ...q }, PROPOSED) as T
+const PROPOSED = /(Cents|CentsMax|Eur|[dD]ailyBudget)$|^(value|from|to)$/
+/**
+ * What was written down after a yes, for the same person. Each kind of action has names of its own there ("newDailyBudget", "was"), so no
+ * list of names is safe: every number goes, and a sentence loses all of its numbers but a percent. An id and a time stay.
+ */
+function doneWithoutNumbers(v: unknown): unknown {
+  if (typeof v === 'number') return null
+  if (typeof v === 'string') return /^-?\d{1,9}(?:[.,]\d+)?$/.test(v) ? null : /\s/.test(v) ? refusalWithoutAmounts(withoutAmounts(v)) : v
+  if (Array.isArray(v)) return v.map(doneWithoutNumbers)
+  return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, doneWithoutNumbers(x)])) : v
+}
+/** A question of a rule for the same person: what it wants to change and why, and what became of it, without the bid or the budget. */
+export const questionWithoutMoney = <T extends object>(q: T): T =>
+  wordsWithoutAmounts({ ...q, ...('appliedResult' in q ? { appliedResult: doneWithoutNumbers(q.appliedResult) } : {}) }, PROPOSED) as T
 const KIND_OF: Record<string, string> = { schedule: 'plan', plan: 'plan', rule: 'rule' }
 
 export function whoOf(r: Pick<ChangeRow, 'source' | 'origin' | 'actor'>): AdsOneChange['who'] {

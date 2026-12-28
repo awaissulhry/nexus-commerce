@@ -3,7 +3,7 @@
 /** "Look at every line": the campaigns, then every line in them. What two of the person's campaigns would want is decided here. */
 import { useState } from 'react'
 import { RotateCcw, Search } from 'lucide-react'
-import { Banner, Field, Listbox, Modal, Pagination, SummaryTable } from '@/design-system/components'
+import { Banner, Field, Listbox, Pagination, SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, Input, SegmentedControl, Tag } from '@/design-system/primitives'
 import { currencySymbol } from '../../_shell/adsMarkets'
 import { count, money, readNumber, unitsOf } from '../../campaigns/_manager/format'
@@ -14,6 +14,7 @@ import { CampWindow, placeOf } from './CampWindow'
 import { isAuto, isWord, lineText, SHOWS, type Show } from './copy'
 import { decide, fightsOf, linesOut, MATCH, putLine, setKeyed, setOut, type Decided, type Line, type Look as LookData, type PlanEdits, type PlanTotals } from './edits'
 import { Late } from './Late'
+import { TypedModal } from '../../_parts/TypedKept'
 
 const ROWS = 25
 type Win = { camp: string } | 'bids' | 'budgets' | 'lines' | null
@@ -63,5 +64,5 @@ export function Look({ step, look, totals, products, currency, asking, onChange 
 }
 function OneNumber({ title, hint, currency, why, onClose, onUse }: { title: string; hint: string; currency: string; why: (v: string) => string | null; onClose: () => void; onUse: (v: number) => void }) {
   const [v, setV] = useState(''), no = v.trim() ? why(v) : 'Type a number first'
-  return <Modal open onClose={onClose} size="sm" title={title} footer={<><Button onClick={onClose}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={no} onClick={() => onUse(readNumber(v)!)}>Use it</Button></>}><Field label="New value" hint={hint} error={v.trim() ? no ?? undefined : undefined}><Input prefix={currencySymbol(currency)} inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} data-autofocus /></Field></Modal>
+  return <TypedModal open onClose={onClose} size="sm" title={title} footer={<><Button onClick={onClose}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={no} onClick={() => onUse(readNumber(v)!)}>Use it</Button></>}><Field label="New value" hint={hint} error={v.trim() ? no ?? undefined : undefined}><Input prefix={currencySymbol(currency)} inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} data-autofocus /></Field></TypedModal>
 }

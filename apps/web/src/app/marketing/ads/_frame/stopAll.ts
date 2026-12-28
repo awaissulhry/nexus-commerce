@@ -11,6 +11,7 @@
  */
 import { claudeApi } from '@/app/settings/ai/claude/claudeApi'
 import { getBackendUrl } from '@/lib/backend-url'
+import { RAISE_FIRST, spentMarkets, stillStopped, type MonthOf } from '../_shared/ebayMonth'
 import type { AutomationState } from './frameFacts'
 
 export type SwitchId = 'amazon' | 'ebay' | 'claude'
@@ -45,7 +46,7 @@ export interface SwitchNow {
   starts: boolean
 }
 
-export interface EbayState { globalMode: string; halted: boolean; haltReason: string | null; haltedBy?: string | null }
+export interface EbayState { globalMode: string; halted: boolean; haltReason: string | null; haltedBy?: string | null; /** The markets over their month limit, in words. */ over?: string | null }
 /** A stop the eBay month limit made: pressing Start would only spend past the limit until the next check. */
 const ceilingStop = (s: EbayState) => (s.haltedBy ?? '').startsWith('auto:') || /spend ceiling/i.test(s.haltReason ?? '')
 const why = (reason: string | null | undefined) => (reason && reason !== STOP_REASON ? ` It was stopped because: ${reason}.` : '')
@@ -58,7 +59,7 @@ export function switchesNow(read: { amazon: AutomationState | null; ebay: EbaySt
       : a.halted ? { id: 'amazon', stopped: true, starts: true, words: `${LEVEL[a.autonomy] ?? a.autonomy}, as before the stop.${why(a.haltReason)}` }
         : { id: 'amazon', stopped: false, starts: false, words: `Not stopped. It is on ${LEVEL[a.autonomy] ?? a.autonomy}` },
     !e ? unread('ebay')
-      : e.halted && ceilingStop(e) ? { id: 'ebay', stopped: true, starts: false, words: 'Stays stopped: the money of the month is used up. You start it in the eBay rules' }
+      : e.halted && (e.over || ceilingStop(e)) ? { id: 'ebay', stopped: true, starts: false, words: `Stays stopped: the money of the month${e.over ? ` for eBay ${e.over}` : ''} is used up. ${RAISE_FIRST}` }
         : e.halted ? { id: 'ebay', stopped: true, starts: true, words: `${LEVEL[e.globalMode] ?? e.globalMode}, as before the stop.${why(e.haltReason)}` }
           : { id: 'ebay', stopped: false, starts: false, words: `Not stopped. It is on ${LEVEL[e.globalMode] ?? e.globalMode}` },
     !c ? unread('claude')
@@ -83,7 +84,8 @@ const STOP: Readonly<Record<SwitchId, () => Promise<unknown>>> = {
 }
 const START: Readonly<Record<SwitchId, () => Promise<unknown>>> = {
   amazon: () => send('advertising/automation/resume', {}),
-  ebay: () => send('ebay-ads/automation/state', { halted: false }),
+  // Over a month limit the server stops eBay again at once: its answer says so, and then it is not started.
+  ebay: async () => { const why = stillStopped(await send<EbayState | null>('ebay-ads/automation/state', { halted: false })); if (why) throw new Error(why) },
   claude: () => claudeApi.resume(),
 }
 
@@ -96,14 +98,13 @@ export async function press(what: 'stop' | 'start', ids: readonly SwitchId[]): P
 }
 
 /**
- * The three switches, read when the Start window opens and never by the frame itself: the eBay read also checks the
- * month limit and stops eBay when it is used up (`checkSpendCeilings`), so it is not a read to repeat on every page.
+ * The three switches, read when the Start window opens and never by the frame itself: the frame needs only Amazon's.
  */
 export async function readSwitches(): Promise<SwitchNow[]> {
   const or = <T,>(p: Promise<T>) => p.catch(() => null)
   const [amazon, ebay, claude] = await Promise.all([
     or(send<AutomationState>('advertising/automation/state')),
-    or(send<{ state: EbayState }>('ebay-ads/automation/state').then((a) => a.state)),
+    or(send<{ state: EbayState; ceilings?: MonthOf[] }>('ebay-ads/automation/state').then((a) => ({ ...a.state, over: spentMarkets(a.ceilings) }))),
     or(claudeApi.rules().then((r) => ({ paused: r.autonomy.paused, reason: r.autonomy.reason ?? null }))),
   ])
   return switchesNow({ amazon, ebay, claude })

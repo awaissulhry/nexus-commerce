@@ -1,7 +1,7 @@
 'use client'
 
 /** "Stop everything?" and "Start again?": what it does, one yes. The rules and the calls are in `stopAll.ts`. */
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Play, ShieldCheck, Square } from 'lucide-react'
 import { Banner } from '@/design-system/components/Banner'
 import { Modal } from '@/design-system/components/Modal'
@@ -9,10 +9,11 @@ import { SummaryTable } from '@/design-system/components/SummaryTable'
 import { Button, Checkbox } from '@/design-system/primitives'
 import { listWords } from '../_where/whereModel'
 import { GOES_ON, STOPS_NOW, SWITCHES, SWITCH_NAME, press, readSwitches, type Failed, type SwitchId, type SwitchNow } from './stopAll'
+import { AdsLink } from './AdsLink'
 import styles from './frame.module.css'
 
 const WIDTHS = ['44%', '56%'], ALIGN = [undefined, 'left' as const]
-const rows = (lines: ReadonlyArray<readonly [string, string]>) => lines.map(([who, what]) => ({ id: who, cells: [<b key="who">{who}</b>, what] }))
+const rows = (lines: ReadonlyArray<readonly [string, ReactNode]>) => lines.map(([who, what]) => ({ id: who, cells: [<b key="who">{who}</b>, what] }))
 
 export function StopWindow({ mode, onClose, onDone }: { mode: 'stop' | 'start'; onClose: () => void; onDone: () => Promise<void> }) {
   const [now, setNow] = useState<SwitchNow[] | null>(null)
@@ -27,6 +28,8 @@ export function StopWindow({ mode, onClose, onDone }: { mode: 'stop' | 'start'; 
   }, [mode])
 
   const starting = (now ?? []).filter((s) => s.starts).map((s) => s.id)
+  /** eBay over its month limit: it starts on its own page. */
+  const blocked = (now ?? []).filter((s) => s.id === 'ebay' && s.stopped && !s.starts).map((s) => s.id)
   const running = (now ?? []).filter((s) => s.stopped === false).map((s) => s.id)
   const run = async (what: 'stop' | 'start', ids: readonly SwitchId[]) => {
     if (busy) return
@@ -77,7 +80,7 @@ export function StopWindow({ mode, onClose, onDone }: { mode: 'stop' | 'start'; 
       <div className={styles.window}>
         {trouble}
         <SummaryTable label="What starts" density="roomy" columns={['Starts', 'How']} widths={WIDTHS} align={ALIGN} rows={rows([
-          ...(now ?? SWITCHES.map((id) => ({ id, words: 'Reading…' }))).map((s) => [SWITCH_NAME[s.id], s.words] as const),
+          ...(now ?? SWITCHES.map((id) => ({ id, words: 'Reading…' }))).map((s) => [SWITCH_NAME[s.id], blocked.includes(s.id) ? <span key="w">{s.words}. <AdsLink className="ads-link" href="/marketing/ads/ebay/automation" onClick={onClose}>Open the eBay rules</AdsLink></span> : s.words] as const),
           ...(starting.includes('amazon') ? [['Hourly plans', 'Set the level of this hour. Low bids go back to the old bid'] as const] : []),
           ['Questions that wait', 'Still wait for you'] as const,
           ...(starting.includes('ebay') ? [['Your own changes on eBay', 'Work again'] as const] : []),

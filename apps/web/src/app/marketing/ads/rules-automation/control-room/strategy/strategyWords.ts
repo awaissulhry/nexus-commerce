@@ -13,7 +13,7 @@
 import { adsMarketName } from '@nexus/shared/ads-places'
 import type { ActionImpact } from '@/design-system/grid/actions/registry'
 import { formatMoney } from '../../../_shell/adsMarkets'
-import type { CategoryNode, ClaudeEntry, ClaudeLevel, Direction, FieldEntry, HistoryVersion, StrategyChange, StrategyRowOut, StrategySourceOut } from './strategyApi'
+import type { CategoryNode, ClaudeEntry, ClaudeLevel, Direction, FieldEntry, HistoryVersion, StrategyChange, StrategyValues, StrategyRowOut, StrategySourceOut } from './strategyApi'
 
 export type Level = 'MARKET' | 'CATEGORY' | 'PRODUCT'
 export type FieldKey =
@@ -481,7 +481,7 @@ function canonical(value: unknown): string {
 
 export interface DraftDiff {
   /** The fields that changed, as the API's `values` takes them. */
-  values: Record<string, unknown>
+  values: StrategyValues
   changed: FieldKey[]
   errors: Partial<Record<FieldKey, string>>
 }
@@ -498,7 +498,7 @@ export function diffDraft(draft: Draft, base: Draft, level: Level, currency: str
       continue
     }
     if (canonical(now.value) === canonical(was.error ? undefined : was.value)) continue
-    out.values[field] = now.value
+    Object.assign(out.values, { [field]: now.value })
     out.changed.push(field)
   }
   const min = parseField('minBidCents', draft, currency).value

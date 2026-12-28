@@ -1,7 +1,7 @@
 /** Ads settings › Who may do what: the changes of settings in one list, the newest first. Pure (`peopleWords.vitest.test.ts`). */
 import type { AdsLimitRow } from '@nexus/shared/ads-settings'
 import { adsMarketName } from '@nexus/shared/ads-places'
-import type { HistoryVersion } from '../rules-automation/control-room/strategy/strategyApi'
+import type { HistoryVersion, StrategyValues } from '../rules-automation/control-room/strategy/strategyApi'
 import { historyLine } from '../rules-automation/control-room/strategy/strategyWords'
 
 /** A role with the rights it gives, and how many people have it now. */
@@ -39,7 +39,7 @@ function asSaved(field: string, was: unknown): unknown {
   return Object.keys(parts).every((k) => v[k] !== undefined || BAND.has(k)) ? Object.fromEntries(Object.entries(parts).flatMap(([k, as]) => (v[k] === undefined ? [] : [[as, v[k]]]))) : undefined
 }
 /** What a save must hold to put the numbers of before back. The stage of a product is never set here, and hidden money cannot go back. */
-export function backValues(v: HistoryVersion): Record<string, unknown> {
+export function backValues(v: HistoryVersion): StrategyValues {
   if (v.op === 'remove') return {}
   return Object.fromEntries(v.changes.flatMap((c) => { const s = c.campaignId || c.term || !c.field || c.field === 'goal' ? null : sides(c); const was = s ? asSaved(c.field!, s.from ?? null) : undefined; return was === undefined ? [] : [[c.field!, was]] }))
 }

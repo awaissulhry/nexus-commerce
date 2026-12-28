@@ -39,7 +39,7 @@ export function MoneyInput({ cents, onCents, symbol, label, min = LOWEST_CENTS, 
     <span className="ads-val" style={roomFor(text)}>
       <Input ref={box} size="sm" prefix={symbol || undefined} inputMode="decimal" aria-label={label} value={text} placeholder={empty} aria-invalid={why ? true : undefined} aria-description={why ?? undefined} disabled={!!held}
         onFocus={() => { if (!why) came.current = cents }} onChange={(e) => typed(e.target.value)} onBlur={() => { if (why) setSays(true) }} />
-      {says && why && box.current && <Bubble words={[why]} at={box.current} />}
+      {says && why && box.current && <Bubble under words={[why]} at={box.current} />}
     </span>
   )
 }
