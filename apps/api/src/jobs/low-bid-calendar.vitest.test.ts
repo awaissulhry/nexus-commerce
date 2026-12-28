@@ -4,7 +4,7 @@
  * (test-support/low-bid-calendar.ts). Whatever happens in between, each bid that comes back is the one its person wants.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { amazonMock, closeWorld, db, dbMock, inside, meanwhile, openWorld, queueMock } from '../test-support/low-bid-world.js'
+import { amazonMock, closeWorld, db, dbMock, inside, meanwhile, openWorld, queueMock, world } from '../test-support/low-bid-world.js'
 import { HOUR, MINUTE, campaign, clockAt, emptyAccount, liveServer, nothingLeft, standsAtAmazon, wanted, wish } from '../test-support/low-bid-calendar.js'
 
 /** The process ends after this many more questions to the database: from then on it asks nothing, and sends nothing. */
@@ -265,6 +265,37 @@ describe('a budget stop that ends', () => {
     at('2027-01-01T00:00:00Z'); await budgets()
     expect(standsAtAmazon()).toEqual(wanted())
     if (why.startsWith('hourly bids')) await inside(() => setEngineSwitch('rank-defend', 'AUTO', PERSON))
+  })
+})
+
+describe('bids that a person switched off by their price (2 to 4 cents)', () => {
+  const off = async () => { // the first two bids of c1
+    await inside(async () => { await db().adGroup.update({ where: { id: 'c1-g' }, data: { defaultBidCents: 3 } }); await db().adTarget.update({ where: { id: 'c1-k1' }, data: { bidCents: 2 } }) })
+    for (const [id, bid] of [['c1-g', 3], ['c1-k1', 2]] as const) { world.amazon.set(`X-${id}`, bid); wish.set(id, bid) }
+  }
+  it('a price that moves does not switch them on, neither at once nor after a low hour', async () => {
+    const { ACTION_HANDLERS } = (await import('../services/automation-rule.service.js')) as unknown as { ACTION_HANDLERS: Record<string, (...a: unknown[]) => Promise<unknown>> }
+    await import('../services/advertising/automation-action-handlers.js')
+    const price = (oldPriceEur: number, newPriceEur: number) => inside(() => ACTION_HANDLERS.scale_bids_for_price_change!({ type: 'scale_bids_for_price_change', campaignId: 'c1', oldPriceEur, newPriceEur }, {}, { ruleId: 'c0123456789abcdefghijklmn', dryRun: false }))
+    await account('2026-12-28T10:00:00Z'); await off()
+    await price(100, 60); at(now + 6 * MINUTE); await drain() // a rule's change waits some minutes
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 3, 'c1-k1': 2, 'c1-k2': 36, 'c1-k3': 85 })
+    await plan('Low', ['c1'], [low(11, 12)]); await quarter()
+    await price(60, 120); at(now + 6 * MINUTE); await drain()
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 2, 'c1-k1': 2, 'c1-k2': 2, 'c1-k3': 2 })
+    at('2026-12-28T11:00:00Z'); await quarter()
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 3, 'c1-k1': 2, 'c1-k2': 72, 'c1-k3': 170 })
+  })
+
+  it('an hour of the classic multiplier does not switch them on', async () => {
+    const { runDaypartingOnce } = await import('./ad-dayparting.job.js')
+    await account('2026-12-28T10:00:00Z'); await off()
+    await inside(() => db().adSchedule.create({ data: { campaignId: 'c1', name: 'classic', enabled: true, timezone: 'Europe/Rome', windows: [{ startHour: 0, endHour: 12, bidMultiplierPct: -50 }, { startHour: 12, endHour: 24 }] as never } as never }))
+    await inside(() => runDaypartingOnce()); await drain()
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 3, 'c1-k1': 2, 'c1-k2': 30, 'c1-k3': 71 })
+    at('2026-12-28T11:00:00Z'); await inside(() => runDaypartingOnce()); await drain()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hour')
   })
 })
 
