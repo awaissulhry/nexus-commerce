@@ -6,7 +6,8 @@
  */
 import prisma from '../../db.js'
 import { isPersonEdit, type AdsActor } from './ads-mutation.service.js'
-import { checkAdsWriteGate, entityBoundsDenial, type OwnLimit, type OwnLimitKind } from './ads-write-gate.js'
+import { budgetDayStart } from '@nexus/shared/ads-budget-day'
+import { authorisedIncreasesTodayCents, checkAdsWriteGate, entityBoundsDenial, type OwnLimit, type OwnLimitKind } from './ads-write-gate.js'
 
 /** One old value that would go back. */
 export interface OldValue { entityType: string; entityId: string; field: 'bid' | 'defaultBid' | 'dailyBudget'; cents: number }
@@ -38,6 +39,25 @@ async function limitsOf(v: OldValue, at: { campaign: Campaign; adGroupId: string
   return bound ? [{ limit: bound.deniedAt as OwnLimitKind, reason: bound.reason }] : []
 }
 
+/**
+ * Budgets of one press under one spend ceiling: each of them can fit alone, and all together not. The gate is asked for one at a time, so the first ones
+ * would go back and the last ones not. The same ceilings and the same ledger as in the gate (ads-write-gate.ts spendCeilingDenial), and its words.
+ */
+async function pastCeilings(raises: ReadonlyArray<{ campaign: Campaign; cents: number }>): Promise<Array<{ limit: OwnLimit; ids: string[] }>> {
+  const ids = raises.map((r) => r.campaign.id), ceilings = raises.length > 1 ? await prisma.adSpendCeiling.findMany({ where: { enabled: true, dailyCapCents: { not: null } }, select: { grain: true, scopeId: true, label: true, dailyCapCents: true } }) : []
+  const linesOf = ceilings.some((c) => c.grain === 'LINE') ? (await prisma.adProductAd.findMany({ where: { product: { parentId: { in: ceilings.filter((c) => c.grain === 'LINE').map((c) => c.scopeId) } } }, select: { adGroup: { select: { campaignId: true } }, product: { select: { parentId: true } } } })).map((a) => ({ campaign: a.adGroup.campaignId, line: a.product?.parentId })) : []
+  const out: Array<{ limit: OwnLimit; ids: string[] }> = [], eur = (cents: number) => `€${(cents / 100).toFixed(2)}`
+  for (const c of ceilings) {
+    if (c.grain === 'CAMPAIGN') continue // one campaign: the gate has said it
+    const under = c.grain === 'LINE' ? [...new Set(linesOf.filter((l) => l.line === c.scopeId).map((l) => l.campaign))]
+      : (await prisma.campaign.findMany({ where: c.grain === 'PORTFOLIO' ? { portfolioId: c.scopeId } : { marketplace: c.scopeId }, select: { id: true } })).map((x) => x.id)
+    const mine = raises.filter((r) => under.includes(r.campaign.id)); if (mine.length < 2) continue
+    const sum = mine.reduce((n, r) => n + r.cents, 0), used = await authorisedIncreasesTodayCents(under, budgetDayStart(new Date(), mine[0]!.campaign.marketplace)), cap = c.dailyCapCents!
+    if (used + sum > cap) out.push({ limit: { limit: 'spend_ceiling', reason: `raising this budget by ${eur(sum)} would take ${c.label} past its ${eur(cap)}/day ceiling — ${eur(used)} of increases already authorised today` }, ids: ids.filter((id) => mine.some((r) => r.campaign.id === id)) })
+  }
+  return out
+}
+
 /** What these old values go past; null: nothing, or nobody is there to ask (an engine, a rule). */
 export async function asksFirst(values: readonly OldValue[], actor: AdsActor): Promise<AsksFirst | null> {
   if (!values.length || !isPersonEdit(true, actor)) return null
@@ -59,5 +79,7 @@ export async function asksFirst(values: readonly OldValue[], actor: AdsActor): P
       places.add(key); money.add(x!.campaign.dailyBudgetCurrency); for (const l of past) limits.set(l.reason, l)
     }))
   }
+  const budgets = values.flatMap((v) => { const x = v.field === 'dailyBudget' ? at.get(`CAMPAIGN:${v.entityId}`) : undefined, cents = x ? v.cents - Math.round(Number(x.campaign.dailyBudget) * 100) : 0; return x && cents > 0 ? [{ campaign: x.campaign, cents }] : [] })
+  for (const { limit, ids } of await pastCeilings(budgets)) { limits.set(limit.reason, limit); for (const id of ids) { places.add(`CAMPAIGN:${id}`); money.add(at.get(`CAMPAIGN:${id}`)!.campaign.dailyBudgetCurrency) } }
   return places.size ? { limits: [...limits.values()], changes: places.size, currency: money.size === 1 ? [...money][0]! : null } : null
 }

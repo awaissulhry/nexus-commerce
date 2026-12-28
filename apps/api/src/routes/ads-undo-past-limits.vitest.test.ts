@@ -53,6 +53,7 @@ vi.mock('../services/advertising/ads-api-client.js', () => {
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, inside = <T>(work: () => Promise<T>) => withWorkspace(business, work), db = () => database.client as any
 let app: FastifyInstance
+const who = { owner: true }
 const { rollbackByActionLogId } = await import('../services/advertising/rollback.service.js')
 const send = async (method: 'POST' | 'PATCH', url: string, payload: object = {}) => { const r = await app.inject({ method, url: `/api${url}`, payload, headers: { 'x-test-user': 'kim' } }); return { status: r.statusCode, body: r.json() as any } }
 const bid = async (id: string) => (await inside(() => db().adTarget.findUniqueOrThrow({ where: { id }, select: { bidCents: true } }))).bidCents, budget = async (id: string) => Number((await inside(() => db().campaign.findUniqueOrThrow({ where: { id }, select: { dailyBudget: true } }))).dailyBudget)
@@ -64,7 +65,7 @@ beforeAll(async () => {
   database = await formulaDatabase()
   const { default: advertisingRoutes } = await import('./advertising.routes.js'), { default: keywordActionsRoutes } = await import('./keyword-actions.routes.js')
   app = Fastify()
-  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'kim' }, __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'kim' }, __rbacResolved: { isOwner: who.owner, permissions: new Set() } }); withWorkspace(business, done) })
   await app.register(advertisingRoutes, { prefix: '/api' }); await app.register(keywordActionsRoutes, { prefix: '/api' }); await app.ready()
   await inside(async () => {
     for (const id of ['one', 'set', 'money', 'cap', 'file', 'run', 'track', 'rule']) {
@@ -100,6 +101,14 @@ describe('"Take back" to a value that is past a limit of the person now', () => 
     const [c] = await lowered('cap', { a: 40 }); gate.cap = 100; gate.asked = []
     expect(await send('POST', `/advertising/changes/${c}/undo`)).toMatchObject({ status: 409, body: { needsConfirmation: { limits: [{ limit: 'value_cap' }] } } }); expect(gate.asked[0]).toMatchObject({ manual: true, actor: 'user:kim', field: 'bid', intendedValueCents: 142, campaignId: 'cap' }); expect(await bid('cap-a')).toBe(40)
   })
+  it('🔴 two budgets under one spend ceiling: each fits alone, both together do not. One question, and nothing goes back by half', async () => {
+    await inside(async () => { for (const id of ['pair-1', 'pair-2']) await db().campaign.create({ data: { id, name: `Test ${id}`, type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', externalCampaignId: `EXT-${id}`, dailyBudget: '20.00', dailyBudgetCurrency: 'EUR', portfolioId: 'pf-test', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } }) })
+    const cap = (dailyCapCents: number) => inside(() => db().adSpendCeiling.upsert({ where: { grain_scopeId: { workspaceId: LEGACY_WORKSPACE_ID, grain: 'PORTFOLIO', scopeId: 'pf-test' } }, create: { grain: 'PORTFOLIO', scopeId: 'pf-test', label: 'Test portfolio', dailyCapCents }, update: { dailyCapCents } }))
+    const ids: string[] = []; for (const id of ['pair-1', 'pair-2']) ids.push((await send('PATCH', `/advertising/campaigns/${id}`, { dailyBudget: 12, applyImmediately: true })).body.actionLogId)
+    await inside(() => db().advertisingActionLog.updateMany({ where: { id: { in: ids } }, data: { executionId: 'pair-press' } })); await cap(1000)
+    const first = await send('POST', `/advertising/changes/${ids[0]}/undo`); expect(first).toMatchObject({ status: 409, body: { reversed: 0, needsConfirmation: { changes: 2, currency: 'EUR', limits: [{ limit: 'spend_ceiling', reason: 'raising this budget by €16.00 would take Test portfolio past its €10.00/day ceiling — €0.00 of increases already authorised today' }] } } })
+    expect([await budget('pair-1'), await budget('pair-2')]).toEqual([12, 12]); await cap(1600); expect(await send('POST', `/advertising/changes/${ids[0]}/undo`)).toMatchObject({ status: 200, body: { reversed: 2 } }); expect([await budget('pair-1'), await budget('pair-2')]).toEqual([20, 20]); await inside(() => db().adSpendCeiling.deleteMany({}))
+  })
   it('inside the limits nothing is asked', async () => { const [id] = await lowered('one', { b: 50 }); expect(await send('POST', `/advertising/changes/${id}/undo`)).toMatchObject({ status: 200, body: { reversed: 1 } }) })
   it('🔴 a change that no longer stands is refused as before: a yes puts nothing over a newer value', async () => {
     await limit('one', { maxBidCents: null }); const [id] = await lowered('one', { c: 65 }); await limit('one', { maxBidCents: 70 }); await inside(() => db().adTarget.update({ where: { id: 'one-c' }, data: { bidCents: 61 } }))
@@ -120,5 +129,19 @@ describe('"Take back" to a value that is past a limit of the person now', () => 
   it('🔴 who does not ask is refused as before: no yes of a request makes one out of a rule', async () => {
     const [id] = await lowered('rule', { a: 50 }); await limit('rule', { maxBidCents: 70 })
     const r = await inside(() => rollbackByActionLogId({ actionLogId: id!, actor: 'automation:test' as never, reason: 'test', ownLimits: 'yes' })); expect(r).toMatchObject({ ok: false, reversed: 0, failed: 1 }); expect(r).not.toHaveProperty('needsConfirmation'); expect(await bid('rule-a')).toBe(50)
+  })
+})
+
+describe('a person who may not see ad spend', () => {
+  it('🔴 reads which limit it is, and no amount of it; whoever may see money reads both', async () => {
+    await inside(async () => { await db().campaign.create({ data: { id: 'quiet', name: 'Test quiet', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', externalCampaignId: 'EXT-quiet', dailyBudget: '20.00', dailyBudgetCurrency: 'EUR', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } }); await db().adGroup.create({ data: { id: 'quiet-g', campaignId: 'quiet', name: 'q', externalAdGroupId: 'EXT-quiet-g', defaultBidCents: 40 } }); for (const k of ['a', 'b']) await db().adTarget.create({ data: { id: `quiet-${k}`, adGroupId: 'quiet-g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `quiet ${k}`, bidCents: 142, externalTargetId: `EXT-quiet-${k}` } }) })
+    const [id] = await lowered('quiet', { a: 50 }); await limit('quiet', { maxBidCents: 73, maxBudgetCents: 2100 })
+    const asks = () => Promise.all([send('POST', `/advertising/changes/${id}/undo`), send('PATCH', '/advertising/ad-targets/quiet-b', { bidCents: 131, applyImmediately: true }), send('PATCH', '/advertising/campaigns/quiet', { dailyBudget: 37, applyImmediately: true }), send('POST', '/advertising/ad-targets/bulk-bid', { entries: [{ adTargetId: 'quiet-a', bidCents: 131 }, { adTargetId: 'quiet-b', bidCents: 60 }], reason: 'test' }), send('POST', '/advertising/keyword-actions/undo', { actionLogId: id })])
+    const amounts = /\d+¢|€\s?\d|\b(142|131|73)\b/; for (const r of await asks()) expect(JSON.stringify(r.body)).toMatch(amounts)
+    vi.stubEnv('NEXUS_RBAC_MODE', 'enforce'); who.owner = false
+    try {
+      const told = await asks(); for (const r of told) { expect(JSON.stringify(r.body.needsConfirmation)).toContain('It is past your bid or budget limit'); expect(JSON.stringify([r.body.needsConfirmation, r.body.error, r.body.reason, r.body.outcomes])).not.toMatch(amounts) }
+      expect(told.slice(0, 3).map((r) => r.body.reason ?? r.body.error)).toEqual(Array(3).fill('This goes past your bid or budget limit. It is your own limit, so you can send it anyway.'))
+    } finally { vi.unstubAllEnvs(); who.owner = true }
   })
 })
