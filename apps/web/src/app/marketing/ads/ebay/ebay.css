@@ -6,9 +6,9 @@
 
 /* status dropdown must never sit in row flow (row-height bug fix) */
 .eb-statusrel { position: relative; display: inline-flex; align-items: center; gap: 4px; }
-.eb-statusfix { position: absolute; top: calc(100% + 4px); left: 0; z-index: 70; display: flex; flex-direction: column; min-width: 120px; background: var(--nds-white); border: 1px solid var(--nds-grey-200); border-radius: var(--nds-radius-lg); box-shadow: 0 10px 28px rgba(20, 28, 38, 0.16); padding: 4px; }
-.eb-statusfix button { border: none; background: none; text-align: left; font-size: 12.5px; color: var(--nds-grey-900); padding: 6px 10px; border-radius: var(--nds-radius-sm); cursor: pointer; }
-.eb-statusfix button:hover { background: var(--nds-blue-50); color: var(--nds-blue-600); }
+.eb-statusfix { position: absolute; top: calc(100% + 4px); left: 0; z-index: 70; display: flex; flex-direction: column; min-width: 120px; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); box-shadow: 0 10px 28px rgba(20, 28, 38, 0.16); padding: 4px; }
+.eb-statusfix button { border: none; background: none; text-align: left; font-size: 12.5px; color: var(--nds-text-strong); padding: 6px 10px; border-radius: var(--nds-radius-sm); cursor: pointer; }
+.eb-statusfix button:hover { background: var(--nds-blue-50); color: var(--nds-primary); }
 
 /* The freshness footnote under a grid. It had no rule at all, so it rendered at the browser
    default 16px — larger than every other string on these pages, which run 11 to 15 — flush
@@ -16,35 +16,35 @@
    Size joins the file's existing meta register; the INK is deliberately left at body strength
    rather than `.eb-meta`'s grey-600, so nothing about this loses contrast (15.48:1, unchanged).
    Whether a footnote should also be greyed is a visibility call, and not one to make in passing. */
-.eb-fresh { margin-top: 10px; font-size: 12.5px; line-height: 1.5; color: var(--nds-grey-900); }
+.eb-fresh { margin-top: 10px; font-size: 12.5px; line-height: 1.5; color: var(--nds-text-strong); }
 
-.eb-be-hint { font-size: 11.5px; color: var(--nds-grey-600); line-height: 1.5; }
+.eb-be-hint { font-size: 11.5px; color: var(--nds-text-2); line-height: 1.5; }
 .eb-be-hint b { color: var(--nds-amber-600); }
 .eb-be-hint code { font-size: 10.5px; background: var(--nds-grey-75); padding: 1px 4px; border-radius: 4px; }
 
 /* key/value stat rows (detail Settings card, dashboard Status card) */
 .eb-headstats { display: flex; gap: 26px; flex-wrap: wrap; }
 .eb-headstats .k { display: block; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--nds-text-2); margin-bottom: 2px; }
-.eb-headstats .v { display: block; font-size: 15px; font-weight: 700; color: var(--nds-grey-900); }
+.eb-headstats .v { display: block; font-size: 15px; font-weight: 700; color: var(--nds-text-strong); }
 
 
 /* digest page (light) */
-.eb-panel { background: var(--nds-white); border: 1px solid var(--nds-grey-150); border-radius: var(--nds-radius-2xl); padding: 14px 16px; }
+.eb-panel { background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-2xl); padding: 14px 16px; }
 .eb-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
-.eb-panel-head h3 { font-size: 13px; font-weight: 700; color: var(--nds-grey-900); margin: 0; }
+.eb-panel-head h3 { font-size: 13px; font-weight: 700; color: var(--nds-text-strong); margin: 0; }
 .eb-panel-note { font-size: 11.5px; color: var(--nds-text-2); }
 .eb-page { display: flex; flex-direction: column; gap: 14px; }
 .eb-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.eb-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; border-radius: var(--nds-radius-full); font-size: 10.5px; font-weight: 600; background: var(--nds-grey-100); color: #475467; }
+.eb-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; border-radius: var(--nds-radius-full); font-size: 10.5px; font-weight: 600; background: var(--nds-surface-sunken); color: var(--nds-text-2); }
 .eb-chip--run { background: var(--nds-pill-success-bg); color: var(--nds-blue-900); }
-.eb-chip--warn { background: #fdf3d3; color: #9a6700; }
+.eb-chip--warn { background: var(--nds-warning-soft); color: var(--nds-warning-text); }
 
 /* PerformanceGraph legend (values copied verbatim from design-system
    components.css §chart) — the eBay pages don't import DS stylesheets, so
    without this the dashboard legend rendered unstyled ("Ad feesAd sales"
    run together; caught on prod). Identical values ⇒ no effect on pages that
    do load the DS sheet. */
-.nds-chart-legend { display: flex; justify-content: center; gap: 18px; margin-top: 8px; font-size: 12px; color: var(--nds-grey-600); }
+.nds-chart-legend { display: flex; justify-content: center; gap: 18px; margin-top: 8px; font-size: 12px; color: var(--nds-text-2); }
 .nds-chart-legend .sw { display: inline-flex; align-items: center; gap: 6px; }
 .nds-chart-legend .ln { width: 18px; height: 2px; border-radius: 2px; }
 
@@ -52,18 +52,18 @@
    eBay-scoped modifiers below (ebay.css loads on eBay pages only). */
 .eb-cb-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .h10-cb-card:disabled { opacity: 0.55; cursor: not-allowed; }
-.h10-cb-card:disabled:hover { border-color: var(--nds-grey-150); background: var(--nds-white); box-shadow: none; }
-.h10-cb-card.eb-cb-on { border-color: var(--nds-blue-600); background: var(--nds-grey-25); box-shadow: 0 0 0 3px rgba(31, 111, 222, 0.12); }
-.h10-cb-card .h10-cb-ic svg { color: var(--nds-blue-600); }
+.h10-cb-card:disabled:hover { border-color: var(--nds-border); background: var(--nds-surface); box-shadow: none; }
+.h10-cb-card.eb-cb-on { border-color: var(--nds-primary); background: var(--nds-grey-25); box-shadow: 0 0 0 3px rgba(31, 111, 222, 0.12); }
+.h10-cb-card .h10-cb-ic svg { color: var(--nds-primary); }
 
 /* ER3.2 — Rules & Automation hub: posture band (delta 8) */
 .eb-posture-band { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
-.eb-posture-seg { background: var(--nds-white); border: 1px solid var(--nds-grey-200); border-radius: var(--nds-radius-2xl); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.eb-posture-seg { background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-2xl); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
 .eb-posture-seg h4 { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--nds-text-2); margin: 0; }
 .eb-posture-dial { display: inline-flex; gap: 6px; flex-wrap: wrap; }
-.eb-posture-hint { font-size: 11.5px; color: var(--nds-grey-600); line-height: 1.45; margin: 0; }
+.eb-posture-hint { font-size: 11.5px; color: var(--nds-text-2); line-height: 1.45; margin: 0; }
 .eb-posture-ceil { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.eb-posture-caplbl { font-size: 12px; color: var(--nds-grey-600); display: inline-flex; align-items: center; }
+.eb-posture-caplbl { font-size: 12px; color: var(--nds-text-2); display: inline-flex; align-items: center; }
 
 /* The three eBay tab bars are the DS `Tabs` at size="lg", which is a byte-for-byte port of
    `.h10-cd-tab` (14.5px/600, 7px gap, 0 0 11px padding, 2.5px indicator — measured on prod).
@@ -76,24 +76,24 @@
    and the done/active/upcoming states — all of which `.h10-spw-step` hand-rolled. What is left is
    only the rail's place on the page: the legacy `.h10-spw-steps` wrapper also carried a 20px top
    margin and the hairline that separates the rail from the step body. */
-.eb-wiz-steps { margin-top: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--nds-grey-150); }
+.eb-wiz-steps { margin-top: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--nds-border); }
 .eb-tabs.tight { margin-bottom: 10px; }
 .nds-tabs.eb-tabs.hub { gap: 30px; margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
 .eb-tabs.hub::-webkit-scrollbar { display: none; }
 
 /* ER3.2 — glass-box rule cards (delta 2) */
-.eb-rules-toolbar { display: flex; align-items: center; gap: 10px; padding: 8px 18px; border-bottom: 1px solid var(--nds-grey-100); }
-.eb-rule-card { padding: 10px 18px 12px; border-bottom: 1px solid var(--nds-grey-100); }
+.eb-rules-toolbar { display: flex; align-items: center; gap: 10px; padding: 8px 18px; border-bottom: 1px solid var(--nds-border-subtle); }
+.eb-rule-card { padding: 10px 18px 12px; border-bottom: 1px solid var(--nds-border-subtle); }
 .eb-rule-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 /* `Button variant="link" inline` supplies the reset and the inline box. The rule name reads as a
    heading until hovered, so it keeps its own ink rather than taking the DS link blue — at two
    classes deep, so `.nds-btn.link`'s primary cannot win it on stylesheet order. */
-.nds-btn.eb-rule-name { flex: 0 1 auto; min-width: 0; max-width: 100%; height: auto; font-size: 13px; font-weight: 600; color: var(--nds-grey-900); text-align: left; white-space: normal; overflow-wrap: anywhere; }
-.nds-btn.eb-rule-name:hover { color: var(--nds-blue-600); text-decoration: underline; }
-.eb-rule-sentence { font-size: 12.5px; color: var(--nds-grey-700); line-height: 1.55; margin: 6px 0 0; }
-.eb-rule-sentence b { color: var(--nds-grey-900); }
+.nds-btn.eb-rule-name { flex: 0 1 auto; min-width: 0; max-width: 100%; height: auto; font-size: 13px; font-weight: 600; color: var(--nds-text-strong); text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.nds-btn.eb-rule-name:hover { color: var(--nds-primary); text-decoration: underline; }
+.eb-rule-sentence { font-size: 12.5px; color: var(--nds-text-2); line-height: 1.55; margin: 6px 0 0; }
+.eb-rule-sentence b { color: var(--nds-text-strong); }
 .eb-rule-last { font-size: 11.5px; color: var(--nds-text-2); margin: 4px 0 0; }
-.eb-rule-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: #9a3434; background: #fdf5f5; border: 1px solid #f0d4d4; border-radius: var(--nds-radius-lg); padding: 8px 12px; margin: 8px 0 0; }
+.eb-rule-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--nds-danger-text); background: var(--nds-danger-soft); border: 1px solid var(--nds-danger); border-radius: var(--nds-radius-lg); padding: 8px 12px; margin: 8px 0 0; }
 .eb-rule-menu { position: relative; display: inline-flex; }
 
 /* ER3.2 — suggestions queue (delta 6) */
@@ -109,29 +109,29 @@
 /* ER3.2 — routed rule editor (deltas 3/4/5) */
 .eb-rule-editor { max-width: 980px; }
 .eb-editor-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-.eb-editor-head h2 { font-size: 19px; font-weight: 700; color: var(--nds-grey-900); margin: 0; }
+.eb-editor-head h2 { font-size: 19px; font-weight: 700; color: var(--nds-text-strong); margin: 0; }
 .eb-tpl-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-.eb-cond-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px dashed var(--nds-grey-100); }
-.eb-cond-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--nds-grey-600); white-space: nowrap; }
+.eb-cond-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px dashed var(--nds-border-subtle); }
+.eb-cond-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--nds-text-2); white-space: nowrap; }
 .eb-cond-num { width: 58px; }
 .eb-cond-num.wide { width: 86px; }
-.eb-campaign-picker { margin-top: 10px; max-height: 220px; overflow-y: auto; border: 1px solid var(--nds-grey-100); border-radius: var(--nds-radius-lg); padding: 6px 10px; }
+.eb-campaign-picker { margin-top: 10px; max-height: 220px; overflow-y: auto; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); padding: 6px 10px; }
 /* The DS `Checkbox` owns the box, the gap, the type and the cursor. What is left is the row's
    own padding, plus one rule for the label: the DS wraps every label child in ONE span, and the
    name / marketplace chip / status pill still have to sit apart inside it. */
 .eb-campaign-opt { padding: 5px 2px; }
 .eb-campaign-opt > span { display: inline-flex; align-items: center; gap: 8px; }
-.eb-preview-out { border-left: 3px solid var(--nds-blue-600); }
-.eb-preview-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--nds-grey-700); margin: 4px 0; }
-.eb-editor-footer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; background: var(--nds-white); border: 1px solid var(--nds-grey-200); border-radius: var(--nds-radius-2xl); padding: 10px 16px; margin-top: 14px; box-shadow: 0 -6px 18px rgba(20, 28, 38, 0.06); z-index: 30; }
+.eb-preview-out { border-left: 3px solid var(--nds-primary); }
+.eb-preview-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--nds-text-2); margin: 4px 0; }
+.eb-editor-footer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-2xl); padding: 10px 16px; margin-top: 14px; box-shadow: 0 -6px 18px rgba(20, 28, 38, 0.06); z-index: 30; }
 
 /* ER3.4 — Products: promoted chips + qty badges · Change Log cells */
 .eb-promo-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; max-width: 260px; }
 .eb-promo-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; color: var(--nds-blue-900); background: var(--nds-blue-100); border-radius: var(--nds-radius-full); padding: 1px 8px; text-decoration: none; }
 .eb-promo-chip:hover { background: var(--nds-pill-success-bg); }
-.eb-promo-chip b { font-size: 9px; letter-spacing: 0.04em; color: #4a5462; }
+.eb-promo-chip b { font-size: 9px; letter-spacing: 0.04em; color: var(--nds-text-2); }
 .eb-qty-cell { display: inline-flex; align-items: center; gap: 5px; }
-.eb-cl-change { display: inline-block; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--nds-grey-700); }
+.eb-cl-change { display: inline-block; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--nds-text-2); }
 .eb-cl-result { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 
 /* ER3.5 — digest: week chips · movers table · proposal deep links · highlight */
@@ -144,31 +144,31 @@
 .eb-movers .bar { display: block; width: 100%; }
 .eb-movers .bar > span { display: block; height: 7px; border-radius: var(--nds-radius-full); background: var(--nds-pill-success-bg); min-width: 2px; }
 .eb-digest-plink { color: inherit; text-decoration: none; }
-.eb-digest-plink:hover { color: var(--nds-blue-600); text-decoration: underline; }
+.eb-digest-plink:hover { color: var(--nds-primary); text-decoration: underline; }
 .nds-ws-tr.eb-hl-row .nds-ws-td { background: var(--nds-note-warn-bg) !important; transition: background 1.2s ease; }
 
 /* ER4 E1 — greyed menu items (e.g. Run now on a disabled rule) */
 .eb-statusfix button:disabled { opacity: 0.45; cursor: not-allowed; }
-.eb-statusfix button:disabled:hover { background: none; color: var(--nds-grey-900); }
+.eb-statusfix button:disabled:hover { background: none; color: var(--nds-text-strong); }
 
 /* ER4 E2 — digest per-marketplace strip */
-.eb-mkt-split { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; border-top: 1px dashed var(--nds-grey-100); padding-top: 10px; }
-.eb-mkt-chip { font-size: 11.5px; color: #475467; background: var(--nds-grey-50); border-radius: var(--nds-radius-full); padding: 3px 10px; white-space: nowrap; }
-.eb-mkt-chip b { color: var(--nds-grey-900); margin-right: 2px; }
+.eb-mkt-split { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; border-top: 1px dashed var(--nds-border-subtle); padding-top: 10px; }
+.eb-mkt-chip { font-size: 11.5px; color: var(--nds-text-2); background: var(--nds-surface-sunken); border-radius: var(--nds-radius-full); padding: 3px 10px; white-space: nowrap; }
+.eb-mkt-chip b { color: var(--nds-text-strong); margin-right: 2px; }
 
 /* ER4 E3 — estimated weekly impact on suggestions */
 .eb-impact { display: inline-flex; flex-direction: column; gap: 1px; font-size: 11.5px; font-weight: 600; }
 .eb-impact .good { color: #2d9d5f; }
-.eb-impact .bad { color: #9a3434; }
+.eb-impact .bad { color: var(--nds-danger-text); }
 .eb-impact .risk { color: var(--nds-amber-600); font-weight: 500; }
 
 /* ER5 — rule version history */
 .eb-version-list { display: flex; flex-direction: column; }
-.eb-version-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--nds-grey-100); }
+.eb-version-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--nds-border-subtle); }
 .eb-version-row:last-child { border-bottom: none; }
 .eb-version-body { flex: 1; min-width: 0; }
 .eb-version-meta { font-size: 11px; color: var(--nds-text-2); margin: 0; }
-.eb-version-sentence { font-size: 12px; color: var(--nds-grey-700); margin: 2px 0 0; line-height: 1.5; }
+.eb-version-sentence { font-size: 12px; color: var(--nds-text-2); margin: 2px 0 0; line-height: 1.5; }
 
 /* EV1 — full-width input inside a flexed field (Amazon wizard idiom) */
 .eb-input-full { width: 100%; }
@@ -190,24 +190,24 @@
 .nmw > .eb-where { display: block; flex: 0 1 auto; min-width: 0; height: 19px; padding: 1px var(--nds-space-6); overflow: hidden; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-sm); color: var(--nds-text-muted); font-size: var(--nds-font-size-micro-plus); line-height: 15px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .eb-nmw-thumb { display: flex; align-items: flex-start; gap: 8px; }
 .eb-nmw-thumb > .body { flex: 1; min-width: 0; display: block; overflow: hidden; }
-.eb-thumb { flex: 0 0 34px; width: 34px; height: 34px; border-radius: var(--nds-radius-sm); border: 1px solid var(--nds-grey-150); overflow: hidden; background: var(--nds-grey-25); display: inline-flex; align-items: center; justify-content: center; }
+.eb-thumb { flex: 0 0 34px; width: 34px; height: 34px; border-radius: var(--nds-radius-sm); border: 1px solid var(--nds-border); overflow: hidden; background: var(--nds-grey-25); display: inline-flex; align-items: center; justify-content: center; }
 .eb-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.eb-thumb .ph { width: 100%; height: 100%; background: linear-gradient(135deg, var(--nds-grey-75), var(--nds-grey-150)); }
+.eb-thumb .ph { width: 100%; height: 100%; background: linear-gradient(135deg, var(--nds-grey-75), var(--nds-border)); }
 .eb-resolve { width: 132px; font-size: 11.5px; }
 .h10-spw-ps .id .sku { white-space: nowrap; }
 
 /* ═══ EV4a — zero native controls ═══ */
 /* Single-date field popover: the console's own .h10-dp-month calendar in a
    fixed-position shell (same border/shadow language as .h10-dp / .h10-dd-pop). */
-.eb-df-pop { position: fixed; z-index: 200; background: var(--nds-white); border: 1px solid var(--nds-grey-150); border-radius: var(--nds-radius-2xl); box-shadow: 0 16px 40px rgba(20, 28, 38, 0.2); padding: 12px 14px; }
-.eb-df-foot { border-top: 1px solid var(--nds-grey-100); margin-top: 8px; padding-top: 8px; display: flex; justify-content: flex-end; }
+.eb-df-pop { position: fixed; z-index: 200; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-2xl); box-shadow: 0 16px 40px rgba(20, 28, 38, 0.2); padding: 12px 14px; }
+.eb-df-foot { border-top: 1px solid var(--nds-border-subtle); margin-top: 8px; padding-top: 8px; display: flex; justify-content: flex-end; }
 
 /* The console type scale as classes — inline font sizes are banned (EV4).
    11 caps · 12 hint (eb-be-hint) · 12.5 meta · 13.5 strong · 15 heading. */
-.eb-cap { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; color: #667085; }
-.eb-meta { font-size: 12.5px; color: var(--nds-grey-600); }
-.eb-strong { font-size: 13.5px; font-weight: 700; color: var(--nds-grey-900); }
-.eb-hd { font-size: 15px; font-weight: 700; color: var(--nds-grey-900); }
+.eb-cap { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; color: var(--nds-text-2); }
+.eb-meta { font-size: 12.5px; color: var(--nds-text-2); }
+.eb-strong { font-size: 13.5px; font-weight: 700; color: var(--nds-text-strong); }
+.eb-hd { font-size: 15px; font-weight: 700; color: var(--nds-text-strong); }
 .eb-suggest { margin-top: 6px; font-size: 12px; }
 .eb-gap-t { margin-top: 10px; }
 .eb-gap-l { margin-left: 6px; }
@@ -218,36 +218,36 @@
 .eb-readiness.ok { color: #2d9d5f; }
 .eb-readiness.mid { color: var(--nds-amber-600); }
 .eb-readiness.bad { color: var(--nds-red-500); }
-.eb-editlinks { display: flex; gap: 16px; margin-top: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--nds-grey-600); align-items: center; }
+.eb-editlinks { display: flex; gap: 16px; margin-top: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--nds-text-2); align-items: center; }
 .eb-cap-lbl { display: block; margin-bottom: 8px; }
 /* The tick is the DS `Checkbox`; the chip around it is this step's own. Written at two classes
    so the gap and type beat `.nds-check` on specificity rather than on stylesheet order. */
-.nds-check.eb-pack { gap: 6px; font-size: 12.5px; color: var(--nds-grey-800); border: 1px solid var(--nds-grey-200); border-radius: var(--nds-radius-lg); padding: 5px 10px; background: var(--nds-white); }
+.nds-check.eb-pack { gap: 6px; font-size: 12.5px; color: var(--nds-grey-800); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); padding: 5px 10px; background: var(--nds-surface); }
 .nds-check.eb-pack.on { background: var(--nds-blue-50); }
 .eb-ack { margin-left: 8px; font-size: 11.5px; }
-.eb-willcreate { font-size: 12.5px; color: var(--nds-grey-600); }
-.eb-explainer-h { font-size: 17px; font-weight: 700; margin: 0 0 10px; color: var(--nds-grey-900); }
-.eb-explainer-p { font-size: 13px; color: var(--nds-grey-600); line-height: 1.6; }
+.eb-willcreate { font-size: 12.5px; color: var(--nds-text-2); }
+.eb-explainer-h { font-size: 17px; font-weight: 700; margin: 0 0 10px; color: var(--nds-text-strong); }
+.eb-explainer-p { font-size: 13px; color: var(--nds-text-2); line-height: 1.6; }
 
 /* ═══ EV4b — the card row-list skin (Automation/Activity/Drift + hub lists).
    One idiom instead of 8 hand-rolled copies. ═══ */
 .eb-rowlist { padding: 6px 0; }
-.eb-rowlist > .hd { font-size: 12px; color: var(--nds-grey-600); padding: 10px 18px 4px; margin: 0; font-weight: 700; }
+.eb-rowlist > .hd { font-size: 12px; color: var(--nds-text-2); padding: 10px 18px 4px; margin: 0; font-weight: 700; }
 .eb-rowlist > .hd.plain { font-weight: 400; }
-.eb-rowlist > .empty { padding: 20px 18px; font-size: 13px; color: var(--nds-grey-600); }
-.eb-row { display: flex; align-items: center; gap: 10px; padding: 9px 18px; border-bottom: 1px solid var(--nds-grey-100); flex-wrap: wrap; font-size: 12.5px; color: var(--nds-grey-900); }
+.eb-rowlist > .empty { padding: 20px 18px; font-size: 13px; color: var(--nds-text-2); }
+.eb-row { display: flex; align-items: center; gap: 10px; padding: 9px 18px; border-bottom: 1px solid var(--nds-border-subtle); flex-wrap: wrap; font-size: 12.5px; color: var(--nds-text-strong); }
 .eb-rowlist > .eb-row:last-child { border-bottom: none; }
 .eb-row .dim { color: var(--nds-text-2); }
 .eb-row .ts { color: var(--nds-text-2); font-size: 11.5px; }
 .eb-row .nm6 { font-weight: 600; }
 .eb-headstats .v.txt { font-size: 13px; font-weight: 500; }
 .eb-rowlist-bar { display: flex; align-items: center; gap: 10px; padding: 10px 18px 4px; flex-wrap: wrap; }
-.eb-rowlist-bar > p { font-size: 12px; color: var(--nds-grey-600); margin: 0; flex: 1; min-width: 240px; }
+.eb-rowlist-bar > p { font-size: 12px; color: var(--nds-text-2); margin: 0; flex: 1; min-width: 240px; }
 .eb-rowlist-foot { padding: 10px 18px; }
 .eb-ts-col { min-width: 128px; }
 .eb-rowlist > .empty.ctr { padding: 28px 18px; text-align: center; }
-.eb-empty-note { font-size: 13px; color: var(--nds-grey-600); margin-bottom: 12px; }
-.eb-digest-t { font-size: 13px; font-weight: 600; color: #475467; margin: 0; }
+.eb-empty-note { font-size: 13px; color: var(--nds-text-2); margin-bottom: 12px; }
+.eb-digest-t { font-size: 13px; font-weight: 600; color: var(--nds-text-2); margin: 0; }
 .eb-digest-d { font-size: 12px; color: var(--nds-text-2); margin: 4px 0 0; }
 .eb-dim { color: var(--nds-text-2); }
 /* EV4d — semantic modifiers replacing the last inline hexes */
@@ -260,8 +260,8 @@
 .nds-field.eb-rate-cell { width: 74px; }
 .nds-field.eb-bid-cell { width: 70px; }
 .nds-field.over-be { border-color: var(--nds-red-500); }
-.eb-panel.warn { border-color: #f0d9a8; background: #fdf3d3; }
-.eb-panel.warn .eb-panel-head h3 { color: #9a6700; }
+.eb-panel.warn { border-color: var(--nds-warning-border); background: var(--nds-warning-soft); }
+.eb-panel.warn .eb-panel-head h3 { color: var(--nds-warning-text); }
 .h10-cd-card.danger { border-color: #f0d4d4; }
 
 /* EV4e — ONE control height per register (Owner: "fields and headings are
@@ -270,9 +270,9 @@
    the same classes; audited 2026-07-04). */
 .eb-dd { display: contents; }
 .eb-dd .h10-dd-btn { height: 38px; border-color: #6d839f; font-size: 14px; padding: 0 12px; border-radius: var(--nds-radius-lg); }
-.eb-dd.dense .h10-dd-btn { height: 28px; padding: 2px 9px; font-size: 12.5px; border-radius: var(--nds-radius-sm); border-color: var(--nds-grey-200); }
+.eb-dd.dense .h10-dd-btn { height: 28px; padding: 2px 9px; font-size: 12.5px; border-radius: var(--nds-radius-sm); border-color: var(--nds-border); }
 .eb-dd-self.h10-dd > .h10-dd-btn { height: 38px; border-color: #6d839f; font-size: 14px; padding: 0 12px; border-radius: var(--nds-radius-lg); }
-.eb-dd-self.h10-dd.dense > .h10-dd-btn { height: 28px; padding: 2px 9px; font-size: 12.5px; border-radius: var(--nds-radius-sm); border-color: var(--nds-grey-200); }
+.eb-dd-self.h10-dd.dense > .h10-dd-btn { height: 28px; padding: 2px 9px; font-size: 12.5px; border-radius: var(--nds-radius-sm); border-color: var(--nds-border); }
 /* EV4e.2 — the 16px .h10-cd-field bottom-margin only resets on :last-child,
    so under flex-end every NON-last field in a row rode 16px higher (the
    measured Marketplace-vs-name / Start-vs-End offset). Rows own their gaps. */
@@ -283,8 +283,8 @@
    overrides here — Owner 2026-07-04: "copy from Amazon's platform, the
    text and all") and only ads.css palette colours (guard-enforced). ═══ */
 .eb-root .h10-cd-card.pad { padding: 18px 24px; }
-.eb-root .h10-spw-sec > p { margin: 0 0 12px; font-size: 13px; color: var(--nds-grey-600); } /* = Amazon .h10-spw-desc register (13/400/#5b6573) */
-.eb-root .h10-spw-sec .h10-cd-field > label { font-weight: 400; color: #4a5462; } /* wizard labels = Amazon wizard register, detail pages keep 600/#37495b */
+.eb-root .h10-spw-sec > p { margin: 0 0 12px; font-size: 13px; color: var(--nds-text-2); } /* = Amazon .h10-spw-desc register (13/400/#5b6573) */
+.eb-root .h10-spw-sec .h10-cd-field > label { font-weight: 400; color: var(--nds-text-2); } /* wizard labels = Amazon wizard register, detail pages keep 600/#37495b */
 .eb-sandbox { font-size: 12.5px; }
 
 /* EV4g — overlap class-kill (Owner screenshot: strategy dropdown spilling

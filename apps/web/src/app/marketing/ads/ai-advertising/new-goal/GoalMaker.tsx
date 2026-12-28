@@ -27,7 +27,7 @@ import { goalsClosed, isTicked, losingWords, tickOf } from '../../_shared/ownNum
 import { countedFrom, limitsOne, useEarns, type Earns } from '../../create/_makers/useEarns'
 import { useMaker } from '../../create/_makers/useMaker'
 import { useAmazonMarkets, useFirstMarket } from '../../create/_makers/useMarkets'
-import type { WireIdea } from '../../create/_makers/words'
+import { oneEach, type WireIdea } from '../../create/_makers/words'
 import { acosOf, AIMS, byRole, changesOf, dayOf, fillBudgets, saidBudgets, fromGoal, goalBody, goalStart, goalStops, limitStops, MAIN, MOST, overMost, overSays, ownStops, sentForm, PLAIN_BID, ROLE, SPECIAL, targetFor, type Aim, type GoalForm, type IdeaBudget, type Planned as Camp, type Scaffold, type WireDetail } from './goal'
 import { saveGoal, useGoalRun, useScaffold } from './useGoal'
 import { useSeed } from './useSeed'
@@ -75,7 +75,7 @@ function NewGoal() {
           { id: 'what', label: 'What to sell', content: <WhatToSell f={f} set={set} currency={cur} place={place} earns={earns} ideas={saidBudgets(sug.data?.budgets ?? [])} market={<MarketField shop="Amazon" what="products" value={f.market} options={markets.options} state={markets.state === 'ready' ? undefined : markets.state} onChange={changeMarket} />} /> },
           { id: 'goal', label: 'Goal', content: <Wanted f={g} set={set} currency={cur} earns={earns} over={over} /> },
           { id: 'money', label: 'Money', content: <Money f={f} set={set} currency={cur} day={day} ideas={saidBudgets(sug.data?.budgets ?? [])} /> },
-          { id: 'words', label: 'Words', content: <Words f={f} set={set} currency={cur} sug={sug.data} reading={sug.state === 'reading' && !!asins} /> },
+          { id: 'words', label: 'Words', content: <Words f={f} set={set} currency={cur} sug={sug.data} reading={sug.state === 'reading' && !!asins} onAgain={sug.state === 'notRead' ? sug.again : undefined} /> },
           { id: 'run', label: 'How it runs', content: <Runs ask={f.ask} set={set} /> },
           { id: 'start', label: 'Start', content: <StartCard step={6} shop="Amazon" ways={['low', 'full']} way={f.startAt} onWay={(w) => w !== 'day' && set({ startAt: w })} dayCents={plan?.totalDailyBudgetCents ?? day} currency={cur} campaigns={plan?.campaigns.length ?? 1} /> },
         ]} />
@@ -144,15 +144,15 @@ function Money({ f, set, currency: cur, day, ideas, held }: { f: GoalForm; set: 
   )
 }
 
-function Words({ f, set, currency: cur, sug, reading }: { f: GoalForm; set: Set; currency: string; sug: Suggest | null; reading: boolean }) {
-  const [tab, setTab] = useState('ideas'), [text, setText] = useState(''), ideas = sug?.keywords ?? [], whole = sug?.keywordSource === 'ngrams', typed = typedWords(text), room = MOST - f.words.length, has = new Set(f.words.map((w) => w.toLowerCase())), add = (list: readonly string[]) => set((x) => ({ words: [...new Map([...x.words, ...list].map((w) => [w.toLowerCase(), w])).values()].slice(0, MOST) }))
+function Words({ f, set, currency: cur, sug, reading, onAgain }: { f: GoalForm; set: Set; currency: string; sug: Suggest | null; reading: boolean; /** The ideas could not be read. */ onAgain?: () => void }) {
+  const [tab, setTab] = useState('ideas'), [text, setText] = useState(''), ideas = useMemo(() => oneEach(sug?.keywords ?? []), [sug]), whole = sug?.keywordSource === 'ngrams', typed = typedWords(text), room = MOST - f.words.length, has = new Set(f.words.map((w) => w.toLowerCase())), add = (list: readonly string[]) => set((x) => ({ words: [...new Map([...x.words, ...list].map((w) => [w.toLowerCase(), w])).values()].slice(0, MOST) }))
   const list = (label: string, key: 'words' | 'not' | 'targets' | 'away', hint: string, ph = 'Add a word') => <Field label={`${label} (${f[key].length} of ${MOST})`} hint={hint}><TagInput value={f[key]} maxTags={MOST} onChange={(v) => set({ [key]: v.slice(0, MOST) } as Partial<GoalForm>)} placeholder={ph} aria-label={label} /></Field>
   return (
     <Card step={4} done={f.words.length > 0} title="Words to start with" sub="Not needed. Nexus finds more words from what buyers type.">
       <div className="ads-two">
         <div className="ads-col ads-gap"><Tabs ariaLabel="Where the words come from" active={tab} onChange={setTab} tabs={[{ id: 'ideas', label: 'Ideas', count: ideas.length || undefined }, { id: 'lists', label: 'My lists' }, { id: 'type', label: 'Type' }]} />
           {tab === 'lists' ? <Sub>Nexus keeps no lists of words yet. Paste one in “Type”. <Planned /></Sub> : tab === 'type' ? <><Textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="One word or sentence on each line" aria-label="Words to add" /><span><Button size="sm" heldReason={!typed.length ? 'Type a word first' : room <= 0 ? `${MOST} words are in already` : null} onClick={() => { add(typed); setText('') }}>{typed.length > room && room > 0 ? `Add the first ${room}` : 'Add these words'}</Button></span></>
-            : !f.products.length ? <Sub>First add a product. Then you see here the searches that sold it in the last 90 days.</Sub> : reading ? <Sub>Looking for the searches that sold these products…</Sub> : !ideas.length ? <Sub>Nexus found no search that sold these products. Type words of your own, or start without.</Sub> : <>
+            : !f.products.length ? <Sub>First add a product. Then you see here the searches that sold it in the last 90 days.</Sub> : reading ? <Sub>Looking for the searches that sold these products…</Sub> : onAgain ? <NotRead what="The ideas" onRetry={onAgain}>Type words of your own, or start without.</NotRead> : !ideas.length ? <Sub>Nexus found no search that sold these products. Type words of your own, or start without.</Sub> : <>
               {whole && <Banner tone="warning" title="These words come from your whole account">These products have no ads yet, so nobody knows what sells them. You see the words that sold your other products in the last 90 days. Take only what fits.</Banner>}
               <SummaryTable label="Ideas" density="roomy" stackOnPhone columns={['Search', 'Orders', 'Clicks', 'Sales', 'First bid', '']} widths={['34%', '13%', '12%', '14%', '14%', '13%']} align={[undefined, 'right', 'right', 'right', 'right', 'right']} rows={ideas.slice(0, 12).map((k) => ({ id: k.text, cells: [<b key="b" className="ads-any">{k.text}</b>, count(k.orders), count(k.clicks), k.salesCents == null ? '–' : money(k.salesCents, cur, true), k.suggestedBidCents == null ? '–' : money(k.suggestedBidCents, cur), has.has(k.text.toLowerCase()) ? <span key="a" className="ads-small ads-muted">Added</span> : <Button key="a" size="xs" heldReason={room > 0 ? null : `${MOST} words are in already`} aria-label={`Add ${k.text}`} onClick={() => add([k.text])}>Add</Button>] }))} />
               <p className="ads-small ads-sub">{whole ? 'Parts of searches that sold any of your products, 90 days.' : 'Searches that sold these products in the last 90 days.'} The first bid comes from words like it.</p></>}</div>

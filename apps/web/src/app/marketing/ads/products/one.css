@@ -150,6 +150,8 @@
 .ads-p-rulesets { gap: var(--nds-space-8); }
 .ads-p-goalpick { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .ads-p-lights { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); column-gap: var(--nds-space-30); }
+/* Side by side a line over all but the first one looks torn. */
+.ads-p-lights li + li { border-top: 0; }
 /* Why did it change? */
 .ads-p-why { display: flex; flex-direction: column; gap: var(--nds-space-18); }
 .ads-p-why .top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-14); padding: var(--nds-space-14) var(--nds-space-18); border-radius: var(--nds-radius-lg); background: var(--nds-primary-soft); }

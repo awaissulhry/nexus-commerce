@@ -16,9 +16,7 @@
 @container (max-width: 280px) { .xl-pic > svg { display: none; } }
 .xl-paste { padding-top: var(--nds-space-8); }
 .xl-name { min-width: 0; overflow-wrap: anywhere; }
-.xl-each { display: inline-flex; flex-direction: column; gap: var(--nds-space-4); }
-.xl-num { font-variant-numeric: tabular-nums; }
-.xl-num .xl-each > span { white-space: nowrap; }
+.xl-num { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .xl-big { color: var(--nds-danger-strong, var(--nds-danger)); }
 .xl-yes { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-6); padding: var(--nds-space-6) 0; }
 .xl-stayed { gap: var(--nds-space-8); }

@@ -133,7 +133,14 @@ export function byShare(of: (r: Row) => number | null, small: (r: Row) => boolea
 }
 export const searchText = (r: Row): string => `${r.q} ${r.best?.name ?? ''} ${r.best?.asin ?? ''}`
 export const change = (now: number | null, before: number | null): number | null => (now == null || !before ? null : ((now - before) / before) * 100)
-export const changeWords = (p: number | null): string | null => (p == null ? null : `${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(0)}%`)
+/** Beside "You are seen more" or "less": do more people search it, or fewer? The same number, or no week to compare, is said so. */
+export function crowdWords(more: boolean, grew: number | null): string {
+  if (grew === null) return 'How many searched it the week before is not known.'
+  if (Math.abs(grew) < 0.5) return more ? 'As many people search it as before.' : 'As many people search it as before, but others got the views.'
+  if (more) return grew > 0 ? `And more people search it (${changeWords(grew)}).` : 'But fewer people search it now. You hold your place in a smaller market.'
+  return grew > 0 ? 'More people search it, but others got the views.' : 'Fewer people search it too. If it is the season, this is normal.'
+}
+export const changeWords = (p: number | null): string | null => (p == null ? null : Math.abs(p) < 0.5 ? 'same' : `${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(0)}%`)
 
 // ── the tiles ──────────────────────────────────────────────────────────────────
 

@@ -24,6 +24,9 @@ export const READY: readonly ReadyRule[] = [
   { id: 'new', title: 'Every new listing gets an ad', says: 'A listing that is new for sale goes into a campaign.', template: null },
 ]
 
+/** The ready rule in plain words; the server knows it by a technical name. */
+export const readyTitle = (template: string): string => READY.find((r) => r.template === template)?.title ?? template
+
 /** `on`: the one whose listings are shown now. The numbers of eBay beside the ones of the rules: the rates that lose money, and the listings nobody advertises. What was not read says "–", never 0. */
 export function ebayTiles(gaps: Pick<AdsOverviewGaps, 'rates' | 'covered'> | null, error: boolean, on: string | null, to: (which: 'over' | 'none') => void): Metric[] {
   const unread = error ? 'Could not be read' : gaps ? 'Not known' : 'Not read yet', rates = gaps?.rates ?? null, covered = gaps?.covered ?? null, idle = covered ? Math.max(0, covered.live - covered.withAd) : null, worst = rates?.worst ?? null

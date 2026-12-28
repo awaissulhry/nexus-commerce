@@ -13,9 +13,9 @@ import { ideasOf, type Idea, type WireIdea } from './words'
 import { MoneyCell } from './parts'
 
 interface Common { currency: string; height?: number }
-interface WordsProps extends Common { value: readonly Word[]; onChange: (v: Word[]) => void; ideas: readonly Idea[]; reading?: boolean; kinds?: readonly Match[]; /** The start bid of the campaign: a word without a bid of its own takes it. */ bid?: string; /** All words share the bid of the campaign. */ oneBid?: string; /** The least the shop takes for a word. */ least?: number }
+interface WordsProps extends Common { value: readonly Word[]; onChange: (v: Word[]) => void; ideas: readonly Idea[]; reading?: boolean; kinds?: readonly Match[]; /** The start bid of the campaign: a word without a bid of its own takes it. */ bid?: string; /** All words share the bid of the campaign. */ oneBid?: string; /** The least the shop takes for a word. */ least?: number; /** Where ideas come from, before there are any. */ first?: string }
 
-export function WordsPanel({ value, onChange, ideas, reading, kinds = ['BROAD', 'PHRASE', 'EXACT'], bid = '', oneBid, least, currency, height = 190 }: WordsProps) {
+export function WordsPanel({ value, onChange, ideas, reading, kinds = ['BROAD', 'PHRASE', 'EXACT'], bid = '', oneBid, least, first = 'Add products first: the ideas come from their sales and their titles.', currency, height = 190 }: WordsProps) {
   const [tab, setTab] = useState('ideas'), [match, setMatch] = useState<Match>(kinds[0]!), [own, setOwn] = useState(''), [text, setText] = useState('')
   useEffect(() => { if (!kinds.includes(match)) setMatch(kinds[0]!) }, [kinds, match])
   const put = (list: ReadonlyArray<{ text: string; bidCents?: number | null }>) => onChange(addWords(value, list.map((w): Word => ({ text: w.text, match, bid: oneBid != null ? '' : own.trim() || (w.bidCents ? (w.bidCents / unitsOf(currency)).toFixed(2) : '') }))))
@@ -33,13 +33,13 @@ export function WordsPanel({ value, onChange, ideas, reading, kinds = ['BROAD', 
         {tab === 'type' ? <div className="mk-paste" style={{ minHeight: height }}><Textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="One word or search on each line" aria-label="Keywords to add" /></div>
           : <ul className="ads-pick-list" data-lines="" style={{ height }} aria-label="Ideas for keywords">
             {tab === 'lists' ? <li className="ads-pick-fill"><EmptyState title="Lists of words: planned" description="Nexus keeps no lists of words yet. Paste one in “Type or paste”." /></li>
-              : !ideas.length ? <li className="ads-pick-fill"><EmptyState title={reading ? 'Looking for ideas' : 'No ideas yet'} description={reading ? 'Nexus reads what your products were sold by.' : 'Add products first: the ideas come from their sales and their titles.'} /></li>
+              : !ideas.length ? <li className="ads-pick-fill"><EmptyState title={reading ? 'Looking for ideas' : 'No ideas yet'} description={reading ? 'Nexus reads what your products were sold by.' : first} /></li>
               : ideas.map((i) => <li key={i.text} className="ads-pick-row"><span className="nm">{i.text}<em>{i.from}{oneBid == null && i.bidCents ? ` · ${currencySymbol(currency)}${(i.bidCents / unitsOf(currency)).toFixed(2)}` : ''}</em></span><span className="do">{hasWord(value, { text: i.text, match }) ? <span className="added"><Check size={13} aria-hidden /> Added</span> : <Button size="xs" aria-label={`Add ${i.text}`} onClick={() => put([i])}><Plus size={12} aria-hidden /> Add</Button>}</span></li>)}
           </ul>}
       </div>
       <div className="ads-pick-r">
         <div className="rh"><b>{value.length} {value.length === 1 ? 'keyword' : 'keywords'}</b>{value.length > 0 && <Button size="xs" variant="quiet" onClick={() => onChange([])}><Trash2 size={12} aria-hidden /> Remove all</Button>}</div>
-        <ul className="ads-pick-list" data-lines={value.length ? '' : undefined} style={{ height: height + 45 }} aria-label="Keywords of the campaign">
+        <ul className="ads-pick-list" data-lines={value.length ? '' : undefined} style={{ minHeight: height + 45 }} aria-label="Keywords of the campaign">
           {value.length ? value.map((w, i) => <li key={`${w.text}|${w.match}`} className="ads-pick-row"><span className="nm">{w.text}</span><Tag>{MATCH_WORDS[w.match]}</Tag>{oneBid == null && <MoneyCell size="xs" aria={`Bid for ${w.text}`} currency={currency} value={w.bid} placeholder={bid || undefined} bad={w.bid.trim() ? bidWhy(w.bid, currency, least) : null} onChange={(b) => onChange(value.map((x, j) => (j === i ? { ...x, bid: b } : x)))} />}<ToolbarButton size="sm" icon={<X size={13} />} label={`Remove ${w.text}`} onClick={() => onChange(value.filter((_, j) => j !== i))} /></li>)
             : <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="No keywords yet" description="Press Add in the list." /></li>}
         </ul>
@@ -61,7 +61,7 @@ export function BlocksPanel({ value, onChange, height = 150 }: { value: readonly
       </div>
       <div className="ads-pick-r">
         <div className="rh"><b>{hand.length} blocked {hand.length === 1 ? 'word' : 'words'}</b>{hand.length > 0 && <Button size="xs" variant="quiet" onClick={() => onChange(value.filter((b) => b.auto))}><Trash2 size={12} aria-hidden /> Remove all</Button>}</div>
-        <ul className="ads-pick-list" data-lines={hand.length ? '' : undefined} style={{ height }} aria-label="Blocked words">
+        <ul className="ads-pick-list" data-lines={hand.length ? '' : undefined} style={{ minHeight: height }} aria-label="Blocked words">
           {hand.length ? hand.map((b) => <li key={`${b.text}|${b.match}`} className="ads-pick-row"><span className="nm">{b.text}</span><Tag>{b.match === 'EXACT' ? 'Exact' : 'Phrase'}</Tag><ToolbarButton size="sm" icon={<X size={13} />} label={`Take ${b.text} away`} onClick={() => onChange(value.filter((x) => x !== b))} /></li>)
             : <li className="ads-pick-fill"><EmptyState title="No blocked words" description="The ad is not shown for a blocked word." /></li>}
         </ul>

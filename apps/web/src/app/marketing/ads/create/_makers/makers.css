@@ -10,6 +10,9 @@
 .mk-w120 { width: 120px; }
 .mk-w230 { width: 230px; }
 :is(.mk-w64, .mk-w90, .mk-w120, .mk-w230) > * { width: 100%; min-width: 0; }
+/* A name to write takes all the room of its cell. */
+.mk-full { display: flex; min-width: 0; }
+.mk-full > * { flex: 1; min-width: 0; }
 .mk-over { color: var(--nds-danger-strong, var(--nds-danger)); font-weight: var(--nds-font-weight-semibold); }
 .mk-warnic { flex: none; color: var(--nds-warning-strong, var(--nds-warning)); }
 .mk-lv { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; }
@@ -53,6 +56,9 @@
 .mk-pick .ads-pick-tools { flex-wrap: wrap; }
 .mk-pick .ads-pick-tools > :first-child { flex: 1 1 168px; }
 .mk-pick .ads-pick-row .nm em { display: block; font-style: normal; font-weight: var(--nds-font-weight-regular, 400); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+/* What goes in is as high as the list beside it, however many lines the search above that one takes. */
+.mk-pick .ads-pick-r { display: flex; flex-direction: column; }
+.mk-pick .ads-pick-r > .ads-pick-list { flex: 1 1 0; }
 .mk-pick .rh { flex-wrap: wrap; gap: var(--nds-space-6); }
 .mk-paste { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-12); }
 .mk-paste > .do { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); align-items: center; }
@@ -99,6 +105,8 @@
 .mk-door b { font-size: var(--nds-font-size-base); color: var(--nds-text-strong); }
 .mk-door .t { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); min-width: 0; overflow-wrap: anywhere; }
 .mk-door .d { min-width: 0; font-size: var(--nds-font-size-sm); line-height: 1.35; color: var(--nds-text-2); overflow-wrap: anywhere; }
+/* All of them: in a box that slides, so that the card beside it keeps its height. */
+.mk-drafts { max-height: 290px; overflow-y: auto; scrollbar-gutter: stable; }
 .mk-draft { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-10) 0; }
 .mk-draft + .mk-draft { border-top: 1px solid var(--nds-border-subtle); }
 .mk-draft > .ads-two-line { flex: 1; }
@@ -142,6 +150,8 @@
 .mk-mx .c1.wide { grid-column: 2 / -1; }
 .mk-struct .iso, .ads-col > .iso { display: flex; flex-direction: column; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 @container (max-width: 760px) { .mk-struct { grid-template-columns: minmax(0, 1fr); padding: var(--nds-space-12); } .mk-struct .prod { flex-direction: row; text-align: left; } .mk-mx { grid-template-columns: 58px repeat(3, minmax(0, 1fr)); } }
+/* The line says the match already; three boxes beside each other have room for the word alone. */
+@container (max-width: 420px) { .mk-mx { grid-template-columns: 50px repeat(3, minmax(0, 1fr)); gap: var(--nds-space-4); } .mk-mx .c1:not(.wide) { padding-inline: var(--nds-space-2); font-size: var(--nds-font-size-xs); overflow-wrap: normal; } .mk-mx .c1:not(.wide) svg { display: none; } }
 .mk-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: var(--nds-space-4) var(--nds-space-16); font-family: var(--font-mono, monospace); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .mk-names > span { min-width: 0; overflow-wrap: anywhere; }
 .mk-lines { display: flex; flex-direction: column; gap: var(--nds-space-8); }
