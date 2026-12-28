@@ -357,11 +357,11 @@ const MOST_ROWS = 20_000
  */
 export async function putCostsInMarketMoney(money: CostMoney): Promise<number> {
   const markets = (await prisma.productProfitDaily.groupBy({ by: ['marketplace'] })).map((m) => ({ market: m.marketplace, currency: money.moneyAt(m.marketplace) })).filter((m) => m.currency !== null && m.currency !== money.master)
-  let done = 0
+  let seen = 0, done = 0
   for (const { market, currency } of markets) {
-    while (done < MOST_ROWS) {
+    while (seen < MOST_ROWS) {
       const open = await prisma.$queryRaw<Array<{ id: string }>>`SELECT id FROM "ProductProfitDaily" WHERE marketplace = ${market} AND "cogsCents" > 0 AND COALESCE(coverage->>'costInMarketMoney', '') <> 'true' ORDER BY date DESC, id LIMIT 500`
-      for (const { id } of open) await countInto({ id }, (r) => {
+      for (const { id } of open) if (await countInto({ id }, (r) => {
         // Another run was first.
         if ((r.coverage as Record<string, unknown> | null)?.costInMarketMoney === true) return null
         const rate = money.rate(currency, dateStr(r.date)), units = Math.max(1, r.unitsSold)
@@ -370,8 +370,8 @@ export async function putCostsInMarketMoney(money: CostMoney): Promise<number> {
         const left = r.grossRevenueCents - cogsCents - r.referralFeesCents - r.fbaFulfillmentFeesCents - r.fbaStorageFeesCents - r.advertisingSpendCents - r.returnsRefundsCents - r.otherFeesCents
         const trueProfitCents = profitOrUnknown(row, left)
         return { cogsCents, trueProfitCents, trueProfitMarginPct: marginOrUnknown(trueProfitCents, r.grossRevenueCents), coverage: coverageWithCost(r.coverage, row, { costInMarketMoney: true }) }
-      })
-      done += open.length
+      })) done++
+      seen += open.length
       if (open.length < 500) break
     }
   }

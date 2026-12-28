@@ -131,6 +131,10 @@ describe('two jobs at once on a row from before', () => {
     await old(); between.run = () => db().productProfitDaily.updateMany({ data: { advertisingSpendCents: 700, trueProfitCents: 3_800, coverage: { hasCostPrice: true, hasAdSpend: true } } })
     expect(await repair()).toBe(1); expect(await row('UK')).toMatchObject({ cogsCents: 3_400, advertisingSpendCents: 700, trueProfitCents: 4_400, coverage: { hasAdSpend: true, costInMarketMoney: true } })
   })
+  it('two runs at once: the cost is changed once, and only the run that did it counts it', async () => {
+    await old(); let other = -1; between.run = async () => { other = await repair() }
+    expect([await repair(), other]).toEqual([0, 1]); expect(await row('UK')).toMatchObject({ cogsCents: 3_400, trueProfitCents: 5_100 })
+  })
   it('nobody writes such a row past this way', () => {
     const src = join(import.meta.dirname, '../..'), files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
     expect(files.filter((f) => /productProfitDaily\s*\.update(Many)?\(/.test(readFileSync(join(src, f), 'utf8')))).toEqual(['services/advertising/profit-row.ts'])
