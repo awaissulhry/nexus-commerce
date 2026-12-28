@@ -33,11 +33,11 @@ export const chipOf = (kind: NeedKind): string => NEED_CHIPS.find((chip) => chip
 
 /** What a button does. The page carries it out; the words come from here. */
 export type VerbId =
-  | 'label' | 'enter_tracking' | 'mcf' | 'ship_part' | 'release' | 'wake' | 'reply' | 'copy_reply' | 'write' | 'ask_address' | 'change_size' | 'keep_size' | 'confirm_cancel' | 'cancel' | 'cancel_amazon' | 'look_channel' | 'answer_cancel' | 'look_change'
+  | 'label' | 'enter_tracking' | 'mcf' | 'ship_part' | 'hold' | 'release' | 'wake' | 'reply' | 'copy_reply' | 'write' | 'ask_address' | 'change_size' | 'keep_size' | 'confirm_cancel' | 'cancel' | 'cancel_amazon' | 'look_channel' | 'answer_cancel' | 'look_change'
   | 'buyer_safe' | 'ship_anyway' | 'block_buyer' | 'clear_mark' | 'tax' | 'address' | 'link_product' | 'open_product' | 'check_void' | 'open_parcels' | 'open_messages'
 /** The right a button needs (permissions.ts). The API refuses again; this is for the grey button and its reason. */
 export const VERB_RIGHT: Partial<Record<VerbId, string>> = {
-  label: 'outbound.manage', enter_tracking: 'outbound.manage', mcf: 'outbound.manage', cancel_amazon: 'outbound.manage', ship_part: 'outbound.manage', release: 'outbound.manage', wake: 'outbound.manage', reply: 'messages.send', write: 'messages.send', ask_address: 'messages.send', change_size: 'orders.edit', look_change: 'orders.edit', keep_size: 'messages.send',
+  label: 'outbound.manage', enter_tracking: 'outbound.manage', mcf: 'outbound.manage', cancel_amazon: 'outbound.manage', ship_part: 'outbound.manage', hold: 'outbound.manage', release: 'outbound.manage', wake: 'outbound.manage', reply: 'messages.send', write: 'messages.send', ask_address: 'messages.send', change_size: 'orders.edit', look_change: 'orders.edit', keep_size: 'messages.send',
   confirm_cancel: 'orders.cancel', cancel: 'orders.cancel', answer_cancel: 'orders.cancel', buyer_safe: 'customers.edit', ship_anyway: 'outbound.manage', block_buyer: 'customers.edit', clear_mark: 'customers.edit', tax: 'customers.edit', address: 'orders.edit', check_void: 'outbound.manage',
 }
 export interface Verb {
@@ -95,6 +95,8 @@ export interface NeedFacts {
   putAsideUntil: Date | null
   /** A parcel stands on hold: a person said so, it waits for stock, or a paid label is not written down. */
   hold: { reason: string | null; kind: 'PERSON' | 'STOCK' | 'LABEL' } | null
+  /** Why nobody can put it on hold now (api services/fulfillment/order-wait.ts `noTimeToHold`); null = it can be. */
+  holdHeld?: string | null
   voidOpen: boolean
   hasLabel: boolean
   /** The parcel goes with a carrier we pay ourselves, so there is no label to buy: its number is missing, or it is typed and the parcel can leave (`parcelStep`). */
@@ -152,6 +154,8 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
   }
   const write: Verb = f.chat?.copyOnly || f.channel === 'ETSY' ? { id: 'open_messages', label: 'Write' } : { id: 'write', label: 'Write' }
   const label: Verb[] = f.stock?.short.length || f.hasLabel || f.wait || f.hold || f.block || f.cancel || f.change || f.payment === 'NOT_PAID' ? [] : [shipVerb(f.byHand)]
+  // Who waits for goods puts the order on hold, also when it is late; what stands already gets its way back in the same place.
+  const wait: Verb[] = f.hold?.kind === 'PERSON' || f.wait?.kind === 'HOLD' ? [{ id: 'release', label: 'Release' }] : f.hold || f.wait || f.block || f.cancel || f.change || f.holdHeld === undefined ? [] : [{ id: 'hold', label: 'Hold', ...(f.holdHeld ? { held: f.holdHeld } : {}) }]
   const lastDay = (until: Date) => until.getTime() - now.getTime() <= LAST_DAY_MS
   const ago = (since: Date | null) => (since ? `Asked ${durationWords(now.getTime() - since.getTime())} ago. ` : '')
 
@@ -196,7 +200,7 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
       add('NO_STOCK', {
         tone: late || today ? 'danger' : 'warning', title: late ? `${durationWords(now.getTime() - f.shipBy!.getTime())} late: ${gone}` : today ? `Due today, but ${gone}` : upper(gone),
         short: `Here ${short.have}${short.amazon !== null ? `, at Amazon ${short.amazon}` : ''}. ${coming}`,
-        verbs: [...(f.stock!.mcf ? [{ id: 'mcf' as const, label: 'Let Amazon ship' }] : f.stock!.part ? [{ id: 'ship_part' as const, label: 'Ship what we have' }] : []), write],
+        verbs: [...(f.stock!.mcf ? [{ id: 'mcf' as const, label: 'Let Amazon ship' }] : f.stock!.part ? [{ id: 'ship_part' as const, label: 'Ship what we have' }] : []), write, ...wait],
       })
     } else if (unlinked) {
       add('NO_PRODUCT', { tone: 'warning', title: `Nexus does not know ${unlinked.sku}`, short: 'No product is linked to it, so nobody knows its stock', verbs: [{ id: 'link_product', label: 'Link the product', about: unlinked.sku }] })
@@ -253,7 +257,11 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
     if (f.putAsideUntil && !f.wait) add('PUT_ASIDE', { tone: 'neutral', turn: 'OTHERS', by: f.putAsideUntil, title: `Put aside until ${momentWords(f.putAsideUntil, now, timeZone)}`, short: 'It comes back into the ship queue by itself', verbs: [{ id: 'wake', label: 'Back to the queue' }] })
   }
   // What is ours to do stands before what others decide; within both, the order above.
-  return [...out.filter((n) => n.turn === 'YOU'), ...out.filter((n) => n.turn === 'OTHERS')]
+  const all = [...out.filter((n) => n.turn === 'YOU'), ...out.filter((n) => n.turn === 'OTHERS')]
+  // A late order can be held whatever it waits for, when its parcel can stand: after the buttons that solve it, never before them.
+  const top = all[0]
+  if (top?.turn === 'YOU' && top.verbs.length && !f.left && f.ships === 'US' && f.shipBy && f.shipBy < now && f.holdHeld === null && wait[0]?.id === 'hold' && !top.verbs.some((verb) => verb.id === 'hold')) top.verbs = [...top.verbs, ...wait]
+  return all
 }
 
 const earliest = (a: Date | null, b: Date | null): Date | null => (a && b ? (a < b ? a : b) : a ?? b)

@@ -95,6 +95,14 @@ const undoRemember = (r: BidRow, saved: number) =>
     ? prisma.adGroup.updateMany({ where: { id: r.id, defaultBidCents: r.bid, suppressedFromBidCents: saved }, data: { suppressedFromBidCents: r.remembered } })
     : prisma.adTarget.updateMany({ where: { id: r.id, bidCents: r.bid, suppressedFromBidCents: saved }, data: { suppressedFromBidCents: r.remembered } })
 
+/** A stop's memory reads the hour's baseline from now on, if the row still is as it was read. */
+const handBaseline = (r: BidRow, cents: number) => {
+  const was = { suppressedFromBidCents: r.remembered, baseBidFromCents: cents }, data = { suppressedFromBidCents: cents, baseBidFromCents: null }
+  return r.entity === 'AD_GROUP'
+    ? prisma.adGroup.updateMany({ where: { id: r.id, defaultBidCents: r.bid, ...was }, data })
+    : prisma.adTarget.updateMany({ where: { id: r.id, bidCents: r.bid, ...was }, data })
+}
+
 /** Forget a memory only while the row still holds it at this bid: a stop that came back meanwhile keeps its own. */
 const forgetOnRow = (r: Pick<BidRow, 'entity' | 'id'>, bid: number, was: { suppressedFromBidCents: number } | { baseBidFromCents: number }) => {
   const data = Object.fromEntries(Object.keys(was).map((k) => [k, null]))
@@ -184,8 +192,11 @@ async function giveBackRows(
       if (step.do === 'wait') { out.waiting++; continue }
       out.written++
       if (how.dryRun) { out.touched++; continue }
-      const res = await writeBid(r, back.cents, { ...opts, reason: back.reason, lowBid: 'back', ...(step.resync ? { forceResync: true } : {}) })
+      // Only while the row still remembers what was read: a wish of a person or a plan's normal bid that came since would be
+      // forgotten with the older one that lands. The next look asks for the newer one.
+      const res = await writeBid(r, back.cents, { ...opts, reason: back.reason, lowBid: 'back', expected: was, ...(step.resync ? { forceResync: true } : {}) })
       if (res.error === STOPPED_AGAIN) { out.stopped = true; break }
+      if (res.changedSince) { out.waiting++; continue }
       if (res.ok) out.touched++
       if (res.ok && res.outboundQueueId) out.waiting++
       else if (res.ok && res.error === 'no_changes' && !(await landedMeanwhile(r, back.cents))) out.waiting++
@@ -1130,21 +1141,25 @@ export async function revertBaseBidDelta(
   // W1-5 — `holds` as in restoreCampaignBids: a give-back held inside the bounds that bind it is named in the run line.
   // W4-1 — `changeSetId` as in restoreCampaignBids: optional, additive (a Claude request's give-back names its approval).
   // `only` — the ad group defaults, or the targets, alone (a fixed-bid hour holds the ad groups' and gives the targets' back).
-  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; holds?: BidHoldLog; changeSetId?: string | null; only?: BidEntity; out?: GiveBackOut; /** At most this many writes now (`out.later`: the rest). */ limit?: number },
+  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; holds?: BidHoldLog; changeSetId?: string | null; only?: BidEntity; out?: GiveBackOut; /** At most this many writes now (`out.later`: the rest). */ limit?: number; /** Its own second look. */ again?: boolean },
 ): Promise<number> {
   const reason = opts.reason ?? 'rank base-bid delta cleared → restore baseline'
-  // W1-6b — not inside an ad group floored on its own (the revert would raise its floored bids); its baseline stays.
-  const groups = opts.only === 'AD_TARGET' ? [] : await prisma.adGroup.findMany({ where: { campaignId, bidsSuppressedAt: null, baseBidFromCents: { not: null } }, select: { id: true, baseBidFromCents: true, defaultBidCents: true, suppressedFromBidCents: true } })
-  const targets = opts.only === 'AD_GROUP' ? [] : await prisma.adTarget.findMany({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, baseBidFromCents: { not: null } }, select: { id: true, baseBidFromCents: true, bidCents: true, suppressedFromBidCents: true, adGroupId: true } })
+  // W1-6b — an ad group floored on its own stays low: nothing is sent, and its own stop learns the normal bids as a campaign's does.
+  const groups = opts.only === 'AD_TARGET' ? [] : await prisma.adGroup.findMany({ where: { campaignId, baseBidFromCents: { not: null } }, select: { id: true, baseBidFromCents: true, defaultBidCents: true, suppressedFromBidCents: true } })
+  const targets = opts.only === 'AD_GROUP' ? [] : await prisma.adTarget.findMany({ where: { adGroup: { campaignId }, baseBidFromCents: { not: null } }, select: { id: true, baseBidFromCents: true, bidCents: true, suppressedFromBidCents: true, adGroupId: true } })
   if (!groups.length && !targets.length) return 0
   const base = new Map([...groups, ...targets].map((r) => [r.id, r.baseBidFromCents as number]))
   const rows = bidRows(groups, targets)
   const stop = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { bidsSuppressedAt: true } })
-  const low = rows.filter((r) => (stop && isStopped(stop)) || isHeldLow({ bidCents: r.bid, suppressedFromBidCents: r.remembered }))
+  const ownStops = new Set((await prisma.adGroup.findMany({ where: { campaignId, bidsSuppressedAt: { not: null } }, select: { id: true } })).map((g) => g.id))
+  const low = rows.filter((r) => (stop && isStopped(stop)) || ownStops.has(r.adGroupId) || isHeldLow({ bidCents: r.bid, suppressedFromBidCents: r.remembered }))
+  let moved = 0
   for (const r of low) {
-    try { await saveOnRow(r, { suppressedFromBidCents: base.get(r.id)!, baseBidFromCents: null }) }
+    try { moved += 1 - (await handBaseline(r, base.get(r.id)!)).count }
     catch (e) { logger.warn('[base-bid] could not hand a baseline to the stop that holds the bid — kept', { entity: r.entity, id: r.id, error: (e as Error).message }) }
   }
+  // The stop was lifted, or a bid changed, while this ran: these rows are looked at once more as they are now.
+  if (moved && !opts.again) return revertBaseBidDelta(campaignId, { ...opts, again: true })
   const due = rows.filter((r) => !low.includes(r))
   // W1-5 — the baseline held inside the bounds that bind this write, like a restore (heldGiveBack): a refused revert
   // left the delta's bid in place and retried every run.

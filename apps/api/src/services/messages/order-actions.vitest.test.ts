@@ -31,7 +31,12 @@ describe('Hold and Release', () => {
     ['a paid label is not written down', { shipments: [parcel('ON_HOLD', { heldReason: 'Label bought at the carrier but not recorded: x' })] }, 'The parcel waits already.', 'A paid label is not written down. Settle it in Shipping first.'],
     ['no ship-by time', { shipByDate: null }, 'This order has no ship-by time, so Nexus does not know when the wait must end.', NOT_WAITING],
     ['it must ship in 2 hours', { shipByDate: inHours(2) }, 'It must ship within 2 hours: there is no time left to wait.', NOT_WAITING],
-    ['it is late already', { shipByDate: inHours(-50) }, 'It is late already, so no wait can be set. To stop it, hold its parcel in Outbound › Shipments.', NOT_WAITING],
+    // A parcel that stands here is held without an end: no clock is asked, so a late order can wait for its goods too.
+    ['it is late, and its parcel is here', { shipByDate: inHours(-50), shipments: [parcel('DRAFT')] }, FREE, NOT_WAITING],
+    ['it must ship in 2 hours, and its parcel is here', { shipByDate: inHours(2), shipments: [parcel('PICKED')] }, FREE, NOT_WAITING],
+    ['it is late and has no parcel', { shipByDate: inHours(-50) }, 'It is late and has no parcel yet, so there is nothing to hold.', NOT_WAITING],
+    ['it is late, and its only parcel was cancelled', { shipByDate: inHours(-50), shipments: [parcel('CANCELLED')] }, 'It is late and has no parcel yet, so there is nothing to hold.', NOT_WAITING],
+    ['it is late, and its label is printed', { shipByDate: inHours(-50), shipments: [parcel('LABEL_PRINTED')] }, 'It is late, and its parcel can no longer be held.', NOT_WAITING],
     ['it has left', { status: 'SHIPPED' }, 'The parcel has left.', 'The parcel has left.'],
     ['Amazon ships it', { channel: 'AMAZON', fulfillmentMethod: 'FBA' }, 'Amazon ships this order: nobody can hold it.', NOT_WAITING],
   ])('%s', (_name, over, hold, release) => expect(says(over)).toEqual([hold, release]))
