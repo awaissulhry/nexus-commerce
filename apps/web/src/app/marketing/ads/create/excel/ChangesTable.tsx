@@ -10,17 +10,18 @@ import type { Change } from './look'
 
 export interface TableLine { row: number; name: string; changes: Change[]; words: string; tone: TagTone; says: ReactNode; muted?: boolean }
 const SHOW = 25
-const each = (changes: readonly Change[], what: (c: Change) => ReactNode) => changes.length ? <span className="xl-each">{changes.map((c) => <span key={c.field}>{what(c)}</span>)}</span> : '–'
+/** A line with two changes stands in two rows: a long name goes on in its own cell, and each value stays beside its word. */
+const rowsOf = (l: TableLine): Array<Change | null> => (l.changes.length ? [...l.changes] : [null])
 
 export function ChangesTable({ lines, all, what = 'changes', rest }: { lines: readonly TableLine[]; /** How many there are without the filter. */ all: number; what?: string; rest?: ReactNode }) {
   const [page, setPage] = useState(1), pages = Math.max(1, Math.ceil(lines.length / SHOW)), at = Math.min(page, pages), part = lines.slice((at - 1) * SHOW, at * SHOW)
   return (
     <>
-      <Table label="Changes" columns={['Line', 'What', 'Changes', 'Now', 'New', 'Goes?', 'Good to know']} widths={['6%', '23%', '13%', '10%', '11%', '14%', '23%']} align={['right', undefined, undefined, 'right', 'right', undefined, 'left']}
-        rows={part.map((l) => ({ id: `${l.row}`, tone: l.muted ? 'muted' as const : undefined, cells: [
-          count(l.row), <b key="n" className="xl-name">{l.name}</b>, <span key="c">{each(l.changes, (c) => c.words)}</span>, <span key="o" className="xl-num">{each(l.changes, (c) => c.now)}</span>,
-          <b key="v" className="xl-num">{each(l.changes, (c) => <span className={c.big ? 'xl-big' : undefined}>{c.next}</span>)}</b>, <Tag key="t" tone={l.tone}>{l.words}</Tag>, <span key="s" className="ads-sub">{l.says || '–'}</span>,
-        ] }))} />
+      <Table label="Changes" columns={['Line', 'What', 'Changes', 'Now', 'New', 'Goes?', 'Good to know']} widths={['6%', '22%', '12%', '14%', '14%', '11%', '21%']} align={['right', undefined, undefined, 'right', 'right', undefined, 'left']}
+        rows={part.flatMap((l) => rowsOf(l).map((c, i) => ({ id: `${l.row}-${i}`, tone: l.muted ? 'muted' as const : undefined, cells: [
+          i ? <span key="l" className="ads-muted">{count(l.row)}</span> : count(l.row), i ? <span key="n" className="ads-small ads-muted">Also in this line</span> : <b key="n" className="xl-name">{l.name}</b>, c?.words ?? '–', <span key="o" className="xl-num">{c?.now ?? '–'}</span>,
+          <b key="v" className={c?.big ? 'xl-num xl-big' : 'xl-num'}>{c?.next ?? '–'}</b>, <Tag key="t" tone={l.tone}>{l.words}</Tag>, <span key="s" className="ads-sub">{(!i && l.says) || '–'}</span>,
+        ] })))} />
       <div className="ads-row"><span className="ads-small ads-muted">{lines.length === 0 ? `No ${what} fit this.` : `${lines.length > SHOW ? `${count((at - 1) * SHOW + 1)} to ${count(Math.min(at * SHOW, lines.length))} of ${count(lines.length)}` : `${count(lines.length)} of ${count(all)}`} ${what} shown.`} {rest}</span><span className="ads-grow" />{pages > 1 && <Pagination page={at} pageCount={pages} onPage={setPage} />}</div>
     </>
   )
