@@ -38,16 +38,22 @@ export const OLDER_CLOSED: Readonly<Record<string, Rights>> = {
 
 const names = (right: MoneyKeys[string], keys: readonly string[]): MoneyKeys => Object.fromEntries(keys.map((k) => [k, right]))
 export const OLDER_HIDDEN: Readonly<Record<string, { names: MoneyKeys; words?: true }>> = {
-  '/advertising/campaigns': { names: names(SPEND, ['spend', 'sales', 'minBidCents', 'maxBidCents', 'minBudgetCents', 'maxBudgetCents', 'budgetBaselineCents']) },
+  // `asp`: with the pieces beside it the sales can be counted.
+  '/advertising/campaigns': {
+    names: names(SPEND, ['spend', 'sales', 'sameSkuSales', 'otherSales', 'asp', 'ntbSales', 'kindleRoyalties', 'curBudgetUtilBudget', 'targetAcos', 'minBidCents', 'maxBidCents', 'minBudgetCents', 'maxBudgetCents', 'budgetBaselineCents']),
+  },
+  '/advertising/campaigns/:id/settings': { names: names(SPEND, ['targetAcos']) },
+  // The budgets it has set so far, before and after.
+  '/advertising/budget-schedules/:id': { names: names(SPEND, ['lastApplied']) },
   '/advertising/budget-manager': { names: names(SPEND, ['daily', 'forecastSpendCents']) },
   '/advertising/budget-manager/campaigns': { names: names(SPEND, ['dailyBudgetCents', 'minCents', 'maxCents']) },
   '/advertising/digest/weekly': { names: names(SPEND, ['maxHourlySpendCents', 'peakHourSpendCents', 'spendNote', 'budgetDeltaCents', 'spendAtStakeCents', 'recoverableCents']), words: true },
   '/advertising/spend-ceilings': { names: names(SPEND, ['dailyCapCents']) },
   '/advertising/bid-policies': { names: names(SPEND, ['minBidCents', 'maxBidCents']) },
-  '/advertising/write-refusals': { names: names(SPEND, ['payloadValueCents']), words: true },
+  '/advertising/write-refusals': { names: names(SPEND, ['payloadValueCents']) }, // its sentences: in the route
   '/advertising/share-of-voice-page': { names: names(SPEND, ['cpcCents']) },
   '/advertising/keyword-actions/preview': {
-    names: names(SPEND, ['requestedBidCents', 'floorCents', 'highestUniformAllowedCents', 'commitmentCents', 'capCents', 'remainingCents', 'committedCents', 'committedBeforeReversalsCents', 'pendingCents', 'amazonSpendCents', 'fromCents', 'toCents', 'message', 'confirmationText']),
+    names: names(SPEND, ['requestedBidCents', 'floorCents', 'highestUniformAllowedCents', 'commitmentCents', 'capCents', 'remainingCents', 'committedCents', 'committedBeforeReversalsCents', 'pendingCents', 'amazonSpendCents', 'bidCents', 'minBidCents', 'maxBidCents', 'dailyCapCents', 'requestedCents', 'fromCents', 'toCents', 'message', 'confirmationText']),
   },
   // "Lamp (9.5% vs BE 7.29%)": the rate of an ad, and what the sale leaves for it.
   '/ebay-ads/dashboard': { names: names([SPEND, LEFT], ['samples']) },

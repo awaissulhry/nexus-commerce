@@ -3,7 +3,7 @@ import { pressHooks } from '../services/advertising/person-window.js'
 import { rightsOf } from './advertising-manager.routes.js'
 import { seesRight } from '../lib/auth/sees-money.js'
 import { changeRefusal, mailRefusal, refusalFor, reportRefusal, takeMail } from '../services/advertising/ads-report-maker.js'
-import { snapshotWithoutMoney, wordsWithoutAmounts } from '../services/advertising/one/history.js'
+import { refusalWithoutAmounts, snapshotWithoutMoney, withoutAmounts, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import { FIELDS } from '@nexus/shared/permissions'
 /**
@@ -2164,15 +2164,17 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       cur.byReason[r.reason] = (cur.byReason[r.reason] ?? 0) + r.count
       if (r.lastAt > cur.lastAt) { cur.lastAt = r.lastAt; cur.lastReason = r.lastReason }
     }
+    // A refusal is a sentence with the bid and the limit in it, some of them as bare numbers: no list of names finds them.
+    const sees = rightsOf(request).adSpend, said = (reason: string) => (sees ? reason : refusalWithoutAmounts(withoutAmounts(reason)))
     return {
       recordStarts: '2026-08-15',
       windowDays: days,
       byKind: byKind.map((g) => ({ deniedAt: g.deniedAt, count: g._count._all })),
-      recent,
+      recent: recent.map((r) => ({ ...r, reason: said(r.reason) })),
       // 🔴 A refusal is never a failure. Nothing in here may be folded into a failure rate.
       automation: {
         recordStarts: '2026-08-16',
-        byActor: [...byActor.values()].sort((a, b) => b.total - a.total),
+        byActor: [...byActor.values()].sort((a, b) => b.total - a.total).map((a) => ({ ...a, lastReason: said(a.lastReason) })),
         byDay: autoRows.map((r) => ({ dayUtc: r.dayUtc, actorId: r.actorId, reason: r.reason, count: r.count })),
       },
     }

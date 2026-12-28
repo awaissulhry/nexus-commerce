@@ -81,6 +81,7 @@ const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/budget-binding': [['none', '']],
   '/advertising/budget-grid': [['closed', '?market=IT']],
   '/advertising/budget-grid/cursor': [['money', '?market=IT']],
+  '/advertising/budget-schedules/:id': [['money', 'plan']],
   '/advertising/budget-manager': [['money', '']],
   '/advertising/budget-manager/campaigns': [['money', '?marketplace=IT']],
   '/advertising/budget-manager/enforcement': [['closed', '']],
@@ -249,6 +250,9 @@ const ALLOWED: Allowed = [...PRICE,
   ['/advertising/automation-rules', 'maxValueCentsEur', 'a limit that a person typed into the rule'], ['/advertising/automation-rules', 'actions[].bidEur', 'the start bid in a rule'],
   ['/advertising/suggestions/count', 'families.budget', 'how many questions there are about budgets'], ['/advertising/harvest/preview', 'criteria.defaults.minSpendCents', 'the threshold a search starts with, the same for everybody'],
   ['/advertising/automation/playbook/capture', 'claude.budget', 'may Claude change it by itself: "ask"'],
+  // Fixed words of Nexus, the same for every business: the lowest bid that Amazon takes, and what applies when nothing is set.
+  ...['capture', 'compile'].map((k): [string, string, string] => [`/advertising/automation/playbook/${k}`, 'note', 'fixed words']), ['/advertising/automation/strategy/effective', 'markets[].fields[].readBy[]', 'fixed words'],
+  ...['', '/effective', '/history'].map((k): [string, string, string] => [`/advertising/automation/strategy${k}`, 'readByNote', 'fixed words']),
   ...['bid', 'budget'].map((k): [string, string, string] => ['/advertising/autonomy/conflicts', `actors[].fields.${k}[]`, 'which way a rule may move it']),
 ]
 
@@ -257,6 +261,13 @@ async function fillOlder(c: any): Promise<void> {
   const day = new Date(`${ago(3).toISOString().slice(0, 10)}T00:00:00Z`)
   await c.amazonEconomicsDaily.create({ data: { marketplaceId: 'made-up', marketplace: 'IT', date: day, parentAsin: 'B0LAMP0000', childAsin: 'B0LAMP0001', msku: 'LAMP-S', currencyCode: 'EUR', unitsOrdered: 2, netProductSales: '1019.17', netProceedsTotal: '246.54', feesTotal: '152.89', adsTotal: '213.47', costOfGoodsSold: '406.27', raw: {}, reportedAt: ago(1) } })
   await c.adWriteRefusal.create({ data: { deniedAt: 'value-cap', reason: 'a budget of €713.17 is over the limit', marketplace: 'IT', campaignId: 'words', entityType: 'CAMPAIGN', entityId: 'words', payloadValueCents: 71_317, createdAt: ago(1) } })
+  // A campaign with limits of its own: a read that hands on the whole campaign shows itself.
+  await c.campaign.update({ where: { id: 'words' }, data: { minBidCents: 1_013, maxBidCents: 6_737 } })
+  // A goal of its own, and a schedule that has set a budget already.
+  await c.campaign.update({ where: { id: 'words' }, data: { dynamicBidding: { targetAcos: 0.317 } } })
+  await c.budgetSchedule.update({ where: { id: 'plan' }, data: { lastApplied: { words: { at: ago(1).toISOString(), state: 'applied', budget: 713.17, ownCents: 71_317, baseCents: 42_731 } } } })
+  // As the write gate says it: in cents, and with bare numbers.
+  for (const reason of ['bid 7129¢ exceeds the 7121¢ ceiling (Campaign.maxBidCents on words)', 'payload value 71317 exceeds cap 60037']) await c.adWriteRefusal.create({ data: { deniedAt: 'value-cap', reason, marketplace: 'IT', campaignId: 'words', entityType: 'AD_TARGET', entityId: 't-words', payloadValueCents: 7_129, createdAt: ago(1) } })
   await c.adDrift.create({ data: { entityType: 'CAMPAIGN', entityId: 'words', marketplace: 'IT', entityName: 'Words', field: 'dailyBudget', ourValue: '713.17', amazonValue: '427.31', classification: 'EXTERNAL_CHANGE', firstDetectedAt: ago(2), lastDetectedAt: ago(1) } })
   // Rows that came with a report of Amazon: a sum of a month leaves out the ones without.
   await c.amazonAdsDailyPerformance.updateMany({ data: { reportRunId: 'run' } })
@@ -345,4 +356,19 @@ it('the changes of a search word: who and when, without the bid', async () => {
 it('eBay: a rate beside what the sale leaves for it asks for the right to both', async () => {
   const says = async (...rights: string[]) => /12\.7% vs BE 8\.1%/.test((await ask('/ebay-ads/dashboard', { ...NOBODY, permissions: new Set([...NOBODY.permissions, ...rights]) })).body), spend = FIELDS.financialsAdspendView, left = FIELDS.financialsMarginsView
   expect([await says(), await says(spend), await says(left), await says(spend, left)]).toEqual([false, false, false, true])
+})
+
+it('what was refused: that, when and why, without the bid and the limit in the sentence; the owner reads it whole', async () => {
+  const why = async (as: typeof OWNER) => ((await ask('/advertising/write-refusals', as)).json as { recent: Array<{ reason: string }> }).recent.map((r) => r.reason).sort()
+  expect(await why(OWNER)).toEqual(['a budget of €713.17 is over the limit', 'bid 7129¢ exceeds the 7121¢ ceiling (Campaign.maxBidCents on words)', 'payload value 71317 exceeds cap 60037'])
+  expect(await why(NOBODY)).toEqual(['a budget of … is over the limit', 'bid … exceeds the … ceiling (Campaign.maxBidCents on words)', 'payload value … exceeds cap …']); expect(await why(SPEND)).toEqual(await why(OWNER))
+})
+
+it('a campaign of the list with days, and its settings: no amount under a name of its own', async () => {
+  const LIST = '/advertising/campaigns?startDate=2026-03-01&endDate=2026-03-19', OWN = ['spend', 'sales', 'sameSkuSales', 'otherSales', 'asp', 'ntbSales', 'kindleRoyalties', 'curBudgetUtilBudget', 'minBidCents', 'maxBidCents', 'minBudgetCents', 'maxBudgetCents', 'targetAcos']
+  const line = async (as: typeof OWNER) => ((await ask(LIST, as)).json as { items: Array<Record<string, unknown>> }).items.find((i) => i.id === 'words')!, all = await line(OWNER), none = await line(NOBODY)
+  // The owner's line has each of these names: one that is called otherwise tomorrow is missed here.
+  expect(OWN.filter((k) => !(k in all))).toEqual([]); expect(OWN.filter((k) => k in none)).toEqual([]); expect([none.name, none.clicks]).toEqual([all.name, all.clicks]); expect(await line(SPEND)).toMatchObject({ spend: all.spend, targetAcos: 0.317 })
+  const goal = async (as: typeof OWNER) => (await ask('/advertising/campaigns/words/settings', as)).json as Record<string, unknown>
+  expect((await goal(OWNER)).targetAcos).toBe(0.317); expect(await goal(NOBODY)).not.toHaveProperty('targetAcos')
 })
