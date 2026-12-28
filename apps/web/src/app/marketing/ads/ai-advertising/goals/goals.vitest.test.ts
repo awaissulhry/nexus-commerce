@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsGoalLine, AdsGoalPlan } from '@nexus/shared/ads-goals'
 import { fromOld } from './address'
-import { autoWhy, chosen, daysOf, doingOf, heldStep, modeRequest, modesWords, NO_RANGE, sumOf, workingOf, worksAt } from './goalWords'
+import { autoWhy, chosen, daysOf, doingOf, FOUR, fourKept, heldStep, modeRequest, modesWords, NO_RANGE, sumOf, workingOf, worksAt } from './goalWords'
 
 const goal = (over: Partial<AdsGoalLine> = {}): AdsGoalLine => ({
   id: 'g1', planId: 'p1', name: 'Lamp Italy', aim: 'SALES', market: 'IT', currency: 'EUR', state: 'runs', product: { name: 'Lamp', imageUrl: null }, products: 1, mode: 'ASK', campaigns: [], planned: 0,
@@ -55,4 +55,8 @@ describe('the line of all goals together', () => {
     expect([all.budget.nowCents, all.numbers.spendCents, all.numbers.salesCents, all.numbers.acosPct, all.earnedCents, all.numbers.orders]).toEqual([undefined, undefined, undefined, undefined, undefined, 4])
   })
   it('a cost that nobody knows stays "not known"', () => expect(sumOf([line('g1'), line('g2', { earnedCents: null })], 'all', 'x').earnedCents).toBeNull())
+})
+
+it('the picture opens with all four numbers, and with two when this browser kept one or two', () => {
+  expect([JSON.stringify(FOUR), '["spend","sales","acos"]', '["spend","acos"]', '["orders"]', '["a","b","c"]', '{', null].map(fourKept)).toEqual([true, true, false, false, true, true, true])
 })
