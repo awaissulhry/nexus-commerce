@@ -47,6 +47,7 @@ import { LimitsWindow } from './LimitsWindow'
 import { APPROVALS, RULES } from './links'
 import { NotDone } from './NotDone'
 import { answer, keyword, ownKept } from './send'
+import { kindsFor } from './shopKinds'
 import { Judge, StepCells, StepLine } from './Steps'
 import { useQuestions } from './useQuestions'
 import { BigYes, goesAtOnce, YesBar } from './YesBar'
@@ -203,7 +204,9 @@ export function Suggestions() {
     : view !== 'waiting' ? <EmptyState title={view === 'quiet' ? 'Nothing is on quiet' : 'Nothing here in 30 days'} description={FOOT[view]} />
       : <EmptyState icon={<CircleCheckBig size={28} aria-hidden />} title={tab === 'other' ? 'No other questions today' : wide ? EMPTY.title : 'Nothing waits here'} description={tab === 'other' ? 'Here come questions about stock, products that compete with each other, and your share of the search.' : wide ? EMPTY.text : `${where.words}: all questions are answered. More may wait in other places.`}
         action={<span className="ads-row">{!wide && <Button onClick={where.clear}>Show all places</Button>}<Button onClick={() => setView('alone')}>See what Nexus did by itself</Button><Button asChild><AdsLink href={RULES}>Make a rule</AdsLink></Button></span>} />
-  const facts_ = <StepCells kinds={kindsRead.data?.kinds ?? null} error={!!kindsRead.error} only={kinds} onKind={setTab} head={!phone} onLimits={() => put({ win: 'limits-bid' }, true)} />
+  // How far Nexus goes, with the rules of the chosen shops alone.
+  const kindLines = kindsFor(kindsRead.data?.kinds ?? null, { amazon: amazon.on, ebay: ebay.on })
+  const facts_ = <StepCells kinds={kindLines} error={!!kindsRead.error} only={kinds} onKind={setTab} head={!phone} onLimits={() => put({ win: 'limits-bid' }, true)} />
 
   return (
     <AdsPage where title="Suggestions" subtitle="Nexus asks, you say yes or no. The most money stands first."
@@ -216,9 +219,10 @@ export function Suggestions() {
       {view === 'waiting' && s.news && <Banner tone="info" title={s.news.more ? `${plural(s.news.more, 'new question')} came in` : 'The questions changed'} action={<Button size="sm" onClick={lookAgain}><RefreshCw size={13} aria-hidden /> Show them</Button>}>The list stays as it is until you say so, so that no line jumps away under your hand.</Banner>}
       {answered && <Banner tone="info" title="This question was answered already, or it is not true any more" action={<Button size="sm" onClick={() => put({ open: null, view: 'you', tab: null })}>See what became of it</Button>} onDismiss={() => go(null)}>You came from a letter or a message that is older.</Banner>}
       {ruleIds && view === 'waiting' && known && <p className="ads-sub">Only the questions of {ofRule[0] ? `“${byName(ofRule[0])}”` : 'one rule'}. <Button size="xs" variant="link" onClick={() => put({ rule: null })}>Show all questions</Button></p>}
-      {view === 'alone' ? <Judge j={judgeRead.data} error={!!judgeRead.error} pick={help} onPick={(p) => put({ help: p })} onStep={(s) => void setJudge(s)} busy={judging} held={heldRules} />
+      {view === 'alone' && onlyEbay ? <p className="ads-sub">eBay is not judged yet: it tells its sales up to 30 days late. Planned: did it help, 30 days after each change of a rate.</p>
+        : view === 'alone' ? <Judge j={judgeRead.data} error={!!judgeRead.error} pick={help} onPick={(p) => put({ help: p })} onStep={(s) => void setJudge(s)} busy={judging} held={heldRules} />
         : tab === 'all' ? (phone ? <Disclosure summary="What may Nexus do alone?">{facts_}</Disclosure> : facts_)
-          : <StepLine kind={tab} k={kindsRead.data?.kinds.find((k) => k.kind === tab) ?? null} error={!!kindsRead.error} onLimits={() => put({ win: `limits-${tab}` }, true)} onAlone={() => setView('alone')} />}
+          : <StepLine kind={tab} k={kindLines?.find((k) => k.kind === tab) ?? null} error={!!kindsRead.error} onLimits={() => put({ win: `limits-${tab}` }, true)} onAlone={() => setView('alone')} />}
       {!allBroken && broken.length > 0 && view !== 'alone' && <NotRead what={listOf(broken.map((b) => FROM_WORDS[b.from])).replace(/^./, (x) => x.toUpperCase())} onRetry={s.again}>They are not in this list. This does not mean that none waits.</NotRead>}
       {s.reading.length > 0 && !nothingYet && view !== 'alone' && <p className="ads-sub" role="status">Still reading {listOf(s.reading.map((p) => FROM_WORDS[p.from]))}…</p>}
 
@@ -251,7 +255,7 @@ export function Suggestions() {
       {change && <ChangeWindow c={change} ids={aloneOrder.current()} onGo={(id) => put({ open: id })} onClose={() => go(null)} held={held} onDone={wentBack} />}
       {result && <NotDone went={wentWell} lines={notDone.map((id) => { const a = s.kept.get(id)!, t = told.get(id)!; return { ask: a, told: t, own: own(t.seen ?? a) } })} onLook={() => { setResult(false); settle(); s.again() }} onAgain={s.big?.say === 'yes' ? (asks) => { setResult(false); if (asks.some(goesAtOnce)) setSure(asks); else void yes(asks, true) } : null} />}
       {sure && <BigYes asks={sure} onClose={() => { setSure(null); setResult(true) }} onYes={(asks) => { setSure(null); void yes(asks, true) }} />}
-      {limits && <LimitsWindow kind={limits} onKind={(k) => put({ win: `limits-${k}` })} kinds={kindsRead.data?.kinds ?? null} error={kindsRead.error} onRetry={() => kindsRead.again()} asks={all.filter(open_)} held={heldRules} onClose={() => put({ win: null })} onAuto={(rule, kind) => { put({ win: null }); setAloneRule({ rule, kind }) }} onSaid={(title, bad) => setSaid({ tone: bad ? 'danger' : 'success', title })} onChanged={() => { kindsRead.again(); s.again() }} />}
+      {limits && <LimitsWindow kind={limits} onKind={(k) => put({ win: `limits-${k}` })} kinds={kindLines} error={kindsRead.error} onRetry={() => kindsRead.again()} asks={all.filter(open_)} held={heldRules} onClose={() => put({ win: null })} onAuto={(rule, kind) => { put({ win: null }); setAloneRule({ rule, kind }) }} onSaid={(title, bad) => setSaid({ tone: bad ? 'danger' : 'success', title })} onChanged={() => { kindsRead.again(); s.again() }} />}
       {aloneRule && <AloneWindow rule={aloneRule.rule} kind={aloneRule.kind} judge={judgeRead.data} held={heldRules} onClose={() => setAloneRule(null)} onLimits={() => { const { kind } = aloneRule; setAloneRule(null); put({ win: `limits-${kind}` }, true) }} onDone={(title) => { setAloneRule(null); kindsRead.again(); setSaid({ tone: 'success', title }) }} />}
       {pausing && <Modal open onClose={() => setPausing(null)} size="sm" title={`Pause “${pausing.name}”?`} subtitle={pausing.campaign?.name} footer={<><Button onClick={() => setPausing(null)}>Cancel</Button><Button variant="primary" disabled={busy} onClick={() => void byHand(pausing, { status: 'PAUSED', applyImmediately: true }, `“${pausing.name}” is paused.`)}>Pause it</Button></>}><p>It stops at Amazon at once, until you start it again. The lowest bid does almost the same: the ad stays on and costs almost nothing.</p></Modal>}
       {ebayLook && <Modal open onClose={() => setEbayLook(false)} size="sm" title="Let the eBay rules look now too?" subtitle="They look by themselves once a day." footer={<><Button onClick={() => setEbayLook(false)}>Not now</Button><Button variant="primary" disabled={doing === 'ebay'} onClick={() => void letEbayLook()}><Swap now={doing === 'ebay' ? 'Looking…' : 'Let them look'} all={['Looking…', 'Let them look']} /></Button></>}><p>{ebayAuto ? `${plural(ebayAuto, 'eBay rule')} ${ebayAuto === 1 ? 'is' : 'are'} on Auto and may change rates or bids at eBay at once. ` : 'None of them is on Auto, so nothing changes at eBay. '}The others only ask. The questions of Amazon were read again already.</p></Modal>}
