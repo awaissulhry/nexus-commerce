@@ -413,6 +413,14 @@ export function pageCarriers(rows: readonly Pick<ShipRow, 'carrierCode'>[], gone
   const left = [...gone.keys()].filter((code) => !here.some((c) => c.code === code))
   return byCarrier([...rows, ...left.map((carrierCode) => ({ carrierCode }))]).map((c) => (left.includes(c.code) ? { ...c, count: 0, text: parcelWords(0) } : c))
 }
+/**
+ * Do more parcels of the carriers that just left stay behind? The list still holds the ones that left until it is read again:
+ * they do not count, or the notice would come for a moment and push the page down and up.
+ */
+export function moreOfSame(left: readonly Pick<ShipRow, 'id' | 'carrierCode'>[], rows: readonly Pick<ShipRow, 'id' | 'carrierCode'>[]): boolean {
+  const ids = new Set(left.map((r) => r.id)), codes = new Set(left.map((r) => r.carrierCode))
+  return rows.some((r) => codes.has(r.carrierCode) && !ids.has(r.id))
+}
 /** The carriers that need a pickup today, for step 2: with parcels, and not the own courier (one that is recorded for it counts). */
 export const needsPickup = (l: Pick<LaneView, 'code' | 'parcels' | 'pickup'>): boolean => l.parcels > 0 && (l.code !== OWN_COURIER || !!l.pickup)
 export const NO_BOOK_OWN = 'Nexus books no pickup for your own courier: ask it to come yourself'

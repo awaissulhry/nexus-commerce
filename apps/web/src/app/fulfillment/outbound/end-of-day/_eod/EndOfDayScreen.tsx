@@ -62,7 +62,7 @@ import { whenInSentence } from '../../../_lib/whenWords'
 import { closeDay, readPickups, readPrinted, readToday, readWarehouses, type PickupsByCarrier, type Read } from './endOfDayApi'
 import {
   BOOK_ONLY_SENDCLOUD, CLOSED_BODY, KEYS_WORDS, NOTHING_PRINTED, NOTHING_TODAY, OWN_COURIER, PAGE_TITLE, PHONE_ROWS, POLL_MS, STEP_WORDS,
-  byCarrier, carrierCards, closeView, closedTitle, daySubtitle, handoverHeld, handoverNote, lanes as lanesOf, needsPickup, ownCourierCount, pageCarriers, parcelWords, phoneMoreWords, printedView, shipAsides, shipAsks,
+  byCarrier, carrierCards, closeView, closedTitle, daySubtitle, handoverHeld, handoverNote, lanes as lanesOf, moreOfSame, needsPickup, ownCourierCount, pageCarriers, parcelWords, phoneMoreWords, printedView, shipAsides, shipAsks,
   shipHeld, shipPlan, shippedTitle, todayBar, todayPickups, type PrintedFilter, type TodayAnswer,
 } from './endOfDayModel'
 import { printHandover } from './handover'
@@ -336,7 +336,7 @@ export default function EndOfDayScreen() {
     />
   ) : null
   // The card of the carrier says it ("2 shipped") and has the list; a banner only when more of that carrier's parcels stay.
-  const doneBanner = done && view.shown.length > 0 && done.rows.some((r) => rows.some((x) => x.carrierCode === r.carrierCode)) ? (
+  const doneBanner = done && view.shown.length > 0 && moreOfSame(done.rows, rows) ? (
     <Banner tone="success" title={shippedTitle(done.count)} onDismiss={() => setDone(null)}
       action={<Button size="sm" variant="secondary" className={touch} onClick={() => printList(done.rows, null)}><Printer size={13} aria-hidden /> Print handover list</Button>}>
       They moved to In transit. {done.line}

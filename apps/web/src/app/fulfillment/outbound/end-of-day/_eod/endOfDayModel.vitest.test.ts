@@ -4,7 +4,7 @@ import type { ShipRow } from '../../shipments/_ship/shipmentsModel'
 import { VOID_UNSURE } from '../../shipments/_ship/printedModel'
 import {
   PICKED_UP_NOTE, axisGap, axisMarkers, byCarrier, carrierCards, closeView, closedTitle, daySubtitle, handoverHeld, handoverNote, isSameDay, isTodayPickup,
-  lanes, laneNow, needsPickup, nextPickup, outsideWords, ownCourierCount, pageCarriers, phoneMoreWords, pickedUpBody, pickupCarriers, printedView, shipAsides, shipAsks, shipHeld, shipPlan, shippedTitle, todayBar, todayPickups,
+  lanes, laneNow, needsPickup, nextPickup, outsideWords, ownCourierCount, moreOfSame, pageCarriers, phoneMoreWords, pickedUpBody, pickupCarriers, printedView, shipAsides, shipAsks, shipHeld, shipPlan, shippedTitle, todayBar, todayPickups,
 } from './endOfDayModel'
 import { readPrinted } from './endOfDayApi'
 import { handoverHtml } from './handover'
@@ -211,6 +211,12 @@ describe('end of day — step 3, handover list', () => {
     expect(handoverHeld(plan([parcel('1', 'SENDCLOUD')]), true)).toBeNull()
     expect(handoverHeld(plan([]), true)).toBe('No parcel for this carrier')
     expect(handoverHeld(plan([parcel('1', 'SENDCLOUD', { voidUnconfirmed: true })]), true)).not.toBeNull()
+  })
+  it('🔴 the notice comes only when more parcels of the carrier stay: not for a moment, while the list still holds the ones that left', () => {
+    const p = (id: string, carrierCode: string) => ({ id, carrierCode })
+    expect(moreOfSame([p('1', 'MANUAL')], [p('1', 'MANUAL'), p('2', 'SENDCLOUD')])).toBe(false)
+    expect(moreOfSame([p('1', 'MANUAL')], [p('2', 'SENDCLOUD')])).toBe(false)
+    expect(moreOfSame([p('1', 'MANUAL')], [p('1', 'MANUAL'), p('3', 'MANUAL')])).toBe(true)
   })
   it('the step says which lists were printed; it never holds the day', () => {
     expect(closeView(NOW, 0, [], ['Sendcloud']).steps[2]).toEqual({ id: 'handover', label: 'Handover list printed', detail: 'Sendcloud', state: 'done' })
