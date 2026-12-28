@@ -26,6 +26,9 @@ describe('two numbers with their names: the one in force first, the other one be
     expect(l).toMatchObject({ second: null, safe: null, held: 'no_rate' }); expect(leavesWords(l)).toBe('A sale leaves 52% for ads. The tax in the price is not taken off: Nexus does not know it.'); expect(besideWords(l)).toBe('tax not known')
   })
   it('prices without a tax: both are the same, so there is one, and a goal can be counted', () => { const l = limitsFrom(40, { withTax: 40, withoutTax: 40, held: 'off' })!; expect(l).toEqual({ first: 40, second: null, firstIs: 'without_tax', safe: 40, held: null }); expect(besideWords(l)).toBeNull() })
+  it('🔴 nothing is left with the tax and without it: one number, and no word about the tax, whether the switch is on or off', () => {
+    for (const held of ['off', null] as const) { const l = limitsFrom(0, { withTax: 0, withoutTax: 0, held })!; expect([leavesWords(l), losesWords(l, 'This product loses over'), besideWords(l)]).toEqual(['A sale leaves 0% for ads.', 'This product loses over 0%.', null]) }
+  })
   it('not known, or not for this person: nothing', () => { expect(limitsFrom(null, off)).toBeNull(); expect(limitsFrom(undefined, undefined)).toBeNull() })
   it('one piece says the same as an answer', () => {
     expect(limitsOf({ todayPct: 52.3, withoutTaxPct: 41.8, held: 'off' })).toEqual(limitsFrom(52.3, off)); expect(limitsOf({ todayPct: 52.3, withoutTaxPct: 41.8, held: null })).toEqual(limitsFrom(41.8, on)); expect(limitsOf({ todayPct: 52.3, withoutTaxPct: 41.8, held: 'not_proven' })).toEqual(limitsFrom(52.3, waits))

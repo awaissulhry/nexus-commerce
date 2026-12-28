@@ -49,7 +49,8 @@ export function lossSaid(l: Limits | null): string | null {
   return `${one ? `One ${of}` : `${count} ${of}s`} here ${one ? 'loses' : 'lose'} money; ${l.firstIs === 'with_tax' ? 'today Nexus' : 'the number with the tax'} does not count ${one ? 'that loss' : 'those losses'}.`
 }
 const other = (l: Limits): string => (l.second === null ? '' : ` ${l.firstIs === 'with_tax' ? 'Without' : 'With'} the tax: ${percent(l.second, 0)}.`) + (l.loses ? ` ${lossSaid(l)}` : '') + (l.held && YET[l.held] ? ` ${YET[l.held]}` : '')
-const named = (l: Limits): string => (l.firstIs === 'without_tax' ? ', without the tax' : l.second === null ? `. ${NOT_OFF}` : '')
+/** Both the same (prices without a tax, or nothing is left either way): one number, and no word about the tax. */
+const named = (l: Limits): string => (l.held === 'no_rate' ? `. ${NOT_OFF}` : l.second !== null && l.firstIs === 'without_tax' ? ', without the tax' : '')
 /** "A sale leaves 52% for ads. Without the tax: 42%." */
 export const leavesWords = (l: Limits): string => `A sale leaves ${percent(l.first, 0)} for ads${named(l)}.${other(l)}`
 /** "Loses money over 52%. Without the tax: 42%." */
