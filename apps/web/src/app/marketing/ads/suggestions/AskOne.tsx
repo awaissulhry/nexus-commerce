@@ -18,7 +18,7 @@ import { NEEDS_MONEY } from '../_shared/whole'
 import { DaysGraph } from '../_today/DaysGraph'
 import { valueWords } from '../_today/values'
 import { acosOf, boxStart, byWords, hiddenNext, KIND_LABEL, monthWords, nameWords, nextWords, noYesWords, ownOf, proofOf, shopName, volumeOf, whereWords, yesDoes, yesNotes, yesWord } from './ask'
-import { APPROVALS, askerHref, placeHref } from './links'
+import { APPROVALS, askerHref, groupHref, placeHref } from './links'
 import type { Told } from './send'
 
 export interface AskOneProps {
@@ -39,11 +39,11 @@ const BEFORE: Readonly<Partial<Record<AdsTodayAsk['does'], string>>> = { bid: 'B
 export function AskOne({ a, ids, onGo, onClose, tab, onTab, text, onText, heldYes, held, told: said, onYes, onNo, quiet, onAlone, more }: AskOneProps) {
   // It moved: nothing was sent, so the question is open again, with its new numbers.
   const told = said?.fresh ? undefined : said, quick = a.atOnce || a.channel === 'ebay'
-  const { own, bad } = ownOf(a, text), no = noYesWords(a), month = monthWords(a), volume = volumeOf(a), n = a.numbers, proof = proofOf(a), who = askerHref(a), at = placeHref(a), eur = a.next?.unit === 'money', start = Number(boxStart(a)), value = Number((text ?? boxStart(a)).replace(',', '.')), asked = a.from === 'asked'
+  const { own, bad } = ownOf(a, text), no = noYesWords(a), month = monthWords(a), volume = volumeOf(a), n = a.numbers, proof = proofOf(a), who = askerHref(a), at = placeHref(a), inGroup = groupHref(a), eur = a.next?.unit === 'money', start = Number(boxStart(a)), value = Number((text ?? boxStart(a)).replace(',', '.')), asked = a.from === 'asked'
   return (
     <DetailModal open onClose={onClose} title={nameWords(a)} subtitle={whereWords(a)} nav={{ ids, current: a.id, onGo, noun: 'question' }} activeTab={tab} onTabChange={onTab}
       meta={<><Tag tone="info">{KIND_LABEL[a.kind]}</Tag><Tag>{channelName(a.channel, [])}{a.market ? ` ${marketName(a.market)}` : ''}</Tag><Tag>{byWords(a)}</Tag>{a.strong === 'high' && <Tag tone="warning">High</Tag>}</>}
-      actions={<>{who && <Button size="sm" asChild><AdsLink href={who}>{a.by.kind === 'goal' ? 'Open the goal' : 'Open the rule'}</AdsLink></Button>}{at && <Button size="sm" asChild><AdsLink href={at}>Open the campaign</AdsLink></Button>}</>}
+      actions={<>{who && <Button size="sm" asChild><AdsLink href={who}>{a.by.kind === 'goal' ? 'Open the goal' : 'Open the rule'}</AdsLink></Button>}{at && <Button size="sm" asChild><AdsLink href={at}>Open the campaign</AdsLink></Button>}{inGroup && <Button size="sm" asChild><AdsLink href={inGroup}>Open the ad group</AdsLink></Button>}</>}
       tabs={[{ id: 'why', label: 'The question' }, { id: 'numbers', label: 'All numbers' }, { id: 'before', label: 'Earlier' }]}
       footer={asked ? <><span className="ads-sub">{no}</span><span className="ads-grow" /><Button variant="primary" asChild><Link href={APPROVALS} target="_blank">Open Approvals</Link></Button></> : told ? <><span className={told.ok ? 'ads-sub' : 'ads-t-bad'}>{told.words}{told.note ? `. ${told.note}` : ''}</span><span className="ads-grow" /><Button variant="primary" onClick={onClose}>Close</Button></> : <>
         <Menu triggerProps={{ className: 'nds-btn', disabled: !!held }} label={<><VolumeX size={14} aria-hidden /> Quiet</>} items={quiet} />

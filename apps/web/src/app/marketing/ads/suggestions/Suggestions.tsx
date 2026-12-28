@@ -37,7 +37,7 @@ import { titleOf, underOf } from '../_today/change'
 import { useAddress } from '../_today/useAddress'
 import { listOf, plural } from '../_today/values'
 import { AloneWindow } from './AloneWindow'
-import { ALL, byName, chosen, fromOld, grouped, isChosen, KIND_LABEL, nameWords, noYesWords, ownOf, partOf, searchIn, STRONG, whereWords, type Choice, type Group } from './ask'
+import { ALL, byName, chosen, fromOld, grouped, isChosen, keyDoes, KIND_LABEL, linkedToNothing, nameWords, noYesWords, ownOf, partOf, searchIn, STRONG, whereWords, type Choice, type Group } from './ask'
 import { AskOne } from './AskOne'
 import { doneCols, waitingCols, type Hands } from './cols'
 import { columnsBefore } from './columnsBefore'
@@ -101,6 +101,8 @@ export function Suggestions() {
       wanted.current[k] = null; setChoice((c) => ({ ...c, [k]: [name] })); put({ [k === 'group' ? 'adGroup' : k]: null, ...(k === 'product' ? { line: null } : {}) })
     }
   }, [all, put])
+  // Nothing waits for the one of the link: say so, or the whole list looks like its answer.
+  const [seenNone, setSeenNone] = useState(false), noneOf = !seenNone && !nothingYet && s.reading.length === 0 && broken.length === 0 ? linkedToNothing(wanted.current, all) : null
   const ofRule = useMemo(() => (ruleIds ? all.filter((a) => a.by.id === ruleIds) : all), [all, ruleIds]), inTab = useMemo(() => (tab === 'all' ? ofRule : ofRule.filter((a) => a.kind === tab)), [ofRule, tab])
   const rows = useMemo(() => { const x = inTab.filter((a) => chosen(a, choice)); return view === 'waiting' ? grouped(x, group) : x }, [inTab, choice, group, view])
   const open_ = useCallback((a: AdsTodayAsk) => !told.get(a.id)?.ok, [told]), waiting = useMemo(() => rows.filter(open_), [rows, open_]), picked = useMemo(() => waiting.filter((a) => !off.has(a.id) && a.from !== 'asked'), [waiting, off])
@@ -152,7 +154,7 @@ export function Suggestions() {
   const [judging, setJudging] = useState(false)
   const setJudge = async (s: AdsTodayStep) => { setJudging(true); const mode = { OFF: 'OFF', WATCH: 'OBSERVE', ASK: 'PROPOSE', AUTO: 'AUTO' }[s], { status, body } = await post({ method: 'POST', path: '/api/advertising/automation/engine-switch/auto-undo', body: { mode, confirm: true } }).catch(() => ({ status: 0, body: {} as Record<string, unknown> })); setJudging(false); if (status >= 200 && status < 300) judgeRead.again(); else setSaid({ tone: 'danger', title: 'The switch did not move', more: serverWords((body as { error?: string }).error, { status }) }) }
 
-  // ── the keys: J K move, A yes, E no, P quiet ──
+  // ── the keys: J K move, A yes, E no, P quiet; in the lists of what was answered R asks again ──
   const table = useRef<GridApi<AdsTodayAsk> | null>(null)
   // The rows are the same after an answer: only these cells say something new.
   const drawn = [s.canStop.length, busy, held, stopped, rows.filter((a) => ownOf(a, text[a.id]).bad).length].join('|')
@@ -163,16 +165,18 @@ export function Suggestions() {
   const keys = useRef<(k: string) => void>(() => {})
   keys.current = (k) => {
     const g = table.current
-    if (!g || view !== 'waiting' || one || win || busy || aloneRule || pausing) return
+    const does = keyDoes(k, view)
+    if (!g || !does || one || win || busy || aloneRule || pausing) return
     const at = g.getFocusedCell()?.rowIndex ?? -1, a = at >= 0 ? g.getDisplayedRowAtIndex(at)?.data : undefined
-    if (k === 'j' || k === 'k') { const last = g.getDisplayedRowCount() - 1, next = Math.min(last, Math.max(0, at < 0 ? 0 : at + (k === 'j' ? 1 : -1))), size = g.paginationGetPageSize(); if (last < 0) return; g.paginationGoToPage(Math.floor(next / size)); g.ensureIndexVisible(next); g.setFocusedCell(next, 'name'); return }
+    if (does === 'next' || does === 'back') { const last = g.getDisplayedRowCount() - 1, next = Math.min(last, Math.max(0, at < 0 ? 0 : at + (does === 'next' ? 1 : -1))), size = g.paginationGetPageSize(); if (last < 0) return; g.paginationGoToPage(Math.floor(next / size)); g.ensureIndexVisible(next); g.setFocusedCell(next, 'name'); return }
+    if (does === 'again') { if (a && !held) void wake([a]); return }
     if (!a || !open_(a) || held || a.from === 'asked') return
-    if (k === 'a' && !noYesWords(a) && !stopped && !ownOf(a, text[a.id]).bad) yesOne(a)
-    if (k === 'e') void say('no', [a])
-    if (k === 'p') void say('quiet', [a], 7)
+    if (does === 'yes' && !noYesWords(a) && !stopped && !ownOf(a, text[a.id]).bad) yesOne(a)
+    if (does === 'no') void say('no', [a])
+    if (does === 'quiet') void say('quiet', [a], 7)
   }
   useEffect(() => {
-    const on = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; if (e.metaKey || e.ctrlKey || e.altKey || t?.closest('input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox]')) return; const k = e.key.toLowerCase(); if ('jkaep'.includes(k) && k.length === 1) { e.preventDefault(); keys.current(k) } }
+    const on = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; if (e.metaKey || e.ctrlKey || e.altKey || t?.closest('input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox]')) return; const k = e.key.toLowerCase(); if ('jkaepr'.includes(k) && k.length === 1) { e.preventDefault(); keys.current(k) } }
     window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on)
   }, [])
 
@@ -213,6 +217,7 @@ export function Suggestions() {
       {held && <Banner tone="info" title="You may look, but not answer">{held}.</Banner>}
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner>}
       {view === 'waiting' && s.news && <Banner tone="info" title={s.news.more ? `${plural(s.news.more, 'new question')} came in` : 'The questions changed'} action={<Button size="sm" onClick={lookAgain}><RefreshCw size={13} aria-hidden /> Show them</Button>}>The list stays as it is until you say so, so that no line jumps away under your hand.</Banner>}
+      {noneOf && <Banner tone="info" title={`Nothing in this list is about ${noneOf}`} onDismiss={() => { wanted.current = { campaign: null, group: null, portfolio: null, product: null }; setSeenNone(true); put({ campaign: null, adGroup: null, portfolio: null, product: null, line: null }) }}>Your link asked for it. You see everything else here.</Banner>}
       {answered && <Banner tone="info" title="This question was answered already, or it is not true any more" action={<Button size="sm" onClick={() => put({ open: null, view: 'you', tab: null })}>See what became of it</Button>} onDismiss={() => go(null)}>You came from a letter or a message that is older.</Banner>}
       {ruleIds && view === 'waiting' && known && <p className="ads-sub">Only the questions of {ofRule[0] ? `“${byName(ofRule[0])}”` : 'one rule'}. <Button size="xs" variant="link" onClick={() => put({ rule: null })}>Show all questions</Button></p>}
       {view === 'alone' ? <Judge j={judgeRead.data} error={!!judgeRead.error} pick={help} onPick={(p) => put({ help: p })} onStep={(s) => void setJudge(s)} busy={judging} held={heldRules} />
@@ -237,9 +242,9 @@ export function Suggestions() {
                 <span className="ads-t-keys">Keys: <kbd className="nds-kbd">J</kbd> <kbd className="nds-kbd">K</kbd> move · <kbd className="nds-kbd">A</kbd> yes · <kbd className="nds-kbd">E</kbd> no · <kbd className="nds-kbd">P</kbd> quiet</span></div>
               {elsewhere > 0 && (tab === 'all' || tab === 'other') && <p className="ads-sub ads-t-else">{plural(elsewhere, 'more question')} {elsewhere === 1 ? 'waits' : 'wait'} in Nexus Commerce. <Link className="ads-link" href={APPROVALS} target="_blank">Open Approvals <ExternalLink size={12} aria-hidden className="ads-t-out" /></Link></p>}
             </div>
-              : <ListCard<AdsTodayAsk> key={view} noun={NOUN[view][0]} one={NOUN[view][1]} rows={rows} total={inTab.length} cols={dcols} searchIn={searchIn} remember={`today-${view}`} kind="two-line" searchWords="Search" views={VIEWS} view={view} onView={setView} filters={filters} more={moreFilters.filter((f) => !['money', 'strong'].includes(f.key))} onClear={clear} order={doneOrder} onOpen={(a) => go(a.id)} cardSub={whereWords} nothing={nothing}
+              : <ListCard<AdsTodayAsk> key={view} noun={NOUN[view][0]} one={NOUN[view][1]} rows={rows} total={inTab.length} cols={dcols} table={table} searchIn={searchIn} remember={`today-${view}`} kind="two-line" searchWords="Search" views={VIEWS} view={view} onView={setView} filters={filters} more={moreFilters.filter((f) => !['money', 'strong'].includes(f.key))} onClear={clear} order={doneOrder} onOpen={(a) => go(a.id)} cardSub={whereWords} nothing={nothing}
                 bulk={view === 'you' ? undefined : (list, done) => <Button size="sm" variant="primary" heldReason={held} disabled={busy} onClick={() => void wake(list).then(done)}><RotateCcw size={13} aria-hidden /> {view === 'quiet' ? 'Wake up' : 'Ask me again:'} {list.length}</Button>} />}
-      {view === 'alone' ? <p className="ads-sub">A bid can go back for 24 hours, a budget or a place for 7 days. The answer “did it help” comes after a week: then set the value by hand. {log.data && log.data.total > log.data.items.length && <><b>You see {log.data.items.length} of {log.data.total.toLocaleString('en-GB')}.</b> <Button size="xs" variant="link" onClick={() => setAlonePage(alonePage * 200 >= log.data!.total ? 1 : alonePage + 1)}>Show the next ones</Button> </>}<AdsLink className="ads-link" href="/marketing/ads/changelog">All changes, with the hourly plans</AdsLink></p> : view !== 'waiting' && known && <p className="ads-sub">{FOOT[view]}</p>}
+      {view === 'alone' ? <p className="ads-sub">A bid can go back for 24 hours, a budget or a place for 7 days. The answer “did it help” comes after a week: then set the value by hand. {log.data && log.data.total > log.data.items.length && <><b>You see {log.data.items.length} of {log.data.total.toLocaleString('en-GB')}.</b> <Button size="xs" variant="link" onClick={() => setAlonePage(alonePage * 200 >= log.data!.total ? 1 : alonePage + 1)}>Show the next ones</Button> </>}<AdsLink className="ads-link" href="/marketing/ads/changelog">All changes, with the hourly plans</AdsLink></p> : view !== 'waiting' && known && <p className="ads-sub">{FOOT[view]}{!phone && view !== 'you' && rows.length > 0 && <> <span className="ads-t-keys">Keys: <kbd className="nds-kbd">J</kbd> <kbd className="nds-kbd">K</kbd> move · <kbd className="nds-kbd">R</kbd> {view === 'quiet' ? 'wake up' : 'ask me again'}</span></>}</p>}
 
       {view === 'waiting' && known && <YesBar s={s} picked={picked} of={waiting.length} held={held} heldYes={held ?? stopped ?? (badOne ? `“${nameWords(badOne)}”: ${ownOf(badOne, text[badOne.id]).bad}` : null)} test={test} onYes={(asks) => void yes(asks, true)} onNo={() => void say('no', picked, null, true)} quiet={quiet((d) => void say('quiet', picked, d, true), false)}
         onStop={() => void stop(s.canStop.filter((w) => s.big!.ids.includes(w.id)))} onUndo={() => void undo(s.big!.ids.flatMap((id) => (told.get(id)?.ok ? s.kept.get(id) ?? [] : [])))} onGood={() => { if (notDone.length) setResult(true); else { settle(); s.again() } }} />}
