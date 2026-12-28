@@ -114,6 +114,8 @@
 /* In a table, a card and a sentence there is room to go on in the next line; a row of a grid has one line. */
 :is(td, .nds-cardlist-card, .ads-lpanel) .ads-lv :is(.nm, b) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .ads-lv i { flex: none; width: 10px; height: 10px; border-radius: var(--nds-radius-xs); background: var(--lv); }
+/* It only watches what stands in it: for the look it is not there. */
+.ads-as-is { display: contents; }
 .ads-table { container-type: inline-size; min-width: 0; }
 @container (max-width: 780px) {
   .ads-table:not([data-narrow]) > table, .ads-table:not([data-narrow]) tbody, .ads-table:not([data-narrow]) tr { display: block; width: 100%; }
