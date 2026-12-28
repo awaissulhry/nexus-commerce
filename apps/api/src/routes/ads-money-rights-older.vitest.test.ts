@@ -78,10 +78,12 @@ const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/blueprints/sources': [['money', '']],
   '/advertising/brand-metrics': [['none', '']],
   '/advertising/brand-metrics/debug': [['closed', '']],
-  '/advertising/budget-binding': [['none', '']],
+  '/advertising/budget-binding': [['closed', '']],
   '/advertising/budget-grid': [['closed', '?market=IT']],
   '/advertising/budget-grid/cursor': [['money', '?market=IT']],
   '/advertising/budget-schedules/:id': [['money', 'plan']],
+  '/advertising/suggestions': [['money', ''], ['money', '?status=applied']],
+  '/advertising/rank-release/enabled-orphans': [['money', '']],
   '/advertising/budget-manager': [['money', '']],
   '/advertising/budget-manager/campaigns': [['money', '?marketplace=IT']],
   '/advertising/budget-manager/enforcement': [['closed', '']],
@@ -248,7 +250,7 @@ const NOT_ASKED: Readonly<Record<string, string>> = {
 }
 const ALLOWED: Allowed = [...PRICE,
   ['/advertising/automation-rules', 'maxValueCentsEur', 'a limit that a person typed into the rule'], ['/advertising/automation-rules', 'actions[].bidEur', 'the start bid in a rule'],
-  ['/advertising/suggestions/count', 'families.budget', 'how many questions there are about budgets'], ['/advertising/harvest/preview', 'criteria.defaults.minSpendCents', 'the threshold a search starts with, the same for everybody'],
+  ['/advertising/suggestions', 'families.budget', 'how many questions there are about budgets'], ['/advertising/suggestions/count', 'families.budget', 'how many questions there are about budgets'], ['/advertising/harvest/preview', 'criteria.defaults.minSpendCents', 'the threshold a search starts with, the same for everybody'],
   ['/advertising/automation/playbook/capture', 'claude.budget', 'may Claude change it by itself: "ask"'],
   // Fixed words of Nexus, the same for every business: the lowest bid that Amazon takes, and what applies when nothing is set.
   ...['capture', 'compile'].map((k): [string, string, string] => [`/advertising/automation/playbook/${k}`, 'note', 'fixed words']), ['/advertising/automation/strategy/effective', 'markets[].fields[].readBy[]', 'fixed words'],
@@ -266,6 +268,10 @@ async function fillOlder(c: any): Promise<void> {
   // A goal of its own, and a schedule that has set a budget already.
   await c.campaign.update({ where: { id: 'words' }, data: { dynamicBidding: { targetAcos: 0.317 } } })
   await c.budgetSchedule.update({ where: { id: 'plan' }, data: { lastApplied: { words: { at: ago(1).toISOString(), state: 'applied', budget: 713.17, ownCents: 71_317, baseCents: 42_731 } } } })
+  // Bids that an old hourly plan left low; and what an engine wrote down after a yes: each kind of action has names of its own.
+  await c.campaign.update({ where: { id: 'cups' }, data: { bidsSuppressedAt: ago(9), bidsSuppressedBy: 'automation:rank-defend-old', bidsSuppressedFloorCents: 211 } })
+  await c.adTarget.update({ where: { id: 't-cups' }, data: { suppressedFromBidCents: 4_127, bidCents: 211 } })
+  await c.adsRuleSuggestion.update({ where: { id: 's2' }, data: { appliedResult: { ok: true, by: 'u1', output: { campaignId: 'words', newDailyBudget: 23.45, was: '713.17', wouldChange: '71→57 cents', outboundQueueId: 'q-1' }, override: { value: 427.31 }, error: 'payload value 71317 exceeds cap 60037', at: '2026-03-19T10:00:00.000Z' } } })
   // As the write gate says it: in cents, and with bare numbers.
   for (const reason of ['bid 7129¢ exceeds the 7121¢ ceiling (Campaign.maxBidCents on words)', 'payload value 71317 exceeds cap 60037']) await c.adWriteRefusal.create({ data: { deniedAt: 'value-cap', reason, marketplace: 'IT', campaignId: 'words', entityType: 'AD_TARGET', entityId: 't-words', payloadValueCents: 7_129, createdAt: ago(1) } })
   await c.adDrift.create({ data: { entityType: 'CAMPAIGN', entityId: 'words', marketplace: 'IT', entityName: 'Words', field: 'dailyBudget', ourValue: '713.17', amazonValue: '427.31', classification: 'EXTERNAL_CHANGE', firstDetectedAt: ago(2), lastDetectedAt: ago(1) } })
@@ -371,4 +377,15 @@ it('a campaign of the list with days, and its settings: no amount under a name o
   expect(OWN.filter((k) => !(k in all))).toEqual([]); expect(OWN.filter((k) => k in none)).toEqual([]); expect([none.name, none.clicks]).toEqual([all.name, all.clicks]); expect(await line(SPEND)).toMatchObject({ spend: all.spend, targetAcos: 0.317 })
   const goal = async (as: typeof OWNER) => (await ask('/advertising/campaigns/words/settings', as)).json as Record<string, unknown>
   expect((await goal(OWNER)).targetAcos).toBe(0.317); expect(await goal(NOBODY)).not.toHaveProperty('targetAcos')
+})
+
+it('🔴 what an engine wrote down after a yes: that it is done, by whom and when, and no number of it under any name', async () => {
+  const done = async (as: typeof OWNER) => ((await ask('/advertising/suggestions?status=applied', as)).json as { items: Array<{ id: string; appliedResult: object }> }).items.find((i) => i.id === 's2')!.appliedResult
+  expect(await done(OWNER)).toMatchObject({ output: { newDailyBudget: 23.45, was: '713.17', wouldChange: '71→57 cents' }, override: { value: 427.31 } }); expect(await done(SPEND)).toEqual(await done(OWNER))
+  expect(await done(NOBODY)).toEqual({ ok: true, by: 'u1', output: { campaignId: 'words', newDailyBudget: null, was: null, wouldChange: '…→…', outboundQueueId: 'q-1' }, override: { value: null }, error: 'payload value … exceeds cap …', at: '2026-03-19T10:00:00.000Z' })
+})
+it('🔴 bids that an old plan left low: which ones, and no bid', async () => {
+  const low = async (as: typeof OWNER) => ((await ask('/advertising/rank-release/enabled-orphans', as)).json as { items: Array<{ campaignId: string; floor: object; bids: Array<Record<string, unknown>> }> }).items, all = await low(OWNER), none = await low(NOBODY)
+  expect(all.find((i) => i.campaignId === 'cups')?.bids).toContainEqual(expect.objectContaining({ id: 't-cups', currentCents: 211, backCents: 4_127 }))
+  expect(none.map((i) => i.bids.map((b) => [b.id, 'currentCents' in b, 'backCents' in b]))).toEqual(all.map((i) => i.bids.map((b) => [b.id, false, false]))); expect(none.some((i) => 'floorCents' in i.floor)).toBe(false)
 })

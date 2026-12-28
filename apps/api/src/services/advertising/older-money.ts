@@ -26,7 +26,7 @@ export const OLDER_CLOSED: Readonly<Record<string, Rights>> = {
   // What a sale leaves, and the ads cost of all sales: with the cost beside it the sales can be counted.
   ...each<Rights>([SPEND, SALES, LEFT], ['summary', 'trends', 'target-acos', 'target-acos/fleet']),
   ...each<Rights>([SPEND], [
-    'campaigns/:id', 'budget-manager/enforcement', 'budget-grid', 'bid-grid', 'placements', 'placements/preview', 'profit/by-campaign', 'insights', 'reconcile', 'incrementality',
+    'campaigns/:id', 'budget-manager/enforcement', 'budget-binding', 'budget-grid', 'bid-grid', 'placements', 'placements/preview', 'profit/by-campaign', 'insights', 'reconcile', 'incrementality',
     'product-ads', 'reports/search-terms', 'reports/negative-keyword-candidates', 'coverage/scoreboard', 'coverage/contests', 'share-of-voice', 'keyword-tracker/term', 'apply-rules/cursor', 'suggestions/pricing', 'events', 'alerts', 'drift', 'schedules',
     'autopilot-plans', 'autopilot-plans/:id', 'autopilot-plans/:id/decisions', 'autopilot-plans/:id/backtest', 'keyword-actions/proposals', 'keyword-actions/ceilings',
     // Finished text: nothing can be taken out of the letter of the week, nor out of a stream.
@@ -43,6 +43,8 @@ export const OLDER_HIDDEN: Readonly<Record<string, { names: MoneyKeys; words?: t
     names: names(SPEND, ['spend', 'sales', 'sameSkuSales', 'otherSales', 'asp', 'ntbSales', 'kindleRoyalties', 'curBudgetUtilBudget', 'targetAcos', 'minBidCents', 'maxBidCents', 'minBudgetCents', 'maxBudgetCents', 'budgetBaselineCents']),
   },
   '/advertising/campaigns/:id/settings': { names: names(SPEND, ['targetAcos']) },
+  // Bids that an old hourly plan left low: what they are, and what they go back to.
+  '/advertising/rank-release/enabled-orphans': { names: names(SPEND, ['currentCents', 'backCents', 'floorCents']) },
   // The budgets it has set so far, before and after.
   '/advertising/budget-schedules/:id': { names: names(SPEND, ['lastApplied']) },
   '/advertising/budget-manager': { names: names(SPEND, ['daily', 'forecastSpendCents']) },

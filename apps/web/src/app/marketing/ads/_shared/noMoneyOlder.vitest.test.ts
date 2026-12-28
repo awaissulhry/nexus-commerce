@@ -1,6 +1,6 @@
 /**
- * Three places that ask an older read of the ads, for a person who may not see the money of the ads: the limits of a day, the sales that
- * only came from ads, and the letter of the week. The server closes the read, or leaves the amount out (apps/api,
+ * Four places that ask an older read of the ads, for a person who may not see the money of the ads: the limits of a day, the sales that
+ * only came from ads, the letter of the week, and the bids that an old hourly plan left low. The server closes the read, or leaves the amount out (apps/api,
  * services/advertising/older-money.ts); the page may not make "not set" or "no sale" of it, and its switch may not delete a limit.
  */
 import { act, createElement, type ReactElement, type ReactNode } from 'react'
@@ -26,6 +26,8 @@ beforeAll(() => {
     if (path.endsWith('/spend-ceilings')) return say({ ceilings: [{ ...limit, ...cap }] })
     if (path.endsWith('/write-refusals')) return say({ recordStarts: '2026-01-01', windowDays: 7, byKind: [], recent: [] })
     if (path.endsWith('/incrementality')) return page.sees ? say({ rows: [] }) : say({ error: NO, code: 'forbidden' }, 403)
+    if (path.endsWith('/enabled-orphans')) return say({ campaigns: 1, bids: 1, waitWhy: null, items: [{ campaignId: 'c', name: 'Lamp exact', marketplace: 'IT', reasons: [], floor: { by: null, byWords: 'an old plan', since: '2026-01-01T00:00:00.000Z' }, adGroups: 0, targets: 1, bids: [{ kind: 'target', id: 't', label: 'warm lamp', adGroup: 'Lamps', ...(page.sees ? { currentCents: 2, backCents: 139 } : {}) }] }] })
+    if (path.endsWith('/integrity')) return say({ clean: true, issues: 0, emptyGroups: [], doubleHeld: [], ungrouped: [], archivedHolding: [], missingCampaign: [] })
     if (path.endsWith('/digest/weekly')) return say({ window: { label: 'the last week' }, gates: { state: 'live', recipientCount: 2 } })
     return say({ error: `nobody expected ${path}` }, 503)
   })
@@ -61,5 +63,10 @@ describe('without the right to see the money of the ads', () => {
     const { MailWindow } = await import('../_overview/_windows/Small'), it = createElement(MailWindow, { held: null, onClose() {} }), links = () => find((e) => e.tagName.toLowerCase() === 'a' && /weekly\/preview/.test(e.getAttribute('href') ?? '')).length
     await draw(it, /2 people/); expect(links()).toBe(1)
     page.sees = false; expect(await draw(it, /2 people/)).toContain(NEEDS_MONEY); expect(links()).toBe(0)
+  }, 60_000)
+  it('🔴 the bids that an old plan left low: which ones, and "Hidden" where the bid stood', async () => {
+    const { LowWindow } = await import('../rules-automation/dayparting/_parts/Windows'), it = createElement(LowWindow, { board: { campaigns: [{ id: 'c', name: 'Lamp exact', currency: 'EUR' }], plans: [] }, onClose() {}, onDone() {}, onOpen() {} } as never)
+    const all = await draw(it, /warm lamp/); expect(all).toMatch(/1\.39/); expect(all).not.toMatch(/Hidden/)
+    page.sees = false; const none = await draw(it, /warm lamp/); expect(none.match(/Hidden/g)).toHaveLength(2); expect(none).not.toMatch(/NaN|undefined|€/)
   }, 60_000)
 })

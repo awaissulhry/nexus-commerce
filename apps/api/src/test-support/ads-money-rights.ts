@@ -112,7 +112,7 @@ export type Allowed = ReadonlyArray<[route: string, path: string, why: string]>
 export const PRICE: Allowed = [['', 'priceCents', 'the price in the shop: every buyer sees it']]
 
 /** A key that names money, or something that gives money away. */
-const NAMES_MONEY = /(Cents|Micros|Eur)$|^(acos|roas|tacos|acosPct|roasPct|marginPct|earns|earnsPct|losesOver|losesOverPct|cost|costs|spend|profit|revenue|budget|bid|cpc|cpa|money|dailyBudget|xCpa|bidPercentage|ratePct)$/
+const NAMES_MONEY = /(Cents|Micros|Eur|DailyBudget)$|^(acos|roas|tacos|acosPct|roasPct|marginPct|earns|earnsPct|losesOver|losesOverPct|cost|costs|spend|profit|revenue|budget|bid|cpc|cpa|money|dailyBudget|xCpa|bidPercentage|ratePct)$/
 /** The amounts of the business above, in cents: whatever an answer calls them. The price in the shop is not one of them. */
 const SPENT = [/* a day of all campaigns, with and without "Again" */ 39_286, 50_573, 71_317, 42_731, 31_337, 91_373, 3_371, 3_719, 4_127, 21_347, 17_939, 25_717, 13_931, 13_627, 11_813, 15_991, 14_243, 7_103, 13_711, 29_327, 611_953, 523_987, 114_047, 12_211, 81_799, 2_903, 42_694, 55_213, 5_009, 4_001, 10_471, 18_427, 66_119, 34_019, 45_007, 38_197, 60_037, 16_661]
 const LEFT = [20_317, 5_713, 101_917, 40_627, 33_527, 15_289, 24_654]

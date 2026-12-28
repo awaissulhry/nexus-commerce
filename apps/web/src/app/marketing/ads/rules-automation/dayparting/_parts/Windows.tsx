@@ -165,6 +165,8 @@ export function LowWindow({ board, onClose, onDone, onOpen }: { board: Board; on
   const phone = useCardList(), items = read.data?.items ?? [], [picks, setPicks] = useState<readonly string[] | null>(null), [see, setSee] = useState<string | null>(null), [ok, setOk] = useState(false), [all, setAll] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const yes = picks ?? items.map((i) => i.campaignId), wait = read.data?.waitWhy ?? null, open = see ?? items[0]?.campaignId ?? null, nameOf = (id: string) => board.campaigns.find((c) => c.id === id)?.name ?? id
   const currency = (id: string) => board.campaigns.find((c) => c.id === id)?.currency ?? null
+  // The server leaves a bid out for who may not see the money of the ads.
+  const bidWords = (v: number | undefined, id: string) => (v === undefined ? 'Hidden' : cents(v, currency(id)))
   const give = async () => {
     setBusy(true); setError('')
     const bad: string[] = []
@@ -196,7 +198,7 @@ export function LowWindow({ board, onClose, onDone, onOpen }: { board: Board; on
         {!read.data ? (read.error ? <NotRead what="The low bids" onRetry={() => void read.again()} /> : <Skeleton height={60} />) : items.map((l) => (
           <div className="ads-lowrow" key={l.campaignId}>
             <div className="ads-row"><Checkbox checked={yes.includes(l.campaignId)} onChange={(e) => setPicks(e.target.checked ? [...yes, l.campaignId] : yes.filter((x) => x !== l.campaignId))} label={<b>{l.name}</b>} /><span className="ads-sub" title={l.reasons.join('; ')}>{l.floor ? 'Put down by an old hourly plan' : 'Changed by an old hourly plan'}</span><span className="ads-grow" />{l.floor && <span className="ads-sub">Low since {whenSaid(l.floor.since)}</span>}<Button size="sm" aria-expanded={open === l.campaignId} onClick={() => setSee(open === l.campaignId ? '' : l.campaignId)}>{open === l.campaignId ? 'Hide the bids' : `See the ${n(l.bids.length, 'bid')}`}</Button></div>
-            {open === l.campaignId && <SummaryTable label={`Bids of ${l.name}`} columns={['Bid of', 'Now', 'Goes back to']} widths={phone ? ['46%', '22%', '32%'] : undefined} align={[undefined, 'right', 'right']} rows={l.bids.slice(0, all ? undefined : 8).map((b) => ({ id: b.id, cells: [b.kind === 'ad-group' ? `Standard bid of ${b.label}` : <Fragment key="n">{/^\S{1,14}$/.test(b.label) ? <span className="ads-keep">{b.label}</span> : b.label} · {b.adGroup}</Fragment>, cents(b.currentCents, currency(l.campaignId)), <b key="b">{cents(b.backCents, currency(l.campaignId))}</b>] }))} />}
+            {open === l.campaignId && <SummaryTable label={`Bids of ${l.name}`} columns={['Bid of', 'Now', 'Goes back to']} widths={phone ? ['46%', '22%', '32%'] : undefined} align={[undefined, 'right', 'right']} rows={l.bids.slice(0, all ? undefined : 8).map((b) => ({ id: b.id, cells: [b.kind === 'ad-group' ? `Standard bid of ${b.label}` : <Fragment key="n">{/^\S{1,14}$/.test(b.label) ? <span className="ads-keep">{b.label}</span> : b.label} · {b.adGroup}</Fragment>, bidWords(b.currentCents, l.campaignId), <b key="b">{bidWords(b.backCents, l.campaignId)}</b>] }))} />}
             {open === l.campaignId && l.bids.length > 8 && <Button size="sm" variant="link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${l.bids.length} bids`}</Button>}
           </div>
         ))}
