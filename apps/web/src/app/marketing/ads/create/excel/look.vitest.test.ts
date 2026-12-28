@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askedOf, asksCount, backOf, backParts, backSaid, fileSays, goesCount, goesNow, goesWords, linesOf, noteWords, resultOf, sentLine, tooMuch, valueWords, warningsOf, whatWords, type SentRow, type WireJob, type WireLook, type WireRow } from './look'
+import { askedOf, asksCount, backOf, backParts, backSaid, DROP_SAYS, fileSays, goesCount, goesNow, goesWords, linesOf, noteWords, resultOf, sentLine, tooMuch, valueWords, warningsOf, whatWords, type SentRow, type WireJob, type WireLook, type WireRow } from './look'
 
 const row = (rowIndex: number, p: Partial<WireRow> & { d?: Array<[string, string, string]> }): WireRow => ({ rowIndex, entity: 'Keyword', operation: 'Update', label: 'test jacket', status: 'UPDATE', ...p, diffs: (p.d ?? []).map(([field, current, next]) => ({ field, current, next })) })
 const look = (rows: WireRow[], p: Partial<WireLook> = {}): WireLook => {
@@ -15,6 +15,7 @@ describe('a file that is not taken', () => {
     for (const s of says) expect(s).not.toMatch(/ZIP|CSV|bulksheet|round-trip|README|template|undefined|Refused/)
     expect(says.map((s) => s.split('.')[0])).toEqual(['This is not a file of Excel', 'A file with macros (', 'The file is over 50 MB', 'The file has too many lines: 100,000 at most', 'The file has too many lines: 100,000 at most', 'This is not the file that Nexus made', 'This is not the file that Nexus made', 'Nexus cannot read this file', 'Nexus cannot read this file'])
     expect(fileSays('Another reason')).toBe('Another reason')
+    expect([DROP_SAYS.unsupported(), DROP_SAYS.tooLarge()]).toEqual(['This is not an .xlsx file. Open it in Excel, choose “Save as”, keep it as a new .xlsx file, and upload that one.', 'The file is over 50 MB. Download less at once, for example one market.'])
   })
 })
 

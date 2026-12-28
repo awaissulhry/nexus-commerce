@@ -156,6 +156,8 @@ const FILE_SAYS: ReadonlyArray<[RegExp, string]> = [
 ]
 /** Why a file was not taken, in words for the person who saved it. What nobody knew before stays as the server says it. */
 export const fileSays = (words: string): string => FILE_SAYS.find(([re]) => re.test(words))?.[1] ?? words
+/** The same words when the box says no by itself: of another kind, or too big. */
+export const DROP_SAYS = { unsupported: () => `This is not an .xlsx file. ${SAVE_NEW}.`, tooLarge: () => `${fileSays('over 50 MB')}.` }
 export const tooMuch = (list: readonly Breach[]): string[] => list.map((b) => TOO[b.metric]?.(count(b.value), count(b.limit)) ?? b.message)
 
 /** What Nexus noticed while it read the file. Its own sheets are in every file, and the mistakes stand in the yellow box. */

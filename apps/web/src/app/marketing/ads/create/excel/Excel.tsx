@@ -20,7 +20,7 @@ import { DoneCard } from './DoneCard'
 import { DownloadChoices } from './DownloadCard'
 import { EbayDownload, EbayLookCard, EbayUpload } from './EbayFile'
 import { BackWindow, FilesBefore, type BackAsk, type Files } from './FilesBefore'
-import { asksCount } from './look'
+import { asksCount, DROP_SAYS } from './look'
 import { LookCard, LotWindow, SendingCard } from './LookCard'
 import { getFile, saveBlob } from './useDownload'
 import { useEbayFile } from './useEbayFile'
@@ -97,7 +97,7 @@ function AmazonUpload({ run }: { run: FileRun }) {
   const p = run.phase
   if (p.at === 'start') return (
     <>
-      <FileDropzone onFiles={(f) => { if (f[0]) void run.upload(f[0]) }} accept=".xlsx" maxBytes={50 * 1024 * 1024} hint="An .xlsx file of up to 50 MB" />
+      <FileDropzone onFiles={(f) => { if (f[0]) void run.upload(f[0]) }} accept=".xlsx" maxBytes={50 * 1024 * 1024} hint="An .xlsx file of up to 50 MB" labels={DROP_SAYS} />
       {p.words && <Banner tone="danger" title="Not read">{p.words}{/[.!?]$/.test(p.words) ? '' : '.'}</Banner>}
       <p className="ads-small ads-sub">Paste lines in place of a file: only for eBay today. For Amazon: <Tag>Planned</Tag></p>
     </>
