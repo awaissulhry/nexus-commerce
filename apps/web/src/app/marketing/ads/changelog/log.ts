@@ -8,7 +8,7 @@ export const WHAT: ReadonlyArray<{ id: string; label: string; kinds: readonly st
   { id: 'new', label: 'New keyword', kinds: ['keyword_new', 'keywords', 'found'] }, { id: 'block', label: 'Blocked word', kinds: ['block', 'block_gone'] }, { id: 'onoff', label: 'On and off', kinds: ['status', 'kept_off', 'kept_off_over', 'kept_off_no'] }, { id: 'ads', label: 'Products and listings', kinds: ['product_new', 'ad_new', 'picture', 'listings_in', 'listings_out', 'matched', 'cost'] },
   { id: 'made', label: 'Campaign made or changed', kinds: ['campaign_new', 'group_new', 'portfolio_new', 'copied', 'name', 'portfolio', 'bidding_type', 'first_day', 'last_day', 'target_acos', 'limits_bid', 'limit_own', 'currency', 'locks'] }, { id: 'note', label: 'Note', kinds: ['note'] },
   { id: 'switch', label: 'Switch, rule or limit', kinds: ['rule_switch', 'may', 'stop_start', 'rule_level', 'helper', 'rule', 'schedule', 'limit', 'protected'] },
-  { id: 'other', label: 'Other', kinds: ['harvest_place', 'accepted', 'other'] },
+  { id: 'other', label: 'Other', kinds: ['page_one_saw', 'checked', 'harvest_place', 'accepted', 'other'] },
 ]
 /** What became of it. `bad`: held back or refused; `back`: taken back. */
 export const WENT_CHOICE: ReadonlyArray<{ id: string; label: string }> = [

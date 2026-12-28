@@ -38,7 +38,6 @@ interface Week { monday: string; digest: Digest; moves: { up: Move[]; down: Move
 const LEVEL: Readonly<Record<string, string>> = { OFF: 'Off', OBSERVE: 'Watch', SUGGEST: 'Ask me', PROPOSE: 'Ask me', AUTO: 'Auto' }
 const Delta = ({ v }: { v: number | null }) => (v == null ? <span className="ads-muted">–</span> : <span className={v >= 0 ? 'ads-t-good' : 'ads-t-bad'}>{v > 0 ? '+' : v < 0 ? '−' : ''}{Math.abs(v).toFixed(0)}%</span>)
 
-/** Clicks are counted once for all currencies of a shop: they stand in its first line. */
 export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Where; views: Array<{ value: string; label: string }>; asked: string | null; onWeek: (monday: string) => void; onView: (v: string) => void; held: string | null }) {
   const seesMoney = usePermission('financials.adspend.view'), list = useRead<{ weeks: AdsTodayWeek[] }>('/advertising/today/weeks'), weeks = list.data?.weeks ?? null, at = weeks?.find((w) => w.monday === asked) ?? weeks?.[0] ?? null
   const query = useSteadyQuery(where), days = at ? { from: at.monday, to: at.sunday } : null, markets = useSummary(query, days, 'market', !!at && where.ready), sum: AdsPlacesSummary | null = markets.data
