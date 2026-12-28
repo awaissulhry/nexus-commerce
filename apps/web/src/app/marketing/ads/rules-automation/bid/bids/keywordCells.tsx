@@ -45,6 +45,10 @@ type Cell = { data: KeywordRow; api?: unknown; context?: { current: KeywordDoing
 const num = 'nds-ag-cell ads-b-r', no = <span className="ads-muted">–</span>
 const euro = (p: { value: unknown; data?: KeywordRow }) => (typeof p.value === 'number' && p.data ? money(p.value, p.data.currency) : '')
 
+/** What only Amazon or its helpers say of a keyword. With eBay alone these columns would be empty from top to bottom. */
+const OF_AMAZON: ReadonlySet<string> = new Set(['suggested', 'auto', 'portfolio', 'brainAim', 'maxCpc', 'changes7d', 'lastChange', 'spark', 'goal'])
+export const columnsFor = (cols: ColDef<KeywordRow>[], onlyEbay: boolean): ColDef<KeywordRow>[] => (onlyEbay ? cols.filter((c) => !OF_AMAZON.has(c.colId ?? '')) : cols)
+
 /** Every column once. The names in `colId` are those of the page before: its saved views and column picks go on working. */
 export function keywordColumns(picks: ReadonlyMap<string, boolean>): ColDef<KeywordRow>[] {
   const off = (id: string) => ({ hide: picks.get(id) ?? true }), on = (id: string) => (picks.get(id) ? { hide: true } : {})

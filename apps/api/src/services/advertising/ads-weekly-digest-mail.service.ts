@@ -152,8 +152,10 @@ export function renderWeeklyDigest(d: WeeklyDigest): string {
   ${t.declined > 0 ? `<p style="margin:14px 0 0;color:#8a93a1;font-size:12px">
     ${t.declined.toLocaleString('en-IE')} runs were declined by the engine's own daily cap. That is the engine refusing itself, not a failure and not your decision — it is listed apart for that reason.
   </p>` : ''}
-  ${(d.delivery.failedWrites > 0 || d.delivery.deadLetters > 0) ? `<p style="margin:10px 0 0;color:#c0392b;font-size:12.5px">
-    ${d.delivery.failedWrites} write${d.delivery.failedWrites === 1 ? '' : 's'} Amazon refused${d.delivery.deadLetters > 0 ? ` · ${d.delivery.deadLetters} dead-lettered` : ''} this week.
+  ${d.delivery.failedWrites === null ? `<p style="margin:10px 0 0;color:#c0392b;font-size:12.5px">
+    How many changes Amazon refused this week could not be counted.
+  </p>` : (d.delivery.failedWrites > 0 || (d.delivery.deadLetters ?? 0) > 0) ? `<p style="margin:10px 0 0;color:#c0392b;font-size:12.5px">
+    ${d.delivery.failedWrites} write${d.delivery.failedWrites === 1 ? '' : 's'} Amazon refused${(d.delivery.deadLetters ?? 0) > 0 ? ` · ${d.delivery.deadLetters} dead-lettered` : ''} this week.
   </p>` : ''}
 
   <p style="margin:20px 0 0;color:#8a93a1;font-size:12px">

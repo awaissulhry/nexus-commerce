@@ -8,17 +8,17 @@
  *
  * One row per supplier the page's problems name, from ONE read of GET /fulfillment/suppliers/scorecards?period= (IB-8);
  * a supplier that list does not hold (not active, or an older API) is read alone from …/suppliers/:id/scorecard.
- * Fill rate is not sent by the server yet (BE-in-6): drawn "Coming later", never a made-up number.
+ * Fill rate = units received ÷ units expected on shipments that are received or closed; "—" while there is none.
  */
 import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
 import { Banner, Disclosure, SummaryTable } from '@/design-system/components'
-import { Button, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
+import { Button, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { withLock } from '../../../_shared/hidden/Hidden'
 import { readErrorOf } from '../_arrivals/arrivalsExtras'
 import {
-  FILL_RATE_LATER, SCORE_WINDOWS, scoreWindowOf, scorecardRow, scorecardsOf,
+  SCORE_WINDOWS, scoreWindowOf, scorecardRow, scorecardsOf,
   type ScoreWindow, type ScorecardAnswer,
 } from './reportModel'
 import s from './problems.module.css'
@@ -95,9 +95,7 @@ export function Scorecard({ suppliers, version }: { suppliers: readonly Scorecar
         r.defect,
         <span key="m" className={s.money}>{withLock(r.spend)}{r.spendSub && <span className="nds-summary-sub">{r.spendSub}</span>}</span>,
         String(r.open),
-        r.fill === null
-          ? <span key="f" title={FILL_RATE_LATER}><Tag tone="neutral">Coming later</Tag></span>
-          : <span key="f" className={s.money}>{r.fill}{r.fillSub && <span className="nds-summary-sub">{r.fillSub}</span>}</span>,
+        <span key="f" className={s.money}>{r.fill}{r.fillSub && <span className="nds-summary-sub">{r.fillSub}</span>}</span>,
       ],
     }]
   })
@@ -122,9 +120,6 @@ export function Scorecard({ suppliers, version }: { suppliers: readonly Scorecar
         <div className={s.dialog} aria-busy="true"><Skeleton height={14} /><Skeleton height={14} /><Skeleton height={14} /></div>
       ) : (
         <SummaryTable label={`Supplier scorecard, ${words}`} columns={COLUMNS} rows={rows} align={ALIGN} widths={WIDTHS} stackOnPhone />
-      )}
-      {answers && [...answers.values()].some((a) => a.fillRate === undefined) && (
-        <p className={s.muted}>Fill rate: {FILL_RATE_LATER.replace(/^Coming later: /, 'coming later — ')}</p>
       )}
     </Disclosure>
   )

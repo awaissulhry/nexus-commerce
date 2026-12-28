@@ -28,6 +28,7 @@
  */
 import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
+import { whenInSentence, type WhenOptions } from '../../_lib/whenWords'
 import type { BulkTarget, WriteOffFacts } from '../_overview/bulkModel'
 
 export const INSIGHTS_VIEWS = ['stockouts', 'slow-movers', 'write-offs'] as const
@@ -57,6 +58,8 @@ export interface InsightsParams {
   group: string[]
   /** Slow movers: "No movement in" at least this many days. */
   idle: number
+  /** Slow movers: only what somebody marked for write-off. */
+  marked: boolean
   /** Write-offs: the window in days. */
   woWindow: number
   page: number
@@ -64,7 +67,7 @@ export interface InsightsParams {
 }
 
 export const DEFAULT_INSIGHTS: InsightsParams = {
-  view: 'stockouts', window: 90, status: [], location: [], found: [], q: '', group: [], idle: 90, woWindow: 365, page: 1, pageSize: DEFAULT_PAGE_SIZE,
+  view: 'stockouts', window: 90, status: [], location: [], found: [], q: '', group: [], idle: 90, marked: false, woWindow: 365, page: 1, pageSize: DEFAULT_PAGE_SIZE,
 }
 
 const list = (raw: string | null) => [...new Set((raw ?? '').split(',').map((v) => v.trim()).filter(Boolean))]
@@ -90,13 +93,14 @@ export function parseInsightsParams(search: SearchInput): InsightsParams {
     q: (p.get('q') ?? '').trim(),
     group: pick(p.get('group'), SLOW_GROUPS),
     idle: oneOf(p.get('idle'), IDLE_DAYS, DEFAULT_INSIGHTS.idle),
+    marked: p.get('marked') === '1',
     woWindow: oneOf(p.get('woWindow'), WINDOWS, DEFAULT_INSIGHTS.woWindow),
     page: positive(p.get('page'), 1),
     pageSize: oneOf(p.get('pageSize'), PAGE_SIZES, DEFAULT_PAGE_SIZE),
   }
 }
 
-const OWN_KEYS = ['view', 'window', 'status', 'location', 'found', 'q', 'group', 'idle', 'woWindow', 'page', 'pageSize'] as const
+const OWN_KEYS = ['view', 'window', 'status', 'location', 'found', 'q', 'group', 'idle', 'marked', 'woWindow', 'page', 'pageSize'] as const
 
 export function serializeInsightsParams(s: InsightsParams, keep: SearchInput = ''): string {
   const p = toParams(keep)
@@ -110,6 +114,7 @@ export function serializeInsightsParams(s: InsightsParams, keep: SearchInput = '
   if (s.q) p.set('q', s.q)
   if (s.group.length) p.set('group', s.group.join(','))
   if (s.idle !== d.idle) p.set('idle', String(s.idle))
+  if (s.marked) p.set('marked', '1')
   if (s.woWindow !== d.woWindow) p.set('woWindow', String(s.woWindow))
   if (s.page > 1) p.set('page', String(s.page))
   if (s.pageSize !== d.pageSize) p.set('pageSize', String(s.pageSize))
@@ -119,12 +124,12 @@ export function serializeInsightsParams(s: InsightsParams, keep: SearchInput = '
 /** The filters on in the view shown (the count beside Clear). */
 export function filtersOn(s: InsightsParams): number {
   if (s.view === 'stockouts') return [s.q, s.status.length, s.location.length, s.found.length].filter(Boolean).length
-  if (s.view === 'slow-movers') return [s.q, s.group.length, s.idle !== DEFAULT_INSIGHTS.idle].filter(Boolean).length
+  if (s.view === 'slow-movers') return [s.q, s.group.length, s.idle !== DEFAULT_INSIGHTS.idle, s.marked].filter(Boolean).length
   return 0
 }
 
 export function cleared(s: InsightsParams): InsightsParams {
-  return { ...s, q: '', status: [], location: [], found: [], group: [], idle: DEFAULT_INSIGHTS.idle, page: 1 }
+  return { ...s, q: '', status: [], location: [], found: [], group: [], idle: DEFAULT_INSIGHTS.idle, marked: false, page: 1 }
 }
 
 /* ── Words ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -339,6 +344,11 @@ export interface Shelf { levelId: string; locationId: string; code: string; onHa
 export interface SlowAnswer { totals?: { allUnits?: number }; rows: ApiSlowMover[] }
 export interface KpisAnswer { totalStockValue?: number | null }
 
+/** What somebody marked for write-off (GET /stock/write-off-marks): a note, no stock is booked. */
+export interface WriteOffMark { productId: string; at: string; by: string | null; reason: string | null }
+/** "marked Today 09:20 by Anna Rossi · mould". */
+export const markWords = (m: WriteOffMark, when: WhenOptions = {}): string => [`marked ${whenInSentence(m.at, when)}${m.by ? ` by ${m.by}` : ''}`, m.reason].filter(Boolean).join(' · ')
+
 export interface SlowRow {
   id: string
   sku: string
@@ -354,11 +364,13 @@ export interface SlowRow {
   group: SlowGroup
   shelves: Shelf[]
   fba: number
+  mark: WriteOffMark | null
 }
 
 export const GROUP_WORDS: Record<SlowGroup, string> = { dormant: 'Dormant', slow: 'Slow', idle: 'Idle' }
 
-export function slowRows(items: readonly ApiSlowMover[]): SlowRow[] {
+export function slowRows(items: readonly ApiSlowMover[], marks: readonly WriteOffMark[] = []): SlowRow[] {
+  const markOf = new Map(marks.map((m) => [m.productId, m]))
   return items.map((r) => ({
     id: r.id,
     sku: r.sku,
@@ -371,6 +383,7 @@ export function slowRows(items: readonly ApiSlowMover[]): SlowRow[] {
     group: r.bucket === 'DORMANT' ? 'dormant' : r.bucket === 'SLOW' ? 'slow' : 'idle',
     shelves: r.shelves ?? [],
     fba: r.fbaUnits ?? 0,
+    mark: markOf.get(r.id) ?? null,
   }))
 }
 
@@ -380,9 +393,14 @@ export function filterSlow(rows: readonly SlowRow[], p: InsightsParams): SlowRow
   return rows
     .filter((r) => r.days == null || r.days >= p.idle)
     .filter((r) => !p.group.length || p.group.includes(r.group))
+    .filter((r) => !p.marked || !!r.mark)
     .filter((r) => !q || r.sku.toLowerCase().includes(q) || r.title.toLowerCase().includes(q))
     .sort((a, b) => (b.capital ?? -1) - (a.capital ?? -1) || (b.days ?? 1e9) - (a.days ?? 1e9))
 }
+
+/** A press on the tile "Marked for write-off": every marked one (so no group, and the fewest days); a second press puts the list back. */
+export const toggleMarked = (s: InsightsParams): InsightsParams =>
+  (s.marked ? { ...s, marked: false, idle: DEFAULT_INSIGHTS.idle, page: 1 } : { ...s, marked: true, group: [], idle: IDLE_DAYS[0], page: 1 })
 
 export interface SlowTiles { dormant: number; dormantCapital: Known; slow: number; slowCapital: Known; capital: Known; share: number | null; stockValueCents: number | null }
 

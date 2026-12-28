@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { adsPiece } from '@nexus/shared/ads-left'
 import type { AdsHappened, AdsProductColour, AdsStageLine } from '@nexus/shared/ads-products'
-import { doesLines, goalOf, goalPct, goneWords, happenedWords, lightWords, leavesAt, lineWords, partIn, pieceSteps, salesSteps, servedIn, tabOf, tryPrice, whyNotLeft } from './one'
+import { doesLines, goalOf, goalPct, goneWords, happenedWords, lightWords, leavesAt, lightsFor, lineWords, partIn, pieceSteps, salesSteps, servedIn, tabOf, tryPrice, whyNotLeft } from './one'
 import { goalLine, limitsOf } from '../../_shared/leaves'
 
 const l = (o: Partial<AdsStageLine>): AdsStageLine => ({ metric: 'daysInPhase', op: 'gte', value: 21, windowDays: null, now: 9, met: false, ...o })
@@ -21,3 +21,7 @@ describe('one piece', () => {
 it('the sizes of a colour', () => { const c: AdsProductColour = { name: 'Red', sizes: [{ name: 'M', units: 0, sharePct: 30 }, { name: 'L', units: 4, sharePct: 10 }] }; expect([servedIn(c), partIn(c), goneWords(c)]).toEqual([25, 40, 'M gone']); expect(servedIn({ name: 'x', sizes: [{ name: 'M', units: 1, sharePct: null }] })).toBeNull(); expect(goneWords({ ...c, sizes: [c.sizes[0]!] })).toBe('All sizes are gone') })
 it('what happened, in words', () => { const h = (o: Partial<AdsHappened>): AdsHappened => ({ id: '1', at: '', kind: 'price', what: 'price', name: 'LAMP-M', market: 'IT', before: '13000', after: '12200', currency: 'EUR', unit: 'money', by: null, maker: null, n: 1, campaignId: null, help: null, ...o }); expect(happenedWords(h({}))).toEqual({ what: 'New price, LAMP-M', change: '€130.00 → €122.00' }); expect(happenedWords(h({ n: 6, name: null, what: 'sale_start' })).what).toBe('A sale started, 6 sizes'); expect(happenedWords(h({ kind: 'stock', what: 'sold_out' }))).toEqual({ what: 'Sold out, LAMP-M', change: '–' }); expect(happenedWords(h({ kind: 'stage', what: 'stage', before: null, after: 'GROW' }))).toEqual({ what: 'Stage in Italy', change: 'None → Grow' }) })
 it('an unknown tab is the plan', () => expect([tabOf('money'), tabOf('x'), tabOf(null)]).toEqual(['money', 'plan', 'plan']))
+it('with only eBay chosen the checks made at Amazon are left away', () => {
+  const lights = (['stock', 'buybox', 'cost', 'stars', 'photos', 'page'] as const).map((id) => ({ id, state: 'ok' as const, n: 1, of: 1 }))
+  expect(lightsFor(lights, { amazon: false, ebay: true }).map((x) => x.id)).toEqual(['stock', 'cost', 'photos']); expect(lightsFor(lights, { amazon: true, ebay: true })).toHaveLength(6)
+})

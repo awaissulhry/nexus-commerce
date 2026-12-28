@@ -27,8 +27,7 @@ export function SandboxBanner({ mode }: { mode: 'sandbox' | 'live' | null }) {
   if (mode !== 'sandbox') return null
   return (
     <div className="eb-sandbox" role="status">
-      <b>Sandbox mode</b> — changes are validated, guardrail-checked, mirrored locally and audited, but <b>not pushed to eBay</b> until
-      <code> NEXUS_MARKETING_WRITES_EBAY=1</code> is set (the E4 acceptance flip).
+      <b>Test mode.</b> You can press every button. Nexus checks each change and writes it down, and <b>nothing goes to eBay</b>.
     </div>
   )
 }

@@ -1,8 +1,8 @@
 /** The choice of the Change log, its old links, the changes and looks in words, the weeks. Made-up names and numbers. */
 import { describe, expect, it } from 'vitest'
-import type { AdsTodayChange, AdsTodayRun } from '@nexus/shared/ads-today'
+import { ADS_TODAY_FATE, type AdsTodayChange, type AdsTodayRun } from '@nexus/shared/ads-today'
 import { ADS_ONE_KINDS } from '@nexus/shared/ads-one'
-import { backWords, beforeAfter, changeWords, factsOf, helpWords, thinOf, titleOf, underOf } from '../_today/change'
+import { backWords, beforeAfter, changeWords, factsOf, helpWords, notReadOf, thinOf, titleOf, underOf } from '../_today/change'
 import { choiceOf, doesMore, fromOld, isNarrowed, queryOf, RESULT, runIdOf, weekSays, weekWords, WHAT, withBefore, type Control } from './log'
 
 const now = new Date(2026, 2, 10, 12), of = (q: string) => choiceOf(new URLSearchParams(q), now)
@@ -14,6 +14,11 @@ describe('the choice', () => {
     const p = new URLSearchParams(queryOf(of('what=budget,new&maker=rule&went=bad&q=lamp&page=3'), { channels: 'amazon' }))
     expect([p.get('what'), p.get('maker'), p.get('went'), p.get('q'), p.get('page'), p.get('channels')]).toEqual(['budget,cap,limits_budget,keyword_new,keywords,found', 'rule', 'bad', 'lamp', '3', 'amazon'])
     expect(new URLSearchParams(queryOf(of('what=budget'), {}, true)).has('what')).toBe(false)
+  })
+  it('the order a person pressed goes to the server, which sorts all pages; words nobody knows are the newest first', () => {
+    const asked = (q: string) => { const p = new URLSearchParams(queryOf(of(q), {})); return [p.get('sort'), p.get('dir')] }
+    expect([asked('sort=who&dir=asc'), asked('sort=shop'), asked('sort=when&dir=asc'), asked(''), asked('sort=what')]).toEqual([['who', 'asc'], ['shop', 'desc'], ['when', 'asc'], [null, null], [null, null]])
+    expect(isNarrowed(of('sort=who'))).toBe(false)
   })
   it('one who asks for the hourly plans sees them; words nobody knows are left out', () => { expect(of('maker=plan').hourly).toBe(true); expect([of('maker=nobody,rule').maker, of('what=x').what, of('page=0').page, of('from=today').from]).toEqual([['rule'], [], 1, '2026-03-04']) })
   it('every kind of change the API names stands under one word, and under one only', () => expect(WHAT.flatMap((w) => w.kinds).sort()).toEqual([...ADS_ONE_KINDS].sort()))
@@ -58,4 +63,13 @@ describe('looks and switches', () => {
 describe('the weeks', () => {
   it('in words', () => expect([weekWords('2026-03-09', '2026-03-15'), weekWords('2026-02-23', '2026-03-01')]).toEqual(['9 to 15 Mar', '23 Feb to 1 Mar']))
   it('one sentence, and none when there is nothing to compare', () => expect([weekSays(4, 12), weekSays(1, -20), weekSays(1, 2), weekSays(null, 2)]).toEqual(['A good week: the ads cost 4% more and sold 12% more.', 'A weaker week: the ads cost about the same and sold 20% less.', 'A week like the one before: the ads cost about the same and sold about the same.', null]))
+})
+
+describe('what could not be read', () => {
+  it('🔴 lines that are missing and a fate that is not known are two different things', () => {
+    expect(notReadOf([])).toBeNull()
+    expect(notReadOf(['eBay', 'the limits'])).toEqual({ what: 'The changes of eBay, the limits', more: 'They are not in this list. This does not mean that nothing changed there.' })
+    expect(notReadOf([ADS_TODAY_FATE])).toEqual({ what: 'What became of the changes', more: expect.stringContaining('not known now') })
+    expect(notReadOf(['eBay', ADS_TODAY_FATE])).toEqual({ what: 'The changes of eBay', more: expect.stringContaining('For the others') })
+  })
 })

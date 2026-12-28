@@ -10,7 +10,7 @@ import { currencyOf, money, relWords } from '../bid/_shared/format'
 import { plainText } from '../bid/_shared/plain'
 import { keywordSaid, matchWord as bidMatch, MAX_BID_CENTS, MIN_BID_CENTS, parseBid } from '../bid/bids/bidsModel'
 import { GATE_MEANS, type WaitingAsk } from './waitingModel'
-import type { EbayProposal } from './ebayRules'
+import { ebayMarket, type EbayProposal } from './ebayRules'
 import { NEEDS_MONEY } from '../../_shared/whole'
 import { ebayShown, type Changed, type EbayShown, type Shown } from '../../_shared/shown'
 
@@ -87,12 +87,12 @@ export const ebayAsksBid = (p: EbayProposal): boolean => p.kind in EBAY_KIND
 /** "€0.50" is 50 cents, "6%" is 6; a bare number is cents, or the percent. */
 const ebayNumber = (v: unknown): number | null => { if (typeof v === 'number') return Number.isFinite(v) ? v : null; const t = typeof v === 'string' ? v.replace(/[€%\s]/g, '').replace(',', '.') : ''; return !t || !Number.isFinite(Number(t)) ? null : String(v).includes('€') ? Math.round(Number(t) * 100) : Number(t) }
 export function ebayLine(p: EbayProposal, group: string, now = Date.now()): AskLine {
-  const bid = EBAY_KIND[p.kind] === 'bid', f = p.reasoning?.facts, market = p.entityRef.marketplace?.replace(/^EBAY_/, '') ?? null, currency = currencyOf(market)
+  const bid = EBAY_KIND[p.kind] === 'bid', f = p.reasoning?.facts, currency = currencyOf(ebayMarket(p.entityRef.marketplace))
   const n = ebayNumber
   const from = n(p.proposedAction.from), to = n(p.proposedAction.to), say = (v: number | null) => (v == null ? '–' : bid ? money(v, currency) : `${v}%`)
   const why = [f?.clicks != null ? `${f.clicks} clicks` : '', f?.soldQty != null ? `${f.soldQty} sold` : ''].filter(Boolean).join(', ')
   return {
-    read: p, id: p.id, target: p.entityRef.keywordId ? `ebay:${p.entityRef.keywordId}` : null, group, ebay: true, name: p.entityRef.keywordText ?? (p.entityRef.listingId ? `Listing ${p.entityRef.listingId}` : 'eBay'), match: null,
+    read: p, id: p.id, target: p.entityRef.keywordId ? `ebay:${p.entityRef.keywordId}` : null, group, ebay: true, name: p.entityRef.keywordText ?? (p.title || (p.entityRef.listingId ? `Listing ${p.entityRef.listingId}` : 'eBay')), match: null,
     campaign: p.entityRef.campaignName ? { name: p.entityRef.campaignName, href: p.entityRef.campaignId ? `/marketing/ads/ebay/campaigns/${encodeURIComponent(p.entityRef.campaignId)}` : null } : null, adGroup: null,
     why: [why, p.reasoning?.windowDays ? `${p.reasoning.windowDays} days` : ''].filter(Boolean).join(', ') || 'Its rule asks', age: plainText(`Asked ${relWords(p.createdAt, now)}${p.expiresAt ? `, ends ${relWords(p.expiresAt, now)}` : ''}. A yes goes to eBay at once`),
     now: say(from), next: say(to), nowCents: bid ? from : null, nextCents: bid ? to : null, currency, own: false, brain: false, held: p.proposedAction.to === null ? NEEDS_MONEY : null,

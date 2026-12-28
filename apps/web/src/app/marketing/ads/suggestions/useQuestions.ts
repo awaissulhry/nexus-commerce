@@ -30,9 +30,11 @@ const numbers = keeper<AskLine>()
 /** The four aims of an automatic campaign have code names at Amazon; here they stand in words. */
 const inWords = (a: AskLine): AskLine => { const name = keywordWords(a.name); return name === a.name ? a : { ...a, name } }
 type Cursor = { pending: number; fp: string }
+/** Only the lists of what is over have an end of 30 days, and only they can go past it. */
+export const questionsPath = (from: AdsTodayFrom, view: AdsTodayView, older: boolean): string => `/advertising/today/questions?from=${from}&view=${view}${older && ['you', 'no', 'old'].includes(view) ? '&older=1' : ''}`
 
-export function useQuestions({ ready, view, amazon, ebay, test, paused, only }: { /** Only these reads: a page about goals asks for no ideas. */ only?: readonly AdsTodayFrom[]; ready: boolean; /** Test mode: nothing goes to Amazon. */ test: boolean; view: AdsTodayView; amazon: PlaceAsked; ebay: PlaceAsked; /** A window is open: nothing is read under it. */ paused: boolean }) {
-  const path = (from: AdsTodayFrom, on: boolean) => (ready && on && (!only || only.includes(from)) ? `/advertising/today/questions?from=${from}&view=${view}` : null), strict = { strict: true }
+export function useQuestions({ ready, view, older = false, amazon, ebay, test, paused, only }: { /** Also what is older than 30 days (the lists of what is over). */ older?: boolean; /** Only these reads: a page about goals asks for no ideas. */ only?: readonly AdsTodayFrom[]; ready: boolean; /** Test mode: nothing goes to Amazon. */ test: boolean; view: AdsTodayView; amazon: PlaceAsked; ebay: PlaceAsked; /** A window is open: nothing is read under it. */ paused: boolean }) {
+  const path = (from: AdsTodayFrom, on: boolean) => (ready && on && (!only || only.includes(from)) ? questionsPath(from, view, older) : null), strict = { strict: true }
   const rule = useRead<AdsTodayAsks>(path('rule', amazon.on), strict), goal = useRead<AdsTodayAsks>(path('goal', amazon.on), strict), idea = useRead<AdsTodayAsks>(path('idea', amazon.on && view !== 'old'), strict), fromEbay = useRead<AdsTodayAsks>(path('ebay', ebay.on), strict), asked = useRead<AdsTodayAsks>(path('asked', view === 'waiting'), strict)
   const reads = useMemo((): Record<AdsTodayFrom, Read<AdsTodayAsks>> => ({ rule, goal, idea, ebay: fromEbay, asked }), [rule, goal, idea, fromEbay, asked]), latest = useRef(reads); latest.current = reads
   const again = useCallback(() => { for (const f of ADS_TODAY_FROM) latest.current[f].again() }, [])

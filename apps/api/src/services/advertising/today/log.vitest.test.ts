@@ -6,7 +6,7 @@ vi.mock('../../../db.js', () => ({ default: {} }))
 import { digestWeek } from '../ads-weekly-digest.service.js'
 import { spanOf } from '../../../routes/advertising-today.routes.js'
 import { strongest, troubleOf } from './helpers.js'
-import { fits, goalOf, headOf, inPlaces, makerOf, romeDay, wentOf, withHelp, type LogLine, type LogQuery } from './log.js'
+import { fits, goalOf, headOf, inPlaces, makerOf, romeDay, sortedLog, wentOf, wholeFrom, withHelp, type LogLine, type LogQuery } from './log.js'
 import { movesOf } from './weeks.js'
 
 const job = { source: 'automation', origin: { kind: 'job', id: null, name: null } } as never, rule = { source: 'automation', origin: { kind: 'rule', id: 'r1', name: 'Too dear' } } as never
@@ -49,6 +49,20 @@ describe('the choice of a person', () => {
     expect([fits(line({ by: null }), { ...all, noName: true }), fits(line({ by: null, maker: 'shop' }), { ...all, noName: true })]).toEqual([true, false])
   })
 })
+describe('the order of the list', () => {
+  const a = line({ id: 'a', at: '2026-03-10T09:00:00Z', maker: 'you', by: 'Ada', what: 'bid', name: 'red lamp', market: 'IT', went: 'arrived' }), b = line({ id: 'b', at: '2026-03-10T10:00:00Z', maker: 'rule', by: 'Too dear', what: 'budget', name: 'Lamps', market: 'DE', went: 'refused' }), c = line({ id: 'c', at: '2026-03-10T08:00:00Z', maker: 'you', by: 'Bo', what: 'bid', name: 'blue lamp', market: null, went: 'on_its_way' }), all3 = [b, a, c]
+  const ids = (sort: Parameters<typeof sortedLog>[1], dir: 'asc' | 'desc') => sortedLog(all3, sort, dir).map((l) => l.id).join('')
+  it('by time, by who did it, by what it is, by market and by what became of it, both ways', () => {
+    expect([ids('when', 'desc'), ids('when', 'asc')]).toEqual(['bac', 'cab'])
+    expect([ids('who', 'asc'), ids('who', 'desc')]).toEqual(['acb', 'bca'])
+    expect([ids('name', 'asc'), ids('name', 'desc')]).toEqual(['cab', 'bac'])
+    // What did not arrive stands first; a line without a market stands last, whatever the way.
+    expect([ids('shop', 'asc'), ids('shop', 'desc')]).toEqual(['bca', 'acb'])
+    expect([ids('market', 'asc'), ids('market', 'desc')]).toEqual(['bac', 'abc'])
+  })
+  it('what is the same keeps the newest first', () => { const old = { ...a, id: 'o', at: '2026-03-01T00:00:00Z' }; expect(sortedLog([a, old], 'who', 'asc').map((l) => l.id)).toEqual(['a', 'o']); expect(sortedLog([a, old], 'who', 'desc').map((l) => l.id)).toEqual(['a', 'o']) })
+})
+
 describe('did it help', () => {
   const judged = { entityId: 't1', lever: 'bid', changedAt: new Date('2026-03-10T09:00:20Z'), verdict: 'worse', outcome: 'worse', evidence: { window: { days: 7, entity: { before: { acos: 0.31 }, after: { acos: 0.475 } } } } }
   it('the answer of the judge stands beside the change it looked at, with the ACoS before and after', () => {
@@ -56,6 +70,15 @@ describe('did it help', () => {
     expect([a!.help, b!.help, c!.help]).toEqual([{ v: 'worse', was: 31, is: 47.5 }, undefined, undefined])
     expect([fits(a!, { ...all, help: ['worse'] }), fits(b!, { ...all, help: ['worse'] })]).toEqual([true, false])
   })
+  it('🔴 who may not see money reads that it got worse, and no ACoS', () => expect(withHelp([line({ lever: 't1|bid' })], [judged], true)[0]!.help).toEqual({ v: 'worse', was: null, is: null }))
+})
+describe('more changes than are read', () => {
+  const lines = [line({ id: 'amazon:2', at: '2026-03-10T09:00:00.000Z' }), line({ id: 'amazon:1', at: '2026-03-09T09:00:00.000Z' }), line({ id: 'ebay:1', channel: 'ebay', at: '2026-03-10T12:00:00.000Z' }), line({ id: 'ebay:0', channel: 'ebay', at: '2026-02-01T09:00:00.000Z' })]
+  it('🔴 the other sources end where Amazon ends, so the time that is read is the time all of them are read', () => {
+    const cut = wholeFrom(lines, new Date('2026-03-09T09:00:00Z'))
+    expect([cut.lines.map((l) => l.id), cut.older]).toEqual([['ebay:1', 'amazon:2', 'amazon:1'], '2026-03-09T09:00:00.000Z'])
+  })
+  it('all of it is read: every line stays, and no date is named', () => { const whole = wholeFrom(lines, null); expect([whole.lines.length, whole.lines.at(-1)!.id, whole.older]).toEqual([4, 'ebay:0', null]) })
 })
 describe('the tiles', () => {
   it('count changes, not notes and not what the shop did; one line can be many changes', () => {

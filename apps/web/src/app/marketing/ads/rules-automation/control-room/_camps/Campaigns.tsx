@@ -24,7 +24,7 @@ import { dayWords, money, unitsOf } from '../../../campaigns/_manager/format'
 import { SHOP_SAYS, SHOP_WORDS, shopTone, STATUS_WORDS } from '../../../campaigns/_manager/levels'
 import { sendSteps, stopWaiting, takeBack, wrote, type Outcome } from '../../../campaigns/_manager/send'
 import { emitAdsChange } from '../../_shared/adsBus'
-import { backCamps, edit, editMany, faultOf, faultsIn, GAPS, groupsOf, hasGap, inGroup, linesOf, locksOf, lockWords, mayOf, mayWord, movedOf, NO_GROUP, retidy, sendCamps, stepsOf, valueOf, type Camp, type CampDraft, type CampGroup, type CampStep, type Edit, type Gap, type GroupBy, type NumField } from './camps'
+import { backCamps, edit, editMany, folderOf, faultOf, faultsIn, GAPS, groupsOf, hasGap, inGroup, linesOf, locksOf, lockWords, mayOf, mayWord, movedOf, NO_GROUP, retidy, sendCamps, stepsOf, valueOf, type Camp, type CampDraft, type CampGroup, type CampStep, type Edit, type Gap, type GroupBy, type NumField } from './camps'
 import { CampaignWindow, LockWindow, NumberWindow, RulesWindow, StatusWindow, type NumKind } from './CampWindows'
 import { useRoomCamps } from './useRoomCamps'
 
@@ -46,13 +46,13 @@ export function Campaigns({ q, put, held, onDirty }: { q: URLSearchParams; put: 
   const list = (k: string) => q.get(k)?.split(',').filter(Boolean) ?? [], fMay = list('may'), fGap = list('gap') as Gap[], fPo = list('po'), fPr = list('pr'), fSt = list('st'), fShop = list('shop')
   const inIt = (c: Camp) => { if (!group) return true; const i = group.indexOf(':'); return inGroup(c, group.slice(0, i) as GroupBy, group.slice(i + 1)) }
   // The filters read what is stored: a row does not go away under the hand that changes it.
-  const fits = (c: Camp, skip = '') => inIt(c) && (skip === 'may' || !fMay.length || fMay.includes(mayWord(c))) && (skip === 'gap' || !fGap.length || fGap.some((g) => hasGap(c, g))) && (skip === 'po' || !fPo.length || fPo.includes(c.line.portfolio?.id ?? NO_GROUP)) && (skip === 'pr' || !fPr.length || c.line.products.first.some((p) => fPr.includes(p.id))) && (skip === 'st' || !fSt.length || fSt.includes(c.line.status)) && (skip === 'shop' || !fShop.length || fShop.includes(c.line.delivery?.shop ?? 'unknown'))
+  const fits = (c: Camp, skip = '') => inIt(c) && (skip === 'may' || !fMay.length || fMay.includes(mayWord(c))) && (skip === 'gap' || !fGap.length || fGap.some((g) => hasGap(c, g))) && (skip === 'po' || !fPo.length || fPo.includes(folderOf(c)[0])) && (skip === 'pr' || !fPr.length || c.line.products.first.some((p) => fPr.includes(p.id))) && (skip === 'st' || !fSt.length || fSt.includes(c.line.status)) && (skip === 'shop' || !fShop.length || fShop.includes(c.line.delivery?.shop ?? 'unknown'))
   const rows = camps?.filter((c) => fits(c)).map((c): Row => ({ ...c, mayNow: mayOf(c, draft) })) ?? null, lowOn = fGap.includes('low'), clear = () => put({ may: null, gap: null, po: null, pr: null, st: null, shop: null, gr: null, f: null })
   const multi = (key: string, label: string, value: string[], of: (c: Camp) => Array<readonly [string, string]>): FilterDimension => { const m = new Map<string, { label: string; count: number }>(); for (const c of (camps ?? []).filter((x) => fits(x, key))) for (const [v, l] of of(c)) m.set(v, { label: l, count: (m.get(v)?.count ?? 0) + 1 }); for (const v of value) if (!m.has(v)) m.set(v, { label: v, count: 0 }); return { key, label, kind: 'multiselect', value, onChange: (v) => put({ [key]: v.join(',') || null }), options: [...m].map(([v, o]) => ({ value: v, ...o })).sort((a, b) => b.count - a.count), searchable: m.size > 8 } }
   const filters: FilterDimension[] = [
     multi('may', 'Nexus may', fMay, (c) => [[mayWord(c), { yes: 'Yes', no: 'No', read: 'Only read' }[mayWord(c)]]]),
     { key: 'gap', label: 'Look at', kind: 'multiselect', value: fGap, onChange: (v) => put({ gap: v.join(',') || null }), options: (Object.keys(GAPS) as Gap[]).map((g) => ({ value: g, label: GAPS[g], count: (camps ?? []).filter((c) => fits(c, 'gap') && hasGap(c, g)).length })) },
-    multi('po', 'Portfolio', fPo, (c) => [[c.line.portfolio?.id ?? NO_GROUP, c.line.portfolio?.name ?? 'No portfolio']]),
+    multi('po', 'Portfolio', fPo, (c) => [folderOf(c)]),
   ]
   const more: FilterDimension[] = [multi('pr', 'Product', fPr, (c) => c.line.products.first.map((p) => [p.id, p.name] as const)), multi('st', 'Status', fSt, (c) => [[c.line.status, STATUS_WORDS[c.line.status]]]), multi('shop', 'At the shop', fShop, (c) => [[c.line.delivery?.shop ?? 'unknown', SHOP_WORDS[c.line.delivery?.shop ?? 'unknown']]])]
 

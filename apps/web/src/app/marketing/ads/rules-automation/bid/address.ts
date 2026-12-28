@@ -3,6 +3,7 @@
  * bookmarks go on working: every old word is read here. Pure.
  *
  *   view=keywords              the keywords, not the rules (before: view=bids)
+ *   view=rates                 the rate of every eBay listing; rate=over or rate=none: only the ones that lose money, or have no ad
  *   rule=<id>&tab=<tab>        the window of one rule; rule=brain the Brain's
  *   bid=<targetId>&tab=<tab>   the window of one keyword; with to=<cents> the window to change its bid opens once, with that bid in it
  *   asks=<rule id | 1>         everything that waits, at one rule or at all
@@ -16,8 +17,9 @@ import { OWNER_KINDS, type OwnerKind } from './bids/bidsModel'
 
 const many = (v: string | null | undefined) => [...new Set((v ?? '').split(',').map((x) => x.trim()).filter(Boolean))]
 
-export type BidsPageView = 'rules' | 'keywords'
-export const viewOf = (raw: string | null | undefined): BidsPageView => (raw === 'keywords' || raw === 'bids' ? 'keywords' : 'rules')
+/** rates: the listings of eBay with their rate; only with eBay alone in the bar "Where". */
+export type BidsPageView = 'rules' | 'rates' | 'keywords'
+export const viewOf = (raw: string | null | undefined): BidsPageView => (raw === 'keywords' || raw === 'bids' ? 'keywords' : raw === 'rates' ? 'rates' : 'rules')
 
 export const RULE_TABS = ['what', 'waiting', 'try', 'history', 'help'] as const
 export type RuleTab = (typeof RULE_TABS)[number]

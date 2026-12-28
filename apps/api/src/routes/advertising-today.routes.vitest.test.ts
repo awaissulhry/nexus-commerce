@@ -5,7 +5,8 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AdsTodayAlerts, AdsTodayHealth, AdsTodayLimit, AdsTodayLog, AdsTodayLogHead, AdsTodayRun, AdsTodayWeek } from '@nexus/shared/ads-today'
+import type { AdsTodayAlerts, AdsTodayAsks, AdsTodayHealth, AdsTodayLimit, AdsTodayLog, AdsTodayLogHead, AdsTodayRun, AdsTodayWeek } from '@nexus/shared/ads-today'
+import { ADS_TODAY_FATE } from '@nexus/shared/ads-today'
 import { formulaDatabase } from '../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
@@ -81,6 +82,16 @@ describe('the alerts', () => {
     sees = ['ads.view']
     const a = (await mine())!
     expect([a.moneyCents, a.chart, a.choices, a.facts]).toEqual([null, null, [], { n: 1 }])
+  })
+  it('🔴 the order does not tell it either: the most money stands first only for who may see money', async () => {
+    await inside(async () => {
+      await db().campaign.create({ data: { id: 'b9', name: 'Lamp broad', type: 'SP', marketplace: 'IT', dailyBudget: 10, dailyBudgetCurrency: 'EUR', status: 'ENABLED', startDate: day(90), externalCampaignId: 'x9' } as never })
+      const [one] = await db().amazonAdsDailyPerformance.findMany({ where: { entityId: 'x1' }, take: 1 }), { id: _, ...row } = one as unknown as Record<string, unknown> & { costMicros: bigint | number }
+      for (const n of [1, 2, 3]) await db().amazonAdsDailyPerformance.create({ data: { ...row, date: day(n), entityId: 'x9', localEntityId: 'b9', costMicros: BigInt(row.costMicros) / 2n } as never })
+    })
+    const order = async () => (await alerts()).alerts.filter((a) => a.trouble === 'no_sale').map((a) => a.campaigns[0]?.id)
+    expect(await order()).toEqual(['c1', 'b9'])
+    sees = ['ads.view']; expect(await order()).toEqual(['b9', 'c1'])
   })
   it('the health: products, helpers, rules, each part on its own', async () => {
     const h = await ask<AdsTodayHealth>('GET', 'health')
@@ -162,6 +173,45 @@ describe('the change log', () => {
     const [x] = (await ask<AdsTodayLog>('GET', 'log')).items
     expect([x!.why, x!.evidence]).toEqual([REASON_HIDDEN, null]); expect(REASON_HIDDEN).not.toMatch(/\d/)
     expect((await ask<AdsTodayLogHead>('GET', 'log-head')).withReason).toEqual(owner)
+  })
+  it('🔴 a part that could not be read: the list says so, and no file is made that would look whole', async () => {
+    await change({})
+    const broken = vi.spyOn(db().adMutation as unknown as { findMany: () => Promise<unknown> }, 'findMany').mockRejectedValue(new Error('no answer'))
+    try {
+      const l = await ask<AdsTodayLog>('GET', 'log'), h = await ask<AdsTodayLogHead>('GET', 'log-head')
+      expect([l.total, l.unread, h.unread]).toEqual([1, [ADS_TODAY_FATE], [ADS_TODAY_FATE]])
+      const f = await app.inject({ method: 'GET', url: '/api/advertising/today/log.csv' }); expect([f.statusCode, f.json().error]).toEqual([503, expect.stringContaining('could not be read')])
+    } finally { broken.mockRestore() }
+    expect((await app.inject({ method: 'GET', url: '/api/advertising/today/log.csv' })).statusCode).toBe(200)
+  })
+  it('🔴 a budget or a rate that somebody changed at eBay itself: that it changed, not from what to what, in the list and in the file', async () => {
+    const at = new Date(), said = (actionType: string, payloadAfter: object) => db().campaignAction.create({ data: { channel: 'EBAY', actionType, entityType: 'CAMPAIGN', entityId: 'e-9', payloadBefore: {}, payloadAfter, channelResponseStatus: 'SUCCESS', createdAt: at } as never })
+    await inside(async () => {
+      const seller = await db().channelConnection.create({ data: { channelType: 'EBAY', isActive: true, isPrimary: true, externalAccountId: 'SELLER' } as never })
+      await db().ebayCampaign.create({ data: { id: 'eb9', channelConnectionId: seller.id, externalCampaignId: 'e-9', name: 'Lamps', marketplace: 'EBAY_IT', status: 'RUNNING', fundingStrategy: 'COST_PER_SALE', fundingModel: 'COST_PER_SALE', dailyBudget: '6.00', startDate: day(9) } as never })
+      await db().ebayAd.create({ data: { campaignId: 'eb9', marketplace: 'EBAY_IT', externalAdId: 'a-1', listingId: '900', bidPercentage: '5.50', status: 'ACTIVE' } as never })
+      await said('set_campaign_budget', { dailyBudgetCents: 725 }); await said('bulk_update_ad_rates', { rates: { 900: 7.5, 901: 4 } })
+    })
+    const there = async () => (await ask<AdsTodayLog>('GET', 'log?maker=shop')).items.map((x) => [x.what, x.before, x.after]).sort()
+    const file = async () => (await app.inject({ method: 'GET', url: '/api/advertising/today/log.csv?maker=shop' })).body
+    expect(await there()).toEqual([['budget', '725', '600'], ['listings_out', 'ad', 'gone'], ['rate', '7.5', '5.5']]); expect(await file()).toContain('7.25,6.00')
+    sees = ['ads.view']
+    expect(await there()).toEqual([['budget', null, null], ['listings_out', 'ad', 'gone'], ['rate', null, null]]); expect(await file()).not.toMatch(/7\.25|6\.00|7\.5|5\.5/)
+    await inside(async () => { await db().ebayCampaign.deleteMany({}); await db().channelConnection.deleteMany({}) })
+  })
+  it('🔴 a question about an ad rate of eBay: who may not see money reads that a rule asks, no rate', async () => {
+    await inside(() => db().ebayAdsProposal.create({ data: { kind: 'adjust_ad_rate', status: 'PENDING', entityRef: { listingId: '900' }, proposedAction: { from: 8.3, to: 7.5 }, reasoning: { breakEven: 11 }, proposedKey: 'k900' } as never }))
+    const one = async () => { const [x] = (await ask<AdsTodayAsks>('GET', 'questions?from=ebay')).items; return [x!.does, x!.now, x!.next, x!.goal] }
+    expect(await one()).toEqual(['rate', { unit: 'percent', v: 8.3 }, { unit: 'percent', v: 7.5 }, { pct: 11, from: 'rule' }])
+    sees = ['ads.view']; expect(await one()).toEqual(['rate', null, null, null])
+    await inside(() => db().ebayAdsProposal.deleteMany({}))
+  })
+  it('🔴 no to a question of a rule needs the right of the rules; without it the question goes on waiting', async () => {
+    const { id } = await inside(() => db().ebayAdsProposal.create({ data: { kind: 'adjust_ad_rate', status: 'PENDING', entityRef: { listingId: '900' }, proposedAction: { from: 8, to: 7 }, reasoning: {}, proposedKey: 'k1' } as never }))
+    const no = async () => (await ask<{ results: Array<{ ok: boolean; error?: string }> }>('POST', 'answers', { say: 'no', items: [{ from: 'ebay', ref: id }] })).results[0]!, status = async () => (await inside(() => db().ebayAdsProposal.findUnique({ where: { id } })))!.status
+    sees = MONEY.filter((p) => p !== 'ads.automation.manage'); expect([(await no()).ok, await status()]).toEqual([false, 'PENDING'])
+    sees = MONEY; expect([(await no()).ok, await status()]).toEqual([true, 'REJECTED'])
+    await inside(() => db().ebayAdsProposal.deleteMany({}))
   })
   it('looks and weeks answer, and a week that was never counted says so', async () => {
     expect((await ask<{ runs: AdsTodayRun[] }>('GET', 'runs')).runs).toEqual([])

@@ -127,7 +127,7 @@ async function ebay(asks: readonly AdsTodayAsk[]): Promise<Map<string, Told>> {
   for (const part of parts(asks)) {
     try {
       const { status, body } = await post({ method: 'POST', path: '/api/ebay-ads/automation/proposals/decide', body: { ids: part.map((a) => a.ref), decision: 'approve', shown: Object.fromEntries(part.map((a) => [a.ref, ebayWith(a)])) } }), results = ((body as { results?: Array<Omit<Line, 'changed'> & { detail?: string; changed?: { now: string; next: string; stamp?: string } }> }).results ?? null)
-      for (const a of part) { const r = results?.find((x) => x.id === a.ref), why = results ? (r ? (r.ok ? null : serverWords(r.error ?? r.detail, { currency: a.currency, shop: 'eBay' })) : NO_ANSWER) : reasonOf(a, status, { ok: false, error: (body as Line).error }), left = leftWords(r?.detail); out.set(a.id, why ? (r?.changed ? movedTo(a, r.changed, why) : { ok: false, words: why }) : { ok: true, words: 'Done at eBay', ...(left ? { note: left } : {}) }) }
+      for (const a of part) { const r = results?.find((x) => x.id === a.ref), why = results ? (r ? (r.ok ? null : serverWords(r.error ?? r.detail, { currency: a.currency, shop: 'eBay' })) : NO_ANSWER) : reasonOf(a, status, { ok: false, error: (body as Line).error }), left = leftWords(r?.detail); out.set(a.id, why ? (r?.changed ? movedTo(a, r.changed, why) : { ok: false, words: why }) : { ok: true, words: /\(sandbox\)/.test(r?.detail ?? '') ? 'Saved' : 'Done at eBay', ...(left ? { note: left } : {}) }) }
     } catch { for (const a of part) out.set(a.id, { ok: false, words: NO_ANSWER }) }
   }
   noteChange()
@@ -135,7 +135,7 @@ async function ebay(asks: readonly AdsTodayAsk[]): Promise<Map<string, Told>> {
 }
 
 /** One yes to all of these. `press`: made before, so that a Stop can be there while it is still being sent. */
-export async function sayYes(asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null, press: Press = newPress(), test = false): Promise<Tell> {
+export async function sayYes(asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null, press: Press = newPress(), /** Amazon is in test mode; eBay says it itself with each answer. */ test = false): Promise<Tell> {
   const can = asks.filter((a) => !noYesWords(a)), slow = can.filter((a) => a.channel === 'amazon'), quick = can.filter((a) => a.channel === 'ebay')
   const went = slow.length ? await amazon(slow, own, press) : new Map<string, Told>()
   // In test mode nothing is on its way to a shop: it is saved here.

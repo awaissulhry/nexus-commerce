@@ -3,15 +3,15 @@
  *
  *   historyRows   newest first: the shipment's history (GET …/:id `history`, the newest 50 with names: status moves —
  *                 by hand, automatic, closed, PO retired — with their reason, detail edits, expected-qty edits, cost and
- *                 lot / expiry edits, cost estimated, late flags, Trash and restore) with every receipt of the lines
- *                 merged in
- *   HISTORY_FILTERS   All · Status · Edits · Receipts
- *   QC decisions are not in this list yet (their own table, read by /qc-decided): the tab says so with a link.
+ *                 lot / expiry edits, cost estimated, late flags, files taken off, Trash and restore) with every receipt
+ *                 of the lines and every decision of Quality check (`qcDecisions`) merged in
+ *   HISTORY_FILTERS   All · Status · Edits · Receipts · Quality
  */
 import { centsWords } from '../../_lib/money'
 import { whenWords } from '../../_lib/whenWords'
 import { shortDay, statusWords } from '../_arrivals/arrivalsModel'
-import { actorWords, type WindowHistoryRow, type WindowShipment } from './windowModel'
+import { kindWords } from './filesModel'
+import { actorWords, type WindowHistoryRow, type WindowQcDecision, type WindowShipment } from './windowModel'
 
 const WHEN = { timeZone: 'Europe/Rome' } as const
 
@@ -20,6 +20,7 @@ export const HISTORY_FILTERS = [
   { id: 'status', label: 'Status' },
   { id: 'edits', label: 'Edits' },
   { id: 'receipts', label: 'Receipts' },
+  { id: 'qc', label: 'Quality' },
 ] as const
 export type HistoryFilter = (typeof HISTORY_FILTERS)[number]['id']
 
@@ -27,7 +28,7 @@ export function historyFilter(value: string | null | undefined): HistoryFilter {
   return HISTORY_FILTERS.some((f) => f.id === value) ? (value as HistoryFilter) : 'all'
 }
 
-export type HistoryKind = 'receipt' | 'hold' | 'status' | 'edit' | 'created' | 'trash' | 'late'
+export type HistoryKind = 'receipt' | 'hold' | 'passed' | 'scrapped' | 'status' | 'edit' | 'created' | 'trash' | 'late'
 export type HistoryGroup = Exclude<HistoryFilter, 'all'>
 
 export interface HistoryRow {
@@ -42,7 +43,7 @@ export interface HistoryRow {
 
 const GROUP_OF: Record<string, HistoryGroup> = {
   status: 'status', 'soft-delete': 'status', restore: 'status', 'late-flag': 'status',
-  details: 'edits', 'expected-qty': 'edits', costs: 'edits', compliance: 'edits', 'cost-estimated': 'edits', 'cost-set': 'edits',
+  details: 'edits', 'expected-qty': 'edits', costs: 'edits', compliance: 'edits', 'cost-estimated': 'edits', 'cost-set': 'edits', 'file-removed': 'edits',
 }
 
 const SOURCE_WORDS: Record<string, string> = {
@@ -149,8 +150,25 @@ function auditRow(h: WindowHistoryRow, s: WindowShipment, now: number): HistoryR
       const units = typeof after.units === 'number' ? after.units : null
       return { ...base, kind: 'edit', title: `Cost set right for ${units ?? '?'} × ${str(after.sku) ?? 'a line'}`, sub: 'The rate or the price came after the goods' }
     }
+    case 'file-removed': {
+      const kind = str(before.kind)
+      const file = str(before.filename)
+      return { ...base, kind: 'trash', title: `${name ?? 'Someone'} removed the file ${file ?? ''}`.trim(), sub: `Files${kind ? ` · ${kindWords(kind)}` : ''}` }
+    }
     default:
       return null
+  }
+}
+
+const FROM_WORDS: Record<string, string> = { HELD: 'was on hold', FAILED: 'had failed', PASSED: 'was in stock' }
+
+/** "Luca passed 3 × GALE-JKT-BLK-L into stock" over "Quality check · was on hold · Seams fine". */
+function qcRow(d: WindowQcDecision, now: number): HistoryRow {
+  const by = d.by?.trim() ? actorWords(d.by, null, d.byName) : 'Someone'
+  return {
+    id: `qc:${d.id}`, at: d.at, when: whenWords(d.at, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, ''), group: 'qc',
+    kind: d.action, title: d.action === 'passed' ? `${by} passed ${d.quantity} × ${d.sku} into stock` : `${by} scrapped ${d.quantity} × ${d.sku}`,
+    sub: ['Quality check', FROM_WORDS[d.from], d.reason?.trim()].filter(Boolean).join(' · '),
   }
 }
 
@@ -176,13 +194,7 @@ export function historyRows(s: WindowShipment, filter: HistoryFilter = 'all', no
   const rows = [
     ...(s.history ?? []).map((h) => auditRow(h, s, now)).filter((r): r is HistoryRow => !!r),
     ...receiptRows(s, now),
+    ...(s.qcDecisions ?? []).map((d) => qcRow(d, now)),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id.localeCompare(a.id))
   return filter === 'all' ? rows : rows.filter((r) => r.group === filter)
-}
-
-export const QC_NOT_HERE = {
-  title: 'QC decisions are not in this list yet',
-  body: 'Coming later: QC decisions in this list. Today they are in',
-  link: 'Quality check › Decided',
-  after: '. Problem status changes show on the Problems tab.',
 }

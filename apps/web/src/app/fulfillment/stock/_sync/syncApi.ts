@@ -6,7 +6,9 @@
  * (it adds the backend URL to an `/api/…` path).
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import type { AuditPage, AuditRow } from './syncHistoryModel'
 import type { ListingsPage, Row } from './syncModel'
+import type { SyncParams } from './syncParams'
 
 export const SYNC_OVERVIEW_URL = '/api/stock/sync-control/overview'
 export const STOCK_NAV_COUNTS_URL = '/api/stock/nav-counts'
@@ -17,12 +19,45 @@ export const SHOPIFY_LOCATIONS_URL = '/api/stock/shopify-locations'
 /** ST-14 — the shared pool grants (this business lends or borrows stock). */
 export const POOL_GRANTS_URL = '/api/stock-pool/grants'
 
-/** ST-14 (S18) — History: the audit, server paged, one scope and one field at most. */
-export function auditUrl(q: { page: number; pageSize: number; scope?: string; field?: string }): string {
-  const p = new URLSearchParams({ page: String(q.page), pageSize: String(q.pageSize) })
+/** History's filters; every one is the server's, because the list is paged there. */
+export type AuditFilters = Pick<SyncParams, 'scope' | 'field' | 'actors' | 'from' | 'to' | 'hq'>
+function auditFilters(q: AuditFilters): URLSearchParams {
+  const p = new URLSearchParams()
   if (q.scope) p.set('scope', q.scope)
   if (q.field) p.set('field', q.field)
+  if (q.actors.length) p.set('actor', q.actors.join(','))
+  if (q.from) p.set('from', q.from)
+  if (q.to) p.set('to', q.to)
+  if (q.hq) p.set('q', q.hq)
+  return p
+}
+
+/** ST-14 (S18) — History: one page of the audit. */
+export function auditUrl(q: AuditFilters, page: number, pageSize: number): string {
+  const p = auditFilters(q)
+  p.set('page', String(page))
+  p.set('pageSize', String(pageSize))
   return `/api/stock/sync-control/audit?${p.toString()}`
+}
+
+/** Who made changes, and the changes of each of the last 14 days for the same filters (the picked days left out). */
+export const auditFacetsUrl = (q: AuditFilters): string => `/api/stock/sync-control/audit/facets?${auditFilters({ ...q, from: '', to: '' }).toString()}`
+
+/** The most changes one file holds. */
+export const AUDIT_FILE_MAX = 10_000
+export const AUDIT_FILE_FULL = 'More than 10,000 changes are too many for one file. Filter first, by day for example.'
+/** Every change the filters match, newest first, for the file. Throws the server's words. A change that comes while it reads moves the pages: each one once. */
+export async function readAuditRows(q: AuditFilters): Promise<AuditRow[]> {
+  const rows = new Map<string, AuditRow>()
+  for (let page = 1; page <= AUDIT_FILE_MAX / READ_PAGE; page++) {
+    const res = await fetch(`${API}${auditUrl(q, page, READ_PAGE)}`, { credentials: 'include', cache: 'no-store' })
+    const body = (await res.json().catch(() => null)) as (AuditPage & { error?: string }) | null
+    if (!res.ok || !body) throw new Error(body?.error ?? `Nexus answered ${res.status}.`)
+    if (body.total > AUDIT_FILE_MAX) throw new Error(AUDIT_FILE_FULL)
+    for (const r of body.rows) rows.set(r.id, r)
+    if (page * READ_PAGE >= body.total) break
+  }
+  return [...rows.values()]
 }
 
 /** ST-14 (S17) — one product's listings (`family` narrows to one parent listing on the server). */

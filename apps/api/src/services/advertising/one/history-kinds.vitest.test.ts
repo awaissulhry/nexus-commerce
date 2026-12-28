@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { controlSaid } from './controls.js'
-import { EBAY_WHAT, FIELD, PROPOSAL_WHAT, changeWithoutMoney, fromSnapshots } from './history.js'
+import { EBAY_WHAT, FIELD, PROPOSAL_WHAT, changeWithoutMoney, fromSnapshots, itemsOf } from './history.js'
 
 const src = join(__dirname, '../../..')
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : /\.ts$/.test(f) && !/vitest|\.test\./.test(f) ? [p] : [] })
@@ -60,4 +60,12 @@ describe('what a line keeps in its snapshots', () => {
 it('🔴 the words of a shop that refused lose every number but a percent and the code of the answer, for who may not see money', () => {
   const line = (lastError: string) => changeWithoutMoney({ field: 'bid', oldValue: '45', newValue: '40', reason: 'It cost 24', delivery: { lastError } }).delivery!.lastError
   expect([line('Bid 0.4703 is above the maximum of 0.3719'), line('HTTP 422: budget 1,250.00 too low, B0TEST1234 is out'), line('no change of 12% allowed')]).toEqual(['Bid … is above the maximum of …', 'HTTP 422: budget … too low, B0TEST1234 is out', 'no change of 12% allowed'])
+})
+
+describe('the eBay items a line is about', () => {
+  const of = (actionType: string, payloadAfter: unknown, entityType = 'CAMPAIGN', entityId = 'E-1') => itemsOf({ actionType, entityType, entityId, payloadAfter })
+  it('rates, listings that came or went, a cost: each says its item numbers; a budget says none', () => {
+    expect([of('bulk_update_ad_rates', { rates: { 1001: 5, 1002: 6 } }), of('bulk_create_ads', { results: [{ key: '1003', ok: true }] }), of('set_product_cost', {}, 'LISTING', '1004'), of('set_campaign_budget', { dailyBudget: 9 }), of('bulk_update_keywords', { results: [{ key: 'k1' }] })])
+      .toEqual([['1001', '1002'], ['1003'], ['1004'], [], []])
+  })
 })

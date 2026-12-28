@@ -19,6 +19,7 @@ import { apiContentSecurityPolicy } from './lib/api-content-security-policy.js'
 import compress from "@fastify/compress";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
+import { LOG_LINES } from "./lib/log-lines.js";
 import { listingsRoutes } from "./routes/listings.js";
 import { inventoryRoutes } from "./routes/inventory.js";
 import { aiRoutes } from "./routes/ai.js";
@@ -85,6 +86,7 @@ import marketplacesRoutes from "./routes/marketplaces.routes.js";
 import fulfillmentRoutes from "./routes/fulfillment.routes.js";
 // Buying — the Purchase orders and Suppliers pages under Replenishment.
 import buyingRoutes from "./routes/buying.routes.js";
+import inboundFilesRoutes from "./routes/inbound-files.routes.js";
 import replenishmentRulesRoutes from "./routes/replenishment-rules.routes.js";
 // ISR v2 RP-4 — the Replenishment events editor (custom events) and the what-if scenario edit (typed params).
 import replenishmentEventsRoutes from "./routes/replenishment-events.routes.js";
@@ -469,7 +471,7 @@ async function seedEnvManagedConnections(): Promise<void> {
 // the throttle. (Phase S1 auth core — review finding H2.)
 // NEXUS_TRUST_PROXY overrides it (self-hosted behind cloudflared:
 // `loopback,linklocal,uniquelocal`); unset = 1, see lib/trust-proxy.ts.
-const app = Fastify({ logger: true, trustProxy: resolveTrustProxy(process.env[TRUST_PROXY_ENV]) });
+const app = Fastify({ logger: LOG_LINES, trustProxy: resolveTrustProxy(process.env[TRUST_PROXY_ENV]) });
 
 // Phase S2 (RBAC engine) — record every registered route so the
 // rbac-coverage check can prove deny-by-default: every route must resolve
@@ -741,6 +743,7 @@ app.register(flatFileImportRoutes, { prefix: '/api' }); // FF2.8b
 app.register(marketplacesRoutes, { prefix: '/api' });
 app.register(fulfillmentRoutes, { prefix: '/api' });
 app.register(buyingRoutes, { prefix: '/api' }); // /api/fulfillment/purchase-orders/board, /:id/window … and /api/fulfillment/suppliers/board
+app.register(inboundFilesRoutes, { prefix: '/api' }); // /api/fulfillment/inbound/:id/attachments/upload and /:fileId
 app.register(replenishmentRulesRoutes, { prefix: '/api' }); // ISR v2 RP-2 — /api/fulfillment/replenishment/rules (reorder settings)
 app.register(replenishmentEventsRoutes, { prefix: '/api' });
 app.register(replenishmentScenariosRoutes, { prefix: '/api' });

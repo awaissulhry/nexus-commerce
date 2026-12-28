@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsChannel, AdsPlace } from './places'
 import {
-  WHERE_ALL, WHERE_START, channelsIn, costNote, costOf, costWords, hasPlace, hasRegions, hrefWithWhere, listWords, marketName, moneyWords,
+  WHERE_ALL, WHERE_START, channelsIn, costNote, costOf, costWords, hasPlace, hasRegions, hrefWithWhere, listWords, marketName, moneyWords, onlyThis,
   parseStoredWhere, pickOf, plainWhere, queryFor, quickPicks, regionOf, resolveWhere, samePick, sameWhere, shortList, whereFoot, whereFromAddress, whereQuery,
   whereShort, whereWords, withWhere, type WhereChoice,
 } from './whereModel'
@@ -64,6 +64,17 @@ describe('the address', () => {
     expect(hrefWithWhere('/marketing/ads/products', it)).toBe('/marketing/ads/products?chs=amazon&mks=IT')
     expect(hrefWithWhere('/marketing/ads/settings?tab=trust#top', it)).toBe('/marketing/ads/settings?tab=trust&chs=amazon&mks=IT#top')
     expect(hrefWithWhere('/marketing/ads/x?at=ebay-DE', it)).toBe('/marketing/ads/x?at=ebay-DE')
+  })
+  it('a link that names only a channel keeps the chosen markets of it; one that says "all" does not', () => {
+    const germany = choice({ channels: ['amazon', 'ebay'], markets: ['DE'] }), mixed = choice({ places: ['amazon-IT', 'ebay-DE', 'ebay-UK'] })
+    expect(hrefWithWhere('/marketing/ads/campaigns?chs=ebay&level=ads#top', germany)).toBe('/marketing/ads/campaigns?chs=ebay&level=ads&mks=DE#top')
+    expect(hrefWithWhere('/marketing/ads/campaigns?chs=ebay', mixed)).toBe('/marketing/ads/campaigns?chs=ebay&mks=DE,UK')
+    for (const kept of ['/marketing/ads/x?chs=ebay&mks=all', '/marketing/ads/x?chs=ebay&mks=FR', '/marketing/ads/x?chs=all', '/marketing/ads/x?chs=google']) expect(hrefWithWhere(kept, germany)).toBe(kept)
+    expect(hrefWithWhere('/marketing/ads/x?chs=ebay', choice({ channels: ['amazon'], markets: ['ES'] }))).toBe('/marketing/ads/x?chs=ebay')
+    expect(hrefWithWhere('/marketing/ads/x?chs=ebay', WHERE_START)).toBe('/marketing/ads/x?chs=ebay')
+  })
+  it('only this channel: also as single places, and never while more than one is chosen', () => {
+    expect([onlyThis(choice({ channels: ['ebay'] }), 'ebay'), onlyThis(choice({ places: ['ebay-DE', 'ebay-IT'] }), 'ebay'), onlyThis(choice({ places: ['ebay-DE', 'amazon-IT'] }), 'ebay'), onlyThis(WHERE_START, 'ebay'), onlyThis(WHERE_ALL, 'ebay')]).toEqual([true, true, false, false, false])
   })
   it('the API takes the same choice', () => {
     expect(whereQuery(WHERE_ALL)).toEqual({})

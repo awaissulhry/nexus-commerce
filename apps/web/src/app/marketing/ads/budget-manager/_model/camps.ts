@@ -4,7 +4,7 @@
  * Manager's own (`campaigns/_manager/changes.ts`), so a budget changed here goes the same way, with the same gate, the same
  * question about one's own limits, the same Stop and the same way back. Pure.
  */
-import type { AdsManagerAnswer, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
+import type { AdsManagerAnswer, AdsManagerCampaignLine, AdsManagerGroupLine } from '@nexus/shared/ads-manager'
 import type { ReviewChange } from '@/design-system/patterns'
 import { budgetPast, heldWhy, isTest, planOf, shopHeldWhy, type Step } from '../../campaigns/_manager/changes'
 import { budgetFault, euro } from '../../_parts/money/format'
@@ -157,6 +157,16 @@ export function tiles(values: readonly number[], box: Rect): Rect[] {
     i = j
   }
   return out
+}
+/** Ad groups as tiles of the same map: each stands with its own money, and earns or loses by what the product of its campaign earns. */
+export function groupTiles(groups: readonly AdsManagerGroupLine[], camps: readonly Camp[]): Camp[] {
+  const by = new Map(camps.map((c) => [`${c.line.channel}:${c.line.id}`, c]))
+  return groups.flatMap((g): Camp[] => { const c = by.get(`${g.channel}:${g.campaign.id}`); return c ? [{ ...c, id: g.key, budget: 0, empty: false, sleeps: g.status === 'sleeping' ? c.sleeps : null, line: { ...c.line, key: g.key, id: g.id, name: g.name, status: g.status, numbers: g.numbers } }] : [] })
+}
+/** The size of each tile: what it spent. One that spent nothing gets a small one, so that it can be pressed. */
+export function inGroups(list: readonly Camp[]): number[] {
+  const spent = list.map((c) => c.line.numbers.spendCents ?? 0), all = spent.reduce((a, b) => a + b, 0) || 1, least = all * Math.min(0.005, 0.3 / Math.max(1, list.length))
+  return spent.map((v) => Math.max(v, least))
 }
 /** 0 earns well · 1 earns · 2 close to break-even · 3 loses · 4 not known */
 export const earnBand = (c: Camp): 0 | 1 | 2 | 3 | 4 => { const a = c.line.numbers.acos, l = c.earnsTo; return loses(c) ? 3 : a == null || l == null ? 4 : a > l * 0.85 ? 2 : a > l * 0.55 ? 1 : 0 }

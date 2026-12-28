@@ -52,6 +52,12 @@ const NO_YES: Readonly<Record<string, string>> = {
   ebay_has_no_way: 'Nexus cannot change this at eBay yet. Do it there, or say no', needs_code: 'It needs your code: answer it in Approvals', not_yours: 'Somebody else has to say yes to this', no_money: 'You may not see the money, so you cannot say yes',
 }
 /** Why there is no yes; null: there is one. */
+/**
+ * Why a person may not press, before the press. "No", "Quiet" and "Ask again" to a rule need the right of the rules, for both shops
+ * (`/advertising/today/answers`); a yes to eBay needs it too, because eBay's own door asks for it. Null: free. Pure.
+ */
+export const heldOf = (asks: readonly Pick<AdsTodayAsk, 'from'>[], what: 'yes' | 'no', held: string | null, heldRules: string | null): string | null =>
+  held ?? (asks.some((a) => a.from === 'ebay' || (what === 'no' && a.from === 'rule')) ? heldRules : null)
 export const noYesWords = (a: AdsTodayAsk): string | null => (a.from === 'asked' ? NO_YES[a.noYes ?? ''] ?? 'This one is answered in Approvals' : a.noYes ? NO_YES[a.noYes] ?? serverWords(a.noYes, { currency: a.currency }) : null)
 
 /** The month: the number, and the word under it. */
@@ -244,6 +250,23 @@ export function grouped(lines: readonly AdsTodayAsk[], g: Group): AdsTodayAsk[] 
   return sorted.sort((a, b) => { const x = groupOf(a, g), y = groupOf(b, g); return x === y ? byMoney(a, b) : sums.get(y)! - sums.get(x)! || x.localeCompare(y) })
 }
 export { acosOf }
+
+// ── the keys and the links ──
+
+/** What a key does in a list: the questions that wait take an answer; what was said no to, went away or is quiet can come back. */
+export function keyDoes(key: string, view: string): 'next' | 'back' | 'yes' | 'no' | 'quiet' | 'again' | null {
+  if (view === 'alone') return null
+  if (key === 'j' || key === 'k') return key === 'j' ? 'next' : 'back'
+  if (view === 'waiting') return key === 'a' ? 'yes' : key === 'e' ? 'no' : key === 'p' ? 'quiet' : null
+  return key === 'r' && view !== 'you' ? 'again' : null
+}
+const LINKED = { campaign: 'this campaign', group: 'this ad group', portfolio: 'this portfolio', product: 'this product' } as const
+export type Linked = Partial<Record<keyof typeof LINKED, string | null>>
+/** A link asked for one campaign (or ad group, portfolio, product) and nothing in the list is of it: which one, in words; null: it was found, or not asked. */
+export const linkedToNothing = (asked: Linked, all: readonly AdsTodayAsk[]): string | null => {
+  const key = (Object.keys(LINKED) as Array<keyof typeof LINKED>).find((k) => asked[k] && !all.some((a) => a[k]?.id === asked[k]))
+  return key ? LINKED[key] : null
+}
 
 // ── the address ─────────────────────────────────────────────────────────────────────────────────
 

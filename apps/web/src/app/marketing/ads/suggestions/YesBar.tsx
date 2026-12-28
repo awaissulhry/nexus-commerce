@@ -10,6 +10,7 @@ import { Button, Checkbox } from '@/design-system/primitives'
 import { secondsLeft, waitWords } from '../_parts/stopTime'
 import { Swap } from '../_parts/Swap'
 import { changedSaid } from '../_shared/shown'
+import { allInTest, isInTest, type TestMode } from '../_today/testMode'
 import { sumWords } from '../_today/values'
 import { monthWords, nameWords, nextWords, noYesWords, stepWords, whereWords } from './ask'
 import type { Questions } from './useQuestions'
@@ -22,13 +23,13 @@ const sums = (all: readonly AdsTodayAsk[], way: 'less' | 'more') => sumWords(all
 export const worth = (all: readonly AdsTodayAsk[]): string[] => (all.some((a) => a.noYes === 'no_money') ? [] : (['less', 'more'] as const).flatMap((way) => (all.some((a) => a.money?.way === way && a.money.cents > 0) ? [way === 'less' ? `about ${sums(all, way)} a month less waste` : `up to ${sums(all, way)} a month more for what sells`] : [])))
 
 export function YesBar({ s, picked, of, heldYes, held, test, onYes, onNo, quiet, onStop, onUndo, onGood }: {
-  s: Questions; picked: readonly AdsTodayAsk[]; /** How many wait in this list. */ of: number; heldYes: string | null; held: string | null; test: boolean
+  s: Questions; picked: readonly AdsTodayAsk[]; /** How many wait in this list. */ of: number; heldYes: string | null; held: string | null; test: TestMode
   onYes: (asks: AdsTodayAsk[]) => void; onNo: () => void; quiet: MenuItemDef[]; onStop: () => void; onUndo: () => void; onGood: () => void
 }) {
   const can = picked.filter((a) => !noYesWords(a)), [look, setLook] = useState(false), busy = !!s.busy
   if (s.big) {
-    const { say, ids } = s.big, ok = ids.filter((id) => s.told.get(id)?.ok), moved = ids.filter((id) => s.told.get(id)?.fresh).length, bad = ids.length - ok.length, wait = s.canStop.filter((w) => ids.includes(w.id)), once = say === 'yes' ? ok.filter((id) => { const a = s.kept.get(id); return a && goesAtOnce(a) }).length : 0
-    const words = !ok.length ? 'could not be done' : say === 'no' ? 'times no, saved. Nothing goes to the shop.' : say === 'quiet' ? 'on quiet now. You find them under “Quiet”.' : test ? 'saved. Test mode: nothing goes to the shop.'
+    const { say, ids } = s.big, ok = ids.filter((id) => s.told.get(id)?.ok), moved = ids.filter((id) => s.told.get(id)?.fresh).length, bad = ids.length - ok.length, wait = s.canStop.filter((w) => ids.includes(w.id)), allTest = allInTest(test, ok.flatMap((id) => s.kept.get(id) ?? [])), once = say === 'yes' ? ok.filter((id) => { const a = s.kept.get(id); return a && goesAtOnce(a) && !isInTest(test, a.channel) }).length : 0
+    const words = !ok.length ? 'could not be done' : say === 'no' ? 'times no, saved. Nothing goes to the shop.' : say === 'quiet' ? 'on quiet now. You find them under “Quiet”.' : allTest ? 'saved. Test mode: nothing goes to the shop.'
       : `${ok.length === 1 ? 'is on its' : 'are on their'} way.${wait.length ? ` You can stop ${wait.length < ok.length ? `${wait.length} of them` : wait.length === 1 ? 'it' : 'them'} for ${waitWords(secondsLeft(Math.max(...wait.map((w) => w.stopAt)), s.now))}.` : ' You can take them back later, under “Done by you”.'}`
     return (
       <div className="ads-t-yesbar"><BulkActionBar count={ok.length || bad} noun={words}>

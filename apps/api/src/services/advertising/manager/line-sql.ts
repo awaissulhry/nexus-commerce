@@ -467,14 +467,15 @@ export class LineSql {
                     FROM sm m JOIN c_amazon c ON c.ext = m.ext${tied ? ` LEFT JOIN "AdGroup" g ON g."campaignId" = c.id AND g."externalAdGroupId" = m.gext` : ''}
                    ${where(['(c.place = m.place) IS TRUE', ...groups, ...(f.match?.length ? [any(VIA('m.mt'), f.match)] : [])])}`)
     }
-    // eBay's searches are one sum of 30 days for each campaign: the newest one that ends in the window counts. Two sums can never be compared.
-    if (this.has('EBAY') && !this.q.onlyDays) parts.push(`SELECT ${own}, m.currency, m.id, COALESCE(m.extra ->> 'search_query', SPLIT_PART(m."entityId", '::', 2)), c.id, c.name, NULL::text, NULL::text,
+    // eBay's searches are one sum of 30 days for each campaign: the newest one that ends in the window counts. Two sums can never be compared:
+    // a comparison has none of them, and of eBay alone it is an answer without a line.
+    if (this.has('EBAY') && (!this.q.onlyDays || !parts.length)) parts.push(`SELECT ${own}, m.currency, m.id, COALESCE(m.extra ->> 'search_query', SPLIT_PART(m."entityId", '::', 2)), c.id, c.name, NULL::text, NULL::text,
                          ${needsState ? `CASE WHEN EXISTS (SELECT 1 FROM "EbayNegativeKeyword" n WHERE n."campaignId" = c.id AND n."matchType" = 'EXACT' AND n.status <> 'ARCHIVED' AND LOWER(n.text) = LOWER(m.extra ->> 'search_query')) THEN 'blocked'
                               WHEN EXISTS (SELECT 1 FROM "EbayKeyword" k WHERE k."campaignId" = c.id AND k.status <> 'ARCHIVED' AND LOWER(k.text) = LOWER(m.extra ->> 'search_query')) THEN 'keyword' ELSE 'new' END` : 'NULL::text'}, c.st, c.kind, ${shop}, c.may, false,
                          NULL::float8, NULL::float8, NULL::float8, c.pf, 'other', NULL::text, c.mu, NULL::text, ${list(this.measures.map((x) => ({ cost: 'm."adFeesCents"::float8 * 10000 / c.mu', sales: 'm."salesCents"::float8', orders: 'm."soldQty"::float8', clicks: 'm.clicks::float8', views: 'm.impressions::float8', units: 'm."soldQty"::float8' })[x as string] ?? 'NULL::float8'))}
                     FROM (SELECT p.*, SPLIT_PART(p."entityId", '::', 1) AS cx, MAX(p.date) OVER (PARTITION BY SPLIT_PART(p."entityId", '::', 1)) AS newest FROM "EbayAdsDailyPerformance" p
                            WHERE p."entityType" = 'SEARCH_QUERY' AND ${this.searchDays('EBAY')}) m
-                    JOIN c_ebay c ON c.ext = m.cx AND m.date = m.newest${where([...this.words([`m.extra ->> 'search_query'`]), ...(f.group?.length ? ['false'] : []), ...(f.match?.length ? [f.match.includes('other') ? 'true' : 'false'] : [])])}`)
+                    JOIN c_ebay c ON c.ext = m.cx AND m.date = m.newest${where([...(this.q.onlyDays ? ['false'] : []), ...this.words([`m.extra ->> 'search_query'`]), ...(f.group?.length ? ['false'] : []), ...(f.match?.length ? [f.match.includes('other') ? 'true' : 'false'] : [])])}`)
     both(parts)
   }
 
@@ -487,8 +488,7 @@ export class LineSql {
   private searchDays(channel: string): string {
     const { places, onlyDays, allAmazon, from, to } = this.q
     const own = places.filter((x) => x.channel === channel)
-    const market = channel === 'AMAZON' && allAmazon ? '' : ` AND p.marketplace = ANY(${this.p.add(own.flatMap((x) => x.raws))}::text[])`
-    if (!onlyDays) return `p.date = ${daysSql(this.p.add(from), this.p.add(to))}${market}`
+    if (!onlyDays) return `p.date = ${daysSql(this.p.add(from), this.p.add(to))}${channel === 'AMAZON' && allAmazon ? '' : ` AND p.marketplace = ANY(${this.p.add(own.flatMap((x) => x.raws))}::text[])`}`
     const pairs = own.flatMap((x) => (onlyDays.get(x.id) ?? []).flatMap((day) => x.raws.map((raw) => ({ raw, day }))))
     return `p.date = ${daysSql(this.p.add(from), this.p.add(to))} AND (p.marketplace, p.date) IN (SELECT * FROM unnest(${this.p.add(pairs.map((x) => x.raw))}::text[], ${this.p.add(pairs.map((x) => x.day))}::date[]))`
   }

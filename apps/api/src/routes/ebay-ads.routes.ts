@@ -582,8 +582,11 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     const proposals = await prisma.ebayAdsProposal.findMany({ where: { status: req.query.status ?? 'PENDING' }, orderBy: { createdAt: 'desc' }, take: 200 })
     // `stamp`: what each question is about, sent back with a yes (ebayStamp).
     const { ebayStamp } = await import('../services/advertising/yes-shown.js'), { asSaid } = await import('../services/marketing/ebay-take-back.js')
+    // A question about a listing carries its name: a person reads that, not the number.
+    const itemOf = (p: { entityRef: unknown }) => (p.entityRef as { listingId?: string } | null)?.listingId ?? null, items = [...new Set(proposals.flatMap((p) => itemOf(p) ?? []))]
+    const titles = new Map((items.length ? await prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, title: true } }) : []).map((x) => [x.itemId, x.title]))
     // One with a yes says what stood there at the yes: that is what "Take back" sends.
-    const stamped = proposals.map((p) => ({ ...asSaid(p), stamp: ebayStamp(p) }))
+    const stamped = proposals.map((p) => ({ ...asSaid(p), stamp: ebayStamp(p), title: titles.get(itemOf(p) ?? '') ?? null }))
     return { proposals: rightsOf(req).adSpend ? stamped : stamped.map(questionWithoutMoney) }
   })
   app.post<{ Body: { ids: string[]; decision: 'approve' | 'reject'; snoozeDays?: number; shown?: Record<string, { now?: string | null; next?: string | null; stamp?: string | null }> } }>('/ebay-ads/automation/proposals/decide', async (req) => {

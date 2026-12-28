@@ -1,8 +1,8 @@
 /** The tiles, the days, their age and the flags of the Overview. Made-up numbers. */
 import { describe, expect, it } from 'vitest'
-import type { AdsOverviewFlag } from '@nexus/shared/ads-overview'
+import { ADS_OVERVIEW_DAY_SORTS, type AdsOverviewFlag } from '@nexus/shared/ads-overview'
 import type { AdsPlacesDay, AdsPlacesSummary } from '@nexus/shared/ads-places'
-import { ageOf, deltaOf, enough, marksOf, partsOf, profitOf, rowsOf, shopsCounted, tilesOf } from './numbers'
+import { ageOf, DAY_ORDERS, deltaOf, enough, marksOf, partsOf, profitOf, rowsOf, shopsCounted, tilesOf } from './numbers'
 
 const eur = (n: number) => [{ currency: 'EUR', spendCents: n }]
 const RULE = { AMAZON: 'amazon_7_days_after_click', EBAY: 'ebay_30_days_after_any_click', GOOGLE: 'google_account_rules' } as const
@@ -78,4 +78,10 @@ describe('the flags', () => {
   it('says when, how many, by whom, and the amount in its own money', () => expect(marksOf([flag(2, 1, 3)], rows)).toEqual([{ i: 2, tone: 'you', says: '3 Mar, 3 changes, 1 by a person: Budget £10 → £13, Lamps; and more' }]))
   it('when nearly every day has one, only those of a person stay', () => { expect(marksOf(rows.map((_, i) => flag(i, i === 4 ? 1 : 0)), rows).map((m) => m.i)).toEqual([4]); expect(marksOf(rows.map((_, i) => flag(i, 0)), rows)).toHaveLength(12) })
   it('a day that is not in the chart has none', () => expect(marksOf([{ ...flag(0, 1), date: '2026-04-01' }], rows)).toEqual([]))
+})
+
+it('the list of products and days can stand in the order of every number it shows', () => {
+  expect([...new Set(DAY_ORDERS.map((o) => o.value.split('.')[0]))].sort()).toEqual([...ADS_OVERVIEW_DAY_SORTS].sort())
+  expect(new Set(DAY_ORDERS.map((o) => o.label)).size).toBe(DAY_ORDERS.length)
+  expect(DAY_ORDERS[0]!.value).toBe('date.desc')
 })

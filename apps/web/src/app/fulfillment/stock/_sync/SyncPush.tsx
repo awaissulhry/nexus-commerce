@@ -32,7 +32,6 @@ import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
 import { QueueRetryDialog } from '@/app/_shared/queue-retry/QueueRetryDialog'
 import { usePageKeys } from '@/lib/page-keys'
-import { comingLater } from '../../_lib/heldWords'
 import { whenWords } from '../../_lib/whenWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
 import { ConflictBanner } from '../../_ui/AreaStates'
@@ -47,7 +46,7 @@ import {
 } from './syncPushApi'
 import {
   ALERT_TYPES, PUSH_MAX, STATUS_TONE, STATUS_WORDS, addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower,
-  isNeedsYou, pct, problemWords, readCount, retryFailedWords, problemsByChannel, pushTickWords, pushable, failedListings, retryScopeWords, rowStatus,
+  healWords, isNeedsYou, pct, problemWords, readCount, retryFailedWords, problemsByChannel, pushTickWords, pushable, failedListings, retryScopeWords, rowStatus,
   shownCells, statusChipWords, statusCounts, suppressWords, tickedPush, towerChannels, towerItems, whereWords, worstOf,
   type DeltaAnswer, type PushAlert, type TowerCell, type TowerItem, type TowerRow,
 } from './syncPushModel'
@@ -58,7 +57,6 @@ import s from './sync.module.css'
 
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'listing.updated', 'product.updated']
 const KEY_HINTS: KeyHint[] = [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'e', label: 'Expand all' }, { keyLabel: 'r', label: 'Refresh' }, { keyLabel: 'Esc', label: 'Clear the ticks' }]
-const HEAL_LATER = comingLater('not shown here yet')
 const ITEM_KEY = (i: TowerItem) => i.key
 const HAS_VARIANTS = (i: TowerItem) => i.kids.length > 0
 const VARIANTS_OF = (i: TowerItem) => i.kids
@@ -148,7 +146,7 @@ type Ask =
 export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone }: SyncPushProps) {
   const tower = useTower(state.q, refreshTick)
   const dead = usePolledList<{ stats?: { dead?: number; failed?: number; byChannel?: Record<string, { failed: number; dead: number }> } }>({ url: DEAD_LETTERS_URL, intervalMs: 60_000 })
-  const diag = usePolledList<{ crons?: Array<{ name: string; lastRunAt: string | null; lastStatus: string | null }> }>({ url: SYNC_DIAGNOSTICS_URL, intervalMs: 120_000 })
+  const diag = usePolledList<{ crons?: Array<{ name: string; lastRunAt: string | null; lastStatus: string | null; lastSummary?: string | null }> }>({ url: SYNC_DIAGNOSTICS_URL, intervalMs: 120_000 })
   const { alerts, dismiss } = useAlerts()
   useEffect(() => { if (refreshTick) { dead.refetch(); diag.refetch() } }, [refreshTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -423,8 +421,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
         <li><span className={s.pointNo}>3</span>Not sent for listings that are held, off by a rule, at Amazon FBA, not counted, a draft, or on an account that is off.</li>
       </ol>
       <p className={s.cardFoot}>
-        Last run: {heal?.lastRunAt ? `${whenWords(heal.lastRunAt)}${heal.lastStatus ? ` (${heal.lastStatus.toLowerCase()})` : ''}` : diag.error ? 'only an admin can read it' : '—'}.{' '}
-        <span title={HEAL_LATER}>Mode and queued / skipped counts: {HEAL_LATER}</span>
+        Last run: {heal?.lastRunAt ? `${whenWords(heal.lastRunAt)}${heal.lastStatus ? ` (${heal.lastStatus.toLowerCase()})` : ''}` : diag.error ? 'only an admin can read it' : '—'}.{healWords(heal?.lastSummary) && ` ${healWords(heal?.lastSummary)}.`}
       </p>
     </section>
   )

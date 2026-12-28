@@ -60,13 +60,13 @@ import Link from '@/lib/workspaces/Link'
 import { usePageKeys } from '@/lib/page-keys'
 import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame, useOutboundPipelineReading } from '../../_shell/OutboundShell'
-import { PURGE_HELD, PURGE_PERMISSION, comingLater, needsPermission } from '../../../_lib/heldWords'
+import { PURGE_HELD, PURGE_PERMISSION, needsPermission } from '../../../_lib/heldWords'
 import { moneyWords } from '../../../_lib/money'
 import { notPaidAsk } from '../../_lib/notPaid'
 import { STATE_NAMES, channelWords } from '../../_lib/outboundWords'
 import { usePublishOrderList, type OrderList } from '../../_lib/orderList'
 import { orderHref, withOrder } from '../../_lib/orderParam'
-import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
+import { outboundHref } from '../../_lib/outboundRoutes'
 import { AskWords } from '../../_ui/AskLine'
 import { CountConfirm } from '../../_ui/CountConfirm'
 import { useAskTicks } from '../../_ui/useAskTicks'
@@ -958,12 +958,9 @@ function Shipments() {
     </GridCard>
   )
 
-  const endOfDay = outboundRoute('endOfDay')
   const actions = (
     <>
-      {endOfDay.live
-        ? <Button size="sm" className={phone ? s.touch : undefined} asChild><Link href={outboundHref('endOfDay')}><Sunset size={13} aria-hidden /> End of day</Link></Button>
-        : <Button size="sm" className={phone ? s.touch : undefined} heldReason={comingLater('the End of day page is built next')}><Sunset size={13} aria-hidden /> End of day</Button>}
+      <Button size="sm" className={phone ? s.touch : undefined} asChild><Link href={outboundHref('endOfDay')}><Sunset size={13} aria-hidden /> End of day</Link></Button>
       {!phone && <Button size="sm" onClick={() => { setRates({}); void load() }} heldReason={reading ? 'Reading…' : null}><RefreshCw size={13} aria-hidden /> Refresh</Button>}
     </>
   )

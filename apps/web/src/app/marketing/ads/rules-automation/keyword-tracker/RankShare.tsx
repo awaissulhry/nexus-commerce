@@ -45,7 +45,8 @@ import { RuleDetailPending } from '../bid/rules/RulePanel'
 import { useBidRuleTasks } from '../bid/rules/useBidRuleTasks'
 import { ACCOUNTS } from '../negative-targeting/waste/rows'
 import { AboutWindow } from './AboutWindow'
-import { adDaysOf, LAND, modernAddress, ruleShowOf, ruleTabOf, showOf, viewOf, weekOf, winOf, wordTabOf, type RuleShow, type View, type Win } from './address'
+import { useLastPart } from '../../_today/useLastPart'
+import { adDaysOf, LAND, modernAddress, ruleShowOf, ruleTabOf, showOf, viewOf, VIEWS as VIEW_NAMES, weekOf, winOf, wordTabOf, type RuleShow, type View, type Win } from './address'
 import { BidWindow } from './BidWindow'
 import { FileWindow } from './FileWindow'
 import { ListsWindow } from './ListsWindow'
@@ -83,6 +84,8 @@ function Page() {
     const text = p.toString().replace(/%2C/g, ','), href = text ? `?${text}` : '?'
     if (push) router.push(href, { scroll: false }); else router.replace(href, { scroll: false })
   }, [router])
+
+  const keepPart = useLastPart('rank-share', 'view', VIEW_NAMES.slice(1), put)
 
   // ── where: a share belongs to one market ──
   const { on: amazon, markets } = useMemo(() => whereAsked('amazon', where), [where]), onlyEbay = !amazon && whereAsked('ebay', where).on, { readMarkets, ready: accounts, error: accountsUnread } = useAdsMarketplace(), noAccount = accounts && !accountsUnread && !readMarkets.length
@@ -162,7 +165,7 @@ function Page() {
   ]
 
   // ── small pieces of the page ──
-  const viewSwitch = { views: VIEWS, view, onView: (n: string) => goView(n as View) }, dims = scopeDims(filter), one = (k: 'product' | 'portfolio' | 'campaign'): FilterDimension => ({ key: k, label: dims[k].label, kind: 'listbox', options: (dims[k] as { options: { value: string; label: string }[] }).options, value: filter.picks[k][0] ?? '', onChange: (n: string) => filter.clear(n ? { [k]: n } : {}), searchable: true, heldReason: (dims[k] as { heldReason?: string }).heldReason }) as FilterDimension
+  const viewSwitch = { views: VIEWS, view, onView: (n: string) => { keepPart(n === 'keywords' ? null : n); goView(n as View) } }, dims = scopeDims(filter), one = (k: 'product' | 'portfolio' | 'campaign'): FilterDimension => ({ key: k, label: dims[k].label, kind: 'listbox', options: (dims[k] as { options: { value: string; label: string }[] }).options, value: filter.picks[k][0] ?? '', onChange: (n: string) => filter.clear(n ? { [k]: n } : {}), searchable: true, heldReason: (dims[k] as { heldReason?: string }).heldReason }) as FilterDimension
   const listDim: FilterDimension = { key: 'list', label: 'List', kind: 'listbox', value: isMarket ? (listAt && listAt !== 'all' ? list?.id ?? '' : '') : listAt === 'all' ? 'all' : list?.id ?? '', onChange: (n: string) => { clearActs(); put({ list: n || null }) }, options: [...(isMarket ? [] : lists && lists.length > 1 ? [{ value: 'all', label: 'All my lists' }] : []), ...(lists ?? []).map((l) => ({ value: l.id, label: l.name, count: l.words.length }))] } as FilterDimension
   const fresh = rulesRead.error && rulesRead.a && view === 'rules' ? { tone: 'danger' as const, word: 'Not updating' } : d.error && d.rows ? { tone: 'danger' as const, word: 'Not updating' } : d.reading ? { tone: 'info' as const, word: 'Reading…' } : d.at ? { tone: 'success' as const, word: `Checked ${relWords(new Date(d.at).toISOString())}` } : null, pill = fresh && <span title={fresh.tone === 'danger' ? 'The last try failed. You see the numbers of before.' : undefined}><Pill tone={fresh.tone} dot size="sm">{fresh.word}</Pill></span>
   const saidLine = said && <div className="ads-h-news"><Banner tone={said.tone} title={<Wraps>{said.words}</Wraps>} onDismiss={() => setSaid(null)} action={said.back && <Button size="sm" heldReason={backing ? 'Taking back…' : null} onClick={() => void (async () => { setBacking(true); const r = await said.back!(); setBacking(false); setSaid(r) })()}><Undo2 size={13} aria-hidden /> Take back</Button>}>{said.back ? 'It counts from the next check.' : undefined}</Banner></div>

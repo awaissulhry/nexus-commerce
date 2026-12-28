@@ -13,6 +13,7 @@ import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { ADS_ROOT } from '../../_frame/menu'
 import { AdsLink, AdsPage } from '../../_frame'
+import type { AmazonOnlyKind } from '../../_parts/AmazonOnly'
 import { MakerPage } from '../../_parts/MakerPage'
 import { ReadingLines } from '../../_parts/states'
 import { NEEDS_ADS } from '../../_shared/whole'
@@ -41,6 +42,8 @@ export interface MakerShellProps<T, A> {
   made: Made | null
   names: readonly string[]
   channel: 'amazon' | 'ebay' | 'both'
+  /** What is said while only eBay is chosen; null: this maker can also do eBay. */
+  amazonOnly?: AmazonOnlyKind | null
   /** Only some arrived: the form keeps the others, so they can be repaired and built alone. */
   onPart?: (arrived: ReadonlySet<string>) => void
   /** What was taken away by a change of market. */
@@ -53,7 +56,7 @@ export interface MakerShellProps<T, A> {
   windows?: ReactNode
 }
 
-export function MakerShell<T, A>({ crumb, title, subtitle, form, sections, aside, save, message, stops, checking, run, onBuild, made, names, channel, onPart, note, onNote, after, notice, windows }: MakerShellProps<T, A>) {
+export function MakerShell<T, A>({ crumb, title, subtitle, form, sections, aside, save, message, stops, checking, run, onBuild, made, names, channel, amazonOnly = channel === 'amazon' ? 'campaign' : null, onPart, note, onNote, after, notice, windows }: MakerShellProps<T, A>) {
   const router = useRouter(), may = usePermission('ads.campaigns.manage'), [hidden, setHidden] = useState(false), [seen, setSeen] = useState(false), [looks, setLooks] = useState(false)
   if (!form.ready) return <AdsPage crumb={crumb} title={title} subtitle={subtitle}><ReadingLines rows={8} label="your draft" /></AdsPage>
   const lost = run.phase === 'lost', building = run.phase === 'building', shop = shopOf(channel), arrived = made ? made.lines.filter((l) => isThere(l) || isKept(l)) : []
@@ -65,7 +68,7 @@ export function MakerShell<T, A>({ crumb, title, subtitle, form, sections, aside
   }
   return (
     <>
-      <MakerPage crumb={crumb} title={title} subtitle={subtitle} sections={sections} aside={aside} back={CREATE} dirty={form.kept === 'not' || (building && windows !== undefined)} leaving={building && windows !== undefined ? { title: 'Leave while it is being made?', says: 'It is made piece by piece from this page. What is there stays, and you can finish it from your draft.' } : undefined}
+      <MakerPage amazonOnly={amazonOnly ?? undefined} crumb={crumb} title={title} subtitle={subtitle} sections={sections} aside={aside} back={CREATE} dirty={form.kept === 'not' || (building && windows !== undefined)} leaving={building && windows !== undefined ? { title: 'Leave while it is being made?', says: 'It is made piece by piece from this page. What is there stays, and you can finish it from your draft.' } : undefined}
         save={lost ? 'Ask again' : save} message={message} busy={building} held={lost || building ? null : !may ? NEEDS_ADS : stops[0]?.words ?? (checking ? 'One moment: Nexus is checking it' : null)}
         onSave={() => { setHidden(false); if (lost) run.again(); else onBuild() }}
         notice={<>

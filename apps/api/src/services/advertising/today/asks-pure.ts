@@ -11,7 +11,7 @@
  *   a new keyword            the ads cost of 30 days moves with the search; its sales are in the numbers
  */
 import { ebayStamp, stampOf } from '../yes-shown.js'
-import type { AdsTodayAsk, AdsTodayDoes, AdsTodayKind, AdsTodayMoney, AdsTodayNumbers, AdsTodayShop, AdsTodayValue } from '@nexus/shared/ads-today'
+import type { AdsTodayAsk, AdsTodayDoes, AdsTodayKind, AdsTodayMoney, AdsTodayNumbers, AdsTodayShop, AdsTodayValue, AdsTodayView } from '@nexus/shared/ads-today'
 import type { QueueRow } from '@nexus/shared/approval-queue'
 import type { SuggestionCurrent, SuggestionFamily, SuggestionMetrics, SuggestionSource, SuggestionSuggested } from '../ads-suggestions.service.js'
 import type { RecCategory, Recommendation } from '../ads-recommendations.service.js'
@@ -23,6 +23,9 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ?
 export const money = (cents: number | null | undefined, to?: number | null): AdsTodayValue | null => (cents == null ? null : { unit: 'money', v: cents, ...(to != null && to !== cents ? { to } : {}) })
 export const percent = (v: number | null | undefined): AdsTodayValue | null => (v == null ? null : { unit: 'percent', v })
 export const word = (v: string | null | undefined): AdsTodayValue | null => (v ? { unit: 'word', v } : null)
+
+/** How far back the lists of what is over go; null: no end. `older`: a person asked for what stands behind it. */
+export const backDays = (view: AdsTodayView, older = false): number | null => (older || view === 'waiting' || view === 'quiet' ? null : 30)
 
 /** What a place holds about the campaign of a question. */
 export interface AskPlace { market: string | null; currency: string | null; product: { id: string; name: string } | null; portfolio: { id: string; name: string } | null }

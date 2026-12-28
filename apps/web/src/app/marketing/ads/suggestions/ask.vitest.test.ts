@@ -1,10 +1,13 @@
 /** The questions in words, their filters, their order, and what one yes sends. Made-up names and numbers. */
 import { describe, expect, it } from 'vitest'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
-import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
+import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, heldOf, keyDoes, linkedToNothing, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
 import { switchedOn } from './columnsBefore'
 import { afterAnswer, linesNow } from '../_shared/waitingList'
 import { stayWords } from './LimitsWindow'
+import { groupHref } from './links'
+import { quietWords } from './cols'
+import { questionsPath } from './useQuestions'
 import { worth } from './YesBar'
 import { ebayWith, freshAsk, HOW, readPress, requestsOf, shownWith, stillFresh, type AskLine } from './send'
 
@@ -14,6 +17,13 @@ const ask = (p: Partial<AdsTodayAsk> = {}): AdsTodayAsk => ({
   askedAt: '2026-03-10T06:00:00Z', seenAt: null, strong: null, atOnce: false, set: null, noYes: null, own: true, lands: [], ...p,
 })
 const land = (campaign: string) => ({ campaign, group: null, match: 'EXACT', bidCents: 40 })
+
+describe('who may press what', () => {
+  const rule = ask(), ebay = ask({ from: 'ebay', channel: 'ebay' }), idea = ask({ from: 'idea' }), of = (what: 'yes' | 'no', held: string | null, rules: string | null) => [[rule], [ebay], [idea], [idea, rule], [idea, ebay]].map((asks) => heldOf(asks, what, held, rules))
+  it('🔴 without the right of the rules "No" is closed for a rule of both shops, and the button says why before the press', () => expect(of('no', null, 'R')).toEqual(['R', 'R', null, 'R', 'R']))
+  it('a yes to eBay needs that right too, as eBay asks for it; one to Amazon does not', () => expect(of('yes', null, 'R')).toEqual([null, 'R', null, null, 'R']))
+  it('who may change no campaign may press nothing; who has both rights may press all', () => { expect(of('yes', 'C', 'R')).toEqual(['C', 'C', 'C', 'C', 'C']); expect([...of('yes', null, null), ...of('no', null, null)].every((x) => x === null)).toBe(true) })
+})
 
 describe('a question in words', () => {
   it('says its place and its proof', () => {
@@ -162,4 +172,31 @@ describe('one yes', () => {
     const limits = [{ limit: 'max', reason: 'bid 200¢ exceeds the 150¢ ceiling' }]
     expect(readPress([rule], { answers: [{ status: 200, body: { results: [{ id: 'r1', ok: false, needsConfirmation: { limits } }] } }] }, at).past).toEqual([{ ask: rule, limits }])
   })
+})
+
+describe('the keys and the links of the list', () => {
+  it('J and K move in every list; R asks again what was said no to, went away or is quiet', () => {
+    expect(['j', 'k', 'a', 'e', 'p', 'r'].map((k) => keyDoes(k, 'waiting'))).toEqual(['next', 'back', 'yes', 'no', 'quiet', null])
+    for (const view of ['no', 'old', 'quiet']) expect(['j', 'a', 'e', 'p', 'r'].map((k) => keyDoes(k, view))).toEqual(['next', null, null, null, 'again'])
+    expect([keyDoes('r', 'you'), keyDoes('j', 'alone'), keyDoes('r', 'alone')]).toEqual([null, null, null])
+  })
+  it('a link about one campaign says when nothing waits there', () => {
+    expect(linkedToNothing({ campaign: 'c9' }, [ask()])).toBe('this campaign')
+    expect(linkedToNothing({ campaign: 'c1', product: 'p1' }, [ask()])).toBeNull()
+    expect(linkedToNothing({ campaign: null, group: null }, [])).toBeNull()
+  })
+  it('a question opens its ad group, with its keyword marked', () => {
+    expect(groupHref(ask({ group: { id: 'g1', name: 'Red' }, target: 't1' }))).toBe('/marketing/ads/campaigns/c1/ad-groups/g1?tab=targets&focus=t1')
+    expect(groupHref(ask({ group: { id: 'g1', name: 'Red' } }))).toBe('/marketing/ads/campaigns/c1/ad-groups/g1?tab=targets')
+    expect([groupHref(ask()), groupHref(ask({ channel: 'ebay', group: { id: 'g1', name: 'Red' } }))]).toEqual([null, null])
+  })
+})
+
+it('older answers are asked for only in the lists that end after 30 days', () => {
+  expect(questionsPath('rule', 'no', true)).toBe('/advertising/today/questions?from=rule&view=no&older=1')
+  expect([questionsPath('rule', 'no', false), questionsPath('goal', 'waiting', true), questionsPath('ebay', 'quiet', true)].every((p) => !p.includes('older'))).toBe(true)
+})
+it('quiet says until when, or that it waits for you', () => {
+  expect(quietWords(ask({ quiet: { until: '2026-04-02T09:00:00Z', by: 'Ada', id: 'm1' } }))).toMatch(/^Quiet until 2 Apr/)
+  expect(quietWords(ask({ quiet: { until: null, by: 'Ada', id: 'm1' } }))).toBe('Quiet until you wake it up')
 })

@@ -2,50 +2,66 @@
 
 /**
  * ISR v2 ST-14 — Stock sync › History (`?tab=history`, board S18; `/sync-control/history` opens it). The full audit,
- * server paged: When, Actor, Scope, Target, Field, Before, After, Why / source. Scope and Field filter on the server;
- * 50 · 100 · 200 rows; the columns you pick are kept (`stock.syncControl.history.columns`, the old page's key).
+ * server paged: When, Actor, Scope, Target, Field, Before, After, Why / source. 50 · 100 · 200 rows; the columns you pick
+ * are kept (`stock.syncControl.history.columns`, the old page's key).
  *
- * Held "Coming later" (RULINGS L6), the API has no such read yet: the per-day chart (and "tap a day"), the Actor and When
- * filters, the search, Export CSV.
+ *   Chart    the changes of each of the last 14 days, for the filters without the days; a press on a day shows that day
+ *   Filters  Scope, Field, Actor (several), When (from–to), and the search (the target or the reason): all on the server, in the address
+ *   File     Export CSV: every change the filters match (10,000 at most), in the page's words
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Download, Search } from 'lucide-react'
-import { EmptyState } from '@/design-system/components'
+import { DayBars } from '@/design-system/charts/day-bars'
+import { EmptyState, useToast } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
-import { GridSheetFooter, type KeyHint } from '@/design-system/grid'
+import { GridSheetFooter, csvFileName, downloadCsv, toCsv, type KeyHint } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Pill } from '@/design-system/primitives'
 import { usePageKeys } from '@/lib/page-keys'
-import { comingLater } from '../../_lib/heldWords'
 import { whenWords } from '../../_lib/whenWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
 import { ReadError } from '../../_ui/ReadError'
-import { HISTORY_FIELDS, actorWords, historyEmptyWords, scopeWords, targetWords, valueWords, type AuditPage, type AuditRow } from './syncHistoryModel'
+import { AUDIT_FILE_MAX, AUDIT_FILE_FULL, readAuditRows } from './syncApi'
+import {
+  HISTORY_FIELDS, HISTORY_FILE, actorOptions, actorWords, calendarDay, changeDays, historyEmptyWords, scopeWords, targetWords, valueWords,
+  type AuditFacets, type AuditPage, type AuditRow,
+} from './syncHistoryModel'
 import { HISTORY_PAGE_SIZES, HISTORY_SCOPES, type HistoryScope, type SyncParams } from './syncParams'
 import s from './sync.module.css'
 
-export const CHART_LATER = comingLater('the changes of each day as a chart')
-export const ACTOR_LATER = comingLater('you cannot filter by person yet')
-export const WHEN_LATER = comingLater('you cannot filter by day yet')
-export const SEARCH_LATER = comingLater('you cannot search here yet')
-export const CSV_LATER = comingLater('you cannot download this list yet')
-const KEY_HINTS: KeyHint[] = [{ keyLabel: 'r', label: 'Refresh' }]
+const KEY_HINTS: KeyHint[] = [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'r', label: 'Refresh' }]
 const STORAGE_KEY = 'stock.syncControl.history.columns'
 const ROW_KEY = (r: AuditRow) => r.id
 const time = (iso: string) => whenWords(iso)
 
 export interface SyncHistoryProps {
   read: { data: AuditPage | null; error: string | null; loading: boolean; lastFetchedAt: number | null; refetch: () => void }
-  state: Pick<SyncParams, 'scope' | 'field' | 'page' | 'pageSize'>
+  /** Who and each day; null while it is read. */
+  facets: { data: AuditFacets | null; error: string | null }
+  state: Pick<SyncParams, 'scope' | 'field' | 'actors' | 'from' | 'to' | 'hq' | 'page' | 'pageSize'>
   /** Change the filters (back to page 1). */
-  set: (patch: Partial<Pick<SyncParams, 'scope' | 'field'>>) => void
+  set: (patch: Partial<Pick<SyncParams, 'scope' | 'field' | 'actors' | 'from' | 'to' | 'hq'>>) => void
   setPage: (page: number) => void
   setPageSize: (size: number) => void
+  /** The page's "/" key goes here. */
+  searchRef: RefObject<HTMLInputElement | null>
   phone?: boolean
 }
 
-export function SyncHistory({ read, state, set, setPage, setPageSize, phone }: SyncHistoryProps) {
+export function SyncHistory({ read, facets, state, set, setPage, setPageSize, searchRef, phone }: SyncHistoryProps) {
+  const { toast } = useToast()
   const [colsOpen, setColsOpen] = useState(false)
+  const [filing, setFiling] = useState(false)
+  // The search box: typed now, in the address a moment later.
+  const [draft, setDraft] = useState(state.hq)
+  const setRef = useRef(set)
+  setRef.current = set
+  useEffect(() => { setDraft(state.hq) }, [state.hq])
+  useEffect(() => {
+    if (draft.trim() === state.hq) return
+    const t = window.setTimeout(() => setRef.current({ hq: draft.trim() }), 300)
+    return () => window.clearTimeout(t)
+  }, [draft, state.hq])
   const columns = useMemo<Array<Column<AuditRow>>>(() => [
     { key: 'at', label: 'When', width: 130, render: (r) => <span className={s.small}>{whenWords(r.createdAt)}</span> },
     { key: 'actor', label: 'Actor', width: 140, render: (r) => <span className={s.small} title={r.actor}>{actorWords(r.actor)}</span> },
@@ -66,9 +82,14 @@ export function SyncHistory({ read, state, set, setPage, setPageSize, phone }: S
     key: 'field', label: 'Field', kind: 'select', value: state.field,
     onChange: (v) => set({ field: v }), options: [{ value: '', label: 'All fields' }, ...HISTORY_FIELDS.map((f) => ({ value: f, label: f }))],
   }
-  const actorDim: FilterDimension = { key: 'actor', label: 'Actor', kind: 'multiselect', value: [], onChange: () => undefined, options: [], heldReason: ACTOR_LATER }
-  const whenDim: FilterDimension = { key: 'when', label: 'When', kind: 'multiselect', value: [], onChange: () => undefined, options: [], heldReason: WHEN_LATER }
-  const filtersOn = (state.scope ? 1 : 0) + (state.field ? 1 : 0)
+  const people = useMemo(() => actorOptions(facets.data?.people ?? [], state.actors), [facets.data, state.actors])
+  const actorDim: FilterDimension = {
+    key: 'actor', label: 'Actor', kind: 'multiselect', searchable: true, value: state.actors, onChange: (v) => set({ actors: v }), options: people,
+    heldReason: people.length ? null : facets.data ? 'Nobody changed anything yet.' : facets.error ? 'The names could not be read. Press Refresh.' : 'Reading who made changes…',
+  }
+  const whenDim: FilterDimension = { key: 'when', label: 'When', kind: 'dateRange', from: state.from, to: state.to, onChange: (from, to) => set({ from, to }) }
+  const filtersOn = [state.scope, state.field, state.actors.length, state.from || state.to, state.hq].filter(Boolean).length
+  const clearAll = () => { setDraft(''); set({ scope: '', field: '', actors: [], from: '', to: '', hq: '' }) }
   usePageKeys(phone ? null : KEY_HINTS)
 
   const data = read.data
@@ -78,26 +99,43 @@ export function SyncHistory({ read, state, set, setPage, setPageSize, phone }: S
   const emptyState = read.error && !data
     ? <ReadError thing="the stock sync history" error={read.error} shown={false} at={read.lastFetchedAt} onRetry={read.refetch} reading={read.loading} />
     : !data ? <span className={s.muted}>Reading…</span>
-    : <EmptyState title={empty.title} description={empty.description} action={filtersOn ? <Button size="sm" onClick={() => set({ scope: '', field: '' })}>Clear filters</Button> : undefined} />
+    : <EmptyState title={empty.title} description={empty.description} action={filtersOn ? <Button size="sm" onClick={clearAll}>Clear filters</Button> : undefined} />
+
+  const days = facets.data ? changeDays(facets.data.days) : null
+  const changes = days?.reduce((sum, d) => sum + d.value, 0) ?? 0
+  const oneDay = state.from && state.from === state.to ? state.from : null
+  const file = async () => {
+    setFiling(true)
+    try {
+      const rows = await readAuditRows(state)
+      downloadCsv(csvFileName('stock-sync-history', { filtered: filtersOn > 0 }), toCsv(rows, HISTORY_FILE))
+    } catch (e) {
+      toast(`The file did not come: ${e instanceof Error ? e.message : String(e)}`, 'danger')
+    } finally { setFiling(false) }
+  }
+  const fileHeld = filing ? 'Preparing the file…' : total == null ? 'Reading…' : total === 0 ? 'No rows to export' : total > AUDIT_FILE_MAX ? AUDIT_FILE_FULL : null
 
   return (
     <div className={s.historyTab}>
-      <section className={s.chartLater} aria-label="Changes per day">
-        <b>Changes per day</b>
-        <span className={s.muted}>{CHART_LATER}</span>
+      <section className={s.dayChart} aria-label="Changes per day">
+        <b>Changes per day · 14 days</b>
+        {days && changes > 0
+          ? <DayBars label={`Changes per day, ${changes.toLocaleString('en-GB')} in 14 days`} days={days} height={phone ? 48 : 56} start={calendarDay(days[0]!.id)} end="Today"
+              active={oneDay} onPick={(day) => set({ from: day ?? '', to: day ?? '' })} />
+          : <span className={s.muted}>{days ? 'No change in the last 14 days for these filters.' : facets.error ? 'The days could not be read. Press Refresh.' : 'Reading…'}</span>}
       </section>
       {read.error && data && <ReadError thing="the stock sync history" error={read.error} shown at={read.lastFetchedAt} onRetry={read.refetch} reading={read.loading} />}
       <div className="nds-gridcard">
         <GridToolbar
-          count={total == null ? 'Reading…' : `${total.toLocaleString('en')} ${total === 1 ? 'change' : 'changes'}`}
+          count={phone ? undefined : total == null ? 'Reading…' : `${total.toLocaleString('en')} ${total === 1 ? 'change' : 'changes'}`}
           right={phone ? undefined : <>
             <Button size="sm" onClick={() => setColsOpen(true)}>Columns</Button>
-            <Button size="sm" heldReason={CSV_LATER}><Download size={13} aria-hidden /> Export CSV · Coming later</Button>
+            <Button size="sm" heldReason={fileHeld} onClick={() => void file()}><Download size={13} aria-hidden /> Export CSV</Button>
           </>}>
           <span className={s.toolRow}>
-            {!phone && <Input size="sm" type="search" touch={phone} className={phone ? undefined : s.search} aria-label="Search History" disabled
-              placeholder="Search SKU, product or item" title={SEARCH_LATER} leadingIcon={<Search size={13} aria-hidden />} />}
-            <FilterBar layout="chips" dimensions={[scopeDim, fieldDim, actorDim, whenDim]} onClear={() => set({ scope: '', field: '' })} activeCount={filtersOn} />
+            <Input ref={searchRef} size="sm" type="search" touch={phone} className={phone ? s.phoneSearch : s.search} aria-label="Search the target or the reason"
+              placeholder={phone ? 'Search' : 'Search SKU, item or reason'} leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <FilterBar layout="chips" dimensions={[scopeDim, fieldDim, actorDim, whenDim]} onClear={clearAll} activeCount={filtersOn} />
           </span>
         </GridToolbar>
         <DataGrid<AuditRow> headerMenus={false} size="sm" columns={columns} rows={read.error && !data ? [] : data?.rows ?? []} rowKey={ROW_KEY}

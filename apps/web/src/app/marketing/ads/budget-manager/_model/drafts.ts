@@ -10,6 +10,8 @@ import { euro, many } from '../../_parts/money/format'
 export interface StagedChange {
   entityType?: 'campaign' | 'adgroup' | 'target'; budgetCents?: number; minCents?: number | null; maxCents?: number | null; suppress?: boolean
   biddingStrategy?: string; targetAcos?: number | null; placements?: { tos?: number; pdp?: number; ros?: number }; bidCents?: number; status?: string
+  /** What it is called, for the list of the draft. Old drafts do not have it. */
+  name?: string
 }
 export interface Draft { id: string; name: string; changes: Record<string, StagedChange>; createdAt: number }
 export const DRAFTS_KEY = 'cp.scenarios.v1'

@@ -25,7 +25,7 @@ import { BesideShop, OnlyByAds } from './BesideShop'
 import { REPORT_CATALOGUE } from './catalogue'
 import { Graph } from './Graph'
 import { downloadReport, runReport, type ColumnMeta, type ReportParams, type ReportResult } from './report-api'
-import { columnSaid, linesSaid, notMade, numberSaid, reportSaid, valueSaid, planOf } from './reportWords'
+import { ANY_CHANNEL, columnSaid, linesSaid, notMade, numberSaid, reportSaid, valueSaid, planOf } from './reportWords'
 import { DeleteWindow, MailWindow, NumbersWindow, RenameWindow, SaveWindow, ShareWindow, VersionsWindow } from './reportWindows'
 import { archiveSaved, listSaved, paramsToQuery, queryDiffers, queryToParams, updateSaved, type SavedQuery, type SavedReport } from './saved-api'
 import { fetchSummary, type KpiMetric, type SummaryResult } from './summary-api'
@@ -72,7 +72,7 @@ function Made({ reportId }: { reportId: string }) {
   }, [params, put])
   useEffect(() => { if (active && opened.current !== active.id) show(active) }, [active?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // ── the numbers: the lines and the tiles are asked apart, so one never waits for the other ──
-  const eBayOnly = ready && !amazon.on, wide = (reportId === 'campaign' || reportId === 'advertised-product') && ready && !savedId && own.markets === null && where.places.some((p) => p.channel !== 'AMAZON' && p.hasAds), waitsForSaved = !!savedId && saved === null, on = ready && amazon.on && !wide && !waitsForSaved
+  const eBayOnly = ready && !amazon.on, wide = ANY_CHANNEL.includes(reportId) && ready && !savedId && own.markets === null && where.places.some((p) => p.channel !== 'AMAZON' && p.hasAds), waitsForSaved = !!savedId && saved === null, on = ready && amazon.on && !wide && !waitsForSaved
   const [result, setResult] = useState<ReportResult | null>(null), [summary, setSummary] = useState<SummaryResult | null>(null), [error, setError] = useState<string | null>(null), [noTiles, setNoTiles] = useState<string | null>(null), [busy, setBusy] = useState(false)
   useEffect(() => { if (!on) return; const stop = new AbortController(); setBusy(true); runReport(params, stop.signal).then((r) => { setResult(r); setError(null) }, (e: unknown) => { if (!stop.signal.aborted) setError((e as Error).message) }).finally(() => { if (!stop.signal.aborted) setBusy(false) }); return () => stop.abort() }, [params, on, round])
   const asked = JSON.stringify([params.from, params.to, params.marketplaces, params.adProducts, params.search, how, cur, round])
