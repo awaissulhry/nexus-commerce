@@ -18,7 +18,7 @@ import { Swap } from '../../_parts/Swap'
 
 const n = (k: number, one: string) => `${count(k)} ${one}${k === 1 ? '' : 's'}`
 
-export function EbayDownload({ first, lead }: { first: boolean; lead: ReactNode }) {
+export function EbayDownload({ first, lead, closed }: { first: boolean; lead: ReactNode; /** Why this person gets no file. */ closed: string | null }) {
   const [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
   const save = async () => { setBusy(true); setBad(null); try { saveBlob(await getFile('ebay-ads/export.csv'), `ebay-ads-${ymd(new Date())}.csv`) } catch (e) { setBad((e as Error).message) } finally { setBusy(false) } }
   const all = (label: string, words: string) => <Field label={label}><Listbox width="100%" disabled ariaLabel={label} value="all" onChange={() => {}} options={[{ value: 'all', label: words }]} /></Field>
@@ -28,7 +28,7 @@ export function EbayDownload({ first, lead }: { first: boolean; lead: ReactNode 
       <Banner tone="info" title="The eBay file always has everything">All campaigns, listings with their rates, keywords with their bids, and budgets, in all markets. Choose a part: <Planned /></Banner>
       {all('What', 'Everything')}<div className="ads-two">{all('Market', 'All markets')}{all('Only', 'All')}</div>
       {bad && <Banner tone="danger" title="No file">{bad}</Banner>}
-      <div className="ads-row xl-end"><Button variant={first ? 'primary' : undefined} heldReason={busy ? 'The file is being made' : null} onClick={() => void save()}><Download size={14} aria-hidden /> <Swap now={busy ? 'Making the file…' : 'Download everything'} all={['Making the file…', 'Download everything']} /></Button></div>
+      <div className="ads-row xl-end"><Button variant={first ? 'primary' : undefined} heldReason={closed ?? (busy ? 'The file is being made' : null)} onClick={() => void save()}><Download size={14} aria-hidden /> <Swap now={busy ? 'Making the file…' : 'Download everything'} all={['Making the file…', 'Download everything']} /></Button></div>
     </>
   )
 }

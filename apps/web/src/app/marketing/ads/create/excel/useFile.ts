@@ -14,7 +14,7 @@ import { askedBack } from '../../_shared/askedBack'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { newPress, sendPress, stopPress, stopRefused, STOPPED_WORDS, type PressStop } from '../../_parts/press'
-import { fileSays, MOST_LINES, tooMuch, type Breach, type JobStatus, type Moved, type SentRow, type WireJob, type WireLook, type Yes } from './look'
+import { backSaid, fileSays, MOST_LINES, tooMuch, type Breach, type JobStatus, type Moved, type SentRow, type WireJob, type WireLook, type Yes } from './look'
 import { plainWords } from '../../_shared/serverWords'
 
 export type When = '20' | '5'
@@ -150,11 +150,11 @@ export function useFile(wanted: string | null, onJob: (id: string | null) => voi
   const back = useCallback(async (id: string): Promise<{ ok: boolean; words: string }> => {
     setBusy('back')
     try {
-      const r = await askedBack((yes) => ask<{ reversed?: number; failed?: number; changedSince?: number; expired?: boolean; reason?: string; summary?: string }>(`bulk/import/${encodeURIComponent(id)}/rollback`, { reason: 'taken back by a person on the page of the files', ...yes })), b = r.body
+      const r = await askedBack((yes) => ask<{ reversed?: number; failed?: number; changedSince?: number; expired?: boolean; reason?: string }>(`bulk/import/${encodeURIComponent(id)}/rollback`, { reason: 'taken back by a person on the page of the files', ...yes })), b = r.body
       if (!r.ok || !b) return { ok: false, words: plainWords(b?.reason) || wordsOf(b, r.status) }
       const p = now.current, done = p.at === 'done' && p.id === id ? await readDone(id).catch(() => null) : null
       if (done && now.current.at === 'done' && now.current.id === id) setPhase({ ...now.current, done })
-      return { ok: !b.expired && (b.reversed ?? 0) > 0 && !b.failed && !b.changedSince, words: b.expired ? b.reason ?? 'It is too late: only for 24 hours' : [b.summary, b.reason].filter(Boolean).join('. ') || `${b.reversed ?? 0} went back` }
+      return { ok: !b.expired && (b.reversed ?? 0) > 0 && !b.failed && !b.changedSince, words: b.expired ? b.reason ?? 'It is too late: only for 24 hours' : backSaid(b) }
     } catch { return { ok: false, words: 'No answer from the server. Look at the list: it says what went back' } } finally { setBusy(null); changed.current() }
   }, [readDone])
 

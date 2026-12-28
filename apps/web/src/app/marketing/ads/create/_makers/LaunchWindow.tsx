@@ -8,10 +8,12 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { CircleX, Moon, RefreshCw, Rocket, TrendingUp } from 'lucide-react'
 import { Banner, Disclosure, Field, JobProgress, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Input, RadioCard, Tag } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import type { AdsStartDetail, AdsStartPart, AdsStartProgress } from '@nexus/shared/ads-makers'
 import { ChannelMark } from '../../_frame'
 import { ADS_ROOT } from '../../_frame/menu'
+import { NEEDS_ADS } from '../../_shared/whole'
 import { NotRead } from '../../_parts/states'
 import { money, unitsOf } from '../../campaigns/_manager/format'
 import { DoneFoot, Leave, OnTheWay, outcomeWords, PastLimits, Results, useFlow } from '../../campaigns/_manager/windows/flow'
@@ -76,7 +78,7 @@ const SAYS = (m: Made, live: AdsStartDetail | null, eb: boolean): { title: strin
 }
 
 export function StartWindow({ made, fresh, channel, view: first = 'receipt', onClose, onChanged, start, children }: StartWindowProps) {
-  const router = useRouter(), eb = channel === 'ebay', shop = shopOf(channel)
+  const router = useRouter(), noAds = usePermission('ads.campaigns.manage') ? null : NEEDS_ADS, eb = channel === 'ebay', shop = shopOf(channel)
   const [view, setView] = useState<View>(first), [back, setBack] = useState<ReadBack | null>(made.readBack), [looked, setLooked] = useState(made.readBack != null), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
   const [detail, setDetail] = useState<AdsStartDetail | null>(start ?? null), [unread, setUnread] = useState(false)
   const load = useCallback(async () => { if (!made.startId) return; setUnread(false); try { setDetail(await readStart(made.startId)) } catch { setUnread(true) } }, [made.startId])
@@ -92,18 +94,18 @@ export function StartWindow({ made, fresh, channel, view: first = 'receipt', onC
 
   // After "Finish it" the start says itself what is there.
   const now = lookedAgain(fin.phase === 'done' && detail ? madeFrom(detail) : made, back), lines = now.lines, unseen = lines.filter((l) => l.unseen).length, ok = lines.filter((l) => l.state === 'arrived').length, there = lines.filter(isThere).length, kept = lines.filter(isKept).length, no = lines.length - there - kept, test = kept > 0 && !there && !no, off = differences(back), whole = now
-  const cut = detail?.state === 'stopped', finish = detail?.finish ? <Go variant="primary" room="Finishing…" busy={fin.phase === 'building'} onClick={() => { if (fin.phase === 'lost') { fin.again(); return } const f = finishOf(detail.channel, detail.id); fin.press(f.url, f.body) }}>{fin.phase === 'lost' ? 'Ask again' : fin.phase === 'building' ? 'Finishing…' : 'Finish it'}</Go> : null
+  const cut = detail?.state === 'stopped', finish = detail?.finish ? <Go variant="primary" room="Finishing…" heldReason={noAds} busy={fin.phase === 'building'} onClick={() => { if (fin.phase === 'lost') { fin.again(); return } const f = finishOf(detail.channel, detail.id); fin.press(f.url, f.body) }}>{fin.phase === 'lost' ? 'Ask again' : fin.phase === 'building' ? 'Finishing…' : 'Finish it'}</Go> : null
   const missing = eb && !!detail && loose(detail).length > 0, right = !missing && (allRight(whole) || (lines.length > 0 && ok === lines.length && eb)), notRead = !eb && !back, s = SAYS(made, detail, eb), live = detail ? reachable(detail.campaigns) : []
   const canRaise = detail ? goSteps(detail, detail.campaigns).length > 0 : made.startAt !== 'full' && made.ids.length > 0, paused = live.length > 0 && live.every(isPaused)
   return (
     <Modal open onClose={onClose} size="lg" title={fresh ? (test ? 'Built in Nexus only: this is a test' : there ? s.title : 'Nothing was built') : made.name} subtitle={cut ? 'Nexus ended while it was being built.' : test ? `Nothing went to ${shop}. Nothing runs and nothing costs.` : there || !fresh ? `${unseen ? `${shop} took ${there} of ${many(lines.length)} and shows ${there - unseen} of them by now` : `${there} of ${lines.length} ${lines.length === 1 ? 'campaign is' : 'campaigns are'} at ${shop}`}. ${s.sub}` : 'Look below why. Repair it on the page and build again.'}
       footer={<>
-        {made.startId && there > 0 && <Button heldReason={detail && !live.length ? 'None of its campaigns runs any more' : null} onClick={() => setView('back')}>Take back…</Button>}
+        {made.startId && there > 0 && <Button heldReason={noAds ?? (detail && !live.length ? 'None of its campaigns runs any more' : null)} onClick={() => setView('back')}>Take back…</Button>}
         {!eb && made.ids.length > 0 && <Go room="Looking…" busy={busy} onClick={() => void again()}><RefreshCw size={13} aria-hidden /> Check again</Go>}
         <span className="ads-grow" />
         {(there > 0 || test) && <Button variant={canRaise || finish ? undefined : 'primary'} onClick={() => { onClose(); router.push(`${ADS_ROOT}/campaigns?level=campaigns`) }}>See the campaigns</Button>}
         {finish}
-        {canRaise && !finish && <Button variant="primary" onClick={() => setView('raise')}>{paused ? <><Rocket size={14} aria-hidden /> Start it…</> : <><TrendingUp size={14} aria-hidden /> Raise the bids…</>}</Button>}
+        {canRaise && !finish && <Button variant="primary" heldReason={noAds} onClick={() => setView('raise')}>{paused ? <><Rocket size={14} aria-hidden /> Start it…</> : <><TrendingUp size={14} aria-hidden /> Raise the bids…</>}</Button>}
         {!there && !test && !finish && <Button variant="primary" onClick={onClose}>{fresh ? 'Back to the page' : 'Close'}</Button>}
       </>}>
       <div className="ads-col ads-gap">

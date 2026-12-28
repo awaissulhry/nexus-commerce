@@ -4,7 +4,7 @@ import type { AdsGoalLine, AdsGoalPlan } from '@nexus/shared/ads-goals'
 import { fromOld } from './address'
 import { modeColumn } from '@/design-system/grid'
 import { noStepFor } from './noStep'
-import { autoWhy, chosen, daysOf, doingOf, FOUR, fourKept, heldStep, inPlaces, modeRequest, modesWords, NO_RANGE, sumOf, waitsTile, workingOf, worksAt } from './goalWords'
+import { autoWhy, chosen, daysOf, doingOf, FOUR, fourKept, heldStep, inPlaces, modeRequest, modesWords, NO_RANGE, sumOf, twoOf, waitsTile, workingOf, worksAt } from './goalWords'
 
 const goal = (over: Partial<AdsGoalLine> = {}): AdsGoalLine => ({
   id: 'g1', planId: 'p1', name: 'Lamp Italy', aim: 'SALES', market: 'IT', currency: 'EUR', state: 'runs', product: { name: 'Lamp', imageUrl: null }, products: 1, mode: 'ASK', campaigns: [], planned: 0,
@@ -46,8 +46,9 @@ it('the choice of the list', () => {
 })
 it('🔴 the picture of the days never adds two currencies, and ends with the newest day', () => {
   const a = { window: { from: '2026-06-01', to: '2026-06-04', days: 4 }, through: '2026-06-03', days: [{ day: '2026-06-01', currency: 'EUR', goalId: 'g1', spendCents: 200, salesCents: 400, orders: 1, clicks: 1 }, { day: '2026-06-01', currency: 'GBP', goalId: 'g2', spendCents: 900, salesCents: 0, orders: 0, clicks: 1 }, { day: '2026-06-03', currency: 'EUR', goalId: 'g3', spendCents: 100, salesCents: 0, orders: 0, clicks: 1 }] }
-  expect(daysOf(a, 'EUR', null, 100)).toEqual([{ day: '2026-06-01', spend: 2, sales: 4, orders: 1, acos: 50 }, { day: '2026-06-02', spend: 0, sales: 0, orders: 0, acos: null }, { day: '2026-06-03', spend: 1, sales: 0, orders: 0, acos: null }])
+  expect(daysOf(a, 'EUR', null, 100)).toEqual([{ day: '2026-06-01', spend: 2, sales: 4, orders: 1, clicks: 1, acos: 50 }, { day: '2026-06-02', spend: 0, sales: 0, orders: 0, clicks: 0, acos: null }, { day: '2026-06-03', spend: 1, sales: 0, orders: 0, clicks: 1, acos: null }])
   expect(daysOf(a, 'EUR', new Set(['g3']), 100).at(0)!.spend).toBe(0)
+  expect([twoOf('spend', 'acos', ['acos', 'spend']), twoOf('acos', 'acos', ['acos', 'spend']), twoOf('spend', 'spend', ['acos', 'spend'])]).toEqual([['spend', 'acos'], ['acos', 'spend'], ['spend', 'acos']])
 })
 describe('the line of all goals together', () => {
   const line = (id: string, over: Partial<AdsGoalLine> = {}) => ({ ...goal({ id, numbers: { spendCents: 500, salesCents: 2000, acosPct: 25, orders: 2, clicks: 9, views: 90 }, earnedCents: 300, ...over }), picked: null, waits: 1 as number | null })

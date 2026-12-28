@@ -2,6 +2,7 @@
  * A file of Amazon before it is sent, and after: the lines in the words of the page, what stands in the yellow box, how many
  * go, and what became of them. The server decides what is sent (`bulk/import/:id/apply`); this file only says it. Pure.
  */
+import { plural } from '../../_today/values'
 import { count, money } from '../../campaigns/_manager/format'
 
 // ── what the server says ─────────────────────────────────────────────────────
@@ -211,10 +212,17 @@ export function backOf(j: Pick<WireJob, 'status' | 'successRows' | 'completedAt'
   return Number.isNaN(until) || until <= now ? { why: `Only for ${BACK_HOURS} hours` } : { until }
 }
 /** What "Take back" does with the lines that went: the old value, archived because it was new, or gone for ever. */
-export function backParts(rows: readonly SentRow[]): { back: number; made: number; ever: number } {
+export function backParts(rows: readonly SentRow[]): { back: number; made: number; ever: number; /** Was on, and the file paused it: it runs again. */ woken: number } {
   const sent = rows.filter((r) => r.status === 'SUCCESS' && r.went?.state !== 'stopped' && r.went?.state !== 'back'), made = sent.filter((r) => r.operation === 'Create').length
   const ever = sent.filter((r) => r.operation !== 'Create' && r.after?.State === 'archived').length
-  return { back: sent.length - made - ever, made, ever }
+  const woken = sent.filter((r) => r.operation !== 'Create' && r.after?.State === 'paused' && r.before?.State !== 'paused').length
+  return { back: sent.length - made - ever, made, ever, woken }
+}
+/** What a "Take back" of a file did, in words: how many went back, how many somebody changed since, how many Nexus could not put back. */
+export function backSaid(b: { reversed?: number; failed?: number; changedSince?: number; reason?: string }): string {
+  const n = b.reversed ?? 0, since = b.changedSince ?? 0, bad = b.failed ?? 0, some = (x: number, one: string, more: string) => (x ? [`${count(x)} ${x === 1 ? one : more}`] : [])
+  if (!n && !since && !bad) return b.reason ?? 'Nothing went back'
+  return [`${n ? plural(n, 'change') : 'Nothing'} went back`, ...some(since, 'stays: somebody changed it since', 'stay: somebody changed them since'), ...some(bad, 'could not go back', 'could not go back')].join('. ')
 }
 /** One word for a file of before, and its colour. */
 export function resultOf(j: WireJob): { words: string; tone: 'positive' | 'warning' | 'danger' | 'neutral' | 'info' } {

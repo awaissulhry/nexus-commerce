@@ -18,7 +18,7 @@ import { askedOf, BACK_HOURS, backOf, backParts, byName, MOST_LINES, resultOf, t
 export type Files = { items: FileJob[] }
 export interface BackAsk { id: string; name: string; /** Known on the page of the file; else they are read. */ rows: SentRow[] | null }
 
-export function FilesBefore({ files, shown, busy, onBack, onChecked }: { files: Read<Files>; /** The file that is open above. */ shown: string | null; busy: boolean; onBack: (a: BackAsk) => void; onChecked: (id: string, name: string | null) => void }) {
+export function FilesBefore({ files, shown, busy, closed, onBack, onChecked }: { /** Why this person may not open a file, or take one back. */ closed: { look: string | null; back: string | null }; files: Read<Files>; /** The file that is open above. */ shown: string | null; busy: boolean; onBack: (a: BackAsk) => void; onChecked: (id: string, name: string | null) => void }) {
   const [order, setOrder] = useState<FileOrder>('when-'), items = useMemo(() => inFileOrder(files.data?.items ?? [], order), [files.data, order]), { again } = files, moving = items.some((j) => j.way?.waits || j.status === 'PROCESSING' || j.status === 'APPLYING')
   useEffect(() => { if (!moving) return; const t = setInterval(again, 8000); return () => clearInterval(t) }, [moving, again])
   return (
@@ -27,9 +27,9 @@ export function FilesBefore({ files, shown, busy, onBack, onChecked }: { files: 
         : !items.length ? <EmptyState title="No files yet" description="Every file you bring in stands here, with what it changed and the way back." />
           : <Table label="Files" columns={['File', 'When', 'By', 'Changes', 'Result', '']} widths={['27%', '14%', '12%', '9%', '16%', '22%']} align={[undefined, undefined, undefined, 'right', undefined, 'right']} rows={items.map((j) => { const r = resultOf(j), back = backOf(j); return { id: j.id, cells: [
             <b key="f" className="xl-name">{j.filename ?? 'No name'}</b>, whenCap(j.createdAt), byName(j), askedOf(j) ? count(askedOf(j)) : '–', <Tag key="r" tone={r.tone}>{r.words}</Tag>,
-            <span key="a" className="ads-row tight mk-end">{'until' in back && <Button size="sm" heldReason={busy ? 'One moment…' : null} onClick={() => onBack({ id: j.id, name: j.filename ?? 'this file', rows: null })}><Undo2 size={13} aria-hidden /> Take back…</Button>}
-              {shown === j.id ? <Button size="sm" heldReason="It is open above">Look</Button> : <Button size="sm" asChild><AdsLink href={`${CREATE}?tab=excel&job=${encodeURIComponent(j.id)}`} aria-label={`Look at ${j.filename ?? 'this file'}`}>Look</AdsLink></Button>}
-              {j.totalRows > 0 && <ToolbarButton size="sm" icon={<Download size={14} />} label={`Checked file of ${j.filename ?? 'this file'}`} onClick={() => onChecked(j.id, j.filename)} />}</span>] } })} />}
+            <span key="a" className="ads-row tight mk-end">{'until' in back && <Button size="sm" heldReason={closed.back ?? (busy ? 'One moment…' : null)} onClick={() => onBack({ id: j.id, name: j.filename ?? 'this file', rows: null })}><Undo2 size={13} aria-hidden /> Take back…</Button>}
+              {closed.look || shown === j.id ? <Button size="sm" heldReason={closed.look ?? 'It is open above'}>Look</Button> : <Button size="sm" asChild><AdsLink href={`${CREATE}?tab=excel&job=${encodeURIComponent(j.id)}`} aria-label={`Look at ${j.filename ?? 'this file'}`}>Look</AdsLink></Button>}
+              {j.totalRows > 0 && !closed.look && <ToolbarButton size="sm" icon={<Download size={14} />} label={`Checked file of ${j.filename ?? 'this file'}`} onClick={() => onChecked(j.id, j.filename)} />}</span>] } })} />}
       {files.state === 'notRead' && files.data && <p className="ads-check warn"><span>This list is a little old: Nexus could not read it again. <Button variant="link" inline onClick={again}>Try again</Button></span></p>}
       <p className="ads-small ads-sub">Files for eBay are not kept, and cannot go back: <Planned /> Until then: History of the campaign in the <AdsLink className="ads-link" href="/marketing/ads/campaigns?chs=ebay">Ad Manager</AdsLink>.</p>
     </section>
@@ -46,7 +46,7 @@ export function BackWindow({ ask, busy, onClose, onBack }: { ask: BackAsk; busy:
     <Modal open onClose={onClose} busy={busy} size="md" title="Take back this file?" subtitle={`${ask.name}. Each line gets the value it had before the file.`} footer={<><Button onClick={onClose} heldReason={busy ? 'It is going back' : null}>No</Button><span className="ads-grow" /><Button variant="primary" heldReason={busy ? 'It is going back' : !p ? 'Reading the lines…' : all ? null : 'Nothing of it can go back'} onClick={onBack}>{busy ? 'Taking back…' : all ? `Take back ${count(all)}${plus}` : 'Take back'}</Button></>}>
       <div className="ads-col ads-gap">
         {bad ? <NotRead what="The lines of this file" onRetry={() => setRound((n) => n + 1)}>Nothing went back yet.</NotRead> : !p ? <ReadingLines rows={3} label="the lines" /> : <SummaryTable label="Take back" density="roomy" stackOnPhone={false} columns={['Lines', 'What happens']} widths={['24%', '76%']} align={[undefined, 'left']} rows={lines.map((l) => ({ id: l[1], cells: [<b key="n">{l[0]}</b>, l[1]] }))} />}
-        {p && p.back > 0 && <Banner tone="info" title="Something that was paused starts again">Its ads need up to an hour until they run as before.</Banner>}
+        {p && p.woken > 0 && <Banner tone="info" title={`${count(p.woken)}${plus} that the file paused ${p.woken === 1 && !many ? 'starts' : 'start'} again`}>The ads need up to an hour until they run as before.</Banner>}
       </div>
     </Modal>
   )

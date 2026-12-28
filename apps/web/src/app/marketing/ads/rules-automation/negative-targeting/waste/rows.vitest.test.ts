@@ -55,6 +55,7 @@ describe('the money', () => {
 describe('why Nexus may not stop it', () => {
   it('each reason of the server in small words, with the button that helps', () => {
     expect(holdOf({ label: 'New place', reason: 'The ad group is 5 days old: nothing is stopped in a place younger than 14 days.' })).toEqual({ word: 'New place', why: 'The ad group is 5 days old. Nexus stops nothing in the first 14 days', fix: { kind: 'skip7', label: 'Skip 7 days' } })
+    expect(holdOf({ label: 'Sold here', reason: '"red lamp" and 2 more terms sold here: a negative phrase would block them.' })!.why).toBe('“red lamp” and 2 more searches sold here: the block would stop them too'); expect(holdOf({ label: 'Sold here', reason: '"red lamp" sold here: a negative phrase would block it.' })!.why).toBe('“red lamp” sold here: the block would stop it too')
     expect(holdOf({ label: 'Harvested lately', reason: 'Harvest made "cheap tent" a keyword 1 day ago: Harvest judges it until 30 days have passed.' })!.why).toBe('Harvest made it a keyword 1 day ago. It needs 30 days before anybody can judge it')
     expect(holdOf({ label: 'Its terms sell', reason: '2 search terms under this keyword sold: negate its wasting terms instead of pausing it.' })!.why).toContain('2 searches under it sold')
     expect(holdOf({ label: 'Our keyword', reason: 'Our keyword "red tent" holds "tent": a negative phrase here would block it.' })!.why).toContain('“red tent”')
