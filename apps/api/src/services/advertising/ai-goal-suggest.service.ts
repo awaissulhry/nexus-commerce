@@ -13,6 +13,7 @@
  */
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import { goalStartBand, type StartBand } from './ai-goal-start-band.js'
 
 export interface SuggestedKeyword {
   text: string
@@ -163,9 +164,11 @@ export async function suggestForGoal(opts: { asins: string[]; marketplace?: stri
  * The bid evidence planGoalScaffold consumes at BOTH preview and launch — one resolver, so the
  * preview's bids are the launch's bids. Keyed by lowercased keyword text.
  */
-export async function resolveGoalBids(seedKeywords: string[], marketplace?: string | null): Promise<{ bidCentsByKeyword: Record<string, number>; autoBaseCents: number }> {
-  const out: { bidCentsByKeyword: Record<string, number>; autoBaseCents: number } = { bidCentsByKeyword: {}, autoBaseCents: 75 }
+export async function resolveGoalBids(seedKeywords: string[], marketplace?: string | null, place?: { portfolioId?: string | null; products?: unknown }): Promise<{ bidCentsByKeyword: Record<string, number>; autoBaseCents: number; band?: StartBand }> {
+  const out: { bidCentsByKeyword: Record<string, number>; autoBaseCents: number; band?: StartBand } = { bidCentsByKeyword: {}, autoBaseCents: 75 }
   const seeds = (seedKeywords ?? []).filter(Boolean)
+  // The person's own limits: when they cannot be read this fails, and no goal starts past a limit nobody saw.
+  if (place) out.band = await goalStartBand({ marketplace, portfolioId: place.portfolioId, productIds: (Array.isArray(place.products) ? place.products : []).flatMap((p: { productId?: unknown } | null) => (typeof p?.productId === 'string' && p.productId ? [p.productId] : [])) })
   try {
     const { suggestBids } = await import('./ads-bid-suggest.service.js')
     const res = await suggestBids({ keywords: seeds, matchType: 'EXACT', marketplace: marketplace ?? undefined })

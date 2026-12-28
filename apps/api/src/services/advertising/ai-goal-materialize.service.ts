@@ -33,6 +33,7 @@ import { safeCampaignName } from '@nexus/shared/ads-campaign-name'
 import type { GoalProduct } from './ai-product-goal.service.js'
 import type { AdsActor } from './ads-mutation.service.js'
 import { normaliseFloorCents } from './ads-bid-suppression.service.js'
+import { startInside, stricter, type StartBand, type StartHeld, type StartLimit } from './ai-goal-start-band.js'
 import { CampaignLaunch, summariseLaunch, describeLaunch, type LaunchCampaignResult, type LaunchResult } from './launch-outcome.js'
 import { asStarted, isOwn, launchWrites, ruleOf, type Standing } from './makers/goes-on.js'
 
@@ -103,7 +104,7 @@ export interface PlannedCampaign {
   negativeAsins: string[]
 }
 /** Bid evidence (ai-goal-suggest resolveGoalBids) — passed at BOTH preview and launch. */
-export interface ScaffoldBidOpts { bidCentsByKeyword?: Record<string, number>; autoBaseCents?: number }
+export interface ScaffoldBidOpts { bidCentsByKeyword?: Record<string, number>; autoBaseCents?: number; /** The person's own limits for this place: every first bid starts inside of them. */ band?: StartBand }
 export interface PlannedRule { kind: 'harvest' | 'negative'; name: string; setLabel: string; minOrders: number; minNegSpendEur: number }
 export interface GoalScaffold {
   marketplace: string
@@ -113,12 +114,22 @@ export interface GoalScaffold {
   rules: PlannedRule[]
   guardrails: { targetAcosPct: number; bidMinCents: number; bidMaxCents: number; maxDailySpendCents: number; budgetMaxCents: number; rampPct: number; neverPause: true }
   totalDailyBudgetCents: number
+  /** The first bid of an ad group, and of a product to aim at. */
+  startBidCents: number
+  /** First bids that a limit moved, and which limit: never more than one line for each side. */
+  startHeld: StartHeld[]
   warnings: string[]
 }
 
 /** Compute the exact scaffold a launch would create. Pure — no I/O, no writes. */
 export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): GoalScaffold {
-  const bidOf = (text: string) => bidOpts?.bidCentsByKeyword?.[text.toLowerCase()] ?? Math.round(BASE_BID_EUR * 100)
+  const bidMinCents = goal.bidMinCents != null && goal.bidMinCents >= 5 ? Math.round(goal.bidMinCents) : DEFAULT_GUARDRAILS.bidMinCents
+  const bidMaxCents = goal.bidMaxCents != null && goal.bidMaxCents > bidMinCents ? Math.round(goal.bidMaxCents) : DEFAULT_GUARDRAILS.bidMaxCents
+  // The first bids stand inside of the person's own limits: those of the place, and the two of the goal itself.
+  const own = (cents: number): StartLimit => ({ cents, place: 'goal', label: goal.name })
+  const band = stricter({ max: goal.bidMaxCents === bidMaxCents ? own(bidMaxCents) : null, min: goal.bidMinCents === bidMinCents ? own(bidMinCents) : null }, bidOpts?.band ?? { max: null, min: null })
+  const startHeld: StartHeld[] = [], inside = (cents: number) => startInside(cents, band, startHeld), startBidCents = inside(GOAL_AD_GROUP_BID_CENTS)
+  const bidOf = (text: string) => inside(bidOpts?.bidCentsByKeyword?.[text.toLowerCase()] ?? GOAL_AD_GROUP_BID_CENTS)
   const autoBase = (bidOpts?.autoBaseCents ?? Math.round(BASE_BID_EUR * 100)) / 100
   const products = Array.isArray(goal.products) ? goal.products : []
   if (!products.length) throw new MaterializeError('goal has no products', 400)
@@ -162,7 +173,7 @@ export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): Goa
         products: set.products,
         seeds: role === 'RESEARCH' ? seeds.map((text) => ({ text, matchType: 'BROAD' as const, bidCents: bidOf(text) }))
           : role === 'PERF' ? seeds.map((text) => ({ text, matchType: 'EXACT' as const, bidCents: bidOf(text) })) : [],
-        autoGroups: role === 'AUTO' ? AUTO_GROUPS.map((g) => ({ key: g.key, bidEur: Math.round(autoBase * g.mult * 100) / 100 })) : [],
+        autoGroups: role === 'AUTO' ? AUTO_GROUPS.map((g) => ({ key: g.key, bidEur: inside(Math.round(autoBase * g.mult * 100)) / 100 })) : [],
         productTargets: role === 'PAT' ? productTargets : [],
         negativeKeywords: role === 'AUTO' || role === 'RESEARCH' ? negativeKeywords : [],
         negativeAsins: role === 'AUTO' ? excludeAsins : [],
@@ -183,8 +194,6 @@ export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): Goa
   const totalDailyBudgetCents = campaigns.reduce((n, c) => n + c.budgetCents, 0)
   const targetAcosPct = goal.targetAcosPct != null && goal.targetAcosPct >= 5 && goal.targetAcosPct <= 300
     ? Math.round(goal.targetAcosPct) : DEFAULT_GUARDRAILS.targetAcosPct
-  const bidMinCents = goal.bidMinCents != null && goal.bidMinCents >= 5 ? Math.round(goal.bidMinCents) : DEFAULT_GUARDRAILS.bidMinCents
-  const bidMaxCents = goal.bidMaxCents != null && goal.bidMaxCents > bidMinCents ? Math.round(goal.bidMaxCents) : DEFAULT_GUARDRAILS.bidMaxCents
 
   return {
     marketplace, planGoal, autonomy: 'SUGGEST', campaigns, rules,
@@ -194,7 +203,7 @@ export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): Goa
       budgetMaxCents: Math.max(maxCampaignBudgetCents * 2, 1000),
       rampPct: preset.rampPct, neverPause: true,
     },
-    totalDailyBudgetCents, warnings,
+    totalDailyBudgetCents, startBidCents, startHeld, warnings,
   }
 }
 
@@ -268,7 +277,7 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
   // Same bid evidence the preview showed — resolveGoalBids at both ends, so they cannot differ. B-2: Claude's preview
   // hands over the evidence it showed (frozen in the approval).
   const { resolveGoalBids } = await import('./ai-goal-suggest.service.js')
-  const bidOpts = opts.bidOpts ?? await resolveGoalBids(goal.seedKeywords ?? [], goal.marketplace)
+  const bidOpts = opts.bidOpts ?? await resolveGoalBids(goal.seedKeywords ?? [], goal.marketplace, { portfolioId: goal.portfolioId, products: goal.products })
   const scaffold = planGoalScaffold({
     name: goal.name, aiTarget: goal.aiTarget, budgetMode: goal.budgetMode,
     totalBudgetCents: goal.totalBudgetCents,
@@ -282,7 +291,7 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
   // CC-13 / CC-14 — the checks the builder's preview showed, run again before anything is sent: a name this market
   // already uses, or a bid or budget outside Amazon's range, refuses the launch (and lets the claim go).
   const { goalLaunchPlan, launchChecks } = await import('./ads-launch-checks.service.js')
-  const checks = await launchChecks(goalLaunchPlan(scaffold, goal.portfolioId, GOAL_AD_GROUP_BID_CENTS), (name) => isOwn(opts.stands, name))
+  const checks = await launchChecks(goalLaunchPlan(scaffold, goal.portfolioId, scaffold.startBidCents), (name) => isOwn(opts.stands, name))
   if (checks.refusals.length) throw new MaterializeError(checks.refusals.join(' '), 400, true)
 
   const {
@@ -290,6 +299,7 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
     createTargetLocal, createNegativeKeywordLocal, createNegativeProductTargetLocal, linkAutoTargeting,
   } = await launchWrites(opts.stands)
 
+  const startBidEur = scaffold.startBidCents / 100
   const refs: GoalCampaignRef[] = []
   const errors: string[] = [...scaffold.warnings]
   // setLabel → role → created ids (for the harvest rules' sources/destinations).
@@ -337,14 +347,14 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
       }
       // CM-20 — `creationFlow`: everything below belongs to the campaign created a moment ago.
       const agName = `${ROLE_LABEL[pc.role]} Ad Group`
-      const ag = await createAdGroupLocal({ campaignId: camp.id, name: agName, defaultBidEur: startEur(BASE_BID_EUR), userId, creationFlow: true, ...cs })
+      const ag = await createAdGroupLocal({ campaignId: camp.id, name: agName, defaultBidEur: startEur(startBidEur), userId, creationFlow: true, ...cs })
         .catch((e: unknown) => { rec.adGroup(agName, null, e); throw e })
       rec.adGroup(agName, ag)
       const agId = ag.id as string
       const set = agBySet.get(pc.setLabel) ?? {}
       set[pc.role] = { campaignId: camp.id, adGroupId: agId }
       agBySet.set(pc.setLabel, set)
-      if (floored(BASE_BID_EUR) && asStarted(opts.stands, camp.id)) { try { await prisma.adGroup.update({ where: { id: agId }, data: { suppressedFromBidCents: cents(BASE_BID_EUR) } }) } catch (e) { rec.threw('ad_group', 'Remember the planned default bid', e) } }
+      if (floored(startBidEur) && asStarted(opts.stands, camp.id)) { try { await prisma.adGroup.update({ where: { id: agId }, data: { suppressedFromBidCents: cents(startBidEur) } }) } catch (e) { rec.threw('ad_group', 'Remember the planned default bid', e) } }
 
       // W2-A (CC-17) — negatives FIRST, as Replicate does: a launch that fails part-way is then narrower, never wider.
       for (const nk of pc.negativeKeywords) {
@@ -382,9 +392,9 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
       }
       for (const asin of pc.productTargets) {
         try {
-          const t = await createTargetLocal({ adGroupId: agId, kind: 'PRODUCT', value: asin, bidEur: startEur(BASE_BID_EUR), userId, creationFlow: true, ...cs })
+          const t = await createTargetLocal({ adGroupId: agId, kind: 'PRODUCT', value: asin, bidEur: startEur(startBidEur), userId, creationFlow: true, ...cs })
           rec.productTarget(asin, t)
-          if (floored(BASE_BID_EUR) && t.id) await remember(t.id, BASE_BID_EUR)
+          if (floored(startBidEur) && t.id) await remember(t.id, startBidEur)
         } catch (e) { rec.threw('product_target', asin, e); errors.push(`product target ${asin}: ${(e as Error).message}`) }
       }
     } catch (e) {
