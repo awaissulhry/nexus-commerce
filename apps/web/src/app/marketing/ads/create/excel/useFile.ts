@@ -71,6 +71,8 @@ export function useFile(wanted: string | null, onJob: (id: string | null) => voi
       if (!a || a.status >= 500) { if (++lost > 5) { setPhase({ at: 'lost', id, words: 'Nexus does not answer' }); return } await nap(1500); continue }
       if (!a.ok || !a.body) { setPhase({ at: 'start', words: a.status === 404 ? 'This file is not there any more, or it belongs to another business' : wordsOf(a.body, a.status) }); return }
       lost = 0
+      // Read to its end: the list of the files says so too.
+      if (now.current.at === 'reading' && a.body.job.status !== 'PROCESSING') changed.current()
       const j = a.body.job, status = j.status as JobStatus, name = j.filename ?? 'The file', lines = Object.values(a.body.counts).reduce((x, y) => x + y, 0)
       if (status === 'PROCESSING') setPhase((p) => ({ at: 'reading', id, name, since: p.at === 'reading' ? p.since : Date.parse(j.createdAt), lines }))
       else if (status === 'APPLYING') setPhase((p) => (p.at === 'sending' ? p : { at: 'sending', id, name, pressId: null, since: Date.now() }))
