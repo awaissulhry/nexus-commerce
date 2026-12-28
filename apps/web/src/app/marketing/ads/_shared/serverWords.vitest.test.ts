@@ -71,7 +71,10 @@ it.runIf(there).each(SOURCES)('%s: nothing of it is shown raw', (file) => {
 })
 
 it('says what kept the yes to a question from going', () => {
-  expect(serverWords('Refused by "protect converting search terms": "blue lamp" converted 3 orders (€78.39) in IT, DE in the last 30 days. Negating it would block a term that is earning.', eur)).toBe('“blue lamp” sold 3 times in the last 30 days (€78.39), so it is not blocked')
+  expect(serverWords('Refused by "protect converting search terms": "blue lamp" converted 3 orders (€78.39) in IT, DE in the last 30 days. Negating it would block a term that is earning.', eur)).toBe('“blue lamp” sold 3 times in the last 30 days (€78.39), counted over all your campaigns, so it is not blocked')
+  expect(serverWords('This change can no longer be applied: Blue lamps (a test) is Off, and a rule that is Off changes nothing. Switch it back on; if the change still holds, it will propose it again.', eur)).toBe('Its rule “Blue lamps (a test)” is off, and a rule that is off changes nothing. Switch the rule on. It asks again if it still fits')
+  expect(serverWords('This change can no longer be applied: Blue lamps is archived. Restore it on the Bid page; if the change still holds, it will propose it again.', eur)).toMatch(/^Its rule “Blue lamps” is archived/)
+  expect(serverWords('This change can no longer be applied: the rule that proposed it (Blue lamps) was deleted. Dismiss it.', eur)).toBe('Its rule “Blue lamps” is not there any more. Say No')
   expect(serverWords("Skipped, nothing was written: its campaign's bids are suppressed: the next restore would overwrite the change", eur)).toMatch(/^Its campaign is on very low bids now/)
   expect(serverWords('Skipped, nothing was written: its target sits at the floor bid (suppressed)', eur)).toMatch(/^It is on a very low bid now/)
   expect(serverWords('Skipped, nothing was written: the hourly bid plans hold this campaign', eur)).toMatch(/^An hourly plan sets this/)
