@@ -19,10 +19,9 @@ const ask = (p: Partial<AdsTodayAsk> = {}): AdsTodayAsk => ({
 const land = (campaign: string) => ({ campaign, group: null, match: 'EXACT', bidCents: 40 })
 
 describe('who may press what', () => {
-  const rule = ask(), ebay = ask({ from: 'ebay', channel: 'ebay' }), idea = ask({ from: 'idea' }), of = (what: 'yes' | 'no', held: string | null, rules: string | null) => [[rule], [ebay], [idea], [idea, rule], [idea, ebay]].map((asks) => heldOf(asks, what, held, rules))
-  it('🔴 without the right of the rules "No" is closed for a rule of both shops, and the button says why before the press', () => expect(of('no', null, 'R')).toEqual(['R', 'R', null, 'R', 'R']))
-  it('a yes to eBay needs that right too, as eBay asks for it; one to Amazon does not', () => expect(of('yes', null, 'R')).toEqual([null, 'R', null, null, 'R']))
-  it('who may change no campaign may press nothing; who has both rights may press all', () => { expect(of('yes', 'C', 'R')).toEqual(['C', 'C', 'C', 'C', 'C']); expect([...of('yes', null, null), ...of('no', null, null)].every((x) => x === null)).toBe(true) })
+  const rule = ask(), ebay = ask({ from: 'ebay', channel: 'ebay' }), idea = ask({ from: 'idea' }), of = (held: string | null, rules: string | null) => [[rule], [ebay], [idea], [idea, rule], [idea, ebay]].map((asks) => heldOf(asks, held, rules))
+  it('🔴 without the right of the rules every answer to eBay is closed, and says why before the press; Amazon is as open as before', () => expect(of(null, 'R')).toEqual([null, 'R', null, null, 'R']))
+  it('who may change no campaign may press nothing; who has both rights may press all', () => { expect(of('C', 'R')).toEqual(['C', 'C', 'C', 'C', 'C']); expect(of(null, null).every((x) => x === null)).toBe(true) })
 })
 
 describe('a question in words', () => {

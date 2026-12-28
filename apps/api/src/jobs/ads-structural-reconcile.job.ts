@@ -21,8 +21,8 @@ import { envEnabled } from '../utils/env-flag.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 
-/** `byHand`: a person pressed "Compare all now". It then only compares: the one repair of the cron (portfolios) stays with the cron. */
-export async function runStructuralReconcileCron(o: { byHand?: boolean } = {}): Promise<void> {
+/** `runId`: the row that press made for this run. `byHand`: a person pressed "Compare all now". It then only compares: the one repair of the cron (portfolios) stays with the cron. */
+export async function runStructuralReconcileCron(o: { byHand?: boolean; runId?: string } = {}): Promise<void> {
   await recordCronRun('ads-structural-reconcile', async () => {
     const { runStructuralReconcileOnce } = await import('../services/advertising/ads-structural-reconcile.service.js')
     const r = await runStructuralReconcileOnce(o.byHand ? { repairPortfolios: false } : {})
@@ -45,7 +45,7 @@ export async function runStructuralReconcileCron(o: { byHand?: boolean } = {}): 
       `pfRepaired=${r.portfoliosRepaired}`,
       r.errors.length ? `errors=${r.errors.length}` : '',
     ].filter(Boolean).join(' ')
-  }, { triggeredBy: o.byHand ? 'manual' : 'cron' }).catch((err) => logger.error('ads-structural-reconcile cron: failure', { error: String(err) }))
+  }, { triggeredBy: o.byHand ? 'manual' : 'cron', ...(o.runId ? { runId: o.runId } : {}) }).catch((err) => logger.error('ads-structural-reconcile cron: failure', { error: String(err) }))
 }
 
 export function startStructuralReconcileCron(): void {

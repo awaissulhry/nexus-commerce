@@ -60,7 +60,7 @@ export function checkWords(c: Check, d: Pick<AdsCalDate, 'from' | 'to'>): { name
     case 'hours': return { name: 'Special hours', says: c.n ? plural(c.n, 'hourly plan') : 'No hourly plan has special days', fix: { label: 'Open the hourly plans', href: `${ADS}/rules-automation/dayparting` } }
     case 'price': return { name: 'A lower price', says: c.ok ? 'It is written down in Commerce' : 'Not in Commerce. Ads work without it too', fix: { label: 'Open Commerce', href: '/fulfillment/replenishment' } }
     case 'cost': return { name: 'Costs', says: part('products have all their costs'), fix: { label: 'Fill in', href: `${ADS}/products?win=cost` } }
-    case 'clash': return { name: 'No clash', says: c.ok ? 'No plan gives money to a product that is gone' : plural(c.n ?? 0, 'clash', 'clashes'), fix: null }
+    case 'clash': return { name: 'No clash', says: c.ok ? 'No plan gives money to a product that is gone' : c.n === null ? 'Not known' : plural(c.n, 'clash', 'clashes'), fix: null }
   }
 }
 export const inDays = (d: Pick<AdsCalDate, 'from' | 'to'>, today: string): string => (d.from <= today && d.to >= today ? 'now' : `in ${plural(Math.round((at(d.from) - at(today)) / DAY), 'day')}`)

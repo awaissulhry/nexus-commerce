@@ -31,12 +31,14 @@ import { limitsList } from '../services/advertising/today/alerts-pure.js'
 import { answerAsks } from '../services/advertising/today/answers.js'
 import { asksOf } from '../services/advertising/today/asks.js'
 import { healthNow } from '../services/advertising/today/helpers.js'
-import { IDEAS_BODY, yesToIdeas } from '../services/advertising/today/ideas.js'
+import { IDEAS_BODY, yesToIdeas, type IdeaAnswer } from '../services/advertising/today/ideas.js'
 import { judgeNow, kindsNow } from '../services/advertising/today/kinds.js'
 import { LOG_SORTS, logHead, logLines, logOf, type LogQuery } from '../services/advertising/today/log.js'
 import { LIMITS_BODY, limitsNow, mark, MARKS_BODY, setLimits } from '../services/advertising/today/marks.js'
 import { runLines, runsOf } from '../services/advertising/today/runs.js'
 import { weekOf, weeksOf } from '../services/advertising/today/weeks.js'
+import { withoutAmounts } from '../services/advertising/makers/money.js'
+import { changedWithoutAmounts } from '../services/advertising/yes-shown.js'
 import { romeMidnight } from '../services/advertising/top-bar/top-bar.service.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { pressHooks } from '../services/advertising/person-window.js'
@@ -81,13 +83,15 @@ function withoutMoney(a: AdsTodayAsks): AdsTodayAsks {
   return { ...a, items: [...a.items].sort((x, y) => (a.view === 'waiting' ? x.askedAt.localeCompare(y.askedAt) || x.id.localeCompare(y.id) : 0)).map((i) => ({ ...i, stampMoney: undefined, says: undefined, now: hide(i, i.now), next: hide(i, i.next), goal: i.does === 'rate' ? null : i.goal, why: null, checks: null, money: null, numbers: i.numbers && { ...i.numbers, spendCents: null, salesCents: null }, lands: i.lands.map((l) => ({ ...l, bidCents: null })), apply: undefined, noYes: i.noYes ?? 'no_money', done: i.done && { ...i.done, from: hide(i, i.done.from), to: hide(i, i.done.to), note: null, error: null } })) }
 }
 
+/** A yes that was refused says why, often with an amount: "converted 2 orders (€…)". */
+const ideaWithoutMoney = (r: IdeaAnswer): IdeaAnswer => { const out = changedWithoutAmounts(r, false); return out.error ? { ...out, error: withoutAmounts(out.error) } : out }
 /** The same for the alerts: that there is trouble may be seen, not what it costs (nor by their order), nor the bids a repair would write. */
 const alertsWithoutMoney = (a: AdsTodayAlerts): AdsTodayAlerts => ({ ...a, alerts: [...a.alerts].sort((x, y) => Number(y.serious) - Number(x.serious) || x.id.localeCompare(y.id)).map((x) => ({ ...x, facts: { n: x.campaigns.length }, moneyCents: null, chart: null, choices: [] })), fixed: [], quiet: [] })
 /** Money in whole units for a spreadsheet; the rest as it is. */
 const valueOut = (unit: string, v: string | null): string => (v === null ? '' : unit === 'money' && Number.isFinite(Number(v)) ? (Number(v) / 100).toFixed(2) : v)
 const COLUMNS = ['when', 'shop', 'market', 'who', 'name', 'what', 'about', 'campaign', 'before', 'after', 'unit', 'currency', 'changes', 'at the shop', 'why', 'error']
 
-/** "No", "Quiet" and "Ask again" to a rule need the right of the rules, for both shops, as eBay's own door does (`/ebay-ads/automation/proposals/decide`). */
+/** The questions of eBay's rules have a right of their own (`/ebay-ads/automation/proposals/decide`): no other door may be wider. Those of Amazon do not. */
 function mayAutomate(request: FastifyRequest): boolean {
   if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return true
   return !!request.__rbacResolved && hasPermission(request.__rbacResolved, FEATURES.adsAutomationManage)
@@ -134,8 +138,8 @@ const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
     const row = await addCustomEvent({ note: b.words ? `${b.note}\n${b.words}` : b.note, ...(b.product ? { entityType: 'PRODUCT', entityId: b.product } : {}), userId: personOf(request), ...past })
     return { ok: true, id: row.id }
   }))
-  app.post('/advertising/today/answers', (request, reply) => answer(reply, ANSWERS, request.body, async (b) => ({ results: await answerAsks(b.say, b.items, { by: personOf(request), days: b.days, mayRules: mayAutomate(request) }) })))
-  app.post('/advertising/today/ideas', { bodyLimit: 2 * 1024 * 1024 }, (request, reply) => answer(reply, IDEAS_BODY, request.body, async (b) => { const id = personOf(request); return { results: await yesToIdeas(b.ideas, stopWindowOf((request.body as { stopWindow?: string }).stopWindow), id === 'operator' ? undefined : id) } }))
+  app.post('/advertising/today/answers', (request, reply) => answer(reply, ANSWERS, request.body, async (b) => ({ results: await answerAsks(b.say, b.items, { by: personOf(request), days: b.days, mayEbay: mayAutomate(request) }) })))
+  app.post('/advertising/today/ideas', { bodyLimit: 2 * 1024 * 1024 }, (request, reply) => answer(reply, IDEAS_BODY, request.body, async (b) => { const id = personOf(request); const results = await yesToIdeas(b.ideas, stopWindowOf((request.body as { stopWindow?: string }).stopWindow), id === 'operator' ? undefined : id); return { results: rightsOf(request).adSpend ? results : results.map(ideaWithoutMoney) } }))
 }
 
 export default advertisingTodayRoutes
