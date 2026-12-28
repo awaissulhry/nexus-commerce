@@ -92,3 +92,12 @@ export function sentAway(boxes: CampDraft, rest: Rest, camps: readonly Camp[], w
   }
   return { boxes: into, rest: out }
 }
+/** A press that was stopped before it left: these changes (`kind:id`) stand on the page again, as they were kept. */
+export function stoppedAgain(boxes: CampDraft, rest: Rest, camps: readonly Camp[], changes: Readonly<Record<string, StagedChange>>, ids: ReadonlySet<string>): { boxes: CampDraft; rest: Rest } {
+  const only: Mutable = {}
+  for (const key of ids) {
+    const at = key.indexOf(':'), id = key.slice(at + 1), s = changes[id], fields = OF[key.slice(0, at)]
+    if (s && fields) only[id] = join(only[id], Object.fromEntries(Object.entries(s).filter(([k]) => ABOUT.includes(k) || fields.includes(k as keyof StagedChange))) as StagedChange)
+  }
+  return openedOf({ changes: only }, camps, boxes, rest)
+}

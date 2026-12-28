@@ -5,7 +5,7 @@ import { planOf, type Asked, type Kind, type Plan, type Step } from '../../campa
 import { bidPlan, runPlan } from '../../campaigns/_manager/small'
 import { campKey, campsOf, startStep, type Camp } from './camps'
 import { commitOf, type Draft } from './drafts'
-import { allOf, howMany, keptOf, openedOf, restWords, sentAway, wasOf } from './kept'
+import { allOf, howMany, keptOf, openedOf, restWords, sentAway, stoppedAgain, wasOf } from './kept'
 
 const line = (x: Partial<AdsManagerCampaignLine> = {}, settings: object = {}) => ({
   level: 'campaigns', key: 'AMAZON:c1', id: 'c1', channel: 'AMAZON', market: 'IT', currency: 'EUR', name: 'Lamps | IT', kind: 'sp_manual', status: 'on', access: { mayWrite: 'yes', why: null }, low: null, numbers: { spendCents: 9_000, acos: 20 },
@@ -62,5 +62,11 @@ describe('a draft opens whole', () => {
     const o = openedOf(d, camps, {}, {}), left = sentAway(o.boxes, o.rest, camps, new Set(['budget:c1', 'targetAcos:c1', 'targetBid:t1', 'placement:gone']))
     expect(left.boxes).toEqual({ [campKey('AMAZON:c1', 'low')]: 500, [campKey('AMAZON:c2', 'budget')]: 700 })
     expect(left.rest).toEqual({ c1: { suppress: false, biddingStrategy: 'AUTO_FOR_SALES' }, gone: { budgetCents: 300 }, t1: { entityType: 'target', status: 'ENABLED' } })
+  })
+  it('what was stopped before it left stands on the page again; what went at once does not come back', () => {
+    const all = allOf({}, openedOf(d, camps, {}, {}).rest, camps).changes, went = new Set(['targetAcos:c1', 'restore:c1', 'targetBid:t1']), gone = sentAway({}, all, camps, went)
+    expect(gone.rest.t1).toEqual({ entityType: 'target', status: 'ENABLED' })
+    const back = stoppedAgain(gone.boxes, gone.rest, camps, d.changes, new Set(['targetAcos:c1', 'targetBid:t1', 'budget:c1']))
+    expect(back.rest.t1).toEqual({ entityType: 'target', bidCents: 30, status: 'ENABLED' }); expect(back.rest.c1).toEqual({ targetAcos: 0.2, biddingStrategy: 'AUTO_FOR_SALES' }); expect(back.boxes).toEqual({ [campKey('AMAZON:c1', 'budget')]: 1_500 })
   })
 })

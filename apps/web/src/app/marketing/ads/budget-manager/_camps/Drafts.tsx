@@ -1,7 +1,7 @@
 'use client'
 
 /** Drafts of changes: save one, look inside, compare them, use one, make a rule of one. A draft changes nothing. */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Checkbox, Input, SegmentedControl } from '@/design-system/primitives'
 import type { ReviewChange } from '@/design-system/patterns'
@@ -70,7 +70,8 @@ export function Compare({ first, drafts, camps, held, onKeep, onOpenIn, onUse, o
 interface Said { entityId: string; kind: string; ok: boolean; error?: string; outboundQueueId?: string; stopUntil?: string | null; needsConfirmation?: { limits?: Array<{ reason: string }> } }
 const FIELD: Readonly<Record<string, keyof StagedChange>> = { suppress: 'suppress', restore: 'suppress', targetAcos: 'targetAcos', placement: 'placements', biddingStrategy: 'biddingStrategy', adgroupBid: 'bidCents', targetBid: 'bidCents', adgroupStatus: 'status', targetStatus: 'status' }
 /** A whole draft, sent as one press through the route that always took it. */
-export function UseDraft({ draft, camps, title, stays, onSent, onClose }: { draft: Draft; camps: readonly Camp[]; title?: string; /** What stays on the page and is saved by itself. */ stays?: string; /** `kind:id` of each change that was taken. */ onSent: (went: ReadonlySet<string>) => void; onClose: () => void }) {
+export function UseDraft({ draft, camps, title, stays, onSent, onStopped, onClose }: { draft: Draft; camps: readonly Camp[]; title?: string; /** What stays on the page and is saved by itself. */ stays?: string; /** `kind:id` of each change that was taken. */ onSent: (went: ReadonlySet<string>) => void; /** These were stopped before they left. */ onStopped: (ids: ReadonlySet<string>) => void; onClose: () => void }) {
+  const waiting = useRef(new Map<string, string>())
   const [fixed] = useState(() => { const byId = new Map(camps.map((c) => [c.line.id, c])); return { byId, requests: commitOf(draft.changes, (id) => byId.get(id)?.line.market) } }), [any, setAny] = useState(false), [queue, setQueue] = useState<Queued[]>([]), out = leftOutOf(draft.changes)
   const idOf = (r: Record<string, unknown>) => `${String(r.kind)}:${String(r.entityId)}`
   const changes = fixed.requests.map((r): ReviewChange => { const c = fixed.byId.get(String(r.entityId)), s = draft.changes[String(r.entityId)]!, part: StagedChange = r.kind === 'budget' ? { budgetCents: s.budgetCents } : r.kind === 'limit' ? { minCents: s.minCents, maxCents: s.maxCents } : r.kind === 'suppress' ? { suppress: true } : r.kind === 'restore' ? { suppress: false } : r.kind === 'targetAcos' ? { targetAcos: s.targetAcos } : r.kind === 'placement' ? { placements: s.placements } : r.kind === 'biddingStrategy' ? { biddingStrategy: s.biddingStrategy } : /Bid$/.test(String(r.kind)) ? { bidCents: s.bidCents } : { status: s.status }
@@ -81,10 +82,15 @@ export function UseDraft({ draft, camps, title, stays, onSent, onClose }: { draf
     if (a.known) { onSent(new Set(a.known.ok ? ids : [])); return Object.fromEntries(ids.map((id) => [id, a.known!])) }
     const said = (a.body as { results?: Said[]; error?: string } | null)?.results, p = pressIn(a.body)
     if (!said) return allFailed(ids, (a.body as { error?: string } | null)?.error ?? 'Nexus did not take it.')
-    const waits = said.flatMap((r) => queuedIn(p, r) ?? []); setQueue(waits); emitAdsChange('ads.budget.changed'); emitAdsChange('ads.bid.changed'); onSent(new Set(said.filter((r) => r.ok).map((r) => `${r.kind}:${r.entityId}`)))
+    const waits = said.flatMap((r) => queuedIn(p, r) ?? []); setQueue(waits); waiting.current = new Map(said.flatMap((r, i): Array<[string, string]> => { const q = queuedIn(p, r); return q ? [[ids[i]!, q.queueId]] : [] })); emitAdsChange('ads.budget.changed'); emitAdsChange('ads.bid.changed'); onSent(new Set(said.filter((r) => r.ok && !(p?.stopped && r.outboundQueueId)).map((r) => `${r.kind}:${r.entityId}`)))
     return Object.fromEntries(said.map((r, i) => { const q = queuedIn(p, r); return [ids[i]!, r.ok ? (p?.stopped && r.outboundQueueId ? { ok: false, words: p.why ?? 'Stopped. Nothing was sent' } : { ok: true, words: q ? `Goes in ${waitWords(secondsLeft(q.stopAt, Date.now()))}` : 'Done' }) : { ok: false, words: r.needsConfirmation ? `Not sent: ${r.needsConfirmation.limits?.map((l) => l.reason).join('; ') || 'it goes past a limit you set'}. Tick “Send it anyway” to send it` : r.error ?? 'Nexus did not take it' }] }))
   }
-  const stop = async (): Promise<Results> => { const s = await stopAll(queue), all = [...s.values()], ok = all.length > 0 && all.every((x) => x.ok); emitAdsChange('ads.budget.changed'); onSent(new Set()); return Object.fromEntries(changes.map((c) => [c.id, ok ? { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' } : { ok: false, words: all.find((x) => !x.ok)?.words ?? 'It has gone already. Take it back under “Who moved it”' }])) }
+  /** Each line by its own answer: what went at once, or was never sent, keeps its word. */
+  const stop = async (): Promise<Results> => {
+    const s = await stopAll(queue), told = [...waiting.current].map(([id, queueId]) => ({ id, x: s.get(queueId) ?? { ok: false, sent: true, words: 'It has gone already. Take it back under “Who moved it”' } })), off = told.filter((t) => t.x.ok).map((t) => t.id)
+    emitAdsChange('ads.budget.changed'); emitAdsChange('ads.bid.changed'); onStopped(new Set(off))
+    return Object.fromEntries(told.map(({ id, x }) => [id, x.ok ? { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' } : { ok: false, words: x.words }]))
+  }
   return <Review size={'xl ads-m-top' as 'xl'} title={title ?? `Use “${draft.name}”`} saveLabel={`Send ${changes.length}`} changes={changes} summary={`Budgets, bids and places go to Amazon after ${waitWords()}. Very low bids go at once. Later each change goes back under “Who moved it”.`}
     warnings={[...(out ? [`${many(out, 'change')} of the bidding type ${out === 1 ? 'stays' : 'stay'} out: your own rule is down only.`] : []), ...(stays ? [stays] : []), <Checkbox key="a" checked={any} onChange={(e) => setAny(e.target.checked)} label="If something goes past a limit I set myself, send it anyway" />]}
     problems={changes.length ? undefined : ['Nothing in this draft can be sent']} send={send} queued={queue} back={queue.length ? async () => stop() : null} onClose={onClose} />
