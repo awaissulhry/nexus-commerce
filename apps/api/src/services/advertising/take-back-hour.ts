@@ -169,7 +169,7 @@ export async function bidNow(entityType: string, id: string): Promise<BidNow | n
 }
 /** A person's bid that never went out by itself: something else was sent in its place. An hour's or a stop's bid is made from it, so it can be the normal bid all the same. */
 export async function stillNormal(line: Line): Promise<boolean> {
-  const c = line.userId?.startsWith('user:') && isBidEntity(line.entityType) ? await hourChangeOf(line) : null, now = c && c !== 'unknown' ? await bidNow(line.entityType, line.entityId) : null
+  const c = (line.change || line.userId?.startsWith('user:')) && isBidEntity(line.entityType) ? await hourChangeOf(line) : null, now = c && c !== 'unknown' ? await bidNow(line.entityType, line.entityId) : null
   return now != null && normalNow(now) === (c as HourChange).set
 }
 /** Only what Nexus remembers of this bid, while it still is as it was read. */
