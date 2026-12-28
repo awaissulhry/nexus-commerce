@@ -69,10 +69,12 @@ export function Limits({ q, put }: { q: URLSearchParams; put: (change: AddressCh
   )
 }
 function Month({ r, month }: { r: AdsLimitRow; month?: AdsLimitsAnswer['month'] }) {
-  if (!r.month) return <span className="ads-two-line"><span className="ads-muted">{r.level === 'MARKET' ? 'No limit' : `Inside the limit of ${marketName(r.market)}`}</span>{r.spentCents !== undefined && r.level === 'MARKET' && <em>{money(r.spentCents, r.currency, true)} spent this month</em>}</span>
+  // No day of this month has told its cost: that is not "€0 spent".
+  const none = !month || month.through ? null : month.day <= 1 ? 'Cost known tomorrow' : 'Cost not read'
+  if (!r.month) return <span className="ads-two-line"><span className="ads-muted">{r.level === 'MARKET' ? 'No limit' : `Inside the limit of ${marketName(r.market)}`}</span>{r.spentCents !== undefined && r.level === 'MARKET' && <em>{none ?? `${money(r.spentCents, r.currency, true)} spent this month`}</em>}</span>
   if (r.month.capCents === undefined) return <span className="ads-muted">Hidden</span>
   const spent = r.month.spentCents ?? 0, fast = !!month && tooFast(spent, r.month.capCents, month.day, month.days)
-  return <span className="ads-two-line ads-i-month"><span className="ads-i-sharebar"><span className="tr" aria-hidden><i style={{ width: `${Math.min(100, (spent / r.month.capCents) * 100)}%`, background: r.month.reached ? 'var(--nds-viz-bad)' : fast ? 'var(--nds-viz-warn)' : 'var(--nds-viz-cat-1)' }} />{month && <em style={{ left: `${(month.day / month.days) * 100}%` }} />}</span><b>{money(r.month.capCents, r.currency, true)}</b></span><em>{r.month.reached ? 'Used up: bids are very low until the 1st' : `${money(spent, r.currency, true)} spent${month ? `, day ${month.day} of ${month.days}` : ''}`}</em></span>
+  return <span className="ads-two-line ads-i-month"><span className="ads-i-sharebar"><span className="tr" aria-hidden><i style={{ width: `${Math.min(100, (spent / r.month.capCents) * 100)}%`, background: r.month.reached ? 'var(--nds-viz-bad)' : fast ? 'var(--nds-viz-warn)' : 'var(--nds-viz-cat-1)' }} />{month && <em style={{ left: `${(month.day / month.days) * 100}%` }} />}</span><b>{money(r.month.capCents, r.currency, true)}</b></span><em>{r.month.reached ? 'Used up: bids are very low until the 1st' : `${none ?? `${money(spent, r.currency, true)} spent`}${month ? `, day ${month.day} of ${month.days}` : ''}`}</em></span>
 }
 
 /** A limit for budgets that go UP in one day. It never held a budget that runs: the old words said so, these do not. */
