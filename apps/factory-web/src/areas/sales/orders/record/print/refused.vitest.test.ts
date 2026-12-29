@@ -17,7 +17,7 @@ describe('why a press in a window of the print did not go through', () => {
   })
   it('a state that does not fit: this app’s own words; open questions are named by the window itself, not once more in English', () => {
     const asked = refusedOf(conflict('Say yes to each open point.', [{ path: 'problem/NO_PAGE', message: 'No page …', words: { en: 'No page', it: 'Nessuna pagina' } }]))
-    expect(read(asked, 'it')).toBe('Non è andato a buon fine. La finestra è stata riletta: guardate, poi premete di nuovo.')
+    expect(read(asked, 'it')).toBe('Non è andato a buon fine. La finestra è stata riletta: guarda, poi premi di nuovo.')
     const closed = refusedOf(conflict('Order SO-1 is CLOSED.', []))
     expect(read(closed, 'en')).toContain('Order SO-1 is CLOSED.')
     for (const locale of ['en', 'it'] as const) for (const refusal of [asked, closed]) expect(read(refusal, locale)).not.toMatch(/shipment|spedizione/i)

@@ -350,7 +350,8 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
       { requestLineId: request.catalogue, requestSeq: 1, into: [{ lineId: orderLines[0]!.id, seq: 10 }] },
       { requestLineId: request.described, requestSeq: 2, into: [{ lineId: orderLines[1]!.id, seq: 20 }] },
     ])
-    expect(orderLines[1]!.note).toContain(`Request ${request.number}, line 2 (described)`)
+    // The floor reads it: the customer's own words, not our number of the request.
+    expect(orderLines[1]!.note).toMatch(/^Made-up team jackets/)
     // The logos: the line's onto the order line made from it, the draft's onto the order — s2-lines-tabs: the SAME files, no copy.
     const logos = await admin<{ id: string; recordType: string; recordId: string; category: string }>(`SELECT id, "recordType", "recordId", category::text AS category FROM "StoredFile" WHERE id = ANY($1::uuid[]) ORDER BY "recordType"`, [[request.logos.draft, request.logos.line]])
     expect(logos).toEqual([
@@ -399,14 +400,14 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     expect((await getOrder(office(), confirmed.made.salesOrderId!)).order.chain.portalOrder).toMatchObject({ id, number, subject: 'Made-up team jackets' })
     // The customer's note: labelled as theirs in the order's internal note (the office-only note), on no order line.
     const orders = await admin<{ id: string; internalNote: string | null }>(`SELECT id, "internalNote" FROM "SalesOrder" WHERE "internalNote" LIKE $1`, [`%(order request ${number})%`])
-    expect(orders).toEqual([{ id: confirmed.made.salesOrderId, internalNote: `Customer's note (order request ${number}): ${note}` }])
+    expect(orders).toEqual([{ id: confirmed.made.salesOrderId, internalNote: `Nota del cliente (richiesta d'ordine ${number}): ${note}` }])
     const orderLines = await admin<{ colourway: string; pieces: number; note: string | null }>(
       `SELECT c.code AS colourway, l.quantity::int AS pieces, l.note FROM "SalesOrderLine" l JOIN "Colourway" c ON c.id = l."colourwayId" WHERE l."orderId" = $1 ORDER BY l.seq`,
       [confirmed.made.salesOrderId],
     )
     expect(orderLines.map((line) => [line.colourway, line.pieces])).toEqual([['BLK', 4]])
     // The row's open choice travels to the order line's note as words (the real option is picked later on the order).
-    expect(orderLines[0]!.note).toContain(`Request ${number}, line 1 (described): Made-up team jackets in leather`)
+    expect(orderLines[0]!.note).toMatch(/^Made-up team jackets in leather/)
     expect(orderLines[0]!.note).toContain('Leather: Cowhide or Kangaroo — not decided yet')
     expect(JSON.stringify(orderLines)).not.toContain(note)
     // The send's own audit row (by the office) and its event, beside the accept's.
@@ -474,7 +475,7 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     expect(await admin(`SELECT "promiseDate"::text AS day FROM "QuoteVersion" WHERE "quoteId" = $1`, [confirmed.made.quoteId])).toEqual([{ day: promised }])
     expect(confirmed.request).toMatchObject({ status: 'ACCEPTED', quote: { id: confirmed.made.quoteId }, salesOrder: null })
     const [quote] = await admin<{ internalNote: string | null }>('SELECT "internalNote" FROM "Quote" WHERE id = $1', [confirmed.made.quoteId])
-    expect(quote).toEqual({ internalNote: `Customer's note (order request ${number}): ${note} · Wanted by ${wanted}` })
+    expect(quote).toEqual({ internalNote: `Nota del cliente (richiesta d'ordine ${number}): ${note} · Lo vuole entro il ${wanted.split('-').reverse().join('/')}` })
     const quoteLines = await admin<{ colourway: string; pieces: number }>(
       `SELECT c.code AS colourway, l.quantity::int AS pieces FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" JOIN "Colourway" c ON c.id = l."colourwayId" WHERE v."quoteId" = $1 ORDER BY l.seq`,
       [confirmed.made.quoteId],
