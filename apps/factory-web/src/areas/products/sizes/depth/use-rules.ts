@@ -8,6 +8,7 @@ import { createRule, getRule, listPoms, listRules, saveRuleSteps, setRuleStatus,
 import { csvOf, depthProblem, readProblemOf, ruleQuery, stepsOf, type DepthFilters, type RuleDraft, type StepRow } from './model'
 import type { RuleFields } from './view/GradeRuleDialog'
 import type { OpenRule, RuleDialog, RulesActions, RulesViewModel } from './view/RulesView'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * Sizes › Grade rules' container hook (B-W2b-240 on B-W2b-224's API): the rules as the address filters them (live
@@ -217,7 +218,7 @@ export function useRules({
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
       const link = document.createElement('a')
       link.href = URL.createObjectURL(blob)
-      link.download = `grade-rules-${new Date().toISOString().slice(0, 10)}.csv`
+      link.download = `grade-rules-${pageDayOf(new Date())}.csv`
       link.click()
       URL.revokeObjectURL(link.href)
     },

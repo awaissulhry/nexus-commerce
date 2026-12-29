@@ -47,6 +47,7 @@ import { StoreError } from '../../../../../record-panels/store'
 import { sheetMaterialWords } from '@nexus/factory-domain/sales/orders-sheet/rules'
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s5-f1011 (row 43): the office's ONE chat panel
 import { deskChatOf } from '../../../../home/design-desk/model' // owr-s5-f1011 (row 43): the record a chat opens at (the design desk's rule)
+import { pageDayOf } from '../../../../../lib/i18n/clock'
 
 /**
  * owb-of3 steps 3–4 — the office Orders sheet's state: its read (`GET /sales/orders/sheet`, the filter and the search in the address:
@@ -613,7 +614,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const runExport = useCallback(
     (keys: readonly string[]) => {
       const text = csvOf(rowsRef.current ?? [], keys, t, (row) => lifeT(row.refused ? 'note.REFUSED' : `life.${row.life}`))
-      downloadText(`orders-${new Date().toISOString().slice(0, 10)}.csv`, text)
+      downloadText(`orders-${pageDayOf(new Date())}.csv`, text)
     },
     [t, lifeT],
   )

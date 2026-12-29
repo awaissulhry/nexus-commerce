@@ -6,6 +6,7 @@ import { useLiveChanges } from '../../../../record-panels/live'
 import { createPom, getPom, listPoms, lookAtPomPicture, setPomStatus, updatePom, uploadPomPicture, clearPomPicture, type PomRow, type PomView } from './api'
 import { cellProblem, csvOf, depthProblem, markKey, pomBody, pomCellPatch, pomPatchOf, pomQuery, readProblemOf, type CellMark, type DepthCan, type DepthFilters, type Locale, type PomCell, type PomDraft } from './model'
 import type { PomsViewModel, PomsActions, PomDialog } from './view/PomsView'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * Sizes › Points of measure's container hook (B-W2b-240 on B-W2b-224's API): the library as the address filters it
@@ -231,7 +232,7 @@ export function usePoms({ api, filters, enabled, can, companyId, locale, words }
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
       const link = document.createElement('a')
       link.href = URL.createObjectURL(blob)
-      link.download = `points-of-measure-${new Date().toISOString().slice(0, 10)}.csv`
+      link.download = `points-of-measure-${pageDayOf(new Date())}.csv`
       link.click()
       URL.revokeObjectURL(link.href)
     },

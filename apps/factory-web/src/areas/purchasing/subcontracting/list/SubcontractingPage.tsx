@@ -17,7 +17,7 @@ import { SubcontractingView } from './view/SubcontractingView'
 // B-W2b-344: the Balance open tile and its saved view, days out beside the stock.
 import { openBalances, subcontractorAgeing, type Ageing, type OpenBalances } from '../depth/api'
 import { ageingKey, daysOutBy, DEPTH } from '../depth/model'
-import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
 
 
 /**
@@ -286,7 +286,7 @@ function Container() {
         ...(can.cost ? [row.netAmount === undefined ? '' : (row.netAmount / 100).toFixed(2), row.currency] : []),
         row.site.code,
       ])
-      downloadText(`subcontract-orders-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, csvRows))
+      downloadText(`subcontract-orders-${pageDayOf(new Date())}.csv`, csvOf(header, csvRows))
     },
     [rows.items, can.cost, t],
   )
@@ -308,7 +308,7 @@ function Container() {
         row.lastSentAt?.slice(0, 10) ?? '',
         days.get(ageingKey(row))?.daysOut ?? '',
       ])
-      downloadText(`stock-at-subcontractors-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, csvRows))
+      downloadText(`stock-at-subcontractors-${pageDayOf(new Date())}.csv`, csvOf(header, csvRows))
     },
     [stock.value, stockQ, can.cost, t, ageing.value],
   )
@@ -327,7 +327,7 @@ function Container() {
         row.oldestSentAt?.slice(0, 10) ?? '',
         row.daysOut ?? '',
       ])
-      downloadText(`balance-open-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, csvRows))
+      downloadText(`balance-open-${pageDayOf(new Date())}.csv`, csvOf(header, csvRows))
     },
     [balanceRows.items, depth, t],
   )
