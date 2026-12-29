@@ -18,6 +18,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant, type TestUser } from '../../../platform/auth/sessions/testing/harness'
+import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { proveKept } from '../../../platform/outbox/testing/worker'
 import { emailSendHandler } from '../../../platform/email-out/outbound'
@@ -295,6 +296,14 @@ describe('one press', () => {
       expect(await statusOf(pressed.order.id)).toBe('DRAFT')
       expect((await eventsOf('purchase_order.going_held', pressed.order.id)).map((event) => event.payload.codes)).toEqual([['PERSON_MAY_NOT']])
       expect(await mentioned(pressed.order.id)).toEqual([colleague.id])
+      // Their notice says who and what, in their own language; the note says why, in the company's.
+      const [told] = await admin<{ says: Json }>(`SELECT payload->'says' AS says FROM "OutboxEvent" WHERE type = 'thread.user_mentioned' AND payload->>'recordId' = $1`, [pressed.order.id])
+      expect(told!.says).toEqual({ key: 'notifications.purchasing.notGone', supplier: expect.stringMatching(/\S/) })
+      const [row] = await admin<Json>(`SELECT * FROM "OutboxEvent" WHERE type = 'thread.user_mentioned' AND payload->>'recordId' = $1`, [pressed.order.id])
+      expect(await fanOut(system(), { eventId: row!.id, type: row!.type, version: row!.version, context: row!.context, tenantId: row!.tenantId, companyId: row!.companyId, siteId: row!.siteId, subject: row!.subject, correlationId: row!.correlationId, causationId: row!.causationId, source: row!.source, occurredAt: new Date(row!.occurredAt).toISOString(), payload: row!.payload } as Parameters<typeof fanOut>[1])).toBe(1)
+      expect(await admin(`SELECT "userId", category, "messageKey", params->>'supplier' AS supplier FROM "Notification" WHERE "recordId" = $1`, [pressed.order.id])).toEqual([{ userId: colleague.id, category: 'MENTION', messageKey: 'notifications.purchasing.notGone', supplier: told!.says.supplier }])
+      const [why] = await admin<{ bodyText: string }>(`SELECT s."bodyText" FROM "Message" s JOIN "Thread" t ON t.id = s."threadId" WHERE t."recordId" = $1 AND s."authorKind" = 'SYSTEM' AND s.direction = 'INTERNAL_NOTE' ORDER BY s."createdAt" DESC LIMIT 1`, [pressed.order.id])
+      expect(why!.bodyText).toMatch(/^L'ordine PO-\S+ non è partito per il fornitore: .+ ha premuto "Invia" e non può più inviare ordini\./)
       // The colleague's list shows it as not sent: the buyer (or they) sends it from there.
       expect((await as('GET', '/purchasing/ordered')).orders.find((row: Json) => row.id === pressed.order.id)?.state).toBe('NOT_SENT')
     }

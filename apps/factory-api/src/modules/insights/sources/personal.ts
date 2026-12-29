@@ -55,7 +55,7 @@ export const mentioned: Source = async ({ caller, viewer }) => {
       where: { userId: viewer.personId, category: 'MENTION', doneAt: null, OR: [{ snoozedAt: null }, { snoozedUntil: { lte: viewer.now } }, { snoozedUntil: null }], AND: [notOnGoneGroups(await goneGroupIds(db))] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: SOURCE_LIMIT + 1,
-      select: { id: true, companyId: true, recordType: true, recordId: true, recordLabel: true, anchor: true, actorId: true, createdAt: true, snoozedAt: true, snoozedUntil: true, doneAt: true },
+      select: { id: true, companyId: true, recordType: true, recordId: true, recordLabel: true, anchor: true, messageKey: true, params: true, actorId: true, createdAt: true, snoozedAt: true, snoozedUntil: true, doneAt: true },
     })
     const actors = [...new Set(found.flatMap((row) => (row.actorId ? [row.actorId] : [])))]
     const people = actors.length ? new Map((await db.user.findMany({ where: { id: { in: actors } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName])) : new Map<string, string>()
@@ -73,7 +73,7 @@ export const mentioned: Source = async ({ caller, viewer }) => {
     subKey: row.id,
     anchor: row.anchor,
     scope: { companyId: row.companyId, siteId: null, partyId: null },
-    sentence: mentionWords({ actor: row.actorId ? (names.get(row.actorId) ?? 'Someone') : 'The system', recordLabel: row.recordLabel }),
+    sentence: mentionWords({ actor: row.actorId ? (names.get(row.actorId) ?? 'Someone') : 'The system', recordLabel: row.recordLabel, says: { key: row.messageKey, supplier: String((row.params as { supplier?: unknown } | null)?.supplier ?? '') } }),
     blocks: null,
     due: null,
     since: row.createdAt,

@@ -422,6 +422,10 @@
         "workInProgress": "L’ordine di modifica {record} è stato rilasciato: {title}. Decide cosa succede agli ordini di lavoro {kind}"
       },
       "purchasing": {
+        "notGone": "{record} non è partito per {supplier}: leggi perché e invialo di nuovo",
+        "mailNotGone": "{record} è registrato, ma la mail non è partita per {supplier}: inviala di nuovo",
+        "approvedNotGone": "{record} ha il suo sì, ma non è potuto partire per {supplier}: leggi perché",
+        "deliveryNotTold": "{supplier} non sa ancora della consegna non buona {record}: leggi perché e avvisalo",
         "requestOrdered": "La tua richiesta di acquisto {record} è stata messa nell’ordine di acquisto {title}",
         "requestRefused": "{actor} ha rifiutato la tua richiesta di acquisto {record}",
         "confirmed": "{supplier} ha confermato {record}: tutto come richiesto",

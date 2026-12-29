@@ -1,4 +1,5 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { DomainError, type BothWords } from '@nexus/factory-domain/core/errors'
+import type { SystemSays } from '@nexus/factory-domain/threads/system-says'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { GOING_HOWS, orderMailMessage, orderWaitMs, OUTSIDE_REASON } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
@@ -14,7 +15,7 @@ import { defineHandler, type EventHandler } from '../../../platform/outbox/dispa
 import { asPerson, codesOf } from '../po-approvals/approved-send'
 import { sendAs, type SendHost } from '../send'
 import { ORDER_BACK_ACTION, ORDER_GOING_ACTION } from './order'
-import { noteForPerson } from './tell-person'
+import { noteForPerson, wordsOf } from './tell-person'
 
 /**
  * The order goes when its Undo is over: the worker's handler of purchase_order.going. It waits what is left of the seconds, reads the order
@@ -33,11 +34,23 @@ export const ORDER_GOES_HANDLER = 'purchasing.orderGoes'
 const payload = z.object({ purchaseOrderId: z.uuid(), number: z.string(), orderVersion: z.number().int(), how: z.enum(GOING_HOWS), askedById: z.uuid(), passedCodes: z.array(z.string()) })
 
 export const GOING_WORDS = Object.freeze({
-  held: (number: string, reasons: string) => `Order ${number} did not go to the supplier: ${reasons} It waits as a draft under Buying › Ordered.`,
-  changed: (number: string) => `Order ${number} did not go to the supplier: it changed right after the press. Read it and send it again under Buying › Ordered.`,
+  held: (number: string, reasons: BothWords): BothWords => ({
+    en: `Order ${number} did not go to the supplier: ${reasons.en} It waits as a draft under Buying › Ordered.`,
+    it: `L'ordine ${number} non è partito per il fornitore: ${reasons.it} Aspetta come bozza in Acquisti › Ordinati.`,
+  }),
+  changed: (number: string): BothWords => ({
+    en: `Order ${number} did not go to the supplier: it changed right after the press. Read it and send it again under Buying › Ordered.`,
+    it: `L'ordine ${number} non è partito per il fornitore: è cambiato subito dopo l'invio. Leggilo e invialo di nuovo in Acquisti › Ordinati.`,
+  }),
   /** The person who pressed is closed or lost the right in those seconds: a colleague who may send reads it. */
-  gone: (number: string, name: string) => `Order ${number} did not go to the supplier: ${name} pressed "Send" and may not send orders any more. It waits as a draft under Buying › Ordered: read it and send it.`,
-  mail: (number: string) => `Order ${number} is written down, but its mail did not leave. Send the mail again from the order ("New link").`,
+  gone: (number: string, name: string | null): BothWords => ({
+    en: `Order ${number} did not go to the supplier: ${name ?? 'the person who pressed'} pressed "Send" and may not send orders any more. It waits as a draft under Buying › Ordered: read it and send it.`,
+    it: `L'ordine ${number} non è partito per il fornitore: ${name ?? 'chi ha premuto'} ha premuto "Invia" e non può più inviare ordini. Aspetta come bozza in Acquisti › Ordinati: leggilo e invialo.`,
+  }),
+  mail: (number: string): BothWords => ({
+    en: `Order ${number} is written down, but its mail did not leave. Send the mail again from the order ("New link").`,
+    it: `L'ordine ${number} è registrato, ma la sua mail non è partita. Invia di nuovo la mail dall'ordine ("Nuovo link").`,
+  }),
 })
 
 interface GoingOrder {
@@ -48,10 +61,10 @@ interface GoingOrder {
   readonly partyId: string
 }
 
-async function tellPresser(system: CommandCaller, order: GoingOrder, personId: string, words: string, codes: readonly string[], key: string): Promise<void> {
+async function tellPresser(system: CommandCaller, order: GoingOrder, personId: string, words: BothWords, codes: readonly string[], key: string, says: SystemSays['key'] = 'notifications.purchasing.notGone'): Promise<void> {
   await command(system, { name: 'purchasing.orderHeld', idempotencyKey: `po-going-held-${key}`, input: { purchaseOrderId: order.id } }, async (tools) => {
-    await noteForPerson(tools, { record: { type: 'PurchaseOrder', id: order.id }, place: { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId }, permission: PURCHASING_SEND, personId, words })
-    tools.audit({ action: 'purchasing.orderHeld', recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { codes: [...codes], words } })
+    await noteForPerson(tools, { record: { type: 'PurchaseOrder', id: order.id }, place: { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId }, permission: PURCHASING_SEND, personId, words, says })
+    tools.audit({ action: 'purchasing.orderHeld', recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { codes: [...codes], words: words.en } })
     tools.emit({ type: 'purchase_order.going_held', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, codes: [...codes] } })
     return { held: true }
   })
@@ -83,7 +96,7 @@ export async function orderGoes(system: CommandCaller, event: { readonly eventId
   const person = await asPerson(system, askedById, now)
   if (!can(actorOf(person.factoryContext!), PURCHASING_SEND, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) {
     const presser = await system.withClient((client) => client.user.findUnique({ where: { id: askedById }, select: { displayName: true } }))
-    await tellPresser(system, order, askedById, GOING_WORDS.gone(order.number, presser?.displayName ?? 'The person who pressed'), ['PERSON_MAY_NOT'], event.eventId)
+    await tellPresser(system, order, askedById, GOING_WORDS.gone(order.number, presser?.displayName ?? null), ['PERSON_MAY_NOT'], event.eventId)
     return 'HELD'
   }
   const outside = how !== 'MAIL'
@@ -100,14 +113,14 @@ export async function orderGoes(system: CommandCaller, event: { readonly eventId
   try {
     const result = await sendAs(host, order.id, { version: orderVersion, message, ...(outside ? { outside: true } : {}), ...(codes.length > 0 ? { override: { codes, reason } } : {}) }, `po-going-${event.eventId}`)
     if ('approval' in result) return 'ASKED'
-    if (result.delivery === 'failed') await tellPresser(system, order, askedById, GOING_WORDS.mail(order.number), ['MAIL_FAILED'], event.eventId)
+    if (result.delivery === 'failed') await tellPresser(system, order, askedById, GOING_WORDS.mail(order.number), ['MAIL_FAILED'], event.eventId, 'notifications.purchasing.mailNotGone')
     return 'SENT'
   } catch (error) {
     if (!(error instanceof DomainError)) throw error
     // Taken back, or sent by hand, in the same moment: that one won, and nothing is wrong.
     const again = await read()
     if (!again || again.takenBack) return 'SETTLED'
-    await tellPresser(system, order, askedById, GOING_WORDS.held(order.number, error.message), codesOf(error), event.eventId)
+    await tellPresser(system, order, askedById, GOING_WORDS.held(order.number, wordsOf(error)), codesOf(error), event.eventId)
     return 'HELD'
   }
 }

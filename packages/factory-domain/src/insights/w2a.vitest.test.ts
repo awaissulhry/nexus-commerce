@@ -6,6 +6,7 @@ import { actionRefusal, isSnoozed, rowActionsOf, snoozeRefusal, snoozeTimeProble
 import { FIRST_KINDS, ACTION_EVENTS, liveEventsOf, type AttentionCandidate, type Viewer } from './attention'
 import { attentionFor, presentItem } from './present'
 import { comingDays, comingKindsFor, comingWindow, landsOn } from './coming-up'
+import { SYSTEM_SAYS } from '../threads/system-says'
 import { mentionWords, PERSONAL_TEMPLATES, personalPhrase, taskDueWords } from './personal'
 import { nudgeNote, nudgeRefusal } from './waiting'
 
@@ -77,6 +78,14 @@ describe("Today's own rows (my tasks due, my mentions)", () => {
     expect(taskDueWords({ title: 'Call Alfa', dueDate: '2026-10-30', dueTime: '16:00', overdueDays: 0, recordLabel: 'LOT-88' }).blocks?.text).toBe('It is on LOT-88.')
     expect(taskDueWords({ title: 'Call Alfa', dueDate: '2026-10-28', dueTime: null, overdueDays: 2, recordLabel: null }).sentence.text).toBe('Your task "Call Alfa" is 2 days overdue: it was due on 28/10/2026.')
     expect(mentionWords({ actor: 'Marco', recordLabel: 'SO-1' }).text).toBe('Marco mentioned you in a note on SO-1.')
+    // A note of the system says who and what, never only that it named me; a notice of another key reads as a person's.
+    for (const key of SYSTEM_SAYS) {
+      const phrase = mentionWords({ actor: 'The system', recordLabel: 'PO-1', says: { key, supplier: 'Conceria Esempio' } })
+      expect(phrase.text).toContain('PO-1')
+      expect(phrase.text).toContain('Conceria Esempio')
+      expect(phrase.text).not.toMatch(/mentioned|\{/)
+    }
+    expect(mentionWords({ actor: 'Marco', recordLabel: 'SO-1', says: { key: 'notifications.mentioned', supplier: '' } }).key).toBe('MENTION.NOTE')
     expect(() => personalPhrase('nope')).toThrow(/no template/)
     expect(Object.keys(PERSONAL_TEMPLATES)).toContain('why.TASK_DUE.assigned')
   })
