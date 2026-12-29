@@ -19,6 +19,7 @@ import { openBalances, subcontractorAgeing, type Ageing, type OpenBalances } fro
 import { ageingKey, daysOutBy, DEPTH } from '../depth/model'
 import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
 import { counted } from '@nexus/factory-domain/product/units/words'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 
 /**
@@ -62,7 +63,7 @@ function Container() {
   const [ageing, setAgeing] = useState<{ value: Ageing | null; problem: string | null }>({ value: null, problem: null })
   const [stockQ, setStockQ] = useState('')
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [slow, setSlow] = useState(false)
   const [notice, setNotice] = useState<SubcontractingModel['notice']>(null)
   const [draft, setDraft] = useState<NewOrderDraft | null>(null)
@@ -182,7 +183,7 @@ function Container() {
   const live = useLive(
     (change) => {
       if (!change.type.startsWith('subcontract_order.')) return
-      setUpdates((count) => count + 1)
+      news(change)
       recount()
       if (show === 'stock' && (change.type === 'subcontract_order.kit_sent' || change.type === 'subcontract_order.received' || change.type === 'subcontract_order.kit_returned' || change.type === 'subcontract_order.balance_booked')) restock()
     },

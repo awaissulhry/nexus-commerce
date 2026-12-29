@@ -11,6 +11,7 @@ import type { OpenRule, RuleDialog, RulesActions, RulesViewModel } from './view/
 import { pageDayOf } from '../../../../lib/i18n/clock'
 import { sizedCsv } from '../../../../lib/size'
 import { downloadText } from '../../../_shared/buying/hooks'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * Sizes › Grade rules' container hook (B-W2b-240 on B-W2b-224's API): the rules as the address filters them (live
@@ -38,7 +39,7 @@ export function useRules({
   const [cursor, setCursor] = useState<string | null>(null)
   const [scales, setScales] = useState<RulesViewModel['scales']>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<RulesViewModel['notice']>(null)
   const [busy, setBusy] = useState(false)
   const [dialog, setDialog] = useState<RuleDialog | null>(null)
@@ -103,7 +104,7 @@ export function useRules({
     {
       onChange: (change) => {
         if (change.type !== 'grade_rule.changed' || writing.current > 0) return
-        setUpdates((count) => count + 1)
+        news(change)
       },
       // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
       // more update": counted, it said "N updates" every 30 s while nothing changed.

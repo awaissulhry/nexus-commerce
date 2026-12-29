@@ -18,6 +18,7 @@ import { CuttingView, type CuttingModel } from './view/CuttingView'
 // F-PR-02: the customer filter.
 import { useProductionParty } from '../_shared/customer/use-customers'
 import { pageDayOf, pageTimeZone } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const PAGE = 50
 const LIVE_CUTS = /^production\.(cut_|hide_|bundle|replacement_)|^workorder\./
@@ -60,7 +61,7 @@ function Container() {
   const [fabric, setFabric] = useState<CutOrderTiles | null>(null)
   const [yieldToday, setYieldToday] = useState<YieldFigures | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [slow, setSlow] = useState(false)
   const [notice, setNotice] = useState<CuttingModel['notice']>(null)
   const [groups, setGroups] = useState<{ value: readonly WaitingGroup[] | null; problem: string | null }>({ value: null, problem: null })
@@ -134,7 +135,7 @@ function Container() {
   const live = useLive(
     (change) => {
       if (!LIVE_CUTS.test(change.type) && !LIVE_ORDERS.test(change.type)) return
-      setUpdates((count) => count + 1)
+      news(change)
       refreshTiles()
     },
     () => void load(),

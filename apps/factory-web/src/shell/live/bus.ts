@@ -36,7 +36,7 @@
  */
 
 import { forgetAsked } from '../../lib/api/asked-once'
-import { isOwn, onceAnswered } from '../../lib/api/own-acts'
+import { isOwn, onceAnswered, ownSince } from '../../lib/api/own-acts'
 import { openLine, staffKind } from './places'
 
 /** What a listener receives: one hint. `companyId` and `siteId` are the record's, when it has them. */
@@ -47,6 +47,8 @@ export interface LiveChange {
   siteId?: string | null
   /** This page did it itself, or may have done it. A page that warns of a change by somebody else asks this first. */
   own?: boolean
+  /** When this page heard the answer of the act the hint is about (its own clock); none when that is not sure. A list counts it as news only when it was not read since (use-updates.ts). */
+  ownSince?: number
 }
 
 export type LiveState = 'connecting' | 'live' | 'offline'
@@ -282,7 +284,8 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
   const held: NonNullable<ReturnType<typeof parseLiveData>>[] = []
   const tell = ({ act, ...change }: (typeof held)[number]) => {
     forgetAsked() // the listeners' questions are about after this change
-    const said = isOwn(act) ? { ...change, own: true } : change
+    const since = ownSince(act)
+    const said = isOwn(act) ? { ...change, own: true, ...(since === null ? {} : { ownSince: since }) } : change
     for (const listener of [...listeners]) listener.onChange?.(said)
   }
   /** Each on its own, as when each came as an event of its own: a page that falls over takes nobody else's hint with it, and its fault is still seen. */

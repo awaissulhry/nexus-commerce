@@ -30,6 +30,7 @@ import { REPLIES_PAGES, REPLIES_VIEW, repliesByOrder, showsReplies, type Replies
 import { readUnreadWith } from '../../../../lib/last-message-cell/api'
 import { useUnread } from '../../../../lib/last-message-cell/use-unread'
 import { pageDayOf } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/purchasing/orders` (SCR-058): the orders of the saved view (`?view=`, or the API's own `?status=` and
@@ -65,7 +66,7 @@ function OrdersContainer() {
   const [summary, setSummary] = useState<OrderSummary | null>(null)
   const [sites, setSites] = useState<SiteOption[]>([])
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<OrdersListModel['notice']>(null)
   const [newOrder, setNewOrder] = useState<NewOrderModel | null>(null)
   // B-W2a-69: Send n (one key per dialog: a retry of the same dialog is the same sends).
@@ -238,7 +239,7 @@ function OrdersContainer() {
         return
       }
       if (!change.type.startsWith('purchase_order.')) return
-      setUpdates((count) => count + 1)
+      news(change)
       recount()
       // B-W2b-333: a re-dated or confirmed line moves the worklist (the rows wait for Show, as the list's).
       if (change.type === 'purchase_order.date_changed' || change.type === 'purchase_order.dates_confirmed' || change.type === 'purchase_order.confirmed') rereadWorklist()

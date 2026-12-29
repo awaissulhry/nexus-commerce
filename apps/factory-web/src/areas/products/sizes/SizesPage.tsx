@@ -17,6 +17,7 @@ import { useLibraryImport } from './depth/use-library-import'
 // B-W2b-362: Measurement templates (B-W1-17), the second view.
 import { TemplatesList } from './templates/TemplatesList'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/products/sizes` (SCR-049): the size scales the person may read (product.styles.view), live size_scale.*
@@ -45,7 +46,7 @@ function Container() {
   const [rows, setRows] = useState<SizesListViewModel['rows']>({ items: null, more: false, count: null, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
   const [newScale, setNewScale] = useState<NewScaleModel | null>(null)
@@ -80,7 +81,7 @@ function Container() {
 
   useLiveChanges({
     onChange: (change) => {
-      if (change.type.startsWith('size_scale.')) setUpdates((count) => count + 1)
+      if (change.type.startsWith('size_scale.')) news(change)
     },
     // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
     // more update": counted, it said "N updates" every 30 s while nothing changed.

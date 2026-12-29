@@ -17,6 +17,7 @@ import { PickingListView } from './view/PickingListView'
 import { useSubstitute } from '../substitute/use-substitute'
 import { useSubstitutes } from '../substitute/use-substitutes'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/warehouse/picking` (SCR-237): the saved row (`?view=`), the search (`?q=`) and the filter bar (N33: `?f=`, one
@@ -53,7 +54,7 @@ function PickingContainer() {
   const [tiles, setTiles] = useState<PickTiles | null>(null)
   const [sites, setSites] = useState<SiteChoice[]>([])
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
 
@@ -177,7 +178,7 @@ function PickingContainer() {
     (change) => {
       if (change.type === 'inventory.substitution_changed') subs.reread()
       if (!isPickingEvent(change.type)) return
-      setUpdates((count) => count + 1)
+      news(change)
       refreshTiles()
       if (openId) readSheet(openId)
     },

@@ -30,6 +30,7 @@ import {
 } from './api'
 import { blockingLimit, DAYS_BAR, daysUnder, heldByReason, isCleanDay, isGateClosed, monthRange, OVERTIME_BAR, problemOf, readProblem, SHEETS_BAR, timesheetVerb, type AttendanceAddress, type AttendanceCan, type Words } from './model'
 import type { CellState, PageDialog, PanelState, Rows } from './view-model'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * The reads and the writes of the list parts of People › Attendance: Days (pages of 100, under its filter bar, N33), the tiles, Overtime to approve, Timesheets, the
@@ -78,7 +79,7 @@ export interface UseAttendance {
   approveOne: (row: DayRow) => void
   inlineCode: (row: DayRow, codeId: string) => void
   dayChanged: (day: DayRecord) => void
-  noteUpdate: () => void
+  noteUpdate: (change: { readonly ownSince?: number }) => void
   showUpdates: () => void
 }
 
@@ -118,7 +119,7 @@ export function useAttendance(input: {
   // ---- days -------------------------------------------------------------------------------------------------------------------
   const [days, setDays] = useState<Rows<DayRow>>(none)
   const [selected, setSelected] = useState<string[]>([])
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [cells, setCells] = useState<Record<string, CellState>>({})
   const [approving, setApproving] = useState(false)
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -496,7 +497,6 @@ export function useAttendance(input: {
     [readTiles, readOvertime, readPanel],
   )
 
-  const noteUpdate = useCallback(() => setUpdates((count) => count + 1), [])
   const showUpdates = useCallback(() => void readList(true), [readList])
 
   return {
@@ -534,7 +534,7 @@ export function useAttendance(input: {
     approveOne,
     inlineCode,
     dayChanged,
-    noteUpdate,
+    noteUpdate: news,
     showUpdates,
   }
 }

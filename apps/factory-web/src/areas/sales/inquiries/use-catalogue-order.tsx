@@ -93,7 +93,7 @@ export function useCatalogueOrder(options: { readonly requestId: string | null; 
       onChange: (change) => {
         if (!change.type.startsWith('portal_order_request.') || !requestId || change.fields.requestId !== requestId) return
         // F-CP-107: a draft's own changes are the customer's writing, not someone handling it.
-        if (Date.now() - ownWrite.current > 4000 && !told.current.draft) setHandled(formatTime(new Date().toISOString(), { locale }))
+        if (!change.own && Date.now() - ownWrite.current > 4000 && !told.current.draft) setHandled(formatTime(new Date().toISOString(), { locale }))
         void load(true)
       },
       onReconnect: () => void load(true),

@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useLiveBus } from '../../../../shell/live/use-live'
+import { useUpdates } from '../../../../shell/live/use-updates'
 import { useBarTerm } from '../../kit/use-bar-term' // N33
 import { problemKey, type Loaded } from '../../shared/model'
 import type { CompanyChoice, ListNotice } from './shared'
@@ -75,7 +76,7 @@ function MailTemplatesList({ companies, askedCompany, onView, onCompany, onPart 
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<ListNotice | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const lastWrite = useRef(0)
 
   const load = useCallback(async () => {
@@ -102,7 +103,7 @@ function MailTemplatesList({ companies, askedCompany, onView, onCompany, onPart 
       const whose = change.fields.companyId ?? null
       if (whose !== null && whose !== companyId) return
       if (Date.now() - lastWrite.current < OWN_ECHO_MS) return
-      setUpdates((count) => count + 1)
+      news(change)
     },
     onReconnect: () => void load(),
   })

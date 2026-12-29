@@ -35,6 +35,7 @@ import type { Proposal } from './api' // F-PR-20
 import type { CalculatorDialog, HistoryPopover, Loaded, PromiseModel, PromiseNotice, PromiseSite, RepromiseDialog } from './view-model'
 import { PromiseView } from './view/PromiseView'
 import { CustomerOverrideProvider } from '../../_shared/customer-override/CustomerOverride' // F-PR-09
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /** What moves a promise, a planned finish or a re-promise: read the lines again ("N updates · Show"). */
 const PROMISE_EVENTS = ['order_promise.', 'backlog.ranked', 'supply_late.checked', 'planning.schedule_changed', 'planning.capacity_changed', 'workorder.', 'sales_order.', 'purchase_order.', 'certificate.']
@@ -81,7 +82,7 @@ function PromiseContainer() {
   // F-PR-20: the proposal its task opened (`?proposal=`); shown in its line's modal with the customer's answer once decided.
   const [opened, setOpened] = useState<Proposal | null>(null)
   const [calculator, setCalculator] = useState<CalculatorDialog | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<PromiseNotice | null>(null)
   const [dialog, setDialog] = useState<{ kind: 'keys' } | null>(null)
   const [siteTry, setSiteTry] = useState(0)
@@ -381,7 +382,7 @@ function PromiseContainer() {
       if (!isPromiseChange(change.type)) return
       const own = change.fields.siteId === undefined || change.fields.siteId === null || change.fields.siteId === siteId
       if (!own) return
-      setUpdates((count) => count + 1)
+      news(change)
       // A decision on the line whose re-promise is open (by someone else): its modal reads again.
       if (change.type.startsWith('order_promise.') && change.fields.orderLineId === controlsRef.current.repromise) rereadDraft()
     },

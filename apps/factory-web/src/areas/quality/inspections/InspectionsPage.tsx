@@ -95,6 +95,7 @@ import { addressOf, addressText, heldLotsQuery, INSPECTION_BAR, kindsOf, pressed
 import { DepthMessages } from './depth/parts'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * The Inspections container (`/w/<company>/quality/inspections`, SCR-075): reads the view's rows (inspections, the reversed
@@ -144,7 +145,7 @@ function InspectionsContainer() {
   const [tiles, setTiles] = useState<Partial<Record<TileId, TileCount>>>({})
   const [rule, setRule] = useState<Read<ReleaseRule>>(reading())
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<readonly string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [reverseAnswer, setReverseAnswer] = useState<ReverseAnswerWords | null>(null)
@@ -348,7 +349,7 @@ function InspectionsContainer() {
 
   const live = useLive(
     (change) => {
-      if (liveMatches(change, LIST_EVENTS) || liveMatches(change, ['quality.hold_', 'ncr.created'])) setUpdates((count) => count + 1)
+      if (liveMatches(change, LIST_EVENTS) || liveMatches(change, ['quality.hold_', 'ncr.created'])) news(change)
       if (change.type === 'quality.release_rule_changed') void loadRule()
     },
     () => {

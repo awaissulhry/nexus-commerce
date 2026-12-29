@@ -12,6 +12,7 @@ import { changeRule, createRule, listRetention, listSweeps, setRuleActive, setRu
 import { changeAsksCode, draftOfRule, monthsOf, newRuleDraft, retentionCan, ruleDraftHeld, rulePatch, type RetentionDialog, type RetentionViewModel } from './model'
 import { RetentionView } from './view/RetentionView'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 
 /**
@@ -29,7 +30,7 @@ export function RetentionRules({ companyId, companies }: { companyId: string | n
   const [list, setList] = useState<Read<RetentionList>>(LOADING)
   const [selected, setSelected] = useState<readonly string[]>([])
   const [busyRule, setBusyRule] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [dialog, setDialog] = useState<RetentionDialog | null>(null)
   const [notice, setNotice] = useState<RetentionViewModel['notice']>(null)
   /** Rules this page just changed: their live echo reads the list again instead of counting as someone else's update. */
@@ -58,7 +59,7 @@ export function RetentionRules({ companyId, companies }: { companyId: string | n
       if (change.type !== 'privacy.retention_rule_changed' && change.type !== 'privacy.retention_swept') return
       const ruleId = typeof change.fields.ruleId === 'string' ? change.fields.ruleId : ''
       if (busyRule || Date.now() - (mine.current.get(ruleId) ?? 0) < 15_000) refresh()
-      else setUpdates((count) => count + 1)
+      else news(change)
     },
     () => void load(),
     can.view,

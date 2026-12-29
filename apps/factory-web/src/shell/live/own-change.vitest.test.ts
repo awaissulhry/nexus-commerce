@@ -214,7 +214,7 @@ describe('the pages that warn', () => {
     for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
       if (!/\.tsx?$/.test(file) || file.includes('.test.')) continue
       const text = readFileSync(new URL(file, src), 'utf8')
-      for (const hook of text.matchAll(/\buseLive\w*\(/g)) {
+      for (const hook of text.matchAll(/\buse\w*Live\w*\(/g)) {
         const handler = text.slice(hook.index + hook[0].length, closes(text, hook.index + hook[0].length))
         for (const call of handler.matchAll(WARNS)) {
           warn += 1

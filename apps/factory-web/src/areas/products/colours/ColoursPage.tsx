@@ -43,6 +43,7 @@ import {
 } from './model'
 import type { ColourFormModel, ColoursViewModel, NewSetModel, SetModalModel } from './view-model'
 import { ColoursView } from './view/ColoursView'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const readDismissed = (): string[] => {
   try {
@@ -85,7 +86,7 @@ export function ColoursPage() {
   const [countsFailed, setCountsFailed] = useState(false)
   const [sets, setSets] = useState<ColoursViewModel['sets']>({ items: null, problem: null })
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [dismissed, setDismissed] = useState<string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
@@ -151,7 +152,7 @@ export function ColoursPage() {
 
   useLiveChanges({
     onChange: (change) => {
-      if (change.type.startsWith('colour.') || change.type.startsWith('branding_set.') || change.type === 'file.available') setUpdates((count) => count + 1)
+      if (change.type.startsWith('colour.') || change.type.startsWith('branding_set.') || change.type === 'file.available') news(change)
     },
     // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
     // more update": counted, it said "N updates" every 30 s while nothing changed.

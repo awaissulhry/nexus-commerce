@@ -18,6 +18,7 @@ import { mayApprove, NotInAccessHere, saveText, useOffline } from './parts'
 import { OrdersListView } from './view/OrdersListView'
 import type { ConfirmAllModel } from './view/Dialogs'
 import { useOrderWords } from './words'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/p/<party>/orders` for a supplier (B-W2b-179; design portal.supplier.orders): reads GET /portal/purchase-orders with the
@@ -54,7 +55,7 @@ function OrdersContainer() {
   const [read, setRead] = useState<OrdersRead | null>(null)
   const [state, setState] = useState<'loading' | 'error' | 'ready' | 'forbidden'>('loading')
   const [selected, setSelected] = useState<string[]>([])
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [busy, setBusy] = useState(false)
   const [dialog, setDialog] = useState<ConfirmAllModel | null>(null)
   const dialogIds = useRef<string[]>([])
@@ -86,7 +87,7 @@ function OrdersContainer() {
     return () => reading.current?.abort()
   }, [load, allowed])
 
-  usePortalLive({ onChange: (change) => (read?.live.events.includes(change.type) ? setUpdates((count) => count + 1) : undefined), onReconnect: () => setUpdates((count) => count + 1) }, allowed)
+  usePortalLive({ onChange: (change) => (read?.live.events.includes(change.type) ? news(change) : undefined), onReconnect: () => news({}) }, allowed)
 
   const go = (nextChip: OrderChip | null, nextQ: string, nextF: string = f) => router.replace(`${pathname}${listQuery(nextChip, nextQ, nextF)}`, { scroll: false })
   // N33 F3: the bar above the orders (the chips stay beside it); its choices are this supplier's own articles.

@@ -52,6 +52,7 @@ import { SelfInvoices } from './self-invoices/SelfInvoices'
 import { SdiInbox } from './inbox/SdiInbox'
 // B-W2b-425: the band's Payment proposal and its pop-up.
 import { PaymentProposal } from './proposal/PaymentProposal'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const EMPTY_WINDOW: ForeignModel = { draft: EMPTY_FOREIGN, suppliers: null, problems: null, busy: false, deliveries: [], prices: false }
 const SLOW_MS = 1000
@@ -101,7 +102,7 @@ function AllSupplierInvoices() {
   const [count, setCount] = useState<number | null>(null)
   const [cursor, setCursor] = useState<string | null>(null)
   const [readAt, setReadAt] = useState<number | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<PayablesListModel['notice']>(null)
   const [bulk, setBulk] = useState<BulkAnswer | null>(null)
@@ -200,7 +201,7 @@ function AllSupplierInvoices() {
   const live = useLive(
     (change) => {
       if (!liveTouches(change)) return
-      setUpdates((current) => current + 1)
+      news(change)
       tilesAgain()
     },
     () => {

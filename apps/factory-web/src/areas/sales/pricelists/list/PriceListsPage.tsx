@@ -17,6 +17,7 @@ import { PriceListsView } from './view/PriceListsView'
 // B-W2b-343: Import prices on the band.
 import { PriceListImport } from '../import/PriceListImport'
 import { PricesTop } from '../../../finance/prices/top/PricesTop'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/sales/price-lists` (SCR-106): reads the lists the company may use (its own and every company's;
@@ -49,7 +50,7 @@ function PriceListsContainer() {
   const [rows, setRows] = useState<PriceListsViewModel['rows']>({ items: null, problem: null })
   const [tiles, setTiles] = useState<PriceListsViewModel['tiles']>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<readonly string[]>([])
   const [notice, setNotice] = useState<PriceListsViewModel['notice']>(null)
   const [dialog, setDialog] = useState<PriceListsViewModel['dialog']>(null)
@@ -85,9 +86,9 @@ function PriceListsContainer() {
 
   const live = useLive(
     (change) => {
-      if (isListChange(change.type)) setUpdates((count) => count + 1)
+      if (isListChange(change.type)) news(change)
     },
-    () => setUpdates((count) => count + 1),
+    () => news({}),
   )
 
   // The lists a new one may fall back to: every active list this company may use, read when the dialog opens.

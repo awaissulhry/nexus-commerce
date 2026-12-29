@@ -10,6 +10,7 @@ import { accidentLog, type AccidentLog, type LogEntry } from '../api'
 import { LOG_MAX, LOG_PAGE, logAddressOf, logApiQuery, logQuery, NS, readProblemOf, reportHref, safetyCan, type LogAddress } from '../model'
 import { SafetyMessages } from '../parts'
 import { AccidentLogView } from './view/AccidentLogView'
+import { useUpdates } from '../../../../../shell/live/use-updates'
 
 const LIVE_TYPES = ['safety_report.', 'accident_log.revised']
 
@@ -38,7 +39,7 @@ function LogContainer() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const address = useMemo(() => logAddressOf(params), [params])
   const [read, setRead] = useState<{ items: readonly LogEntry[] | null; problem: string | null; log: AccidentLog | null }>({ items: null, problem: null, log: null })
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<readonly string[]>([])
   // Show more belongs to the list it was pressed on.
   const addressKey = logQuery(address)
@@ -73,9 +74,9 @@ function LogContainer() {
 
   const live = useLive(
     (change) => {
-      if (liveMatches(change, LIVE_TYPES)) setUpdates((count) => count + 1)
+      if (liveMatches(change, LIVE_TYPES)) news(change)
     },
-    () => setUpdates((count) => count + 1),
+    () => news({}),
   )
 
   const go = (next: LogAddress) => router.replace(`${pathname}${logQuery(next)}`, { scroll: false })

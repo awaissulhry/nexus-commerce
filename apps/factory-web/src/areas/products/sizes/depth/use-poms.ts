@@ -8,6 +8,7 @@ import { cellProblem, csvOf, depthProblem, markKey, pomBody, pomCellPatch, pomPa
 import type { PomsViewModel, PomsActions, PomDialog } from './view/PomsView'
 import { downloadText } from '../../../_shared/buying/hooks'
 import { pageDayOf } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * Sizes › Points of measure's container hook (B-W2b-240 on B-W2b-224's API): the library as the address filters it
@@ -23,7 +24,7 @@ export function usePoms({ api, filters, enabled, can, companyId, locale, words }
   const [rows, setRows] = useState<PomsViewModel['rows']>({ items: null, more: false, count: null, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<PomsViewModel['notice']>(null)
   const [busy, setBusy] = useState(false)
   const [marks, setMarks] = useState<Record<string, CellMark>>({})
@@ -62,7 +63,7 @@ export function usePoms({ api, filters, enabled, can, companyId, locale, words }
   useLiveChanges(
     {
       onChange: (change) => {
-        if (change.type === 'point_of_measure.changed' && writing.current === 0) setUpdates((count) => count + 1)
+        if (change.type === 'point_of_measure.changed' && writing.current === 0) news(change)
       },
       // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
       // more update": counted, it said "N updates" every 30 s while nothing changed.

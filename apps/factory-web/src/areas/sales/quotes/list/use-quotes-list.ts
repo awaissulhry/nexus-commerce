@@ -38,6 +38,7 @@ import { useNewFrom } from '../new-from/use-new-from'
 import { readUnreadWith } from '../../../../lib/last-message-cell/api'
 import { useUnread } from '../../../../lib/last-message-cell/use-unread'
 import type { ListScope } from '../../_shared/scoped-list-tools/ScopedListTools' // F-SA-277
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * F-SA-277 (sales page plan R5, P18; 11-customer-page §3.6): the ONE Quotes list, for every page that shows it — Sales › Quotes and
@@ -242,7 +243,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
   const [cursor, setCursor] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [tiles, setTiles] = useState<Record<QuoteTile, TileCount>>(() => Object.fromEntries(Object.keys(TILE_READS).map((tile) => [tile, { count: null, more: false }])) as Record<QuoteTile, TileCount>)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<QuotesListViewModel['notice']>(null)
   // F-SA-277: `?new=1` (the palette's "New quote") is the page's own term; a list in memory never reads the address.
   const [newQuote, setNewQuote] = useState<NewQuoteModel | null>(!memory && params?.get('new') === '1' && can.manage ? emptyNew(session.companies, companyId) : null)
@@ -320,7 +321,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
   onScreen.current = new Set((rows.items ?? []).map((row) => row.id))
   useLiveChanges({
     onChange: (change) => {
-      if (quoteLiveCounts(change, liveParty, onScreen.current)) setUpdates((count) => count + 1)
+      if (quoteLiveCounts(change, liveParty, onScreen.current)) news(change)
       if (change.type.startsWith('thread.')) setUnreadTick((tick) => tick + 1) // B-TH-257
     },
     onReconnect: () => {

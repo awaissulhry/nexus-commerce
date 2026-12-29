@@ -95,7 +95,7 @@ function Bank() {
   const live = useLive(
     (change) => {
       if (linesTouched(change)) {
-        lines.bump()
+        lines.bump(change)
         again()
       }
       if (can.receivables && figuresTouched(change)) figuresAgain()

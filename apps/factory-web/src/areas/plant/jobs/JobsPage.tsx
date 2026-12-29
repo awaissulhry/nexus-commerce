@@ -16,6 +16,7 @@ import { PlantMessages, useWords, type Notice } from '../_shared/parts'
 import type { CellState, JobRows, JobsDialog, JobsListModel, SiteChoice, TechniciansBySite } from './view-model'
 import { JobsView } from './view/JobsView'
 import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/plant/jobs` (SCR-149): the saved row (`?view=`), the site (`?site=`), one machine (`?machine=`), list or
@@ -65,7 +66,7 @@ function JobsContainer() {
   const [tiles, setTiles] = useState<JobTiles | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [opened] = useState(() => new Date().toISOString())
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
   const query = useMemo(() => jobsQuery({ view, siteId, machineId, f }), [view, siteId, machineId, f])
@@ -117,7 +118,7 @@ function JobsContainer() {
   const live = useLive(
     (change) => {
       if (!isJobEvent(change.type)) return
-      setUpdates((count) => count + 1)
+      news(change)
       refreshTiles()
     },
     () => void load(),

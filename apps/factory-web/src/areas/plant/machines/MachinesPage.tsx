@@ -17,6 +17,7 @@ import { DiesSection } from './dies/DiesSection'
 import type { CellState, MachineDraft, MachineRows, MachinesDialog, MachinesListModel } from './view-model'
 import { MachinesView } from './view/MachinesView'
 import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/plant/machines` (SCR-150): the saved row (`?view=`), the search (`?q=`), the site (`?site=`), the type
@@ -83,7 +84,7 @@ function MachinesContainer() {
   const [cursor, setCursor] = useState<string | null>(null)
   const [tiles, setTiles] = useState<MachineTiles | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [made, setMade] = useState<{ id: string; assetNumber: string } | null>(null)
   const readId = useRef(0)
@@ -185,7 +186,7 @@ function MachinesContainer() {
   const live = useLive(
     (change) => {
       if (!isMachineEvent(change.type)) return
-      if (change.type.startsWith('machine.')) setUpdates((count) => count + 1)
+      if (change.type.startsWith('machine.')) news(change)
       refreshTiles()
       refreshWall()
     },

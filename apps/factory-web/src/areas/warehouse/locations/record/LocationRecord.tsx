@@ -18,6 +18,7 @@ import { blockProblemOf, labelCodeWriteProblem } from '../depth/model'
 import { DEPTH_WORDS } from '../depth/view/DepthDialogs'
 import { usePrint } from '../depth/usePrint'
 import { pageTimeZone, plantDayOf } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/warehouse/locations/<id>?tab=overview|stock&inside=1` (SCR-065, the Location record): reads the place's
@@ -50,7 +51,7 @@ function Container() {
 
   const [record, setRecord] = useState<LocationRecordModel['record']>({ status: 'loading' })
   const [stock, setStock] = useState<LocationRecordModel['stock']>({ value: null, problem: null })
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [busy, setBusy] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [savedAt, setSavedAt] = useState<string | null>(null)
@@ -107,8 +108,8 @@ function Container() {
   const refresh = useCoalesced(() => setUpdates((count) => count + 1), 800)
   const live = useLive(
     (change) => {
-      if (change.type === 'inventory.moved') refresh()
-      if (change.type === 'inventory.location_blocked' || change.type === 'inventory.location_label_changed') refresh()
+      if (change.type === 'inventory.moved') void (change.ownSince === undefined ? refresh() : news(change))
+      if (change.type === 'inventory.location_blocked' || change.type === 'inventory.location_label_changed') void (change.ownSince === undefined ? refresh() : news(change))
     },
     () => void load(),
     can.view,
