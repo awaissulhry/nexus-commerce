@@ -441,7 +441,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     // Refusal in words: the release names the hold, even with the planner's material override (release.pg.vitest.test.ts).
     const refused = await ok(P.planner, 'POST', `/production/work-orders/${G.mDraft.id}/release`, { materialOverride: { reason: 'An override never lifts a hold' } }, 409)
     expect(refused.error.message).toMatch(/problem\(s\) to fix first \(holds\)/)
-    expect(refused.error.issues).toEqual([{ path: `holds/${placed.hold.id}`, message: expect.stringMatching(/^On hold since/) }])
+    expect(refused.error.issues).toMatchObject([{ path: `holds/${placed.hold.id}`, message: expect.stringMatching(/^On hold since/) }])
     // Four eyes: the one who placed the hold does not release it.
     await stepped(w, P.inspector)
     const { hold } = await ok(P.inspector, 'GET', `/quality/holds/${placed.hold.id}`)

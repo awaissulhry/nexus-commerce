@@ -415,7 +415,7 @@ const approvalsBuilt = [
   'review.forbidden',
 ]
 const sendBuilt = [...['blocks', 'warning', 'passes'].map((state) => `checks.state.${state}`), ...['sent', 'failed', 'retry', 'settled'].map((state) => `result.state.${state}`), 'languageName.it', 'languageName.en']
-const linkBuilt = [...DECLINE_REASONS.map((reason) => `decline.reasons.${reason}`), ...['ACCONTO', 'CAPARRA'].map((kind) => `depositKind.${kind}`), ...['OPEN', 'EXPIRED', 'REVISING', 'SUPERSEDED', 'DECLINED', 'CANCELLED'].map((state) => `state.${state}.title`), ...['EXPIRED', 'REVISING', 'SUPERSEDED', 'DECLINED', 'CANCELLED'].map((state) => `state.${state}.body`)]
+const linkBuilt = [...DECLINE_REASONS.map((reason) => `decline.reasons.${reason}`), ...['ACCONTO', 'CAPARRA', 'CAPARRA_PENITENZIALE'].map((kind) => `depositKind.${kind}`), ...['OPEN', 'EXPIRED', 'REVISING', 'SUPERSEDED', 'DECLINED', 'CANCELLED'].map((state) => `state.${state}.title`), ...['EXPIRED', 'REVISING', 'SUPERSEDED', 'DECLINED', 'CANCELLED'].map((state) => `state.${state}.body`)]
 
 describe('every key the quote screens name exists in it and en', () => {
   it('sales', () => {

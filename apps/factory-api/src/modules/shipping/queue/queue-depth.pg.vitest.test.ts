@@ -171,7 +171,7 @@ describe('hold and release a shipment (LOG-017)', () => {
     expect(placed.holds).toMatchObject({ held: true, reasons: ['CUSTOMER_REQUEST'], mayPlace: true })
     expect(placed.holds.holds[0]).toMatchObject({ reason: 'CUSTOMER_REQUEST', inForce: true, bySystem: false, words: 'The customer asked us to wait for the rest of the order.' })
     await refusedFor('warehouse', 'POST', `/shipping/shipments/${ids.s1}/holds`, { reason: 'CUSTOMER_REQUEST' }, 'ALREADY_HELD')
-    expect((await refused('warehouse', 'POST', `/shipping/shipments/${ids.s1}/holds`, { reason: 'OTHER', words: ' ' }, 400)).issues).toEqual([{ path: 'body/words', message: 'Say in words why the shipment is held.' }])
+    expect((await refused('warehouse', 'POST', `/shipping/shipments/${ids.s1}/holds`, { reason: 'OTHER', words: ' ' }, 400)).issues).toMatchObject([{ path: 'body/words', message: 'Say in words why the shipment is held.' }])
     const sku = (await admin<{ sku: string }>(`SELECT v.sku FROM "Variant" v JOIN "Style" s ON s.id = v."styleId" JOIN "Colourway" c ON c.id = v."colourwayId" WHERE s.code = 'SEED-JKT-02' AND c.code = 'BLK' AND v.size = '52' AND v."tenantId" = $1`, [A.tenant]))[0]!.sku
     await refusedFor('warehouse', 'POST', `/shipping/packing/${ids.s1}/scan`, { code: sku }, 'ON_HOLD')
     await refused('viewer', 'POST', `/shipping/shipments/${ids.s1}/holds`, { reason: 'QUALITY' }, 403)

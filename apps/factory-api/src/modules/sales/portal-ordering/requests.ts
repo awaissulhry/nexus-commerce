@@ -1170,7 +1170,7 @@ export async function addLines(writer: DraftWriter, requestId: string, body: { r
 
 async function ownLine(tx: Reader, row: RequestRow, lineId: string): Promise<LineRow> {
   const line = isUuid(lineId) ? (await readLines(tx, [row.id])).find((entry) => entry.id === lineId) : undefined
-  if (!line) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+  if (!line) throw new NotFoundError('Line not found.')
   return line
 }
 
@@ -1413,9 +1413,9 @@ export async function putBackLine(writer: DraftWriter, requestId: string, lineId
   const sentWords = row.status === 'SENT' ? { line: (await removedLinesOf(writer, row)).find((line) => line.id === lineId)?.words ?? null, afterSend: true } : {} // s2-sent-lines: the history says which line
   await onEdit(writer, { draft: 'portalOrdering.putBackLine', sent: SENT_LINE_PUT_BACK_ACTION }, row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
     const line = isUuid(lineId) ? await tools.tx.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId: row.id }, select: { id: true, seq: true, removedAt: true } }) : null
-    if (!line) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (!line) throw new NotFoundError('Line not found.')
     if (line.removedAt === null) throw new InvalidStateError(LINE_MOVE_WORDS.NOT_TAKEN_OUT[writer.locale])
-    if (!mayComeBack(row, line)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (!mayComeBack(row, line)) throw new NotFoundError('Line not found.')
     await assertRoomForLine(tools.tx, row, writer.locale)
     await tools.tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { removedAt: null, removedById: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, seq: line.seq, takenOut: true }, after: { lineId: line.id, seq: line.seq, putBack: true, ...sentWords } })

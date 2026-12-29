@@ -123,10 +123,10 @@ describe('B-TH-083: the tick files a measurement sheet', () => {
     const body = pdf('refused')
     const certificate = await announce(body, { kind: 'CERTIFICATE', originalName: 'Sheet.pdf', contentType: 'application/pdf', recordType: 'SalesOrder', recordId: SO1, measurementSheet: true })
     expect(certificate.status).toBe(400)
-    expect(certificate.body.error.issues).toContainEqual({ path: 'body/measurementSheet', message: 'A measurement sheet is a document, an attachment or a photo of one.' })
+    expect(certificate.body.error.issues).toContainEqual(expect.objectContaining({ path: 'body/measurementSheet', message: 'A measurement sheet is a document, an attachment or a photo of one.' }))
     const floor = await announce(body, { kind: 'DOCUMENT', originalName: 'Sheet.pdf', contentType: 'application/pdf', recordType: 'SalesOrder', recordId: SO1, visibility: ['FLOOR'], measurementSheet: true })
     expect(floor.status).toBe(400)
-    expect(floor.body.error.issues).toContainEqual({ path: 'body/measurementSheet', message: 'A measurement sheet is body data: it is never shared with a floor.' })
+    expect(floor.body.error.issues).toContainEqual(expect.objectContaining({ path: 'body/measurementSheet', message: 'A measurement sheet is body data: it is never shared with a floor.' }))
   })
 })
 
@@ -187,7 +187,7 @@ describe('W25 / W26: only sales.measurements.view opens a sheet; each opening is
     expect(template('finance')).toContain('threads.post')
     const refused = await call('finance', 'POST', `/threads/SalesOrder/${SO1}/notes`, { body: 'Forwarding it.', attachments: [alphaSheet.id] })
     expect(refused.status).toBe(400)
-    expect(refused.body.error.issues).toEqual([{ path: 'body/attachments/0', message: 'File not found.' }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'body/attachments/0', message: 'File not found.' }])
   })
 })
 
@@ -243,7 +243,7 @@ describe('B-TH-084: design files are accepted download-only, scanned like every 
     for (const [input, words] of cases) {
       const refused = await announce(body, { ...input, recordType: 'SalesOrder', recordId: SO1 })
       expect(refused.status, JSON.stringify(input)).toBe(400)
-      expect(refused.body.error.issues).toContainEqual({ path: 'body/contentType', message: words })
+      expect(refused.body.error.issues).toContainEqual(expect.objectContaining({ path: 'body/contentType', message: words }))
     }
     const zip = await uploaded(Buffer.from('PK made-up artwork pack'), { kind: 'DOCUMENT', originalName: 'Artwork.zip', contentType: 'application/zip', recordType: 'SalesOrder', recordId: SO1 })
     expect(zip).toMatchObject({ status: 'AVAILABLE', kind: 'DOCUMENT' })

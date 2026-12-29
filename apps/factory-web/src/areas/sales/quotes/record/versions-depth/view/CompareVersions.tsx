@@ -67,7 +67,7 @@ function Compare({ model, actions }: { model: CompareVersionsModel; actions?: Co
         if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return day(value)
         if (field === 'acceptanceMode') return ['SIGN', 'SIGN_AND_PAY', 'PAY'].includes(value) ? t(`terms.acceptance.${value === 'PAY' ? 'SIGN_AND_PAY' : value}`) : value
         if (field === 'language') return value === 'it' || value === 'en' ? sales(`languageName.${value}`) : value
-        if (field === 'deposit') return value.replace(/\b(ACCONTO|CAPARRA)\b/, (kind) => sales(`depositKind.${kind}`))
+        if (field === 'deposit') return value.replace(/\b(ACCONTO|CAPARRA_PENITENZIALE|CAPARRA)\b/, (kind) => sales(`depositKind.${kind}`))
         if (field === 'firmOffer' || field === 'shipComplete') return value === '✓' ? t('compare.yes') : value
         // A schedule names its days inside the text ("2026-12-02 50 2, 52 2"): each day said in the page's language.
         return value.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => day(iso))

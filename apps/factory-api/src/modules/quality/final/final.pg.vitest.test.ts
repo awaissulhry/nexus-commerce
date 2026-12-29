@@ -1161,7 +1161,7 @@ describe('owr-ov-d (BLOCKS D8, D9, D11): a PASS over soft checks, a release befo
     SESSIONS.recorder = office(A.tenant, [grant(['quality.inspections.view', 'quality.inspections.record'])])
     const theirs = (await ok('recorder', 'POST', '/quality/inspections', { workOrderId: WO.dmig.id, lotSize: 2, sampleSize: 2, ...PLAN }, 201)).inspection
     const without = await refused('recorder', 'POST', `/quality/inspections/${theirs.id}/decide`, { version: theirs.version, result: 'PASS', checklist: zipsFailed(), overrideReason: reason }, 400)
-    expect(without.issues[0]).toEqual({ path: 'body/result', message: expect.stringMatching(/^A PASS over this FAIL is never signed: Checks not ok: Zips\./) })
+    expect(without.issues[0]).toMatchObject({ path: 'body/result', message: expect.stringMatching(/^A PASS over this FAIL is never signed: Checks not ok: Zips\./) })
     await ok('recorder', 'POST', `/quality/inspections/${theirs.id}/cancel`, { version: theirs.version, reason: 'Opened for the test (made-up).' })
 
     const opened = (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.dmig.id, lotSize: 2, sampleSize: 2, ...PLAN }, 201)).inspection

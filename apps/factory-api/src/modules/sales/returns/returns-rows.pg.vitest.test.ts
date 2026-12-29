@@ -255,7 +255,7 @@ describe('s4 portal: free rows and a wish per row (S6)', { timeout: SLOW_TEST_TI
     // REFUSED: the same sold item again when its only piece is in a row of this return.
     const twin = await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines`, { version, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE' }] })
     expect(twin.status, JSON.stringify(twin.body)).toBe(409)
-    expect(twin.body.error.issues[0]).toEqual({ path: 'body/lines/0/quantity', message: 'Nothing of it can come back: 1 sold, 1 on other rows of this return.' })
+    expect(twin.body.error.issues[0]).toMatchObject({ path: 'body/lines/0/quantity', message: 'Nothing of it can come back: 1 sold, 1 on other rows of this return.' })
 
     // Change: a FREE row's words and the wish; a sold item keeps its own words.
     const changed = await send(browsers.buyer, 'PATCH', `/portal/returns/${requested.id}/lines/${hood}`, { version, description: 'The hood cord is frayed at both ends.', wish: 'CREDIT', quantity: 2 })

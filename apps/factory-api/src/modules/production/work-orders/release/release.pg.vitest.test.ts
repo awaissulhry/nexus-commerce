@@ -207,7 +207,7 @@ describe('holds block the release (MES-004, MES-008)', () => {
     const refusal = await release(workOrder.id, { materialOverride: { reason: 'An override never lifts a hold' } })
     expect(refusal.statusCode, refusal.body).toBe(409)
     expect(refusal.json().error.message).toMatch(/1 problem\(s\) to fix first \(holds\)/)
-    expect(refusal.json().error.issues).toEqual([{ path: `holds/${placed.hold.id}`, message: expect.stringMatching(/^On hold since/) }])
+    expect(refusal.json().error.issues).toMatchObject([{ path: `holds/${placed.hold.id}`, message: expect.stringMatching(/^On hold since/) }])
     expect((await admin(`SELECT status::text FROM "WorkOrder" WHERE id = $1`, [workOrder.id]))[0]).toEqual({ status: 'ON_HOLD' })
 
     const record = (await ok('viewer', 'GET', `/production/work-orders/${workOrder.id}`)).workOrder

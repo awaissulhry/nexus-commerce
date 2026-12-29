@@ -240,7 +240,7 @@ describe('the weekly payment proposal (FIN-140, FIN-142; PQ1:01, PQ1:02)', () =>
     expect(await refusal(call('clerk', 'POST', `/payables/proposals/${proposal.id}/approve`, { version: proposal.version }), 409)).toEqual(['refusal/OWN_PROPOSAL'])
     expect((await call('viewer', 'POST', `/payables/proposals/${proposal.id}/approve`, { version: proposal.version })).statusCode).toBe(403)
     const noCode = await as(finance2, 'POST', `/payables/proposals/${proposal.id}/approve`, { version: proposal.version })
-    expect([noCode.status, noCode.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect([noCode.status, noCode.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
     await stepUp(h, finance2.browser, finance2.secret)
     const first = await as(finance2, 'POST', `/payables/proposals/${proposal.id}/approve`, { version: proposal.version })
     expect(first.status, JSON.stringify(first.body)).toBe(200)

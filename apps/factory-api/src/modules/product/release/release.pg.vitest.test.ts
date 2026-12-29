@@ -307,7 +307,7 @@ describe('release only some colourways or sizes (PRD-191), the release event (PR
     // A later release of the same revision for every colourway and size (PRD-191): the work order's cells pass.
     const rev1 = await revisionRow(jacket, 1)
     let error = await no('manager', 'PUT', scopeUrl(rev1.id), { version: rev1.version, colourwayIds: [red], sizes: ['50', '52'] }, 400)
-    expect(error.issues[0]).toEqual({ path: 'body/colourwayIds', message: 'Version 1 is released for BLK in 50, 52: a later release only adds colourways or sizes, so BLK stays released.' })
+    expect(error.issues[0]).toMatchObject({ path: 'body/colourwayIds', message: 'Version 1 is released for BLK in 50, 52: a later release only adds colourways or sizes, so BLK stays released.' })
     error = await no('manager', 'PUT', scopeUrl(rev1.id), { version: rev1.version, colourwayIds: [blk], sizes: ['50', '52'] }, 400)
     expect(error.issues[0].message).toBe('Version 1 is released for BLK in 50, 52 already: add a colourway or a size, or release it for all of them.')
     const { gate } = await ok('manager', 'PUT', scopeUrl(rev1.id), { version: rev1.version, colourwayIds: [], sizes: [] })

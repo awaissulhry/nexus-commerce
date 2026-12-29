@@ -33,7 +33,7 @@ import { jobLinksOf, jobView, prefillsOf, readJobContext, readJobOrder, readJobR
 async function officeJob(request: FastifyRequest, orderId: string, permission: Permission) {
   const { context, order: seen } = await officeOrder(request, orderId, permission)
   const order = await request.withClient((client) => readJobOrder(client, seen.id))
-  if (!order) throw new NotFoundError('Subcontract order not found.', 'L’ordine di lavorazione non si trova.')
+  if (!order) throw new NotFoundError('Subcontract order not found.')
   const rows = await request.withClient((client) => readJobRows(client, order))
   const facts = await request.withClient((client) => readJobContext(client, rows, null))
   const user = await request.withClient((client) => client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } }))

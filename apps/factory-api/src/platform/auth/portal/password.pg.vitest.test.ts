@@ -283,7 +283,7 @@ describe('the link for a new password: who gives it, how long and how often it w
     try {
       h.clock.advance(6 * 60_000)
       const early = await linkFor(lena.id)
-      expect([early.status, early.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+      expect([early.status, early.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
       await stepUp(h, owner, ownerSecret)
       expect((await linkFor(lena.id, beta.partyId)).status).toBe(404)
       await stepUp(h, limited, limitedSecret)

@@ -292,7 +292,7 @@ const linkStateSchema = z.object({
 })
 const depositSchema = z.object({
   id: z.string(),
-  kind: z.enum(DEPOSIT_KINDS),
+  kind: z.enum(STORED_DEPOSIT_KINDS),
   depositPct: z.string().nullable(),
   currency: z.string(),
   amount: z.number().optional(),
