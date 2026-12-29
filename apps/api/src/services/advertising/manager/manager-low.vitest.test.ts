@@ -101,6 +101,23 @@ describe('the sign of a line', () => {
   })
 })
 
+describe('a new bid waits for the end of a stop', () => {
+  const bids = async (level: 'groups' | 'keywords') => Object.fromEntries((await inside(() => managerLines({ from: '2026-03-11', to: '2026-03-20', level, page: 1, size: 50, sets: [], filters: { ranges: {} } } as never, { adSpend: true, revenue: true, margins: true }))).lines
+    .map((l) => { const x = l as unknown as { name: string; bid?: object | null; startBid?: object | null }; return [x.name, level === 'groups' ? x.startBid : x.bid] }))
+  it('🔴 an own bid as low as the stop\'s says so, one that is held low says it already, and without a stop nothing waits', async () => {
+    await target('t1', { bidCents: 2 }); await target('t2', { bidCents: 2, suppressedFromBidCents: 60 }); expect(await bids('keywords')).toMatchObject({ 'kw t1': { bidCents: 2 }, 'kw t9': { bidCents: 45 } }); expect(JSON.stringify([await bids('keywords'), await bids('groups')])).not.toContain('waits')
+    await campaign({ bidsSuppressedAt: AT, bidsSuppressedBy: 'user:u-1', bidsSuppressedFloorCents: 2 })
+    expect(await bids('keywords')).toEqual({ 'kw t1': { bidCents: 2, waits: true }, 'kw t2': { bidCents: 60, lowNowCents: 2 }, 'kw t9': { bidCents: 45, waits: true } }); expect(await bids('groups')).toMatchObject({ 'Test ad group': { waits: true } })
+  })
+  it('Sponsored Brands: a stop does not lower it, and a new bid does not wait', async () => {
+    await campaign({ adProduct: 'SPONSORED_BRANDS', type: 'SB', bidsSuppressedAt: AT, bidsSuppressedBy: 'automation:budget-manager' }); expect(JSON.stringify([await bids('keywords'), await bids('groups')])).not.toContain('waits')
+  })
+  it('🔴 the stop of one ad group: only what is in it waits', async () => {
+    await target('t1', { bidCents: 2 }); await inside(() => db().adGroup.update({ where: { id: 'g' }, data: { bidsSuppressedAt: AT, bidsSuppressedBy: 'automation:budget-manager' } }))
+    expect(await bids('groups')).toEqual({ 'Test ad group': { bidCents: 40, waits: true }, 'Second ad group': { bidCents: 30 } }); expect(await bids('keywords')).toMatchObject({ 'kw t1': { bidCents: 2, waits: true }, 'kw t9': { bidCents: 45 } }); expect((await bids('keywords'))['kw t9']).toEqual({ bidCents: 45 })
+  })
+})
+
 describe('the SQL and the function', () => {
   it('mean the same for every bid, memory and baseline', async () => {
     const values = [null, 0, 2, 9, 18, 35, 42]

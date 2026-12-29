@@ -19,6 +19,7 @@
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { isBelievablyPending } from '../ads-core/ad-mutation-state.js'
+import { backToOf } from './normal-bid.js'
 import { isRetryableSyncError } from './ads-write-reconcile.service.js'
 
 /**
@@ -308,14 +309,16 @@ export async function keepLostGiveBack(payload: BidPayload, stored: unknown): Pr
   const row = stored as { actor?: unknown }
   try {
     const now = await readBid(w.entity, w.id)
-    if (!now || now.remembered != null || now.base != null || now.bid >= w.cents) return false
+    // The bid from before, where the row knows it: the brain may have wanted more next, and that is its own to decide again.
+    const back = backToOf(stored) ?? w.cents
+    if (!now || now.remembered != null || now.base != null || now.bid >= back) return false
     const where = { id: w.id, suppressedFromBidCents: null }
     const kept = w.entity === 'AD_GROUP'
-      ? await prisma.adGroup.updateMany({ where: { ...where, defaultBidCents: now.bid }, data: { suppressedFromBidCents: w.cents } })
-      : await prisma.adTarget.updateMany({ where: { ...where, bidCents: now.bid }, data: { suppressedFromBidCents: w.cents } })
+      ? await prisma.adGroup.updateMany({ where: { ...where, defaultBidCents: now.bid }, data: { suppressedFromBidCents: back } })
+      : await prisma.adTarget.updateMany({ where: { ...where, bidCents: now.bid }, data: { suppressedFromBidCents: back } })
     if (!kept.count) return false
     if (lowBidWriteOf(stored) !== 'brain-back') await prisma.campaign.updateMany({ where: { id: now.campaignId!, bidsSuppressedAt: null, bidsGiveBackAt: null }, data: { bidsGiveBackAt: new Date(), bidsGiveBackBy: String(row.actor ?? 'automation:low-bid-watch') } })
-    logger.info('[low-bid] a give-back whose old bid was forgotten did not land — it is remembered again', { entity: w.entity, id: w.id, bidCents: now.bid, wantCents: w.cents })
+    logger.info('[low-bid] a give-back whose old bid was forgotten did not land — it is remembered again', { entity: w.entity, id: w.id, bidCents: now.bid, wantCents: back })
     return true
   } catch (err) {
     logger.warn('[low-bid] the bid of a give-back that did not land could not be kept', { entity: w.entity, id: w.id, wantCents: w.cents, error: err instanceof Error ? err.message : String(err) })

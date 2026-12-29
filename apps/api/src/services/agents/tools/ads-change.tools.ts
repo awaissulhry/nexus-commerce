@@ -68,7 +68,7 @@ import { endPersonsStopHolds, newGiveBackOut, openStopHolds, restoreBidsFor, res
 import { stopBidsFor, strategySourceWords } from '../../advertising/ads-strategy/effective.js'
 import { playbookHoldOf, playbookHolds, startOnlyRefusal } from '../../advertising/ads-playbook/held.js'
 import { amountLabel, campaignCurrency, checkLiveReach, liftSuppressionRefusal, suppressionOf, type AdWriteIntent, type LiveReach } from './ads-tool-guards.js'
-import { afterwardsArg, afterwardsNote, afterwardsOf, alsoChangedBy, approvedRun, bidStepOf, BY_RULE_WORDS, handBackEvidence, handBackRefusal, notRun, queuedNote, reachNote, reachRefusal, recheck, ruleFactsFor, ruleRefusal, spOnlyRefusal, adWriteRefusalOf, bidWriteOf, stopBidOf, STOP_MIN_CENTS, storedReach, strategyFactsMoney, withStepPast, type BidAfterwards, type BidStep, type RuleWrite, type StoredReach } from './ads-change-kit.js'
+import { afterwardsArg, afterwardsNote, afterwardsOf, alsoChangedBy, approvedRun, bidStepOf, BY_RULE_WORDS, handBackEvidence, handBackRefusal, notRun, queuedNote, savedNote, reachNote, reachRefusal, recheck, ruleFactsFor, ruleRefusal, spOnlyRefusal, adWriteRefusalOf, bidWriteOf, stopBidOf, STOP_MIN_CENTS, storedReach, strategyFactsMoney, withStepPast, type BidAfterwards, type BidStep, type RuleWrite, type StoredReach } from './ads-change-kit.js'
 import { SPONSORED_DISPLAY, adProductOf, type AdWrite } from '@nexus/shared/ads-ad-product'
 import { bidCostType, marketLimitsOf } from '@nexus/shared/ads-market-limits'
 import { adKitLimits, LIMIT_FACTS_MONEY, STEP_PCT_LIMITS, STEP_POINT_LIMITS, type KitItem } from './ads-autonomy-kit.js'
@@ -1544,7 +1544,7 @@ const bulkAdBidChange: AgentTool = {
     return {
       ok: out.failed === 0,
       ...(out.failed ? { error: `Partly run: ${out.applied} queued, ${out.failed} refused by the bid write. Undo-change reverses what was queued.` } : {}),
-      data: { applied: out.applied, skipped: out.skipped, failed: out.failed, reach: p.reach, afterwards: p.afterwards, changeSetId: run.changeSetId, note: queuedNote(run, 'each bid') },
+      data: { applied: out.applied, skipped: out.skipped, failed: out.failed, reach: p.reach, afterwards: p.afterwards, changeSetId: run.changeSetId, note: [out.outcomes.some((o) => o.outboundQueueId) ? queuedNote(run, 'each bid') : null, savedNote(out.outcomes)].filter(Boolean).join(' ') || 'The bids were already these values: nothing was queued.' },
       change: {
         // W3-1 — the writes this change made (its undo reverses only them) and the recommendations it settled.
         before: {

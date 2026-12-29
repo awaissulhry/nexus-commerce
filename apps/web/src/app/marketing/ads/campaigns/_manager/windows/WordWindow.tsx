@@ -19,14 +19,15 @@ import { acosWords, count, money, ordersWords, percent, readNumber, whenWords } 
 import { Go, NotRead, Reading, Table } from '../parts'
 import { getJson } from '../read'
 import { post, type Outcome } from '../send'
-import { bidPlan } from '../small'
+import { bidPlan, bidWaits } from '../small'
 import { DoneFoot, PastLimits, Results, useFlow } from './flow'
 import type { WindowProps } from './Windows'
 import { askedBack } from '../../../_shared/askedBack'
 import { normalBackWords } from '../../../_shared/normalBack'
 import { notBackSaid, plainWords, serverWords } from '../../../_shared/serverWords'
 import { moveOf, valueWords, whyWords } from '../why'
-import { NEEDS_MARGINS, NEEDS_MONEY } from '../../../_shared/whole'
+import { NEEDS_LEAVES, NEEDS_MONEY } from '../../../_shared/whole'
+import { limitsFrom, secondWords } from '../../../_shared/leaves'
 import { wentBack, whyNotBack } from '../../../_shared/wentBack'
 
 const hrefOf = (l: { channel: string; campaign: { id: string } }) => (l.channel === 'EBAY' ? `/marketing/ads/ebay/campaigns/${l.campaign.id}` : `/marketing/ads/campaigns/${l.campaign.id}`)
@@ -69,10 +70,11 @@ export function WordWindow({ line, all, onClose, onChanged, onOpen, days }: Wind
         {tab === 'bid' && <div className="am-col am-gap">
           {done && <Results outcomes={flow.outcomes} noun="Keyword" />}
           {k.bid?.lowNowCents != null && <Banner tone="info" title={isGoingBack(k.low) ? `The old bid of ${money(k.bid.bidCents, k.currency)} is coming back now.` : `The bid is very low now (${money(k.bid.lowNowCents, k.currency)}). ${money(k.bid.bidCents, k.currency)} comes back.`}>{k.low && !isGoingBack(k.low) ? `${k.low.by.kind === 'nobody' ? 'Since' : `By ${k.low.by.name ?? SETTER_WORDS[k.low.by.kind]}, since`} ${whenWords(k.low.since)}. ` : ''}A new bid you type now waits, and comes when the stop ends.</Banner>}
+          {k.bid?.waits && <Banner tone="info" title="A stop is on">A new bid you type now waits, and comes when the stop ends.</Banner>}
           {k.keptOff && <Banner tone="info" title="You keep this word off">Since {whenWords(k.keptOff.since)}{k.keptOff.until ? `, until ${whenWords(k.keptOff.until)}` : ', until you turn it on again'}. No rule and no plan does it.</Banner>}
           {bidHeld && <Banner tone="info" title="Its bid cannot be changed from here">{bidHeld}</Banner>}
           <Numbers l={k} over={k.targetAcosPct} />
-          {!done && <div className="am-setbox"><Field label="Bid"><span className="am-w136"><Input size="sm" prefix={currencySymbol(k.currency)} inputMode="decimal" value={text} disabled={!!bidHeld} onChange={(e) => setText(e.target.value)} aria-label="Bid" /></span></Field>{idea != null && <Button size="sm" heldReason={bidHeld} onClick={() => setText((idea / 100).toFixed(2))}>Amazon’s idea {money(idea, k.currency)}</Button>}<span className="am-sub">{!k.setBy || k.setBy.kind === 'nobody' ? <>Nobody sets it now.</> : <>Now set by <b>{setterWords(k.setBy)}</b>{k.setBy.name && k.setBy.kind !== 'engine' ? ` (${k.setBy.name})` : ''}.</>} {isTest(k) ? 'Test mode: a new bid stays in Nexus.' : k.bid?.lowNowCents != null ? 'A new bid waits for the end of the stop.' : goesSays([{ to: 'shop', line: k }])}</span></div>}
+          {!done && <div className="am-setbox"><Field label="Bid"><span className="am-w136"><Input size="sm" prefix={currencySymbol(k.currency)} inputMode="decimal" value={text} disabled={!!bidHeld} onChange={(e) => setText(e.target.value)} aria-label="Bid" /></span></Field>{idea != null && <Button size="sm" heldReason={bidHeld} onClick={() => setText((idea / 100).toFixed(2))}>Amazon’s idea {money(idea, k.currency)}</Button>}<span className="am-sub">{!k.setBy || k.setBy.kind === 'nobody' ? <>Nobody sets it now.</> : <>Now set by <b>{setterWords(k.setBy)}</b>{k.setBy.name && k.setBy.kind !== 'engine' ? ` (${k.setBy.name})` : ''}.</>} {isTest(k) ? 'Test mode: a new bid stays in Nexus.' : bidWaits(k.bid) ? 'A new bid waits for the end of the stop.' : goesSays([{ to: 'shop', line: k }])}</span></div>}
           {!done && low && <p className="am-check bad"><Info size={14} aria-hidden /><span>{low}</span></p>}
           {!done && step?.past && <p className="am-check warn"><Info size={14} aria-hidden /><span>{step.past}. It is your own limit: you are asked before it is sent.</span></p>}
         </div>}
@@ -94,7 +96,7 @@ export function AdWindow({ line, all, onClose, onOpen }: WindowProps & { line: A
       <div className="am-col am-gap">
         <Numbers l={a} over={a.losesOverPct} />
         {a.made && a.made !== 'read' && <p className="am-sub">These numbers are shared out: {a.made === 'equal_parts' ? 'the shop gives only the number of the campaign, so it is cut in equal parts.' : 'the number of the campaign, by the parts of the shop’s product report.'}</p>}
-        <SummaryTable label="Where it stands" density="roomy" columns={['', '']} widths={['34%', '66%']} align={[undefined, 'left']} rows={[{ id: 'c', cells: ['Campaign', <AdsLink key="c" className="am-link" href={hrefOf(a)}>{a.campaign.name}</AdsLink>] }, { id: 's', cells: ['Pieces to sell', a.stock == null ? 'Nexus does not know this product' : a.stock || 'None'] }, { id: 'l', cells: ['Loses money when the ads cost over', a.losesOverPct === undefined ? NEEDS_MARGINS : a.losesOverPct == null ? 'Its product cost is not known' : `${percent(a.losesOverPct, 0)} of a sale`] }]} />
+        <SummaryTable label="Where it stands" density="roomy" columns={['', '']} widths={['34%', '66%']} align={[undefined, 'left']} rows={[{ id: 'c', cells: ['Campaign', <AdsLink key="c" className="am-link" href={hrefOf(a)}>{a.campaign.name}</AdsLink>] }, { id: 's', cells: ['Pieces to sell', a.stock == null ? 'Nexus does not know this product' : a.stock || 'None'] }, { id: 'l', cells: ['Loses money when the ads cost over', a.losesOverPct === undefined ? NEEDS_LEAVES : a.losesOverPct == null ? 'Its product cost is not known' : `${percent(a.losesOverPct, 0)} of a sale${secondWords(limitsFrom(a.losesOverPct, a.losesOverTax)!) ? `, ${secondWords(limitsFrom(a.losesOverPct, a.losesOverTax)!)}` : ''}`] }]} />
         <div><h4 className="am-h">Also in</h4>{!a.product ? <p className="am-sub">Nexus does not know this product.</p> : also.error ? <NotRead what="Its other campaigns" why={also.error} again={also.again} /> : !also.data ? <Reading rows={2} label="its other campaigns" /> : rows.length ? <SummaryTable label="Also in" density="roomy" stackOnPhone columns={['Runs in', 'Spend', 'Sales', 'ACoS', 'On']} align={[undefined, 'right', 'right', 'right', undefined]} rows={rows.map((x) => ({ id: x.key, cells: [<AdsLink key="n" className="am-link" href={hrefOf(x)}>{x.campaign.name}</AdsLink>, money(x.numbers.spendCents, x.currency), money(x.numbers.salesCents, x.currency), percent(x.numbers.acos), x.status === 'on' ? 'On' : 'Off'] }))} /> : <p className="am-sub">In no other campaign.</p>}</div>
       </div>
     </DetailModal>

@@ -6,8 +6,8 @@
  *   "Loses money over 52%. Without the tax: 42%."          the same from the other side: `losesWords`
  *   "52%" over "no tax 42%"                                a cell or a tile: `percent(first)` and `besideWords`
  */
+import type { AdsPieceLimit } from '@nexus/shared/ads-left'
 import type { AdsTaxPair } from '@nexus/shared/ads-places'
-import type { AdsProductFacts } from '@nexus/shared/ads-products'
 import { percent } from '../campaigns/_manager/format'
 
 export interface Limits {
@@ -18,28 +18,39 @@ export interface Limits {
   /** The lower one: every goal is counted from it. null while the tax is not known: no goal is counted from the higher one alone. */
   safe: number | null
   /** Why the number without the tax is not in force; null: it is, or there is no tax. */
-  held: 'off' | 'not_proven' | 'no_rate' | null
+  held: 'off' | 'not_proven' | 'waits' | 'no_rate' | null
+  /** Several products or markets together, and so many of them lose money. The number with the tax does not count a loss, the other one does. */
+  loses?: { count: number; of: 'product' | 'market' }
 }
 /** From an answer: the number in force and, beside it, both (`AdsTaxPair`). Without the pair nobody knows the tax. Percent points. */
-export function limitsFrom(inForce: number | null | undefined, tax: AdsTaxPair | null | undefined): Limits | null {
+export function limitsFrom(inForce: number | null | undefined, tax: AdsTaxPair | null | undefined, of: 'product' | 'market' = 'product'): Limits | null {
   if (inForce == null) return null
   const { withTax, withoutTax } = tax ?? {}
   if (withTax === undefined || withoutTax === undefined) return { first: inForce, second: null, firstIs: 'with_tax', safe: null, held: 'no_rate' }
   if (withTax === withoutTax) return { first: inForce, second: null, firstIs: 'without_tax', safe: inForce, held: null }
   const without = tax!.held === null
-  return { first: inForce, second: without ? withTax : withoutTax, firstIs: without ? 'without_tax' : 'with_tax', safe: Math.min(withTax, withoutTax), held: tax!.held }
+  return { first: inForce, second: without ? withTax : withoutTax, firstIs: without ? 'without_tax' : 'with_tax', safe: Math.min(withTax, withoutTax), held: tax!.held, ...(tax!.loses ? { loses: { count: tax!.loses, of } } : {}) }
 }
-/** From one piece: Amazon counts the sales of its ads without the tax, eBay takes its rate from the whole price. */
-export function limitsOf(p: Pick<AdsProductFacts['piece'], 'ofNetPct' | 'ofPricePct' | 'todayPct'> | null | undefined, channel: 'AMAZON' | 'EBAY' = 'AMAZON', inForce: 'today' | 'without_tax' = 'today'): Limits | null {
-  const withTax = p?.todayPct ?? null, withoutTax = (channel === 'EBAY' ? p?.ofPricePct : p?.ofNetPct) ?? null
-  if (withTax === null) return null
-  return withoutTax === null ? limitsFrom(withTax, null) : limitsFrom(inForce === 'today' ? withTax : withoutTax, { withTax, withoutTax, held: inForce === 'today' ? 'off' : null })
+/** From one piece (`pieceLimit`). */
+export function limitsOf(p: Pick<AdsPieceLimit, 'todayPct' | 'withoutTaxPct' | 'held'> | null | undefined): Limits | null {
+  if (p?.todayPct == null) return null
+  return limitsFrom(p.held || p.withoutTaxPct === null ? p.todayPct : p.withoutTaxPct, p.withoutTaxPct === null || p.held === 'no_rate' ? null : { withTax: p.todayPct, withoutTax: p.withoutTaxPct, held: p.held })
 }
 
 const NOT_OFF = 'The tax in the price is not taken off: Nexus does not know it'
-const NOT_PROVEN = 'The lower one does not count yet: it is not proven that Amazon counts ad sales here without the tax.'
-const other = (l: Limits): string => (l.second === null ? '' : ` ${l.firstIs === 'with_tax' ? 'Without' : 'With'} the tax: ${percent(l.second, 0)}.`) + (l.held === 'not_proven' ? ` ${NOT_PROVEN}` : '')
-const named = (l: Limits): string => (l.firstIs === 'without_tax' ? ', without the tax' : l.second === null ? `. ${NOT_OFF}` : '')
+const YET: Readonly<Partial<Record<NonNullable<Limits['held']>, string>>> = {
+  not_proven: 'The lower one does not count yet: it is not proven that Amazon counts ad sales here without the tax.',
+  waits: 'The lower one does not count yet: this market waits for a yes in Ads settings.',
+}
+/** "One product here loses money; today Nexus does not count that loss." Why the two numbers are further apart than the tax. */
+export function lossSaid(l: Limits | null): string | null {
+  if (!l?.loses) return null
+  const { count, of } = l.loses, one = count === 1
+  return `${one ? `One ${of}` : `${count} ${of}s`} here ${one ? 'loses' : 'lose'} money; ${l.firstIs === 'with_tax' ? 'today Nexus' : 'the number with the tax'} does not count ${one ? 'that loss' : 'those losses'}.`
+}
+const other = (l: Limits): string => (l.second === null ? '' : ` ${l.firstIs === 'with_tax' ? 'Without' : 'With'} the tax: ${percent(l.second, 0)}.`) + (l.loses ? ` ${lossSaid(l)}` : '') + (l.held && YET[l.held] ? ` ${YET[l.held]}` : '')
+/** Both the same (prices without a tax, or nothing is left either way): one number, and no word about the tax. */
+const named = (l: Limits): string => (l.held === 'no_rate' ? `. ${NOT_OFF}` : l.second !== null && l.firstIs === 'without_tax' ? ', without the tax' : '')
 /** "A sale leaves 52% for ads. Without the tax: 42%." */
 export const leavesWords = (l: Limits): string => `A sale leaves ${percent(l.first, 0)} for ads${named(l)}.${other(l)}`
 /** "Loses money over 52%. Without the tax: 42%." */
@@ -48,6 +59,9 @@ export const losesWords = (l: Limits, start = 'Loses money over'): string => `${
 export const secondWords = (l: Limits): string | null => (l.second === null ? null : `${l.firstIs === 'with_tax' ? 'without' : 'with'} the tax ${percent(l.second, 0)}`)
 /** The second line of a cell or a tile, short enough for a narrow column: "no tax 42%", "with tax 52%"; "tax not known" when there is none. */
 export const besideWords = (l: Limits): string | null => (l.second !== null ? `${l.firstIs === 'with_tax' ? 'no tax' : 'with tax'} ${percent(l.second, 0)}` : l.held === 'no_rate' ? 'tax not known' : null)
+
+/** Beside an ACoS, in the second line of a list: "limit 52%, no tax 42%". */
+export const limitSaid = (l: Limits): string => `limit ${percent(l.first, 0)}${besideWords(l) ? `, ${besideWords(l)}` : ''}`
 
 /** Each ad sale may cost more than it leaves, on the lower number; while the tax is not known, for sure over the higher one. */
 export const mayLose = (may: number, l: Limits | null): boolean => l !== null && may > (l.safe ?? l.first)
