@@ -108,7 +108,7 @@ export function CostStepsCard({ model, actions }: { model: CostStepsModel; actio
             <Select size="sm" value={size} aria-label={t('steps.size')} onChange={(event) => actions?.onSize?.(event.target.value)}>
               {view.sizes.map((entry) => (
                 <option key={entry} value={entry}>
-                  {entry === view.style.baseSize ? t('steps.baseSizeOption', { size: entry }) : entry}
+                  {entry === view.style.baseSize ? t('steps.baseSizeOption', { size: entry }) : sized(entry)}
                 </option>
               ))}
             </Select>

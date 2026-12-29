@@ -340,7 +340,7 @@ export function sizeRun(sizes: readonly OperationSize[]): { colours: { key: stri
   }
   const order = (a: string, b: string) => (/^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : 0)
   sizeKeys.sort(order)
-  return { colours: colourKeys.map((key) => ({ key, label: key, offered: offered[key] ?? [] })), sizes: sizeKeys.map((key) => ({ key, label: key })), value }
+  return { colours: colourKeys.map((key) => ({ key, label: key, offered: offered[key] ?? [] })), sizes: sizeKeys.map((key) => ({ key, label: sized(key) })), value }
 }
 
 /** "BLK 50 ×1 · BLK 52 ×2" for a short line (a list cell, a dialog's summary). */

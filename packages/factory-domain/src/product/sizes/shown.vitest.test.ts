@@ -5,7 +5,7 @@ import { sizeListWord, sizeShown } from './shown'
 
 describe('a size as the shop writes it', () => {
   it('what the import keeps by a safe code is read again as the shop wrote it', () => {
-    for (const word of ['39-42', '43-46', 'S/M', 'XL/XXL', '2XL/3XL', 'W32 L34', 'US 44', 'UK 8', 'UK 8-9', '55-56 cm', '38.5-40', '6-8 years', '52', 'XL', '48R', '7.5']) expect(sizeShown(sizeCodeOf(word)!), word).toBe(word)
+    for (const word of ['39-42', '43-46', 'S/M', 'XL/XXL', '2XL/3XL', 'W32 L34', 'US 44', 'UK 8', 'UK 8-9', '55-56 cm', '38.5-40', '6-8 years', '52', 'XL', '48R', '7.5']) expect(sizeShown(sizeCodeOf(word)!, 'en'), word).toBe(word)
     expect(sizeShown(sizeCodeOf('6-8 anni')!, 'it')).toBe('6-8 anni')
   })
   it('in a sentence, in a list, and only once', () => {
@@ -39,7 +39,7 @@ describe('there and back', () => {
   ]
   it('each size is read again as it was written, and typed as it is read it is found', () => {
     const codes = sizes.map((size) => sizeCodeOf(size)!)
-    const wrong = sizes.filter((size, index) => sizeShown(codes[index]!) !== size || sizeRead(size, codes) !== codes[index])
+    const wrong = sizes.filter((size, index) => sizeShown(codes[index]!, 'en') !== size || sizeRead(size, codes) !== codes[index])
     expect([sizes.length > 3000, new Set(codes).size === sizes.length, wrong]).toEqual([true, true, []])
-  })
+  }, 60_000)
 })

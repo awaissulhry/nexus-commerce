@@ -231,7 +231,7 @@ export function sizesOnLine(asked: readonly { readonly size: string; readonly qu
 
 export const sizeInWordsWarning = (line: string, words: string, size: string): Words => ({
   it: `${lineNameIn(line, 'it')}: la taglia “${words}” non è nella scala del prodotto. La riga si fa come taglia ${sizeShown(size, 'it')} e tiene le parole “${words}”.`,
-  en: `${line}: the size “${words}” is not in the product’s scale. The line is made as size ${sizeShown(size)} and keeps the words “${words}”.`,
+  en: `${line}: the size “${words}” is not in the product’s scale. The line is made as size ${sizeShown(size, 'en')} and keeps the words “${words}”.`,
 })
 
 /** The words of what the Confirm cannot do with an Other row for this person, or at all. */

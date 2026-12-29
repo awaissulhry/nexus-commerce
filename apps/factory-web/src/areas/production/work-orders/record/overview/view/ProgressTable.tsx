@@ -4,6 +4,7 @@ import { SummaryTable } from '@nexus/ui/components'
 import { useT } from '../../../../../../lib/i18n/provider'
 import type { WorkOrder } from '../../../../_shared/api'
 import { progressCell, progressTableOf } from '../model'
+import { sized } from '../../../../../../lib/size'
 
 /**
  * F-PR-05a — the work order's pieces in ONE table (06-tree A.4 O-WO-progress; replaces the 6-way size layer switch): per colourway
@@ -29,7 +30,7 @@ export function ProgressTable({ workOrder }: { workOrder: Pick<WorkOrder, 'cells
     <SummaryTable
       label={t('size.table')}
       stackOnPhone
-      columns={[t('size.copy.colour'), t('size.step'), ...table.sizes, t('size.copy.total')]}
+      columns={[t('size.copy.colour'), t('size.step'), ...table.sizes.map((size) => sized(size)), t('size.copy.total')]}
       align={[undefined, undefined, ...table.sizes.map(() => 'right' as const), 'right']}
       rows={rows}
     />

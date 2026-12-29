@@ -40,7 +40,7 @@ async function startSizeProblems(db: Reader, lines: readonly Unit[]): Promise<Ex
     // A product with no sizes has none to start from: nothing is guessed.
     const size = style ? (style.baseSize ?? style.sizes[0]) : undefined
     if (!size) return []
-    const words = { en: `Line ${seq}: no start size is written. ${sizeShown(size)} is used.`, it: `Riga ${seq}: non è scritta la taglia di partenza. Si usa la ${sizeShown(size, 'it')}.` }
+    const words = { en: `Line ${seq}: no start size is written. ${sizeShown(size, 'en')} is used.`, it: `Riga ${seq}: non è scritta la taglia di partenza. Si usa la ${sizeShown(size, 'it')}.` }
     return [{ code: NO_START_SIZE, override: NO_START_SIZE, ...said(words), params: { line: seq, size } }]
   })
 }

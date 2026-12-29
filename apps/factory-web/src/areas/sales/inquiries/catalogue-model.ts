@@ -7,6 +7,7 @@ import type { AcceptMapBody, CatalogueCustomLine, StyleOption } from './api'
 import { newLineKey, parseSizes } from './model'
 import type { StyleRead } from './view/LinesEditor'
 import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
+import { sized } from '../../../lib/size'
 // ---- end F-CP-157
 
 /**
@@ -192,7 +193,7 @@ export interface LineMapRow {
   readonly kind: 'CATALOGUE' | 'DESCRIBED' | 'MADE_TO_MEASURE'
 }
 
-const sizesWords = (sizes: readonly { readonly size: string; readonly quantity: number }[]): string => sizes.map((row) => `${row.size}:${row.quantity}`).join(' ')
+const sizesWords = (sizes: readonly { readonly size: string; readonly quantity: number }[]): string => sizes.map((row) => `${sized(row.size)}:${row.quantity}`).join(' ')
 
 /**
  * The line map, in the request's order: a catalogue line becomes itself; a described or made-to-measure line the style lines named
@@ -313,7 +314,7 @@ export function catalogueOutcome(record: CatalogueRecord): Phrase | null {
 }
 
 /** A line's sizes as the office reads them ("S:2 M:5 L:3"). */
-export const lineSizes = (line: Pick<CatalogueRecord['request']['lines'][number], 'sizes'>): string => line.sizes.map((size) => `${size.size}:${size.quantity}`).join(' ')
+export const lineSizes = (line: Pick<CatalogueRecord['request']['lines'][number], 'sizes'>): string => line.sizes.map((size) => `${sized(size.size)}:${size.quantity}`).join(' ')
 
 // ---- the pane's model (the container use-catalogue-order.tsx fills it; the view draws it) ----------------------------------------------
 

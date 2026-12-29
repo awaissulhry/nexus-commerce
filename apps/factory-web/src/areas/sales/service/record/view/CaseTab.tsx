@@ -115,7 +115,7 @@ export function CaseTab({ model, record, actions }: { model: ServiceRecordModel;
                   <Input value={draft.batchNumber} maxLength={CASE_LIMITS.label} onChange={(event) => set({ batchNumber: event.target.value })} />
                 </Field>
                 <Field label={t('new.size')} error={problems.size ? say(problems.size) : undefined}>
-                  <Input value={draft.size} maxLength={CASE_LIMITS.size} onChange={(event) => set({ size: event.target.value })} />
+                  <Input value={sized(draft.size)} maxLength={CASE_LIMITS.size} onChange={(event) => set({ size: event.target.value })} />
                 </Field>
                 <Field label={t('new.wish')}>
                   <Select value={draft.customerWants} onChange={(event) => set({ customerWants: event.target.value as CaseWish | '' })}>

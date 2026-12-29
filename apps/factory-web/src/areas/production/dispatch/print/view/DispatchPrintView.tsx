@@ -8,6 +8,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import type { DispatchPaper } from '../../api'
 import { DISPATCH_NAMESPACE } from '../../model'
 import '../../dispatch.css'
+import { sized } from '../../../../../lib/size'
 
 /** SCR-138-print — the dispatch list on paper: one view model, nothing fetched. */
 export interface DispatchPrintModel {
@@ -72,7 +73,7 @@ function Paper({ paper }: { paper: DispatchPaper }) {
           <h2 className="fw-dp-h2">{section.title}</h2>
           {section.operators && <p className="fw-dp-text">{section.operators}</p>}
           {/* gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print); paper keeps the table */}
-          <SummaryTable stackOnPhone label={section.title} columns={paper.columns} rows={section.rows.map((row, index) => ({ id: String(index), cells: row.cells }))} />
+          <SummaryTable stackOnPhone label={section.title} columns={paper.columns} rows={section.rows.map((row, index) => ({ id: String(index), cells: row.cells.map((cell) => sized(cell)) }))} />
           <p className="fw-dp-muted">{section.footer}</p>
         </div>
       ))}

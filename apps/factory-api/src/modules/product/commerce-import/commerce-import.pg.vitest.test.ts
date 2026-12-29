@@ -318,7 +318,7 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
       `SELECT s.name, s.code, array_agg(z.code ORDER BY z.seq) AS sizes, array_agg(z.label ORDER BY z.seq) AS labels, s."companyId" AS owner, bool_or(z."bodyMeasures" IS NOT NULL) AS measured FROM "SizeScale" s JOIN "Size" z ON z."scaleId" = s.id WHERE s.name IN ('Boots 36 to 39', 'Socks 39-42 to 43-46', '6-8 to 8-10 anni') GROUP BY s.id ORDER BY s.name`,
     )
     expect(made).toEqual([
-      { name: '6-8 to 8-10 anni', code: '6-8-8-10-ANNI', sizes: ['6_8Y', '8_10Y'], labels: ['6-8 anni', '8-10 anni'], owner: companyA, measured: false },
+      { name: '6-8 to 8-10 anni', code: '6-8-8-10-ANNI', sizes: ['6_8Y', '8_10Y'], labels: [null, null] /* years are said in the reader's language */, owner: companyA, measured: false },
       { name: 'Boots 36 to 39', code: 'BOOTS-36-39', sizes: ['36', '37', '38', '39'], labels: [null, null, null, null], owner: companyA, measured: false },
       { name: 'Socks 39-42 to 43-46', code: 'SOCKS-39-42-43-46', sizes: ['39_42', '43_46'], labels: ['39-42', '43-46'], owner: companyA, measured: false },
     ])

@@ -5,6 +5,7 @@ import { SIZE_SCALE_FILTERS } from '@nexus/factory-domain/views/filters/lists/pr
 import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import type { BodyMeasures, ScaleQuery, ScaleRow, ScaleView, SizeView } from './api'
 import { sizeCodeOf } from '@nexus/factory-domain/product/commerce-import/size-lists'
+import { sized } from '../../../lib/size'
 
 /**
  * Sizes & measurements rules (SCR-049, size scales), pure: the saved views, sizes typed or pasted in order ("44, 46, 48"
@@ -70,7 +71,7 @@ export function sizesText(codes: readonly string[]): string {
 }
 
 /** "44–64" for a range of codes. */
-export const rangeText = (codes: readonly string[]): string => (codes.length === 0 ? '—' : codes.length === 1 ? codes[0]! : `${codes[0]}–${codes[codes.length - 1]}`)
+export const rangeText = (codes: readonly string[]): string => sized(codes.length === 0 ? '—' : codes.length === 1 ? codes[0]! : `${codes[0]}–${codes[codes.length - 1]}`)
 
 export interface NewScaleDraft {
   companyId: string | null

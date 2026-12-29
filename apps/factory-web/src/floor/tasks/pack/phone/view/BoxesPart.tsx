@@ -188,7 +188,7 @@ function BoxLine({ row, today, t, now, rtl, onOpen }: { readonly row: BoxRow; re
         <bdi className="fw-bkc-id">{row.customer}</bdi>
         <span className="fw-px-sub">{[boxLine(t, row), row.package ? t('home.pieces', { count: row.pieces }) : null].filter(Boolean).join(' · ')}</span>
         <OnlyNamedBox row={row} t={t} />
-        {row.contents.length === 1 && piece?.size && !isSizeCode(piece.size) ? <bdi className="fw-bkc-size">{piece.size}</bdi> : null}
+        {row.contents.length === 1 && piece?.size && !isSizeCode(piece.size) ? <bdi className="fw-bkc-size">{sized(piece.size)}</bdi> : null}
         <span className="fw-bkc-chips fw-px-chips">
           <DayFlag row={row} today={today} t={t} />
           <StateFlagOf row={row} t={t} />

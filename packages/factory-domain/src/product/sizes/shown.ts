@@ -9,7 +9,7 @@
  *
  * It takes a whole sentence too ("39_42, 43_46"), and what was said once is not changed again. Pure.
  */
-/** `any`: whoever reads it, for a page whose language is not known where the words are drawn. */
+/** `any`: nobody knows who reads it (a paper's own door, a label without a language): the years are said in both. */
 export type SizeLocale = 'it' | 'en' | 'ur' | 'any'
 
 const NUMBER = '\\d{1,3}(?:\\.\\d)?'
@@ -26,7 +26,7 @@ const YEARS: Readonly<Record<SizeLocale, string>> = { it: 'anni', en: 'years', u
 /** `text`: a size's code, or words with such codes in them; no size stays no size. */
 export function sizeShown(text: string, locale?: SizeLocale): string
 export function sizeShown<Text extends string | null | undefined>(text: Text, locale?: SizeLocale): Text
-export function sizeShown(text: string | null | undefined, locale: SizeLocale = 'en'): string | null | undefined {
+export function sizeShown(text: string | null | undefined, locale: SizeLocale = 'any'): string | null | undefined {
   if (!text?.includes('_')) return text
   return text.replace(CODE, (_whole, before: string, from?: string, to?: string, unit?: string, small?: string, large?: string, waist?: string, leg?: string, country?: string, first?: string, last?: string) => {
     if (small) return `${before}${small}/${large}`

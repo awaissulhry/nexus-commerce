@@ -312,7 +312,7 @@ export const CHANGE_WORDS = {
             ? { en: 'Leave the 1 piece in the works to production', it: 'Lascia 1 pezzo in lavorazione alla produzione' }
             : { en: `Leave the ${pieces} pieces in the works to production`, it: `Lascia i ${pieces} pezzi in lavorazione alla produzione` }
         : { en: 'Scrap them: stop their work orders', it: 'Scartali: ferma i loro ordini di lavoro' },
-  extra: (count: number, size: string): Words => ({ en: `Extra pieces: ${count} ${sizeShown(size)} already in the works`, it: `Pezzi in più: ${count} ${sizeShown(size, 'it')} già in lavorazione` }),
+  extra: (count: number, size: string): Words => ({ en: `Extra pieces: ${count} ${sizeShown(size, 'en')} already in the works`, it: `Pezzi in più: ${count} ${sizeShown(size, 'it')} già in lavorazione` }),
   /** owr-s1-s7-2 (no-stops S7): a work order cancelled with its cut pieces scrapped (the cancel's reason, after the change's own). */
   scrapped: (count: number): Words => (count === 1 ? { en: '1 piece in the works scrapped', it: '1 pezzo in lavorazione scartato' } : { en: `${count} pieces in the works scrapped`, it: `${count} pezzi in lavorazione scartati` }),
   /** Round 4: Accept stays held until what happens to the extra pieces is chosen. op-fx3: one piece is said in the singular (the

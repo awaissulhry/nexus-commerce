@@ -110,7 +110,7 @@ export function printableText(text: string, letters: Letters = 'INTER'): string 
   const { covers } = fonts(letters)
   let out = ''
   // The one door of every page that is printed: a size is read as the shop writes it ("39-42"), also where a table handed over its code.
-  for (const char of sizeShown(text, 'any')) {
+  for (const char of sizeShown(text)) {
     const code = char.codePointAt(0)!
     if (char === '\n') out += ' '
     else if (code === SOFT_HYPHEN) continue

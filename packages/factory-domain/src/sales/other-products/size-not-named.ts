@@ -53,7 +53,7 @@ export function sizeNotNamedWords(rows: readonly SizeNotNamed[]): Words {
     [...groups.values()].map(({ row, lines }) => sentence(linesSaid(lines, locale), plain(row.words), `${sizeShown(row.size)} (${WHY[row.guessed][locale]})`, lines.length === 1)).join(' ')
   return {
     it: said('it', (lines, words, size, one) => `${lines}: “${words}” non indica nessuna taglia. Andando avanti si ${one ? 'fa' : 'fanno'} in ${sizeShown(size, 'it')} e le parole restano ${one ? 'sulla riga' : 'sulle righe'}.`),
-    en: said('en', (lines, words, size, one) => `${lines}: “${words}” names no size. Going on makes ${one ? 'it' : 'them'} in ${sizeShown(size)} and keeps the words on the ${one ? 'line' : 'lines'}.`),
+    en: said('en', (lines, words, size, one) => `${lines}: “${words}” names no size. Going on makes ${one ? 'it' : 'them'} in ${sizeShown(size, 'en')} and keeps the words on the ${one ? 'line' : 'lines'}.`),
   }
 }
 

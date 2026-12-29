@@ -24,7 +24,7 @@ const sizesIn = (value: unknown): string[] => [...new Set(Array.isArray(value) ?
 /** The same, naming the size of an exchange ("The same garment in size 54"). */
 export function dispositionWordsOf(disposition: ReturnDisposition, sizes: unknown = []): { readonly it: string; readonly en: string } {
   const named = sizesIn(sizes)
-  return disposition === 'SIZE_EXCHANGE' && named.length > 0 ? { en: `The same garment in size ${sizeShown(named.join(', '))}`, it: `Lo stesso capo in taglia ${sizeShown(named.join(', '), 'it')}` } : DISPOSITION_WORDS[disposition]
+  return disposition === 'SIZE_EXCHANGE' && named.length > 0 ? { en: `The same garment in size ${sizeShown(named.join(', '), 'en')}`, it: `Lo stesso capo in taglia ${sizeShown(named.join(', '), 'it')}` } : DISPOSITION_WORDS[disposition]
 }
 
 /** Only the first letter gets small: a size keeps its own letters ("in size XL"). */

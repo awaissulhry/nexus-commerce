@@ -108,7 +108,7 @@ export function PieceLine({ row, t, now, choose, onOpen }: { readonly row: Piece
           <bdi className="fw-px-piece-codes">
             <CodesLine t={t} row={row} />
           </bdi>
-          {isSizeCode(row.size) ? null : <span className="fw-px-mtm">{row.size ? <bdi>{row.size}</bdi> : t('madeToMeasure')}</span>}
+          {isSizeCode(row.size) ? null : <span className="fw-px-mtm">{row.size ? <bdi>{sized(row.size)}</bdi> : t('madeToMeasure')}</span>}
         </span>
         {isSizeCode(row.size) ? <SizeChip size={row.size} stacked /> : null}
         <span className="fw-px-tick" aria-hidden="true">
@@ -128,7 +128,7 @@ export function WaitingLine({ name, size, where, until, t }: { readonly name: st
       </span>
       <span className="fw-px-piece-text">
         <strong>{name}</strong>
-        {size && !isSizeCode(size) ? <bdi className="fw-px-mtm">{size}</bdi> : null}
+        {size && !isSizeCode(size) ? <bdi className="fw-px-mtm">{sized(size)}</bdi> : null}
         <span className="fw-px-piece-note">{[where ? t('box.at', { where }) : null, until ? t('box.waitsUntil', { day: until }) : t('box.waitsAgreed')].filter(Boolean).join('. ')}</span>
       </span>
       {isSizeCode(size) ? <SizeChip size={size} stacked /> : null}

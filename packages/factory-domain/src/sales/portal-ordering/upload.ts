@@ -89,7 +89,7 @@ export function uploadVerdicts(rows: readonly UploadRow[], catalogue: ReadonlyMa
     const colourway = entry.colourways.find((item) => fold(item.code) === wanted) ?? entry.colourways.find((item) => fold(item.name) === wanted)
     if (!colourway) return refused([{ it: `${entry.styleCode} non ha il colore ${colour ?? ''}.`, en: `${entry.styleCode} has no colour ${colour ?? ''}.` }])
     const offered = size === null ? null : sizeRead(size, colourway.offered)
-    if (offered === null) return refused([{ it: `Taglia ${sizeShown(size, 'it') ?? ''} non offerta per ${entry.styleCode} ${colourway.code}.`, en: `Size ${sizeShown(size) ?? ''} not offered for ${entry.styleCode} ${colourway.code}.` }])
+    if (offered === null) return refused([{ it: `Taglia ${sizeShown(size, 'it') ?? ''} non offerta per ${entry.styleCode} ${colourway.code}.`, en: `Size ${sizeShown(size, 'en') ?? ''} not offered for ${entry.styleCode} ${colourway.code}.` }])
     const key = `${entry.styleId}|${colourway.id}|${offered}`
     const first = seen.get(key)
     if (first !== undefined) return refused([{ it: `Ripete la riga ${first} (stesso stile, colore e taglia).`, en: `Repeats row ${first} (same style, colour and size).` }])

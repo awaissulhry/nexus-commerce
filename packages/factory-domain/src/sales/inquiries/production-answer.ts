@@ -158,7 +158,7 @@ export const LEFT_OUT_WORDS = Object.freeze({
 /** A line whose sizes are not all in its style's range. */
 export const sizesOutsideWords = (sizes: readonly string[], range: readonly string[]): Words => ({
   it: `Taglie fuori dalla gamma del modello (${range.join(', ')}): ${sizeShown(sizes.join(', '), 'it')}.`,
-  en: `Sizes outside the style's range (${range.join(', ')}): ${sizeShown(sizes.join(', '))}.`,
+  en: `Sizes outside the style's range (${range.join(', ')}): ${sizeShown(sizes.join(', '), 'en')}.`,
 })
 
 /** The export's words of the Production column (`production.OK`, `production.NOT_BEFORE` + the week key). */

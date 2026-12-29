@@ -197,7 +197,7 @@ function SizesDialog({ order, model, actions, dialog }: DialogProps & { dialog: 
   const held = sizesHeld(draft)
   const cells = draft.cells.value
   const colours = cells ? [...new Set(cells.map((cell) => cell.colourway))].map((key) => ({ key, label: key, offered: cells.filter((cell) => cell.colourway === key).map((cell) => cell.size) })) : []
-  const sizes = cells ? [...new Set(cells.map((cell) => cell.size))].sort((a, b) => (/^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : 0)).map((key) => ({ key, label: key })) : []
+  const sizes = cells ? [...new Set(cells.map((cell) => cell.size))].sort((a, b) => (/^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : 0)).map((key) => ({ key, label: sized(key) })) : []
   const total = sizesOf(draft).pieces
   return (
     <Frame model={model} actions={actions} size="lg" title={t('sizes.title', { line: operation?.seq ?? '—' })} held={held ? sayWords(held) : null} label={t('sizes.confirm', { count: total })} onConfirm={() => actions?.onSaveSizes?.()}>

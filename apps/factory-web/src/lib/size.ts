@@ -2,7 +2,7 @@ import { sizeShown, type SizeLocale } from '@nexus/factory-domain/product/sizes/
 
 /** The language the page stands in. A page is filled in the browser; on the server only the frame is drawn, and it says no size. */
 const pageLocale = (): SizeLocale => {
-  const lang = typeof document === 'undefined' ? 'it' : document.documentElement.lang.slice(0, 2)
+  const lang = typeof document === 'undefined' ? 'it' : (document.documentElement?.lang ?? 'it').slice(0, 2)
   return lang === 'en' || lang === 'ur' ? lang : 'it'
 }
 

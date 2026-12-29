@@ -379,7 +379,7 @@ const FLOOR = {
     en: `Order change on ${wo}${code ? ` (${code})` : ''}: ${cells}.`,
     it: `Modifica d'ordine su ${wo}${code ? ` (${code})` : ''}: ${cells}.`,
   }),
-  cell: (cell: CellFigure): Words => ({ en: `size ${sizeShown(cell.size)} now ${cell.to} (was ${cell.from})`, it: `taglia ${sizeShown(cell.size, 'it')} ora ${cell.to} (erano ${cell.from})` }),
+  cell: (cell: CellFigure): Words => ({ en: `size ${sizeShown(cell.size, 'en')} now ${cell.to} (was ${cell.from})`, it: `taglia ${sizeShown(cell.size, 'it')} ora ${cell.to} (erano ${cell.from})` }),
   wait: (sizes: string): Words => ({ en: `Wait for the new work-order numbers before cutting ${sizes}.`, it: `Aspetta i nuovi numeri dell'ordine di lavoro prima di tagliare ${sizes}.` }),
   // B-SA-053: lines closed or cancelled (new words; the STOP words' "Ask your team leader").
   closed: (wo: string, code: string | null, seqs: readonly number[]): Words => ({

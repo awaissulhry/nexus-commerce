@@ -8,7 +8,7 @@ const CODES = ['39_42', '43_46', 'S', 'S_M', 'XL', 'W32_L34', '6_8Y', '52', '7.5
 describe('the size somebody means', () => {
   it('what a page shows can be typed again', () => {
     for (const code of CODES) expect(sizeRead(sizeShown(code), CODES), code).toBe(code)
-    expect(sizeRead(sizeShown('6_8Y', 'it'), CODES)).toBe('6_8Y')
+    for (const language of ['it', 'en', 'any'] as const) expect(sizeRead(sizeShown('6_8Y', language), CODES)).toBe('6_8Y')
   })
   it('any sign between the two ends, small letters, blanks', () => {
     for (const typed of ['39-42', '39 - 42', '39–42', '39/42', '39_42', ' 39-42 ']) expect(sizeRead(typed, CODES), typed).toBe('39_42')
@@ -42,5 +42,5 @@ it('a scan and a search find a size by both words', () => {
   expect(skusMeant('SOCK-BLK-39-42')).toEqual(['SOCK-BLK-39-42', 'SOCK-BLK-39_42'])
   expect(skusMeant('TEE-RED-S/M')).toEqual(['TEE-RED-S/M', 'TEE-RED-S_M'])
   expect(skusMeant('JKT-100-BLK-52')).toEqual(['JKT-100-BLK-52'])
-  expect([sizeSought('39-42'), sizeSought('52')]).toEqual([['39-42', '39_42'], ['52']])
+  expect([sizeSought('39-42'), sizeSought('52'), sizeSought('6-8 anni').includes('6_8Y'), sizeSought('SOCK-BLK-39-42').includes('SOCK-BLK-39_42')]).toEqual([['39-42', '39_42'], ['52'], true, true])
 })

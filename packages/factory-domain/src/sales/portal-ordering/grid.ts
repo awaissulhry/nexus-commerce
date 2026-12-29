@@ -390,7 +390,7 @@ const GRID_ROW_WORDS: Readonly<Record<GridRowCode, Words>> = Object.freeze({
 /** Why a row was not saved, in words (SIZE_TWICE names its size, PEOPLE_NAMED the people: `who`). */
 export function gridRowWords(code: GridRowCode, size = '', who: Words = { it: '', en: '' }): Words {
   const words = GRID_ROW_WORDS[code]
-  return { it: words.it.replace('{size}', () => sizeShown(size, 'it')).replace('{who}', () => who.it), en: words.en.replace('{size}', () => sizeShown(size)).replace('{who}', () => who.en) }
+  return { it: words.it.replace('{size}', () => sizeShown(size, 'it')).replace('{who}', () => who.it), en: words.en.replace('{size}', () => sizeShown(size, 'en')).replace('{who}', () => who.en) }
 }
 
 /**

@@ -105,7 +105,7 @@ export async function costBySize(caller: CommandCaller, sheetId: string) {
         ? `The base size ${sizeShown(sheet.baseSize)} misses an input: no surcharge is suggested until its cost is complete.`
         : suggested.length === 0
           ? `No size after the base size ${sizeShown(sheet.baseSize)} costs ${SURCHARGE_FROM_PCT} % or more above it: no surcharge is suggested.`
-          : `${suggested.length === 1 ? '1 size costs' : `${suggested.length} sizes cost`} ${SURCHARGE_FROM_PCT} % or more above the base size ${sizeShown(sheet.baseSize)}: a surcharge is suggested${sheet.targetMarginPct === null ? ' (give the version a target margin to see the price surcharge that keeps it)' : ''}.`
+          : `${suggested.length === 1 ? '1 size costs' : `${suggested.length} sizes cost`} ${SURCHARGE_FROM_PCT} % or more above the base size ${sizeShown(sheet.baseSize, 'it')}: a surcharge is suggested${sheet.targetMarginPct === null ? ' (give the version a target margin to see the price surcharge that keeps it)' : ''}.`
     return {
       sheet: { id: sheet.id, sheetVersion: sheet.sheetVersion, state: sheet.state, currency: sheet.currency, baseSize: sheet.baseSize, styleId: sheet.styleId },
       sizes: [...style.sizes],

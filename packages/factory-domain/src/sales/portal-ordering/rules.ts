@@ -158,7 +158,7 @@ export function lineShapeProblems(line: LineInput): string[] {
 }
 
 /** Session 2 PR 2: a size outside the style's list ("54 long") is asked as it is typed — a notice, no error: the factory decides at Confirm. */
-const madeToOrderWords = (size: string, styleCode: string): Words => ({ it: `La taglia ${sizeShown(size, 'it')} non è nell'elenco di ${styleCode}: si fa su ordinazione e la fabbrica la conferma.`, en: `Size ${sizeShown(size)} is not in the list of ${styleCode}: it is made to order, and the factory confirms it.` })
+const madeToOrderWords = (size: string, styleCode: string): Words => ({ it: `La taglia ${sizeShown(size, 'it')} non è nell'elenco di ${styleCode}: si fa su ordinazione e la fabbrica la conferma.`, en: `Size ${sizeShown(size, 'en')} is not in the list of ${styleCode}: it is made to order, and the factory confirms it.` })
 
 /** The problems of a line against the catalogue today (the price only for a person who sees prices). */
 export function lineProblems(line: { readonly id: string; readonly sizes: readonly SizeAsk[]; readonly unitPriceShown: string | null }, facts: LineFacts | null, seesPrices: boolean): Problem[] {

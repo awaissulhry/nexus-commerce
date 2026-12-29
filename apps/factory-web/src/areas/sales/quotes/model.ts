@@ -597,7 +597,7 @@ export function gridShapeOf(lines: readonly QuoteLine[], style: StyleDetail | nu
   const sizeKeys: string[] = []
   for (const line of lines) for (const row of line.sizes) if (!sizeKeys.includes(row.size)) sizeKeys.push(row.size)
   return {
-    sizes: sizeKeys.map((key) => ({ key, label: key })),
+    sizes: sizeKeys.map((key) => ({ key, label: sized(key) })),
     // B-W2b-382 (XF7:05): one row per colourway, also when a fee line shares a goods line's colourway.
     colours: colourRowsOf(lines),
   }

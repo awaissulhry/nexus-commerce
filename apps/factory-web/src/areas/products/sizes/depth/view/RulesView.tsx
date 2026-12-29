@@ -18,6 +18,7 @@ import { GRADE_RULE_FILTERS } from '@nexus/factory-domain/views/filters/lists/pr
 import { listFilter } from '../../../../../list-frame/filters/model'
 import { GradeRuleDialog, type RuleFields } from './GradeRuleDialog'
 import { DepthHead, isTypingKey, KeysDialog, ProblemBanner } from './parts'
+import { sized } from '../../../../../lib/size'
 
 export type RuleDialog = { kind: 'new' } | { kind: 'status'; to: 'ACTIVE' | 'ARCHIVED'; ids: string[] } | { kind: 'help' }
 
@@ -144,7 +145,7 @@ export function RulesView({ model, actions }: { model: RulesViewModel; actions?:
     return [
       { colId: 'rule', headerName: t('rules.col.rule'), field: 'code', minWidth: 200, flex: 1.4, pinned: 'left', cellRenderer: RuleCell, ...plain, sortable: true },
       { colId: 'scale', headerName: t('rules.col.scale'), minWidth: 170, flex: 1.1, valueGetter: (params) => params.data?.scale.code ?? '', cellRenderer: ScaleCell, ...plain },
-      { colId: 'base', headerName: t('rules.col.base'), field: 'baseSize', minWidth: 110, flex: 0.6, ...plain },
+      { colId: 'base', headerName: t('rules.col.base'), field: 'baseSize', valueFormatter: ({ value }) => sized(value as string | null) ?? '', minWidth: 110, flex: 0.6, ...plain },
       { colId: 'points', headerName: t('rules.col.points'), field: 'points', minWidth: 130, flex: 0.8, cellRenderer: PointsCell, ...plain },
       { colId: 'format', headerName: t('rules.col.format'), field: 'format', minWidth: 140, flex: 0.8, valueFormatter: (params) => (params.value ? t(`format.${params.value}`) : ''), ...plain },
       { colId: 'specs', headerName: t('rules.col.specs'), field: 'specs', minWidth: 130, flex: 0.7, valueFormatter: (params) => t('rules.specs', { count: Number(params.value ?? 0) }), ...plain },
