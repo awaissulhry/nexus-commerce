@@ -159,9 +159,9 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
           <>
             <section className="fw-wh-head">
               <div className="fw-wh-head-line">
-                <h1>
+                <h2>
                   <bdi>{from}</bdi>
-                </h1>
+                </h2>
                 <Truck aria-hidden="true" />
               </div>
               <p className="fw-wh-sub">

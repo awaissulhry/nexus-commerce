@@ -314,9 +314,9 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         </span>
         <div className="fw-bk-head-text">
           <div className="fw-bk-head-top">
-            <h1 className="fw-bk-id" data-long={name.length > 8 || undefined}>
+            <h2 className="fw-bk-id" data-long={name.length > 8 || undefined}>
               <bdi>{name}</bdi>
-            </h1>
+            </h2>
             {/* Listen: the round speaker of P (its words stay for the screen reader). */}
             <span className="fw-bk-listen">
               <ReadAloudButton text={readText} lang={model.speechLang} size="md" showVoice={false} labels={ds.readAloud} />
@@ -543,7 +543,7 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
           <bdi>{basketNameOf(read.basket.code)}</bdi>
         </p>
       ) : null}
-      <h1 className="fw-bk-lock-title">{fw(`lock.${restricted}`)}</h1>
+      <h2 className="fw-bk-lock-title">{fw(`lock.${restricted}`)}</h2>
       {other && team ? (
         <span className="fw-bk-lock-teams">
           <TeamChip team={{ name: team.name, ...teamPictureOf(team) }} />
@@ -638,7 +638,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
       <p className="fw-bk-lock-id">
         <bdi>{basketNameOf(view.basket.code)}</bdi>
       </p>
-      <h1 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h1>
+      <h2 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h2>
       {!offRoute && bar?.now ? <StepName dept={bar.now.dept} name={bar.now.name} /> : null}
       {/* Nobody checked it: it is not taken here, and goes to Quality. */}
       {model.inspection === 'NOT_CHECKED' ? (

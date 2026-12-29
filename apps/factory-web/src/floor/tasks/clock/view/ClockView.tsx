@@ -391,7 +391,7 @@ function Kiosk({ model, send }: { model: ClockViewModel; send: (action: ClockAct
         <div className="fw-floor-hero" aria-hidden="true">
           <IdCard />
         </div>
-        <h1 className="fw-floor-section-title fw-floor-center-text">{t('kiosk.title')}</h1>
+        <h2 className="fw-floor-section-title fw-floor-center-text">{t('kiosk.title')}</h2>
         <p className="fw-floor-lead fw-floor-center-text">{t('kiosk.body')}</p>
       </div>
       <ScanBadge model={model} send={send} />
@@ -419,7 +419,7 @@ function Pin({ model, name, send }: { model: ClockViewModel; name: string; send:
   const t = useT('floor-clock')
   return (
     <div className="fw-floor-stack fw-floor-center">
-      <h1 className="fw-floor-section-title fw-floor-center-text">{t('pin.title')}</h1>
+      <h2 className="fw-floor-section-title fw-floor-center-text">{t('pin.title')}</h2>
       <p className="fw-floor-lead fw-floor-center-text">{t('pin.forName', { name })}</p>
       <PinPad
         key="clock"
@@ -444,7 +444,7 @@ function Choose({ model, send }: { model: ClockViewModel; send: (action: ClockAc
   const available = model.kept?.available !== false
   return (
     <>
-      <h1 className="fw-floor-section-title fw-floor-center-text">{t('choose.title')}</h1>
+      <h2 className="fw-floor-section-title fw-floor-center-text">{t('choose.title')}</h2>
       {available ? (
         <p className="fw-floor-lead fw-floor-center-text">{t('choose.body')}</p>
       ) : (

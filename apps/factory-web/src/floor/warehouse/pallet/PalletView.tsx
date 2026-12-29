@@ -125,7 +125,7 @@ export function PalletView({ model, onAction, onFrame }: { readonly model: Palle
             <section className="fw-wh-head">
               <div className="fw-wh-head-line">
                 {/* The plant's name is a piece of its own: in Urdu "from" stands after it, on its left. */}
-                <h1>{t(comes ? 'pallet.from' : 'pallet.to', { plant: `\u2068${plant}\u2069` })}</h1>
+                <h2>{t(comes ? 'pallet.from' : 'pallet.to', { plant: `\u2068${plant}\u2069` })}</h2>
                 <Truck aria-hidden="true" />
               </div>
               <p className="fw-wh-sub">
