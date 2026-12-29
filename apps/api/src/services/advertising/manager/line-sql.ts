@@ -314,14 +314,11 @@ export class LineSql {
           FROM "AdProductAd" a JOIN gv g ON g.id = a."adGroupId" LEFT JOIN ar r ON r.id = a.id`)
     }
     if (this.has('EBAY')) {
-      // An old row that names no campaign counts when its listing stands in one campaign only. An ad has the part of its own ad group
-      // when its listing stands in more than one of the campaign (`here`); eBay's General has no ad groups.
-      this.cte('eg', `SELECT n.k AS item, SPLIT_PART(n.x, '|', 1) AS cx, SPLIT_PART(n.x, '|', 2) AS gx, ${this.pick((m) => `n.${m}`)} FROM ${this.given('ebay_listing')}`)
-      this.cte('er', `SELECT n.item, n.cx, BOOL_OR(n.gx <> '') AS named, ${this.pick((m) => sum(`n.${m}`))} FROM eg n GROUP BY 1, 2`)
+      // An old row that names no campaign counts when its listing stands in one campaign only.
+      this.cte('er', `SELECT n.k AS item, n.x AS cx, ${this.pick((m) => `n.${m}`)} FROM ${this.given('ebay_listing')}`)
       this.cte('ex', `
-        SELECT a.id, c.id AS cid, c.ext, c.place, a."adGroupId" AS gid, ${this.pick((m) => `CASE WHEN a.here > 1 AND r.named THEN CASE WHEN r.${m} IS NOT NULL THEN COALESCE(e.${m}, 0) END ELSE COALESCE(r.${m}, o.${m}) END`)}
-          FROM (SELECT x.*, COUNT(*) OVER (PARTITION BY x."listingId") AS places, COUNT(*) OVER (PARTITION BY x."listingId", x."campaignId") AS here FROM "EbayAd" x) a JOIN c_ebay c ON c.id = a."campaignId"
-          LEFT JOIN "EbayAdGroup" g ON g.id = a."adGroupId" LEFT JOIN eg e ON a.here > 1 AND e.item = a."listingId" AND e.cx = c.ext AND e.gx = g."externalAdGroupId"
+        SELECT a.id, c.id AS cid, c.ext, c.place, a."adGroupId" AS gid, ${this.pick((m) => `COALESCE(r.${m}, o.${m})`)}
+          FROM (SELECT x.*, COUNT(*) OVER (PARTITION BY x."listingId") AS places FROM "EbayAd" x) a JOIN c_ebay c ON c.id = a."campaignId"
           LEFT JOIN er r ON r.item = a."listingId" AND r.cx = c.ext LEFT JOIN er o ON r.item IS NULL AND a.places = 1 AND o.item = a."listingId" AND o.cx = ''`)
       parts.push(`
         SELECT x.id, x.cid, x.gid, m.c1, m.c2, m.ext IS NOT NULL AS known, ${this.pick((m) => this.part(`m.${m}`, `x.${m}`, 'w'))},

@@ -27,7 +27,7 @@ export const WIDE: readonly Measure[] = [...BASE, ...ORDERS, ...FRESH]
 
 export type Report = 'amazon_campaign' | 'amazon_ad' | 'amazon_target' | 'ebay_campaign' | 'ebay_listing' | 'ebay_keyword' | 'google_campaign' | 'meta_campaign'
 
-/** Column by column: `k` the id in the report (Nexus' own id for ads and keywords), `x` its market, or `campaign|ad group` of a listing (eBay's own ids, empty where the row names none). */
+/** Column by column: `k` the id in the report (Nexus' own id for ads and keywords), `x` its market, or the campaign of a listing. */
 export type Numbers = { k: string[]; x: string[]; c1: string[]; c2: string[] } & Partial<Record<Measure, Array<number | null>>>
 export const NO_NUMBERS: Numbers = { k: [], x: [], c1: [], c2: [] }
 
@@ -91,9 +91,9 @@ const SOURCES: Record<Report, Source[]> = {
   amazon_ad: [amazon('PRODUCT_AD', '"localEntityId"', ' AND p."localEntityId" IS NOT NULL'), display('PRODUCT_AD')],
   amazon_target: [amazon('AD_TARGET', '"localEntityId"', ' AND p."localEntityId" IS NOT NULL'), display('AD_TARGET')],
   ebay_campaign: [ebay('CAMPAIGN')],
-  // The same listing can stand in two campaigns, or in two ad groups of one: its row has the part of each.
+  // The same listing can stand in two campaigns: its row has the part of each.
   ebay_listing: [{
-    ...ebay('LISTING', `COALESCE(${partOfSql('campaign_id')}, '') || '|' || COALESCE(${partOfSql('ad_group_id')}, '')`), join: PARTS_JOIN,
+    ...ebay('LISTING', `COALESCE(${partOfSql('campaign_id')}, '')`), join: PARTS_JOIN,
     measures: { ...EBAY, cost: sum(`${partSql('adFeesCents')} * 10000`), sales: sum(partSql('salesCents')), orders: sum(partSql('soldQty')), clicks: sum(partSql('clicks')), views: sum(partSql('impressions')), units: sum(partSql('soldQty')) },
   }],
   ebay_keyword: [ebay('KEYWORD')],

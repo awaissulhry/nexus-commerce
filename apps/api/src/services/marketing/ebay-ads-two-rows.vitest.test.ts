@@ -74,7 +74,7 @@ async function of(entityType: string, entityId: string, fundingModel?: string) {
 /** What the Ad Manager shows of a listing, by campaign. */
 async function byCampaign(listing: string) {
   const { readNumbers } = await import('../advertising/manager/numbers.js'), day = ymd(dayBefore(1)), n = await readNumbers('ebay_listing', { from: day, to: day }), out: Record<string, number[]> = {}
-  n.k.forEach((k, i) => { if (k !== listing) return; const c = n.x[i]!.split('|')[0]!, own = [n.views![i], n.clicks![i], n.cost![i]! / 10_000, n.sales![i], n.orders![i]] as number[]; out[c] = own.map((v, j) => v + (out[c]?.[j] ?? 0)) })
+  n.k.forEach((k, i) => { if (k !== listing) return; const c = n.x[i]!, own = [n.views![i], n.clicks![i], n.cost![i]! / 10_000, n.sales![i], n.orders![i]] as number[]; out[c] = own.map((v, j) => v + (out[c]?.[j] ?? 0)) })
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v.some((x) => x !== 0)))
 }
 /** One report of its own about these campaigns, read now. */
@@ -225,8 +225,9 @@ describe('who asks about one campaign or one ad group gets its part', { timeout:
   interface AdLine { campaign: { id: string; name: string }; group: { id: string } | null; shopItem: string | null; clicks: number | null; spendCents?: number; sales: Array<{ salesCents?: number }>; orders: number | null; views: number | null }
   const lines = async (level: string, q = '') => { const at = `from=${ymd(dayBefore(1))}&to=${ymd(dayBefore(1))}`, r = await app.inject({ url: `/api/advertising/manager/lines?channels=ebay&level=${level}&size=200&${at}${q}` }); expect([r.statusCode, r.statusCode === 200 ? '' : r.body]).toEqual([200, '']); return (r.json() as { lines: AdLine[] }).lines }
   it('🔴 the page of a campaign (and Claude, who reads the same), one ad group of it, and the ads of the Ad Manager', () => inside(async () => {
-    const p1 = await campaign('P1', CLICK), p2 = await campaign('P2', CLICK), g1 = await adGroup(p1.id, 'g1'), g2 = await adGroup(p1.id, 'g2'), g3 = await adGroup(p2.id, 'g3')
-    await adOf(p1.id, 'LAMP', g1); await adOf(p1.id, 'LAMP', g2); await adOf(p2.id, 'LAMP', g3)
+    const p1 = await campaign('P1', CLICK), p2 = await campaign('P2', CLICK), g1 = await adGroup(p1.id, 'g1'), g3 = await adGroup(p2.id, 'g3')
+    // Nexus holds one ad for a listing in a campaign, under one of its ad groups.
+    await adOf(p1.id, 'LAMP', g1); await adOf(p2.id, 'LAMP', g3)
     ebay.rows[`${LISTINGS}|${CLICK}`] = [priority('P1', 'g1', 'LAMP', 300, 10, 4, 0, 0), priority('P1', 'g2', 'LAMP', 100, 30, 6, 50, 1), priority('P2', 'g3', 'LAMP', 500, 60, 20, 80, 2)]
     await read()
     const { ebayCampaignDetail, ebayListingSums } = await import('./ebay-ads-read.service.js'), at = ymd(dayBefore(1)), w = { startDate: at, endDate: at }
@@ -234,28 +235,28 @@ describe('who asks about one campaign or one ad group gets its part', { timeout:
     expect([await clicks(p1.id), await clicks(p2.id)]).toEqual([['40 1000'], ['60 2000']])
     const group = async (campaignId: string, adGroupId: string) => (await ebayListingSums({ listingIds: ['LAMP'], since: at, until: at, fundingModel: CLICK, campaign: campaignId, adGroup: adGroupId })).get('LAMP')?.clicks
     expect([await group('P1', 'g1'), await group('P1', 'g2'), await group('P2', 'g3'), await group('P2', 'g1')]).toEqual([10, 30, 60, undefined])
-    const ads = await lines('ads'); expect(ads.map((a) => [a.campaign.name, a.group?.id, a.clicks, a.spendCents]).sort()).toEqual([['Campaign P1', g1, 10, 400], ['Campaign P1', g2, 30, 600], ['Campaign P2', g3, 60, 2000]].sort())
+    const ads = await lines('ads'); expect(ads.map((a) => [a.campaign.name, a.group?.id, a.clicks, a.spendCents]).sort()).toEqual([['Campaign P1', g1, 40, 1000], ['Campaign P2', g3, 60, 2000]])
   }))
 
   it('🔴 a whole made-up shop, day by day: the listings of a campaign are the campaign, on every list', () => inside(async () => {
-    const seed = (t: string) => { let h = 7; for (const c of t) h = (h * 31 + c.charCodeAt(0)) % 100_003; return h }, items = Array.from({ length: 12 }, (_, i) => `ITEM${i}`), made = new Map<string, number[]>(), ads = new Set<string>()
+    const seed = (t: string) => { let h = 7; for (const c of t) h = (h * 31 + c.charCodeAt(0)) % 100_003; return h }, items = Array.from({ length: 12 }, (_, i) => `ITEM${i}`), made = new Map<string, number[]>(), ads = new Map<string, string>()
     const of4 = (at: string): [number, number, number, number, number] => { const h = seed(at), clicks = 1 + (h % 40); return [100 + (h % 900), clicks, (h % 700) / 100, (h % 5000) / 100, h % 4] }
     const shop = { [SALE]: ['G1', 'G2'], [CLICK]: ['P1', 'P2', 'P3'] }, ids = new Map<string, string>(), groups = new Map<string, string>()
     for (const [model, list] of Object.entries(shop)) for (const id of list) { const c = await campaign(id, model); ids.set(id, c.id); if (model === CLICK) for (const g of ['a', 'b']) groups.set(`${id}${g}`, await adGroup(c.id, `${id}${g}`)) }
     const rowsOf = (model: string) => (day: string): Row[] => shop[model]!.flatMap((c) => (model === CLICK ? ['a', 'b'] : ['']).flatMap((g) => items.flatMap((item) => {
       if (seed(`${item}${c}${g}`) % 3 === 0) return [] // not in this campaign
-      ads.add(`${c}|${g ? `${c}${g}` : ''}|${item}`); if (seed(`${day}${item}${c}${g}`) % 5 === 0) return [] // nothing on this day
+      ads.set(`${c}|${item}`, g ? `${c}${g}` : ''); if (seed(`${day}${item}${c}${g}`) % 5 === 0) return [] // nothing on this day
       const n = of4(`${day}|${item}|${c}|${g}`), cents = [n[0], n[1], Math.round(n[2] * 100), Math.round(n[3] * 100), n[4]]
       for (const k of [`${day}|${c}`, `${day}|${item}`]) made.set(k, cents.map((v, i) => v + (made.get(k)?.[i] ?? 0)))
       return [model === CLICK ? priority(c, `${c}${g}`, item, ...n) : general(c, item, ...n)]
     })))
     ebay.rows[`${LISTINGS}|${SALE}`] = rowsOf(SALE); ebay.rows[`${LISTINGS}|${CLICK}`] = rowsOf(CLICK)
     await read(); const once = new Map(made); await nextNight(); await read()
-    for (const a of ads) { const [c, g, item] = a.split('|') as [string, string, string]; await adOf(ids.get(c)!, item, g ? groups.get(g)! : null) }
+    for (const [a, g] of ads) { const [c, item] = a.split('|') as [string, string]; await adOf(ids.get(c)!, item, g ? groups.get(g)! : null) }
     const { readNumbers } = await import('../advertising/manager/numbers.js'); let compared = 0
     for (let n = 1; n <= 4; n++) {
       const day = ymd(dayBefore(n)), parts = await readNumbers('ebay_listing', { from: day, to: day }), byC = new Map<string, number[]>()
-      parts.k.forEach((_k, i) => { const c = parts.x[i]!.split('|')[0]!; byC.set(c, [parts.views![i]!, parts.clicks![i]!, parts.cost![i]! / 10_000, parts.sales![i]!, parts.orders![i]!].map((v, j) => Math.round(v + (byC.get(c)?.[j] ?? 0)))) })
+      parts.k.forEach((_k, i) => { const c = parts.x[i]!; byC.set(c, [parts.views![i]!, parts.clicks![i]!, parts.cost![i]! / 10_000, parts.sales![i]!, parts.orders![i]!].map((v, j) => Math.round(v + (byC.get(c)?.[j] ?? 0)))) })
       for (const c of [...shop[SALE]!, ...shop[CLICK]!]) {
         const s = await db().ebayAdsDailyPerformance.findFirst({ where: { entityType: 'CAMPAIGN', entityId: c, date: dayBefore(n) } }), stored = [s!.impressions, s!.clicks, s!.adFeesCents, s!.salesCents, s!.soldQty]
         expect([day, c, byC.get(c), stored]).toEqual([day, c, once.get(`${day}|${c}`), once.get(`${day}|${c}`)]); compared++
