@@ -1,6 +1,6 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permissions'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
 import { SALES_SERVICE_DECIDE, SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
@@ -12,6 +12,7 @@ import { serverClock } from '../../../core/time'
 import { officeOf, scopeOfCase } from './access'
 import { linksOf } from './links'
 import { batchFor, batchOf, checkOfRow, dayOrNull, daysFor, deliveredOnOf, garmentFor, garmentOf, garmentSummary, iso, linkHidden, peopleOf, readCase, rowFacts, rowView, type CaseRow, type OfficeSight, type Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * GET /sales/service/cases/:caseId: everything the record's tabs show (design "Service case": Case, Warranty check, Linked
@@ -32,7 +33,7 @@ async function mailsOf(db: Reader, caseId: string) {
 
 export async function caseView(db: Reader, row: CaseRow, context: OfficeContext, now: Date) {
   const actor = actorOf(context)
-  const today = businessDate(now)
+  const today = await companyDay(db, row.companyId, now)
   // FR-1: the garment's facts, the stored links and the delivery day only of customers the reader reaches (the serial as typed too).
   const sight: OfficeSight = { actor, permission: SALES_SERVICE_VIEW }
   const facts = await rowFacts(db, [row], sight)

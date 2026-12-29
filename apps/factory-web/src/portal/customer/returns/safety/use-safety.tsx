@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ApiClient } from '../../../../lib/api/client'
 import { useT } from '../../../../lib/i18n/provider'
-import { NS, romeToday } from '../../../../lib/safety-reports/intake'
+import { NS, companyToday } from '../../../../lib/safety-reports/intake'
 import { uploadSafetyPhoto } from '../../../../lib/safety-reports/photos'
 import { useReportDialog } from '../../../../lib/safety-reports/use-dialog'
 import { ReportDialog } from '../../../../lib/safety-reports/view/ReportDialog'
@@ -27,7 +27,7 @@ export function usePortalSafety(input: { api: ApiClient; offline: boolean; previ
   const t = useT(NS)
   const [door, setDoor] = useState<SafetyDoor>({ state: 'loading' })
   const reportId = useRef<string | null>(null)
-  const today = romeToday()
+  const today = companyToday()
 
   const read = useCallback(async () => {
     try {

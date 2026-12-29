@@ -5,6 +5,7 @@ import { portalAgreedSheet } from '@nexus/factory-domain/pricing/agreed'
 import { mayFilter } from '@nexus/factory-domain/views/filters/spec'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { LIST_KEY } from '@nexus/factory-domain/views/state'
+import { oneDay } from '../../core/today'
 import { problemValueOf, productionAsks, productionKeeps, type ProductionBarRow } from '../../modules/production/brand-portal/bar'
 import { barKeeps, complaintBarCase, portalReturnsAsks, returnBarCase, returnChoiceFacts } from '../../modules/sales/portal-returns/bar'
 import { keptByBar, orderKeeps, portalOrdersAsks, sheetBarRow, type OrderBarRow } from '../../modules/sales/portal-orders/bar'
@@ -108,8 +109,8 @@ describe('N33 — the customer’s Returns & claims', () => {
     { salesOrderLineId: 'ol2', invoiceLineId: null, reasonCode: 'DEFECT', outcomeWanted: null },
   ]
   // o9 is not among the party's own orders: it is never a value of the bar.
-  const ret = returnBarCase(rma, lines, sold, new Set([O1]))
-  const claim = complaintBarCase({ id: 'c1', status: 'NEW', styleId: S3, receivedAt: new Date('2026-12-01T09:00:00.000Z') })
+  const ret = returnBarCase(rma, lines, sold, new Set([O1]), 'Europe/Rome')
+  const claim = complaintBarCase({ id: 'c1', status: 'NEW', styleId: S3, receivedAt: new Date('2026-12-01T09:00:00.000Z') }, 'Europe/Rome')
   const keeps = (term: string) => [ret, claim].filter(barKeeps(portalReturnsAsks(partner, term), today)).map((entry) => entry.id)
 
   it('a return reads its own state, its live rows and its own orders only', () => {
@@ -130,7 +131,7 @@ describe('N33 — the customer’s Returns & claims', () => {
   })
 
   it('the case’s own wish stands for its rows that say none', () => {
-    const own = returnBarCase({ ...rma, outcomeWanted: 'REPAIR' } satisfies Rma, [lines[1]!], sold, new Set([O1]))
+    const own = returnBarCase({ ...rma, outcomeWanted: 'REPAIR' } satisfies Rma, [lines[1]!], sold, new Set([O1]), 'Europe/Rome')
     expect(own.wish).toEqual(['REPAIR'])
   })
 
@@ -178,7 +179,7 @@ describe('N33 — the customer’s Orders & requests', () => {
   const order = (id: string, values: Partial<Parameters<typeof sheetBarRow>[0]> = {}, styles: readonly string[] = [S1]) =>
     sheetBarRow({ kind: 'ORDER', id, status: 'IN_PRODUCTION', needsYou: false, promiseDate: '2026-12-20' as never, requestedDate: '2026-12-22' as never, orderedOn: '2026-12-01' as never, ...values }, styles)
   const inquiry = (id: string, state: 'SENT' | 'QUOTE_SENT', needsYou: boolean, styles: readonly (string | null)[]) =>
-    inquiryBarRow({ id, wantedDate: null, receivedAt: new Date('2026-12-15T09:00:00.000Z') }, state, needsYou, styles.map((styleId) => ({ inquiryId: id, styleId })) as never)
+    inquiryBarRow({ id, wantedDate: null, receivedAt: new Date('2026-12-15T09:00:00.000Z') }, state, needsYou, styles.map((styleId) => ({ inquiryId: id, styleId })) as never, 'Europe/Rome')
   const rows: OrderBarRow[] = [
     order('a'),
     order('b', { status: 'SHIPPED', promiseDate: '2026-12-10' as never, needsYou: true }, [S2]),
@@ -344,7 +345,7 @@ describe('N33 F1 + F5 — the customer’s Prices and Agreed prices (the money w
     const ask = askOnlyClient()
     for (const term of [...everyAsk(PORTAL_PRICES_FILTERS), `material:${ID},NONE;state:DRAFT,CONFIRMED;ordered:last-30-days`]) {
       const before = ask.asked.length
-      await expect(readPriceOrders(ask.client, scope, today, term), term).resolves.toEqual({ orders: [], cut: false })
+      await expect(readPriceOrders(ask.client, scope, oneDay(today), term), term).resolves.toEqual({ orders: [], cut: false })
       const reads = ask.asked.slice(before).filter((sql) => /"(PortalOrderRequest|SalesOrder)"/.test(sql))
       expect(reads.length, term).toBeGreaterThan(0)
       expect(reads.every((sql) => sql.includes('"partyId"')), term).toBe(true)

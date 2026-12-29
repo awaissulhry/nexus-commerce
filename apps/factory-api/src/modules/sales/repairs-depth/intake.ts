@@ -1,7 +1,7 @@
 import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_REPAIRS_MANAGE, SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
 import type { RepairKind, RepairStage } from '@nexus/factory-domain/sales/repairs/rules'
 import { coverWords, DEPTH_LIMITS, photosHeld, photosNeeded } from '@nexus/factory-domain/sales/repairs-depth/rules'
@@ -16,6 +16,7 @@ import { officeRepair } from '../repairs/access'
 import { garmentOf, readRepair, SEEN_REPAIR, seesRepair, styleOf, type RepairRow } from '../repairs/store'
 import { garmentFor } from '../service/store'
 import { damagePhotosOf, fromCustomer, type Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The intake of a repair in depth (B-W2b-342; SAL-384, SAL-385, SAL-391, SAL-393; design sales.returns rec "Repair order"
@@ -32,11 +33,9 @@ import { damagePhotosOf, fromCustomer, type Reader } from './store'
  * (../repairs/store.ts repairView). The old `GET /sales/repairs/history?serial=` is gone: no screen called it.
  */
 
-const today = () => businessDate(serverClock.now())
-
 /** The certificate that covers the garment today (its style, colour and size), as the gate answers. */
-async function coverOf(db: Reader, repair: Pick<RepairRow, 'kind' | 'styleId' | 'colourwayId' | 'size' | 'safetyCheckRequired'>) {
-  const gate = repair.styleId && repair.colourwayId ? await certificateGateFor(db, { styleId: repair.styleId, colourwayId: repair.colourwayId, ...(repair.size ? { size: repair.size } : {}) }, today()).catch(() => null) : null
+async function coverOf(db: Reader, repair: Pick<RepairRow, 'companyId' | 'kind' | 'styleId' | 'colourwayId' | 'size' | 'safetyCheckRequired'>) {
+  const gate = repair.styleId && repair.colourwayId ? await certificateGateFor(db, { styleId: repair.styleId, colourwayId: repair.colourwayId, ...(repair.size ? { size: repair.size } : {}) }, await companyDay(db, repair.companyId, serverClock.now())).catch(() => null) : null
   const certificate = gate?.certificate ?? null
   return {
     required: repair.safetyCheckRequired,

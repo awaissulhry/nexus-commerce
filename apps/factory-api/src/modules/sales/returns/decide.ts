@@ -4,7 +4,7 @@ import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_RETURNS_DECIDE } from '@nexus/factory-domain/sales/returns/permissions'
 import {
@@ -54,6 +54,7 @@ import { blindPriceHeld } from '@nexus/factory-domain/sales/blind-price'
 import { mayOn } from './access'
 // s4 (N28, D6; review #15): Decide starts a CREDIT_ONLY line from the amount both sides agreed (cut to the pieces that came).
 import { askedPiecesOf, checkOfLines, proposalsOf } from './amounts-store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The decision (B-W2a-43; SAL-341 "Disposition decides the outcome"; design rma.inspection "Each line inspected and
@@ -351,7 +352,7 @@ export async function decideReturn(caller: CommandCaller, returnId: string, body
 
     // The stock first: one CUSTOMER_RETURN into its place per line whose goods go into stock (the SKU's FINISHED item), valued
     // at its frozen standard as a production receipt is (a month with a restocked return can then be closed for good).
-    const day = businessDate(now)
+    const day = await companyDay(tx, rma.companyId, now)
     const drafts: MoveDraft[] = []
     const draftLine: PlannedDecision[] = []
     for (const entry of planned) {

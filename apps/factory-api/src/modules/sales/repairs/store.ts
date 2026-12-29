@@ -29,6 +29,7 @@ import { wipForWorkOrders } from '../../production/scans/progress'
 import { fittingOfRepair } from '../fittings/of-repair'
 import { ownWordsOf } from '../repairs-depth/own-words'
 import { garmentFor, OWNER_WORK_ORDER, ownersOf, type GarmentOwners } from '../service/store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The reads of a repair (B-W2a-57): its row, its live repair work order and DDT, the garment its serial names, and the
@@ -168,7 +169,8 @@ export async function garmentOf(db: Reader, serial: string | null): Promise<Garm
   })
   if (!row) return null
   const cell = row.workOrderSize
-  return { serial: row.serial, styleId: cell.styleId, colourwayId: cell.colourwayId, size: cell.size, partyId: cell.partyId, madeOn: businessDate(row.createdAt), workOrderNumber: cell.workOrder.number, batchNumber: cell.workOrder.batchNumber, status: row.status, owners: ownersOf(row) }
+  const zone = await companyZone(db, cell.workOrder.companyId) // the day of its label at the company that made it
+  return { serial: row.serial, styleId: cell.styleId, colourwayId: cell.colourwayId, size: cell.size, partyId: cell.partyId, madeOn: businessDate(row.createdAt, zone), workOrderNumber: cell.workOrder.number, batchNumber: cell.workOrder.batchNumber, status: row.status, owners: ownersOf(row) }
 }
 
 export async function styleOf(db: Reader, styleId: string | null) {

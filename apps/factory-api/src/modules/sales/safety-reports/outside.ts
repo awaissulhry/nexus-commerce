@@ -5,7 +5,7 @@ import { waitWords } from '@nexus/factory-domain/abuse/policies'
 import { readPublicDocCode } from '@nexus/factory-domain/compliance/public-doc/code'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { intakeProblems, PHOTO_TICKET, SAFETY_LIMITS, sentWords } from '@nexus/factory-domain/sales/safety-reports/rules'
 import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { abuseGuardOf, abuseKey, networkOf, type ProofInput } from '../../../platform/abuse/guard'
@@ -21,6 +21,7 @@ import { refuse } from '../service/open'
 import { announceReportPhoto, completeReportPhoto, type PhotoBody } from './files'
 import { intakeInCommand, type IntakeBody } from './intake'
 import { clientAddressOf } from '../../../core/client-address'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The doors from outside (B-W2b-351; SAL-414; design links.doc "Report a problem", portal.customer.returns "Report a safety
@@ -154,7 +155,7 @@ export async function sendPublicReport(app: FastifyInstance, request: FastifyReq
   if (closed) throw off(closed)
   const { proof: _proof, code: _code, n: _n, ...facts } = body
   // The form's own mistakes are said before anything counts (a reader corrects them); the rest is checked in the command.
-  const early = intakeProblems({ ...facts, batchNumber: where.fixed.batchNumber ?? facts.batchNumber }, businessDate(appClock(app).now()), true)
+  const early = intakeProblems({ ...facts, batchNumber: where.fixed.batchNumber ?? facts.batchNumber }, await system.withClient((db) => companyDay(db, where.companyId, appClock(app).now())), true)
   if (early.length > 0) refuse(early, 'The safety report cannot be sent like this.')
   // At most SAFETY_LIMITS.publicPerHour reports a network an hour (a repeat of the same report counts too).
   const sent = await guard.hit('public.lookup', 'safety-report', networkOf(clientAddressOf(request)), HOUR)

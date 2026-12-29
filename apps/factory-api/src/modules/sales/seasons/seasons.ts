@@ -1,7 +1,7 @@
 import { DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { QUOTES_MANAGE, QUOTES_VIEW, SALES_SETTINGS_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
@@ -16,6 +16,7 @@ import { assertDraft } from '../quotes/quotes'
 import { officeQuote, readCurrentVersion, readQuote } from '../quotes/store'
 import { assertOpenSeason, SEASON_COLUMNS, seasonOr404, type Reader } from './store'
 import { freezeSeasonSheets } from '../../costing/sheet-versions/approval'
+import { groupToday, type GroupToday } from '../../../core/today'
 
 /**
  * Seasons per company (B-W2b-303; SAL-277 "season on every order"; follow-up SO1:01 "Set season on a style picks from the
@@ -45,7 +46,7 @@ const assertManage = (context: OfficeContext, companyId: string): void => {
 
 type SeasonRow = Awaited<ReturnType<typeof seasonOr404>>
 
-async function viewsOf(db: Reader, rows: readonly SeasonRow[], today: BusinessDate) {
+async function viewsOf(db: Reader, rows: readonly SeasonRow[], /** A season ends on the clock of its company. */ days: GroupToday) {
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
   const quotes = await db.quoteVersion.groupBy({ by: ['seasonId'], where: { seasonId: { in: ids } }, _count: { _all: true } })
@@ -54,6 +55,7 @@ async function viewsOf(db: Reader, rows: readonly SeasonRow[], today: BusinessDa
   const styles = await db.style.findMany({ where: { season: { in: rows.map((row) => row.code), mode: 'insensitive' } }, select: { season: true, companyId: true } })
   const names = new Map((await db.user.findMany({ where: { id: { in: rows.flatMap((row) => (row.closedById ? [row.closedById] : [])) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName]))
   return rows.map((row) => {
+    const today = days.of(row.companyId)
     const facts = { status: row.status as SeasonStatus, endsOn: dayOf(row.endsOn), orderBookClosesOn: row.orderBookClosesOn ? dayOf(row.orderBookClosesOn) : null }
     const state = seasonState(facts, today)
     return {
@@ -83,7 +85,6 @@ async function viewsOf(db: Reader, rows: readonly SeasonRow[], today: BusinessDa
 /** GET /sales/seasons */
 export async function listSeasons(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly status?: SeasonStatus | 'ALL' | undefined; readonly q?: string | undefined }) {
   const context = officeOf(caller)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (db) => {
     const status = query.status ?? 'ALL'
     const rows = await db.season.findMany({
@@ -93,7 +94,7 @@ export async function listSeasons(caller: CommandCaller, query: { readonly compa
       select: SEASON_COLUMNS,
     })
     const visible = rows.filter((row) => mayRead(context, row.companyId))
-    return { seasons: await viewsOf(db, visible, today), mayManage: (query.companyId ? [query.companyId] : [...new Set(visible.map((row) => row.companyId))]).some((companyId) => can(actorOf(context), SALES_SETTINGS_MANAGE, { companyId })) }
+    return { seasons: await viewsOf(db, visible, await groupToday(db, serverClock.now())), mayManage: (query.companyId ? [query.companyId] : [...new Set(visible.map((row) => row.companyId))]).some((companyId) => can(actorOf(context), SALES_SETTINGS_MANAGE, { companyId })) }
   })
 }
 
@@ -107,7 +108,7 @@ async function readable(caller: CommandCaller, context: OfficeContext, seasonId:
 export async function getSeason(caller: CommandCaller, seasonId: string) {
   const context = officeOf(caller)
   const row = await readable(caller, context, seasonId)
-  const [season] = await caller.withClient((db) => viewsOf(db, [row], businessDate(serverClock.now())))
+  const [season] = await caller.withClient(async (db) => viewsOf(db, [row], await groupToday(db, serverClock.now())))
   return { season: { ...season!, mayManage: can(actorOf(context), SALES_SETTINGS_MANAGE, { companyId: row.companyId }) } }
 }
 

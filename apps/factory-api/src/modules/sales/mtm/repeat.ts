@@ -12,6 +12,8 @@ import { detailInCommand, onQuote } from '../quotes/quotes'
 import { officeQuote } from '../quotes/store'
 import { waitsForMeasures } from './order-gate'
 import { assertMayProfile, chainOf, latestOf, officeOf, profileNotFound, profileOf, unitsOf } from './store'
+import { groupToday, zoneToSay } from '../../../core/today'
+import { companyZone } from '../../../core/zones'
 
 /**
  * A repeat order from a rider's saved profile (B-W2b-358; SAL-300; design sales.mtm › Orders "Repeat order from the latest profile
@@ -43,11 +45,12 @@ const reMeasureWords = (takenOn: string, months: number): string => `Measured on
 export async function repeatFacts(caller: CommandCaller, profileId: string) {
   const row = await readableProfile(caller, profileId)
   const now = serverClock.now()
-  const today = businessDate(now)
   return caller.withClient(async (db) => {
+    const zone = zoneToSay(await groupToday(db, now), row.party.companyId)
+    const today = businessDate(now, zone)
     const chain = await chainOf(db, row)
     const latest = chain.at(-1)!
-    const takenOn = businessDate(latest.takenAt)
+    const takenOn = businessDate(latest.takenAt, zone)
     const old = isOld(takenOn, today)
     const months = monthsBetween(takenOn, today)
     return {
@@ -72,10 +75,12 @@ export async function repeatOrder(caller: CommandCaller, profileId: string, body
   })
   const from = body.fromLineId ? facts.units.find((unit) => unit.lineId === body.fromLineId) : facts.units[0]
   if (!from) throw body.fromLineId ? new NotFoundError('Made-to-measure line not found (not a unit of this rider).') : new DomainError('conflict', `${row.riderName} has no made-to-measure unit yet to repeat: add one to the quote (…/lines/made-to-measure).`, [{ path: 'body/fromLineId', message: 'No earlier unit.' }])
-  const takenOn = businessDate(facts.latest.takenAt)
-  const old = isOld(takenOn, businessDate(now))
+  // The offer's company sells it again: the measures are old, or not, on its clock.
+  const zone = await caller.withClient((db) => companyZone(db, quote.companyId))
+  const takenOn = businessDate(facts.latest.takenAt, zone)
+  const old = isOld(takenOn, businessDate(now, zone))
   if (old && !body.measuredOk) {
-    const message = reMeasureWords(takenOn, monthsBetween(takenOn, businessDate(now)))
+    const message = reMeasureWords(takenOn, monthsBetween(takenOn, businessDate(now, zone)))
     throw new DomainError('conflict', message, [{ path: 'body/measuredOk', message }])
   }
   let lineId = ''
@@ -101,6 +106,6 @@ export async function orderUnits(caller: CommandCaller, orderId: string) {
   return caller.withClient(async (db) => {
     const lines = await db.salesOrderLine.findMany({ where: { orderId: order!.id, kind: 'MADE_TO_MEASURE' }, select: { id: true, seq: true, styleId: true, colourwayId: true, measurementProfileId: true, baseSize: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
     const waits = order!.status === 'PENDING_APPROVAL' && (await waitsForMeasures(db, order!.id))
-    return { made: { kind: 'ORDER' as const, id: order!.id, number: order!.number, status: order!.status as string, waitsForReview: waits, units: await unitViews(db, 'ORDER', lines) } }
+    return { made: { kind: 'ORDER' as const, id: order!.id, number: order!.number, status: order!.status as string, waitsForReview: waits, units: await unitViews(db, 'ORDER', order!.companyId, lines) } }
   })
 }

@@ -16,6 +16,7 @@ import { deliverLinkMail } from '../../../platform/links/mail'
 import { mailTargetOf } from './profiles'
 import { ordersAfterReview } from './orders'
 import { assertMayProfile, latestOf, namesOf, officeOf, PROFILE_RECORD, profileNotFound, profileOf, revisionViewOf, type Reader } from './store'
+import { groupToday, zoneToSay } from '../../../core/today'
 
 /**
  * The factory review of a rider's measurements (B-W2b-358; SAL-292; design sales.mtm › Measurements › Factory review and the
@@ -148,6 +149,6 @@ export async function reviewProfile(request: FastifyRequest, profileId: string, 
   return request.withClient(async (db) => {
     const fresh = (await profileOf(db, row.id))!
     const names = await namesOf(db, [fresh.measuredByUserId, fresh.reviewedById])
-    return { profile: revisionViewOf(fresh, names, serverClock.now()), mailed: result.outboundId !== null, delivery, ordersGoneOn: result.gone }
+    return { profile: revisionViewOf(fresh, names, zoneToSay(await groupToday(db, serverClock.now()), fresh.party.companyId), serverClock.now()), mailed: result.outboundId !== null, delivery, ordersGoneOn: result.gone }
   })
 }
