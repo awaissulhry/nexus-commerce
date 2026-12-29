@@ -13,6 +13,7 @@ import {
   cellsCheck,
   RELEASE_CHECKS,
   certificateCheck,
+  draftVersionIt,
   labelCheck,
   materialCheck,
   materialLines,
@@ -375,6 +376,8 @@ describe('the release checklist (A1 §2.5, design 02 "Release check")', () => {
     expect(revisionCheck(style, { ...released, status: 'OBSOLETE' }, { id: id(9), revision: 3 }).message).toBe(
       "Version 2 is OBSOLETE; a work order is released only with a RELEASED version. The style's released version now is 3: choose it on the work order.",
     )
+    expect(draftVersionIt(4, 3)).toBe('La versione 4 è ancora una bozza: un ordine di lavoro parte solo con una versione rilasciata. La versione rilasciata del prodotto ora è la 3: sceglila nell’ordine di lavoro.')
+    expect(draftVersionIt(1, null)).toMatch(/non ha una versione rilasciata: prima rilasciane una\.$/)
     expect(revisionCheck(style, null, null).message).toMatch(/No released version of the style is chosen. The style has no released version/)
     expect(labelCheck(released, null).message).toMatch(/names no garment label template/)
     expect(labelCheck(released, null).problems[0]!.path).toBe('checks/LABEL_TEMPLATE/none')

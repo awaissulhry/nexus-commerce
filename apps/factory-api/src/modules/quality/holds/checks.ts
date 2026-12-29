@@ -2,8 +2,8 @@ import type { Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 // owr-s5-c15-fold (BLOCKS.md C12, C13): a hold passed for one basket (factory-db HoldPass).
 import { passedStops, type PassRow, type StandingStop } from '@nexus/factory-domain/production/baskets/pass'
-import { plainHoldWordsOf } from '@nexus/factory-domain/production-brand/accept'
-import { blockedWords, blockedWordsIt, workOrderOnHoldWords, type BlockingHold, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
+import { CUSTOMER_PAUSE_REASON, plainHoldWordsOf } from '@nexus/factory-domain/production-brand/accept'
+import { blockedWords, blockedWordsIt, workOrderOnHoldWords, workOrderOnHoldWordsIt, type BlockingHold, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
 import { heldByQuality } from '@nexus/factory-domain/inventory/issue/overrides'
 import type { CommandTx } from '../../../core/command'
 import type { RequestContext } from '../../../core/context'
@@ -135,20 +135,23 @@ export async function basketHoldsOnScan(tx: Tx, context: RequestContext, subject
   // Each stop with the refusal it would give (today's words) and the words its pass act shows.
   const standing: { readonly stop: StandingStop; readonly refusal: HoldRefusal; readonly level: 'BUNDLE' | 'WORK_ORDER' }[] = []
   for (const hold of bundleHolds) {
-    const words = blockedWords(await blocking(tx, hold, 'Bundle', bundle?.code ?? ''), 'it is not scanned')
-    standing.push({ stop: { kind: 'QUALITY_HOLD', recordId: hold.id, words }, refusal: { holdId: hold.id, message: words, fix: SCAN_FIX }, level: 'BUNDLE' })
+    const held = await blocking(tx, hold, 'Bundle', bundle?.code ?? '')
+    const words = blockedWords(held, 'it is not scanned')
+    standing.push({ stop: { kind: 'QUALITY_HOLD', recordId: hold.id, words, it: blockedWordsIt(held, 'non si scansiona') }, refusal: { holdId: hold.id, message: words, fix: SCAN_FIX }, level: 'BUNDLE' })
   }
   for (const hold of orderHolds) {
-    const words = blockedWords(await blocking(tx, hold, 'WorkOrder', number), 'its bundles are not scanned')
-    standing.push({ stop: { kind: 'QUALITY_HOLD', recordId: hold.id, words }, refusal: { holdId: hold.id, message: words, fix: SCAN_FIX }, level: 'WORK_ORDER' })
+    const held = await blocking(tx, hold, 'WorkOrder', number)
+    const words = blockedWords(held, 'its bundles are not scanned')
+    standing.push({ stop: { kind: 'QUALITY_HOLD', recordId: hold.id, words, it: blockedWordsIt(held, 'i suoi cesti non si scansionano') }, refusal: { holdId: hold.id, message: words, fix: SCAN_FIX }, level: 'WORK_ORDER' })
   }
   if (onHold) {
     for (const hold of plain) {
       const words = workOrderOnHoldWords(number, plainHoldWordsOf(hold, plainWords.get(hold.reasonCode)?.labelEn), 'its bundles are not scanned')
-      standing.push({ stop: { kind: hold.kind === 'BRAND' ? 'BRAND' : 'PRODUCTION_HOLD', recordId: hold.id, words }, refusal: { holdId: null, message: heldWords, fix: SCAN_FIX }, level: 'WORK_ORDER' })
+      const it = workOrderOnHoldWordsIt(number, hold.kind === 'BRAND' ? CUSTOMER_PAUSE_REASON.it : (plainWords.get(hold.reasonCode)?.labelIt ?? hold.reasonCode), 'i suoi cesti non si scansionano')
+      standing.push({ stop: { kind: hold.kind === 'BRAND' ? 'BRAND' : 'PRODUCTION_HOLD', recordId: hold.id, words, it }, refusal: { holdId: null, message: heldWords, fix: SCAN_FIX }, level: 'WORK_ORDER' })
     }
     // ON_HOLD with no record behind it (no quality hold of the work order, no WorkOrderHold): nothing names it, nothing passes it.
-    if (plain.length === 0 && orderHolds.length === 0) standing.push({ stop: { kind: 'PRODUCTION_HOLD', recordId: null, words: heldWords }, refusal: { holdId: null, message: heldWords, fix: SCAN_FIX }, level: 'WORK_ORDER' })
+    if (plain.length === 0 && orderHolds.length === 0) standing.push({ stop: { kind: 'PRODUCTION_HOLD', recordId: null, words: heldWords, it: workOrderOnHoldWordsIt(number, workOrder?.holdReason ?? null, 'i suoi cesti non si scansionano') }, refusal: { holdId: null, message: heldWords, fix: SCAN_FIX }, level: 'WORK_ORDER' })
   }
   if (standing.length === 0) return { stops: [], open: [], refusal: null, covering: [], workOrderPassed: false }
   // `passes: false` (an act no pass is for: the office's outside report): every stop refuses, as before the passes.

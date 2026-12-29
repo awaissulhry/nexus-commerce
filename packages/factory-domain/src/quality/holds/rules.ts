@@ -199,6 +199,11 @@ export function workOrderOnHoldWords(number: string, holdReason: string | null, 
   return `Work order ${number} is on hold${holdReason ? ` (${holdReason})` : ''}: ${what} until the hold is lifted.`
 }
 
+/** The same in Italian. */
+export function workOrderOnHoldWordsIt(number: string, holdReason: string | null, what: string): string {
+  return `L’ordine di lavoro ${number} è fermo${holdReason ? ` (${holdReason})` : ''}: ${what} finché non si toglie il fermo.`
+}
+
 // ---- releasing ---------------------------------------------------------------------------------------------------------
 
 export const RELEASE_CHECKS = ['ACTIVE', 'NOT_PLACER', 'NOT_MAKER', 'STATEMENT', 'CR_VI', 'REINSPECTION'] as const

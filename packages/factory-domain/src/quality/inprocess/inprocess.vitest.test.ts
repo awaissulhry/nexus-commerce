@@ -161,6 +161,7 @@ describe('the first-piece hold (QHS-039): exactly the database trigger', () => {
     expect(refusal.code).toBe('FIRST_PIECE')
     expect(refusal.message).toContain('WO-0007')
     expect(refusal.message).toContain('rejected')
+    expect(refusal.messageIt).toBe('Si aspetta il sì sul primo pezzo: l’ordine di lavoro WO-0007 va avanti in questa fase dopo quel sì, e il suo primo pezzo è stato scartato.')
     expect(refusal.fix).toContain('B-000123')
     expect(refusal.final).toBe(false)
   })

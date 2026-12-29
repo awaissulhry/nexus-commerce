@@ -15,6 +15,7 @@ import {
   workOrderHoldMove,
   workOrderHoldReason,
   workOrderOnHoldWords,
+  workOrderOnHoldWordsIt,
   type ReleaseFacts,
 } from './rules'
 
@@ -60,6 +61,8 @@ describe('placing a hold (QHS-074)', () => {
       'Bundle B-0001 is on hold (Quality check, since 21 Nov 2026): it is not scanned until quality releases the hold.',
     )
     expect(workOrderOnHoldWords('WO-0142', 'Quality check: wrong lot', 'its bundles are not scanned')).toBe('Work order WO-0142 is on hold (Quality check: wrong lot): its bundles are not scanned until the hold is lifted.')
+    expect(workOrderOnHoldWordsIt('WO-0142', 'Controllo', 'i suoi cesti non si scansionano')).toBe('L’ordine di lavoro WO-0142 è fermo (Controllo): i suoi cesti non si scansionano finché non si toglie il fermo.')
+    expect(workOrderOnHoldWordsIt('WO-0142', null, 'i suoi cesti non si scansionano')).toBe('L’ordine di lavoro WO-0142 è fermo: i suoi cesti non si scansionano finché non si toglie il fermo.')
   })
 })
 
