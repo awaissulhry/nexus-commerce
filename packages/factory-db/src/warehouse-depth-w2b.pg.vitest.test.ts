@@ -13,7 +13,8 @@ import { migratedDatabase, type MigratedDatabase } from './testing/database'
  * migrations and seeded twice, through the real login and the scoped client:
  *   - locations: a customer's place names a customer, a bin label's code, a block that refuses moves until it ends;
  *   - lots: the lifecycle kept in step with the quality status, a parent lot, attributes typed per kind;
- *   - goods without a PO: held in a place for a buyer, posted only once a purchase order names them;
+ *   - goods without a PO: held in a place for a buyer; the floor posts them only once a purchase order names them, the office
+ *     may keep them without one, and never without the stock move that brings them in;
  *   - transfers: drafted, shipped onto the transit place with their DDT, received at the other site as its own lot, a
  *     difference with its reason; a transit place moves only with a transfer;
  *   - counts: frozen lines refuse moves, the floor counts by scan (its lock, ADDED lines, its columns), scans append-only, a
@@ -230,7 +231,7 @@ describe('goods without a PO', () => {
   const newReceipt = (changes: Record<string, unknown>, scope: FactoryScope = office()) =>
     copyRow(scope, 'GoodsReceipt', s.unplannedReceiptId, { id: randomUUID(), number: tag('T-GR'), buyerTaskId: null, ...changes })
 
-  it('wait in a holding place, made without a purchase order, posted only once one names them', async () => {
+  it('wait in a holding place, made without a purchase order; the floor never posts them so, the office not without their stock move', async () => {
     await expect(newReceipt({ holdingLocationId: null })).rejects.toThrow(/exactly when it is UNPLANNED/)
     await expect(newReceipt({ kind: 'STANDARD' })).rejects.toThrow(/exactly when it is UNPLANNED/)
     await expect(newReceipt({ holdingLocationId: s.locations.transit })).rejects.toThrow(/not archived and not a workshop's/)
@@ -243,7 +244,11 @@ describe('goods without a PO', () => {
     await expect(update(floor(), 'GoodsReceipt', floorReceipt, `"buyerTaskId" = $2::uuid`, s.buyerTaskId)).rejects.toThrow(/named by the office/)
     await expect(update(office(), 'GoodsReceipt', floorReceipt, `"buyerTaskId" = $2::uuid`, s.buyerTaskId)).rejects.toThrow(/a task on that receipt/)
     await expect(update(office(), 'GoodsReceipt', s.unplannedReceiptId, `kind = 'STANDARD', "holdingLocationId" = NULL, "buyerTaskId" = NULL`)).rejects.toThrow(/kind never changes/)
-    await expect(update(office(), 'GoodsReceipt', s.unplannedReceiptId, `status = 'POSTED', "postedAt" = now(), "postedById" = $2::uuid`, A.member)).rejects.toThrow(/posted once a purchase order names them/)
+    const post = (scope: FactoryScope, by: string) => update(scope, 'GoodsReceipt', s.unplannedReceiptId, `status = 'POSTED', "postedAt" = now(), "postedById" = $2::uuid`, by)
+    await expect(post(floor(), s.workerId)).rejects.toThrow(/posted once a purchase order names them or the office keeps them/)
+    // The office may keep them (…_goods_kept_without_order_guards): then the ledger asks for the move of every line.
+    await expect(post(office(), A.member)).rejects.toThrow(/is POSTED, but the ledger holds 0 /)
+    expect((await one(`SELECT status::text AS s FROM "GoodsReceipt" WHERE id = $1`, [s.unplannedReceiptId])).s).not.toBe('POSTED')
   })
 })
 
