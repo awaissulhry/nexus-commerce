@@ -50,10 +50,13 @@
   overflow: hidden;
 }
 
-/* A picture that cannot be shown stands by its name, and the name is read whole: the place is as wide as a name needs, and as high. */
+/* A picture that cannot be shown stands by its name, and the name is read whole: the place is as wide as a name needs, and as high. Many of them scroll in
+   their own place (as the other files do): the words and Send stay in sight. */
 .fw-rt-looks:has(> .is-named) {
   flex-wrap: wrap;
-  overflow: visible;
+  max-height: 190px;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .fw-rt-look.is-named {

@@ -304,6 +304,11 @@
   flex-direction: row;
   align-items: center;
   gap: var(--nds-space-4);
+  overflow-wrap: anywhere;
+}
+
+.fw-rt-cx-quote.is-correct > svg {
+  flex: none;
 }
 
 .fw-rt-cx-quote > b {
@@ -311,7 +316,8 @@
   font-weight: 600;
 }
 
-.fw-rt-cx-quote > span {
+/* The words that are answered: one line of them. Whom a correction goes to is read whole. */
+.fw-rt-cx-quote:not(.is-correct) > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
