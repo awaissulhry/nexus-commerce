@@ -34,7 +34,6 @@ const lot = (overrides: Partial<LotFacts> = {}): LotFacts => ({
   isPpeComponent: false,
   holdNote: null,
   receivedById: 'receiver',
-  receivedDay: '2026-10-20',
   ...overrides,
 })
 const facts = (overrides: Partial<ReleaseFacts> = {}, lotOverrides: Partial<LotFacts> = {}): ReleaseFacts => ({

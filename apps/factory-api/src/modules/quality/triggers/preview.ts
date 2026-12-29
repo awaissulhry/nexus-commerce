@@ -4,6 +4,7 @@ import type { Chip, Frequency } from '@nexus/factory-domain/quality/plans/rules'
 import { decide, inOrder, PACKING_WORK_CENTRE, previewWords, recordKindOf, ruleProblems, SCAN_KINDS, selects, TRIGGER_LIMITS, type PreviewCounts, type RuleFacts, type TriggerEvent } from '@nexus/factory-domain/quality/triggers/rules'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { companyZone } from '../../../core/zones'
 import { bundleSubjectsBetween, receiptSubjectsBetween, type Subject } from './facts'
 import { LOOKBACK_MS, mayView, officeOf, plansOf, readRule, ruleFactsOf, TRIGGER_COLUMNS, type Db } from './store'
 
@@ -86,7 +87,8 @@ export async function previewRule(caller: CommandCaller, body: PreviewBody) {
       const occurrence = subject.type === 'BUNDLE' ? subject.occurrence : { ordinal: 1, sampleKey: subject.key }
       if (selects(draft, occurrence)) opened++
     }
-    const counts: PreviewCounts = { event: body.event, considered: subjects.length, fits, earlier, opened, from: businessDate(from), to: businessDate(now), truncated: read.truncated }
+    const zone = await companyZone(client, body.companyId)
+    const counts: PreviewCounts = { event: body.event, considered: subjects.length, fits, earlier, opened, from: businessDate(from, zone), to: businessDate(now, zone), truncated: read.truncated }
     return { preview: { ...counts, words: { it: previewWords(counts, 'it'), en: previewWords(counts, 'en') } } }
   })
 }

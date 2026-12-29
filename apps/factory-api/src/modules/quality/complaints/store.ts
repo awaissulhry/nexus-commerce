@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { REGISTER_MANAGE, REGISTER_VIEW } from '@nexus/factory-domain/compliance/register/permissions'
 import { isDocumentLanguage, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -25,6 +25,7 @@ import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { SALES_REPAIRS_MANAGE, SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { companyDay } from '../../../core/zones'
 import { addWorkingDaysFor } from '../../../platform/calendars/service'
 import { readEntryBySource } from '../../compliance/register/store'
 import { CAPA_COLUMNS } from '../capa/store'
@@ -166,7 +167,7 @@ export async function garmentOf(db: Reader, serial: string | null | undefined): 
     companyId: cell.workOrder.companyId,
     // B-W2b-275: a SAMPLE cell may name no order line.
     salesOrderId: cell.salesOrderLine?.orderId ?? null,
-    madeOn: businessDate(row.createdAt),
+    madeOn: await companyDay(db, cell.workOrder.companyId, row.createdAt),
     workOrderNumber: cell.workOrder.number,
     batchNumber: cell.workOrder.batchNumber,
     // Only a shipment that left with it (a DRAFT or PACKED one may still change).
@@ -286,7 +287,7 @@ const scopeOf = (row: Pick<ComplaintRow, 'companyId' | 'partyId'>) => ({ company
 /** The answer due a triage suggests: ANSWER_WORKING_DAYS of the company's calendar after the day it came in. */
 export async function suggestedAnswerDue(db: Reader, row: Pick<ComplaintRow, 'companyId' | 'receivedAt'>): Promise<BusinessDate | null> {
   try {
-    return (await addWorkingDaysFor(db as never, { scope: 'COMPANY', id: row.companyId }, businessDate(row.receivedAt), ANSWER_WORKING_DAYS)).date
+    return (await addWorkingDaysFor(db as never, { scope: 'COMPANY', id: row.companyId }, await companyDay(db, row.companyId, row.receivedAt), ANSWER_WORKING_DAYS)).date
   } catch {
     return null
   }

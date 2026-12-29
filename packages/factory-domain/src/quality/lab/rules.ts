@@ -267,7 +267,6 @@ export interface LotFacts {
   readonly holdNote: string | null
   /** Who received it (Lot.createdById). */
   readonly receivedById: string | null
-  readonly receivedDay: BusinessDate | null
 }
 
 export interface ResultEffect {

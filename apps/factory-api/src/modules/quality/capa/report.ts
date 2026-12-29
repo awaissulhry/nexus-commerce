@@ -10,6 +10,7 @@ import { eightDFingerprintText, eightDReport, type EightDInput } from '@nexus/fa
 import { CAPA_RECORD, type ActionKind, type ActionStatus, type CapaStatus, type CapaType } from '@nexus/factory-domain/quality/capa/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { companyZone } from '../../../core/zones'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -67,15 +68,16 @@ async function reportInputOf(db: Reader, capa: CapaRow, company: CompanyLegal, o
   const causeIds = [...new Set(ncrs.flatMap((ncr) => (ncr.causeCodeId ? [ncr.causeCodeId] : [])))]
   const causes = causeIds.length === 0 ? [] : await db.causeCode.findMany({ where: { id: { in: causeIds } }, select: { code: true, labelIt: true, labelEn: true }, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] })
   const customer = capa.customerId ? await db.party.findUnique({ where: { id: capa.customerId }, select: { legalName: true, tradeName: true } }) : null
+  const zone = await companyZone(db, capa.companyId)
   return {
     language,
-    date: businessDate(serverClock.now()),
+    date: businessDate(serverClock.now(), zone),
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
     type: capa.type as CapaType,
     number: capa.number,
     title: capa.title,
     status: capa.status as CapaStatus,
-    openedOn: businessDate(capa.createdAt),
+    openedOn: businessDate(capa.createdAt, zone),
     dueOn: dayOf(capa.dueOn),
     owner: names.get(capa.ownerId) ?? null,
     customer: customer ? { name: customer.legalName, reference: complaints.find((complaint) => complaint.customerRef)?.customerRef ?? null } : null,
@@ -83,7 +85,7 @@ async function reportInputOf(db: Reader, capa: CapaRow, company: CompanyLegal, o
     problem: { what: capa.problemWhat, where: capa.problemWhere, when: capa.problemWhen, howMany: capa.problemHowMany },
     sources: [...ncrs.map((ncr) => ({ type: 'Nonconformance' as const, number: ncr.number })), ...complaints.map((complaint) => ({ type: 'Complaint' as const, number: complaint.number }))],
     containment: ncrs
-      .map((ncr) => ({ ncr: ncr.number, actions: containment.filter((action) => action.ncrId === ncr.id).map((action) => ({ kind: action.kind, description: action.description ?? '', status: action.status, doneOn: action.doneAt ? businessDate(action.doneAt) : null })) }))
+      .map((ncr) => ({ ncr: ncr.number, actions: containment.filter((action) => action.ncrId === ncr.id).map((action) => ({ kind: action.kind, description: action.description ?? '', status: action.status, doneOn: action.doneAt ? businessDate(action.doneAt, zone) : null })) }))
       .filter((entry) => entry.actions.length > 0),
     causes: causes.map((cause) => ({ code: cause.code, label: language === 'it' ? cause.labelIt : cause.labelEn })),
     actions: actions.map((action) => ({
@@ -93,10 +95,10 @@ async function reportInputOf(db: Reader, capa: CapaRow, company: CompanyLegal, o
       owner: names.get(action.ownerId) ?? null,
       dueOn: dayOf(action.dueOn),
       status: action.status as ActionStatus,
-      doneOn: action.doneAt ? businessDate(action.doneAt) : null,
+      doneOn: action.doneAt ? businessDate(action.doneAt, zone) : null,
       evidence: action.evidenceNote,
     })),
-    closedOn: capa.closedAt ? businessDate(capa.closedAt) : null,
+    closedOn: capa.closedAt ? businessDate(capa.closedAt, zone) : null,
     closeNote: capa.closeNote,
     sample: options.sample,
   }

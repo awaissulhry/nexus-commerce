@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { CR_VI_SCALE, type CrViEvidence, type LotFacts } from '@nexus/factory-domain/quality/lab/rules'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions'
@@ -104,7 +104,6 @@ export function factsOf(lot: LotRow): LotFacts {
     isPpeComponent: lot.item.isPpeComponent,
     holdNote: holdNoteOf(lot),
     receivedById: lot.createdById,
-    receivedDay: lot.receivedAt ? businessDate(lot.receivedAt) : null,
   }
 }
 
