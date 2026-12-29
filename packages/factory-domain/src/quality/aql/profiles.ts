@@ -44,10 +44,10 @@ export interface ProfileDraft {
 }
 
 export interface ProfileProblem {
-  /** The message in both languages, where it has them. */
-  readonly words?: BothWords | undefined
   readonly path: string
   readonly message: string
+  /** The message in both languages, where it has them. */
+  readonly words?: BothWords | undefined
 }
 
 /** Critical is locked at 0, in words with its law (QHS-002). */

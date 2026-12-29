@@ -20,6 +20,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { createGateway } from '../../../platform/gateway/gateway'
+import { readableText } from '../../../testing/readable'
 import { createPayablesSdi, usePayablesSdi } from '../sdi'
 import { approveProposal, recordProposalPaid } from '../proposal/proposals'
 
@@ -186,7 +187,7 @@ describe('looking at files', () => {
   })
 
   it('no amount travels without the right to see costs; who looks after one supplier is told nothing of the others; who only reads brings nothing', async () => {
-    expect(JSON.stringify(await look('blind', [invoice('BLIND/1')]))).not.toMatch(/4880|"amount"/)
+    expect(readableText(await look('blind', [invoice('BLIND/1')]))).not.toMatch(/4880|"amount"/)
     // The same answer for a supplier that is there and for one that nobody knows.
     const answer = await look('limited', [invoice('WALL/1'), invoice('WALL/2', { supplierVat: VAT.other })])
     expect(said(answer).map((row: unknown[]) => row.slice(1))).toEqual([['NO', 'NOT_YOURS'], ['NO', 'NOT_YOURS']])
@@ -325,7 +326,7 @@ describe('the way back, and the tax office later', () => {
       // The sums are for who may see what things cost: neither in the words nor beside them.
       const blind = [await inbox('ZZ', 'blind'), await row('blind')]
       expect(blind.map((entry) => entry === undefined)).toEqual([false, false])
-      expect(JSON.stringify(blind)).not.toMatch(/4880|488000|48\.80|"amount"|Amount/)
+      expect(readableText(blind)).not.toMatch(/4880|488000|48\.80|"amount"|Amount/)
       // The real file dropped on the page is no quiet "here already" either.
       expect(said(await take('owner', [file('real.xml', real)]))).toEqual([['real.xml', 'NO', 'OTHER_SUM']])
       await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: [id], reason: 'Made up: the file was changed' })

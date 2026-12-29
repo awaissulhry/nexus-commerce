@@ -13,27 +13,7 @@ import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/fac
 import { notAsked, withNotOnIt } from '@nexus/factory-domain/quality/final/on-garment'
 import { CHECKLIST_ITEMS } from '@nexus/factory-domain/quality/final/rules'
 import { checkAnswers, checkedBasketOf, LABEL_POINTS, labelStillToCome, labelToComeNote, noLabelNote, NOT_ON_IT, pointsTicked, type CheckAnswers, type NotThere, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
-import {
-  changedMeanwhileRefusal,
-  garmentsAtCheck,
-  goesWithoutLabel,
-  isPaperWait,
-  labelsMissing,
-  labelMayWait,
-  labelStillToPrint,
-  labelWaitOf,
-  notAtTheCheckRefusal,
-  nothingToCheckRefusal,
-  onItsPageRefusal,
-  pointsOpenRefusal,
-  releasedAlreadyRefusal,
-  releasedBasketRefusal,
-  releaseWaits,
-  statementRefusal,
-  waitPassedBy,
-  type LabelWait,
-  type ReleaseWait,
-} from '@nexus/factory-domain/quality/release/basket'
+import { changedMeanwhileRefusal, garmentsAtCheck, goesWithoutLabel, isPaperWait, labelsMissing, labelMayWait, labelStillToPrint, labelWaitOf, notAtTheCheckRefusal, nothingToCheckRefusal, onItsPageRefusal, pointsOpenRefusal, releasedAlreadyRefusal, releasedBasketRefusal, releaseWaits, statementRefusal, waitPassedBy, type LabelWait, type ReleaseWait, waitInItalian } from '@nexus/factory-domain/quality/release/basket'
 import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -237,7 +217,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   )
   const compliance = await finalReleaseGate(caller, gatedLabel(header), bundle.workOrderSizeId, { certificateRefusal: gate.certificate.allowed ? null : gate.facts.certificate.words })
   const pending = [...compliance.pending, ...(compliance.refusal?.gateRefusals ?? [])]
-  const wait: ReleaseWait | null = compliance.refusal ? { code: 'COMPLIANCE', message: compliance.refusal.message, fix: 'Add what is missing (Rules and papers), then release the basket.' } : null
+  const wait: ReleaseWait | null = compliance.refusal ? { code: 'COMPLIANCE', message: compliance.refusal.message, fix: said('Add what is missing (Rules and papers), then release the basket.', 'Aggiungi quello che manca (Regole e documenti), poi rilascia il cesto.') } : null
   const labelStop = await labelStopOf(caller, header, { cellId: bundle.workOrderSizeId, tracking: gate.facts.tracking, printer: printer.refusal, dpi: dpiOf(printer.printer), forWhom, gate: labels, certificateSaid: !gate.certificate.allowed })
   const stage = stageOf(labelStillToPrint(gate.facts, garments) && !saysItIsOnIt(body.override?.reason))
   // A press that only releases does all of it or nothing: what still stops it is said before the signature.
@@ -447,7 +427,7 @@ async function answerOf(caller: CommandCaller, context: Inspector, passed: Passe
     release: passed.release,
     waits: passed.waits.map((wait) => {
       const who = people.get(wait.code)
-      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], languages: [...(wait.languages ?? [])], lacks: (wait.lacks ?? []).map(({ paper, languages }) => ({ paper, languages: [...languages] })), pass: wait.pass ?? null, label: wait.label ?? null, labelWhy: labelWhyOf(wait.labelWhy) }
+      return { ...wait, paper: isPaperWait(wait.code), ...waitInItalian(wait), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], languages: [...(wait.languages ?? [])], lacks: (wait.lacks ?? []).map(({ paper, languages }) => ({ paper, languages: [...languages] })), pass: wait.pass ?? null, label: wait.label ?? null, labelWhy: labelWhyOf(wait.labelWhy) }
     }),
     labels: { printed: passed.printed.reduce((sum, line) => sum + line.count, 0), problem, pdf },
     replayed,

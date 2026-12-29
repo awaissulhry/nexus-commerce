@@ -1,3 +1,4 @@
+import { readersOwnWords } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import { HOLD_QUARANTINE, HOLD_STATUSES, HOLD_SUBJECT_TYPES, RELEASE_CHECKS, type HoldQuarantine, type HoldSourceType, type HoldStatus, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
 import { WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
@@ -63,7 +64,7 @@ export const holdSchema = z.object({
 })
 export type Hold = z.infer<typeof holdSchema>
 
-const check = z.object({ key: z.enum(RELEASE_CHECKS), ok: z.boolean(), words: z.string(), /** It holds only because this person is alone in the company. */ alone: z.literal(true).optional() })
+const check = z.object({ key: z.enum(RELEASE_CHECKS), ok: z.boolean(), words: z.string(), wordsIt: z.string().optional(), /** It holds only because this person is alone in the company. */ alone: z.literal(true).optional() }).transform(readersOwnWords)
 export type HoldCheck = z.infer<typeof check>
 
 export const holdDetailSchema = z.object({

@@ -179,8 +179,8 @@ export async function home(page: Page): Promise<Locator> {
   return jobs
 }
 
-/** Opens a tile by the start of its name (on the tile Home its name is its label and its hint; on Me its label), and lets the task settle. */
-export async function tile(page: Page, label: string): Promise<void> {
+/** Opens a tile by the start of its name (on the tile Home its name is its label and its hint; on Me its label), and lets the task settle. `scans: false`: the task opens without a scan field. */
+export async function tile(page: Page, label: string, options: { readonly scans?: boolean } = {}): Promise<void> {
   const tiles = await home(page)
   const at = new URL(page.url()).pathname
   const wanted = tiles.getByRole('button', { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first()
@@ -195,7 +195,7 @@ export async function tile(page: Page, label: string): Promise<void> {
     }
     await page.waitForURL((url) => url.pathname !== at, { timeout: 15_000 })
   }).toPass({ timeout: 120_000 })
-  await page.locator('input.nds-floor-scan-input:visible').first().waitFor()
+  if (options.scans !== false) await page.locator('input.nds-floor-scan-input:visible').first().waitFor()
   await quiet(page)
 }
 

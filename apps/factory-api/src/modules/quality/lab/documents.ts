@@ -29,7 +29,7 @@ const RETENTION_WHY = "Reg. (EU) 2016/425 art. 8(3) and REACH art. 36: a lot's s
 /** POST /quality/lots/:lotId/documents/upload. */
 export async function announceDocument(caller: CommandCaller, lotId: string, body: ReportUpload, idempotencyKey?: string) {
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_DOCUMENTS)
-  if (lot.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${lot.code} is rejected: it takes no new document.`, `Il lotto ${lot.code} è rifiutato: non prende altri documenti.`)
+  if (lot.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${lot.code} is rejected: it takes no new document.`, `Il lotto ${lot.code} è scartato: non prende altri documenti.`)
   return requestUpload(
     processFiles(),
     caller,
@@ -65,7 +65,7 @@ export async function attachDocument(caller: CommandCaller, lotId: string, body:
     const { tx, now } = tools
     await tx.$queryRaw`SELECT "id" FROM "Lot" WHERE "id" = ${lot.id}::uuid FOR UPDATE`
     const current = (await readLot(tx, lot.id))!
-    if (current.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${current.code} is rejected: it takes no new document.`, `Il lotto ${current.code} è rifiutato: non prende altri documenti.`)
+    if (current.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${current.code} is rejected: it takes no new document.`, `Il lotto ${current.code} è scartato: non prende altri documenti.`)
     const attached = await processLotDocuments().list(tx, current.id)
     if (attached.some((row) => row.fileId === file.id && row.status === 'ACTIVE')) throw new ConflictError('This file is attached to the lot already.', 'Questo file è già sul lotto.')
     const row: LotDocumentRow = {

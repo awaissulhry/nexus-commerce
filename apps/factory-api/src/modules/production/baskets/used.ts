@@ -1,4 +1,4 @@
-import { ConflictError, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, inWords, NotFoundError, said, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { ISSUABLE_STATUSES } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -15,7 +15,8 @@ import { insteadOf } from '../../inventory/substitutions/store'
 import { readBundle } from '../bundles/store'
 import { floorOf, scanWorkOrder } from '../scans/access'
 import { readBundleScans, readOperations } from '../scans/store'
-import { departmentLooks, stepDepartments } from './store'
+import { assertDesignOpen } from './design'
+import { asUnknownBasket, departmentLooks, NOT_A_BASKET_WORDS, stepDepartments } from './store'
 
 /**
  * "ALL USED?": the one question where a basket was cut, after its Done. The leather, the lining and what else is cut leave the stock with it,
@@ -30,7 +31,8 @@ import { departmentLooks, stepDepartments } from './store'
  *   a slip        far more than the plan is asked once more (stock-now/for-work muchMore), here too: nobody empties the stock with a comma
  *   which lot     a part of a protective garment is traced by its lot: with several lots here nobody guesses, it is left out and given as it
  *                 always was (its hide scanned, or the warehouse). Another material goes the oldest lot first
- *   who           production.scan, as the Done itself, at the device's own site; whoever said it takes it back (inventory stock-now/acts)
+ *   who           production.scan, as the Done itself, at the device's own site; whoever said it takes it back (inventory stock-now/acts). An order
+ *                 for named people says its materials to them and to its leader only, as its design
  */
 
 /** Cut from the piece at the cutting table; zips, thread, protectors and labels are given with the kit. */
@@ -55,15 +57,21 @@ interface CutFacts {
   readonly at: Awaited<ReturnType<typeof readAtWorkOrder>>
 }
 
+/** The steps of the work that the cutting department does. */
+async function cuttingSteps(db: CommandTools['tx'], workOrderId: string): Promise<string[]> {
+  const operations = await readOperations(db, workOrderId)
+  const departments = await stepDepartments(db, workOrderId, operations, await departmentLooks(db))
+  return operations.filter((operation) => departments.get(operation.id)?.number === CUTTING_NUMBER).map((operation) => operation.id)
+}
+
 /** What is cut for this basket, by the plan. Read again inside the command, under the work's issue lock. */
 async function cutFacts({ tx }: Reads, bundleId: string, workOrderId: string): Promise<CutFacts | null> {
   const bundle = await readBundle(tx, bundleId)
   const work = await readPickHeader(tx, workOrderId)
   if (!bundle || !work || bundle.workOrderId !== work.id || !ISSUABLE_STATUSES.includes(work.status)) return null
-  const operations = await readOperations(tx, work.id)
-  const departments = await stepDepartments(tx, work.id, operations, await departmentLooks(tx))
+  const cutting = await cuttingSteps(tx, work.id)
   const standing = standingScans(await readBundleScans(tx, bundle.id))
-  const isCut = operations.some((operation) => departments.get(operation.id)?.number === CUTTING_NUMBER && standing.has(standingKey(bundle.id, operation.id)))
+  const isCut = cutting.some((operationId) => standing.has(standingKey(bundle.id, operationId)))
   const answered = (await tx.stockMove.count({ where: { siteId: work.siteId, workOrderId: work.id, idempotencyKey: { startsWith: prefixOf(bundle.id) }, reversalOfId: null, reversals: { none: {} } } })) > 0
   const cell = await tx.workOrderSize.findUnique({ where: { id: bundle.workOrderSizeId }, select: { quantity: true } })
   const parted = await tx.bundle.aggregate({ where: { parentBundleId: bundle.id, status: { not: 'VOID' } }, _sum: { quantity: true } })
@@ -92,13 +100,13 @@ async function usedFacts(reads: Reads, bundleId: string, workOrderId: string): P
   return facts?.isCut ? facts : null
 }
 
-/** The basket at the device's own site, its work one this floor may report for (else not a basket of this site). */
+/** The basket at the device's own site, its work one this floor may report for (else not a basket of this site), and one this person may know. */
 async function basketHere(caller: CommandCaller, bundleId: string) {
   const context = floorOf(caller)
-  const unknown = () => new NotFoundError('Not a basket of this site: scan its ticket.', 'Non è un cesto di questo stabilimento: scansiona il suo cartellino.')
   const bundle = isUuid(bundleId) ? await caller.withClient((db) => readBundle(db, bundleId)) : null
-  if (!bundle || bundle.siteId !== context.siteId) throw unknown()
-  await scanWorkOrder(caller, bundle.workOrderId, PRODUCTION_SCAN)
+  if (!bundle || bundle.siteId !== context.siteId) throw new NotFoundError(NOT_A_BASKET_WORDS)
+  await asUnknownBasket(NOT_A_BASKET_WORDS, () => scanWorkOrder(caller, bundle.workOrderId, PRODUCTION_SCAN))
+  await assertDesignOpen(caller, context, { bundleId: bundle.id, workOrderId: bundle.workOrderId }, said('This order is need to know: ask your team leader for its materials.', 'Quest’ordine è solo per le persone indicate: chiedi i materiali al tuo capo squadra.'), (db) => cuttingSteps(db, bundle.workOrderId))
   return bundle
 }
 
