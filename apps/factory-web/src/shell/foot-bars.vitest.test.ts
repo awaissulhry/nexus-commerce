@@ -56,6 +56,8 @@ describe('a bar at the foot of a page stands over the phone\'s menu', () => {
     expect(base).toContain('--fw-foot-bar: calc(var(--nds-space-48) + var(--nds-space-8) + 1px);')
     expect(readFileSync(new URL('../../../../packages/ui/src/patterns/PortalActionBar/portalActionBar.css', import.meta.url), 'utf8')).toContain('bottom: calc(var(--nds-space-48) + var(--nds-space-8) + 1px + env(safe-area-inset-bottom));')
     expect(of('.nds-actionbar.nds-actionbar')[0]?.bottom).toContain(MEASURE)
+    // The field one types in comes to stand over them, also when the keyboard takes half the screen.
+    expect(base).toMatch(/scroll-padding-block-end: calc\(var\(--fw-foot-bar, 0px\) \+ var\(--fw-foot-act, 0px\) \+ 10rem/)
     expect(base).toMatch(/\.nds-modal,\s*\.nds-drawer,\s*\.fw-window \{\s*--fw-foot-bar: 0px;\s*--fw-foot-act: 0px;/)
   })
 })

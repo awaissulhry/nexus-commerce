@@ -634,6 +634,10 @@ body {
   :where([data-fw-door='portal']) {
     --fw-foot-act: calc(var(--nds-space-48) + var(--nds-space-24));
   }
+  /* The field one goes to (a tap, Tab, the keyboard that opens) comes to stand over the menu and over a bar with Save, never behind them. */
+  :where([data-fw-door='office'], [data-fw-door='portal']) {
+    scroll-padding-block-end: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + 10rem + env(safe-area-inset-bottom));
+  }
   /* A window lies over the menu, and a page of its own (a window of the browser) has none: what sticks to the foot in there stands at its own foot. */
   .nds-modal,
   .nds-drawer,
