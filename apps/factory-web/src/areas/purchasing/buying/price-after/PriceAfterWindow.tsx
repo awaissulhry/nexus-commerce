@@ -9,6 +9,7 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 import type { NoInvoice } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { dayAt, money, quantity } from '../../../_shared/buying/model'
+import { oneDot } from '../model'
 import { useBuyingWords } from '../words'
 import { missing, sumOf, total, twoWays, worthOf, type PriceFacts } from './model'
 import type { PriceWindowState } from './use-price-after'
@@ -92,18 +93,20 @@ export function PriceAfterWindow({ model, onType, onUnpaid, onPress, onRetry, on
                         <span className="fw-bn-hint">{counted(quantity(line.quantity, locale), unit)}</span>
                       </td>
                       <td className="fw-bn-num" data-label={t('price.for')}>
-                        {why ? (
-                          <span>{why === 'GIFT' ? t('price.free.GIFT') : t('price.free.REPLACEMENT', { claim: line.replaces!.claim.number })}</span>
-                        ) : (
-                          <>
-                            <span className="fw-bn-amount">
-                              <Input size="sm" inputMode="decimal" autoFocus={line.id === first} disabled={model.busy} suffix={facts.currency === 'EUR' ? '€' : facts.currency} aria-label={t('price.of', { thing: line.item.name, unit })} aria-invalid={(typed[line.id] ?? '').trim() !== '' && own === null} value={typed[line.id] ?? ''} onChange={(event) => onType(line.id, event.target.value)} />
-                              <span className="fw-bn-hint">{t('price.per', { unit: wordFor(1, unit) })}</span>
-                            </span>
-                            {doubt ? <span className="fw-bn-warn" role="status">{t('price.twoWays', doubt)}</span> : null}
-                          </>
-                        )}
-                        <Free line={line} why={why} busy={model.busy} currency={facts.currency} onUnpaid={(next) => onUnpaid(line.id, next)} />
+                        <span className="fw-bn-said">
+                          {why ? (
+                            <span>{why === 'GIFT' ? t('price.free.GIFT') : t('price.free.REPLACEMENT', { claim: line.replaces!.claim.number })}</span>
+                          ) : (
+                            <>
+                              <span className="fw-bn-amount">
+                                <Input size="sm" inputMode="decimal" autoFocus={line.id === first} disabled={model.busy} suffix={facts.currency === 'EUR' ? '€' : facts.currency} aria-label={t('price.of', { thing: line.item.name, unit })} aria-invalid={(typed[line.id] ?? '').trim() !== '' && own === null} value={typed[line.id] ?? ''} onChange={(event) => onType(line.id, event.target.value)} />
+                                <span className="fw-bn-hint">{t('price.per', { unit: wordFor(1, unit) })}</span>
+                              </span>
+                              {doubt ? <span className="fw-bn-warn" role="status">{t('price.twoWays', doubt)}</span> : null}
+                            </>
+                          )}
+                          <Free line={line} why={why} busy={model.busy} currency={facts.currency} onUnpaid={(next) => onUnpaid(line.id, next)} />
+                        </span>
                       </td>
                       <td className="fw-bn-num" data-label={t('col.sum')}>
                         {why ? t('price.free.nothing') : own === null ? '–' : money(own, facts.currency, locale)}
@@ -113,14 +116,14 @@ export function PriceAfterWindow({ model, onType, onUnpaid, onPress, onRetry, on
                 })}
               </tbody>
             </table>
-            {facts.lines.length > 1 ? (
+            {facts.lines.length > 1 && !allFree ? (
               <div className="fw-bn-after">
                 <b className="fw-bn-total">{sum}</b>
               </div>
             ) : null}
           </div>
           {from.size > 0 ? <p className="fw-bn-note">{t(`price.from.${from.size === 1 ? [...from][0] : 'MIXED'}`)}</p> : null}
-          <p className="fw-bn-note">{t(allFree ? 'price.what.FREE' : `price.what.${facts.why}`, { supplier: facts.supplier.name })}</p>
+          <p className="fw-bn-note">{oneDot(t(allFree ? 'price.what.FREE' : `price.what.${facts.why}`, { supplier: facts.supplier.name }))}</p>
           {/* Enter in a field presses. */}
           <button type="submit" hidden />
         </form>

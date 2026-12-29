@@ -7,6 +7,8 @@ import { STANDS_MS } from './use-typed-field'
 import { TheirsBar } from './view/TheirsBar'
 import { useTypedWords } from './words'
 
+const HELD_MS = 500
+
 export interface TypedFormAsk<T extends object> {
   /** What the server says now; null: not read yet. */
   readonly read: T | null
@@ -36,6 +38,7 @@ export function useTypedForm<T extends object>({ read, seed, of = '', same, name
   const [, draw] = useReducer((n: number) => n + 1, 0)
   const at = useRef<{ of: string; seed: T | null | undefined; read: T | null; hand: FormHand<T> | null } | null>(null)
   const bar = useRef<(() => void) | null>(null)
+  const toldAt = useRef(0)
   // While drawing, so the page never shows one picture of the old record in the new one's form.
   const was = at.current
   if (!was || was.of !== of || was.seed !== seed || !was.hand) at.current = { of, seed, read, hand: read ? formHand(read, seed, same) : null }
@@ -65,13 +68,16 @@ export function useTypedForm<T extends object>({ read, seed, of = '', same, name
     at.current?.hand?.discards()
     draw()
   }, [endBar])
-  const save = useCallback(() => {
+  /** `sure`: the person pressed the answer itself. */
+  const write = useCallback((sure: boolean) => {
     const hand = at.current?.hand
-    if (!hand) return
+    // The keys of Save held a little long are one press: what they were just told, they have not read yet.
+    if (!hand || (!sure && Date.now() - toldAt.current < HELD_MS)) return
     endBar()
     const both = hand.both()
     if (hand.presses() === 'told') {
       const says = now.current.read!
+      toldAt.current = Date.now()
       toast(
         <TheirsBar
           said={t('form', { list: both
@@ -80,7 +86,7 @@ export function useTypedForm<T extends object>({ read, seed, of = '', same, name
             .join(' · ') })}
           mine={t('mine')}
           theirs={t('theirs')}
-          onMine={() => save()}
+          onMine={() => write(true)}
           onTheirs={() => {
             hand.takesTheirs()
             draw()
@@ -104,6 +110,8 @@ export function useTypedForm<T extends object>({ read, seed, of = '', same, name
         draw()
       })
   }, [endBar, t, toast])
+
+  const save = useCallback(() => write(false), [write])
 
   return { draft: at.current?.hand?.draft() ?? null, setDraft, save, discard }
 }

@@ -73,7 +73,7 @@ async function frameFacts(app: FastifyInstance, session: ReturnType<typeof porta
     const kinds = partnerKindsOf(party?.roles ?? [])
     // Packages are open to customers only where the company switched them on: the frame draws their menu row by it.
     const packages = kinds.includes('CUSTOMER') && (await packagesOn(client, session.company.id))
-    const mailGoes = await mailCanLeave(client, session.company.id)
+    const mailGoes = await mailCanLeave(client)
     const block = (language: 'it' | 'en') => (legal ? { name: legalName(legal, language), lines: legalLines(legal, language) } : { name: session.company.name, lines: [] })
     return { code: party?.code ?? session.partyId, kinds, packages, mailGoes, timeZone: company?.timezone ?? BUSINESS_TIME_ZONE, legal: { it: block('it'), en: block('en') } }
   })

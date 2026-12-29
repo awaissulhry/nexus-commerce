@@ -32,6 +32,7 @@
     "changedBy": "Changed by",
     "changedByFactory": "Changed by the factory",
     "upload": "A picture from your computer or phone",
+    "closed": "Photos and files cannot be added here yet. Please send them to your contact at the factory.",
     "uploadHint": "PNG, JPG, WebP or PDF. A file with a price is never a picture.",
     "uploading": "Uploading the file…",
     "choose": "Or a file of this order (an image, or a PDF: its first page)",

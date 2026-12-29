@@ -18,7 +18,7 @@ function narrow(sheets: readonly (readonly [string, string])[]): Map<string, str
   const found = new Map<string, string>()
   for (const [path, text] of sheets)
     for (const [, selectors, body] of text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g))
-      if (/(?:align|justify)-self:\s*(?:flex-)?start/.test(body!)) for (const [, name] of selectors!.matchAll(/(?:^|,)\s*\.(fw-[\w-]+)(?:\.nds-btn)?\s*(?=,|$)/g)) found.set(name!, path)
+      if (/(?:align|justify)-self:\s*(?:flex-)?start/.test(body!)) for (const [, name] of selectors!.matchAll(/(?:^|,)\s*(?:\.nds-btn)?\.(fw-[\w-]+)(?:\.nds-btn)?\s*(?=,|$)/g)) found.set(name!, path)
   return found
 }
 

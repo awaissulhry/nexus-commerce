@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../../lib/api/errors'
 import type { SheetRowRead } from './api'
-import { OWN_MS, notRead, openAgain, ownWrites, restrictAll, withRowsOf, type Restricted } from './after-press'
+import { OWN_MS, notRead, openAgain, ownRows, ownWrites, restrictAll, withRowsOf, type Restricted } from './after-press'
 import { onlyOf } from './new-order'
 import { DEPTH_GOES, goes, GOES } from '../../record/said-at-foot'
 
@@ -20,6 +20,17 @@ describe('the orders list after a press', () => {
     expect(mine.of({})).toEqual([])
     clock += OWN_MS
     expect(mine.of({ fields: { orderId: 'a' } })).toEqual([])
+  })
+
+  it('the next save of an order starts from this person’s own last one, before the page has drawn it; a newer read wins', () => {
+    const own = ownRows()
+    const cell = { orderKey: 'ORDER:a', lineKey: null, column: 'what', value: 'Typed' } as const
+    own.put(row('a', 3, 'Typed'), cell, 'Typed')
+    expect(own.over([row('a', 2), row('b', 1)])).toEqual([row('a', 3, 'Typed'), row('b', 1)])
+    expect(own.over([row('a', 4, 'Theirs')])).toEqual([row('a', 4, 'Theirs')])
+    expect(own.wrote(cell, 'Typed')).toBe(true)
+    expect(own.wrote(cell, 'Theirs')).toBe(false)
+    expect(own.wrote({ ...cell, column: 'wanted' }, 'Typed')).toBe(false)
   })
 
   it('a row that was asked for and did not come waits behind "Show": nothing changes unseen', () => {

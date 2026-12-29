@@ -407,7 +407,7 @@ function CustomerAdder({ model, actions, draft, held }: { model: RulesModel; act
   if (!model.canPickCustomers) return <p className="fw-qrule-hint">{t('duties.customers.noPicker')}</p>
   if (!model.customers) {
     return (
-      <Button size="sm" variant="secondary" onClick={() => actions?.onPickCustomers?.()}>
+      <Button className="fw-own-width" size="sm" variant="secondary" onClick={() => actions?.onPickCustomers?.()}>
         {t('duties.customers.add')}
       </Button>
     )

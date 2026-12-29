@@ -129,10 +129,11 @@ describe('a sum is never cut by "…"', () => {
     expect(found).toEqual([])
   })
 
-  it('the line that stands whole: no dots, a new line outside a list, and its column gives it the room in one', () => {
+  it('the line that stands whole: a new line outside a list, and its column gives it the room in one; the dots come only after a hand', () => {
     const css = readFileSync(join(ROOT, 'lib/sum-line/sum-line.css'), 'utf8')
-    expect(css).toMatch(/text-overflow: clip/)
-    expect(css).toMatch(/:not\(\.ag-cell \*\) \{[^}]*white-space: normal/)
+    expect(css).toMatch(/:not\(\.ag-cell \*\) \{[^}]*text-overflow: clip;[^}]*white-space: normal/)
+    // A column that a person made narrower than its sum must not read as a smaller sum.
+    expect(css).toMatch(/\.ag-cell \.fw-sum-line \{[^}]*text-overflow: ellipsis/)
     expect(readFileSync(join(ROOT, 'app/layout.tsx'), 'utf8')).toContain("import '../lib/sum-line/sum-line.css'")
     expect(readFileSync(join(ROOT, 'lib/grid-fit/measure.ts'), 'utf8')).toContain("const SUM = '.fw-sum-line'")
   })

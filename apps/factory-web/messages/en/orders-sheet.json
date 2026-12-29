@@ -732,6 +732,7 @@
     },
     "save": {
       "idle": "Autosave on",
+      "refused": "Not saved",
       "saving": "Saving…",
       "saved": "Saved",
       "asked": "Asked: it changes after the factory’s yes"

@@ -773,6 +773,8 @@ describe('F-CP-151 — the draft’s files: logos, references, measurement sheet
     const empty = { customerRef: null, lines: [], files: { logos: [], references: [], sheets: [] } }
     expect(holdsNothing(empty)).toBe(true)
     expect(holdsNothing({ ...empty, subject: '  ', note: '' })).toBe(true)
+    // Named, and the network broke: it is not there.
+    expect(holdsNothing({ ...empty, files: { ...empty.files, references: [file({ id: 'r1', status: 'PENDING_UPLOAD' })] } })).toBe(true)
     for (const one of [{ subject: 'Jackets' }, { note: 'Thirty jackets' }, { customerRef: 'PO 1' }, { files: { ...empty.files, references: [file({ id: 'r1' })] } }]) expect(holdsNothing({ ...empty, ...one }), JSON.stringify(Object.keys(one))).toBe(false)
   })
 

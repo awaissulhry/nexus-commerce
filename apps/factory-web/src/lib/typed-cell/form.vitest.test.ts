@@ -86,6 +86,16 @@ describe('a form over a record that others change too', () => {
     expect([form.draft().name, form.both(), form.presses()]).toEqual(['Alfa srl uni', [], 'write'])
   })
 
+  it('typed on in the same field, and the answer is faster than the page: still their own', () => {
+    const form = page()
+    form.types({ ...READ, name: 'Alfa srl' })
+    form.presses()
+    form.types({ ...READ, name: 'Alfa srl uni' })
+    form.answers(true)
+    form.reads({ ...READ, name: 'Alfa srl' })
+    expect([form.draft().name, form.presses()]).toEqual(['Alfa srl uni', 'write'])
+  })
+
   it('refused because somebody was faster: it stays typed, and the next Save says what stands there', () => {
     for (const first of ['read', 'answer']) {
       const form = page()

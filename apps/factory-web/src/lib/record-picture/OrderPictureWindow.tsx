@@ -32,6 +32,8 @@ export interface OrderPictureWindowProps {
   readonly save: SaveOrderPicture
   /** Upload: the host's own upload of an order file; absent: the window offers only the order's files and the design. */
   readonly upload?: UploadPictureFile | null
+  /** No file can come from outside now: the window says so in the place of the upload. */
+  readonly closed?: boolean
   /** After a save: the answer (the host refreshes its rows; the window stays open on the new picture). */
   readonly onSaved?: (saved: OrderPictureSaved) => void
 }
@@ -44,7 +46,8 @@ export interface OrderPictureWindowProps {
  * out of reach; 400: not an allowed file); a save that worked forgets the record's kept picture (the next mount reads the new one), tells
  * the host and stays open on the new picture; Close leaves. Not a view: it holds state and calls the ports; the view draws its model.
  */
-export function OrderPictureWindow({ open, onClose, number, subject = null, record, now, changed = null, choices, save, upload, onSaved }: OrderPictureWindowProps) {
+export function OrderPictureWindow({ open, onClose, number, subject = null, record, now, changed = null, choices, save, upload: port, closed = false, onSaved }: OrderPictureWindowProps) {
+  const upload = closed ? null : port
   const locale = useLocale()
   const [state, setState] = useState<OrderPictureState>(() => openPictureState(now, choices))
   const live = useRef(true)
@@ -97,5 +100,5 @@ export function OrderPictureWindow({ open, onClose, number, subject = null, reco
     onClose()
   }
 
-  return <OrderPictureWindowView model={{ open, number, subject, record, view: orderPictureViewOf(state), changed: changedWords(changed, locale), canUpload: !!upload }} actions={{ onClose: close, onUse: (fileId) => saveAs(fileId), onFiles }} />
+  return <OrderPictureWindowView model={{ open, number, subject, record, view: orderPictureViewOf(state), changed: changedWords(changed, locale), canUpload: !!upload, closed }} actions={{ onClose: close, onUse: (fileId) => saveAs(fileId), onFiles }} />
 }

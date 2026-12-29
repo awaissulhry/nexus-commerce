@@ -23,10 +23,13 @@ export interface MailNow {
   readonly canConnect: boolean
 }
 
-/** Can mail leave this company's address now? For a page outside the office, which must not promise one that never goes. */
-export async function mailCanLeave(client: FactoryClient | Prisma.TransactionClient, companyId: string): Promise<boolean> {
+/**
+ * Can a mail to a partner leave now? Asked as its sender asks (auth/partners/mail.ts: the company's own address, else another one of the group), for a page
+ * outside the office, which must not promise one that never goes.
+ */
+export async function mailCanLeave(client: FactoryClient | Prisma.TransactionClient): Promise<boolean> {
   const identities = await client.emailIdentity.findMany({
-    where: { status: 'ACTIVE', isDefault: true, companyId },
+    where: { status: 'ACTIVE', isDefault: true, kind: { in: ['NOTIFICATION', 'CONVERSATION'] } },
     select: { kind: true, fromAddress: true, replyDomain: true, status: true, verificationStatus: true, dkimStatus: true },
   })
   return identities.some((identity) => identityReady(identity))

@@ -10,7 +10,8 @@ import './into-view.css'
  */
 export function IntoView({ children }: { readonly children: ReactNode }) {
   const place = useRef<HTMLDivElement>(null)
-  useEffect(() => place.current?.scrollIntoView({ block: 'nearest', behavior: scrollWay() }), [])
+  // `void`: the newest browsers answer a scroll with a promise, and React would call it when this goes away.
+  useEffect(() => void place.current?.scrollIntoView({ block: 'nearest', behavior: scrollWay() }), [])
   return (
     <div ref={place} className="fw-into-view">
       {children}

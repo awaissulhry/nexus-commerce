@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LEVELS_URL, readMoreLevels } from './valuationApi'
 import {
-  DEFAULT_VALUATION_PARAMS, NO_BRAND, YEAR_END_FILE, amazonOthers, asOfFile, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse,
-  channelWords, checkWords, defaultAsOf, gapLines, layerRows, layerTotals, markedWords, parseValuationParams, savedByWords, savedLate, savedWords,
-  serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, worthWords, yearEnd, yearEndLines, yearEndState, type ApiStockLevel,
+  DEFAULT_VALUATION_PARAMS, NO_BRAND, amazonOthers, asOfFile, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse,
+  channelWords, checkWords, defaultAsOf, gapLines, lateWords, layerRows, layerTotals, markedWords, parseValuationParams, savedByWords, savedLate, savedWords,
+  serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, worthWords, yearAtFirst, yearEnd, yearEndState, yearLine, type ApiStockLevel,
   type TurnoverProduct,
 } from './valuationModel'
 
@@ -146,23 +146,30 @@ describe('as of, layers, year-end', () => {
     expect(yearEndState({ ...live!, year: 2024 }, 2024, 2026)).toBe('missing')
     expect(yearEnd(null)).toBeNull()
   })
-  it('the year-end card as a file: every line and every word of the page, money with a point and two digits', () => {
-    const v = yearEnd({
-      year: 2026, source: 'snapshot', asOf: '2026-12-31T22:59:59.000Z', snapshotAt: '2026-12-31T23:00:01.000Z', total: { units: 121, valueEurCents: 968575 }, onTopEurCents: 1250,
-      byLocation: [{ locationCode: 'IT-MAIN', locationName: 'Main', units: 121, valueEurCents: 968575 }], byMethod: { method: 'WAC' }, byCurrency: { EUR: 968575 }, vatTreatment: { excluded: true },
-      amazonFba: { units: 7, valueEurCents: 70000, withoutCost: { units: 2 }, otherConditions: [{ condition: 'INBOUND', units: 3 }] }, notes: 'A note',
-    })!
-    const lines = (state: 'snapshot' | 'live', x = v) => yearEndLines(x, state).map((l) => YEAR_END_FILE.map((c) => c.value(l)))
-    expect(lines('snapshot').slice(0, 7)).toEqual([
-      ['In the value', 'IT-MAIN · Main', 121, '9685.75', ''], ['Total', '', 121, '9685.75', ''],
-      ['Not in the value', 'Transport, customs, insurance, broker', '', '12.50', ''],
-      ['Not in the value', 'Goods at Amazon', 7, '700.00', '2 units without a cost. Amazon also says: 3 on their way to Amazon'],
-      ['Costing method', '', '', '', 'Weighted average (WAC)'], ['VAT', '', '', '', 'Excluded (cost net of VAT)'], ['Currency', '', '', '', 'EUR'],
-    ])
-    const words = (what: string, ...a: Parameters<typeof lines>) => lines(...a).find((l) => l[0] === what)![4]
-    expect([words('Saved', 'live', { ...v, source: 'live', saved: null }), words('Layers and shelves', 'snapshot'), words('Note', 'snapshot')]).toEqual(['Live now · not saved yet', 'Nobody compared the cost layers with the shelves.', 'A note'])
-    // A year saved in January says so in the file too.
-    expect(words('Saved', 'snapshot', { ...v, saved: { at: '2027-01-02T09:00:00.000Z', valueCents: 968575, by: 'Anna Test' } })).toContain('It holds the stock of 2 Jan 2027, not of 31 December 2026.')
+  it('🔴 says that nobody has to do anything on 31 December, and later who kept the year', () => {
+    const base = { total: { units: 121, valueEurCents: 9685756 }, asOf: '2026-12-31T23:59:59.000Z', year: 2026 }
+    const kept = (at: string, by: string, files?: object) => yearEnd({ ...base, source: 'snapshot', saved: { at, valueEurCents: 1, by }, ...(files ? { files } : {}) })!
+    expect(yearLine(yearEnd({ ...base, source: 'live' })!, 'live')).toMatch(/^You have nothing to do on 31 December\. Nexus keeps 2026 by itself at midnight/)
+    expect(yearLine(kept('2026-12-31T23:00:01Z', 'system'), 'snapshot')).toBe('Nexus kept 2026 by itself. Download the files and send them to the accountant.')
+    expect(yearLine(kept('2027-01-02T09:00:00Z', 'Anna Test'), 'snapshot')).toBe('2026 is kept. Download the files and send them to the accountant.')
+    // In time: nothing more to say, also when a clock rang a blink too early.
+    for (const at of ['2026-12-31T23:00:01Z', '2026-12-31T22:59:59.990Z', '2026-12-31T23:05:02Z']) expect([at, lateWords(kept(at, 'system'))]).toEqual([at, null])
+    // Late: what the page says hangs on how much moved in between.
+    const files = (movedSince: number) => ({ keptAt: '2027-01-01T08:20:00Z', movedSince, amazonAsked: null, withoutCost: 0 })
+    expect(lateWords(kept('2027-01-01T08:20:00Z', 'system', files(0)))).toEqual({ tone: 'info', title: 'Kept on 1 Jan 2027, after the year was over', text: 'No piece moved in between: it is still the stock of 31 December 2026.' })
+    expect(lateWords(kept('2027-01-01T08:20:00Z', 'system', files(1)))!.text).toMatch(/^1 movement came in between\. In the files the pieces of each place are counted back/)
+    expect(lateWords(kept('2027-01-02T08:20:00Z', 'system'))!.text).toBe('It holds the stock of that day, not of 31 December 2026.')
+    // Saved by a person before the end, and nobody kept it at midnight.
+    const early = kept('2026-12-20T10:00:00Z', 'Anna Test')
+    expect([yearLine(early, 'snapshot'), lateWords(early)!.title]).toEqual(['Nobody kept 2026 when it ended.', 'Saved on 20 Dec 2026, before the year was over'])
+  })
+  it('opens in December with the year that ends, else with the last one', () => {
+    expect([yearAtFirst('2026-12-29', 2026), yearAtFirst('2027-01-01', 2027), yearAtFirst('2027-06-10', 2027)]).toEqual([2026, 2026, 2026])
+  })
+  it('what the machine writes as a note is no note; pieces without a cost come from the live value or from what was kept', () => {
+    const of = (more: object) => yearEnd({ year: 2026, total: {}, ...more })!
+    expect([of({ notes: 'cron-fired, late' }).notes, of({ notes: 'manual replay for 2026' }).notes, of({ notes: ' A note ' }).notes]).toEqual([null, null, 'A note'])
+    expect([of({ unitsWithoutCost: 3 }).noCostUnits, of({ files: { keptAt: 'x', movedSince: null, withoutCost: 2 } }).noCostUnits, of({}).noCostUnits, of({}).files]).toEqual([3, 2, null, null])
   })
   it('🔴 says who saved the year: a person, Nexus by itself, or that nobody kept it', () => {
     const by = (name: string | null) => savedByWords({ saved: { at: '2026-12-31T23:00:00Z', valueCents: 1, by: name } })
@@ -171,12 +178,15 @@ describe('as of, layers, year-end', () => {
   it('says when a year was really saved; one saved in January holds the stock of January', () => {
     const base = { total: { units: 121, valueEurCents: 9685756 }, asOf: '2026-12-31T23:59:59.000Z' }
     const live = yearEnd({ ...base, year: 2026, source: 'live' })!
-    expect(savedWords(live, 'live')).toBe('Live now · not saved yet')
+    expect(savedWords(live, 'live')).toBe('Live now · Nexus keeps it at midnight on 31 December')
     const again = yearEnd({ ...base, year: 2026, source: 'live', saved: { at: '2026-12-31T17:02:00.000Z', valueEurCents: 9685756 } })!
     expect(savedWords(again, 'live')).toBe('Live now · saved 31 Dec 2026 18:02 as €96,857.56')
     expect(savedLate(again)).toBeNull()
-    const inTime = yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: '2026-12-31T17:02:00.000Z', valueEurCents: 9685756 } })!
-    expect([savedWords(inTime, 'snapshot'), savedLate(inTime)]).toEqual(['31 Dec 2026 (end of the year) · saved 31 Dec 2026 18:02', null])
+    const inTime = yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: '2026-12-31T23:00:02.000Z', valueEurCents: 9685756 } })!
+    expect([savedWords(inTime, 'snapshot'), savedLate(inTime)]).toEqual(['31 Dec 2026 (end of the year) · saved 1 Jan 2027 00:00', null])
+    // Saved in the evening, five hours before the end: not the end of the year.
+    const early = yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: '2026-12-31T17:02:00.000Z', valueEurCents: 9685756 } })!
+    expect([savedWords(early, 'snapshot'), savedLate(early)]).toEqual(['Saved 31 Dec 2026 18:02', null])
     // Nexus saves it itself in the first minute after midnight in Rome: that is the stock of the 31st. Twenty minutes or a day later is not.
     const at = (moment: string) => savedLate(yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: moment, valueEurCents: 9555556 } })!)
     expect(['2026-12-31T23:00:02.000Z', '2026-12-31T23:20:02.000Z', '2027-01-01T00:00:02.000Z', '2027-01-01T23:00:02.000Z'].map(at)).toEqual([null, '1 Jan 2027', '1 Jan 2027', '2 Jan 2027'])
@@ -189,13 +199,14 @@ describe('as of, layers, year-end', () => {
       amazonFba: { units: 9, valueEurCents: 21000, withoutCost: { products: 1, units: 2 }, otherConditions: [{ condition: 'UNFULFILLABLE', units: 1 }, { condition: 'INBOUND', units: 0 }] },
     })!
     expect([v.valueCents, v.byLocation[0].valueCents, v.onTopCents]).toEqual([null, null, 750])
-    expect(checkWords(v.check)).toBe('The layers hold 100 units too many (€4,636.36) and miss 7 units (€50.00; for 3 units nobody knows a cost).')
+    expect(checkWords(v.check)).toBe('100 pieces too many (€4,636.36) and 7 pieces too few (€50.00; for 3 nobody knows a cost)')
     expect(v.amazon).toEqual({ units: 9, valueCents: 21000, unitsWithoutCost: 2, others: [{ condition: 'UNFULFILLABLE', units: 1 }] })
     expect(amazonOthers(v.amazon!.others)).toBe('1 damaged')
     // A year saved before: nothing was kept, and the layers that agree say nothing.
     const old = yearEnd({ year: 2024, total: { units: 1, valueEurCents: 100 } })!
     expect([old.onTopCents, old.check, old.amazon, checkWords(old.check)]).toEqual([null, null, null, null])
     expect(checkWords({ tooMany: 0, tooManyCents: 0, missing: 0, missingCents: 0, withoutCost: 0 })).toBeNull()
+    expect(checkWords({ tooMany: 0, tooManyCents: 0, missing: 1, missingCents: 0, withoutCost: 1 })).toBe('1 piece too few (nobody knows what they cost)')
   })
 })
 

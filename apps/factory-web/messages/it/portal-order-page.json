@@ -528,6 +528,7 @@
       "title": "File",
       "info": "Ogni file di questo ordine che potete aprire. Premete un file per vederlo. Passate su un file per scaricarlo. “Scarica tutto” crea un unico file zip.",
       "empty": "Ancora nessun file: chiedetene uno o aggiungetelo.",
+      "emptyAsk": "Ancora nessun file. Potete chiederne uno.",
       "picture": "L'immagine dell'ordine…",
       "downloadAll": "Scarica tutto",
       "add": "Aggiungete un file…",

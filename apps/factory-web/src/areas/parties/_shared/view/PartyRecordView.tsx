@@ -421,7 +421,8 @@ function SupplierForm({ model, party, actions, editable }: TabProps) {
     read,
     seed: model.draft,
     of: party.id,
-    same: (field, one, other) => !(field in partyPatch(one, other)),
+    // Either way round: only the typed code is made a capital one.
+    same: (field, one, other) => !(field in partyPatch(one, other)) || !(field in partyPatch(other, one)),
     named: (field, says) => [t(`field.${field}`), partyWords(field, says, t, locale)],
     onSave: async (draft) => {
       const ok = (await actions?.onSaveParty?.(read, draft)) ?? false

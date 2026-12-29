@@ -26,7 +26,11 @@ export function useOnePress<Body, Value>(options: {
 }) {
   const [waits, setWaits] = useState(false)
   const [busy, setBusy] = useState(false)
-  const press = useRef<{ readonly body: Body; readonly key: string; open: boolean } | null>(null)
+  /**
+   * The press with all that is kept of it (whose, what was typed, what was photographed), as it was when it was made or found again. Never what
+   * the page shows now: a page that was just opened again shows nothing yet, and would keep that in its place.
+   */
+  const press = useRef<{ readonly body: Body; readonly key: string; readonly of: Pick<WaitingPress, 'person' | 'what' | 'id' | 'path' | 'name'>; readonly typed: unknown; readonly photos: readonly Blob[]; open: boolean } | null>(null)
   const going = useRef(false)
   const open = useRef(true)
   const now = useRef(options)
@@ -38,8 +42,10 @@ export function useOnePress<Body, Value>(options: {
 
   const go = useCallback(async () => {
     const sent = press.current
-    const { presses, of, typed, photos } = now.current
-    if (!sent || !of || going.current) return
+    const { presses } = now.current
+    // Only while its own person is there.
+    if (!sent || now.current.of?.person !== sent.of.person || going.current) return
+    const { of, typed, photos } = sent
     going.current = true
     setBusy(true)
     const kept = { ...of, key: sent.key, body: sent.body, typed, at: new Date().toISOString() }
@@ -71,7 +77,9 @@ export function useOnePress<Body, Value>(options: {
   const say = useCallback(
     (body: Body) => {
       if (going.current) return
-      if (!press.current?.open) press.current = { body, key: press.current && JSON.stringify(press.current.body) === JSON.stringify(body) ? press.current.key : newIdempotencyKey(), open: false }
+      const { of, typed, photos = [] } = now.current
+      if (!of) return
+      if (!press.current?.open) press.current = { body, of, typed, photos, key: press.current && JSON.stringify(press.current.body) === JSON.stringify(body) ? press.current.key : newIdempotencyKey(), open: false }
       void go()
     },
     [go],
@@ -83,9 +91,10 @@ export function useOnePress<Body, Value>(options: {
   useEffect(() => {
     const kept = person === null || what === null || id === null || press.current ? null : presses.of(person, what, id)
     if (!kept) return
+    const photos = presses.photosOf(kept.key)
     now.current.kept(kept)
     if (kept.refused !== undefined) return presses.refused(kept.key, true, kept.refused)
-    press.current = { body: kept.body as Body, key: kept.key, open: true }
+    press.current = { body: kept.body as Body, key: kept.key, of: { person: kept.person, what: kept.what, id: kept.id, path: kept.path, name: kept.name }, typed: kept.typed, photos, open: true }
     setWaits(true)
     void go()
   }, [presses, person, what, id, go])

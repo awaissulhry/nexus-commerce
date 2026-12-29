@@ -284,8 +284,8 @@
 }
 
 @media (max-width: 720px) {
-  .fw-rts-tools { flex: 1 1 100%; }
-  .fw-rts-find { flex: 1 1 auto; width: auto; }
+  .fw-rts-tools { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+  .fw-rts-find { flex: 1 1 auto; width: auto; min-width: 0; }
   .fw-rts-head { padding: 0 var(--nds-space-10); }
   .fw-rts-body { padding: var(--nds-space-10); }
 }

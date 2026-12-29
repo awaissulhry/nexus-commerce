@@ -56,7 +56,8 @@ export async function bringPhoto(client: ApiClient, base: string, photo: { reado
   }
   const { file: known, upload } = way.announced
   if (!still()) return later
-  if (!way.stored) {
+  const remembered = way.stored === true
+  if (!remembered) {
     try {
       await putToStore(upload, photo.file, (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(PHOTO_MS) }))
       way.stored = true
@@ -67,7 +68,10 @@ export async function bringPhoto(client: ApiClient, base: string, photo: { reado
     }
   }
   const done = await floorWrite(api, 'POST', `${base}/${seg(known.id)}/complete`, { schema: completed, limitMs: ANSWER_MS })
-  // The office did not find the bytes: they go again.
-  if (!done.ok && done.problem.kind === 'conflict') delete way.stored
+  // The bytes were sent on an earlier try, and the office does not find them: they go again. Sent a moment ago, its no is a no.
+  if (!done.ok && done.problem.kind === 'conflict' && remembered) {
+    delete way.stored
+    return later
+  }
   return done.ok ? { ok: true, value: { fileId: done.value.file.id } } : done
 }

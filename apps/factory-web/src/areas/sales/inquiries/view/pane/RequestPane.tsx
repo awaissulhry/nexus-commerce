@@ -406,7 +406,7 @@ function FirstWords({ model, view, actions }: { model: InquiryRecordModel; view:
       </header>
       <p className="fw-rp-first-text">{view.request || '—'}</p>
       {view.mail && (
-        <Button size="sm" variant="link" aria-expanded={original} onClick={() => setOriginal((now) => !now)}>
+        <Button className="fw-own-width" size="sm" variant="link" aria-expanded={original} onClick={() => setOriginal((now) => !now)}>
           {original ? t('pane.first.hideOriginal') : t('pane.first.original')}
         </Button>
       )}

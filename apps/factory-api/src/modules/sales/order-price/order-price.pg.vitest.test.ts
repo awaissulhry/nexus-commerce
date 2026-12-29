@@ -833,6 +833,12 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     }
     expect(await look()).toEqual([expect.objectContaining({ from: 'HAND', price: '410', seen: true })])
     expect(await inTenant(h, world, async (client) => pricesToldOf(client, await confirmed(order)))).toBeNull()
+    // Our question taken back: they may never have opened it.
+    const takenBack = await sentOrder('Made-up jackets, a question taken back')
+    const { givenId } = await setPrice(takenBack, '410')
+    await as(owner, 'POST', `${priceUrl('REQUEST', takenBack.id)}/take-back`, { givenId })
+    await setPrice(takenBack, '410', false)
+    expect(await inTenant(h, world, async (client) => pricesToldOf(client, await confirmed(takenBack)))).toBe('NOW')
     // Set without a question: they read it nowhere before the news of the order.
     const quiet = await sentOrder('Made-up jackets, a price nobody told them')
     await setPrice(quiet, '410', false)

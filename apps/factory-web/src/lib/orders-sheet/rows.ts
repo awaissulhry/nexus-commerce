@@ -112,6 +112,12 @@ export function cellValueOf(row: SheetRow, column: SheetColumnId): string {
   return ''
 }
 
+/** Where a text waits: the order by its number, else by its subject, else by its customer; the line; the column. */
+export function placeWords(row: SheetRow, column: string, lineWords: (n: number) => string): string {
+  const { order } = row
+  return [order?.number ?? (order?.subject ? `“${order.subject}”` : order?.customer?.name), row.kind === 'C' ? lineWords(row.index + 1) : null, column].filter(Boolean).join(', ')
+}
+
 /** What the cell of a typed value says in these orders; null: the order or its line is not there any more. */
 export function saysOf(orders: readonly OrdersSheetOrder[], commit: SheetCommit): string | null {
   const row = sheetRowsOf(orders, new Set(), false).find((entry) => entry.key === (commit.lineKey ?? commit.orderKey))

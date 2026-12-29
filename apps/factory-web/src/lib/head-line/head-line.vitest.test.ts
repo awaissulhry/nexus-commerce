@@ -34,6 +34,6 @@ describe('the head of a record on a phone', () => {
   it('in the office and in the portal, for the head of a record only; a jump stops below the line', () => {
     expect(read('../../shell/office/view/OfficeShellView.tsx')).toContain("useHeadLine(body, '.fw-office-page', '.fw-office-subheader', '.fw-rcf-dband, .back', model.path)")
     expect(read('../../portal/shell/view/PortalShellView.tsx')).toContain("useHeadLine(body, '.fw-ppage', '.fw-pband', '.back', model.path)")
-    expect(read('../head-room/head-room.ts')).toContain('top.dataset.line ? headRoom({ sticks: true, height: LINE_PX })')
+    expect(read('../head-room/head-room.ts')).toContain('top?.dataset.line ? { sticks: true, height: LINE_PX }')
   })
 })
