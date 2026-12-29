@@ -3,7 +3,7 @@ import { ConflictError, type Issue, saidOf } from '@nexus/factory-domain/core/er
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
-import { countsFor, leftToGive, replacesOwn, STATUS_WORDS, type SubstituteKind, type SubstitutionChange, type SubstitutionRefusal, type SubstitutionStatus } from '@nexus/factory-domain/inventory/substitutions/rules'
+import { countsFor, leftToGive, replacesOwn, STANDING_STATUSES, standsFor, STATUS_WORDS, type SubstituteKind, type SubstitutionChange, type SubstitutionRefusal, type SubstitutionStatus } from '@nexus/factory-domain/inventory/substitutions/rules'
 import type { AlternateUse } from '@nexus/factory-domain/product/bom-lines/rules'
 import type { ItemUnits, Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
@@ -307,4 +307,24 @@ export async function lineFactsOf(db: Reader, context: StockContext, header: Pic
 /** The work order's revision (the key of its BOM lines). */
 export async function revisionOf(db: Reader, workOrderId: string): Promise<string | null> {
   return (await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleRevisionId: true } }))?.styleRevisionId ?? null
+}
+
+/**
+ * What an approved substitute stands for of the plan's own material, as the pick list counts it: the work does not need that part of its own
+ * material any more. By item and colour.
+ */
+export async function insteadOf(db: Reader, workOrderId: string): Promise<(material: { readonly itemId: string; readonly itemColourId: string | null }) => Decimal> {
+  const rows = await db.materialSubstitution.findMany({ where: { workOrderId, status: { in: STANDING_STATUSES.filter((status) => status !== 'WAITING') } }, select: SUBSTITUTION_COLUMNS })
+  const instead = new Map<string, Decimal>()
+  if (rows.length > 0) {
+    const lines = new Map((await db.workOrderMaterial.findMany({ where: { workOrderId, bomLineId: { in: rows.map((row) => row.bomLineId) } }, select: { bomLineId: true, itemId: true, itemColourId: true } })).map((line) => [line.bomLineId, line]))
+    for (const view of await substitutionViews(db, rows, { requests: false })) {
+      const line = lines.get(view.line.id)
+      if (!line || !view.replaces) continue
+      const key = `${line.itemId}|${line.itemColourId ?? ''}`
+      const ownInLineColour = view.kind === 'OWN_MATERIAL' && (view.substitute.colour?.id ?? null) === line.itemColourId
+      instead.set(key, (instead.get(key) ?? ZERO).plus(standsFor({ replaces: view.replaces.quantity, left: view.left, ownInLineColour })))
+    }
+  }
+  return (material) => instead.get(`${material.itemId}|${material.itemColourId ?? ''}`) ?? ZERO
 }

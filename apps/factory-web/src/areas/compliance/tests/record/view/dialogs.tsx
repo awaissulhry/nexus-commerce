@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Lot } from '../../../../quality/_shared/lots'
 import { CheckList, Facts } from '../../../../quality/_shared/parts'
 import type { LotChecklist, LotDecision } from '../../api'
-import { CR_VI_METHODS, documentProblems, LEGAL_LIMIT, liveVerdict, mgKg, reasonProblem, resultProblems, type DocumentDraft, type ResultDraft } from '../../model'
+import { checkSaid, CR_VI_METHODS, documentProblems, LEGAL_LIMIT, liveVerdict, mgKg, reasonProblem, resultProblems, type DocumentDraft, type ResultDraft } from '../../model'
 import { FileChooser, fixOf } from '../../view/parts'
 // B-W2b-288 (FU2:03): the lab's price, typed with the result (the cost grain only).
 import { BLANK_LAB_COST, LAB_COST_NAMESPACE, labCostProblem } from '../../lab-cost/lab-cost'
@@ -361,6 +361,7 @@ export function DecideDialog({
   onClose: () => void
 }) {
   const t = useT('lab')
+  const locale = useLocale()
   const q = useT('quality')
   const [tried, setTried] = useState(false)
   useEffect(() => {
@@ -420,7 +421,7 @@ export function DecideDialog({
         {checks && (
           <>
             <p className="fw-q-hint">{checklist.ready ? t('release.ready') : t(passable ? 'release.openPassable' : 'release.open', { count: checklist.open.length })}</p>
-            <CheckList label={t('release.checksLabel')} checks={checklist.checks.map((check) => ({ id: check.code, state: check.state, name: t(`check.${check.code}`), text: check.words, fix: fixOf(check, prefix, t) }))} />
+            <CheckList label={t('release.checksLabel')} checks={checklist.checks.map((check) => ({ id: check.code, state: check.state, name: t(`check.${check.code}`), text: checkSaid(check, locale).text, fix: fixOf(check, prefix, t, locale) }))} />
           </>
         )}
         {held && <Banner tone="warning" title={held} />}

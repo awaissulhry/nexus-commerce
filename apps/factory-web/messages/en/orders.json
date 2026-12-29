@@ -554,7 +554,8 @@
       "go": "Ship here",
       "pick": "Pick an address",
       "same": "The order ships there already",
-      "none": "No other delivery address of {customer}: add one on the customer.",
+      "none": "{customer} has no other delivery address.",
+      "add": "Add it to the customer",
       "only": "{customer}'s own delivery addresses only"
     }
   },
@@ -792,7 +793,7 @@
       "held": {
         "noRight": "Making a shipment needs the warehouse's shipping right",
         "nothing": "No released garment waits to ship: quality releases the garments first",
-        "shipToFollows": "The delivery address is still to follow: give it under Order facts › Ship to first, then the shipment takes it"
+        "shipToFollows": "The delivery address is still to follow: press Ship… and type it there."
       }
     },
     "alsoCarries": "Also carries {number}",

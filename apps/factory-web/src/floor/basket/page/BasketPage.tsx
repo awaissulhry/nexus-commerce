@@ -440,6 +440,7 @@ export function BasketPage({ code }: { readonly code: string }) {
 
   /** What the Undo bar names of a Done (where it was → the next, or Ready to ship; the basket's picture) — a Done, or one signed. */
   const doneWayOf = (view: BasketView, fromDept: Department | null): DoneWay => ({
+    bundleId: view.basket.id,
     code: view.basket.code,
     from: fromDept,
     to: nextDept,

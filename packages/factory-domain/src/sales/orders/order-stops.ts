@@ -61,6 +61,7 @@ export const ORDER_STOP_WORDS = Object.freeze({
   addressesLater: 'The customer has no address yet: add one, or go on and give it later (the shipment asks for the delivery address, the invoice for its own).',
   /** The shipment of an order whose delivery address is still to follow, none chosen. */
   shipToFollows: "The order's delivery address is still to follow: choose one of the customer's addresses.",
+  shipToFollowsIt: "L'indirizzo di consegna dell'ordine è ancora da dire: scegli uno degli indirizzi del cliente.",
   /** A17 at the invoice: the order was made without the PO number its customer's terms want. */
   poToFollow: (number: string): string => `Order ${number}: the customer's order number is still to follow.`,
 })

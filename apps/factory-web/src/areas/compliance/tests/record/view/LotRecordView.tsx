@@ -13,6 +13,7 @@ import type { LabResult, LotDecision, LotDetail, LotDocument } from '../../api'
 import {
   blankDocument,
   blankResult,
+  checkSaid,
   crViWord,
   decisionHeld,
   decisionsFor,
@@ -557,7 +558,7 @@ function ReleaseTab({ model, detail, heldText, docHeld, onDecide, onAdd, onDownl
           }
         >
           {open ? (
-            <CheckList label={t('release.checksLabel')} checks={checklist.checks.map((check) => ({ id: check.code, state: check.state, name: t(`check.${check.code}`), text: check.words, fix: fixOf(check, model.prefix, t) }))} />
+            <CheckList label={t('release.checksLabel')} checks={checklist.checks.map((check) => ({ id: check.code, state: check.state, name: t(`check.${check.code}`), text: checkSaid(check, locale).text, fix: fixOf(check, model.prefix, t, locale) }))} />
           ) : (
             <p className="fw-q-hint">{t(`release.final.${lot.qualityStatus}`)}</p>
           )}

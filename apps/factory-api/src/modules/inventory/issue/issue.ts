@@ -309,7 +309,8 @@ export async function issueInCommand(
   // command checked it); inventory.issue unless named.
   // owr-ov-f: `overrides` = the caller's route offers "Do it anyway…" (the office's issue route): the stops its person may pass
   // are warnings, passed with body.override; left out, every stop is a refusal as before.
-  options: { readonly shade?: boolean; readonly plannedAs?: string; readonly permission?: Permission; readonly overrides?: boolean } = {},
+  // `used` = it is used already (who cut it says how much): more than the plan is what happened, kept with these words, and asks no right.
+  options: { readonly shade?: boolean; readonly plannedAs?: string; readonly permission?: Permission; readonly overrides?: boolean; readonly used?: string } = {},
 ): Promise<IssueResult> {
   const context = contextOf(tools)
   const workOrder = await lockedWorkOrder(tools, workOrderId)
@@ -374,7 +375,7 @@ export async function issueInCommand(
     hide: hide ? { code: hide.code, state: hide.state } : null,
     onHand: onHand.toFixed(4),
     requested: requested?.baseQuantity ?? null,
-    overIssueReason: reason,
+    overIssueReason: reason ?? options.used ?? null,
     ppe: item.isPpeComponent,
     passable: {
       lateIssue: mayPass(INVENTORY_ISSUE_OVERRIDE),
@@ -390,7 +391,7 @@ export async function issueInCommand(
   }
   checks.push(...decision.warnings)
   // Off the plan (F27), the override's reason is the over-issue's.
-  const overReason = reason ?? (decision.overIssue ? body.override?.reason.trim() || null : null)
+  const overReason = reason ?? options.used ?? (decision.overIssue ? body.override?.reason.trim() || null : null)
   // B-W2b-100 (SCM-206): one shade lot per order, checked against what the work order holds and has reserved of the leather.
   let shadeOverride: string | null = null
   if (hide && options.shade !== false) {

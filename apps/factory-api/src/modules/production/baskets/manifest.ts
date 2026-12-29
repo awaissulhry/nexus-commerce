@@ -73,6 +73,9 @@ export const manifest = defineManifest({
   // device's site; the handler calls the card (the brand wall) and asks need to know for a restricted order (./design.ts) ----
   'POST /production/baskets/:bundleId/measures': { audiences: ['floor'], permission: 'floor.work', scope: 'record' },
   'GET /production/baskets/:bundleId/design': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
+  // "All used?" where the basket was cut: asked once, after its Done; who reports the basket says it (./used.ts).
+  'GET /production/baskets/:bundleId/used': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
+  'POST /production/baskets/:bundleId/used': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
   // ---- end owr-s5-20 ----
   // ---- owr-s5-c15-fold (BLOCKS.md C12, C13, C19; the Owner's override rule of 12-03): a hold passed for one basket, a first piece's run
   // let go on. The kind of stop decides the right (quality.holds.pass / production.holds.pass / quality.firstpiece.override on the

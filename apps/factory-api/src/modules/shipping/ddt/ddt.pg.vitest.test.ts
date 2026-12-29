@@ -250,6 +250,26 @@ describe('the preview (no number used)', () => {
     expect((await series()).next).toBe(before.next)
     expect(await admin('SELECT 1 FROM "Ddt" WHERE "shipmentId" = $1', [sh2()])).toEqual([])
   })
+
+  it("an order taken before its customer had an address: the document names them as they are today", async () => {
+    const [order] = await admin<{ id: string; partyId: string; billTo: Json }>('SELECT o.id, o."partyId", o."billTo" FROM "SalesOrder" o JOIN "Shipment" s ON s."salesOrderId" = o.id WHERE s.id = $1', [sh2()])
+    const kept = await admin<{ id: string; status: string; bill: boolean; ship: boolean }>('SELECT id, status::text, "isDefaultBillTo" AS bill, "isDefaultShipTo" AS ship FROM "PartyAddress" WHERE "partyId" = $1', [order!.partyId])
+    const { address: _address, country: _country, ...withoutAddress } = order!.billTo
+    const recipientNow = async () => ok('viewer', 'POST', `/shipping/shipments/${sh2()}/ddt/preview`, {})
+    await admin('UPDATE "SalesOrder" SET "billTo" = $2 WHERE id = $1', [order!.id, JSON.stringify(withoutAddress)])
+    // The customer's usual invoice address of today.
+    const today = await recipientNow()
+    expect(today.problems).toEqual([])
+    expect(today.draft.recipient).toMatchObject({ name: 'Seed Customer One S.r.l.', address: { line1: 'Via Esempio 10' } })
+    // The customer has none: the document says so, and where it goes.
+    await admin(`UPDATE "PartyAddress" SET status = 'ARCHIVED', "isDefaultBillTo" = false, "isDefaultShipTo" = false WHERE "partyId" = $1`, [order!.partyId])
+    const none = await recipientNow()
+    expect(none.problems).toEqual([{ path: 'shipment/recipient/address', message: expect.stringContaining('Add it to the customer') }])
+    // Nothing of the order changed, and the order that has its address keeps it, whatever the customer has today.
+    await admin('UPDATE "SalesOrder" SET "billTo" = $2 WHERE id = $1', [order!.id, JSON.stringify(order!.billTo)])
+    expect((await recipientNow()).draft.recipient.address).toMatchObject({ line1: 'Via Esempio 10' })
+    for (const row of kept) await admin('UPDATE "PartyAddress" SET status = $2::"MasterStatus", "isDefaultBillTo" = $3, "isDefaultShipTo" = $4 WHERE id = $1', [row.id, row.status, row.bill, row.ship])
+  })
 })
 
 describe('issuing (gapless per company and year)', () => {

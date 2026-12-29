@@ -11,6 +11,7 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { buildApp } from '../../../core/app'
 import { needsOf } from '../warehouse-phone/give'
+import { stillNeeds } from '../stock-now/give'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type RequestContext, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
@@ -389,6 +390,9 @@ describe('use a substitute (MES-139; PK1:01)', () => {
     const walk = async () => {
       const { stops, workOrders } = await ok('picker', 'GET', `/inventory/pick-lists/work-orders/${W.wo1}`)
       const line = workOrders[0].lines.find((entry: Json) => entry.itemCode === 'SEED-PRO-300')
+      // The windows that give material count the same as the pick list, at every step.
+      const needs = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: PEOPLE.boss }, (client) => stillNeeds(client, { id: W.wo1, siteId: A.siteA1 }, I.protector, null))
+      expect(needs.toFixed(4)).toBe(line.toPick)
       return { substituted: line.substituted, toPick: line.toPick, stops: stops.filter((stop: Json) => stop.source === 'SUBSTITUTE' && stop.itemCode === 'SEED-PRO-310').map((stop: Json) => stop.quantity) }
     }
     const give = async (quantity?: string) => ok('boss', 'POST', `/inventory/substitutions/${protectorSub.id}/issue`, { version: (await seen()).version, ...(quantity ? { quantity } : {}) }, 201)
