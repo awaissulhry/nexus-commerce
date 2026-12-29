@@ -29,6 +29,10 @@ export interface LendWindowModel {
   readonly draft: LendDraft | null
   /** The home team's name; null for a shared worker (no home team). */
   readonly homeName: string | null
+  /** The teams or the loan that runs could not be read. */
+  readonly unread?: boolean
+  /** They are being read. */
+  readonly reading?: boolean
   /** owr-s3-fin2 (teams.js:105): the loan that runs (or is planned) — to which team, until which day; null: none. Absent: none. */
   readonly running?: { readonly to: string; readonly until: string } | null
   /** The teams a person may be lent to, each with its baskets in work (null: a small team, no figure). */
@@ -51,6 +55,7 @@ export interface LendWindowActions {
   readonly onPress: (teamId: string, until: LendUntil) => void
   /** owr-s3-fin2 (teams.js:109): "Back to the home team now". */
   readonly onBack?: () => void
+  readonly onRetry?: () => void
 }
 
 /** The prototype's order: "Until that day" first, then the three short ones. */
@@ -77,7 +82,7 @@ export function LendWindow({ model, actions }: { model: LendWindowModel; actions
           <span className="fw-tm-col-t">
             <b>{draft.name}</b>
             <span className="fw-tm-col-sub">
-              {model.homeName ? t('lend.home', { team: model.homeName }) : t('lend.homeNone')}
+              {model.homeName ? t('lend.home', { team: model.homeName }) : draft.homeTeamId ? null : t('lend.homeNone')}
               {/* owr-s3-fin2 (audit row 18; teams.js:105): " · on loan to X until D" */}
               {model.running ? t('lend.onLoanTo', { team: model.running.to, date: model.running.until }) : null}
             </span>
@@ -95,7 +100,21 @@ export function LendWindow({ model, actions }: { model: LendWindowModel; actions
           </label>
         </div>
         <h3 className="fw-tm-h3">{t('lend.to')}</h3>
-        {model.teams.length === 0 ? (
+        {model.unread ? (
+          <Banner
+            tone="warning"
+            title={t('lend.unread')}
+            action={
+              <Button size="sm" onClick={() => actions.onRetry?.()}>
+                {t('lend.again')}
+              </Button>
+            }
+          />
+        ) : model.reading ? (
+          <p className="fw-tm-quiet" role="status">
+            {t('lend.reading')}
+          </p>
+        ) : model.teams.length === 0 ? (
           <p className="fw-tm-quiet">{t('lend.noOther')}</p>
         ) : (
           <ul className="fw-tm-lend-teams">

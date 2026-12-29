@@ -1,4 +1,5 @@
 {
+  "noSiteYours": "Non hai nessuna sede dove lavorano squadre.",
   "head": {
     "teams_one": "{count} squadra",
     "teams_other": "{count} squadre",
@@ -79,6 +80,9 @@
     "onLoan": "in prestito"
   },
   "lend": {
+    "unread": "Non è stato possibile leggere le squadre, o dove lavora ora questa persona. Riprova.",
+    "reading": "Lettura delle squadre…",
+    "again": "Riprova",
     "title": "Presta {name}",
     "home": "Squadra di casa: {team}",
     "homeNone": "Squadra di casa: nessuna (un operaio condiviso)",

@@ -4,7 +4,6 @@
   "GET /local/mailbox · no such route · areas/me/mailbox/api.ts",
   "GET /portal/returns/grid · query .tab is \"ASKED\": not one of its words · lib/returns-grid/api.ts",
   "GET /production/calls/phone/shown · no such route · sw/push.ts",
-  "GET /production/teams/board · query .siteId is needed and does not come · areas/production/teams/api.ts",
   "GET /sales/returns/grid · query .tab is \"WAITING\": not one of its words · lib/returns-grid/api.ts",
   "LATER floor.suggestion · body .kind comes empty (null) · floor/me/api.ts",
   "LATER product.change.report · body comes empty (null) · floor/tasks/instructions/Instructions.tsx",
