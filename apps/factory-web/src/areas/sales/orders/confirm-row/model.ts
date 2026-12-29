@@ -65,6 +65,8 @@ export interface LineEntry {
   readonly unitPrice: string
   /** Its product and colour are asked here. */
   readonly open: boolean
+  /** Its product was picked on this very line. */
+  readonly picked?: boolean
 }
 /** One new product of this customer: the lines of its group are made with it. */
 export interface NewProductEntry {
@@ -338,3 +340,16 @@ export const NOTHING_TYPED: LinesEntry = Object.freeze({ lines: {}, products: {}
 /** Another product, or a new one: its colour is asked anew. "An existing product" takes the first one of close words. */
 export const withMake = (entry: LineEntry, ask: LineAsk, make: LineEntry['make']): LineEntry => ({ ...entry, make, colour: null, styleId: make === 'OLD' ? (entry.styleId ?? ask.close[0]?.styleId ?? null) : entry.styleId })
 export const withStyle = (entry: LineEntry, styleId: string): LineEntry => ({ ...entry, styleId: styleId || null, colour: null })
+/**
+ * The product of one line is picked: the lines after it with the same words, whose product nobody picked yet, go with it, so two sizes of one jacket
+ * are answered once. A line that was picked by hand stays, and so do the lines before; colour, size, pieces and price are each line's own.
+ */
+export function pickedWith(asks: readonly LineAsk[], lines: LinesEntry['lines'], ask: LineAsk, change: (entry: LineEntry, ask: LineAsk) => LineEntry): Record<string, LineEntry> {
+  const at = asks.findIndex((other) => other.id === ask.id)
+  const out: Record<string, LineEntry> = { [ask.id]: { ...change(lines[ask.id]!, ask), picked: true } }
+  for (const other of asks.slice(at + 1)) {
+    const entry = lines[other.id]
+    if (entry && entry.open && !entry.picked && groupOf(other) === groupOf(ask)) out[other.id] = change(entry, other)
+  }
+  return out
+}

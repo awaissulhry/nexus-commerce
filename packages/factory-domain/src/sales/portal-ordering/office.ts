@@ -240,19 +240,22 @@ export type AcceptPlan =
 
 const trimmedOrNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
-/** The note of an order (or quote) line made from a described or made-to-measure line: where it came from, never a person's name. */
-export function mappedLineNote(number: string | null, line: AcceptLineFacts, as: AcceptAs = 'QUOTE'): string {
-  const head = `${number ? `Request ${number}` : 'The request'}, line ${line.seq} (${line.kind === 'MADE_TO_MEASURE' ? 'made to measure' : 'described'})`
-  const parts = [line.ownWords ? `${head}: ${line.ownWords}` : head]
-  if (line.colourText) parts.push(`Colours: ${line.colourText}`)
-  if (line.byPerson) parts.push(line.peopleSizes.length > 0 ? `People: ${line.peopleSizes.length} on the request (their names stay there)` : 'People: in the measurement sheet on the request')
-  if (line.note && as === 'QUOTE') parts.push(`Customer's note: ${line.note}`) // s2-lines-tabs: an order line keeps it as customerNote
-  // od-s s.4: the open choices as words ("Leather: Cowhide or Kangaroo — not decided yet"), trimmed with the rest.
-  return withChoicesWords(parts.join(' · '), line.choices ?? null, ACCEPT_MAP_LIMITS.note)!
+/**
+ * The note of an order's or an offer's line made from a request's: the customer's own words, colour and what is still open, never a person's
+ * name. An offer is the customer's paper (their language), an order is read in the house and on the floor (the house's): neither says our number
+ * of the request nor how the program calls the line, its page does. An order keeps the customer's own note apart (`customerNote`). null: nothing.
+ */
+export function lineNoteOf(line: AcceptLineFacts, language: 'it' | 'en', as: AcceptAs): string | null {
+  const it = language === 'it'
+  const people = line.peopleSizes.length
+  const own = line.kind === 'CATALOGUE' ? [] : [
+    line.ownWords,
+    line.colourText ? `${it ? 'Colore' : 'Colour'}: ${line.colourText}` : null,
+    line.byPerson ? (people > 0 ? (it ? `Per ${people} ${people === 1 ? 'persona' : 'persone'}` : `For ${people} ${people === 1 ? 'person' : 'people'}`) : it ? 'Persone: nella scheda misure' : 'People: in the measurement sheet') : null,
+  ]
+  const parts = [...own, as === 'QUOTE' ? trimmedOrNull(line.note) : null].filter((part): part is string => part !== null && part.trim() !== '')
+  return withChoicesWords(parts.length > 0 ? parts.join(' · ') : null, line.choices ?? null, ACCEPT_MAP_LIMITS.note, language)
 }
-
-/** od-s s.4: a catalogue line's own note on the line made from it, with its open choices as words (null: neither); s2-lines-tabs: an ORDER line's without the customer's note (customerNote). */
-export const catalogueLineNote = (line: Pick<AcceptLineFacts, 'note' | 'choices'>, as: AcceptAs = 'QUOTE'): string | null => withChoicesWords(as === 'QUOTE' ? line.note : null, line.choices ?? null, ACCEPT_MAP_LIMITS.note)
 /** s2-lines-tabs: the customer's note of a line made an order line (1000 characters, as a draft line's). */
 const customerNoteOf = (line: Pick<AcceptLineFacts, 'note'>, as: AcceptAs): { customerNote?: string | null } => (as === 'ORDER' ? { customerNote: trimmedOrNull(line.note) } : {})
 
@@ -311,7 +314,10 @@ export function acceptPlanOf(input: {
    * total's none) and its count (`pieces`). Else such a row is held, or refused, as before. Never a QUOTE.
    */
   readonly sizesToFollow?: boolean | undefined
+  /** The language of who reads its lines: an offer's customer, or our house (`lineNoteOf`). */
+  readonly language?: 'it' | 'en' | undefined
 }): AcceptPlan {
+  const noteOf = (line: AcceptLineFacts): string | null => lineNoteOf(line, input.language ?? 'en', input.as)
   const issues: Issue[] = []
   const byId = new Map(input.lines.map((line) => [line.id, line]))
   const isCustom = (line: AcceptLineFacts): boolean => line.kind !== 'CATALOGUE'
@@ -377,7 +383,7 @@ export function acceptPlanOf(input: {
       const sizes = line.sizes.length > 0 ? line.sizes : sizesOfPeople(line.peopleSizes)
       // owr-s2-ov2b: a counted row taken as it is keeps its count (the sizes known so far are its size rows).
       const pieces = completeLine(line) ? undefined : (countOfRow(line) ?? undefined)
-      planned.push({ requestLineId: line.id, requestSeq: line.seq, kind: line.kind, styleId: line.styleId!, colourwayId: line.colourwayId!, sizes, unitPrice: prices.get(line.id), description: null, note: isCustom(line) ? mappedLineNote(input.number, line, input.as) : catalogueLineNote(line, input.as), at: `request/lines/${line.seq}`, ...(pieces !== undefined ? { pieces } : {}), ...customerNoteOf(line, input.as) })
+      planned.push({ requestLineId: line.id, requestSeq: line.seq, kind: line.kind, styleId: line.styleId!, colourwayId: line.colourwayId!, sizes, unitPrice: prices.get(line.id), description: null, note: noteOf(line), at: `request/lines/${line.seq}`, ...(pieces !== undefined ? { pieces } : {}), ...customerNoteOf(line, input.as) })
       continue
     }
     const { entry, index } = mapped.get(line.id)!
@@ -414,7 +420,7 @@ export function acceptPlanOf(input: {
         sizes,
         unitPrice: into.unitPrice,
         description: trimmedOrNull(into.description),
-        note: trimmedOrNull(into.note) ?? (isCustom(line) ? mappedLineNote(input.number, line, input.as) : catalogueLineNote(line, input.as)),
+        note: trimmedOrNull(into.note) ?? noteOf(line),
         at,
         ...(pieces !== undefined ? { pieces } : {}), // owr-s2-ov2b
         ...customerNoteOf(line, input.as), // s2-lines-tabs

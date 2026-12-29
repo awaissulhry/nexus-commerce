@@ -115,3 +115,7 @@ export function sendItems(check: Pick<SendCheck, 'checks'>, t: Translate, tabHre
   const passing: SendCheckItem[] = PASSING_CHECKS.filter((entry) => !entry.codes.some((code) => codes.has(code))).map((entry) => ({ id: `pass-${entry.id}`, state: 'passes', label: t(`check.pass.${entry.id}`) }))
   return [...wall, ...failing, ...passing]
 }
+
+/** Why the PDF cannot be made yet: what the quote lacks, else what the company's own letterhead lacks. */
+export const pdfNeedsKey = (paths: readonly string[]): 'docs.problem.needs' | 'docs.problem.company' =>
+  paths.length > 0 && paths.every((path) => path.startsWith('company')) ? 'docs.problem.company' : 'docs.problem.needs'

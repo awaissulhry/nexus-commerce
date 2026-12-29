@@ -310,7 +310,7 @@ function Page() {
         </span>
       )}
 
-      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} party={shown.party ?? null} product={shown.product} onStarted={(id) => router.push(`${model.prefix}/sales/orders/new?draft=${encodeURIComponent(id)}`)} companyId={model.companyId} onClose={close} onDone={done} />}
+      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} party={shown.party ?? null} product={shown.product} onStarted={(id) => router.push(`${model.prefix}/sales/orders/new?draft=${encodeURIComponent(id)}&tab=lines${shown.product ? '' : '&add=1'}`)} companyId={model.companyId} onClose={close} onDone={done} />}
       {shown?.kind === 'delete' && <DeleteDraftsWindow rows={shown.rows} onClose={close} onDone={done} />}
       {shown?.kind === 'asks' && <AsksWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />}
       {shown?.kind === 'review' && <ReviewChangeWindow row={shown.row} lineId={shown.lineId} sizes={shown.sizes} onClose={close} onDone={done} /* owr-s2-42 item 4: the order page’s ONE window */ />}

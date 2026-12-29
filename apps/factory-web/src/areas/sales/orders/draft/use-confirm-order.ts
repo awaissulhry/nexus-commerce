@@ -16,7 +16,7 @@ import { readOtherRows, type ConfirmAnswer, type ConfirmBody, type OtherRows } f
 import { confirmBodyOf, confirmHeldOf, linesAskedOf, promiseProblemOf, promiseStartOf } from './confirm-model'
 import { lookAtConfirm, type Ahead, type ConfirmLook, type Question, type SizeAsked } from './look-api'
 import { addressesNamed, unreadAddressesOf } from './new-addresses'
-import { answersBody, NO_ANSWERS, openCount, questionsShown, sizeKey, sizesShown, withLate, type ConfirmAnswers, type Pick as SizePicked } from './questions'
+import { answersBody, NO_ANSWERS, offerAnswers, openCount, questionsShown, sizeKey, sizesShown, withLate, type ConfirmAnswers, type Pick as SizePicked } from './questions'
 
 /** A Confirm as it went: its body, and which line stands at each place of it (a refusal names the place). */
 interface SentConfirm {
@@ -207,7 +207,10 @@ export function useConfirmOrder(input: {
         done(answer.made)
       },
       (error: unknown) => {
-        const late = lateQuestionsOf(error, confirm.body.override?.codes ?? [])
+        const met = lateQuestionsOf(error, confirm.body.override?.codes ?? [])
+        // What the window asked or said already and the server says again is no new question: then it is said that it did not go.
+        const before = latest.current.state?.look?.questions ?? []
+        const late = met && met.some((question) => !before.some((own) => own.code === question.code)) ? met : null
         const unread = unreadAddressesOf(error)
         // gh-s1-quote (glitch hunt 12-07, D6): our own words per kind (the API's message is English, for logs); a conflict reads the
         // draft again, so the next Confirm sends its new version.
@@ -235,7 +238,7 @@ export function useConfirmOrder(input: {
       if (now.look === null || now.reading || now.look.held !== null || openCount(now.sizes, questionsShown(now.look, now.answers, now.sizes), now.answers) > 0) return
       const { body, sent } = confirmBodyOf(asked, typed, known, current.seesPrices)
       const answers = answersBody(now.look, now.sizes, now.answers)
-      run({ body: { ...body, ...addressesNamed(now.addresses), as, ...(as === 'QUOTE' ? { ...(answers.sizePicks ? { sizePicks: answers.sizePicks } : {}) } : answers), promiseDate: now.noDate ? null : now.promise.trim() }, sent })
+      run({ body: { ...body, ...addressesNamed(now.addresses), as, ...(as === 'QUOTE' ? offerAnswers(answers) : answers), promiseDate: now.noDate ? null : now.promise.trim() }, sent })
     },
     [today, run],
   )

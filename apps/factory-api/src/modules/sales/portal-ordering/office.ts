@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DISCARD_WORDS } from '@nexus/factory-domain/sales/portal-ordering/discard'
 import { dropEmptyRowsInCommand, filledByMap, valuedLines } from './empty-rows' // s2-grid (N3)
-import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, wordsOfRefusal } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, NO_ROWS, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -68,6 +68,11 @@ import { ownPriceView } from './people'
 // od-s s.4 (order start): Still open on the office's drafts; Confirm = send (if still a draft) + the accept, in ONE command.
 import type { ConfirmTyped, StillOpen } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { confirmHeldWords } from '@nexus/factory-domain/sales/portal-ordering/still-open'
+import { agreedOrListPrices } from '../../pricing/agreed-or-list'
+import { agreedOnBasis } from '../../pricing/on-basis'
+import { quotePartyOf } from '../quotes/store'
+import { companyLanguageOf } from '../../product/style-texts/texts'
+import { languageOfParty } from '../../../platform/portal/product-name'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { materialOf } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: an older line's leather from its material choice; owr-b-83 (F16, S7): its name
@@ -793,7 +798,7 @@ function acceptMapOf(lines: readonly LineRow[], people: readonly PersonRow[]): {
 /**
  * owb-of-wf4 (walk fix, the Owner 2026-11-30 "Follow the design"): OUR price typed by hand on a request line (`handUnitPrice`, the
  * office's Prices sheet, before Confirm) is the price the office typed for it — an ORDER takes it as the order line's price (the
- * manual order prices a typed price HAND, with the agreed price it knows): a row made as it is takes it unless the body types its
+ * manual order prices a typed price HAND, with the agreed price it knows), and an offer as its line's price: a row made as it is takes it unless the body types its
  * own (`body.lines`); a row mapped into ONE style line takes it there unless that line has its own; a row made into several lines
  * keeps the body's (one typed price per made line is the window's). `carried`: what it took (the accept's audit, the price grain).
  */
@@ -813,8 +818,15 @@ function handPricesOf(read: readonly LineRow[], facts: readonly AcceptLineFacts[
   return { lines, map, carried }
 }
 
-/** S4-B1 (lean pick, words only): the customer's note reaches the office-only internal note labelled, never as the office's own. */
-const customerNoteWords = (number: string | null, note: string | null): string | null => (note ? `Customer's note (order request ${number ?? 'without a number'}): ${note}` : null)
+/** The language the house reads: its company's. */
+const houseLanguage = async (db: Reader, row: Pick<RequestRow, 'companyId'>): Promise<'it' | 'en'> => ((await companyLanguageOf(db, row)) === 'it' ? 'it' : 'en')
+
+/** Where it came from, on the office's own note: the request, and the customer's note labelled as theirs, never as the office's own (S4-B1). */
+const cameFromWords = (row: Pick<RequestRow, 'number' | 'note'>, language: 'it' | 'en'): string => {
+  const number = row.number === null ? '' : ` ${row.number}`
+  if (row.note) return language === 'it' ? `Nota del cliente (richiesta d'ordine${number}): ${row.note}` : `Customer's note (order request${number}): ${row.note}`
+  return language === 'it' ? `Richiesta d'ordine${number}.` : `Order request${number}.`
+}
 
 /** owr-s2-ov2a (A12): a made-to-measure row may be made an order — its MTM_AS_ORDER passed with a reason (the Confirm asks it first). */
 const mtmAsOrderPassed = (body: AcceptBody): boolean => overrideOutcome([{ code: MTM_AS_ORDER, words: MTM_AS_ORDER, overridable: true }], body.override).refused.length === 0
@@ -833,9 +845,9 @@ async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, a
   const read = await readLines(db, [current.id])
   const facts = acceptFactsOf(read, await readPeople(db, [current.id]), body.madeColours)
   const sizesToFollow = asking || sizesToFollowPassed(body) // owr-s2-ov2b
-  const hand = body.as === 'ORDER' ? handPricesOf(read, facts, body, sizesToFollow) : { lines: [], map: body.map ?? [], carried: [] } // owb-of-wf4: an order takes our typed prices
+  const hand = handPricesOf(read, facts, body, body.as === 'ORDER' && sizesToFollow) // our typed prices: an order takes them, and so does an offer
   const mtm = body.as === 'ORDER' ? mtmAsOrderCheck(facts) : null
-  const planned = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)), sizesToFollow })
+  const planned = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)), sizesToFollow, language: body.as === 'QUOTE' ? await languageOfParty(db, current.partyId) : await houseLanguage(db, current) })
   return { read, hand, ...(await onItsScale(db, planned, body.as, body.sizePicks ?? [])), mtm }
 }
 
@@ -884,7 +896,6 @@ async function leathersOf(db: Reader, plan: Extract<AcceptPlan, { kind: 'PLAN' }
  */
 async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<AcceptPlan, { kind: 'PLAN' }>, read: readonly LineRow[], body: AcceptBody, now: Date): Promise<ManualOrderBody> {
   const requested = dayText(current.requestedDate)
-  const customerNote = customerNoteWords(current.number, current.note) // S4-B1
   const shipTo = current.shipToAddressId ? await db.partyAddress.findFirst({ where: { id: current.shipToAddressId, partyId: current.partyId }, select: { status: true } }) : null
   const leathers = await leathersOf(db, plan, read)
   return {
@@ -895,7 +906,7 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
     promiseDate: body.promiseDate ?? null,
     ...(shipTo?.status === 'ACTIVE' ? { shipToAddressId: current.shipToAddressId } : {}),
     // S4-B1 (od-s s.4): the customer's note labelled as theirs (the customer keeps reading it on its request).
-    internalNote: customerNote ? customerNote.slice(0, 4000) : `Order request ${current.number}.`,
+    internalNote: cameFromWords(current, await houseLanguage(db, current)).slice(0, 4000),
     // B-CP-077: every planned line (a catalogue line as it is; a mapped line as the office made it), in the request's order.
     // owr-s4-1: a catalogue line's leather goes with it as its option (the order line's leather IS its option row), so the
     // manual order prices it with the one price function (orders/pricing newLineDraft: AGREED, or HAND when the office typed a price).
@@ -936,7 +947,6 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
   let quoteId: string | null = null
   let made: { number: string; dropped: Dropped[]; warnings: Words[] }
   const requested = dayText(current.requestedDate)
-  const customerNote = customerNoteWords(current.number, current.note) // S4-B1
   if (body.as === 'ORDER') {
     // owr-s2-ov2a: the override goes with the order it makes — S4's A20 / A21 stops pass there (makeManualOrderInCommand).
     const order: ManualOrderBody = { ...(await orderBodyOf(tx, current, plan, read, body, now)), override: body.override }
@@ -991,7 +1001,22 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
   } else {
     const party = await tx.party.findUniqueOrThrow({ where: { id: current.partyId }, select: { language: true, paymentTermsId: true, paymentTerms: true, defaultDepositPct: true } })
     // S4-B2 (od-s s.4): the quote keeps the customer's note and the date they want in its internal note (the office promises).
-    const quoteNote = [customerNote ?? `Order request ${current.number}.`, ...(requested !== null ? [`Wanted by ${requested}`] : [])].join(' · ').slice(0, 4000)
+    const house = await houseLanguage(tx, current)
+    const quoteNote = [cameFromWords(current, house), ...(requested !== null ? [house === 'it' ? `Lo vuole entro il ${requested.split('-').reverse().join('/')}` : `Wanted by ${requested}`] : [])].join(' · ').slice(0, 4000)
+    const leathers = await leathersOf(tx, plan, read)
+    const agreed = await agreedOrListPrices(tx, {
+      companyId: current.companyId,
+      partyId: current.partyId,
+      day: await companyDay(tx, current.companyId, now),
+      chain: [], // the list is the quote's own
+      lines: plan.lines.map((line, place) => ({ id: String(place), styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: leathers[place] ?? null, pieces: line.sizes.reduce((sum, size) => sum + size.quantity, 0) })),
+    })
+    // An agreed price is without VAT: a private customer's offer shows prices with it.
+    const buyer = await quotePartyOf(tx, current.partyId, now, current.companyId)
+    const agreedOf = (place: number): string | undefined => {
+      const price = agreed.get(String(place))
+      return price && buyer ? agreedOnBasis(price.unitPrice, buyer.profile?.taxMode ?? null, buyer) : undefined
+    }
     const outcome = await duplicateInto(
       tools,
       {
@@ -1011,12 +1036,14 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
         termsVersion: null,
         depositPct: party.defaultDepositPct === null ? null : party.defaultDepositPct.toString(),
         depositKind: null,
-        // A line priced at the list (the price shown) takes the customer's list price today; one with no price shown is 0
-        // until the office types it on the quote. B-CP-077: a mapped line has no price shown; each planned line goes by its
-        // place in the plan (1, 2, …), and what the copy leaves out is said by the request's own line number below.
+        // The price the office typed for a line, else the one agreed with this customer. A line priced at the list (the price shown)
+        // takes the customer's list price today; one with no price at all is 0 until the office types it on the quote. B-CP-077: a
+        // mapped line has no price shown; each planned line goes by its place in the plan (1, 2, …), and what the copy leaves out is
+        // said by the request's own line number below.
         lines: plan.lines.map((line, place) => {
+          const own = line.unitPrice ?? agreedOf(place)
           const shown = priceText((line.kind === 'CATALOGUE' ? priceOrNull(byId.get(line.requestLineId)!.unitPriceShown) : null) ?? '0')
-          return { seq: place + 1, kind: 'SIZE_GRID' as const, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, unitPrice: shown, listUnitPrice: shown, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: null })) }
+          return { seq: place + 1, kind: 'SIZE_GRID' as const, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, ...(own === undefined ? { unitPrice: shown, listUnitPrice: shown } : { unitPrice: priceText(own), listUnitPrice: null }), sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: null })) }
         }),
       },
       { customerRef: current.customerRef, internalNote: quoteNote },
@@ -1285,8 +1312,12 @@ async function confirmHold(db: Reader, row: RequestRow, body: AcceptBody): Promi
   // owr-s2-ov2b (BLOCKS A11, A13): nor for the pieces by size of a row with its count (its people, or its total) — "Sizes to follow"
   // is the order's warning (SIZES_TO_FOLLOW, asked in the Confirm's ONE 409); a row with no count at all stays held (a line has a piece).
   const counted = new Set(acceptFactsOf(lines, people).filter((line) => countOfRow(line) !== null).map((line) => line.seq))
-  const open = body.as === 'ORDER' ? { ...draft, items: draft.items.filter((item) => item.kind !== 'SHIP_TO' && !(item.kind === 'PIECES' && item.seq !== null && counted.has(item.seq))) } : draft
-  const words = confirmHeldWords(open, lines.length)
+  // An offer is made without an address too: its own page asks it before it is sent. One that is named and cannot be used holds it.
+  const open =
+    body.as === 'ORDER'
+      ? { ...draft, items: draft.items.filter((item) => item.kind !== 'SHIP_TO' && !(item.kind === 'PIECES' && item.seq !== null && counted.has(item.seq))) }
+      : { ...draft, items: draft.items.filter((item) => item.kind !== 'SHIP_TO' || row.shipToAddressId !== null) }
+  const words = confirmHeldWords(open, lines.length, body.as)
   if (words) throw new DomainError('conflict', words.en, [{ path: 'refusal/CONFIRM_HELD', ...inWords(words.en, words.it) }, ...open.items.filter((item) => item.state === 'MISSING').map((item) => ({ path: item.seq === null ? `stillOpen/${item.kind}` : `stillOpen/lines/${item.seq}/${item.kind}`, ...inWords(words.en, words.it) }))], words)
 }
 
@@ -1329,7 +1360,7 @@ export async function lookAtConfirmIn(tools: CommandTools, requestId: string, ve
     const copy = copies.get(line.id)
     return copy ? [{ seq: line.seq, addressId: line.shipToAddressId, words: addressInFull({ ...NO_WORDS, ...copy }) }] : []
   })
-  return { current, warnings, held, lineAddresses, ...met, ...(held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : { about: null, prices: null }) }
+  return { current, warnings, held: held?.en ?? null, heldIt: held?.it ?? null, lineAddresses, ...met, ...(held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : { about: null, prices: null }) }
 }
 /** What each line of the order this Confirm would make costs and where that comes from, and the deposit it asks: said before the press, never taken silently. */
 export interface ConfirmPrices {
@@ -1360,9 +1391,9 @@ async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: Acce
     prices: { currency: order.currency, lines, depositAmount: order.depositAmount },
   }
 }
-/** A stop in words (anything else is thrown on). */
-function heldWords(error: unknown): string {
-  if (error instanceof DomainError && !(error instanceof ForbiddenError) && !(error instanceof NotFoundError)) return error.message
+/** A stop in words, in both languages where it is known in both (anything else is thrown on). */
+function heldWords(error: unknown): { readonly en: string; readonly it: string | null } {
+  if (error instanceof DomainError && !(error instanceof ForbiddenError) && !(error instanceof NotFoundError)) return { en: error.message, it: wordsOfRefusal(error.message, error.words, error.issues)?.it ?? null }
   throw error
 }
 
