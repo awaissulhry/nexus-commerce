@@ -103,7 +103,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
             <>
               {nobodyCame(call.comers) ? (
                 <TaskLine tone="danger" icon={<PhoneCall />} alert>
-                  {whatNowWords(t, 'nobodyCame', number)}
+                  <strong>{whatNowWords(t, 'nobodyCame', number)}</strong>
                 </TaskLine>
               ) : null}
               {call.comers.map((comer, index) => (
@@ -111,13 +111,14 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
                   {t(comer.here ? 'comer.here' : 'comer.coming', { name: t('comer.somebody'), count: comer.minutes })}
                 </TaskLine>
               ))}
+              {nobodyCame(call.comers) ? <p className="fw-call-state">{fw('comer.press')}</p> : null}
             </>
           ) : (
             <>
               {/* Here only the whole minutes are known: from the first one on, as on every page of who is signed in (../what-now.ts). */}
               {call.minutes >= 1 ? (
                 <TaskLine tone="danger" icon={<PhoneCall />} alert>
-                  {whatNowWords(t, 'unanswered', number)}
+                  <strong>{whatNowWords(t, 'unanswered', number)}</strong>
                 </TaskLine>
               ) : null}
               <TaskLine tone={call.heard ? 'info' : 'danger'} icon={call.heard ? <Smartphone /> : <Megaphone />} alert={!call.heard}>

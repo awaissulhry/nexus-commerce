@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calledAgainSince, type Comer, hereSince, type HurtCall, hurtNow, hurtStatus, isOldCall, lifeOf, nobodyCameFrom, pressRings, ringDue, ringsBeside } from './ring'
+import { calledAgainSince, type Comer, comingSince, hereSince, type HurtCall, hurtNow, hurtStatus, isOldCall, lifeOf, nobodyCameFrom, pressRings, ringDue, ringsBeside } from './ring'
 import { nobodyComes } from './rules'
 
 const at = (minutes: number, seconds = 0) => new Date(Date.UTC(2026, 0, 5, 8, minutes, seconds))
@@ -113,6 +113,13 @@ describe('who waits beside the person does not wait for ever for who said that t
   it('nobody said it (another sentence is right then), or one of them is there: never', () => {
     expect(nobodyCameFrom([])).toBeNull()
     expect(nobodyCameFrom([comer(3), comer(4, true)])).toBeNull()
+  })
+  it('they had said "I am here", and the person called again: the wait begins with that press; for who never said it nothing changes', () => {
+    const pressed = { pressedAgainAt: at(10) }
+    expect(comingSince(pressed, { comingAt: at(1), hereAt: at(3) })).toEqual(at(10))
+    expect(comingSince(pressed, { comingAt: at(1), hereAt: null })).toEqual(at(1))
+    expect(comingSince(pressed, { comingAt: at(1), hereAt: at(11) })).toEqual(at(1))
+    expect(comingSince({ pressedAgainAt: null }, { comingAt: at(1), hereAt: at(3) })).toEqual(at(1))
   })
   it('the first one takes it back: it counts from who still comes', () => {
     expect(nobodyCameFrom([comer(4.9)])).toBe(6.9 * MIN)

@@ -90,6 +90,7 @@
     "coming_one": "{name} is coming, since {count} min. Not there yet.",
     "coming_other": "{name} is coming, since {count} min. Not there yet.",
     "here": "{name} is there.",
+    "press": "Is somebody with you already? They press “I am here”.",
     "office": "The office",
     "somebody": "Somebody"
   },

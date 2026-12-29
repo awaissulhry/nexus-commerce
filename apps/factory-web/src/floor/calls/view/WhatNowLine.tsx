@@ -24,7 +24,7 @@ export function WhatNowLine({ call, since, number, otherwise = null }: { readonl
   if (what === null) return <>{otherwise}</>
   return (
     <TaskLine tone="danger" icon={<PhoneCall />} alert>
-      {whatNowWords(t, what, number)}
+      <strong>{whatNowWords(t, what, number)}</strong>
     </TaskLine>
   )
 }

@@ -58,7 +58,8 @@ describe('a person is hurt and nobody is signed in', () => {
   it('somebody said that they come, and two minutes later nobody is there: what to do now, before who said it, in the three languages; not when one is there', () => {
     const came = (comers: { minutes: number; here: boolean }[], locale: 'en' | 'it' | 'ur' = 'en') => draw({ state: state({ calls: [call({ status: 'ON_THE_WAY', minutes: 6, comers })] }) }, locale)
     expect(came([{ minutes: 1, here: false }])).not.toContain('Shout')
-    expect(came([{ minutes: 2, here: false }])).toMatch(/Call 1122 too\.[^]*Nobody has come yet\. Shout for help now, and call 1122\.[^]*Somebody is coming, since 2 min\. Not there yet\./)
+    expect(came([{ minutes: 2, here: false }])).toMatch(/Call 1122 too\.[^]*Nobody has come yet\. Shout for help now, and call 1122\.[^]*Somebody is coming, since 2 min\. Not there yet\.[^]*Is somebody with you already\? They press “I am here”\./)
+    expect(came([{ minutes: 1, here: false }])).not.toContain('Is somebody with you already')
     expect(came([{ minutes: 5, here: false }, { minutes: 0, here: false }])).toContain('Nobody has come yet.')
     expect(came([{ minutes: 5, here: false }, { minutes: 3, here: true }])).not.toContain('Shout')
     expect(came([{ minutes: 2, here: false }], 'it')).toContain('Non è ancora arrivato nessuno.')

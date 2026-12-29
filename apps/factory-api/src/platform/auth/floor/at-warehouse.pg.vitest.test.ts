@@ -92,7 +92,7 @@ describe('a tablet of the warehouse', () => {
     expect(line.body).toMatchObject({ mode: 'LINE', atWarehouse: false })
   })
 
-  it('is not counted among the tablets that nobody gave a place; neither is a line tablet or a board', async () => {
+  it('is not counted among the tablets that nobody gave a place; neither is a line board. A line tablet without a station is: it records nothing', async () => {
     const used = async (over: object) => {
       const made = await connect(over)
       expect((await enrol(made.body.enrolment.code)).status).toBe(200)
@@ -100,15 +100,16 @@ describe('a tablet of the warehouse', () => {
     }
     const before = await without()
     await used({ atWarehouse: true })
-    await used({ mode: 'LINE', lineId: site.lineId })
     await used({ mode: 'DISPLAY', lineId: site.lineId })
     await used({ stationId: site.stationId })
     expect(await without()).toBe(before)
     const bare = await used({})
     expect(await without()).toBe(before + 1)
+    await used({ mode: 'LINE', lineId: site.lineId })
+    expect(await without()).toBe(before + 2)
     const [{ version }] = (await office.get('/auth/floor/devices')).body.devices.filter((device: { id: string }) => device.id === bare.id)
     expect((await edit(bare.id, version, { atWarehouse: true })).status).toBe(200)
-    expect(await without()).toBe(before)
+    expect(await without()).toBe(before + 1)
   })
 
   it('the database says the same: never with a station or another mode, and never by the floor', async () => {

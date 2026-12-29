@@ -47,7 +47,7 @@ function OwnRow({ call, now, named, number, onOpen }: { readonly call: OwnHurt; 
   const line = waits ? heardLineOf(heard) : null
   const comers = call.comers.map((comer) => {
     const name = comer.by?.name ?? t(comer.by?.kind === 'USER' ? 'comer.office' : 'comer.somebody')
-    return comer.here ? t('comer.here', { name }) : t('comer.coming', { name, count: minutesSince(comer.at, now) })
+    return comer.here ? t('comer.here', { name }) : t('comer.coming', { name, count: minutesSince(comer.at, Date.now()) })
   })
   return (
     <FloorListRow
