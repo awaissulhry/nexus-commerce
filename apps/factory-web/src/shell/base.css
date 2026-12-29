@@ -595,23 +595,24 @@ body {
 }
 
 /* The window where the office says yes or no: its title keeps its room. The buttons stand beside it where there is room for both, else
-   below it (the title gave way to them and stood letter under letter on a tablet); the close button stays in its corner. */
+   below it (the title gave way to them and stood letter under letter on a tablet); the close button stays in its corner. A window with an
+   icon tile (lib/window-shell/window-tile.css) centres its head on the tile and keeps it. */
 @media (min-width: 761px) {
-  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h {
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) {
     position: relative;
     flex-wrap: wrap;
     row-gap: var(--nds-space-8);
     padding-inline-end: calc(24px + var(--nds-control-h-sm) + 12px);
   }
-  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h > .nds-modal-hl {
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) > .nds-modal-hl {
     flex: 1 1 15rem;
     min-width: min(15rem, 100%);
   }
-  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h > .nds-modal-h-actions {
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) > .nds-modal-h-actions {
     flex: 0 1 auto;
     max-width: 100%;
   }
-  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h > .nds-modal-x {
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) .nds-modal-x {
     position: absolute;
     inset-block-start: 18px;
     inset-inline-end: 24px;
