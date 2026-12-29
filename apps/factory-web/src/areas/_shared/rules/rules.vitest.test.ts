@@ -10,6 +10,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { DEMO_CHOICES, DEMO_RULES, demoRule } from './demo'
 import { RuleSentence } from './view/RuleSentence'
 import { changeCount, changesOf, defaultRecipient, cooldownOptions, createBodyOf, draftOf, draftProblems, goesToWords, newDraft, numbersWords, placeOf, placeOptions, placeValue, refusalOf, testBodyOf, THRESHOLD_FIELDS, wholeOf } from './model'
+import { saysRole } from '../../../lib/role-name/role-name'
 
 /** The exception rules' shared part (B-W2a-78): the numbers per kind, the draft and what a save sends, the words. */
 
@@ -155,7 +156,9 @@ describe('RuleSentence (the new part)', () => {
 
   it('read: the API’s sentence, the values in bold, in both languages', () => {
     expect(text(draw('read', 'en'))).toBe(hold.sentence.en)
-    expect(text(draw('read', 'it'))).toBe(hold.sentence.it)
+    // The role is called in the reader's language, where the API keeps one name for it.
+    expect(text(draw('read', 'it'))).toBe(saysRole(hold.sentence.it, { name: 'Quality inspector' }, 'it'))
+    expect(text(draw('read', 'it'))).toContain('Ispettore qualità')
     expect(draw('read', 'en')).toContain('<b class="fw-rule-value">24 h</b>')
   })
 

@@ -303,8 +303,9 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const onStepOut = useCallback((step: AgreedStep) => void run({ kind: 'stepOut', stepId: step.id, version: step.version }, `step:${step.id}`), [run])
   const onStepAdd = useCallback(() => void run({ kind: 'stepAdd' }, 'step:new'), [run])
 
+  const typed = useRef(new Map<string, string>())
   const context = useMemo<AgreedContext>(
-    () => ({ door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onTakeBack, onYes, onAskOpen: setAsking, onAskBack, onAskSend, onPick, onAdd }),
+    () => ({ typed: typed.current, door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onTakeBack, onYes, onAskOpen: setAsking, onAskBack, onAskSend, onPick, onAdd }),
     [door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onTakeBack, onYes, onAskBack, onAskSend, onPick, onAdd],
   )
   // The cells read the context again when it changes (AG re-reads it only when told).
@@ -561,6 +562,15 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const narrow = useNarrow()
   const cards = door === 'portal' && narrow
   const phone = isPhoneRoom(room, door)
+  // The grid asks the height of a row once. When the form changes (the room is measured, a phone is turned) it is asked again; it stays the same table, with its ticks and
+  // a price that is half typed.
+  const form = useRef<keyof typeof ROW_HEIGHT>(door)
+  form.current = phone ? 'phone' : door
+  const rowHeight = useCallback((params: { readonly data: GridRow | undefined }): number => ROW_HEIGHT[form.current](params), [])
+  useEffect(() => {
+    const api = apiRef.current
+    if (api && !api.isDestroyed()) api.resetRowHeights()
+  }, [phone])
   const keys = useMemo<ListKey[]>(() => AGREED_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(entry.id === 'enter' ? `keys.enter.${door}` : `keys.${entry.id}`) })), [t, door])
 
   return (
@@ -595,11 +605,9 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
           ) : (
             <ScrollHint scroller={SHEET_SCROLLER}>
               <NexusGrid<GridRow>
-                // The heights of the rows are asked once for each row: another form is another table.
-                key={phone ? 'phone' : 'wide'}
                 domLayout="autoHeight"
                 rowHeight={AGREED_ROW_PX}
-                getRowHeight={ROW_HEIGHT[phone ? 'phone' : door]}
+                getRowHeight={rowHeight}
                 // owr-s4-15a (look S4 K13): the heads row 40 px, the strip 30 px — the design's table (prototype css/v2.css:436, :438).
                 headerHeight={SHEET_HEAD_PX}
                 groupHeaderHeight={SHEET_STRIP_PX}

@@ -292,6 +292,12 @@
   margin-block-start: var(--nds-space-8);
 }
 
+/* The head of its column, said in each card; a table side by side has its heads. */
+.fw-qc-label {
+  display: none;
+  color: var(--nds-text-2);
+}
+
 /* In a narrow place each row is a card: side by side the name of a piece had 70 px, so a row was 225 px high and stood half outside the phone. */
 @container qc-scroll (max-width: 560px) {
   .fw-qc-cards,
@@ -317,14 +323,13 @@
     padding: 0;
     border: 0;
   }
-  .fw-qc-cards > tbody > tr > td[data-label] {
+  .fw-qc-cards > tbody > tr > td:has(> .fw-qc-label) {
     display: grid;
     grid-template-columns: 7rem minmax(0, 1fr);
     gap: var(--nds-space-8);
   }
-  .fw-qc-cards > tbody > tr > td[data-label]::before {
-    content: attr(data-label);
-    color: var(--nds-text-2);
+  .fw-qc-label {
+    display: inline;
   }
   .fw-qc-cards > tbody > tr > td:nth-child(5) {
     grid-row: 1;

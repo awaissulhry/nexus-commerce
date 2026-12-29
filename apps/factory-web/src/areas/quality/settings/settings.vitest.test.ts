@@ -30,6 +30,7 @@ import {
   withCondition,
   withEvent,
 } from './model'
+import { saysRole } from '../../../lib/role-name/role-name'
 
 const params = (query: string) => new URLSearchParams(query)
 
@@ -118,7 +119,9 @@ describe('alert rules', () => {
     expect(ruleBody({ ...cert, days: '30, 180 90' })).toMatchObject({ event: 'CERTIFICATE_EXPIRING', audience: 'ROLE', roleId: 'r1', withinMinutes: 0, daysBefore: [180, 90, 30], channels: ['IN_APP'] })
     const rule = RULES_FOR_COMPANY[5]!
     expect(draftSentence(ruleDraftOf(rule, { companyId: null, roleId: null }), ALERTS.roles, 'en')).toBe(alertRuleSentence(rule, rule.role?.name ?? null, 'en'))
-    expect(draftSentence(ruleDraftOf(rule, { companyId: null, roleId: null }), ALERTS.roles, 'it')).toBe(rule.sentence.it)
+    expect(draftSentence(ruleDraftOf(rule, { companyId: null, roleId: null }), ALERTS.roles, 'it')).toBe(saysRole(rule.sentence.it, rule.role, 'it'))
+    // The role of the app is called as the page of the roles calls it.
+    expect(saysRole(rule.sentence.it, rule.role, 'it')).toContain('Ispettore qualità')
   })
 
   it('holds a bulk switch with its reason', () => {

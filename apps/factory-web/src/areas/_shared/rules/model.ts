@@ -4,6 +4,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
 import type { AlertRule, RuleBody, RuleChoices, RuleKindInfo, Threshold } from './api'
+import { saysRole } from '../../../lib/role-name/role-name'
 
 /**
  * The exception rules as the screens edit them (B-W2a-78; design home.alerts "Rules" + popup rule, admin.automation
@@ -265,7 +266,7 @@ export function goesToWords(rule: Pick<AlertRule, 'recipient' | 'place'> & { rea
 }
 
 /** The sentence of a rule in the reader's language (the API makes both). */
-export const sentenceOf = (rule: Pick<AlertRule, 'sentence'>, locale: Locale): string => (locale === 'it' ? rule.sentence.it : rule.sentence.en)
+export const sentenceOf = (rule: Pick<AlertRule, 'sentence'> & Partial<Pick<AlertRule, 'recipient'>>, locale: Locale): string => saysRole(locale === 'it' ? rule.sentence.it : rule.sentence.en, rule.recipient ?? null, locale)
 
 /** Why the rule cannot be changed here (a key of `rules`), or null. */
 export function changeHeld(state: { readonly canChange: boolean; readonly offline: boolean; readonly busy: boolean }): string | null {
