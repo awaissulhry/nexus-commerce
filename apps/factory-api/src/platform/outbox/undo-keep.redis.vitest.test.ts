@@ -111,9 +111,11 @@ describe('POST /shell/undo-keep', () => {
     withScope: async (scope: { audience: string; tenantId: string }, work: (client: unknown) => Promise<unknown>) =>
       work({
         auditLog: {
-          groupBy: async ({ where }: { where: { requestId: { in: string[] }; actorId: string; audience: string } }) => {
+          groupBy: async ({ where }: { where: { requestId: { in: string[] }; actorId: string } }) => {
             asked.push(scope.audience)
-            return history.filter((row) => 'tenantId' in row.by && row.by.tenantId === scope.tenantId && where.requestId.in.includes(row.requestId) && 'actorId' in row.by && row.by.actorId === where.actorId && row.by.audience.toUpperCase() === where.audience).map((row) => ({ requestId: row.requestId, _max: { at: row.at } }))
+            // A customer's package is written as an act of the office, with their own id: the id is the wall.
+            expect(where).not.toHaveProperty('audience')
+            return history.filter((row) => 'tenantId' in row.by && row.by.tenantId === scope.tenantId && where.requestId.in.includes(row.requestId) && 'actorId' in row.by && row.by.actorId === where.actorId).map((row) => ({ requestId: row.requestId, _max: { at: row.at } }))
           },
         },
       }),

@@ -161,7 +161,11 @@ describe('one key brings the keyboard to the message', () => {
   const key = (over: Partial<KeyboardEvent> = {}) => ({ code: 'KeyZ', key: 'z', altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, ...over })
   it('⌥ Z, and nothing that types a letter or that the browser has', () => {
     expect(isReachKey(key())).toBe(true)
-    for (const over of [{ altKey: false }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { code: 'KeyU' }, { key: 'ż' }, { key: 'Dead' }]) expect(isReachKey(key(over)), JSON.stringify(over)).toBe(false)
+    for (const over of [{ altKey: false }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { code: 'KeyU', key: 'u' }, { key: 'ż' }, { key: 'Dead' }]) expect(isReachKey(key(over)), JSON.stringify(over)).toBe(false)
+    // The key with Z on a German and a French keyboard; and the one with Y where ours has Z.
+    expect(isReachKey(key({ code: 'KeyY' }))).toBe(true)
+    expect(isReachKey(key({ code: 'KeyW', key: 'Z' }))).toBe(true)
+    expect(isReachKey(key({ key: 'y' }))).toBe(false)
     // What a Mac writes with it: a sign, never a letter of a name.
     for (const sign of ['Ω', 'Z', '«', '∑']) expect(isReachKey(key({ key: sign })), sign).toBe(true)
     expect(keyWords('⌥', false)).toBe('Alt')

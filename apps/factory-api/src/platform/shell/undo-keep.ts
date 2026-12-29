@@ -36,13 +36,16 @@ const firstIdAt = (ms: number): string => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7000-8000-000000000000`
 }
 
-/** Which of the requests this person wrote with, and when the last of them was. The portal's person may not read the history: the server asks for them. */
+/**
+ * Which of the requests this person wrote with, and when the last of them was. The portal's person may not read the history: the server asks for them. The
+ * person's id is the wall, not the way they came in: what a customer does with a package is written as an act of the office, with their id.
+ */
 async function ownActs(request: FastifyRequest, context: Extract<RequestContext, { actorId: string; tenantId: string }>, requests: readonly string[]): Promise<{ readonly requests: readonly string[]; readonly last: number }> {
   const from = Date.now() - UNDO_NOTICE_WAIT_MS - UNDO_KEEP_MORE_MS
   const rows = await asContext(request, systemContext(context.tenantId, context.requestId)).withClient((client) =>
     client.auditLog.groupBy({
       by: ['requestId'],
-      where: { id: { gte: firstIdAt(from) }, requestId: { in: [...new Set(requests)] }, actorId: context.actorId, audience: context.audience === 'partner' ? 'PARTNER' : 'OFFICE' },
+      where: { id: { gte: firstIdAt(from) }, requestId: { in: [...new Set(requests)] }, actorId: context.actorId },
       _max: { at: true },
     }),
   )

@@ -8,10 +8,11 @@ let cameFrom: HTMLElement | null = null
 
 /**
  * ⌥ and a letter types a sign on a Mac, and on some of its keyboards a letter of a name: ⌥ U begins "ü", ⌥ Z is the Polish "ż". What begins or is such a
- * letter stays with who types; Z on the keyboards of here is none.
+ * letter stays with who types. The key is the one with Z on it: elsewhere it has another place (German, French), and Windows says its letter; a Mac says the
+ * sign it types, so there the place of the key speaks.
  */
 export const isReachKey = (event: Pick<KeyboardEvent, 'code' | 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>): boolean =>
-  event.code === 'KeyZ' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key !== 'Dead' && !/^(?![zZ])\p{Script=Latin}$/u.test(event.key)
+  (event.code === 'KeyZ' || /^z$/i.test(event.key)) && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key !== 'Dead' && !/^(?![zZ])\p{Script=Latin}$/u.test(event.key)
 
 /** The newest message that can be pressed: its Undo. False: there is none. */
 export function reachUndo(page: Document = document): boolean {
