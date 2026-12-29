@@ -113,7 +113,10 @@ export function AgreedGrid(props: AgreedGridProps) {
 }
 
 /** owr-s4-13 (look S4 K4): the design's row heights (46 px a product, 50 px the add row; model.ts `agreedRowHeightOf`). */
-const ROW_HEIGHT = (params: { readonly data: GridRow | undefined }): number => agreedRowHeightOf(params.data)
+const ROW_HEIGHT = {
+  office: (params: { readonly data: GridRow | undefined }): number => agreedRowHeightOf(params.data),
+  portal: (params: { readonly data: GridRow | undefined }): number => agreedRowHeightOf(params.data, 'portal'),
+}
 
 const DEFAULT_COLUMN: ColDef<GridRow> = {
   sortable: false,
@@ -588,7 +591,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
               <NexusGrid<GridRow>
                 domLayout="autoHeight"
                 rowHeight={AGREED_ROW_PX}
-                getRowHeight={ROW_HEIGHT}
+                getRowHeight={ROW_HEIGHT[door]}
                 // owr-s4-15a (look S4 K13): the heads row 40 px, the strip 30 px — the design's table (prototype css/v2.css:436, :438).
                 headerHeight={SHEET_HEAD_PX}
                 groupHeaderHeight={SHEET_STRIP_PX}

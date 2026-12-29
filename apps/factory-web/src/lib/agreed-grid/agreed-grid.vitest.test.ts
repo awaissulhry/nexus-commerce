@@ -476,7 +476,10 @@ describe('owr-s4-13 — the agreed grid on the shared kit (look S4 K1 note, K4 r
     expect(gridRowsOf(SEED_SHEET, true).map((row) => agreedRowHeightOf(row))).toEqual([...SEED_SHEET.rows.map((row) => (row.cells.some((cell) => cell.ask && (cell.price !== null || cell.ask.wish !== null)) ? AGREED_WAITS_ROW_PX : 46)), 50])
     expect(agreedRowHeightOf(undefined)).toBe(46)
     expect(source).toContain('rowHeight={AGREED_ROW_PX}')
-    expect(source).toContain('getRowHeight={ROW_HEIGHT}')
+    expect(source).toContain('getRowHeight={ROW_HEIGHT[door]}')
+    // The customer's new price: its word, its price and two buttons are two lines in a narrow cell; the office's cell is one.
+    const offer = { kind: 'P', row: { cells: [{ stepId: 's', state: 'OFFER', price: '530.0000', ask: null, yesWaits: false }] } } as never
+    expect([agreedRowHeightOf(offer, 'portal'), agreedRowHeightOf(offer)]).toEqual([AGREED_WAITS_ROW_PX, 46])
     expect(source).not.toContain('rows="media"')
   })
 
