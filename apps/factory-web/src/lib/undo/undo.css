@@ -76,6 +76,12 @@
   box-shadow: var(--nds-shadow-modal);
   color: var(--nds-text);
 }
+/* On a phone a banner's button has a row of its own (packages/ui): in this one row that would leave its words the width of one letter. */
+.nds-banner.success.success[data-done] > .nds-banner-action {
+  order: 0;
+  flex: 0 0 auto;
+  max-width: none;
+}
 .nds-banner.success.success[data-done][data-stands='foot'] {
   bottom: max(var(--fw-done-off, calc(var(--fw-foot-bar, 0px) + var(--nds-space-12))), env(safe-area-inset-bottom));
 }

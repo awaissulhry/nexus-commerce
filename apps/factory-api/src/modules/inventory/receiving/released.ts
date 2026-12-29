@@ -45,7 +45,7 @@ export async function runReleasedReceipts(options: ReleasedSweepOptions): Promis
         if (outcome === 'POSTED') sum.posted++
         else if (outcome === 'HELD') sum.held++
       } catch (error) {
-        options.log.error({ err: error, receiptId }, 'a released goods receipt could not be asked again')
+        options.log.error({ err: error, tenantId, receiptId }, 'a released goods receipt could not be asked again')
       }
     }
   }
