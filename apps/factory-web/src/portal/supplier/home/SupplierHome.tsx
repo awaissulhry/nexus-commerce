@@ -11,7 +11,7 @@ import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../.
 import { TasksView } from '../../shell/view/TasksView'
 import { confirmOrder, fetchOrder, type OrderPage } from '../orders/api'
 import { homeBandOf } from '../orders/band'
-import { confirmAllBody, NS, problemOf, type AnswerProblem } from '../orders/model'
+import { confirmAllBody, NS, problemOf, windowAfter, type AnswerProblem } from '../orders/model'
 import { mayApprove, useOffline } from '../orders/parts'
 import { useOrderWords } from '../orders/words'
 import { fetchHome, fetchRecentMessages, fetchShippable, type Conversation, type HomeRead, type ShippableRead } from './api'
@@ -127,7 +127,15 @@ function HomeContainer() {
         readHome()
         readShippable()
       })
-      .catch((error: unknown) => setDialog((now) => (now ? { ...now, busy: false, problem: problemOf(isApiError(error) ? error.kind : null) } : now)))
+      .catch(async (error: unknown) => {
+        const problem = problemOf(isApiError(error) ? error.kind : null)
+        // Too late: the order is read again before the window asks once more.
+        const read = problem === 'changed' ? await fetchOrder(api, page.order.id).catch(() => null) : null
+        setDialog((now) => (now ? { ...now, busy: false, problem, page: read ?? now.page } : now))
+        if (!read) return
+        frame.refreshTasks()
+        readHome()
+      })
   }
 
   const firstToConfirm = useMemo(() => {
@@ -152,7 +160,7 @@ function HomeContainer() {
         person: frame.me.user.displayName,
         busy: dialog.busy,
         heldReason: held ?? (dialog.busy ? t('held.busy') : !dialog.page ? t('held.reading') : !dialog.page.answer.canAnswer ? t('held.answered') : !dialog.page.answer.mayAnswer ? t('held.mayAnswer') : null),
-        problem: dialog.problem,
+        ...windowAfter(dialog.problem, dialog.page && { canAnswer: dialog.page.answer.canAnswer, state: dialog.page.order.state }),
       }
     : null
 
