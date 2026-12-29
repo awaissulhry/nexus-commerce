@@ -5,6 +5,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Clock } from '@nexus/factory-domain/ports/clock'
 import type { AdapterAccount, OperationDescriptor } from '@nexus/factory-domain/ports/provider'
 import type { CommandCaller } from '../../core/command'
+import { mayAct } from '../../core/only-tell'
 import type { Log } from '../../core/queue'
 import { serverClock } from '../../core/time'
 import type { FactoryEnv } from '../../env'
@@ -260,6 +261,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (typeof operation?.name !== 'string' || !OPERATION.test(operation.name)) {
       throw new Error(`Gateway operation ${JSON.stringify(operation?.name)} is not <area>.<action>.`)
     }
+    if (!operation.signedHere) mayAct()
     const context = account.caller.factoryContext
     if (!context || (context.audience !== 'office' && context.audience !== 'system')) {
       throw new ForbiddenError('Outside services are called by office sessions and the system only.')

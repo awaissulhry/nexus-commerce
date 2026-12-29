@@ -10,6 +10,7 @@ import { outboxWriter } from '../platform/outbox/writer'
 import { writeAuditLedgers } from '../platform/audit/security-events/ledgers'
 import { SYSTEM_ACTOR_ID, withContextClient, type RequestContext } from './context'
 import { ApiError, isBusyDatabaseError } from './errors'
+import { mayAct } from './only-tell'
 import { serverClock, type Clock } from './time'
 
 /**
@@ -454,6 +455,16 @@ const findReceipt = (client: Pick<CommandTx, 'idempotencyReceipt'>, scope: strin
  */
 export const answeredBefore = async (caller: CommandCaller, scope: string, key: string | undefined): Promise<boolean> => key !== undefined && (await caller.withClient((client) => findReceipt(client, scope, key))) !== null
 
+/** Whether this request's id was used by this person for something that was done since then (./only-tell.ts). A handler may give its second command `<id>:part`. */
+export async function wasDoneSince(caller: CommandCaller, key: string | undefined, since: Date): Promise<boolean> {
+  const context = caller.factoryContext
+  if (!context || context.audience === 'platform' || key === undefined) return false
+  const { actorId } = writerOf(context)
+  // By its end, not by its beginning: that is what the index knows ([tenantId, expiresAt]). Without it every receipt of a month would be looked through.
+  const where = { key: { startsWith: key }, actorId, expiresAt: { gte: new Date(since.getTime() + RECEIPT_TTL_MS) } }
+  return (await caller.withClient((client) => client.idempotencyReceipt.findFirst({ where, select: { id: true } }))) !== null
+}
+
 function answerFrom<Result>(stored: StoredReceipt, hash: string): CommandOutcome<Result> {
   if (stored.requestHash !== hash) throw new IdempotencyKeyReusedError()
   return { result: (stored.response as { result: Result }).result, replayed: true }
@@ -573,6 +584,7 @@ export async function runCommand<Result, State extends string = string, Facts = 
             const stored = await findReceipt(tx, spec.name, key)
             if (stored) return answerFrom<Result>(stored, hash)
           }
+          mayAct()
           const record = loose.record ? await guardRecord(tx, loose.record) : undefined
 
           const audits: AuditEntry[] = []

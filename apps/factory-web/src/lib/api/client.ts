@@ -1,8 +1,9 @@
 import type { ZodType } from 'zod'
 import { ApiError, apiErrorFrom, networkError } from './errors'
 import { rememberAct } from './recent-acts'
-import { readAgain } from './read-again'
-import { noteMade, type SamePress } from './same-press'
+import { ASKED_AGAIN_HEADER, askDone } from './ask-done'
+import { isBusy, readAgain } from './read-again'
+import { noteMade, SIGNS, type SamePress } from './same-press'
 import { tellFileRefused } from '../file-refused/refused'
 import { rememberRead } from '../store-address/fresh' // PR-14 (OFF-08 fix 1): a picture's expired address is asked again
 
@@ -62,6 +63,8 @@ export interface ApiClientOptions {
   samePress?: SamePress
   /** A question whose answer was lost is asked again by itself (read-again.ts). The browser's client only. */
   readAgain?: boolean
+  /** An act whose answer was lost: the server is asked once whether it was done (ask-done.ts). The browser's client only, never on the floor. */
+  askDone?: boolean
 }
 
 export interface RequestOptions<T> {
@@ -120,6 +123,8 @@ export function requestHeaders(options: ApiClientOptions, method: HttpMethod, re
   const headers = new Headers({ accept: 'application/json' })
   // B-W2b-169: the call's own headers first, so the client's (company, link token, key, CSRF) always win.
   for (const [name, value] of Object.entries(request.headers ?? {})) headers.set(name, value)
+  // Only the program asks what was done; with this sign a press would do nothing.
+  headers.delete(ASKED_AGAIN_HEADER)
   if (request.body !== undefined) headers.set('content-type', 'application/json')
   if (options.company) headers.set(COMPANY_HEADER, options.company)
   if (options.linkToken) headers.set(LINK_HEADER, options.linkToken)
@@ -140,10 +145,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     const said = request.body === undefined ? undefined : JSON.stringify(request.body)
     const whole = [options.company, options.linkToken, method, apiUrl('', path, request.query), said].join('|')
     const press = UNSAFE.has(method) ? options.samePress?.of({ method, path, whole, given: request.idempotencyKey || undefined, asks: request.reread }) : undefined
-    const ask = async () => {
+    const ask = async (whatWasDone = false) => {
+      const headers = requestHeaders(options, method, press ? { ...request, idempotencyKey: press.key } : request)
+      if (whatWasDone) headers.set(ASKED_AGAIN_HEADER, '1')
       const response = await doFetch(apiUrl(options.baseUrl, path, request.query), {
         method,
-        headers: requestHeaders(options, method, press ? { ...request, idempotencyKey: press.key } : request),
+        headers,
         body: said,
         credentials: 'same-origin',
         cache: 'no-store',
@@ -153,17 +160,29 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       // The connection may die inside the answer: as lost as one that never came, and the request may have been recorded.
       return { response, status: response.status, text: await response.text() }
     }
-    let answer: Awaited<ReturnType<typeof ask>>
+    let answer: Awaited<ReturnType<typeof ask>> | null = null
+    let cause: unknown = null
     try {
       answer = await (options.readAgain && (method === 'GET' || request.reread) ? readAgain(ask, request.signal) : ask())
-    } catch (cause) {
-      press?.lost()
-      if ((cause as { name?: string } | null)?.name === 'AbortError') throw cause
+    } catch (error) {
+      cause = error
+    }
+    const leaves = (cause as { name?: string } | null)?.name === 'AbortError'
+    // Nobody knows whether it was done. Remembered at once: a press in the next second is the same press.
+    if (answer === null || answer.status >= 500) press?.lost()
+    else press?.answered(answer.status)
+    if (options.askDone && press && (answer === null || (answer.status >= 500 && !isBusy(answer))) && !request.reread && !request.keepalive && !SIGNS.test(path)) {
+      const done = await askDone(() => ask(true), request.signal)
+      if (done) {
+        answer = done
+        press.answered(done.status)
+      }
+    }
+    if (answer === null) {
+      if (leaves) throw cause
       throw networkError(cause)
     }
     const { response, text } = answer
-    if (response.status >= 500) press?.lost()
-    else press?.answered(response.status)
     let body: unknown = undefined
     if (text !== '') {
       try {

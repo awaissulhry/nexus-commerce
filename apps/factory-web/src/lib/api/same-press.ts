@@ -65,7 +65,7 @@ const recordOf = (method: string, path: string): string | null => {
 /** `"version":3` in what is said, `?version=3` in the question. */
 const VERSION = /"\w*version\w*":|[?&]\w*version\w*=/i
 /** Somebody else may sit here now. */
-const WHO = /\/(?:sign-?in|sign-?out|invitations?\/accept|password\/(?:set|reset))(?:\/|$)/
+export const SIGNS = /\/(?:sign-?in|sign-?out|invitations?\/accept|password\/(?:set|reset))(?:\/|$)/
 /** "Sign in first", "not you", "not there", "too many": said before the act looked whether it had been done. */
 const WAITS: ReadonlySet<number> = new Set([401, 403, 404, 408, 425, 429])
 /** Sent by a page and not by a person: nobody pressed, so there is nothing to say. */
@@ -97,7 +97,7 @@ export class SamePress {
   constructor(private readonly now: () => number = Date.now) {}
 
   readonly of = ({ method, path, whole, given, asks }: Pressed): Press | null => {
-    if (WHO.test(path)) {
+    if (SIGNS.test(path)) {
       this.open = []
       this.who += 1
     }
@@ -118,6 +118,8 @@ export class SamePress {
       key,
       lost: () => keep({ press: whole, record, key, since: mine?.since ?? pressed, at: this.now() }),
       answered: (status) => {
+        // Asked a second later what was done (./ask-done.ts), it was lost only for that second.
+        this.open = this.open.filter((one) => one.key !== key)
         if (WAITS.has(status)) return void (mine && keep(mine))
         if (status >= 400) return
         if (record !== null) this.open = this.open.filter((one) => one.record !== record)
