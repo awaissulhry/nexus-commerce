@@ -146,6 +146,11 @@ export async function targetStopIssues(db: Reader, companyId: string, wanted: Ta
   return overrideIssues(overrideOutcome(managesStyles ? stopsOf(facts) : orderStopsOf(facts), override).refused)
 }
 
+/** A new product: nobody made a SKU of it yet, in no colour. */
+const isNew = async (db: Reader, facts: TargetFacts): Promise<boolean> => facts.withoutSku.length > 0 && facts.variants.size === 0 && (await hasNoSku(db, facts.style.id))
+/** Its own sizes are no question: what is left is a size it was not made with. */
+const ownSizesOpen = (facts: TargetFacts): TargetFacts => ({ ...facts, withoutSku: facts.withoutSku.filter((size) => !facts.style.sizes.includes(size)) })
+
 /**
  * The same for a line of an offer, which writes nothing on the product: a new product that nobody made a SKU of is offered in every size it was
  * made with, by whoever writes offers. Its first order, or its first version in use, makes the SKUs. A size outside its range is asked as before.
@@ -153,8 +158,7 @@ export async function targetStopIssues(db: Reader, companyId: string, wanted: Ta
 export async function offerStopIssues(db: Reader, companyId: string, wanted: TargetWanted): Promise<Issue[]> {
   const facts = await factsOf(db, companyId, wanted)
   if (!facts) return []
-  const isNew = facts.withoutSku.length > 0 && facts.variants.size === 0 && (await hasNoSku(db, facts.style.id))
-  const stops = stopsOf(isNew ? { ...facts, withoutSku: facts.withoutSku.filter((size) => !facts.style.sizes.includes(size)) } : facts)
+  const stops = stopsOf((await isNew(db, facts)) ? ownSizesOpen(facts) : facts)
   return overrideIssues(overrideOutcome(stops, null).refused)
 }
 
@@ -170,12 +174,8 @@ export async function addToStyleAnyway(tools: CommandTools, companyId: string, l
   for (const wanted of lines) {
     let facts = await factsOf(tx, companyId, wanted)
     if (!facts) continue
-    if (facts.withoutSku.length > 0 && facts.variants.size === 0 && facts.style.status !== 'ARCHIVED') {
-      // A new product gets the SKUs of its own sizes too: with the one of the added size alone, its other sizes would count as switched off.
-      await skusAtFirstOrder(tools, { id: facts.style.id, code: facts.style.code, companyId: facts.style.companyId })
-      facts = (await factsOf(tx, companyId, wanted)) ?? facts
-    }
-    const stops = stopsOf(facts)
+    const first = await isNew(tx, facts)
+    const stops = stopsOf(first ? ownSizesOpen(facts) : facts)
     if (stops.length === 0) continue
     // Each stop of the line named with a reason, else the kit's 409 for what is left (the window asks for every code at once).
     await passChecks(tools, stops, override)
@@ -188,6 +188,11 @@ export async function addToStyleAnyway(tools: CommandTools, companyId: string, l
     if (colourway.status !== 'ACTIVE') {
       await tx.colourway.update({ where: { id: colourway.id }, data: { status: 'ACTIVE', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
       tools.audit({ action: 'product.styles.activateColourway', recordType: 'Colourway', recordId: colourway.id, companyId: style.companyId, before: { status: colourway.status }, after: { status: 'ACTIVE' } })
+    }
+    if (first) {
+      // Its own sizes get their SKUs with the added one: with that one alone they would count as switched off from then on.
+      await skusAtFirstOrder(tools, { id: style.id, code: style.code, companyId: style.companyId })
+      facts = (await factsOf(tx, companyId, wanted)) ?? facts
     }
     if (facts.outsideRange.length > 0) {
       const range = facts.scale.filter((size) => style.sizes.includes(size) || facts.outsideRange.includes(size))
