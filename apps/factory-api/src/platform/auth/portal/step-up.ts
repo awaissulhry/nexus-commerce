@@ -1,6 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
-  matchesPortalCode,
   newPortalCode,
   normalizePortalCode,
   PORTAL_CODE,
@@ -13,6 +12,7 @@ import {
 import { portalStepUpUntil } from '@nexus/factory-domain/auth/portal/session'
 import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { ApiError } from '../../../core/errors'
+import { matchesPortalCode } from '../../../core/prove'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { portalSessionOf, type PortalSession } from './authenticator'
 import { answerFloor, portalOf } from './service'
