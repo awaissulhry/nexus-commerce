@@ -20,6 +20,7 @@ import { honourPeriodLocks, PeriodLockedError, periodLockPreview, SoftLockedErro
 import { voidInvoice } from '../invoices'
 import { candidatesOf, preparePdf, prepareSigned, prepareXml, supplierOfXml, writeBody } from '../sdi'
 import { asSystem, officeInvoice, officeOf, RECORD, type Reader } from '../store'
+import type { MaybeOurs } from '../to-pay/is-it-yours'
 import { senderAsSupplier, senderKnown } from '../to-pay/new-suppliers'
 import { liveOf } from './beside'
 import { filesRead, type FileRead, type FileSent } from './files'
@@ -47,6 +48,8 @@ interface Look {
   readonly who: string | null
   readonly party: Party | null
   readonly known: { readonly id: string; readonly name: string } | null
+  /** A supplier of ours without a tax number who may be the sender: the window asks. */
+  readonly maybe: MaybeOurs | null
   readonly documents: readonly { readonly document: ReceivedDocument; readonly id: string | null }[]
 }
 interface Asked {
@@ -67,6 +70,8 @@ function rightsAt(caller: CommandCaller, companyId: string): Rights {
 }
 
 const taxOf = (sender: ReceivedParty): string => (sender.vatNumber ?? sender.fiscalCode ?? sender.name ?? '').toUpperCase()
+/** All that one sender sent with this press: one of the files may name our order. */
+const documentsOf = (files: readonly FileRead[], sender: ReceivedParty): ReceivedDocument[] => files.flatMap((file) => (file.read && taxOf(file.read.supplier) === taxOf(sender) ? file.read.documents : []))
 /** The invoice with this number and day that is here, and whether it says the same (null) or what else. */
 async function standing(db: Reader, companyId: string, partyId: string, document: ReceivedDocument): Promise<{ readonly id: string; readonly other: SaysOther | null } | null> {
   const here = await liveOf(db, companyId, partyId, document)
@@ -94,18 +99,18 @@ async function looksAt(caller: CommandCaller, input: Asked): Promise<{ looks: Lo
   const us = (party: ReceivedParty): boolean =>
     [company.vatNumber, company.fiscalCode].some((ours) => sameTaxId(ours, party.vatNumber) || sameTaxId(ours, party.vatCode) || sameTaxId(ours, party.fiscalCode))
   /** Read once a sender: a month of one supplier is many files. */
-  const senders = new Map<string, Promise<Pick<Look, 'party' | 'known' | 'why' | 'who'>>>()
-  const senderOf = async (file: FileRead): Promise<Pick<Look, 'party' | 'known' | 'why' | 'who'>> => {
+  const senders = new Map<string, Promise<Pick<Look, 'party' | 'known' | 'maybe' | 'why' | 'who'>>>()
+  const senderOf = async (file: FileRead): Promise<Pick<Look, 'party' | 'known' | 'maybe' | 'why' | 'who'>> => {
     const sender = file.read!.supplier
-    const no = (why: string, who: string | null = null) => ({ party: null, known: null, why, who })
+    const no = (why: string, who: string | null = null) => ({ party: null, known: null, maybe: null, why, who })
     return asSystem(caller).withClient(async (db) => {
       const found = await supplierOfXml(db, input.companyId, file.read!)
-      if ('id' in found) return can(actor, PAYABLES_MANAGE, { companyId: input.companyId, partyId: found.id }) ? { party: found, known: null, why: null, who: null } : no('NOT_YOURS')
+      if ('id' in found) return can(actor, PAYABLES_MANAGE, { companyId: input.companyId, partyId: found.id }) ? { party: found, known: null, maybe: null, why: null, who: null } : no('NOT_YOURS')
       if (!rights.everySupplier) return no('NOT_YOURS')
       if (found.code !== 'SUPPLIER_UNKNOWN') return no('TWO_SUPPLIERS', sender.name)
-      const { known, problem } = await senderKnown(db, input.companyId, sender, today)
+      const { known, maybe, problem } = await senderKnown(db, input.companyId, sender, documentsOf(files, sender), today)
       if (problem) return no(problem, known?.name ?? sender.name)
-      return rights.addsSuppliers ? { party: null, known: known ? { id: known.id, name: known.name } : null, why: null, who: null } : no('NEW_NOT_YOU')
+      return rights.addsSuppliers ? { party: null, known: known ? { id: known.id, name: known.name } : null, maybe, why: null, who: null } : no('NEW_NOT_YOU')
     })
   }
   /** The same invoice in two files of one press: the first one comes in; one of the same number that says something else stays out. */
@@ -113,7 +118,7 @@ async function looksAt(caller: CommandCaller, input: Asked): Promise<{ looks: Lo
   const looks: Look[] = []
   for (const file of files) {
     const documents = (file.read?.documents ?? []).map((document) => ({ document, id: null as string | null }))
-    const no = (why: string, who: string | null = null): Look => ({ file, state: 'NO', why, who, party: null, known: null, documents })
+    const no = (why: string, who: string | null = null): Look => ({ file, state: 'NO', why, who, party: null, known: null, maybe: null, documents })
     if (!file.read) {
       looks.push({ ...no(file.why!), state: file.why === 'NOTICE' ? 'NOTICE' : 'NO' })
       continue
@@ -149,7 +154,7 @@ async function looksAt(caller: CommandCaller, input: Asked): Promise<{ looks: Lo
         continue
       }
       for (const { document } of documents) if (!taken.has(markOf(document))) taken.set(markOf(document), document)
-      looks.push({ file, state: open === 0 ? 'HERE' : who.party ? 'READY' : 'NEW', why: null, who: null, party: who.party, known: who.known, documents })
+      looks.push({ file, state: open === 0 ? 'HERE' : who.party ? 'READY' : 'NEW', why: null, who: null, party: who.party, known: who.known, maybe: who.maybe, documents })
     }
   }
   return { looks, rights, today }
@@ -168,6 +173,7 @@ async function answerOf(caller: CommandCaller, companyId: string, looks: readonl
       who: look.who,
       sender: look.file.read ? { name: look.file.read.supplier.name, taxNumber: look.file.read.supplier.vatNumber ?? look.file.read.supplier.fiscalCode } : null,
       known: look.known,
+      maybe: look.maybe,
       // Whose it is not, its sums are nobody's here.
       invoices: look.why === 'OTHER_ADDRESSEE' || look.why === 'NOT_YOURS' ? [] : look.documents.map(({ document, id }) => ({ id, number: document.number, day: document.issueDate, kind: document.kind, amount: asMoney('cost', document.grossTotal), currency: document.currency, dueDate: document.dueDate })),
     })),
@@ -185,6 +191,8 @@ export async function lookAtFiles(caller: CommandCaller, input: Asked) {
 interface TakeInput extends Asked {
   readonly receivedOn?: string | undefined
   readonly without?: readonly string[] | undefined
+  /** "Is it yours?", answered on one file of a sender: who it is, or null: somebody else. */
+  readonly ours?: readonly { readonly key: string; readonly partyId: string | null }[] | undefined
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
 
@@ -193,6 +201,7 @@ export async function takeFiles(caller: CommandCaller, input: TakeInput, idempot
   const { looks, rights, today } = await looksAt(caller, input)
   const day = input.receivedOn && input.receivedOn < today ? input.receivedOn : today
   const without = new Set(input.without ?? [])
+  const said = new Map((input.ours ?? []).flatMap((answer) => looks.filter((look) => look.file.key === answer.key && look.file.read).map((look) => [taxOf(look.file.read!.supplier), answer.partyId] as const)))
   /** Added with this press: their next file finds them. */
   const added = new Map<string, Party>()
   const out: Look[] = []
@@ -212,8 +221,8 @@ export async function takeFiles(caller: CommandCaller, input: TakeInput, idempot
       let party = look.party ?? added.get(taxOf(sender)) ?? null
       if (!party) {
         const currency = look.file.read!.documents[0]!.currency
-        const { result } = await command(caller, { name: 'payables.addNewSupplier', idempotencyKey: `${idempotencyKey}:s:${look.file.key.slice(0, 24)}`, input: { companyId: input.companyId, tax: taxOf(sender), file: look.file.key } }, (tools) =>
-          senderAsSupplier(tools, { companyId: input.companyId, sender, currency, today, from: look.file.name }),
+        const { result } = await command(caller, { name: 'payables.addNewSupplier', idempotencyKey: `${idempotencyKey}:s:${look.file.key.slice(0, 24)}`, input: { companyId: input.companyId, tax: taxOf(sender), file: look.file.key, ours: said.get(taxOf(sender)) } }, (tools) =>
+          senderAsSupplier(tools, { companyId: input.companyId, sender, currency, today, from: look.file.name, documents: documentsOf(looks.map((one) => one.file), sender), ours: said.get(taxOf(sender)) }),
         )
         party = { id: result.id, currency }
         added.set(taxOf(sender), party)

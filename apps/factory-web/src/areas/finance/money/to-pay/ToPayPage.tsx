@@ -171,13 +171,14 @@ function Container() {
   }
 
   /** The sender of a first invoice becomes a supplier, and the invoice comes in with the same press. */
-  const addSupplier = async (row: NewSupplierRow) => {
+  const addSupplier = async (row: NewSupplierRow, ours?: string | null) => {
     if (busy) return
     setBusy(`new:${row.itemId}`)
     setRefused(null)
     try {
-      const { supplier, invoices, waits } = await addNewSupplier(api, row, newIdempotencyKey())
-      toast(waits ? t('new.addedWaits', { name: supplier.name }) : t('new.added', { name: supplier.name, number: invoices.map((invoice) => invoice.number).join(', ') }), waits ? 'info' : 'success')
+      const { supplier, invoices, waits } = await addNewSupplier(api, row, ours, newIdempotencyKey())
+      if (ours) toast(t(waits ? 'ours.addedWaits' : 'ours.added', { name: supplier.name, number: invoices.map((invoice) => invoice.number).join(', ') }), waits ? 'info' : 'success')
+      else toast(waits ? t('new.addedWaits', { name: supplier.name }) : t('new.added', { name: supplier.name, number: invoices.map((invoice) => invoice.number).join(', ') }), waits ? 'info' : 'success')
       await Promise.all([read(), readNew()])
       if (invoices[0]) go(invoices[0].id)
     } catch (error) {
@@ -385,7 +386,7 @@ function Container() {
       }
       actions={{
         onPick: go,
-        onAddSupplier: (row) => void addSupplier(row),
+        onAddSupplier: (row, ours) => void addSupplier(row, ours),
         onFetch: () => void fetchNew(),
         onFromFile: fromFile.pick,
         onOpen: (id) => router.push(invoiceHref(prefix, id)),

@@ -125,6 +125,7 @@
     "doneNew_other": "Ci sono {count} fornitori nuovi.",
     "undone": "Annullato: le fatture non ci sono più.",
     "undoneNew": "Annullato: le fatture non ci sono più. I fornitori nuovi restano.",
+    "undoneOurs": "La partita IVA resta scritta sul fornitore.",
     "partBack": "Annullato, ma queste restano, perché qualcuno le ha già toccate: {numbers}.",
     "noBack": "Non si annulla più: qualcuno le ha già toccate.",
     "problem": {
@@ -150,6 +151,7 @@
       "SAME_TWICE": "Dentro c’è due volte lo stesso numero: chiedi al fornitore un file giusto.",
       "OTHER_SUM": "Questo numero è già qui, ma con un’altra somma. Un file si può cambiare: chiedi al fornitore qual è giusta.",
       "OTHER_ACCOUNT": "Questa fattura è già qui, ma con un altro conto bancario. Chiama il fornitore prima di pagare.",
+      "MAYBE_OURS": "{who} è forse già tra i nostri fornitori: porta di nuovo il file, e rispondi alla domanda.",
       "NOT_YOURS": "Questo fornitore lo segue un collega: dalla a chi lo segue.",
       "TWO_SUPPLIERS": "{who} c’è due volte tra i fornitori: tienine uno, poi riprova.",
       "KNOWN_CLOSED": "{who} è bloccato o chiuso da noi: prima riaprilo.",
@@ -349,6 +351,17 @@
     "added": "{name} è ora un fornitore, e la fattura {number} è entrata.",
     "addedWaits": "{name} è ora un fornitore. Qualcos’altro trattiene ancora la fattura: guarda in “Tutte le fatture dei fornitori”."
   },
+  "ours": {
+    "ask": "È il nostro “{name}”?",
+    "ORDER": "Nel file c’è il nostro ordine {order}.",
+    "NAME": "Ha lo stesso nome, e da noi è ancora senza partita IVA.",
+    "yes": "Sì, è lui",
+    "no": "No, è un altro",
+    "then": "La partita IVA {number} viene scritta lì.",
+    "thenNew": "Viene aggiunto un fornitore nuovo.",
+    "added": "{name} ha ora la sua partita IVA, e la fattura {number} è entrata.",
+    "addedWaits": "{name} ha ora la sua partita IVA. Qualcos’altro trattiene ancora la fattura: guarda in “Tutte le fatture dei fornitori”."
+  },
   "paid": {
     "hide": "Nascondi",
     "of": "di {whole}, meno le sue note di credito",
@@ -372,6 +385,7 @@
     "emptyNext": "La prossima è il {day}.",
     "emptyNone": "Nessuna fattura di un fornitore è aperta.",
     "no": {
+      "NEW_MAYBE_OURS": "è forse già tra i nostri fornitori. Guarda di nuovo la riga, e rispondi",
       "NEW_NOT_WAITING": "qualcuno l’ha già aggiunto",
       "NEW_CONFLICT": "è cambiata nel frattempo: guarda di nuovo",
       "NEW_KNOWN_CLOSED": "è bloccato o chiuso da noi: prima riaprilo",
