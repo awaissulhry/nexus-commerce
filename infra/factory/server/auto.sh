@@ -55,6 +55,9 @@ LIVE=${FACTORY_AUTO_LIVE:-$files/refs/heads/claude/blissful-davinci-9a26g2-live/
 place="$home/auto" # its own folder: the tools, the state (on or off), the log, what failed
 running() { setting FACTORY_IMAGE_TAG "$settings"; }
 healthy() { [ "$(docker inspect -f '{{ if .State.Health }}{{ .State.Health.Status }}{{ end }}' "$(service "$1")" 2>/dev/null)" = healthy ]; }
+# An update needs minutes. A lock that stands for more than half an hour belongs to one that was cut.
+CUT="ASK FOR HELP: an update was cut in the middle. The way back stands in the newest folder update-…, in update.log"
+was_cut() { [ -n "$(find "$home/.update.lock" -maxdepth 0 -mmin +30 2>/dev/null)" ]; }
 api_runs() { [ "$(docker inspect -f '{{ .State.Running }}' "$(service factory-api)" 2>/dev/null)" = true ]; }
 is_on() { [ "$(head -c 2 "$place/state" 2>/dev/null)" = on ]; }
 
@@ -113,7 +116,10 @@ look() {
   if grep -qx "$tag" "$place/failed" 2>/dev/null; then return 0; fi
   if [ "$when" = quiet ]; then hour=$((10#$(date -u +%H))); [ "$hour" -ge 20 ] || [ "$hour" -lt 3 ] || return 0; fi
   if systemctl is-active --quiet factory-backup.service 2>/dev/null; then return 0; fi # the nightly backup reads the data now
-  if [ -d "$home/.update.lock" ]; then return 0; fi # an update by hand runs
+  if [ -d "$home/.update.lock" ]; then # an update by hand runs; or one was cut in the middle, by the power for example
+    if was_cut; then say "$(date -u '+%Y-%m-%d %H:%M UTC'): $CUT"; return 1; fi
+    return 0
+  fi
   commit=${tag#sha-}
   case "$(stands main "$commit")" in
     identical|behind) ;;
@@ -230,6 +236,8 @@ status() {
   line=$(get "$LIVE" 2>/dev/null | head -1) || true
   echo "auto: $(cat "$place/state" 2>/dev/null || echo 'never switched on')"
   echo "      runs:  $(running)"
+  if ! api_runs; then echo "      LOOK:  the API does not run now"; fi
+  if was_cut; then echo "      $CUT"; fi
   echo "      waits: ${line:-GitHub does not answer}"
   [ ! -s "$place/failed" ] || echo "      did not go in: $(sort -u "$place/failed" | tr '\n' ' ')"
   [ ! -s "$place/auto.log" ] || { echo "      the last words:"; tail -25 "$place/auto.log" | sed 's/^/      /'; }
