@@ -117,7 +117,8 @@ export function mayKeepAsks(actor: Actor, order: Pick<OrderRow, 'companyId' | 'p
   const scope = scopeOf(order)
   return can(actor, TASKS_MANAGE, scope) && (!post || mayOnThread(actor, THREADS_POST, 'SalesOrder', scope))
 }
-export const NOT_YOURS = saidAlways('You may not ask for files on this order.', 'Non puoi chiedere file su questo ordine.')
+/** The customer's side says this English with its own Italian: so both are given where it is thrown. */
+export const NOT_YOURS = Object.freeze({ en: 'You may not ask for files on this order.', it: 'Non puoi chiedere file su questo ordine.' })
 
 /** A priced ask only with the price grain; a body-data ask only with the measurements right (403 in words). */
 export function assertMarks(actor: Actor, order: Pick<OrderRow, 'companyId' | 'partyId'>, ask: { readonly priced: boolean; readonly bodyData: boolean }): void {
@@ -263,7 +264,7 @@ async function workOrderStateOf(db: Reader, workOrderId: string | null): Promise
 /** POST /sales/orders/:orderId/file-asks */
 export async function makeAsk(caller: CommandCaller, orderId: string, body: MakeAskBody, idempotencyKey?: string): Promise<AskAnswer> {
   const { context, actor, order } = await reachOrder(caller, orderId)
-  if (!mayKeepAsks(actor, order, true)) throw new ForbiddenError(NOT_YOURS)
+  if (!mayKeepAsks(actor, order, true)) throw new ForbiddenError(NOT_YOURS.en, NOT_YOURS.it)
   const marks = { priced: body.priced === true, bodyData: body.bodyData === true }
   assertMarks(actor, order, marks)
   if (CLOSED_ORDERS.has(order.status)) throw refused('ORDER_CLOSED')
@@ -320,7 +321,7 @@ export async function makeAsk(caller: CommandCaller, orderId: string, body: Make
 /** The ask of this order for a command: reached (the walls), its marks held, the right over the order (else 403). */
 export async function askForCommand(caller: CommandCaller, orderId: string, askId: string, post = false): Promise<{ context: OfficeContext; actor: Actor; order: OrderRow; ask: AskRow }> {
   const reached = await reachOrder(caller, orderId)
-  if (!mayKeepAsks(reached.actor, reached.order, post)) throw new ForbiddenError(NOT_YOURS)
+  if (!mayKeepAsks(reached.actor, reached.order, post)) throw new ForbiddenError(NOT_YOURS.en, NOT_YOURS.it)
   const ask = await caller.withClient((db) => readAsk(db, reached.actor, reached.order, askId))
   assertMarks(reached.actor, reached.order, ask)
   return { ...reached, ask }
