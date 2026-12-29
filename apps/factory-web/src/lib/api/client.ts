@@ -1,7 +1,7 @@
 import type { ZodType } from 'zod'
 import { ApiError, apiErrorFrom, networkError } from './errors'
 import { rememberAct } from './recent-acts'
-import type { SamePress } from './same-press'
+import { noteMade, type SamePress } from './same-press'
 import { tellFileRefused } from '../file-refused/refused'
 import { rememberRead } from '../store-address/fresh' // PR-14 (OFF-08 fix 1): a picture's expired address is asked again
 
@@ -100,7 +100,7 @@ const UNSAFE: ReadonlySet<HttpMethod> = new Set(['POST', 'PUT', 'PATCH', 'DELETE
 
 /** A fresh key for one idempotent write. */
 export function newIdempotencyKey(): string {
-  return globalThis.crypto.randomUUID()
+  return noteMade(globalThis.crypto.randomUUID())
 }
 
 /** The URL of an API route under the client's base. Paths are the API's own (`/auth/office/me`). */
@@ -135,7 +135,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
   async function request<T>(method: HttpMethod, path: string, request: RequestOptions<T> = {}): Promise<T> {
     const said = request.body === undefined ? undefined : JSON.stringify(request.body)
-    const press = UNSAFE.has(method) ? options.samePress?.of(path, [options.company, options.linkToken, method, apiUrl('', path, request.query), said].join('|'), request.idempotencyKey || undefined) : undefined
+    const whole = [options.company, options.linkToken, method, apiUrl('', path, request.query), said].join('|')
+    const press = UNSAFE.has(method) ? options.samePress?.of({ method, path, whole, given: request.idempotencyKey || undefined, asks: request.reread }) : undefined
     let response: Response
     try {
       response = await doFetch(apiUrl(options.baseUrl, path, request.query), {
@@ -162,7 +163,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       throw networkError(cause)
     }
     if (response.status >= 500) press?.lost()
-    else press?.answered(response.ok)
+    else press?.answered(response.status)
     let body: unknown = undefined
     if (text !== '') {
       try {
