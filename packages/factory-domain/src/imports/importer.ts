@@ -79,6 +79,8 @@ export type RowAction = (typeof ROW_ACTIONS)[number]
 export interface RowIssue {
   readonly column?: string
   readonly message: string
+  /** The same in both languages: a warning that a person may pass is asked in the reader's own. */
+  readonly words?: { readonly en: string; readonly it: string }
   /** The warning's stable code (`ORDER_PO_USED`); set with `overridable`. */
   readonly code?: string
   /** true: a warning the person may pass with a reason; absent or false: the row is refused. */

@@ -30,15 +30,13 @@ const QUIET: Readonly<Record<string, string>> = {
   'apps/factory-api/src/modules/sales/sample-decisions/change.ts': PRESS,
   'apps/factory-api/src/modules/shipping/cells.ts': PRESS,
   'apps/factory-api/src/platform/overrides/overrides.ts': PRESS,
-  'apps/factory-api/src/platform/imports/jobs.ts': 'STILL TO DO: the rows of a sheet that is brought in are said in English',
-  'apps/factory-api/src/platform/imports/worker.ts': 'STILL TO DO: the rows of a sheet that is brought in are said in English',
 }
 
 const nameOf = (property: ts.ObjectLiteralElementLike): string | null => (property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : null)
 
-/** `withSaid({ … })` puts the second language in; `words: z.string()` is a contract, not a check. */
+/** `withSaid({ … })` puts the second language in; `words: z.string()` is a contract, not a check; `words: { en, it }` has both. */
 const addedAfter = (node: ts.Node): boolean => ts.isCallExpression(node.parent) && ts.isIdentifier(node.parent.expression) && node.parent.expression.text === 'withSaid'
-const isShape = (words: ts.ObjectLiteralElementLike): boolean => ts.isPropertyAssignment(words) && words.initializer.getText().startsWith('z.')
+const isShape = (words: ts.ObjectLiteralElementLike): boolean => ts.isPropertyAssignment(words) && (words.initializer.getText().startsWith('z.') || /^\{ en\b.*\bit\b/s.test(words.initializer.getText()))
 
 /** The lines of the file with a check that has one language only. */
 export function oneLanguage(file: string, text: string): number[] {

@@ -485,6 +485,7 @@ function Checked({
   actions?: WizardActions
 }) {
   const t = useT('admin-import')
+  const locale = useLocale()
   const layout = layoutOf(job)
   const refused = model.refused.items ?? []
   const warned = model.warned?.items ?? []
@@ -585,7 +586,7 @@ function Checked({
                   rows={warned.flatMap((row) =>
                     (row.warnings ?? []).map((warning, index) => ({
                       id: `${row.rowNumber}-${index}`,
-                      cells: [String(row.rowNumber), keyText(row.key), columnOf(warning.column), <Said key="said">{warning.message}</Said>],
+                      cells: [String(row.rowNumber), keyText(row.key), columnOf(warning.column), <Said key="said">{warning.words?.[locale] ?? warning.message}</Said>],
                     })),
                   )}
                 />
