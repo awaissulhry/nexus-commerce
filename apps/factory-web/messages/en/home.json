@@ -1302,7 +1302,8 @@
       "signedOut": "Your session ended. Sign in again to go on.",
       "rateLimited": "Too many tries in a short time. Wait a minute and try again.",
       "unavailable": "The factory server did not answer. Nothing was changed; try again.",
-      "failed": "That did not work. Nothing was changed; try again."
+      "failed": "That did not work. Nothing was changed; try again.",
+      "passed": "Passed on. Who looks after this customer sees all of it."
     },
     "problem": {
       "read": "The mail could not be read. Try again in a moment.",

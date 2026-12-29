@@ -9,6 +9,7 @@ import { SALES_INQUIRIES_MANAGE } from '@nexus/factory-domain/sales/inquiries/pe
 import { mailRefusal, mailTakenRefusal, prospectFromMail, requestFromMail, techPackProblems } from '@nexus/factory-domain/sales/inquiries/rules'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { assertReadsMail } from '../../../platform/email-in/whose'
 import { attachmentsOf, keptOf } from '../../../platform/email-in/sort'
 import { checkedProspect, checkNew, insertInquiry, viewInCommand, type NewInquiry } from './inquiries'
 import { joinMailInCommand, MAIL_COLUMNS } from './join'
@@ -36,6 +37,7 @@ async function readMail(caller: CommandCaller, context: OfficeContext, inboundEm
   if (!isUuid(inboundEmailId)) throw new NotFoundError('Mail not found.')
   const mail = await caller.withClient((db) => db.inboundEmail.findUnique({ where: { id: inboundEmailId }, select: MAIL_COLUMNS }))
   if (!mail || !can(actorOf(context), EMAIL_TRIAGE, { companyId: mail.companyId })) throw new NotFoundError('Mail not found.')
+  await caller.withClient((db) => assertReadsMail(db, context, mail))
   return mail
 }
 

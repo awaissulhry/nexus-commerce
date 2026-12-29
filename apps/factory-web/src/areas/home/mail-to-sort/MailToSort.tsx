@@ -84,7 +84,7 @@ export function MailToSort() {
       try {
         const detail = await getMail(api, id)
         if (openRef.current?.id === id) setOpen({ id, detail, problem: null })
-        if (canInquiry && detail.thread?.recordType !== 'Inquiry')
+        if (canInquiry && !detail.closed && detail.thread?.recordType !== 'Inquiry')
           requestMadeOf(api, id)
             .then((request) => setMade((now) => ({ ...now, [id]: request })))
             .catch(() => undefined)
@@ -207,6 +207,15 @@ export function MailToSort() {
             (result) => ({ key: result.status === 'MATCHED' ? 'mailToSort.notice.releasedThread' : 'mailToSort.notice.releasedList', tone: 'success' }),
           ),
         onReject: (mail, reason, note) => answer(mail, () => rejectMail(api, mail, reason, note), () => ({ key: `mailToSort.notice.rejected.${reason}`, tone: 'success' })),
+        onPassOn: async (mail, change) => {
+          setBusy(true)
+          const why = (await inboxes.actions.onPassOn?.(mail, change)) ?? null
+          setBusy(false)
+          if (why === null) setNotice({ key: 'mailToSort.notice.passed', tone: 'success' })
+          else void loadDetail(mail.id)
+          void loadList()
+          return why
+        },
         onDownload: (fileId) => {
           downloadLink(api, fileId)
             .then(({ download }) => {
