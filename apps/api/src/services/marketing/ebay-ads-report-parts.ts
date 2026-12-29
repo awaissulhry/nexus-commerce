@@ -88,6 +88,20 @@ export function listingRows(rows: readonly ParsedReportRow[], stored: readonly S
   return out
 }
 
+const WORDS: Record<keyof Counts, string> = { impressions: 'views', clicks: 'clicks', adFeesCents: 'fees', salesCents: 'sales', soldQty: 'sold items' }
+/**
+ * What would get lower if `after` were written over `before`, in words, or null. Each campaign and each listing by itself and all five
+ * numbers: the sum of a day that lost a row is too low already, so a loss inside it does not show there.
+ */
+export function getsLower(before: ReadonlyArray<Counts & { marketplace: string; entityType: string; entityId: string }>, after: ReadonlyArray<Counts & { marketplace: string; entityType: string; entityId: string }>): string | null {
+  const keyOf = (r: { marketplace: string; entityType: string; entityId: string }) => [r.marketplace, r.entityType, r.entityId].join('|'), then = new Map(after.map((r) => [keyOf(r), r]))
+  for (const b of before) {
+    const a = then.get(keyOf(b)), low = a && COUNTS.find((c) => a[c] < b[c])
+    if (low) return `the ${WORDS[low]} of ${b.entityType.toLowerCase()} ${b.entityId}`
+  }
+  return null
+}
+
 // ── For who reads one campaign or one ad group ──────────────────────────────────────────────────────────────────────
 
 /** Joined to a row `p` of EbayAdsDailyPerformance: one line for each of its parts, or one without a part for a row that stands alone. */

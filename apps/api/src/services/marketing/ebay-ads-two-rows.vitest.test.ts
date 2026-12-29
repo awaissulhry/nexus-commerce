@@ -370,9 +370,16 @@ describe('an old day that Nexus kept only a part of is asked once more', { timeo
     expect([await on(10, 'LISTING', 'LAMP'), await on(11, 'LISTING', 'LAMP')]).toEqual([[200, 5, 150], [1200, 45, 1350]])
   }))
 
-  it('🔴 what eBay no longer keeps in full never makes a day poorer, and is not asked again', () => inside(async () => {
+  it('🔴 what eBay no longer keeps in full never makes a listing or a campaign poorer, and is not asked again', () => inside(async () => {
     const day = (rows: Row[]) => { ebay.rows[`${LISTINGS}|${CLICK}`] = (d) => (d < ymd(dayBefore(4)) ? rows : []) }, less = priority('P2', 'g2', 'LAMP', 90, 2, 0.4, 0, 0)
-    for (const back of [[less], []]) { await db().ebayAdsReportTask.deleteMany({}); await db().ebayAdsDailyPerformance.deleteMany({}); await left(10, [A, B, VASE]); day(back); await read(); expect([await on(10, 'LISTING', 'LAMP'), await on(10, 'LISTING', 'VASE'), await on(10, 'CAMPAIGN', 'P1'), await on(10, 'CAMPAIGN', 'P2')]).toEqual([[200, 5, 150], [50, 1, 30], [1000, 40, 1200], [250, 6, 180]]); await nextNight(); expect((await read()).shortDays).toEqual({ asked: 0, notGiven: 0, left: 0 }) }
+    // Hardly anything is there; nothing; a listing is gone; half of P2; the same views and clicks for less money; one sale less; what one listing lost, another has.
+    const backs = [[less], [], [A, B], [A, priority('P2', 'g2', 'LAMP', 100, 2, 0.6, 30, 1), VASE], [{ ...A, cpc_ad_fees_listingsite_currency: 'EUR 0,20' }, B, VASE], [A, { ...B, cpc_attributed_sales: '0' }, VASE], [A, priority('P2', 'g2', 'LAMP', 210, 5, 1.5, 30, 1), priority('P2', 'g2', 'VASE', 40, 1, 0.3, 0, 0)]]
+    const all = () => db().ebayAdsDailyPerformance.findMany({ where: { date: dayBefore(10) }, orderBy: [{ entityType: 'asc' }, { entityId: 'asc' }], select: { entityId: true, impressions: true, clicks: true, adFeesCents: true, salesCents: true, soldQty: true, extra: true } })
+    for (const [i, back] of backs.entries()) {
+      await db().ebayAdsReportTask.deleteMany({}); await db().ebayAdsDailyPerformance.deleteMany({}); await left(10, [A, B, VASE]); const before = await all(); expect(before.map((x) => x.entityId)).toEqual(['P1', 'P2', 'LAMP', 'VASE'])
+      day(back); expect([i, (await read()).shortDays]).toEqual([i, { asked: 1, notGiven: 0, left: 0 }]); expect([i, await all()]).toEqual([i, before])
+      await nextNight(); expect([i, (await read()).shortDays]).toEqual([i, { asked: 0, notGiven: 0, left: 0 }])
+    }
   }))
 
   it('a campaign that eBay no longer has on an old day keeps what it had', () => inside(async () => {

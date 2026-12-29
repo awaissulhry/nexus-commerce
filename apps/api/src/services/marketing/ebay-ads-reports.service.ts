@@ -43,7 +43,7 @@ import {
 } from './ebay-ads-api.service.js'
 import { marketCurrency, marketCurrencyRows } from '../pim/market-currency.js'
 import { storedFxRate } from '../fx-rate.service.js'
-import { listingRows, namesAll, onePerKey, totalOf } from './ebay-ads-report-parts.js'
+import { getsLower, listingRows, namesAll, onePerKey } from './ebay-ads-report-parts.js'
 import { NOT_GIVEN, shortDays } from './ebay-ads-short-days.js'
 
 // ── TSV parsing (pure, unit-tested) ─────────────────────────────────────────
@@ -607,15 +607,17 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
         : (await prisma.ebayCampaign.findMany({ where: { channelConnectionId: auth.connectionId, marketplace: own.marketplace }, select: { externalCampaignId: true } })).map((c) => c.externalCampaignId))
       const speaksFor = (cid: string) => byCampaign.has(`${cid}|${ymd(task.dateFrom)}`) || askedFor.has(cid)
       const stored = isListings ? await prisma.ebayAdsDailyPerformance.findMany({ where: { ...own, entityType: 'LISTING' } }) : []
+      const listings = isListings ? listingRows(rows, stored, market, speaksFor) : onePerKey(rows, market)
       if (settled && stored.length) {
-        const [had, has] = [totalOf(stored), totalOf(rows)]
-        if (has.impressions < had.impressions || has.clicks < had.clicks) {
-          await prisma.ebayAdsReportTask.update({ where: { id: task.id }, data: { status: 'FAILED', downloadedAt: now, failureReason: `${NOT_GIVEN} in full: ${has.clicks} clicks and ${has.impressions} views, Nexus has ${had.clicks} and ${had.impressions}. Nothing was changed.` } })
+        const had = await prisma.ebayAdsDailyPerformance.findMany({ where: { fundingModel: own.fundingModel, date: own.date, entityType: { in: ['LISTING', 'CAMPAIGN'] } } })
+        const campaigns = [...byCampaign].map(([k, agg]) => ({ ...agg, marketplace: marketOf(k.split('|')[0]), entityType: 'CAMPAIGN', entityId: k.split('|')[0]! }))
+        const lower = getsLower(had, [...listings, ...campaigns])
+        if (lower) {
+          await prisma.ebayAdsReportTask.update({ where: { id: task.id }, data: { status: 'FAILED', downloadedAt: now, failureReason: `${NOT_GIVEN} in full: ${lower} would get lower. Nothing was changed.` } })
           report.failed++
           continue
         }
       }
-      const listings = isListings ? listingRows(rows, stored, market, speaksFor) : onePerKey(rows, market)
       for (const r of listings) {
         const marketplace = r.marketplace
         const key = { marketplace, fundingModel: task.fundingModel, entityType: r.entityType, entityId: r.entityId, date: new Date(`${r.date}T00:00:00Z`) }
