@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AT_MOST_MS, isOwnQuestion, QUIET_MS, takeTurns, wholeOf } from './turn'
+import { AT_MOST_MS, isOwnQuestion, QUIET_MS, takeTurns, waitsForItsTurn, wholeOf } from './turn'
 
 describe('a look ahead waits for its turn', () => {
   beforeEach(() => void vi.useFakeTimers())
@@ -44,6 +44,28 @@ describe('a look ahead waits for its turn', () => {
     const look = heard(turns.comes())
     await vi.advanceTimersByTimeAsync(AT_MOST_MS + 200)
     expect(look.came).toBe(true)
+  })
+  it('after one full wait everybody goes freely, until the page is quiet again', async () => {
+    const turns = make()
+    let answer = () => undefined as void
+    turns.asked(new Promise<void>((done) => (answer = done)))
+    void turns.comes()
+    await vi.advanceTimersByTimeAsync(AT_MOST_MS + 200)
+    const next = heard(turns.comes())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(next.came).toBe(true)
+    answer()
+    await vi.advanceTimersByTimeAsync(QUIET_MS + 100)
+    await turns.comes()
+    // Another page asks its own.
+    turns.asked(new Promise(() => undefined))
+    const again = heard(turns.comes())
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(again.came).toBe(false)
+  })
+  it('the two pages for a person who is hurt never wait', () => {
+    expect(['/floor/help', '/floor/help?from=B-1', '/floor/incident', '/floor/incident/new'].map(waitsForItsTurn)).toEqual([false, false, false, false])
+    expect(['/floor', '/floor/helper', '/w/SCA/floor/help', '/floor/board'].map(waitsForItsTurn)).toEqual([true, true, true, true])
   })
   it('on a page that stands it goes at once', async () => {
     const turns = make()

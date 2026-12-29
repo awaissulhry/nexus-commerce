@@ -28,7 +28,7 @@
  */
 
 import { sayNavigation } from './navigation'
-import { isOwnQuestion, pageTurns, wholeOf, type Turn } from './turn'
+import { isOwnQuestion, pageTurns, waitsForItsTurn, wholeOf, type Turn } from './turn'
 
 /** The header the server names its build with (next.config.ts). */
 export const WEB_BUILD_HEADER = 'x-factory-web-build'
@@ -143,8 +143,9 @@ export function installRouterGuard(
     throw refusal()
   }
   const ask = async (input: FetchInput, init?: FetchInit) => {
-    if (isLookAhead(input, init)) await turns.comes()
-    if (state.before(routerTarget(input, win.location.origin), now()).kind === 'refuse') return refuse(input, init)
+    const target = routerTarget(input, win.location.origin)
+    if (isLookAhead(input, init) && waitsForItsTurn(target)) await turns.comes()
+    if (state.before(target, now()).kind === 'refuse') return refuse(input, init)
     const answer = await original(input, init)
     if (state.after(answer.headers.get(WEB_BUILD_HEADER))) {
       void answer.body?.cancel().catch(() => {})

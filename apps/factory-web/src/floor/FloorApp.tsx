@@ -89,6 +89,7 @@ import { useFloorChatTab } from './chat/store'
 // Fix round 21 Dec (FR-8): the screen's touches reach the server's idle end; a 401 for idle says the idle words.
 import { forgetLabels } from '../lib/garment-labels-pdf'
 import { sayTakenBack } from '../lib/router-guard/navigation'
+import { pageTurns } from '../lib/router-guard/turn'
 import { listenForTouches, SessionHeartbeat, watchSignedOut } from './session-heartbeat'
 import { PinGate, withPinGate } from './own-phone/pin-gate'
 import { PinAskHost } from './own-phone/PinAskHost'
@@ -647,12 +648,23 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const holdsPages = device !== null && device.rules?.landing !== 'LINE_BOARD'
   useEffect(() => {
     if (!online || !holdsPages) return
+    let gone = false
     const hold = () => {
-      for (const path of FLOOR_PAGES) holdPage(path)
+      // For a person who is hurt, whatever happens to the network: these two at once and alone. Next brings the outline of every page that was asked for
+      // before the whole of one, and the one asked last first, so in the same breath as the others they came late.
+      for (const path of ABOUT_HELP) holdPage(path)
+      void pageTurns()
+        .comes()
+        .then(() => {
+          if (!gone) for (const path of FLOOR_PAGES) if (!ABOUT_HELP.has(path)) holdPage(path)
+        })
     }
     hold()
     const timer = window.setInterval(hold, PREFETCH_EVERY_MS)
-    return () => window.clearInterval(timer)
+    return () => {
+      gone = true
+      window.clearInterval(timer)
+    }
   }, [holdPage, online, holdsPages])
   // B-W2b-143: the safety data sheets the cabinet QR opens are kept on the tablet while online with someone signed in (the API
   // asks floor.work), on the same beat, so a tablet that never opened the cabinet page still reads them with the network gone.
