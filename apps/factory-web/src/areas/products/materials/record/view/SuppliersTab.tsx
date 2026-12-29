@@ -11,6 +11,7 @@ import { ReadField, SaveBar } from '../../../library/parts'
 import type { MaterialView } from '../../api'
 import { costInput } from '../../model'
 import { SupplierPricesSection } from '../../../../purchasing/suppliers/sources/view/SupplierPricesSection'
+import { NoSupplier } from '../../view/NoSupplier'
 import type { MaterialRecordActions, MaterialRecordViewModel } from '../record-model'
 
 /**
@@ -154,6 +155,7 @@ function SupplierCard({ material, model, actions }: { material: MaterialView; mo
               <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} />
             </Field>
           </div>
+          <NoSupplier typed={search} found={model.suppliers} onMake={actions?.onSupplierMake} onMade={(row) => setSupplier({ id: row.id, code: row.code, name: row.tradeName ?? row.legalName })} />
           {supplier && (
             <Link className="fw-lib-link" href={`${model.prefix}/purchasing/suppliers/${supplier.id}`}>
               {t('material.openSupplier', { name: supplier.name })}
