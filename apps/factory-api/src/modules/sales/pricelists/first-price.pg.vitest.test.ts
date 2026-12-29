@@ -413,6 +413,18 @@ describe('for one customer', () => {
     expect([later.statusCode, later.json().error.issues[0].path]).toEqual([400, 'body/validFrom'])
   })
 
+  it('a list of every company, in the terms of a customer with one of them: a person of another company reads neither the customer nor the count', async () => {
+    const [who, cap] = [await customer('T-AT-B'), await product('T-GAITER')]
+    await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: cap, unitPrice: '29', partyId: who }, 201)
+    const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: null, code: 'T-ALL-B', name: 'Demo everywhere, by terms', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    await admin(`UPDATE "PartyCompanyTerms" SET "priceListId" = $2 WHERE "partyId" = $1 AND "companyId" = $3 AND "endedAt" IS NULL`, [who, list.id, companyB])
+    SESSIONS.onlyA = office(WRITER, [companyA])
+    const seen = async (session: string) => [(await ok(session, 'GET', `/sales/price-lists/${list.id}`)).list.customers.map((row: Json) => row.atCompanies.map((at: Json) => at.id)), (await ok(session, 'GET', '/sales/price-lists')).lists.find((row: Json) => row.id === list.id).customers]
+    expect(await seen('writer')).toEqual([[[companyB]], 1])
+    expect(await seen('onlyA')).toEqual([[], 0])
+  })
+
   it('a list of every company leaves the one in their terms with a company, and its page names that company', async () => {
     const [who, cap] = [await customer('T-GROUPWIDE'), await product('T-SNOOD')]
     await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)

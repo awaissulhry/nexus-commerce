@@ -298,6 +298,21 @@ describe('the customer’s own drawing, from their upload to the paper', { timeo
     expect(asksOf(await printOf(order))).toEqual([])
   })
 
+  it('a page is seen by whom its drawing is seen: a design that the office keeps for itself stays there when somebody chooses its page', async () => {
+    const { order, lines } = await orderOf(2)
+    const [kept, shown] = [0, 1].map((index) => lines[index]!)
+    const files = new Map<string, string>()
+    for (const line of [kept!, shown!]) files.set(line, await upload(owner, `/sales/orders/${order}/lines/${line}/artwork`, {}, await drawing(2), 'application/pdf', '/files'))
+    // The office shows one of the two to the customer, with its own press and its own right.
+    const { version } = await one<{ version: number }>('SELECT version FROM "StoredFile" WHERE id = $1', [files.get(shown!)!])
+    await as(owner, 'PUT', `/files/${files.get(shown!)!}/visibility`, { visibility: ['OFFICE', 'PARTNER'], partyId: world.p1, version })
+    const readsNow = async () => Promise.all([kept!, shown!].map(async (line) => ((await as(buyer, 'GET', `/files?recordType=SalesOrderLine&recordId=${line}`)).files as Json[]).length))
+    expect(await readsNow()).toEqual([0, 1])
+    await as(owner, 'PUT', `/production/orders/${order}/drawing-pages`, { seen: (await pagesOf(order)).seen, pages: [kept!, shown!].map((line) => ({ salesOrderLineId: line, fileId: files.get(line)!, page: 2 })), keep: [], none: [] })
+    expect(await onPaper(order, lines)).toEqual([420, 420])
+    expect(await readsNow()).toEqual([0, 2])
+  })
+
   it('a drawing for each product, asked and approved one after the other: each product is offered its own, filled in, and prints it', async () => {
     const placed = await newOrder(2)
     const files = [await upload(buyer, `/portal/order-requests/${placed.requestId}/files`, { part: 'REFERENCE', lineId: placed.rows[0] }, await drawing(1, [210])), await upload(buyer, `/portal/order-requests/${placed.requestId}/files`, { part: 'REFERENCE', lineId: placed.rows[1] }, await drawing(1, [420]))]

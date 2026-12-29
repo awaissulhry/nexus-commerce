@@ -1,4 +1,5 @@
 import { PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage, type PDFPageLeaf, PDFRef } from 'pdf-lib'
+import { openPdf } from './open-pdf'
 
 /** What a PDF says once for all its pages and a page is drawn with: its layers (which are off), and the colours it was made for. */
 const OF_ALL_PAGES = ['OCProperties', 'OutputIntents']
@@ -36,7 +37,7 @@ function fieldsOf(page: PDFPage): PDFRef[] {
  */
 export async function cutPage(bytes: Uint8Array, page: number): Promise<{ readonly body: Uint8Array | null; readonly of: number }> {
   try {
-    const whole = await PDFDocument.load(bytes, { updateMetadata: false })
+    const whole = await openPdf(bytes)
     const of = whole.getPageCount()
     if (page < 1 || page > of) return { body: null, of }
     const one = await PDFDocument.create({ updateMetadata: false })
@@ -61,9 +62,9 @@ export async function cutPage(bytes: Uint8Array, page: number): Promise<{ readon
   }
 }
 
-/** Whether pages can be taken out of this PDF at all: a password on it, or a damaged file, says no. */
+/** Whether pages can be taken out of this PDF at all: a password on it, a damaged file, or one that unpacks to too much, says no. */
 export const opensForCutting = async (bytes: Uint8Array): Promise<boolean> =>
-  PDFDocument.load(bytes, { updateMetadata: false }).then(
+  openPdf(bytes).then(
     () => true,
     () => false,
   )

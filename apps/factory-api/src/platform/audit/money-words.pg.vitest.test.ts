@@ -44,6 +44,8 @@ const ROWS = {
   priceNo: { action: 'orders.priceApprovalNo', type: 'SalesOrder', id: orderP1, before: null, after: { taskId: askPrice }, reason: TYPED },
   creditPassed: { action: 'orders.confirm', type: 'SalesOrder', id: orderP1, before: null, after: { status: 'CONFIRMED', overridden: { codes: ['CREDIT_HOLD'], reason: TYPED } }, reason: TYPED },
   datePassed: { action: 'orders.move', type: 'SalesOrder', id: orderP1, before: null, after: { status: 'CONFIRMED', overridden: { codes: ['DATE_TOO_EARLY'], reason: OTHER } }, reason: OTHER },
+  // Goods held for credit, asked about once more: the word to who decides.
+  creditAgain: { action: 'shipping.askCredit', type: 'SalesOrder', id: orderP1, before: null, after: { answer: 'ASKED' }, reason: TYPED },
   priceAsk: { action: 'approvals.reject', type: 'ApprovalTask', id: askPrice, before: { status: 'PENDING' }, after: { status: 'REJECTED' }, reason: TYPED },
   stockAsk: { action: 'approvals.reject', type: 'ApprovalTask', id: askStock, before: { status: 'PENDING' }, after: { status: 'REJECTED' }, reason: OTHER },
   quoteAsk: { action: 'quotes.askApproval', type: 'Quote', id: quote, before: null, after: { status: 'PENDING_APPROVAL', reasons: ['PRICE_LIST'], note: TYPED }, reason: null },
@@ -201,6 +203,7 @@ describe('payments and typed words of money, at every door of the log', () => {
   it('the row stays without its words: which stop was passed, that the answer was a no', async () => {
     const { rows } = await entries('admin', '/audit?limit=200')
     const of = (name: Name) => rows.find((row) => row.id === ids[name])!
+    expect(of('creditAgain')).toMatchObject({ reason: null, after: { answer: 'ASKED' } })
     expect(of('creditPassed')).toMatchObject({ reason: null, after: { status: 'CONFIRMED', overridden: { codes: ['CREDIT_HOLD'] } } })
     expect(of('priceNo')).toMatchObject({ reason: null, after: { taskId: askPrice } })
     expect(of('priceAsk')).toMatchObject({ reason: null, after: { status: 'REJECTED' } })
@@ -219,7 +222,7 @@ describe('payments and typed words of money, at every door of the log', () => {
   })
 
   it("one order's history and its timeline: by the customer of the order", async () => {
-    const all: Name[] = without(['payment', 'priceNo', 'creditPassed', 'datePassed', 'changeNo', 'margin'], [])
+    const all: Name[] = without(['payment', 'priceNo', 'creditPassed', 'creditAgain', 'datePassed', 'changeNo', 'margin'], [])
     const held = without(all, PAYMENTS)
     for (const read of [order, timeline]) {
       expect(await read('log-only', orderP1), read.name).toEqual({ rows: held, typed: false })
