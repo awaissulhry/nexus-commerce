@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import type { CheckResult } from '../core/overrides'
+import { inQuoteMarks } from '../core/quotes'
 import { PURPOSE_RULES } from '../links/purposes'
 import { asMoney, type Money } from '../money/marked'
 import { isMarkupShape, MARKUP_MAX_BYTES, MARKUP_MAX_SHAPES, MARKUP_NOTE_MAX, type MarkupShape } from '../files/markup/rules'
@@ -350,7 +351,7 @@ export const TAKE_BACK_REASONS: Readonly<Record<'wrong' | 'change' | 'phone', Re
 export function inQuotes(typed: string, locale: ApprovalLocale): string {
   const words = clean(typed)
   const said = Object.values(TAKE_BACK_REASONS).find((ready) => ready.it === words || ready.en === words)?.[locale] ?? words
-  return locale === 'it' ? `«${said}»` : `“${said}”`
+  return inQuoteMarks(said, locale)
 }
 
 const DECIDED_FOR: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'Deciso da noi per voi', en: 'Decided by us for you' })

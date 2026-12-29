@@ -123,6 +123,8 @@
     "facts": "Di cosa si tratta",
     "files": "File",
     "filesNone": "Nessun file accompagna questa richiesta.",
+    "filesPriced_one": "Un file con prezzi non è mostrato qui. Lo vede il vostro buyer.",
+    "filesPriced_other": "{count} file con prezzi non sono mostrati qui. Li vede il vostro buyer.",
     "open": "Apri",
     "openOf": "Apri {name}",
     "fileLoading": "Apertura di {name}…",

@@ -346,7 +346,7 @@ describe('words', () => {
     expect(say('portal.package.yes', { leavesOn: null }, 'it')).toBe('Abbiamo detto sì a Pacco 7')
     expect(say('portal.package.left', { carrier: 'Seed Express', comesOn: '2026-12-24' }, 'en')).toBe('Package 7 is on its way with Seed Express. It comes on 24 Dec')
     expect(say('portal.package.no', { refusalCode: 'ADDRESS_NOT_CLEAR', refusalWords: null }, 'en')).toBe('We said no to Package 7: The address is not clear. Please write it again.')
-    expect(say('portal.package.no', { refusalCode: 'OTHER', refusalWords: 'Il cap manca.' }, 'it')).toBe('Abbiamo detto no a Pacco 7: Il cap manca.')
+    expect(say('portal.package.no', { refusalCode: 'OTHER', refusalWords: 'Il cap manca.' }, 'it')).toBe('Abbiamo detto no a Pacco 7: «Il cap manca.»')
     expect(say('portal.package.as_agreed', { leavesOn: null }, 'en')).toBe('Package 7 goes as you agreed last. Our change is gone: nothing to answer')
     expect(packageNoticeWords({ leavesOn: 'soon', carrier: 3 }, 'en')).toEqual({ leaves: '', carrier: '', comes: '', why: '' })
   })
