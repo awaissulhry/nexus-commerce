@@ -35,7 +35,7 @@
 import prisma from '../../db.js'
 import { normaliseNegTerm } from './ads-protect-converting.js'
 import { negativeBlocksTerm } from './ads-winner-lock.js'
-import { STOP_SOURCE_SELECT, noLowBidsWhy, type StopSource } from './stop-truth.js'
+import { STOP_SOURCE_SELECT, noLowBidsWhy, stopWantedWhy } from './stop-truth.js'
 import { isBelievablyPending } from '../ads-core/ad-mutation-state.js'
 
 export type LandingMatch = 'EXACT' | 'PHRASE' | 'BROAD' | 'PRODUCT'
@@ -50,7 +50,7 @@ export interface LandingTarget { id: string; status: string; externalTargetId: s
 export interface LandingFacts {
   term: string
   match: LandingMatch
-  adGroup: { id: string; name: string; status: string; campaign: { id: string; name: string; status: string; suppressed: boolean; /** Its market is at its month limit, and very low bids do not stop it (stop-truth.ts). */ overLimit?: true } } | null
+  adGroup: { id: string; name: string; status: string; campaign: { id: string; name: string; status: string; suppressed: boolean; /** A stop would hold it now, and leaves no mark on it (stop-truth.ts stopWantedWhy): why. */ stopWanted?: string } } | null
   /** Positive keywords (or product targets) there with the term's text and match type, any status. */
   existing: readonly LandingTarget[]
   /** The negatives that stand there: the ad group's own and its campaign's. */
@@ -71,12 +71,9 @@ const lower = (s: string) => s.toLowerCase()
 
 /** The words a campaign whose bids are suppressed is named with (as brain/harvest-load.ts names it). */
 export const SUPPRESSED_WORDS = 'its campaign\'s bids are suppressed (a stop, or born at the floor and not started)'
-export const OVER_LIMIT_WORDS = 'its market is at its month limit, and very low bids cannot stop this campaign (Sponsored Brands or Display), so nothing is added to it now'
-/**
- * Sponsored Brands and Display at a month limit: the stop of the budget guard leaves no mark there (stop-truth.ts), and nothing may begin to spend more
- * because of that. No read for any other campaign.
- */
-const overLimit = async (c: StopSource & { marketplace?: string | null }): Promise<{ overLimit?: true }> => (noLowBidsWhy(c) && (await (await import('./money-pages/month.js')).atMonthLimit(c.marketplace ?? null)) ? { overLimit: true } : {})
+const stopWantedWords = (why: string) => `${why}, and very low bids cannot stop this campaign (Sponsored Brands or Display), so nothing is added to it now`
+/** Sponsored Brands and Display carry no mark of a stop, and nothing may begin to spend more because of that. No read for any other campaign. */
+const stopWanted = async (c: Parameters<typeof stopWantedWhy>[0]): Promise<{ stopWanted?: string }> => { const why = await stopWantedWhy(c); return why ? { stopWanted: why } : {} }
 
 /** The key a term (an ASIN: upper-cased) is compared by, on both sides. */
 export const landingKey = (term: string, isAsin: boolean): string => (isAsin ? term.trim().toUpperCase() : normaliseNegTerm(term))
@@ -106,7 +103,7 @@ export function negativeWords(term: string, n: { text: string; match: string; le
 function idleWords(g: NonNullable<LandingFacts['adGroup']>): string | null {
   if (g.campaign.status !== 'ENABLED') return `its campaign "${g.campaign.name}" is ${lower(g.campaign.status)}`
   if (g.status !== 'ENABLED') return `the ad group is ${lower(g.status)}`
-  return g.campaign.suppressed ? SUPPRESSED_WORDS : g.campaign.overLimit ? OVER_LIMIT_WORDS : null
+  return g.campaign.suppressed ? SUPPRESSED_WORDS : g.campaign.stopWanted ? stopWantedWords(g.campaign.stopWanted) : null
 }
 
 /** Pure — what a harvest landing in this ad group does (see the header). */
@@ -210,7 +207,7 @@ export async function landingFacts(args: { adGroupId: string; term: string; matc
   const unconfirmed = await unconfirmedSwitches(existing.filter((t) => String(t.status) === 'ENABLED').map((t) => t.id))
   return {
     term, match: args.match,
-    adGroup: { id: g.id, name: g.name, status: String(g.status), campaign: { id: g.campaign.id, name: g.campaign.name, status: String(g.campaign.status), suppressed: !!g.campaign.bidsSuppressedAt, ...(await overLimit(g.campaign)) } },
+    adGroup: { id: g.id, name: g.name, status: String(g.status), campaign: { id: g.campaign.id, name: g.campaign.name, status: String(g.campaign.status), suppressed: !!g.campaign.bidsSuppressedAt, ...(await stopWanted(g.campaign)) } },
     existing: existing.map((t) => ({ id: t.id, status: String(t.status), externalTargetId: t.externalTargetId, confirmed: !unconfirmed.has(t.id), ...(unconfirmed.has(t.id) ? { unconfirmed: unconfirmed.get(t.id)! } : {}) })),
     negatives: negatives.map(({ text, match, level }) => ({ text, match, level })),
   }
@@ -313,8 +310,8 @@ export async function landingDecisionsMany(pairs: ReadonlyArray<{ adGroupId: str
   if (!pairs.length) return out
   const groupIds = [...new Set(pairs.map((p) => p.adGroupId))]
   const groups = new Map((await prisma.adGroup.findMany({ where: { id: { in: groupIds } }, select: { id: true, name: true, status: true, campaign: { select: { id: true, name: true, status: true, bidsSuppressedAt: true, marketplace: true, ...STOP_SOURCE_SELECT } } } })).map((g) => [g.id, g]))
-  const over = new Map<string, { overLimit?: true }>()
-  for (const g of groups.values()) if (g.campaign && noLowBidsWhy(g.campaign) && !over.has(g.campaign.id)) over.set(g.campaign.id, await overLimit(g.campaign))
+  const wanted = new Map<string, { stopWanted?: string }>()
+  for (const g of groups.values()) if (g.campaign && noLowBidsWhy(g.campaign) && !wanted.has(g.campaign.id)) wanted.set(g.campaign.id, await stopWanted(g.campaign))
   const texts = [...new Set(pairs.flatMap((p) => [p.term.trim(), p.term.trim().toUpperCase()]))]
   const [positives, negatives] = await Promise.all([
     prisma.adTarget.findMany({
@@ -332,7 +329,7 @@ export async function landingDecisionsMany(pairs: ReadonlyArray<{ adGroupId: str
       && (product ? t.kind === 'PRODUCT' : t.kind === 'KEYWORD' && (t.expressionType === p.match || t.expressionType === `_${p.match}`)))
     const facts: LandingFacts = {
       term: p.term.trim(), match: p.match,
-      adGroup: g && g.campaign ? { id: g.id, name: g.name, status: String(g.status), campaign: { id: g.campaign.id, name: g.campaign.name, status: String(g.campaign.status), suppressed: !!g.campaign.bidsSuppressedAt, ...over.get(g.campaign.id) } } : null,
+      adGroup: g && g.campaign ? { id: g.id, name: g.name, status: String(g.status), campaign: { id: g.campaign.id, name: g.campaign.name, status: String(g.campaign.status), suppressed: !!g.campaign.bidsSuppressedAt, ...wanted.get(g.campaign.id) } } : null,
       existing: existing.map((t) => ({ id: t.id, status: String(t.status), externalTargetId: t.externalTargetId, confirmed: !unconfirmed.has(t.id), ...(unconfirmed.has(t.id) ? { unconfirmed: unconfirmed.get(t.id)! } : {}) })),
       negatives: g?.campaign ? negatives.filter((n) => (n.level === 'CAMPAIGN' ? n.campaignId === g.campaign!.id : n.adGroupId === g.id) && (product ? n.match === 'PRODUCT' : n.match !== 'PRODUCT')).map(({ text, match, level }) => ({ text, match, level })) : [],
     }

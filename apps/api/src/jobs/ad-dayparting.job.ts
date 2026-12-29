@@ -67,7 +67,7 @@ function nowInTz(tz: string, baseNow?: Date): { day: number; hour: number } {
   return { day: dayIdx < 0 ? 0 : dayIdx, hour }
 }
 
-function shouldDeliver(windows: Window[], tz: string, baseNow?: Date): boolean {
+export function shouldDeliver(windows: Window[], tz: string, baseNow?: Date): boolean {
   if (!Array.isArray(windows) || windows.length === 0) return true
   const { day, hour } = nowInTz(tz, baseNow)
   return windows.some((w) => {

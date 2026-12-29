@@ -32,6 +32,26 @@ export function noLowBidsWhy(campaign: StopSource | null | undefined, allowSbSd 
   return allowSbSd && pays === 'CPC' ? null : 'it is a Sponsored Display campaign, and Nexus does not lower its bids by itself'
 }
 
+/**
+ * What would stop this campaign now and leaves no mark on it, because very low bids do not stop it: the limit of its month, products that cannot be sold, the
+ * closed window of its schedule, the low hours of a rule. null: nothing, or a stop can hold it, and its mark says so. For whoever is about to add something
+ * that costs money there. No read for Sponsored Products.
+ */
+export async function stopWantedWhy(c: StopSource & { id: string; marketplace?: string | null }, now = new Date()): Promise<string | null> {
+  if (!noLowBidsWhy(c)) return null
+  const { atMonthLimit } = await import('./money-pages/month.js')
+  if (await atMonthLimit(c.marketplace ?? null, now)) return 'its market is at its month limit'
+  const { analyzeRetailReadiness } = await import('./ads-retail-readiness.service.js')
+  if ((await analyzeRetailReadiness({ campaignId: c.id })).campaigns.some((x) => x.verdict === 'pause')) return 'its products cannot be sold now'
+  const [{ shouldDeliver }, { isGoalMode }, { ruleLetGo, windowsOf }, { levelActs, resolveAutonomy }] = await Promise.all([import('../../jobs/ad-dayparting.job.js'), import('../../jobs/ad-rank-defend.job.js'), import('./rule-low-hours.js'), import('./ads-autonomy.js')])
+  const schedules = await prisma.adSchedule.findMany({ where: { campaignId: c.id, enabled: true }, select: { windows: true, timezone: true, defaultTargetKey: true } })
+  if (schedules.some((s) => !isGoalMode(s.windows, s.defaultTargetKey) && !shouldDeliver((s.windows as Parameters<typeof shouldDeliver>[0]) ?? [], s.timezone, now))) return 'the window of its schedule is closed'
+  const rules = await prisma.automationRule.findMany({ where: { domain: 'advertising', enabled: true }, select: { enabled: true, dryRun: true, autonomyLevel: true, actions: true } })
+  // Only the hours of the rule: what else it does is no stop with an hour.
+  const hours = rules.filter((r) => levelActs(resolveAutonomy(r))).map((r) => ({ enabled: true, actions: ((Array.isArray(r.actions) ? r.actions : []) as Array<Record<string, unknown>>).filter((a) => a?.type === 'dayparting_apply' && windowsOf(a).length) }))
+  return hours.some((r) => r.actions.length && ruleLetGo(r, c.id, now) == null) ? 'a rule has its low hours now' : null
+}
+
 const ENGINE = 'automation:'
 /** A stop writes its bids one after the other: after this time they are low, or none ever was. */
 const SETTLED_MS = 10 * 60_000
