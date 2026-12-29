@@ -23,7 +23,9 @@ import { createCarrierRuntime, useCarrier, type CarrierRuntime } from '../labels
 import { pollShipment } from '../labels/poll'
 import { customerNoticeHandler } from '../notices/handler'
 import { returnLabelsUsedHandler } from '../return-labels/used'
-import { trackingLinkHandler } from '../tracking-link/handler'
+import { processEmail } from '../../../platform/email-out/service'
+import { readShipment } from '../store'
+import { mailParcelLeft } from '../tracking-link/handler'
 import { carrierPodHandler } from './handler'
 
 /**
@@ -250,7 +252,8 @@ describe('the shipping notice to the customer (LOG-061)', () => {
       expect(refused.body.error.issues[0].path).toBe('refusal/TEST_LABELS')
       expect((await desk.get(`/shipping/shipments/${SH1}/notice`)).body.sendHeld).toBe('TEST_LABELS')
       const before = h.ses.mails.length
-      await handle(trackingLinkHandler({ clock: h.clock }), 'shipment.status_changed', { shipmentId: SH1, number: 'SEED-SH-0001', from: 'PACKED', to: 'SHIPPED' })
+      const caller = callerFor(h.database, systemContext(T, newId()))
+      await mailParcelLeft({ caller, email: processEmail, clock: h.clock }, { eventId: newId() }, (await caller.withClient((client) => readShipment(client, SH1)))!)
       expect(h.ses.mails.length).toBe(before)
       // The daily check raises nothing for it either (no carrier ever had it).
       const run = await runDeliveryCheck({ database: h.database, log: { info() {}, warn() {}, error() {} } as never, clock: h.clock })

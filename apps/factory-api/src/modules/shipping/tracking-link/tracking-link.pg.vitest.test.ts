@@ -7,7 +7,7 @@ import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_co
 import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
 import { seed as seedFiles } from '../../../../../../packages/factory-db/seed/files'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
-import { textOf } from '../../../adapters/ses/fake'
+import { headerOf, textOf } from '../../../adapters/ses/fake'
 import { callerFor } from '../../../core/command'
 import { systemContext } from '../../../platform/outbox/system'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
@@ -16,7 +16,9 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
-import { trackingLinkHandler } from './handler'
+import { processEmail } from '../../../platform/email-out/service'
+import { readShipment } from '../store'
+import { mailParcelLeft } from './handler'
 
 /**
  * Track an order on the local stack (B-W2b-170; LOG-062; design links.tracking, SCR-194), through the real app, the real
@@ -87,12 +89,11 @@ async function officeBrowser(email: string, role: string): Promise<Browser> {
   return browser
 }
 
-/** The worker's handler of the goods leaving, with an event like the one the ship command writes. */
+/** The mail that the goods left, as the worker's job sends it for the event of the ship command. */
 async function shippedEvent(eventId = newId()) {
-  await trackingLinkHandler({ clock: h.clock }).handle({ eventId, type: 'shipment.status_changed', version: 1, tenantId: T, payload: { shipmentId: SH1, number: 'SEED-SH-0001', from: 'PACKED', to: 'SHIPPED' } } as never, {
-    caller: callerFor(h.database, systemContext(T, newId())),
-    attempt: 1,
-  } as never)
+  const caller = callerFor(h.database, systemContext(T, newId()))
+  const shipment = await caller.withClient((client) => readShipment(client, SH1))
+  await mailParcelLeft({ caller, email: processEmail, clock: h.clock }, { eventId }, shipment!)
   return eventId
 }
 
@@ -165,10 +166,27 @@ describe('the tracking link when the goods leave (B-W2b-170)', { timeout: SLOW_T
     // The outbound row keeps the subject only; no row anywhere holds the token.
     const outbound = await one(`SELECT subject, "templateKey", "recordType" FROM "EmailOutbound" WHERE "templateKey" = 'shipping.tracking_link'`)
     expect(outbound).toEqual({ subject: 'Il vostro ordine SEED-PO-78 è in viaggio', templateKey: 'shipping.tracking_link', recordType: 'OneOffLink' })
-    const secret = mailedToken.split('.').at(-1)!
-    for (const table of ['AuditLog', 'OutboxEvent', 'EmailOutbound', 'IdempotencyReceipt', 'OneOffLink']) {
-      expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}" WHERE row_to_json("${table}")::text LIKE $1`, [`%${secret}%`])).n, table).toBe(0)
-    }
+    // The papers' own link stands in the same mail, under its text: the parcel's page never shows the delivery note and ends sooner.
+    const tokens = [...new Set([...text.matchAll(/#token=(\S+)/g)].map((found) => decodeURIComponent(found[1]!)))]
+    expect(tokens).toHaveLength(2)
+    expect(tokens[0]).toBe(mailedToken)
+    expect(text).toMatch(/si leggono e si scaricano qui fino al \d+ \S+ \d{4}:\s+- I documenti: https?:/i)
+    // It stands in the shipment's own conversation, without a link, and an answer to it comes in there.
+    const said = await one<{ bodyText: string; direction: string; channel: string }>(`SELECT m."bodyText", m.direction::text AS direction, m.channel::text AS channel FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" JOIN "Thread" t ON t.id = o."threadId" WHERE o."templateKey" = 'shipping.tracking_link' AND t."recordType" = 'Shipment' AND t."recordId" = $1`, [SH1])
+    expect(said).toMatchObject({ direction: 'OUTBOUND', channel: 'EMAIL' })
+    expect(said.bodyText).not.toContain('#token=')
+    expect(said.bodyText).toContain('- I documenti: [Link personale inviato solo per e-mail.]')
+    expect(headerOf(mails[0]!.raw, 'Reply-To')).toMatch(/^r-[a-z2-7]{26}@/)
+    const paperLink = await one(`SELECT email, note, "expiresAt" FROM "OneOffLink" WHERE "recordId" = $1 AND purpose = 'DOCUMENT_VIEW' AND "createdAt" = $2`, [SH1, h.clock.now()])
+    expect(paperLink).toMatchObject({ email: BUYER_MAIL, note: 'Sent when the goods left.' })
+    expect(new Date(paperLink.expiresAt).getTime() - h.clock.now().getTime()).toBe(365 * 24 * 60 * 60 * 1000)
+    const papers = await h.app.inject({ method: 'GET', url: '/shipping/link/documents', headers: { 'x-factory-link': tokens[1]! } })
+    expect(papers.statusCode, papers.body).toBe(200)
+    expect((await events('shipment.documents_link_sent')).at(-1)).toMatchObject({ shipmentId: SH1, links: 1, reason: 'SHIPPED' })
+    for (const secret of tokens.map((token) => token.split('.').at(-1)!))
+      for (const table of ['AuditLog', 'OutboxEvent', 'EmailOutbound', 'IdempotencyReceipt', 'OneOffLink']) {
+        expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}" WHERE row_to_json("${table}")::text LIKE $1`, [`%${secret}%`])).n, table).toBe(0)
+      }
     // B-SA-004: the event names the shipment's own customer (for the office's live wall).
     const { partyId } = await one<{ partyId: string }>(`SELECT "partyId" FROM "Shipment" WHERE id = $1`, [SH1])
     expect((await events('shipment.tracking_link_made')).at(-1)).toEqual({ shipmentId: SH1, number: 'SEED-SH-0001', links: 1, via: 'SHIPPED', mailed: 1, partyId })
@@ -207,7 +225,7 @@ describe('the tracking page by link (links.tracking)', { timeout: SLOW_TEST_TIME
     expect(page.papers.shown).toBe(true)
     expect(read.body).not.toMatch(/Via Esempio|Seed Racing workshop|description/)
     expect(read.body).not.toMatch(MONEY_KEY)
-    expect((await one(`SELECT uses FROM "OneOffLink" WHERE "recordId" = $1 AND email = $2`, [SH1, BUYER_MAIL])).uses).toBe(0)
+    expect((await one(`SELECT uses FROM "OneOffLink" WHERE "recordId" = $1 AND email = $2 AND purpose = 'SHIPMENT_TRACK'`, [SH1, BUYER_MAIL])).uses).toBe(0)
   })
 
   it('lists the packing list as a paper and downloads it as evidence, never a use; nothing else of the shipment', async () => {
@@ -219,9 +237,9 @@ describe('the tracking page by link (links.tracking)', { timeout: SLOW_TEST_TIME
     const download = await linkCall(mailedToken, 'POST', `/link/tracking/papers/${fileId}/download`, {})
     expect(download.statusCode, download.body).toBe(200)
     expect(download.json().download.url).toBeTruthy()
-    const actions = await admin<{ action: string }>(`SELECT action::text FROM "LinkEvidence" WHERE "linkId" = (SELECT id FROM "OneOffLink" WHERE "recordId" = $1 AND email = $2)`, [SH1, BUYER_MAIL])
+    const actions = await admin<{ action: string }>(`SELECT action::text FROM "LinkEvidence" WHERE "linkId" = (SELECT id FROM "OneOffLink" WHERE "recordId" = $1 AND email = $2 AND purpose = 'SHIPMENT_TRACK')`, [SH1, BUYER_MAIL])
     expect(actions.map((row) => row.action).sort()).toEqual(['DOWNLOADED', 'OPENED'])
-    expect((await one(`SELECT uses FROM "OneOffLink" WHERE "recordId" = $1 AND email = $2`, [SH1, BUYER_MAIL])).uses).toBe(0)
+    expect((await one(`SELECT uses FROM "OneOffLink" WHERE "recordId" = $1 AND email = $2 AND purpose = 'SHIPMENT_TRACK'`, [SH1, BUYER_MAIL])).uses).toBe(0)
     // REFUSED: a file of the shipment that is no paper of the page (a carrier label of a parcel), and a made-up id.
     const label = await admin(`SELECT id FROM "StoredFile" WHERE "recordType" = 'Parcel' LIMIT 1`)
     for (const other of [...label.map((row) => row.id as string), newId()]) expect((await linkCall(mailedToken, 'POST', `/link/tracking/papers/${other}/download`, {})).statusCode).toBe(404)
