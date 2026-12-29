@@ -35,11 +35,11 @@ function rollerOf(from: Element): Element {
  */
 function useInSight(open: boolean) {
   const root = useRef<HTMLDivElement>(null)
-  const press = useRef<{ readonly at: number; readonly roller: Element; readonly top: number } | null>(null)
+  const press = useRef<{ readonly at: number; readonly roller: Element; readonly top: number; readonly from: Element | null } | null>(null)
   const pressed = () => {
     if (!root.current) return
     const roller = rollerOf(root.current)
-    press.current = { at: performance.now(), roller, top: roller.scrollTop }
+    press.current = { at: performance.now(), roller, top: roller.scrollTop, from: document.activeElement }
   }
   useLayoutEffect(() => {
     const was = press.current
@@ -47,15 +47,19 @@ function useInSight(open: boolean) {
     if (!open) {
       press.current = null
       was.roller.scrollTop = was.top
+      if (was.from instanceof HTMLElement && was.from.isConnected) was.from.focus({ preventScroll: true })
       return
     }
-    const [list, pane] = [root.current.querySelector(':scope > .fw-split-list'), root.current.querySelector(':scope > .fw-split-pane')]
+    const [list, pane] = [root.current.querySelector(':scope > .fw-split-list'), root.current.querySelector<HTMLElement>(':scope > .fw-split-pane')]
     if (!list || !pane || performance.now() - was.at > PRESS_MS || getComputedStyle(list).display !== 'none') {
       press.current = null
       return
     }
     const show = () => pane.scrollIntoView({ block: 'start' })
     show()
+    // The keyboard and a reader of the screen go with the eye: the list they stood in is hidden now.
+    pane.setAttribute('tabindex', '-1')
+    pane.focus({ preventScroll: true })
     const grows = new ResizeObserver(show)
     grows.observe(pane)
     const stop = () => {

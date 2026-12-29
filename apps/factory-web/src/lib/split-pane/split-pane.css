@@ -27,6 +27,11 @@
   gap: 8px;
 }
 
+/* It takes the focus when it opens on a phone; it is no button, so it draws no ring. */
+.fw-split-pane:focus {
+  outline: none;
+}
+
 .fw-split-body {
   flex: 1;
   min-height: 0;

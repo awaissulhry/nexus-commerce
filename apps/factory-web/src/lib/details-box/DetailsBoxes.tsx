@@ -21,14 +21,14 @@ function watchBox(box: HTMLElement): () => void {
     frame = 0
     if (!box.isConnected) return
     const { top } = box.getBoundingClientRect()
-    // How high it would be without the limit of the side it stands on: the other side may have more room.
-    const room = box.style.getPropertyValue(ROOM)
-    box.style.removeProperty(ROOM)
+    // How high it would be without the limit of the side it stands on: the other side may have more room. Never while somebody uses it: without its limit
+    // it has nothing to roll, the browser takes it back to its first line, and who reads farther down is thrown there.
+    const room = used ? '' : box.style.getPropertyValue(ROOM)
+    if (room) box.style.removeProperty(ROOM)
     const { height } = box.getBoundingClientRect()
-    const again = placeAgain({ top, height: used && room ? Math.min(height, Number.parseFloat(room)) : height, placed, window: window.innerHeight, used })
     // The design system places an open box when anything rolls, and measures it then.
-    if (again) box.dispatchEvent(new Event('scroll'))
-    if (box.style.getPropertyValue(ROOM) === '') box.style.setProperty(ROOM, room)
+    if (placeAgain({ top, height, placed, window: window.innerHeight, used })) box.dispatchEvent(new Event('scroll'))
+    if (room && box.style.getPropertyValue(ROOM) === '') box.style.setProperty(ROOM, room)
     placed = height
   }
   const changes = new MutationObserver(() => {

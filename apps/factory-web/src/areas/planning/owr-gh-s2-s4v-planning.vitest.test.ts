@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { productWidthOf, roomOf, WIDTHS } from '../../lib/agreed-grid/model'
+import { productWidthOf, roomOf } from '../../lib/agreed-grid/model'
 import { createTranslator, messagesFor } from '../../lib/i18n/messages'
 import { ALLOCATION } from './allocation/fixtures'
 import { cardOf, NAMESPACE as ALLOCATION_NAMESPACE } from './allocation/model'
@@ -43,21 +43,22 @@ describe('owr-gh-s2-s4v-planning — the agreed grid (office Finance and portal 
     expect(rule).not.toContain('--nds-text-inverse')
   })
 
-  it('the product column follows the grid’s room: 300 at 1440 (three steps), the design’s 230 on a phone or when the steps fill the card', () => {
+  it('the product column follows the grid’s room: 300 at 1440 (three steps), the design’s 230 when the steps fill the card, narrow on the office’s phone', () => {
     // a card at 1440 is 1,312 px wide; "Race suit No. 46" + its leather (~244 px) and "Touring jacket" + its leather picker (~267) fit 300
-    expect(productWidthOf(roomOf(1312), 3, WIDTHS.stepOffice)).toBe(300)
-    expect(productWidthOf(roomOf(1312), 3, WIDTHS.stepPortal)).toBe(300)
+    expect(productWidthOf(roomOf(1312), 3, 'office')).toBe(300)
+    expect(productWidthOf(roomOf(1312), 3, 'portal')).toBe(300)
     // four steps already pass the card: the product never adds to the scroll
-    expect(productWidthOf(roomOf(1312), 4, WIDTHS.stepOffice)).toBe(230)
+    expect(productWidthOf(roomOf(1312), 4, 'office')).toBe(230)
     // a phone (~357 px), a laptop's narrower card, the first drawing (no room measured yet)
-    expect(productWidthOf(roomOf(357), 3, WIDTHS.stepOffice)).toBe(230)
-    expect(productWidthOf(roomOf(1120), 3, WIDTHS.stepOffice)).toBe(251)
-    expect(productWidthOf(0, 3, WIDTHS.stepOffice)).toBe(230)
+    expect(productWidthOf(roomOf(357), 3, 'office')).toBe(130)
+    expect(productWidthOf(roomOf(357), 3, 'portal')).toBe(230)
+    expect(productWidthOf(roomOf(1120), 3, 'office')).toBe(233)
+    expect(productWidthOf(0, 3, 'office')).toBe(230)
     expect(roomOf(1317)).toBe(1312)
     // a FIXED column: NexusGrid hands a resizable column's `width` to AG once (initialWidth), and AG never flexes a pinned column
     const product = grid.slice(grid.indexOf("colId: 'product',"), grid.indexOf('cellRenderer: ProductCell,'))
     expect(product).toContain('resizable: false,\n      width: productWidth,\n      minWidth: productWidth,')
-    expect(grid).toContain("const productWidth = productWidthOf(room, steps.length, door === 'office' ? WIDTHS.stepOffice : WIDTHS.stepPortal)")
+    expect(grid).toContain("const productWidth = productWidthOf(room, steps.length, door)")
     expect(grid).toContain('const { ref, value: room } = useRoomWidth(roomOf, 0)')
     // the steps still share the width (the design's pin, agreed-grid.vitest.test.ts)
     expect(grid).toContain('flex: 1, // the steps share the card')
