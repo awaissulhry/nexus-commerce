@@ -557,7 +557,7 @@ function Checked({
                       String(row.rowNumber),
                       keyText(row.key),
                       'column' in error && error.column ? layout?.columns.find((item) => item.column === error.column)?.header ?? error.column : '—',
-                      error.message ? <Said key="said">{error.message}</Said> : '—',
+                      error.message ? <Said key="said">{('words' in error ? error.words?.[locale] : undefined) ?? error.message}</Said> : '—',
                     ],
                   })),
                 )}

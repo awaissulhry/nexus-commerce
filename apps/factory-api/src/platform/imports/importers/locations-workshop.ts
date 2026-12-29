@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import type { RowIssue } from '@nexus/factory-domain/imports/importer'
 import { workshopLocationProblems } from '@nexus/factory-domain/purchasing/subcontracting/rules'
@@ -56,12 +57,12 @@ export async function checkWorkshops(client: CommandTx, rows: readonly CheckRow[
     if (!site) return []
     const party = parties.get(code) ?? null
     const problems = workshopLocationProblems('SUBCONTRACTOR', party?.id ?? code, party, site.companyId)
-    if (!party) return [{ column: 'workshop', message: `No party ${code}: name a subcontractor by its party code.` }]
+    if (!party) return [{ column: 'workshop', ...inWords(`No party ${code}: name a subcontractor by its party code.`, `Nessuno ha il codice ${code}: scrivi il codice di un terzista.`) }]
     if (problems.length > 0) return problems.map((problem) => ({ column: 'workshop', message: problem.message }))
     const pair = `${site.id}|${party.id}`
     const other = held.find((location) => location.siteId === site.id && location.partyId === party.id && location.code !== String(row.key.code))
-    if (other) return [{ column: 'workshop', message: `${party.code} has its stock location ${other.code} on site ${site.code} already: one per workshop and site.` }]
-    if (inSheet.has(pair)) return [{ column: 'workshop', message: `${party.code} is named twice for site ${site.code} in this sheet: one stock location per workshop and site.` }]
+    if (other) return [{ column: 'workshop', ...inWords(`${party.code} has its stock location ${other.code} on site ${site.code} already: one per workshop and site.`, `${party.code} ha già il suo posto ${other.code} nella sede ${site.code}: uno per laboratorio e sede.`) }]
+    if (inSheet.has(pair)) return [{ column: 'workshop', ...inWords(`${party.code} is named twice for site ${site.code} in this sheet: one stock location per workshop and site.`, `${party.code} c’è due volte per la sede ${site.code} in questo foglio: un posto per laboratorio e sede.`) }]
     inSheet.add(pair)
     return []
   })

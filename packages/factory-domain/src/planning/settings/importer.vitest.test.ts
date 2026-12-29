@@ -46,12 +46,12 @@ describe('the item parameters import (B-W2b-20)', () => {
       ['A1', 'FOD-02', 'gri', 'MANUAL', null, null, null, null, null, null, null, null, null],
     ])
     expect(rows.map((row) => row.action)).toEqual(['ERROR', 'ERROR', 'ERROR', 'ERROR', 'CREATE', 'ERROR', 'ERROR'])
-    expect(rows[0]!.errors).toEqual([{ column: 'method', message: 'Expected one of ORDERS, REORDER_POINT, MIN_MAX, MANUAL.' }])
+    expect(rows[0]!.errors).toEqual([{ column: 'method', message: 'Expected one of ORDERS, REORDER_POINT, MIN_MAX, MANUAL.', words: { en: 'Expected one of ORDERS, REORDER_POINT, MIN_MAX, MANUAL.', it: 'Qui va uno di questi: ORDERS, REORDER_POINT, MIN_MAX, MANUAL.' } }])
     expect(rows[1]!.errors).toEqual([{ column: 'lotSize', message: 'A reorder-point rule needs the lot size: how much to order each time.' }])
     expect(rows[2]!.errors).toEqual([{ column: 'supplier', message: 'A preferred supplier goes with an item bought here (source BUY).' }])
     expect(rows[3]!.errors).toEqual([{ column: 'maxStock', message: 'The maximum stock (50) is above the minimum (300).' }])
     // The first PL-01 row was an error, so the key is still free; the colour "NERO SCURO" has a space.
-    expect(rows[5]!.errors).toEqual([{ column: 'colour', message: 'A colour code has no spaces (write * for every colour).' }])
+    expect(rows[5]!.errors).toEqual([{ column: 'colour', message: 'A colour code has no spaces (write * for every colour).', words: { en: 'A colour code has no spaces (write * for every colour).', it: 'Il codice di un colore non ha spazi (scrivi * per tutti i colori).' } }])
     expect(rows[6]!.errors).toEqual([{ message: 'The same Site and Item and Colour as row 4; only the first one is imported.' }])
   })
 

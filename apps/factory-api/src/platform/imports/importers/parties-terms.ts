@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
@@ -107,10 +107,10 @@ export function authorizeTerms(actor: Actor, job: ImportScope, columns: readonly
     grantsFor(actor, permission as never).some((grant) => grant.companies === 'all' || (job.companyId !== null && grant.companies.includes(job.companyId)))
   const issues: Issue[] = []
   if (columns.includes('paymentTermsCode') && !reaches(PAYMENT_TERMS_VIEW)) {
-    issues.push({ path: 'columns/paymentTermsCode', message: 'Naming payment terms needs the right to see the payment terms library.' })
+    issues.push({ path: 'columns/paymentTermsCode', ...inWords('Naming payment terms needs the right to see the payment terms library.', 'Per scrivere le condizioni di pagamento ti serve il diritto di vedere il loro elenco.') })
   }
   if (columns.includes('list') && !reaches(PRICE_LISTS_MANAGE)) {
-    issues.push({ path: 'columns/list', message: 'Giving customers a price list needs the right to keep price lists: leave the Price list column out.' })
+    issues.push({ path: 'columns/list', ...inWords('Giving customers a price list needs the right to keep price lists: leave the Price list column out.', 'Per dare un listino ai clienti ti serve il diritto di tenere i listini: togli la colonna del listino.') })
   }
   return issues
 }
@@ -154,15 +154,15 @@ export async function checkTerms(client: CommandTx, rows: readonly CheckRow[], s
     const termsCode = text(row.values.paymentTermsCode)
     if (termsCode !== null) {
       const found = terms.get(termsCode)
-      if (!found || !can(actor, PAYMENT_TERMS_VIEW, scoped(found.companyId))) issues.push({ column: 'paymentTermsCode', message: `No payment terms ${termsCode} in the library you may see.` })
-      else if (found.status !== 'ACTIVE') issues.push({ column: 'paymentTermsCode', message: `${found.code} is archived: give the customer active terms.` })
-      else if (!fits(found.companyId, scope.companyId)) issues.push({ column: 'paymentTermsCode', message: `${found.code} belongs to another company.` })
+      if (!found || !can(actor, PAYMENT_TERMS_VIEW, scoped(found.companyId))) issues.push({ column: 'paymentTermsCode', ...inWords(`No payment terms ${termsCode} in the library you may see.`, `Nell’elenco che vedi non ci sono le condizioni di pagamento ${termsCode}.`) })
+      else if (found.status !== 'ACTIVE') issues.push({ column: 'paymentTermsCode', ...inWords(`${found.code} is archived: give the customer active terms.`, `${found.code} è archiviato: da’ al cliente condizioni attive.`) })
+      else if (!fits(found.companyId, scope.companyId)) issues.push({ column: 'paymentTermsCode', ...inWords(`${found.code} belongs to another company.`, `${found.code} è di un’altra società.`) })
     }
     const listCode = text(row.values.list)
     if (listCode !== null) {
       const list = listByCode.get(listCode)
-      if (!list || !seen.has(list.id)) issues.push({ column: 'list', message: `No price list ${listCode} you may see.` })
-      else if (!can(actor, PRICE_LISTS_MANAGE, scoped(list.companyId))) issues.push({ column: 'list', message: `You may not give customers ${list.code}: that needs the right to keep price lists.` })
+      if (!list || !seen.has(list.id)) issues.push({ column: 'list', ...inWords(`No price list ${listCode} you may see.`, `Tra i listini che vedi non c’è ${listCode}.`) })
+      else if (!can(actor, PRICE_LISTS_MANAGE, scoped(list.companyId))) issues.push({ column: 'list', ...inWords(`You may not give customers ${list.code}: that needs the right to keep price lists.`, `Non puoi dare ai clienti ${list.code}: ti serve il diritto di tenere i listini.`) })
       else {
         const problem = notToGive.get(list.id) ?? listProblemFor(list, subject)
         if (problem) issues.push({ column: 'list', message: problem })
@@ -175,7 +175,7 @@ export async function checkTerms(client: CommandTx, rows: readonly CheckRow[], s
     } else if (row.values.currency !== undefined && party?.priceListId) {
       // The row moves the currency and the customer keeps its list: the list must be in the new currency (as the terms card).
       const list = listById.get(party.priceListId)
-      if (list && list.currency !== currency) issues.push({ column: 'currency', message: `${party.code} is priced from ${list.code} (${list.currency}): give it a list in ${currency} with its new currency (the Price list column).` })
+      if (list && list.currency !== currency) issues.push({ column: 'currency', ...inWords(`${party.code} is priced from ${list.code} (${list.currency}): give it a list in ${currency} with its new currency (the Price list column).`, `${party.code} ha i prezzi di ${list.code} (${list.currency}): con la valuta nuova dagli anche un listino in ${currency} (colonna del listino).`) })
     }
     return issues
   })

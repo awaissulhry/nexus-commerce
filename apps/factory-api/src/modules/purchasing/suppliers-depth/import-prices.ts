@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { grantsFor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import type { ExistingRecord, RowIssue } from '@nexus/factory-domain/imports/importer'
@@ -91,7 +91,7 @@ export const supplierPricesImportAdapter = Object.freeze({
     if (job.companyId !== null) return []
     return grantsFor(actor, PURCHASING_SOURCES_MANAGE).some((grant) => grant.companies === 'all')
       ? []
-      : [{ path: 'companyId', message: 'A price list for every company is kept only by a role over every company: import it for one company instead.' } satisfies Issue]
+      : [{ path: 'companyId', ...inWords('A price list for every company is kept only by a role over every company: import it for one company instead.', 'Un listino per tutte le società lo tiene solo chi lavora per tutte: importalo per una società sola.') } satisfies Issue]
   },
 
   async check(client, rows: readonly CheckRow[], scope: ImportScope, actor) {
@@ -103,25 +103,25 @@ export const supplierPricesImportAdapter = Object.freeze({
     const sources = new Map(existing.map((row) => [sourceKey(row.companyId, row.partyId, row.itemId, row.itemColourId), row]))
     return rows.map((row): RowIssue[] => {
       const party = named.parties.get(String(row.key.supplier))
-      if (!party) return [{ column: 'supplier', message: `No supplier has the code ${String(row.key.supplier)}.` }]
+      if (!party) return [{ column: 'supplier', ...inWords(`No supplier has the code ${String(row.key.supplier)}.`, `Nessun fornitore ha il codice ${String(row.key.supplier)}.`) }]
       // A party beyond this person's customers and suppliers is one that is not there: its name is never said.
-      if (!mayKeep(actor, { companyId: scope.companyId, partyId: party.id })) return [{ column: 'supplier', message: `No supplier has the code ${String(row.key.supplier)}.` }]
+      if (!mayKeep(actor, { companyId: scope.companyId, partyId: party.id })) return [{ column: 'supplier', ...inWords(`No supplier has the code ${String(row.key.supplier)}.`, `Nessun fornitore ha il codice ${String(row.key.supplier)}.`) }]
       const name = party.tradeName ?? party.legalName
-      if (!isPurchaseParty(party.roles as never)) return [{ column: 'supplier', message: `${name} is not a supplier: give it the supplier role first.` }]
-      if (party.status === 'ARCHIVED') return [{ column: 'supplier', message: `${name} is archived: it is no approved source any more.` }]
+      if (!isPurchaseParty(party.roles as never)) return [{ column: 'supplier', ...inWords(`${name} is not a supplier: give it the supplier role first.`, `${name} non è un fornitore: prima dagli il ruolo di fornitore.`) }]
+      if (party.status === 'ARCHIVED') return [{ column: 'supplier', ...inWords(`${name} is archived: it is no approved source any more.`, `${name} è archiviato: non si compra più da lui.`) }]
       if (party.companyId !== null && party.companyId !== scope.companyId) {
-        return [{ column: 'supplier', message: scope.companyId === null ? `${name} supplies one company only: import its prices for that company.` : `${name} is another company's supplier.` }]
+        return [{ column: 'supplier', ...inWords(scope.companyId === null ? `${name} supplies one company only: import its prices for that company.` : `${name} is another company's supplier.`, scope.companyId === null ? `${name} rifornisce una sola società: importa i suoi prezzi per quella.` : `${name} è fornitore di un’altra società.`) }]
       }
       const item = named.items.get(String(row.key.material))
-      if (!item) return [{ column: 'material', message: `No material has the code ${String(row.key.material)}.` }]
+      if (!item) return [{ column: 'material', ...inWords(`No material has the code ${String(row.key.material)}.`, `Nessun materiale ha il codice ${String(row.key.material)}.`) }]
       if (item.companyId !== null && item.companyId !== scope.companyId) {
-        return [{ column: 'material', message: scope.companyId === null ? `${item.code} is one company's material: import its prices for that company.` : `${item.code} is another company's material.` }]
+        return [{ column: 'material', ...inWords(scope.companyId === null ? `${item.code} is one company's material: import its prices for that company.` : `${item.code} is another company's material.`, scope.companyId === null ? `${item.code} è un materiale di una sola società: importa i suoi prezzi per quella.` : `${item.code} è un materiale di un’altra società.`) }]
       }
-      if (item.status !== 'ACTIVE') return [{ column: 'material', message: `${item.code} is archived: it is not bought any more.` }]
+      if (item.status !== 'ACTIVE') return [{ column: 'material', ...inWords(`${item.code} is archived: it is not bought any more.`, `${item.code} è archiviato: non si compra più.`) }]
       const colourCode = colourOfKey(row.key.colour)
       const colour = colourCode === null ? null : named.colours.get(`${item.id}|${colourCode}`)
-      if (colourCode !== null && !colour) return [{ column: 'colour', message: `${item.code} has no colour ${colourCode} (write * for every colour).` }]
-      if (colour && colour.status !== 'ACTIVE') return [{ column: 'colour', message: `${item.code} ${colour.code} is archived: choose an active colour.` }]
+      if (colourCode !== null && !colour) return [{ column: 'colour', ...inWords(`${item.code} has no colour ${colourCode} (write * for every colour).`, `${item.code} non ha il colore ${colourCode} (scrivi * per tutti i colori).`) }]
+      if (colour && colour.status !== 'ACTIVE') return [{ column: 'colour', ...inWords(`${item.code} ${colour.code} is archived: choose an active colour.`, `${item.code} ${colour.code} è archiviato: scegli un colore attivo.`) }]
       const current = sources.get(sourceKey(scope.companyId, party.id, item.id, colour?.id ?? null))
       const input = inputOf(row.values)
       const fields: SourceFields = {

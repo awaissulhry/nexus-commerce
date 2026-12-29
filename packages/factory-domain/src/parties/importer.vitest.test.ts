@@ -24,7 +24,7 @@ describe('the parties import (SCM-289, PLT-176)', () => {
     expect(parseRoles('terzista e corriere')).toEqual(['SUBCONTRACTOR', 'CARRIER'])
     expect(parseRoles('BRAND')).toEqual(['BRAND'])
     expect(parseRoles('cliente; amico')).toBeNull()
-    expect(partiesImporter.validateRow({ code: 'X', roles: 'amico' })).toEqual([{ column: 'roles', message: expect.stringContaining('Expected roles') }])
+    expect(partiesImporter.validateRow({ code: 'X', roles: 'amico' })).toEqual([{ column: 'roles', message: expect.stringContaining('Expected roles'), words: { en: 'Expected roles: cliente, marchio, fornitore, terzista, corriere (split by ;).', it: 'Qui vanno i ruoli: cliente, marchio, fornitore, terzista, corriere (separati da ;).' } }])
   })
 
   it('creates a party with its tax identity, registered office and contact when every rule holds', () => {
@@ -33,7 +33,7 @@ describe('the parties import (SCM-289, PLT-176)', () => {
   })
 
   it('refuses a new row without its name or roles, or one that breaks a rule, naming the column', () => {
-    expect(plan({ code: 'C-3' })).toEqual({ action: 'ERROR', errors: [{ column: 'legalName', message: 'Legal name is needed for a new party.' }, { column: 'roles', message: 'Roles is needed for a new party.' }] })
+    expect(plan({ code: 'C-3' })).toEqual({ action: 'ERROR', errors: [{ column: 'legalName', message: 'Legal name is needed for a new party.', words: { en: 'Legal name is needed for a new party.', it: 'Per un cliente o fornitore nuovo serve «Legal name».' } }, { column: 'roles', message: 'Roles is needed for a new party.', words: { en: 'Roles is needed for a new party.', it: 'Per un cliente o fornitore nuovo serve «Roles».' } }] })
     expect(plan({ code: 'C-3', legalName: 'X S.r.l.', roles: 'cliente', vatNumber: '12345670008', addressLine1: 'Via X 1', postalCode: '123', city: 'Roma', province: 'RM' })).toEqual({
       action: 'ERROR',
       errors: [

@@ -11,6 +11,7 @@ test('finds a refusal with one language, in each of its forms', () => {
   assert.deepEqual(kinds("throw new ValidationError('It is closed.', [{ path: 'body/day', message: 'Not a day.' }])"), ['error', 'issue'])
   assert.deepEqual(kinds("throw new MadeUpRefusedError('CLOSED', 'It is closed.')"), ['own'])
   assert.deepEqual(kinds("refuse('It is closed.')"), ['helper'])
+  assert.deepEqual(kinds("const row = { column: 'size', message: 'No such size.' }"), ['issue'])
   assert.deepEqual(kinds("const stop = { code: 'CLOSED', message: open ? 'It is open.' : 'It is closed.' }"), ['issue'])
 })
 

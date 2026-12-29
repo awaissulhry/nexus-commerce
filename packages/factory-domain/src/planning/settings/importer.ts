@@ -63,14 +63,14 @@ export const colourCell = (() => {
     .custom<CellInput>((value) => value !== null && typeof value === 'object' && 'context' in (value as object))
     .transform((input, ctx) => {
       const raw = typeof input.raw === 'string' ? input.raw.trim() : typeof input.raw === 'number' ? String(input.raw) : null
-      const fail = (message: string) => {
-        ctx.issues.push({ code: 'custom', message, input })
+      const fail = (message: string, it: string) => {
+        ctx.issues.push({ code: 'custom', message, input, params: { it } })
         return z.NEVER
       }
-      if (raw === null || raw === '') return fail('Expected a colour code, or * for every colour.')
+      if (raw === null || raw === '') return fail('Expected a colour code, or * for every colour.', 'Qui va il codice di un colore, o * per tutti i colori.')
       if (EVERY_COLOUR_WORDS.has(foldWord(raw))) return EVERY_COLOUR
-      if (/\s/.test(raw)) return fail('A colour code has no spaces (write * for every colour).')
-      if (raw.length > 40) return fail('At most 40 characters.')
+      if (/\s/.test(raw)) return fail('A colour code has no spaces (write * for every colour).', 'Il codice di un colore non ha spazi (scrivi * per tutti i colori).')
+      if (raw.length > 40) return fail('At most 40 characters.', 'Al massimo 40 caratteri.')
       return raw.toUpperCase()
     }) as unknown as z.ZodType<string, CellInput>
   schema.register(CELL_META, { kind: 'code', describe: 'the colour code of the item, or * for every colour' })

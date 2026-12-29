@@ -9,7 +9,7 @@ import { importRecordValues, machinesImporter } from '@nexus/factory-domain/plan
 import { normalAssetNumber, type MachineStatus } from '@nexus/factory-domain/plant/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import type { CommandTx } from '../../../core/command'
-import { ApiError } from '../../../core/errors'
+import { inWords, ApiError } from '../../../core/errors'
 // Types only: platform/imports/registry.ts lists this adapter, so a value import back from it would be a cycle.
 import type { CheckRow, ImportAdapter, ImportScope } from '../../../platform/imports/registry'
 import { mayWrite } from '../../product/materials/store'
@@ -104,12 +104,12 @@ async function resolve(client: CommandTx, row: { readonly values: Readonly<Recor
       ? await client.site.findFirst({ where: { code: siteCode, ...(scope.companyId ? { companyId: scope.companyId } : {}) }, select: { id: true, code: true, companyId: true, status: true } })
       : null
   if (!siteRow) {
-    issues.push({ column: 'site', message: `Site ${siteCode ?? ''} is not a site of the import's company.` })
+    issues.push({ column: 'site', ...inWords(`Site ${siteCode ?? ''} is not a site of the import's company.`, `La sede ${siteCode ?? ''} non è di questa società.`) })
     return { site: null, issues }
   }
-  if (!machine && siteRow.status !== 'ACTIVE') issues.push({ column: 'site', message: `Site ${siteRow.code} is archived.` })
+  if (!machine && siteRow.status !== 'ACTIVE') issues.push({ column: 'site', ...inWords(`Site ${siteRow.code} is archived.`, `La sede ${siteRow.code} è archiviata.`) })
   if (actor && !can(actor, PLANT_MACHINES_MANAGE, { companyId: siteRow.companyId, siteId: siteRow.id })) {
-    issues.push({ column: 'site', message: `Machines of site ${siteRow.code} are kept by a role with the right to keep machines there.` })
+    issues.push({ column: 'site', ...inWords(`Machines of site ${siteRow.code} are kept by a role with the right to keep machines there.`, `Per le macchine della sede ${siteRow.code} ti serve il diritto di tenere le macchine lì.`) })
   }
   const company = await client.company.findUnique({ where: { id: siteRow.companyId }, select: { currency: true } })
   const site = { ...siteRow, currency: currencyOf(company?.currency) }
@@ -118,34 +118,34 @@ async function resolve(client: CommandTx, row: { readonly values: Readonly<Recor
   const classCode = text(row.values.machineClass)
   if (classCode !== undefined) {
     const found = await client.machineClass.findFirst({ where: { code: classCode }, select: { id: true, active: true } })
-    if (!found) issues.push({ column: 'machineClass', message: `No machine class ${classCode} in the group's list.` })
-    else if (!found.active && found.id !== machine?.classId) issues.push({ column: 'machineClass', message: `Class ${classCode} is retired: pick an active one.` })
+    if (!found) issues.push({ column: 'machineClass', ...inWords(`No machine class ${classCode} in the group's list.`, `Nella lista del gruppo non c’è il tipo di macchina ${classCode}.`) })
+    else if (!found.active && found.id !== machine?.classId) issues.push({ column: 'machineClass', ...inWords(`Class ${classCode} is retired: pick an active one.`, `Il tipo ${classCode} non si usa più: scegline uno attivo.`) })
     else out.classId = found.id
   }
   const stationCode = text(row.values.station)
   if (stationCode !== undefined) {
     const found = await client.station.findFirst({ where: { siteId: site.id, code: stationCode }, select: { id: true, status: true } })
-    if (!found) issues.push({ column: 'station', message: `Site ${site.code} has no station ${stationCode}.` })
-    else if (found.status !== 'ACTIVE') issues.push({ column: 'station', message: `Station ${stationCode} is archived.` })
+    if (!found) issues.push({ column: 'station', ...inWords(`Site ${site.code} has no station ${stationCode}.`, `La sede ${site.code} non ha la postazione ${stationCode}.`) })
+    else if (found.status !== 'ACTIVE') issues.push({ column: 'station', ...inWords(`Station ${stationCode} is archived.`, `La postazione ${stationCode} è archiviata.`) })
     else out.stationId = found.id
   }
   const centreCode = text(row.values.workCentre)
   if (centreCode !== undefined) {
     const found = await client.workCentre.findFirst({ where: { siteId: site.id, code: centreCode }, select: { id: true, status: true } })
-    if (!found) issues.push({ column: 'workCentre', message: `Site ${site.code} has no work centre ${centreCode}.` })
-    else if (found.status !== 'ACTIVE') issues.push({ column: 'workCentre', message: `Work centre ${centreCode} is archived.` })
+    if (!found) issues.push({ column: 'workCentre', ...inWords(`Site ${site.code} has no work centre ${centreCode}.`, `La sede ${site.code} non ha il centro di lavoro ${centreCode}.`) })
+    else if (found.status !== 'ACTIVE') issues.push({ column: 'workCentre', ...inWords(`Work centre ${centreCode} is archived.`, `Il centro di lavoro ${centreCode} è archiviato.`) })
     else out.workCentreId = found.id
   }
   const supplierCode = text(row.values.supplier)
   if (supplierCode !== undefined) {
     const found = await client.party.findFirst({ where: { code: supplierCode }, select: { id: true, roles: true } })
-    if (!found) issues.push({ column: 'supplier', message: `No party ${supplierCode}.` })
-    else if (!found.roles.includes('SUPPLIER')) issues.push({ column: 'supplier', message: `${supplierCode} is not a supplier.` })
+    if (!found) issues.push({ column: 'supplier', ...inWords(`No party ${supplierCode}.`, `Nessun cliente o fornitore ha il codice ${supplierCode}.`) })
+    else if (!found.roles.includes('SUPPLIER')) issues.push({ column: 'supplier', ...inWords(`${supplierCode} is not a supplier.`, `${supplierCode} non è un fornitore.`) })
     else out.supplierId = found.id
   }
   const cost = text(row.values.purchaseCost)
   if (cost !== undefined && (cost.split('.')[1] ?? '').replace(/0+$/, '').length > minorPlaces(site.currency as never)) {
-    issues.push({ column: 'purchaseCost', message: `At most ${minorPlaces(site.currency as never)} decimals in ${site.currency}.` })
+    issues.push({ column: 'purchaseCost', ...inWords(`At most ${minorPlaces(site.currency as never)} decimals in ${site.currency}.`, `Al massimo ${minorPlaces(site.currency as never)} decimali in ${site.currency}.`) })
   }
   return { site, issues, ...out }
 }
@@ -160,7 +160,7 @@ export const machinesImportAdapter = Object.freeze({
 
   authorize(actor, job) {
     if (job.companyId === null && !mayWrite(actor, PLANT_MACHINES_MANAGE, null)) {
-      return [{ path: 'companyId', message: 'A machines import for every company needs the right to keep machines over every company; import for one company instead.' }]
+      return [{ path: 'companyId', ...inWords('A machines import for every company needs the right to keep machines over every company; import for one company instead.', 'Per importare macchine per tutte le società ti serve il diritto su tutte: importa per una società sola.') }]
     }
     return []
   },

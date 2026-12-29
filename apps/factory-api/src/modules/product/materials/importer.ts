@@ -1,5 +1,5 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import { markValues } from '@nexus/factory-domain/imports/importer'
 import { coloursOf, importRecordValues, materialImporter, materialInputOf, patchOfRow } from '@nexus/factory-domain/product/materials/importer'
@@ -46,12 +46,12 @@ export const materialsImportAdapter = Object.freeze({
     const issues: Issue[] = []
     const reach = job.companyId === null ? 'over every company' : "for the import's company"
     if (job.companyId === null && !mayWrite(actor, PRODUCT_MATERIALS_MANAGE, null)) {
-      issues.push({ path: 'companyId', message: 'A materials import for every company needs the right to keep materials over every company; import for one company instead.' })
+      issues.push({ path: 'companyId', ...inWords('A materials import for every company needs the right to keep materials over every company; import for one company instead.', 'Per importare materiali per tutte le società ti serve il diritto su tutte: importa per una società sola.') })
     }
     if (columns.includes('standardCost')) {
-      if (!mayWrite(actor, PRODUCT_MATERIALS_COST, job.companyId)) issues.push({ path: 'column/standardCost', message: `Importing the standard cost needs the right to set standard costs ${reach}.` })
+      if (!mayWrite(actor, PRODUCT_MATERIALS_COST, job.companyId)) issues.push({ path: 'column/standardCost', ...inWords(`Importing the standard cost needs the right to set standard costs ${reach}.`, 'Per importare il costo standard ti serve il diritto di scrivere i costi standard: togli la colonna, o chiedi a chi ce l’ha.') })
       // Without the grain at all, the engine already says so; here, a grain held for other companies only.
-      if (heldGrains(actor).has('cost') && !mayWrite(actor, 'money.cost', job.companyId)) issues.push({ path: 'column/standardCost', message: `Importing the standard cost needs the cost grain ${reach}.` })
+      if (heldGrains(actor).has('cost') && !mayWrite(actor, 'money.cost', job.companyId)) issues.push({ path: 'column/standardCost', ...inWords(`Importing the standard cost needs the cost grain ${reach}.`, 'Per importare il costo standard ti serve il diritto di vedere i costi: togli la colonna, o chiedi a chi ce l’ha.') })
     }
     return issues
   },

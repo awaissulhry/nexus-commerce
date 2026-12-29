@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { anyOf, can, type Actor, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { isRowWarning, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
 import { groupOrders, orderImporter, type ImportOrder } from '@nexus/factory-domain/sales/order-import/importer'
@@ -76,23 +76,23 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
     const party = await client.party.findFirst({ where: { code: { equals: code, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, select: { id: true, code: true, roles: true, teamPartyId: true /* s2-lines-tabs */ } })
     // A customer whose orders this person does not see is one nobody has.
     if (!party || !can(actor, ORDERS_VIEW, { companyId, partyId: party.id })) {
-      all({ column: 'customer', message: `No customer ${code} in this company.` })
+      all({ column: 'customer', ...inWords(`No customer ${code} in this company.`, `In questa società non c’è il cliente ${code}.`) })
       continue
     }
     if (!can(actor, ORDERS_MANAGE, { companyId, partyId: party.id })) {
-      all({ column: 'customer', message: `Making orders for ${party.code} needs the right to work on sales orders over it.` })
+      all({ column: 'customer', ...inWords(`Making orders for ${party.code} needs the right to work on sales orders over it.`, `Per fare ordini per ${party.code} ti serve il diritto di lavorare ai suoi ordini di vendita.`) })
       continue
     }
     const seasonCode = text(order.header.season)
     let seasonId: string | null = null
     if (seasonCode !== null) {
       const season = await seasonByCode(client, companyId, seasonCode)
-      if (!season) all({ column: 'season', message: `No season ${seasonCode} in this company.` })
-      else if (season.status !== 'OPEN') all({ column: 'season', message: `Season ${season.code} is closed: name an open season.` })
+      if (!season) all({ column: 'season', ...inWords(`No season ${seasonCode} in this company.`, `In questa società non c’è la stagione ${seasonCode}.`) })
+      else if (season.status !== 'OPEN') all({ column: 'season', ...inWords(`Season ${season.code} is closed: name an open season.`, `La stagione ${season.code} è chiusa: scrivine una aperta.`) })
       else seasonId = season.id
     }
     const priority = text(order.header.priority)
-    if (priority !== null && !isPriorityLevel(priority)) all({ column: 'priority', message: 'LOW, NORMAL, HIGH or URGENT.' })
+    if (priority !== null && !isPriorityLevel(priority)) all({ column: 'priority', ...inWords('LOW, NORMAL, HIGH or URGENT.', 'Scrivi LOW, NORMAL, HIGH o URGENT.') })
     const customerRef = text(order.header.customerPo)
     if (customerRef !== null) {
       const twin = await client.salesOrder.findFirst({ where: { companyId, partyId: party.id, customerRef: { equals: customerRef, mode: 'insensitive' }, status: { not: 'CANCELLED' } }, select: { number: true } })
@@ -113,7 +113,7 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
       const rowsOf = line.sizes.map((size) => indexOf.get(size.rowNumber)!)
       const style = await client.style.findFirst({ where: { AND: [{ code: { equals: line.style, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, reached] }, select: { id: true, code: true } })
       if (!style) {
-        rowsOf.forEach((index) => answers[index]!.push({ column: 'style', message: `No style ${line.style} in this company.` }))
+        rowsOf.forEach((index) => answers[index]!.push({ column: 'style', ...inWords(`No style ${line.style} in this company.`, `In questa società non c’è il modello ${line.style}.`) }))
         continue
       }
       // s2-lines-tabs (the brand wall, D7): everyone's colours and this customer's own (or its team's: the rule PRIVATE_LABEL); a colour made
@@ -121,7 +121,7 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
       const colourways = await client.colourway.findMany({ where: { styleId: style.id, status: 'ACTIVE', OR: [{ brandPartyId: null }, { brandPartyId: { in: own } }] }, select: { id: true, code: true, name: true } })
       const colourway = colourways.find((row) => row.code.toLowerCase() === line.colour.toLowerCase()) ?? colourways.find((row) => row.name.toLowerCase() === line.colour.toLowerCase())
       if (!colourway) {
-        rowsOf.forEach((index) => answers[index]!.push({ column: 'colour', message: `${style.code} has no active colour ${line.colour}.` }))
+        rowsOf.forEach((index) => answers[index]!.push({ column: 'colour', ...inWords(`${style.code} has no active colour ${line.colour}.`, `${style.code} non ha il colore attivo ${line.colour}.`) }))
         continue
       }
       lines.push({ styleId: style.id, colourwayId: colourway.id, sizes: line.sizes.map((size) => ({ size: sizeKept(size.size), quantity: size.quantity })), ...(line.unitPrice !== null ? { unitPrice: line.unitPrice } : {}), ...(line.note !== null ? { note: line.note } : {}) })
@@ -174,7 +174,7 @@ export const orderImportAdapter: ImportAdapter = Object.freeze({
 
   authorize(_actor, job) {
     const issues: Issue[] = []
-    if (job.companyId === null) issues.push({ path: 'companyId', message: 'Orders are imported for one company: start the import for that company.' })
+    if (job.companyId === null) issues.push({ path: 'companyId', ...inWords('Orders are imported for one company: start the import for that company.', 'Gli ordini si importano per una società: comincia l’importazione per quella.') })
     return issues
   },
 

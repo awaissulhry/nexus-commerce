@@ -58,8 +58,8 @@ describe('the material import (PLT-176, PRD-028)', () => {
       ['TR-1', 'Zip', 'accessorio', 'pz', null, null, null, null, null, null, null, null, null, null, 'NER=Nero; ner=Black', null, null],
     ])
     expect(rows[0]!.errors).toEqual([
-      { column: 'kind', message: 'Kind is needed for a new material.' },
-      { column: 'baseUom', message: 'Stock unit is needed for a new material.' },
+      { column: 'kind', message: 'Kind is needed for a new material.', words: { en: 'Kind is needed for a new material.', it: 'Per un materiale nuovo serve «Kind».' } },
+      { column: 'baseUom', message: 'Stock unit is needed for a new material.', words: { en: 'Stock unit is needed for a new material.', it: 'Per un materiale nuovo serve «Stock unit».' } },
     ])
     expect(rows[1]!.errors).toEqual([{ column: 'crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.' }])
     expect(rows[2]!.errors).toEqual([{ column: 'purchaseFactor', message: 'Say how many ft² one hide holds (its average area).' }])
@@ -94,13 +94,13 @@ describe('the material import (PLT-176, PRD-028)', () => {
     const [off] = plan([['PL-01', null, null, null, null, null, null, null, null, null, null, null, 'no', null, null, null, null]], { 'PL-01': existing(leather) })
     expect(off).toMatchObject({ action: 'UPDATE', before: { requiresCrViTest: true, crViLimitMgKg: '3' }, after: { requiresCrViTest: false } })
     expect(plan([['PL-01', null, null, 'mq', null, null, null, null, null, null, null, null, null, null, null, null, null]], { 'PL-01': existing(leather) })[0]!.errors).toEqual([
-      { column: 'baseUom', message: "A material's stock unit changes on its page (it checks its BOM lines and its cost), not by an import." },
+      { column: 'baseUom', message: "A material's stock unit changes on its page (it checks its BOM lines and its cost), not by an import.", words: { en: "A material's stock unit changes on its page (it checks its BOM lines and its cost), not by an import.", it: 'L’unità di magazzino di un materiale si cambia nella sua pagina (controlla le distinte e il costo), non con un’importazione.' } },
     ])
     expect(plan([['PL-01', 'x', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]], { 'PL-01': existing(leather, { status: 'ARCHIVED' }) })[0]!.errors).toEqual([
       { message: 'This material is archived: reactivate it on its page before importing changes.' },
     ])
     expect(plan([['PL-01', 'x', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]], { 'PL-01': existing(leather, { foreign: true }) })[0]!.errors).toEqual([
-      { column: 'code', message: "This code is another company's material (or one for every company): import it with that company." },
+      { column: 'code', message: "This code is another company's material (or one for every company): import it with that company.", words: { en: "This code is another company's material (or one for every company): import it with that company.", it: 'Questo codice è di un materiale di un’altra società (o di tutte): importalo con quella.' } },
     ])
   })
 })

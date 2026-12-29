@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { Dec } from '../tax/decimal'
 
 /**
@@ -80,16 +80,16 @@ const sameDecimal = (a: string, b: string): boolean => new Dec(a).equals(new Dec
 export function judge(reconciliation: Reconciliation): Judgement {
   const differences: Issue[] = []
   const { rows, loaded, refused, skipped } = reconciliation
-  if (refused > 0) differences.push({ path: 'difference/refused', message: `${refused} row${refused === 1 ? ' was' : 's were'} refused: fix ${refused === 1 ? 'it' : 'them'} in the sheet (download the refused rows) and import again.` })
-  if (skipped > 0) differences.push({ path: 'difference/skipped', message: `${skipped} row${skipped === 1 ? ' was' : 's were'} skipped because the record changed after the dry run: import the sheet again.` })
+  if (refused > 0) differences.push({ path: 'difference/refused', ...inWords(`${refused} row${refused === 1 ? ' was' : 's were'} refused: fix ${refused === 1 ? 'it' : 'them'} in the sheet (download the refused rows) and import again.`, `${refused === 1 ? '1 riga è stata rifiutata: correggila' : `${refused} righe sono state rifiutate: correggile`} nel foglio (scarica le righe rifiutate) e importa di nuovo.`) })
+  if (skipped > 0) differences.push({ path: 'difference/skipped', ...inWords(`${skipped} row${skipped === 1 ? ' was' : 's were'} skipped because the record changed after the dry run: import the sheet again.`, `${skipped === 1 ? '1 riga è stata saltata' : `${skipped} righe sono state saltate`} perché la scheda è cambiata dopo la prova: importa di nuovo il foglio.`) })
   const gone = rows - loaded - refused - skipped
-  if (gone > 0) differences.push({ path: 'difference/missing', message: `${gone} row${gone === 1 ? "'s record is" : "s' records are"} not there any more (archived or moved since the import).` })
+  if (gone > 0) differences.push({ path: 'difference/missing', ...inWords(`${gone} row${gone === 1 ? "'s record is" : "s' records are"} not there any more (archived or moved since the import).`, `${gone === 1 ? 'La scheda di 1 riga non c’è' : `Le schede di ${gone} righe non ci sono`} più (archiviate o spostate dopo l’importazione).`) })
   for (const line of reconciliation.quantities ?? []) {
-    if (!sameDecimal(line.sheet, line.loaded)) differences.push({ path: `difference/quantity/${line.unit}`, message: `${line.unit}: ${line.sheet} in the sheet, ${line.loaded} loaded.` })
+    if (!sameDecimal(line.sheet, line.loaded)) differences.push({ path: `difference/quantity/${line.unit}`, ...inWords(`${line.unit}: ${line.sheet} in the sheet, ${line.loaded} loaded.`, `${line.unit}: ${line.sheet} nel foglio, ${line.loaded} caricati.`) })
   }
   const value = reconciliation.value
   if (value && Math.abs(value.sheet - value.loaded) > value.tolerance) {
-    differences.push({ path: 'difference/value', message: `Stock value: ${(value.sheet / 100).toFixed(2)} ${value.currency} in the sheet, ${(value.loaded / 100).toFixed(2)} ${value.currency} loaded.` })
+    differences.push({ path: 'difference/value', ...inWords(`Stock value: ${(value.sheet / 100).toFixed(2)} ${value.currency} in the sheet, ${(value.loaded / 100).toFixed(2)} ${value.currency} loaded.`, `Valore di magazzino: ${(value.sheet / 100).toFixed(2)} ${value.currency} nel foglio, ${(value.loaded / 100).toFixed(2)} ${value.currency} caricati.`) })
   }
   return { matches: differences.length === 0 && rows > 0, differences }
 }
@@ -123,22 +123,22 @@ export function stepStateOf(facts: StepFacts, earlierDone: boolean): StepState {
 /** What stops "Done" (409 issues): an earlier step, no import, a difference. `nothing`: done with nothing to load. */
 export function doneProblems(input: { readonly step: FirstLoadStep; readonly earlier: readonly { readonly step: FirstLoadStep; readonly done: boolean }[]; readonly applied: Reconciliation | null; readonly nothing: boolean; readonly alreadyDone: boolean }): Issue[] {
   const problems: Issue[] = []
-  if (input.alreadyDone) problems.push({ path: 'step/done', message: 'This step is done already.' })
+  if (input.alreadyDone) problems.push({ path: 'step/done', ...inWords('This step is done already.', 'Questo passo è già fatto.') })
   const open = input.earlier.filter((step) => !step.done)
-  if (open.length > 0) problems.push({ path: `step/waiting/${open[0]!.step}`, message: `Finish the earlier steps first, in order (${open.map((step) => step.step).join(', ')}).` })
+  if (open.length > 0) problems.push({ path: `step/waiting/${open[0]!.step}`, ...inWords(`Finish the earlier steps first, in order (${open.map((step) => step.step).join(', ')}).`, `Prima finisci i passi precedenti, in ordine (${open.map((step) => step.step).join(', ')}).`) })
   if (input.nothing) {
-    if (input.applied && input.applied.loaded > 0) problems.push({ path: 'body/nothing', message: 'An import of this step loaded records: mark it done with its reconciliation, not as "nothing to load".' })
+    if (input.applied && input.applied.loaded > 0) problems.push({ path: 'body/nothing', ...inWords('An import of this step loaded records: mark it done with its reconciliation, not as "nothing to load".', 'Un’importazione di questo passo ha caricato delle schede: segnalo come fatto con il suo confronto, non come «niente da caricare».') })
     return problems
   }
   if (FIRST_LOAD_IMPORTERS[input.step] === null) {
-    problems.push({ path: 'step/noImporter', message: 'Open orders have no importer yet: enter them as sales orders (Sales › Orders), then mark this step "nothing to load".' })
+    problems.push({ path: 'step/noImporter', ...inWords('Open orders have no importer yet: enter them as sales orders (Sales › Orders), then mark this step "nothing to load".', 'Gli ordini aperti non si importano ancora: scrivili come ordini di vendita (Vendite › Ordini), poi segna questo passo «niente da caricare».') })
     return problems
   }
   if (!input.applied) {
-    problems.push({ path: 'step/noImport', message: 'Import the sheet of this step first (Download template, then Import a sheet).' })
+    problems.push({ path: 'step/noImport', ...inWords('Import the sheet of this step first (Download template, then Import a sheet).', 'Prima importa il foglio di questo passo (scarica il modello, poi importa un foglio).') })
     return problems
   }
   problems.push(...judge(input.applied).differences)
-  if (input.applied.rows === 0) problems.push({ path: 'difference/empty', message: 'The import had no rows.' })
+  if (input.applied.rows === 0) problems.push({ path: 'difference/empty', ...inWords('The import had no rows.', 'L’importazione non aveva righe.') })
   return problems
 }

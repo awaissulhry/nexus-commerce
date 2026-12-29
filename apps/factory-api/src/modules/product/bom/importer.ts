@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import { markValues, type ExistingRecord, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
@@ -158,14 +158,14 @@ async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue
   let material: MaterialFacts | undefined
   if (typeof values.material === 'string') {
     const found = await materialByCode(client, facts, values.material)
-    if (found === null) issues.push({ column: 'material', message: `No material ${values.material}.` })
-    else if ((found.kind as string) === 'FINISHED') issues.push({ column: 'material', message: `${found.code} is a finished garment, not a material.` })
-    else if (found.companyId !== null && found.companyId !== style.companyId) issues.push({ column: 'material', message: `${found.code} belongs to another company than style ${code}.` })
+    if (found === null) issues.push({ column: 'material', ...inWords(`No material ${values.material}.`, `Il materiale ${values.material} non c’è.`) })
+    else if ((found.kind as string) === 'FINISHED') issues.push({ column: 'material', ...inWords(`${found.code} is a finished garment, not a material.`, `${found.code} è un capo finito, non un materiale.`) })
+    else if (found.companyId !== null && found.companyId !== style.companyId) issues.push({ column: 'material', ...inWords(`${found.code} belongs to another company than style ${code}.`, `${found.code} è di un’altra società rispetto al modello ${code}.`) })
     else material = found
   } else if (current !== null) {
     material = (await readMaterials(client, [current.itemId])).materials.get(current.itemId)
   }
-  if (!material) return { ok: false, issues: issues.length > 0 ? issues : [{ column: 'material', message: 'Material is needed for a new line.' }] }
+  if (!material) return { ok: false, issues: issues.length > 0 ? issues : [{ column: 'material', ...inWords('Material is needed for a new line.', 'Per una riga nuova serve il materiale.') }] }
   const chosen = material
   const colourIdOf = (colour: string): string | undefined => chosen.colours.find((entry) => entry.code === colour)?.id
   const colourwayIdOf = (colourway: string): string | undefined => bomStyle.colourways.find((entry) => entry.code === colourway)?.id
@@ -186,7 +186,7 @@ async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue
   }
   if (typeof values.colour === 'string') {
     const id = colourIdOf(values.colour)
-    if (id === undefined) issues.push({ column: 'colour', message: `${chosen.code} has no colour ${values.colour}.` })
+    if (id === undefined) issues.push({ column: 'colour', ...inWords(`${chosen.code} has no colour ${values.colour}.`, `${chosen.code} non ha il colore ${values.colour}.`) })
     else change.itemColourId = id
   }
   if (typeof values.colours === 'string') {
@@ -194,8 +194,8 @@ async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue
     for (const [colourway, colour] of pairsOf(values.colours)) {
       const colourwayId = colourwayIdOf(colourway)
       const itemColourId = colourIdOf(colour)
-      if (colourwayId === undefined) issues.push({ column: 'colours', message: `Style ${code} has no colourway ${colourway}.` })
-      else if (itemColourId === undefined) issues.push({ column: 'colours', message: `${chosen.code} has no colour ${colour}.` })
+      if (colourwayId === undefined) issues.push({ column: 'colours', ...inWords(`Style ${code} has no colourway ${colourway}.`, `Il modello ${code} non ha il colore ${colourway}.`) })
+      else if (itemColourId === undefined) issues.push({ column: 'colours', ...inWords(`${chosen.code} has no colour ${colour}.`, `${chosen.code} non ha il colore ${colour}.`) })
       else cells.push({ colourwayId, itemColourId })
     }
     const named = new Set(cells.map((cell) => cell.colourwayId))
@@ -205,12 +205,12 @@ async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue
   }
   if (typeof values.colourway === 'string') {
     const id = colourwayIdOf(values.colourway)
-    if (id === undefined) issues.push({ column: 'colourway', message: `Style ${code} has no colourway ${values.colourway}.` })
+    if (id === undefined) issues.push({ column: 'colourway', ...inWords(`Style ${code} has no colourway ${values.colourway}.`, `Il modello ${code} non ha il colore ${values.colourway}.`) })
     else change.colourwayId = id
   }
   if (typeof values.supplier === 'string') {
     const party = await client.party.findFirst({ where: { code: values.supplier }, select: { id: true } })
-    if (!party) issues.push({ column: 'supplier', message: `No supplier ${values.supplier}.` })
+    if (!party) issues.push({ column: 'supplier', ...inWords(`No supplier ${values.supplier}.`, `Il fornitore ${values.supplier} non c’è.`) })
     else {
       const problems = await supplierProblems(client, party.id, style.companyId)
       if (problems.length > 0) issues.push(...problems.map((problem) => ({ column: 'supplier', message: problem.message })))
@@ -234,7 +234,7 @@ export const bomImportAdapter = Object.freeze({
 
   authorize(actor, job) {
     if (job.companyId === null && !mayWrite(actor, PRODUCT_BOM_MANAGE, null)) {
-      return [{ path: 'companyId', message: 'A BOM import for every company (styles made by every company) needs the right to edit BOMs over every company; import for one company instead.' }]
+      return [{ path: 'companyId', ...inWords('A BOM import for every company (styles made by every company) needs the right to edit BOMs over every company; import for one company instead.', 'Per importare distinte per tutte le società ti serve il diritto su tutte: importa per una società sola.') }]
     }
     return []
   },

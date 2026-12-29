@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains, type Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { IMPORTS_APPLY, IMPORTS_RUN } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -158,10 +158,10 @@ const maySee = (actor: Actor, adapter: ImportAdapter | undefined, row: Pick<JobR
 
 /** The job as the caller may see it; anything else is not found. */
 export async function readVisible(caller: CommandCaller, jobId: string): Promise<{ row: JobRow; adapter: ImportAdapter }> {
-  if (!isUuid(jobId)) throw new NotFoundError('Import not found.')
+  if (!isUuid(jobId)) throw new NotFoundError('Import not found.', 'Questa importazione non si trova.')
   const row = await caller.withClient((client) => client.importJob.findUnique({ where: { id: jobId }, select: JOB_SELECT }))
   const adapter = row ? adapterOf(row.importerKey) : undefined
-  if (!row || !adapter || !maySee(officeActor(caller), adapter, row)) throw new NotFoundError('Import not found.')
+  if (!row || !adapter || !maySee(officeActor(caller), adapter, row)) throw new NotFoundError('Import not found.', 'Questa importazione non si trova.')
   return { row, adapter }
 }
 
@@ -187,7 +187,7 @@ export function unheldGrainIssues(adapter: ImportAdapter, layout: Layout | null,
   return (layout?.columns ?? []).flatMap(({ header, column }) => {
     const grain = adapter.importer.columns[column]?.grain
     return grain && !has(grain)
-      ? [{ path: `column/${column}`, message: `The column "${header}" holds ${grain} values (the ${grain} money grain), which may not be imported without that grain.` }]
+      ? [{ path: `column/${column}`, ...inWords(`The column "${header}" holds ${grain} values (the ${grain} money grain), which may not be imported without that grain.`, `La colonna "${header}" contiene importi che non puoi vedere: non puoi importarli. Toglila, o chiedi a chi li vede.`) }]
       : []
   })
 }
@@ -348,11 +348,14 @@ export async function errorsFile(caller: CommandCaller, jobId: string): Promise<
   const rows = await caller.withClient((client) =>
     client.importRow.findMany({ where: { jobId, action: 'ERROR' }, select: { rowNumber: true, errors: true }, orderBy: { rowNumber: 'asc' } }),
   )
-  const lines = [['row', 'column', 'message'].join(',')]
+  // The file is read by the person who downloads it: in their language, where a row's reason has it.
+  const reader = await caller.withClient((client) => client.user.findUnique({ where: { id: contextOf(caller).actorId }, select: { locale: true } }))
+  const locale = reader?.locale === 'en' ? 'en' : 'it'
+  const lines = [(locale === 'it' ? ['riga', 'colonna', 'motivo'] : ['row', 'column', 'message']).join(',')]
   for (const row of rows) {
-    for (const issue of (row.errors ?? []) as { column?: string; message: string }[]) {
+    for (const issue of (row.errors ?? []) as { column?: string; message: string; words?: { en: string; it: string } }[]) {
       const column = issue.column ? (headerOf.get(issue.column) ?? adapter.importer.columns[issue.column]?.label ?? issue.column) : ''
-      lines.push([row.rowNumber, column, issue.message].map(csvCell).join(','))
+      lines.push([row.rowNumber, column, issue.words?.[locale] ?? issue.message].map(csvCell).join(','))
     }
   }
   return { name: `import-${job.id}-errors.csv`, body: `﻿${lines.join('\r\n')}\r\n` }
@@ -376,22 +379,22 @@ export async function startImport(runtime: FilesRuntime, caller: CommandCaller, 
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
   const adapter = adapterOf(input.importerKey)
-  if (!adapter) throw new ValidationError('There is no such import.', [{ path: 'body/importerKey', message: 'Expected the key of an importer.' }])
+  if (!adapter) throw new ValidationError('There is no such import.', [{ path: 'body/importerKey', ...inWords('Expected the key of an importer.', 'Scegli che cosa importare.') }], 'Questo tipo di importazione non c’è.')
   const companyId = input.companyId ?? null
   const mode = input.mode ?? 'DRY_RUN'
   // Running it writes nothing yet, but its plan shows the records' current values: both of the importer's permissions.
   const named = Object.values(input.mapping ?? {}).filter((column): column is string => column !== null && Object.hasOwn(adapter.importer.columns, column))
   const { right, refusals } = startHeld(adapter, actor, companyId, named)
   if (!right) throw new ForbiddenError()
-  if (mode === 'APPLY' && !can(actor, IMPORTS_APPLY, { companyId })) throw new ForbiddenError('Applying an import at once needs the right to apply imports.')
+  if (mode === 'APPLY' && !can(actor, IMPORTS_APPLY, { companyId })) throw new ForbiddenError('Applying an import at once needs the right to apply imports.', 'Per importare subito ti serve il diritto di confermare le importazioni.')
   if (refusals.length > 0) throw new DomainError('forbidden', NEEDS_MORE, refusals)
   const problems: Issue[] = []
   const typeProblem = sheetTypeProblem(input.file.contentType, input.file.originalName, adapter.importer.file?.zip)
   if (typeProblem) problems.push({ path: 'body/file/contentType', message: typeProblem })
   for (const [header, column] of Object.entries(input.mapping ?? {})) {
-    if (column !== null && !Object.hasOwn(adapter.importer.columns, column)) problems.push({ path: `body/mapping/${header}`, message: `This import has no column ${column}.` })
+    if (column !== null && !Object.hasOwn(adapter.importer.columns, column)) problems.push({ path: `body/mapping/${header}`, ...inWords(`This import has no column ${column}.`, `Questa importazione non ha la colonna ${column}.`) })
   }
-  if (problems.length > 0) throw new ValidationError('The import cannot start.', problems)
+  if (problems.length > 0) throw new ValidationError('The import cannot start.', problems, 'L’importazione non può cominciare.')
 
   const jobId = newId()
   const { file, upload } = await requestUpload(runtime, caller, {
@@ -465,7 +468,7 @@ export async function applyImport(
   const actor = actorOf(context)
   if (!can(actor, IMPORTS_APPLY, { companyId: before.companyId }) || !can(actor, adapter.permission, { companyId: before.companyId })) throw new ForbiddenError()
   const refused = unheldGrainIssues(adapter, layoutOf(before), heldGrains(actor))
-  if (refused.length > 0) throw new DomainError('forbidden', 'This import writes money values you may not see; someone who holds their grain must apply it.', refused)
+  if (refused.length > 0) throw new DomainError('forbidden', 'This import writes money values you may not see; someone who holds their grain must apply it.', refused, { en: 'This import writes money values you may not see; someone who holds their grain must apply it.', it: 'Questa importazione scrive importi che non puoi vedere: la conferma chi li vede.' })
   const refusals = adapterRefusals(adapter, actor, before.companyId, mappedColumns(layoutOf(before)))
   if (refusals.length > 0) throw new DomainError('forbidden', NEEDS_MORE, refusals)
   const { result } = await command(

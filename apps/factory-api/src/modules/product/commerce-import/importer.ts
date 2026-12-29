@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { COMMERCE_IMPORT_ACTION } from './action'
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import { isAwayCode } from '@nexus/factory-domain/imports/take-back'
@@ -309,7 +309,7 @@ export const commerceStylesImportAdapter: ImportAdapter = Object.freeze({
     // A code of the sheet answers its style, colour and size, whatever customer the product is of.
     const issues: Issue[] = asksEveryCustomer(actor, [PRODUCT_STYLES_VIEW, PRODUCT_STYLES_MANAGE], job.companyId)
     if (job.companyId === null && !mayWrite(actor, PRODUCT_STYLES_MANAGE, null)) {
-      issues.push({ path: 'companyId', message: 'Styles for every company are started only by a role over every company: import for one company instead.' })
+      issues.push({ path: 'companyId', ...inWords('Styles for every company are started only by a role over every company: import for one company instead.', 'I modelli di tutte le società li inizia solo chi lavora per tutte: importa per una società sola.') })
     }
     return issues
   },

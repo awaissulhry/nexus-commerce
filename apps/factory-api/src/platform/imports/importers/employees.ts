@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import type { ExistingRecord, RowIssue, RowValues } from '@nexus/factory-domain/imports/importer'
@@ -102,38 +102,38 @@ const issueOf = (issue: Issue): RowIssue => {
 async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue>>, values: RowValues, scope: ImportScope, facts: Facts, actor: Actor | null): Promise<Resolution> {
   const code = codeOf(key)
   const current = facts.employees.get(code) ?? null
-  if (current && current.companyId !== scope.companyId) return { ok: false, issues: [{ column: 'employeeCode', message: `Employee code ${code} belongs to another company's record: import it with that company.` }] }
-  if (current && current.status === 'LEFT') return { ok: false, issues: [{ column: 'employeeCode', message: `Employee ${code} has left: the record no longer changes by import.` }] }
+  if (current && current.companyId !== scope.companyId) return { ok: false, issues: [{ column: 'employeeCode', ...inWords(`Employee code ${code} belongs to another company's record: import it with that company.`, `Il codice ${code} è di una persona di un’altra società: importala con quella.`) }] }
+  if (current && current.status === 'LEFT') return { ok: false, issues: [{ column: 'employeeCode', ...inWords(`Employee ${code} has left: the record no longer changes by import.`, `${code} non lavora più qui: la sua scheda non cambia più con un’importazione.`) }] }
   if (!current) {
     const missing = NEW_EMPLOYEE_COLUMNS.filter((column) => values[column] === undefined)
-    if (missing.length > 0) return { ok: false, issues: missing.map((column) => ({ column, message: 'A new employee needs it.' })) }
+    if (missing.length > 0) return { ok: false, issues: missing.map((column) => ({ column, ...inWords('A new employee needs it.', 'Serve per una persona nuova.') })) }
   }
   const siteCode = typeof values.site === 'string' ? values.site : current ? facts.siteById.get(current.siteId)?.code : undefined
   const site = siteCode ? facts.sites.get(siteCode) : undefined
-  if (!site) return { ok: false, issues: [{ column: 'site', message: siteCode ? `No site ${siteCode} in this company.` : 'A new employee needs the site.' }] }
-  if (current && site.id !== current.siteId) return { ok: false, issues: [{ column: 'site', message: `Employee ${code} works at another site: move a person from their record, not by import.` }] }
-  if (!current && site.status !== 'ACTIVE') return { ok: false, issues: [{ column: 'site', message: `Site ${site.code} is archived: it takes no new people.` }] }
-  if (actor !== null && !can(actor, PEOPLE_EMPLOYEES_MANAGE, { companyId: site.companyId, siteId: site.id })) return { ok: false, issues: [{ column: 'site', message: `Keeping the people of site ${site.code} needs the right to keep employees at that site.` }] }
+  if (!site) return { ok: false, issues: [{ column: 'site', ...inWords(siteCode ? `No site ${siteCode} in this company.` : 'A new employee needs the site.', siteCode ? `In questa società non c’è la sede ${siteCode}.` : 'Per una persona nuova serve la sede.') }] }
+  if (current && site.id !== current.siteId) return { ok: false, issues: [{ column: 'site', ...inWords(`Employee ${code} works at another site: move a person from their record, not by import.`, `${code} lavora in un’altra sede: spostala dalla sua scheda, non con un’importazione.`) }] }
+  if (!current && site.status !== 'ACTIVE') return { ok: false, issues: [{ column: 'site', ...inWords(`Site ${site.code} is archived: it takes no new people.`, `La sede ${site.code} è archiviata: non riceve persone nuove.`) }] }
+  if (actor !== null && !can(actor, PEOPLE_EMPLOYEES_MANAGE, { companyId: site.companyId, siteId: site.id })) return { ok: false, issues: [{ column: 'site', ...inWords(`Keeping the people of site ${site.code} needs the right to keep employees at that site.`, `Per le persone della sede ${site.code} ti serve il diritto di tenerle in quella sede.`) }] }
 
   const issues: RowIssue[] = []
   let agencyPartyId = current?.agencyPartyId ?? null
   if (typeof values.agency === 'string') {
     const party = await client.party.findFirst({ where: { code: values.agency, OR: [{ companyId: null }, { companyId: site.companyId }] }, select: { id: true, kind: true } })
-    if (!party) issues.push({ column: 'agency', message: `No party ${values.agency} of this company.` })
-    else if (party.kind !== 'ORGANISATION') issues.push({ column: 'agency', message: `${values.agency} is a person: an agency is an organisation.` })
+    if (!party) issues.push({ column: 'agency', ...inWords(`No party ${values.agency} of this company.`, `In questa società nessuno ha il codice ${values.agency}.`) })
+    else if (party.kind !== 'ORGANISATION') issues.push({ column: 'agency', ...inWords(`${values.agency} is a person: an agency is an organisation.`, `${values.agency} è una persona: un’agenzia è un’azienda.`) })
     else agencyPartyId = party.id
   }
   let homeLineId = current?.homeLineId ?? null
   if (typeof values.homeLine === 'string') {
     const line = await client.line.findFirst({ where: { siteId: site.id, code: values.homeLine }, select: { id: true, status: true } })
-    if (!line) issues.push({ column: 'homeLine', message: `No line ${values.homeLine} at site ${site.code}.` })
-    else if (line.status !== 'ACTIVE') issues.push({ column: 'homeLine', message: `Line ${values.homeLine} is archived.` })
+    if (!line) issues.push({ column: 'homeLine', ...inWords(`No line ${values.homeLine} at site ${site.code}.`, `Nella sede ${site.code} non c’è la linea ${values.homeLine}.`) })
+    else if (line.status !== 'ACTIVE') issues.push({ column: 'homeLine', ...inWords(`Line ${values.homeLine} is archived.`, `La linea ${values.homeLine} è archiviata.`) })
     else homeLineId = line.id
   }
   let weeklyMinutes = current?.weeklyMinutes ?? null
   if (typeof values.weeklyHours === 'string') {
     weeklyMinutes = minutesOfHours(values.weeklyHours)
-    if (weeklyMinutes === null) issues.push({ column: 'weeklyHours', message: 'Hours that make whole minutes (37.5, 40, 38.25).' })
+    if (weeklyMinutes === null) issues.push({ column: 'weeklyHours', ...inWords('Hours that make whole minutes (37.5, 40, 38.25).', 'Ore che fanno minuti interi (37,5 · 40 · 38,25).') })
   }
   if (issues.length > 0) return { ok: false, issues }
   const kind = (values.kind as EmployeeKind | undefined) ?? (current?.kind as EmployeeKind | undefined) ?? 'EMPLOYEE'
@@ -177,7 +177,7 @@ export const employeesImportAdapter = Object.freeze({
   namesNoCustomer: true,
 
   authorize(_actor, job) {
-    if (job.companyId === null) return [{ path: 'companyId', message: 'Employees belong to a company: import them for one company.' }]
+    if (job.companyId === null) return [{ path: 'companyId', ...inWords('Employees belong to a company: import them for one company.', 'Le persone sono di una società: importale per una società sola.') }]
     return []
   },
 

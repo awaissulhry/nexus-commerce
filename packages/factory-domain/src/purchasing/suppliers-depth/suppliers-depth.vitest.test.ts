@@ -200,11 +200,11 @@ describe('the supplier columns of the parties import (SCM-289)', () => {
 
   it('refuse supplier columns for a customer, a status without its reason, an unknown kind and hides without a tannery', () => {
     const customer = party({ fields: { ...party().fields, roles: ['CUSTOMER'] }, supplier: null })
-    expect(plan({ code: 'S-1', leadTimeDays: 5 }, customer)).toEqual({ action: 'ERROR', errors: [{ column: 'leadTimeDays', message: expect.stringContaining('Supplier columns are a supplier’s') }] })
+    expect(plan({ code: 'S-1', leadTimeDays: 5 }, customer)).toEqual({ action: 'ERROR', errors: [{ column: 'leadTimeDays', message: expect.stringContaining('Supplier columns are a supplier’s'), words: { en: 'Supplier columns are a supplier’s: give the party the supplier, subcontractor or carrier role (fornitore, terzista, corriere), or leave them blank.', it: 'Le colonne dei fornitori sono dei fornitori: dagli il ruolo di fornitore, terzista o corriere, oppure lasciale vuote.' } }] })
     expect(plan({ code: 'S-1', supplierStatus: 'BLOCKED' }, party())).toEqual({ action: 'ERROR', errors: [{ column: 'supplierStatusReason', message: expect.stringContaining('Say why') }] })
-    expect(plan({ code: 'S-1', supplierKinds: 'conceria; panetteria' }, party())).toEqual({ action: 'ERROR', errors: [{ column: 'supplierKinds', message: expect.stringContaining('panetteria') }] })
+    expect(plan({ code: 'S-1', supplierKinds: 'conceria; panetteria' }, party())).toEqual({ action: 'ERROR', errors: [{ column: 'supplierKinds', message: expect.stringContaining('panetteria'), words: { en: 'Not a supplier kind: panetteria. Expected conceria, tessitura, accessori, protezioni, terzista, corriere or servizi.', it: 'Questi tipi di fornitore non ci sono: panetteria. Scrivi conceria, tessitura, accessori, protezioni, terzista, corriere o servizi.' } }] })
     expect(plan({ code: 'S-1', supplierKinds: 'accessori' }, party())).toEqual({ action: 'ERROR', errors: [{ column: 'hideOriginCountries', message: expect.stringContaining('a tannery’s') }] })
-    expect(plan({ code: 'S-2', legalName: 'Nuovo', roles: 'fornitore', supplierStatusReason: 'why' })).toEqual({ action: 'ERROR', errors: [{ column: 'supplierStatusReason', message: expect.stringContaining('needs a supplier status') }] })
+    expect(plan({ code: 'S-2', legalName: 'Nuovo', roles: 'fornitore', supplierStatusReason: 'why' })).toEqual({ action: 'ERROR', errors: [{ column: 'supplierStatusReason', message: expect.stringContaining('needs a supplier status'), words: { en: 'A status reason needs a supplier status: give the Supplier status column too.', it: 'Il motivo dello stato vuole lo stato del fornitore: scrivi anche la colonna dello stato.' } }] })
   })
 })
 

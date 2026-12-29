@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { kindChangeRefusal, normalisePom, patchedPom, pomChanges, pomProblems, POM_KINDS, POM_LIMITS, POM_UOMS, POM_ZONES, type PomFields, type PomStatus, type PomUse } from './rules'
@@ -137,19 +138,19 @@ const rowIssues = (issues: readonly { path: string; message: string }[]): RowIss
 export function planPomRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
     const missing = (['name', 'kind', 'bodyZone'] as const).filter((name) => values[name] === undefined)
-    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, message: `${pointsOfMeasureImporter.columns[name].label} is needed for a new point.` })))
+    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${pointsOfMeasureImporter.columns[name].label} is needed for a new point.`, `Per un punto nuovo serve «${pointsOfMeasureImporter.columns[name].label}».`) })))
     const fields = fieldsFromRow(values, null)
     // The body point's id is found by the adapter: here only its place (a garment point) is checked.
     const problems = rowIssues(pomProblems(fields))
-    if (values.bodyPoint !== undefined && fields.kind !== 'GARMENT') problems.push({ column: 'bodyPoint', message: 'Only a garment point names the body point it answers to.' })
+    if (values.bodyPoint !== undefined && fields.kind !== 'GARMENT') problems.push({ column: 'bodyPoint', ...inWords('Only a garment point names the body point it answers to.', 'Solo un punto del capo dice a quale punto del corpo risponde.') })
     return problems.length > 0 ? refused(problems) : { action: 'CREATE', after: values }
   }
   const record = recordOf(existing)
-  if (record.foreign) return refused([{ column: 'code', message: "This code is another company's point (or one for every company): import it with that company." }])
+  if (record.foreign) return refused([{ column: 'code', ...inWords("This code is another company's point (or one for every company): import it with that company.", 'Questo codice è di un punto di un’altra società (o di tutte): importalo con quella.') }])
   if (record.status !== 'ACTIVE') return refused([{ message: 'This point is archived: restore it in the library before importing changes.' }])
   const next = normalisePom(fieldsFromRow(values, record.fields))
   const problems = rowIssues(pomProblems(next, { id: null }))
-  if (values.bodyPoint !== undefined && next.kind !== 'GARMENT') problems.push({ column: 'bodyPoint', message: 'Only a garment point names the body point it answers to.' })
+  if (values.bodyPoint !== undefined && next.kind !== 'GARMENT') problems.push({ column: 'bodyPoint', ...inWords('Only a garment point names the body point it answers to.', 'Solo un punto del capo dice a quale punto del corpo risponde.') })
   const refusal = kindChangeRefusal(record.fields.code, pomChanges(record.fields, next), record.use)
   if (refusal) problems.push({ column: values.kind !== undefined ? 'kind' : 'uom', message: refusal })
   if (problems.length > 0) return refused(problems)

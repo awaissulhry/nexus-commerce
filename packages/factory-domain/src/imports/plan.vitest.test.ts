@@ -62,17 +62,17 @@ describe('header mapping', () => {
   })
 
   it('says what is missing or ambiguous, and takes a person\'s overrides', () => {
-    expect(mapHeaders(widgets.columns, ['Nome', 'Prezzo']).issues).toEqual([{ path: 'column/code', message: 'The sheet has no column for Code, which is required.' }])
+    expect(mapHeaders(widgets.columns, ['Nome', 'Prezzo']).issues).toEqual([{ path: 'column/code', message: 'The sheet has no column for Code, which is required.', words: { en: 'The sheet has no column for Code, which is required.', it: 'Il foglio non ha la colonna Code, che serve.' } }])
     const twice = mapHeaders(widgets.columns, ['Codice', 'SKU', 'Nome'])
-    expect(twice.issues).toEqual([{ path: 'column/code', message: 'The headers "Codice" and "SKU" both mean Code; map one of them to another column or ignore it.' }])
+    expect(twice.issues).toEqual([{ path: 'column/code', message: 'The headers "Codice" and "SKU" both mean Code; map one of them to another column or ignore it.', words: { en: expect.any(String), it: expect.stringContaining('vogliono dire tutti e due Code: collega uno a un’altra colonna, o ignoralo') } }])
     const fixed = mapHeaders(widgets.columns, ['Codice', 'SKU', 'Articolo'], { SKU: null, articolo: 'name' })
     expect(fixed.issues).toEqual([])
     expect(fixed.columns.map((entry) => entry.column)).toEqual(['code', 'name'])
     expect(fixed.ignored).toEqual([{ index: 1, header: 'SKU', reason: 'ignored' }])
     expect(mapHeaders(widgets.columns, ['Codice', 'Nome'], { Nome: 'colour', Prezzo: 'unitPrice' }).issues).toEqual([
-      { path: 'mapping/Nome', message: 'This import has no column colour.' },
-      { path: 'mapping/Prezzo', message: 'The sheet has no column with this header.' },
-      { path: 'column/name', message: 'The sheet has no column for Name, which is required.' },
+      { path: 'mapping/Nome', message: 'This import has no column colour.', words: { en: 'This import has no column colour.', it: 'Questa importazione non ha la colonna colour.' } },
+      { path: 'mapping/Prezzo', message: 'The sheet has no column with this header.', words: { en: 'The sheet has no column with this header.', it: 'Il foglio non ha una colonna con questo titolo.' } },
+      { path: 'column/name', message: 'The sheet has no column for Name, which is required.', words: { en: 'The sheet has no column for Name, which is required.', it: 'Il foglio non ha la colonna Name, che serve.' } },
     ])
   })
 })
@@ -134,9 +134,9 @@ describe('the dry run', () => {
     expect(rows[2]).toMatchObject({ recordId: 'rec-c', before: null, after: null })
     // Every problem of a row at once, each naming its column.
     expect(rows[3]!.errors).toEqual([
-      { column: 'name', message: 'Name is required.' },
-      { column: 'stock', message: 'Expected a whole number from 0 to 2147483647.' },
-      { column: 'unitPrice', message: 'Expected a number like 1.234,56 or 1234,56.' },
+      { column: 'name', message: 'Name is required.', words: { en: 'Name is required.', it: 'Name: serve.' } },
+      { column: 'stock', message: 'Expected a whole number from 0 to 2147483647.', words: { en: 'Expected a whole number from 0 to 2147483647.', it: 'Qui va un numero intero da 0 a 2147483647.' } },
+      { column: 'unitPrice', message: 'Expected a number like 1.234,56 or 1234,56.', words: { en: 'Expected a number like 1.234,56 or 1234,56.', it: 'Qui va un numero come 1.234,56 o 1234,56.' } },
     ])
     expect(rows[4]!.errors).toEqual([{ column: 'stock', message: 'A kit has no stock of its own.' }])
     expect(counts).toEqual({ rows: 5, create: 1, update: 1, unchanged: 1, error: 2 })

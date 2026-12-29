@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { gradeRulesImporter, importRecordValues, parseStep } from '@nexus/factory-domain/product/grading/importer'
 import { normaliseRule, normaliseStep, ruleProblems, stepProblems, type GradeFormat } from '@nexus/factory-domain/product/grading/rules'
@@ -45,15 +46,15 @@ async function ruleOfRow(client: CommandTx, values: Readonly<Record<string, unkn
   const code = String(values.rule)
   const found = await client.gradeRule.findFirst({ where: { code }, select: RULE_COLUMNS })
   if (found) {
-    if (found.companyId !== scope.companyId) return { rule: null, issues: [{ column: 'rule', message: `Grade rule ${code} is another company's (or one for every company): import it with that company.` }] }
-    if (found.status !== 'ACTIVE') return { rule: null, issues: [{ column: 'rule', message: `Grade rule ${code} is archived: restore it before importing its steps.` }] }
+    if (found.companyId !== scope.companyId) return { rule: null, issues: [{ column: 'rule', ...inWords(`Grade rule ${code} is another company's (or one for every company): import it with that company.`, `La regola di sviluppo ${code} è di un’altra società (o di tutte): importala con quella.`) }] }
+    if (found.status !== 'ACTIVE') return { rule: null, issues: [{ column: 'rule', ...inWords(`Grade rule ${code} is archived: restore it before importing its steps.`, `La regola di sviluppo ${code} è archiviata: prima ripristinala, poi importa i suoi passi.`) }] }
     return { rule: { ...found, format: found.format as GradeFormat, status: String(found.status) }, issues: [] }
   }
   const missing = (['scale', 'baseSize'] as const).filter((name) => values[name] === undefined)
-  if (missing.length > 0) return { rule: null, issues: missing.map((name) => ({ column: name, message: `Grade rule ${code} is new: give its ${name === 'scale' ? 'size scale' : 'base size'}.` })) }
+  if (missing.length > 0) return { rule: null, issues: missing.map((name) => ({ column: name, ...inWords(`Grade rule ${code} is new: give its ${name === 'scale' ? 'size scale' : 'base size'}.`, `La regola di sviluppo ${code} è nuova: scrivi ${name === 'scale' ? 'la sua scala taglie' : 'la sua taglia base'}.`) })) }
   const scale = await client.sizeScale.findFirst({ where: { code: String(values.scale) }, select: { id: true, companyId: true, status: true } })
-  if (!scale || scale.status !== 'ACTIVE') return { rule: null, issues: [{ column: 'scale', message: `No active size scale ${String(values.scale)}.` }] }
-  if (scale.companyId !== null && scale.companyId !== scope.companyId) return { rule: null, issues: [{ column: 'scale', message: `Size scale ${String(values.scale)} is another company's.` }] }
+  if (!scale || scale.status !== 'ACTIVE') return { rule: null, issues: [{ column: 'scale', ...inWords(`No active size scale ${String(values.scale)}.`, `La scala taglie ${String(values.scale)} non c’è o non è attiva.`) }] }
+  if (scale.companyId !== null && scale.companyId !== scope.companyId) return { rule: null, issues: [{ column: 'scale', ...inWords(`Size scale ${String(values.scale)} is another company's.`, `La scala taglie ${String(values.scale)} è di un’altra società.`) }] }
   const fields = normaliseRule({ code, name: typeof values.ruleName === 'string' ? values.ruleName : code, baseSize: String(values.baseSize), format: (values.format as GradeFormat | undefined) ?? 'RELATIVE' })
   const sizes = (await readScaleSizes(client, scale.id)).filter((size) => size.status === 'ACTIVE').map((size) => size.code)
   const problems = ruleProblems(fields, sizes)
@@ -68,9 +69,9 @@ async function pointByCode(client: CommandTx, code: string) {
 /** What a row's step breaks against its rule (the rule's other steps, as they are now, beside it). */
 async function stepIssues(client: CommandTx, rule: RuleFacts, values: Readonly<Record<string, unknown>>): Promise<{ column?: string; message: string }[]> {
   const point = await pointByCode(client, String(values.point))
-  if (!point) return [{ column: 'point', message: `No point of measure ${String(values.point)}.` }]
+  if (!point) return [{ column: 'point', ...inWords(`No point of measure ${String(values.point)}.`, `Il punto di misura ${String(values.point)} non c’è.`) }]
   const parsed = parseStep(String(values.step))
-  if (!parsed) return [{ column: 'step', message: 'Write the step as "50-52" or "*".' }]
+  if (!parsed) return [{ column: 'step', ...inWords('Write the step as "50-52" or "*".', 'Scrivi il passo così: "50-52", oppure "*".') }]
   const step = normaliseStep({ pointOfMeasureId: point.id, ...parsed, increment: values.increment === undefined ? '0' : String(values.increment) })
   const others = rule.id ? (await readSteps(client, rule.id)).filter((entry) => !(entry.pointOfMeasureId === step.pointOfMeasureId && entry.fromSize === step.fromSize && entry.toSize === step.toSize)) : []
   const sizes = (await readScaleSizes(client, rule.sizeScaleId)).filter((size) => size.status === 'ACTIVE').map((size) => size.code)
@@ -90,7 +91,7 @@ export const gradeRulesImportAdapter = Object.freeze({
 
   authorize(actor, job) {
     if (job.companyId === null && !mayWrite(actor, PRODUCT_STYLES_MANAGE, null)) {
-      return [{ path: 'companyId', message: 'A grade rules import for every company needs the right to keep styles over every company; import for one company instead.' }]
+      return [{ path: 'companyId', ...inWords('A grade rules import for every company needs the right to keep styles over every company; import for one company instead.', 'Per importare regole di sviluppo per tutte le società ti serve il diritto su tutte: importa per una società sola.') }]
     }
     return []
   },

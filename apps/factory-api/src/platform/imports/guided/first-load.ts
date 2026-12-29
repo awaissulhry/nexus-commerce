@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { IMPORTS_APPLY, IMPORTS_RUN, IMPORTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -280,7 +280,7 @@ function viewsOf(actor: Actor, companyId: string, steps: readonly StepFactsRead[
 
 async function companyFor(caller: CommandCaller, client: Client, companyId: string): Promise<void> {
   const company = await client.company.findUnique({ where: { id: companyId }, select: { id: true } })
-  if (!company || !can(actorOfCaller(caller), IMPORTS_VIEW, { companyId })) throw new NotFoundError('Company not found.')
+  if (!company || !can(actorOfCaller(caller), IMPORTS_VIEW, { companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
 }
 
 /** GET /imports/first-load. */
@@ -301,12 +301,12 @@ export async function markFirstLoadDone(caller: CommandCaller, step: FirstLoadSt
   if (!can(actor, IMPORTS_APPLY, { companyId }) || (adapter && !can(actor, adapter.permission, { companyId }))) throw new ForbiddenError()
   // B-W2b-24: "nothing to load" says why (the step's row keeps it; the database refuses it without one).
   const reason = body.reason?.trim() ?? ''
-  if (body.nothing === true && reason.length < NOTHING_REASON_MIN) throw new ValidationError('Say why there is nothing to load for this step.', [{ path: 'body/reason', message: `Expected ${NOTHING_REASON_MIN} to 500 characters.` }])
+  if (body.nothing === true && reason.length < NOTHING_REASON_MIN) throw new ValidationError('Say why there is nothing to load for this step.', [{ path: 'body/reason', ...inWords(`Expected ${NOTHING_REASON_MIN} to 500 characters.`, `Da ${NOTHING_REASON_MIN} a 500 caratteri.`) }], 'Scrivi perché in questo passo non c’è niente da caricare.')
   const { result } = await command(caller, { name: 'imports.firstLoadStepDone', idempotencyKey, input: { step, ...body } }, async ({ tx, audit, now }) => {
     const steps = await readSteps(tx, actor, companyId, body.jobId ? { step, jobId: body.jobId } : undefined)
     const index = FIRST_LOAD_STEPS.indexOf(step)
     const facts = steps[index]!
-    if (body.jobId && !facts.applied) throw new NotFoundError('No applied import with this id for this step.')
+    if (body.jobId && !facts.applied) throw new NotFoundError('No applied import with this id for this step.', 'Per questo passo non c’è un’importazione fatta con questo numero.')
     const problems = doneProblems({
       step,
       earlier: steps.slice(0, index).map((item) => ({ step: item.step, done: item.done !== null })),

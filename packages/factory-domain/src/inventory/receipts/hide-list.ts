@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { Uom } from '../../product/units/units'
 import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
@@ -61,9 +62,9 @@ export const hideListImporter = defineImporter({
   batchSize: HIDE_LIST_LIMITS.rows,
   validateRow: (values: RowValues): RowIssue[] => {
     const issues: RowIssue[] = []
-    if (values.area !== undefined && new Dec(String(values.area)).lessThanOrEqualTo(0)) issues.push({ column: 'area', message: 'A hide has an area above 0.' })
-    if (values.thicknessMm !== undefined && new Dec(String(values.thicknessMm)).greaterThan(MAX_THICKNESS_MM)) issues.push({ column: 'thicknessMm', message: `At most ${MAX_THICKNESS_MM} mm.` })
-    if (values.thicknessMm !== undefined && new Dec(String(values.thicknessMm)).lessThanOrEqualTo(0)) issues.push({ column: 'thicknessMm', message: 'Above 0.' })
+    if (values.area !== undefined && new Dec(String(values.area)).lessThanOrEqualTo(0)) issues.push({ column: 'area', ...inWords('A hide has an area above 0.', 'Una pelle ha una superficie sopra 0.') })
+    if (values.thicknessMm !== undefined && new Dec(String(values.thicknessMm)).greaterThan(MAX_THICKNESS_MM)) issues.push({ column: 'thicknessMm', ...inWords(`At most ${MAX_THICKNESS_MM} mm.`, `Al massimo ${MAX_THICKNESS_MM} mm.`) })
+    if (values.thicknessMm !== undefined && new Dec(String(values.thicknessMm)).lessThanOrEqualTo(0)) issues.push({ column: 'thicknessMm', ...inWords('Above 0.', 'Più di 0.') })
     return issues
   },
   plan: (values, existing) => planHide(values, existing),
@@ -101,7 +102,7 @@ export function planHide(values: RowValues, existing: ExistingRecord | null): Ro
     errors: [
       {
         column: 'tanneryNumber',
-        message: `Hide ${String(values.tanneryNumber)} was received on this order before${received ? ` (${received.receiptNumber}, tag ${received.tag}, ${withUnit(received.area, received.unit, 'en')})` : ''} with another area: a hide is never received twice. Reverse that receipt to receive it again, or fix the list.`,
+        ...inWords(`Hide ${String(values.tanneryNumber)} was received on this order before${received ? ` (${received.receiptNumber}, tag ${received.tag}, ${withUnit(received.area, received.unit, 'en')})` : ''} with another area: a hide is never received twice. Reverse that receipt to receive it again, or fix the list.`, `La pelle ${String(values.tanneryNumber)} è già stata ricevuta su questo ordine${received ? ` (${received.receiptNumber}, cartellino ${received.tag}, ${withUnit(received.area, received.unit, 'it')})` : ''} con un’altra superficie: una pelle non si riceve due volte. Storna quel ricevimento per riceverla di nuovo, o correggi la lista.`),
       },
     ],
   }
@@ -138,19 +139,19 @@ export function lineOfRow(values: RowValues, lines: readonly HideListOrderLine[]
   const leather = lines.filter((line) => line.leather)
   if (values.line !== undefined) {
     const line = lines.find((entry) => entry.seq === Number(values.line))
-    if (!line) return { problem: { column: 'line', message: `The order has no line ${String(values.line)}.` } }
-    if (!line.leather) return { problem: { column: 'line', message: `Order line ${line.seq} (${line.itemCode}) is not leather: it is not received hide by hide.` } }
+    if (!line) return { problem: { column: 'line', ...inWords(`The order has no line ${String(values.line)}.`, `L’ordine non ha la riga ${String(values.line)}.`) } }
+    if (!line.leather) return { problem: { column: 'line', ...inWords(`Order line ${line.seq} (${line.itemCode}) is not leather: it is not received hide by hide.`, `La riga ${line.seq} dell’ordine (${line.itemCode}) non è pelle: non si riceve pelle per pelle.`) } }
     return { line }
   }
   const article = text(values.article)?.toUpperCase() ?? null
   if (article !== null) {
     const found = leather.filter((line) => line.itemCode.toUpperCase() === article || line.supplierArticleCode?.toUpperCase() === article)
     if (found.length === 1) return { line: found[0]! }
-    if (found.length === 0) return { problem: { column: 'article', message: `No leather line of the order is article ${article}: give the order line.` } }
-    return { problem: { column: 'line', message: `Several leather lines of the order are article ${article}: give the order line.` } }
+    if (found.length === 0) return { problem: { column: 'article', ...inWords(`No leather line of the order is article ${article}: give the order line.`, `Nessuna riga di pelle dell’ordine è l’articolo ${article}: scrivi la riga dell’ordine.`) } }
+    return { problem: { column: 'line', ...inWords(`Several leather lines of the order are article ${article}: give the order line.`, `Più righe di pelle dell’ordine sono l’articolo ${article}: scrivi la riga dell’ordine.`) } }
   }
   if (leather.length === 1) return { line: leather[0]! }
-  return { problem: { column: 'line', message: leather.length === 0 ? 'The order has no open leather line.' : 'The order has several leather lines: give the order line (or the article) on each row.' } }
+  return { problem: { column: 'line', ...inWords(leather.length === 0 ? 'The order has no open leather line.' : 'The order has several leather lines: give the order line (or the article) on each row.', leather.length === 0 ? 'L’ordine non ha una riga di pelle aperta.' : 'L’ordine ha più righe di pelle: scrivi in ogni riga la riga dell’ordine (o l’articolo).') } }
 }
 
 /** The rows' problems among themselves: one order per list, one DDT, each tannery number once. */
@@ -162,18 +163,18 @@ export function listProblems(rows: readonly HideListRow[]): RowIssue[][] {
   const ddtDate = rows.map((row) => text(row.values.ddtDate)).find((value) => value !== null) ?? null
   rows.forEach((row, index) => {
     const order = String(row.values.order)
-    if (order !== firstOrder) answers[index]!.push({ column: 'order', message: `One list is one delivery: the list is for ${firstOrder}, this row names ${order}. Import each order's hides apart.` })
+    if (order !== firstOrder) answers[index]!.push({ column: 'order', ...inWords(`One list is one delivery: the list is for ${firstOrder}, this row names ${order}. Import each order's hides apart.`, `Una lista è una consegna: la lista è per ${firstOrder}, questa riga dice ${order}. Importa a parte le pelli di ogni ordine.`) })
     const key = `${order}|${String(row.values.tanneryNumber)}`
     const before = seen.get(key)
-    if (before !== undefined) answers[index]!.push({ column: 'tanneryNumber', message: `Hide ${String(row.values.tanneryNumber)} is on the list twice (row ${before} too).` })
+    if (before !== undefined) answers[index]!.push({ column: 'tanneryNumber', ...inWords(`Hide ${String(row.values.tanneryNumber)} is on the list twice (row ${before} too).`, `La pelle ${String(row.values.tanneryNumber)} è nella lista due volte (anche nella riga ${before}).`) })
     else seen.set(key, row.rowNumber)
     const ownDdt = text(row.values.ddtNumber)
-    if (ownDdt !== null && ddt !== null && ownDdt !== ddt) answers[index]!.push({ column: 'ddtNumber', message: `One list is one delivery note: ${ddt} on an earlier row, ${ownDdt} here.` })
+    if (ownDdt !== null && ddt !== null && ownDdt !== ddt) answers[index]!.push({ column: 'ddtNumber', ...inWords(`One list is one delivery note: ${ddt} on an earlier row, ${ownDdt} here.`, `Una lista è un DDT: ${ddt} in una riga prima, ${ownDdt} qui.`) })
     const location = rows.map((entry) => text(entry.values.location)).find((value) => value !== null) ?? null
     const ownLocation = text(row.values.location)
-    if (ownLocation !== null && location !== null && ownLocation !== location) answers[index]!.push({ column: 'location', message: `One list goes to one place: ${location} on an earlier row, ${ownLocation} here.` })
+    if (ownLocation !== null && location !== null && ownLocation !== location) answers[index]!.push({ column: 'location', ...inWords(`One list goes to one place: ${location} on an earlier row, ${ownLocation} here.`, `Una lista va in un posto: ${location} in una riga prima, ${ownLocation} qui.`) })
     const ownDate = text(row.values.ddtDate)
-    if (ownDate !== null && ddtDate !== null && ownDate !== ddtDate) answers[index]!.push({ column: 'ddtDate', message: `One delivery note has one date: ${ddtDate} on an earlier row, ${ownDate} here.` })
+    if (ownDate !== null && ddtDate !== null && ownDate !== ddtDate) answers[index]!.push({ column: 'ddtDate', ...inWords(`One delivery note has one date: ${ddtDate} on an earlier row, ${ownDate} here.`, `Un DDT ha una data: ${ddtDate} in una riga prima, ${ownDate} qui.`) })
   })
   return answers
 }

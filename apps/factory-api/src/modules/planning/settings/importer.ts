@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
@@ -109,30 +109,30 @@ type Resolution = { readonly ok: true; readonly row: Resolved } | { readonly ok:
 async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue>>, values: RowValues, scope: ImportScope, facts: Facts, actor: Actor | null): Promise<Resolution> {
   const siteCode = codeOf(key, 'site')
   const site = facts.sites.get(siteCode)
-  if (!site) return { ok: false, issues: [{ column: 'site', message: `No site ${siteCode} in this company.` }] }
-  if (site.status !== 'ACTIVE') return { ok: false, issues: [{ column: 'site', message: `Site ${siteCode} is archived: its planning cannot change.` }] }
+  if (!site) return { ok: false, issues: [{ column: 'site', ...inWords(`No site ${siteCode} in this company.`, `In questa società non c’è la sede ${siteCode}.`) }] }
+  if (site.status !== 'ACTIVE') return { ok: false, issues: [{ column: 'site', ...inWords(`Site ${siteCode} is archived: its planning cannot change.`, `La sede ${siteCode} è archiviata: la sua pianificazione non cambia.`) }] }
   if (actor !== null && !can(actor, PLANNING_ITEMS_MANAGE, { companyId: site.companyId, siteId: site.id })) {
-    return { ok: false, issues: [{ column: 'site', message: `Keeping the item parameters of site ${siteCode} needs the right to keep the item parameters at that site.` }] }
+    return { ok: false, issues: [{ column: 'site', ...inWords(`Keeping the item parameters of site ${siteCode} needs the right to keep the item parameters at that site.`, `Per i parametri degli articoli della sede ${siteCode} ti serve il diritto di tenerli in quella sede.`) }] }
   }
   const itemCode = codeOf(key, 'item')
   const item = facts.items.get(itemCode)
-  if (!item) return { ok: false, issues: [{ column: 'item', message: `No item ${itemCode}.` }] }
-  if (item.companyId !== null && item.companyId !== site.companyId) return { ok: false, issues: [{ column: 'item', message: `Item ${itemCode} belongs to another company: import its parameters with that company.` }] }
-  if (item.status !== 'ACTIVE') return { ok: false, issues: [{ column: 'item', message: `Item ${itemCode} is archived: archived items are not planned.` }] }
+  if (!item) return { ok: false, issues: [{ column: 'item', ...inWords(`No item ${itemCode}.`, `L’articolo ${itemCode} non c’è.`) }] }
+  if (item.companyId !== null && item.companyId !== site.companyId) return { ok: false, issues: [{ column: 'item', ...inWords(`Item ${itemCode} belongs to another company: import its parameters with that company.`, `L’articolo ${itemCode} è di un’altra società: importa i suoi parametri con quella.`) }] }
+  if (item.status !== 'ACTIVE') return { ok: false, issues: [{ column: 'item', ...inWords(`Item ${itemCode} is archived: archived items are not planned.`, `L’articolo ${itemCode} è archiviato: non si pianifica.`) }] }
   const colour = codeOf(key, 'colour')
   const itemColourId = colourIdOf(item, colour)
-  if (itemColourId === undefined) return { ok: false, issues: [{ column: 'colour', message: `Item ${itemCode} has no active colour ${colour} (write * for every colour).` }] }
+  if (itemColourId === undefined) return { ok: false, issues: [{ column: 'colour', ...inWords(`Item ${itemCode} has no active colour ${colour} (write * for every colour).`, `L’articolo ${itemCode} non ha il colore attivo ${colour} (scrivi * per tutti i colori).`) }] }
 
   const issues: RowIssue[] = []
   const patch: Record<string, unknown> = { ...rowPatchOf(values) }
   if (typeof values.supplier === 'string') {
     const party = await client.party.findFirst({ where: { code: values.supplier }, select: { id: true } })
-    if (!party) issues.push({ column: 'supplier', message: `No supplier ${values.supplier}.` })
+    if (!party) issues.push({ column: 'supplier', ...inWords(`No supplier ${values.supplier}.`, `Il fornitore ${values.supplier} non c’è.`) })
     else patch.supplierId = party.id
   }
   if (typeof values.makeSite === 'string') {
     const plant = scope.companyId === null ? null : await client.site.findFirst({ where: { companyId: scope.companyId, code: values.makeSite }, select: { id: true } })
-    if (!plant) issues.push({ column: 'makeSite', message: `No site ${values.makeSite} in this company to make the item at.` })
+    if (!plant) issues.push({ column: 'makeSite', ...inWords(`No site ${values.makeSite} in this company to make the item at.`, `In questa società non c’è la sede ${values.makeSite} dove fare l’articolo.`) })
     else patch.makeSiteId = plant.id
   }
   if (issues.length > 0) return { ok: false, issues }
@@ -147,7 +147,7 @@ async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue
   if (problems.length > 0) return { ok: false, issues: problems.map(rowIssue) }
   // A plan level is how a garment is planned: it also asks planning.strategy.manage over the site (as the routes do).
   if (actor !== null && (rulesBefore?.planLevel ?? null) !== rules.planLevel && !can(actor, PLANNING_STRATEGY_MANAGE, { companyId: site.companyId, siteId: site.id })) {
-    return { ok: false, issues: [{ column: 'planLevel', message: `Changing how ${itemCode} is planned (style, colour or size) needs the right to set the production strategy at site ${siteCode}.` }] }
+    return { ok: false, issues: [{ column: 'planLevel', ...inWords(`Changing how ${itemCode} is planned (style, colour or size) needs the right to set the production strategy at site ${siteCode}.`, `Per cambiare come si pianifica ${itemCode} (modello, colore o taglia) ti serve il diritto sulla strategia di produzione nella sede ${siteCode}.`) }] }
   }
   const named = await factProblems(client, site, item, itemColourId, merged.values, before)
   if (named.length > 0) return { ok: false, issues: named.map(rowIssue) }
@@ -166,7 +166,7 @@ export const itemParametersImportAdapter = Object.freeze({
   viewPermission: PLANNING_VIEW,
 
   authorize(_actor, job) {
-    if (job.companyId === null) return [{ path: 'companyId', message: "Item parameters belong to a company's sites: import them for one company." }]
+    if (job.companyId === null) return [{ path: 'companyId', ...inWords("Item parameters belong to a company's sites: import them for one company.", 'I parametri degli articoli sono delle sedi di una società: importa per una società sola.') }]
     return []
   },
 

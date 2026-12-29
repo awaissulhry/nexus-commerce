@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import type { LocalisedNames } from '../materials/rules'
@@ -155,12 +155,12 @@ export function changesNothing(current: OperationFields, patch: OperationPatch):
 export function planOperationRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
     const missing = (['name', 'workCentreKind', 'standardMinutes'] as const).filter((name) => values[name] === undefined)
-    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, message: `${operationsImporter.columns[name].label} is needed for a new operation.` })))
+    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${operationsImporter.columns[name].label} is needed for a new operation.`, `Per un’operazione nuova serve «${operationsImporter.columns[name].label}».`) })))
     const outcome = newOperation(operationInputOf(values))
     return outcome.ok ? { action: 'CREATE', after: values } : refused(rowIssues(outcome.issues))
   }
   const record = recordOf(existing)
-  if (record.foreign) return refused([{ column: 'code', message: "This code is another company's operation (or one for every company): import it with that company." }])
+  if (record.foreign) return refused([{ column: 'code', ...inWords("This code is another company's operation (or one for every company): import it with that company.", 'Questo codice è di un’operazione di un’altra società (o di tutte): importala con quella.') }])
   if (record.status !== 'ACTIVE') return refused([{ message: 'This operation is archived: reactivate it on its page before importing changes.' }])
   const patch = patchOf(values, record.fields.nameI18n)
   // owb-pd-f1b: a row that repeats the operation as it is stored changes nothing, so the rules are not checked again (a

@@ -10,7 +10,7 @@
  * An error class of a module takes `it?: string` and gives it to `super` and to its issue.
  *
  * Asked, in the folders of DONE below (a ratchet: a folder is added when its last sentence has its Italian, and never leaves): every `new …Error('…')`,
- * every `refuse(…, '…')` and every `{ path | code | fix, message: '…' }` that is written out in the file. Not seen: a sentence that comes out of a
+ * every `refuse(…, '…')` and every `{ path | code | fix | column, message: '…' }` that is written out in the file. Not seen: a sentence that comes out of a
  * function or a constant.
  *
  * Italian: short and simple, as a good colleague says it, with what to do next. The portal says "voi", the office and the floor "tu".
@@ -28,34 +28,69 @@ import ts from 'typescript'
 
 /** The folders (or files) where every refusal has both languages. */
 export const DONE = [
+  'apps/factory-api/src/modules/compliance/substances/importer.ts',
+  'apps/factory-api/src/modules/inventory/opening/importer.ts',
+  'apps/factory-api/src/modules/inventory/receipts/hide-list.ts',
+  'apps/factory-api/src/modules/parties/importer.ts',
+  'apps/factory-api/src/modules/planning/settings/importer.ts',
+  'apps/factory-api/src/modules/plant/machines/import.ts',
+  'apps/factory-api/src/modules/product/bom/importer.ts',
+  'apps/factory-api/src/modules/product/grading/importer.ts',
+  'apps/factory-api/src/modules/product/materials/importer.ts',
+  'apps/factory-api/src/modules/product/measures/importer.ts',
   'apps/factory-api/src/modules/production/baskets/',
   'apps/factory-api/src/modules/production/calls/',
   'apps/factory-api/src/modules/production/scans/',
   'apps/factory-api/src/modules/production/terminal/',
+  'apps/factory-api/src/modules/purchasing/ship-notices/importer.ts',
+  'apps/factory-api/src/modules/purchasing/suppliers-depth/import-prices.ts',
   'apps/factory-api/src/modules/safety/incidents/',
   'apps/factory-api/src/modules/sales/change-requests/',
   'apps/factory-api/src/modules/sales/customer-file-asks/',
   'apps/factory-api/src/modules/sales/line-asks/',
+  'apps/factory-api/src/modules/sales/order-import/',
   'apps/factory-api/src/modules/sales/portal-documents/',
   'apps/factory-api/src/modules/sales/portal-ordering/',
   'apps/factory-api/src/modules/sales/portal-orders/',
   'apps/factory-api/src/modules/sales/portal-requests/',
   'apps/factory-api/src/modules/sales/portal-returns/',
   'apps/factory-api/src/modules/sales/portal-samples/',
+  'apps/factory-api/src/modules/sales/pricelists/import-version.ts',
+  'apps/factory-api/src/modules/sales/pricing-depth/importer.ts',
   'apps/factory-api/src/modules/shipping/cartons/',
   'apps/factory-api/src/modules/shipping/labels/',
   'apps/factory-api/src/modules/shipping/packing-phone/',
   'apps/factory-api/src/modules/shipping/packing/',
   'apps/factory-api/src/platform/auth/floor/',
+  'apps/factory-api/src/platform/fields/importer.ts',
+  'apps/factory-api/src/platform/imports/',
   'packages/factory-domain/src/auth/floor/',
+  'packages/factory-domain/src/compliance/substances/importer.ts',
+  'packages/factory-domain/src/fields/importer.ts',
+  'packages/factory-domain/src/imports/',
+  'packages/factory-domain/src/inventory/locations/importer.ts',
+  'packages/factory-domain/src/inventory/opening/importer.ts',
+  'packages/factory-domain/src/inventory/receipts/hide-list.ts',
+  'packages/factory-domain/src/parties/importer.ts',
+  'packages/factory-domain/src/planning/settings/importer.ts',
+  'packages/factory-domain/src/plant/importer.ts',
+  'packages/factory-domain/src/product/bom/importer.ts',
+  'packages/factory-domain/src/product/commerce-import/importer.ts',
+  'packages/factory-domain/src/product/grading/importer.ts',
+  'packages/factory-domain/src/product/materials/importer.ts',
+  'packages/factory-domain/src/product/measures/importer.ts',
+  'packages/factory-domain/src/product/routing/importer.ts',
   'packages/factory-domain/src/production/baskets/',
   'packages/factory-domain/src/production/calls/',
+  'packages/factory-domain/src/purchasing/suppliers-depth/importer.ts',
   'packages/factory-domain/src/safety/incidents/',
   'packages/factory-domain/src/sales/change-requests/',
   'packages/factory-domain/src/sales/line-asks/',
+  'packages/factory-domain/src/sales/order-import/',
   'packages/factory-domain/src/sales/portal-ordering/',
   'packages/factory-domain/src/sales/portal-requests/',
   'packages/factory-domain/src/sales/portal-returns/',
+  'packages/factory-domain/src/sales/pricing-depth/importer.ts',
   'packages/factory-domain/src/shipping/cartons/',
   'packages/factory-domain/src/shipping/labels/',
   'packages/factory-domain/src/shipping/packing/',
@@ -66,7 +101,7 @@ const TREES = ['apps/factory-api/src', 'packages/factory-domain/src']
 /** Errors that take the Italian as their second word. */
 const PLAIN = new Set(['ConflictError', 'ForbiddenError', 'NotFoundError', 'InvalidStateError', 'UnauthenticatedError'])
 /** Errors for a programmer, or of another server: no person reads them. */
-const FOR_US = new Set(['Error', 'RangeError', 'TypeError', 'ProviderError', 'ApiError'])
+const FOR_US = new Set(['Error', 'RangeError', 'TypeError', 'ProviderError', 'ApiError', 'DryRunWriteError', 'ImporterDefinitionError'])
 const HELPER = /^(refuse|refused|refusal|fail|deny|reject|conflict|invalid|stop|block)$/
 
 const literal = (node) => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)
@@ -108,7 +143,7 @@ export function englishOnly(file, text) {
   const issue = (node) => {
     const names = new Map(node.properties.map((property) => [property.name?.getText(), property]))
     const message = names.get('message')
-    if (!message || !ts.isPropertyAssignment(message) || !['path', 'code', 'fix'].some((name) => names.has(name)) || ['words', 'it', 'messageIt', 'said'].some((name) => names.has(name))) return
+    if (!message || !ts.isPropertyAssignment(message) || !['path', 'code', 'fix', 'column'].some((name) => names.has(name)) || ['words', 'it', 'messageIt', 'said'].some((name) => names.has(name))) return
     const said = message.initializer
     if (sentence(said) || (ts.isConditionalExpression(said) && sentence(said.whenTrue) && sentence(said.whenFalse))) add('issue', said, { from: message.getStart(), to: message.getEnd() })
   }
@@ -123,7 +158,7 @@ export function englishOnly(file, text) {
 }
 
 /** The Italian as code: its own quotes, or none after "=". */
-const quoted = (text) => (text.startsWith('=') ? text.slice(1) : text.includes('${') ? `\`${text.replaceAll('`', '\\`')}\`` : text.includes("'") ? JSON.stringify(text) : `'${text}'`)
+const quoted = (text) => (text.startsWith('=') ? text.slice(1) : text.includes('${') ? `\`${text}\`` : text.includes("'") ? JSON.stringify(text) : `'${text}'`)
 
 /** The file with the Italian put in (`italian`: English as written → Italian), and the places a person must finish. */
 export function withItalian(file, text, italian) {
@@ -149,7 +184,8 @@ export function withItalian(file, text, italian) {
   let done = text
   for (const [from, to, code] of edits.sort((a, b) => b[0] - a[0])) done = done.slice(0, from) + code + done.slice(to)
   if (words && !/import [^\n]*\binWords\b[^\n]*core\/errors'/.test(done)) {
-    const line = /import (type )?\{([^}]*)\} from '([^']*core\/errors)'/.exec(done)
+    // The server has a core/errors of its own: inWords comes from the domain's.
+    const line = (file.startsWith('packages/factory-domain/') ? /import (type )?\{([^}]*)\} from '([^']*core\/errors)'/ : /import (type )?\{([^}]*)\} from '(@nexus\/factory-domain\/core\/errors)'/).exec(done)
     if (line) done = done.replace(line[0], `import { inWords, ${line[1] ? line[2].split(',').filter((name) => name.trim()).map((name) => `type ${name.trim()}`).join(', ') : line[2].trim().replace(/,$/, '')} } from '${line[3]}'`)
     else {
       const near = relative(dirname(file), 'packages/factory-domain/src/core/errors')

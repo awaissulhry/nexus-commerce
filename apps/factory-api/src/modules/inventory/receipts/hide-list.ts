@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import type { RowIssue, RowValues } from '@nexus/factory-domain/imports/importer'
@@ -104,7 +104,7 @@ async function receivedHides(client: Reader, orderId: string, tanneryNumbers: re
 /** A row's hide in the base unit of its line's material, or why not. */
 export function baseAreaOf(values: RowValues, line: OrderLineRow, item: ItemRow): { readonly base: Decimal; readonly problem?: undefined } | { readonly problem: RowIssue } {
   const uom = hideAreaUnit({ areaUom: (values.unit as 'M2' | 'DM2' | 'FT2' | undefined) ?? undefined }, line.uom, item.baseUom)
-  if (!isAreaUnit(uom)) return { problem: { column: 'unit', message: 'Give the unit the hide is measured in: m², dm² or ft².' } }
+  if (!isAreaUnit(uom)) return { problem: { column: 'unit', ...inWords('Give the unit the hide is measured in: m², dm² or ft².', 'Scrivi l’unità di misura della pelle: m², dm² o ft².') } }
   const units = { baseUom: item.baseUom, purchaseUom: item.purchaseUom, purchaseFactor: item.purchaseFactor.toString(), consumptionUom: item.consumptionUom, consumptionFactor: item.consumptionFactor.toString() }
   const result = baseQuantityOf({ quantity: String(values.area), uom }, units)
   if (result.problem) return { problem: { column: 'unit', message: result.problem.message } }
@@ -131,7 +131,7 @@ async function checkList(client: CommandTx, rows: readonly CheckRow[], companyId
   // owr-s5-gh-walls (S5-01, the brand wall): an order of a party the person's grants do not reach is not found (as record.ts B-PR-10).
   const walled = facts !== null && can(actor, INVENTORY_RECEIVE, { companyId: facts.order.companyId, siteId: facts.order.siteId }) && !can(actor, INVENTORY_RECEIVE, { companyId: facts.order.companyId, siteId: facts.order.siteId, partyId: facts.order.partyId })
   if (!facts || walled) {
-    all({ column: 'order', message: `No purchase order ${number} in this company.` })
+    all({ column: 'order', ...inWords(`No purchase order ${number} in this company.`, `In questa società non c’è l’ordine d’acquisto ${number}.`) })
     return answers
   }
   // A hide received on the order before is the plan's (UNCHANGED with the same area, else an error; the apply skips a
@@ -142,7 +142,7 @@ async function checkList(client: CommandTx, rows: readonly CheckRow[], companyId
   // owr-ov-fmig (BLOCKS F13): a revision being changed takes goods too; the other stops are passed only on a receipt, not here.
   const problem = receivingProblem(facts.order.status as PurchaseOrderStatus, facts.order.revision)
   if (problem) allFresh({ column: 'order', message: `${facts.order.number}: ${problem}` })
-  if (!can(actor, INVENTORY_RECEIVE, { companyId: facts.order.companyId, siteId: facts.order.siteId })) allFresh({ column: 'order', message: `Receiving goods at the site of ${facts.order.number} needs the right to receive goods there.` })
+  if (!can(actor, INVENTORY_RECEIVE, { companyId: facts.order.companyId, siteId: facts.order.siteId })) allFresh({ column: 'order', ...inWords(`Receiving goods at the site of ${facts.order.number} needs the right to receive goods there.`, `Per ricevere la merce nella sede di ${facts.order.number} ti serve il diritto di ricevere merce lì.`) })
   // An order that receives nothing now (or not by this person): its lines are not judged.
   if (problem || answers.some((list) => list.some((issue) => issue.column === 'order'))) return answers
   // The place: the one named (a location of the order's site, active), else the site's one goods-in dock.
@@ -150,11 +150,11 @@ async function checkList(client: CommandTx, rows: readonly CheckRow[], companyId
   let locationId: string | undefined
   if (named !== null) {
     const location = await client.location.findFirst({ where: { siteId: facts.order.siteId, code: named }, select: { id: true, status: true } })
-    if (!location || location.status !== 'ACTIVE') allFresh({ column: 'location', message: `${named} is not an active location of the order's delivery site.` })
+    if (!location || location.status !== 'ACTIVE') allFresh({ column: 'location', ...inWords(`${named} is not an active location of the order's delivery site.`, `${named} non è un posto attivo della sede di consegna dell’ordine.`) })
     else locationId = location.id
   } else {
     const docks = await client.location.count({ where: { siteId: facts.order.siteId, kind: 'RECEIVING', status: 'ACTIVE' } })
-    if (docks !== 1) allFresh({ column: 'location', message: docks === 0 ? 'The delivery site has no goods-in dock: name the location the hides go to.' : 'The delivery site has several goods-in docks: name the one the hides go to.' })
+    if (docks !== 1) allFresh({ column: 'location', ...inWords(docks === 0 ? 'The delivery site has no goods-in dock: name the location the hides go to.' : 'The delivery site has several goods-in docks: name the one the hides go to.', docks === 0 ? 'La sede di consegna non ha un posto per la merce in arrivo: scrivi dove vanno le pelli.' : 'La sede di consegna ha più posti per la merce in arrivo: scrivi in quale vanno le pelli.') })
   }
   const judged: { index: number; line: HideListOrderLine; base: Decimal; values: RowValues }[] = []
   rows.forEach((row, index) => {
@@ -189,7 +189,7 @@ export const hideListImportAdapter: ImportAdapter = Object.freeze({
 
   authorize(_actor, job) {
     const issues: Issue[] = []
-    if (job.companyId === null) issues.push({ path: 'companyId', message: "A hide list is received by one company: start the import for the order's company." })
+    if (job.companyId === null) issues.push({ path: 'companyId', ...inWords("A hide list is received by one company: start the import for the order's company.", 'Una lista di pelli la riceve una società: importa per la società dell’ordine.') })
     return issues
   },
 

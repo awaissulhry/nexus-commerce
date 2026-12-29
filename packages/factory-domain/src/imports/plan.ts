@@ -1,5 +1,6 @@
+import { inWords } from '../core/errors'
 import type { CellContext, CellValue, RawCell } from './cells'
-import { isBlank } from './cells'
+import { cellWords, isBlank } from './cells'
 import type { MappedColumn } from './headers'
 import {
   keyOf,
@@ -52,12 +53,12 @@ export function parseRow(importer: Importer, mapping: readonly MappedColumn[], r
     if (!definition) continue
     const raw = row.cells[index]
     if (isBlank(raw)) {
-      if (definition.required) errors.push({ column, message: `${definition.label} is required.` })
+      if (definition.required) errors.push({ column, ...inWords(`${definition.label} is required.`, `${definition.label}: serve.`) })
       continue
     }
     const result = definition.type.safeParse({ raw, context })
     if (result.success) values[column] = result.data
-    else errors.push({ column, message: result.error.issues[0]?.message ?? 'Not a valid value.' })
+    else errors.push({ column, ...cellWords(result.error.issues[0]) })
   }
   if (errors.length === 0) {
     for (const issue of importer.validateRow(values)) errors.push(issue)
