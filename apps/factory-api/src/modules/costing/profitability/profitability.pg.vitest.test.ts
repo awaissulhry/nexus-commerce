@@ -255,6 +255,23 @@ describe('orders below the margin floor (FIN-050; KA3:01 the Sales settings floo
       expect(now.estimateCost).toBeGreaterThan(0)
       expect(now.estimateMargin).toBe(now.value - now.estimateCost)
       expect(now.words).toContain('at what their product costs today')
+      // A step that goes to a workshop outside: the cost sheet wants our own minute price for it, the product's page takes the workshop's price.
+      const raw = (sql: string, values: unknown[] = []) => admin(`WITH off AS (SELECT set_config('session_replication_role', 'replica', true)) ${sql}`, values)
+      const [step] = await admin<{ id: string; kind: string }>(`SELECT o.id, o."workCentreKind"::text AS kind FROM "RoutingOperation" o JOIN "StyleRevision" r ON r.id = o."revisionId" JOIN "SalesOrderLine" l ON l."styleId" = r."styleId" WHERE l."orderId" = $1 LIMIT 1`, [orderId])
+      const [free] = await admin<{ kind: string }>(`SELECT "workCentreKind"::text AS kind FROM "LabourRate" WHERE "workCentreKind"::text NOT IN (SELECT "workCentreKind"::text FROM "RoutingOperation") LIMIT 1`)
+      const [shop] = await admin<{ id: string }>(`SELECT id FROM "Party" WHERE 'SUBCONTRACTOR' = ANY(roles) LIMIT 1`)
+      await raw(`UPDATE "RoutingOperation" SET "workCentreKind" = $2::"WorkCentreKind", "supplierId" = $3, "pricePerPiece" = 7.5 FROM off WHERE "RoutingOperation".id = $1`, [step!.id, free!.kind, shop!.id])
+      const price = (currency: string) => raw(`UPDATE "LabourRate" SET currency = $2 FROM off WHERE "workCentreKind"::text = $1`, [free!.kind, currency])
+      await price('USD')
+      try {
+        const outside = await read()
+        expect(outside).toMatchObject({ fromProduct: true, quotedCost: null })
+        expect(outside.estimateCost).toBeGreaterThan(0)
+        expect(outside.estimateCost).not.toBe(now.estimateCost)
+      } finally {
+        await raw(`UPDATE "RoutingOperation" SET "workCentreKind" = $2::"WorkCentreKind", "supplierId" = NULL, "pricePerPiece" = NULL FROM off WHERE "RoutingOperation".id = $1`, [step!.id, step!.kind])
+        await price('EUR')
+      }
       // Who sees no price and no cost hears neither.
       expect(Object.keys(await read('sales'))).not.toEqual(expect.arrayContaining(['estimateCost']))
     } finally {
