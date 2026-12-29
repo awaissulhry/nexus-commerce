@@ -108,7 +108,7 @@ async function readNote(caller: CommandCaller, context: FloorContext, noteId: st
         return { note, companyId: team.companyId, forThem: note.teamId === null || note.teamId === team.id || (await offered()) }
       })
     : null
-  if (!found) throw new NotFoundError('Handover note not found.')
+  if (!found) throw new NotFoundError('Handover note not found.', 'Nota di passaggio turno non trovata.')
   return found
 }
 
@@ -119,7 +119,7 @@ async function change(caller: CommandCaller, noteId: string, to: Change, version
   const { note, companyId, forThem } = await readNote(caller, context, noteId)
   const own = note.createdById === context.actorId
   // Reading one's own note says nothing to anybody; taking back another leader's is not possible.
-  if (to === 'TAKEN_BACK' && !own) throw new NotFoundError('Handover note not found.')
+  if (to === 'TAKEN_BACK' && !own) throw new NotFoundError('Handover note not found.', 'Nota di passaggio turno non trovata.')
   const { result, replayed } = await command(caller, { name: to === 'SEEN' ? 'production.seeHandoverNote' : 'production.takeHandoverNoteBack', idempotencyKey, input: { noteId, version } }, async (tools) => {
     const { tx, now } = tools
     await tx.$queryRaw`SELECT "id" FROM "HandoverNote" WHERE "id" = ${noteId}::uuid FOR UPDATE`

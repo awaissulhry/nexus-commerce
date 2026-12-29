@@ -11,8 +11,8 @@ import { useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
-import { findSuppliers, listSites, type SiteOption, type SupplierOption } from '../../../_shared/buying/api'
-import { readProblem, todayIn, type Loaded } from '../../../_shared/buying/model'
+import { findSuppliers, firstPlant, listSites, type SiteOption, type SupplierOption } from '../../../_shared/buying/api'
+import { readProblem, todayIn, type Loaded, type Phrase } from '../../../_shared/buying/model'
 import { getOrder } from '../../orders/api'
 import { findThings, goNow, orderBack, orderNow, readOrderWindow, type OrderPlace, type OrderThing, type OrderWindowFacts, type Pressed, type RequestRef, type Uom } from '../api'
 import { asTyped, bodyOf, joined, lineKey, linesFrom, NO_PRICE_STOP, oneDot, orderHeld, orderRefusal, priceAsTyped, usualHow, type OrderDraft, type OrderProblem, type WindowLine } from '../model'
@@ -20,6 +20,7 @@ import { OrderWindow } from '../view/OrderWindow'
 import { useBuyingWords } from '../words'
 import { useBackHere } from './use-back-here'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { useOfficeScope } from '../../../../shell/scope/scope-context'
 
 /**
  * The "Order from …" window, for every page that orders: Buying › To buy (the ticked things of a supplier), a thing of the stock, a new
@@ -72,6 +73,7 @@ const EMPTY: OrderDraft = { companyId: '', siteId: '', supplierId: '', contactId
 
 export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix: string; readonly companyId: string | null; readonly seesCost: boolean; readonly maySend: boolean; readonly onChanged: () => void }) {
   const { api, prefix, companyId, seesCost, maySend, onChanged } = input
+  const chosen = useOfficeScope().siteId
   const t = useBuyingWords()
   const comma = useLocale() === 'it'
   const { toast } = useToast()
@@ -127,11 +129,11 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
     setState({ kind: 'NEW', draftOrder: null, facts: { status: 'loading' }, draft: EMPTY, pick: { sites: [], siteId: wanted?.siteId ?? '', q: '', found: [], thing: wanted?.name ?? null }, adding: null, busy: null, problem: null })
     try {
       const [sites, found] = await Promise.all([listSites(api, companyId), findSuppliers(api, '')])
-      change((current) => (current.pick ? { ...current, pick: { ...current.pick, sites, siteId: current.pick.siteId || (sites[0]?.id ?? ''), found: current.pick.q ? current.pick.found : found } } : current))
+      change((current) => (current.pick ? { ...current, pick: { ...current.pick, sites, siteId: current.pick.siteId || (firstPlant(sites, chosen)?.id ?? ''), found: current.pick.q ? current.pick.found : found } } : current))
     } catch (error) {
       change((current) => ({ ...current, facts: { status: 'error', problem: readProblem(error) } }))
     }
-  }, [api, change, companyId])
+  }, [api, change, chosen, companyId])
 
   const search = useCallback(
     async (q: string) => {

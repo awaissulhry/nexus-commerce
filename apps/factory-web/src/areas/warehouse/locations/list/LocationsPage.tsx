@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { usualPlaceName } from '@nexus/factory-domain/inventory/locations/usual'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hooks'
-import { archiveLocation, moveLocation, stockOverview, type Uom } from '../../../_shared/stock/api'
+import { archiveLocation, moveLocation, startPlaces, stockOverview, type Uom } from '../../../_shared/stock/api'
 import { csvOf, readProblem, unitTotals } from '../../../_shared/stock/model'
 import { StockMessages } from '../../../_shared/stock/parts'
 import { chosenSite, CSV_COLUMNS, listAddressOf, listQuery, LOCATIONS_NAMESPACES, locationsCan, locationWriteProblem, showsArchived, type ListAddress, type PlaceRow } from '../model'
@@ -48,6 +49,8 @@ function Container() {
   const withArchived = showsArchived(address)
   const companyId = session.company?.id ?? null
 
+  /** One key for the press until it is answered: a second press after a lost answer makes nothing twice. */
+  const startKey = useRef(newIdempotencyKey())
   const [sites, setSites] = useState<LocationsListModel['sites']>({ status: 'loading' })
   const [stock, setStock] = useState<LocationsListModel['stock']>({ value: null, problem: null })
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -185,6 +188,17 @@ function Container() {
           try {
             const { location } = await createPlace(api, { siteId: site.id, parentId: form.parentId, code: form.code, name: form.name, kind: form.kind, ...(form.partyId ? { partyId: form.partyId } : {}) })
             await afterWrite('lc.done.created', { code: location.code })
+            return null
+          } catch (error) {
+            return locationWriteProblem(error)
+          }
+        },
+        onStart: async () => {
+          if (!site) return { key: 'lc.problem.write' }
+          try {
+            const { made } = await startPlaces(api, site.id, startKey.current)
+            startKey.current = newIdempotencyKey()
+            await afterWrite('lc.done.started', { places: made.map((place) => usualPlaceName(place.name, locale)).join(', ') })
             return null
           } catch (error) {
             return locationWriteProblem(error)

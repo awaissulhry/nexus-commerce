@@ -853,3 +853,46 @@ describe('a customer without tax details: the VAT is undecided', () => {
   })
 })
 // ── end a customer without tax details ──
+
+describe('an offer of a new product, before anybody made a SKU of it', () => {
+  const fresh = { id: newId(), black: newId(), red: newId() }
+  const skusOf = () => admin<{ size: string; colour: string; status: string }>(`SELECT v.size, c.code AS colour, v.status::text AS status FROM "Variant" v JOIN "Colourway" c ON c.id = v."colourwayId" WHERE v."styleId" = $1 ORDER BY c.code, v.size`, [fresh.id])
+  const pathsOf = (error: Json) => (error.issues as Json[]).map((issue) => issue.path)
+  const newOffer = async () => (await ok('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: P1 }, 201)).quote as Json
+
+  beforeAll(async () => {
+    // As the window "A new product" makes one: its sizes and its colours, no SKU, no version in use.
+    await db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "Style" SELECT (jsonb_populate_record(s, jsonb_build_object('id', '${fresh.id}', 'code', 'SEED-NEW-1', 'status', 'DRAFT', 'sizes', '["50","52","54"]'::jsonb))).* FROM "Style" s WHERE s.id = '${jacket}';
+      INSERT INTO "Colourway" SELECT (jsonb_populate_record(c, jsonb_build_object('id', '${fresh.black}', 'styleId', '${fresh.id}'))).* FROM "Colourway" c WHERE c.id = '${BLK}';
+      INSERT INTO "Colourway" SELECT (jsonb_populate_record(c, jsonb_build_object('id', '${fresh.red}', 'styleId', '${fresh.id}'))).* FROM "Colourway" c WHERE c.id = '${RED}'; COMMIT;`)
+  })
+
+  it('is written in every size it was made with, by a person who may not change the products, and nothing of the product changes', async () => {
+    quote = await newOffer()
+    await addLine('boss', { styleId: fresh.id, colourwayId: fresh.black, sizes: grid([['50', 10]]), unitPrice: '450' })
+    expect(quote.lines[0]).toMatchObject({ quantity: 10, netAmount: 450000 })
+    await editLine('boss', quote.lines[0].id, { sizes: grid([['50', 8], ['54', 2]]) })
+    await editLine('boss', quote.lines[0].id, { colourwayId: fresh.red })
+    expect(quote.lines[0].sizes.map((row: Json) => [row.size, row.quantity])).toEqual([['50', 8], ['54', 2]])
+    expect(await skusOf()).toEqual([])
+  })
+
+  it('a size it was not made with is asked, and that size alone; gone on with, the product gets its other sizes too', async () => {
+    quote = await newOffer()
+    const body = { version: quote.version, styleId: fresh.id, colourwayId: fresh.black, sizes: grid([['50', 1], ['56', 1]]), unitPrice: '450' }
+    const error = await refused('stylist', 'POST', `${quoteUrl(quote.id)}/lines`, body, 409)
+    expect(pathsOf(error)).toEqual(['override/SIZE_NOT_IN_RANGE', 'override/SIZE_NOT_OFFERED'])
+    expect((error.issues as Json[]).every((issue) => issue.message.includes('Size 56 is'))).toBe(true)
+    await addLine('stylist', { ...body, override: { reason: 'Made-up: one tall rider', codes: ['SIZE_NOT_IN_RANGE', 'SIZE_NOT_OFFERED'] } })
+    // With the SKU of 56 alone, 52 and 54 would count as switched off from then on.
+    expect((await skusOf()).map((row) => `${row.colour} ${row.size}`)).toEqual(['BLK 50', 'BLK 52', 'BLK 54', 'BLK 56', 'RED 50', 'RED 52', 'RED 54'])
+  })
+
+  it('once it has SKUs, one that a person switched off is not offered', async () => {
+    await admin(`UPDATE "Variant" SET status = 'ARCHIVED' WHERE "styleId" = $1 AND "colourwayId" = $2`, [fresh.id, fresh.red])
+    quote = await newOffer()
+    const error = await refused('boss', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, styleId: fresh.id, colourwayId: fresh.red, sizes: grid([['50', 1]]), unitPrice: '450' }, 409)
+    expect(pathsOf(error)).toEqual(['override/SIZE_NOT_OFFERED'])
+  })
+})

@@ -267,7 +267,7 @@ export async function runEcbDaily(options: EcbDailyOptions): Promise<{ tenants: 
       const outcome = await readWithCatchUp(runtime, caller, account.id)
       if (!outcome.ok) {
         failed++
-        options.log.warn({ tenantId, problem: outcome.problem }, 'the ECB file could not be read')
+        options.log.error({ tenantId, problem: outcome.problem }, 'the ECB file could not be read')
         continue
       }
       if (outcome.catchUpProblem) options.log.warn({ tenantId, missed: outcome.missed, problem: outcome.catchUpProblem }, 'the missed ECB days could not be caught up now')

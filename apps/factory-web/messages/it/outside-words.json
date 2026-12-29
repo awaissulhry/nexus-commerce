@@ -59,7 +59,10 @@
       "prepareFailed": "Non è stato possibile preparare la foto. Riprovate.",
       "startArrow": "Inizio della freccia fissato {at}. Spostatevi dove punta e premete Invio.",
       "startCircle": "Centro del cerchio fissato {at}. Spostatevi sul bordo e premete Invio.",
-      "tooShort": "Prima allontanate il mirino dall'inizio."
+      "tooShort": "Prima allontanate il mirino dall'inizio.",
+      "useFile": "Usate un file",
+      "clear": "Togliete i segni",
+      "usePhoto": "Usate la foto"
     }
   },
   "record-files": {
@@ -99,6 +102,12 @@
       "now": {
         "other": "La vostra immagine"
       }
+    },
+    "openRecord": "Aprite {number}",
+    "moreStyles_one": "+{count} altro modello: aprite le righe",
+    "moreStyles_other": "+{count} altri modelli: aprite le righe",
+    "files": {
+      "door": "Aprite i file"
     }
   },
   "record-thread-card": {
@@ -240,12 +249,25 @@
       "failed": "Non salvato: la connessione non ha risposto. Riprovate.",
       "refusedRows_one": "{count} riga non salvata: puntate la sua cella per sapere perché",
       "refusedRows_other": "{count} righe non salvate: puntate le loro celle per sapere perché",
-      "again": "Riprovate"
+      "again": "Riprovate",
+      "meanwhile": {
+        "written": {
+          "enter": "Nel frattempo un’altra persona ha scritto qui “{now}”. Per tenere il vostro valore aprite la cella e premete Invio. Esc tiene il loro.",
+          "again": "Nel frattempo un’altra persona ha scritto qui “{now}”. Per tenere il vostro valore scrivetelo ancora una volta."
+        },
+        "emptied": {
+          "enter": "Nel frattempo un’altra persona ha svuotato questa cella. Per tenere il vostro valore aprite la cella e premete Invio. Esc la lascia vuota.",
+          "again": "Nel frattempo un’altra persona ha svuotato questo campo. Per tenere il vostro valore scrivetelo ancora una volta."
+        }
+      }
     },
     "list": {
       "otherHint": "usate parole vostre",
       "otherWords": "usate parole vostre: “{words}”",
-      "none": "Nessun risultato: scrivete le vostre parole e scegliete Altro."
+      "none": "Nessun risultato: scrivete le vostre parole e scegliete Altro.",
+      "takeWords": "Usate queste parole",
+      "backToList": "Tornate alla lista",
+      "several": "{count} vanno bene. Sceglietene uno con ↑ ↓, o scrivete di più."
     },
     "cell": {
       "choose": "Scegliete o scrivete…"
@@ -261,7 +283,8 @@
       "refusedStays": "La fabbrica l’ha rifiutata. Resta qui, barrata, finché non la chiedete di nuovo.",
       "openDesign": "Aprite il disegno",
       "lastLine": "Un ordine tiene una riga. Aggiungete prima l’altra riga, poi togliete questa.",
-      "copyPeople": "Questa riga è per persona. Scrivete la nuova riga in una riga vuota."
+      "copyPeople": "Questa riga è per persona. Scrivete la nuova riga in una riga vuota.",
+      "openProduct": "Aprite il prodotto"
     },
     "bar": {
       "addLines": "Aggiungete righe",
@@ -298,7 +321,9 @@
       "colourFromList": "Scegliete uno dei colori di questo prodotto. Per un altro colore, aggiungete una riga nuova.",
       "materialStays": "Scrivete il materiale che volete al suo posto.",
       "mtmStays": "Questa riga è fatta per una persona: la sua taglia e i suoi pezzi restano. Per un’altra persona, aggiungete una riga.",
-      "refusedStays": "La fabbrica ha rifiutato questa riga. Chiedete di nuovo (nella colonna Stato), o aggiungete una riga nuova."
+      "refusedStays": "La fabbrica ha rifiutato questa riga. Chiedete di nuovo (nella colonna Stato), o aggiungete una riga nuova.",
+      "newNotMtm": "Questo prodotto non si fa su misura. Scegliete una taglia.",
+      "priceStays": "Scrivete il prezzo."
     },
     "removed": {
       "putBack": "{line} · rimettetela",
@@ -317,7 +342,8 @@
       "byPerson": "Questa riga è per persona: aprite le sue persone (Invio).",
       "addressFromList": "Scegliete un indirizzo dall’elenco, o Nuovo indirizzo…",
       "fromList": "Scegliete una voce dell’elenco.",
-      "notSaved": "Non salvato: vedete il messaggio sopra le righe."
+      "notSaved": "Non salvato: vedete il messaggio sopra le righe.",
+      "priceNeedsLine": "Scegliete prima il prodotto di questa riga: il prezzo si salva con lui."
     },
     "unclear": {
       "number": "Non è chiaro. Scrivete {whole} oppure {decimal}.",
@@ -332,7 +358,8 @@
         "confirm": "Confermate senza queste celle",
         "close": "Chiudete senza salvarle",
         "leave": "Uscite senza salvarle",
-        "ask": "Chiedete senza queste celle"
+        "ask": "Chiedete senza queste celle",
+        "save": "Salvate senza queste celle"
       },
       "back": "Tornate indietro"
     },
@@ -340,6 +367,9 @@
       "undo": "Annullate",
       "discard": "Scartate",
       "reviewAsk": "Controllate e chiedete…"
+    },
+    "notes": {
+      "use": "Usate queste note"
     }
   },
   "product-cell": {
@@ -364,16 +394,22 @@
   },
   "files-cell": {
     "cell": {
-      "open": "{label}: {words}. Aprite i file"
+      "open": "{label}: {words}. Aprite i file",
+      "add": "Aggiungete"
     },
     "window": {
       "paste": "Trascinate qui i file, incollateli (⌘V) o sceglieteli.",
-      "removedHint": "Restano nello storico; rimettetene uno per usarlo di nuovo."
+      "removedHint": "Restano nello storico; rimettetene uno per usarlo di nuovo.",
+      "downloadAll_one": "Scaricate tutti ({count})",
+      "downloadAll_other": "Scaricate tutti ({count})"
     },
     "file": {
       "renameSame": "Scrivete prima un nome nuovo.",
       "failed": "Non caricato: riprovate.",
-      "openFailed": "Non si può aprire “{name}”. Riprovate."
+      "openFailed": "Non si può aprire “{name}”. Riprovate.",
+      "renameSave": "Salvate il nome",
+      "downloadNamed": "Scaricate {name}",
+      "removeNamed": "Togliete {name}"
     },
     "refused": {
       "oldOffice": "Non aggiunto: i vecchi file Excel (.xls) e Word (.doc) non sono accettati. Salvatelo come .xlsx o .docx, o come PDF."

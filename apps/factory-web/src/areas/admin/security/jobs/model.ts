@@ -1,5 +1,5 @@
 import type { JobState } from '@nexus/factory-domain/integration-health/jobs'
-import type { Job, JobRun } from './api'
+import type { Fault, Job, JobRun } from './api'
 
 /**
  * Jobs and integrations on screen (B-W2b-415; PLT-221; design admin.security sec:jobs, pop:run-now), pure: each job's name and
@@ -20,6 +20,15 @@ export const JOB_STATE_TONE: Readonly<Record<JobState, 'success' | 'info' | 'war
 }
 
 export const RESULT_TONE: Readonly<Record<JobRun['status'], 'success' | 'info' | 'danger'>> = { SUCCEEDED: 'success', RUNNING: 'info', FAILED: 'danger' }
+
+/** A failure in plain words: what was not done, and why as far as the error says. */
+export const faultPhrases = (fault: Fault): readonly { readonly key: string; readonly params: Record<string, number> }[] => [
+  fault.whole ? { key: 'aih.fault.whole', params: {} } : { key: 'aih.fault.part', params: { count: fault.count } },
+  { key: `aih.fault.cause.${fault.cause}`, params: {} },
+]
+
+/** A job that stands still and may be asked at once: its line offers "Run again". */
+export const runAgainOffered = (job: Pick<Job, 'state' | 'runNow'>, canRun: boolean): boolean => (job.state === 'failing' || job.state === 'missed') && runNowHeldKey(job, canRun) === null
 
 /** Why Run now is held for this job (a key), or null. */
 export function runNowHeldKey(job: Pick<Job, 'runNow'>, canRun: boolean): string | null {

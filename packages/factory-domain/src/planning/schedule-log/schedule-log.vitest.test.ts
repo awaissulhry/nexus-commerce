@@ -172,15 +172,18 @@ describe('day sheets per line (PLN-154)', () => {
     expect(paper.fileName).toBe('Foglio di giornata 2026-11-17.pdf')
     const [one, two] = paper.sheets
     expect(one!.heading).toBe('Linea L1 · Line one')
-    expect(one!.facts.find((fact) => fact.label === 'Piano')!.value).toBe('v3, pubblicato il 2026-11-16 17:00')
+    expect(one!.facts.find((fact) => fact.label === 'Piano')!.value).toBe('v3, pubblicato il 16/11/2026 17:00')
     expect(one!.banner).toBeNull()
     expect(one!.rows.map((row) => row.cells.slice(0, 3))).toEqual([
-      ['2026-11-16 22:00', '10:00', 'WO-1 URGENTE'],
+      ['16/11/2026 22:00', '10:00', 'WO-1 URGENTE'],
       ['13:00', '15:00', 'WO-2'],
     ])
     expect(one!.rows[0]!.cells[4]).toBe('Op 20 Sew (fissato) Nota: Use the red thread')
     expect(one!.rows[0]!.cells[8]).toBe('In corso 2/7')
-    expect(one!.footer).toBe('Totale: 9 pezzi · 160.5 min · carico 81% (2340.0 / 2880.0 min)')
+    expect(one!.footer).toBe('Totale: 9 pezzi · 160,5 min · carico 81% (2.340 / 2.880 min)')
+    // Days and numbers in the language of the paper: 1.250 pieces are not one and a quarter.
+    expect(one!.rows.map((row) => row.cells.slice(5, 8))).toEqual([['5', '120,5', '—'], ['4', '40', '01/12/2026']])
+    expect(daySheetPaper({ ...facts, lanes: [{ ...facts.lanes[0]!, rows: [{ ...facts.lanes[0]!.rows[0]!, pieces: 1250 }] }] }, 'en').sheets[0]!.rows[0]!.cells.slice(5, 8)).toEqual(['1,250', '40', '1 Dec 2026'])
     expect(two!.empty).toBe('Niente in programma su questa linea in questo giorno.')
   })
   it('the working plan is marked as not published, with the version the floor works to', () => {

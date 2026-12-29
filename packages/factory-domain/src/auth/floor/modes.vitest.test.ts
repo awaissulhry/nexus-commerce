@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { describe, expect, it } from 'vitest'
 import { CREW, CREW_LOOK, crewEndOf, crewFullCheck, crewLeaveOf, crewMemberState, crewOrder, crewPlanFor, crewSizeProblems, type CrewMemberFacts } from './crew'
 import { KIOSK_STEPS, kioskApplies, kioskCheck } from './kiosk'
@@ -151,7 +152,7 @@ describe('crew mode on one station tablet (PLT-059)', () => {
     expect(crewPlanFor(four, 'w2', 1)).toEqual({ kind: 'activate', memberId: 'm2' })
     expect(crewSizeProblems(1)).toEqual([])
     expect(crewSizeProblems(12)).toEqual([])
-    for (const wrong of [0, 13, 4.5, Number.NaN]) expect(crewSizeProblems(wrong)).toEqual([{ path: 'crewMaxMembers', message: 'Expected a whole number of people from 1 to 12.' }])
+    for (const wrong of [0, 13, 4.5, Number.NaN]) expect(crewSizeProblems(wrong)).toEqual([{ path: 'crewMaxMembers', ...inWords('Expected a whole number of people from 1 to 12.', 'Serve un numero intero di persone da 1 a 12.') }])
     expect(crewFullCheck(4, true)).toMatchObject({ code: 'CREW_FULL', overridable: true })
     const plain = crewFullCheck(4, false)
     expect(plain).toMatchObject({ code: 'CREW_FULL', overridable: false })

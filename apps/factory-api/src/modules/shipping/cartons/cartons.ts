@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { cartonRefusal, cellsOfPiece, takeOutOf } from '@nexus/factory-domain/shipping/cartons/rules'
 import { isParcelPackaging, overweight } from '@nexus/factory-domain/shipping/packaging/rules'
 import { typedSizeProblems, type BoxSize } from '@nexus/factory-domain/shipping/packaging/typed-sizes'
@@ -60,11 +60,11 @@ export async function takeOut(callers: PackCallers, shipmentId: string, parcelId
     const bench = await readBench(tools.tx, current.id)
     const parcels = cartonParcelsOf(bench)
     const carton = parcels.find((parcel) => parcel.id === parcelId)
-    if (!carton) throw new NotFoundError('Carton not found in this shipment.')
+    if (!carton) throw new NotFoundError('Carton not found in this shipment.', 'Scatola non trovata in questa spedizione.')
     if (carton.labelled) refused(cartonRefusal('CARTON_LABELLED', { seq: carton.seq }))
     const lines = cartonLinesOf(bench)
     const piece = await pieceNamed(tools.tx, codes, body.cellId ?? null, bench.lines)
-    if (!piece) refused({ code: 'UNKNOWN_CODE', message: `Code ${body.code.trim()} is not a garment label of this factory: no serial, SKU, barcode or batch has it.` })
+    if (!piece) refused({ code: 'UNKNOWN_CODE', ...inWords(`Code ${body.code.trim()} is not a garment label of this factory: no serial, SKU, barcode or batch has it.`, `Il codice ${body.code.trim()} non è l’etichetta di un capo di questa fabbrica: nessuna matricola, SKU, codice a barre o lotto lo ha.`) })
     const outOf = async (): Promise<{ readonly cellId: string; readonly fromLineId: string; readonly toLineId: string; readonly quantity: number }> => {
       if (piece.kind === 'BASKET') {
         await lockCells(tools.tx, tenantOf(tools.context), [piece.cellId])
@@ -136,7 +136,7 @@ export async function closeCarton(callers: { caller: CommandCaller; system: (ten
   }
   const { size } = body
   if (size) {
-    const problems = body.packagingTypeId ? [{ path: 'body/size', message: 'A box type or its own size, not both.' }] : typedSizeProblems(size)
+    const problems = body.packagingTypeId ? [{ path: 'body/size', ...inWords('A box type or its own size, not both.', 'Un tipo di scatola o una misura sua, non tutti e due.') }] : typedSizeProblems(size)
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   }
   const { shipment } = await benchShipment(caller, shipmentId)
@@ -149,7 +149,7 @@ export async function closeCarton(callers: { caller: CommandCaller; system: (ten
       await refuseIfHeld(tools.tx, current.id)
       const bench = await readBench(tools.tx, current.id)
       const parcel = bench.parcels.find((entry) => entry.id === parcelId)
-      if (!parcel) throw new NotFoundError('Carton not found in this shipment.')
+      if (!parcel) throw new NotFoundError('Carton not found in this shipment.', 'Scatola non trovata in questa spedizione.')
       if (parcel.trackingNumber !== null || parcel.labelledAt !== null) refused(cartonRefusal('CARTON_LABELLED', { seq: parcel.seq }))
       const inCarton = bench.lines.filter((line) => line.parcelId === parcel.id)
       const garments = bench.contents.filter((content) => content.parcelId === parcel.id).reduce((sum, content) => sum + content.quantity, 0)
@@ -157,13 +157,13 @@ export async function closeCarton(callers: { caller: CommandCaller; system: (ten
       const unscanned = inCarton.filter((line) => scannedOf(bench, line.id) < line.quantity)
       if (unscanned.length > 0) {
         const what = unscanned.map((line) => `${line.quantity - scannedOf(bench, line.id)} × ${line.workOrderSize.workOrder.style.code} ${line.workOrderSize.colourway.code} ${sizeShown(line.size)}`).join(', ')
-        refused({ code: 'NOT_SCANNED', message: `Carton ${parcel.seq} holds garments not scanned (${what}): scan them, or take them out of the carton.` })
+        refused({ code: 'NOT_SCANNED', ...inWords(`Carton ${parcel.seq} holds garments not scanned (${what}): scan them, or take them out of the carton.`, `La scatola ${parcel.seq} contiene capi non scansionati (${what}): scansionali, o toglili dalla scatola.`) })
       }
 
       const typeId = size ? null : (body.packagingTypeId ?? parcel.packagingTypeId ?? (await defaultCartonFor(tools.tx, current.companyId, inCarton[0])))
       if (!typeId && !size && (await hasBoxTypes(tools.tx, current.companyId))) refused(cartonRefusal('PACKAGING_NEEDED'))
       const type = typeId ? await tools.tx.packagingType.findUnique({ where: { id: typeId }, select: { id: true, companyId: true, kind: true, active: true, maxWeightKg: true, name: true } }) : null
-      if (typeId && (!type || type.companyId !== current.companyId)) throw new NotFoundError('Packaging type not found.')
+      if (typeId && (!type || type.companyId !== current.companyId)) throw new NotFoundError('Packaging type not found.', 'Tipo di imballo non trovato.')
       if (type && !isParcelPackaging(type.kind)) refused(cartonRefusal('PACKAGING_NOT_PARCEL'))
       if (type && !type.active && type.id !== parcel.packagingTypeId) refused(cartonRefusal('PACKAGING_OFF'))
 

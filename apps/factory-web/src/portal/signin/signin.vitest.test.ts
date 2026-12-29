@@ -226,7 +226,9 @@ describe('the calls', () => {
     const { api, seen } = fake(() => ({ status: 200, body: { head: HEAD } }))
     expect(await readHead(api, { tenant: 'seed', company: '' })).toEqual(HEAD)
     await readHead(api, { companyId: COMPANY })
-    expect(seen.map((entry) => entry.url)).toEqual(['/api/branding/portal-sign-in?tenant=seed', `/api/branding/portal-sign-in?companyId=${COMPANY}`])
+    // The bare address on a new device: nobody is named, the server says its only company.
+    await readHead(api, null)
+    expect(seen.map((entry) => entry.url)).toEqual(['/api/branding/portal-sign-in?tenant=seed', `/api/branding/portal-sign-in?companyId=${COMPANY}`, '/api/branding/portal-sign-in'])
   })
 
   it('asks the CSRF cookie first, then the e-mail; a challenge is solved and sent once with the proof', async () => {

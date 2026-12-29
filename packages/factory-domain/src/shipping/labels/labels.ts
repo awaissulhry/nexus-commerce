@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { businessDate, businessDayStart } from '../../core/time'
 import type { CheckResult } from '../../core/overrides'
 import type { CarrierAddress, CarrierLabelRequest, LabelFormat } from '../../ports/carrier'
@@ -138,18 +138,17 @@ export function accountProblems(account: LabelAccount | null, companyId: string,
     return [
       {
         path: at,
-        message:
-          "This company has no Sendcloud connection: labels are bought only through the company's own Sendcloud account (an administrator adds it under Connections and names it in the site's shipping settings). Local and test use a FAKE account.",
+        ...inWords("This company has no Sendcloud connection: labels are bought only through the company's own Sendcloud account (an administrator adds it under Connections and names it in the site's shipping settings). Local and test use a FAKE account.", 'Questa società non ha un collegamento Sendcloud: le etichette si comprano solo con il suo conto Sendcloud. Un amministratore lo aggiunge in Collegamenti e lo sceglie nelle impostazioni di spedizione dello stabilimento.'),
       },
     ]
   }
-  if (account.provider !== 'SENDCLOUD') return [{ path: at, message: 'The connection named for labels is not a Sendcloud account.' }]
-  if (account.companyId !== companyId) return [{ path: at, message: "The Sendcloud connection named is not this company's own: labels are bought only with the shipping company's account." }]
+  if (account.provider !== 'SENDCLOUD') return [{ path: at, ...inWords('The connection named for labels is not a Sendcloud account.', 'Il collegamento scelto per le etichette non è un conto Sendcloud.') }]
+  if (account.companyId !== companyId) return [{ path: at, ...inWords("The Sendcloud connection named is not this company's own: labels are bought only with the shipping company's account.", 'Il collegamento Sendcloud scelto non è di questa società: le etichette si comprano solo con il conto della società che spedisce.') }]
   if (account.mode === 'FAKE' && environment !== 'local' && environment !== 'test') {
-    return [{ path: at, message: 'The Sendcloud connection is a FAKE one: it buys no real labels, so it is refused here (FAKE works in local and test only).' }]
+    return [{ path: at, ...inWords('The Sendcloud connection is a FAKE one: it buys no real labels, so it is refused here (FAKE works in local and test only).', 'Questo collegamento Sendcloud è finto, solo per le prove: qui non compra etichette vere.') }]
   }
-  if (account.status === 'PAUSED') return [{ path: at, message: 'The Sendcloud connection is paused (the kill switch): resume it under Connections first.' }]
-  if (account.status === 'DISABLED') return [{ path: at, message: 'The Sendcloud connection is disabled.' }]
+  if (account.status === 'PAUSED') return [{ path: at, ...inWords('The Sendcloud connection is paused (the kill switch): resume it under Connections first.', 'Il collegamento Sendcloud è in pausa: prima riattivalo in Collegamenti.') }]
+  if (account.status === 'DISABLED') return [{ path: at, ...inWords('The Sendcloud connection is disabled.', 'Il collegamento Sendcloud è spento.') }]
   return []
 }
 
@@ -160,12 +159,12 @@ export function accountProblems(account: LabelAccount | null, companyId: string,
  */
 export function buyStateProblems(facts: LabelFacts): Issue[] {
   const problems: Issue[] = []
-  if (facts.shipment.status !== 'PACKED') problems.push({ path: 'state', message: `The shipment is ${facts.shipment.status}; carrier labels are bought while it is PACKED (pack it first; once it left, nothing changes).` })
-  if (facts.shipment.transportBy !== 'CARRIER') problems.push({ path: 'state', message: 'The goods do not travel with a carrier (own van or customer pickup): no carrier label is needed.' })
+  if (facts.shipment.status !== 'PACKED') problems.push({ path: 'state', ...inWords(`The shipment is ${facts.shipment.status}; carrier labels are bought while it is PACKED (pack it first; once it left, nothing changes).`, 'Le etichette del corriere si comprano quando la spedizione è imballata e ancora qui: prima imballala.') })
+  if (facts.shipment.transportBy !== 'CARRIER') problems.push({ path: 'state', ...inWords('The goods do not travel with a carrier (own van or customer pickup): no carrier label is needed.', 'La merce non viaggia con un corriere (furgone nostro, o la ritira il cliente): l’etichetta del corriere non serve.') })
   // B-W2b-390 (LOG-122): a carrier booked by hand takes no label (a Sendcloud label and a typed tracking number never both).
-  if (facts.manualTrackingNumber) problems.push({ path: 'state', message: 'The carrier of this shipment is booked by hand (its tracking number typed): no label is bought here. Clear the typed tracking number first.' })
+  if (facts.manualTrackingNumber) problems.push({ path: 'state', ...inWords('The carrier of this shipment is booked by hand (its tracking number typed): no label is bought here. Clear the typed tracking number first.', 'Il corriere di questa spedizione è prenotato a mano (il numero di tracciamento è scritto a mano): qui non si compra l’etichetta. Prima togli quel numero.') })
   // B-OS-022: nor beside a parcel's number typed by hand (one shipment, one carrier; the database keeps them apart per parcel).
-  if ((facts.typedParcels ?? 0) > 0) problems.push({ path: 'state', message: 'A parcel of this shipment has a tracking number typed by hand: no label is bought beside it. Clear it first.' })
+  if ((facts.typedParcels ?? 0) > 0) problems.push({ path: 'state', ...inWords('A parcel of this shipment has a tracking number typed by hand: no label is bought beside it. Clear it first.', 'Un collo di questa spedizione ha un numero di tracciamento scritto a mano: accanto non si compra un’etichetta. Prima togli quel numero.') })
   // B-W2b-390 (LOG-035): in test mode the TEST carrier makes the labels: no Sendcloud connection is used or needed.
   if (!facts.testMode) problems.push(...accountProblems(facts.account, facts.shipment.companyId, facts.environment))
   return problems
@@ -186,16 +185,16 @@ export function labelBeforeDdtCheck(facts: Pick<LabelFacts, 'liveDdtNumber' | 's
 /** The field problems of a buy (400): the sender, the recipient, the service, each parcel's weight and sizes. */
 export function buyFieldProblems(facts: LabelFacts, parcels: readonly LabelParcel[] = parcelsToLabel(facts.parcels)): Issue[] {
   const problems: Issue[] = []
-  if (facts.sender === null || facts.sender === undefined) problems.push({ path: 'settings/senderAddress', message: "The site has no shipping settings: its sender address is printed on every label (shipping settings)." })
+  if (facts.sender === null || facts.sender === undefined) problems.push({ path: 'settings/senderAddress', ...inWords("The site has no shipping settings: its sender address is printed on every label (shipping settings).", 'Lo stabilimento non ha le impostazioni di spedizione: il suo indirizzo di mittente va su ogni etichetta.') })
   else problems.push(...shippingAddressProblems(facts.sender as ShippingAddress, 'settings/senderAddress'))
   problems.push(...shippingAddressProblems(facts.shipment.shipTo as ShippingAddress, 'shipment/shipTo'))
-  if (!filled(facts.shipment.serviceCode)) problems.push({ path: 'shipment/serviceCode', message: 'Choose the carrier service (Sendcloud shipping option) for the shipment, or a default one in the site settings.' })
+  if (!filled(facts.shipment.serviceCode)) problems.push({ path: 'shipment/serviceCode', ...inWords('Choose the carrier service (Sendcloud shipping option) for the shipment, or a default one in the site settings.', 'Scegli il servizio del corriere per la spedizione, o uno di base nelle impostazioni dello stabilimento.') })
   for (const parcel of parcels) {
     const weight = parcel.grossWeightKg === null ? null : parseDecimal(parcel.grossWeightKg)
-    if (weight === null || !weight.greaterThan(0)) problems.push({ path: `parcels/${parcel.seq}/grossWeightKg`, message: `Parcel ${parcel.seq} has no weight: weigh it first.` })
+    if (weight === null || !weight.greaterThan(0)) problems.push({ path: `parcels/${parcel.seq}/grossWeightKg`, ...inWords(`Parcel ${parcel.seq} has no weight: weigh it first.`, `Il collo ${parcel.seq} non ha un peso: prima pesalo.`) })
     const sizes = [parcel.lengthCm, parcel.widthCm, parcel.heightCm]
     if (sizes.some((size) => size !== null) && sizes.some((size) => size === null)) {
-      problems.push({ path: `parcels/${parcel.seq}`, message: `Parcel ${parcel.seq} has only some of its sizes: give length, width and height, or none.` })
+      problems.push({ path: `parcels/${parcel.seq}`, ...inWords(`Parcel ${parcel.seq} has only some of its sizes: give length, width and height, or none.`, `Il collo ${parcel.seq} ha solo alcune misure: scrivi lunghezza, larghezza e altezza, o nessuna.`) })
     }
   }
   return problems

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { JOB_STATES, RUN_NOW_HELD } from '@nexus/factory-domain/integration-health/jobs'
+import { FAULT_CAUSES, JOB_STATES, RUN_NOW_HELD } from '@nexus/factory-domain/integration-health/jobs'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 
 /**
@@ -7,6 +7,9 @@ import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
  * platform/admin/jobs/contract.ts. A job is its cron key (the screen says it in words); a run's error is the job's own
  * message (data). Only containers call these.
  */
+
+const faultSchema = z.object({ whole: z.boolean(), count: z.number(), cause: z.enum(FAULT_CAUSES) })
+export type Fault = z.infer<typeof faultSchema>
 
 export const runSchema = z.object({
   id: z.string(),
@@ -17,6 +20,7 @@ export const runSchema = z.object({
   finishedAt: z.string().nullable(),
   durationMs: z.number().nullable(),
   error: z.string().nullable(),
+  fault: faultSchema.nullable(),
   ranOn: z.string(),
   byPerson: z.boolean(),
 })
@@ -33,6 +37,9 @@ export const jobSchema = z.object({
   state: z.enum(JOB_STATES),
   lastRun: runSchema.nullable(),
   lastFinished: runSchema.nullable(),
+  lastGoodAt: z.string().nullable(),
+  lastFailure: faultSchema.extend({ at: z.string() }).nullable(),
+  failsInRow: z.number(),
   nextRunAt: z.string().nullable(),
   missedAt: z.string().nullable(),
   failures7d: z.number(),
