@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit'
 import type { DocumentTable, QualityDocument } from '@nexus/factory-domain/quality/inspection-docs/documents'
+import { picturesForPdf } from '../../../platform/branding/pictures'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
@@ -41,13 +42,14 @@ export async function renderQualityDocument(document: QualityDocument, photos: R
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  paint(pdf, document, photos)
+  paint(pdf, document, photos, await picturesForPdf(photos))
   pdf.end()
   await ended
   return Buffer.concat(chunks)
 }
 
-function paint(pdf: PDFKit.PDFDocument, document: QualityDocument, photos: ReadonlyMap<string, Buffer>): void {
+/** `ready`: the photos that open; one that does not keeps its place and its caption. */
+function paint(pdf: PDFKit.PDFDocument, document: QualityDocument, photos: ReadonlyMap<string, Buffer>, ready: ReadonlyMap<string, Buffer>): void {
   const left = MARGIN.left
   const right = pdf.page.width - MARGIN.right
   const width = right - left
@@ -152,7 +154,7 @@ function paint(pdf: PDFKit.PDFDocument, document: QualityDocument, photos: Reado
       for (const [offset, photo] of printable.slice(index, index + 2).entries()) {
         const x = left + offset * (box + 12)
         try {
-          pdf.image(photos.get(photo.fileId)!, x, y, { fit: [box, PHOTO_HEIGHT], align: 'center', valign: 'center' })
+          pdf.image(ready.get(photo.fileId)!, x, y, { fit: [box, PHOTO_HEIGHT], align: 'center', valign: 'center' })
         } catch {
           text('?', x, y + PHOTO_HEIGHT / 2, { size: 9, color: MUTED, width: box, align: 'center' })
         }

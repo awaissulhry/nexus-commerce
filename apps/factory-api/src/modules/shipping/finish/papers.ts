@@ -6,6 +6,7 @@ import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import { PACK_MAX_BYTES, PACK_MAX_PAGES } from '@nexus/factory-domain/shipping/shipment-pack/rules'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { pictureForPdf } from '../../../platform/branding/pictures'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -41,7 +42,9 @@ export async function courierLabelFilesOf(caller: CommandCaller, shipment: { rea
 }
 
 /** A picture of a label as a page of its own, as large as it goes on A6 (what a courier's label is printed on). */
-async function pictureAsPdf(bytes: Buffer): Promise<Buffer> {
+async function pictureAsPdf(bytes: Buffer): Promise<Buffer | null> {
+  const picture = await pictureForPdf(bytes)
+  if (!picture) return null
   const pdf = new PDFDocument({ size: 'A6', margin: 8, info: { Creator: PDF_CREATOR, Producer: PDF_CREATOR, CreationDate: new Date(0) } })
   const chunks: Buffer[] = []
   pdf.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -49,7 +52,12 @@ async function pictureAsPdf(bytes: Buffer): Promise<Buffer> {
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  pdf.image(bytes, 8, 8, { fit: [pdf.page.width - 16, pdf.page.height - 16], align: 'center', valign: 'center' })
+  try {
+    pdf.image(picture, 8, 8, { fit: [pdf.page.width - 16, pdf.page.height - 16], align: 'center', valign: 'center' })
+  } catch {
+    // A kind of JPEG that the PDF maker does not know.
+    return null
+  }
   pdf.end()
   await ended
   return Buffer.concat(chunks)
@@ -60,7 +68,8 @@ export async function fileAsPdf(files: FilesRuntime, caller: CommandCaller, file
   const bytes = await files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES)
   if (!bytes) return []
   if (file.contentType === 'application/pdf') return [bytes]
-  return PICTURES.includes(file.contentType) ? [await pictureAsPdf(Buffer.from(bytes))] : []
+  const page = PICTURES.includes(file.contentType) ? await pictureAsPdf(Buffer.from(bytes)) : null
+  return page ? [page] : []
 }
 
 /** The papers as one PDF. A courier's file that can not be joined never keeps ours from printing. */

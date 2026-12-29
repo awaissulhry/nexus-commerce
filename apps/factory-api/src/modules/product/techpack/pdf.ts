@@ -2,6 +2,7 @@ import PDFDocument from 'pdfkit'
 import { create as createQr } from 'qrcode'
 import { pageLabel } from '@nexus/factory-domain/documents/compose'
 import type { PaperBlock, PaperFact, PaperPicture, PaperTable, TechPackPaper } from '@nexus/factory-domain/product/techpack/paper'
+import { picturesForPdf } from '../../../platform/branding/pictures'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, oneLine, printableText, useFonts } from '../../../platform/documents/fonts'
@@ -69,8 +70,10 @@ interface Frame {
   readonly newPage: () => number
 }
 
-/** The PDF of one tech pack version and its number of pages. `pictures`: the bytes of the pictures it prints, by file id (others print their caption). */
-export async function renderTechPack(paper: TechPackPaper, pictures: ReadonlyMap<string, Buffer>): Promise<{ body: Buffer; pages: number }> {
+/** The PDF of one tech pack version and its number of pages. `given`: the bytes of the pictures it prints, by file id (others print their caption). */
+export async function renderTechPack(paper: TechPackPaper, given: ReadonlyMap<string, Buffer>): Promise<{ body: Buffer; pages: number }> {
+  // One that does not open prints its caption, as one without bytes.
+  const pictures = await picturesForPdf(given)
   const pdf = new PDFDocument({
     size: 'A4',
     margins: MARGIN,

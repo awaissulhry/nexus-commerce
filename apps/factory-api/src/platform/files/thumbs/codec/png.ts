@@ -45,6 +45,18 @@ function rowsLength(width: number, height: number, bitsPerPixel: number, interla
   return passes.reduce((sum, [across, down]) => (across <= 0 || down <= 0 ? sum : sum + down * (Math.ceil((across * bitsPerPixel) / 8) + 1)), 0)
 }
 
+/** A picture's rows are at most this long, unpacked: sixty million points of four bytes. A longer one is kept as it is. */
+export const MAX_PNG_BYTES = 240 * 1024 * 1024
+
+/** The length of a PNG's rows, unpacked, as its head says it; null: not a PNG with such a head. */
+export function pngRowsLength(png: Uint8Array): number | null {
+  if (png.length < 33 || SIGNATURE.some((byte, index) => png[index] !== byte)) return null
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength)
+  const channels = CHANNELS[png[25]!]
+  if (channels === undefined || ![1, 2, 4, 8, 16].includes(png[24]!)) return null
+  return rowsLength(view.getUint32(16), view.getUint32(20), channels * png[24]!, png[28] !== 0)
+}
+
 function paeth(a: number, b: number, c: number): number {
   const p = a + b - c
   const pa = Math.abs(p - a)
@@ -108,7 +120,7 @@ export function decodePng(data: Uint8Array): Picture {
       colourType = body[9]!
       interlace = body[12]!
       if (!(colourType in CHANNELS) || ![1, 2, 4, 8, 16].includes(depth)) throw new CodecError('The PNG has an unknown colour type or bit depth.')
-      if (width === 0 || height === 0 || width * height > MAX_PNG_PIXELS) throw new CodecError('The picture is too large to read here.')
+      if (width === 0 || height === 0 || width * height > MAX_PNG_PIXELS || rowsLength(width, height, CHANNELS[colourType]! * depth, interlace !== 0) > MAX_PNG_BYTES) throw new CodecError('The picture is too large to read here.')
     } else if (type === 'PLTE') palette = body.slice()
     else if (type === 'tRNS') transparency = body.slice()
     else if (type === 'IDAT') idat.push(body)
