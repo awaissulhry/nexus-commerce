@@ -83,6 +83,8 @@ export const errorBody = z.object({
   error: z.object({
     code: z.enum(ERROR_CODES),
     message: z.string(),
+    /** The message in both languages, where the server has it in both. */
+    words: BOTH.optional(),
     requestId: z.string(),
     // `label`, `words`: what stands on a taken-back act, by its number and in both languages (core/take-back.ts); absent elsewhere.
     issues: z.array(z.object({ path: z.string(), message: z.string(), label: z.string().optional(), words: BOTH.optional() })).optional(),

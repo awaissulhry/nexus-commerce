@@ -218,7 +218,7 @@ export function supervisorProblemOf(error: unknown): { readonly key: string; rea
     }
     return { key: 'problem.invalid', ns: 'portal-access' }
   }
-  if (error.kind === 'forbidden' && error.message === EVERY_COMPANY_SENTENCE) return { key: 'limits.supervisor.heldEveryCompany', ns: 'portal-access' }
+  if (error.kind === 'forbidden' && error.english === EVERY_COMPANY_SENTENCE) return { key: 'limits.supervisor.heldEveryCompany', ns: 'portal-access' }
   return { key: partnerProblem(error), ns: 'portal-access' }
 }
 
@@ -234,9 +234,9 @@ export const LIMITS_SENTENCES = Object.freeze({ onlyCustomers: 'Production limit
 /** A refused Apply of the limits, as a key of `portal-access`. */
 export function limitsProblemOf(error: unknown): string {
   if (isApiError(error)) {
-    if (error.message === LIMITS_SENTENCES.onlyCustomers) return 'limits.problem.onlyCustomers'
-    if (error.message === LIMITS_SENTENCES.approver || error.issues.some((issue) => /productionApproverId/.test(issuePath(issue)))) return 'limits.problem.approver'
-    if (error.kind === 'conflict' && error.message.startsWith('Nothing changes')) return 'limits.problem.nothing'
+    if (error.english === LIMITS_SENTENCES.onlyCustomers) return 'limits.problem.onlyCustomers'
+    if (error.english === LIMITS_SENTENCES.approver || error.issues.some((issue) => /productionApproverId/.test(issuePath(issue)))) return 'limits.problem.approver'
+    if (error.kind === 'conflict' && error.english.startsWith('Nothing changes')) return 'limits.problem.nothing'
   }
   return partnerProblem(error)
 }

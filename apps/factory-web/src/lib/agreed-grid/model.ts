@@ -318,7 +318,7 @@ export function refusalWhyOf(error: unknown, act: AgreedActKind): RefusalWhy {
   if (error.kind === 'not_found') return 'gone'
   // gh-s4 (glitch hunt AP-5): a row whose product or leather was archived since its prices were typed is no choice any more: said so,
   // never "Type a number" (the server's words: AGREED_WORDS.notAChoice).
-  if (error.kind === 'invalid' && error.message === AGREED_WORDS.notAChoice.en) return 'notOffered'
+  if (error.kind === 'invalid' && error.english === AGREED_WORDS.notAChoice.en) return 'notOffered'
   if (error.kind === 'invalid') return INVALID_WHY[act] ?? 'failed'
   if (error.kind === 'unavailable' || error.kind === 'rate_limited') return 'offline'
   return 'failed'

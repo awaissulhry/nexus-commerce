@@ -355,11 +355,11 @@ export function ownerRefusalOf(paths: readonly string[]): string | null {
  */
 export function partnerProblem(error: unknown): string {
   if (!isApiError(error)) return 'problem.internal'
-  const known = CONFLICTS.find(([words]) => error.message === words)
+  const known = CONFLICTS.find(([words]) => error.english === words)
   if (known) return known[1]
-  if (error.message.startsWith('The portal of ') && error.message.includes(' at most ')) return 'problem.seatsFull'
+  if (error.english.startsWith('The portal of ') && error.english.includes(' at most ')) return 'problem.seatsFull'
   // apps/factory-api platform/auth/portal/terms.ts PORTAL_TERMS_MISSING (GATE-PRIVACY: no invitation before the terms).
-  if (error.message.startsWith('The portal terms of this company are not published yet')) return 'problem.noTerms'
+  if (error.english.startsWith('The portal terms of this company are not published yet')) return 'problem.noTerms'
   const path = error.issues.map(issuePath).find((value) => value !== '') ?? ''
   if (path === 'portal/off') return 'problem.portalOff'
   if (path === 'portal/offNoRight') return 'problem.portalOffNoRight'

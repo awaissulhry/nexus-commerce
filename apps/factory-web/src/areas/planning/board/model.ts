@@ -620,7 +620,7 @@ export function refusalOf(error: unknown): Refusal {
   if (error.kind === 'conflict') {
     if (paths.includes('updatedAt')) {
       const at = error.issues.find((issue) => issuePath(issue) === 'updatedAt')?.message ?? null
-      const name = /^Moved by (.+?) at /.exec(error.message)?.[1] ?? null
+      const name = /^Moved by (.+?) at /.exec(error.english)?.[1] ?? null
       return { code: 'MOVED_BY', name, at }
     }
     if (paths.includes('body/overloadReason') || paths.some((path) => path.startsWith('over/'))) return { code: 'OVERLOAD' }

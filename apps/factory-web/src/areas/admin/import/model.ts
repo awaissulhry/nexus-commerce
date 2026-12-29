@@ -97,7 +97,7 @@ export const anywayOffered = (job: Pick<ImportJob, 'status' | 'plannedAt' | 'war
 /** The warnings "Import anyway…" passes: one per code, in the words of its first row (the window lists them). */
 export function anywayWarnings(rows: readonly ImportRow[]): OverrideWarning[] {
   const byCode = new Map<string, OverrideWarning>()
-  for (const row of rows) for (const warning of row.warnings ?? []) if (warning.code && !byCode.has(warning.code)) byCode.set(warning.code, { code: warning.code, words: warning.message })
+  for (const row of rows) for (const warning of row.warnings ?? []) if (warning.code && !byCode.has(warning.code)) byCode.set(warning.code, { code: warning.code, words: warning.message, ...(warning.words ? { said: warning.words } : {}) })
   return [...byCode.values()]
 }
 
