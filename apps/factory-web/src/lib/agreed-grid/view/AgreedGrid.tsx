@@ -340,6 +340,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
       minWidth: productWidth,
       cellRenderer: ProductCell,
       cellClass: 'fw-agr-cell fw-agr-cell-id',
+      headerClass: 'fw-agr-head-id',
     }
     const stepColumns = steps.map((step, index): ColDef<GridRow> => {
       const words = stepWordsOf(step)
@@ -594,6 +595,8 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
           ) : (
             <ScrollHint scroller={SHEET_SCROLLER}>
               <NexusGrid<GridRow>
+                // The heights of the rows are asked once for each row: another form is another table.
+                key={phone ? 'phone' : 'wide'}
                 domLayout="autoHeight"
                 rowHeight={AGREED_ROW_PX}
                 getRowHeight={ROW_HEIGHT[phone ? 'phone' : door]}

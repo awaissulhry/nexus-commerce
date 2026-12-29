@@ -46,6 +46,9 @@ function useHeld() {
   return (phrase: Phrase | null): string | null => (phrase ? t(phrase.key, phrase.params) : null)
 }
 
+/** The few lines of one invoice are read, not sorted or arranged: without the menu of each head the last column has room on a tablet. */
+const LINE_COLUMN = { suppressHeaderMenuButton: true } as const
+
 /**
  * Lines (design rec "Supplier invoice" › Lines: "Lines read from the XML (or typed for foreign PDFs), mapped to PO lines";
  * autosave per cell): each line with what it bills — a PO line or a subcontract order picked in the Combobox, saved at once
@@ -78,7 +81,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
     const DescriptionCell = ({ data }: ICellRendererParams<InvoiceLine>) =>
       data ? (
         <span className="fw-fpy-cell">
-          <span className="fw-fpy-ellipsis">{data.description}</span>
+          <span className="fw-fpy-says">{data.description}</span>
           <span className="fw-fpy-cell-sub">{[data.itemCode, t(`kind.line.${data.kind}`)].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
@@ -148,13 +151,13 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
       },
     ]
     return [
-      { colId: 'seq', headerName: t('lines.col.seq'), field: 'seq', width: 70, minWidth: 64 },
-      { colId: 'description', headerName: t('lines.col.description'), minWidth: 220, flex: 1.6, cellRenderer: DescriptionCell },
-      { colId: 'quantity', headerName: t('lines.col.quantity'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: QuantityCell },
-      ...(can.cost ? [{ colId: 'price', headerName: t('lines.col.price'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: PriceCell } satisfies ColDef<InvoiceLine>] : []),
-      { colId: 'vat', headerName: t('lines.col.vat'), minWidth: 80, flex: 0.5, type: 'rightAligned', cellRenderer: VatCell },
-      ...(can.cost ? [{ colId: 'net', headerName: t('lines.col.net'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: NetCell } satisfies ColDef<InvoiceLine>] : []),
-      { colId: 'map', headerName: t('lines.col.map'), minWidth: 280, flex: 1.8, cellRenderer: MapCell, autoHeight: true, context: { says: true } },
+      { ...LINE_COLUMN, colId: 'seq', headerName: t('lines.col.seq'), field: 'seq', width: 70, minWidth: 64 },
+      { ...LINE_COLUMN, colId: 'description', headerName: t('lines.col.description'), minWidth: 130, flex: 1.6, cellRenderer: DescriptionCell, autoHeight: true },
+      { ...LINE_COLUMN, colId: 'quantity', headerName: t('lines.col.quantity'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: QuantityCell },
+      ...(can.cost ? [{ ...LINE_COLUMN, colId: 'price', headerName: t('lines.col.price'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: PriceCell } satisfies ColDef<InvoiceLine>] : []),
+      { ...LINE_COLUMN, colId: 'vat', headerName: t('lines.col.vat'), minWidth: 80, flex: 0.5, type: 'rightAligned', cellRenderer: VatCell },
+      ...(can.cost ? [{ ...LINE_COLUMN, colId: 'net', headerName: t('lines.col.net'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: NetCell } satisfies ColDef<InvoiceLine>] : []),
+      { ...LINE_COLUMN, colId: 'map', headerName: t('lines.col.map'), minWidth: 160, flex: 1.8, cellRenderer: MapCell, autoHeight: true },
       ...(typed ? [actionsColumn<InvoiceLine>({ items: rowMenu, menuLabel: (data) => t('lines.menu', { seq: data.seq }) })] : []),
     ]
   }, [t, locale, invoice, can, typed, mapHeld, editHeld, options, model.prefix, model.savingLine, model.lineProblem, model.candidates])

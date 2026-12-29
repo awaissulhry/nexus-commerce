@@ -318,7 +318,7 @@
     "mappedPo": "{order} line {seq}",
     "mappedSubcontract": "Subcontract order {order}",
     "notMapped": "No order yet",
-    "mapPlaceholder": "Choose the order line",
+    "mapPlaceholder": "Choose the order",
     "optionPo": "{order} · line {seq} · {item} · {quantity}",
     "optionSubcontract": "Subcontract order {order}",
     "optionService": "A service (no order)",

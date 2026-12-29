@@ -585,6 +585,10 @@
   line-height: 1.2;
   white-space: normal;
 }
+.fw-agr.is-phone .fw-agr-head-id .ag-header-cell-text {
+  line-height: 1.2;
+  white-space: normal;
+}
 .fw-agr.is-phone .fw-agr-mat {
   height: 18px;
 }
@@ -598,6 +602,10 @@
 .fw-agr.is-phone .fw-agr-add .nds-select {
   flex: 1 1 100%;
   max-width: none;
+}
+/* The arrow that says "there is more" stands on the strip, not on a price. */
+.fw-agr.is-phone .fw-shint-more {
+  top: 0 !important;
 }
 /* What is agreed stands over its price. */
 .fw-agr.is-phone .fw-agr-pcell {
