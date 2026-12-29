@@ -130,8 +130,9 @@ export async function allocateNumber(tools: AllocationTools, series: SeriesRef, 
   const scopeKey = scopeKeyFor(newest.reset, date)
 
   // A paper of an EARLIER year than the series' first one (goods that came on 30 December, typed on 4 January in a factory that began this year): that
-  // year's row too, for the kinds that make themselves. A tablet's papers are of today, and its database adds no earlier year.
-  const earlier = newest.reset === 'YEARLY' && scopeKey < newest.scopeKey && makesItself(kind) && context.audience !== 'floor' && newest.status === 'ACTIVE'
+  // year's row too, for the kinds that make themselves. Only the year before today's: 2016 typed for 2026 makes nothing. A tablet's papers are of today,
+  // and its database adds no earlier year.
+  const earlier = newest.reset === 'YEARLY' && scopeKey < newest.scopeKey && makesItself(kind) && context.audience !== 'floor' && newest.status === 'ACTIVE' && Number(scopeKey) === Number((await companyDay(tx, companyId, now)).slice(0, 4)) - 1
   if ((newest.reset === 'YEARLY' && scopeKey > newest.scopeKey) || (earlier && (await tx.numberSeries.count({ where: { companyId, kind, code, scopeKey } })) === 0)) {
     // The first number of a new year: that year's row, from the newest one. Two first numbers at once both insert;
     // the second waits on the unique key and inserts nothing, then both queue on the row lock below.

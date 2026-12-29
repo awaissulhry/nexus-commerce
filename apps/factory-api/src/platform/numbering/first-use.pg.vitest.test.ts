@@ -156,8 +156,14 @@ describe('a paper of the year before the series began', () => {
     expect(await take(office(), 'GOODS_RECEIPT', north.company, { now, date: '2026-12-30' })).toMatchObject({ scopeKey: '2026', value: 1 })
     expect(await take(office(), 'GOODS_RECEIPT', north.company, { now, date: '2026-12-31' })).toMatchObject({ scopeKey: '2026', value: 2 })
     expect(await take(office(), 'GOODS_RECEIPT', north.company, { now })).toMatchObject({ scopeKey: '2027', value: 2 })
+    // A slip of the keyboard makes no year.
+    await expect(take(office(), 'GOODS_RECEIPT', north.company, { now, date: '2016-12-30' })).rejects.toThrow(/for 2016/)
+    await expect(take(office(), 'GOODS_RECEIPT', north.company, { now, date: '2025-12-30' })).rejects.toThrow(/for 2025/)
     // A tablet's papers are of today: an earlier year is the office's.
-    await expect(take(floor(north), 'GOODS_RECEIPT', north.company, { now, date: '2025-12-30' })).rejects.toThrow(/for 2025/)
+    await take(office(), 'NCR', south.company, { now })
+    await expect(take(floor(south), 'NCR', south.company, { now, date: '2026-12-30' })).resolves.toMatchObject({ scopeKey: '2026' })
+    await take(office(), 'INCOMING_INSPECTION', north.company, { now })
+    await expect(take(floor(north), 'INCOMING_INSPECTION', north.company, { now, date: '2026-12-30' })).rejects.toThrow(/for 2026/)
   })
 
   it('a year that a person closed stays closed; a paper of the law gets no earlier year by itself', async () => {
