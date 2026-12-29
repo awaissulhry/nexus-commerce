@@ -50,6 +50,11 @@
   min-width: 0;
 }
 
+/* Alone in their row (a mail says itself where the request comes from) the two cards have the whole width. */
+.fw-inqn-cards:only-child {
+  grid-column: 1 / -1;
+}
+
 @media (min-width: 720px) {
   .fw-inqn-who {
     grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);

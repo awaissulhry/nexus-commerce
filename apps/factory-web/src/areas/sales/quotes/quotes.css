@@ -196,6 +196,11 @@ p.fw-quo-hint[role='status'] {
 }
 
 /* The price is never cut: a price of six figures with cents fits, on every screen. */
+/* A colour's name is one word: on a phone the sizes slide beside it. */
+.fw-quo-gridbox .nds-size-grid-rowtext {
+  overflow-wrap: break-word;
+}
+
 .fw-quo-price {
   width: 120px;
   min-width: 96px;

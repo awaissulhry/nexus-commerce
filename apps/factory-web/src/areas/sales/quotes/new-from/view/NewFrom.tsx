@@ -98,7 +98,7 @@ function TemplateStart({ model, companyId, actions }: { model: NewFromModel; com
               title={row.name}
               description={
                 <span className="fw-quo-tags">
-                  <span className="fw-quo-hint">{t('from.templateLine', { lines: row.lineCount, used: row.used })}</span>
+                  <span className="fw-quo-hint">{`${t('from.templateLines', { count: row.lineCount })} · ${t('from.templateUsed', { count: row.used })}`}</span>
                   <Tag tone={row.companyId === null ? 'info' : 'neutral'}>{row.company ? row.company.code : t('tpl.everyCompany')}</Tag>
                   {row.sections.length > 0 && <span className="fw-quo-hint">{row.sections.join(' · ')}</span>}
                 </span>
