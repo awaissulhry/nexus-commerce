@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ArrowRightLeft, ChevronDown, ChevronRight, Eye, Hand, Layers, List, Maximize2, Minus, Plus, Route, Search, ShieldCheck, User, UserCheck, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Input, Skeleton, Tag } from '@nexus/ui/primitives'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { PageRefused } from '../../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { Note } from '../../../../lib/note/Note'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
@@ -16,6 +16,7 @@ import type { PersonRow } from '../api'
 import { dragOf, dragText, fitZoomOf, hitsOf, levelsOf, listRowsOf, STRUCTURE_NS, structureHref, viewOf, ZOOM, zoomBy, type Drag, type Tree, type UnitNode, type Words } from '../model'
 import { PageBand } from '../parts/PageBand'
 import '../structure.css'
+import { roleName } from '../../../../lib/role-name/role-name'
 
 /**
  * owb-ss8 (8.1; design § 5zb; prototype org.js structurePage, orgNode, orgRow) — People › Factory structure: the CHART (cards with lines
@@ -359,6 +360,7 @@ function useCountOf() {
 
 function UnitCard({ node, model, actions, hit }: { node: UnitNode; model: StructureViewModel; actions?: StructureViewActions; hit: boolean }): ReactElement {
   const t = useT(STRUCTURE_NS)
+  const locale = useLocale()
   const countOf = useCountOf()
   const drop = useDrop(model, actions, node.unit.id)
   const unit = node.unit
@@ -378,7 +380,7 @@ function UnitCard({ node, model, actions, hit }: { node: UnitNode; model: Struct
       </Link>
       {unit.leader ? (
         <span className="fw-fs-lead" {...dragProps(model.manage, { kind: 'person', id: unit.leader.employeeId })}>
-          <Link className="fw-fs-lead-l" href={structureHref(model.path, { person: unit.leader.employeeId })} title={[unit.leader.name, leader?.role, t('unit.leadsShort')].filter(Boolean).join(' · ')}>
+          <Link className="fw-fs-lead-l" href={structureHref(model.path, { person: unit.leader.employeeId })} title={[unit.leader.name, leader?.role ? roleName({ name: leader.role }, locale) : null, t('unit.leadsShort')].filter(Boolean).join(' · ')}>
             <PeoplePicture source={sourceOfPicture(unit.leader.name, leader?.picture ?? null, 'person')} size="sm" nameBeside />
             <b className="fw-fs-lead-n">{unit.leader.name}</b>
             <small className="fw-fs-lead-w">{t('unit.leadsShort')}</small>
@@ -471,7 +473,9 @@ function ListRow({ node, model, actions, hit }: { node: UnitNode; model: Structu
 
 function PersonChip({ row, model, actions, full = false }: { row: PersonRow; model: StructureViewModel; actions?: StructureViewActions; full?: boolean }): ReactElement {
   const t = useT(STRUCTURE_NS)
-  const said = [row.name, row.role].filter(Boolean).join(' · ')
+  const locale = useLocale()
+  const role = row.role ? roleName({ name: row.role }, locale) : null
+  const said = [row.name, role].filter(Boolean).join(' · ')
   return (
     <span className="fw-fs-person" {...dragProps(model.manage, { kind: 'person', id: row.employeeId })}>
       <Link className={`fw-fs-person-l${full ? ' is-full' : ''}`} href={structureHref(model.path, { person: row.employeeId })} title={said} aria-label={said}>
@@ -479,7 +483,7 @@ function PersonChip({ row, model, actions, full = false }: { row: PersonRow; mod
         {full ? (
           <>
             <span className="fw-fs-person-n">{row.name}</span>
-            {row.role ? <span className="fw-fs-ptag">{row.role}</span> : null}
+            {role ? <span className="fw-fs-ptag">{role}</span> : null}
           </>
         ) : null}
       </Link>

@@ -455,8 +455,8 @@ const ROOM_EDGES_PX = 2 + 43
 /** The grid's own room, in steps of 8 px (a resize re-draws the columns only when that moves). */
 export const roomOf = (width: number): number => Math.max(0, Math.floor(width / 8) * 8)
 
-/** Under this room (a phone) the product stands beside ONE step, and stays there while the steps slide: a price is never typed without seeing for which product. */
-const PHONE_ROOM_PX = 480
+/** Under this room (a phone; with more the usual product and one whole step stand beside each other) the product stands beside ONE step, and stays there while the steps slide: a price is never typed without seeing for which product. */
+const PHONE_ROOM_PX = 520
 /** The office on a phone (not measured yet, 0, is no phone; the customer's phone has cards, no table). */
 export const isPhoneRoom = (room: number, door: 'office' | 'portal'): boolean => door === 'office' && room > 0 && room < PHONE_ROOM_PX
 /** A step's least width; on a phone what the product leaves of the card. */

@@ -48,7 +48,7 @@ import {
   stepWidthOf,
 } from './model'
 import type { AgreedSheet } from './schema'
-import { AgreedChip, PriceCell, ProductCell, type AgreedContext } from './view/AgreedCells'
+import { AgreedChip, MoneyField, PriceCell, ProductCell, type AgreedContext } from './view/AgreedCells'
 import { PricesShut } from './view/PricesShut'
 import { CustomerChips } from './view/CustomerChips'
 import { AgreedNote } from './view/AgreedNote'
@@ -491,7 +491,10 @@ describe('owr-s4-13 — the agreed grid on the shared kit (look S4 K1 note, K4 r
     expect(gridRowsOf(SEED_SHEET, true).map((row) => agreedRowHeightOf(row))).toEqual([...SEED_SHEET.rows.map((row) => (row.cells.some((cell) => cell.ask && (cell.price !== null || cell.ask.wish !== null)) ? AGREED_WAITS_ROW_PX : 46)), 50])
     expect(agreedRowHeightOf(undefined)).toBe(46)
     expect(source).toContain('rowHeight={AGREED_ROW_PX}')
-    expect(source).toContain("getRowHeight={ROW_HEIGHT[phone ? 'phone' : door]}")
+    expect(source).toContain('getRowHeight={rowHeight}')
+    // A phone that is turned keeps its table (its ticks, a price half typed): only the heights are asked again.
+    expect(source).toMatch(/api\.resetRowHeights\(\)\s+\}, \[phone\]\)/)
+    expect(source).not.toMatch(/key=\{phone/)
     // The customer's new price: its word, its price and two buttons are two lines in a narrow cell; the office's cell is one.
     const offer = { kind: 'P', row: { cells: [{ stepId: 's', state: 'OFFER', price: '530.0000', ask: null, yesWaits: false }] } } as never
     expect([agreedRowHeightOf(offer, 'portal'), agreedRowHeightOf(offer)]).toEqual([AGREED_WAITS_ROW_PX, 46])
@@ -818,5 +821,18 @@ describe('owr-s4-ns-16b — two products of one name are told apart in the add r
     expect(html).toContain('>race  suit  · RS-02</option>')
     expect(html).toContain('>Gloves</option>')
     expect(html).toContain('title="RS-02 · race  suit "')
+  })
+})
+
+describe('a price that is half typed', () => {
+  it('is taken over by the field that the table draws anew, with the cursor, and is never saved by itself', () => {
+    const cells = readFileSync(new URL('./view/AgreedCells.tsx', import.meta.url), 'utf8')
+    const field = cells.slice(cells.indexOf('export function MoneyField('), cells.indexOf('\nexport function AddButton('))
+    const html = render(createElement(MoneyField, { typed: new Map([['a', '77']]), id: 'a', value: '560.0000', placeholder: '—', label: 'Price', busy: false, onCommit: async () => true }))
+    expect(html).toContain('value="77"')
+    expect(render(createElement(MoneyField, { typed: new Map(), id: 'a', value: '560.0000', placeholder: '—', label: 'Price', busy: false, onCommit: async () => true }))).toContain('value="560')
+    expect(field).toContain('if (halfTyped !== undefined) field.current?.focus({ preventScroll: true })')
+    // Saved, or put back: nothing is kept.
+    expect(field.match(/typed\?\.delete\(id\)/g)).toHaveLength(2)
   })
 })
