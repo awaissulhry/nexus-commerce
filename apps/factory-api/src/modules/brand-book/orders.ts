@@ -90,18 +90,34 @@ export async function officeDeliverTo(request: FastifyRequest, orderId: string) 
   })
 }
 
+const DELIVERY = { id: true, recordType: true, name: true, lines: true, postcode: true, city: true, country: true, phone: true, createdAt: true } as const satisfies Prisma.OrderDeliverToSelect
+type DeliveryRow = Prisma.OrderDeliverToGetPayload<{ select: typeof DELIVERY }>
+
 /**
  * The open "Deliver directly" of a sales order in any scope that reads OrderDeliverTo and PortalOrderRequest (the office, the
  * partner): the order's own row, else the newest open row of a Draft or Sent order it came from. Shipping reads it (a new shipment
  * goes to this address: modules/shipping/shipments createShipment).
  */
 export async function openDeliveryOfOrder(client: Client, salesOrderId: string) {
-  const select = { id: true, recordType: true, name: true, lines: true, postcode: true, city: true, country: true, phone: true, createdAt: true } as const
+  const select = DELIVERY
   const own = await client.orderDeliverTo.findFirst({ where: { recordType: 'SalesOrder', recordId: salesOrderId, endedAt: null }, select })
   if (own) return own
   const from = await client.portalOrderRequest.findMany({ where: { salesOrderId }, select: { id: true } })
   if (from.length === 0) return null
   return client.orderDeliverTo.findFirst({ where: { recordType: 'PortalOrderRequest', recordId: { in: from.map((row) => row.id) }, endedAt: null }, select, orderBy: { createdAt: 'desc' } })
+}
+
+/** The same of many orders at once, by order; one that goes to nobody of its own is left out. */
+export async function openDeliveriesOfOrders(client: Client, salesOrderIds: readonly string[]): Promise<Map<string, DeliveryRow>> {
+  const ids = [...new Set(salesOrderIds)]
+  if (ids.length === 0) return new Map()
+  const to = new Map((await client.orderDeliverTo.findMany({ where: { recordType: 'SalesOrder', recordId: { in: ids }, endedAt: null }, select: { recordId: true, ...DELIVERY } })).map(({ recordId, ...row }): [string, DeliveryRow] => [recordId, row]))
+  const requests = await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: ids.filter((id) => !to.has(id)) } }, select: { id: true, salesOrderId: true } })
+  const from = new Map(requests.map((request) => [request.id, request.salesOrderId!]))
+  // The newest first: it wins, as openDeliveryOfOrder says.
+  const drafts = from.size === 0 ? [] : await client.orderDeliverTo.findMany({ where: { recordType: 'PortalOrderRequest', recordId: { in: [...from.keys()] }, endedAt: null }, select: { recordId: true, ...DELIVERY }, orderBy: { createdAt: 'desc' } })
+  for (const { recordId, ...row } of drafts) if (!to.has(from.get(recordId)!)) to.set(from.get(recordId)!, row)
+  return to
 }
 
 // ---- writes -----------------------------------------------------------------------------------------------------------------

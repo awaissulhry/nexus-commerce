@@ -10,6 +10,7 @@ import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { liveDdts } from '../ddt/live'
 import { readShipment, type ShipmentHeader } from '../store'
+import { legOf } from '../warehouse-leg/store'
 
 /**
  * B-OP-040 (order page N6, lines-derived; lead pick 2): a shipment's orders are the orders of its lines. Shipment.salesOrderId
@@ -190,12 +191,13 @@ export async function joinOrdersOf(db: Reader, salesOrderIds: readonly string[])
  */
 export async function joinShipmentFacts(
   db: Reader,
-  shipment: { readonly number: string | null; readonly status: ShipmentStatus; readonly siteId: string; readonly salesOrderId: string; readonly shipTo?: unknown },
+  shipment: { /** One that is there: when it goes to our warehouse first, its orders are held against where the customer wants the goods, not against our warehouse. */ readonly id?: string; readonly number: string | null; readonly status: ShipmentStatus; readonly siteId: string; readonly salesOrderId: string; readonly shipTo?: unknown },
 ): Promise<JoinShipment | null> {
   const first = (await joinOrdersOf(db, [shipment.salesOrderId])).get(shipment.salesOrderId)
   if (!first) return null
   const site = await db.site.findUnique({ where: { id: shipment.siteId }, select: { companyId: true } })
-  return joinShipmentOf(joinOrderOf(first), { number: shipment.number, status: shipment.status, siteId: shipment.siteId, siteCompanyId: site?.companyId ?? '', ...(shipment.shipTo === undefined ? {} : { shipTo: shipment.shipTo }) })
+  const behindOurs = shipment.id !== undefined && (await legOf(db, shipment.id)) !== null
+  return joinShipmentOf(joinOrderOf(first), { number: shipment.number, status: shipment.status, siteId: shipment.siteId, siteCompanyId: site?.companyId ?? '', ...(shipment.shipTo === undefined || behindOurs ? {} : { shipTo: shipment.shipTo }) })
 }
 
 /** The words of joinProblems for each of these orders against the shipment (an order it does not find: none). */
@@ -287,7 +289,7 @@ export async function joinableShipments(caller: CommandCaller, query: { readonly
     const shipments = []
     // One query after another: a scoped client's transaction has one connection.
     for (const row of visible) {
-      const facts = await joinShipmentFacts(client, { number: row.number, status: row.status, siteId: row.siteId, salesOrderId: row.salesOrderId, shipTo: row.shipTo })
+      const facts = await joinShipmentFacts(client, { id: row.id, number: row.number, status: row.status, siteId: row.siteId, salesOrderId: row.salesOrderId, shipTo: row.shipTo })
       shipments.push({ shipmentId: row.id, number: row.number, status: row.status, siteId: row.siteId, joinable: facts ? joinVerdict(joinProblems(facts, joinOrderOf(order))) : { allowed: false, code: 'CUSTOMER' as const, why: 'Shipment not found.' } })
     }
     return { salesOrderId: order.id, number: order.number, shipments }

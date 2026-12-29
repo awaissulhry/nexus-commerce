@@ -19,6 +19,7 @@ import { leavingWarningsOf } from '../warehouse-leg/payment'
 import { legOf } from '../warehouse-leg/store'
 import { carriageOf } from '../packages/settle'
 import { piecesAskedOf, readPackages, shipToOfPackage, type AskedPiece } from '../packages/store'
+import { customerAddressOf } from '../warehouse-leg/way'
 import { labelledParts } from './label'
 import { askedOfLines, pieceOfLines } from './package'
 import { PART_SELECT, partLinesOf, partNumber } from './store'
@@ -46,13 +47,13 @@ export async function partFactsOf(db: CommandTx, shipment: ShipmentHeader) {
   return { leg, lines, left, refusal }
 }
 
-/** The addresses a piece may go to: the order's, then the customer's own, each once and complete. */
+/** The addresses a piece may go to: where the customer wants the goods (../warehouse-leg/way.ts), the order's, then the customer's own, each once and complete. */
 async function addressesOf(db: CommandTx, shipment: ShipmentHeader) {
   const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } })
   const party = await db.party.findUnique({ where: { id: shipment.partyId }, select: { legalName: true } })
   const own = await db.partyAddress.findMany({ where: { partyId: shipment.partyId, status: 'ACTIVE' }, select: { name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, isDefaultShipTo: true }, orderBy: [{ isDefaultShipTo: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }] })
   const seen = new Set<string>()
-  return [order?.shipTo, ...own]
+  return [await customerAddressOf(db, shipment), order?.shipTo, ...own]
     .filter((address) => postalAddressOf(address) !== null)
     .map((address) => ({ ...addressOf(address), name: text(address, 'name') ?? party?.legalName ?? '' }))
     .filter((address) => {

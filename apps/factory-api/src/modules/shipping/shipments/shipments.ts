@@ -641,7 +641,8 @@ export async function planNewShipment(caller: CommandCaller, body: CreateShipmen
       : (given ?? (customerShipTo as Prisma.InputJsonValue))
     // B-OP-040 (N6): the other orders asked, each checked against the first (409 in words; an order the caller may not
     // see, or another customer's, as an unknown one).
-    const join = await joinShipmentFacts(client, { number: null, status: 'DRAFT', siteId, salesOrderId: order.id, shipTo })
+    // To our warehouse first: they go on to the customer together, so that address is held against the other orders'.
+    const join = await joinShipmentFacts(client, { number: null, status: 'DRAFT', siteId, salesOrderId: order.id, shipTo: toWarehouse ? (given ?? customerShipTo) : shipTo })
     const others = await otherOrdersOf(client, context, body, order.id, join)
     const following = await followingOf(client, direct ? others : [order.id, ...others], direct ? null : { shipTo: given ?? (order.shipTo as Prisma.InputJsonValue), addressId: body.shipToAddressId ?? null }, order.id)
     const shipment = { siteId, partyId: order.partyId, salesOrderId: order.id, status: 'DRAFT' as const, salesOrderIds: [order.id, ...others], join }

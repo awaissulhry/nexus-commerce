@@ -11,7 +11,10 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import type { FactoryClient } from '@nexus/factory-db'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
+import { newLabelsOf } from '../warehouse-leg/new-labels'
+import { customerAddressOf } from '../warehouse-leg/way'
 
 /**
  * The first goods of a customer who had no address when the order was taken: the shipment asks where they go, by every way there is, and the orders
@@ -40,6 +43,13 @@ async function typed(line1: string, city = 'Milano', country = 'IT'): Promise<st
   )
   return id
 }
+
+/** The customer names somebody for the order: its goods go straight there. */
+const straight = (order: string, lines = 'Via Privata 77') =>
+  w.force(
+    `INSERT INTO "OrderDeliverTo" (id, "tenantId", "partyId", "recordType", "recordId", name, lines, postcode, city, country, "createdById") SELECT $1, "tenantId", "partyId", 'SalesOrder', id, 'Made-up Rider', $3, '00100', 'Roma', 'IT', $1 FROM "SalesOrder" WHERE id = $2`,
+    [newId(), order, lines],
+  )
 
 beforeAll(async () => {
   w = await packagesWorld('where-it-goes')
@@ -72,6 +82,7 @@ beforeEach(async () => {
   await w.force(`UPDATE "WorkOrderSize" SET "labelsCountedFrom" = '2100-01-01'`)
   await w.force(`UPDATE "SalesOrder" SET "shipTo" = 'null'::jsonb WHERE id = ANY ($1::uuid[])`, [[w.orders.alpha2, w.orders.so2]])
   await w.force(`DELETE FROM "AuditLog" WHERE action = 'orders.changeShipTo'`)
+  await w.force(`DELETE FROM "OrderDeliverTo"`)
 })
 
 describe('an order whose delivery address is still to follow', () => {
@@ -167,11 +178,6 @@ describe('an order whose delivery address is still to follow', () => {
   })
 
   it('an order that goes straight to somebody the customer named travels with no other, and never takes another address', async () => {
-    const straight = (order: string) =>
-      w.force(
-        `INSERT INTO "OrderDeliverTo" (id, "tenantId", "partyId", "recordType", "recordId", name, lines, postcode, city, country, "createdById") SELECT $1, "tenantId", "partyId", 'SalesOrder', id, 'Made-up Rider', 'Via Privata 77', '00100', 'Roma', 'IT', $1 FROM "SalesOrder" WHERE id = $2`,
-        [newId(), order],
-      )
     const says = (answer: Json) => [answer.status, answer.body.error?.message]
     const no = [409, expect.stringContaining('goes straight to the person the customer named')]
     const both = async () => ({ salesOrderId: w.orders.alpha2, salesOrderIds: [w.orders.alpha2, w.orders.so2], lines: await linesOf([w.lines.alpha2.BLK, 1], [w.lines.so2.BLK, 1]) })
@@ -205,5 +211,51 @@ describe('an order whose delivery address is still to follow', () => {
       expect(says(await more(first))).toEqual([409, expect.stringContaining('has no delivery address yet: send it by itself')])
     }
     expect(await places()).toEqual(['Via Prima 1', null])
+  })
+
+  it('goods for somebody the customer named, by our warehouse first: from there they go on to that person, on every page, paper and label', async () => {
+    const theirs = { line1: 'Via Sua 9', postalCode: '20100', city: 'Milano', country: 'IT' }
+    await w.force(`UPDATE "SalesOrder" SET "shipTo" = $2::jsonb WHERE id = $1`, [w.orders.alpha2, JSON.stringify(theirs)])
+    await straight(w.orders.alpha2)
+    const made = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: await linesOf([w.lines.alpha2.BLK, 2]), destination: { kind: 'OUR_WAREHOUSE', siteId: WAREHOUSE } })
+    expect(made.status, made.text).toBe(201)
+    const id = made.body.shipment.id as string
+    const step = async (act: string, body: Json = {}) => {
+      const done = await post(act, body)
+      expect(done.status, `${act} ${done.text}`).toBeLessThan(300)
+      return done.body
+    }
+    await step(`/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '3' }], transport: { kind: 'OUR_DRIVER' }, print: false })
+    await step(`/shipping/shipments/${id}/ship`)
+    await step(`/shipping/shipments/${id}/arrived`)
+    // The note of the sale, and where one single piece of it may go: the first place offered.
+    expect((await step(`/shipping/shipments/${id}/ddt/preview`, {})).draft.destination).toMatchObject({ name: 'Made-up Rider', line1: 'Via Privata 77', city: 'Roma' })
+    const shipment = { id, salesOrderId: w.orders.alpha2 }
+    const scoped = <T>(work: (client: FactoryClient) => Promise<T>) => w.h.database.withScope({ audience: 'office', tenantId: w.tenantId, actorId: newId() }, work)
+    expect(await scoped((client) => customerAddressOf(client as never, shipment))).toMatchObject({ line1: 'Via Privata 77' })
+    // The label on the box says our warehouse still: a new one is due, for that person.
+    const due = async () => (await scoped((client) => newLabelsOf(client as never, [{ ...shipment, number: made.body.shipment.number }]))).get(id)!.map((box) => box.good)
+    expect(await due()).toEqual([false])
+    await step(`/shipping/shipments/${id}/ddt`, {})
+    await step(`/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null })
+    expect((await w.admin<Json>(`SELECT "sentTo" FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = $1`, [id]))[0]!.sentTo).toMatchObject({ name: 'Made-up Rider', line1: 'Via Privata 77' })
+    // The order's own address is as it was.
+    expect(await placeOf(w.orders.alpha2)).toMatchObject(theirs)
+  })
+
+  it('two orders of one address go to our warehouse together, also when the second is put on later; one of another address does not', async () => {
+    const theirs = (line1: string) => JSON.stringify({ line1, postalCode: '20100', city: 'Milano', country: 'IT' })
+    await w.force(`UPDATE "SalesOrder" SET "shipTo" = $2::jsonb WHERE id = ANY ($1::uuid[])`, [[w.orders.alpha2, w.orders.so2], theirs('Via Sua 9')])
+    const destination = { kind: 'OUR_WAREHOUSE', siteId: WAREHOUSE }
+    const both = async () => ({ salesOrderId: w.orders.alpha2, salesOrderIds: [w.orders.alpha2, w.orders.so2], lines: await linesOf([w.lines.alpha2.BLK, 1], [w.lines.so2.BLK, 1]), destination })
+    const made = await post('/shipping/shipments', await both())
+    expect(made.status, made.text).toBe(201)
+    const alone = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: await linesOf([w.lines.alpha2.BLK, 1]), destination })
+    const more = async () => post(`/shipping/shipments/${alone.body.shipment.id}/lines`, { lines: await linesOf([w.lines.so2.BLK, 1]) })
+    const put = await more()
+    expect(put.status, put.text).toBeLessThan(300)
+    await w.force(`UPDATE "SalesOrder" SET "shipTo" = $2::jsonb WHERE id = $1`, [w.orders.so2, theirs('Via Altra 3')])
+    const other = await post('/shipping/shipments', await both())
+    expect([other.status, other.body.error.message]).toEqual([409, expect.stringContaining('Via Altra 3')])
   })
 })
