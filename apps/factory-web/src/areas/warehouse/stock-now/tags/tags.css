@@ -57,12 +57,12 @@
 
 .fw-ht-tags b {
   color: var(--nds-text-strong);
-  font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-lg);
 }
 
 @media print {
-  .fw-ht-print {
+  .fw-ht-print,
+  .fw-ht-tags button {
     display: none;
   }
 

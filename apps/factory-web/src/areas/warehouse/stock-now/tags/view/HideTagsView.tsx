@@ -66,8 +66,7 @@ export function HideTagsView({ model, onRetry }: { readonly model: HideTagsModel
               <li key={tag.id}>
                 <QrCode value={tag.code} label={t('hideTags.qr', { code: tag.code })} size={96} labels={labels} />
                 <span>
-                  <b>{tag.code}</b>
-                  <span>{tag.thing}</span>
+                  <b>{tag.thing}</b>
                   <span>
                     {quantity(tag.area, locale)} {t(`uom.${tag.uom}`)}
                   </span>
