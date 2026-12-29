@@ -1,3 +1,4 @@
+import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CurrencyCode } from '@nexus/factory-domain/core/money'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
@@ -7,9 +8,9 @@ import { decimalOf, type Uom } from '@nexus/factory-domain/product/units/units'
 import { orderGoesAt, orderWaitMs } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { lineAmount, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { valueText } from '@nexus/factory-domain/purchasing/po-approvals/approvals'
-import { GOODS_ARE_HERE, GOODS_ARE_HERE_REASON, priceIsKnown, pricedAs } from '@nexus/factory-domain/purchasing/price-after/price-after'
+import { GOODS_ARE_HERE, GOODS_ARE_HERE_REASON, priceIsKnown, pricedAs, type NoInvoice } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { z } from 'zod'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { companyDay, companyZone } from '../../../core/zones'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
@@ -23,6 +24,7 @@ import { wouldAsk } from '../po-approvals/gate'
 import { ITEM_COLUMNS, officeContextOf, PARTY_COLUMNS, quantityText, readOrder, unitsOf, type Reader } from '../store'
 import { tieGoods } from './goods'
 import { assertPrices, WENT, whichOf, type Which } from './list'
+import { takeReplacement, type Came } from './replacement'
 import { openPress, PRICE_BACK_ACTION, PRICE_GOING_ACTION, PRICE_NOT_WRITTEN_ACTION, PRICE_WAITS_ACTION, PRICE_WRITTEN_ACTION, settledPress, type TypedPrice } from './press'
 
 /**
@@ -38,17 +40,28 @@ import { openPress, PRICE_BACK_ACTION, PRICE_GOING_ACTION, PRICE_NOT_WRITTEN_ACT
 
 export interface PriceAfterBody extends Which {
   readonly version: number
-  readonly lines: readonly { readonly id: string; readonly unitPrice?: string | undefined }[]
+  /** Each thing with its price, or why no invoice comes for it (and which claim it answers). */
+  readonly lines: readonly { readonly id: string; readonly unitPrice?: string | undefined; readonly noInvoice?: NoInvoice | undefined; readonly claimId?: string | undefined }[]
 }
 
-/** Every line once, each with a price above 0: a price left out would say 0 for ever. */
-function pricesOf(body: PriceAfterBody, lineIds: readonly string[]): Map<string, string> {
+type Said = Omit<TypedPrice, 'lineId'>
+
+/** Kept beside an order written afterwards: no invoice comes for this line, and why. */
+const NO_INVOICE_ACTION = 'purchasing.noInvoice'
+/** A line that waits for its price, and one of new goods for bad ones: it gets a price when the supplier gave the money back after all. A present stays one. */
+const STILL_OPEN = { unitPrice: 0, cancelledAt: null, OR: [{ noInvoice: null }, { noInvoice: 'REPLACEMENT' }] } satisfies Prisma.PurchaseOrderLineWhereInput
+
+/** Every line once, each with a price above 0, or with the reason why nothing is paid for it: a price left out would say 0 for ever. `may`: said again if the person wants (new goods that are paid after all). */
+function pricesOf(body: PriceAfterBody, lineIds: readonly string[], may: readonly string[] = []): Map<string, Said> {
   const issues: Issue[] = []
-  const prices = new Map<string, string>()
+  const prices = new Map<string, Said>()
   body.lines.forEach((line, index) => {
-    if (!lineIds.includes(line.id) || prices.has(line.id)) issues.push({ path: `body/lines/${index}/id`, message: 'Not a thing of these goods, or twice.' })
-    else if (!priceIsKnown(line.unitPrice)) issues.push({ path: `body/lines/${index}/unitPrice`, message: 'A price above 0.' })
-    prices.set(line.id, line.unitPrice ?? '')
+    if ((!lineIds.includes(line.id) && !may.includes(line.id)) || prices.has(line.id)) issues.push({ path: `body/lines/${index}/id`, message: 'Not a thing of these goods, or twice.' })
+    else if (line.noInvoice !== undefined && line.unitPrice !== undefined) issues.push({ path: `body/lines/${index}/unitPrice`, message: 'A price, or why nothing is paid: one of the two.' })
+    else if (line.noInvoice !== undefined && may.includes(line.id)) issues.push({ path: `body/lines/${index}/noInvoice`, message: 'It stands as new goods for bad ones already: it takes a price, or stays.' })
+    else if ((line.noInvoice === 'REPLACEMENT') !== (line.claimId !== undefined)) issues.push({ path: `body/lines/${index}/claimId`, message: 'New goods name the claim they answer.' })
+    else if (line.noInvoice === undefined && !priceIsKnown(line.unitPrice)) issues.push({ path: `body/lines/${index}/unitPrice`, message: 'A price above 0.' })
+    prices.set(line.id, line.noInvoice === undefined ? { unitPrice: line.unitPrice ?? '' } : { unitPrice: '0', noInvoice: line.noInvoice, claimId: line.claimId ?? null })
   })
   if (issues.length === 0 && lineIds.some((id) => !prices.has(id))) issues.push({ path: 'body/lines', message: 'Every thing needs its price.' })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
@@ -81,7 +94,7 @@ async function writeOrder(caller: CommandCaller, receiptId: string, body: PriceA
       context,
       receipt.lines.map((line) => {
         const asked = pricedAs({ quantity: quantityText(line.quantity), uom: line.uom as Uom, baseQuantity: quantityText(line.baseQuantity) }, unitsOf(items.get(line.itemId)!))
-        return { key: line.id, companyId: receipt.companyId, siteId: receipt.siteId, supplierId: receipt.supplierId, itemId: line.itemId, itemColourId: line.itemColourId, ...asked, needDate: today, unitPrice: prices.get(line.id)!, supplierArticleCode: null, supplierColourCode: null, requirement: null, audit: { receiptId: receipt.id, receiptLineId: line.id } }
+        return { key: line.id, companyId: receipt.companyId, siteId: receipt.siteId, supplierId: receipt.supplierId, itemId: line.itemId, itemColourId: line.itemColourId, ...asked, needDate: today, unitPrice: prices.get(line.id)!.unitPrice, supplierArticleCode: null, supplierColourCode: null, requirement: null, audit: { receiptId: receipt.id, receiptLineId: line.id } }
       }),
       [{ supplierId: receipt.supplierId, siteId: receipt.siteId, purchaseOrderId: null }],
       'purchasing.orderNow',
@@ -94,11 +107,25 @@ async function writeOrder(caller: CommandCaller, receiptId: string, body: PriceA
       if (!lines.get(own.purchaseOrderLineId)!.equals(line.baseQuantity)) throw new ConflictError(`Line ${line.seq} of receipt ${receipt.number} cannot be written on an order as it came: tell the office.`)
     }
     await tieGoods(tools, receipt, order, made.map((entry) => ({ receiptLineId: entry.key, orderLineId: entry.purchaseOrderLineId })))
+    for (const line of receipt.lines) {
+      const said = prices.get(line.id)!
+      if (!said.noInvoice) continue
+      const id = made.find((entry) => entry.key === line.id)!.purchaseOrderLineId
+      const worth = await worthOf(tools, place, said, { id, itemId: line.itemId, itemColourId: line.itemColourId, quantity: line.baseQuantity.toString(), hides: line.hideCount ?? 0 })
+      await tx.purchaseOrderLine.update({ where: { id }, data: { noInvoice: said.noInvoice, worthPerBase: worth, replacesClaimId: said.claimId ?? null, version: { increment: 1 } }, select: { id: true } })
+      tools.audit({ action: NO_INVOICE_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: receipt.companyId, siteId: receipt.siteId, after: { lineId: id, noInvoice: said.noInvoice, claimId: said.claimId ?? null, worthPerBase: markMoney('cost', worth) } })
+    }
     const gone = await letItGo(tools, context, order.id, GOODS_ARE_HERE, undefined)
     return { why: 'NO_ORDER' as const, order: gone.order, going: { how: GOODS_ARE_HERE as typeof GOODS_ARE_HERE, goesAt: gone.going.goesAt }, pressId: null, waitsForYes: gone.waitsForYes }
   })
   return result
 }
+
+const OPEN_LINE = { id: true, noInvoice: true, quantity: true, itemId: true, itemColourId: true, baseQuantity: true, receiptLines: { select: { hideCount: true } } } as const satisfies Prisma.PurchaseOrderLineSelect
+const thingOf = (line: Prisma.PurchaseOrderLineGetPayload<{ select: typeof OPEN_LINE }>): Came => ({ id: line.id, itemId: line.itemId, itemColourId: line.itemColourId, quantity: line.baseQuantity.toString(), hides: line.receiptLines.reduce((sum, receipt) => sum + (receipt.hideCount ?? 0), 0) })
+
+/** What goods are worth that nobody pays: a present nothing, new goods for bad ones what those were (./replacement). */
+const worthOf = async (tools: CommandTools, scope: { readonly companyId: string; readonly siteId: string; readonly partyId: string }, said: Said, thing: Came): Promise<string> => (said.noInvoice === 'REPLACEMENT' ? takeReplacement(tools, { companyId: scope.companyId, siteId: scope.siteId, partyId: scope.partyId }, said.claimId!, thing) : '0')
 
 async function writePrices(caller: CommandCaller, orderId: string, body: PriceAfterBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
@@ -109,19 +136,25 @@ async function writePrices(caller: CommandCaller, orderId: string, body: PriceAf
     await tools.tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${orderId}::uuid FOR UPDATE`
     const order = (await readOrder(tools.tx, orderId))!
     if (order.version !== body.version) throw new ConflictError(`Order ${order.number} changed meanwhile: read it again.`)
-    const open = await tools.tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id, unitPrice: 0, cancelledAt: null }, select: { id: true } })
+    const open = await tools.tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id, ...STILL_OPEN }, select: OPEN_LINE })
     if (open.length === 0 || ['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'].includes(order.status)) throw new InvalidStateError(`Order ${order.number} waits for no price.`)
     // One press at a time: a second one would ask a second yes for the same goods.
     if (await openPress(tools.tx, order.id)) throw new ConflictError(`The prices of order ${order.number} are typed already: read it again.`)
-    const prices = pricesOf(body, open.map((line) => line.id))
+    const of = (answered: boolean) => open.filter((line) => (line.noInvoice !== null) === answered).map((line) => line.id)
+    const prices = pricesOf(body, of(false), of(true))
     const pressId = newId()
+    // A claim that waits for none of these goods any more says so now, not after the Undo.
+    for (const line of open) {
+      const said = prices.get(line.id)
+      if (said?.noInvoice === 'REPLACEMENT') await worthOf(tools, order, said, thingOf(line))
+    }
     // The rule that would have asked a second person for an order of this value asks now that the value is known; it is said before the Undo is over.
-    const asks = await wouldAsk(tools.tx, order.id, context.actorId, tools.now, [...prices].map(([lineId, unitPrice]) => ({ lineId, unitPrice })))
+    const asks = await wouldAsk(tools.tx, order.id, context.actorId, tools.now, [...prices].map(([lineId, said]) => ({ lineId, unitPrice: said.unitPrice })))
     if (asks?.namesYou) {
       const words = 'A rule wants a second person to say yes to an order of this value, and it names only you: ask somebody else to write the price, or change the rule.'
       throw new DomainError('conflict', words, [{ path: 'refusal/NO_APPROVER', message: words }])
     }
-    tools.audit({ action: PRICE_GOING_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, typed: [...prices].map(([lineId, unitPrice]) => ({ lineId, unitPrice: markMoney('cost', unitPrice) })) } })
+    tools.audit({ action: PRICE_GOING_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, typed: [...prices].map(([lineId, said]) => ({ lineId, unitPrice: markMoney('cost', said.unitPrice), ...(said.noInvoice ? { noInvoice: said.noInvoice, claimId: said.claimId ?? undefined } : {}) })) } })
     tools.emit({ type: 'purchase_order.price_going', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, pressId, askedById: context.actorId } })
     return { why: 'NO_PRICE' as const, order: headOf(order), going: { how: GOODS_ARE_HERE as typeof GOODS_ARE_HERE, goesAt: toUtcIso(orderGoesAt(tools.now)) }, pressId, waitsForYes: asks ? { approver: asks.approver?.name ?? null } : null }
   })
@@ -175,17 +208,20 @@ export async function pricesGo(system: CommandCaller, event: { readonly payload:
   const { purchaseOrderId, pressId, askedById, approvedTaskId } = payload.parse(event.payload)
   const order = await system.withClient(async (db) => ((await settledPress(db, purchaseOrderId, pressId)) ? null : readOrder(db, purchaseOrderId)))
   if (!order) return 'SETTLED'
+  const notWritten = async (why: 'NO_RIGHT' | 'CLAIM_SETTLED'): Promise<'SETTLED'> => {
+    await command(system, { name: 'purchasing.priceNotWritten', idempotencyKey: `price-not-written-${approvedTaskId ?? pressId}`, input: { purchaseOrderId, pressId, why } }, async (tools) => {
+      tools.audit({ action: PRICE_NOT_WRITTEN_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, why } })
+      return { went: 'SETTLED' as const }
+    })
+    return 'SETTLED'
+  }
   const person = await asPerson(system, askedById, serverClock.now())
   try {
     assertPrices(officeContextOf(person), order, 'Purchase order')
   } catch (error) {
     if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) throw error
     // They may not write prices any more: the goods wait for one again, for somebody who may.
-    await command(system, { name: 'purchasing.priceNotWritten', idempotencyKey: `price-no-right-${approvedTaskId ?? pressId}`, input: { purchaseOrderId, pressId } }, async (tools) => {
-      tools.audit({ action: PRICE_NOT_WRITTEN_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, why: 'NO_RIGHT' } })
-      return { went: 'SETTLED' as const }
-    })
-    return 'SETTLED'
+    return notWritten('NO_RIGHT')
   }
   const { result } = await command(person, { name: 'purchasing.priceGoes', idempotencyKey: `price-goes-${approvedTaskId ?? pressId}`, input: { purchaseOrderId, pressId } }, async (tools): Promise<{ readonly went: 'WRITTEN' | 'WAITS' | 'SETTLED' }> => {
     const { tx } = tools
@@ -201,7 +237,7 @@ export async function pricesGo(system: CommandCaller, event: { readonly payload:
     const now = (await readOrder(tx, purchaseOrderId))!
     if (!(WENT as readonly string[]).includes(now.status)) return nothing('ORDER_CHANGED')
     const { typed } = press
-    const open = await tx.purchaseOrderLine.findMany({ where: { id: { in: typed.map((row) => row.lineId) }, purchaseOrderId, unitPrice: 0, cancelledAt: null }, select: { id: true, quantity: true } })
+    const open = await tx.purchaseOrderLine.findMany({ where: { id: { in: typed.map((row) => row.lineId) }, purchaseOrderId, ...STILL_OPEN }, select: OPEN_LINE })
     // Priced by somebody else in the same seconds, or the lines are gone: what stands stays.
     if (open.length === 0) return nothing('PRICED_ALREADY')
     if (approvedTaskId) {
@@ -221,17 +257,22 @@ export async function pricesGo(system: CommandCaller, event: { readonly payload:
       }
     }
     for (const line of open) {
-      const unitPrice = typed.find((row) => row.lineId === line.id)!.unitPrice
-      if (decimalOf(unitPrice).lte(0)) throw new Error(`price ${pressId} of line ${line.id} is not in the audit`)
-      await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { unitPrice, netAmount: lineAmount(quantityText(line.quantity), unitPrice, order.currency), version: { increment: 1 } }, select: { id: true } })
+      const { unitPrice, noInvoice = null, claimId = null } = typed.find((row) => row.lineId === line.id)!
+      if (noInvoice === null && decimalOf(unitPrice).lte(0)) throw new Error(`price ${pressId} of line ${line.id} is not in the audit`)
+      const worth = noInvoice === null ? null : await worthOf(tools, order, { unitPrice, noInvoice, claimId }, thingOf(line))
+      await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { unitPrice, netAmount: lineAmount(quantityText(line.quantity), unitPrice, order.currency), noInvoice, worthPerBase: worth, replacesClaimId: claimId, version: { increment: 1 } }, select: { id: true } })
     }
     const netAmount = await refreshTotal(tools, purchaseOrderId)
     await tx.purchaseOrder.update({ where: { id: purchaseOrderId }, data: { version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: PRICE_WRITTEN_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, before: { netAmount: markMoney('cost', order.netAmount) }, after: { pressId, netAmount: markMoney('cost', netAmount), lines: open.length } })
     tools.emit({ type: 'purchase_order.priced', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, lines: open.length } })
     return { went: 'WRITTEN' }
+  }).catch((error: unknown) => {
+    // The claim was settled, or got its goods otherwise, while this waited: nothing of the press is written, and the goods wait again.
+    if (error instanceof DomainError && error.issues?.some((issue) => issue.path === 'refusal/CLAIM_SETTLED')) return { result: { went: 'CLAIM_SETTLED' as const } }
+    throw error
   })
-  return result.went
+  return result.went === 'CLAIM_SETTLED' ? notWritten('CLAIM_SETTLED') : result.went
 }
 
 export function pricesGoHandler(): EventHandler {

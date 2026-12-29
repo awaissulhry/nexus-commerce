@@ -586,6 +586,146 @@ describe('the invoice that comes first', () => {
   })
 })
 
+describe('goods no invoice comes for', () => {
+  const said = (receipt: string, seen: Json, lines: readonly Json[]) => ({ receiptId: receipt, version: seen.receipt.version, lines })
+  const lineOf = async (orderId: string) => (await admin(`SELECT "unitPrice"::float AS price, "noInvoice"::text AS why, "worthPerBase"::float AS worth, "replacesClaimId" AS claim FROM "PurchaseOrderLine" WHERE "purchaseOrderId" = $1 ORDER BY seq`, [orderId])) as Json[]
+
+  it('a present is worth 0, says so on its order, and nobody waits for it: neither what left of it nor the month', async () => {
+    const gift = newId()
+    await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(i, jsonb_build_object('id', $2::text, 'code', 'SEED-GIFT-1', 'name', 'Buttons, a present', 'standardCost', NULL))).* FROM "Item" i WHERE id = $1`, [zip, gift])
+    const goods = await came([{ itemId: gift, colourId: null, quantity: '50', uom: 'PCS', lot: false }])
+    await moved({ itemId: gift, colourId: null, lotId: null, uom: 'PCS' }, '20', 'OUT')
+    expect((await valuesOf({ item: gift })).map((move) => move.value)).toEqual([null, null])
+    const seen = await windowOf(`receiptId=${goods.receipt}`)
+    // One of the two is said, never both and never none.
+    await call('POST', '/purchasing/price-after', said(goods.receipt, seen, [{ id: seen.lines[0].id, unitPrice: '1', noInvoice: 'GIFT' }]), 400)
+    await call('POST', '/purchasing/price-after', said(goods.receipt, seen, [{ id: seen.lines[0].id }]), 400)
+    await call('POST', '/purchasing/price-after', said(goods.receipt, seen, [{ id: seen.lines[0].id, noInvoice: 'REPLACEMENT' }]), 400)
+    const { order } = await call('POST', '/purchasing/price-after', said(goods.receipt, seen, [{ id: seen.lines[0].id, noInvoice: 'GIFT' }]), 201)
+    expect((await valuesOf({ item: gift })).map((move) => move.value)).toEqual([null, null])
+    await worker(order.id)
+    expect(await orderOf(order.id)).toMatchObject({ status: 'RECEIVED', net: 0 })
+    expect(await lineOf(order.id)).toEqual([{ price: 0, why: 'GIFT', worth: 0, claim: null }])
+    expect((await valuesOf({ item: gift })).map((move) => move.value)).toEqual([0, 0])
+    expect((await call('GET', `/purchasing/orders/${order.id}`)).order.lines[0]).toMatchObject({ noInvoice: 'GIFT' })
+    // It says nothing of what such a thing costs, and nobody is asked for its price any more.
+    expect(await admin(`SELECT "standardCost" AS cost FROM "Item" WHERE id = $1`, [gift])).toEqual([{ cost: null }])
+    expect((await waiting()).some((row) => row.receipt.id === goods.receipt || row.order?.id === order.id)).toBe(false)
+    // A present stays one.
+    const write = (sql: string) => h.database.withScope({ audience: 'office', tenantId: tenant, actorId: person }, (client) => client.$executeRawUnsafe(sql, order.id))
+    await expect(write(`UPDATE "PurchaseOrderLine" SET "unitPrice" = 4, "netAmount" = 4000, "noInvoice" = NULL, "worthPerBase" = NULL WHERE "purchaseOrderId" = $1::uuid`)).rejects.toThrow(/change only while it is DRAFT/)
+  })
+
+  it('a present among goods that were paid: what leaves is some of both, and an empty shelf is worth nothing', async () => {
+    const thing = async (code: string, cost: number | null) => {
+      const id = newId()
+      await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(i, jsonb_build_object('id', $2::text, 'code', $3::text, 'standardCost', $4::numeric))).* FROM "Item" i WHERE id = $1`, [zip, id, code, cost])
+      return { itemId: id, colourId: null, lotId: null, uom: 'PCS' as const }
+    }
+    const take = async (what: { readonly itemId: string }, how: Json) => {
+      const goods = await came([{ itemId: what.itemId, colourId: null, quantity: '100', uom: 'PCS', lot: false }])
+      const seen = await windowOf(`receiptId=${goods.receipt}`)
+      const { order } = await call('POST', '/purchasing/price-after', said(goods.receipt, seen, [{ id: seen.lines[0].id, ...how }]), 201)
+      await worker(order.id)
+    }
+    const sum = async (itemId: string) => (await valuesOf({ item: itemId })).map((move) => move.value)
+    // It has a usual cost: the present still leaves at nothing.
+    const known = await thing('SEED-GIFT-2', 0.8)
+    await take(known, { noInvoice: 'GIFT' })
+    await moved(known, '100', 'OUT')
+    expect(await sum(known.itemId)).toEqual([0, 0])
+    // It gets one from the goods that are bought after the present: a hundred at nothing and a hundred at 2.00 leave at 1.00.
+    const later = await thing('SEED-GIFT-3', null)
+    await take(later, { noInvoice: 'GIFT' })
+    await take(later, { unitPrice: '2' })
+    await moved(later, '50', 'OUT')
+    await moved(later, '150', 'OUT')
+    expect(await sum(later.itemId)).toEqual([0, 20_000, -5_000, -15_000])
+  })
+
+  /** Bad goods that were paid, and the claim that asks for new ones: ten metres at 3.00, all of them bad. */
+  const claimFor = async (quantity: string, unitPrice: string): Promise<{ readonly claim: string; readonly number: string }> => {
+    const bad = await came([{ itemId: lining, colourId: grey, quantity, uom: 'M', lot: true }])
+    await worker(await price(bad.receipt, unitPrice))
+    const [claim, line] = [newId(), newId()]
+    const number = `TEST-SC-${++deliveries}`
+    const [{ id: receiptLine }] = (await admin(`SELECT id FROM "GoodsReceiptLine" WHERE "receiptId" = $1`, [bad.receipt])) as [Json]
+    await admin(`INSERT INTO "SupplierClaim" (id, "tenantId", "companyId", "siteId", number, "partyId", kind, "foundAt", reason, remedy, status, currency) VALUES ($1, $2, $3, $4, $5, $6, 'RETURN', 'RECEIPT', 'Bad colour (made-up)', 'REPLACEMENT', 'DRAFT', 'EUR')`, [claim, tenant, company, site, number, supplier])
+    await admin(`INSERT INTO "SupplierClaimLine" (id, "tenantId", "siteId", "partyId", "claimId", seq, "receiptLineId", "itemId", "itemColourId", "lotId", quantity, uom, "baseQuantity") VALUES ($1, $2, $3, $4, $5, 10, $6, $7, $8, $9, $10, 'M', $10)`, [line, tenant, site, supplier, claim, receiptLine, lining, grey, bad.lots[0], quantity])
+    await admin(`UPDATE "SupplierClaim" SET status = 'SENT', "sentAt" = now() WHERE id = $1`, [claim])
+    return { claim, number }
+  }
+  const newOnes = async (quantity: string) => {
+    const goods = await came([{ itemId: lining, colourId: grey, quantity, uom: 'M', lot: true }])
+    return { goods, seen: await windowOf(`receiptId=${goods.receipt}`) }
+  }
+
+  it('new goods for bad ones are known by the claim: worth what those were, in parts, never twice, never more', async () => {
+    const { claim, number } = await claimFor('10', '3')
+    const part = await newOnes('6')
+    expect(part.seen.lines[0].replaces).toEqual({ claim: { id: claim, number }, owed: '10.0000', owedUom: 'M', not: null, worth: '3.000000' })
+    const one = await call('POST', '/purchasing/price-after', said(part.goods.receipt, part.seen, [{ id: part.seen.lines[0].id, noInvoice: 'REPLACEMENT', claimId: claim }]), 201)
+    await worker(one.order.id)
+    expect(await lineOf(one.order.id)).toEqual([{ price: 0, why: 'REPLACEMENT', worth: 3, claim }])
+    expect((await valuesOf({ lot: part.goods.lots[0]! })).map((move) => move.value)).toEqual([1_800])
+    expect((await call('GET', `/purchasing/claims/${claim}`)).claim.newGoods).toEqual({ deliveries: [{ id: part.goods.receipt, number: expect.any(String) }], complete: false })
+    // Much more than is still owed is something else; a little more is the same money in more goods.
+    expect((await newOnes('8')).seen.lines[0].replaces).toMatchObject({ owed: '4.0000', not: 'MORE', worth: null })
+    const rest = await newOnes('4.2')
+    expect(rest.seen.lines[0].replaces).toMatchObject({ owed: '4.0000', not: null })
+    const two = await call('POST', '/purchasing/price-after', said(rest.goods.receipt, rest.seen, [{ id: rest.seen.lines[0].id, noInvoice: 'REPLACEMENT', claimId: claim }]), 201)
+    await worker(two.order.id)
+    expect((await valuesOf({ lot: rest.goods.lots[0]! })).map((move) => move.value)).toEqual([1_200])
+    expect((await call('GET', `/purchasing/claims/${claim}`)).claim.newGoods).toMatchObject({ complete: true })
+    // The claim got all of it: the next delivery is no answer to it.
+    const third = await newOnes('1')
+    expect(third.seen.lines[0].replaces).toBeNull()
+    expect((await call('POST', '/purchasing/price-after', said(third.goods.receipt, third.seen, [{ id: third.seen.lines[0].id, noInvoice: 'REPLACEMENT', claimId: claim }]), 409)).error.issues[0].path).toBe('refusal/CLAIM_SETTLED')
+    // Taken back, the second delivery is owed again.
+    const read = (await call('GET', `/inventory/receipts/${rest.goods.receipt}`)).receipt
+    await call('POST', `/inventory/receipts/${rest.goods.receipt}/reverse`, { version: read.version, reason: 'Not ours (made-up).' }, 201)
+    expect((await windowOf(`receiptId=${third.goods.receipt}`)).lines[0].replaces).toMatchObject({ owed: '4.0000', not: null })
+  })
+
+  it('the supplier gives the money back after all: the new goods get their price beside the invoice, and keep their worth', async () => {
+    const { claim, number } = await claimFor('5', '3')
+    const { goods, seen } = await newOnes('5')
+    const { order } = await call('POST', '/purchasing/price-after', said(goods.receipt, seen, [{ id: seen.lines[0].id, noInvoice: 'REPLACEMENT', claimId: claim }]), 201)
+    await worker(order.id)
+    // Nobody is asked for a price; beside an invoice of this supplier they stand, for it may be theirs.
+    expect((await waiting()).some((row) => row.order?.id === order.id)).toBe(false)
+    const beside = (await call('GET', `/purchasing/price-after?companyId=${company}&supplierId=${supplier}`)).waiting.find((row: Json) => row.order?.id === order.id)
+    expect(beside).toMatchObject({ why: 'NO_PRICE', replaces: number })
+    const [line] = (await admin(`SELECT id FROM "PurchaseOrderLine" WHERE "purchaseOrderId" = $1`, [order.id])) as [Json]
+    const now = (await call('GET', `/purchasing/orders/${order.id}`)).order
+    await call('POST', '/purchasing/price-after', { purchaseOrderId: order.id, version: now.version, lines: [{ id: line.id, noInvoice: 'GIFT' }] }, 400)
+    await call('POST', '/purchasing/price-after', { purchaseOrderId: order.id, version: now.version, lines: [{ id: line.id, unitPrice: '3.10' }] }, 201)
+    expect(await worker(order.id)).toBe('WRITTEN')
+    expect(await lineOf(order.id)).toEqual([{ price: 3.1, why: null, worth: null, claim: null }])
+    expect((await valuesOf({ lot: goods.lots[0]! })).map((move) => move.value)).toEqual([1_500])
+    // The claim waits for its goods again, until somebody closes it.
+    expect((await newOnes('5')).seen.lines[0].replaces).toMatchObject({ claim: { id: claim } })
+  })
+
+  it('a claim that is settled while the price waits: nothing is written, and the goods wait again', async () => {
+    await claimFor('5', '3')
+    const asked = await call('POST', '/purchasing/orders', { companyId: company, siteId: site, partyId: supplier }, 201)
+    const line = await call('POST', `/purchasing/orders/${asked.order.id}/lines`, { version: asked.order.version, itemId: lining, itemColourId: grey, quantity: '5', uom: 'M', unitPrice: '0', needDate: new Date(h.clock.now().getTime() + 864e6).toISOString().slice(0, 10) }, 201)
+    const pressed = await call('POST', `/purchasing/orders/${asked.order.id}/go`, { version: line.order.version, how: 'PHONE', override: { codes: ['LINE_NOT_PRICED'], reason: 'The price follows (made-up).' } })
+    await orderGoes(system(), { eventId: newId(), occurredAt: h.clock.now().toISOString(), payload: (await eventsOf('purchase_order.going', pressed.order.id)).at(-1)!.payload })
+    const sent = (await call('GET', `/purchasing/orders/${pressed.order.id}`)).order
+    await call('POST', '/inventory/receipts', { purchaseOrderId: sent.id, locationId: bin, lines: [{ purchaseOrderLineId: sent.lines[0].id, lots: [{ quantity: '5' }] }] }, 201)
+    const seen = await windowOf(`purchaseOrderId=${sent.id}`)
+    // The oldest claim that waits for such goods is proposed.
+    const { claim: { id: claim } } = seen.lines[0].replaces
+    await call('POST', '/purchasing/price-after', { purchaseOrderId: sent.id, version: seen.order.version, lines: [{ id: seen.lines[0].id, noInvoice: 'REPLACEMENT', claimId: claim }] }, 201)
+    await admin(`UPDATE "SupplierClaim" SET status = 'CLOSED', "closedAt" = now(), "closeNote" = 'Settled by phone (made-up)' WHERE id = $1`, [claim])
+    expect(await worker(sent.id)).toBe('SETTLED')
+    expect(await lineOf(sent.id)).toEqual([{ price: 0, why: null, worth: null, claim: null }])
+    expect((await waiting()).find((row) => row.order?.id === sent.id)).toMatchObject({ typed: null, replaces: null })
+  })
+})
+
 it('the worker’s first look at a move without a price leaves it without a value, and does not stand in the way later', async () => {
   const goods = await came([{ itemId: lining, colourId: grey, quantity: '7', uom: 'M', lot: true }])
   const move = (await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE "lotId" = $1`, [goods.lots[0]]))[0]!.id

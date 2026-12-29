@@ -3,7 +3,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { parsePrice } from '../../../../lib/typed-price'
 import { z } from 'zod'
 import { lineAmount } from '@nexus/factory-domain/purchasing/orders'
-import { PRICE_AFTER_WHY } from '@nexus/factory-domain/purchasing/price-after/price-after'
+import { PRICE_AFTER_WHY, type NoInvoice } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { priceAsTyped } from '../model'
 
@@ -21,6 +21,8 @@ const row = z.object({
   first: z.array(z.object({ name: z.string(), kind: z.string(), colour: z.string().nullable(), quantity: z.string(), uom: z.enum(UOMS), hides: z.number().nullable() })),
   /** Its prices are typed and wait: for the end of the Undo, or (forYes) for the yes of whom a rule names. */
   typed: z.object({ pressId: z.string(), forYes: z.boolean(), approver: z.string().nullable() }).nullable(),
+  /** Beside an invoice: new goods for this claim, for which no invoice was expected. */
+  replaces: z.string().nullable(),
 })
 export type PriceWaits = z.infer<typeof row>
 const listSchema = z.object({ waiting: z.array(row), more: z.boolean() })
@@ -48,14 +50,16 @@ const windowSchema = z.object({
   currency: z.string(),
   cameOn: z.string().nullable(),
   standing: z.string().nullable(),
-  lines: z.array(z.object({ id: z.string(), item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string() }), colour: named.nullable(), quantity: z.string(), uom: z.enum(UOMS), unitPrice: z.string().nullable().default(null), priceFrom: z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL']).nullable() })),
+  lines: z.array(z.object({ id: z.string(), item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string() }), colour: named.nullable(), quantity: z.string(), uom: z.enum(UOMS), unitPrice: z.string().nullable().default(null), priceFrom: z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL']).nullable(), replaces: z.object({ claim: z.object({ id: z.string(), number: z.string() }), owed: z.string(), owedUom: z.enum(UOMS), not: z.enum(['MORE', 'NO_WORTH']).nullable(), worth: z.string().nullable() }).nullable(), stands: z.boolean() })),
 })
 export type PriceFacts = z.infer<typeof windowSchema>
 export const readPriceFacts = (api: ApiClient, of: PriceOf, signal?: AbortSignal): Promise<PriceFacts> => api.get('/purchasing/price-after/window', { query: { ...of }, schema: windowSchema, signal })
 
+/** A thing with its price, or why nothing is paid for it (and the claim whose bad goods it stands for). */
+export type Said = { readonly id: string; readonly unitPrice: string } | { readonly id: string; readonly noInvoice: NoInvoice; readonly claimId?: string }
 const pressed = z.object({ why: z.enum(PRICE_AFTER_WHY), order, going: z.object({ how: z.literal('HERE'), goesAt: z.string() }), pressId: z.string().nullable(), waitsForYes: z.object({ approver: z.string().nullable() }).nullable() })
 export type PricePressed = z.infer<typeof pressed>
-export const writePrice = (api: ApiClient, body: PriceOf & { readonly version: number; readonly lines: readonly { readonly id: string; readonly unitPrice: string }[] }, idempotencyKey: string): Promise<PricePressed> => api.post('/purchasing/price-after', { body, schema: pressed, idempotencyKey })
+export const writePrice = (api: ApiClient, body: PriceOf & { readonly version: number; readonly lines: readonly Said[] }, idempotencyKey: string): Promise<PricePressed> => api.post('/purchasing/price-after', { body, schema: pressed, idempotencyKey })
 export const takePriceBack = (api: ApiClient, done: { readonly order: { readonly id: string }; readonly pressId: string | null }, idempotencyKey: string) => api.post('/purchasing/price-after/back', { body: { purchaseOrderId: done.order.id, ...(done.pressId ? { pressId: done.pressId } : {}) }, schema: z.object({ order }), idempotencyKey })
 
 // ---- the window ----
@@ -63,7 +67,14 @@ export const takePriceBack = (api: ApiClient, done: { readonly order: { readonly
 export type Typed = Readonly<Record<string, string>>
 /** A price on record, as typed; one with three decimals gets a fourth, for "2,505" could also be read as two thousand. */
 const written = (text: string): string => (text !== '' && parsePrice(text) === null ? `${text}0` : text)
-export const typedFrom = (facts: PriceFacts, comma: boolean): Typed => Object.fromEntries(facts.lines.map((line) => [line.id, written(priceAsTyped(line.unitPrice, comma))]))
+export const typedFrom = (facts: PriceFacts, comma: boolean): Typed =>
+  // New goods that stand without an invoice get a price only from the invoice that is here: any other one would be a guess about money nobody asks for.
+  Object.fromEntries(facts.lines.map((line) => [line.id, line.stands && line.priceFrom !== 'INVOICE' ? '' : written(priceAsTyped(line.unitPrice, comma))]))
+
+/** What is not paid, by the line's id. New goods for bad ones are known by their claim, so they stand here before anybody presses; an invoice that is here says the opposite. */
+export type Unpaid = Readonly<Record<string, NoInvoice | undefined>>
+export const unpaidFrom = (facts: PriceFacts, invoice: boolean): Unpaid =>
+  Object.fromEntries(facts.lines.flatMap((line) => (!invoice && line.replaces !== null && line.replaces.not === null ? [[line.id, 'REPLACEMENT' as const]] : [])))
 
 /** The price as the server takes it; null: nothing, no number, or 0 (a price that is not known is never 0). */
 export function priceTyped(text: string | undefined): string | null {
@@ -75,7 +86,8 @@ export function twoWays(text: string | undefined): { readonly small: string; rea
   const typed = (text ?? '').trim()
   return /^[1-9]\d{0,2}[.,]\d{3}$/.test(typed) ? { small: `${typed}0`, large: typed.replace(/[.,]/, '') } : null
 }
-export function sumOf(line: PriceFacts['lines'][number], typed: Typed, currency: string): number | null {
+export function sumOf(line: PriceFacts['lines'][number], typed: Typed, unpaid: Unpaid, currency: string): number | null {
+  if (unpaid[line.id]) return 0
   const price = priceTyped(typed[line.id])
   if (price === null) return null
   try {
@@ -84,9 +96,24 @@ export function sumOf(line: PriceFacts['lines'][number], typed: Typed, currency:
     return null
   }
 }
+/** What new goods for bad ones are worth in the stock: the old price. */
+export const worthOf = (line: PriceFacts['lines'][number], currency: string): number | null => (line.replaces?.worth ? lineAmount(line.quantity, line.replaces.worth, currency) : null)
+/** One that stands already is left alone when nothing is typed for it. */
+const leftAlone = (line: PriceFacts['lines'][number], typed: Typed): boolean => line.stands && (typed[line.id] ?? '').trim() === ''
 /** The things that still need their price: the press waits for all of them. */
-export const missing = (facts: PriceFacts, typed: Typed): number => facts.lines.filter((line) => sumOf(line, typed, facts.currency) === null).length
-export const total = (facts: PriceFacts, typed: Typed): number => facts.lines.reduce((sum, line) => sum + (sumOf(line, typed, facts.currency) ?? 0), 0)
+export const missing = (facts: PriceFacts, typed: Typed, unpaid: Unpaid): number => {
+  const open = facts.lines.filter((line) => !leftAlone(line, typed))
+  return open.length === 0 ? facts.lines.length : open.filter((line) => sumOf(line, typed, unpaid, facts.currency) === null).length
+}
+export const total = (facts: PriceFacts, typed: Typed, unpaid: Unpaid): number => facts.lines.reduce((sum, line) => sum + (sumOf(line, typed, unpaid, facts.currency) ?? 0), 0)
+/** What the press sends. */
+export const saidOf = (facts: PriceFacts, typed: Typed, unpaid: Unpaid): Said[] =>
+  facts.lines.flatMap((line): Said[] => {
+    const why = unpaid[line.id]
+    if (why === 'REPLACEMENT') return [{ id: line.id, noInvoice: why, claimId: line.replaces!.claim.id }]
+    if (why) return [{ id: line.id, noInvoice: why }]
+    return leftAlone(line, typed) ? [] : [{ id: line.id, unitPrice: priceTyped(typed[line.id])! }]
+  })
 
 /** Why the press did not go, in the page's words. */
 export function priceRefusal(error: unknown): string {
@@ -94,6 +121,7 @@ export function priceRefusal(error: unknown): string {
   if (error.kind === 'forbidden' || error.kind === 'step_up') return 'forbidden'
   const has = (part: string): boolean => error.issues.some((issue) => String(issue.path).includes(part))
   if (has('refusal/NO_APPROVER')) return 'noApprover'
+  if (has('refusal/CLAIM_SETTLED')) return 'claim'
   if (has('company') || has('legal')) return 'letterhead'
   if (has('partyId')) return 'supplier'
   return error.kind === 'conflict' || error.kind === 'not_found' ? 'changed' : 'other'
