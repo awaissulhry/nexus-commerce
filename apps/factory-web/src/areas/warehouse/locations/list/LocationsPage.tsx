@@ -17,7 +17,7 @@ import { blockProblemOf } from '../depth/model'
 import { DEPTH_WORDS } from '../depth/view/DepthDialogs'
 import { usePrint } from '../depth/usePrint'
 import { wallOf } from '../../stock/daily/model'
-import { pageTimeZone, SERVER_DAY_ZONE, pageDayOf } from '../../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/locations` (SCR-065): reads this company's sites with their places (`GET /inventory/locations`,
@@ -157,7 +157,7 @@ function Container() {
     notice,
     defaults,
     print: print.model,
-    today: wallOf(Date.now(), SERVER_DAY_ZONE).day,
+    today: wallOf(Date.now(), pageTimeZone()).day,
     parties,
     permissions: session.permissions,
   }

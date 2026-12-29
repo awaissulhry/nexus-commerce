@@ -25,7 +25,7 @@ import type {
   SendBody,
 } from './api'
 import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, COMPLAINT_VIEWS } from './api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { sized } from '../../../lib/size'
 import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
@@ -192,17 +192,17 @@ export interface Words {
 const dayMs = 86_400_000
 const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00.000Z`) / dayMs
 
-/** Today's business day in Rome (the API's days are Rome's). */
-export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company of the page, as the API counts it. */
+export function todayHere(now: Date = new Date()): string {
+  return pageDayOf(now)
 }
 
-/** A business day as an instant the formatters read (midday UTC: the same day in Rome). */
+/** A business day as an instant the formatters read (midday UTC: the same day everywhere we work). */
 export const dayAt = (day: string): string => `${day}T12:00:00.000Z`
 
 /**
  * A day picked in a dialog as the instant the API takes: today → now (a later hour would be "in the future"), another
- * day → 10:00 UTC of that day (around midday in Rome, inside its business day).
+ * day → 10:00 UTC of that day (by day everywhere we work, so inside that day).
  */
 export function dayInstant(day: string, today: string, now: Date = new Date()): string | undefined {
   if (!day) return undefined
@@ -330,7 +330,7 @@ export function triageProblems(draft: TriageDraft, complaint: Pick<Complaint, 'r
   if (!draft.severity) problems.push({ field: 'severity', key: 'triage.problem.severity' })
   if (!draft.ownerId) problems.push({ field: 'ownerId', key: 'triage.problem.owner' })
   if (!draft.answerDueOn) problems.push({ field: 'answerDueOn', key: 'triage.problem.answerDue' })
-  else if (draft.answerDueOn < romeToday(new Date(complaint.receivedAt))) problems.push({ field: 'answerDueOn', key: 'triage.problem.answerDueBefore' })
+  else if (draft.answerDueOn < todayHere(new Date(complaint.receivedAt))) problems.push({ field: 'answerDueOn', key: 'triage.problem.answerDueBefore' })
   if (draft.category === 'SAFETY' && !complaint.style && !draft.styleId) problems.push({ field: 'styleId', key: 'triage.problem.style' })
   if (draft.note.trim().length > COMPLAINT_LIMITS.note) problems.push({ field: 'note', key: 'triage.problem.note' })
   return problems
@@ -722,7 +722,7 @@ export function templateWords(template: AnswerTemplate, language: LetterLanguage
     customer: complaint.contact?.name ?? complaint.party.legalName,
     number: complaint.number,
     customerRef: complaint.customerRef,
-    receivedOn: romeToday(new Date(complaint.receivedAt)),
+    receivedOn: todayHere(new Date(complaint.receivedAt)),
     garment: garmentForLetter(complaint, language),
   })
 }

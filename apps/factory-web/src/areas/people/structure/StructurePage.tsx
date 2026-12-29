@@ -101,7 +101,6 @@ import { UnitProfileView } from './view/UnitProfileView'
 import { useUnitWindow } from './use-unit-window'
 import { useNewRole } from './use-new-role'
 import { NewRoleWindow } from './view/NewRoleWindow'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/people/structure` (owb-ss8 8.1 + 8.2; design § 5zb, § 5zd; prototype org.js) — People › Factory structure's container.
@@ -133,7 +132,7 @@ function StructureContainer() {
   const path = pathname.replace(/\/$/, '')
   const prefix = path.replace(/\/people\/structure$/, '')
   const terms = useMemo(() => termsOf(params), [params?.toString()])
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn()
 
   const [structure, setStructure] = useState<Read<Structure>>(EMPTY)
   const [unit, setUnit] = useState<Read<UnitRecord>>(EMPTY)

@@ -25,12 +25,12 @@ import {
 } from './model'
 import type { NewState, OpenState, PageNotice, Read, WithdrawManyState } from './view-model'
 import { SourcingPageView } from './view/SourcingPageView'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 type Section = 'counts' | 'claims'
 
-/** Today in the factory's zone (Europe/Rome), the guards' "today". */
-const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+/** Today at the company of the page, the guards' "today". */
+const todayHere = (): string => pageDayOf(new Date())
 
 /**
  * `/w/<company>/compliance/sourcing` (SCR-215; B-W2b-264; design compliance.sourcing): two reads — the tiles (GET
@@ -51,7 +51,7 @@ export function SourcingPage() {
   const can = useMemo(() => sourcingCan(session.permissions), [session.permissions])
   const address = useMemo(() => addressOf(params), [params])
   const companyId = session.company?.id ?? null
-  const [today] = useState(todayInRome)
+  const [today] = useState(todayHere)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
 
   const [counts, setCounts] = useState<Read<CountsAnswer>>({ status: 'loading' })

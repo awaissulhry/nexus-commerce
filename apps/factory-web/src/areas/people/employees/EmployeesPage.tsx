@@ -41,7 +41,7 @@ import { EmployeesView } from './view/EmployeesView'
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
 import { readsTeamNotes, teamTitle, teamWindowHref, teamWindowOf } from './teams/model'
 import { readsLists } from '../../../lib/i18n/program-lists'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 readsLists('people')
 
@@ -94,7 +94,7 @@ function EmployeesContainer() {
   )
   const [origin, setOrigin] = useState('')
   useEffect(() => setOrigin(window.location.origin), [])
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn()
 
   // ---- what you see here (read before any person) ---------------------------------------------------------------------------
   const sightSite = siteId ?? (scope.sites.length === 1 ? scope.sites[0]!.id : null)

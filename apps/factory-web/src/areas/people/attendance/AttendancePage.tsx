@@ -42,7 +42,7 @@ import type { Loaded } from '../_shared/parts'
 import type { AttendanceActions, AttendanceModel, EntryState, PageDialog, TeamRef } from './view-model'
 import { AttendanceView } from './view/AttendanceView'
 import { readsLists } from '../../../lib/i18n/program-lists'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+
 import { scrollWay } from '../../../lib/less-motion/scroll-way'
 
 readsLists('attendance')
@@ -67,7 +67,7 @@ export function AttendancePage() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => attendanceCan(session.permissions), [session.permissions])
   const address = useMemo(() => attendanceAddressOf(params), [params])
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn()
   const month = address.month ?? monthOfDay(today)
   const siteId = scope.siteId
   const companyId = session.company?.id ?? null

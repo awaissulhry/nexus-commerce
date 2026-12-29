@@ -15,7 +15,7 @@ import type { BackPlace } from '../../../lib/record-frame/back'
 // N33: the filter bar above every grid of the list.
 import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { addressBar, termOfAddress, withoutField } from '../../../list-frame/filters/model'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 import { momentAt } from '../../../lib/i18n/moment'
 
 /**
@@ -335,7 +335,7 @@ export function zonedInstant(day: string, time: string, timeZone = pageTimeZone(
 }
 
 /** Today in a zone (YYYY-MM-DD). */
-export function zonedToday(now: Date = new Date(), timeZone = SERVER_DAY_ZONE): string {
+export function zonedToday(now: Date = new Date(), timeZone = pageTimeZone()): string {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map((part) => [part.type, part.value]))
   return `${parts.year}-${parts.month}-${parts.day}`
 }

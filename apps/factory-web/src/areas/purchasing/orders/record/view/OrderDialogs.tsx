@@ -407,14 +407,14 @@ function Confirmation({ order, model, actions, draft }: { order: PurchaseOrder; 
           columns={[t('po.col.seq'), t('po.col.material'), t('po.confirmOffice.quantity'), t('po.confirmOffice.date')]}
           align={['right', 'left', 'left', 'left']}
           rows={lines.map((line) => {
-            const given = draft.lines[line.id] ?? { quantity: line.quantity, date: line.needDate }
+            const given = draft.lines[line.id] ?? { quantity: '', date: line.needDate }
             const label = `${line.seq} · ${line.item.code}`
             return {
               id: line.id,
               cells: [
                 String(line.seq),
                 `${line.item.code} ${line.item.name}${line.colour ? ` · ${line.colour.name}` : ''}`,
-                <span key="q" className="fw-by-actions">
+                <span key="q" className="fw-by-qty">
                   <Input size="sm" inputMode="decimal" value={given.quantity} onChange={(event) => setLine(line.id, { quantity: event.target.value })} aria-label={t('po.confirmOffice.quantityOf', { line: label })} />
                   {t(`uom.${line.uom}`)}
                 </span>,

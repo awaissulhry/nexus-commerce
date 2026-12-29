@@ -7,7 +7,6 @@ import { useSheetImport } from '../../../products/styles/import/sheet-import'
 import { importMissing, startLeaving, type MissingEmployee } from '../../_shared/api'
 import { problemOf, todayIn, type PeopleCan } from '../../_shared/model'
 import { MissingPanel, type MissingModel } from './view/MissingPanel'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * Import employees (design people.employees pop:import "Upload the payroll provider's export or a CSV → column mapping →
@@ -57,7 +56,7 @@ export function EmployeesImport({ open, companyId, prefix, can, onClose, onAppli
     if (!read) return
     let live = true
     importMissing(api, read)
-      .then((answer) => live && setMissing({ jobId: read, people: answer.missing, lastWorkingDay: todayIn(SERVER_DAY_ZONE), busy: false, done: 0, refused: [] }))
+      .then((answer) => live && setMissing({ jobId: read, people: answer.missing, lastWorkingDay: todayIn(), busy: false, done: 0, refused: [] }))
       .catch(() => live && setMissing(null))
     return () => {
       live = false

@@ -6,7 +6,8 @@ import { GATE_FEED_FILTERS, STATUS_BOARD_FILTERS } from '@nexus/factory-domain/v
 import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { termOfAddress, valuesIn, withOlder, withoutField } from '../../../list-frame/filters/model'
 import { CELL_STATES, GAP_TYPES, GATES, type ActionLine, type BoardRow, type CellState, type FeedState, type FixPlace, type Gate, type GateEvent, type Market } from './api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
+import { businessDayRange } from '@nexus/factory-domain/core/time'
 
 /**
  * The pure rules of Compliance › Status board (B-W2b-266, SCR-119; the print window SCR-314): what this person may open (from the
@@ -291,37 +292,30 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** The latest end an override may have now: the requirement's days, at most 7 (`latestUntil`). */
 export const latestUntil = (now: Date, maxDays: number): Date => new Date(now.getTime() + Math.min(Math.max(maxDays, 0), OVERRIDE_DAYS_MAX) * DAY_MS)
 
-/** A business day as YYYY-MM-DD in Rome (the site's zone). */
-export const romeDay = (instant: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant)
+/** The day of an instant on the page's clock (its company's), YYYY-MM-DD. */
+export const dayHere = (instant: Date): string => pageDayOf(instant)
 
-/** The end of a day in Rome as an instant (23:59:59 there). */
-export function endOfRomeDay(day: string): Date {
-  // Rome is UTC+1 or UTC+2: the later of the two candidates that is still that day in Rome.
-  for (const offset of [1, 2]) {
-    const candidate = new Date(`${day}T23:59:59.000+0${offset}:00`)
-    if (romeDay(candidate) === day) return candidate
-  }
-  return new Date(`${day}T22:59:59.000Z`)
-}
+/** The end of a day on the page's clock as an instant (23:59:59 there). */
+export const endOfDay = (day: string): Date => new Date(businessDayRange(day, pageTimeZone()).end.getTime() - 1000)
 
-/** The override's end for a picked day: the end of that day in Rome, never later than the latest allowed. */
+/** The override's end for a picked day: the end of that day at the company, never later than the latest allowed. */
 export function untilOf(day: string, now: Date, maxDays: number): Date {
   const latest = latestUntil(now, maxDays)
-  const end = endOfRomeDay(day)
+  const end = endOfDay(day)
   return end.getTime() > latest.getTime() ? latest : end
 }
 
 export interface OverrideDraft {
   reason: string
-  /** The last day it holds (YYYY-MM-DD, Rome). */
+  /** The last day it holds (YYYY-MM-DD, at the company). */
   day: string
 }
 
 /** The first day offered: tomorrow, or today when the requirement allows less than a day. */
 export function defaultOverrideDay(now: Date, maxDays: number): string {
   const latest = latestUntil(now, maxDays)
-  const tomorrow = romeDay(new Date(now.getTime() + DAY_MS))
-  return romeDay(latest) < tomorrow ? romeDay(latest) : tomorrow
+  const tomorrow = dayHere(new Date(now.getTime() + DAY_MS))
+  return dayHere(latest) < tomorrow ? dayHere(latest) : tomorrow
 }
 
 /** What is wrong with a draft (message keys by field), as the API would refuse it. */
@@ -331,8 +325,8 @@ export function overrideProblems(draft: OverrideDraft, now: Date, maxDays: numbe
   if (reason.length < OVERRIDE_REASON_MIN) problems.reason = 'override.problem.reasonShort'
   else if (reason.length > OVERRIDE_REASON_MAX) problems.reason = 'override.problem.reasonLong'
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.day)) problems.day = 'override.problem.day'
-  else if (draft.day < romeDay(now)) problems.day = 'override.problem.past'
-  else if (draft.day > romeDay(latestUntil(now, maxDays))) problems.day = 'override.problem.tooLong'
+  else if (draft.day < dayHere(now)) problems.day = 'override.problem.past'
+  else if (draft.day > dayHere(latestUntil(now, maxDays))) problems.day = 'override.problem.tooLong'
   else if (untilOf(draft.day, now, maxDays).getTime() <= now.getTime()) problems.day = 'override.problem.past'
   return problems
 }

@@ -25,7 +25,7 @@ export interface StatusPrintModel {
   can: boolean
   /** The board's filters, as on the page that opened it. */
   address: StatusAddress
-  /** Today in Rome (what is left of each validity). */
+  /** Today at the company of the page (what is left of each validity). */
   today: string
   /** The board's page (the strip's way back). */
   back: string

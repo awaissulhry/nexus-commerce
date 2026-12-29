@@ -19,7 +19,6 @@ import { useRoster } from './use-roster'
 import type { ShiftsActions, ShiftsModel } from './view-model'
 import { ShiftsView } from './view/ShiftsView'
 import { readsLists } from '../../../lib/i18n/program-lists'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 readsLists('shifts')
 
@@ -40,7 +39,7 @@ export function ShiftsPage() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => shiftsCan(session.permissions), [session.permissions])
   const address = useMemo(() => shiftsAddressOf(params), [params])
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn()
   const range = useMemo(() => rangeOf(address, today), [address, today])
   const siteId = scope.siteId
 
