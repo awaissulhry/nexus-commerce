@@ -105,7 +105,7 @@ export function writeProblem(error: unknown): WriteProblem {
   if (error.kind === 'conflict') {
     const moved = error.code === 'version_conflict' || paths.some((path) => path.split('/').includes('version'))
     if (moved) return { key: 'problem.write.moved', reload: true, paths, messages }
-    if (/taken/i.test(error.message)) return { key: 'problem.write.codeTaken', reload: false, paths, messages }
+    if (/taken/i.test(error.english)) return { key: 'problem.write.codeTaken', reload: false, paths, messages }
     return { key: 'problem.write.state', reload: true, paths, messages: messages.length ? messages : [error.message] }
   }
   if (error.kind === 'invalid') return { key: 'problem.write.invalid', reload: false, paths, messages }

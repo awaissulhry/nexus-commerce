@@ -59,12 +59,12 @@ beforeAll(async () => {
   starts = await Promise.all([
     import('../jobs/ai-texts-retention.job.js').then((m) => m.startAiTextsRetentionCron), import('../jobs/channel-cancel-look.job.js').then((m) => m.startChannelCancelLookCron),
     import('../jobs/messages-tick.job.js').then((m) => m.startMessagesTickCron), import('../jobs/messages-retention.job.js').then((m) => m.startMessagesRetentionCron),
-    import('../jobs/messages-automation.job.js').then((m) => m.startMessagesAutomationCron), import('../jobs/messages-ebay-read.job.js').then((m) => m.startMessagesEbayReadCron),
+    import('../jobs/messages-automation.job.js').then((m) => m.startMessagesAutomationCron), import('../jobs/messages-ebay-read.job.js').then((m) => m.startMessagesEbayReadCron), import('../jobs/messages-meta-read.job.js').then((m) => m.startMessagesMetaReadCron),
     import('../jobs/price-sales.job.js').then((m) => m.startPriceSalesCron), import('../jobs/returns-desk.job.js').then((m) => m.startReturnsDeskCrons),
     // Not new, but the rebuild gave them new work.
     import('../jobs/repricing-evaluator.job.js').then((m) => m.startRepricingEvaluatorCron), import('../jobs/cert-expiry-alert.job.js').then((m) => m.startCertExpiryAlertCron),
     import('../jobs/rfm-scoring.job.js').then((m) => m.startRFMScoringCron), import('../jobs/readiness-pending.job.js').then((m) => m.startReadinessPendingCron), import('../jobs/refund-retry.job.js').then((m) => m.startRefundRetryCron),
-    import('../jobs/my-mails.job.js').then((m) => m.startMyMailsCron),
+    import('../jobs/my-mails.job.js').then((m) => m.startMyMailsCron), import('../jobs/mail-setup.job.js').then((m) => m.startMailSetupCron),
   ])
 }, 300_000)
 afterAll(async () => {
@@ -79,7 +79,7 @@ describe('🔴 with business profiles on', () => {
     for (const start of starts) start()
     for (const tick of seen.ticks) await tick()
     const [a, b] = [await runs(A), await runs(B)]
-    const names = ['ai-texts-retention', 'channel-cancel-look', 'messages-tick', 'messages-retention', 'messages-automation', 'messages-ebay-read', 'price-sales', 'returns-tick', 'returns-claims', 'shopify-returns', 'cert-expiry-alert', 'refund-retry', 'my-mails']
+    const names = ['ai-texts-retention', 'channel-cancel-look', 'messages-tick', 'messages-retention', 'messages-automation', 'messages-ebay-read', 'messages-meta-read', 'price-sales', 'returns-tick', 'returns-claims', 'shopify-returns', 'cert-expiry-alert', 'refund-retry', 'my-mails', 'mail-setup']
     for (const one of [a, b]) {
       expect(Object.keys(one)).toEqual(expect.arrayContaining(names))
       expect(Object.entries(one).filter(([, words]) => /^(FAILED|RUNNING)/.test(words))).toEqual([])

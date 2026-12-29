@@ -9,6 +9,7 @@ import { KIT_DDT_REASONS, TRANSPORT_BY } from '../../api'
 import { sendHeld, type DdtDraft, type SendDraft } from '../record-model'
 import { Frame, type DialogProps } from './Dialogs'
 import { useSay } from './parts'
+import { useDoubt } from '../../../../../lib/use-doubt'
 
 /**
  * Send kit (design rec kit "Send kit"; SCM-140): our material moves into the workshop's stock location (it stays ours,
@@ -19,6 +20,7 @@ import { useSay } from './parts'
  */
 export function SendKitDialog({ order, model, actions, draft }: DialogProps & { draft: SendDraft }) {
   const t = useT('subcontract-order')
+  const doubt = useDoubt()
   const sayWords = useSay()
   const locale = useLocale()
   const held = sendHeld(draft, order)
@@ -68,7 +70,7 @@ export function SendKitDialog({ order, model, actions, draft }: DialogProps & { 
                           </Select>
                         )}
                       </Field>
-                      <Field label={t('send.quantity', { unit: t(`uom.${line.uom}`) })} required>
+                      <Field label={t('send.quantity', { unit: t(`uom.${line.uom}`) })} required error={doubt(entry.quantity)}>
                         <Input size="sm" inputMode="decimal" value={entry.quantity} onChange={(event) => update({ quantity: event.target.value })} />
                       </Field>
                     </div>
@@ -169,7 +171,7 @@ export function SendKitDialog({ order, model, actions, draft }: DialogProps & { 
               <Field label={t('send.ddt.packages')} required>
                 <Input size="sm" inputMode="numeric" value={draft.ddt.packages} onChange={(event) => setDdt({ packages: event.target.value })} />
               </Field>
-              <Field label={t('send.ddt.weight')} required>
+              <Field label={t('send.ddt.weight')} required error={doubt(draft.ddt.grossWeightKg)}>
                 <Input size="sm" inputMode="decimal" value={draft.ddt.grossWeightKg} onChange={(event) => setDdt({ grossWeightKg: event.target.value })} suffix="kg" />
               </Field>
               <Field label={t('send.ddt.appearance')} hint={t('send.ddt.appearanceHint')}>

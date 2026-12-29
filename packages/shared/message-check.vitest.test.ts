@@ -94,6 +94,8 @@ describe('checkMessage', () => {
       expect(blocks({ text: '?' + 'a'.repeat(max - 1), route })).toEqual([])
       expect(blocks({ text: '?' + 'a'.repeat(max), route })).toEqual(['TOO_LONG'])
     }
+    // Instagram counts bytes too: 600 letters with an accent are 1,200.
+    expect([blocks({ text: 'è'.repeat(600), route: 'INSTAGRAM' }), blocks({ text: 'è'.repeat(500), route: 'INSTAGRAM' }), blocks({ text: 'è'.repeat(600), route: 'MESSENGER' })]).toEqual([['TOO_LONG'], [], []])
     expect(checkMessage({ text: 'x'.repeat(2010), route: 'EBAY' })[0].words).toBe('10 signs too long for eBay: 2,000 is the most.')
   })
 

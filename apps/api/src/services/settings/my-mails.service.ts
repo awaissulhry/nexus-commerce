@@ -67,7 +67,7 @@ export interface MyMail { id: MyMailKind; label: string; words: string; mail: bo
 export async function readMyMails(userId: string, can: (permission: string) => boolean): Promise<{ mailsLeave: boolean; items: MyMail[] }> {
   const rows = await prisma.notificationPreference.findMany({ where: { userId, eventType: { in: MY_MAILS.flatMap((k) => [k.row, k.old]) } }, select: { eventType: true, email: true, digestCadence: true } })
   const at = (type: string) => rows.find((row) => row.eventType === type)
-  return { mailsLeave: mailsLeave(), items: MY_MAILS.map((k) => { const now = at(k.row), before = at(k.old), forMe = can(k.need); return { id: k.id, label: k.label, words: k.words, mail: now?.email ?? false, forMe, ask: forMe && !now && !!before?.email && before.digestCadence !== 'off' } }) }
+  return { mailsLeave: await mailsLeave(), items: MY_MAILS.map((k) => { const now = at(k.row), before = at(k.old), forMe = can(k.need); return { id: k.id, label: k.label, words: k.words, mail: now?.email ?? false, forMe, ask: forMe && !now && !!before?.email && before.digestCadence !== 'off' } }) }
 }
 /** Also the "No" to the old choice stands here, so it is asked once. From now on: what came before is not told. */
 export async function saveMyMail(userId: string, id: unknown, mail: boolean, can: (permission: string) => boolean, now = new Date()): Promise<{ error: string } | null> {
@@ -96,7 +96,7 @@ const html = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '
 /** One look for the business in context (jobs/my-mails.job.ts, every 10 minutes). Answers what went out. */
 export async function sendMyMails(now = new Date()): Promise<{ sent: number; failed: number }> {
   const out = { sent: 0, failed: 0 }
-  if (!mailsLeave()) return out
+  if (!(await mailsLeave())) return out
   const workspaceId = workspaceIdForQuery()
   for (const kind of MY_MAILS) {
     const rows = await prisma.notificationPreference.findMany({

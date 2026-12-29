@@ -16,7 +16,6 @@ export interface CheckDialog {
 
 export interface ChecksModel {
   readonly plans: readonly CheckPlan[] | null
-  readonly today: string | null
   readonly problem: string | null
   readonly prefix: string
   readonly tabs: readonly MachineTab[]
@@ -38,7 +37,7 @@ export function halves(plans: readonly CheckPlan[]): { readonly now: readonly Ch
 }
 
 /** The day must have come, the checker has a name, and a check that is not simply good says what was found. */
-export const ready = (dialog: CheckDialog, today: string | null, mayLock: boolean): boolean =>
-  /^\d{4}-\d{2}-\d{2}$/.test(dialog.performedOn) && (today === null || dialog.performedOn <= today) && dialog.performedBy.trim() !== '' && (dialog.outcome === 'PASSED' || dialog.remarks.trim() !== '') && (dialog.outcome !== 'FAILED' || mayLock)
+export const ready = (dialog: CheckDialog, mayLock: boolean): boolean =>
+  /^\d{4}-\d{2}-\d{2}$/.test(dialog.performedOn) && dialog.performedOn <= dialog.plan.today && dialog.performedBy.trim() !== '' && (dialog.outcome === 'PASSED' || dialog.remarks.trim() !== '') && (dialog.outcome !== 'FAILED' || mayLock)
 
 export const problemOf = (error: unknown): string => (!isApiError(error) || error.kind === 'unavailable' ? 'problem.offline' : error.kind === 'forbidden' ? 'problem.mayNot' : 'problem.failed')

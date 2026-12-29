@@ -1,7 +1,7 @@
 /**
  * Messages, every minute, per business: sends the queue missed, messages whose process died in the middle ("Not sure it went
- * out", never a second send), snoozes that ended, and messages of older releases without a chat. Starts only with
- * NEXUS_ENABLE_MESSAGES=1; with the routes shut (NEXUS_MESSAGES_LIVE_ROUTES) nothing it does reaches a buyer.
+ * out", never a second send), snoozes that ended, and messages of older releases without a chat. NEXUS_ENABLE_MESSAGES=0 stops
+ * it; while "Answers from Nexus go out" is off for a channel (message-ways.ts) nothing it does reaches a buyer there.
  */
 import cron from '../lib/cron/clustered.js'
 import { recordCronRun } from '../utils/cron-observability.js'

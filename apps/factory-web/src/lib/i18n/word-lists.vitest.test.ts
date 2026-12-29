@@ -111,6 +111,33 @@ describe('the word lists in the browser', () => {
     expect(asked).toEqual(['en/undo', 'en/window-shell', 'en/scroll-hint'])
   })
 
+  it('the lists of a pack come as one file; one that the pack has not got is asked for by itself', async () => {
+    const { FLOOR_PACK } = await import('../../floor/tasks/routes')
+    const lists = await browser()
+    const pack = { name: 'floor', language: 'en', lists: [...FLOOR_PACK, 'undo'] }
+    new Function('self', 'fetch', askingLine(wordsVersion(), ['en/scroll-hint'], [pack]))(globalThis, fetch)
+    expect(lists.namedByThePage()).toHaveLength(FLOOR_PACK.length + 2)
+    await lists.loadLists(lists.namedByThePage())
+    expect(asked).toEqual(['en/scroll-hint', 'en/~floor', 'en/undo'])
+    for (const list of FLOOR_PACK) expect(lists.readList('en', list), list).toEqual(CATALOGUE.en[list])
+    expect(lists.readList('en', 'undo')).toEqual(CATALOGUE.en.undo)
+  })
+
+  it('a pack in a language that the page did not name is one question too; what is here or on its way is not asked again', async () => {
+    const { FLOOR_PACK } = await import('../../floor/tasks/routes')
+    const lists = await browser()
+    lists.askPack('it', 'floor', FLOOR_PACK)
+    lists.askPack('it', 'floor', FLOOR_PACK)
+    await lists.loadLists(FLOOR_PACK.map((list) => `it/${list}`))
+    expect(asked).toEqual(['it/~floor'])
+    expect(lists.readList('it', 'floor')).toEqual(CATALOGUE.it.floor)
+    // A pack of another version of the app: each list is asked for by itself, as before.
+    const other = await browser()
+    other.askPack('en', 'nobody', ['undo'])
+    await other.loadLists(['en/undo'])
+    expect(asked).toEqual(['en/~nobody', 'en/undo'])
+  })
+
   it('a page speaks one language, also when a part of it searches in two', () => {
     expect(languageOfPage(['en/undo', 'en/shell', 'it/find'])).toBe('en')
     expect(languageOfPage(['it/undo', 'en/find', 'it/shell'])).toBe('it')

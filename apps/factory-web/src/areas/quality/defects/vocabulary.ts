@@ -125,9 +125,9 @@ export function vocabularyProblemOf(error: unknown): { key: string; unknown: boo
   switch (error.kind) {
     case 'conflict':
       if (paths.includes('version')) return { key: 'problem.stale', unknown: false }
-      if (/ is taken/.test(error.message)) return { key: 'problem.codeTaken', unknown: false }
-      if (/is used on/.test(error.message)) return { key: 'problem.inUse', unknown: false }
-      if (/at most/.test(error.message)) return { key: 'problem.full', unknown: false }
+      if (/ is taken/.test(error.english)) return { key: 'problem.codeTaken', unknown: false }
+      if (/is used on/.test(error.english)) return { key: 'problem.inUse', unknown: false }
+      if (/at most/.test(error.english)) return { key: 'problem.full', unknown: false }
       return { key: 'problem.conflict', unknown: false }
     case 'invalid': {
       const field = paths.map((path) => path.replace(/^body\//, '').split('/')[0]!).find((name) => ['code', 'process', 'labelIt', 'labelEn', 'labelI18n', 'usableShare', 'sortOrder'].includes(name))

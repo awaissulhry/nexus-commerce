@@ -66,18 +66,17 @@ it('a full store gives up copies of what the server has, in every business, befo
 })
 
 describe('signing out', () => {
-  it('counts what is unsaved in every business of this person, and no sheet that nobody typed in', () => {
+  it('counts what is unsaved in every business of this person, and no rows of the two file pages that are closed', () => {
+    keptLong.set(`${UNSAVED}routine:x`, JSON.stringify({ steps: [1] }))
     keptLong.set(`${UNSAVED}ebay-file:IT`, JSON.stringify({ v: 1, rows: [{ _dirty: true }] }))
-    keptLong.set(`${UNSAVED}amazon-file:IT-JACKET`, JSON.stringify([{ sku: 'read only' }]))
     at('business_b')
     keptLong.set(`${UNSAVED}amazon-file:IT-JACKET`, JSON.stringify([{ sku: 'typed', _dirty: true }]))
     keptTab.set(`${UNSAVED}shopify:/x`, JSON.stringify({ draft: {} }))
     long.setItem('ff-rows-DE-PANTS', JSON.stringify([{ sku: 'old', _isNew: true }]))
-    long.setItem('ff-rows-DE-GLOVES', JSON.stringify([{ sku: 'old' }]))
     at(null)
-    expect(unsavedDrafts()).toBe(4)
+    expect(unsavedDrafts()).toBe(2)
     setBrowserUserId('ben')
-    expect(unsavedDrafts()).toBe(1)
+    expect(unsavedDrafts()).toBe(0)
   })
 
   it('takes the content of all businesses along, old names too; the taste and what another person kept stay', () => {

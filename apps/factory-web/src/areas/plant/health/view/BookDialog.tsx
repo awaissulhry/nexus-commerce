@@ -5,7 +5,7 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Spinner } from '@nexus/ui/primitives'
 import { HEALTH_LIMITS } from '@nexus/factory-domain/safety/health/rules'
 import { DateField, Modal } from '../../../../lib/i18n/ds-parts'
-import { bookHeld } from '../model'
+import { bookFrom, bookHeld } from '../model'
 import type { BookDialogState, HealthPageActions, HealthPageModel } from '../view-model'
 import { say, useWhen, useWords } from './parts'
 
@@ -42,7 +42,7 @@ export function BookDialog({ model, state, actions }: { model: HealthPageModel; 
         <p className="fw-hv-muted">{t('book.body', { count: rows.length })}</p>
         <div className="fw-hv-form-row">
           <Field label={t('book.day')} required error={at('bookedOn')}>
-            <DateField value={state.draft.on} min={model.today} onChange={(value) => set({ on: value })} ariaLabel={t('book.day')} />
+            <DateField value={state.draft.on} min={bookFrom(rows, model.today)} onChange={(value) => set({ on: value })} ariaLabel={t('book.day')} />
           </Field>
           <Field label={t('book.place')} hint={t('book.placeHint', { most: HEALTH_LIMITS.bookedPlace })} error={at('bookedPlace')}>
             <Input value={state.draft.place} maxLength={HEALTH_LIMITS.bookedPlace} onChange={(event) => set({ place: event.target.value })} />

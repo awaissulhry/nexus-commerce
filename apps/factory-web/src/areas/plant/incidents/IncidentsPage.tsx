@@ -7,12 +7,12 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import { markSeen, readCounts, readIncidents, readMachines, readPeople, readPlaces, reportIncident, showPeople, uploadPhoto, type CountsAnswer, type IncidentRow } from './api'
-import { addressOf, addressTerms, draftFromCall, incidentOfChange, incidentsCan, INCIDENTS_PATH, listQueryOf, newReportDraft, problemOf, readProblemOf, reportBody, reportHeld, INCIDENTS_BAR, reportHeldFirst, tilePress, todayIn, withAddress, type IncidentsAddress } from './model'
+import { addressOf, addressTerms, draftFromCall, incidentOfChange, incidentsCan, INCIDENTS_PATH, listQueryOf, newReportDraft, problemOf, readProblemOf, reportBody, reportHeld, INCIDENTS_BAR, reportHeldFirst, tilePress, withAddress, type IncidentsAddress } from './model'
 import type { ListState, PageNotice, Read, ReportDialogState, ShowPeople } from './view-model'
 import { HurtCallsBlock } from './hurt-calls/use-hurt-calls'
 import { RefusedBlock } from './refused/use-refused'
 import { IncidentsView } from './view/IncidentsView'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { plantDayOf } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/incidents` (SCR-210; B-W2b-149 on B-W2b-125's API; design plant.incidents): two reads with the top bar's
@@ -34,7 +34,7 @@ export function IncidentsPage() {
   const address = useMemo(() => addressOf(params), [params])
   const siteId = scope.siteId
   const companyId = session.company?.id ?? null
-  const [today] = useState(() => todayIn(SERVER_DAY_ZONE))
+  const today = plantDayOf()
 
   const [counts, setCounts] = useState<Read<CountsAnswer>>({ status: 'loading' })
   const [list, setList] = useState<Read<ListState>>({ status: 'loading' })

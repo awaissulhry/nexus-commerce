@@ -3,10 +3,12 @@ import { PERIOD_LOCK_ISSUES } from '@nexus/factory-domain/accounting/periods'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { isEveryCustomerRefusal } from '../../production/_shared/customer/model'
 import type { CountLine, CountQuery, CountRecord, CountRow, CountStatus, CountTiles } from './api'
+import type { CellSave } from './view-model'
 // N33: the filter bar above the list.
 import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { quantityInField, readQuantity, readTwoWays } from '../../../lib/typed-quantity'
 
 /**
  * Warehouse › Counts (SCR-132) — the pure rules of the list, the count record and its dialogs: what this person may do
@@ -292,26 +294,20 @@ export const typedField = (line: Pick<CountLine, 'recount'>): 'recount' | 'count
 /** The value the cell shows (what was typed, as the API wrote it). */
 export const typedValue = (line: Pick<CountLine, 'recount' | 'counted'>): string | null => (line.recount ? line.recount.quantity : line.counted)
 
-/** A quantity as the count field shows it: no thousands mark, trailing zeros dropped, the language's decimal mark. */
-export function typedText(value: string | null, locale: 'it' | 'en'): string {
-  if (value === null || value.trim() === '') return ''
-  const [whole, fraction = ''] = value.trim().split('.')
-  const kept = fraction.replace(/0+$/, '')
-  return kept ? `${whole}${locale === 'it' ? ',' : '.'}${kept}` : whole!
-}
+/** A quantity as the count field shows it, in the way the field reads it back. */
+export const typedText = (value: string | null, locale: 'it' | 'en'): string => quantityInField(value, locale)
 
 /**
- * A typed count, read in either language's way ("12,5" or "12.5"; a thousands mark is refused, not guessed): the
+ * A typed count, read in either language's way ("12,5" or "12.5"; a mark that could be for thousands is refused, not guessed): the
  * decimal the API takes, '' for "take back", or the problem's key. At most 4 decimals, never below 0; a hide no more than
  * the area it measured.
  */
 export function readCount(text: string, hideArea: string | null = null): { value: string | null; problem: string | null } {
-  const raw = text.trim().replace(/\s+/g, '')
-  if (raw === '') return { value: null, problem: null }
-  if (!/^\d+([.,]\d+)?$/.test(raw)) return { value: null, problem: 'line.problem.number' }
-  const [whole, fraction = ''] = raw.split(/[.,]/)
-  if (fraction.length > 4) return { value: null, problem: 'line.problem.decimals' }
-  const value = fraction ? `${whole}.${fraction}` : whole!
+  if (text.trim() === '') return { value: null, problem: null }
+  if (readTwoWays(text)) return { value: null, problem: 'line.problem.twoWays' }
+  if (/^\s*\d+[.,]\d{5,}\s*$/.test(text)) return { value: null, problem: 'line.problem.decimals' }
+  const value = readQuantity(text)
+  if (value === null) return { value: null, problem: 'line.problem.number' }
   if (hideArea !== null && Number(value) > Number(hideArea)) return { value: null, problem: 'line.problem.hideArea' }
   return { value, problem: null }
 }
@@ -440,6 +436,18 @@ export function readProblem(error: unknown): string {
   if (error.kind === 'not_found') return 'problem.gone'
   return 'problem.read'
 }
+
+/** A number whose answer was lost and that the count shows now was saved: "no connection, try again" is not true any more. */
+export function settledCells(cells: Readonly<Record<string, CellSave>>, lines: readonly CountLine[] | null): Readonly<Record<string, CellSave>> {
+  const settled = (lines ?? []).filter((line) => {
+    const cell = cells[line.id]
+    return cell?.state === 'failed' && cell.sent !== undefined && sameQuantity(cell.sent, typedValue(line))
+  })
+  return settled.length === 0 ? cells : { ...cells, ...Object.fromEntries(settled.map((line) => [line.id, { state: 'saved' as const }])) }
+}
+
+/** A step whose answer was lost, taken when the count stood at `from`: it stands elsewhere now, so somebody took it. */
+export const goneOn = (from: CountStatus | null, now: CountStatus | null): boolean => from !== null && now !== null && from !== now
 
 /** Live: a count's own events and the stock moves its apply posts. */
 export const COUNT_EVENTS = ['inventory.count_changed', 'inventory.count_recorded', 'inventory.count_applied', 'inventory.count_signed_off'] as const

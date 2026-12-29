@@ -25,7 +25,7 @@ export const ruleAlerts: Source = async ({ caller, viewer }) =>
     const { rows, complete } = capped(mine, SOURCE_LIMIT)
     const candidates: AttentionCandidate[] = rows.map((row) => {
       const facts = (row.facts && typeof row.facts === 'object' && !Array.isArray(row.facts) ? row.facts : {}) as Record<string, unknown>
-      const due = typeof facts.dueDate === 'string' ? facts.dueDate : typeof facts.promiseDate === 'string' ? facts.promiseDate : null
+      const due = typeof facts.dueDate === 'string' ? facts.dueDate : typeof facts.promiseDate === 'string' ? facts.promiseDate : typeof facts.dueOn === 'string' ? facts.dueOn : null
       const assignedToMe = row.assignedToId === viewer.personId
       return {
         kind: 'RULE_ALERT',

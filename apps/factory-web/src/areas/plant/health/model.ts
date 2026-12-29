@@ -17,6 +17,7 @@ import {
 } from '@nexus/factory-domain/safety/health/rules'
 import type { Tone } from '@nexus/ui/primitives'
 import type { HealthPlan, JudgementBody, JudgementFilter, PlanBody, PlanItem, Proposal, VisitQuery, VisitRow } from './api'
+import { dayAtPlant } from '../../../lib/i18n/clock'
 
 /**
  * Plant › Health & safety › Health surveillance (SCR-212; B-W2b-148), pure: who may do what, the page's address (the tiles, the
@@ -197,12 +198,15 @@ export interface BookDraft {
 
 export const newBookDraft = (): BookDraft => ({ on: '', place: '' })
 
+/** The first day a visit of these people can be booked for: today where the day is furthest on. */
+export const bookFrom = (rows: readonly Pick<VisitRow, 'employee'>[], today: string): string => rows.map((row) => dayAtPlant(row.employee.siteId, today)).sort().at(-1) ?? today
+
 /** Mark booked: a day from today on, a place of at most 200 characters; at most 100 visits at once. */
 export function bookHeld(rows: readonly VisitRow[], draft: BookDraft, today: string): Words | null {
   if (rows.length === 0) return { key: 'held.book.none' }
   if (rows.length > HEALTH_LIMITS.items) return { key: 'held.book.tooMany', params: { most: HEALTH_LIMITS.items } }
   if (!isDay(draft.on)) return { key: 'held.book.day' }
-  if (draft.on < today) return { key: 'refusal.BOOKED_IN_PAST' }
+  if (draft.on < bookFrom(rows, today)) return { key: 'refusal.BOOKED_IN_PAST' }
   if (draft.place.trim().length > HEALTH_LIMITS.bookedPlace) return { key: 'held.book.place', params: { most: HEALTH_LIMITS.bookedPlace } }
   return null
 }
@@ -223,15 +227,16 @@ export interface VisitMoveDraft {
   readonly reason: VisitCancelReason | null
 }
 
-export const newMoveDraft = (kind: VisitMoveKind, today: string, row?: Pick<VisitRow, 'dueOn' | 'booked'>): VisitMoveDraft => ({
+export const newMoveDraft = (kind: VisitMoveKind, today: string, row?: Pick<VisitRow, 'dueOn' | 'booked' | 'employee'>): VisitMoveDraft => ({
   kind,
-  day: kind === 'done' ? today : kind === 'move' ? (row?.dueOn ?? '') : kind === 'book' ? (row?.booked?.on ?? '') : '',
+  day: kind === 'done' ? dayAtPlant(row?.employee.siteId, today) : kind === 'move' ? (row?.dueOn ?? '') : kind === 'book' ? (row?.booked?.on ?? '') : '',
   place: kind === 'book' ? (row?.booked?.place ?? '') : '',
   reason: null,
 })
 
 /** What a visit's move asks before it is sent (the API's refusals said first, in words). */
-export function moveHeld(row: Pick<VisitRow, 'status' | 'dueOn'>, draft: VisitMoveDraft, today: string): Words | null {
+export function moveHeld(row: Pick<VisitRow, 'status' | 'dueOn' | 'employee'>, draft: VisitMoveDraft, listDay: string): Words | null {
+  const today = dayAtPlant(row.employee.siteId, listDay)
   if (row.status === 'DONE' || row.status === 'CANCELLED') return { key: 'refusal.VISIT_CLOSED' }
   switch (draft.kind) {
     case 'unbook':
@@ -258,6 +263,8 @@ export interface JudgementDraft {
   readonly from: 'visit' | 'person'
   readonly visitId: string | null
   readonly employeeId: string | null
+  /** The person's plant: its day is the last one a judgement can be of. */
+  readonly siteId: string | null
   readonly outcome: FitnessOutcome | null
   readonly taskLimits: string
   readonly unfitUntil: string
@@ -269,10 +276,11 @@ export const newJudgementDraft = (today: string, visit?: Pick<VisitRow, 'id' | '
   from: 'visit',
   visitId: visit?.id ?? null,
   employeeId: visit?.employee.id ?? null,
+  siteId: visit?.employee.siteId ?? null,
   outcome: null,
   taskLimits: '',
   unfitUntil: '',
-  judgedOn: today,
+  judgedOn: dayAtPlant(visit?.employee.siteId, today),
   expiresOn: '',
 })
 
@@ -280,7 +288,15 @@ export const newJudgementDraft = (today: string, visit?: Pick<VisitRow, 'id' | '
 export const clinicalWords = (text: string): string[] => clinicalWordsIn(text)
 
 /** Save judgement is held until the judgement is whole, in words; the API's own rules said before the call. */
-export function judgementHeld(draft: JudgementDraft, today: string): Words | null {
+/** The person is chosen: their plant with them, and its day where nobody chose another. */
+export const personChosen = (draft: JudgementDraft, person: { readonly employeeId: string | null; readonly visitId: string | null; readonly siteId: string | null }, today: string): JudgementDraft => ({
+  ...draft,
+  ...person,
+  judgedOn: draft.judgedOn === dayAtPlant(draft.siteId, today) ? dayAtPlant(person.siteId, today) : draft.judgedOn,
+})
+
+export function judgementHeld(draft: JudgementDraft, listDay: string): Words | null {
+  const today = dayAtPlant(draft.siteId, listDay)
   if (!draft.employeeId) return { key: draft.from === 'visit' ? 'held.judgement.visit' : 'held.judgement.person' }
   if (!draft.outcome) return { key: 'held.judgement.outcome' }
   const limits = draft.taskLimits.trim()
@@ -388,7 +404,7 @@ export interface PlanDraft {
   readonly setOn: string
 }
 
-export const planDraftOf = (plan: HealthPlan, today: string): PlanDraft => ({ frequency: plan.frequencyMonths === null ? '' : String(plan.frequencyMonths), endOfEmployment: plan.endOfEmploymentVisit, doctorId: plan.doctor?.id ?? '', setOn: today })
+export const planDraftOf = (plan: HealthPlan, listDay: string, today = dayAtPlant(plan.siteId, listDay)): PlanDraft => ({ frequency: plan.frequencyMonths === null ? '' : String(plan.frequencyMonths), endOfEmployment: plan.endOfEmploymentVisit, doctorId: plan.doctor?.id ?? '', setOn: today })
 
 const frequencyOf = (text: string): number | null => (/^\d{1,2}$/.test(text.trim()) ? Number(text.trim()) : null)
 
@@ -404,7 +420,8 @@ export function planBody(plan: HealthPlan, draft: PlanDraft): PlanBody | null {
   return body
 }
 
-export function planHeld(plan: HealthPlan, draft: PlanDraft, today: string): Words | null {
+export function planHeld(plan: HealthPlan, draft: PlanDraft, listDay: string): Words | null {
+  const today = dayAtPlant(plan.siteId, listDay)
   if (!plan.canEdit) return { key: plan.status === 'ARCHIVED' ? 'refusal.PLAN_ARCHIVED' : 'held.plan.noRight' }
   const frequency = frequencyOf(draft.frequency)
   const typed = draft.frequency.trim() !== ''

@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import { Banner, Card, EmptyState, MetricStrip, SummaryTable } from '@nexus/ui/components'
-import { type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Tag } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'

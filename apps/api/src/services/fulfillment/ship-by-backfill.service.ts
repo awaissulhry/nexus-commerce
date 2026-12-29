@@ -1,5 +1,7 @@
 /**
- * Outbound T13 — POST /api/fulfillment/outbound/ship-by/backfill. The Owner runs it in production, dry run first.
+ * Outbound T13 — the ship-by day of open orders. Orders of our own shop that have none get theirs by themselves, each hour
+ * (jobs/ship-by-fill.job.ts, `onlyMissing`): no channel call, one audit row per order. The door POST
+ * /api/fulfillment/outbound/ship-by/backfill is for the other channels, dry run first.
  *
  * Open orders only (not shipped, not cancelled, not in the bin): each gets its ship-by from ship-by.ts as a fresh
  * import would give it, merged so a CHANNEL date is never replaced by a rule or an estimate.
@@ -37,6 +39,8 @@ export interface ShipByBackfillInput {
   since: Date | null
   channel: BackfillChannel | null
   limit: number
+  /** Only orders without a day: one that has a day keeps it. For the hourly job; the door does not know it. */
+  onlyMissing?: boolean
 }
 
 /** The body as the route receives it. dryRun defaults to TRUE: only an explicit false writes. */
@@ -131,7 +135,8 @@ const same = (a: ShipBy, o: OpenOrderRow) => (a.shipByDate?.getTime() ?? null) =
 type Counts = Record<string, { scanned: number; changes: number; readFailed: number; sources: Record<ShipBySource, number> }>
 const emptySources = () => Object.fromEntries(SHIP_BY_SOURCES.map((s) => [s, 0])) as Record<ShipBySource, number>
 
-export async function runShipByBackfill(input: ShipByBackfillInput, actor: string, reads: ShipByBackfillReads = gatewayShipByReads) {
+/** `actor`: the person; null = Nexus by itself. */
+export async function runShipByBackfill(input: ShipByBackfillInput, actor: string | null, reads: ShipByBackfillReads = gatewayShipByReads) {
   const where: Prisma.OrderWhereInput = {
     channel: input.channel ? input.channel : { in: [...BACKFILL_CHANNELS] },
     status: { in: [...OPEN_STATUSES] },
@@ -139,6 +144,8 @@ export async function runShipByBackfill(input: ShipByBackfillInput, actor: strin
     cancelledAt: null,
     deletedAt: null,
     ...(input.since ? { purchaseDate: { gte: input.since } } : {}),
+    // An order without a day of its own has nothing to work it out from: it is marked once and not looked at each hour.
+    ...(input.onlyMissing ? { shipByDate: null, OR: [{ shipBySource: null }, { shipBySource: { not: 'UNKNOWN' } }] } : {}),
   }
   const byChannel: Counts = {}
   const sample: Array<{ orderId: string; channel: string; channelOrderId: string; from: { shipByDate: string | null; source: string | null }; to: { shipByDate: string | null; source: ShipBySource } }> = []
@@ -183,7 +190,7 @@ export async function runShipByBackfill(input: ShipByBackfillInput, actor: strin
         let done = 0
         const audits: Prisma.AuditLogCreateManyInput[] = []
         for (const { row, to } of writes) {
-          const res = await tx.order.updateMany({ where: { id: row.id, shippedAt: null, cancelledAt: null }, data: { shipByDate: to.shipByDate, shipBySource: to.shipBySource } })
+          const res = await tx.order.updateMany({ where: { id: row.id, shippedAt: null, cancelledAt: null, ...(input.onlyMissing ? { shipByDate: null } : {}) }, data: { shipByDate: to.shipByDate, shipBySource: to.shipBySource } })
           if (res.count !== 1) continue
           done++
           audits.push({

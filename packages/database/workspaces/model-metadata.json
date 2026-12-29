@@ -6240,6 +6240,10 @@
       "fields": []
     },
     {
+      "name": "BusinessMail",
+      "fields": []
+    },
+    {
       "name": "ReviewAppConnection",
       "fields": []
     },
@@ -7682,6 +7686,10 @@
           "default": "singleton"
         }
       ]
+    },
+    {
+      "name": "AmazonMoneyAgain",
+      "fields": []
     },
     {
       "name": "AmazonReportRun",

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { BREAKDOWN_FILTERS, CHECK_PLAN_FILTERS, CHECK_RESULT_FILTERS, DIE_FILTERS, MACHINE_FILTERS, REPAIR_JOB_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { oneDay } from '../../core/today'
 import { askOnlyCaller, askOnlyClient, everyAsk } from '../../platform/list-filters/testing/ask-only'
 import { dieBar, listDies } from './dies/dies'
 import { jobBar, jobCounts, listJobs } from './jobs/jobs'
@@ -16,6 +18,7 @@ const { client } = askOnlyClient()
 const ID = '0190f0e2-6666-7000-8000-000000000001'
 const caller = askOnlyCaller(client, ['plant.view'])
 const context = caller.factoryContext as never
+const CLOCK = oneDay('2026-12-29' as BusinessDate)
 
 describe('N33 — Breakdown calls', () => {
   it('the queue, the pages and the tiles answer every field, and refuse an unknown one', async () => {
@@ -28,8 +31,8 @@ describe('N33 — Breakdown calls', () => {
     await expect(listRequests(caller, { f: 'reporter:X', limit: 10 })).rejects.toThrow(/does not know one of these filters/)
   })
   it('the Unsafe tile does not ask the bar’s own Unsafe', () => {
-    expect(callBar(context, `unsafe:no;machine:${ID}`).where).toEqual({ AND: [{ machineId: { in: [ID] } }, { OR: [{ unsafe: false }] }] })
-    expect(callBar(context, `unsafe:no;machine:${ID}`, 'unsafe').where).toEqual({ AND: [{ machineId: { in: [ID] } }] })
+    expect(callBar(context, `unsafe:no;machine:${ID}`, CLOCK).where).toEqual({ AND: [{ machineId: { in: [ID] } }, { OR: [{ unsafe: false }] }] })
+    expect(callBar(context, `unsafe:no;machine:${ID}`, CLOCK, 'unsafe').where).toEqual({ AND: [{ machineId: { in: [ID] } }] })
   })
 })
 
@@ -42,8 +45,8 @@ describe('N33 — Repair jobs', () => {
     await expect(listJobs(caller, { f: 'technician:X', limit: 10 })).rejects.toThrow(/does not know one of these filters/)
   })
   it('late is due before today and still to do; the Overdue tile does not ask the due day', () => {
-    expect(JSON.stringify(jobBar(context, 'due:late'))).toContain('"status":{"in":["NEW","PLANNED","IN_PROGRESS","WAITING_PARTS"]}')
-    expect(jobBar(context, 'due:late;priority:P1', 'due')).toEqual({ AND: [{ priority: { in: ['P1'] } }] })
+    expect(JSON.stringify(jobBar(context, 'due:late', CLOCK))).toContain('"status":{"in":["NEW","PLANNED","IN_PROGRESS","WAITING_PARTS"]}')
+    expect(jobBar(context, 'due:late;priority:P1', CLOCK, 'due')).toEqual({ AND: [{ priority: { in: ['P1'] } }] })
   })
 })
 
@@ -87,8 +90,8 @@ describe('N33 — Statutory checks', () => {
     await expect(listResults(caller, { f: 'by:x', limit: 10 })).rejects.toThrow(/does not know one of these filters/)
   })
   it('late is a plan in force; a tile does not ask the field it sets', async () => {
-    expect(JSON.stringify(planBar(context, 'due:late'))).toContain('"status":"ACTIVE"')
-    expect(planBar(context, `due:late;machine:${ID}`, 'due')).toEqual({ AND: [{ machineId: { in: [ID] } }] })
+    expect(JSON.stringify(planBar(context, 'due:late', CLOCK))).toContain('"status":"ACTIVE"')
+    expect(planBar(context, `due:late;machine:${ID}`, CLOCK, 'due')).toEqual({ AND: [{ machineId: { in: [ID] } }] })
     expect(await resultBar(client as never, context, 'reportMissing:yes', {}, 'reportMissing')).toEqual({ AND: [] })
     expect(await resultBar(client as never, context, 'reportMissing:no', {})).toEqual({ AND: [{ OR: [{ id: { notIn: [] } }] }] })
   })

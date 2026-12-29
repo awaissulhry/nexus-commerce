@@ -133,8 +133,8 @@ export type ReadyMade = (typeof READY_MADE)[number]
 const previewSchema = z.object({ rows: z.array(z.object({ name: z.string(), words: z.string() })).catch([]) }).passthrough()
 export type ReadyMadePreview = z.infer<typeof previewSchema>
 
-export const previewReadyMade = (api: ApiClient, kind: ReadyMade) => api.post('/people/units/ready-made/preview', { body: { kind }, schema: previewSchema })
-export const applyReadyMade = (api: ApiClient, kind: ReadyMade) => api.post('/people/units/ready-made/apply', { body: { kind }, idempotencyKey: newIdempotencyKey() })
+export const previewReadyMade = (api: ApiClient, kind: ReadyMade, siteId: string) => api.post('/people/units/ready-made/preview', { body: { kind, siteId }, schema: previewSchema })
+export const applyReadyMade = (api: ApiClient, kind: ReadyMade, siteId: string) => api.post('/people/units/ready-made/apply', { body: { kind, siteId }, idempotencyKey: newIdempotencyKey() })
 
 // ── a person (today's employee routes, only the fields this page shows) ───────────────────────────────────────────────────────
 

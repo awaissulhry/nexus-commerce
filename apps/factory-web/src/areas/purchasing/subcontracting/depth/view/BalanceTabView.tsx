@@ -33,6 +33,7 @@ import {
 } from '../model'
 import { ActLine } from '../../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../../lib/undo/stays'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import { counted } from '@nexus/factory-domain/product/units/words'
 import '../depth.css'
 
@@ -261,6 +262,7 @@ function LockReasonField({ value, onChange }: { value: string; onChange: (value:
 
 function DeclareDialog({ draft, balance, model, actions }: { draft: DeclareDraft; balance: OrderBalance; model: BalanceModel; actions?: BalanceActions }) {
   const t = useT(DEPTH)
+  const doubt = useDoubt()
   const sayWords = useSay()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -299,7 +301,7 @@ function DeclareDialog({ draft, balance, model, actions }: { draft: DeclareDraft
               <p className="fw-by-hint">{t('balance.declare.lineOpen', { open: amount(line.open, line.uom), sent: amount(line.sent, line.uom) })}</p>
               <div className="fw-by-fields">
                 {(['used', 'returned', 'scrapped'] as const).map((field) => (
-                  <Field key={field} label={t(`balance.rung.${field}`)} hint={field === 'returned' ? t('balance.declare.returnedHint', { back: amount(line.backInOurPlaces, line.uom) }) : undefined}>
+                  <Field key={field} label={t(`balance.rung.${field}`)} hint={field === 'returned' ? t('balance.declare.returnedHint', { back: amount(line.backInOurPlaces, line.uom) }) : undefined} error={doubt(entry[field])}>
                     <Input size="sm" inputMode="decimal" aria-label={t('balance.declare.fieldOf', { what: t(`balance.rung.${field}`), line: line.seq })} value={entry[field]} suffix={unit} onChange={(event) => setLine(entry.kitLineId, field, event.target.value)} />
                   </Field>
                 ))}
@@ -337,6 +339,7 @@ function DeclareDialog({ draft, balance, model, actions }: { draft: DeclareDraft
 
 function AdjustDialog({ draft, balance, model, actions }: { draft: AdjustDraft; balance: OrderBalance; model: BalanceModel; actions?: BalanceActions }) {
   const t = useT(DEPTH)
+  const doubt = useDoubt()
   const sayWords = useSay()
   const amount = useAmount()
   const line = balance.lines.find((candidate) => candidate.kitLineId === draft.kitLineId)
@@ -364,7 +367,7 @@ function AdjustDialog({ draft, balance, model, actions }: { draft: AdjustDraft; 
         />
         <div className="fw-by-fields">
           {(['used', 'returned', 'scrapped'] as const).map((field) => (
-            <Field key={field} label={t(`balance.adjust.change.${field}`)} hint={t('balance.adjust.changeHint')}>
+            <Field key={field} label={t(`balance.adjust.change.${field}`)} hint={t('balance.adjust.changeHint')} error={doubt(draft[field])}>
               <Input size="sm" inputMode="decimal" value={draft[field]} suffix={unit} onChange={(event) => set({ [field]: event.target.value })} />
             </Field>
           ))}

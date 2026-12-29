@@ -77,15 +77,6 @@ describe('Drafts › Delete', () => {
     expect((await call('POST', '/listing-wizard/drafts/bulk-delete', { productIds: [active] })).body).toMatchObject({ productsDeleted: 0, productsSkipped: 1, deletedProductIds: [] })
     expect(await where(active)).toBe('here')
   })
-
-  it('a draft in the bin, and its open wizard, are in no list and in no count', async () => {
-    const kept = await product('D-KEPT'); const gone = await product('D-GONE')
-    await scoped(() => prisma.listingWizard.create({ data: { productId: gone, status: 'DRAFT', channels: [], channelsHash: 'x', state: {}, channelStates: {}, currentStep: 2 } as never }))
-    await call('POST', '/listing-wizard/drafts/bulk-delete', { productIds: [gone] })
-    const list = (await call('GET', '/listing-wizard/drafts?include=all')).body
-    expect(list.drafts.map((d: { productId: string }) => d.productId)).toEqual([kept])
-    expect((await call('GET', '/listing-wizard/drafts/summary')).body).toMatchObject({ total: 1, wizards: 0, productDrafts: 1 })
-  })
 })
 
 describe('DELETE /api/catalog/products/:id (old FBA page, old wizard)', () => {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import { formatDate } from '../../../../lib/i18n/format'
+import { formatDate, plainBlanks } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
@@ -284,7 +284,7 @@ function Container() {
     try {
       const accounts = new Map<string, string>()
       if (can.account) for (const row of picked) if (row.account && !accounts.has(row.account.id)) accounts.set(row.account.id, await guard('stepUp.sentence.account', () => wholeAccount(api, row.supplier.id, row.account!.id)))
-      await navigator.clipboard.writeText(bankWords(picked.map((row) => ({ ...row, amount: goesOut(row, whole, keptFrom(row)) })), accounts, { to: t('copy.to'), account: t('copy.account'), amount: t('copy.amount'), words: t('copy.words'), unknown: t('copy.unknown'), money: (amount, currency) => money(amount, currency, locale) }))
+      await navigator.clipboard.writeText(plainBlanks(bankWords(picked.map((row) => ({ ...row, amount: goesOut(row, whole, keptFrom(row)) })), accounts, { to: t('copy.to'), account: t('copy.account'), amount: t('copy.amount'), words: t('copy.words'), unknown: t('copy.unknown'), money: (amount, currency) => money(amount, currency, locale) })))
       const missing = picked.filter((row) => !row.account).length
       toast(t(missing > 0 ? 'copy.doneMissing' : can.account ? 'copy.done' : 'copy.doneCovered', { count: missing }), missing > 0 ? 'warning' : 'success')
     } catch (error) {

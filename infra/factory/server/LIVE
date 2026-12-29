@@ -1,6 +1,5 @@
-# The build that goes live by itself on a server where `auto.sh on` was said (README.md § "Finished builds by themselves").
-commit ed53098b4ec539d32b497355d02e3892b42342dc
+commit 862fb2b2eb6e5daac5f9732b22ed616d5a354fb3
 when now
-factory-api sha256:178006ab96dbb23ca860a9e45dca17ce746e01254dbd45d92e5066f5d6d14229
-factory-migrate sha256:eb342d795083a8920557541051522203d4643d36640f9962262f02884ffb74fd
-factory-web sha256:5acb63468583af28aa828f8873b96e770390b5df79fa1c445c66aa28ad21f7f1
+factory-api sha256:67f73bbd1286c21418dfbaede65f426494d0484166a975091034d19e733a5784
+factory-migrate sha256:e77dd245b2f1df90e481d6dd5ec2572cabdd762a8b304c2b778e82a416edee01
+factory-web sha256:eea798a3e0ba1b9d98eca056b4448329165a55c870b877e08d3cfd8acedbac41

@@ -5,6 +5,9 @@
  * its general texts. Every change leaves the values before and after in the history, so "Go back" can put them back as a
  * new version. Switching something off is never only a flag: what is planned stops, the drafts nobody touched go, and the
  * parcels that waited for them ship as ordered (run-store.ts, stopRuns).
+ *
+ * "Sends by itself" needs an OWNER's yes for each message (send-yes.ts). Every change of a message takes its yes away, and "Pause all"
+ * takes all of them away: after a pause Nexus makes drafts again, until an owner reads the last ones and says yes once more.
  */
 import type { Prisma } from '@prisma/client'
 import { RULE_CHANNELS, RULE_FORBIDS, RULE_KINDS, type MessageChannel, type RuleKind, type RuleScope, type SavedTexts } from '@nexus/shared/messages'
@@ -13,7 +16,8 @@ import { workspaceIdForQuery } from '../../../lib/workspace-context.js'
 import { refuse } from '../refusal.js'
 import type { RuleFacts } from './decide.js'
 import { DEFAULT_RULES, DEFAULT_TEXTS, kindOfNew, NEW_PREFIX, type RuleSettings } from './defaults.js'
-import { SENDS_BY_ITSELF, sendHeld } from './locks.js'
+import { envEnabled } from '../../../utils/env-flag.js'
+import { AUTOMATION_SWITCH, DAILY_MAX } from './locks.js'
 import { stopRuns } from './run-store.js'
 
 type Tx = Prisma.TransactionClient
@@ -28,19 +32,19 @@ export const settingsOf = (rule: Omit<StoredRule, 'texts'>): RuleSettings => ({
   kind: rule.kind as RuleKind, name: rule.name, isOn: rule.isOn, mode: rule.mode as RuleSettings['mode'], channels: rule.channels, markets: rule.markets, startsAt: rule.startsAt as RuleSettings['startsAt'], delayMinutes: rule.delayMinutes, scope: readScope(rule.scope), twoSizes: rule.twoSizes,
   waitHours: rule.waitHours, onSilence: rule.onSilence as RuleSettings['onSilence'], skipWhen: rule.skipWhen, sendFrom: rule.sendFrom, sendTo: rule.sendTo, dailyCap: rule.dailyCap,
 })
-export interface EngineRule extends RuleFacts { name: string; isOn: boolean; mode: string; dailyCap: number; onSilence: string; version: number }
+export interface EngineRule extends RuleFacts { name: string; isOn: boolean; mode: string; dailyCap: number; onSilence: string; version: number; /** An owner said yes to this message going by itself; null = drafts. */ sendYesAt: Date | null }
 const textRows = (texts: readonly { level: string; targetId: string; texts: unknown; never: boolean }[]) => texts.map((t) => ({ level: t.level, targetId: t.targetId, texts: (t.texts ?? {}) as SavedTexts, never: t.never }))
-export const engineRule = (rule: StoredRule): EngineRule => ({ ...settingsOf(rule), id: rule.id, version: rule.version, texts: textRows(rule.texts) })
+export const engineRule = (rule: StoredRule): EngineRule => ({ ...settingsOf(rule), id: rule.id, version: rule.version, sendYesAt: rule.sendYesAt, texts: textRows(rule.texts) })
 /** The rule behind an id, also one that stands only in defaults.ts. */
 export async function readRule(id: string): Promise<EngineRule | null> {
   const kind = kindOfNew(id)
-  if (kind) return { ...DEFAULT_RULES[kind], id, version: 0, texts: [{ level: 'ALL', targetId: '', texts: DEFAULT_TEXTS[kind], never: false }] }
+  if (kind) return { ...DEFAULT_RULES[kind], id, version: 0, sendYesAt: null, texts: [{ level: 'ALL', targetId: '', texts: DEFAULT_TEXTS[kind], never: false }] }
   const rule = await prisma.messageRule.findFirst({ where: { id, deletedAt: null }, include: { texts: true } })
   return rule && engineRule(rule)
 }
 /** Stored rules, and a default one for each kind that has none. An address that is not complete is asked about first. */
-export async function readRules(): Promise<EngineRule[]> {
-  const stored = (await prisma.messageRule.findMany({ where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], include: { texts: true } })).map(engineRule)
+export async function readRules(db: Tx | typeof prisma = prisma): Promise<EngineRule[]> {
+  const stored = (await db.messageRule.findMany({ where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], include: { texts: true } })).map(engineRule)
   const missing = RULE_KINDS.filter((kind) => !stored.some((rule) => rule.kind === kind))
   const all = [...stored, ...await Promise.all(missing.map(async (kind) => (await readRule(NEW_PREFIX + kind))!))]
   return all.sort((a, b) => RULE_KINDS.indexOf(a.kind) - RULE_KINDS.indexOf(b.kind))
@@ -53,8 +57,8 @@ export function readRuleInput(kind: RuleKind, input: Record<string, unknown>): P
   if ('name' in input) { const name = typeof input.name === 'string' ? input.name.trim() : ''; out.name = name && name.length <= 80 ? name : refuse('BAD_INPUT', 'Give the message a name of at most 80 signs.') }
   if ('isOn' in input) out.isOn = input.isOn === true
   if ('mode' in input) {
-    out.mode = (['INHERIT', 'DRAFT', 'SEND'] as const).find((m) => m === input.mode) ?? refuse('BAD_INPUT')
-    if (out.mode === 'SEND' && sendHeld()) refuse('SWITCH_OFF', sendHeld()!)
+    // One message can only be more careful than the page: "Drafts first" stays drafts. Going by itself is an owner's yes (send-yes.ts).
+    out.mode = (['INHERIT', 'DRAFT'] as const).find((m) => m === input.mode) ?? refuse('BAD_INPUT', 'An owner lets a message go by itself: press “Sends by itself” on top of the page.')
   }
   if ('channels' in input) {
     out.channels = RULE_CHANNELS.filter((c) => list(input.channels).includes(c))
@@ -123,7 +127,9 @@ export async function saveRule(id: string, input: Record<string, unknown>, actor
     const problem = problemOf(after)
     if (problem) refuse('CHECK', problem)
     if (after.name !== before.name) await nameIsFree(tx, after.name, id)
-    const { count } = await tx.messageRule.updateMany({ where: { id, version: row.version }, data: { ...data(after), version: row.version + 1, updatedBy: actor } as never })
+    // What an owner said yes to is not what stands there any more: it makes drafts until the next yes.
+    const same = JSON.stringify({ ...before, name: '' }) === JSON.stringify({ ...after, name: '' })
+    const { count } = await tx.messageRule.updateMany({ where: { id, version: row.version }, data: { ...data(after), ...(same ? {} : { sendYesAt: null }), version: row.version + 1, updatedBy: actor } as never })
     if (count === 0) refuse('VERSION')
     await history(tx, actor, id, 'message-rule.save', before, after)
     return before.isOn && !after.isOn
@@ -141,7 +147,7 @@ export async function goBack(id: string, input: Record<string, unknown>, actor: 
 
 export async function deleteRule(id: string, actor: string): Promise<void> {
   if (kindOfNew(id)) return refuse('NOT_FOUND', 'This message belongs to Nexus: switch it off instead.')
-  const { count } = await prisma.messageRule.updateMany({ where: { id, deletedAt: null }, data: { deletedAt: new Date(), isOn: false, updatedBy: actor } })
+  const { count } = await prisma.messageRule.updateMany({ where: { id, deletedAt: null }, data: { deletedAt: new Date(), isOn: false, sendYesAt: null, updatedBy: actor } })
   if (!count) refuse('NOT_FOUND', 'This message is not here any more.')
   await prisma.$transaction((tx) => history(tx, actor, id, 'message-rule.delete', null, null))
   await stopRuns({ ruleId: id }, { reason: 'RULE_OFF', words: 'This message was deleted. It ships as ordered.', actor })
@@ -149,40 +155,81 @@ export async function deleteRule(id: string, actor: string): Promise<void> {
 
 // ── The big switch and Pause all ────────────────────────────────────
 
-export interface AutomationState { automation: 'OFF' | 'DRAFT' | 'SEND'; pausedAt: Date | null; pausedBy: string | null; sendYesAt: Date | null }
-export async function readState(): Promise<AutomationState> {
-  const row = await prisma.messageSettings.findFirst({ select: { automation: true, pausedAt: true, pausedBy: true, sendYesAt: true } })
-  return row ? { ...row, automation: (['DRAFT', 'SEND'] as const).find((m) => m === row.automation) ?? 'OFF' } : { automation: 'OFF', pausedAt: null, pausedBy: null, sendYesAt: null }
+export type Mode = 'OFF' | 'DRAFT' | 'SEND'
+export interface AutomationState {
+  automation: Mode
+  pausedAt: Date | null; pausedBy: string | null; /** Why Nexus paused itself; null = a person did, or it is not paused. */ pausedWhy: string | null
+  sendYesAt: Date | null; sendYesBy: string | null
+  /** How many messages may go by themselves in one day. */
+  dailyMax: number
+  /**
+   * Chosen before the page alone decided, while the server's line was off: it never ran. A release must not start it, so it counts as Off until
+   * somebody chooses again.
+   */
+  asleep: Mode | null
 }
-async function writeState(change: Partial<AutomationState> & { sendYesBy?: string | null }, action: string, actor: string): Promise<AutomationState> {
+const STATE = { automation: true, pausedAt: true, pausedBy: true, pausedWhy: true, sendYesAt: true, sendYesBy: true, automationSetAt: true, sendDailyMax: true } as const
+const BORN: AutomationState = { automation: 'OFF', pausedAt: null, pausedBy: null, pausedWhy: null, sendYesAt: null, sendYesBy: null, dailyMax: DAILY_MAX, asleep: null }
+export async function readState(db: Tx | typeof prisma = prisma): Promise<AutomationState> {
+  const row = await db.messageSettings.findFirst({ select: STATE })
+  if (!row) return BORN
+  const { automation, automationSetAt, sendDailyMax, ...rest } = row
+  const mode = (['DRAFT', 'SEND'] as const).find((m) => m === automation) ?? 'OFF'
+  const sleeps = mode !== 'OFF' && !automationSetAt && !envEnabled(AUTOMATION_SWITCH)
+  // A yes from before this moment is no yes: nobody saw the window then.
+  return { ...rest, ...(automationSetAt ? {} : { sendYesAt: null }), dailyMax: sendDailyMax ?? DAILY_MAX, automation: sleeps ? 'OFF' : mode, asleep: sleeps ? mode : null }
+}
+
+export interface StateChange { automation?: Mode; pausedAt?: Date | null; pausedBy?: string | null; pausedWhy?: string | null; sendYesAt?: Date | null; sendYesBy?: string | null; sendDailyMax?: number; automationSetAt?: Date }
+/** The one row of the business, made when there is none, and held: two people who press at once stand in line. */
+export async function holdSettings(tx: Tx, actor: string): Promise<{ id: string; automation: string; pausedAt: Date | null; ways: unknown }> {
+  await tx.messageSettings.createMany({ data: [{ updatedBy: actor }], skipDuplicates: true })
+  const [row] = await tx.$queryRaw<{ id: string; automation: string; pausedAt: Date | null; ways: unknown }[]>`SELECT id, automation, "pausedAt", ways FROM "MessageSettings" FOR UPDATE`
+  return row
+}
+/** Writes the big switch in the transaction of the caller. */
+export async function writeStateIn(tx: Tx, change: StateChange, action: string, actor: string, about: Record<string, unknown> = {}): Promise<void> {
+  const before = await holdSettings(tx, actor)
+  await tx.messageSettings.update({ where: { id: before.id }, data: { ...change, updatedBy: actor } })
+  const written = Object.fromEntries(Object.entries(change).map(([key, value]) => [key, value instanceof Date ? value.toISOString() : value]))
+  await tx.auditLog.create({ data: { userId: actor, entityType: 'MessageSettings', entityId: workspaceIdForQuery(), action, before: { automation: before.automation, paused: !!before.pausedAt }, after: { ...about, ...written } as never } })
+}
+const NO_PAUSE = { pausedAt: null, pausedBy: null, pausedWhy: null } as const
+/** Every yes of an owner goes: what went by itself makes drafts again. */
+const NO_YES = { sendYesAt: null, sendYesBy: null } as const
+const takeYesAway = (tx: Tx) => tx.messageRule.updateMany({ where: { sendYesAt: { not: null } }, data: { sendYesAt: null } })
+
+/** Off · Drafts first. ("Sends by itself" is an owner's yes: send-yes.ts.) Going back takes the yes away: it is asked again every time. */
+export async function setMode(input: Record<string, unknown>, actor: string): Promise<AutomationState> {
+  const mode = (['OFF', 'DRAFT'] as const).find((m) => m === input.mode) ?? refuse('BAD_INPUT')
   await prisma.$transaction(async (tx) => {
-    const before = await tx.messageSettings.findFirst({ select: { id: true, automation: true, pausedAt: true } })
-    if (before) await tx.messageSettings.update({ where: { id: before.id }, data: { ...change, updatedBy: actor } })
-    else await tx.messageSettings.create({ data: { ...change, updatedBy: actor } })
-    await tx.auditLog.create({ data: { userId: actor, entityType: 'MessageSettings', entityId: workspaceIdForQuery(), action, before: { automation: before?.automation ?? 'OFF', paused: !!before?.pausedAt }, after: { ...change, pausedAt: change.pausedAt?.toISOString() ?? null, sendYesAt: change.sendYesAt?.toISOString() ?? null } as never } })
+    await writeStateIn(tx, { automation: mode, automationSetAt: new Date(), ...NO_YES, ...NO_PAUSE }, 'message-automation.mode', actor)
+    await takeYesAway(tx)
   })
+  if (mode === 'OFF') await stopRuns({}, { reason: 'PAUSED', words: 'Automatic messages were switched off. It ships as ordered.', actor })
+  else await takeBack(actor)
   return readState()
 }
 
-/** Off · Drafts first · Sends by itself. The last one asks a second time, and stays shut today (locks.ts). */
-export async function setMode(input: Record<string, unknown>, actor: string): Promise<AutomationState> {
-  const mode = (['OFF', 'DRAFT', 'SEND'] as const).find((m) => m === input.mode) ?? refuse('BAD_INPUT')
-  if (mode === 'SEND') {
-    const [on, drafts] = await Promise.all([prisma.messageRule.count({ where: { isOn: true, deletedAt: null, mode: { not: 'DRAFT' } } }), prisma.messageRuleRun.count({ where: { state: 'DRAFT' } })])
-    if (input.yes !== true) refuse('HELD', 'Send without your yes?', { ask: [`${on} ${on === 1 ? 'kind of message goes' : 'kinds of message go'} to buyers by ${on === 1 ? 'itself' : 'themselves'}.`, drafts === 1 ? 'The draft of today stays a draft. You send it.' : `The ${drafts} drafts of today stay drafts. You send them.`, 'A product without a text gets no message.', '“Pause all” stops everything at once.'] })
-    if (sendHeld()) refuse('SWITCH_OFF', sendHeld()!)
-    if (!SENDS_BY_ITSELF) refuse('NOT_READY')
-    return writeState({ automation: 'SEND', sendYesAt: new Date(), sendYesBy: actor }, 'message-automation.mode', actor)
-  }
-  // Going back takes the yes away: "Sends by itself" asks again every time.
-  const state = await writeState({ automation: mode, sendYesAt: null, sendYesBy: null, ...(mode === 'OFF' ? { pausedAt: null, pausedBy: null } : {}) }, 'message-automation.mode', actor)
-  if (mode === 'OFF') await stopRuns({}, { reason: 'PAUSED', words: 'Automatic messages were switched off. It ships as ordered.', actor })
-  return state
+/** From "Sends by itself" to drafts: a message in its 10 seconds is a draft again. One that has left cannot be called back. */
+async function takeBack(actor: string): Promise<void> {
+  const { takeBackAlone } = await import('./send-alone.js')
+  await takeBackAlone(actor)
 }
 
 /** Stops everything at once: nothing is planned or written, drafts nobody touched go, and waiting parcels ship as ordered. */
 export async function pauseAll(actor: string): Promise<AutomationState & { stopped: number }> {
-  const state = await writeState({ pausedAt: new Date(), pausedBy: actor }, 'message-automation.pause', actor)
-  return { ...state, stopped: await stopRuns({}, { reason: 'PAUSED', words: 'You paused all messages. It ships as ordered.', actor }) }
+  // The word first, then the messages: what is being sent at this moment reads the word right before the wire (gate.ts).
+  await prisma.$transaction((tx) => writeStateIn(tx, { pausedAt: new Date(), pausedBy: actor, pausedWhy: null }, 'message-automation.pause', actor))
+  const stopped = await stopRuns({}, { reason: 'PAUSED', words: 'You paused all messages. It ships as ordered.', actor })
+  return { ...await readState(), stopped }
 }
-export const resumeAll = (actor: string): Promise<AutomationState> => writeState({ pausedAt: null, pausedBy: null }, 'message-automation.resume', actor)
+/** Goes on, always with drafts first: "Sends by itself" needs an owner who reads the last drafts and says yes again. */
+export async function resumeAll(actor: string): Promise<AutomationState> {
+  await prisma.$transaction(async (tx) => {
+    const now = await readState(tx)
+    await writeStateIn(tx, { ...NO_PAUSE, ...(now.automation === 'SEND' ? { automation: 'DRAFT' as const, automationSetAt: new Date(), ...NO_YES } : {}) }, 'message-automation.resume', actor)
+    if (now.automation === 'SEND') await takeYesAway(tx)
+  })
+  return readState()
+}

@@ -23,9 +23,13 @@ describe('clockOf', () => {
     expect(clockOf({ ...base, channel: 'ETSY', firstInAt: new Date('2027-01-01T08:00:00Z'), answerSince: at('08:00') })?.kind).toBe('GOAL')
   })
 
-  it('Instagram: a window from the LAST message; closed is closed, not late', () => {
+  it('Instagram: a window from the LAST message; after 24 hours only by hand, after 7 days closed, never "late"', () => {
     expect(clockOf({ ...base, channel: 'INSTAGRAM', answerSince: new Date('2027-01-06T11:00:00Z'), lastInAt: new Date('2027-01-06T11:00:00Z') })).toMatchObject({ kind: 'WINDOW', tone: 'warning', words: 'Window closes in 2 h' })
-    expect(clockOf({ ...base, channel: 'INSTAGRAM', answerSince: new Date('2027-01-05T11:00:00Z'), lastInAt: new Date('2027-01-05T11:00:00Z') })).toMatchObject({ tone: 'neutral', words: 'Window closed' })
+    expect(clockOf({ ...base, channel: 'INSTAGRAM', answerSince: new Date('2027-01-05T11:00:00Z'), lastInAt: new Date('2027-01-05T11:00:00Z') })).toMatchObject({ kind: 'WINDOW', tone: 'warning', words: 'Only by hand, 5 days left' })
+    expect(clockOf({ ...base, channel: 'MESSENGER', answerSince: new Date('2026-12-31T10:00:00Z'), lastInAt: new Date('2026-12-31T10:00:00Z') })).toMatchObject({ tone: 'warning', words: 'Only by hand, 1 h left' })
+    expect(clockOf({ ...base, channel: 'INSTAGRAM', answerSince: new Date('2026-12-31T09:00:00Z'), lastInAt: new Date('2026-12-31T09:00:00Z') })).toMatchObject({ tone: 'neutral', words: 'Window closed' })
+    // WhatsApp has no wall for us: nobody answers there from Nexus.
+    expect(clockOf({ ...base, channel: 'WHATSAPP', answerSince: at('08:00') })).toMatchObject({ kind: 'GOAL', words: '23 h left' })
   })
 
   it('eBay and the shop: our own goal, never red', () => {

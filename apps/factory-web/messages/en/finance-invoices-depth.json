@@ -222,6 +222,7 @@
     "f24": "F24 code {code}",
     "deferred": "moved to a later due day: a small first half",
     "state": {
+      "LATER": "Not begun yet",
       "OPEN": "Running",
       "TO_PAY": "To pay",
       "LATE": "Late",

@@ -60,6 +60,7 @@ export const noticeOut = output({
   role: z.enum(SAFETY_ROLES),
   /** The RLS (a person of the company) or the territorial RLS (an outside contact), and the site of the appointment. */
   appointee: z.string(),
+  siteId: id().nullable(),
   site: codeName.nullable(),
   appointedFrom: z.string(),
   dueOn: z.string(),

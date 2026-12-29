@@ -6,7 +6,8 @@ import type { CameraScanner } from '@nexus/ui/floor'
 import { Banner } from '@nexus/ui/components'
 import { PhotoCapture, type CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
-import { usePhotoWords } from '../../ds-words/photo-capture'
+import { WithMessages } from '../../../record-panels/i18n'
+import { PHOTO_KIT_NAMESPACE, usePhotoWords } from '../../ds-words/photo-capture'
 import { Modal } from '../../i18n/ds-parts'
 import { formatTime } from '../../i18n/format'
 import { useLocale, useT } from '../../i18n/provider'
@@ -49,7 +50,16 @@ export interface SafetyPhotosActions {
   onRetry?: (key: string) => void
 }
 
-export function SafetyPhotos({ model, actions }: { model: SafetyPhotosModel; actions?: SafetyPhotosActions }) {
+/** It brings the words of the camera itself: the office's record forgot them, and the button read "photo.startCamera". */
+export function SafetyPhotos(props: { model: SafetyPhotosModel; actions?: SafetyPhotosActions }) {
+  return (
+    <WithMessages namespaces={[PHOTO_KIT_NAMESPACE]}>
+      <Photos {...props} />
+    </WithMessages>
+  )
+}
+
+function Photos({ model, actions }: { model: SafetyPhotosModel; actions?: SafetyPhotosActions }) {
   const t = useT(NS)
   const locale = useLocale()
   const words = usePhotoWords()

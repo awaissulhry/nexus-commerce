@@ -20,7 +20,7 @@ const EMPTY: EmailForm = { mail: '', password: '', code: '' }
 export function MyEmail({ email, hasPassword, onDone, onFailed }: { email: string; hasPassword: boolean; onDone: (words: string) => void; onFailed: (words: string) => void }) {
   const read = useRead<EmailChange>(PATH), [open, setOpen] = useState(false)
   const state = read.data, now = new Date()
-  const held = read.error ? 'It could not be read if this can be changed. Reload the page.' : !state ? 'One moment…' : !hasPassword ? 'Make a password first' : !state.mailsOn ? 'Nexus may not send mails on this server, so the new address cannot be proved' : null
+  const held = read.error ? 'It could not be read if this can be changed. Reload the page.' : !state ? 'One moment…' : !hasPassword ? 'Make a password first' : !state.mailsOn ? 'No mail can leave yet, so the new address cannot be proved. An owner sets it up in Settings, Mail' : null
   return (
     <div id="set-my-mail" className={c.mail}>
       <Field label="Your e-mail"><Input value={email} readOnly fieldClassName={s.wide} /></Field>

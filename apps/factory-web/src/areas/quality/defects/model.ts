@@ -348,7 +348,7 @@ export function problemOf(error: unknown): { key: string; unknown: boolean } {
   switch (error.kind) {
     case 'conflict': {
       if (paths.includes('version')) return { key: 'problem.stale', unknown: false }
-      const message = error.message
+      const message = error.english
       if (/ is taken/.test(message)) return { key: /retired|inactive/.test(message) ? 'problem.codeTakenRetired' : 'problem.codeTaken', unknown: false }
       if (/at most/.test(message)) return { key: 'problem.libraryFull', unknown: false }
       if (/has defects/.test(message)) return { key: 'problem.categoryHasDefects', unknown: false }

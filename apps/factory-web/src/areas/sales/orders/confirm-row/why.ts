@@ -64,9 +64,9 @@ const ANSWERED = new Set(['CONFIRMED', 'REFUSED', 'WITHDRAWN'])
  */
 export function confirmWhyOf(error: unknown, sent: SentLines, lines: readonly LineNow[]): LineWhy[] {
   if (!isApiError(error)) return []
-  if (error.kind === 'forbidden') return error.message === OTHER_PRODUCT_WORDS.NO_RIGHT.en ? [{ lineId: null, why: { key: 'cr.why.noRight' } }] : []
+  if (error.kind === 'forbidden') return error.english === OTHER_PRODUCT_WORDS.NO_RIGHT.en ? [{ lineId: null, why: { key: 'cr.why.noRight' } }] : []
   if (error.kind !== 'invalid' && error.kind !== 'conflict') return []
-  if (error.message === OTHER_PRODUCT_WORDS.NO_FREE_CODE.en) return [{ lineId: null, why: { key: 'cr.why.noCode' } }]
+  if (error.english === OTHER_PRODUCT_WORDS.NO_FREE_CODE.en) return [{ lineId: null, why: { key: 'cr.why.noCode' } }]
   const issues = error.issues.map((issue) => ({ path: issuePath(issue), message: issue.message?.trim() ?? '' })).filter((issue) => !['version', 'lastEditedBy'].includes(issue.path))
   const named = issues.some((issue) => issue.path.startsWith('stillOpen/'))
   const out = issues.flatMap(({ path, message }): LineWhy[] => {

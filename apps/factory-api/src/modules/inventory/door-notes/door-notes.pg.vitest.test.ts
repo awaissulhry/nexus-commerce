@@ -177,6 +177,9 @@ describe('the walls', () => {
     // Taken in from the note, the paper is on the delivery's own page. A note taken back takes no more photos.
     const done = await ok('owner', 'POST', '/inventory/deliveries/without-order', { siteId: A.siteA1, doorNoteId: note.id, keep: true, newSupplier: { name: 'Conceria della foto' }, lines: [{ newItem: { name: 'Filo della foto', kind: 'THREAD', uom: 'PCS' }, quantity: '1' }] }, 201)
     expect((await ok('owner', 'GET', `/inventory/receipts/${done.receipt.id}`)).receipt.ddtPhotos.map((row: Json) => row.id)).toEqual([file.id])
+    // Who sees that supplier's deliveries opens it there: the note only had a typed name, the delivery has the supplier.
+    const [receipt] = await admin(`SELECT "supplierId" FROM "GoodsReceipt" WHERE id = $1`, [done.receipt.id])
+    expect(await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: IDS.owner! }, (client) => fileRecordScope(client, A.tenant, { recordType: 'DoorNote', recordId: note.id }))).toEqual({ kind: 'customer', partyId: receipt!.supplierId })
     const again = (await ok('phone', 'POST', NOTES, WORDS, 201)).note
     await ok('phone', 'POST', `${NOTES}/${again.id}/back`, { version: again.version })
     await refused('phone', 'POST', `${NOTES}/${again.id}/photos`, photo, 409)
@@ -207,6 +210,13 @@ describe('the walls', () => {
     const scopeOf = (recordId: string) => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: IDS.owner! }, (client) => fileRecordScope(client, A.tenant, { recordType: 'DoorNote', recordId }))
     expect([await scopeOf(ofTheirs.id), await scopeOf(typed.id)]).toEqual([{ kind: 'customer', partyId: theirs }, { kind: 'customer', partyId: EVERY_PARTY_MARKER }])
     expect((await taskOf(typed.id)).assigneeId).not.toBe(IDS.oneSupplier)
+  })
+
+  it('its live message names the supplier; what is only typed names nobody, and nothing of it is copied', async () => {
+    const { note } = await ok('operator', 'POST', NOTES, { siteId: A.siteA1, supplierName: 'Seed name', supplierId: theirs, lines: [{ name: 'Cosa', quantity: '1' }] }, 201)
+    await ok('operator', 'POST', `${NOTES}/${note.id}/back`, { version: (await ok('operator', 'GET', `${NOTES}/${note.id}`)).note.version })
+    const sent = await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'inventory.door_note_changed' AND subject = $1`, [note.id])
+    expect(sent.map((row) => row.payload)).toEqual([{ noteId: note.id, supplierId: theirs }, { noteId: note.id, supplierId: theirs }])
   })
 
   it('who only receives does not end a note with other goods: nothing of that press stays', async () => {

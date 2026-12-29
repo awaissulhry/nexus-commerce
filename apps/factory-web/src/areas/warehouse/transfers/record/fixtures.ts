@@ -29,7 +29,7 @@ function page(transfer: TransferView, over: Partial<TransferRecordModel> = {}, r
 const tab = (transfer: TransferView, which: RecordTab, over: Partial<TransferRecordModel> = {}, role: RoleCase = 'owner') => page(transfer, { tab: which, ...over }, role)
 
 const SHIP: RecordDialog = { kind: 'ship', draft: { ...emptyShipDraft(DRAFT_READY), packages: '3', grossWeightKg: '48,5', trackingRef: 'VAN-DEMO-07' }, busy: false, notice: null, lines: [] }
-const RECEIVE_DRAFT = receiveDraftOf(SHIPPED)
+const RECEIVE_DRAFT = receiveDraftOf(SHIPPED, 'en')
 const RECEIVE: RecordDialog = { kind: 'receive', draft: RECEIVE_DRAFT, scan: '', scanNote: null, busy: false, notice: null, lines: [] }
 const RECEIVE_SHORT: RecordDialog = {
   kind: 'receive',

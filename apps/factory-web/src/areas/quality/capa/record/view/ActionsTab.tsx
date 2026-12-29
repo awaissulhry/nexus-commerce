@@ -15,6 +15,7 @@ import { actionEditHeld, addActionHeld, doneHeld, dueSay, emptyActionDraft } fro
 import { CellMark, personWords, useCapaWords } from '../../parts'
 import type { CapaRecordActions, CapaRecordModel } from '../view-model'
 import { ActionDrawer } from './ActionDrawer'
+import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 
 /**
  * Actions (design rec CAPA › actions, capa-actions "Corrective and preventive actions", D5–D7; QHS-096): the actions on the
@@ -49,7 +50,7 @@ export function ActionsTab({ model, record, actions }: { model: CapaRecordModel;
                 fieldClassName="fw-capa-grow"
                 aria-label={t('actions.cellDescription', { seq: data.seq })}
                 defaultValue={data.description}
-                key={`${data.id}:${data.version}`}
+                key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:description`])}`}
                 maxLength={CAPA_LIMITS.description}
                 onBlur={(event) => act.current?.onActionCell?.(data.id, 'description', event.target.value)}
               />
@@ -109,7 +110,7 @@ export function ActionsTab({ model, record, actions }: { model: CapaRecordModel;
                 aria-label={t('actions.cellDue', { seq: data.seq })}
                 defaultValue={data.dueOn}
                 min={model.today}
-                key={`${data.id}:${data.version}`}
+                key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:dueOn`])}`}
                 onBlur={(event) => act.current?.onActionCell?.(data.id, 'dueOn', event.target.value)}
               />
               <CellMark cell={model.cells[`${data.id}:dueOn`]} />

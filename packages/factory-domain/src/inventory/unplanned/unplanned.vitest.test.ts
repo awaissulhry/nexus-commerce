@@ -97,8 +97,8 @@ describe('the catalogues', () => {
     expect(holders).toEqual(['buyer', 'owner', 'warehouse'])
   })
 
-  it('declares the two events without a person or a quantity', () => {
-    expect(events.map((event) => event.type)).toEqual(['inventory.unplanned_changed', 'inventory.reception_reported'])
+  it('declares its events without a person or a quantity', () => {
+    expect(events.map((event) => event.type)).toEqual(['inventory.unplanned_changed', 'inventory.reception_reported', 'inventory.door_note_changed'])
     for (const event of events) expect(Object.keys(event.payload.shape)).not.toContain('quantity')
   })
 })

@@ -5,6 +5,7 @@ import { writeProblem, type Phrase } from '../../model'
 import type { CustomerReceiptBody } from './api'
 import type { CustomerGood } from './materials'
 import type { Part } from '../record-model'
+import { quantityInField, readQuantity, twoWaysPhrase } from '../../../../../lib/typed-quantity'
 
 /**
  * F-PT-304 (order PRODUCTION tab, 10-design §9 D3; plan §1–§2 "Customer goods can be recorded from the web") — "Record what the
@@ -59,7 +60,7 @@ export function receivePlacesOf(site: SiteOption | null | undefined): SiteOption
   return (site?.locations ?? []).filter((place) => place.status === 'ACTIVE' && order(place.kind) >= 0).sort((a, b) => order(a.kind) - order(b.kind) || a.code.localeCompare(b.code))
 }
 
-const qty = (value: number): string => (Number.isInteger(value) ? String(value) : String(Number(value.toFixed(4))))
+const qty = (value: number): string => quantityInField(value.toFixed(4), 'en')
 
 /**
  * The draft: every material still to come (pre-filled with what is still to come), or — opened from one material's row — that one;
@@ -90,9 +91,8 @@ export function receiptDraftOf(goods: readonly CustomerGood[], only: string | nu
 /** Leather received hide by hide (its material's tracking): not a customer receipt — said, and left out. */
 export const isHide = (tracking: ReadonlyMap<string, string>, line: Pick<ReceiptLine, 'itemId'>): boolean => tracking.get(line.itemId) === 'HIDE'
 
-/** A quantity above 0 with at most 4 decimals ("12", "12,5", "0.25"), as the server takes it. */
-const QUANTITY = /^\d{1,12}(?:[.,]\d{1,4})?$/
-export const quantityOk = (value: string): boolean => QUANTITY.test(value.trim()) && Number(value.trim().replace(',', '.')) > 0
+/** A quantity above 0 with at most 4 decimals ("12", "12,5", "0.25"), as the server takes it; one that could be two is asked for. */
+export const quantityOk = (value: string): boolean => Number(readQuantity(value)) > 0
 
 /** The lines the receipt sends: taken, not leather by the hide. */
 export const sentLinesOf = (draft: ReceiptDraft, tracking: ReadonlyMap<string, string>): ReceiptLine[] => draft.lines.filter((line) => line.take && !isHide(tracking, line))
@@ -104,7 +104,8 @@ export function receiptHeldOf(draft: ReceiptDraft, tracking: ReadonlyMap<string,
   if (!draft.locationId) return { key: 'productionTab.receipt.held.place' }
   const sent = sentLinesOf(draft, tracking)
   if (sent.length === 0) return { key: 'productionTab.receipt.held.nothing' }
-  if (sent.some((line) => !quantityOk(line.quantity))) return { key: 'productionTab.receipt.held.quantity' }
+  const wrong = sent.find((line) => !quantityOk(line.quantity))
+  if (wrong) return twoWaysPhrase(wrong.quantity) ?? { key: 'productionTab.receipt.held.quantity' }
   return null
 }
 
@@ -117,7 +118,7 @@ export function receiptBodyOf(order: Pick<Order, 'id' | 'partyId'>, draft: Recei
     locationId: draft.locationId,
     supplierDdtNumber: draft.ddtNumber.trim() || null,
     supplierDdtDate: draft.ddtDate || null,
-    lines: sentLinesOf(draft, tracking).map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId, quantity: line.quantity.trim().replace(',', '.'), supplierLotRef: line.lot.trim() || null })),
+    lines: sentLinesOf(draft, tracking).map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId, quantity: readQuantity(line.quantity) ?? '', supplierLotRef: line.lot.trim() || null })),
   }
 }
 

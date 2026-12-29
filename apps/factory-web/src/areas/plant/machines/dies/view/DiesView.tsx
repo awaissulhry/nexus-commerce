@@ -17,6 +17,7 @@ import type { DieCellState, DiesActions, DiesModel } from '../view-model'
 import { DieDialogs } from './DieDialogs'
 import { DIES_NAMESPACES, sayDie, useDieWords } from './words'
 import { sized } from '../../../../../lib/size'
+import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 
 export type { DiesActions, DiesModel } from '../view-model'
 export { DIES_NAMESPACES }
@@ -138,7 +139,7 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
       if (!canEdit || data.condition === 'RETIRED') return <span className="fw-pl-ellipsis">{data.rackLocation ?? '—'}</span>
       return (
         <span className="fw-pl-row">
-          <RackInput die={data} label={t('cell.rack', { die: data.code })} onSave={(next) => act.current?.onRack?.(data, next)} />
+          <RackInput key={`${data.id}${notTaken(model.cells[`${data.id}:rackLocation`])}`} die={data} label={t('cell.rack', { die: data.code })} onSave={(next) => act.current?.onRack?.(data, next)} />
           <CellMark cell={model.cells[`${data.id}:rackLocation`]} />
         </span>
       )

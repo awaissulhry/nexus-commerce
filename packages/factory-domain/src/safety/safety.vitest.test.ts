@@ -21,13 +21,13 @@ describe('the safety organisation (QHS-224, QHS-226)', () => {
   it('names the roles nobody holds today: the company’s four, each site’s two teams (a whole-company team covers every site)', () => {
     const places = [{ companyId: 'A', siteIds: ['A1', 'A2'] }]
     const held = (role: (typeof SAFETY_ROLES)[number], siteId: string | null = null, fromDate = '2020-01-01', untilDate: string | null = null) => ({ companyId: 'A', siteId, role, fromDate, untilDate })
-    const missing = missingRoles(places, [held('EMPLOYER'), held('RSPP'), held('RLST'), held('FIRST_AID', 'A1'), held('FIRE_EMERGENCY'), held('DOCTOR', null, '2020-01-01', '2026-11-02')], TODAY)
+    const missing = missingRoles(places, [held('EMPLOYER'), held('RSPP'), held('RLST'), held('FIRST_AID', 'A1'), held('FIRE_EMERGENCY'), held('DOCTOR', null, '2020-01-01', '2026-11-02')], () => TODAY)
     expect(missing).toEqual([
       { companyId: 'A', siteId: null, role: 'DOCTOR' },
       { companyId: 'A', siteId: 'A2', role: 'FIRST_AID' },
     ])
     // A term that starts tomorrow does not hold the role today.
-    expect(missingRoles(places, [held('EMPLOYER', null, '2026-11-04')], TODAY)).toContainEqual({ companyId: 'A', siteId: null, role: 'EMPLOYER' })
+    expect(missingRoles(places, [held('EMPLOYER', null, '2026-11-04')], () => TODAY)).toContainEqual({ companyId: 'A', siteId: null, role: 'EMPLOYER' })
     expect(inForce({ fromDate: TODAY, untilDate: TODAY }, TODAY)).toBe(true)
   })
 

@@ -4,5 +4,6 @@
   "mine": "Write mine",
   "theirs": "Leave theirs",
   "form": "Not saved yet. Somebody else changed this just now. It is now: {list}.",
-  "empty": "empty"
+  "empty": "empty",
+  "left": "What you typed is not written: its row left this list while you typed in it."
 }

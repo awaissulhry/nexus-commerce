@@ -7,7 +7,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useStockWords } from '../words'
 import { readCustomerWindow, sayAll, takeInFromCustomer } from './api'
-import { comesAsLot, comesShort, numberOf, staysAsked, typed } from './model'
+import { comesAsLot, comesShort, numberOf, staysAsked, typed, unread } from './model'
 import { CustomerWindow, type CustomerState } from './view/CustomerWindow'
 
 /** "It came…" of a customer's own material: read what is still to come for the order, then one command puts it in stock as theirs. */
@@ -50,7 +50,11 @@ export function useCustomerWindow({ api, onChanged }: { readonly api: ApiClient;
   const heldOf = (current: CustomerState): string | null => {
     if (!current.facts) return t('reading')
     const wrong = current.facts.lines.findIndex((line, index) => comesAsLot(line.item.tracking) && (current.came[index] ?? '').trim() !== '' && numberOf(current.came[index]!) === null)
-    if (wrong >= 0) return t('came.held.number', { thing: current.facts.lines[wrong]!.item.name })
+    if (wrong >= 0) {
+      const thing = current.facts.lines[wrong]!.item.name
+      const why = unread(current.came[wrong]!, { key: 'came.held.number', params: { thing } }, thing)
+      return t(why.key, why.params)
+    }
     if (linesOf(current).length > 0) return null
     if (!saysAll(current)) return t('came.held.nothing')
     return staysAsked(current.facts.lines, current.came).length === current.facts.lines.length ? t('customer.nothingCame') : null

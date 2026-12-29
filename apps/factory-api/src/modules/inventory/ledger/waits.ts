@@ -75,11 +75,13 @@ export async function lotsSentOn(tx: Pick<CommandTx, 'transferLine'>, lotIds: re
 export async function presentsOnShelf(tx: CommandTx, moves: readonly WaitingMove[]): Promise<(move: WaitingMove) => boolean> {
   const leaving = moves.filter((move) => move.lotId === null && move.toLocationId === null)
   if (leaving.length === 0) return () => false
-  const lines = await tx.goodsReceiptLine.findMany({
-    where: { itemId: { in: ids(leaving.map((move) => move.itemId)) }, siteId: { in: ids(leaving.map((move) => move.siteId)) }, purchaseOrderLine: { is: { noInvoice: 'GIFT' } }, receipt: { is: { status: 'POSTED' } } },
-    select: { siteId: true, itemId: true },
-    distinct: ['siteId', 'itemId'],
-  })
+  // By what they are worth, not by what their order says: goods that get a price later, for they were no present after all, lie here at 0 as before.
+  const lines = await tx.$queryRaw<{ siteId: string; itemId: string }[]>`
+    SELECT DISTINCT v."siteId", v."itemId" FROM "StockValuation" v
+      JOIN "StockMove" m ON m."tenantId" = v."tenantId" AND m.id = v."moveId"
+     WHERE v."lotId" IS NULL AND v."unitCost" = 0 AND v.quantity > 0 AND m."receiptLineId" IS NOT NULL
+       AND v."itemId" = ANY(${ids(leaving.map((move) => move.itemId))}::uuid[]) AND v."siteId" = ANY(${ids(leaving.map((move) => move.siteId))}::uuid[])
+       AND NOT EXISTS (SELECT 1 FROM "StockMove" back WHERE back."tenantId" = m."tenantId" AND back."reversalOfId" = m.id)`
   const shelves = new Set(lines.map((line) => `${line.siteId}|${line.itemId}`))
   return (move) => move.lotId === null && move.toLocationId === null && shelves.has(`${move.siteId}|${move.itemId}`)
 }

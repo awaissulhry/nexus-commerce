@@ -2,7 +2,7 @@
  * Automatic messages — the pure rules: which words, when, and whether at all. One order at a time, no database. Every
  * refusal stands here once; a new one needs its line. Invented shops, names and products only.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { blockOf, checkMessage } from '@nexus/shared/message-check'
 import { MESSAGE_LANGUAGES } from '@nexus/shared/message-language'
 import { RULE_KINDS, type SavedTexts } from '@nexus/shared/messages'
@@ -11,7 +11,7 @@ import { DEFAULT_RULES, DEFAULT_TEXTS, kindOfNew } from './defaults.js'
 import { shortName } from './compose.js'
 import { addressGapOf } from './facts.js'
 import { dayStart, momentAt, nextMoment } from './hours.js'
-import { mayGoByItself, sendHeld, shutLocks } from './locks.js'
+import { cameAt, engineHeld, mayGoByItself, sendHeld, shutLocks } from './locks.js'
 import { cellState, colourIn, fillText, firstNameOf, hashOf, joined, partsOf, sizeHelp, textFor, untilWords, type TextRow } from './rule-text.js'
 import { runAfter } from './run-store.js'
 
@@ -173,26 +173,27 @@ describe('an address that is not complete', () => {
 })
 
 describe('🔴 the four locks', () => {
-  const open = { automation: 'SEND', sendYesAt: NOW, pausedAt: null, ruleMode: 'INHERIT', route: 'EBAY' as const }
-  const env = (over: Record<string, string> = {}) => { for (const [k, v] of Object.entries({ NEXUS_ENABLE_MESSAGE_AUTOMATION_SEND: '1', NEXUS_MESSAGES_LIVE_ROUTES: 'EBAY', NEXUS_ENABLE_EBAY_MESSAGING: 'true', NEXUS_ENABLE_MESSAGES: '1', ...over })) vi.stubEnv(k, v) }
-  it('with an empty server all that can be shut is shut', () => {
-    for (const name of ['NEXUS_ENABLE_MESSAGE_AUTOMATION_SEND', 'NEXUS_MESSAGES_LIVE_ROUTES', 'NEXUS_ENABLE_EBAY_MESSAGING', 'NEXUS_ENABLE_MESSAGES']) vi.stubEnv(name, '')
-    expect(shutLocks({ ...open, automation: 'DRAFT', sendYesAt: null })).toEqual(['PAGE', 'YES', 'SERVER', 'WAY'])
-    expect(sendHeld()).toMatch(/Not yet/)
+  const rule = { isOn: true, mode: 'INHERIT', sendYesAt: NOW }
+  const open = { automation: 'SEND', sendYesAt: NOW, pausedAt: null, rule, open: true }
+  const LINES = ['NEXUS_ENABLE_MESSAGE_AUTOMATION_SEND', 'NEXUS_ENABLE_MESSAGE_AUTOMATION']
+  beforeEach(() => { for (const name of LINES) vi.stubEnv(name, '') })
+  it('as it is born, all that a person can open is shut; the server says nothing and stops nothing', () => {
+    expect(shutLocks({ automation: 'OFF', sendYesAt: null, pausedAt: null, rule: { isOn: false, mode: 'INHERIT', sendYesAt: null }, open: false })).toEqual(['PAGE', 'YES', 'WAY'])
+    expect([sendHeld(), engineHeld()]).toEqual([null, null])
   })
   it('each one alone stops it', () => {
-    env()
-    expect(shutLocks(open)).toEqual([])
-    expect(shutLocks({ ...open, automation: 'DRAFT' })).toEqual(['PAGE'])
-    expect(shutLocks({ ...open, pausedAt: NOW })).toEqual(['PAGE'])
-    expect(shutLocks({ ...open, ruleMode: 'DRAFT' })).toEqual(['PAGE'])
-    expect(shutLocks({ ...open, sendYesAt: null })).toEqual(['YES'])
-    expect(shutLocks({ ...open, route: 'EMAIL' })).toEqual(['WAY'])
-    env({ NEXUS_ENABLE_MESSAGE_AUTOMATION_SEND: '' })
-    expect(shutLocks(open)).toEqual(['SERVER'])
-    for (const name of ['NEXUS_MESSAGES_LIVE_ROUTES', 'NEXUS_ENABLE_EBAY_MESSAGING', 'NEXUS_ENABLE_MESSAGES']) { env({ [name]: '' }); expect(shutLocks(open), name).toEqual(['WAY']) }
+    expect([shutLocks(open), mayGoByItself(open, NOW)]).toEqual([[], true])
+    for (const [name, change, lock] of [
+      ['drafts first', { automation: 'DRAFT' }, 'PAGE'], ['paused', { pausedAt: NOW }, 'PAGE'], ['the message is off', { rule: { ...rule, isOn: false } }, 'PAGE'], ['this message: drafts first', { rule: { ...rule, mode: 'DRAFT' } }, 'PAGE'],
+      ['no yes', { sendYesAt: null }, 'YES'], ['no yes for this message', { rule: { ...rule, sendYesAt: null } }, 'YES'], ['the channel is off', { open: false }, 'WAY'],
+    ] as const) { expect(shutLocks({ ...open, ...change }), name).toEqual([lock]); expect(mayGoByItself({ ...open, ...change }, NOW), name).toBe(false) }
+    for (const name of LINES) for (const no of ['0', 'false', 'off']) { vi.stubEnv(name, no); expect(shutLocks(open), name).toEqual(['SERVER']); expect(sendHeld()).toMatch(/server/); vi.stubEnv(name, '') }
   })
-  it('today nothing goes by itself, also with all four open', () => { env(); expect(mayGoByItself(open)).toBe(false) })
+  it('only an order that came in after both yeses', () => {
+    expect([at(-1), NOW, at(1)].map((cameAt) => mayGoByItself(open, cameAt))).toEqual([false, true, true])
+    expect(mayGoByItself({ ...open, rule: { ...rule, sendYesAt: at(2) } }, at(1))).toBe(false)
+    expect([cameAt({ createdAt: at(1), purchaseDate: at(-3), paidAt: null }), cameAt({ createdAt: at(1), purchaseDate: null, paidAt: null })]).toEqual([at(-3), at(1)])
+  })
 })
 
 describe('small things', () => {

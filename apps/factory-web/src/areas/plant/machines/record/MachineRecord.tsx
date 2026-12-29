@@ -94,10 +94,17 @@ export function MachineRecord({ machineId }: { machineId: string }) {
   const [week, setWeek] = useState(() => weekStart(businessDate(new Date())))
   const [history, setHistory] = useState<Loaded<HistoryAnswer>>({ status: 'loading' })
   const historyTurn = useRef(0)
+  /** Nobody chose a week yet: the first one is that of the plant's own day. */
+  const ownWeek = useRef(true)
   const readWeek = useCallback(() => {
     const turn = ++historyTurn.current
     readHistory(api, machineId, week, 7)
-      .then((value) => turn === historyTurn.current && setHistory({ status: 'ready', value }))
+      .then((value) => {
+        if (turn !== historyTurn.current) return
+        const first = weekStart(businessDate(new Date(value.now), value.timeZone))
+        if (ownWeek.current && first !== week) setWeek(first)
+        else setHistory({ status: 'ready', value })
+      })
       .catch((error: unknown) => turn === historyTurn.current && setHistory({ status: 'error', problem: readProblem(error) }))
   }, [api, machineId, week])
   const [tagJob, setTagJob] = useState<Loaded<TagJob | null>>({ status: 'loading' })
@@ -382,7 +389,10 @@ export function MachineRecord({ machineId }: { machineId: string }) {
           onRemoveReason: (reason) => setRemoving((current) => (current ? { ...current, reason } : current)),
           onRemoveSubmit: () => void submitRemove(),
           onCloseRemove: () => setRemoving(null),
-          onWeek: (monday) => setWeek(monday),
+          onWeek: (monday) => {
+            ownWeek.current = false
+            setWeek(monday)
+          },
           onRetryHistory: readWeek,
           onOpenStatus: () => {
             statusKey.current = newIdempotencyKey()

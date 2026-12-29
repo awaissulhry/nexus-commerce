@@ -56,6 +56,30 @@ describe('mail', () => {
     expect(sourceView(facts({ kind: 'ETSY_MAIL', address: 'etsy-1@in.example.test', lastInAt: ago(90) }), NOW)).toMatchObject({ health: { tone: 'locked' }, send: { words: 'Only inside Etsy', locked: true } })
     expect(sourceView(facts({ kind: 'SHOP_MAIL', notSetUp: true, lastReadAt: null }), NOW)).toMatchObject({ health: { words: 'Not set up yet' }, steps: [], action: { kind: 'SETUP', words: 'Set up', held: null } })
     // Without a receiving domain the button is grey, and the row says why before the press.
-    expect(sourceView(facts({ kind: 'SHOP_MAIL', notSetUp: true, mailReady: false }), NOW)).toMatchObject({ why: expect.stringContaining('one DNS line'), action: { held: expect.stringContaining('one DNS line') } })
+    expect(sourceView(facts({ kind: 'SHOP_MAIL', notSetUp: true, mailReady: false }), NOW)).toMatchObject({ why: expect.stringContaining('Settings › Mail'), action: { held: expect.stringContaining('Settings › Mail') } })
+  })
+})
+
+describe('Instagram, Messenger, WhatsApp', () => {
+  const insta = (over: Partial<SourceFacts> = {}) => facts({ kind: 'INSTAGRAM_API', label: '@test_riders', sendOn: true, people: 0, missingRights: [], ...over })
+  const whatsApp = (over: Partial<SourceFacts> = {}) => facts({ kind: 'WHATSAPP_API', label: 'WhatsApp', hasRight: undefined, lastReadAt: null, address: 'wa-0', door: { url: 'https://api.example.test/webhooks/whatsapp/wa-0', word: 'word-0' }, ...over })
+  it('nobody can know whether Meta has checked the app: the row says so and how to try it, until more people wrote than an app has testers', () => {
+    expect(sourceView(insta(), NOW)).toMatchObject({ health: { tone: 'success' }, send: { words: 'Into Instagram', detail: '24 h, then 6 days by hand' }, why: expect.stringContaining('Meta tells no program'), steps: [{ id: 'review', by: 'PERSON', done: false }] })
+    expect(sourceView(insta({ people: 5 }), NOW)).toMatchObject({ why: null, steps: [{ done: true }] })
+  })
+  it('a key without the right, or one that ended, is said before an answer that was refused earlier', () => {
+    const refused = { lastFailureAt: ago(18), lastFailureWords: 'This person cannot be reached.' }
+    expect(sourceView(insta(refused), NOW)).toMatchObject({ health: { words: 'Answer refused 18 min ago' }, read: { words: 'Every 5 minutes' }, why: 'An answer did not go out. This person cannot be reached.' })
+    expect(sourceView(insta({ ...refused, hasRight: false, missingRights: ['instagram_manage_messages'] }), NOW)).toMatchObject({ health: { words: 'A right is missing' }, why: expect.stringContaining('instagram_manage_messages. Ads go on.'), steps: [{ id: 'right', copy: expect.stringContaining('instagram_manage_messages') }] })
+    expect(sourceView(insta({ ...refused, connectionStatus: 'needs_reauth' }), NOW)).toMatchObject({ health: { tone: 'danger', words: 'The sign-in ended' }, why: expect.stringContaining('no answer goes out') })
+  })
+  it('WhatsApp: four steps to do at Meta, no mail address, and no promise that Nexus answers there', () => {
+    expect(sourceView(whatsApp({ notSetUp: true }), NOW)).toMatchObject({ health: { tone: 'neutral', words: 'Not set up' }, why: null, steps: [], action: { kind: 'SETUP', held: null } })
+    expect(sourceView(whatsApp({ notSetUp: true, door: null }), NOW)).toMatchObject({ action: { held: expect.stringContaining('no public address') } })
+    const view = sourceView(whatsApp(), NOW)
+    expect(view).toMatchObject({ address: null, send: { words: 'Only in WhatsApp', locked: true }, why: expect.stringContaining('cannot answer them yet') })
+    expect(view.steps!.map((s) => [s.id, s.copy, s.done])).toEqual([['address', 'https://api.example.test/webhooks/whatsapp/wa-0', false], ['word', 'word-0', false], ['fields', null, false], ['test', null, false]])
+    expect(sourceView(whatsApp({ stepsDone: { verified: ago(9).toISOString() } }), NOW).steps!.map((s) => s.done)).toEqual([true, true, false, false])
+    expect(sourceView(whatsApp({ lastInAt: ago(5) }), NOW)).toMatchObject({ health: { tone: 'success', words: 'last message 5 min ago' }, why: null, read: { live: true } })
   })
 })

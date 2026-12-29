@@ -21,6 +21,7 @@ import { sentenceWords } from './words'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { CUSTOMER_APPROVED_KEYS, foldCustomerApprovals } from './model'
+import { sums } from '../../../lib/testing/sums'
 // ---- end F-PR-09
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -239,7 +240,7 @@ describe('a notification in the person’s language (PLT-152)', () => {
     expect(sentenceWords(softer, en, 'en')).toBe('Ada changed a rule at Seed A: who counts the stock may also say yes to the count')
     expect(sentenceWords({ ...softer, messageKey: 'notifications.rules.softerMany', params: { actorId: 'u1', count: 2 } }, it_, 'it')).toBe('Ada ha reso meno severe 2 regole di Seed A: guarda in Impostazioni › Regole')
     const built = new Set(['/admin/rules'])
-    expect(openAddress({ anchor: 'rule:countYes', record: softer.record, companyId: 'c1' }, built)).toBe('/admin/rules?rule=countYes')
+    expect(openAddress({ anchor: 'rule:countYes', record: softer.record, companyId: 'c1' }, built)).toBe('/admin/rules?question=countYes')
     expect(openAddress({ anchor: 'rule:changed', record: softer.record, companyId: 'c1' }, built)).toBe('/admin/rules?show=changed&when=month')
   })
 
@@ -262,7 +263,7 @@ describe('a notification in the person’s language (PLT-152)', () => {
 
   it('an amount only while the params hold it (the API drops it for a reader without the grain), in the reader’s format', () => {
     const asked = { ...base, messageKey: 'notifications.approval.quote_requested', params: { actorId: 'u1', netAmount: { $money: 'price', value: { minor: 624000, currency: 'EUR' } }, marginPct: { $money: 'margin', value: '18.25' } } }
-    expect(sentenceWords(asked, en, 'en')).toBe('Ada asks you to approve quote SO-1 (€ 6,240, margin 18.3 %)')
+    expect(sentenceWords(asked, en, 'en')).toBe(sums('Ada asks you to approve quote SO-1 (€ 6,240, margin 18.3 %)'))
     // Italian: a decimal comma; four digits take no group separator (Intl's own rule for it-IT).
     expect(sentenceWords(asked, it_, 'it')).toMatch(/^Ada ti chiede di approvare l'offerta SO-1 \(6\.?240\s€, margine 18,3 %\)$/)
     expect(sentenceWords({ ...asked, params: { actorId: 'u1' } }, en, 'en')).toBe('Ada asks you to approve quote SO-1')
@@ -327,7 +328,7 @@ describe('every design case draws in both languages with no key left on screen',
   it('money only as the API sent it: the row without the grain shows no amount', () => {
     const en = createTranslator('en', CATALOGUE.en['home-notifications']!)
     for (const row of rowsOf('no-grain')) expect(sentenceWords(row, en, 'en')).not.toMatch(/€|EUR|margin \d/)
-    expect(rowsOf('normal').map((row) => sentenceWords(row, en, 'en'))).toContain('Marta Demo asks you to approve quote Q-2026-0142 (€ 6,240, margin 18.2 %)')
+    expect(rowsOf('normal').map((row) => sentenceWords(row, en, 'en'))).toContain(sums('Marta Demo asks you to approve quote Q-2026-0142 (€ 6,240, margin 18.2 %)'))
   })
 
   it('the keys sit in ONE info icon in the list footer, never above the list', () => {

@@ -48,17 +48,17 @@ type Said = Omit<TypedPrice, 'lineId'>
 
 /** Kept beside an order written afterwards: no invoice comes for this line, and why. */
 const NO_INVOICE_ACTION = 'purchasing.noInvoice'
-/** A line that waits for its price, and one of new goods for bad ones: it gets a price when the supplier gave the money back after all. A present stays one. */
-const STILL_OPEN = { unitPrice: 0, cancelledAt: null, OR: [{ noInvoice: null }, { noInvoice: 'REPLACEMENT' }] } satisfies Prisma.PurchaseOrderLineWhereInput
+/** A line that waits for its price, and one nothing is paid for: it gets a price when an invoice comes after all. */
+const STILL_OPEN = { unitPrice: 0, cancelledAt: null } satisfies Prisma.PurchaseOrderLineWhereInput
 
-/** Every line once, each with a price above 0, or with the reason why nothing is paid for it: a price left out would say 0 for ever. `may`: said again if the person wants (new goods that are paid after all). */
+/** Every line once, each with a price above 0, or with the reason why nothing is paid for it: a price left out would say 0 for ever. `may`: said again if the person wants (goods that are paid after all). */
 function pricesOf(body: PriceAfterBody, lineIds: readonly string[], may: readonly string[] = []): Map<string, Said> {
   const issues: Issue[] = []
   const prices = new Map<string, Said>()
   body.lines.forEach((line, index) => {
     if ((!lineIds.includes(line.id) && !may.includes(line.id)) || prices.has(line.id)) issues.push({ path: `body/lines/${index}/id`, message: 'Not a thing of these goods, or twice.' })
     else if (line.noInvoice !== undefined && line.unitPrice !== undefined) issues.push({ path: `body/lines/${index}/unitPrice`, message: 'A price, or why nothing is paid: one of the two.' })
-    else if (line.noInvoice !== undefined && may.includes(line.id)) issues.push({ path: `body/lines/${index}/noInvoice`, message: 'It stands as new goods for bad ones already: it takes a price, or stays.' })
+    else if (line.noInvoice !== undefined && may.includes(line.id)) issues.push({ path: `body/lines/${index}/noInvoice`, message: 'It is said already that nothing is paid for it: it takes a price, or stays.' })
     else if ((line.noInvoice === 'REPLACEMENT') !== (line.claimId !== undefined)) issues.push({ path: `body/lines/${index}/claimId`, message: 'New goods name the claim they answer.' })
     else if (line.noInvoice === undefined && !priceIsKnown(line.unitPrice)) issues.push({ path: `body/lines/${index}/unitPrice`, message: 'A price above 0.' })
     prices.set(line.id, line.noInvoice === undefined ? { unitPrice: line.unitPrice ?? '' } : { unitPrice: '0', noInvoice: line.noInvoice, claimId: line.claimId ?? null })

@@ -12,6 +12,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { percent, unitPrice } from '../../../quotes/model'
 import type { PriceEntry, PriceListDetail } from '../../api'
 import { costMoney, entriesMatching, manageHeldKey, nextVersionHeld, priceColumnIds, pricesHeld, sortedEntries, versionToShow } from '../../model'
+import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 import '../../depth/depth.css'
 import { KindTag, PartState, useDay, useDepthWords, useValidity, useWords, VersionPill } from '../../parts'
 import type { CellState, PriceListRecordActions, PriceListRecordModel } from '../record-model'
@@ -62,7 +63,7 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
       return (
         <span className="fw-plist-price">
           <Input
-            key={`p-${data.id}-${data.unitPrice ?? ''}`}
+            key={`p-${data.id}-${data.unitPrice ?? ''}${notTaken(mark)}`}
             size="sm"
             fieldClassName="fw-plist-price-input"
             inputMode="decimal"

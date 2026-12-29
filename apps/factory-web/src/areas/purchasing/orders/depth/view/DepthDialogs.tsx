@@ -30,6 +30,7 @@ import {
 } from '../model'
 import { RequirementLaw } from './LinesDepth'
 import { useDay, useDepthSay } from './words'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import { counted } from '@nexus/factory-domain/product/units/words'
 
 const dateLocale = (locale: string) => (locale === 'it' ? 'it-IT' : 'en-GB')
@@ -110,6 +111,7 @@ function Problem({ model }: { model: OrderDepthModel }) {
 
 function ScheduleDialog({ order, model, actions, dialog }: DialogProps<'schedule'>) {
   const t = useT(DEPTH)
+  const doubt = useDoubt()
   const tb = useT('buying')
   const say = useDepthSay()
   const locale = useLocale()
@@ -138,7 +140,7 @@ function ScheduleDialog({ order, model, actions, dialog }: DialogProps<'schedule
         <div className="fw-pod-rows" role="group" aria-label={t('scheduleDialog.rowsLabel')}>
           {dialog.rows.map((row, index) => (
             <div key={index} className="fw-pod-row">
-              <Field label={t('scheduleDialog.quantity', { n: index + 1 })}>
+              <Field label={t('scheduleDialog.quantity', { n: index + 1 })} error={doubt(row.quantity)}>
                 <Input size="sm" inputMode="decimal" value={row.quantity} onChange={(event) => edit(index, 'quantity', event.target.value)} aria-describedby="fw-pod-sum" />
               </Field>
               <Field label={t('scheduleDialog.day', { n: index + 1 })}>

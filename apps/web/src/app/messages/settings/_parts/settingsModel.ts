@@ -17,7 +17,8 @@ export function stateOf(source: SourceView): RowState {
   if (!source.isOn) return { words: 'Switched off', tone: 'neutral' }
   if (tone === 'danger') return { words, tone: 'danger' }
   const open = openSteps(source)
-  if (source.action?.kind === 'SETUP') return { words, tone: 'warning' }
+  // A shop without WhatsApp needs nobody.
+  if (source.action?.kind === 'SETUP') return { words, tone: source.kind === 'WHATSAPP_API' ? 'neutral' : 'warning' }
   if (open > 0) return { words: `${open} ${open === 1 ? 'step' : 'steps'} open`, tone: 'warning' }
   if (tone === 'success') return { words: 'Works', tone: 'success' }
   if (tone === 'locked') return { words: 'Read only', tone: 'locked' }
@@ -40,7 +41,7 @@ export const waits = (source: SourceView): boolean => !!source.testAskedAt && !s
 export function readLine(source: SourceView, now: Date): string {
   const read = source.read
   if (!read || read.live) return read?.detail ?? ''
-  const at = source.address ? source.lastInAt : source.kind === 'EBAY_API' && read.words !== 'Not yet' ? source.lastReadAt : null
+  const at = source.address ? source.lastInAt : ['EBAY_API', 'INSTAGRAM_API', 'MESSENGER_API'].includes(source.kind) && read.words !== 'Not yet' ? source.lastReadAt : null
   return at ? `${source.address ? 'Last mail' : 'Last read'} ${rowTime(at, now)}` : read.detail
 }
 
@@ -55,7 +56,9 @@ export const GOAL_ROWS: readonly GoalRow[] = [
   { channel: 'EBAY', rule: 'No fixed rule', limit: null },
   { channel: 'ETSY', rule: '24 h, for Star Seller', limit: 24 },
   { channel: 'SHOPIFY', rule: 'Our own goal', limit: null },
-  { channel: 'INSTAGRAM', rule: 'Closes after 24 h', limit: 24 },
+  { channel: 'INSTAGRAM', rule: 'Free for 24 h', limit: 24 },
+  { channel: 'MESSENGER', rule: 'Free for 24 h', limit: 24 },
+  { channel: 'WHATSAPP', rule: 'Our own goal', limit: null },
 ]
 export const goalOf = (settings: Pick<MessageSettingsView, 'goals'>, channel: MessageChannel): number => settings.goals[channel] ?? DEFAULT_GOAL_HOURS
 export function goalChoices(row: GoalRow, now: number): { value: string; label: string }[] {

@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_PPE_ISSUE } from '@nexus/factory-domain/safety/ppe/permissions'
 import { gapLines, PPE_LAW, PPE_LIMITS, receiptsOf, standingIssues, type GapLine, type HeldRow, type PpeIssueKind } from '@nexus/factory-domain/safety/ppe/rules'
@@ -10,9 +10,11 @@ import { PPE_GAP_FILTERS, PPE_KIT_FILTERS } from '@nexus/factory-domain/views/fi
 import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { type GroupToday, testOnItsDay } from '../../../core/today'
+import { dayAt, safetyClock } from '../clock'
 import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { nameOf } from '../../people/employees/store'
-import { asked, assertMayAt, mayAt, officeOf, siteScope, todayOf } from '../organisation/access'
+import { asked, assertMayAt, mayAt, officeOf, siteScope } from '../organisation/access'
 import { holdingsOf, roleNeedsOf } from '../rolesheets/needs'
 import { issueWhere } from './issues'
 import { ISSUE_SELECT, personSays, RECEIPT_KIND, RECORD_ISSUE, receiptViews, wholeReceipts, wordsOf, type IssueRow } from './store'
@@ -56,12 +58,13 @@ export interface PersonGaps {
 }
 
 /** Each person against their role's kit: one read per table, whatever the number of people. */
-export async function gapsOf(client: Client, people: readonly PersonRow[], today: BusinessDate): Promise<PersonGaps[]> {
+export async function gapsOf(client: Client, people: readonly PersonRow[], sites: GroupToday): Promise<PersonGaps[]> {
+  const siteOf = new Map(people.map((person) => [person.id, person.siteId]))
   const roles = await roleNeedsOf(client, people.map((person) => person.roleSheetId).filter((id): id is string => id !== null))
   const itemIds = [...new Set([...roles.values()].flatMap((role) => role.content.kit.map((line) => line.ppeItemId)))]
   const items = itemIds.length > 0 ? new Map(((await client.ppeItem.findMany({ where: { id: { in: itemIds } }, select: ITEM_REF_SELECT })) as ItemRef[]).map((item) => [item.id, item])) : new Map<string, ItemRef>()
   const employeeIds = people.map((person) => person.id)
-  const { held } = await holdingsOf(client, employeeIds, [], itemIds, today)
+  const { held } = await holdingsOf(client, employeeIds, [], itemIds, (employeeId) => sites.of(siteOf.get(employeeId)))
   const rows =
     employeeIds.length > 0
       ? await client.ppeIssue.findMany({ where: { employeeId: { in: employeeIds } }, select: { id: true, kind: true, employeeId: true, ppeItemId: true, quantity: true, issuedAt: true, voidsId: true } })
@@ -81,7 +84,8 @@ export async function gapsOf(client: Client, people: readonly PersonRow[], today
           (itemId) => held.get(holdingKey(person.id, itemId)) ?? 0,
           standing,
           (itemId) => items.get(itemId)?.lifeMonths ?? null,
-          today,
+          sites.of(person.siteId),
+          sites.zone(person.siteId),
         ).map((line) => ({ ...line, item: itemRefView(items.get(line.ppeItemId)) }))
       : []
     return {
@@ -116,7 +120,7 @@ const inView = (entry: PersonGaps, view: GapView): boolean => view === 'all' || 
 const linesIn = (entry: PersonGaps, view: GapView) => (view === 'all' ? entry.lines : entry.lines.filter((line) => line[view] > 0))
 
 /** N33 — the filter bar of the gaps: role and site in the read, the item and the last issue once the kits are worked out. */
-export function gapBar(context: OfficeContext, term: string | undefined, today: BusinessDate) {
+export function gapBar(context: OfficeContext, term: string | undefined, sites: GroupToday) {
   const asks = asksOf(actorOf(context), PPE_GAP_FILTERS, term)
   return {
     where: filterWhere<typeof PPE_GAP_FILTERS, Prisma.EmployeeWhereInput>(PPE_GAP_FILTERS, asks, {
@@ -126,12 +130,12 @@ export function gapBar(context: OfficeContext, term: string | undefined, today: 
       site: (ask) => ({ siteId: { in: [...ask.values] } }),
     }),
     passes: (view: GapView) =>
-      rowTest<typeof PPE_GAP_FILTERS, PersonGaps>(PPE_GAP_FILTERS, asks, {
+      testOnItsDay<PersonGaps>(sites, (today) => rowTest<typeof PPE_GAP_FILTERS, PersonGaps>(PPE_GAP_FILTERS, asks, {
         role: (entry) => entry.person.roleSheetId,
         ppe: (entry) => linesIn(entry, view).map((line) => line.ppeItemId),
-        date: (entry) => (entry.lastIssueAt ? businessDate(entry.lastIssueAt) : null),
+        date: (entry) => (entry.lastIssueAt ? businessDate(entry.lastIssueAt, sites.zone(entry.person.siteId)) : null),
         site: (entry) => entry.person.siteId,
-      }, today),
+      }, today), (entry) => entry.person.siteId),
   }
 }
 
@@ -157,14 +161,14 @@ async function peopleInScope(client: Client, context: OfficeContext, query: Plac
 /** GET /safety/ppe/gaps. */
 export async function listGaps(caller: CommandCaller, query: PlaceQuery & { readonly roleSheetId?: string | undefined; readonly view?: GapView | undefined; readonly f?: string | undefined; readonly q?: string | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   const view = query.view ?? 'missing'
-  const bar = gapBar(context, query.f, today)
-  const passes = bar.passes(view)
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
+    const bar = gapBar(context, query.f, clock.sites)
+    const passes = bar.passes(view)
     const read = await peopleInScope(client, context, query, bar.where)
     const people = read.slice(0, PPE_LIMITS.people)
-    const gaps = await gapsOf(client, people, today)
+    const gaps = await gapsOf(client, people, clock.sites)
     const shown = gaps.filter((entry) => inView(entry, view) && passes(entry))
     return {
       people: shown.slice(0, PPE_LIMITS.list).map((entry) => ({
@@ -181,7 +185,7 @@ export async function listGaps(caller: CommandCaller, query: PlaceQuery & { read
       })),
       complete: read.length <= PPE_LIMITS.people && shown.length <= PPE_LIMITS.list,
       withoutRole: gaps.filter((entry) => entry.role === null).length,
-      today,
+      today: dayAt(clock, query),
       law: PPE_LAW,
     }
   })
@@ -204,15 +208,15 @@ export async function unsignedPaper(client: Client, rows: readonly IssueRow[]): 
 /** GET /safety/ppe/counts. N33: the tiles of the list on screen (`of`) count under its bar and its search, never under its own view; the other list's tile counts whole. */
 export async function ppeCounts(caller: CommandCaller, query: PlaceQuery & { readonly of?: 'gaps' | 'issues' | undefined; readonly f?: string | undefined; readonly q?: string | undefined; readonly employeeId?: string | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   const place: PlaceQuery = { companyId: query.companyId, siteId: query.siteId }
   const ofIssues = query.of === 'issues'
-  const bar = gapBar(context, ofIssues ? undefined : query.f, today)
-  const under = { missing: bar.passes('missing'), replace: bar.passes('replace') }
-  const paperAsked = ofIssues ? issueWhere(context, query, today) : issueWhere(context, place, today)
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
+    const bar = gapBar(context, ofIssues ? undefined : query.f, clock.sites)
+    const under = { missing: bar.passes('missing'), replace: bar.passes('replace') }
+    const paperAsked = ofIssues ? issueWhere(context, query, clock.sites) : issueWhere(context, place, clock.sites)
     const read = await peopleInScope(client, context, { ...place, q: ofIssues ? undefined : query.q }, bar.where)
-    const gaps = await gapsOf(client, read.slice(0, PPE_LIMITS.people), today)
+    const gaps = await gapsOf(client, read.slice(0, PPE_LIMITS.people), clock.sites)
     const paper = (await client.ppeIssue.findMany({
       where: { AND: [paperAsked.where, { method: 'PAPER', voidedBy: { none: {} } }] },
       select: ISSUE_SELECT,
@@ -223,7 +227,7 @@ export async function ppeCounts(caller: CommandCaller, query: PlaceQuery & { rea
       replacementsDue: gaps.filter((entry) => inView(entry, 'replace') && under.replace(entry)).length,
       itemsBelowMinimum: null,
       complete: read.length <= PPE_LIMITS.people,
-      today,
+      today: dayAt(clock, query),
     }
   })
 }
@@ -263,12 +267,12 @@ export async function listKits(caller: CommandCaller, query: PlaceQuery & { read
 /** GET /safety/ppe/people/:employeeId: one person's PPE card (any status: a leaver's card stays readable). */
 export async function personCard(caller: CommandCaller, employeeId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
     const person = isUuid(employeeId) ? ((await client.employee.findUnique({ where: { id: employeeId }, select: PERSON_SELECT })) as PersonRow | null) : null
     if (!person) throw new NotFoundError('Person not found.')
     assertMayAt(context, SAFETY_VIEW, person, 'Person')
-    const [gaps] = await gapsOf(client, [person], today)
+    const clock = await safetyClock(client, now)
+    const [gaps] = await gapsOf(client, [person], clock.sites)
     // Receipts at a site the caller reads (a person who moved keeps their earlier site's receipts there).
     const rows = ((await client.ppeIssue.findMany({ where: { employeeId: person.id, kind: 'ISSUE' }, select: ISSUE_SELECT })) as IssueRow[]).filter((row) => mayAt(context, SAFETY_VIEW, row))
     const leaving = await client.leaverCase.findFirst({
@@ -284,7 +288,7 @@ export async function personCard(caller: CommandCaller, employeeId: string, now:
       receipts: await receiptViews(client, context, rows),
       returned: leaving && step ? { caseId: leaving.id, status: step.status as string, doneAt: step.doneAt ? toUtcIso(step.doneAt) : null, issueId: step.recordType === RECORD_ISSUE ? step.recordId : null } : null,
       canIssue: mayAt(context, SAFETY_PPE_ISSUE, person),
-      today,
+      today: dayAt(clock, person),
       law: PPE_LAW,
     }
   })

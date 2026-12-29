@@ -6,6 +6,7 @@ import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { AlwaysState } from '../always/use-always'
 import { useBuyingWords } from '../words'
+import { useDoubt } from '../../../../lib/use-doubt'
 import '../buying-now.css'
 
 export interface AlwaysActions {
@@ -20,6 +21,7 @@ export interface AlwaysActions {
 /** "How many do you always want?" of one material: the number, up to how many, and for which colour. View only. */
 export function AlwaysWindow({ model, problem, actions }: { readonly model: AlwaysState; readonly problem: 'NUMBER' | 'UP_TO' | null; readonly actions: AlwaysActions }) {
   const t = useBuyingWords()
+  const doubt = useDoubt()
   const { numbers } = model
   const unit = numbers ? t(`uom.${numbers.item.baseUom}`) : ''
   const had = numbers?.numbers.some((entry) => (entry.colour?.id ?? null) === model.itemColourId && entry.always !== null) ?? false
@@ -61,11 +63,11 @@ export function AlwaysWindow({ model, problem, actions }: { readonly model: Alwa
               </Field>
             ) : null}
             <div className="fw-bn-two">
-              <Field label={t('alwaysWindow.always')}>
+              <Field label={t('alwaysWindow.always')} error={doubt(model.always)}>
                 <Input inputMode="decimal" suffix={unit} readOnly={!numbers.may} value={model.always} onChange={(event) => actions.onAlways(event.target.value)} />
               </Field>
               {model.byLots ? null : (
-                <Field label={t('alwaysWindow.upTo')}>
+                <Field label={t('alwaysWindow.upTo')} error={doubt(model.upTo)}>
                   <Input inputMode="decimal" suffix={unit} readOnly={!numbers.may} value={model.upTo} onChange={(event) => actions.onUpTo(event.target.value)} />
                 </Field>
               )}

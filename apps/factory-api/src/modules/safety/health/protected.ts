@@ -23,11 +23,13 @@ import {
 import { HEALTH_VISIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { onTheirDay } from '../../../core/today'
+import { dayAt, type SafetyClock, safetyClock } from '../clock'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { downloadFile, systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { roleNeedsOf } from '../rolesheets/needs'
-import { askedPeople, assertMay, dateOf, dayOf, may, officeOf, peopleScope, placeCaller, todayOf } from './access'
+import { askedPeople, assertMay, dateOf, dayOf, may, officeOf, peopleScope, placeCaller } from './access'
 import { judgementFactsOf } from './facts'
 import { copiesOf, doctorNames, PERSON_SELECT, personOut, userNames, type Client } from './store'
 
@@ -104,7 +106,8 @@ export const VISIT_READ = {
 } as const satisfies Prisma.HealthVisitSelect
 type VisitRead = Prisma.HealthVisitGetPayload<{ select: typeof VISIT_READ }>
 
-function visitRow(row: VisitRead, today: BusinessDate) {
+function visitRow(row: VisitRead, clock: SafetyClock) {
+  const today = dayAt(clock, row.employee)
   return {
     id: row.id,
     companyId: row.companyId,
@@ -137,38 +140,38 @@ export interface VisitListBody {
 }
 
 /** N33 — the filter bar of the due list. Never a person, a role or an absence. */
-export const visitBar = (context: OfficeContext, term: string | undefined, today: BusinessDate): Prisma.HealthVisitWhereInput =>
+export const visitBar = (context: OfficeContext, term: string | undefined, clock: SafetyClock): Prisma.HealthVisitWhereInput =>
   filterWhere<typeof HEALTH_VISIT_FILTERS, Prisma.HealthVisitWhereInput>(HEALTH_VISIT_FILTERS, asksOf(actorOf(context), HEALTH_VISIT_FILTERS, term), {
     status: (ask) => ({ status: { in: ask.values as VisitStatus[] } }),
     type: (ask) => ({ type: { in: ask.values as VisitType[] } }),
-    due: (ask) => dayWhere<Prisma.HealthVisitWhereInput>(ask, { today, open: { status: { in: ['DUE', 'BOOKED'] } }, column: (value) => (value ? { OR: [{ bookedOn: value }, { bookedOn: null, dueOn: value }] } : { id: { in: [] } }) }),
+    due: (ask) => onTheirDay<Prisma.HealthVisitWhereInput>(clock.sites, (ids) => ({ employee: { is: { siteId: { in: ids } } } }), (today) => dayWhere<Prisma.HealthVisitWhereInput>(ask, { today, open: { status: { in: ['DUE', 'BOOKED'] } }, column: (value) => (value ? { OR: [{ bookedOn: value }, { bookedOn: null, dueOn: value }] } : { id: { in: [] } }) })),
     site: (ask) => ({ employee: { is: { siteId: { in: [...ask.values] } } } }),
   })
 
 /** POST /safety/health/visits/list: the due list (open visits by due day, by default). */
 export async function listVisits(caller: CommandCaller, body: VisitListBody, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
+  const clock = await caller.withClient((client) => safetyClock(client, now))
   const limit = body.limit ?? HEALTH_LIMITS.list
   const where: Prisma.HealthVisitWhereInput = {
     employee: { AND: [peopleScope(context, SAFETY_HEALTH_VIEW), askedPeople(body)] },
     status: { in: [...STATUS_OF[body.status ?? 'open']] },
     ...(body.type ? { type: body.type } : {}),
     ...(body.from || body.to ? { dueOn: { ...(body.from ? { gte: dateOf(body.from) } : {}), ...(body.to ? { lte: dateOf(body.to) } : {}) } } : {}),
-    AND: [visitBar(context, body.f, today)],
+    AND: [visitBar(context, body.f, clock)],
   }
   // The rows' ids and companies first (nothing of them shown), then the views, then the values of exactly those rows.
   const found = await caller.withClient((client) => client.healthVisit.findMany({ where, orderBy: [{ dueOn: 'asc' }, { id: 'asc' }], skip: body.offset ?? 0, take: limit + 1, select: { id: true, companyId: true } }))
   const page = found.slice(0, limit)
   await recordViews(caller, context, 'safety.listHealthVisits', [...new Set(page.map((row) => row.companyId))].map((companyId) => ({ recordType: 'HEALTH_VISIT_LIST', recordId: null, employeeId: null, companyId, what: 'LIST' })))
   const rows = page.length === 0 ? [] : await caller.withClient((client) => client.healthVisit.findMany({ where: { id: { in: page.map((row) => row.id) } }, orderBy: [{ dueOn: 'asc' }, { id: 'asc' }], select: VISIT_READ }))
-  return { today, visits: rows.map((row) => visitRow(row, today)), more: found.length > limit, recorded: page.length > 0 }
+  return { today: dayAt(clock, body), visits: rows.map((row) => visitRow(row, clock)), more: found.length > limit, recorded: page.length > 0 }
 }
 
 /** POST /safety/health/visits/print: the visit list for the doctor (names, roles, visit types, risks; never a judgement). */
 export async function printVisits(caller: CommandCaller, body: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly visitIds?: readonly string[] | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
+  const clock = await caller.withClient((client) => safetyClock(client, now))
   const where: Prisma.HealthVisitWhereInput = {
     employee: { AND: [peopleScope(context, SAFETY_HEALTH_VIEW), askedPeople(body)] },
     status: { in: ['DUE', 'BOOKED'] },
@@ -179,10 +182,10 @@ export async function printVisits(caller: CommandCaller, body: { readonly compan
   const rows = found.length === 0 ? [] : await caller.withClient((client) => client.healthVisit.findMany({ where: { id: { in: found.map((row) => row.id) } }, orderBy: [{ employee: { lastName: 'asc' } }, { dueOn: 'asc' }, { id: 'asc' }], select: VISIT_READ }))
   const needs = await caller.withClient((client) => roleNeedsOf(client, rows.map((row) => row.roleSheetId ?? row.employee.roleSheetId).filter((value): value is string => value !== null)))
   return {
-    today,
+    today: dayAt(clock, body),
     visits: rows.map((row) => {
       const role = needs.get(row.roleSheetId ?? row.employee.roleSheetId ?? '')
-      return { ...visitRow(row, today), risks: role ? [...role.surveillanceNeeds, ...role.risks] : [] }
+      return { ...visitRow(row, clock), risks: role ? [...role.surveillanceNeeds, ...role.risks] : [] }
     }),
     recorded: found.length > 0,
     law: HEALTH_LAW,
@@ -192,7 +195,7 @@ export async function printVisits(caller: CommandCaller, body: { readonly compan
 /** POST /safety/health/visits/:visitId/open. */
 export async function openVisit(caller: CommandCaller, visitId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
+  const clock = await caller.withClient((client) => safetyClock(client, now))
   const known = isUuid(visitId) ? await caller.withClient((client) => client.healthVisit.findUnique({ where: { id: visitId }, select: { id: true, companyId: true, employeeId: true, employee: { select: { companyId: true, siteId: true } } } })) : null
   if (!known) throw new NotFoundError('Visit not found.')
   assertMay(context, SAFETY_HEALTH_VIEW, known.employee, 'Visit')
@@ -204,9 +207,9 @@ export async function openVisit(caller: CommandCaller, visitId: string, now: Dat
     const needs = await roleNeedsOf(client, [row.roleSheetId ?? row.employee.roleSheetId].filter((value): value is string => value !== null))
     const role = needs.get(row.roleSheetId ?? row.employee.roleSheetId ?? '')
     return {
-      today,
+      today: dayAt(clock, row.employee),
       visit: {
-        ...visitRow(row, today),
+        ...visitRow(row, clock),
         planId: row.planId,
         absenceDays: row.absenceDays,
         booked: row.bookedOn && row.bookedAt ? { on: dayOf(row.bookedOn), place: row.bookedPlace, at: row.bookedAt.toISOString(), by: row.bookedById ? { id: row.bookedById, name: users.get(row.bookedById) ?? '' } : null } : null,
@@ -270,7 +273,7 @@ const valuesOf = (row: JudgementRead) => ({ employee: personOut(row.employee), o
 /** POST /safety/health/judgements/show: the people and values of the page's rows (those the caller may see). */
 export async function showJudgements(caller: CommandCaller, body: { readonly judgementIds: readonly string[] }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
+  const clock = await caller.withClient((client) => safetyClock(client, now))
   const asked = [...new Set(body.judgementIds.filter(isUuid))]
   const known = (await caller.withClient((client) => client.fitnessJudgement.findMany({ where: { id: { in: asked } }, select: { id: true, companyId: true, employeeId: true, employee: { select: { companyId: true, siteId: true } } } }))).filter((row) => may(context, SAFETY_HEALTH_VIEW, row.employee))
   if (known.length === 0) return { judgements: [], recorded: false }
@@ -279,14 +282,14 @@ export async function showJudgements(caller: CommandCaller, body: { readonly jud
     const rows = await client.fitnessJudgement.findMany({ where: { id: { in: known.map((row) => row.id) } }, orderBy: [{ judgedOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], select: JUDGEMENT_READ })
     const currentIds = await currentIdsOf(client, rows.map((row) => row.employeeId))
     const copies = new Set((await copiesOf(client, rows.map((row) => row.id))).map((file) => file.recordId))
-    return { judgements: rows.map((row) => ({ ...judgementRow(row, currentIds, copies, today), ...valuesOf(row) })), recorded: true }
+    return { judgements: rows.map((row) => ({ ...judgementRow(row, currentIds, copies, dayAt(clock, row.employee)), ...valuesOf(row) })), recorded: true }
   })
 }
 
 /** POST /safety/health/judgements/:judgementId/open. */
 export async function openJudgement(caller: CommandCaller, judgementId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
+  const clock = await caller.withClient((client) => safetyClock(client, now))
   const known = isUuid(judgementId) ? await caller.withClient((client) => client.fitnessJudgement.findUnique({ where: { id: judgementId }, select: { id: true, companyId: true, employeeId: true, employee: { select: { companyId: true, siteId: true } } } })) : null
   if (!known) throw new NotFoundError('Judgement not found.')
   assertMay(context, SAFETY_HEALTH_VIEW, known.employee, 'Judgement')
@@ -298,9 +301,9 @@ export async function openJudgement(caller: CommandCaller, judgementId: string, 
     const users = await userNames(client, [row.voidedById])
     const doctors = await doctorNames(client, [row.doctorAppointmentId])
     return {
-      today,
+      today: dayAt(clock, row.employee),
       judgement: {
-        ...judgementRow(row, currentIds, new Set(files.map((file) => file.recordId)), today),
+        ...judgementRow(row, currentIds, new Set(files.map((file) => file.recordId)), dayAt(clock, row.employee)),
         ...valuesOf(row),
         visit: row.visit ? { id: row.visit.id, type: row.visit.type as VisitType, doneOn: row.visit.doneOn ? dayOf(row.visit.doneOn) : null } : null,
         doctor: row.doctorAppointmentId ? { id: row.doctorAppointmentId, name: doctors.get(row.doctorAppointmentId) ?? '' } : null,

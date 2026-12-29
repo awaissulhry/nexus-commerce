@@ -49,6 +49,8 @@ export const listQuartersContract = defineContract({
       /** The rule as applied (UNVERIFIED parts named). */
       rule: z.string(),
       quarters: z.array(quarterView),
+      /** Ended quarters of the years before this one that are not paid yet, oldest first, whatever year is asked. */
+      stillToPay: z.array(quarterView),
     }),
   },
 })

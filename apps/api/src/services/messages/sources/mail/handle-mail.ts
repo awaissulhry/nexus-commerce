@@ -12,7 +12,6 @@
 import { Prisma } from '@prisma/client'
 import prisma from '../../../../db.js'
 import { logger } from '../../../../utils/logger.js'
-import { envEnabled } from '../../../../utils/env-flag.js'
 import { InboundDeferred } from '../../../cx/ingress/ledger.js'
 import { threadChanged } from '../../../message-events.service.js'
 import { numberForBuyer } from '../../../orders/number-for-buyer.js'
@@ -24,7 +23,8 @@ import { mailCame } from '../source-store.js'
 import { amazonDomain, parseAmazon } from './amazon.js'
 import { isEtsy, parseEtsy } from './etsy.js'
 import { plainOf } from './mail-text.js'
-import { INBOUND_MAIL_SWITCH, type MailEventPayload } from './mail-event.js'
+import type { MailEventPayload } from './mail-event.js'
+import { readsMails } from './own-box.js'
 import type { MailInput, ParsedMail } from './parsed-mail.js'
 import { MailReadError, readMail, type ReceivedMail } from './resend-read.js'
 import { personOf, proofOf } from './sender-check.js'
@@ -147,17 +147,17 @@ async function store(source: Source, received: ReceivedMail, mail: ParsedMail, n
 const eventOf = (payload: unknown): MailEventPayload => {
   const row = (payload ?? {}) as Record<string, unknown>
   if (typeof row.emailId !== 'string' || typeof row.sourceId !== 'string') throw new Error('This row does not name a mail and an account.')
-  return { emailId: row.emailId, sourceId: row.sourceId, receivedAt: typeof row.receivedAt === 'string' ? row.receivedAt : new Date(0).toISOString() }
+  return { emailId: row.emailId, sourceId: row.sourceId, receivedAt: typeof row.receivedAt === 'string' ? row.receivedAt : new Date(0).toISOString(), ...(row.door === 'BUSINESS' ? { door: 'BUSINESS' as const } : {}) }
 }
 
 export async function handleInboundMail(payload: unknown): Promise<void> {
-  if (!envEnabled(INBOUND_MAIL_SWITCH)) throw new InboundDeferred('Reading mails is switched off. This mail waits.', HOUR)
+  if (!(await readsMails())) throw new InboundDeferred('Reading mails is switched off. This mail waits.', HOUR)
   const event = eventOf(payload)
   const source = await prisma.messageSource.findFirst({ where: { id: event.sourceId }, select: SOURCE })
   if (!source) throw new Error('The account of this mail is not here any more.')
   let received: ReceivedMail
   try {
-    received = await readMail(event.emailId)
+    received = await readMail(event.emailId, event.door)
   } catch (error) {
     if (!(error instanceof MailReadError)) throw error
     await prisma.messageSource.update({ where: { id: source.id }, data: { lastReadError: error.message } })

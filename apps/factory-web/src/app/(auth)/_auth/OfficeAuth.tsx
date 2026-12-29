@@ -6,7 +6,7 @@ import { readCookie, writeCookie } from '../../../lib/cookies'
 import { LOCALE_COOKIE } from '../../../lib/i18n/locales'
 import { SCOPE_COOKIE } from '../../../lib/session/scope-memory'
 import { forgetInAddress } from '../../../lib/links/forget-in-address'
-import { acceptInvitation, chooseRequiredPassword, confirmReset, previewInvitation, requestReset, signIn, type OpenSession, type SignInOutcome } from './auth-api'
+import { acceptInvitation, chooseRequiredPassword, confirmReset, firstPageRule, previewInvitation, requestReset, signIn, type OpenSession, type SignInOutcome } from './auth-api'
 import { signedInDestination, TENANT_COOKIE, linkAsksCode, tokenFromFragment } from './auth-model'
 import { OfficeAuthView, type AuthAction, type AuthScreen, type OfficeAuthViewModel } from './view/OfficeAuthView'
 
@@ -35,6 +35,9 @@ function firstScreen(start: AuthStart, company: string): AuthScreen {
   }
 }
 
+/** What was asked ahead for the code is used so long; later it is asked anew. */
+const READY_MS = 5 * 60_000
+
 interface Held {
   company?: string
   email?: string
@@ -45,6 +48,8 @@ interface Held {
   linkToken?: string
   /** The invitation's address, for the password rules. */
   inviteEmail?: string
+  /** `/auth/csrf`, asked while the person types the code: one way there and back less after it. */
+  ready?: { readonly at: number; readonly answer: Promise<unknown> }
   /** Where an accepted invitation's session goes. */
   opened?: OpenSession
 }
@@ -85,6 +90,8 @@ export function OfficeAuth({ start, company = '', next = null, reads = null }: {
         case 'open':
           return enter(outcome, signedInDestination(outcome, next))
         case 'code':
+          held.current.ready = { at: Date.now(), answer: api.get('/auth/csrf') }
+          held.current.ready.answer.catch(() => undefined) // asked again with the code
           return show({ kind: 'code', email, recovery: false })
         case 'change':
           held.current.resetToken = outcome.resetToken
@@ -98,7 +105,7 @@ export function OfficeAuth({ start, company = '', next = null, reads = null }: {
           return refuse(outcome.problem)
       }
     },
-    [enter, next, refuse, show],
+    [api, enter, next, refuse, show],
   )
 
   /**
@@ -117,6 +124,9 @@ export function OfficeAuth({ start, company = '', next = null, reads = null }: {
     },
     [api, show],
   )
+
+  // The rule of the first page comes while the person types (auth-api.ts openSession).
+  useEffect(() => void firstPageRule().catch(() => undefined), [])
 
   // A mailed link's first screen: its token, read once and then gone from the address bar.
   useEffect(() => {
@@ -139,9 +149,10 @@ export function OfficeAuth({ start, company = '', next = null, reads = null }: {
         wait()
         return follow(await signIn(api, action, scope))
       case 'code': {
-        const { company = '', email = '', password = '' } = held.current
+        const { company = '', email = '', password = '', ready } = held.current
+        held.current.ready = undefined
         wait()
-        return follow(await signIn(api, { company, email, password, code: action.code }, scope))
+        return follow(await signIn(api, { company, email, password, code: action.code }, scope, ready && Date.now() - ready.at < READY_MS ? ready.answer : null))
       }
       case 'recovery':
         return show({ kind: 'code', email: held.current.email ?? '', recovery: action.on })

@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
-import type { AutomationView, PreviewView, TemplateView, TestRunView, TextsView, TextWindowView } from '@nexus/shared/messages'
+import type { AutomationView, PreviewView, SendAsk, TemplateView, TestRunView, TextsView, TextWindowView } from '@nexus/shared/messages'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 
@@ -32,6 +32,8 @@ import { runDue } from './runner.js'
 import { changedTexts, gapsOf } from './text-store.js'
 import { hashOf } from './rule-text.js'
 
+/** The person on the page: an owner, or somebody who may only manage messages. */
+const who = { isOwner: true }
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const db = () => database.client
@@ -72,12 +74,13 @@ beforeAll(async () => {
   })
   app = Fastify()
   // As the workspace hook leaves a request: the person, what they may do in this business, and the business.
-  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'test-user' }, __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'test-user' }, __rbacResolved: { isOwner: who.isOwner, permissions: new Set(['messages.view', 'messages.send', 'messages.manage']) } }); withWorkspace(business, done) })
   await app.register(automation, { prefix: '/api' })
   await app.register(templates, { prefix: '/api' })
 }, 180_000)
 afterAll(async () => { vi.useRealTimers(); vi.unstubAllGlobals(); await app?.close(); await database?.close() })
 beforeEach(async () => {
+  who.isOwner = true
   model.answer = null
   model.prompts = []
   vi.unstubAllEnvs()
@@ -87,7 +90,7 @@ beforeEach(async () => {
 describe('the page', () => {
   it('an untouched business: all off, four messages from Nexus, the reasons beside what is shut', async () => {
     const view = await page()
-    expect(view.state).toMatchObject({ mode: 'OFF', pausedAt: null, sendingOn: false, engineHeld: expect.stringContaining('off'), sendHeld: expect.any(String), aiHeld: expect.any(String) })
+    expect(view.state).toMatchObject({ mode: 'OFF', pausedAt: null, sendingOn: false, engineHeld: null, sendHeld: null, pausedWhy: null, asleep: null, today: { sent: 0, most: 10, refused: 0 }, shut: [], aiHeld: expect.any(String) })
     expect(view.rules.map((r) => [r.id, r.isOn, r.numbers.sent, r.version])).toEqual([['new:SIZE_CHECK', false, 0, 0], ['new:ADDRESS_CHECK', false, 0, 0], ['new:ORDER_RECEIVED', false, 0, 0], ['new:AFTER_DELIVERY', false, 0, 0]])
     expect(view.rules[0]).toMatchObject({ products: 0, covers: [], returns: { before: null, after: null }, numbers: { changed: 0 } })
     expect(view.rules[1]).toMatchObject({ products: 3, covers: ['All products'] })
@@ -129,11 +132,21 @@ describe('the page', () => {
     expect((await call('POST', `/automation/runs/${runs.find((r) => r.orderId === b)!.id}/send`)).body).toMatchObject({ code: 'TOO_LATE', error: 'Too late for this question: the parcel ships as ordered.' })
     vi.setSystemTime(NOW)
   })
-  it('"Sends by itself" answers with four sentences first, then says that it is shut', async () => {
-    const ask = await call<{ ask: string[] }>('POST', '/automation/mode', { mode: 'SEND' })
-    expect([ask.status, ask.body.ask.length]).toEqual([409, 4])
-    expect((await call('POST', '/automation/mode', { mode: 'SEND', yes: true })).body.code).toBe('SWITCH_OFF')
-    expect((await page()).state.mode).toBe('OFF')
+  it('"Sends by itself": the window shows what there is to read, and only an owner can say yes', async () => {
+    await call('POST', '/automation/mode', { mode: 'DRAFT' })
+    await call('PATCH', '/automation/rules/new:SIZE_CHECK', { isOn: true, scope: { types: ['OUTERWEAR'] } })
+    await order()
+    await inside(async () => { await planAutomatic(NOW); await runDue(NOW) })
+    const { status, body: ask } = await call<SendAsk>('GET', '/automation/send-ask')
+    expect(status).toBe(200)
+    expect(ask).toMatchObject({ held: null, kinds: [{ name: 'Size check', held: null, drafts: [{ buyer: 'Ada Prova', product: 'Giacca Prova · M' }] }] })
+    const yes = { mode: 'SEND', yes: true, most: 5, readAt: ask.readAt, kinds: ask.kinds.map(({ id, stamp }) => ({ id, stamp })) }
+    who.isOwner = false
+    expect((await call('POST', '/automation/mode', yes)).body).toMatchObject({ code: 'HELD', error: expect.stringContaining('Only an owner') })
+    expect((await page()).state).toMatchObject({ mode: 'DRAFT', isOwner: false })
+    who.isOwner = true
+    expect((await call('POST', '/automation/mode', { mode: 'SEND', yes: true })).status).toBe(409)
+    expect((await call('POST', '/automation/mode', yes)).body).toMatchObject({ state: { mode: 'SEND', isOwner: true, today: { sent: 0, most: 5, refused: 0 }, shut: ['Amazon', 'eBay', 'Shopify'] }, rules: [{ alone: { yes: true } }, {}, {}, {}] })
   })
 })
 

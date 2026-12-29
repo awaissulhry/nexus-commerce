@@ -60,7 +60,7 @@ export function PlanDetail({ model, state, actions }: { model: PreventivePageMod
       meta={
         plan ? (
           <span className="fw-pv-row">
-            {plan.status === 'ENDED' ? <Pill tone="neutral">{t('due.ENDED')}</Pill> : <DueCell value={{ due: plan.nextDueOn }} today={model.today} formatDate={(iso) => day(iso)} labels={{ ...ds.dueCell, validUntil: (text) => t('dueOn', { date: text }) }} />}
+            {plan.status === 'ENDED' ? <Pill tone="neutral">{t('due.ENDED')}</Pill> : <DueCell value={{ due: plan.nextDueOn }} today={plan.today} formatDate={(iso) => day(iso)} labels={{ ...ds.dueCell, validUntil: (text) => t('dueOn', { date: text }) }} />}
             {plan.machine.locked && <Pill tone="danger">{t('chip.locked')}</Pill>}
             <Pill tone="info">{t('kind.STATUTORY')}</Pill>
           </span>

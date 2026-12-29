@@ -12,9 +12,9 @@ let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client as object, property) }) }))
 const post = vi.hoisted(() => ({ sent: [] as Array<{ to: string; subject: string; html: string; tag: string }>, on: true, works: true }))
 vi.mock('../services/email/transport.js', async (original) => ({ ...(await original<object>()),
-  mailsLeave: () => post.on,
   sendEmail: vi.fn(async (mail: { to: string; subject: string; html: string; tag: string }) => { if (post.works) post.sent.push(mail); return post.works ? { ok: true, dryRun: false, provider: 'resend' } : { ok: false, dryRun: false, provider: 'resend', error: 'down' } }),
 }))
+vi.mock('../services/email/mail-service.js', async (original) => ({ ...(await original<object>()), mailsLeaveFor: async () => post.on, businessThatMailsFor: async () => null }))
 import { hashPassword } from '../lib/auth/password.js'
 import { hashToken } from '../lib/auth/tokens.js'
 import { createSession } from '../lib/auth/session.js'

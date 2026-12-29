@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { useT } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { recordAddress } from '../../../lib/records/record-links'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -30,6 +30,7 @@ import { lowStock, postMove, whyFigure, type LowRow, type MoveInput, type Waitin
 import { DEPTH_NAMESPACE, lowCount, moveHeldKey, moveInputs, movePlan, moveProblemOf, moveTargets, placesById, whyKeyOf, type MoveActions, type MoveDialogModel } from './depth/model'
 import { pageTimeZone, pageDayOf, plantDayOf } from '../../../lib/i18n/clock'
 import { useMove } from '../stock-now/now/use-move'
+import { quantityInField } from '../../../lib/typed-quantity'
 
 /**
  * `/w/<company>/warehouse/stock` (SCR-060): the site, the view, the tile and the search in the address (`?site=&view=
@@ -56,6 +57,7 @@ type MoveRefused = { label: string; problem: { key: string; params?: Record<stri
 
 function StockContainer() {
   const t = useT('warehouse-stock')
+  const locale = useLocale()
   const s = useT('stock')
   const w = useT(DEPTH_NAMESPACE)
   const api = useOfficeApi()
@@ -257,9 +259,9 @@ function StockContainer() {
       moveKeys.current = new Map()
       const siteId = lines[0]?.siteId ?? ''
       moveWaiting.current = null
-      setMove({ lines, planned: movePlan(lines, rows ?? []), draft: { toLocationId: '', quantity: lines.length === 1 ? (Number(lines[0]!.onHand) ? String(Number(lines[0]!.onHand)) : '') : '', note: '' }, targets: moveTargets(places, siteId), posting: false, problem: null, done: null, passBlocked: session.permissions.includes('inventory.counts.manage'), override: null })
+      setMove({ lines, planned: movePlan(lines, rows ?? []), draft: { toLocationId: '', quantity: lines.length === 1 ? (Number(lines[0]!.onHand) ? quantityInField(lines[0]!.onHand, locale) : '') : '', note: '' }, targets: moveTargets(places, siteId), posting: false, problem: null, done: null, passBlocked: session.permissions.includes('inventory.counts.manage'), override: null })
     },
-    [rows, places, session.permissions, openGarment],
+    [rows, places, session.permissions, openGarment, locale],
   )
   // owr-ov-fweb (BLOCKS F33, the override kit): the moves the API answered only with warnings (a blocked place this person may
   // pass), each with a key of its own for the second send; what moved and what was refused before them.

@@ -10,9 +10,10 @@ import { FITNESS_OUTCOMES, HEALTH_LIMITS, JUDGEMENT_LAW } from '@nexus/factory-d
 import { DateField, FileDropzone, Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
 import type { VisitRow } from '../api'
-import { addressTerms, clinicalWords, COPY_ACCEPT, COPY_MOST_BYTES, EMPTY_ADDRESS, HEALTH_PATH, isOpen, judgementHeld, wordsIn } from '../model'
+import { addressTerms, clinicalWords, COPY_ACCEPT, COPY_MOST_BYTES, EMPTY_ADDRESS, HEALTH_PATH, isOpen, judgementHeld, personChosen, wordsIn } from '../model'
 import type { HealthPageActions, HealthPageModel, JudgementDialogState } from '../view-model'
 import { personText, ProtectedLaw, say, useWhen, useWords } from './parts'
+import { dayAtPlant } from '../../../../lib/i18n/clock'
 
 /**
  * design pop:judgement — Record a judgement (band primary, `j`): the person (from an open visit of the due list, or — HR — a
@@ -81,7 +82,7 @@ export function JudgeDialog({ model, state, actions }: { model: HealthPageModel;
             wrap
             ariaLabel={t('judge.from')}
             value={draft.from}
-            onChange={(from) => set({ from: from as typeof draft.from, visitId: null, employeeId: null })}
+            onChange={(from) => set({ ...personChosen(draft, { visitId: null, employeeId: null, siteId: null }, model.today), from: from as typeof draft.from })}
             options={[
               { value: 'visit', label: t('judge.fromVisit') },
               { value: 'person', label: t('judge.fromPerson'), disabled: !model.can.pickPeople },
@@ -96,7 +97,7 @@ export function JudgeDialog({ model, state, actions }: { model: HealthPageModel;
               value={draft.visitId ?? ''}
               onChange={(event) => {
                 const row = visits.find((entry) => entry.id === event.target.value) ?? null
-                set({ visitId: row?.id ?? null, employeeId: row?.employee.id ?? null })
+                set(personChosen(draft, { visitId: row?.id ?? null, employeeId: row?.employee.id ?? null, siteId: row?.employee.siteId ?? null }, model.today))
               }}
             >
               <option value="">{t('judge.chooseVisit')}</option>
@@ -158,7 +159,7 @@ export function JudgeDialog({ model, state, actions }: { model: HealthPageModel;
 
         <div className="fw-hv-form-row">
           <Field label={t('judge.day')} required error={at('judgedOn')}>
-            <DateField value={draft.judgedOn} max={model.today} onChange={(value) => set({ judgedOn: value })} ariaLabel={t('judge.day')} />
+            <DateField value={draft.judgedOn} max={dayAtPlant(draft.siteId, model.today)} onChange={(value) => set({ judgedOn: value })} ariaLabel={t('judge.day')} />
           </Field>
           {draft.outcome === 'TEMPORARILY_UNFIT' && (
             <Field label={t('judge.unfitUntil')} required error={at('unfitUntil')}>
