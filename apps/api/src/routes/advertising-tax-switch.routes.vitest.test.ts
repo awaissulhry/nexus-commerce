@@ -157,7 +157,7 @@ describe('the state', () => {
   it('nobody pressed it: off, and which markets would keep the number of today', async () => {
     proven.IT = 'without_tax'
     expect(await state('AMAZON')).toEqual({
-      shop: 'AMAZON', on: false, since: null, by: null, last: null, says: ['If you switch it on, nothing changes yet: Amazon Germany keeps the number of today: not proven yet that Amazon counts ad sales there without the tax.'],
+      shop: 'AMAZON', on: false, since: null, by: null, last: null, says: ['If you switch it on, Amazon Germany keeps the number of today: not proven yet that Amazon counts ad sales there without the tax.'],
       markets: [{ market: 'DE', state: 'not_proven', taxPct: 19 }, { market: 'IT', state: 'works', taxPct: 22 }],
     })
     expect((await state('EBAY')).markets).toEqual([{ market: 'FR', state: 'no_rate', taxPct: null }, { market: 'IT', state: 'works', taxPct: 22 }])
@@ -172,7 +172,7 @@ describe('what changes', () => {
   it('Amazon, and no market is proven: the window says that nothing changes, and no word of a bid that goes down', async () => {
     const l = await look('amazon')
     expect(l.markets.some((m) => m.state === 'works')).toBe(false); expect(l.counts).toMatchObject({ down: 0, up: 0 })
-    expect(l.says).toEqual([expect.stringMatching(/^If you switch it on, nothing changes yet: .+ keep the number of today: not proven yet/), 'No bid and no page changes because of this now.'])
+    expect(l.says).toEqual([expect.stringMatching(/^If you switch it on, nothing changes yet: .+ keep the number of today: not proven yet/), 'A target that you set for a product, a campaign or a word stays as it is.', 'No bid and no page changes because of this now.'])
   })
   it('Amazon: the ten products that change most, how many, and how many wait for the proof', async () => {
     proven.IT = 'without_tax'

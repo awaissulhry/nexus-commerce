@@ -145,6 +145,9 @@ async function lossesOf(groups: readonly GroupAds[], to: To): Promise<AdsTaxLook
   }
 }
 
+/** While no market is ready, a press moves nothing: how far a bid goes down in a day would read as if bids did. One that waits is switched on by this press. */
+const anyMoves = (markets: readonly AdsTaxMarket[]): boolean => markets.some((m) => m.state === 'works' || m.state === 'waits')
+
 async function amazonFound(markets: readonly AdsTaxMarket[], on: boolean, to: To): Promise<Found> {
   const [{ movers, accountTarget }, ads] = await Promise.all([
     amazonMovers(),
@@ -172,7 +175,7 @@ async function amazonFound(markets: readonly AdsTaxMarket[], on: boolean, to: To
     says: [
       'A target that you set for a product, a campaign or a word stays as it is.',
       ...(accountTarget ? ['You have a target for the whole account. It comes before this number, so bid rules and plans do not change.'] : []),
-      auto ? 'A bid goes down by at most half in one day, in the Brain by at most a quarter.' : 'Nothing moves a bid by itself because of this now. The pages and the start numbers of new campaigns change.',
+      !anyMoves(markets) ? 'No bid and no page changes because of this now.' : auto ? 'A bid goes down by at most half in one day, in the Brain by at most a quarter.' : 'Nothing moves a bid by itself because of this now. The pages and the start numbers of new campaigns change.',
     ],
   }
 }
@@ -214,7 +217,7 @@ async function ebayFound(tax: TaxView, markets: readonly AdsTaxMarket[], to: To,
   return {
     movers, byMarket, lowered: lowered ?? undefined, counts: { ...all, ratesOverNow: rated('from'), ratesOverThen: rated('to') },
     most: most.map((l): AdsTaxLine => ({ id: `${l.market}:${l.item}`, name: titles.get(l.item) ?? l.item, code: l.item, market: l.market, limitTax: taxPair(l.limit, pct), ratePct: l.rate, firstRatePct: mustFall(l) ? stepForTax(l.rate, under(l.limit.withoutTax!), Math.min(l.rate, under(l.limit.today))) : null })),
-    says: movers.some((m) => m.mode === 'auto') ? ['A rate goes down by at most a quarter in one look because of this, then the rule rests.'] : ['No rule lowers a rate by itself because of this now. A new rate over the limit needs a reason.'],
+    says: !anyMoves(markets) ? ['No rate and no page changes because of this now.'] : movers.some((m) => m.mode === 'auto') ? ['A rate goes down by at most a quarter in one look because of this, then the rule rests.'] : ['No rule lowers a rate by itself because of this now. A new rate over the limit needs a reason.'],
   }
 }
 
@@ -273,9 +276,7 @@ export async function taxLook(shop: AdsTaxShop, to: To): Promise<AdsTaxLook> {
     // Before a press for a market that waits: it is one that this press switches on, and the others count without the tax already.
     ...m, ...(to === 'on' && m.state === 'waits' ? { state: 'works' as const } : {}), ...(byMarket.get(m.market) ?? { down: 0, up: 0, same: 0 }), ...(to === 'on' && tax.on && m.state === 'works' ? { already: true as const } : {}),
   }))
-  // While no market works, a press moves nothing: how far a bid goes down in a day would read as if bids did.
-  const moves = markets.some((m) => m.state === 'works') ? found.says : [`No ${shop === 'EBAY' ? 'rate' : 'bid'} and no page changes because of this now.`]
-  const says = to === 'on' ? [...taxSwitchSays({ shop, on: tax.on, markets }), ...moves] : taxOffSays(shop, found.lowered?.count ?? 0, found.movers.filter((m) => m.lifts && m.mode === 'auto').length)
+  const says = to === 'on' ? [...taxSwitchSays({ shop, on: tax.on, markets }), ...found.says] : taxOffSays(shop, found.lowered?.count ?? 0, found.movers.filter((m) => m.lifts && m.mode === 'auto').length)
   // All that stands in the window: the markets with their counts, who acts and how, the ten lines (in whole percent, as they are read)
   // and the rates that stay down. When one of them is another one now, the person has not seen it.
   const shown = found.most.map((l) => [l.id, Math.round(l.limitTax?.withTax ?? -1), Math.round(l.limitTax?.withoutTax ?? -1), l.ratePct, l.firstRatePct])
