@@ -85,17 +85,26 @@ back only when the new build added no migration: a migration does not undo itsel
 
     bash auto.sh on        # once, in a terminal: it asks you to type YES
 
-From then on the machine looks every ten minutes (a systemd timer, `factory-auto.timer`) at one line on GitHub that names
-the finished build, and puts it in with `update.sh`: the copy, the rehearsal, then the live factory. Only a build goes in that
-is on the main branch, newer than the one that runs, and whose files passed the whole test on GitHub. When its pages do not
-open, the old build comes back by itself, with its data, and that build is not tried again. Once they are open nothing goes
-back without a person. Everything it says stands in `auto/auto.log` beside the settings file.
+From then on the machine looks every ten minutes (a systemd timer, `factory-auto.timer`) at the file `LIVE` beside this one,
+on the main branch, and puts the build that it names in with `update.sh`: the copy, the rehearsal, then the live factory:
+the pages first, the worker and the scheduler after them. When the pages never open, the old build comes back by itself,
+with its data, and that build is not tried again. Once they were open nothing goes back without a person.
 
-    bash /opt/factory-server/auto/auto.sh status     # what runs, what waits, the last words
+`LIVE` is written by a pull request of its own, after the whole test of the factory was green on exactly these files and the
+images stand. Every line counts; a line that is not as below makes all of it no build:
+
+    commit 0123456789012345678901234567890123456789
+    when now                  # or: when quiet (only between 20:00 and 03:00 UTC); no words after it
+    factory-api sha256:…      # the fingerprint of each image: a tag can be moved, this cannot
+    factory-migrate sha256:…
+    factory-web sha256:…
+
+    bash /opt/factory-server/auto/auto.sh status     # what runs, what waits, the copies of the data, the last words
     bash /opt/factory-server/auto/auto.sh off        # no more; the factory runs on
 
 It deletes no file: the folders `update-…` with the copies of the data stay until a person deletes them. Of the images it
-keeps the build that runs and the one before it. `update.sh` by hand works as before.
+keeps the build that runs and the one before it. It never changes itself: a new auto.sh is switched on by a person, with a
+YES. `update.sh` by hand works as before.
 
 ## Is all well?
     bash check.sh
