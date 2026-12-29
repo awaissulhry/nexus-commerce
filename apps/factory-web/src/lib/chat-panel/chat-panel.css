@@ -173,6 +173,7 @@ body.fw-cp-resizing {
 .fw-rth.fw-aoc-head.is-panel {
   display: block;
   position: relative;
+  z-index: 3;
   min-block-size: 0;
   padding: 0;
   border: 0;
