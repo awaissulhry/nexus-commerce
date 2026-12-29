@@ -86,12 +86,13 @@ type Item = HomeView['forYou'][number]
  * owr-s5-14 (look/S5.md W-83, W-19, W-118): a For-you line's help call — its code (the phone says the reason's words), its state and
  * minutes (the leader answers on the line). No person here (`by` null): the worker's home names nobody.
  */
-export const forYouCallOf = (call: Pick<CallRow, 'id' | 'typeCode' | 'status' | 'sentAt' | 'escalatedAt'>, now: Date): ForYouCallView => ({
+export const forYouCallOf = (call: Pick<CallRow, 'id' | 'typeCode' | 'status' | 'sentAt' | 'escalatedAt' | 'workerId'>, now: Date): ForYouCallView => ({
   callId: call.id,
   typeCode: call.typeCode,
   state: call.status,
   minutes: minutesOpen(call.sentAt, now),
   escalated: call.escalatedAt !== null,
+  named: call.workerId !== null,
   by: null,
 })
 
@@ -234,7 +235,8 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const bundleOf = new Map(read.bundles.map((bundle) => [bundle.id, bundle]))
   const codeOf = (bundleId: string) => bundleOf.get(bundleId)?.code ?? null
   const items: Omit<Item, 'picture'>[] = []
-  const mine = (call: (typeof read.siteCalls)[number]) => call.workerId === context.actorId || call.deviceId === context.deviceId
+  // News of a call go to who called; on a tablet that everybody uses the next person reads them only where no call names anybody.
+  const mine = (call: (typeof read.siteCalls)[number]) => (call.workerId !== null ? call.workerId === context.actorId : call.deviceId === context.deviceId)
   for (const call of read.siteCalls) {
     if (!call.bundleId) continue
     const group = floorGroupOf(call.typeCode)

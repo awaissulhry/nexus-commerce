@@ -1,3 +1,4 @@
+import type { HeardWords } from '../../calls/heard'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { TickState } from '../../tasks/shared/view/TaskParts'
 import type { AnswerStep, CallFlag, CallTypeRow, DepartmentPicked, Raised } from './api'
@@ -107,7 +108,7 @@ export function pickOutcome(answer: DepartmentPicked): PickOutcome {
 
 export type RaiseOutcome =
   /** Told: the office has it. */
-  | { readonly kind: 'told'; readonly callId: string }
+  | { readonly kind: 'told'; readonly callId: string; /** Who has it on a screen now; none: not known. */ readonly heard?: HeardWords | null }
   /**
    * The basket's call of the type is open already: "Already told for {code}". owr-s5-2 step 5a (D5; BASE owr-b-8): one open call per
    * station + type + BASKET, so another basket's problem is its own call (two red cards, P/fplus.js) and this answer names the basket.
@@ -129,7 +130,7 @@ export function raiseOutcome(result: { readonly kept: { readonly clientEventId: 
   const { call, existing } = answer.value
   // owr-s5-2 step 5a: an open call answered (a second tap) is per basket now — the same basket's ("Already told for B-…"); an older
   // server's per-station answer may still name another basket: its code then.
-  return existing && call.bundle ? { kind: 'already', callId: call.id, basketCode: call.bundle.code } : { kind: 'told', callId: call.id }
+  return existing && call.bundle ? { kind: 'already', callId: call.id, basketCode: call.bundle.code } : { kind: 'told', callId: call.id, ...(call.heard ? { heard: call.heard } : {}) }
 }
 
 // ---- the red card (problem) and the ask card ------------------------------------------------------------------------------------

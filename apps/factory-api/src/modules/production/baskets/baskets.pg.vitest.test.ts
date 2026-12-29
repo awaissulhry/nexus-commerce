@@ -644,13 +644,13 @@ describe('owr-s5-14 — For you in words, the answered ask, the changed design f
   const stationOf = async () => (await admin<{ id: string }>('SELECT id::text AS id FROM "Station" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY id LIMIT 1', [A.tenant, A.siteA1]))[0]!.id
   const made: string[] = []
   /** A call of the operator's phone on bundle 1, as the station's command writes it (here by hand, triggers off). */
-  async function plant(code: string, state: { readonly status: 'SENT' | 'SOLVED'; readonly minutesAgo: number; readonly note?: string | null }): Promise<string> {
+  async function plant(code: string, state: { readonly status: 'SENT' | 'SOLVED'; readonly minutesAgo: number; readonly note?: string | null; /** Who called (null: nobody is named). */ readonly worker?: string | null }): Promise<string> {
     const id = newId()
     made.push(id)
     await replica(
       `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "workerId", "workOrderId", "bundleId", "deviceId", status, "sentAt", "solvedAt", "resolutionNote", version, "createdAt", "updatedAt")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::"HelpCallStatus", now() - make_interval(mins => $11), CASE WHEN $10 = 'SOLVED' THEN now() - make_interval(mins => $11) + interval '1 minute' ELSE NULL END, $12, 1, now(), now())`,
-      [id, A.tenant, A.siteA1, await typeOf(code), await stationOf(), A.operator, A.wo1, A.bundle1, A.phone, state.status, state.minutesAgo, state.note ?? null],
+      [id, A.tenant, A.siteA1, await typeOf(code), await stationOf(), state.worker === undefined ? A.operator : state.worker, A.wo1, A.bundle1, A.phone, state.status, state.minutesAgo, state.note ?? null],
     )
     return id
   }
@@ -679,6 +679,17 @@ describe('owr-s5-14 — For you in words, the answered ask, the changed design f
       expect(RAW_CODE.test(item.words), `${item.kind} says a code`).toBe(false)
       expect('call' in item).toBe(true)
     }
+  })
+
+  it('news of a call go to who called: not to the next person at the same device; a call that names nobody is news of the place', async () => {
+    const mine = await plant('PAPER', { status: 'SOLVED', minutesAgo: 9 })
+    const others = await plant('PAPER', { status: 'SOLVED', minutesAgo: 8, worker: A.lead })
+    const nobodys = await plant('PAPER', { status: 'SOLVED', minutesAgo: 7, worker: null })
+    const home = await ok('worker', 'GET', '/production/baskets/home')
+    const named = Object.fromEntries((home.forYou as Json[]).filter((item) => item.kind === 'SOLVED').map((item) => [item.call.callId, item.call.named]))
+    expect(named[mine]).toBe(true)
+    expect(named[nobodys]).toBe(false)
+    expect(others in named, 'the problem of another person who stood here').toBe(false)
   })
 
   it('step 3 (W-19): an ask answered with no words is "An answer for you" all the same; the basket keeps the ask with state SOLVED', async () => {

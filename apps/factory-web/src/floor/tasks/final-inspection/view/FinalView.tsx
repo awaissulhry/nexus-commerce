@@ -582,7 +582,8 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
                 <ReasonGrid label={t('checklist.reasons')} reasons={reasonsOf(group).map((reason) => ({ code: reason.code, label: t(`reason.${reason.code}`) }))} onPick={(reason) => send({ type: 'fail-reason', reason })} heldReason={held} />
               </>
             ) : (
-              <ul className="fw-final-items">
+              // Each button names its check: a second tap that meets another check is another act (frame/same-place.ts)
+              <ul className="fw-final-items fw-final-acts">
                 {itemsOf(group).map((code) => {
                   const answer = inspection.checklist.find((entry) => entry.code === code)
                   return (
@@ -592,10 +593,10 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
                         {answer?.ok === false && answer.note ? <span className="fw-final-check-fix">{answer.note}</span> : null}
                       </span>
                       <span className="fw-final-item-actions">
-                        <FloorButton size="md" variant={answer?.ok === true ? 'success' : 'secondary'} icon={<CheckIcon />} aria-pressed={answer?.ok === true} heldReason={held} onClick={() => send({ type: 'pass-item', code })}>
+                        <FloorButton size="md" variant={answer?.ok === true ? 'success' : 'secondary'} icon={<CheckIcon />} aria-pressed={answer?.ok === true} aria-label={`${t('checklist.pass')}: ${t(`item.${code}`)}`} heldReason={held} onClick={() => send({ type: 'pass-item', code })}>
                           {t('checklist.pass')}
                         </FloorButton>
-                        <FloorButton size="md" variant={answer?.ok === false ? 'danger' : 'secondary'} icon={<X />} aria-pressed={answer?.ok === false} heldReason={held} onClick={() => send({ type: 'fail-item', code })}>
+                        <FloorButton size="md" variant={answer?.ok === false ? 'danger' : 'secondary'} icon={<X />} aria-pressed={answer?.ok === false} aria-label={`${t('checklist.fail')}: ${t(`item.${code}`)}`} heldReason={held} onClick={() => send({ type: 'fail-item', code })}>
                           {t('checklist.fail')}
                         </FloorButton>
                       </span>
@@ -604,9 +605,10 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
                 })}
               </ul>
             )}
-            {/* One press for the group stands under its last check: who presses it has them all on the screen */}
+            {/* One press for the group stands under its last check: who presses it has them all on the screen. It names the group: the next group
+                opens at once, and a second tap there would answer it unseen. */}
             {step.failing ? null : unanswered ? (
-              <FloorButton size="lg" variant="primary" block icon={<CheckIcon />} heldReason={held} onClick={() => send({ type: 'pass-group' })}>
+              <FloorButton size="lg" variant="primary" block className="fw-final-acts" icon={<CheckIcon />} aria-label={`${t('checklist.groupPasses')}: ${t(`group.${group}`)}`} heldReason={held} onClick={() => send({ type: 'pass-group' })}>
                 {t('checklist.groupPasses')}
               </FloorButton>
             ) : complete ? null : (
