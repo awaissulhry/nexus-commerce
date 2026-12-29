@@ -1,10 +1,10 @@
 import { expect } from 'vitest'
 import { Redis } from 'ioredis'
-import { openQueues } from '../../core/queue'
-import type { Browser, Harness } from '../auth/sessions/testing/harness'
-import { startEventWorkers, type EventHandler } from './dispatch'
-import { queuePublisher, startRelay } from './relay'
-import { redisUndoKeep, useUndoKeep } from './undo-keep'
+import { openQueues } from '../../../core/queue'
+import type { Browser, Harness } from '../../auth/sessions/testing/harness'
+import { startEventWorkers, type EventHandler } from '../dispatch'
+import { queuePublisher, startRelay } from '../relay'
+import { redisUndoKeep, useUndoKeep } from '../undo-keep'
 
 /**
  * Test support: the worker as it runs on the server (relay, queue, dispatcher, handlers) beside a harness's app, on the local PostgreSQL and Redis, with

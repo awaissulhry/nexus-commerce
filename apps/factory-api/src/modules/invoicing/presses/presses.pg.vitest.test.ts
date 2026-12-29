@@ -20,7 +20,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { systemContext } from '../../../platform/outbox/system'
-import { proveKept } from '../../../platform/outbox/testing-worker'
+import { proveKept } from '../../../platform/outbox/testing/worker'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../shipping/documents/testing/compliance'
 import { serverClock } from '../../../core/time'
 import { deliverOutbound, emailSendHandler, threadMailBuilder } from '../../../platform/email-out/outbound'
