@@ -128,7 +128,7 @@ function PrivacyDialogView({ model, actions }: { model: PrivacyModel; actions?: 
   const problem = dialog.tried ? wordsProblem(dialog.words) : null
   const words = (label: string, hint: string) => (
     <Field label={label} required hint={hint} error={problem ? say(problem) : undefined}>
-      <Textarea rows={3} value={dialog.words} onChange={(event) => actions?.onDraft?.({ ...dialog, words: event.target.value })} />
+      <Textarea rows={3} value={dialog.words} data-autofocus onChange={(event) => actions?.onDraft?.({ ...dialog, words: event.target.value })} />
     </Field>
   )
   const failed = dialog.failed ? (

@@ -79,7 +79,7 @@ export function RefuseAddressBody({ dialog, address, actions }: RefuseAddressPro
         </span>
       </p>
       <Field label={say(said('refuse.why'))} required error={dialog.tried && problem ? say(said(problem, { params: { max: REFUSE_REASON_LIMITS.max } })) : undefined}>
-        <Textarea rows={3} maxLength={REFUSE_REASON_LIMITS.max} value={dialog.reason} onChange={(event) => actions?.onRefuseDraft?.(event.target.value)} />
+        <Textarea rows={3} maxLength={REFUSE_REASON_LIMITS.max} value={dialog.reason} data-autofocus onChange={(event) => actions?.onRefuseDraft?.(event.target.value)} />
       </Field>
       <p className="fw-ca-sub">{say(said('refuse.never'))}</p>
       <p className="fw-ca-sub">{say(said('refuse.noOrder'))}</p>

@@ -154,7 +154,7 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
         {opens && <Banner tone={opens.back > 0 ? 'warning' : 'info'} title={opens.back > 0 ? t('invite.opensBack', { count: opens.back, name: access.party.name }) : t('invite.opens', { name: access.party.name })} />}
         <div className="fw-pa-two">
           <Field label={t('invite.name')} required error={shown.name ? t(shown.name) : undefined}>
-            <Input value={draft.name} onChange={(event) => set({ name: event.target.value })} autoComplete="off" />
+            <Input value={draft.name} data-autofocus onChange={(event) => set({ name: event.target.value })} autoComplete="off" />
           </Field>
           <Field label={t('invite.email')} required error={shown.email ? t(shown.email) : undefined}>
             <Input type="email" value={draft.email} onChange={(event) => set({ email: event.target.value })} autoComplete="off" />

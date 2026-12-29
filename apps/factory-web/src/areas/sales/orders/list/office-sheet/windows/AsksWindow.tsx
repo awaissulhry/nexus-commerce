@@ -135,7 +135,7 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
                 {entry.request && <p className="fw-osp-muted">{t('office.asks.by', { who: entry.request.askedBy ?? customer, when: formatDateTime(entry.request.askedAt, { locale }) })}</p>}
                 {addressesOf(entry).length > 0 && saying !== entry.ask.requestId ? <NewAddresses addresses={addressesOf(entry)} asked={(unread[entry.ask.requestId] ?? []).length > 0} /> : null}
                 {saying === entry.ask.requestId && (
-                  <Textarea value={words} onChange={(event) => setWords(event.target.value)} rows={2} aria-label={t('office.asks.noWords')} placeholder={t('office.asks.noWords')} />
+                  <Textarea value={words} autoFocus onChange={(event) => setWords(event.target.value)} rows={2} aria-label={t('office.asks.noWords')} placeholder={t('office.asks.noWords')} />
                 )}
               </div>
               <span className="fw-osp-ask-acts">
