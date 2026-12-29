@@ -43,7 +43,7 @@ import type { LeverLocks } from '../brain/owner-brakes.js'
 import type { Decision } from './decide.js'
 import { BRAIN_ACTOR } from './live.js'
 import { laneOf, placementOf } from './plan-hour.js'
-import { laneWords, placementsFor, type Lane } from './recipe.js'
+import { ENGINE_FLOOR_CENTS, laneWords, placementsFor, type Lane } from './recipe.js'
 import { forgetLanes, forgetStrategy, lanesRefused, lanesRestOf, lanesWait, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
 import type { StrategyStep } from './stop-recipe.js'
 
@@ -123,8 +123,8 @@ export function isExactWrite(d: Pick<Decision, 'layer' | 'bidCents' | 'currentCe
   // A give-back above the bid before is exact too: decide() took the goal's step from the bid before (≤ the largest change);
   // the mutation layer's step clamp would measure it from the floor (2¢ → 3¢), never the brain's step.
   // From one floor to another as well (2¢ of a sold-out product, 3¢ of the low hour): lifted to the engines' 5¢ it was no floor of the brain any more, and
-  // stayed there when both were over.
-  return writeKind(d) !== 'forward' || d.layer === 'plan_hour' || d.layer === 'restore' || FLOOR_LAYERS.has(d.layer)
+  // stayed there when both were over. Only to such a very low bid: a brake that allows more (a small stock) goes up in the brain's steps.
+  return writeKind(d) !== 'forward' || d.layer === 'plan_hour' || d.layer === 'restore' || (FLOOR_LAYERS.has(d.layer) && d.bidCents < ENGINE_FLOOR_CENTS)
 }
 
 /** The evidence one write carries: the run, the deciding layer, the data day, the aim and the why. */
