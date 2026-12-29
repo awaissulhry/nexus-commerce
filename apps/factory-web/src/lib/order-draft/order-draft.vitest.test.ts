@@ -601,6 +601,9 @@ describe('owb-po3.4: Review and send', () => {
 
   it('send one: its lines, its price (money only), the open points as WARNINGS — nothing stops it', () => {
     expect(reviewPointsOf(one).map((point) => [point.ok, point.key])).toEqual([[true, 'review.lines'], [false, 'review.noWanted'], [false, 'review.open']])
+    // Nothing at all is not "a message"; it is said, and still no stop.
+    expect(reviewPointsOf({ ...one, lines: 0, pieces: 0 })[0]).toEqual({ ok: false, key: 'review.noLines' })
+    expect(reviewPointsOf({ ...one, lines: 0, pieces: 0, nothing: true })[0]).toEqual({ ok: false, key: 'review.nothingInIt' })
     const html = review()
     expect(html).toContain('No wanted date. You can give it later.')
     // One is said as one, in both languages; and the list of points has a look of its own (it had none).
