@@ -3,8 +3,6 @@
   "titlePlain": "The deposit is paid, and its invoice waits",
   "notMade": "Nobody has made the invoice of this money yet.",
   "closed": "The month is closed. A person decides on which day this invoice goes.",
-  "more_one": "And one more thing is missing. It shows when this is right.",
-  "more_other": "And {count} more things are missing. They show when this is right.",
   "until_one": "The law gives 12 days from the payment: until {day}, one day left.",
   "until_other": "The law gives 12 days from the payment: until {day}, {count} days left.",
   "today": "The law gives 12 days from the payment: today, {day}, is the last one.",

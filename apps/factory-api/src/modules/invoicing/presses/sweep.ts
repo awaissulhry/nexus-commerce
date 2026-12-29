@@ -1,4 +1,4 @@
-import type { FactoryDatabase } from '@nexus/factory-db'
+import type { FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { DEPOSIT_INVOICE_WAIT_MINUTES, ownInvoicesDue } from '@nexus/factory-domain/invoicing/deposit'
@@ -124,10 +124,13 @@ async function sweepPapers(runtime: PressRuntime, caller: CommandCaller, options
   const now = runtime.clock.now()
   if (Math.floor(now.getTime() / 60_000) % 5 !== 0) return 0
   const rows = await caller.withClient(async (db) => {
-    const pending = await db.invoice.findMany({ where: { status: { not: 'DRAFT' }, issuedAt: { lt: new Date(now.getTime() - DEPOSIT_LATE_MS) }, OR: [{ pdfFileId: null }, { xmlFileId: null, seller: { path: ['taxRegime'], string_starts_with: 'RF' } }] }, select: { id: true, companyId: true }, orderBy: [{ issuedAt: 'asc' }, { id: 'asc' }], take: MOST })
-    const whole = new Map<string, boolean>()
-    for (const { companyId } of pending) if (!whole.has(companyId)) whole.set(companyId, legalProblems((await companyLegalIn(db as never, companyId))!).length === 0)
-    return pending.filter((row) => whole.get(row.companyId))
+    const missing = { status: { not: 'DRAFT' }, issuedAt: { lt: new Date(now.getTime() - DEPOSIT_LATE_MS) }, OR: [{ pdfFileId: null }, { xmlFileId: null, seller: { path: ['taxRegime'], string_starts_with: 'RF' } }] } satisfies Prisma.InvoiceWhereInput
+    // The companies first: the invoices of one that lacks something never stand before those of a whole one.
+    const whole: string[] = []
+    for (const { companyId } of await db.invoice.groupBy({ by: ['companyId'], where: missing })) if (legalProblems((await companyLegalIn(db as never, companyId))!).length === 0) whole.push(companyId)
+    const pending = whole.length === 0 ? [] : await db.invoice.findMany({ where: { AND: [missing, { companyId: { in: whole } }] }, select: { id: true }, orderBy: [{ issuedAt: 'asc' }, { id: 'asc' }] })
+    // In turns: fifty that cannot be made keep nobody else waiting.
+    return turnOf(pending, Math.floor(now.getTime() / 300_000), MOST)
   })
   let made = 0
   for (const { id } of rows) {
