@@ -308,7 +308,8 @@
     "PPV": "Scostamento prezzo di acquisto",
     "SALES_VAT": "IVA sulle vendite",
     "VAT_DUE": "IVA dovuta",
-    "PURCHASES_VAT": "IVA sugli acquisti"
+    "PURCHASES_VAT": "IVA sugli acquisti",
+    "OWN_VAT": "IVA delle fatture dall’estero, a debito e a credito"
   },
   "fix": {
     "WorkOrder": "Ordine di lavoro {number}",

@@ -115,16 +115,18 @@ function totalsOf(pkg: AccountingPackage, facts: PeriodFacts) {
     case 'COST_OF_SALES':
       return { priceTotals: [], costTotals: costTotals(facts.bridge.costFigures ?? []).map((sum) => cost(sum.kind, sum.currency, sum.amount)) }
     case 'VAT_REGISTERS': {
-      // Without our own documents of bills from abroad (TD16 to TD19): they add the same VAT to both sides, so what is due is the same; and their VAT
-      // is a purchase's, which who sees only prices does not read inside "VAT of sales". The registers' files hold them.
+      // Our own documents of bills from abroad (TD16 to TD19) add the same VAT to both sides. Theirs is a purchase's VAT: who sees only prices does not
+      // read it inside "VAT of sales", so it stands as a sum of its own. What is due is the same with it and without it.
       const totals = vatTotals(facts.sales, facts.purchases ?? [])
       const currencies = [...new Set(totals.map((row) => row.currency))]
+      const own = new Map<string, number>()
+      for (const { document } of facts.own) own.set(document.currency, (own.get(document.currency) ?? 0) + document.vatTotal)
       return {
         priceTotals: currencies.flatMap((currency) => [
           price('SALES_VAT', currency, totals.filter((row) => row.currency === currency && row.side === 'SALES').reduce((sum, row) => sum + row.vat, 0)),
           price('VAT_DUE', currency, totals.find((row) => row.currency === currency && row.side === 'DUE')?.vat ?? 0),
         ]),
-        costTotals: currencies.map((currency) => cost('PURCHASES_VAT', currency, totals.filter((row) => row.currency === currency && row.side === 'PURCHASES').reduce((sum, row) => sum + row.vat, 0))),
+        costTotals: currencies.map((currency) => cost('PURCHASES_VAT', currency, totals.filter((row) => row.currency === currency && row.side === 'PURCHASES').reduce((sum, row) => sum + row.vat, 0))).concat([...own].map(([currency, vat]) => cost('OWN_VAT', currency, vat))),
       }
     }
   }

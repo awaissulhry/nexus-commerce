@@ -116,7 +116,7 @@ describe('the words every code needs, in both languages', () => {
         has(`integrity.check.${code}.fail`, { count: 3 })
       }
       for (const code of INTEGRITY_FAILURE_CODES) has(`integrity.failure.${code}`)
-      for (const key of ['COST_OF_SALES', 'VARIANCE', 'PPV', 'SALES_VAT', 'VAT_DUE', 'PURCHASES_VAT']) has(`sum.${key}`)
+      for (const key of ['COST_OF_SALES', 'VARIANCE', 'PPV', 'SALES_VAT', 'VAT_DUE', 'PURCHASES_VAT', 'OWN_VAT']) has(`sum.${key}`)
       const own = createTranslator(locale, messagesFor(locale, ['finance-accounting'])['finance-accounting']!)
       for (const type of FIX_TYPES) expect(own(`fix.${type}`, { number: 'n' }) !== `fix.${type}` || t(`fix.${type}`, { number: 'n' }) !== `fix.${type}`, `${locale}: fix.${type}`).toBe(true)
       for (const kind of ['ITEM_GROUP', 'TAX_CODE', 'COST_CATEGORY', 'PAYMENT_METHOD', 'PARTY_GROUP']) has(`mapping.kind.${kind}`)

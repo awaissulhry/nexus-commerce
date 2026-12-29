@@ -141,7 +141,8 @@
   "kind": {
     "INVOICE": "Fattura",
     "DEPOSIT": "Fattura d'acconto",
-    "CREDIT_NOTE": "Nota di credito"
+    "CREDIT_NOTE": "Nota di credito",
+    "OWN": "Nostra integrazione di una fattura"
   },
   "side": {
     "SALES": "Vendita",

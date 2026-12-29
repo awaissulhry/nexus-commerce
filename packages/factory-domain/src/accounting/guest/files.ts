@@ -1,3 +1,4 @@
+import { isSelfInvoiceDocType } from '../../invoicing/self-invoices/self-invoices'
 import type { AccountingPackage } from '../packages'
 
 /**
@@ -26,13 +27,15 @@ export const isJournal = (pkg: AccountingPackage): boolean => (JOURNAL_PACKAGES 
 
 export const INVOICE_SIDES = ['SALES', 'PURCHASE'] as const
 export type InvoiceSide = (typeof INVOICE_SIDES)[number]
-export const INVOICE_KINDS = ['INVOICE', 'DEPOSIT', 'CREDIT_NOTE'] as const
+/** OWN: our own document about a supplier's bill (TD16 to TD19). */
+export const INVOICE_KINDS = ['INVOICE', 'DEPOSIT', 'CREDIT_NOTE', 'OWN'] as const
 export type GuestInvoiceKind = (typeof INVOICE_KINDS)[number]
 
 /** A sales invoice's kind from its FatturaPA document type. */
 export function salesKindOf(docType: string): GuestInvoiceKind {
   if (docType === 'TD04') return 'CREDIT_NOTE'
   if (docType === 'TD02') return 'DEPOSIT'
+  if (isSelfInvoiceDocType(docType)) return 'OWN'
   return 'INVOICE'
 }
 

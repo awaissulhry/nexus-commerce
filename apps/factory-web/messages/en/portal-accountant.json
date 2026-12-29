@@ -141,7 +141,8 @@
   "kind": {
     "INVOICE": "Invoice",
     "DEPOSIT": "Deposit invoice",
-    "CREDIT_NOTE": "Credit note"
+    "CREDIT_NOTE": "Credit note",
+    "OWN": "Our document for a bill from abroad"
   },
   "side": {
     "SALES": "Sales",

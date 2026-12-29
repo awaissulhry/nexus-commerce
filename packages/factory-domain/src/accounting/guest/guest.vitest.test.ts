@@ -46,7 +46,7 @@ describe('the accountant’s periods (B-W2b-201)', () => {
 
 describe('the accountant’s files (B-W2b-201)', () => {
   it('names each invoice’s kind from its document type', () => {
-    expect(['TD01', 'TD24', 'TD02', 'TD04'].map(salesKindOf)).toEqual(['INVOICE', 'INVOICE', 'DEPOSIT', 'CREDIT_NOTE'])
+    expect(['TD01', 'TD24', 'TD02', 'TD04', 'TD18'].map(salesKindOf)).toEqual(['INVOICE', 'INVOICE', 'DEPOSIT', 'CREDIT_NOTE', 'OWN'])
     expect(purchaseKindOf('INVOICE', 'TD01')).toBe('INVOICE')
     expect(purchaseKindOf('CREDIT_NOTE', null)).toBe('CREDIT_NOTE')
     expect(purchaseKindOf('INVOICE', 'TD04')).toBe('CREDIT_NOTE')
