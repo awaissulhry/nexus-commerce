@@ -16,7 +16,7 @@ import {
 } from '@nexus/factory-domain/sales/quotes/quotes'
 import { taxable, type VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
 import { gateRequestFor } from '../../compliance/certificates/gate'
-import { snapshotMissing, snapshotStandard } from './pricing'
+import { handCostOf, snapshotMissing, snapshotStandard } from './pricing'
 import { quoteRulesFor } from './rules'
 // B-W2b-330 (SAL-189): the floor of the version's maker.
 import { withPersonFloor } from '../price-waterfall/floors'
@@ -227,6 +227,7 @@ export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options:
       costMissing: snapshotMissing(line.costSnapshot).map((entry) => entry.message),
       // owr-s4-ec (BLOCKS E27): a standing-in standard is the line's cost (the snapshot keeps the sheet's missing inputs for the record).
       costStandard: snapshotStandard(line.costSnapshot),
+      costByHand: handCostOf(line.costSnapshot) !== null,
       costRevision: line.styleRevisionId ? ((revisions.get(line.styleRevisionId)?.status ?? null) as 'RELEASED' | 'DRAFT' | 'OBSOLETE' | null) : null,
       certificates: [...(certificates.get(line.id)?.entries() ?? [])].map(([size, answer]) => ({ size, reasons: answer.reasons })),
       // B-W2b-330 (SAL-181): a fee has no cost sheet.
@@ -346,6 +347,7 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
         costComplete: line.costAmount !== null,
         // B-W2b-330: a fee has no cost sheet, so nothing is missing.
         costMissing: line.kind === 'FEE' ? [] : line.styleRevisionId === null ? [{ code: 'NO_REVISION', message: 'The style has no version to cost it from.' }] : snapshotMissing(line.costSnapshot),
+        costByHand: handCostOf(line.costSnapshot) !== null,
         costSnapshot: asMoney('cost', (line.costSnapshot ?? null) as Record<string, unknown> | null),
         marginAmount: marginAmount(line.marginAmount),
         marginPct: asMoney('margin', decimal(line.marginPct)),

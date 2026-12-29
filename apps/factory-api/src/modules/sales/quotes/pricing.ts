@@ -80,10 +80,10 @@ async function sheetOf(tx: CommandTx | Reader, cache: SheetCache, target: CostTa
  * A line's cost now: every size's cell of its colourway, × its pieces. owr-s4-5 step 2 (`standardFallback`, the quote and order lines
  * only — drift and the price lists read the sheet alone): a line whose sheet is not complete counts with the product's standard.
  */
-export async function costLine(tx: CommandTx | Reader, cache: SheetCache, target: CostTarget, company: CostingCompany, now: Date, options: { readonly standardFallback?: boolean } = {}): Promise<CostedLine> {
+export async function costLine(tx: CommandTx | Reader, cache: SheetCache, target: CostTarget, company: CostingCompany, now: Date, options: { readonly standardFallback?: boolean; /** what a person wrote for this product in this offer (handCostOf) */ readonly byHand?: string | null } = {}): Promise<CostedLine> {
   const sheet = await sheetCostLine(tx, cache, target, company, now)
   if (options.standardFallback !== true || sheet.cost.complete || company.id === null) return sheet
-  return (await standardLine(tx, target, { id: company.id, currency: company.currency }, now, sheet)) ?? sheet
+  return (await standardLine(tx, target, { id: company.id, currency: company.currency }, now, sheet, options.byHand ?? null)) ?? sheet
 }
 
 /**
@@ -92,14 +92,18 @@ export async function costLine(tx: CommandTx | Reader, cache: SheetCache, target
  * kept standard, else the rough standard of its kind) × the line's pieces, one rounding to minor units. The kept standard is EUR:
  * a company in another currency uses only a rough one (typed in its own currency). The snapshot keeps the sheet's figures and
  * missing inputs and says which standard stood in (`standard`). None: null (the line stays without a cost, as before).
+ * `byHand`: the cost of one piece a person wrote for this product in this offer (lines.ts setCost). It says more than the rough standard of its
+ * kind and less than a standard kept for the product itself.
  */
-async function standardLine(tx: CommandTx | Reader, target: CostTarget, company: { readonly id: string; readonly currency: string }, now: Date, sheet: CostedLine): Promise<CostedLine | null> {
+async function standardLine(tx: CommandTx | Reader, target: CostTarget, company: { readonly id: string; readonly currency: string }, now: Date, sheet: CostedLine, byHand: string | null): Promise<CostedLine | null> {
   const pieces = target.sizes.reduce((total, row) => total + row.quantity, 0)
   if (pieces <= 0) return null
   const style = await tx.style.findUnique({ where: { id: target.styleId }, select: { baseSize: true, sizes: true } })
   if (!style) return null
-  const standard = await standardOf(tx, target.styleId, company, await companyDay(tx, company.id, now), style.baseSize ?? style.sizes[0] ?? null)
-  if (standard.amount === null || (standard.from === 'KEPT' && company.currency !== 'EUR')) return null
+  const found = await standardOf(tx, target.styleId, company, await companyDay(tx, company.id, now), style.baseSize ?? style.sizes[0] ?? null)
+  const usable = found.amount !== null && (found.from !== 'KEPT' || company.currency === 'EUR')
+  const standard = byHand !== null && !(usable && found.from === 'KEPT') ? { from: BY_HAND, amount: byHand, kind: null, fromTypeId: null } : usable ? { ...found, amount: found.amount! } : null
+  if (standard === null) return null
   const unit = new Dec(standard.amount)
   const cost: LineCost = { complete: true, unitCost: decimalText(unit.toDecimalPlaces(6)), amount: toMinorUnits(unit.times(pieces), company.currency) }
   const base = (sheet.snapshot ?? { computedAt: toUtcIso(now), currency: company.currency, companyId: company.id, cells: [], missing: [] }) as Record<string, unknown>
@@ -138,6 +142,13 @@ async function sheetCostLine(tx: CommandTx | Reader, cache: SheetCache, target: 
     ...(options === null ? {} : { options: options.snapshot }),
   }
   return { cost, snapshot: snapshot as unknown as Prisma.InputJsonValue }
+}
+
+const BY_HAND = 'HAND'
+/** The cost of one piece a person wrote by hand for the product of this line (its snapshot keeps it); null: none, or its cost is known since. */
+export function handCostOf(snapshot: unknown): string | null {
+  const standard = (snapshot as { standard?: { from?: unknown; amount?: unknown } } | null)?.standard
+  return standard?.from === BY_HAND && typeof standard.amount === 'string' ? standard.amount : null
 }
 
 /** owr-s4-ec (BLOCKS E27): the product's standard stood in for the sheet (standardLine's `standard`): the line has its cost. */
@@ -180,7 +191,7 @@ const sameDecimal = (stored: Prisma.Decimal | null, value: string | null): boole
  * Inside a command on a DRAFT version: the party's VAT decided again, the lines in `recost` costed again from today's
  * sheets ('all' for a recompute), then every line's money and the version's totals written. Returns what was computed.
  */
-export async function refreshVersion(tools: CommandTools, quote: QuoteRow, version: VersionRow, recost: ReadonlySet<string> | 'all'): Promise<Refreshed> {
+export async function refreshVersion(tools: CommandTools, quote: QuoteRow, version: VersionRow, recost: ReadonlySet<string> | 'all', /** a cost written by hand now, by product (null: taken away) */ written: ReadonlyMap<string, string | null> = new Map()): Promise<Refreshed> {
   const { tx, now } = tools
   const party = await quotePartyOf(tx, quote.partyId, now, quote.companyId)
   if (!party) throw new NotFoundError('Customer not found.')
@@ -195,6 +206,9 @@ export async function refreshVersion(tools: CommandTools, quote: QuoteRow, versi
     await putOnBasis(tools, lines, priceBasisOf(taxMode), storedVat(treatment).vatRatePct)
     lines = await readLineRecords(tx, version.id)
   }
+  // A cost written by hand is the product's in this offer: its next colour takes it too, and a line costed again keeps it.
+  const byHand = new Map<string, string | null>(lines.flatMap((line) => (handCostOf(line.costSnapshot) === null ? [] : [[line.styleId, handCostOf(line.costSnapshot)] as const])))
+  for (const [styleId, amount] of written) byHand.set(styleId, amount)
   const costed = new Map<string, CostedLine>()
   for (const line of lines) {
     if (recost !== 'all' && !recost.has(line.id)) continue
@@ -202,7 +216,7 @@ export async function refreshVersion(tools: CommandTools, quote: QuoteRow, versi
     // B-W2b-358: a made-to-measure unit is costed as one piece of its base size (./mtm-line.ts mtmCostTarget).
     // B-W2b-423 (KS4:01): with the options chosen on it.
     // owr-s4-5 step 2: a sheet not complete → the product's standard (kept, else the rough standard of its kind).
-    const result: CostedLine = line.kind === 'FEE' ? { cost: { complete: true, unitCost: '0', amount: 0 }, snapshot: null } : await costLine(tx, cache, { ...mtmCostTarget(line), optionValueIds: await quoteLineValues(tx, line.id) }, company, now, { standardFallback: true })
+    const result: CostedLine = line.kind === 'FEE' ? { cost: { complete: true, unitCost: '0', amount: 0 }, snapshot: null } : await costLine(tx, cache, { ...mtmCostTarget(line), optionValueIds: await quoteLineValues(tx, line.id) }, company, now, { standardFallback: true, byHand: byHand.get(line.styleId) ?? null })
     costed.set(line.id, result)
     await tx.quoteLine.update({
       where: { id: line.id },

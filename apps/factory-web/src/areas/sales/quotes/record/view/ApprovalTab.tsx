@@ -6,7 +6,7 @@ import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { QuoteDetail } from '../../api'
-import { APPROVAL_TONE, decideHeld, percent, pendingRequest, pricedSendHeld } from '../../model'
+import { APPROVAL_TONE, decideHeld, percent, pendingRequest, pricedSendHeld, ruleWord } from '../../model'
 import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 
 /**
@@ -97,7 +97,7 @@ export function ApprovalTab({ quote, model, actions }: { quote: QuoteDetail; mod
                   <span className="fw-quo-tags">
                     {round.reasons.map((reason) => (
                       <Tag key={reason} tone="warning">
-                        {t(`reason.${reason}`)}
+                        {t(ruleWord({ reason, known: round.marginPct !== null }))}
                       </Tag>
                     ))}
                   </span>
