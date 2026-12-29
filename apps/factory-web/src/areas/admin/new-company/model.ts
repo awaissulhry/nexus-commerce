@@ -138,8 +138,9 @@ export function startRows(start: CompanyStart, may: (right: string) => boolean, 
   const at = (path: string): string => `${companyPrefix(start.company.code)}/admin${path}`
   const rows: StartRow[] = []
   const go = (key: string, href: string, allowed: boolean): Pick<StartRow, 'action'> => (allowed ? { action: { key, href } } : {})
-  if (made?.left.includes('numbers') && !start.takesOrders) rows.push({ id: 'numbers', state: 'warn', detail: 'row.numbers.notYours' })
-  else if (start.numbers && start.numbers.missing > 0) rows.push({ id: 'numbers', state: 'warn', detail: start.numbers.may ? 'row.numbers.missing' : 'row.numbers.notYours', ...go('act.fillIn', at(''), start.numbers.may) })
+  if (start.numbers && start.lawNumbers === 'CLOSED') rows.push({ id: 'numbers', state: 'warn', detail: 'row.numbers.closed', ...go('act.look', at('/documents?view=numbers'), true) })
+  else if (made?.left.includes('numbers') && start.lawNumbers === 'MISSING') rows.push({ id: 'numbers', state: 'warn', detail: 'row.numbers.notYours' })
+  else if (start.numbers && start.lawNumbers === 'MISSING') rows.push({ id: 'numbers', state: 'warn', detail: start.numbers.may ? 'row.numbers.missing' : 'row.numbers.notYours', ...go('act.fillIn', at(''), start.numbers.may) })
   if (made?.left.includes('places')) rows.push({ id: 'places', state: 'warn', detail: 'row.places.notYours' })
   if (made?.left.includes('looks')) rows.push({ id: 'looks', state: 'warn', detail: 'row.looks.notYours' })
   const missing = fieldsOf([...start.papers.missing, ...start.invoices.missing])

@@ -60,10 +60,10 @@
       "SALES_ORDER": "Orders"
     },
     "link": "Admin › Documents & numbering",
-    "missing": "No series: documents of this kind cannot be numbered",
+    "closed": "Closed: these documents get no number",
+    "first": "The first one starts its numbers",
     "next": "{code} · next {next}",
     "noRight": "Seeing the series needs the numbering right.",
-    "none": "No series yet",
     "sub": "Quote, order, RMA and repair series live in Admin › Documents & numbering.",
     "title": "Numbering"
   },
