@@ -27,6 +27,8 @@ export interface WaitingPress {
   readonly at: string
   /** The office said no while nobody looked: what the page would have said. */
   readonly refused?: string
+  /** Read back from the device: only its page knows how to send it, so it goes when that is opened. */
+  readonly needsPage?: true
 }
 
 export interface PressesSnapshot {
@@ -63,7 +65,7 @@ export class WaitingPresses {
   /** Nobody answered: it is kept. Again and again the same one: once in the book. */
   keep = (press: WaitingPress, again: () => void): void => {
     this.hands.set(press.key, again)
-    if (this.snapshot.waiting.some((one) => one.key === press.key && one.refused === undefined)) return
+    if (this.snapshot.waiting.some((one) => one.key === press.key && one.refused === undefined && !one.needsPage)) return
     this.put([...this.snapshot.waiting.filter((one) => one.key !== press.key), press])
   }
 
@@ -109,7 +111,7 @@ export class WaitingPresses {
   private load(): readonly WaitingPress[] {
     try {
       const kept: unknown = JSON.parse(this.storage?.getItem(KEPT) ?? '[]')
-      return Array.isArray(kept) ? kept.filter(isPress) : []
+      return Array.isArray(kept) ? kept.filter(isPress).map((press) => (press.refused === undefined ? { ...press, needsPage: true as const } : press)) : []
     } catch {
       return []
     }

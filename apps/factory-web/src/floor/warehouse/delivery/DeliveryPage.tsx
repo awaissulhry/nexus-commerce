@@ -50,7 +50,7 @@ export function DeliveryPage() {
   const [done, setDone] = useState<TakenIn | null>(null)
   const [told, setTold] = useState<DeliveryViewModel['told']>(null)
   const [toldId, setToldId] = useState<string | null>(null)
-  useWhenGone(store.queueSnapshot.items, toldId === null ? [] : [toldId], () => setTold((now) => (now === 'saved' ? 'told' : now)))
+  useWhenGone(store.queueSnapshot.items, toldId === null ? [] : [toldId], () => setTold((now) => (now === 'saved' ? 'told' : now)), () => setTold((now) => (now === 'saved' ? 'failed' : now)))
   const [photos, setPhotos] = useState<readonly Blob[]>([])
   const [photosLeft, setPhotosLeft] = useState(0)
   /** More came than was ordered: the numbers stay, and what to do is said. */

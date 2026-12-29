@@ -70,11 +70,12 @@ export function GivePage() {
   const [told, setTold] = useState<Readonly<Record<string, 'sending' | 'told' | 'saved' | 'failed'>>>({})
   /** What was told to the office and waits on this phone, by its line. */
   const [toldIds, setToldIds] = useState<Readonly<Record<string, string>>>({})
-  useWhenGone(queueSnapshot.items, Object.values(toldIds), () => {
+  const settled = (how: 'told' | 'failed') => () => {
     const gone = Object.keys(toldIds)
     setToldIds({})
-    setTold((before) => ({ ...before, ...Object.fromEntries(gone.map((key) => [key, 'told' as const])) }))
-  })
+    setTold((before) => ({ ...before, ...Object.fromEntries(gone.map((key) => [key, how])) }))
+  }
+  useWhenGone(queueSnapshot.items, Object.values(toldIds), settled('told'), settled('failed'))
   const [now, setNow] = useState(() => Date.now())
   /** The things on their way: a second scan of the same one before the answer is no second give. */
   const going = useRef(new Set<string>())
