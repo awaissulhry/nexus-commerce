@@ -694,3 +694,8 @@ body {
 .nds-nstep > input[aria-invalid='true'] {
   box-shadow: inset 0 0 0 1px var(--nds-danger);
 }
+
+/* A date's button is as high as the list boxes and fields beside it. */
+button.nds-listbox-btn > span {
+  line-height: inherit;
+}
