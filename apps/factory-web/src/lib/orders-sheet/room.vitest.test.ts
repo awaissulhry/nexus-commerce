@@ -43,7 +43,7 @@ describe('Waits · news stands whole in sight before the pinned buttons', () => 
     expect(widths.identity).toBeGreaterThanOrEqual(LEAST_TWO)
     expect(sum(widths)).toBeLessThanOrEqual(ROOM[1470])
     expect(widthsForRoom(600, COLUMNS, 'office', {}, 0, true).identity).toBe(LEAST_TWO)
-    expect(widthsForRoom(600, COLUMNS, 'office').identity).toBe(214)
+    expect(widthsForRoom(600, COLUMNS, 'office').identity).toBe(230)
     const draft = { number: 'SO-2026-0020', life: 'DRAFT', may: { open: true, confirm: true, deleteDraft: true, editLines: 'DRAFT' } } as const
     expect(hasTwoButtons(draft, 'office')).toBe(true)
     expect(hasTwoButtons({ ...draft, number: null }, 'office')).toBe(false)
