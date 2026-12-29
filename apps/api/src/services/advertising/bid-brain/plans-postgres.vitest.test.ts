@@ -613,7 +613,11 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     try {
       const first = await giveBack()
       expect(first).toMatchObject({ ok: true, status: 'executed', result: { mode: 'SHADOW', gaveBack: { placementsNotRestored: expect.stringMatching(/^placements not restored: Amazon's current placement settings .* — the lanes a stop saved are kept; run give-back again$/) } } })
-      expect((first.result as { warnings?: string[] }).warnings).toEqual([expect.stringMatching(/^Italy exact: placements not restored: .*run give-back again\.$/)])
+      expect((first.result as { warnings?: string[] }).warnings).toEqual([
+        expect.stringMatching(/^Italy exact: placements not restored: .*run give-back again\.$/),
+        expect.stringMatching(/^Italy exact: a stop is on, so \d+ bids of the give-back go out when it has ended\.$/),
+      ])
+      expect(await bidOf('t-it')).toBe(3) // the cap's stop holds: no bid goes up in it
     } finally {
       amz.readFails = false
     }
@@ -629,5 +633,40 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     // Nothing owed any more: a third give-back from shadow is refused as before.
     expect(await inside(() => tool.handler({ campaignId: 'c-it', op: 'give-back' }, {} as never))).toMatchObject({ ok: false, error: expect.stringMatching(/in shadow: the brain wrote nothing to give back/) })
     await inside(() => restoreCampaignBids('c-it', { actor: BUDGET as never, reason: 'back under cap' }))
+  })
+
+  it('it leaves the brain in two stops, by the tool: no bid goes up until the second one has ended, then the bids of LIVE time are back', async () => {
+    const BUDGET = 'automation:budget-manager-cron', RETAIL = 'automation:retail-guard'
+    const tool = ADS_BID_BRAIN_ENROLLMENT_TOOLS[0], day = new Date(NOW.getTime() + 6 * DAY)
+    const settled = async () => {
+      await database.pool.query('UPDATE "AdTarget" t SET "suppressedFromBidCents" = NULL FROM "AdGroup" g WHERE g.id = t."adGroupId" AND g."campaignId" = \'c-it\'')
+      await database.pool.query('UPDATE "AdGroup" SET "suppressedFromBidCents" = NULL WHERE "campaignId" = \'c-it\'')
+      await database.pool.query('UPDATE "Campaign" SET "bidsGiveBackAt" = NULL, "bidsGiveBackBy" = NULL WHERE id = \'c-it\'')
+    }
+    await settled()
+    // LIVE at these bids; the brain moved both since.
+    const before = { it: await bidOf('t-it'), low: await bidOf('t-low') }
+    await inside(() => setEnrollment({ campaignId: 'c-it', marketplace: 'IT', op: 'live', by: 'user:test', now: NOW }))
+    await database.pool.query('UPDATE "AdTarget" SET "bidCents" = "bidCents" + CASE id WHEN \'t-it\' THEN 12 ELSE 7 END WHERE id IN (\'t-it\', \'t-low\')')
+    await inside(() => suppressCampaignBids('c-it', { actor: BUDGET as never, floorCents: 3, reason: 'monthly cap reached' }))
+    await inside(() => suppressCampaignBids('c-it', { actor: RETAIL as never, floorCents: 2, reason: 'unsellable' }))
+    await inside(() => runShadowOnce({ now: at(NOW, 65), mode: 'live', onlyOwned: true, clockNow: day }))
+    expect([await bidOf('t-it'), await bidOf('t-low')]).toEqual([2, 2])
+    expect(await rows('SELECT DISTINCT layer FROM "BidBrainDecision" WHERE "targetId" = \'t-it\' AND "decidedCents" = 2 AND "createdAt" = $1', [at(NOW, 65)])).toEqual([{ layer: 'stop' }])
+    const [{ now: from }] = await rows<{ now: Date }>('SELECT now() AS now')
+    const raised = () => rows('SELECT "entityId" FROM "AdvertisingActionLog" WHERE "createdAt" > $1 AND "outboundQueueId" IS NOT NULL AND "entityType" IN (\'AD_TARGET\', \'AD_GROUP\') AND (COALESCE("payloadAfter" ->> \'bidCents\', "payloadAfter" ->> \'defaultBidCents\'))::int > (COALESCE("payloadBefore" ->> \'bidCents\', "payloadBefore" ->> \'defaultBidCents\'))::int', [from])
+    const done = await inside(async () => {
+      const run = await database.client.agentRun.create({ data: { agentKey: 'mcp', trigger: 'manual', status: 'done', via: 'claude', userId: 'u-asker' } })
+      const asked = await runOrQueueTool('set-bid-brain-enrollment', { campaignId: 'c-it', op: 'give-back', why: 'test two stops' }, person('u-asker', 'claude'), run.id)
+      return decideApproval(asked.approvalId!, 'approve', person('u-approver', 'app'))
+    })
+    expect(done).toMatchObject({ ok: true, status: 'executed', result: { mode: 'SHADOW', gaveBack: { afterTheStop: expect.any(Number) } } })
+    expect(await raised()).toEqual([])
+    // The first stop ends: the other one holds the campaign, and nothing moves.
+    await inside(() => restoreCampaignBids('c-it', { actor: BUDGET as never, reason: 'back under cap' }))
+    expect(await rows('SELECT "bidsSuppressedBy" FROM "Campaign" WHERE id = \'c-it\'')).toEqual([{ bidsSuppressedBy: RETAIL }])
+    expect([await bidOf('t-it'), await bidOf('t-low'), (await raised()).length]).toEqual([2, 2, 0])
+    await inside(() => restoreCampaignBids('c-it', { actor: RETAIL as never, reason: 'sellable' }))
+    expect({ it: await bidOf('t-it'), low: await bidOf('t-low') }).toEqual(before)
   })
 })

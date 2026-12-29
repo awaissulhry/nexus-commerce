@@ -67,7 +67,7 @@ export const heldLowSql = (alias: string) =>
 export const BID_MEMORY_SELECT = { suppressedFromBidCents: true, baseBidFromCents: true } as const
 
 /** The stop's columns on a campaign (or an ad group): in force since when, or being lifted since when. */
-export interface StopMark { bidsSuppressedAt?: Date | null; bidsGiveBackAt?: Date | null }
+export interface StopMark { bidsSuppressedAt?: Date | null; bidsSuppressedBy?: string | null; bidsGiveBackAt?: Date | null }
 
 /**
  * Two questions, and no reader needs a third:
@@ -78,6 +78,9 @@ export interface StopMark { bidsSuppressedAt?: Date | null; bidsGiveBackAt?: Dat
  * to ask Amazon for those bids. A mark always wins over it: a stop set since, by any release, is in force.
  */
 export const isStopped = (m: StopMark): boolean => m.bidsSuppressedAt != null
+/** What the writer of a higher bid hears while a stop is on (ads-mutation.service.ts raisesInAStop), and whether that was the answer. */
+export const STOP_IS_ON_WORDS = 'not sent: a stop is on, and a higher bid goes out only when it has ended'
+export const isStopOn = (answer: { error?: string | null }): boolean => answer.error === STOP_IS_ON_WORDS
 /** The last stop was lifted, and not every bid is back at Amazon yet (low-bid-memory.ts). */
 export const isLifting = (m: StopMark): boolean => m.bidsSuppressedAt == null && m.bidsGiveBackAt != null
 

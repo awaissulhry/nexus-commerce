@@ -197,7 +197,8 @@ describe('a stop in force with bids above it', () => {
   it('lowers while ads automation is stopped, but not on a paused campaign, nor above a bid already lower', async () => {
     await rule()
     await goLow(RULE); await hoursPass()
-    await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 20 }, actor: 'automation:x', force: true, applyImmediately: true })); await drain()
+    // A raise that was in the queue when the stop came, or that Amazon took from somebody else: in a stop nothing automatic queues one any more.
+    await inside(() => db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 20 } })); world.amazon.set('X-t1', 20)
     await inside(() => db().campaign.update({ where: { id: 'c' }, data: { status: 'PAUSED' } }))
     expect((await watch()).findings).toEqual([])
     await inside(async () => { await db().campaign.update({ where: { id: 'c' }, data: { status: 'ENABLED' } }); await db().adTarget.update({ where: { id: 't2' }, data: { bidCents: 1 } }) })
