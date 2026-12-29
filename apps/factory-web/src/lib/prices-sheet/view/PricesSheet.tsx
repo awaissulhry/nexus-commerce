@@ -66,6 +66,7 @@ import {
   lockedGroupOf,
   mayTypeOurs,
   mayTypeOwn,
+  readsOnly,
   orderKey,
   orderNameOf,
   priceRowHeightOf,
@@ -216,6 +217,7 @@ function useHiddenColumns(door: PricesDoor): [ReadonlySet<PriceColumn>, (column:
 
 function Sheet(props: PricesSheetProps) {
   const { door, read, tab } = props
+  const reader = readsOnly(door, props.mayTake, props.acts)
   const t = useT(NS)
   const lists = useT('lists')
   const sayDepartment = useT('department')
@@ -745,7 +747,7 @@ function Sheet(props: PricesSheetProps) {
             }
             right={
               <>
-                <SaveWords save={save} t={t} />
+                {reader ? null : <SaveWords save={save} t={t} />}
                 {/* owr-s4-10 (P1): the design's two toolbar buttons are words only */}
                 <Button size="sm" onClick={() => setCustomising(true)}>
                   {t('toolbar.customise')}
@@ -780,7 +782,7 @@ function Sheet(props: PricesSheetProps) {
           <GridFooterSpacer />
           <span className="fw-prs-lock">
             <Lock size={12} aria-hidden />
-            {t(`foot.lock.${door}`)}
+            {t(reader ? 'foot.lock.reads' : `foot.lock.${door}`)}
           </span>
           <ListKeysInfo keys={keys} />
         </GridFooterStrip>
