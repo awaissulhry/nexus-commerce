@@ -934,7 +934,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   deleted the rows (never remove the keys one by one). It writes `files.contentRemoved` (a count) per file; cron `files.sweepDeleted` (nightly 03:35)
   takes what stayed behind: DELETED files without that row, and failed removals of the ledger that no file names. Held and REMOVED files are never touched.
   Uploads from outside (portal, link) call `multipart/outside.ts assertOutsideUploadsOpen()` first: closed on every live
-  environment unless FACTORY_VIRUS_SCAN=clamav and that scanner works (FV1:02; `scan/watch.ts`).
+  environment unless FACTORY_VIRUS_SCAN=clamav, that scanner works (FV1:02; `scan/watch.ts`) and the Owner allowed it (SecuritySettings.outsideFiles;
+  `PUT /admin/settings/outside-files`, Owner only, false until then).
 - Required documents, expiry and markup (B-W2b-177; COL-048, COL-049, COL-055; `platform/files/{required,expiry,markup}/`,
   factory-domain `files/{required,expiry,markup}`): a module's status command calls `required/check.ts assertRequiredDocuments(tools,
   { recordType, recordId, toStatus })` — BLOCK rules not met refuse the move (409 in words), WARN ones come back; satisfied by a

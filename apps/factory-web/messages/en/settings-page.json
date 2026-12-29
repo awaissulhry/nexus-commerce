@@ -30,6 +30,8 @@
     "invite": "Invite…",
     "read": "Read…",
     "connect": "Connect…",
+    "allow": "Allow",
+    "stop": "Stop",
     "of": "{act} {name}"
   },
   "companies": {
@@ -85,6 +87,17 @@
     "rulesBody": "Nobody can sign in before they are there",
     "empty": "No brand yet",
     "emptyBody": "Make the first one with “New brand…”: name, person and login in one window"
+  },
+  "files": {
+    "title": "Customers and suppliers may send files",
+    "no": "Not yet. Every file is looked at first. A bad file never reaches you.",
+    "noNotMine": "Not yet. Only the Owner can allow it.",
+    "noScanner": "Not possible now: the virus scanner does not work.",
+    "yes": "Yes, since {since}. Every file is looked at first. A bad file never reaches you.",
+    "yesNow": "Yes. Every file is looked at first. A bad file never reaches you.",
+    "waits": "You said yes, but the virus scanner does not work now. They can send files again when it works.",
+    "saidYes": "Customers and suppliers may send files now.",
+    "saidNo": "Customers and suppliers can send no more files."
   },
   "people": {
     "title": "My people",

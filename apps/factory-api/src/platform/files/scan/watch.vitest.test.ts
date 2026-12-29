@@ -3,7 +3,7 @@ import { fakeScanner } from './fake'
 import type { VirusScanner } from './port'
 import { scannerForUpload, scanningOn, useScanner } from './service'
 import { PATIENCE_MS, proveScanner, scannerTrusted, scannerWorks, watchScanner, type ScannerWatch } from './watch'
-import { outsideUploadsRefusal, outsideUploadsWords } from '../multipart/outside'
+import { outsideDoorShut, outsideUploadsWords, type SettingsReader } from '../multipart/outside'
 
 /** The doors for files from outside follow the scanner by themselves; what our own people send never stands still because of it. */
 
@@ -18,6 +18,8 @@ afterEach(() => {
 })
 
 const START = 1_000_000
+/** Of a tenant whose Owner allowed files from outside: only the scanner decides here. */
+const words = () => outsideUploadsWords({ securitySettings: { findFirst: async () => ({ outsideFiles: true }) } } as unknown as SettingsReader, 'own-server')
 const OURS = { createdById: 'a-person', floorSiteId: null }
 const TABLET = { createdById: null, floorSiteId: 'a-site' }
 const OUTSIDE = { createdById: null, floorSiteId: null }
@@ -37,7 +39,7 @@ describe('the watch over the virus scanner', () => {
     const { fake, look } = real()
     fake.down()
     await look()
-    expect(outsideUploadsWords('own-server')).toContain('the virus scanner is not running here yet')
+    expect(await words()).toContain('the virus scanner is not running here yet')
     expect(scanningOn()).toBe(false)
     expect([scannerForUpload(OURS), scannerForUpload(TABLET)]).toEqual([null, null])
     expect(scannerForUpload(OUTSIDE)?.kind).toBe('clamav')
@@ -47,7 +49,7 @@ describe('the watch over the virus scanner', () => {
   it('it opens the doors when it finds the test virus, and scans what everybody sends', async () => {
     const { look } = real()
     await look()
-    expect(outsideUploadsWords('own-server')).toBeNull()
+    expect(await words()).toBeNull()
     expect(scanningOn()).toBe(true)
     expect([OURS, TABLET, OUTSIDE].map((file) => scannerForUpload(file)?.kind)).toEqual(['clamav', 'clamav', 'clamav'])
     await look()
@@ -61,7 +63,7 @@ describe('the watch over the virus scanner', () => {
     fake.down()
     await look()
     expect([scannerWorks(), scannerTrusted(clock.now + PATIENCE_MS - 1), scannerTrusted(clock.now + PATIENCE_MS)]).toEqual([false, true, false])
-    expect(outsideUploadsWords('own-server')).toBeNull()
+    expect(await words()).toBeNull()
     expect([scannerForUpload(OURS), scannerForUpload(OUTSIDE)?.kind]).toEqual([null, 'clamav'])
     clock.now += PATIENCE_MS
     await look()
@@ -85,7 +87,7 @@ describe('the watch over the virus scanner', () => {
     useScanner(blind)
     watch = watchScanner({ scanner: blind, log, everyMs: 3_600_000 })
     await watch.look()
-    expect(outsideUploadsWords('own-server')).not.toBeNull()
+    expect(await words()).not.toBeNull()
   })
 
   it('two questions at the same moment are one', async () => {
@@ -99,6 +101,6 @@ describe('the watch over the virus scanner', () => {
     expect([scannerWorks(), scannerTrusted(), scanningOn()]).toEqual([true, true, true])
     useScanner(null)
     expect([scanningOn(), scannerForUpload(OUTSIDE)]).toEqual([false, null])
-    expect(outsideUploadsRefusal('own-server', null)).not.toBeNull()
+    expect(outsideDoorShut('own-server', null, true)).toBe('SCANNER')
   })
 })

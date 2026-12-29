@@ -47,7 +47,7 @@ echo THE-END`
 
 test('it starts when the machine has the memory, and says so only when it finds the test virus', () => {
   const good = step({})
-  assert.match(good.words, /the virus scanner works: ClamAV 1\. Customers and suppliers can add/)
+  assert.match(good.words, /the virus scanner works: ClamAV 1\. Every file that people send is looked at now\n.*when the Owner has allowed it/)
   assert.equal(good.line, 'FACTORY_SCANNER=1')
   assert.match(good.rest, /^FACTORY_IMAGE_TAG=sha-0123456789$/m)
   const blind = step({ says: 'does not work: It does not find the test virus: its signatures are missing.' })

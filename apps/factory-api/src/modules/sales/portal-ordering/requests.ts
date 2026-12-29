@@ -446,7 +446,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // end B-CP-005
   // B-CP-072: its files (the party's own, partner scope) by part; on live, files wait for the virus scanner (the e-mail way).
   const stored = await writer.scoped((client) => readDraftFiles(client, [row.id], lines.map((line) => line.id)))
-  const closed = uploadsClosed(writer, row)
+  const closed = await uploadsClosed(writer, row)
   // B-CP-075: a by-person line's people (a sheet named: the customer's own file); a sheet on a line stands for its roster.
   // od-s s.2: the office names a measurement sheet only with sales.measurements.view (else locked, nameless: body data).
   const sheetsLocked = writer.door === 'office' && !can(writer.actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })
@@ -643,9 +643,9 @@ export const DISCARD_HELD = 'Only the colleague who started this draft, or one w
 // ---- end B-CP-070
 
 /** B-CP-072: why files cannot go up onto this request now, in the person's words (null: they can) — said before one is dropped. */
-function uploadsClosed(writer: DraftWriter, row: Pick<RequestRow, 'status' | 'companyId' | 'partyId'>): string | null {
+async function uploadsClosed(writer: DraftWriter, row: Pick<RequestRow, 'status' | 'companyId' | 'partyId'>): Promise<string | null> {
   // Glitch hunt C8: the gate in the person's language (the office's door keeps its English, as its other words here).
-  const gate = writer.door === 'office' ? outsideUploadsWords() : outsideUploadsWordsIn(writer.locale)
+  const gate = await writer.inTenant((client) => (writer.door === 'office' ? outsideUploadsWords(client) : outsideUploadsWordsIn(client, writer.locale)))
   if (gate !== null) return gate
   const scope = { companyId: row.companyId, partyId: row.partyId }
   // od-s s.2: the office uploads onto a customer's draft with files.upload over it (Owner yes 1a), in its own words.

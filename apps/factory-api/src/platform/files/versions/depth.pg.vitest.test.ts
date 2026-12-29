@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
@@ -462,11 +462,17 @@ describe('copies name their source (FV1:01) and uploads from outside wait for th
     expect(result.sourceFileId).toBe(source.id)
   })
 
-  it('closes uploads from outside in a live environment without the scanner, open with ClamAV or in a test run', () => {
+  it('closes uploads from outside in a live environment without the scanner, and with one until the Owner allows them; a test run is open', async () => {
+    const request = callerFor(database, systemContext(tenant, newId())) as unknown as FastifyRequest
+    const open = (environment: string) => assertOutsideUploadsOpen(request, tenant, environment)
     useScanner(null)
-    expect(() => assertOutsideUploadsOpen('production')).toThrow('cannot be added here yet')
-    expect(() => assertOutsideUploadsOpen('test')).not.toThrow()
+    await expect(open('production')).rejects.toThrow('cannot be added here yet')
+    await open('test')
     useScanner({ kind: 'clamav', scan: async () => ({ verdict: 'CLEAN', engine: 'ClamAV made-up' }) })
-    expect(() => assertOutsideUploadsOpen('production')).not.toThrow()
+    await expect(open('production')).rejects.toThrow('cannot be added here yet')
+    await admin('INSERT INTO "SecuritySettings" (id, "tenantId", "outsideFiles") VALUES ($1, $1, true)', [tenant])
+    await open('production')
+    useScanner(null)
+    await expect(open('production')).rejects.toThrow('cannot be added here yet')
   })
 })

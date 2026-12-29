@@ -1,5 +1,6 @@
 'use client'
 
+import { useUndo } from '../../../lib/undo/use-undo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { DepartmentWork } from '@nexus/factory-domain/production/departments/ready'
@@ -19,8 +20,8 @@ import { addDepartment, addReadyDepartments, sayWork, setDepartmentOpen } from '
 import { refusalOf } from '../../products/styles/routing/builder/model'
 import { readAttention, type Attention, type AttentionItem } from '../security/api'
 import { attentionWords } from '../security/view/AttentionSection'
-import { readSettingsFacts } from '../settings/api'
-import { cardsFor, companiesCard, connectionsCard, floorCard, papersCard, peopleCard, type CardAct, type CardContext, type CardFacts, type CardModel } from '../settings/cards'
+import { putOutsideFiles, readSettingsFacts } from '../settings/api'
+import { cardsFor, companiesCard, connectionsCard, floorCard, outsideFilesRow, papersCard, peopleCard, type CardAct, type CardContext, type CardFacts, type CardModel } from '../settings/cards'
 import { LoginsCard, type LoginsHandle } from '../settings/LoginsCard'
 import type { listCompanies, privacyOverview } from '../shared/api'
 import { problemKey } from '../shared/model'
@@ -42,7 +43,7 @@ import { FillWindow } from './view/FillWindow'
 import { readsLists } from '../../../lib/i18n/program-lists'
 import { scrollWay } from '../../../lib/less-motion/scroll-way'
 
-readsLists('admin-security')
+readsLists('admin-security', 'settings-page')
 
 /** The acts of the search that belong to setting up the factory. */
 const STARTED_HERE: ReadonlySet<string> = new Set(['newCompany', 'newBrand', 'giveLogin', 'addWorker', 'newPin', 'inviteOffice', 'addTablet', 'addPrinter'])
@@ -88,6 +89,7 @@ export function AdminOverview() {
   const [numberOf, setNumberOf] = useState<EmergencySite | null>(null)
   const [numberProblem, setNumberProblem] = useState<string | null>(null)
   const router = useRouter()
+  const { doneWithUndo } = useUndo()
   const laterTurn = useRef<Promise<void>>(Promise.resolve())
   const readAttentionList = useCallback(() => {
     readAttention(api).then(setAttention, () => undefined)
@@ -157,7 +159,7 @@ export function AdminOverview() {
     floor: () => floorCard(facts, context),
   }
   const seesLogins = shown.has('logins') && held.has('partners.view')
-  const cards = [...shown].flatMap((id) => (id === 'logins' ? (seesLogins && logins ? [logins.card] : []) : [makers[id]()])).filter((card) => card.rows.length > 0)
+  const cards = [...shown].flatMap((id) => (id === 'logins' ? (seesLogins && logins ? [{ ...logins.card, rows: [...logins.card.rows, ...outsideFilesRow(facts.more, context)] }] : []) : [makers[id]()])).filter((card) => card.rows.length > 0)
   // "Find a setting…" also finds what is started here: a company, a person, a login, a tablet.
   const find = useMemo(() => [...settingsFor(context.can, session.company?.id ?? null, (part) => usesPart(session, part)), ...actsFor(context.can).filter((act) => STARTED_HERE.has(act.id))], [context, session])
   // A page with a card stands on the card; a person without the card finds the page in the list.
@@ -169,12 +171,14 @@ export function AdminOverview() {
     else others.push({ id: 'app', entries: rest })
   }
   const wrong = attention?.items.filter((item) => !(ON_A_CARD[item.kind] && shown.has(ON_A_CARD[item.kind]!))) ?? []
+  const settingsWords = createTranslator(locale, CATALOGUE[locale]['settings-page'] ?? {})
   const securityWords = createTranslator(locale, CATALOGUE[locale]['admin-security'] ?? {})
 
   const act = (press: CardAct) => {
     if (press.kind === 'login') logins?.act(press)
     else if (press.kind === 'fill') openFill()
     else if (press.kind === 'bank') setBank({ id: press.companyId, name: press.name })
+    else if (press.kind === 'outsideFiles') void outsideFiles(press.allowed)
     else {
       setPoints(true)
       requestAnimationFrame(() => document.getElementById('departments')?.scrollIntoView({ behavior: scrollWay(), block: 'center' }))
@@ -251,6 +255,21 @@ export function AdminOverview() {
       setNotice({ kind: 'problem', key: problemKey(error) })
     } finally {
       await readOne('setup', true)
+      setBusy(false)
+    }
+  }
+
+  /** Files from customers and suppliers: the Owner's one press, and its way back. */
+  const outsideFiles = async (allowed: boolean) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await putOutsideFiles(api, allowed, newIdempotencyKey())
+      doneWithUndo({ message: settingsWords(allowed ? 'files.saidYes' : 'files.saidNo'), undo: (key) => putOutsideFiles(api, !allowed, key), onAnswer: () => void readOne('more', true) })
+    } catch (error) {
+      setNotice({ kind: 'problem', key: problemKey(error) })
+    } finally {
+      await readOne('more', true)
       setBusy(false)
     }
   }

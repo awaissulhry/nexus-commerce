@@ -165,7 +165,7 @@ const roomOf = (row: RequestRow, lines: readonly { readonly id: string }[], writ
 
 /** POST /portal/order-requests/:requestId/files */
 export async function announceDraftFile(files: FilesRuntime, writer: DraftWriter, requestId: string, body: DraftFileBody, idempotencyKey?: string) {
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(writer.request)
   const row = await filePlace(writer, requestId, true) // owr-s5-f1011 (row 39)
   const uploader = uploaderOf(writer, row)
   const lines = await uploader.withClient((client) => readLines(client, [row.id]))

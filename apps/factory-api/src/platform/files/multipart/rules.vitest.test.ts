@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import type { FastifyRequest } from 'fastify'
+import { afterEach, describe, expect, it } from 'vitest'
 import { DomainError } from '@nexus/factory-domain/core/errors'
-import { assertOutsideUploadsOpen, outsideUploadsRefusal, UPLOADS_CLOSED_ISSUE } from './outside'
+import { useScanner } from '../scan/service'
+import { assertOutsideUploadsOpen, outsideDoorShut, outsideUploadsWords, outsideUploadsWordsIn, UPLOADS_CLOSED_ISSUE, type SettingsReader } from './outside'
 import { largeMaxOf, largeUploadProblems, missingParts, partCountOf, partSizeOf, partsDoneOf, PART_SIZE_DEFAULT } from './rules'
 
 const MIB = 1_048_576
@@ -32,35 +34,46 @@ describe('uploads in parts (COL-052)', () => {
   })
 })
 
-describe('uploads from outside need the scanner (FV1:02)', () => {
-  it('closes portal and link uploads in a live environment unless the scanner is ClamAV; local and test runs are open', () => {
-    expect(outsideUploadsRefusal('production', null)).toContain('cannot be added here yet')
-    expect(outsideUploadsRefusal('staging', null)).toContain('cannot be added here yet')
-    expect(outsideUploadsRefusal('production', 'clamav')).toBeNull()
-    expect(outsideUploadsRefusal('staging', 'clamav')).toBeNull()
-    expect(outsideUploadsRefusal('local', null)).toBeNull()
-    expect(outsideUploadsRefusal('test', 'fake')).toBeNull()
-    expect(outsideUploadsRefusal(undefined, null)).toBeNull()
-  })
+describe('uploads from outside need a scanner that works, and the yes of the Owner (FV1:02)', () => {
+  /** A tenant whose Owner allowed files from outside, or not; `asked`: whether anybody read it. */
+  const settings = (allowed: boolean) => {
+    const seen = { asked: 0 }
+    return { seen, db: { securitySettings: { findFirst: async () => (seen.asked++, { outsideFiles: allowed }) } } as unknown as SettingsReader }
+  }
+  const clamav = { kind: 'clamav' as const, scan: async () => ({ verdict: 'CLEAN' as const, engine: 'ClamAV made-up' }) }
+  afterEach(() => useScanner(undefined))
 
-  it('counts every environment but local and test as live: own-server is closed without ClamAV (GOLIVE), a new name too', () => {
-    expect(outsideUploadsRefusal('own-server', null)).toContain('cannot be added here yet')
-    expect(outsideUploadsRefusal('own-server', 'fake')).toContain('cannot be added here yet')
-    expect(outsideUploadsRefusal('own-server', 'clamav')).toBeNull()
-    expect(outsideUploadsRefusal('some-new-environment', null)).toContain('cannot be added here yet')
+  it('closes portal and link uploads in every environment but local and test, a new name too', () => {
+    for (const environment of ['production', 'staging', 'own-server', 'some-new-environment']) {
+      expect([null, 'fake' as const].map((scanner) => outsideDoorShut(environment, scanner, true)), environment).toEqual(['SCANNER', 'SCANNER'])
+      expect([true, false].map((allowed) => outsideDoorShut(environment, 'clamav', allowed)), environment).toEqual([null, 'OWNER'])
+    }
+    for (const environment of ['local', 'test', undefined]) expect([outsideDoorShut(environment, null, false), outsideDoorShut(environment, 'fake', false)]).toEqual([null, null])
   })
 
   // Glitch hunt C5–C8 (2026-12-07): a portal screen says the gate in the person's language, and knows a refused upload by its issue.
-  it('says it in Italian for an Italian reader, and a refused upload carries the issue refusal/UPLOADS_CLOSED (503 not_ready)', () => {
-    expect(outsideUploadsRefusal('own-server', null, 'it')).toBe('Per ora qui non si possono aggiungere foto o file. Mandateli al vostro contatto in fabbrica.')
-    expect(outsideUploadsRefusal('own-server', null, 'en')).toContain('Please send them to your contact at the factory.')
-    expect(outsideUploadsRefusal('own-server', 'clamav', 'it')).toBeNull()
-    let thrown: unknown = null
-    try {
-      assertOutsideUploadsOpen('own-server')
-    } catch (error) {
-      thrown = error
+  it('the customer reads one sentence in their language, whatever the reason; the office reads the reason', async () => {
+    const it = 'Per ora qui non si possono aggiungere foto o file. Mandateli al vostro contatto in fabbrica.'
+    const en = 'Photos and files cannot be added here yet. Please send them to your contact at the factory.'
+    const said = async (allowed: boolean) => {
+      const { db, seen } = settings(allowed)
+      return [await outsideUploadsWordsIn(db, 'it', 'own-server'), await outsideUploadsWordsIn(db, 'en', 'own-server'), await outsideUploadsWords(db, 'own-server'), seen.asked]
     }
+    useScanner(null)
+    // Nobody's yes opens a door without a scanner, so it is not even read.
+    expect(await said(true)).toEqual([it, en, expect.stringContaining('the virus scanner is not running here yet'), 0])
+    useScanner(clamav)
+    expect(await said(false)).toEqual([it, en, expect.stringContaining('the Owner allows them on the page Settings'), 3])
+    expect(await said(true)).toEqual([null, null, null, 3])
+    expect(await outsideUploadsWordsIn(settings(false).db, 'it', 'local')).toBeNull()
+  })
+
+  it('a refused upload carries the issue refusal/UPLOADS_CLOSED (503 not_ready)', async () => {
+    useScanner(null)
+    const thrown = await assertOutsideUploadsOpen({} as FastifyRequest, 'a-tenant', 'own-server').then(
+      () => null,
+      (error: unknown) => error,
+    )
     expect(thrown).toBeInstanceOf(DomainError)
     expect((thrown as DomainError).code).toBe('not_ready')
     expect((thrown as DomainError).issues).toEqual([{ path: UPLOADS_CLOSED_ISSUE, message: expect.stringContaining('cannot be added here yet') }])

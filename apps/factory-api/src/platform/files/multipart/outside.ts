@@ -1,5 +1,9 @@
+import type { FastifyRequest } from 'fastify'
+import type { FactoryClient } from '@nexus/factory-db'
 import { DomainError } from '@nexus/factory-domain/core/errors'
+import { requireContext } from '../../../core/context'
 import { readFactoryVariables } from '../../../env'
+import { systemCallerOf, tenantOf } from '../files'
 import { processScanner } from '../scan/service'
 import { scannerTrusted } from '../scan/watch'
 
@@ -11,6 +15,9 @@ import { scannerTrusted } from '../scan/watch'
  * route that takes a file from outside calls `assertOutsideUploadsOpen()` before it announces the upload — today the
  * supplier's confirmation PDF on its PO link (modules/purchasing/confirm/upload.ts); the portal and link upload steps
  * (B-W2b-171, -172, -182, -189, -192) call it too, for a single PUT or an upload in parts alike.
+ *
+ * And the Owner's own yes: SecuritySettings.outsideFiles, one press on the page Settings (platform/admin/settings/outside-files.ts), false until then.
+ * Both must hold; the scanner shuts the doors by itself, only the Owner opens them.
  *
  * "Unshared until CLEAN" is held by the status: a portal or a link sees a file only once it is AVAILABLE
  * (files.ts readVisible and listFiles), and with a scanner a file becomes AVAILABLE only when its scan says CLEAN.
@@ -28,17 +35,23 @@ const CLOSED_WORDS = {
 } as const
 
 /** What the office reads of it: the reason, because the office can change it. */
-const CLOSED_FOR_THE_OFFICE = 'Uploads from outside are closed for now: the virus scanner is not running here yet. The customer sends the file to their contact.'
+const CLOSED_FOR_THE_OFFICE = {
+  SCANNER: 'Uploads from outside are closed for now: the virus scanner is not running here yet. The customer sends the file to their contact.',
+  OWNER: 'Uploads from outside are closed: the Owner allows them on the page Settings. The customer sends the file to their contact.',
+} as const
 
 /** Glitch hunt C5–C8: the issue a refused upload carries, so a screen says the gate in its own words (not "no connection"). */
 export const UPLOADS_CLOSED_ISSUE = 'refusal/UPLOADS_CLOSED'
 
-/** Why uploads from outside are closed here, in words (`locale`: it or en, default en); null when they are open. */
-export function outsideUploadsRefusal(environment: string | undefined, scanner: ScannerKind, locale: string = 'en'): string | null {
-  // GOLIVE: every known environment but local and test is live (own-server too), so a new one starts closed.
-  const live = environment !== undefined && environment !== 'local' && environment !== 'test'
-  if (!live || scanner === 'clamav') return null
-  return locale === 'it' ? CLOSED_WORDS.it : CLOSED_WORDS.en
+export type DoorShut = 'SCANNER' | 'OWNER'
+
+/** GOLIVE: every known environment but local and test is live (own-server too), so a new one starts closed. */
+export const outsideDoorsGuarded = (environment: string | undefined): boolean => environment !== undefined && environment !== 'local' && environment !== 'test'
+
+/** Why uploads from outside are closed: no scanner that works, or no yes of the Owner; null when they are open. */
+export function outsideDoorShut(environment: string | undefined, scanner: ScannerKind, allowed: boolean): DoorShut | null {
+  if (!outsideDoorsGuarded(environment)) return null
+  return scanner !== 'clamav' ? 'SCANNER' : allowed ? null : 'OWNER'
 }
 
 /** The process's scanner, or null when it is off, has been silent for too long, or its configuration is broken. */
@@ -50,20 +63,45 @@ function scannerKind(): ScannerKind {
   }
 }
 
+/** Whether the scanner lets these doors open now (the page Settings). */
+export const outsideScannerWorks = (): boolean => scannerKind() === 'clamav'
+
+/** Reads the Owner's yes in the tenant's own scope (a partner's role reads no settings). */
+export type SettingsReader = { readonly securitySettings: Pick<FactoryClient['securitySettings'], 'findFirst'> }
+
+async function shutNow(db: () => Promise<{ readonly outsideFiles: boolean } | null>, environment: string | undefined): Promise<DoorShut | null> {
+  const scanner = scannerKind()
+  // The Owner's yes is read only where it decides: on a guarded machine whose scanner works.
+  return outsideDoorShut(environment, scanner, true) ?? (outsideDoorShut(environment, scanner, false) && outsideDoorShut(environment, scanner, (await db())?.outsideFiles ?? false))
+}
+const yesOf = (db: SettingsReader) => db.securitySettings.findFirst({ select: { outsideFiles: true } })
+const wordsFor = (locale: string): string => (locale === 'it' ? CLOSED_WORDS.it : CLOSED_WORDS.en)
+const environmentNow = (): string | undefined => readFactoryVariables().FACTORY_ENV
+
 // ---- B-TH-085: the portal says it before the customer drops a file (T6-F07: "held before typing, in the API's own words").
 /** The sentence that closes uploads from outside here now, for the office, or null when they are open. */
-export function outsideUploadsWords(environment: string | undefined = readFactoryVariables().FACTORY_ENV): string | null {
-  return outsideUploadsRefusal(environment, scannerKind()) === null ? null : CLOSED_FOR_THE_OFFICE
+export async function outsideUploadsWords(db: SettingsReader, environment: string | undefined = environmentNow()): Promise<string | null> {
+  const shut = await shutNow(() => yesOf(db), environment)
+  return shut && CLOSED_FOR_THE_OFFICE[shut]
 }
 
 /** Glitch hunt C8: the same, in the reader's language — what a portal screen says before a file is dropped. */
-export function outsideUploadsWordsIn(locale: string): string | null {
-  return outsideUploadsRefusal(readFactoryVariables().FACTORY_ENV, scannerKind(), locale)
+export async function outsideUploadsWordsIn(db: SettingsReader, locale: string, environment: string | undefined = environmentNow()): Promise<string | null> {
+  return (await shutNow(() => yesOf(db), environment)) && wordsFor(locale)
 }
 // ---- end B-TH-085
 
-/** 503 when uploads from outside are closed (above); glitch hunt C5–C8: with the issue `refusal/UPLOADS_CLOSED`. */
-export function assertOutsideUploadsOpen(environment: string | undefined = readFactoryVariables().FACTORY_ENV): void {
-  const refusal = outsideUploadsRefusal(environment, scannerKind())
-  if (refusal) throw new DomainError('not_ready', refusal, [{ path: UPLOADS_CLOSED_ISSUE, message: refusal }])
+/** The same for a reader whose own scope reads no settings (a partner's thread). */
+export async function outsideUploadsWordsFor(request: FastifyRequest, locale: string): Promise<string | null> {
+  const shut = await shutNow(() => systemCallerOf(request)(tenantOf(requireContext(request))).withClient(yesOf), environmentNow())
+  return shut && wordsFor(locale)
+}
+
+/**
+ * 503 when uploads from outside are closed (above); glitch hunt C5–C8: with the issue `refusal/UPLOADS_CLOSED`. `tenantId`: the request's own, or the
+ * one that its ticket names (a page without a login).
+ */
+export async function assertOutsideUploadsOpen(request: FastifyRequest, tenantId?: string, environment: string | undefined = environmentNow()): Promise<void> {
+  const read = () => systemCallerOf(request)(tenantId ?? tenantOf(requireContext(request))).withClient(yesOf)
+  if (await shutNow(read, environment)) throw new DomainError('not_ready', CLOSED_WORDS.en, [{ path: UPLOADS_CLOSED_ISSUE, message: CLOSED_WORDS.en }])
 }

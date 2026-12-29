@@ -91,6 +91,8 @@ else
   elif [ "$(docker inspect -f '{{ .State.Health.Status }}' "$id" 2>/dev/null)" = starting ]; then ok "its signatures are ${days:-?} days old, and it fetches the newest now"
   else look "its signatures are ${days:-?} days old: new ones come every day. Look: docker logs $PROJECT-scanner-signatures-1"; fi
 fi
+yes=$(sql 'select count(*) from "SecuritySettings" where "outsideFiles"')
+if [ "${yes:-0}" -gt 0 ] 2>/dev/null; then ok "the Owner allowed files from customers and suppliers"; else ok "the Owner has not allowed files from customers and suppliers (in the app: Settings, \"Allow\")"; fi
 waits=$(sql "select count(*) from \"StoredFile\" where status = 'QUARANTINED' and \"quarantineReason\" = 'scan_pending' and \"updatedAt\" < now() - interval '15 minutes'")
 if [ "$waits" = 0 ]; then ok "no file waits for its check"; else look "${waits:-?} files have waited for their check for more than 15 minutes: nobody can open them yet"; fi
 virus=$(sql "select count(*) from \"StoredFile\" where status = 'QUARANTINED' and \"quarantineReason\" = 'virus_found'")

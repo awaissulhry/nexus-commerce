@@ -61,7 +61,7 @@ const fileOf = (file: { id: string; originalName: string; contentType: string; s
 /** POST /link/share/files. */
 export async function announceShareUpload(request: FastifyRequest, body: ShareUpload, idempotencyKey?: string) {
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   const { link, share } = await uploadingShare(request)
   const contentType = normaliseContentType(body.contentType)
   const problems = [

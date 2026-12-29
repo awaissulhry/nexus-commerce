@@ -8,6 +8,7 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { useScanner } from '../../files/scan/service'
 
 /**
  * The facts of the page Settings with the app's real route on a throwaway PostgreSQL 17 database: each part only for who holds its right
@@ -23,6 +24,7 @@ const tenant = newId()
 const [first, second, away] = [newId(), newId(), newId()]
 const [plant, warehouse, other] = [newId(), newId(), newId()]
 const user = newId()
+const colleague = newId()
 const IBAN = 'IT60X0542811101000000123456'
 const ALL: Permission[] = ['companies.bank.view', 'companies.bank.manage', 'integrations.view', 'users.view', 'roles.view', 'documents.view', 'documents.templates.manage', 'sites.view', 'print.view']
 
@@ -34,6 +36,9 @@ const SESSIONS: Record<string, SessionContext> = {
   oneCustomer: office(grant(ALL, { parties: [newId()] })),
   printers: office(grant(['print.view'])),
   stranger: office(grant(['parties.view'])),
+  // Both may change the security settings; only the first one holds the Owner's role.
+  theOwner: office(grant(['security.view', 'security.settings.manage'])),
+  anAdmin: { audience: 'office', tenantId: tenant, actorId: colleague, grants: [grant(['security.view', 'security.settings.manage'])] },
 }
 
 type Json = Record<string, any>
@@ -157,11 +162,74 @@ describe('GET /admin/settings', () => {
   })
 
   it('a part without its right is null; who reaches one customer does not count the office and dresses no papers', async () => {
-    const nothing = { bank: null, mail: null, office: null, roles: null, papers: null, floorLanguages: null, prints: null }
+    const nothing = { bank: null, mail: null, office: null, roles: null, papers: null, floorLanguages: null, prints: null, outsideFiles: null }
     expect(await facts('stranger')).toEqual(nothing)
     expect(await facts('printers')).toEqual({ ...nothing, prints: { lastAt: expect.any(String), failed: 1 } })
     const one = await facts('oneCustomer')
     expect(one.office).toBeNull()
     expect(one.papers.every((row: Json) => row.may === false)).toBe(true)
+  })
+})
+
+describe('"Customers and suppliers may send files" (PUT /admin/settings/outside-files)', () => {
+  const clamav = { kind: 'clamav' as const, scan: async () => ({ verdict: 'CLEAN' as const, engine: 'ClamAV made-up' }) }
+  /** The live server: its doors are guarded. FACTORY_ENV is read per call and put back. */
+  async function onTheServer<T>(work: () => Promise<T>): Promise<T> {
+    const before = process.env.FACTORY_ENV
+    process.env.FACTORY_ENV = 'own-server'
+    useScanner(clamav)
+    try {
+      return await work()
+    } finally {
+      if (before === undefined) delete process.env.FACTORY_ENV
+      else process.env.FACTORY_ENV = before
+      useScanner(undefined)
+    }
+  }
+  const press = (session: string, allowed: boolean, key = newId()) => app.inject({ method: 'PUT', url: '/admin/settings/outside-files', headers: { 'x-test-session': session, 'idempotency-key': key }, payload: { allowed } })
+  const history = async () => (await db.admin.query(`SELECT "actorId", before, after FROM "AuditLog" WHERE action = 'settings.outsideFiles' ORDER BY at, id`)).rows as Json[]
+
+  beforeAll(async () => {
+    await person(colleague, 'Seed Admin', 'ACTIVE', null)
+    const owner = newId()
+    await admin(`INSERT INTO "Role" (id, "tenantId", key, name, system, audience, permissions) VALUES ($1, $2, 'owner', 'Owner', true, 'OFFICE', '{home.view}')`, [owner, tenant])
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "validFrom") VALUES ($1, $2, $3, $4, true, now() - interval '1 day')`, [newId(), tenant, user, owner])
+  })
+
+  it('is no until the Owner says yes; one press, and the same press back; each stands in the history', async () => {
+    await onTheServer(async () => {
+      expect((await facts('theOwner')).outsideFiles).toEqual({ allowed: false, since: null, scanner: true, may: true, record: tenant })
+      const yes = await press('theOwner', true)
+      expect(yes.statusCode, yes.body).toBe(200)
+      expect(yes.json().outsideFiles).toEqual({ allowed: true, since: expect.stringMatching(/^\d{4}-/), scanner: true, may: true, record: tenant })
+      const key = newId()
+      expect((await press('theOwner', false, key)).json().outsideFiles).toMatchObject({ allowed: false })
+      // Pressed again because the answer never came: it is one act.
+      expect((await press('theOwner', false, key)).statusCode).toBe(200)
+      expect(await history()).toEqual([
+        { actorId: user, before: { outsideFiles: false }, after: { outsideFiles: true } },
+        { actorId: user, before: { outsideFiles: true }, after: { outsideFiles: false } },
+      ])
+    })
+  })
+
+  it('nobody but the Owner: an admin with the same right reads it and may not press', async () => {
+    await onTheServer(async () => {
+      expect((await facts('anAdmin')).outsideFiles).toMatchObject({ may: false })
+      const no = await press('anAdmin', true)
+      expect([no.statusCode, no.json().error.issues[0].path]).toEqual([403, 'outsideFiles/onlyOwner'])
+      expect((await press('stranger', true)).statusCode).toBe(403)
+      expect((await facts('stranger')).outsideFiles).toBeNull()
+      expect((await facts('theOwner')).outsideFiles).toMatchObject({ allowed: false })
+    })
+  })
+
+  it('says that no scanner works, whatever the Owner said; on a practice machine there is no door to guard', async () => {
+    await onTheServer(async () => {
+      expect((await press('theOwner', true)).statusCode).toBe(200)
+      useScanner(null)
+      expect((await facts('theOwner')).outsideFiles).toMatchObject({ allowed: true, scanner: false })
+    })
+    expect((await facts('theOwner')).outsideFiles).toBeNull()
   })
 })

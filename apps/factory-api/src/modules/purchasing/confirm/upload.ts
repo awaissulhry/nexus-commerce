@@ -77,7 +77,7 @@ const roomOf = (order: { readonly id: string; readonly partyId: string }): Room 
 /** POST /link/purchase-order/confirmation. */
 export async function announceConfirmation(request: FastifyRequest, body: ConfirmationUpload) {
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   const { link, order } = await answerableOrder(request)
   const problems = [
     ...(normaliseContentType(body.contentType) === PDF ? [] : [{ path: 'body/contentType', message: 'Your confirmation is a PDF (application/pdf).' }]),

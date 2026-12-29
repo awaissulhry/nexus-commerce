@@ -17,7 +17,7 @@
 #   6. stops the programs, makes the last copy and reads it once to its end, starts the new build, and waits until the
 #      API and the web are healthy. The first time it also gives the programs their keys for alarms on phones;
 #   7. when all of that is done, starts the virus scanner if the machine has the memory for it. Files from customers and
-#      suppliers can be added only while it works. It can never make an update fail or go back: without it these doors stay
+#      suppliers can be added only while it works, and after the Owner allowed it in the app. It can never make an update fail or go back: without it these doors stay
 #      shut, and the script says why.
 #
 # No step deletes live data. `back` does not drop the live database: it puts it aside under another name, and puts it back
@@ -223,7 +223,8 @@ why_not() { # the last lines of the two services that say why a build does not s
 }
 
 # --- the virus scanner --------------------------------------------------------------------------------------------------
-# The programs ask for it once a minute and open the doors for files from outside while it works, so nothing starts again here. The settings file
+# The programs ask for it once a minute, and the doors for files from outside are open only while it works (and the Owner allowed them, in the app), so
+# nothing starts again here. The settings file
 # remembers it: FACTORY_SCANNER=1 is written here, FACTORY_SCANNER=0 only by a person, and then it stays off.
 free_memory() { docker run --rm --network none --entrypoint awk "$PG_IMAGE" '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null; }
 scanner_line() { # scanner_line [1]: the settings file with this line, or without one
@@ -262,7 +263,8 @@ scanner_step() { # scanner_step LOG. Called so that nothing in it can end the up
     if [ "$(date +%s)" -ge "$end" ]; then scanner_off "$1" "it does not answer as it should (${said:-the program could not be asked})"; return 0; fi
     sleep 5
   done
-  say "the virus scanner ${said:-works}. Customers and suppliers can add photos and files, in a minute at the latest"
+  say "the virus scanner ${said:-works}. Every file that people send is looked at now"
+  say "Customers and suppliers can send files when the Owner has allowed it: in the app, Settings, one press (\"Allow\")"
 }
 if [ "${1:-}" = scanner ]; then
   [ -f "$running_compose" ] || running_compose=$live_compose
