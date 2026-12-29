@@ -16,6 +16,7 @@ import type { Now, NowBasket, NowRow } from '../api'
 import { addable, editsOf, ownRoute, PEOPLE_SHOWN, peopleFor, placesFor, pressAdd, pressLine, reasonOf, routeLines, teamsFor, wordsIn, workOf, type PersonChoice, type PlaceChoice } from '../model'
 import type { NowActions, NowModel } from './NowView'
 import type { Say } from './words'
+import { Pane } from './Pane'
 
 /** What stands under the six buttons of the panel, one act at a time: whom, where, which way, why. One press on a person or a place is the act. */
 
@@ -97,10 +98,10 @@ export function GivePane({ model, now, row, ticked, say, actions }: PaneProps & 
     </div>
   )
   return (
-    <div className="fw-pn-pane">
+    <Pane>
       {teamsFirst ? teamList : peopleList}
       {teamsFirst ? peopleList : teamList}
-    </div>
+    </Pane>
   )
 }
 
@@ -109,7 +110,7 @@ export function MovePane({ model, ticked, say, actions }: PaneProps) {
   const [back, setBack] = useState<PlaceChoice | null>(null)
   const nameOf = (place: PlaceChoice): string => (place.departmentId ? (say.departments.get(place.departmentId)?.shortName ?? t('place.unknown')) : t('place.ready'))
   return (
-    <div className="fw-pn-pane">
+    <Pane>
       <ul className="fw-pn-choices">
         {placesFor(ticked).map((place) => {
           const department = place.departmentId ? say.departments.get(place.departmentId) : null
@@ -139,7 +140,7 @@ export function MovePane({ model, ticked, say, actions }: PaneProps) {
       ) : (
         <p className="fw-pn-muted">{t('move.whoBack')}</p>
       )}
-    </div>
+    </Pane>
   )
 }
 
@@ -153,7 +154,7 @@ export function RoutePane({ model, ticked, say, actions }: PaneProps) {
   const edits = editsOf(draft)
   const added = others.filter((department) => draft.add.includes(department.id!))
   return (
-    <div className="fw-pn-pane">
+    <Pane>
       <ul className="fw-pn-choices">
         {lines.map((line) => {
           const department = say.departments.get(line.departmentId)
@@ -227,7 +228,7 @@ export function RoutePane({ model, ticked, say, actions }: PaneProps) {
       ) : (
         <p className="fw-pn-muted">{t('route.hint')}</p>
       )}
-    </div>
+    </Pane>
   )
 }
 
@@ -249,7 +250,7 @@ export function HoldPane({ model, now, row, ticked, say, actions }: PaneProps & 
     </button>
   )
   return (
-    <div className="fw-pn-pane">
+    <Pane>
       <div className="fw-pn-choices">
         {rights.holdBasket ? way(false, t('hold.these', { count: Math.max(1, ticked.length) }), t('hold.theseLine')) : null}
         {rights.hold ? way(true, t('hold.whole'), shared ? t('hold.shared') : t('hold.wholeLine')) : null}
@@ -267,14 +268,14 @@ export function HoldPane({ model, now, row, ticked, say, actions }: PaneProps & 
         </Button>
         <span className="fw-pn-muted">{t(draft.whole ? 'hold.after' : 'hold.afterBasket')}</span>
       </Foot>
-    </div>
+    </Pane>
   )
 }
 
 export function AskPane({ model, say, actions }: Omit<PaneProps, 'ticked'>) {
   const { t } = say
   return (
-    <div className="fw-pn-pane">
+    <Pane>
       {/* who may answer for Sales asks nobody there */}
       {model.rights.ask && !model.rights.promise ? (
         <>
@@ -300,7 +301,7 @@ export function AskPane({ model, say, actions }: Omit<PaneProps, 'ticked'>) {
           </Button>
         ) : null}
       </div>
-    </div>
+    </Pane>
   )
 }
 

@@ -688,6 +688,20 @@ body {
   inset-inline-start: calc(var(--nds-space-12) + var(--fw-msg-start, 0px));
   inset-inline-end: calc(var(--nds-space-12) + var(--fw-msg-side, 0px));
 }
+/* A window lies over the menu, and a page of its own (a window of the browser) has none: what sticks to the foot in there stands at its own foot. The edge
+   of the screen is under the window's own buttons, not under the bar. */
+.nds-modal,
+.nds-drawer,
+.nds-drawer-dock,
+.fw-window {
+  --fw-foot-bar: 0px;
+  --fw-foot-act: 0px;
+}
+.nds-modal,
+.nds-drawer,
+.nds-drawer-dock {
+  --fw-foot-safe: 0px;
+}
 @media (max-width: 719px) {
   /* The bars stand on every page of a door, so its mark says how high they are: the bottom bar, and in the portal the bar of the page's own act. */
   :where([data-fw-door='office'], [data-fw-door='portal']) {
@@ -695,6 +709,19 @@ body {
   }
   :where([data-fw-door='portal']) {
     --fw-foot-act: calc(var(--nds-space-48) + var(--nds-space-24));
+  }
+  /* What scrolls is the page, not the window of the browser: what gets the focus comes to stand over the bars at the foot. */
+  .fw-office-page,
+  .fw-ppage {
+    scroll-padding-block-end: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + env(safe-area-inset-bottom));
+  }
+  /* What one types in, over a bar with Save too. Only that: a button gets the focus back when its window closes, and the page must not move for it. */
+  :is(.fw-office-page, .fw-ppage) :is(textarea, [contenteditable='true'], input:not([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='file'], [type='range'], [type='color'])) {
+    scroll-margin-block-end: 10rem;
+  }
+  /* The design system's bar with Save, or for the ticked rows: over the menu, on every page of every door. */
+  .nds-actionbar.nds-actionbar {
+    bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + var(--fw-foot-safe, env(safe-area-inset-bottom)));
   }
   .nds-toasts.nds-toasts {
     bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom));

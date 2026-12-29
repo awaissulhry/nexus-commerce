@@ -649,7 +649,7 @@
 .fw-rgr-small {
   position: fixed;
   right: var(--nds-space-24);
-  bottom: var(--nds-space-24);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-24) + env(safe-area-inset-bottom));
   z-index: var(--nds-z-overlay);
   display: flex;
   align-items: center;

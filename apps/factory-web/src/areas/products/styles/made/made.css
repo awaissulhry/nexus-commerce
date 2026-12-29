@@ -354,7 +354,7 @@ button.fw-made-tile-face:focus-visible,
 /* ---- the press: it stays in view at the foot. ---- */
 .fw-made-bar {
   position: sticky;
-  bottom: var(--nds-space-8);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--nds-space-8) + env(safe-area-inset-bottom));
   z-index: 2;
   display: flex;
   flex-wrap: wrap;

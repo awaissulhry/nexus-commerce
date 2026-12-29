@@ -297,7 +297,7 @@
 .fw-rcf-opening {
   position: fixed;
   left: 50%;
-  bottom: var(--nds-space-24);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-24) + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: var(--nds-z-toast);
   display: flex;
