@@ -469,6 +469,8 @@
     "readyToSend": "Pronto da inviare. Potete riprenderlo finché la fabbrica non conferma."
   },
   "review": {
+    "openDraft": "Aprite l'ordine",
+    "othersGo": "Gli ordini che niente ferma partono comunque.",
     "stops_one": "Una cosa ferma l'invio",
     "stops_other": "{count} cose fermano l'invio",
     "noAnswer": "La risposta non è arrivata: non sappiamo se è partito. Premete di nuovo, non parte due volte.",

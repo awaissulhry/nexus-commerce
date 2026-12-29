@@ -321,6 +321,13 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
     const again = await carryArtwork(() => processFiles(), office(), { id: request.id, companyId: companyA, partyId: partyA, number: request.number }, G.quoted)
     expect(again).toEqual({ carried: [], notCarried: [] })
     expect((await admin('SELECT id FROM "StoredFile" WHERE "sourceFileId" = ANY($1::uuid[])', [[request.logos.draft, request.logos.line]])).length).toBe(3)
+    // The same Confirm pressed again while the first one still copies: both looked before either had written.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET status = 'DELETED' WHERE "sourceFileId" IN ('${request.logos.draft}', '${request.logos.line}'); COMMIT`)
+    const carry = () => carryArtwork(() => processFiles(), office(), { id: request.id, companyId: companyA, partyId: partyA, number: request.number }, G.quoted)
+    const both = await Promise.all([carry(), carry(), carry()])
+    expect(both.map((one) => one.carried.length).sort()).toEqual([0, 0, 3])
+    const live = await admin<{ target: string }>(`SELECT "sourceFileId" || ' ' || "recordId" AS target FROM "StoredFile" WHERE "sourceFileId" = ANY($1::uuid[]) AND status <> 'DELETED'`, [[request.logos.draft, request.logos.line]])
+    expect([live.length, new Set(live.map((row) => row.target)).size]).toEqual([3, 3])
   })
 
   it('accepted as an ORDER by a Sales worker through the app, without a price key: lines by the map, the pieces said, no price in the answer (M-CP-1)', async () => {

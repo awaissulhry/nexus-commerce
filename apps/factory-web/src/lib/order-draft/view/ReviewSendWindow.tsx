@@ -5,9 +5,8 @@ import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, Input, Spinner } from '@nexus/ui/primitives'
 import { Textarea } from '../../i18n/ds-parts'
 import { WindowShell } from '../../window-shell/view/WindowShell'
-import { isApiError } from '../../api/errors'
-import { sendHoldsOf, sendRefusedOf } from '../model'
-import { reviewPointsOf, reviewSendHeldOf, type ReviewDraft } from '../review-send'
+import { sendHoldsOf } from '../model'
+import { refusedWordsOf, reviewPointsOf, reviewSendHeldOf, type ReviewDraft } from '../review-send'
 import { DraftDoorProvider, useDraftWords, type DraftWords } from '../words'
 import '../order-draft.css'
 import { formatMoney } from '../../i18n/format'
@@ -47,6 +46,8 @@ export interface ReviewSendModel {
   readonly subjects?: Readonly<Record<string, string>>
   /** The press did not send it: the error as it came. Why is said here, where the person looks. */
   readonly refused?: unknown
+  /** Today's prices could not be taken: the error as it came. */
+  readonly pricesRefused?: unknown
 }
 
 export interface ReviewSendActions {
@@ -57,6 +58,8 @@ export interface ReviewSendActions {
   readonly onSend?: () => void
   /** A price changed since it was shown: today's prices are taken, and it can be sent. */
   readonly onTakePrices?: (draft: ReviewDraft) => void
+  /** The draft's own page, where a line is taken away or a day is changed. Absent: this is that page. */
+  readonly onOpenDraft?: (draft: ReviewDraft) => void
 }
 
 type Money = (amount: string) => string
@@ -111,15 +114,6 @@ const Reasons = ({ all }: { readonly all: readonly string[] }) => (
   </ul>
 )
 
-/** Why the press did not send it; null: nothing was refused. A no of the server is said as it is, never as "try again in a moment". */
-function refusedWordsOf(model: ReviewSendModel, { t, locale }: Pick<DraftWords, 't' | 'locale'>, money: Money): readonly string[] | null {
-  if (model.refused === undefined || model.refused === null) return null
-  const said = sendRefusedOf(model.refused, model.drafts.length === 1 ? (model.drafts[0]!.holds ?? null) : null, { t, locale, price: (value) => (value ? money(value) : null) })
-  if (said) return said
-  const kind = isApiError(model.refused) ? model.refused.kind : null
-  return [t(kind === 'unavailable' ? 'review.noAnswer' : kind === 'conflict' || kind === 'not_found' || kind === 'invalid' ? 'review.changed' : 'refusal.other')]
-}
-
 /** The window's body (exported for the tests: a server render draws no dialog). */
 export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; actions: ReviewSendActions }) {
   const words = useDraftWords()
@@ -160,7 +154,10 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
   }
   const stops = model.drafts.map((draft) => stopsOf(draft, words, money))
   const stopped = stops.some((all) => all.words.length > 0)
-  const refused = stopped ? null : refusedWordsOf(model, words, money)
+  const kit = { t, locale: words.locale, price: (value: string | null | undefined) => (value ? money(value) : null) }
+  const facts = model.drafts.length === 1 ? (model.drafts[0]!.holds ?? null) : null
+  // The no of the send says what the draft says itself by now, once is enough; the no of the prices is always said, for the price goes on stopping it.
+  const refused = refusedWordsOf(model.pricesRefused, facts, kit, 'PRICES') ?? (stopped ? null : refusedWordsOf(model.refused, facts, kit, 'SEND'))
   return (
     <div className="fw-odw">
       {refused === null ? null : refused.length === 1 ? (
@@ -214,8 +211,12 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
                 title={t('review.stops', { count: stops[index]!.words.length })}
                 action={
                   stops[index]!.prices && actions.onTakePrices ? (
-                    <Button size="sm" variant="secondary" disabled={model.busy} onClick={() => actions.onTakePrices?.(draft)}>
+                    <Button size="sm" variant="secondary" disabled={model.busy} heldReason={model.held} onClick={() => actions.onTakePrices?.(draft)}>
                       {t('window.holdPrices')}
+                    </Button>
+                  ) : actions.onOpenDraft ? (
+                    <Button size="sm" variant="secondary" disabled={model.busy} onClick={() => actions.onOpenDraft?.(draft)}>
+                      {t('review.openDraft')}
                     </Button>
                   ) : undefined
                 }
@@ -238,7 +239,9 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
         </Banner>
       ) : model.held ? (
         <Banner tone="warning" icon={<Lock size={16} aria-hidden />} title={model.held} />
-      ) : stopped ? null : (
+      ) : stopped ? (
+        stops.some((all) => all.words.length === 0) ? <p className="fw-od-quiet">{t('review.othersGo')}</p> : null
+      ) : (
         <p className="fw-od-quiet">
           <Info size={14} aria-hidden /> {t('review.nothingStops')}
         </p>

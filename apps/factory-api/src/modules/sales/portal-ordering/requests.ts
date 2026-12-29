@@ -1540,11 +1540,13 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
   const { session } = reader
   const p = portalOf(app)
   const sender = p.auth.contextFor(request, session.tenantId, session.userId)
+  const row = await ownRequest(writer, requestId)
   // This very press again, after its answer was lost: it is sent already, and the command gives the first answer again. "No longer a draft" would be its own act.
-  const again = await p.auth.inTenant(session.tenantId, session.userId, (client) => answeredBefore({ factoryContext: sender, withClient: (work) => work(client) }, 'portalOrdering.send', idempotencyKey))
-  if (!again) {
-    const row = await ownDraft(writer, requestId)
-    if (row.version !== version) throw await staleDraftError(writer, row.id) // B-CP-075: names who changed it
+  // Asked after the read: when the first press ends in between, its receipt is seen.
+  const answered = () => p.auth.inTenant(session.tenantId, session.userId, (client) => answeredBefore({ factoryContext: sender, withClient: (work) => work(client) }, 'portalOrdering.send', idempotencyKey))
+  if ((row.status !== 'DRAFT' || row.version !== version) && !(await answered())) {
+    draftOnly(writer, row)
+    throw await staleDraftError(writer, row.id) // B-CP-075: names who changed it
   }
   await p.auth.command(sender, { name: 'portalOrdering.send', idempotencyKey, input: { requestId, version, sessionId: session.id } }, async (tools) => {
     const { tx, now } = tools

@@ -148,7 +148,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   const [notice, setNotice] = useState<RequestOrderViewModel['notice']>(null)
   const [changesOpen, setChangesOpen] = useState(false)
   const [pictureOpen, setPictureOpen] = useState(false)
-  const [review, setReview] = useState<{ busy: boolean; refused?: unknown } | null>(null)
+  const [review, setReview] = useState<{ busy: boolean; refused?: unknown; pricesRefused?: unknown } | null>(null)
   const [takingBack, setTakingBack] = useState(false)
   const pictures = useMemo(() => pictureReader(api), [api])
   const log = useMemo(() => orderLogReader(api, orderLogPath('portal', 'request', id)), [api, id])
@@ -225,15 +225,16 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       onRecord(await takeTodaysPrices(api, id, shown.version))
       setReview({ busy: false })
     } catch (error) {
-      setReview({ busy: false, refused: error })
+      setReview({ busy: false, pricesRefused: error })
       void onRead()
     }
   }
   // It is no draft any more: it went although no answer came, or a colleague sent it. The page behind the window says how it stands.
   const over = record !== null && record.request.status !== 'DRAFT'
+  const sending = review?.busy === true
   useEffect(() => {
-    if (over) setReview((now) => (now && !now.busy ? null : now))
-  }, [over])
+    if (over && !sending) setReview(null)
+  }, [over, sending])
 
   // owr-s1-p2 (FINISH PORTAL H9; P core.js designHelp + app.js:224): one press — the customer's designer follows this Draft / Sent order,
   // the words go to its chat; the page says so and reads again. The server's refusal (no designer yet) in its own words.
@@ -624,7 +625,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       {answers.window}
       {record && shown && review ? (
         <ReviewSendWindow
-          model={{ open: true, drafts: [reviewDraftOf(record, shown.title, locale)], currency: record.request.currency, note: '', noteDoor: false, held: held ?? noSendWords, busy: review.busy, results: null, refused: review.refused }}
+          model={{ open: true, drafts: [reviewDraftOf(record, shown.title, locale)], currency: record.request.currency, note: '', noteDoor: false, held: held ?? noSendWords, busy: review.busy, results: null, refused: review.refused, pricesRefused: review.pricesRefused }}
           actions={{ onClose: () => setReview(null), onSend: () => void send(), onTakePrices: () => void takePrices() }}
         />
       ) : null}

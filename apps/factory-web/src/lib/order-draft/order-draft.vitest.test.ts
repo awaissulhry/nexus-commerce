@@ -636,6 +636,17 @@ describe('owb-po3.4: Review and send', () => {
     const drawn = (actions: object) => render(createElement(ReviewSendBody, { model: { open: true, drafts: price.drafts, currency: 'EUR', note: '', noteDoor: false, held: null, busy: false, results: null }, actions: { onClose: () => undefined, ...actions } }), 'it')
     expect(drawn({ onTakePrices: () => undefined })).toContain('Prendete i prezzi di oggi')
     expect(drawn({})).not.toContain('<button')
+    // On a sheet every other stop has the way to the order's own page.
+    expect(render(createElement(ReviewSendBody, { model: { open: true, ...stopped, currency: 'EUR', note: '', noteDoor: false, held: null, busy: false, results: null }, actions: { onClose: () => undefined, onOpenDraft: () => undefined } }), 'it')).toContain("Aprite l&#x27;ordine")
+    // Of many, those that nothing stops do go; of one there are no others.
+    expect(review({ drafts: [...stopped.drafts, { ...one, id: 'r-2' }] }, 'it')).toContain('Gli ordini che niente ferma partono comunque.')
+    expect(review(stopped, 'it')).not.toContain('Gli ordini che niente ferma')
+    // Today's prices refused: said, though the price goes on stopping it; offline the button waits and says why.
+    const no = new ApiError('conflict', 409, 'conflict', 'Marta l’ha appena cambiato.', null, [], null, 'Marta changed it a moment ago.')
+    expect(review({ ...price, pricesRefused: no }, 'it')).toContain('Marta l’ha appena cambiato.')
+    expect(review({ ...price, refused: no }, 'it')).not.toContain('Marta')
+    expect(review({ ...price, pricesRefused: new ApiError('unavailable', 0, 'network', 'No answer.') }, 'it')).not.toContain('non parte due volte')
+    expect(render(createElement(ReviewSendBody, { model: { open: true, ...price, currency: 'EUR', note: '', noteDoor: false, held: 'Nessuna connessione', busy: false, results: null }, actions: { onClose: () => undefined, onTakePrices: () => undefined } }), 'it')).toMatch(/aria-disabled="true"[^>]*aria-description="Nessuna connessione"/)
   })
 
   it('a no of the server is said as it is, in the reader’s language and with its line; only a lost answer is "press again"', () => {
@@ -658,10 +669,11 @@ describe('owb-po3.4: Review and send', () => {
 
   it('after a press that was not heard: it went (then it is no draft any more), or it stands as it is now, and what was typed stays once', () => {
     const now = (over: object) => ({ ...record, request: { ...record.request, version: 9, ...over } })
-    expect(afterSend(one, 'Start with 44.', null, 'it')).toEqual({ gone: false, draft: one, note: 'Start with 44.' })
+    expect(afterSend(one, 'Start with 44.', null, 'it')).toEqual({ gone: false, sent: false, draft: one, note: 'Start with 44.' })
     expect(afterSend(one, 'Start with 44.', now({ note: 'Hello.' }), 'it')).toMatchObject({ gone: false, draft: { version: 9, title: one.title }, note: 'Start with 44.' })
     expect(afterSend(one, 'Start with 44. ', now({ note: 'Hello.\n\nStart with 44.' }), 'it').note).toBe('')
-    expect(afterSend(one, '', now({ status: 'SENT' }), 'it').gone).toBe(true)
+    expect(afterSend(one, '', now({ status: 'SENT' }), 'it')).toMatchObject({ gone: true, sent: true })
+    expect(afterSend(one, '', now({ status: 'WITHDRAWN' }), 'it')).toMatchObject({ gone: true, sent: false })
   })
 
   it('send many: each draft answers — the sent ones counted, a refused one by its title with the server’s words in the page’s language', () => {
