@@ -912,12 +912,12 @@
     "switchOn": "Sent by itself",
     "switchOff": "By hand only",
     "auto": {
-      "on": "The shipping mail goes by itself to the customer's orders contacts, in their language, when the goods leave.",
-      "off": "The site's customer notice is off (Shipping settings): nothing goes by itself; Send again mails it by hand.",
+      "on": "The mail that says that the goods left lists the parcels too: each with its number and what is in it. One mail, in the language of the customer's orders contact.",
+      "off": "The site's customer notice is off (Shipping settings): the mail that the goods left does not list the parcels. Send again mails the notice by hand.",
       "sent": "The notice of this shipment was sent."
     },
     "why": {
-      "SWITCH_OFF": "The site's customer notice is off: nothing goes by itself.",
+      "SWITCH_OFF": "The site's customer notice is off: the mail that the goods left does not list the parcels.",
       "NOT_LEFT": "The goods have not left yet: the notice goes when they leave with their tracking numbers.",
       "CANCELLED": "The shipment is cancelled: no notice goes.",
       "TEST_LABELS": "It left with TEST labels (test mode): no customer ever gets a TEST tracking number.",

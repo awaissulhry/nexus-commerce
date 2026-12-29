@@ -4,6 +4,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { fromLine, messageIdFor, threadingOf } from '@nexus/factory-domain/email/headers'
 import { localeOf, type Locale } from '@nexus/factory-domain/email/rules'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
+import { NOTICE_TEMPLATE } from '@nexus/factory-domain/shipping/notices/rules'
 import { papersBeside, trackingLinkMail } from '@nexus/factory-domain/shipping/tracking-link/mail'
 // B-W2b-422 (PLT-232): the mail's words from the company's e-mail template in use (shipping.tracking_link), else the code's.
 import { trackingLinkMailValues } from '@nexus/factory-domain/shipping/tracking-link/mail'
@@ -20,6 +21,7 @@ import type { EmailRuntime } from '../../../platform/email-out/service'
 import { deliverLinkMail } from '../../../platform/links/mail'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
 import { linkMailMime, papersInTheirMail, papersListed } from '../documents/link'
+import type { NoticeInside } from '../notices/notices'
 import { lastTakenBack } from '../notices/taken-back'
 import { TRACKING_MAIL_TEMPLATE } from './template'
 import { assertNoPayByLink, LinkRefusedError } from '../../../platform/links/pay'
@@ -99,6 +101,8 @@ export interface MakeRequest {
   readonly idempotencyKey?: string | undefined
   readonly causationId?: string | undefined
   readonly renewalOfId?: string | null | undefined
+  /** SHIPPED: the site's shipping notice, which this mail carries when its switch is on (../notices/notices noticeInside); null: it does not. */
+  readonly notice?: (tools: Pick<CommandTools, 'tx' | 'emit' | 'audit'>, shipment: ShipmentHeader, recipients: number) => Promise<NoticeInside | null>
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -159,7 +163,11 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
     return fillMail(template, { ...trackingLinkMailValues(input, url), ...(facts.company ? companyValues(facts.company) : {}), 'company.name': facts.companyName, 'contact.name': contactName })
   }
 
+  /** What stood in the notice of each link's mail. */
+  const noticed = new Map<string, string>()
   const withPapers = (body: string, locale: Locale, expiresAt: Date, url: string | null): string => `${body}\n\n${papersBeside({ locale, expiresAt, titles: facts.papers?.titlesIn(locale) ?? [] }, url)}`
+
+  const withNotice = (body: string, linkId: string): string => (noticed.get(linkId) ? `${body}\n\n${noticed.get(linkId)}` : body)
 
   // One token per address, or one to pass on: minted here, only their hashes enter the transaction.
   const targets: Array<Recipient | null> = request.to.length > 0 ? [...request.to] : [null]
@@ -228,6 +236,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
         const beside = await papersInTheirMail(tools, tenantId, current, new Map(making.flatMap(({ recipient }) => (recipient && papers.has(recipient.email) ? [[recipient.email, papers.get(recipient.email)!] as const] : []))))
         const thread = via === 'SHIPPED' && identity ? (await ensureThread(tools, { type: 'Shipment', id: current.id }, null)).thread : null
         const threading = thread ? threadingOf((await tx.message.findMany({ where: { threadId: thread.id, emailMessageId: { not: null } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { emailMessageId: true } })).map((row) => row.emailMessageId as string)) : null
+        const notice = via === 'SHIPPED' && identity && request.notice ? await request.notice(tools, current, making.length) : null
         const links: Array<MadeLink & { readonly outboundId: string | null; readonly locale: Locale | null }> = []
         for (const { recipient, linkId, token } of making) {
           await tx.oneOffLink.createMany({
@@ -264,7 +273,9 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
           if (recipient && identity && from) {
             outboundId = newId()
             const locale = localeFor(recipient)
-            const stored = mailOf(current, recipient, null)
+            const mail = mailOf(current, recipient, null)
+            if (notice) noticed.set(linkId, await notice.textIn(locale))
+            const stored = { subject: mail.subject, body: withNotice(mail.body, linkId) }
             const emailMessageId = messageIdFor(outboundId, identity.domain)
             const words = beside.to.includes(recipient.email) ? withPapers(stored.body, locale, beside.expiresAt, null) : stored.body
             const message = thread ? await writeMessage(tools, thread, { direction: 'OUTBOUND', channel: 'EMAIL', author: { kind: 'SYSTEM', id: null, name: identity.displayName }, bodyText: cleanBody(words), emailMessageId }) : null
@@ -273,9 +284,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
                 id: outboundId,
                 companyId: identity.companyId,
                 identityId: identity.id,
-                recordType: 'OneOffLink',
-                recordId: linkId,
-                templateKey: TRACKING_MAIL_TEMPLATE,
+                ...(notice ? { recordType: 'Shipment', recordId: current.id, templateKey: NOTICE_TEMPLATE } : { recordType: 'OneOffLink', recordId: linkId, templateKey: TRACKING_MAIL_TEMPLATE }),
                 locale,
                 fromAddress: from.address,
                 fromName: from.name,
@@ -291,10 +300,11 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
               },
               select: { id: true },
             })
-            tools.audit({ recordType: 'EmailOutbound', recordId: outboundId, companyId: identity.companyId, after: { templateKey: TRACKING_MAIL_TEMPLATE, linkId, identityId: identity.id, recipients: 1, attachments: 0, status: 'QUEUED' } })
+            tools.audit({ recordType: 'EmailOutbound', recordId: outboundId, companyId: identity.companyId, after: { templateKey: notice ? NOTICE_TEMPLATE : TRACKING_MAIL_TEMPLATE, linkId, identityId: identity.id, recipients: 1, attachments: 0, status: 'QUEUED' } })
           }
           links.push({ id: linkId, email: recipient?.email ?? null, expiresAt: toUtcIso(expiresAt), delivery: outboundId ? 'QUEUED' : null, outboundId, locale: recipient ? localeFor(recipient) : null })
         }
+        notice?.sent(links.filter((link) => link.outboundId !== null).length)
         tools.emit({
           type: 'shipment.tracking_link_made',
           subject: current.id,
@@ -335,7 +345,8 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
     const said = mailOf(current, recipient ?? { email: link.email, contactId: null, language: link.locale }, url).body
     const paper = result.papers.to.includes(link.email) ? request.linkUrl(papers.get(link.email)!.token) : null
     if (via === 'SHIPPED') {
-      const body = paper ? withPapers(said, link.locale ?? 'it', new Date(result.papers.expiresAt), paper) : said
+      const told = withNotice(said, link.id)
+      const body = paper ? withPapers(told, link.locale ?? 'it', new Date(result.papers.expiresAt), paper) : told
       const outcome = await deliverOutbound(request.email, request.delivery, link.outboundId, {
         retry: false,
         clock: request.clock,

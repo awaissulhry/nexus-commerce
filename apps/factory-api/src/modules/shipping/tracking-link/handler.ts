@@ -6,6 +6,7 @@ import type { Clock } from '../../../core/time'
 import type { EmailRuntime } from '../../../platform/email-out/service'
 import { companyNewsReady } from '../../../platform/email-out/outbound'
 import type { ShipmentHeader } from '../store'
+import { noticeInside } from '../notices/notices'
 import { makeTrackingLinks } from './make'
 import { recipientsOf } from './office'
 
@@ -13,7 +14,7 @@ import { recipientsOf } from './office'
  * The mail that the goods left (B-W2b-170; LOG-062; plan "a SHIPMENT_TRACK link made when a shipment leaves"): each of the customer's ACTIVE ORDERS
  * contacts gets ONE mail with the parcel's own page and, beside it, the papers' own link (once per address: a repeated event finds the link and mails
  * nothing; a suppressed address is skipped). A customer with no such contact gets nothing (the office sends it from the shipment's Tracking &
- * delivery tab). The worker's job of the goods leaving calls it before it mails the papers to whoever has no link to them yet
+ * delivery tab). While the site's shipping notice is switched on, the mail lists the parcels too and stands as the notice. The worker's job of the goods leaving calls it before it mails the papers to whoever has no link to them yet
  * (../documents/handler): one job, so nobody gets two mails for one parcel. The command takes a key made from the event, so a repeated job answers
  * from its receipt. Mail goes through the company's mail account: FAKE locally and in tests.
  */
@@ -42,6 +43,7 @@ export async function mailParcelLeft(run: { readonly caller: CommandCaller; read
       createdById: SYSTEM_ACTOR_ID,
       idempotencyKey: `tracking-link:${event.eventId}`,
       causationId: event.eventId,
+      notice: noticeInside,
     })
   } catch (error) {
     // The shipment moved on before the job ran (cancelled cannot happen after SHIPPED; delivered 60 days ago is long past).

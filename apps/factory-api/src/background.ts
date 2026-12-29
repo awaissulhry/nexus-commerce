@@ -222,7 +222,6 @@ import { remittanceAgainHandler } from './modules/payables/proposal/remittance'
 import { bounceTaskHandler, notSentTaskHandler } from './platform/email-out/delivery-status/tasks'
 import { confirmationMailHandler } from './modules/sales/orders-depth/confirmation-mail'
 // B-W2b-398: delivery and return labels (the customer notice, tracking problems, the carrier's proof, used return labels).
-import { customerNoticeHandler } from './modules/shipping/notices/handler'
 import { takenBackNoticeHandler } from './modules/shipping/notices/taken-back'
 import { paperCameHandler } from './modules/shipping/papers-needed/came'
 import { fullBoxHandler } from './modules/shipping/papers-needed/full-box'
@@ -376,7 +375,7 @@ const W2B_393_HANDLERS: readonly EventHandler[] = [...suggestionHandlers(), bank
 // B-W2b-394: a sorted mail → the capture address's match and its team inbox; a mail to an inquiry address → its inquiry; a bounce → the sender's task.
 const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), notSentTaskHandler(), /* a mail about a payment to a supplier that found nobody goes once they have a contact */ remittanceAgainHandler(), /* a confirmation whose mail did not go is not "sent" */ confirmationMailHandler(), instantMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
 // B-W2b-398
-const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler(), fullBoxHandler()]
+const W2B_398_HANDLERS: readonly EventHandler[] = [takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler(), fullBoxHandler()]
 /** A customer's packages: a piece that quality released joins, a shipment that left or was cancelled is followed. */
 const PACKAGE_HANDLERS: readonly EventHandler[] = packageHandlers()
 const CALL_RING_HANDLERS: readonly EventHandler[] = [callRingHandler(), callerRingHandler()]
