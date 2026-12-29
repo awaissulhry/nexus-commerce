@@ -539,6 +539,25 @@
       "addFiles": "Aggiungete file",
       "adding": "Stiamo aggiungendo i file…"
     },
+    "design": {
+      "one": "Un disegno per un prodotto…",
+      "title": "Mettete un disegno su un prodotto",
+      "act": "Mettetelo sul prodotto",
+      "row": "Mettete un disegno su questo prodotto…",
+      "adding": "Il disegno va su {name}…",
+      "on": "Il disegno è su {name}.",
+      "held": "Il disegno per {name} è arrivato. Si vede quando il controllo antivirus è finito.",
+      "off": "Il disegno non è più su {name}.",
+      "note": "Un PDF, un JPG o un PNG. Vale per tutte le taglie di questo prodotto. La fabbrica lo vede lì.",
+      "noteFor": "Un PDF, un JPG o un PNG. Vale per tutte le taglie di {name}. La fabbrica lo vede lì.",
+      "type": "Un disegno è un PDF, un JPG o un PNG. Questo file non lo è.",
+      "password": "Questo PDF chiede una password: qui nessuno potrebbe vederlo o stamparlo. Salvatelo senza password e mettetelo di nuovo.",
+      "again": "Il disegno non è arrivato. Riprovate tra un momento.",
+      "no": "Il disegno non può andare su questo prodotto.",
+      "line": "Il prodotto",
+      "pick": "Scegliete un prodotto…",
+      "needLine": "Scegliete il prodotto."
+    },
     "add": {
       "title": "Aggiungete un file",
       "file": "Il file",

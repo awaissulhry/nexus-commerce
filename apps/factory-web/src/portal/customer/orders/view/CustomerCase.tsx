@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadingAskProvider, type ReadingAsk } from '../../../../lib/order-waits/reading'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ORDER_PAGE_NS } from '../page-words'
@@ -21,7 +22,7 @@ import { RequestOrderView, type RequestOrderActions, type RequestOrderViewModel 
  */
 export type CustomerCaseBody =
   | { kind: 'list'; model: OrdersListViewModel }
-  | { kind: 'record'; model: OrderRecordViewModel; thread: ThreadViewModel | null; /* owb-po-lm4: the doors a case shows (a door is drawn only with its action) */ actions?: OrderRecordActions }
+  | { kind: 'record'; model: OrderRecordViewModel; thread: ThreadViewModel | null; /* owb-po-lm4: the doors a case shows (a door is drawn only with its action) */ actions?: OrderRecordActions; /** A press is still reading this question: its buttons say "Reading…". */ reading?: ReadingAsk }
   | { kind: 'noAccess'; admins: readonly string[] }
   // owb-po5.2: a Draft or Sent order (a request) in the order's frame; owr-portal-fb: the doors a case shows (a door is drawn only with its action).
   | { kind: 'request'; model: RequestOrderViewModel; actions?: RequestOrderActions }
@@ -46,7 +47,9 @@ export function CustomerCase({ model: build }: { model: CustomerCaseBuilder }) {
         ) : body.kind === 'record' ? (
           <>
             {/* owb-po6.4 / owb-f1d: no docked conversation — a case about the conversation draws the top bar's Chat panel open at the order. */}
-            <OrderRecordView model={body.model} actions={body.actions} />
+            <ReadingAskProvider value={body.reading ?? null}>
+              <OrderRecordView model={body.model} actions={body.actions} />
+            </ReadingAskProvider>
             {body.thread ? (
               <ChatPanelView model={{ open: true, record: { type: 'SalesOrder', id: body.model.record?.order.id ?? 'order', label: model.shell.band?.title ?? null }, state: 'ready', rows: [] }}>
                 <ThreadView model={body.thread} />

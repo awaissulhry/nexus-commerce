@@ -81,7 +81,7 @@ export interface OverviewFacts {
   >
   setup: Read<SetupAnswer>
   identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string; /** The factory's own mailbox, and its address. */ ownMailbox?: boolean; fromAddress?: string }>>
-  devices: Read<ReadonlyArray<{ status: string } & Partial<Pick<Device, 'id' | 'name' | 'siteId' | 'stationId' | 'mode'>>>>
+  devices: Read<ReadonlyArray<{ status: string } & Partial<Pick<Device, 'id' | 'name' | 'siteId' | 'stationId' | 'atWarehouse' | 'mode'>>>>
   printers: Read<ReadonlyArray<{ status: string }>>
   /** False: no printer can be added on this server, labels are PDFs. */
   printing: Read<boolean>
@@ -578,9 +578,9 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const door = admin('/devices')
     const count = (status: string) => devices.value.filter((entry) => entry.status === status).length
     if (count('ACTIVE') > 0) {
-      // Where the floor writes the station only, a tablet without one reports no work. The point stays done: a tablet of the warehouse has none and needs none.
+      // Where the floor writes the station only, a tablet without one reports no work, unless the office said that it stands at the warehouse. The point stays done all the same.
       const stationOnly = (setup.state === 'ok' ? (setup.value.floorNames?.sites ?? []) : []).flatMap((entry) => (entry.state === 'STATION' ? [{ id: entry.siteId, stationOnly: true }] : []))
-      const bare = devices.value.flatMap(({ id, name, siteId, stationId, mode, status }) => (id && name && siteId && stationId !== undefined && status === 'ACTIVE' && wantsStation({ status, siteId, stationId, mode }, stationOnly) ? [{ id, name }] : []))
+      const bare = devices.value.flatMap(({ id, name, siteId, stationId, atWarehouse, mode, status }) => (id && name && siteId && stationId !== undefined && status === 'ACTIVE' && wantsStation({ status, siteId, stationId, atWarehouse, mode }, stationOnly) ? [{ id, name }] : []))
       if (bare[0]) return point('device', { ...said('done', 'detail.device.bare', { count: bare.length, names: namesOf(bare.map((entry) => entry.name)) }), ...act('station', bare.length === 1 ? admin(`/devices/${bare[0].id}`, '/devices/[deviceId]') : door) }, door)
       return point('device', said('done', 'detail.device.done', { count: count('ACTIVE') }), door)
     }

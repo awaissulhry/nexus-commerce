@@ -30,6 +30,7 @@ export function bindingOf(device: DeviceInfo): Binding {
     deviceMode: device.device.mode ?? 'STATION',
     line: device.line ? `${device.line.code} · ${device.line.name}` : null,
     kiosk: device.rules?.kiosk ?? true,
+    atWarehouse: device.device.atWarehouse ?? false,
   }
 }
 

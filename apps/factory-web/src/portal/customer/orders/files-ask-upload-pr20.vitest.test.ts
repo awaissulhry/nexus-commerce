@@ -45,17 +45,17 @@ describe('PR-20 · "Upload for this ask…" on the factory’s open ask (on main
     const onAsk = vi.fn()
     const reload = vi.fn()
     const side = { asks: [factoryAsk, notInList, yours], may: { add: true, ask: true, zip: true } }
-    const tab = held(() => useFilesTabActs({ api: {} as ApiClient, orderId: UUID(500), side, held: null, reload, asked: { askAct, onAsk } }))
+    const tab = held(() => useFilesTabActs({ onDesign: () => undefined, api: {} as ApiClient, orderId: UUID(500), side, held: null, reload, asked: { askAct, onAsk } }))
     expect(tab.model.uploadFor).toEqual([factoryAsk.id])
     tab.actions.onUploadForAsk?.(factoryAsk)
     expect(onAsk).toHaveBeenCalledTimes(1)
     expect(onAsk).toHaveBeenCalledWith(factoryAsk.id, reload)
     tab.actions.onUploadForAsk?.(notInList)
     expect(onAsk).toHaveBeenCalledTimes(1)
-    held(() => useFilesTabActs({ api: {} as ApiClient, orderId: UUID(500), side, held: 'You are offline.', reload, asked: { askAct, onAsk } })).actions.onUploadForAsk?.(factoryAsk)
+    held(() => useFilesTabActs({ onDesign: () => undefined, api: {} as ApiClient, orderId: UUID(500), side, held: 'You are offline.', reload, asked: { askAct, onAsk } })).actions.onUploadForAsk?.(factoryAsk)
     expect(onAsk).toHaveBeenCalledTimes(1)
     // Without the frame's list (an older page): no door.
-    expect(held(() => useFilesTabActs({ api: {} as ApiClient, orderId: UUID(500), side, held: null, reload })).model.uploadFor).toEqual([])
+    expect(held(() => useFilesTabActs({ onDesign: () => undefined, api: {} as ApiClient, orderId: UUID(500), side, held: null, reload })).model.uploadFor).toEqual([])
   })
 
   it('the row draws the door in English and Italian beside "Not here yet"; no door where it cannot act', () => {
@@ -72,7 +72,7 @@ describe('PR-20 · "Upload for this ask…" on the factory’s open ask (on main
 
   it('the order page hands the frame’s ONE task list to the Files tab’s doors', () => {
     const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain('reload: orderFiles.reload, asked: frameTasks })')
+    expect(page).toContain('reload: orderFiles.reload, asked: frameTasks, onDesign })')
     expect(page.indexOf('const frameTasks = usePortalTasks()')).toBeLessThan(page.indexOf('const filesActs = useFilesTabActs('))
   })
 })

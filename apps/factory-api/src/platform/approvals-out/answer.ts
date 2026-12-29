@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto' // B-PR-46b
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { KIND_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { APPROVAL_KINDS, KIND_RULES, ORDER_REQUEST_RECORD, type ApprovalDecision, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { answeredLate, answerHeld, answerProblems, answerWords, markupDraftProblems, markupShapesOf, typedNameOf, type MarkupDraft } from '@nexus/factory-domain/approvals-out/rules'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
@@ -432,25 +433,75 @@ async function orderOfApproval(request: FastifyRequest, system: CommandCaller, r
   return order.type === 'SalesOrder' ? { kind: 'order', id: order.id } : order.type === 'PortalOrderRequest' ? { kind: 'request', id: order.id } : null
 }
 
-/** GET /portal/approvals?state=OPEN|DONE: what we ask the organisation (OPEN), or what it answered or no longer waits (DONE). */
-export async function portalApprovals(app: FastifyInstance, request: FastifyRequest, state: 'OPEN' | 'DONE' = 'OPEN') {
+/** The most questions one answer of the list holds; `next` says that there are more. */
+const LIST_PAGE = 100
+
+/** The records whose question is about ONE order by their own id. A question on any other record (a sample, a colour) says its order itself. */
+const ORDER_RECORDS = ['SalesOrder', 'SalesOrderLine', 'SalesOrderAmendment', 'OrderChangeRequest', ORDER_REQUEST_RECORD]
+
+/** What can be about this order: its own records, and every question that is not on another order's (orderOfApproval says which one it is). */
+async function maybeAbout(client: FactoryClient, orderId: string): Promise<Prisma.ApprovalRequestWhereInput> {
+  const idsOf = (rows: readonly { readonly id: string }[]) => ({ in: rows.map((row) => row.id) })
+  const id = { id: true } as const
+  return {
+    OR: [
+      { recordType: { notIn: ORDER_RECORDS } },
+      { recordType: 'SalesOrder', recordId: orderId },
+      { recordType: 'SalesOrderLine', recordId: idsOf(await client.salesOrderLine.findMany({ where: { orderId }, select: id })) },
+      { recordType: 'SalesOrderAmendment', recordId: idsOf(await client.salesOrderAmendment.findMany({ where: { orderId }, select: id })) },
+      { recordType: 'OrderChangeRequest', recordId: idsOf(await client.orderChangeRequest.findMany({ where: { orderId }, select: id })) },
+      { recordType: ORDER_REQUEST_RECORD, recordId: idsOf([{ id: orderId }, ...(await client.portalOrderRequest.findMany({ where: { salesOrderId: orderId }, select: id }))]) },
+    ],
+  }
+}
+
+export interface PortalListQuery {
+  readonly state?: 'OPEN' | 'DONE' | undefined
+  readonly order?: string | undefined
+  readonly after?: string | undefined
+}
+
+/**
+ * GET /portal/approvals?state=OPEN|DONE: what we ask the organisation (OPEN), or what it answered or no longer waits (DONE). `order`: only what is
+ * asked about that order. A hundred at a time: `next` says that there are more, and `after` reads on.
+ */
+export async function portalApprovals(app: FastifyInstance, request: FastifyRequest, query: PortalListQuery = {}) {
   const who = portalWho(request)
-  const rows = await request.withClient((client) =>
-    client.approvalRequest.findMany({
-      where: { companyId: who.companyId, status: state === 'OPEN' ? 'OPEN' : { not: 'OPEN' } },
-      orderBy: state === 'OPEN' ? [{ dueAt: 'asc' }, { id: 'asc' }] : [{ updatedAt: 'desc' }, { id: 'desc' }],
-      take: 100,
-      select: { id: true },
-    }),
-  )
-  const items = []
+  const state = query.state ?? 'OPEN'
   const system = systemCallerOf(request)(who.tenantId)
   const now = clockOf(app).now()
-  const shown: PartnerRow[] = []
-  for (const { id } of rows) {
-    const row = (await request.withClient((client) => readPartner(client, id)))!
-    if (sees(request, row)) shown.push(row)
+  // Only the kinds this person may read: one they may not read is neither listed nor counted as "more".
+  const kinds = APPROVAL_KINDS.filter((kind) => sees(request, { kind, companyId: who.companyId, partyId: who.partyId }))
+  const about = query.order === undefined ? null : await system.withClient((client) => maybeAbout(client, query.order!))
+  const from: { readonly id: string; readonly dueAt: Date; readonly updatedAt: Date } | null | undefined =
+    query.after === undefined ? undefined : await request.withClient((client) => client.approvalRequest.findUnique({ where: { id: query.after! }, select: { id: true, dueAt: true, updatedAt: true } }))
+  const found: { readonly row: PartnerRow; readonly order: Awaited<ReturnType<typeof orderOfApproval>> }[] = []
+  let last = from
+  // `null`: the question to read on from is none of theirs.
+  while (last !== null && found.length <= LIST_PAGE) {
+    const past: Prisma.ApprovalRequestWhereInput =
+      last === undefined ? {} : state === 'OPEN' ? { OR: [{ dueAt: { gt: last.dueAt } }, { dueAt: last.dueAt, id: { gt: last.id } }] } : { OR: [{ updatedAt: { lt: last.updatedAt } }, { updatedAt: last.updatedAt, id: { lt: last.id } }] }
+    const rows = await request.withClient((client) =>
+      client.approvalRequest.findMany({
+        where: { AND: [{ companyId: who.companyId, status: state === 'OPEN' ? 'OPEN' : { not: 'OPEN' }, kind: { in: kinds } }, about ?? {}, past] },
+        orderBy: state === 'OPEN' ? [{ dueAt: 'asc' }, { id: 'asc' }] : [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: LIST_PAGE + 1,
+        select: { id: true, dueAt: true, updatedAt: true },
+      }),
+    )
+    for (const { id } of rows) {
+      const row = (await request.withClient((client) => readPartner(client, id)))!
+      if (!sees(request, row)) continue
+      const order = await orderOfApproval(request, system, row, now)
+      if (query.order === undefined || order?.id === query.order) found.push({ row, order })
+    }
+    if (rows.length <= LIST_PAGE) break
+    last = rows.at(-1)!
   }
+  const orderOf = new Map(found.map(({ row, order }) => [row.id, order]))
+  const shown = found.slice(0, LIST_PAGE).map(({ row }) => row)
+  const next = found.length > LIST_PAGE ? shown.at(-1)!.id : null
+  const items = []
   const names = await namesOfApprovals(system, shown, who.locale)
   // An answer that still waits its seconds (./hold.ts): the page says so, and offers its Undo.
   const holds = new Map(state === 'OPEN' ? (await request.withClient((client) => client.approvalAnswerHold.findMany({ where: { companyId: who.companyId, state: 'WAITING' }, select: { id: true, requestId: true, decision: true } }))).map((hold) => [hold.requestId, { holdId: hold.id, decision: hold.decision as ApprovalDecision }] as const) : [])
@@ -466,11 +517,11 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
     const waitingForBuyer = row.status === 'OPEN' && (named === null || named.may) ? (await answererHeldOf(system, row, who, seesPricesOf(request, who), who.locale)) !== null : false
     // ---- end F-PR-14
     const mine = mayApprove && page.may.answer && (named === null || named.may) && !waitingForBuyer && !holds.has(row.id)
-    items.push({ version: row.version, name: names.get(row.id) ?? null, files: page.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })), may: { answer: mine, withChanges: mine && page.may.withChanges }, changed: page.changed, held: holds.get(row.id) ?? null, id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, colleagues: waitingForBuyer ? (colleagues ??= await system.withClient((client) => colleaguesWhoMay(client, who.tenantId, who, who.userId, now))) : [], order: await orderOfApproval(request, system, row, now) })
+    items.push({ version: row.version, name: names.get(row.id) ?? null, files: page.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })), may: { answer: mine, withChanges: mine && page.may.withChanges }, changed: page.changed, held: holds.get(row.id) ?? null, id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, colleagues: waitingForBuyer ? (colleagues ??= await system.withClient((client) => colleaguesWhoMay(client, who.tenantId, who, who.userId, now))) : [], order: orderOf.get(row.id) ?? null })
   }
   // A shared file whose content is another customer's (an old copy) is never listed.
   const walled = await walledForOutside(request, items.flatMap((item) => item.files.map((file) => file.id)))
-  return { state, items: items.map((item) => ({ ...item, files: item.files.filter((file) => !walled.has(file.id)) })) }
+  return { state, next, items: items.map((item) => ({ ...item, files: item.files.filter((file) => !walled.has(file.id)) })) }
 }
 
 async function portalRow(request: FastifyRequest, requestId: string): Promise<PartnerRow> {

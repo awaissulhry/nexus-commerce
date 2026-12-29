@@ -83,7 +83,7 @@
   background: color-mix(in srgb, currentColor 14%, transparent);
   font-size: 18px;
 }
-.fw-fhead-dept .nds-floor-btn-label {
+.fw-fhead .fw-fhead-dept .nds-floor-btn-label {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-10);

@@ -3,7 +3,7 @@ import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
-import { hereSince } from '@nexus/factory-domain/production/calls/ring'
+import { comingSince, hereSince } from '@nexus/factory-domain/production/calls/ring'
 import { command, type CommandCaller } from '../../../../core/command'
 import { serverClock } from '../../../../core/time'
 import { requireDevice } from '../../../../platform/auth/floor/device'
@@ -86,7 +86,7 @@ export async function callAlone(auth: OfficeAuth, request: FastifyRequest, callI
       away: here.away,
       here: mine !== null && hereSince(call, mine) !== null,
       /** Who else comes: counted, never named. */
-      comers: call.comers.filter((comer) => comer.personId !== workerId).map((comer) => ({ minutes: minutesOpen(comer.comingAt, now), here: hereSince(call, comer) !== null })),
+      comers: call.comers.filter((comer) => comer.personId !== workerId).map((comer) => ({ minutes: minutesOpen(comingSince(call, comer), now), here: hereSince(call, comer) !== null })),
     },
   }
 }

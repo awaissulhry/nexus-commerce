@@ -327,8 +327,8 @@
   background: transparent;
   text-align: start;
 }
-.fw-ld-row-main > .nds-floor-btn-label,
-.fw-ld-card > .nds-floor-btn-label {
+.nds-floor-btn.fw-ld-row-main > .nds-floor-btn-label,
+.nds-floor-btn.fw-ld-card > .nds-floor-btn-label {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
@@ -427,7 +427,7 @@
     width: 20px;
     height: 20px;
   }
-  .fw-ld-group .fw-ld-row-main > .nds-floor-btn-label {
+  .fw-ld-group .nds-floor-btn.fw-ld-row-main > .nds-floor-btn-label {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
@@ -819,7 +819,7 @@
   .nds-floor-btn.fw-ld-row-main {
     padding: var(--nds-space-10) var(--nds-space-8);
   }
-  .fw-ld-row-main > .nds-floor-btn-label {
+  .nds-floor-btn.fw-ld-row-main > .nds-floor-btn-label {
     gap: var(--nds-space-8);
   }
   .fw-ld-row[data-step] {

@@ -23,7 +23,11 @@ type Reader = FactoryClient | CommandTx
 
 export const FILE_CHANGE_SEEN_ACTION = 'orders.fileChangeSeen'
 
+/** The order's own row of a file the customer added (../portal-orders/order-files-write.ts): with `afterPrint` when it is a new design on a line of a printed order. */
+export const ORDER_FILE_ADDED_ACTION = 'portalOrders.addFile'
+
 const ACT_OF: Readonly<Record<string, CustomerFileAct>> = Object.freeze({
+  [ORDER_FILE_ADDED_ACTION]: 'ADDED',
   [PORTAL_FILE_REPLACED_ACTION]: 'REPLACED',
   [PORTAL_FILE_REMOVED_ACTION]: 'REMOVED',
   [PORTAL_FILE_PUT_BACK_ACTION]: 'PUT_BACK',
@@ -43,7 +47,7 @@ interface OrderScope {
   readonly partyId: string
 }
 
-/** The newest change of each of these orders that is newer than its last "Seen" (two reads for them all, never one per order). */
+/** The newest change of each of these orders that is newer than its last "Seen" (three reads for them all, never one per order). */
 async function unseenChangesIn(db: Reader, orderIds: readonly string[]): Promise<Map<string, { readonly at: Date; readonly action: string; readonly recordId: string; readonly actorId: string }>> {
   const newest = new Map<string, { readonly at: Date; readonly action: string; readonly recordId: string; readonly actorId: string }>()
   if (orderIds.length === 0) return newest
@@ -56,6 +60,17 @@ async function unseenChangesIn(db: Reader, orderIds: readonly string[]): Promise
   for (const { after, ...change } of changes) {
     const orderId = (after as { readonly orderId?: unknown } | null)?.orderId
     if (typeof orderId === 'string' && !newest.has(orderId)) newest.set(orderId, change)
+  }
+  // A new design is written on the order (the file is new: there was nothing to replace).
+  const added = await db.auditLog.findMany({
+    where: { recordType: 'SalesOrder', recordId: { in: [...orderIds] }, action: ORDER_FILE_ADDED_ACTION, audience: { in: ['PARTNER', 'LINK'] }, after: { path: ['afterPrint'], equals: true } },
+    select: { at: true, action: true, recordId: true, actorId: true, after: true },
+    orderBy: [{ at: 'desc' }, { id: 'desc' }],
+  })
+  for (const { after, recordId: orderId, ...change } of added) {
+    const fileId = (after as { readonly fileId?: unknown } | null)?.fileId
+    const known = newest.get(orderId)
+    if (typeof fileId === 'string' && (!known || change.at > known.at)) newest.set(orderId, { ...change, recordId: fileId })
   }
   if (newest.size === 0) return newest
   const seen = await db.auditLog.groupBy({ by: ['recordId'], where: { action: FILE_CHANGE_SEEN_ACTION, recordType: 'SalesOrder', recordId: { in: [...newest.keys()] } }, _max: { at: true } })
