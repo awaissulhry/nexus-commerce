@@ -68,6 +68,7 @@ import type { Face, FaceReader } from '@nexus/factory-domain/threads/chat/faces'
 import { PERSON_QUIET_KEYS } from '../threads'
 import { LINE_QUIET_KEYS, quietLineIdOf, quietLineWordsOf, type QuietLineWords } from '../threads' // owr-s1-c2
 import type { FaceBook } from '../chat/faces' // owr-s1-c2
+import { putInByHand } from '../feed-depth'
 import { deletionsOf, maskedMessage, notHiddenFor, noTakenOutMail } from '../chat/deleted' // R18: deleted for everyone / for me
 // ---- end owr-s1-2
 import { talkForPortal, type NowOrder } from '../talk-before'
@@ -434,6 +435,8 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     ref.type === 'ChatGroup'
       ? await messagesWithWaitingPaper((work) => partnerReaderOf(request, caller).inTenant(work), read.shown.filter((row) => !read.gone.has(row.id) && !erased.has(row.id)), read.attachments)
       : new Set<string>()
+  // A mail of theirs that somebody of the office put in: said as it is, without a name.
+  const handed = await putInByHand((work) => partnerReaderOf(request, caller).inTenant(work), read.shown.filter((row) => !erased.has(row.id)))
   // Session 5 N24 (screens): "Update" · "Question" on a floor person's post (never on a message deleted for everyone or erased).
   const floorKinds = ref.type === 'ChatGroup' ? await floorKindsOf((work) => partnerReaderOf(request, caller).inTenant(work), read.shown.filter((row) => !read.gone.has(row.id) && !erased.has(row.id))) : new Map()
   // What people said under them with one tap: the person's colleagues by name, the factory's people only counted.
@@ -445,7 +448,7 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
     // owr-s1-3's @ faces first, then owr-s1-2's blank of a deleted message (its @ too) and the quoted writers' Face keys.
-    messages: read.shown.map((row) => withOks(quotesKeyed(maskedMessage({ ...fromDesignerView(messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), forDesigner.has(row.id)), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}), ...(fileWaits.has(row.id) ? { fileWaits: true as const } : {}), ...(floorKinds.has(row.id) ? { floorKind: floorKinds.get(row.id) } : {}), ...(seen.has(row.id) ? { seen: true as const } : {}) }, read.gone.get(row.id), null), faced.keys), oks)),
+    messages: read.shown.map((row) => withOks(quotesKeyed(maskedMessage({ ...fromDesignerView(messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), forDesigner.has(row.id)), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}), ...(fileWaits.has(row.id) ? { fileWaits: true as const } : {}), ...(floorKinds.has(row.id) ? { floorKind: floorKinds.get(row.id) } : {}), ...(seen.has(row.id) ? { seen: true as const } : {}), ...(handed.has(row.id) ? { byHand: true as const } : {}) }, read.gone.get(row.id), null), faced.keys), oks)),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,

@@ -4,7 +4,7 @@ import { picturesAmong } from '../files/known-content'
 /**
  * A mail that was put into a chat by hand and is taken out again (./brought-mail.ts) takes its files with it: put into the wrong order, they would stay among
  * the files of that order, and the customer would see them there. Only what came with this very mail and is still nothing else: a file that lay on the record
- * before, that another message carries, that somebody filed, sorted or made a picture of, or that must be kept, stays.
+ * before, that another message carries, that somebody filed, sorted, drew on, took as the answer to a question or made a picture of, or that must be kept, stays.
  */
 
 export interface TakenOut {
@@ -49,7 +49,9 @@ export async function takeFilesOut(tools: Pick<CommandTools, 'tx' | 'now' | 'aud
       pictures.has(file.id) ||
       (await tx.message.findFirst({ where: { ...carries, id: { not: message.id }, erasures: { none: {} } }, select: { id: true } })) !== null ||
       (await tx.chatWait.findFirst({ where: { ...carries, state: { in: ['WAITS', 'GOING', 'FAILED'] } }, select: { id: true } })) !== null ||
-      (await tx.designerPass.findFirst({ where: carries, select: { id: true } })) !== null
+      (await tx.designerPass.findFirst({ where: carries, select: { id: true } })) !== null ||
+      (await tx.fileMarkup.findFirst({ where: { OR: [{ fileId: file.id }, { resultFileId: file.id }] }, select: { id: true } })) !== null ||
+      (await tx.customerFileAsk.findFirst({ where: { answeredFileId: file.id }, select: { id: true } })) !== null
     if (used) continue
     const { count } = await tx.storedFile.updateMany({ where: { id: file.id, version: file.version, status: 'AVAILABLE' }, data: { status: 'DELETED', deletedAt: now, version: { increment: 1 } } })
     if (count === 0) continue

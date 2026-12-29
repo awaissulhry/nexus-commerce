@@ -14,6 +14,7 @@ import { audienceSees, KIND_RULES, type FileAudience } from '../files/rules'
 import { linkSessionOf, linkUnavailable, type LinkSession } from '../links/authenticator'
 import { registerLinkLiveCheck } from '../links/records'
 import { afterCursor, cursorOf, type RecordRef } from '../threads/threads'
+import { putInByHand } from '../threads/feed-depth'
 import { resolveRecord } from '../threads/records'
 import { shareRecordOf } from './records'
 import { walledForOutside } from '../files/content-wall' // fix-wall-1
@@ -158,7 +159,8 @@ export async function messagesPage(request: FastifyRequest, cursor: string | und
     const thread = await threadOf(client, link.record)
     const rows = thread
       ? await client.message.findMany({
-          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, afterCursor(after, 'at') as Prisma.MessageWhereInput] },
+          // What was deleted for everyone is not on a link's page at all: a guest never read it, or need not hear that it is gone.
+          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, { erasures: { none: {} } }, afterCursor(after, 'at') as Prisma.MessageWhereInput] },
           orderBy: [{ at: 'desc' }, { id: 'desc' }],
           take: MESSAGES_PAGE + 1,
           select: MESSAGE_PARTNER,
@@ -168,12 +170,13 @@ export async function messagesPage(request: FastifyRequest, cursor: string | und
     return { thread, rows, shown, attachments: await linkAttachments(client, request, shown.flatMap((row) => row.attachmentFileIds)) }
   })
   const mine = await minePosts(request, link, read.shown)
+  const handed = await putInByHand((work) => systemCallerOf(request)(link.tenantId).withClient(work), read.shown)
   // fix-wall-1: a file whose content is another customer's (an old copy of a mixed lot's photo) is left out of its message.
   for (const fileId of await walledForOutside(request, read.attachments.keys())) read.attachments.delete(fileId)
   const last = read.shown.at(-1)
   return {
     thread: read.thread,
-    messages: read.shown.map((row) => messageViewOf(row, companyName, read.attachments, mine)),
+    messages: read.shown.map((row) => ({ ...messageViewOf(row, companyName, read.attachments, mine), ...(handed.has(row.id) ? { byHand: true as const } : {}) })),
     nextCursor: read.rows.length > MESSAGES_PAGE && last ? encodeCursor(last) : null,
   }
 }

@@ -1,5 +1,5 @@
 import type { SkipReason } from '@nexus/factory-domain/email-in/rules'
-import { BROUGHT_MAIL_ASKS, BROUGHT_MAIL_MAX_BYTES, broughtTimeProblem, type BroughtMailAsk, type BroughtMailRefusal } from '@nexus/factory-domain/threads/brought-mail'
+import { BROUGHT_MAIL_ASKS, BROUGHT_MAIL_MAX_BYTES, broughtTimeProblem, isCut, type BroughtMailAsk, type BroughtMailRefusal } from '@nexus/factory-domain/threads/brought-mail'
 
 /**
  * "They wrote a mail…": what a customer or a supplier wrote to a mailbox that the app does not read, put into the chat by a person: its file dropped, or its
@@ -19,9 +19,9 @@ export interface MailLook {
   readonly from: { readonly address: string; readonly name: string | null }
   readonly contactId: string | null
   readonly at: string | null
-  readonly subject: string | null
-  readonly text: string
   readonly body: string
+  /** It is longer than a message may be: its end is left out. */
+  readonly cut: boolean
   readonly files: readonly { readonly name: string; readonly sizeBytes: number }[]
   readonly leftOut: readonly { readonly name: string; readonly reason: SkipReason }[]
   readonly asks: readonly BroughtMailAsk[]
@@ -95,12 +95,11 @@ export function afterNo(work: BroughtWork, codes: readonly string[], said: strin
   return asks.length > 0 ? { ...work, asks, sure: false, said: null } : { ...work, said }
 }
 
-/** What the mail says, for the page it was dropped on. */
+/** What the mail says, as the server took it, for the page it was put in from. */
 export interface MailSaid {
   readonly subject: string | null
   readonly text: string
 }
-export const saidBy = (work: BroughtWork): MailSaid => (work.file?.state === 'read' ? { subject: work.file.look.subject, text: work.file.look.text } : { subject: null, text: work.text.trim() })
 
 /** The fields of an order's draft with the mail's words where they were empty; what somebody typed stays. */
 export const filledFrom = <T extends { readonly subject: string; readonly note: string }>(typed: T, mail: MailSaid, most: { readonly subject: number; readonly note: number }): Pick<T, 'subject' | 'note'> =>
@@ -108,6 +107,9 @@ export const filledFrom = <T extends { readonly subject: string; readonly note: 
 /** The mail is taken back: each field as it was, unless somebody wrote in it since. */
 export const emptiedAgain = <T extends { readonly subject: string; readonly note: string }>(now: T, filled: Pick<T, 'subject' | 'note'>, before: Pick<T, 'subject' | 'note'>): Pick<T, 'subject' | 'note'> =>
   ({ subject: now.subject === filled.subject ? before.subject : now.subject, note: now.note === filled.note ? before.note : now.note }) as Pick<T, 'subject' | 'note'>
+
+/** What was dropped or pasted is longer than a message may be. */
+export const cutBy = (work: BroughtWork): boolean => (work.file?.state === 'read' ? work.file.look.cut : work.file === null && isCut({ text: work.text }))
 
 /** Its words in the window: the beginning is enough to know the mail again. */
 export const SHOWN_LETTERS = 600

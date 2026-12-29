@@ -501,7 +501,7 @@ export const waitingActContract = defineContract({ params: z.strictObject({ wait
 
 // ---- "They wrote a mail…" (./brought-mail.ts): a mail of the customer put in by hand. A dropped file is the request's body as it is (raw bytes).
 const leftOutView = z.array(output({ name: z.string(), reason: z.enum(SKIP_REASONS) }))
-const mailPutIn = { 201: output({ threadId: id(), messageId: id(), leftOut: leftOutView }) }
+const mailPutIn = { 201: output({ threadId: id(), messageId: id(), leftOut: leftOutView, subject: z.string().nullable(), text: z.string() }) }
 export const putWordsInContract = defineContract({
   params: recordParams,
   body: input({
@@ -521,9 +521,8 @@ export const lookAtMailContract = defineContract({
       from: output({ address: z.string(), name: z.string().nullable() }),
       contactId: id().nullable(),
       at: instant().nullable(),
-      subject: z.string().nullable(),
-      text: z.string(),
       body: z.string(),
+      cut: z.boolean(),
       files: z.array(output({ name: z.string(), sizeBytes: z.number().int() })),
       leftOut: leftOutView,
       asks: z.array(z.enum(BROUGHT_MAIL_ASKS)),

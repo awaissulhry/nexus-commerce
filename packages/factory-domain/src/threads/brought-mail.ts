@@ -50,10 +50,18 @@ export function broughtTimeProblem(at: Date, now: Date): 'FUTURE' | 'TOO_OLD' | 
 /** An answer ("Re:", "R:", "AW:"…) says nothing new with its subject: only the first mail of a talk does. */
 const ANSWERS = /^\s*(?:re|r|rif|aw|sv|antw|fwd?|i|wg|tr)\s*(?:\[\d+\])?\s*:/i
 
-/** Its words as the message holds them: the subject first where it says something of its own, then the text; no longer than a message may be. */
-export function broughtBodyOf(mail: { readonly subject?: string | null; readonly text: string }): string {
+function wholeOf(mail: { readonly subject?: string | null; readonly text: string }): string {
   const text = cleanBody(mail.text)
   const subject = mail.subject?.replace(/\s+/g, ' ').trim() ?? ''
   const own = subject !== '' && !ANSWERS.test(subject) && !text.toLowerCase().startsWith(subject.toLowerCase()) ? subject : ''
-  return [own, text].filter((part) => part !== '').join('\n\n').slice(0, MAX_BODY_LENGTH)
+  return [own, text].filter((part) => part !== '').join('\n\n')
 }
+
+/** Its words as the message holds them: the subject first where it says something of its own, then the text; one that is too long ends with "…". */
+export function broughtBodyOf(mail: { readonly subject?: string | null; readonly text: string }): string {
+  const whole = wholeOf(mail)
+  return whole.length > MAX_BODY_LENGTH ? `${whole.slice(0, MAX_BODY_LENGTH - 2).trimEnd()}\n…` : whole
+}
+
+/** It is longer than a message may be: its end is left out (said before the press). */
+export const isCut = (mail: { readonly subject?: string | null; readonly text: string }): boolean => wholeOf(mail).length > MAX_BODY_LENGTH

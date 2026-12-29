@@ -10,7 +10,7 @@ import { chatPanelApiOf } from '../../../lib/chat-panel/api'
 import { useLocale } from '../../../lib/i18n/provider'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { readsLists } from '../../../lib/i18n/program-lists'
-import { afterNo, asksWhen, asksWho, BROUGHT_MAIL_NS, changed, emptyWork, heldBy, notKept, saidBy, tooLarge, withWriters, type BroughtWork, type MailLook, type MailSaid, type Writer } from '../../../lib/record-thread/brought-mail/model'
+import { afterNo, asksWhen, asksWho, BROUGHT_MAIL_NS, changed, emptyWork, heldBy, notKept, tooLarge, withWriters, type BroughtWork, type MailLook, type MailSaid, type Writer } from '../../../lib/record-thread/brought-mail/model'
 import { BroughtMailWindow } from '../../../lib/record-thread/brought-mail/view/BroughtMailWindow'
 import { useUndo } from '../../../lib/undo/use-undo'
 
@@ -27,14 +27,13 @@ const lookSchema = z.object({
   from: z.object({ address: z.string(), name: z.string().nullable() }),
   contactId: z.string().nullable(),
   at: z.string().nullable(),
-  subject: z.string().nullable(),
-  text: z.string(),
   body: z.string(),
+  cut: z.boolean(),
   files: z.array(z.object({ name: z.string(), sizeBytes: z.number() })),
   leftOut,
   asks: z.array(z.enum(BROUGHT_MAIL_ASKS)),
 })
-const putSchema = z.object({ messageId: z.string(), leftOut })
+const putSchema = z.object({ messageId: z.string(), leftOut, subject: z.string().nullable(), text: z.string() })
 const partySchema = z.object({ party: z.object({ contacts: z.array(z.object({ id: z.string(), name: z.string(), status: z.string() }).passthrough()).default([]) }).passthrough() })
 
 type RecordKey = { readonly type: string; readonly id: string }
@@ -127,9 +126,9 @@ export function useBroughtMail({ api, record, party, partyHref, onDone, onPutIn 
     if (!work || busy || heldBy(work, new Date())) return
     setBusy(true)
     try {
-      const { messageId, leftOut: out } = await putMail(api, record, work, file.current)
+      const { messageId, leftOut: out, ...said } = await putMail(api, record, work, file.current)
       const without = notKept({ leftOut: out })
-      const takeBack = onPutIn?.(saidBy(work))
+      const takeBack = onPutIn?.(said)
       file.current = null
       setWork(null)
       setShown(null)

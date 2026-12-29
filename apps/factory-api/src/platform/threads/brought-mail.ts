@@ -6,14 +6,16 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { companyDomainOf, type InboundAttachment, type SkipReason } from '@nexus/factory-domain/email-in/rules'
 import { normalizeAddress } from '@nexus/factory-domain/email/rules'
+import { withoutQuotedSums } from '@nexus/factory-domain/email-in/quoted'
 import { forwardedOf, forwardedTextOf, plainSubject } from '@nexus/factory-domain/mail-depth/rules'
-import { BROUGHT_MAIL_MAX_BYTES, BROUGHT_MAIL_WORDS, broughtBodyOf, broughtTimeProblem, type BroughtMailAsk, type BroughtMailRefusal } from '@nexus/factory-domain/threads/brought-mail'
+import { BROUGHT_MAIL_MAX_BYTES, BROUGHT_MAIL_WORDS, broughtBodyOf, broughtTimeProblem, isCut, type BroughtMailAsk, type BroughtMailRefusal } from '@nexus/factory-domain/threads/brought-mail'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { answeredBefore, command, type CommandCaller, type CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { keepParts, recordFiles, storeAccountFor, type StoredPart } from '../email-in/files'
 import { parseRawMail, type ParsedMail } from '../email-in/parse'
+import { mailsWithSums } from '../email-in/sort'
 import { mailboxOf } from '../email-out/mailbox/account'
 import { otherCustomers } from '../email-out/mis-send/check'
 import { strictestWord } from '../files/known-content'
@@ -78,6 +80,7 @@ interface ReadMail {
   readonly contactId: string | null
   readonly at: Date | null
   readonly subject: string | null
+  /** Without the sums that only our own mail named (withoutOurSums). */
   readonly text: string
   readonly mailId: string | null
   readonly parts: ParsedMail['parts']
@@ -103,6 +106,13 @@ async function writerOf(client: FactoryClient, address: string, partyId: string)
   return null
 }
 
+/**
+ * Their words as the conversation may hold them: what is quoted of a mail of ours whose message in the chat names no sums (a payment notice) says none here
+ * either, for people without the price right read the chat (email-in/sort joinThread does the same with a mail that is received).
+ */
+const withoutOurSums = async (client: FactoryClient, place: Place, text: string, answers: { readonly inReplyTo: string | null; readonly referenceIds: readonly string[] }): Promise<string> =>
+  withoutQuotedSums(text, await mailsWithSums(client, { partyId: place.scope.partyId, recordType: place.record.type }, answers))
+
 /** An Outlook file begins so (a compound file); it is no mail that can be read here. */
 const OUTLOOK = Buffer.from([0xd0, 0xcf, 0x11, 0xe0])
 
@@ -122,7 +132,7 @@ async function readRaw(caller: CommandCaller, place: Place, raw: Buffer): Promis
     }
     // A mail from a machine whose clock is ahead says no time that can be believed: then the person says when.
     const at = parsed.sentAt && broughtTimeProblem(parsed.sentAt, serverClock.now()) !== 'FUTURE' ? parsed.sentAt : null
-    return { from, contactId: await writerOf(client, from.address, place.scope.partyId), at, subject: parsed.subject, text, mailId: parsed.emailMessageId, parts: parsed.parts }
+    return { from, contactId: await writerOf(client, from.address, place.scope.partyId), at, subject: parsed.subject, text: await withoutOurSums(client, place, text, parsed), mailId: parsed.emailMessageId, parts: parsed.parts }
   })
 }
 
@@ -132,17 +142,17 @@ export interface LeftOut {
 }
 const leftOutOf = (parts: readonly InboundAttachment[]): LeftOut[] => parts.flatMap((part) => (part.kept || part.reason === 'inline' ? [] : [{ name: part.name, reason: part.reason }]))
 
+const namesOf = (parts: ParsedMail['parts']): string[] => parts.flatMap((entry) => (entry.kept ? [entry.part.name] : []))
 const contentsOf = (parts: ParsedMail['parts']): string[] => [...new Set(parts.flatMap((entry) => (entry.kept ? [entry.part.sha256] : [])))]
 
 export interface MailLook {
   readonly from: { readonly address: string; readonly name: string | null }
   readonly contactId: string | null
   readonly at: string | null
-  /** Its subject without "Re:" and "Fwd:", and its words alone: an order's draft takes them into its own fields. */
-  readonly subject: string | null
-  readonly text: string
-  /** Both together, as they stand in the chat. */
+  /** Its words as they stand in the chat. */
   readonly body: string
+  /** It is longer than a message may be: its end is left out. */
+  readonly cut: boolean
   readonly files: { readonly name: string; readonly sizeBytes: number }[]
   readonly leftOut: LeftOut[]
   /** What the person has to look at before it goes in ("It is the right mail"). */
@@ -158,19 +168,21 @@ export async function lookAtMail(caller: CommandCaller, asked: RecordRef, raw: B
   const problem = at && broughtTimeProblem(at, serverClock.now())
   if (problem) throw refusal(problem)
   if (body === '' && !mail.parts.some((entry) => entry.kept)) throw refusal('EMPTY')
-  const asks = contactId ? (await caller.withClient((client) => askAgainst(client, place, { contactId, at, body, mailId, contents: contentsOf(mail.parts) }))).asks : []
+  const asks = contactId ? (await caller.withClient((client) => askAgainst(client, place, { contactId, at, body, mailId, contents: contentsOf(mail.parts), names: namesOf(mail.parts) }))).asks : []
   return {
     asks: [...asks],
     from: mail.from,
     contactId: mail.contactId,
     at: mail.at ? toUtcIso(mail.at) : null,
-    subject: plainSubject(mail.subject) || null,
-    text: cleanBody(mail.text),
     body,
+    cut: isCut(mail),
     files: mail.parts.flatMap((entry) => (entry.kept ? [{ name: entry.part.name, sizeBytes: entry.part.body.length }] : [])),
     leftOut: leftOutOf(mail.parts.map((entry) => (entry.kept ? { ...entry.part, kept: true as const, sizeBytes: entry.part.body.length, storeAccountId: '', storageKey: '', fileId: null } : { ...entry.part, kept: false as const }))),
   }
 }
+
+/** Its subject without "Re:" and "Fwd:", and its words alone: an order's draft takes them into its own fields. */
+const saidOf = (mail: Pick<ReadMail, 'subject' | 'text'>): PutIn['said'] => ({ subject: plainSubject(mail.subject) || null, text: cleanBody(mail.text) })
 
 export interface PutIn {
   readonly contactId: string
@@ -178,6 +190,12 @@ export interface PutIn {
   readonly body: string
   /** "It is the right mail": its words name another customer, and the person looked. */
   readonly sure: boolean
+  readonly mailId: string | null
+  readonly hash: string
+  /** The address the mail came from, as it says; null: the words were pasted. */
+  readonly from: string | null
+  /** Its subject and words, for the page it was put in from. */
+  readonly said: { readonly subject: string | null; readonly text: string }
 }
 
 interface Asked {
@@ -187,6 +205,8 @@ interface Asked {
   readonly mailId: string | null
   /** The content of each file of it that can be kept (SHA-256). */
   readonly contents: readonly string[]
+  /** The names of those files: they are read by the customer too. */
+  readonly names: readonly string[]
 }
 
 /**
@@ -205,7 +225,7 @@ async function askAgainst(tx: CommandTx | FactoryClient, place: Place, mail: Ask
   const files = mail.contents.map((sha256) => ({ id: newId(), sha256, companyId }))
   const word = files.length === 0 ? 'GOES' : await strictestWord(tx, actorOf(place.context), files, { partyId, writerId: place.context.actorId })
   if (word === 'STAYS') throw refusal('OTHER_FILE')
-  const named = (await otherCustomers(tx, mail.body, partyId, companyId)).length > 0
+  const named = (await otherCustomers(tx, [mail.body, ...mail.names].join('\n'), partyId, companyId)).length > 0
   return { name: contact.name, asks: [...(named ? ['NAMES_OTHER_CUSTOMER' as const] : []), ...(word === 'ASK' ? ['SAME_FILE' as const] : [])] }
 }
 
@@ -221,11 +241,13 @@ export interface PutInAnswer {
   readonly threadId: string
   readonly messageId: string
   readonly leftOut: LeftOut[]
+  readonly subject: string | null
+  readonly text: string
 }
 
 const COMMAND = 'threads.putMailIn'
 
-async function putIn(caller: CommandCaller, place: Place, input: PutIn & { readonly mailId: string | null; readonly hash: string }, mailParts: ParsedMail['parts'], files: FilesRuntime, idempotencyKey?: string): Promise<PutInAnswer> {
+async function putIn(caller: CommandCaller, place: Place, input: PutIn, mailParts: ParsedMail['parts'], files: FilesRuntime, idempotencyKey?: string): Promise<PutInAnswer> {
   const { context, record, scope } = place
   // This very press was answered before: the same answer again, and nothing goes to the store twice.
   const again = await answeredBefore(caller, COMMAND, idempotencyKey)
@@ -235,7 +257,7 @@ async function putIn(caller: CommandCaller, place: Place, input: PutIn & { reado
   const wanted = mailParts.filter((entry) => entry.kept)
   if (input.body === '' && wanted.length === 0) throw refusal('EMPTY')
   if (wanted.length > 0 && !mayOnThread(actor, FILES_UPLOAD, record.type, scope)) throw new ForbiddenError()
-  const asked: Asked = { contactId: input.contactId, at: input.at, body: input.body, mailId: input.mailId, contents: contentsOf(mailParts) }
+  const asked: Asked = { contactId: input.contactId, at: input.at, body: input.body, mailId: input.mailId, contents: contentsOf(mailParts), names: namesOf(mailParts) }
   if (!again) await caller.withClient((client) => goesIn(client, place, asked, input.sure))
   const storeAccountId = again || wanted.length === 0 ? null : await caller.withClient((client) => storeAccountFor(client, scope.companyId))
   const parts = again ? [] : await keepParts(files, caller, { tenantId: context.tenantId, companyId: scope.companyId, storeAccountId }, mailParts)
@@ -268,9 +290,12 @@ async function putIn(caller: CommandCaller, place: Place, input: PutIn & { reado
         broughtById: context.actorId,
         alreadyTold: [context.actorId],
       })
+      // Where it came from stands with the contact it was put down to: an address nobody knew, or pasted words, can be looked at later (and go with the contact
+      // when they ask to be forgotten: `email` is a personal column of a contact).
+      tools.audit({ action: 'threads.mailPutIn', recordType: 'PartyContact', recordId: input.contactId, companyId: thread.companyId, after: { messageId: message.id, email: input.from, pasted: input.from === null, mailId: input.mailId, content: input.hash } })
       // "It is the right mail": the history keeps who said it, and about what.
       if (asks.length > 0) tools.audit({ action: 'threads.rightMail', recordType: 'Message', recordId: message.id, companyId: thread.companyId, siteId: thread.siteId, after: { asks: [...asks] } })
-      return { threadId: thread.id, messageId: message.id, leftOut: leftOutOf(parts) }
+      return { threadId: thread.id, messageId: message.id, leftOut: leftOutOf(parts), ...input.said }
     },
   )
   return result
@@ -279,8 +304,9 @@ async function putIn(caller: CommandCaller, place: Place, input: PutIn & { reado
 /** POST …/mails: pasted words. */
 export async function putWordsIn(caller: CommandCaller, asked: RecordRef, input: { readonly text: string; readonly contactId: string; readonly at: string; readonly sure?: boolean | undefined }, idempotencyKey?: string): Promise<PutInAnswer> {
   const place = await openPlace(caller, asked)
-  const body = broughtBodyOf({ text: input.text })
-  return putIn(caller, place, { contactId: input.contactId, at: new Date(input.at), body, sure: input.sure === true, mailId: null, hash: createHash('sha256').update(body).digest('hex') }, [], processFiles(), idempotencyKey)
+  const text = cleanBody(await caller.withClient((client) => withoutOurSums(client, place, input.text, { inReplyTo: null, referenceIds: [] })))
+  const body = broughtBodyOf({ text })
+  return putIn(caller, place, { contactId: input.contactId, at: new Date(input.at), body, sure: input.sure === true, mailId: null, from: null, said: { subject: null, text }, hash: createHash('sha256').update(body).digest('hex') }, [], processFiles(), idempotencyKey)
 }
 
 /** POST …/mails/file: the dropped file. `contactId` only where nobody knows the address; `at` only where the mail does not say its time. */
@@ -290,5 +316,5 @@ export async function putMailIn(caller: CommandCaller, asked: RecordRef, raw: Bu
   const contactId = mail.contactId ?? input.contactId
   if (!contactId) throw refusal('NO_CONTACT')
   const at = mail.at ?? (input.at ? new Date(input.at) : serverClock.now())
-  return putIn(caller, place, { contactId, at, body: broughtBodyOf(mail), sure: input.sure === true, mailId: mail.mailId, hash: createHash('sha256').update(raw).digest('hex') }, mail.parts, files, idempotencyKey)
+  return putIn(caller, place, { contactId, at, body: broughtBodyOf(mail), sure: input.sure === true, mailId: mail.mailId, from: mail.from.address, said: saidOf(mail), hash: createHash('sha256').update(raw).digest('hex') }, mail.parts, files, idempotencyKey)
 }

@@ -9,7 +9,7 @@ import { formatDateTime } from '../../../i18n/format'
 import { useLocale, useT } from '../../../i18n/provider'
 import { skipReasonKey } from '../../card/model'
 import { ThreadMessages } from '../../parts/ThreadMessages'
-import { asksWhen, asksWho, beginningOf, BROUGHT_MAIL_NS, heldBy, notKept, type BroughtWork, type MailLook, type Writer } from '../model'
+import { asksWhen, asksWho, beginningOf, BROUGHT_MAIL_NS, cutBy, heldBy, notKept, type BroughtWork, type MailLook, type Writer } from '../model'
 import '../brought-mail.css'
 
 export interface BroughtMailWindowProps {
@@ -129,6 +129,7 @@ function Window({ work, party, writers, partyHref, busy, now, onChange, onSure, 
             )}
           </div>
         )}
+        {cutBy(work) && <p className="fw-brm-muted">{t('cut')}</p>}
         {work.asks.length > 0 && (
           <Banner tone="warning">
             {work.asks.map((ask) => (

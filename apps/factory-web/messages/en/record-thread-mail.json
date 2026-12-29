@@ -15,6 +15,7 @@
   "again": "Try again",
   "unknown": "Nobody of {party} has the address {address}.",
   "from": "From {who}",
+  "cut": "It is longer than a message can be: its end is left out.",
   "files": "Files of the mail",
   "other": "Take it away",
   "sure": "It is the right mail",

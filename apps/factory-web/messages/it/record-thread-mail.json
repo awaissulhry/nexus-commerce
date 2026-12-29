@@ -15,6 +15,7 @@
   "again": "Riprova",
   "unknown": "Nessuno di {party} ha l'indirizzo {address}.",
   "from": "Da {who}",
+  "cut": "È più lunga di quanto può essere un messaggio: la fine resta fuori.",
   "files": "File della mail",
   "other": "Togli",
   "sure": "È la mail giusta",

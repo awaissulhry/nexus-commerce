@@ -1,5 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { callerFor, command } from '../../core/command'
+import { sendEmail } from '../email-out/outbound'
+import { systemContext } from '../outbox/system'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../auth/sessions/testing/harness'
 import { rawMail, type RawMailInput } from '../email-in/testing'
 import { EICAR, fakeScanner } from '../files/scan/fake'
@@ -28,6 +31,7 @@ const PDF = Buffer.from('%PDF-1.7\n% a made-up order of the brought-mail tests\n
 
 const admin = async (sql: string, values: unknown[] = []): Promise<Json[]> => (await h.db.admin.query(sql, values)).rows as Json[]
 const messages = (quote: string) => admin(`SELECT m.* FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 ORDER BY m.id`, [quote])
+const first = async (sql: string, values: unknown[] = []): Promise<Json> => (await admin(sql, values))[0]!
 const codeOf = (answer: { body: unknown }): string | undefined => ((answer.body as Json).error?.issues?.[0]?.path as string | undefined)?.replace('refusal/', '')
 const mail = (more: Partial<RawMailInput> = {}): Buffer =>
   Buffer.from(rawMail({ from: '"Anna Esempio" <Anna@Buyer-One.example.com>', to: ['orders@demo.example.com'], subject: 'Order PO-118', text: 'Please make 15 jackets.\nAnna', date: h.clock.now(), ...more }))
@@ -35,6 +39,22 @@ const bytes = { headers: { 'content-type': 'message/rfc822' } }
 const look = (raw: Buffer, quote = quoteOne, who = sara) => who.send('POST', `/threads/Quote/${quote}/mails/read`, raw, bytes)
 const putFile = (raw: Buffer, query = '', quote = quoteOne, who = sara) => who.send('POST', `/threads/Quote/${quote}/mails/file${query}`, raw, bytes)
 const putWords = (body: Json, quote = quoteOne, who = sara) => who.post(`/threads/Quote/${quote}/mails`, { contactId: contacts.get('anna'), at: h.clock.now().toISOString(), ...body })
+
+/** A mail of ours that says more than its message in the chat (its sums), as the payment notices are sent. */
+async function sentWithSums(thread: Json, inTheChat: string, textWithSums: string): Promise<string> {
+  const [account, identity] = [newId(), newId()]
+  await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'SES', 'ses-sums', 'Mail', 'FAKE', 6000, 1000)`, [account, tenant.id])
+  await admin(
+    `INSERT INTO "EmailIdentity" (id, "tenantId", "companyId", kind, domain, "fromAddress", "displayName", "displayNamePolicy", "replyDomain", "accountId", "verificationStatus", "dkimStatus", "isDefault")
+     VALUES ($1, $2, $3, 'CONVERSATION', 'mail.brought.example.com', 'sales@mail.brought.example.com', 'Brought', 'COMPANY', 'reply.brought.example.com', $4, 'SUCCESS', 'SUCCESS', true)`,
+    [identity, tenant.id, thread.companyId, account],
+  )
+  await command(callerFor(h.database, systemContext(tenant.id, newId())), { name: 'threads.testNotice', input: {} }, async (tools) => {
+    await sendEmail(tools, { record: { type: 'Party', id: one }, sender: { userId: saraId, name: 'Sara', email: null }, workingIn: thread.companyId, to: ['anna@buyer-one.example.com'], subject: 'Your payment', body: inTheChat, textWithSums })
+    return null
+  })
+  return (await first(`SELECT "emailMessageId" FROM "EmailOutbound" WHERE "tenantId" = $1`, [tenant.id])).emailMessageId as string
+}
 
 async function party(id: string, code: string, name: string, people: Record<string, string>): Promise<void> {
   await h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: newId() }, async (client) => {
@@ -63,7 +83,8 @@ beforeAll(async () => {
     [quoteTwo, two],
   ])
   const resolver: RecordResolver = async (_client, id) => (quotes.has(id) ? { companyId, siteId: null, partyId: quotes.get(id)! } : null)
-  useThreadRecords({ Quote: resolver })
+  const account: RecordResolver = async (_client, id) => (id === one ? { companyId, siteId: null, partyId: one } : null)
+  useThreadRecords({ Quote: resolver, Party: account })
   await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), tenant.id])
   await party(one, 'P1', 'Made-up One S.r.l.', { anna: 'anna@buyer-one.example.com', paolo: 'paolo@at-home-two.example.com' })
   await party(two, 'P2', 'Zephyrine Moto S.r.l.', { luca: 'luca@buyer-two.example.com' })
@@ -89,8 +110,7 @@ describe('the dropped file', () => {
     expect(answer.body).toMatchObject({
       from: { address: 'anna@buyer-one.example.com', name: 'Anna Esempio' },
       contactId: contacts.get('anna'),
-      subject: 'Order PO-118',
-      text: 'Please make 15 jackets.\nAnna',
+      cut: false,
       body: 'Order PO-118\n\nPlease make 15 jackets.\nAnna',
       files: [{ name: 'order-118.pdf', sizeBytes: PDF.length }],
       leftOut: [{ name: 'setup.exe', reason: 'type_not_allowed' }],
@@ -102,8 +122,11 @@ describe('the dropped file', () => {
   it('stands as the words of the contact, at the time of the mail, shared with the customer; the office reads who put it in', async () => {
     const answer = await putFile(first)
     expect(answer.status, JSON.stringify(answer.body)).toBe(201)
-    expect((answer.body as Json).leftOut).toEqual([{ name: 'setup.exe', reason: 'type_not_allowed' }])
+    // An order's draft takes the subject and the words into its own fields.
+    expect(answer.body).toMatchObject({ leftOut: [{ name: 'setup.exe', reason: 'type_not_allowed' }], subject: 'Order PO-118', text: 'Please make 15 jackets.\nAnna' })
     messageId = (answer.body as Json).messageId
+    // Where it came from stays with the contact it was put down to, for the office alone.
+    expect(await admin(`SELECT "actorId", "recordId", after FROM "AuditLog" WHERE action = 'threads.mailPutIn'`)).toEqual([{ actorId: saraId, recordId: contacts.get('anna'), after: { messageId, email: 'anna@buyer-one.example.com', pasted: false, mailId: '<po-118@buyer-one.example.com>', content: expect.stringMatching(/^[0-9a-f]{64}$/) } }])
     const [row, ...more] = await messages(quoteOne)
     expect(more).toEqual([])
     expect(row).toMatchObject({ id: messageId, direction: 'INBOUND', channel: 'EMAIL', audience: 'PARTNER', partyId: one, authorKind: 'PARTY', authorId: contacts.get('anna'), authorName: 'Contact anna', broughtById: saraId, bodyHtml: null })
@@ -203,6 +226,31 @@ describe('pasted words', () => {
     const said = await putWords({ ...other, sure: true })
     expect(said.status).toBe(201)
     expect(await admin(`SELECT "actorId", after FROM "AuditLog" WHERE action = 'threads.rightMail' AND "recordId" = $1`, [(said.body as Json).messageId])).toEqual([{ actorId: saraId, after: { asks: ['NAMES_OTHER_CUSTOMER'] } }])
+  })
+
+  it('the sums that only our own mail named do not come into the chat with an answer that quotes it: by file, pasted, and for the draft', async () => {
+    const ours = await first(`SELECT "companyId" FROM "Thread" WHERE "recordId" = $1`, [quoteOne])
+    const OURS = 'We received your payment of 1.250,00 EUR of 12 December.\nThank you.'
+    const messageId = await sentWithSums(ours, 'We received your payment. Thank you.', OURS)
+    const answer = `Good, thank you.\n\n> We received your payment of 1.250,00 EUR of 12 December.\n> Thank you.`
+    const file = mail({ subject: 'Re: Your payment', text: answer, inReplyTo: messageId, messageId: '<paid-answer@buyer-one.example.com>' })
+    const at = (way: string, body: unknown, type = 'Party', id = one) => (Buffer.isBuffer(body) ? sara.send('POST', `/threads/${type}/${id}/mails/${way}`, body, bytes) : sara.post(`/threads/${type}/${id}/mails`, body))
+    expect(((await at('read', file)).body as Json).body).not.toContain('1.250,00')
+    for (const put of [await at('file', file), await at('', { text: answer, contactId: contacts.get('anna'), at: new Date(h.clock.now().getTime() - 60_000).toISOString() })]) {
+      expect(put.status, JSON.stringify(put.body)).toBe(201)
+      const row = await first(`SELECT "bodyText" FROM "Message" WHERE id = $1`, [(put.body as Json).messageId])
+      expect(row.bodyText).toContain('Good, thank you.')
+      expect(row.bodyText).toContain('payment of …')
+      expect((put.body as Json).text).not.toContain('1.250,00')
+    }
+    // A quote's own conversation is only for people who read prices: there the sums stay.
+    expect(((await at('read', file, 'Quote', quoteOne)).body as Json).body).toContain('1.250,00')
+  })
+
+  it('the name of a file is read by the customer too: one that names another customer asks first', async () => {
+    const named = mail({ subject: 'Re: file', text: 'See the file.', attachments: [{ filename: 'Zephyrine Moto prices.pdf', contentType: 'application/pdf', content: Buffer.concat([PDF, Buffer.from('named')]) }] })
+    expect((await look(named)).body).toMatchObject({ asks: ['NAMES_OTHER_CUSTOMER'] })
+    expect(codeOf(await putFile(named))).toBe('NAMES_OTHER_CUSTOMER')
   })
 
   it('not without words, not by a stranger, not from tomorrow', async () => {

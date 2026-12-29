@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BROUGHT_MAIL_REFUSALS, BROUGHT_MAIL_WORDS, broughtBodyOf, broughtTimeProblem } from './brought-mail'
+import { BROUGHT_MAIL_REFUSALS, BROUGHT_MAIL_WORDS, broughtBodyOf, broughtTimeProblem, isCut } from './brought-mail'
 import { MAX_BODY_LENGTH } from './rules'
 
 describe('"They wrote a mail…"', () => {
@@ -8,7 +8,10 @@ describe('"They wrote a mail…"', () => {
     for (const subject of ['Re: Order PO-118', 'R: Ordine', 'AW: Bestellung', 'Fwd: Order', 'RE[2]: Order', '', null, undefined]) expect(broughtBodyOf({ subject, text: 'Yes.' })).toBe('Yes.')
     expect(broughtBodyOf({ subject: 'Order PO-118', text: 'order po-118, as agreed' })).toBe('order po-118, as agreed')
     expect(broughtBodyOf({ subject: 'Rider jackets', text: '' })).toBe('Rider jackets')
-    expect(broughtBodyOf({ subject: 'Long', text: 'x'.repeat(MAX_BODY_LENGTH * 2) })).toHaveLength(MAX_BODY_LENGTH)
+    const long = { subject: 'Long', text: 'x'.repeat(MAX_BODY_LENGTH * 2) }
+    expect(broughtBodyOf(long)).toHaveLength(MAX_BODY_LENGTH)
+    expect(broughtBodyOf(long).endsWith('x\n…')).toBe(true)
+    expect([isCut(long), isCut({ text: 'x'.repeat(MAX_BODY_LENGTH) }), isCut({ text: 'x'.repeat(MAX_BODY_LENGTH + 1) })]).toEqual([true, false, true])
   })
 
   it('its time is not later than now and not older than two years; two clocks may differ by minutes', () => {

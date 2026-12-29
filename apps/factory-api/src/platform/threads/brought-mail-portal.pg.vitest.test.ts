@@ -70,12 +70,12 @@ afterAll(async () => {
 })
 
 describe('a mail put in by hand, on the customer’s side', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('the customer reads it as the words of their own contact, by e-mail; never that somebody put it in, and never who', async () => {
+  it('the customer reads it as the words of their own contact, by e-mail, put in by the factory; never who', async () => {
     seeded.message = (await put()).messageId
     const page = await portalPage(buyer)
     expect(page.status).toBe(200)
     const message = page.body.messages.find((one: Json) => one.id === seeded.message)
-    expect(message).toMatchObject({ channel: 'EMAIL', body: WORDS })
+    expect(message).toMatchObject({ channel: 'EMAIL', body: WORDS, byHand: true })
     expect(JSON.stringify(message)).toContain('Carla Contact')
     for (const never of ['broughtBy', PEOPLE.sales, 'Made-up sales']) expect(JSON.stringify(page.body)).not.toContain(never)
     expect(await lastLine(buyer)).toContain('fifteen jackets')

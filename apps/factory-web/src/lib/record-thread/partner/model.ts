@@ -99,6 +99,8 @@ export interface PortalThreadMessage {
   readonly floorKind?: FloorKind | undefined
   /** Session 5 N23: a paper of the factory floor waits for the office's check — said, never its name. */
   readonly fileWaits?: boolean | undefined
+  /** A mail of theirs that the factory put into the chat by hand. */
+  readonly byHand?: boolean | undefined
   /** Somebody of the factory opened the chat since (the company, never who): two ticks. */
   readonly seen?: boolean | undefined
   /** What people said under it with one tap (the reader's colleagues by name, the factory's only counted). */

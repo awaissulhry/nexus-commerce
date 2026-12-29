@@ -162,6 +162,12 @@ export async function inboundMailsOf(client: FactoryClient | CommandTx, rows: re
 /** Who of the office put these mails of the customer in by hand (./brought-mail.ts): the message, and the person's id and name now. */
 export type Brought = ReadonlyMap<string, { readonly id: string; readonly name: string | null }>
 export const NOBODY_BROUGHT: Brought = new Map()
+/** For the customer's own page and a link's: which of their mails the office put in. That it did, never who (the column is closed to them: read as the tenant). */
+export async function putInByHand(inTenant: <T>(work: (db: FactoryClient) => Promise<T>) => Promise<T>, rows: readonly { readonly id: string; readonly direction: string; readonly channel: string }[]): Promise<ReadonlySet<string>> {
+  const mails = rows.filter((row) => row.direction === 'INBOUND' && row.channel === 'EMAIL').map((row) => row.id)
+  if (mails.length === 0) return new Set()
+  return new Set((await inTenant((db) => db.message.findMany({ where: { id: { in: mails }, broughtById: { not: null } }, select: { id: true } }))).map((row) => row.id))
+}
 export async function broughtOf(client: FactoryClient | CommandTx, rows: readonly { readonly id: string; readonly broughtById?: string | null }[]): Promise<Brought> {
   const by = rows.flatMap((row) => (row.broughtById ? [{ messageId: row.id, userId: row.broughtById }] : []))
   if (by.length === 0) return NOBODY_BROUGHT
