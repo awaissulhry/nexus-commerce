@@ -1048,7 +1048,7 @@ describe('owr-s1-13: in the chat panel the box starts on "Customer sees it"', ()
     expect(container).toContain('draftFromServer(found, { reply: canReplyRef.current, portal: offersCustomer() })')
     expect(container).toContain('if (waitsForCustomer(work.draft)) return')
     expect(container).toContain('if (!draftReady.current || !can.post || waitsForCustomer(workRef.current.draft)) return')
-    expect(container).toMatch(/if \(!customerOffered \|\| !waitsForCustomer\(work\.draft\)\) return\s+keptForCustomer\.current = null\s+setWork\(\(now\) => \(\{ \.\.\.now, draft: \{ \.\.\.now\.draft, mode: 'portal' \} \}\)\)/)
+    expect(container).toMatch(/if \(!customerOffered \|\| !waitsForCustomer\(work\.draft\)\) return\s+keptForCustomer\.current = null\s+setWork\(\(now\) => \(\{ \.\.\.now, draft: \{ \.\.\.now\.draft, mode: byMailFirst \? 'reply' : 'portal' \} \}\)\)/)
     expect(container).toContain('setWork((now) => ({ ...EMPTY_WORK(startDraft(context, { chat: inChat.current } /* owr-s1-13 */)), outbox: now.outbox }))')
     const column = readFileSync(new URL('../../../lib/record-thread/RecordThread.tsx', import.meta.url), 'utf8')
     expect(column).toMatch(/useEffect\(\(\) => \{\s*if \(inPanel\) chatStart\.current\?\.\(\)\s*\}, \[inPanel, recordKey, toCustomer\]\)/) // session 5 N23: again when the customer is known

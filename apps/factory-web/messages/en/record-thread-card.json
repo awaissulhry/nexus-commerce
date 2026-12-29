@@ -132,6 +132,11 @@
   "erased": {
     "line": "Message removed after a privacy request"
   },
+  "brought": {
+    "by": "From a mail, put in by {name}",
+    "you": "From a mail, put in by you",
+    "nobody": "From a mail, put in by hand"
+  },
   "skipped": {
     "line_one": "{count} file in this email was not kept: {files}",
     "line_other": "{count} files in this email were not kept: {files}",

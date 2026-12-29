@@ -55,6 +55,8 @@ export default function factoryWebConfig(phase: string): NextConfig {
     // waits instead of falling back to a full page load, which ends on the browser's error page.
     experimental: {
       staleTimes: { static: 86_400 },
+      // A customer's own mail is put into the chat as it is, up to 25 MB; above this size only the first part of a body would go on, and nobody would be told.
+      proxyClientMaxBodySize: '26mb',
       useOffline: true,
       // On a slow line each file costs its way there and back: fewer and larger ones. A day of eight pages brings 65 files and not 195, and no more in all.
       turbopackChunking: { requestCost: 800_000, minChunkSize: 200_000, maxMergeChunkSize: 600_000 },

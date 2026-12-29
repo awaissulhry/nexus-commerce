@@ -1,0 +1,14 @@
+/* "They wrote a mail": the dropped mail as it will stand, or the pasted words. Design-system tokens only; light and dark come from the tokens. */
+.fw-brm { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.fw-brm-file { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; color: var(--nds-text-strong); }
+.fw-brm-file > svg { flex: none; }
+.fw-brm-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.fw-brm-look { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); }
+.fw-brm-muted { margin: 0; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.fw-brm-body { margin: 0; max-height: 220px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--nds-text-strong); }
+.fw-brm-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-4); overflow-wrap: anywhere; }
+.fw-brm-files svg { vertical-align: -2px; }
+.fw-brm-two { display: flex; flex-wrap: wrap; gap: var(--nds-space-12); }
+.fw-brm-two > * { flex: 1 1 220px; min-width: 0; }
+.fw-brm-ask { margin: 0 0 var(--nds-space-8); }
+.fw-brm-link { color: var(--nds-primary); text-decoration: underline; }
