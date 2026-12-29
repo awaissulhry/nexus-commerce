@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { saidOf, ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { editRefusal as ruleRefusal } from '@nexus/factory-domain/product/lifecycle/rules'
 import type { PrepackView, StylePrepacksView } from '@nexus/factory-domain/product/prepacks/contracts'
@@ -98,7 +98,7 @@ export function prepackViewOf(row: PrepackRow, lines: readonly LineRow[], scale:
 
 /** Why a prepack of this style cannot be added or changed now (archived; the style's edit rule, kind DETAILS), or null. */
 export async function styleRefusalOf(client: Client, style: Pick<StyleRow, 'id' | 'status'>): Promise<string | null> {
-  if (style.status === 'ARCHIVED') return 'This style is archived: reactivate it before changing its prepacks.'
+  if (style.status === 'ARCHIVED') return said('This style is archived: reactivate it before changing its prepacks.', 'Questo modello è archiviato: prima riattivalo, poi cambia i suoi assortimenti.')
   const { rule, facts } = await editRuleOf(client, style.id)
   return ruleRefusal(rule, 'DETAILS', facts)?.message ?? null
 }

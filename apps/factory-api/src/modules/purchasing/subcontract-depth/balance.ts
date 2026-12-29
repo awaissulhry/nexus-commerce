@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -180,8 +180,8 @@ export async function unbookedOf(db: Reader, order: OrderRow): Promise<{ readonl
 }
 
 function heldToBook(context: OfficeContext, order: OrderRow, facts: BalanceFacts): string | null {
-  if (!can(actorOf(context), PURCHASING_SUBCONTRACT_BALANCE, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) return "Booking the material balance needs the right to book workshops' material balances."
-  if (facts.lines.length === 0) return 'Nothing was sent yet: the balance starts with the kit.'
+  if (!can(actorOf(context), PURCHASING_SUBCONTRACT_BALANCE, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) return said("Booking the material balance needs the right to book workshops' material balances.", 'Per segnare il conto dei materiali dei laboratori ti serve quel diritto.')
+  if (facts.lines.length === 0) return said('Nothing was sent yet: the balance starts with the kit.', 'Non è ancora uscito niente: il conto comincia con il kit.')
   return null
 }
 
@@ -236,8 +236,8 @@ export async function balanceView(db: Reader, context: OfficeContext, order: Ord
         })),
       suggestion: suggestionOf({ line: lineFacts, shareBack }),
       actions: {
-        declare: held ?? (decimalOf(balance.open).greaterThan(0) ? null : 'Nothing of it is open: every part is declared.'),
-        adjust: held ?? (declared ? null : 'The workshop has not declared this material yet: book its declaration first.'),
+        declare: held ?? (decimalOf(balance.open).greaterThan(0) ? null : said('Nothing of it is open: every part is declared.', 'Non resta niente da contare: è già tutto detto.')),
+        adjust: held ?? (declared ? null : said('The workshop has not declared this material yet: book its declaration first.', 'Il laboratorio non ha ancora detto niente di questo materiale: prima segna ciò che dice.')),
       },
     }
   })

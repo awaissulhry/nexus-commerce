@@ -1,4 +1,4 @@
-import { type BothWords, inWords, type Issue } from '../../core/errors'
+import { said, saidAlways, type BothWords, inWords, type Issue } from '../../core/errors'
 import { gtinCheckDigit, parseGtin } from '../styles/sku'
 
 /**
@@ -31,7 +31,7 @@ export function allocationRefusal(environment: string): AllocationRefusal | null
 
 export const ALLOCATION_REFUSAL_WORDS: Readonly<Record<AllocationRefusal, string>> = Object.freeze({
   GATE_SPEND:
-    "GTINs from our own GS1 range wait for the Owner's word: a GS1 company prefix is a paid yearly membership. Type or import the brand's own barcodes on its SKUs meanwhile.",
+    saidAlways("GTINs from our own GS1 range wait for the Owner's word: a GS1 company prefix is a paid yearly membership. Type or import the brand's own barcodes on its SKUs meanwhile.", 'I GTIN dal nostro intervallo GS1 aspettano il sì del titolare: il prefisso GS1 si paga ogni anno. Intanto scrivi o importa i codici a barre del marchio nei suoi SKU.'),
 })
 
 // ---- ranges --------------------------------------------------------------------------------------------------------------
@@ -90,7 +90,7 @@ export function usedRangeRefusal(current: RangeState, next: Partial<RangeLimits>
   if (!rangeUsed(current)) return null
   const changes = (['gs1Prefix', 'firstReference', 'lastReference'] as const).filter((field) => next[field] !== undefined && next[field] !== current[field])
   if (changes.length === 0) return null
-  return `This range has given ${current.nextReference - current.firstReference} GTIN(s): its prefix and limits stay as they are (start a new range for more numbers).`
+  return said(`This range has given ${current.nextReference - current.firstReference} GTIN(s): its prefix and limits stay as they are (start a new range for more numbers).`, `Questo intervallo ha già dato ${current.nextReference - current.firstReference} GTIN: il prefisso e i limiti restano così (per altri numeri comincia un intervallo nuovo).`)
 }
 
 // ---- assigning from a range --------------------------------------------------------------------------------------------

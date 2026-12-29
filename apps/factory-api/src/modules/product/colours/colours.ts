@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { type BothWords, inWords, ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, type BothWords, inWords, ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { ColourLibraryRow, ColourStatusBody, CreateColourBody, UpdateColourBody } from '@nexus/factory-domain/product/colours/contracts'
 import { PRODUCT_COLOURS_MANAGE } from '@nexus/factory-domain/product/colours/permissions'
@@ -54,7 +54,7 @@ export async function createColour(caller: CommandCaller, body: CreateColourBody
   const problems = colourProblems(fields)
   if (problems.length > 0) throw invalid(problems)
   const id = newId()
-  const taken = () => `The colour code ${fields.code} is taken: pick another.`
+  const taken = () => said(`The colour code ${fields.code} is taken: pick another.`, `Il codice ${fields.code} è già di un altro colore: scegline uno diverso.`)
   const { result } = await libraryGuarded(
     () =>
       command(caller, { name: 'product.colours.create', idempotencyKey, input: body }, async (tools) => {
@@ -64,7 +64,7 @@ export async function createColour(caller: CommandCaller, body: CreateColourBody
         }
         // Codes are unique in the tenant, archived colours included (restore one instead).
         const holder = await tx.colour.findFirst({ where: { code: fields.code }, select: { status: true } })
-        if (holder) throw new ConflictError(holder.status === 'ARCHIVED' ? `The colour code ${fields.code} is taken by an archived colour: restore it instead.` : taken())
+        if (holder) throw new ConflictError(holder.status === 'ARCHIVED' ? said(`The colour code ${fields.code} is taken by an archived colour: restore it instead.`, `Il codice ${fields.code} è già di un colore archiviato: ripristina quello.`) : taken())
         await tx.colour.create({
           data: {
             id,

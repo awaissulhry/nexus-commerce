@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { orderStatusAfter, RECEIVING_ORDER_STATUSES, REVISING_ORDER_STATUSES } from '@nexus/factory-domain/inventory/receipts/rules'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
@@ -147,7 +147,7 @@ export async function refreshReceiptProgress(tools: CommandTools, orderId: strin
 export async function receiptStopsCancel(tx: CommandTx, orderId: string): Promise<string | null> {
   const receipts = await tx.goodsReceipt.findMany({ where: { purchaseOrderId: orderId, status: { in: ['OPEN', 'POSTED'] } }, select: { number: true }, orderBy: { id: 'asc' }, take: 3 })
   if (receipts.length === 0) return null
-  return `Goods were received against this order (${receipts.map((receipt) => receipt.number).join(', ')}): it is closed, never cancelled. Reverse a wrong receipt first.`
+  return said(`Goods were received against this order (${receipts.map((receipt) => receipt.number).join(', ')}): it is closed, never cancelled. Reverse a wrong receipt first.`, `Per questo ordine è già arrivata merce (${receipts.map((receipt) => receipt.number).join(', ')}): si chiude, non si annulla. Se un ricevimento è sbagliato, prima annulla quello.`)
 }
 
 /**

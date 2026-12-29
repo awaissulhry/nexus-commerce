@@ -1,4 +1,4 @@
-import type { BothWords } from '../../core/errors'
+import { saidAlways, said, type BothWords } from '../../core/errors'
 import type { CheckResult } from '../../core/overrides'
 import { withSaid } from './said'
 import { ROUTING_ISSUE_CODES } from '../routing/rules'
@@ -329,7 +329,7 @@ function materialsItem(lines: readonly GateLine[], fromChecks: readonly GateFind
   const findings = [
     ...fromChecks,
     ...pending.map((line) =>
-      finding('MATERIAL_PENDING', 'WARNING', `Line ${line.seq} (${line.code}): the material is not approved for use yet. Approve it in Products › Materials, or take another.`, {
+      finding('MATERIAL_PENDING', 'WARNING', said(`Line ${line.seq} (${line.code}): the material is not approved for use yet. Approve it in Products › Materials, or take another.`, `Riga ${line.seq} (${line.code}): il materiale non è ancora approvato. Approvalo in Prodotti › Materiali, o prendine un altro.`), {
         lineId: line.lineId,
         column: 'itemId',
         recordId: line.itemId,
@@ -466,8 +466,8 @@ export const inReleaseScope = (cell: { readonly size: string | null; readonly co
 export const releasableAnyway = (blockers: readonly { readonly code: string }[]): boolean => blockers.length > 0 && blockers.every((entry) => RELEASE_OVERRIDABLE.has(entry.code))
 
 /** owr-s4-f10 (W3): the gate's words for a product made as PPE without its CE class (the screens: "No CE class is chosen"). */
-export const PROTECTION_NOT_SAID_MESSAGE = 'Nobody said yet if this product protects its rider: say it before a version is released.'
-export const NO_CE_CLASS_MESSAGE = 'No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.'
+export const PROTECTION_NOT_SAID_MESSAGE = saidAlways('Nobody said yet if this product protects its rider: say it before a version is released.', 'Nessuno ha ancora detto se questo prodotto protegge chi lo porta: scrivilo, poi rilascia la versione.')
+export const NO_CE_CLASS_MESSAGE = saidAlways('No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.', 'La classe CE non è ancora scelta: il prodotto non si può rilasciare. Sceglila in Conformità.')
 
 /**
  * owr-s4-f10 (finish walk W3, the lead 2026-12-03; design prod.js:35 prodGaps "No CE class is chosen", prod.js:173 a gap refuses the
@@ -612,7 +612,7 @@ export function releaseGate(facts: GateFacts): ReleaseGate {
     warnings: all.filter((entry) => entry.severity === 'WARNING'),
     completenessPct: completenessOf(items),
     releasable: facts.revision.status === 'DRAFT' && facts.styleStatus !== 'ARCHIVED' && blockers.length === 0,
-    heldBy: facts.styleStatus === 'ARCHIVED' ? 'The style is archived: reactivate it before a release.' : (blockers[0]?.message ?? null),
+    heldBy: facts.styleStatus === 'ARCHIVED' ? said('The style is archived: reactivate it before a release.', 'Il modello è archiviato: prima riattivalo, poi rilascia.') : (blockers[0]?.message ?? null),
     suggestedScope,
   }
 }

@@ -1,4 +1,4 @@
-import { type BothWords, inWords, type Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import type { RevisionStatus } from '../styles/revisions'
 import type { StyleStatus } from '../styles/rules'
 import { sizeShown } from '../sizes/shown'
@@ -79,8 +79,8 @@ export type PiecePlan = { readonly ok: true; readonly piece: PieceFields } | { r
 
 /** Why this revision's pieces cannot be changed now (a 409, before the database's own refusal), or null. */
 export function piecesEditRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: its pattern pieces are frozen. Change them in a new draft version.`
-  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before changing its pattern pieces.'
+  if (revision.status !== 'DRAFT') return said(`Version ${revision.revision} is ${revision.status.toLowerCase()}: its pattern pieces are frozen. Change them in a new draft version.`, `La versione ${revision.revision} è ${revision.status === 'RELEASED' ? 'rilasciata' : 'superata'}: i suoi pezzi del cartamodello non cambiano più. Cambiali in una bozza nuova.`)
+  if (styleStatus === 'ARCHIVED') return said('This style is archived: reactivate it before changing its pattern pieces.', 'Questo modello è archiviato: prima riattivalo, poi cambia i pezzi del cartamodello.')
   return null
 }
 

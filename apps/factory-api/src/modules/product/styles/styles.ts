@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { inWords, ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, saidAlways, inWords, ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -371,7 +371,7 @@ function sizeAdded(before: StyleFields, after: StyleFields): CheckResult {
   const said = { en: `${added}: new on a product that is in use. Its materials, its pattern and its certificate have to fit too.`, it: `${added}: nuova su un prodotto in uso. Anche i materiali, il cartamodello e il certificato devono andare bene.` }
   return { code: 'SIZE_ADDED', words: said.en, said, overridable: true }
 }
-const SIZES_FROZEN = 'Its version is released: how the product is sized is frozen. Start the next version, or change it anyway with a reason.'
+const SIZES_FROZEN = saidAlways('Its version is released: how the product is sized is frozen. Start the next version, or change it anyway with a reason.', 'La versione è rilasciata: le taglie del prodotto non cambiano più. Inizia la versione nuova, o cambiale lo stesso con un motivo.')
 
 /**
  * product.styles.update: the fields sent (versioned, COL-078). Once the style has SKUs its code and scale stay; a new
@@ -431,7 +431,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       if (guarded) throw new ConflictError(guarded)
       const variants = await tx.variant.findMany({ where: { styleId }, select: VARIANT_COLUMNS })
       const refusals = styleChangeRefusals(current, next, { variants: variants.length })
-      if (refusals.length > 0) throw new ConflictError(refusals.join(' '))
+      if (refusals.length > 0) throw new ConflictError(saidInOne(refusals))
       if (changed.includes('brandPartyId') && current.brandPartyId !== null) {
         // The style's thread shares its messages with the brand it had (platform/threads): another brand would read them.
         const shared = await tx.thread.findFirst({ where: { recordType: 'Style', recordId: styleId, partyId: current.brandPartyId }, select: { id: true } })

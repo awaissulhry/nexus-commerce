@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { type BothWords, inWords, ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, type BothWords, inWords, ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { AssignBody, AssignView } from '@nexus/factory-domain/product/gtin/contracts'
 import { PRODUCT_GTINS_MANAGE } from '@nexus/factory-domain/product/gtin/permissions'
 import { candidates, planAllocation, type AllocationPlan, type RangeState, type SkuToNumber } from '@nexus/factory-domain/product/gtin/rules'
@@ -42,14 +42,14 @@ async function selectSkus(db: Reader, styleId: string, skuIds: readonly string[]
   const ordered = [...variants].sort((a, b) => (colourwayOrder.get(a.colourwayId) ?? 0) - (colourwayOrder.get(b.colourwayId) ?? 0) || (sizeOrder.get(a.size) ?? 999) - (sizeOrder.get(b.size) ?? 999) || a.sku.localeCompare(b.sku))
   const skus: SkuToNumber[] = []
   const notNumbered: Selection['notNumbered'] = []
-  for (const id of skuIds ?? []) if (!variants.some((row) => row.id === id)) notNumbered.push({ skuId: id, sku: '', message: 'Not a SKU of this style.' })
+  for (const id of skuIds ?? []) if (!variants.some((row) => row.id === id)) notNumbered.push({ skuId: id, sku: '', message: said('Not a SKU of this style.', 'Questo SKU non è di questo modello.') })
   for (const row of ordered) {
     const asked = skuIds !== undefined
-    if (row.styleId !== styleId) notNumbered.push({ skuId: row.id, sku: row.sku, message: 'Not a SKU of this style.' })
+    if (row.styleId !== styleId) notNumbered.push({ skuId: row.id, sku: row.sku, message: said('Not a SKU of this style.', 'Questo SKU non è di questo modello.') })
     else if (row.gtin !== null) {
-      if (asked) notNumbered.push({ skuId: row.id, sku: row.sku, message: `SKU ${row.sku} has GTIN ${row.gtin} already.` })
+      if (asked) notNumbered.push({ skuId: row.id, sku: row.sku, message: said(`SKU ${row.sku} has GTIN ${row.gtin} already.`, `Lo SKU ${row.sku} ha già il GTIN ${row.gtin}.`) })
     } else if (row.status !== 'ACTIVE') {
-      if (asked) notNumbered.push({ skuId: row.id, sku: row.sku, message: `SKU ${row.sku} is switched off: switch it on first.` })
+      if (asked) notNumbered.push({ skuId: row.id, sku: row.sku, message: said(`SKU ${row.sku} is switched off: switch it on first.`, `Lo SKU ${row.sku} è spento: prima accendilo.`) })
     } else skus.push({ skuId: row.id, sku: row.sku })
   }
   return { skus, notNumbered }

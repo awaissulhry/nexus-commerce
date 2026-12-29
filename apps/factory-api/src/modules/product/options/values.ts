@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CreateValueBody, GroupView, StatusBody, UpdateValueBody } from '@nexus/factory-domain/product/options/contracts'
 import { freeTextRuleProblems, type FreeTextRule } from '@nexus/factory-domain/product/options/rules'
@@ -66,7 +66,7 @@ export async function addValue(caller: CommandCaller, groupId: string, body: Cre
         tools.emit({ type: 'option_group.changed', subject: groupId, companyId: group.companyId, payload: { optionGroupId: groupId, code: group.code, change: 'VALUES', valueIds: [id] } })
         return groupViewInTx(tx, groupId, tools.context)
       }),
-    `The group has an option ${body.code} already.`,
+    said(`The group has an option ${body.code} already.`, `Il gruppo ha già l’opzione ${body.code}.`),
   )
   return result
 }

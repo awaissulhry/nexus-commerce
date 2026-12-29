@@ -1,4 +1,4 @@
-import type { BothWords } from '../../core/errors'
+import { said, type BothWords } from '../../core/errors'
 /**
  * Which spec a quote, an order or a work order is on, against the one in force (B-W2b-220), pure:
  *
@@ -63,15 +63,15 @@ const DECIDED: Readonly<Record<Disposition, (decision: Decision, pinned: number,
 
 export function newerSpecOf(facts: NewerSpecFacts): NewerSpec {
   const { pinned, released, decision } = facts
-  if (!pinned) return { state: 'NO_REVISION', banner: false, newPages: false, message: 'No version is chosen yet: the work order takes the released one when it is released.' }
-  if (pinned.status === 'DRAFT') return { state: 'NOT_RELEASED', banner: false, newPages: false, message: `Version ${pinned.revision} is a draft: release it before the work order.` }
-  if (released && released.id === pinned.id) return { state: 'CURRENT', banner: false, newPages: false, message: `Made to version ${pinned.revision}, the spec in force.` }
+  if (!pinned) return { state: 'NO_REVISION', banner: false, newPages: false, message: said('No version is chosen yet: the work order takes the released one when it is released.', 'Nessuna versione è ancora scelta: l’ordine di lavoro prende quella rilasciata quando si rilascia.') }
+  if (pinned.status === 'DRAFT') return { state: 'NOT_RELEASED', banner: false, newPages: false, message: said(`Version ${pinned.revision} is a draft: release it before the work order.`, `La versione ${pinned.revision} è una bozza: prima rilascia quella, poi l’ordine di lavoro.`) }
+  if (released && released.id === pinned.id) return { state: 'CURRENT', banner: false, newPages: false, message: said(`Made to version ${pinned.revision}, the spec in force.`, `Si fa con la versione ${pinned.revision}, quella in vigore.`) }
   if (!released) {
     return {
       state: 'WITHDRAWN',
       banner: true,
       newPages: false,
-      message: `Version ${pinned.revision} was withdrawn and no version replaces it. Keep to the pages you have and ask the office before going on.`,
+      message: said(`Version ${pinned.revision} was withdrawn and no version replaces it. Keep to the pages you have and ask the office before going on.`, `La versione ${pinned.revision} è stata ritirata e nessuna la sostituisce. Usa le pagine che hai e chiedi all’ufficio prima di andare avanti.`),
     }
   }
   const head = `A newer spec exists: version ${released.revision}. This work order is made to version ${pinned.revision}.`

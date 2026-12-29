@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -465,10 +465,10 @@ export async function typeDefaultsForNewStyle(db: Reader, typeId: string, style:
 }
 
 function typeForStyleProblem(row: Row | null, style: { readonly productType: ProductType; readonly companyId: string | null }): string | null {
-  if (!row) return 'No such product type.'
-  if (row.status === 'ARCHIVED') return `Product type ${row.code} is archived.`
-  if (row.productType !== style.productType) return `Product type ${row.code} is a type of ${row.productType.toLowerCase()}, not ${style.productType.toLowerCase()}.`
-  if (!fits(row.companyId, style.companyId)) return `Product type ${row.code} belongs to another company than the style's.`
+  if (!row) return said('No such product type.', 'Questo tipo di prodotto non c’è.')
+  if (row.status === 'ARCHIVED') return said(`Product type ${row.code} is archived.`, `Il tipo di prodotto ${row.code} è archiviato.`)
+  if (row.productType !== style.productType) return said(`Product type ${row.code} is a type of ${row.productType.toLowerCase()}, not ${style.productType.toLowerCase()}.`, `Il tipo di prodotto ${row.code} è per un altro tipo di capo.`)
+  if (!fits(row.companyId, style.companyId)) return said(`Product type ${row.code} belongs to another company than the style's.`, `Il tipo di prodotto ${row.code} è di un’altra società rispetto al modello.`)
   return null
 }
 

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { inBoth } from '@nexus/factory-domain/core/overrides'
-import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -140,7 +140,7 @@ async function linkRequests(tools: CommandTools, order: Pick<OrderData, 'id' | '
   const { tx } = tools
   for (const requestId of requestIds) {
     const row = await tx.changeRequest.findUnique({ where: { id: requestId }, select: REQUEST_COLUMNS })
-    if (!row || row.companyId !== order.companyId) badBody('requestIds', 'No such change request in this company.')
+    if (!row || row.companyId !== order.companyId) badBody('requestIds', said('No such change request in this company.', 'In questa società questa richiesta di modifica non c’è.'))
     const carrier = row!.changeOrderId && row!.changeOrderId !== order.id ? await tx.changeOrder.findUnique({ where: { id: row!.changeOrderId }, select: { number: true, status: true } }) : null
     refuse(linkRefusal({ number: row!.number, status: row!.status, sameStyle: row!.styleId === order.styleId, carriedBy: carrier && isLiveOrder(carrier.status) ? carrier.number : null }, order.number))
     if (row!.changeOrderId === order.id) continue
@@ -161,8 +161,8 @@ export async function createOrder(caller: CommandCaller, body: CreateOrderBody, 
   // B-PR-10: another customer's private-label style is not found (as an unknown id).
   if (!style || (style.companyId !== null && !may(context, PRODUCT_CHANGES_VIEW, style.companyId)) || !can(actorOf(context), PRODUCT_CHANGES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const companyId = style.companyId ?? body.companyId ?? context.companyId ?? null
-  if (companyId === null) badBody('companyId', `Style ${style.code} is every company's: say which company the change order is for.`)
-  if (style.companyId !== null && body.companyId !== undefined && body.companyId !== style.companyId) badBody('companyId', 'The change order is for the style’s company.')
+  if (companyId === null) badBody('companyId', said(`Style ${style.code} is every company's: say which company the change order is for.`, `Il modello ${style.code} è di tutte le società: di’ per quale è l’ordine di modifica.`))
+  if (style.companyId !== null && body.companyId !== undefined && body.companyId !== style.companyId) badBody('companyId', said('The change order is for the style’s company.', 'L’ordine di modifica è per la società del modello.'))
   assertMay(context, PRODUCT_CHANGES_MANAGE, companyId!)
   refuse(effectRefusal(body.effect ?? 'NEXT_ORDER', body.effectiveDate ?? null))
   const id = newId()
@@ -205,7 +205,7 @@ export async function updateOrder(caller: CommandCaller, changeOrderId: string, 
   const { row: seen } = await readOrderFor(caller, changeOrderId, PRODUCT_CHANGES_MANAGE)
   const { version, ...changes } = body
   const fields = Object.keys(changes).filter((key) => changes[key as keyof typeof changes] !== undefined)
-  if (fields.length === 0) badBody('version', 'Say what changes.')
+  if (fields.length === 0) badBody('version', said('Say what changes.', 'Scrivi che cosa cambia.'))
   if (fields.some((field) => field !== 'priority')) refuse(orderEditRefusal(seen))
   else if (!isLiveOrder(seen.status)) refuse(orderEditRefusal(seen))
   await command(caller, { name: 'product.changes.updateOrder', idempotencyKey, input: { changeOrderId, ...body }, record: { type: 'ChangeOrder', id: changeOrderId, expectedVersion: version } }, async (tools) => {
@@ -219,7 +219,7 @@ export async function updateOrder(caller: CommandCaller, changeOrderId: string, 
     if (changes.toRevisionId) {
       const revision = await tx.styleRevision.findUnique({ where: { id: changes.toRevisionId }, select: { styleId: true, revision: true, status: true } })
       const from = await tx.styleRevision.findUniqueOrThrow({ where: { id: order.fromRevisionId }, select: { revision: true } })
-      if (!revision || revision.styleId !== order.styleId) badBody('toRevisionId', 'No such version of this style.')
+      if (!revision || revision.styleId !== order.styleId) badBody('toRevisionId', said('No such version of this style.', 'Questo modello non ha questa versione.'))
       if (revision!.status !== 'DRAFT' || revision!.revision <= from.revision) refuse({ code: 'REVISION_NOT_DRAFT', ...inWords(`Version ${revision!.revision} is not a draft after version ${from.revision}: ${order.number} proposes the style's next draft version.`, `La versione ${revision!.revision} non è una bozza dopo la ${from.revision}: ${order.number} propone la prossima bozza del modello.`) })
     }
     const data = {
@@ -335,7 +335,7 @@ export function removeLine(caller: CommandCaller, changeOrderId: string, lineId:
 /** PUT /product/change-orders/:id/work-in-progress: every open work order's line, replaced at once (MES-006). */
 export function setWorkInProgress(caller: CommandCaller, changeOrderId: string, body: WorkInProgressBody, idempotencyKey?: string): Promise<OrderView> {
   const ids = body.lines.map((line) => line.workOrderId)
-  if (new Set(ids).size !== ids.length) badBody('lines', 'A work order is named once.')
+  if (new Set(ids).size !== ids.length) badBody('lines', said('A work order is named once.', 'Ogni ordine di lavoro una volta sola.'))
   // B-PR-37 (the brand wall): the set replaces every open work order's line of the style, of every customer: it needs every
   // customer (403 in words that name none).
   assertEveryParty(actorOf(officeOf(caller)), PRODUCT_CHANGES_MANAGE)
@@ -345,7 +345,7 @@ export function setWorkInProgress(caller: CommandCaller, changeOrderId: string, 
     const byId = new Map(workOrders.map((row) => [row.id, row]))
     for (const line of body.lines) {
       const workOrder = byId.get(line.workOrderId)
-      if (!workOrder) badBody('lines', 'No such work order.')
+      if (!workOrder) badBody('lines', said('No such work order.', 'Questo ordine di lavoro non c’è.'))
       refuse(workInProgressRefusal({ number: workOrder!.number, status: workOrder!.status, sameStyle: workOrder!.styleId === order.styleId }))
     }
     const old = await tx.changeOrderItem.findMany({ where: { changeOrderId, kind: 'WORK_IN_PROGRESS' }, select: { id: true, workOrderId: true, disposition: true, note: true } })
@@ -404,7 +404,7 @@ export async function setApprovers(caller: CommandCaller, changeOrderId: string,
   const { context, row: seen } = await readOrderFor(caller, changeOrderId, PRODUCT_CHANGES_MANAGE)
   refuse(approversRefusal(seen))
   const ids = body.approvers.map((approver) => approver.userId)
-  if (new Set(ids).size !== ids.length) badBody('approvers', 'Each approver is named once.')
+  if (new Set(ids).size !== ids.length) badBody('approvers', said('Each approver is named once.', 'Ogni persona che approva una volta sola.'))
   for (const approver of body.approvers) refuse(approverRefusal(seen, approver.userId))
   await command(caller, { name: 'product.changes.setApprovers', idempotencyKey, input: { changeOrderId, ...body }, record: { type: 'ChangeOrder', id: changeOrderId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools

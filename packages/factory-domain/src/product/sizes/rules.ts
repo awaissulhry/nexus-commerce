@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { inWords, type Issue } from '../../core/errors'
+import { said, saidAlways, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { defineMachine } from '../../state/machine'
 import { decimalText } from '../units/units'
@@ -38,7 +38,7 @@ export const SCALE_CODE_RULE = '1 to 40 capital letters or digits, with . _ - / 
 /** A size code: 1 to 10 capital letters or digits, with . or _ inside ("52", "XL", "3XL", "7.5"); never `-`. */
 export const SIZE_CODE = /^[A-Z0-9](?:[A-Z0-9._]{0,8}[A-Z0-9])?$/
 /** The word for a garment made to measure is no size: a normal garment in it would be treated as one person's. */
-export const NOT_A_SIZE_WORDS = `${TO_MEASURE_SIZE} means made to measure: give this size another code.`
+export const NOT_A_SIZE_WORDS = saidAlways(`${TO_MEASURE_SIZE} means made to measure: give this size another code.`, `${TO_MEASURE_SIZE} vuol dire «su misura»: da’ a questa taglia un altro codice.`)
 export const SIZE_CODE_RULE = '1 to 10 capital letters or digits, with . or _ inside (no -)'
 
 /** At most this many sizes in one scale. */
@@ -267,5 +267,5 @@ export function inScaleOrder(codes: readonly string[], scale: readonly Pick<Plac
  * `inUse` comes from the database.
  */
 export function sizeCodeChangeRefusal(code: string, inUse: ReadonlySet<string>): string | null {
-  return inUse.has(code) ? `Size ${code} is in use (a style's range, a SKU, a BOM, a certificate or an order names it): its code never changes.` : null
+  return inUse.has(code) ? said(`Size ${code} is in use (a style's range, a SKU, a BOM, a certificate or an order names it): its code never changes.`, `La taglia ${code} è in uso (in un modello, uno SKU, una distinta, un certificato o un ordine): il suo codice non cambia mai.`) : null
 }

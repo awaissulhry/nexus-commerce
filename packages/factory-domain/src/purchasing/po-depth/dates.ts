@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { isBusinessDate } from '../../core/time'
 import { STATUS_WORDS, type PurchaseOrderStatus } from '../orders'
 
@@ -29,15 +29,15 @@ const ANSWERED: readonly PurchaseOrderStatus[] = ['SENT', 'CHANGES_PROPOSED', 'C
 /** Why a confirmed day of this order cannot be moved now, or null. */
 export function moveDateProblem(status: PurchaseOrderStatus): string | null {
   if (OPEN.includes(status)) return null
-  if (status === 'DRAFT' || status === 'PENDING_APPROVAL') return `The order is ${STATUS_WORDS[status]}: the supplier has confirmed nothing yet. Change the days asked instead.`
-  return `The order is ${STATUS_WORDS[status]}: its confirmed days move no more.`
+  if (status === 'DRAFT' || status === 'PENDING_APPROVAL') return said(`The order is ${STATUS_WORDS[status]}: the supplier has confirmed nothing yet. Change the days asked instead.`, 'Il fornitore non ha ancora confermato niente: cambia i giorni chiesti.')
+  return said(`The order is ${STATUS_WORDS[status]}: its confirmed days move no more.`, 'L’ordine è chiuso: i giorni confermati non cambiano più.')
 }
 
 /** Why the supplier's first day for a delivery cannot be recorded now, or null. */
 export function firstDateProblem(status: PurchaseOrderStatus): string | null {
   if (ANSWERED.includes(status)) return null
-  if (status === 'DRAFT' || status === 'PENDING_APPROVAL') return `The order is ${STATUS_WORDS[status]}: the supplier answers it once it is sent.`
-  return `The order is ${STATUS_WORDS[status]}: a delivery's first confirmed day is recorded while the supplier answers it (sent, changes proposed or confirmed).`
+  if (status === 'DRAFT' || status === 'PENDING_APPROVAL') return said(`The order is ${STATUS_WORDS[status]}: the supplier answers it once it is sent.`, 'L’ordine non è ancora partito: il fornitore risponde dopo.')
+  return said(`The order is ${STATUS_WORDS[status]}: a delivery's first confirmed day is recorded while the supplier answers it (sent, changes proposed or confirmed).`, 'Il primo giorno confermato si scrive solo mentre il fornitore risponde all’ordine.')
 }
 
 export interface DateChangeInput {

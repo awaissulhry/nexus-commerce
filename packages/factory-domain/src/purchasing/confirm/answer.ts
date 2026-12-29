@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { inWords, ValidationError, type Issue } from '../../core/errors'
+import { said, inWords, ValidationError, type Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { addDays } from '../../planning/buy'
@@ -144,20 +144,20 @@ export function answerProblem(status: PurchaseOrderStatus | string): string | nu
     case 'SENT':
       return null
     case 'CONFIRMED':
-      return 'This order is confirmed already: there is nothing more to answer.'
+      return said('This order is confirmed already: there is nothing more to answer.', 'Questo ordine è già confermato: non c’è altro da rispondere.')
     case 'CHANGES_PROPOSED':
-      return 'Your changes are with the buyer: you will hear back by e-mail.'
+      return said('Your changes are with the buyer: you will hear back by e-mail.', 'Le vostre modifiche sono dal nostro ufficio acquisti: vi rispondiamo per e-mail.')
     case 'DECLINED':
-      return 'You declined this order: the buyer changes it or cancels it.'
+      return said('You declined this order: the buyer changes it or cancels it.', 'Avete rifiutato questo ordine: il nostro ufficio acquisti lo cambia o lo annulla.')
     case 'PARTLY_RECEIVED':
     case 'RECEIVED':
-      return 'Goods of this order were received already: it needs no confirmation any more.'
+      return said('Goods of this order were received already: it needs no confirmation any more.', 'La merce di questo ordine è già arrivata: non serve più una conferma.')
     case 'DRAFT':
     // B-W2b-305: a changed order waiting for its yes before it is sent again.
     case 'PENDING_APPROVAL':
-      return 'The buyer is changing this order: the changed order comes with a new link.'
+      return said('The buyer is changing this order: the changed order comes with a new link.', 'Il nostro ufficio acquisti sta cambiando questo ordine: quello nuovo arriva con un link nuovo.')
     default:
-      return `This order is ${STATUS_WORDS[status as PurchaseOrderStatus] ?? String(status).toLowerCase()}: it needs no answer.`
+      return said(`This order is ${STATUS_WORDS[status as PurchaseOrderStatus] ?? String(status).toLowerCase()}: it needs no answer.`, 'Questo ordine non aspetta una risposta.')
   }
 }
 

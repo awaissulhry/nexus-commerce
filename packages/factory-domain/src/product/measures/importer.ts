@@ -1,4 +1,4 @@
-import { type BothWords, saidOf, inWords } from '../../core/errors'
+import { said, type BothWords, saidOf, inWords } from '../../core/errors'
 import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { kindChangeRefusal, normalisePom, patchedPom, pomChanges, pomProblems, POM_KINDS, POM_LIMITS, POM_UOMS, POM_ZONES, type PomFields, type PomStatus, type PomUse } from './rules'
@@ -147,7 +147,7 @@ export function planPomRow(values: RowValues, existing: ExistingRecord | null): 
   }
   const record = recordOf(existing)
   if (record.foreign) return refused([{ column: 'code', ...inWords("This code is another company's point (or one for every company): import it with that company.", 'Questo codice è di un punto di un’altra società (o di tutte): importalo con quella.') }])
-  if (record.status !== 'ACTIVE') return refused([{ message: 'This point is archived: restore it in the library before importing changes.' }])
+  if (record.status !== 'ACTIVE') return refused([{ message: said('This point is archived: restore it in the library before importing changes.', 'Questo punto è archiviato: prima ripristinalo nella libreria, poi importa le modifiche.') }])
   const next = normalisePom(fieldsFromRow(values, record.fields))
   const problems = rowIssues(pomProblems(next, { id: null }))
   if (values.bodyPoint !== undefined && next.kind !== 'GARMENT') problems.push({ column: 'bodyPoint', ...inWords('Only a garment point names the body point it answers to.', 'Solo un punto del capo dice a quale punto del corpo risponde.') })

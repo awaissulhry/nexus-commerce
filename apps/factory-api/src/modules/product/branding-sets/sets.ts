@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { packagingRulesOf } from '@nexus/factory-domain/compliance/label-artwork/rules'
 import type { AddSetFileBody, BrandingSetsQuery, BrandingSetsView, BrandingSetView, CreateSetBody, PackagingRuleBody, SetStatusBody, UpdateSetBody } from '@nexus/factory-domain/product/branding-sets/contracts'
@@ -174,7 +174,7 @@ export async function createSet(caller: CommandCaller, body: CreateSetBody, idem
   const rules = body.packagingRules ? rulesOf(body.packagingRules) : []
   const colourIds = body.brandColourIds ?? []
   const id = newId()
-  const taken = () => `The branding set code ${fields.code} is taken: pick another.`
+  const taken = () => said(`The branding set code ${fields.code} is taken: pick another.`, `Il codice ${fields.code} è già di un altro kit di marca: scegline uno diverso.`)
   const { result } = await libraryGuarded(
     () =>
       command(caller, { name: 'product.branding.create', idempotencyKey, input: body }, async (tools) => {

@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { inWords, ValidationError, type Issue } from '../../core/errors'
+import { said, inWords, ValidationError, type Issue } from '../../core/errors'
 import { unitList, unitShort, withUnit } from './words'
 
 /**
@@ -227,10 +227,10 @@ export type UnitsResolution =
 /** A typed factor: a plain decimal above 0, at most FACTOR_INTEGER_DIGITS digits and FACTOR_SCALE decimals. */
 export function factorProblem(value: string): string | null {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(value)
-  if (!match) return 'Expected a number above 0 written like 52.5.'
-  if (match[1]!.replace(/^0+(?=\d)/, '').length > FACTOR_INTEGER_DIGITS) return `At most ${FACTOR_INTEGER_DIGITS} digits before the decimal point.`
-  if ((match[2]?.length ?? 0) > FACTOR_SCALE) return `At most ${FACTOR_SCALE} decimals.`
-  if (new U(value).lte(0)) return 'The factor is above 0.'
+  if (!match) return said('Expected a number above 0 written like 52.5.', 'Qui va un numero sopra 0, scritto come 52.5.')
+  if (match[1]!.replace(/^0+(?=\d)/, '').length > FACTOR_INTEGER_DIGITS) return said(`At most ${FACTOR_INTEGER_DIGITS} digits before the decimal point.`, `Al massimo ${FACTOR_INTEGER_DIGITS} cifre prima della virgola.`)
+  if ((match[2]?.length ?? 0) > FACTOR_SCALE) return said(`At most ${FACTOR_SCALE} decimals.`, `Al massimo ${FACTOR_SCALE} decimali.`)
+  if (new U(value).lte(0)) return said('The factor is above 0.', 'Il fattore è sopra 0.')
   return null
 }
 

@@ -1,4 +1,4 @@
-import { inWords } from '../../core/errors'
+import { said, inWords } from '../../core/errors'
 import { fitsDecimal, fromMinorUnits, isCurrencyCode, toMinorUnits, type CurrencyCode, type MinorUnits } from '../../core/money'
 import { Dec, parseDecimal } from '../../tax/decimal'
 import type { DepthCheck } from './codes'
@@ -26,8 +26,8 @@ export const RATE = { precision: 18, scale: 8 } as const
 /** Why a typed rate cannot be stored, or null. */
 export function rateProblem(rate: string): string | null {
   const parsed = parseDecimal(rate)
-  if (parsed === null || !fitsDecimal(rate.trim(), RATE.precision, RATE.scale)) return 'A rate is a plain decimal with at most eight decimals (1.0850).'
-  if (!parsed.greaterThan(0)) return 'A rate is above 0.'
+  if (parsed === null || !fitsDecimal(rate.trim(), RATE.precision, RATE.scale)) return said('A rate is a plain decimal with at most eight decimals (1.0850).', 'Un cambio è un numero con al massimo otto decimali (1.0850).')
+  if (!parsed.greaterThan(0)) return said('A rate is above 0.', 'Un cambio è sopra 0.')
   return null
 }
 

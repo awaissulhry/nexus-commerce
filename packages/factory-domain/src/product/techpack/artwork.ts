@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 
 /**
  * owr-s4-7s step 2 (round 38, design order-workflow-2026-11-25 techpack.js TECH_HOW, TECH_PLACES, the logo rows and their gaps):
@@ -129,12 +129,12 @@ export function artworkRowsOf<Row extends ArtworkFacts>(rows: readonly Row[], pr
 // ---- refusals, in the design's words ------------------------------------------------------------------------------------------
 
 export const ARTWORK_WORDS = Object.freeze({
-  FULL: 'A product has 12 logo rows at most. Take one out first.',
-  ARCHIVED: 'This product is archived. Its logos stay as they are. Take the product back first.',
-  NO_RIGHT: 'You may read the logos: placing them is for the designer, the production manager and the owner.',
-  ALREADY_OUT: 'This logo is taken out already.',
-  ALREADY_IN: 'This logo is in already.',
-  OUT: 'This logo is taken out: put it back before changing it.',
+  FULL: saidAlways('A product has 12 logo rows at most. Take one out first.', 'Un prodotto ha al massimo 12 loghi: prima togline uno.'),
+  ARCHIVED: saidAlways('This product is archived. Its logos stay as they are. Take the product back first.', 'Questo prodotto è archiviato: i suoi loghi restano così. Prima riattivalo.'),
+  NO_RIGHT: saidAlways('You may read the logos: placing them is for the designer, the production manager and the owner.', 'Puoi leggere i loghi: li mettono il designer, il responsabile della produzione e il titolare.'),
+  ALREADY_OUT: saidAlways('This logo is taken out already.', 'Questo logo è già tolto.'),
+  ALREADY_IN: saidAlways('This logo is in already.', 'Questo logo c’è già.'),
+  OUT: saidAlways('This logo is taken out: put it back before changing it.', 'Questo logo è tolto: prima rimettilo, poi cambialo.'),
 })
 
 const size = (letter: string, which: 'width' | 'height') => `Logo ${letter}, the ${which}: type a number from ${ARTWORK_LIMITS.mmMin} to ${ARTWORK_LIMITS.mmMax}, in millimetres. The old value stays.`

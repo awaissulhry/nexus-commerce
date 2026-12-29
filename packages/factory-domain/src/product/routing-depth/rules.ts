@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { workCentreCheck, type ReleaseCheck } from '../../production/work-orders/release'
 import type { MissingWorkCentre } from '../../production/work-orders/spec'
@@ -247,7 +247,7 @@ export function workCentresForCells(
   cellLabels: readonly string[],
 ): ReleaseCheck {
   if (routingSteps > 0 && leftOut.length > 0 && !kept.some((step) => step.scanRequired)) {
-    const message = `None of the routing's scanned steps is for this work order's cells (${cellLabels.join(', ')}): the floor would have nothing to report. Change which sizes or colours the steps are for in a new version, or the cells.`
+    const message = said(`None of the routing's scanned steps is for this work order's cells (${cellLabels.join(', ')}): the floor would have nothing to report. Change which sizes or colours the steps are for in a new version, or the cells.`, `Nessuna fase da scansionare è per le celle di questo ordine di lavoro (${cellLabels.join(', ')}): il reparto non avrebbe niente da segnare. Cambia in una versione nuova per quali taglie o colori sono le fasi, o cambia le celle.`)
     return {
       code: 'WORK_CENTRES',
       state: 'BLOCKED',
@@ -274,9 +274,9 @@ export const CHECKPOINT_STAGES: readonly PlanStage[] = Object.freeze(['CUTTING',
 
 /** Why a plan cannot be this step's checkpoint (null: it can). */
 export function checkpointRefusal(plan: { readonly code: string; readonly stage: PlanStage; readonly companyId: string }, styleCompanyId: string | null): string | null {
-  if (plan.stage === 'FINAL') return `Plan ${plan.code} is a final inspection: it is opened at the bench or at packing, not at a step. A step's checkpoint is a cutting, in-line or end-of-line plan.`
-  if (!CHECKPOINT_STAGES.includes(plan.stage)) return `Plan ${plan.code} is an ${STAGE_WORDS[plan.stage].en.toLowerCase()} plan: a step's checkpoint checks the work (a cutting, in-line or end-of-line plan).`
-  if (styleCompanyId !== null && plan.companyId !== styleCompanyId) return `Plan ${plan.code} belongs to another company than the style's.`
+  if (plan.stage === 'FINAL') return said(`Plan ${plan.code} is a final inspection: it is opened at the bench or at packing, not at a step. A step's checkpoint is a cutting, in-line or end-of-line plan.`, `Il piano ${plan.code} è un controllo finale: si fa al banco o all’imballo, non in una fase. Per una fase scegli un piano di taglio, in linea o di fine linea.`)
+  if (!CHECKPOINT_STAGES.includes(plan.stage)) return said(`Plan ${plan.code} is an ${STAGE_WORDS[plan.stage].en.toLowerCase()} plan: a step's checkpoint checks the work (a cutting, in-line or end-of-line plan).`, `Il piano ${plan.code} non controlla il lavoro: per una fase scegli un piano di taglio, in linea o di fine linea.`)
+  if (styleCompanyId !== null && plan.companyId !== styleCompanyId) return said(`Plan ${plan.code} belongs to another company than the style's.`, `Il piano ${plan.code} è di un’altra società rispetto al modello.`)
   return null
 }
 
@@ -395,7 +395,7 @@ export function endOfDays(previous: Pick<RevisionDays, 'effectiveFrom' | 'releas
 /** A revision takes effect on the day it is released: a draft planned for another day is refused at release, in words. */
 export function releaseDayRefusal(revision: number, planned: BusinessDate | null, today: BusinessDate): string | null {
   if (planned === null || planned === today) return null
-  return `Version ${revision} is planned to take effect on ${planned}; a version takes effect on the day it is released (${today}). Release it on that day, or clear the planned day.`
+  return said(`Version ${revision} is planned to take effect on ${planned}; a version takes effect on the day it is released (${today}). Release it on that day, or clear the planned day.`, `La versione ${revision} è pensata per il ${String(planned).split('-').reverse().join('/')}, ma vale dal giorno in cui si rilascia: rilasciala quel giorno, o togli il giorno pensato.`)
 }
 
 /** "Revision 4 applies to new work orders since 2026-11-09; 3 work orders made before keep revision 3's routing." */

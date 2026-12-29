@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { businessDate, type BusinessDate } from '../../core/time'
 
 /**
@@ -119,7 +119,7 @@ export function draftProblems(input: { readonly title?: string | undefined; read
 
 /** Why a revision's draft may not change or be deleted now, or null. */
 export function draftHeld(agreement: Pick<AgreementFacts, 'status' | 'revision'>): string | null {
-  return agreement.status === 'DRAFT' ? null : `Revision ${agreement.revision} is ${agreement.status.toLowerCase()}: its terms are fixed (write a new revision).`
+  return agreement.status === 'DRAFT' ? null : said(`Revision ${agreement.revision} is ${agreement.status.toLowerCase()}: its terms are fixed (write a new revision).`, `Queste condizioni (${agreement.revision}) non cambiano più: scrivine di nuove.`)
 }
 
 export interface SignFacts {

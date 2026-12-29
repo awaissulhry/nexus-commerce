@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { inWords, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, inWords, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
@@ -101,7 +101,7 @@ export async function returnGoodsInCommand(
     if (unknown !== -1) throw refuse([{ path: `body/lines/${unknown}/lineId`, ...inWords('Not a line of this claim.', 'Questa riga non è di questa contestazione.') }])
   }
   const problems = returnProblems(factsOf(claim, lines), input.lineIds)
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
   const going = lines.filter((line) => (input.lineIds ? input.lineIds.includes(line.id) : line.moveId === null))
 
   // The reserve lock of each material and colour, then: a hide an ACTIVE reservation holds does not leave.

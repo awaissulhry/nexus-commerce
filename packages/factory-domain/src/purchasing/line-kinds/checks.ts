@@ -1,4 +1,4 @@
-import { inWords } from '../../core/errors'
+import { said, inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { DocumentLanguage } from '../../documents/model'
 import type { Uom } from '../../product/units/units'
@@ -58,10 +58,10 @@ export function lineKindChecks(lines: readonly KindCheckLine[], sample: boolean)
         severity: blocks ? 'BLOCKS' : 'WARNING',
         path: `${at}/certificateId`,
         message: blocks
-          ? `Line ${line.seq} (${line.itemCode}) is a PPE component: name the certificate the supplier delivers it against (the register has one that covers it from this supplier).`
+          ? said(`Line ${line.seq} (${line.itemCode}) is a PPE component: name the certificate the supplier delivers it against (the register has one that covers it from this supplier).`, `La riga ${line.seq} (${line.itemCode}) è un componente di un DPI: scegli il certificato con cui il fornitore la consegna (nel registro ce n’è uno).`)
           : line.coverable
-            ? `Line ${line.seq} (${line.itemCode}) is a PPE component on a sample order and names no certificate: its lots are checked at receipt.`
-            : `Line ${line.seq} (${line.itemCode}) is a PPE component: the register's certificates of it do not cover it from this supplier today (another supplier's, or no longer valid), so its lots are checked at receipt only.`,
+            ? said(`Line ${line.seq} (${line.itemCode}) is a PPE component on a sample order and names no certificate: its lots are checked at receipt.`, `La riga ${line.seq} (${line.itemCode}) è un componente di un DPI in un ordine di campioni, senza certificato: i suoi lotti si controllano all’arrivo.`)
+            : said(`Line ${line.seq} (${line.itemCode}) is a PPE component: the register's certificates of it do not cover it from this supplier today (another supplier's, or no longer valid), so its lots are checked at receipt only.`, `La riga ${line.seq} (${line.itemCode}) è un componente di un DPI: oggi nessun certificato del registro la copre da questo fornitore, quindi i suoi lotti si controllano solo all’arrivo.`),
       })
     }
     if (line.certificate) {

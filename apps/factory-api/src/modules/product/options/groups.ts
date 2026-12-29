@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CreateGroupBody, GroupListView, GroupView, ListGroupsQuery, StatusBody, UpdateGroupBody } from '@nexus/factory-domain/product/options/contracts'
@@ -119,7 +119,7 @@ export async function createGroup(caller: CommandCaller, body: CreateGroupBody, 
         tools.emit({ type: 'option_group.changed', subject: id, companyId, payload: { optionGroupId: id, code: body.code, change: 'CREATED', valueIds: [] } })
         return groupViewInTx(tx, id, tools.context)
       }),
-    `The option group code ${body.code} is taken.`,
+    said(`The option group code ${body.code} is taken.`, `Il codice ${body.code} è già di un altro gruppo di opzioni.`),
   )
   return result
 }

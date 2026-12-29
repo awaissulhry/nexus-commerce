@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { decimalText } from '../units/units'
 import { unitShort, withUnit } from '../units/words'
@@ -136,13 +136,13 @@ export interface FreeTextRule {
 
 /** Why a pattern cannot be a value's free-text rule (null: it can). PostgreSQL also reads it at the write. */
 export function patternProblem(pattern: string): string | null {
-  if (pattern.length < 1 || pattern.length > OPTION_LIMITS.pattern) return `A pattern is 1 to ${OPTION_LIMITS.pattern} characters.`
-  if (/\[\[?:[a-z]+:\]/.test(pattern)) return 'Write the characters themselves ([A-Za-z]), not a class like [[:alpha:]]: the pattern must mean the same in every check.'
-  if (/\\[pP]\{/.test(pattern)) return 'A pattern takes no \\p{…} class: write the characters themselves.'
+  if (pattern.length < 1 || pattern.length > OPTION_LIMITS.pattern) return said(`A pattern is 1 to ${OPTION_LIMITS.pattern} characters.`, `La forma del testo ha da 1 a ${OPTION_LIMITS.pattern} caratteri.`)
+  if (/\[\[?:[a-z]+:\]/.test(pattern)) return said('Write the characters themselves ([A-Za-z]), not a class like [[:alpha:]]: the pattern must mean the same in every check.', 'Scrivi le lettere come [A-Za-z], non con una parola come [[:alpha:]].')
+  if (/\\[pP]\{/.test(pattern)) return said('A pattern takes no \\p{…} class: write the characters themselves.', 'Qui \\p{…} non si può usare: scrivi le lettere.')
   try {
     new RegExp(pattern, 'u')
   } catch {
-    return 'This is not a regular expression (check the brackets and the backslashes).'
+    return said('This is not a regular expression (check the brackets and the backslashes).', 'Questa forma del testo non si legge: controlla le parentesi.')
   }
   return null
 }
@@ -171,8 +171,8 @@ export function freeTextRuleProblems(rule: FreeTextRule, groupKind: OptionGroupK
 
 /** A group's kind changed: FREE_TEXT only when every value takes a text; SINGLE only when no style asks more than one. */
 export function kindChangeProblem(to: OptionGroupKind, facts: { readonly valuesWithoutText: number; readonly offersAskingMore: readonly string[] }): string | null {
-  if (to === 'FREE_TEXT' && facts.valuesWithoutText > 0) return `${facts.valuesWithoutText} value(s) of the group take no typed text: give each a text rule first, or keep the kind.`
-  if (to === 'SINGLE' && facts.offersAskingMore.length > 0) return `Style(s) ${facts.offersAskingMore.join(', ')} ask more than one value of the group: change their picks first.`
+  if (to === 'FREE_TEXT' && facts.valuesWithoutText > 0) return said(`${facts.valuesWithoutText} value(s) of the group take no typed text: give each a text rule first, or keep the kind.`, `${facts.valuesWithoutText} valori del gruppo non prendono un testo scritto: prima da’ a ognuno la sua regola, o lascia il tipo com’è.`)
+  if (to === 'SINGLE' && facts.offersAskingMore.length > 0) return said(`Style(s) ${facts.offersAskingMore.join(', ')} ask more than one value of the group: change their picks first.`, `I modelli ${facts.offersAskingMore.join(', ')} chiedono più di un valore del gruppo: prima cambia quanti ne chiedono.`)
   return null
 }
 
@@ -535,20 +535,20 @@ export function effectProblems(effect: EffectInput & { readonly kind: OptionEffe
   const not = (field: keyof EffectInput, why: string) => issues.push({ path: field, message: why })
   const only = (fields: readonly (keyof EffectInput)[]) => {
     const all: (keyof EffectInput)[] = ['itemId', 'itemColourId', 'targetItemId', 'qty', 'uom', 'sizeQuantities', 'section', 'operationId', 'minutes', 'priceDelta', 'currency', 'pricePct']
-    for (const field of all) if (!fields.includes(field) && effect[field] !== null) not(field, `An effect of kind ${k} takes no ${field}.`)
+    for (const field of all) if (!fields.includes(field) && effect[field] !== null) not(field, said(`An effect of kind ${k} takes no ${field}.`, 'Con questo effetto lascialo vuoto.'))
   }
-  if (effect.itemColourId !== null && effect.itemId === null) not('itemColourId', 'A colour only with a material.')
-  if (effect.note !== null && (effect.note.trim() === '' || effect.note.length > OPTION_LIMITS.note)) not('note', `A note is 1 to ${OPTION_LIMITS.note} characters.`)
+  if (effect.itemColourId !== null && effect.itemId === null) not('itemColourId', said('A colour only with a material.', 'Un colore si sceglie solo con un materiale.'))
+  if (effect.note !== null && (effect.note.trim() === '' || effect.note.length > OPTION_LIMITS.note)) not('note', said(`A note is 1 to ${OPTION_LIMITS.note} characters.`, `Una nota ha da 1 a ${OPTION_LIMITS.note} caratteri.`))
   switch (k) {
     case 'BOM_ADD': {
       only(['itemId', 'itemColourId', 'qty', 'uom', 'sizeQuantities', 'section'])
-      if (effect.itemId === null) not('itemId', 'Name the material the option adds.')
-      if (effect.uom === null) not('uom', 'Name the unit of the quantity.')
-      if (effect.qty === null && effect.sizeQuantities === null) not('qty', 'Give the quantity per garment, or per size.')
-      if (effect.qty !== null && (!isPositiveDecimal(effect.qty) || !fits(effect.qty, 14, 4))) not('qty', 'A quantity above 0, with at most 4 decimals.')
+      if (effect.itemId === null) not('itemId', said('Name the material the option adds.', 'Scegli il materiale che l’opzione aggiunge.'))
+      if (effect.uom === null) not('uom', said('Name the unit of the quantity.', 'Scegli l’unità della quantità.'))
+      if (effect.qty === null && effect.sizeQuantities === null) not('qty', said('Give the quantity per garment, or per size.', 'Scrivi la quantità per capo, o per taglia.'))
+      if (effect.qty !== null && (!isPositiveDecimal(effect.qty) || !fits(effect.qty, 14, 4))) not('qty', said('A quantity above 0, with at most 4 decimals.', 'Una quantità sopra 0, con al massimo 4 decimali.'))
       if (effect.sizeQuantities !== null) {
         const entries = Object.entries(effect.sizeQuantities)
-        if (entries.length < 1 || entries.length > OPTION_LIMITS.sizes) not('sizeQuantities', `Quantities for 1 to ${OPTION_LIMITS.sizes} sizes.`)
+        if (entries.length < 1 || entries.length > OPTION_LIMITS.sizes) not('sizeQuantities', said(`Quantities for 1 to ${OPTION_LIMITS.sizes} sizes.`, `Le quantità per 1-${OPTION_LIMITS.sizes} taglie.`))
         for (const [size, qty] of entries) {
           if (!/^\S{1,40}$/.test(size)) issues.push({ path: `sizeQuantities/${size}`, ...inWords('A size code has no spaces (1 to 40 characters).', 'Il codice di una taglia non ha spazi (da 1 a 40 caratteri).') })
           else if (sizes !== null && !sizes.includes(size)) issues.push({ path: `sizeQuantities/${size}`, ...inWords(`Size ${sizeShown(size)} is not in the style's range (${sizeShown(sizes.join(', '))}).`, `La taglia ${sizeShown(size)} non è tra quelle del modello (${sizeShown(sizes.join(', '))}).`) })
@@ -559,39 +559,39 @@ export function effectProblems(effect: EffectInput & { readonly kind: OptionEffe
     }
     case 'BOM_REPLACE':
       only(['itemId', 'itemColourId', 'targetItemId', 'qty', 'uom'])
-      if (effect.itemId === null) not('itemId', 'Name the material the option puts in.')
-      if (effect.targetItemId === null) not('targetItemId', 'Name the material of the style it replaces.')
-      if (effect.itemId !== null && effect.itemId === effect.targetItemId) not('itemId', 'It puts in another material than the one it replaces.')
-      if ((effect.qty === null) !== (effect.uom === null)) not(effect.qty === null ? 'qty' : 'uom', "A new quantity with its unit, or neither (the replaced line's).")
-      if (effect.qty !== null && (!isPositiveDecimal(effect.qty) || !fits(effect.qty, 14, 4))) not('qty', 'A quantity above 0, with at most 4 decimals.')
+      if (effect.itemId === null) not('itemId', said('Name the material the option puts in.', 'Scegli il materiale che l’opzione mette.'))
+      if (effect.targetItemId === null) not('targetItemId', said('Name the material of the style it replaces.', 'Scegli il materiale del modello che sostituisce.'))
+      if (effect.itemId !== null && effect.itemId === effect.targetItemId) not('itemId', said('It puts in another material than the one it replaces.', 'Il materiale nuovo è diverso da quello che sostituisce.'))
+      if ((effect.qty === null) !== (effect.uom === null)) not(effect.qty === null ? 'qty' : 'uom', said("A new quantity with its unit, or neither (the replaced line's).", 'Una quantità nuova con la sua unità, oppure niente (vale quella della riga di prima).'))
+      if (effect.qty !== null && (!isPositiveDecimal(effect.qty) || !fits(effect.qty, 14, 4))) not('qty', said('A quantity above 0, with at most 4 decimals.', 'Una quantità sopra 0, con al massimo 4 decimali.'))
       break
     case 'BOM_REMOVE':
       only(['targetItemId'])
-      if (effect.targetItemId === null) not('targetItemId', 'Name the material of the style it leaves out.')
+      if (effect.targetItemId === null) not('targetItemId', said('Name the material of the style it leaves out.', 'Scegli il materiale del modello che toglie.'))
       break
     case 'OPERATION_ADD':
       only(['operationId', 'minutes'])
-      if (effect.operationId === null) not('operationId', 'Name the operation the option adds.')
-      if (effect.minutes !== null && (!isPositiveDecimal(effect.minutes) || !fits(effect.minutes, 7, 3))) not('minutes', "Minutes above 0, with at most 3 decimals (or none: the operation's standard minutes).")
+      if (effect.operationId === null) not('operationId', said('Name the operation the option adds.', 'Scegli l’operazione che l’opzione aggiunge.'))
+      if (effect.minutes !== null && (!isPositiveDecimal(effect.minutes) || !fits(effect.minutes, 7, 3))) not('minutes', said("Minutes above 0, with at most 3 decimals (or none: the operation's standard minutes).", 'Minuti sopra 0, con al massimo 3 decimali (o vuoto: quelli dell’operazione).'))
       break
     case 'MINUTES':
       only(['operationId', 'minutes'])
-      if (effect.minutes === null || !isDecimal(effect.minutes) || new Dec(effect.minutes).isZero() || !fits(effect.minutes, 7, 3)) not('minutes', 'Minutes added (above 0) or taken away (below 0), not 0, with at most 3 decimals.')
+      if (effect.minutes === null || !isDecimal(effect.minutes) || new Dec(effect.minutes).isZero() || !fits(effect.minutes, 7, 3)) not('minutes', said('Minutes added (above 0) or taken away (below 0), not 0, with at most 3 decimals.', 'Minuti in più (sopra 0) o in meno (sotto 0), non 0, con al massimo 3 decimali.'))
       break
     case 'PRICE':
       only(['priceDelta', 'currency', 'pricePct'])
-      if ((effect.priceDelta === null) === (effect.pricePct === null)) not('priceDelta', 'An amount in a currency, or a percent of the price: exactly one.')
+      if ((effect.priceDelta === null) === (effect.pricePct === null)) not('priceDelta', said('An amount in a currency, or a percent of the price: exactly one.', 'Un importo con la sua valuta, o una percentuale del prezzo: uno dei due.'))
       if (effect.priceDelta !== null) {
-        if (!isDecimal(effect.priceDelta) || new Dec(effect.priceDelta).isZero() || !fits(effect.priceDelta, 12, 6)) not('priceDelta', 'An amount added (above 0) or taken away (below 0), not 0, with at most 6 decimals.')
-        if (effect.currency === null || !/^[A-Z]{3}$/.test(effect.currency)) not('currency', 'The currency of the amount (ISO 4217: EUR).')
-      } else if (effect.currency !== null) not('currency', 'A currency only with an amount.')
+        if (!isDecimal(effect.priceDelta) || new Dec(effect.priceDelta).isZero() || !fits(effect.priceDelta, 12, 6)) not('priceDelta', said('An amount added (above 0) or taken away (below 0), not 0, with at most 6 decimals.', 'Un importo in più (sopra 0) o in meno (sotto 0), non 0, con al massimo 6 decimali.'))
+        if (effect.currency === null || !/^[A-Z]{3}$/.test(effect.currency)) not('currency', said('The currency of the amount (ISO 4217: EUR).', 'Scegli la valuta dell’importo (EUR).'))
+      } else if (effect.currency !== null) not('currency', said('A currency only with an amount.', 'Una valuta solo con un importo.'))
       if (effect.pricePct !== null && (!isDecimal(effect.pricePct) || new Dec(effect.pricePct).isZero() || new Dec(effect.pricePct).lt(OPTION_LIMITS.pctMin) || new Dec(effect.pricePct).gt(OPTION_LIMITS.pctMax) || !fits(effect.pricePct, 3, 4))) {
-        not('pricePct', `A percent from ${OPTION_LIMITS.pctMin} to ${OPTION_LIMITS.pctMax}, not 0, with at most 4 decimals.`)
+        not('pricePct', said(`A percent from ${OPTION_LIMITS.pctMin} to ${OPTION_LIMITS.pctMax}, not 0, with at most 4 decimals.`, `Una percentuale da ${OPTION_LIMITS.pctMin} a ${OPTION_LIMITS.pctMax}, non 0, con al massimo 4 decimali.`))
       }
       break
     case 'CERTIFICATE':
       only([])
-      if (effect.note === null) not('note', 'Say what the certificate no longer covers.')
+      if (effect.note === null) not('note', said('Say what the certificate no longer covers.', 'Scrivi che cosa il certificato non copre più.'))
       break
   }
   return issues

@@ -1,4 +1,4 @@
-import { type BothWords, saidOf, inWords, type Issue } from '../../core/errors'
+import { said, type BothWords, saidOf, inWords, type Issue } from '../../core/errors'
 import type { LocalisedNames } from '../materials/rules'
 import type { StyleStatus } from '../styles/rules'
 import type { RevisionStatus } from '../styles/revisions'
@@ -255,15 +255,15 @@ export function routingIssues(steps: readonly StepData[], operations: ReadonlyMa
 
 /** Why the routing of this revision cannot be changed now (a 409), or null. */
 export function editRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: its routing is frozen. Copy it into a new draft to change it.`
-  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before changing its routing.'
+  if (revision.status !== 'DRAFT') return said(`Version ${revision.revision} is ${revision.status.toLowerCase()}: its routing is frozen. Copy it into a new draft to change it.`, `La versione ${revision.revision} è ${revision.status === 'RELEASED' ? 'rilasciata' : 'superata'}: il suo ciclo non cambia più. Per cambiarlo copiala in una bozza nuova.`)
+  if (styleStatus === 'ARCHIVED') return said('This style is archived: reactivate it before changing its routing.', 'Questo modello è archiviato: prima riattivalo, poi cambia il suo ciclo.')
   return null
 }
 
 /** Why steps cannot be copied from this revision, or null: only a released routing is copied into another style's draft. */
 export function copySourceRefusal(source: { readonly revision: number; readonly status: RevisionStatus }, sameRevision: boolean): string | null {
-  if (sameRevision) return 'A routing is not copied into itself.'
-  if (source.status !== 'RELEASED') return `Version ${source.revision} is ${source.status.toLowerCase()}: steps are copied only from a released routing.`
+  if (sameRevision) return said('A routing is not copied into itself.', 'Un ciclo non si copia in se stesso.')
+  if (source.status !== 'RELEASED') return said(`Version ${source.revision} is ${source.status.toLowerCase()}: steps are copied only from a released routing.`, `La versione ${source.revision} non è rilasciata: le fasi si copiano solo da un ciclo rilasciato.`)
   return null
 }
 

@@ -1,5 +1,5 @@
 import type { Decimal } from 'decimal.js'
-import { type BothWords, saidOf, inWords, type Issue } from '../../core/errors'
+import { said, type BothWords, saidOf, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { MINUTES_INPUT_SCALE, MINUTES_PRECISION, MINUTES_SCALE, minutesOf } from '../routing/operations'
@@ -90,8 +90,8 @@ export function smvOf(allowances: Allowances): string {
 
 /** A typed allowance as stored: a plain decimal from 0, below 100, at most 4 decimals ("5" stays "5"). */
 export function allowanceProblem(value: string): string | null {
-  if (!PLAIN.test(value) || !fitsDecimal(value, ALLOWANCE_PRECISION, ALLOWANCE_SCALE)) return `Expected a percentage from 0 to below ${MAX_ALLOWANCE}, with at most ${ALLOWANCE_SCALE} decimals.`
-  return decimalOf(value).gte(MAX_ALLOWANCE) ? `An allowance is below ${MAX_ALLOWANCE} percent.` : null
+  if (!PLAIN.test(value) || !fitsDecimal(value, ALLOWANCE_PRECISION, ALLOWANCE_SCALE)) return said(`Expected a percentage from 0 to below ${MAX_ALLOWANCE}, with at most ${ALLOWANCE_SCALE} decimals.`, `Qui va una percentuale da 0 a meno di ${MAX_ALLOWANCE}, con al massimo ${ALLOWANCE_SCALE} decimali.`)
+  return decimalOf(value).gte(MAX_ALLOWANCE) ? said(`An allowance is below ${MAX_ALLOWANCE} percent.`, `Una maggiorazione è sotto il ${MAX_ALLOWANCE} per cento.`) : null
 }
 
 export type MinutesOutcome = { readonly ok: true; readonly minutes: BuiltMinutes } | { readonly ok: false; readonly issues: readonly Issue[] }
@@ -270,10 +270,10 @@ export function rejectionProblems(note: string | null | undefined): Issue[] {
 export function typedSmvRefusal(code: string, operation: StoredMinutes, versions: readonly VersionFacts[]): string | null {
   const pending = pendingOf(versions)
   if (isGoverned(versions)) {
-    return `Operation ${code} has an approved SMV: it changes only by a new version. Propose the SMV change (Products › Operations › Minutes); another person approves it.`
+    return said(`Operation ${code} has an approved SMV: it changes only by a new version. Propose the SMV change (Products › Operations › Minutes); another person approves it.`, `I minuti dell’operazione ${code} sono approvati: cambiano solo con una versione nuova. Proponi la modifica in Prodotti › Operazioni › Minuti; un’altra persona la approva.`)
   }
-  if (operation.basicMinutes !== null) return `The SMV of operation ${code} is built from basic minutes and allowances: propose the change as a new version.`
-  if (pending) return `SMV version ${pending.number} of operation ${code} waits for approval: approve or reject it before the SMV is typed again.`
+  if (operation.basicMinutes !== null) return said(`The SMV of operation ${code} is built from basic minutes and allowances: propose the change as a new version.`, `I minuti dell’operazione ${code} vengono dai minuti di base e dalle maggiorazioni: proponi la modifica come versione nuova.`)
+  if (pending) return said(`SMV version ${pending.number} of operation ${code} waits for approval: approve or reject it before the SMV is typed again.`, `La versione ${pending.number} dei minuti dell’operazione ${code} aspetta un sì: prima approvala o rifiutala, poi scrivi i minuti.`)
   return null
 }
 
@@ -296,16 +296,16 @@ export function typedStepRefusal(seq: number, step: { readonly basicMinutes: str
   const source = stepRunSourceOf(step)
   if (source === 'TYPED') return null
   const built = source === 'VERSION' ? `copied from SMV version ${versionNumber ?? '?'} of its operation` : 'built from basic minutes and allowances'
-  return `The SMV of routing step ${seq} is ${built}: change it in the step's minutes (copy another version, change the allowances, or type an SMV there).`
+  return said(`The SMV of routing step ${seq} is ${built}: change it in the step's minutes (copy another version, change the allowances, or type an SMV there).`, `I minuti della fase ${seq} sono già composti: cambiali nei minuti della fase (copia un’altra versione, cambia le maggiorazioni, o scrivi lì i minuti).`)
 }
 
 /** Set-up, wait and move minutes per work order (PRD-126): empty, or from 0, rounded half up to 3 decimals once. */
 export function sideMinutesOf(value: string): { readonly ok: true; readonly minutes: string } | { readonly ok: false; readonly message: string; readonly words?: BothWords | undefined } {
   if (!PLAIN.test(value) || !fitsDecimal(value, MINUTES_PRECISION - MINUTES_SCALE + MINUTES_INPUT_SCALE, MINUTES_INPUT_SCALE)) {
-    return { ok: false, message: `Expected minutes from 0 with at most ${MINUTES_PRECISION - MINUTES_SCALE} digits and ${MINUTES_INPUT_SCALE} decimals.` }
+    return { ok: false, message: said(`Expected minutes from 0 with at most ${MINUTES_PRECISION - MINUTES_SCALE} digits and ${MINUTES_INPUT_SCALE} decimals.`, `Qui vanno dei minuti da 0 in su, con al massimo ${MINUTES_PRECISION - MINUTES_SCALE} cifre e ${MINUTES_INPUT_SCALE} decimali.`) }
   }
   const text = decimalText(roundTo(value, minutesRound))
-  return fitsDecimal(text, MINUTES_PRECISION, MINUTES_SCALE) ? { ok: true, minutes: text } : { ok: false, message: `At most ${MINUTES_PRECISION - MINUTES_SCALE} digits before the point.` }
+  return fitsDecimal(text, MINUTES_PRECISION, MINUTES_SCALE) ? { ok: true, minutes: text } : { ok: false, message: said(`At most ${MINUTES_PRECISION - MINUTES_SCALE} digits before the point.`, `Al massimo ${MINUTES_PRECISION - MINUTES_SCALE} cifre prima della virgola.`) }
 }
 
 /** A size's extra minutes on a step (PRD-114). */

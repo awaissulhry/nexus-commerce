@@ -1,5 +1,5 @@
 import { certificateGate, garmentRequest, type GateResult } from '@nexus/factory-domain/compliance/cert-gate/gate'
-import { type BothWords, inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, type BothWords, inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_BOM_VIEW } from '@nexus/factory-domain/product/bom/permissions'
@@ -148,12 +148,12 @@ export async function checkMeasures(caller: CommandCaller, body: MtmCheckBody): 
     const seesBom = style !== null && can(actor, PRODUCT_BOM_VIEW, { companyId: style.companyId })
     let lines: ConsumptionLine[] | null = null
     if (style && seesBom) {
-      if (!revision) notes.push(`Style ${style.code} has no version: no BOM to scale.`)
+      if (!revision) notes.push(said(`Style ${style.code} has no version: no BOM to scale.`, `Il modello ${style.code} non ha una versione: non c’è una distinta da adattare.`))
       else {
         const read = await consumptionLines(db, revision.id, body.colourwayId)
         lines = read.lines
-        if (read.leftOut.colourway > 0) notes.push(`${read.leftOut.colourway} line(s) of ${body.colourwayId ? 'other colourways' : 'one colourway only'} left out${body.colourwayId ? '' : ': name the colourway to include its own'}.`)
-        if (read.leftOut.option > 0) notes.push(`${read.leftOut.option} line(s) that depend on an option left out.`)
+        if (read.leftOut.colourway > 0) notes.push(said(`${read.leftOut.colourway} line(s) of ${body.colourwayId ? 'other colourways' : 'one colourway only'} left out${body.colourwayId ? '' : ': name the colourway to include its own'}.`, `${read.leftOut.colourway} righe di ${body.colourwayId ? 'altri colori' : 'un solo colore'} restano fuori${body.colourwayId ? '' : ': scegli il colore per contare le sue'}.`))
+        if (read.leftOut.option > 0) notes.push(said(`${read.leftOut.option} line(s) that depend on an option left out.`, `${read.leftOut.option} righe che dipendono da un’opzione restano fuori.`))
       }
     }
 
@@ -166,7 +166,7 @@ export async function checkMeasures(caller: CommandCaller, body: MtmCheckBody): 
       const unit = garmentRequest(request, { colourwayId: request.colourwayId, size: '', madeToMeasure: true, measures: style.sizes.length === 0 ? null : { measurements: measures, ...(await sizeMeasuresFor(db, style)) } })
       certificate = certificateOf(certificateGate(unit))
     } else if (style) {
-      notes.push('The certificate is asked for a colourway: name one to have it checked.')
+      notes.push(said('The certificate is asked for a colourway: name one to have it checked.', 'Il certificato si controlla per un colore: scegline uno.'))
     }
 
     const template = checkTemplateOf(record)

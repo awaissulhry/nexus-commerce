@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CreateRuleBody, ListRulesQuery, RuleRow, RuleStatusBody, RuleStepsBody, RuleView, UpdateRuleBody } from '@nexus/factory-domain/product/grading/contracts'
@@ -239,7 +239,7 @@ export async function setRuleStatus(caller: CommandCaller, body: RuleStatusBody,
     for (const asked of [...body.rules].sort((a, b) => (a.id < b.id ? -1 : 1))) {
       const [locked] = await tx.$queryRaw<{ version: number }[]>`SELECT "version" FROM "GradeRule" WHERE "id" = ${asked.id}::uuid FOR UPDATE`
       const row = seen.find((entry) => entry.id === asked.id)!
-      if (!locked || locked.version !== asked.version) issues.push(`${row.code} changed since it was read: load the list again.`)
+      if (!locked || locked.version !== asked.version) issues.push(said(`${row.code} changed since it was read: load the list again.`, `${row.code} è cambiato nel frattempo: rileggi la lista.`))
       else if (row.status !== body.status) moved.push(row)
     }
     if (issues.length > 0) throw new ConflictError(issues.join(' '))

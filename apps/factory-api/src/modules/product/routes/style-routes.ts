@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { StyleRouteBody, StyleRouteView, UpdateStyleRouteBody } from '@nexus/factory-domain/product/routing/contracts'
@@ -47,13 +47,13 @@ async function lockDraftRevision(tx: CommandTx, styleId: string, revisionId: str
 
 /** The customer of a route (see the header), or a 400 in words. */
 async function customerProblem(caller: CommandCaller, tx: CommandTx, style: Pick<BomStyleRow, 'companyId' | 'brandPartyId'>, kind: StyleRouteBody['kind'], partyId: string | null): Promise<string | null> {
-  if (partyId === null) return kind === 'CUSTOMER' ? 'A customer route names its customer.' : null
+  if (partyId === null) return kind === 'CUSTOMER' ? said('A customer route names its customer.', 'Un percorso del cliente dice di quale cliente è.') : null
   const party = await tx.party.findUnique({ where: { id: partyId }, select: { roles: true, status: true, companyId: true } })
-  if (!party || !can(actorOf(contextOf(caller)), PRODUCT_ROUTING_VIEW, { companyId: party.companyId, partyId })) return 'No such customer.'
-  if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) return 'This party is not a customer.'
-  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return `This customer is ${party.status.toLowerCase()}.`
-  if (party.companyId !== null && style.companyId !== null && party.companyId !== style.companyId) return "This customer belongs to another company than the product's."
-  if (style.brandPartyId !== null && style.brandPartyId !== partyId) return 'This product is made for another customer: its routes are for that customer only.'
+  if (!party || !can(actorOf(contextOf(caller)), PRODUCT_ROUTING_VIEW, { companyId: party.companyId, partyId })) return said('No such customer.', 'Questo cliente non c’è.')
+  if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) return said('This party is not a customer.', 'Questa azienda non è un cliente.')
+  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return said(`This customer is ${party.status.toLowerCase()}.`, 'Questo cliente non è attivo.')
+  if (party.companyId !== null && style.companyId !== null && party.companyId !== style.companyId) return said("This customer belongs to another company than the product's.", 'Questo cliente è di un’altra società rispetto al prodotto.')
+  if (style.brandPartyId !== null && style.brandPartyId !== partyId) return said('This product is made for another customer: its routes are for that customer only.', 'Questo prodotto è fatto per un altro cliente: i suoi percorsi sono solo per lui.')
   return null
 }
 

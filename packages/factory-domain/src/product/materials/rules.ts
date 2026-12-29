@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { type BothWords, inWords, type Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, UNIT_PRICE } from '../../core/money'
 import { LOCALES, type Locale } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
@@ -130,8 +130,8 @@ const PLAIN = /^\d+(?:\.\d+)?$/
 
 /** A positive decimal string of Decimal(precision, scale) above 0, or what is wrong with it. */
 function positiveProblem(value: string, precision: number, scale: number): string | null {
-  if (!PLAIN.test(value) || !fitsDecimal(value, precision, scale)) return `Expected a number above 0 with at most ${precision - scale} digits and ${scale} decimals.`
-  if (new D(value).lte(0)) return 'Expected a number above 0.'
+  if (!PLAIN.test(value) || !fitsDecimal(value, precision, scale)) return said(`Expected a number above 0 with at most ${precision - scale} digits and ${scale} decimals.`, `Qui va un numero sopra 0, con al massimo ${precision - scale} cifre e ${scale} decimali.`)
+  if (new D(value).lte(0)) return said('Expected a number above 0.', 'Qui va un numero sopra 0.')
   return null
 }
 
@@ -153,8 +153,8 @@ export function crViProblems(requiresCrViTest: boolean, crViLimitMgKg: string | 
 
 function textProblem(value: string | null, max: number): string | null {
   if (value === null) return null
-  if (value.trim() !== value || value === '') return 'Expected text without leading or trailing spaces.'
-  return value.length > max ? `At most ${max} characters.` : null
+  if (value.trim() !== value || value === '') return said('Expected text without leading or trailing spaces.', 'Qui va un testo senza spazi all’inizio e alla fine.')
+  return value.length > max ? said(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) : null
 }
 
 /** A fibre composition: fibres named once, each above 0 %, adding up to exactly 100 %. */
@@ -216,9 +216,9 @@ function ruleProblems(material: UnresolvedMaterial, later: readonly LeatherFact[
     if (message) issues.push({ path, message })
   }
   if (!MATERIAL_CODE.test(material.code)) add('code', `Expected ${MATERIAL_CODE_RULE}.`)
-  add('name', material.name.trim() === '' ? 'Name the material.' : textProblem(material.name, 200))
+  add('name', material.name.trim() === '' ? said('Name the material.', 'Dai un nome al materiale.') : textProblem(material.name, 200))
   for (const [locale, name] of Object.entries(material.nameI18n ?? {})) {
-    if (!(LOCALES as readonly string[]).includes(locale)) add(`nameI18n/${locale}`, `Names are kept in ${LOCALES.join(' and ')}.`)
+    if (!(LOCALES as readonly string[]).includes(locale)) add(`nameI18n/${locale}`, said(`Names are kept in ${LOCALES.join(' and ')}.`, 'I nomi si scrivono in italiano e in inglese.'))
     else add(`nameI18n/${locale}`, name === undefined ? null : textProblem(name, 200))
   }
   add('supplierArticleCode', textProblem(material.supplierArticleCode, 64))
@@ -229,14 +229,14 @@ function ruleProblems(material: UnresolvedMaterial, later: readonly LeatherFact[
   // Leather (PRD-028; REACH Annex XVII entry 47 below; Reg. (EU) 1007/2011 art. 12).
   if (material.kind === 'LEATHER') {
     const asks = (fact: LeatherFact): boolean => material[fact] === null && !(material.requiresCrViTest && later.includes(fact))
-    if (asks('animalSpecies')) add('animalSpecies', 'Leather names its animal (bovine, goat, kangaroo …).')
-    if (asks('tannage')) add('tannage', 'Leather names its tannage (chrome tanning is why Cr VI is tested).')
-    if (asks('grade')) add('grade', "Leather names the tannery's selection or grade.")
-    if (asks('thicknessMinMm')) add('thicknessMinMm', 'Leather has its thickness range in millimetres.')
-    if (asks('thicknessMaxMm')) add('thicknessMaxMm', 'Leather has its thickness range in millimetres.')
-    if (dimensionOf(material.baseUom) !== 'AREA') add('baseUom', 'Leather counts in an area unit: m², dm² or ft².')
-    if (material.tracking !== 'LOT' && material.tracking !== 'HIDE') add('tracking', 'Leather is traced by lot or hide by hide.')
-    if (!material.animalOrigin) add('animalOrigin', 'Leather is of animal origin: the garment label says so (Reg. (EU) 1007/2011 art. 12).')
+    if (asks('animalSpecies')) add('animalSpecies', said('Leather names its animal (bovine, goat, kangaroo …).', 'Per la pelle scrivi l’animale (bovino, capra, canguro …).'))
+    if (asks('tannage')) add('tannage', said('Leather names its tannage (chrome tanning is why Cr VI is tested).', 'Per la pelle scrivi la concia (per quella al cromo si prova il cromo VI).'))
+    if (asks('grade')) add('grade', said("Leather names the tannery's selection or grade.", 'Per la pelle scrivi la scelta della conceria.'))
+    if (asks('thicknessMinMm')) add('thicknessMinMm', said('Leather has its thickness range in millimetres.', 'Per la pelle scrivi lo spessore in millimetri, da e a.'))
+    if (asks('thicknessMaxMm')) add('thicknessMaxMm', said('Leather has its thickness range in millimetres.', 'Per la pelle scrivi lo spessore in millimetri, da e a.'))
+    if (dimensionOf(material.baseUom) !== 'AREA') add('baseUom', said('Leather counts in an area unit: m², dm² or ft².', 'La pelle si conta in m², dm² o ft².'))
+    if (material.tracking !== 'LOT' && material.tracking !== 'HIDE') add('tracking', said('Leather is traced by lot or hide by hide.', 'La pelle si segue per lotto o pelle per pelle.'))
+    if (!material.animalOrigin) add('animalOrigin', said('Leather is of animal origin: the garment label says so (Reg. (EU) 1007/2011 art. 12).', 'La pelle è di origine animale: l’etichetta del capo lo dice.'))
   }
   for (const field of ['thicknessMinMm', 'thicknessMaxMm'] as const) {
     const value = material[field]
@@ -249,21 +249,21 @@ function ruleProblems(material: UnresolvedMaterial, later: readonly LeatherFact[
     positiveProblem(material.thicknessMaxMm, 6, 2) === null &&
     new D(material.thicknessMinMm).gt(material.thicknessMaxMm)
   ) {
-    add('thicknessMaxMm', 'The thickest is at least the thinnest.')
+    add('thicknessMaxMm', said('The thickest is at least the thinnest.', 'Lo spessore più grande non è sotto quello più piccolo.'))
   }
 
   // Tracking (PRD-025).
-  if (material.tracking === 'HIDE' && material.kind !== 'LEATHER') add('tracking', 'Only leather is traced hide by hide.')
-  if (material.tracking === 'SERIAL' && material.baseUom !== 'PCS') add('tracking', 'A serial number is per piece: count it in pieces (PCS).')
+  if (material.tracking === 'HIDE' && material.kind !== 'LEATHER') add('tracking', said('Only leather is traced hide by hide.', 'Solo la pelle si segue pelle per pelle.'))
+  if (material.tracking === 'SERIAL' && material.baseUom !== 'PCS') add('tracking', said('A serial number is per piece: count it in pieces (PCS).', 'Un numero di serie è di un pezzo: contalo in pezzi.'))
   if (material.isPpeComponent && material.tracking === 'NONE') {
-    add('tracking', 'A PPE component is traced by lot or serial, so the garments that hold one lot can be found (Reg. (EU) 2016/425 art. 8(5)).')
+    add('tracking', said('A PPE component is traced by lot or serial, so the garments that hold one lot can be found (Reg. (EU) 2016/425 art. 8(5)).', 'Un componente di un DPI si segue per lotto o per numero di serie, così si trovano i capi che ce l’hanno.'))
   }
 
   // Make or buy (PRD-024).
-  if (material.kind === 'COMPONENT' && material.sourcing === 'BUY') add('sourcing', 'A component is a part we make: MAKE, or MAKE_OR_BUY.')
+  if (material.kind === 'COMPONENT' && material.sourcing === 'BUY') add('sourcing', said('A component is a part we make: MAKE, or MAKE_OR_BUY.', 'Un componente è una parte che facciamo noi: scegli «facciamo» o «facciamo o compriamo».'))
   if (material.sourcing === 'MAKE') {
-    if (material.defaultSupplierId !== null) add('defaultSupplierId', 'A material we only make has no supplier.')
-    if (material.supplierArticleCode !== null) add('supplierArticleCode', 'A material we only make has no supplier article code.')
+    if (material.defaultSupplierId !== null) add('defaultSupplierId', said('A material we only make has no supplier.', 'Un materiale che facciamo solo noi non ha un fornitore.'))
+    if (material.supplierArticleCode !== null) add('supplierArticleCode', said('A material we only make has no supplier article code.', 'Un materiale che facciamo solo noi non ha un codice del fornitore.'))
   }
 
   issues.push(...crViProblems(material.requiresCrViTest, material.crViLimitMgKg))

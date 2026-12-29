@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { inWords, type Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { cleanNote } from '../../parties/rules'
 import type { SupplierKind } from '../suppliers-depth/rules'
@@ -238,13 +238,13 @@ export function gateOf(facts: GateFacts, override: OverrideState | null): GateAn
 export const OVERRIDE_LIMITS = Object.freeze({ reason: 2000, reasonMin: 3, words: 2000 })
 
 export const OVERRIDE_REFUSALS = Object.freeze({
-  nothingHeld: 'Nothing holds this order at Send: no override is needed.',
-  waiting: 'A request to send it without the document waits for its yes already.',
-  notWaiting: 'No request to send it without the document waits for a yes.',
-  own: 'You asked to send it without the document: a second person decides, the Owner included.',
-  notDraft: 'Only a draft is held at Send: this order is not a draft any more.',
-  changed: 'What holds the order changed since the request was asked: ask again for what holds it now.',
-  notAsker: 'Only the person who asked takes the request back.',
+  nothingHeld: saidAlways('Nothing holds this order at Send: no override is needed.', 'Niente ferma questo ordine: non serve un permesso.'),
+  waiting: saidAlways('A request to send it without the document waits for its yes already.', 'Una richiesta di mandarlo senza il documento aspetta già il suo sì.'),
+  notWaiting: saidAlways('No request to send it without the document waits for a yes.', 'Nessuna richiesta di mandarlo senza il documento aspetta un sì.'),
+  own: saidAlways('You asked to send it without the document: a second person decides, the Owner included.', 'Hai chiesto tu di mandarlo senza il documento: decide una seconda persona, anche se sei il titolare.'),
+  notDraft: saidAlways('Only a draft is held at Send: this order is not a draft any more.', 'Questo ordine non è più una bozza: non c’è niente da decidere.'),
+  changed: saidAlways('What holds the order changed since the request was asked: ask again for what holds it now.', 'Ciò che ferma l’ordine è cambiato dopo la richiesta: chiedi di nuovo per ciò che lo ferma ora.'),
+  notAsker: saidAlways('Only the person who asked takes the request back.', 'La richiesta la ritira solo chi l’ha fatta.'),
 })
 
 /** The override's reason: 3 to 2000 characters (lines kept). */

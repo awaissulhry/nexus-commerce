@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PURCHASING_SUBCONTRACT_KIT } from '@nexus/factory-domain/purchasing/subcontracting/permissions'
@@ -117,7 +117,7 @@ export async function sendKitAs(
       const order = (await readOrder(tools.tx, orderId))!
       const { operations, kit, facts } = await actFacts(tools.tx, order)
       const problems = sendProblems(facts)
-      if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+      if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
 
       // The kit lines: PLANNED, each once, their lot and hide picked now (still PLANNED: the trigger fixes a SENT one).
       const seenLines = new Set<string>()

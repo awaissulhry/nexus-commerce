@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 /**
  * Parallel operations (B-W2b-88; MES-025 "parallel operations where the routing says so"), pure: steps of a routing with
  * the same `parallelGroup` run side by side (sleeves and body sewn at two stations at once) and count as ONE step of the
@@ -80,7 +81,7 @@ export function groupProblems(rows: readonly Grouped[]): GroupProblems {
 /** Why a typed parallel group cannot be stored (a whole number from 1 to MAX_PARALLEL_GROUP, or null), or null. */
 export function parallelGroupProblem(group: number | null): string | null {
   if (group === null) return null
-  if (!Number.isInteger(group) || group < 1 || group > MAX_PARALLEL_GROUP) return `A parallel group is a whole number from 1 to ${MAX_PARALLEL_GROUP}, or none.`
+  if (!Number.isInteger(group) || group < 1 || group > MAX_PARALLEL_GROUP) return said(`A parallel group is a whole number from 1 to ${MAX_PARALLEL_GROUP}, or none.`, `Il gruppo delle fasi insieme è un numero intero da 1 a ${MAX_PARALLEL_GROUP}, o vuoto.`)
   return null
 }
 

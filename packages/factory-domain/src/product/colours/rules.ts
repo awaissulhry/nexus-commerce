@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { MATERIAL_CODE, MATERIAL_CODE_RULE, normaliseCode } from '../materials/rules'
 
 /**
@@ -166,12 +166,12 @@ export const isUnused = (use: Pick<ColourUse, 'inUse'>): boolean => !use.inUse
  * (a colourway, a material colour, a branding set), no new one can pick it.
  */
 export function statusRefusal(status: 'ACTIVE' | 'ARCHIVED', to: 'ACTIVE' | 'ARCHIVED', code: string): string | null {
-  if (status === to) return to === 'ARCHIVED' ? `Colour ${code} is archived already.` : `Colour ${code} is in use already.`
+  if (status === to) return to === 'ARCHIVED' ? said(`Colour ${code} is archived already.`, `Il colore ${code} è già archiviato.`) : said(`Colour ${code} is in use already.`, `Il colore ${code} è già in uso.`)
   return null
 }
 
 /** A change of an archived colour other than its restore is refused (restore it first). */
-export const archivedRefusal = (code: string): string => `Colour ${code} is archived: restore it before changing it.`
+export const archivedRefusal = (code: string): string => said(`Colour ${code} is archived: restore it before changing it.`, `Il colore ${code} è archiviato: prima ripristinalo, poi cambialo.`)
 
 // ---- the list's notices (design sec:colours.notices) -------------------------------------------------------------------
 

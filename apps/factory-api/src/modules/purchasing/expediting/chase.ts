@@ -1,4 +1,4 @@
-import { inWords, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { chaseMail, chaseProblem, MAX_CHASE_MESSAGE, type ChaseLine } from '@nexus/factory-domain/purchasing/expediting/worklist'
@@ -53,7 +53,7 @@ export async function chasePreview(caller: CommandCaller, orderId: string, langu
     const facts = await chaseFacts(client, order, now)
     const mailLanguage = language ?? facts.language
     const lines = facts.chased.map((line) => ({ lineId: line.lineId, seq: line.seq, label: facts.labelOf(line), needDate: line.needDate, confirmedDate: line.confirmedDate, expectedDate: line.expectedDate, daysLate: line.daysLate, confirmedLaterBy: line.confirmedLaterBy, reasons: line.reasons }))
-    const problem = chaseProblem(order.status, lines.length) ?? (!facts.contact?.email || facts.contact.status !== 'ACTIVE' ? 'Choose an active contact with an e-mail: the chase goes to them.' : null)
+    const problem = chaseProblem(order.status, lines.length) ?? (!facts.contact?.email || facts.contact.status !== 'ACTIVE' ? said('Choose an active contact with an e-mail: the chase goes to them.', 'Scegli un contatto attivo con una e-mail: il sollecito va a lui.') : null)
     const mail = chaseMail({ language: mailLanguage, number: purchaseOrderDocumentNumber(order.number, order.revision), recipientName: facts.contact?.name ?? null, lines: facts.chased.map((line) => chaseLineOf(line, facts.labelOf(line), mailLanguage)), message: null })
     return {
       chase: {

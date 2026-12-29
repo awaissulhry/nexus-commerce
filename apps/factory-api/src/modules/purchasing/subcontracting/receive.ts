@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PURCHASING_SUBCONTRACT_RECEIVE } from '@nexus/factory-domain/purchasing/subcontracting/permissions'
@@ -92,7 +92,7 @@ export async function receiveBackAs(caller: CommandCaller, orderId: string, inpu
       const { operations, facts } = await actFacts(tools.tx, order)
       const piecesBack = input.lines.length > 0
       const problems = receiveProblems(facts, piecesBack)
-      if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+      if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
       const receivedAt = input.receivedAt ? parseInstant(input.receivedAt)! : tools.now
       if (receivedAt.getTime() > tools.now.getTime() + 10 * 60_000) throw refuse([{ path: 'body/receivedAt', ...inWords('The goods came back now or before, not later.', 'La merce è tornata adesso o prima, non dopo.') }])
       if (order.issuedAt && receivedAt.getTime() < order.issuedAt.getTime()) throw refuse([{ path: 'body/receivedAt', ...inWords('The goods came back after the order was issued.', 'La merce è tornata dopo la partenza dell’ordine.') }])
@@ -140,7 +140,7 @@ export async function receiveBackAs(caller: CommandCaller, orderId: string, inpu
         const back = perOperation.get(operation.id)
         if (!back) continue
         const problems = backProblems(operation, back)
-        if (problems.length > 0) throw refuse(problems.map((problem) => ({ path: `body/lines/${input.lines.findIndex((line) => line.operationId === operation.id)}/${problem.path}`, message: `Line ${operation.seq}: ${problem.message}` })))
+        if (problems.length > 0) throw refuse(problems.map((problem) => ({ path: `body/lines/${input.lines.findIndex((line) => line.operationId === operation.id)}/${problem.path}`, ...inWords(`Line ${operation.seq}: ${problem.message}`, `Riga ${operation.seq}: ${problem.words?.it ?? problem.message}`) })))
         operation.piecesBackGood += back.good
         operation.piecesBackDefective += back.defective
         operation.piecesScrapped += back.scrapped

@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { MAX_LINES } from '../orders'
 
@@ -48,4 +48,4 @@ export function copiedNeedDate(original: BusinessDate, earliest: BusinessDate, g
 export const copiedRequestedDate = (original: BusinessDate | null, today: BusinessDate): BusinessDate | null => (original !== null && original >= today ? original : null)
 
 /** A need date the body gives: today or later. */
-export const givenNeedDateProblem = (given: BusinessDate | null, today: BusinessDate): string | null => (given !== null && given < today ? 'The need date of a new order is today or later.' : null)
+export const givenNeedDateProblem = (given: BusinessDate | null, today: BusinessDate): string | null => (given !== null && given < today ? said('The need date of a new order is today or later.', 'In un ordine nuovo il giorno in cui serve è oggi o un giorno dopo.') : null)

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { OfferBody, OfferView, StyleOptionsView, WithdrawBody } from '@nexus/factory-domain/product/options/contracts'
@@ -187,7 +187,7 @@ export async function offerGroup(caller: CommandCaller, styleId: string, groupId
         tools.emit({ type: 'style.updated', subject: styleId, companyId: style.companyId, payload: { styleId, code: style.code, fields: ['optionGroups'] } })
         return styleOptionsOf(tx, styleId, tools.context)
       }),
-    'The style offers this group already: change that offer.',
+    said('The style offers this group already: change that offer.', 'Il modello offre già questo gruppo: cambia quell’offerta.'),
   )
   return result
 }

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, said, inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDayStart } from '@nexus/factory-domain/core/time'
@@ -64,7 +64,7 @@ import { groupToday, onItsClock, type GroupToday } from '../../../core/today'
 const now = (): Date => serverClock.now()
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The claim is not valid as it stands.', problems, problems.length === 1 ? undefined : 'La contestazione così non va bene.')
-const conflict = (problems: readonly string[]) => new InvalidStateError(problems.join(' '))
+const conflict = (problems: readonly string[]) => new InvalidStateError(saidInOne(problems))
 
 /** The claims a person reaches; N33: the choices of the filter bar come through it too. */
 export const claimWall = (actor: Actor) => scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.SupplierClaimWhereInput
@@ -489,7 +489,7 @@ export async function updateClaim(caller: CommandCaller, claimId: string, input:
       const given = Object.entries(input).filter(([key, value]) => key !== 'version' && value !== undefined).map(([key]) => key)
       if (status === 'CLOSED' || status === 'CANCELLED') {
         const others = given.filter((key) => key !== 'internalNote')
-        if (others.length > 0) throw conflict([`Claim ${claim.number} is ${status.toLowerCase()}; only its internal note changes.`])
+        if (others.length > 0) throw conflict([said(`Claim ${claim.number} is ${status.toLowerCase()}; only its internal note changes.`, `La contestazione ${claim.number} è chiusa: cambia solo la sua nota interna.`)])
       } else if (status !== 'DRAFT') {
         const draftOnly = given.filter((key) => (DRAFT_ONLY as readonly string[]).includes(key))
         if (draftOnly.length > 0) throw conflict(editProblems({ number: claim.number, status }, 'what it is about changes'))

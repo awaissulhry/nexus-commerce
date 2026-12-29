@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { PACKAGING_PER, PACKAGING_RULE_KEY, type PackagingPer } from '../../compliance/label-artwork/rules'
 
 /**
@@ -131,7 +131,7 @@ export function unknownFiles(next: readonly string[], held: readonly string[]): 
 }
 
 /** Why a set cannot change now (archived), or null. */
-export const archivedSetRefusal = (code: string): string => `Branding set ${code} is archived: restore it before changing it.`
+export const archivedSetRefusal = (code: string): string => said(`Branding set ${code} is archived: restore it before changing it.`, `Il kit di marca ${code} è archiviato: prima ripristinalo, poi cambialo.`)
 
 /** What restoring a set does when its brand has another active set: refused, naming it (archive that one first). */
-export const otherActiveRefusal = (code: string, other: string): string => `Branding set ${code} cannot be in use beside ${other}: a brand has one set in use per company. Archive ${other} first.`
+export const otherActiveRefusal = (code: string, other: string): string => said(`Branding set ${code} cannot be in use beside ${other}: a brand has one set in use per company. Archive ${other} first.`, `Il kit di marca ${code} non può essere in uso insieme a ${other}: un marchio ne ha uno per società. Prima archivia ${other}.`)

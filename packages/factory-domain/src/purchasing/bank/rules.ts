@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { saidAlways, said, inWords, type Issue } from '../../core/errors'
 import { cleanNote, cleanText } from '../../parties/rules'
 
 /**
@@ -69,10 +69,10 @@ export function ibanRemainder(iban: string): number {
 
 /** What is wrong with an IBAN (already normalised), in words; null when it is right. */
 export function ibanProblem(iban: string): string | null {
-  if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(iban)) return 'An IBAN is two letters of the country, two check digits and 11 to 30 letters or digits.'
+  if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(iban)) return said('An IBAN is two letters of the country, two check digits and 11 to 30 letters or digits.', 'Un IBAN ha due lettere del paese, due cifre di controllo e da 11 a 30 lettere o cifre.')
   const length = IBAN_LENGTHS[iban.slice(0, 2)]
-  if (length !== undefined && iban.length !== length) return `An IBAN of ${iban.slice(0, 2)} has ${length} characters; this one has ${iban.length}.`
-  if (ibanRemainder(iban) !== 1) return 'The IBAN’s check digits do not match: a character is mistyped.'
+  if (length !== undefined && iban.length !== length) return said(`An IBAN of ${iban.slice(0, 2)} has ${length} characters; this one has ${iban.length}.`, `Un IBAN ${iban.slice(0, 2)} ha ${length} caratteri; questo ne ha ${iban.length}.`)
+  if (ibanRemainder(iban) !== 1) return said('The IBAN’s check digits do not match: a character is mistyped.', 'Le cifre di controllo dell’IBAN non tornano: un carattere è scritto male.')
   return null
 }
 
@@ -163,9 +163,9 @@ export const isOpen = (status: BankAccountStatus): boolean => status === 'PROPOS
 
 /** What stands against a new proposal: the same IBAN in use or waiting, or another change of that currency still open. */
 export function proposalConflict(proposal: Proposal, accounts: readonly Pick<AccountFacts, 'status' | 'iban' | 'currency'>[]): string | null {
-  if (accounts.some((account) => account.status === 'ACTIVE' && account.iban === proposal.iban)) return 'This is the account payments already use: nothing to change.'
-  if (accounts.some((account) => isOpen(account.status) && account.iban === proposal.iban)) return 'This account was proposed already: it waits for its call-back and check.'
-  if (accounts.some((account) => isOpen(account.status) && account.currency === proposal.currency)) return `Another change of the ${proposal.currency} account waits for its call-back and check: decide that one first.`
+  if (accounts.some((account) => account.status === 'ACTIVE' && account.iban === proposal.iban)) return said('This is the account payments already use: nothing to change.', 'È il conto che i pagamenti usano già: non c’è niente da cambiare.')
+  if (accounts.some((account) => isOpen(account.status) && account.iban === proposal.iban)) return said('This account was proposed already: it waits for its call-back and check.', 'Questo conto è già stato proposto: aspetta la telefonata e il controllo.')
+  if (accounts.some((account) => isOpen(account.status) && account.currency === proposal.currency)) return said(`Another change of the ${proposal.currency} account waits for its call-back and check: decide that one first.`, `Un altro cambio del conto in ${proposal.currency} aspetta la telefonata e il controllo: prima decidi quello.`)
   return null
 }
 
@@ -210,25 +210,25 @@ export function callBackCandidates(onFile: readonly OnFile[], proposedAt: Date):
 }
 
 export const CANDIDATE_HOLD_WORDS: Readonly<Record<CandidateHold, string>> = Object.freeze({
-  NO_PHONE: 'No phone number on file.',
-  ADDED_AFTER: 'Added after the change was proposed: it may have come with the change.',
-  CHANGED_AFTER: 'Changed after the change was proposed: it may have come with the change.',
-  NOT_ACTIVE: 'No longer active.',
+  NO_PHONE: saidAlways('No phone number on file.', 'Non abbiamo un numero di telefono.'),
+  ADDED_AFTER: saidAlways('Added after the change was proposed: it may have come with the change.', 'Aggiunto dopo la proposta: può essere arrivato insieme al cambio.'),
+  CHANGED_AFTER: saidAlways('Changed after the change was proposed: it may have come with the change.', 'Cambiato dopo la proposta: può essere arrivato insieme al cambio.'),
+  NOT_ACTIVE: saidAlways('No longer active.', 'Non più attivo.'),
 })
 
 /** The people who may not call back or check an account: who proposed it and who wrote it. */
 export const askersOfAccount = (account: Pick<AccountFacts, 'proposedById' | 'createdById'>): string[] => [...new Set([account.proposedById, ...(account.createdById ? [account.createdById] : [])])]
 
 export const BANK_REFUSALS = Object.freeze({
-  notOpen: 'This account is no longer waiting: reload the bank details.',
-  calledBack: 'The supplier was called back on this change already.',
-  notCalledBack: 'Call the supplier back on a number we had before the change first: only then may a second person check it.',
-  ownCallBack: 'You proposed or wrote this change: someone else calls the supplier back (on a number we had before the change).',
-  ownCheck: 'You proposed or wrote this change: a second person checks it, the Owner included.',
-  notOnFile: 'Dial a number we had on file before the change: a contact or an address of the supplier, unchanged since the proposal.',
-  phoneNotOnFile: 'The number dialled is not the one on file for that contact or address: dial the number we had.',
-  waitingYes: 'This change waits for its yes in Approvals: the approver checks it there.',
-  notActive: 'Only the account payments use can be retired.',
+  notOpen: saidAlways('This account is no longer waiting: reload the bank details.', 'Questo conto non aspetta più: rileggi i dati bancari.'),
+  calledBack: saidAlways('The supplier was called back on this change already.', 'Per questo cambio il fornitore è già stato chiamato.'),
+  notCalledBack: saidAlways('Call the supplier back on a number we had before the change first: only then may a second person check it.', 'Prima chiama il fornitore a un numero che avevamo già: solo dopo una seconda persona può controllarlo.'),
+  ownCallBack: saidAlways('You proposed or wrote this change: someone else calls the supplier back (on a number we had before the change).', 'Questo cambio l’hai proposto o scritto tu: il fornitore lo chiama un’altra persona (a un numero che avevamo già).'),
+  ownCheck: saidAlways('You proposed or wrote this change: a second person checks it, the Owner included.', 'Questo cambio l’hai proposto o scritto tu: lo controlla una seconda persona, anche se sei il titolare.'),
+  notOnFile: saidAlways('Dial a number we had on file before the change: a contact or an address of the supplier, unchanged since the proposal.', 'Chiama un numero che avevamo prima del cambio: un contatto o un indirizzo del fornitore, non toccato dopo la proposta.'),
+  phoneNotOnFile: saidAlways('The number dialled is not the one on file for that contact or address: dial the number we had.', 'Il numero chiamato non è quello che abbiamo per questo contatto o indirizzo: chiama quello.'),
+  waitingYes: saidAlways('This change waits for its yes in Approvals: the approver checks it there.', 'Questo cambio aspetta il suo sì nelle Approvazioni: lo controlla lì chi approva.'),
+  notActive: saidAlways('Only the account payments use can be retired.', 'Si toglie solo il conto che i pagamenti usano.'),
 })
 
 /** The call-back's problems (who, where, what was dialled), before the database says the same. */
@@ -271,4 +271,4 @@ export function retireReasonOf(value: string | null | undefined): { readonly rea
 export const replacedWords = (last4: string): string => `Replaced by the account ending ${last4}.`
 
 /** The portal's words for the supplier while its change waits (design portal.supplier.profile › Bank details). */
-export const PORTAL_WAITING_WORDS = 'Waiting: we call you on your registered number before any payment uses the new account. Payments go to the old account until then.'
+export const PORTAL_WAITING_WORDS = saidAlways('Waiting: we call you on your registered number before any payment uses the new account. Payments go to the old account until then.', 'In attesa: prima vi chiamiamo al numero che abbiamo già, poi i pagamenti usano il conto nuovo. Fino ad allora vanno al conto di prima.')

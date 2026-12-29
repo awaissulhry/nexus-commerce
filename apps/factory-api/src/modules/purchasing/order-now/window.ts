@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -150,7 +150,7 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       neededOn,
       usualDays,
       lines,
-      held: built.filter((entry) => !goes(entry)).map((entry) => ({ requestId: entry.id, message: entry.hold?.message ?? 'It is for another site: order it from there.' })),
+      held: built.filter((entry) => !goes(entry)).map((entry) => ({ requestId: entry.id, message: entry.hold?.message ?? said('It is for another site: order it from there.', 'È per un’altra sede: ordinalo da lì.') })),
     }
   })
 }

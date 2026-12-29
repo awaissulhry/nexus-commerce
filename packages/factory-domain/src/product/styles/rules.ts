@@ -1,4 +1,4 @@
-import { type BothWords, inWords, type Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import { LOCALES } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
 import type { LocalisedNames } from '../materials/rules'
@@ -209,7 +209,7 @@ export function garmentTrackingRefusal(style: { readonly code: string; readonly 
   const done = [uses.labels > 0 ? 'garment labels printed' : null, uses.serials > 0 ? 'serials given' : null, uses.releases > 0 ? 'garments released' : null].filter((entry): entry is string => entry !== null)
   if (done.length === 0) return null
   const list = done.length === 1 ? done[0] : `${done.slice(0, -1).join(', ')} and ${done.at(-1)}`
-  return `Style ${style.code} has work orders with ${list}: its garments stay numbered by ${style.tracking === 'SERIAL' ? 'serial' : 'batch'} (Q31). Another numbering is a new style.`
+  return said(`Style ${style.code} has work orders with ${list}: its garments stay numbered by ${style.tracking === 'SERIAL' ? 'serial' : 'batch'} (Q31). Another numbering is a new style.`, `Il modello ${style.code} ha già ordini di lavoro: i suoi capi restano numerati per ${style.tracking === 'SERIAL' ? 'numero di serie' : 'lotto'}. Per un’altra numerazione fai un modello nuovo.`)
 }
 
 // ---- the range ----------------------------------------------------------------------------------------------------------
@@ -240,8 +240,8 @@ export function rangeProblems(sizes: readonly string[], scale: ScaleSizes, kept:
 
 function textProblem(value: string | null, max: number): string | null {
   if (value === null) return null
-  if (value.trim() !== value || value === '') return 'Expected text without leading or trailing spaces.'
-  return value.length > max ? `At most ${max} characters.` : null
+  if (value.trim() !== value || value === '') return said('Expected text without leading or trailing spaces.', 'Qui va un testo senza spazi all’inizio e alla fine.')
+  return value.length > max ? said(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) : null
 }
 
 /** Every rule a style breaks against its scale's sizes; `kept` are range sizes it had before (an archived one stays). */
@@ -251,9 +251,9 @@ export function styleProblems(style: StyleFields, scale: ScaleSizes, kept: reado
     if (message) issues.push({ path, message })
   }
   if (!STYLE_CODE.test(style.code)) add('code', `Expected ${STYLE_CODE_RULE}.`)
-  add('name', style.name.trim() === '' ? 'Name the style.' : textProblem(style.name, 200))
+  add('name', style.name.trim() === '' ? said('Name the style.', 'Dai un nome al modello.') : textProblem(style.name, 200))
   for (const [locale, name] of Object.entries(style.nameI18n ?? {})) {
-    if (!(LOCALES as readonly string[]).includes(locale)) add(`nameI18n/${locale}`, `Names are kept in ${LOCALES.join(' and ')}.`)
+    if (!(LOCALES as readonly string[]).includes(locale)) add(`nameI18n/${locale}`, said(`Names are kept in ${LOCALES.join(' and ')}.`, 'I nomi si scrivono in italiano e in inglese.'))
     else add(`nameI18n/${locale}`, name === undefined ? null : textProblem(name, 200))
   }
   add('description', textProblem(style.description, 4000))
@@ -261,14 +261,14 @@ export function styleProblems(style: StyleFields, scale: ScaleSizes, kept: reado
 
   issues.push(...rangeProblems(style.sizes, scale, kept))
   if (style.baseSize !== null && !style.sizes.includes(style.baseSize)) {
-    add('baseSize', style.sizes.length === 0 ? 'Choose the range before its base size.' : `The base size is one of the range: ${sizeShown(style.sizes.join(', '))}.`)
+    add('baseSize', style.sizes.length === 0 ? said('Choose the range before its base size.', 'Prima scegli le taglie, poi la taglia base.') : said(`The base size is one of the range: ${sizeShown(style.sizes.join(', '))}.`, `La taglia base è una di queste: ${sizeShown(style.sizes.join(', '))}.`))
   }
 
   issues.push(...ppeProblems(style))
   issues.push(...customsProblems(style))
-  if (style.gender !== null && !(STYLE_GENDERS as readonly string[]).includes(style.gender)) add('gender', `Expected one of ${STYLE_GENDERS.join(', ')}.`)
+  if (style.gender !== null && !(STYLE_GENDERS as readonly string[]).includes(style.gender)) add('gender', said(`Expected one of ${STYLE_GENDERS.join(', ')}.`, `Scegli uno di questi: ${STYLE_GENDERS.join(', ')}.`))
   if (style.measurementTemplateId !== null && !style.mtmAllowed) {
-    add('measurementTemplateId', 'A measurement template is for a style that may be made to measure (mtmAllowed).')
+    add('measurementTemplateId', said('A measurement template is for a style that may be made to measure (mtmAllowed).', 'Un modello di misure è solo per un modello che si può fare su misura.'))
   }
   return issues
 }
@@ -377,8 +377,8 @@ export interface StyleUsage {
 /** The refusals of a valid change that the style's SKUs decide (a 409 each): its code and its scale stay. */
 export function styleChangeRefusals(current: StyleFields, next: StyleFields, usage: StyleUsage): string[] {
   const refusals: string[] = []
-  if (usage.variants > 0 && next.code !== current.code) refusals.push(`The style has SKUs, which start with its code: its code stays ${current.code}.`)
-  if (usage.variants > 0 && next.sizeScaleId !== current.sizeScaleId) refusals.push('The style has SKUs in sizes of its scale: its size scale stays.')
+  if (usage.variants > 0 && next.code !== current.code) refusals.push(said(`The style has SKUs, which start with its code: its code stays ${current.code}.`, `Il modello ha degli SKU, che cominciano con il suo codice: il codice resta ${current.code}.`))
+  if (usage.variants > 0 && next.sizeScaleId !== current.sizeScaleId) refusals.push(said('The style has SKUs in sizes of its scale: its size scale stays.', 'Il modello ha degli SKU nelle taglie della sua scala: la scala taglie resta.'))
   return refusals
 }
 
@@ -397,12 +397,12 @@ export interface StyleWarning {
 export function styleWarnings(style: StyleFields, facts: { readonly activeColourways: number; readonly missingCells: number }): StyleWarning[] {
   const warnings: StyleWarning[] = []
   const warn = (code: StyleWarningCode, message: string) => warnings.push({ code, message })
-  if (style.sizes.length === 0) warn('NO_SIZE_RANGE', 'Choose the sizes it is made in: the SKUs are built from them.')
-  else if (style.baseSize === null) warn('NO_BASE_SIZE', 'Choose the base (sample) size grading works from.')
-  if (facts.activeColourways === 0) warn('NO_COLOURWAY', 'Add a colourway: orders, BOM colours and stock are per colourway.')
-  if (facts.missingCells > 0) warn('SKUS_MISSING', `${facts.missingCells} colour and size combination(s) have no SKU yet: generate the SKUs.`)
-  if (style.ppeCategory !== 'NOT_PPE' && style.ppeStandard === null) warn('NO_PPE_STANDARD', 'Name the harmonised standard it is made to: the label, the certificate and the declaration of conformity need it.')
-  else if (style.ppeCategory !== 'NOT_PPE' && style.ppeClass === null) warn('NO_PPE_CLASS', 'Name the class it is made for: the label shows it.')
-  if (style.mtmAllowed && style.measurementTemplateId === null) warn('NO_MEASUREMENT_TEMPLATE', 'Choose the measurement template a made-to-measure unit is measured with.')
+  if (style.sizes.length === 0) warn('NO_SIZE_RANGE', said('Choose the sizes it is made in: the SKUs are built from them.', 'Scegli le taglie in cui si fa: da lì nascono gli SKU.'))
+  else if (style.baseSize === null) warn('NO_BASE_SIZE', said('Choose the base (sample) size grading works from.', 'Scegli la taglia base: da lì si sviluppano le altre.'))
+  if (facts.activeColourways === 0) warn('NO_COLOURWAY', said('Add a colourway: orders, BOM colours and stock are per colourway.', 'Aggiungi un colore: ordini, colori della distinta e scorte sono per colore.'))
+  if (facts.missingCells > 0) warn('SKUS_MISSING', said(`${facts.missingCells} colour and size combination(s) have no SKU yet: generate the SKUs.`, `${facts.missingCells} combinazioni di colore e taglia non hanno ancora uno SKU: fai gli SKU.`))
+  if (style.ppeCategory !== 'NOT_PPE' && style.ppeStandard === null) warn('NO_PPE_STANDARD', said('Name the harmonised standard it is made to: the label, the certificate and the declaration of conformity need it.', 'Scrivi la norma che segue: serve all’etichetta, al certificato e alla dichiarazione di conformità.'))
+  else if (style.ppeCategory !== 'NOT_PPE' && style.ppeClass === null) warn('NO_PPE_CLASS', said('Name the class it is made for: the label shows it.', 'Scrivi la classe: l’etichetta la mostra.'))
+  if (style.mtmAllowed && style.measurementTemplateId === null) warn('NO_MEASUREMENT_TEMPLATE', said('Choose the measurement template a made-to-measure unit is measured with.', 'Scegli il modello di misure con cui si misura un capo su misura.'))
   return warnings
 }

@@ -1,5 +1,5 @@
 import { FILES_DELETE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PURCHASING_CLAIMS_MANAGE } from '@nexus/factory-domain/purchasing/claims/permissions'
@@ -42,7 +42,7 @@ async function writableClaim(caller: CommandCaller, claimId: string, permission:
 export async function announceClaimPhoto(files: FilesRuntime, caller: CommandCaller, claimId: string, body: PhotoUpload, idempotencyKey?: string) {
   const claim = await writableClaim(caller, claimId, FILES_UPLOAD)
   const problems = photoProblems(facts(claim), 'add', 0)
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
   return requestUpload(
     files,
     caller,
@@ -69,7 +69,7 @@ export async function completeClaimPhoto(files: FilesRuntime, caller: CommandCal
 export async function removeClaimPhoto(files: FilesRuntime, caller: CommandCaller, claimId: string, fileId: string, query: { readonly version: number }, idempotencyKey?: string) {
   const claim = await writableClaim(caller, claimId, FILES_DELETE)
   const problems = photoProblems(facts(claim), 'remove')
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
   await photoOf(caller, claim, fileId)
   return { file: await deleteFile(files, caller, fileId, { version: query.version, reason: `Removed from claim ${claim.number}` }, idempotencyKey) }
 }

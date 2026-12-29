@@ -1,3 +1,4 @@
+import { saidAlways, said } from '../../core/errors'
 import type { PreviewChange } from '../../approvals/rules'
 import { fromMinorUnits } from '../../core/money'
 import { OVERRIDE_CODE, OVERRIDE_REASON, type OverrideInput } from '../../core/overrides'
@@ -135,14 +136,14 @@ export function orderApprovalOf(order: { readonly status: PurchaseOrderStatus; r
 /** Taking the request back to change the order (PENDING_APPROVAL → DRAFT): only while it waits. */
 export function withdrawProblem(status: PurchaseOrderStatus): string | null {
   if (status === 'PENDING_APPROVAL') return null
-  if (status === 'DRAFT') return 'The order waits for no yes: it is a draft already.'
-  return `The order is ${STATUS_WORDS[status]}: no request of it waits for a yes.`
+  if (status === 'DRAFT') return said('The order waits for no yes: it is a draft already.', 'L’ordine non aspetta un sì: è già una bozza.')
+  return said(`The order is ${STATUS_WORDS[status]}: no request of it waits for a yes.`, 'Nessuna richiesta di questo ordine aspetta un sì.')
 }
 
 export const PO_APPROVAL_WORDS = Object.freeze({
-  waiting: (approver: string | null) => `The order waits for a yes${approver ? ` from ${approver}` : ''} before it is sent: take the request back to change it.`,
-  noLongerAsked: 'No approval rule asks for a yes on this order any more: send it again.',
-  notCurrent: 'The approved order changed since its yes: send it again to ask a new one.',
+  waiting: (approver: string | null) => said(`The order waits for a yes${approver ? ` from ${approver}` : ''} before it is sent: take the request back to change it.`, `L’ordine aspetta un sì${approver ? ` di ${approver}` : ''} prima di partire: per cambiarlo ritira la richiesta.`),
+  noLongerAsked: saidAlways('No approval rule asks for a yes on this order any more: send it again.', 'Nessuna regola chiede più un sì per questo ordine: mandalo di nuovo.'),
+  notCurrent: saidAlways('The approved order changed since its yes: send it again to ask a new one.', 'L’ordine è cambiato dopo il suo sì: mandalo di nuovo per chiederne un altro.'),
   heldSend: (reasons: string) => `It was approved, but it could not be sent: ${reasons} Fix it and press Send: the yes still stands while the order does not change.`,
   backToDraft: { REJECTED: 'Refused: the order is a draft again.', WITHDRAWN: 'The request was taken back: the order is a draft again.', STALE: 'It changed since the yes was asked: the order is a draft again.' },
 })

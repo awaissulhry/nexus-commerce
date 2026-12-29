@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { MTM_RULE_CHANGES } from '@nexus/factory-domain/product-mtm/events'
@@ -39,7 +39,7 @@ type Change = (typeof MTM_RULE_CHANGES)[number]
 const changed = (tools: CommandTools, template: { id: string; code: string; companyId: string | null }, change: Change): void =>
   tools.emit({ type: 'measurement_template.mtm_rules_changed', subject: template.id, companyId: template.companyId, payload: { templateId: template.id, code: template.code, change } })
 
-const archivedRefusal = (code: string): string => `Measurement template ${code} is archived: its made-to-measure rules do not change.`
+const archivedRefusal = (code: string): string => said(`Measurement template ${code} is archived: its made-to-measure rules do not change.`, `Il modello di misure ${code} è archiviato: le sue regole su misura non cambiano.`)
 
 /** The template's rules as the caller sees them (who may change them, and why not). */
 export async function rulesViewOf(db: Reader, record: TemplateRecord, context: RequestContext): Promise<TemplateRulesView> {
@@ -91,7 +91,7 @@ export async function rulesViewOf(db: Reader, record: TemplateRecord, context: R
     styles: { measured, madeToMeasure },
     summary: rulesSummary(checkable),
     editable: mayKeep && active,
-    refusal: !active ? archivedRefusal(template.code) : mayKeep ? null : 'You can view these rules, not change them: keeping them needs the right to keep styles over the template’s company.',
+    refusal: !active ? archivedRefusal(template.code) : mayKeep ? null : said('You can view these rules, not change them: keeping them needs the right to keep styles over the template’s company.', 'Puoi leggere queste regole, non cambiarle: ti serve il diritto di gestire i modelli di questa società.'),
     switchable: active && mayWrite(actor, PRODUCT_MTM_SWITCH, template.companyId),
   }
 }

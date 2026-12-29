@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -201,11 +201,11 @@ export const nameOf = (party: { readonly legalName: string; readonly tradeName: 
 /** The workshop the order goes to: a SUBCONTRACTOR party of the work order's company (or every company), else 400. */
 export function assertWorkshop(party: WorkshopRow | null, companyId: string, path = 'body/partyId'): asserts party is WorkshopRow {
   const problem = !party || (party.companyId !== null && party.companyId !== companyId)
-    ? 'Not a workshop of the work order’s company.'
+    ? said('Not a workshop of the work order’s company.', 'Questo laboratorio non è della società dell’ordine di lavoro.')
     : !party.roles.includes('SUBCONTRACTOR')
-      ? 'The party is no subcontractor: give it the SUBCONTRACTOR role first.'
+      ? said('The party is no subcontractor: give it the SUBCONTRACTOR role first.', 'Questa azienda non è un terzista: prima dalle quel ruolo.')
       : party.status !== 'ACTIVE'
-        ? `The workshop is ${party.status.toLowerCase()}; no work is sent to it.`
+        ? said(`The workshop is ${party.status.toLowerCase()}; no work is sent to it.`, 'Il laboratorio non è attivo: non gli si manda lavoro.')
         : null
   if (problem) throw new ValidationError(problem, [{ path, message: problem }])
 }

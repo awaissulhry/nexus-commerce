@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { inWords, ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, saidAlways, inWords, ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
@@ -172,7 +172,7 @@ export async function sendInCommand(tools: CommandTools, context: OfficeContext,
   const remedy = input.remedy ?? (claim.remedy as ClaimRemedy | null)
   const lines = await readLines(tx, claimId)
   const problems = sendProblems({ ...factsOf(claim, lines), remedy })
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
 
   // The recipients: active contacts of the supplier with an e-mail.
   let to: string[] = []
@@ -244,11 +244,11 @@ const PHOTO_BYTES = 8 * 1024 * 1024
 
 /** Why a photo a person ticked cannot go, in the path of its refusal (`body/photoIds/<which>/<why>`). */
 const PHOTO_REFUSALS = {
-  NOT_HERE: 'This photo is not on the claim any more, or it is still being checked.',
-  OTHER_CUSTOMER: 'This photo came from the record of a customer: it does not go to a supplier.',
-  SHOWS_PRICES: 'This photo shows prices: it does not go to a supplier.',
-  NOT_OPEN: 'This photo does not open.',
-  TOO_BIG: 'With this one the photos are too big together.',
+  NOT_HERE: saidAlways('This photo is not on the claim any more, or it is still being checked.', 'Questa foto non è più nella contestazione, o si sta ancora controllando.'),
+  OTHER_CUSTOMER: saidAlways('This photo came from the record of a customer: it does not go to a supplier.', 'Questa foto viene dalla scheda di un cliente: non va a un fornitore.'),
+  SHOWS_PRICES: saidAlways('This photo shows prices: it does not go to a supplier.', 'Questa foto mostra dei prezzi: non va a un fornitore.'),
+  NOT_OPEN: saidAlways('This photo does not open.', 'Questa foto non si apre.'),
+  TOO_BIG: saidAlways('With this one the photos are too big together.', 'Con questa le foto insieme sono troppo pesanti.'),
 } as const
 type PhotoRefusal = keyof typeof PHOTO_REFUSALS
 

@@ -1,5 +1,5 @@
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, DomainError } from '@nexus/factory-domain/core/errors'
 import { PURCHASING_COMPLIANCE_OVERRIDE } from '@nexus/factory-domain/purchasing/qualification/permissions'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { askApproval, withdrawPending } from '../../../platform/approvals/engine'
@@ -24,7 +24,7 @@ import { COMPLIANCE_KIND } from './kind'
  */
 
 export const COMPLIANCE_REFUSALS = Object.freeze({
-  noDecider: 'No office role decides a send without a valid document: give a role the right to decide a send without a valid document and the right to decide approvals (Admin › Roles), or switch on an approval rule for it.',
+  noDecider: saidAlways('No office role decides a send without a valid document: give a role the right to decide a send without a valid document and the right to decide approvals (Admin › Roles), or switch on an approval rule for it.', 'Nessun ruolo dell’ufficio decide un invio senza un documento valido: da’ quel diritto a un ruolo (Amministrazione › Ruoli), o accendi una regola di approvazione.'),
 })
 
 /** Whether the person is the request's approver (named, or a holder of its role over the order's place). */

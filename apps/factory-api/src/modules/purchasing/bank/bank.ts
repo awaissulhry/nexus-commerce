@@ -1,4 +1,4 @@
-import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId, isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -126,8 +126,8 @@ export async function getBank(caller: CommandCaller, partyId: string) {
     const task = read.tasks.get(row.id) ?? null
     const waitingYes = task?.status === 'PENDING'
     const candidates = status === 'PROPOSED' && row.callBackAt === null ? callBackCandidates(read.onFile, row.proposedAt) : null
-    const callBackHeld = status !== 'PROPOSED' || row.callBackAt !== null ? BANK_REFUSALS.calledBack : !mays.callBack ? 'You need the right to record the call-back of a bank change.' : own ? BANK_REFUSALS.ownCallBack : null
-    const verifyHeld = !isOpen(status) ? BANK_REFUSALS.notOpen : row.callBackAt === null ? BANK_REFUSALS.notCalledBack : !mays.verify ? 'You need the right to check a called-back bank change.' : own ? BANK_REFUSALS.ownCheck : waitingYes ? BANK_REFUSALS.waitingYes : null
+    const callBackHeld = status !== 'PROPOSED' || row.callBackAt !== null ? BANK_REFUSALS.calledBack : !mays.callBack ? said('You need the right to record the call-back of a bank change.', 'Per segnare la telefonata di conferma di un cambio di banca ti serve quel diritto.') : own ? BANK_REFUSALS.ownCallBack : null
+    const verifyHeld = !isOpen(status) ? BANK_REFUSALS.notOpen : row.callBackAt === null ? BANK_REFUSALS.notCalledBack : !mays.verify ? said('You need the right to check a called-back bank change.', 'Per controllare un cambio di banca già confermato al telefono ti serve quel diritto.') : own ? BANK_REFUSALS.ownCheck : waitingYes ? BANK_REFUSALS.waitingYes : null
     const view = accountView(row, read.names, onFileById)
     return {
       ...view,
@@ -144,7 +144,7 @@ export async function getBank(caller: CommandCaller, partyId: string) {
     supplier: { id: supplier.id, code: supplier.code, name: supplier.tradeName ?? supplier.legalName, companyId: supplier.companyId },
     accounts,
     payable,
-    emptyWords: payable.length === 0 ? 'No bank account — payments to this supplier are held.' : null,
+    emptyWords: payable.length === 0 ? said('No bank account — payments to this supplier are held.', 'Nessun conto bancario: i pagamenti a questo fornitore sono fermi.') : null,
     may: { propose: mays.propose },
   }
 }

@@ -1,5 +1,5 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
-import { saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, said, saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -899,7 +899,7 @@ export async function kitGoods(tx: CommandTx, order: Pick<OrderRow, 'companyId' 
   }
   const uom = line.uom ?? item.baseUom
   const base = baseQuantityOf({ quantity: line.quantity, uom, baseQuantity: line.baseQuantity ?? null }, unitsOf(item))
-  if (base.problem || base.baseQuantity === undefined) throw refuse([{ path: `${at}/${base.problem?.path ?? 'quantity'}`, message: base.problem?.message ?? 'Expected a quantity above 0.' }])
+  if (base.problem || base.baseQuantity === undefined) throw refuse([{ path: `${at}/${base.problem?.path ?? 'quantity'}`, message: base.problem?.message ?? said('Expected a quantity above 0.', 'Qui va una quantità sopra 0.') }])
   if (!(Number(line.quantity) > 0) || !(Number(base.baseQuantity) > 0)) throw refuse([{ path: `${at}/quantity`, ...inWords('Expected a quantity above 0.', 'Qui va una quantità sopra 0.') }])
   return { item, itemColourId, lotId, hideId, quantity: line.quantity, uom, baseQuantity: Number(base.baseQuantity).toFixed(4) }
 }
@@ -1059,7 +1059,7 @@ export async function actFacts(tx: CommandTx, order: OrderRow) {
   }
 }
 
-const inWords = (problems: readonly string[]) => new InvalidStateError(problems.join(' '))
+const inWords = (problems: readonly string[]) => new InvalidStateError(saidInOne(problems))
 
 /**
  * purchasing.subcontract.manage: DRAFT → ISSUED (the job goes to the workshop; its operations and amount are fixed). owr-ov-f2

@@ -1,4 +1,4 @@
-import { saidOf, inWords } from '../../core/errors'
+import { said, saidOf, inWords } from '../../core/errors'
 import { cell, foldWord, type CellValue } from '../../imports/cells'
 import { namesOf } from '../../imports/headers'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
@@ -307,7 +307,7 @@ const knownOf = (existing: ExistingRecord): KnownSku | KnownStyle | null => {
 
 /** The words for a SKU the factory has on another style, colour or size (the plan's and the check's). */
 export function skuElsewhere(sku: string, known: KnownSku): string {
-  return `SKU ${sku} is on style ${known.style} (colourway ${known.colourCode}, size ${sizeShown(known.size)}) already: a SKU names one garment only. Leave the row out, or change the SKU.`
+  return said(`SKU ${sku} is on style ${known.style} (colourway ${known.colourCode}, size ${sizeShown(known.size)}) already: a SKU names one garment only. Leave the row out, or change the SKU.`, `Lo SKU ${sku} è già del modello ${known.style} (colore ${known.colourCode}, taglia ${sizeShown(known.size)}): uno SKU è di un solo capo. Togli la riga, o cambia lo SKU.`)
 }
 
 /** A row as planned: the codes it makes (style, colourway, the stored GTIN) beside the cells it gives. */
@@ -468,7 +468,7 @@ const list = (values: readonly string[], max = 5): string => values.slice(0, max
 /** The one value the family's rows give for a column (blank rows aside), or a problem when they give several. */
 function agreed(rows: readonly CommerceRow[], column: string, label: string): { value: string | null; problem?: string } {
   const given = [...new Set(rows.map((row) => textOf(row.values[column])).filter((value): value is string => value !== null))]
-  if (given.length > 1) return { value: null, problem: `The family's rows give different ${label}s (${list(given, 3)}): give one.` }
+  if (given.length > 1) return { value: null, problem: said(`The family's rows give different ${label}s (${list(given, 3)}): give one.`, `Le righe della famiglia non dicono la stessa cosa (${list(given, 3)}): scrivine una sola.`) }
   return { value: given[0] ?? null }
 }
 
@@ -635,11 +635,11 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
       // The style its code found takes new colours, sizes and SKUs only as a draft of the import's company, still open.
       const refusal =
         style.companyId !== facts.companyId
-          ? `Style ${style.code} is ${style.companyId === null ? "every company's" : "another company's"}: import its family with a job for ${style.companyId === null ? 'every company' : 'its company'}.`
+          ? said(`Style ${style.code} is ${style.companyId === null ? "every company's" : "another company's"}: import its family with a job for ${style.companyId === null ? 'every company' : 'its company'}.`, `Il modello ${style.code} è di ${style.companyId === null ? 'tutte le società' : 'un’altra società'}: importa la sua famiglia con un lavoro per ${style.companyId === null ? 'tutte' : 'quella'}.`)
           : style.status === 'ARCHIVED'
-            ? `Style ${style.code} is archived: reactivate it first, or give the family another Style code.`
+            ? said(`Style ${style.code} is archived: reactivate it first, or give the family another Style code.`, `Il modello ${style.code} è archiviato: prima riattivalo, o da’ alla famiglia un altro codice di modello.`)
             : style.released || style.status !== 'DRAFT' || !(OPEN_LIFECYCLES as readonly string[]).includes(style.lifecycle)
-              ? `Style ${style.code} is past development (${style.lifecycle.toLowerCase().replace(/_/g, ' ')}): add its new colours and sizes on the style itself.`
+              ? said(`Style ${style.code} is past development (${style.lifecycle.toLowerCase().replace(/_/g, ' ')}): add its new colours and sizes on the style itself.`, `Il modello ${style.code} non è più in sviluppo: aggiungi i colori e le taglie nuovi nella sua pagina.`)
               : null
       if (refusal) {
         stop({ column: 'style', message: refusal })
@@ -721,8 +721,8 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
         if (before !== undefined) {
           const message =
             before === -1
-              ? `Style ${styleCode} has SKU ${style!.cells.get(cell)} for colourway ${colourCode} in size ${sizeShown(size)} already.`
-              : `Colourway ${colourCode} in size ${sizeShown(size)} is the SKU of row ${rows[before]!.rowNumber} already.`
+              ? said(`Style ${styleCode} has SKU ${style!.cells.get(cell)} for colourway ${colourCode} in size ${sizeShown(size)} already.`, `Il modello ${styleCode} ha già lo SKU ${style!.cells.get(cell)} per il colore ${colourCode} nella taglia ${sizeShown(size)}.`)
+              : said(`Colourway ${colourCode} in size ${sizeShown(size)} is the SKU of row ${rows[before]!.rowNumber} already.`, `Il colore ${colourCode} nella taglia ${sizeShown(size)} è già lo SKU della riga ${rows[before]!.rowNumber}.`)
           problems.push({ index, issue: { column: 'size', message } })
           continue
         }
@@ -742,7 +742,7 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
       const general = problems.some((problem) => problem.index === null)
       const named = general ? [] : stopped.map((index) => String(rows[index]!.rowNumber))
       if (named.length > 0) {
-        const words = `Family ${family} is started whole or not at all: row ${list(named)} has a problem.`
+        const words = said(`Family ${family} is started whole or not at all: row ${list(named)} has a problem.`, `La famiglia ${family} si comincia tutta o niente: la riga ${list(named)} ha un problema.`)
         for (const index of fresh) if (issues[index]!.length === 0) issues[index]!.push({ column: 'family', message: words })
       }
       continue

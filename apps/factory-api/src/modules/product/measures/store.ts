@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { saidOf, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -283,7 +283,7 @@ export function specViewOf(loaded: LoadedSpec): MeasurementSpecView {
   const outside = values.filter((value) => !range.includes(value.size)).length
   const words =
     spec === null
-      ? 'No measurement spec yet: start one, then add points of measure from the library.'
+      ? said('No measurement spec yet: start one, then add points of measure from the library.', 'Il modello non ha ancora una scheda misure: iniziane una, poi aggiungi i punti di misura della libreria.')
       : [
           `${order.length} point(s) × ${range.length} size(s), base size ${sizeShown(spec.baseSize)}`,
           missing.length > 0 ? `${missing.reduce((sum, gap) => sum + gap.sizes.length, 0)} value(s) missing` : 'nothing missing',

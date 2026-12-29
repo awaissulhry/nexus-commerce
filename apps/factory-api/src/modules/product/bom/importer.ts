@@ -1,4 +1,4 @@
-import { saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import { markValues, type ExistingRecord, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
@@ -71,14 +71,14 @@ const reachesStyle = (actor: Actor, style: StyleFacts): boolean => can(actor, PR
 
 /** Why a row's style cannot take an imported line, or null. */
 function styleRefusal(code: string, style: StyleFacts | undefined, scope: ImportScope): string | null {
-  if (!style) return `No style ${code}.`
+  if (!style) return said(`No style ${code}.`, `Il modello ${code} non c’è.`)
   if (style.companyId !== scope.companyId) {
     return style.companyId === null
-      ? `Style ${code} is made by every company: import its BOM with a job for every company.`
-      : `Style ${code} belongs to another company: import its BOM with that company.`
+      ? said(`Style ${code} is made by every company: import its BOM with a job for every company.`, `Il modello ${code} è di tutte le società: importa la sua distinta con un lavoro per tutte.`)
+      : said(`Style ${code} belongs to another company: import its BOM with that company.`, `Il modello ${code} è di un’altra società: importa la sua distinta con quella.`)
   }
-  if (style.status === 'ARCHIVED') return `Style ${code} is archived: reactivate it before importing its BOM.`
-  if (style.draft === null) return `Style ${code} has no draft version (a released version is frozen): start one, or copy the released one, before importing its BOM.`
+  if (style.status === 'ARCHIVED') return said(`Style ${code} is archived: reactivate it before importing its BOM.`, `Il modello ${code} è archiviato: prima riattivalo, poi importa la sua distinta.`)
+  if (style.draft === null) return said(`Style ${code} has no draft version (a released version is frozen): start one, or copy the released one, before importing its BOM.`, `Il modello ${code} non ha una bozza (una versione rilasciata non cambia): prima iniziane una, o copia quella rilasciata.`)
   return null
 }
 
@@ -148,7 +148,7 @@ async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue
   const seq = seqOf(key)
   const style = facts.styles.get(code)
   const refusal = styleRefusal(code, style, scope)
-  if (refusal !== null || !style?.draft) return { ok: false, issues: [{ column: 'style', message: refusal ?? `No style ${code}.` }] }
+  if (refusal !== null || !style?.draft) return { ok: false, issues: [{ column: 'style', message: refusal ?? said(`No style ${code}.`, `Il modello ${code} non c’è.`) }] }
   const draft = style.draft
   const current = (await linesOf(client, facts, draft.id)).find((line) => line.seq === seq) ?? null
   const bomStyle = await bomStyleFor(client, facts, style)
@@ -280,7 +280,7 @@ export const bomImportAdapter = Object.freeze({
         const draftId = resolved.row.style.draft.id
         const count = (facts.lines.get(draftId)?.length ?? 0) + (added.get(draftId) ?? 0)
         if (count >= MAX_BOM_LINES) {
-          answers.push([{ message: `A BOM has at most ${MAX_BOM_LINES} lines.` }])
+          answers.push([{ message: said(`A BOM has at most ${MAX_BOM_LINES} lines.`, `Una distinta ha al massimo ${MAX_BOM_LINES} righe.`) }])
           continue
         }
         added.set(draftId, (added.get(draftId) ?? 0) + 1)

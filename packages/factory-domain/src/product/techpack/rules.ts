@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { DOCUMENT_LANGUAGES, type DocumentLanguage } from '../../documents/model'
 import { partyMaySee } from '../style-texts/private-label'
 
@@ -122,7 +122,7 @@ export function sectionProblems(asked: readonly TechPackSection[], allowed: Read
   const issues: Issue[] = []
   asked.forEach((section, index) => {
     if (asked.indexOf(section) !== index) issues.push({ path: `${at}/${index}`, ...inWords(`${SECTION_WORDS[section]} is asked twice.`, 'La stessa parte è scelta due volte.') })
-    else if (!allowed.has(section)) issues.push({ path: `${at}/${index}`, message: why[section] ?? `You cannot see the ${SECTION_WORDS[section].toLowerCase()} section.` })
+    else if (!allowed.has(section)) issues.push({ path: `${at}/${index}`, message: why[section] ?? said(`You cannot see the ${SECTION_WORDS[section].toLowerCase()} section.`, 'Non puoi vedere questa parte.') })
   })
   return issues
 }

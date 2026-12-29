@@ -184,7 +184,7 @@ async function sendWordsOf(db: Reader, order: OrderRow, facts: OrderFacts, langu
 /** `lacks`: what our own company's data misses for the paper, each at its field; the page leads to where they are typed. */
 export const refusal = (checks: readonly SendCheck[], lacks: readonly Issue[] = []): DomainError => {
   const blocking = checks.filter((check) => check.severity === 'BLOCKS')
-  return new DomainError('conflict', `The order cannot be sent yet. ${blocking.map((check) => check.message).join(' ')}`, [...blocking.map((check): Issue => ({ path: check.path, ...saidOf(check) })), ...lacks])
+  return new DomainError('conflict', `The order cannot be sent yet. ${blocking.map((check) => check.message).join(' ')}`, [...blocking.map((check): Issue => ({ path: check.path, ...saidOf(check) })), ...lacks], { en: `The order cannot be sent yet. ${blocking.map((check) => check.message).join(' ')}`, it: `L’ordine non può ancora partire. ${blocking.map((check) => check.words?.it ?? check.message).join(' ')}` })
 }
 
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)

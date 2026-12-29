@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_MANAGE, FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { inWords, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Balance } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -349,7 +349,7 @@ export async function floorSendKit(request: FastifyRequest, orderId: string, bod
   const fresh = (await system.withClient((client) => readOrder(client, order.id)))!
   return {
     order: await system.withClient((client) => kitView(client, fresh)),
-    ddt: answer.ddt ? { id: answer.ddt.id, number: answer.ddt.number, pdf: answer.ddt.file !== null, pdfProblem: answer.ddt.pdfProblem === null ? null : 'The DDT is issued; its PDF could not be stored now. The office prints it again.' } : null,
+    ddt: answer.ddt ? { id: answer.ddt.id, number: answer.ddt.number, pdf: answer.ddt.file !== null, pdfProblem: answer.ddt.pdfProblem === null ? null : said('The DDT is issued; its PDF could not be stored now. The office prints it again.', 'Il DDT è fatto; il suo PDF ora non si è potuto salvare. L’ufficio lo stampa di nuovo.') } : null,
   }
 }
 

@@ -1,4 +1,4 @@
-import { type BothWords, inWords, type Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import { SUB_ASSEMBLY_UOMS, type MaterialApproval } from '../bom-structure/rules'
 import type { MaterialStatus } from '../materials/rules'
 import { baseFactor, type ItemUnits, type Uom } from '../units/units'
@@ -198,7 +198,7 @@ export function alternateUse(facts: AlternateUseFacts): { readonly may: boolean;
     words.push('the certificate check comes first (the notified body may have to agree)')
   }
   const name = `Alternate ${facts.priority} (${facts.code})`
-  return held.length === 0 ? { may: true, held, message: `${name} may be used.` } : { may: false, held, message: `${name} is not used now: ${words.join('; ')}.` }
+  return held.length === 0 ? { may: true, held, message: said(`${name} may be used.`, `${name.replace('Alternate', 'L’alternativa')} si può usare.`) } : { may: false, held, message: `${name} is not used now: ${words.join('; ')}.` }
 }
 
 // ---- customer-supplied material ----------------------------------------------------------------------------------------

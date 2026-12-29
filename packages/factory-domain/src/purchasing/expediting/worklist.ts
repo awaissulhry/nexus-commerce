@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { BusinessDate } from '../../core/time'
 import { formatDate } from '../../documents/format'
@@ -164,7 +165,7 @@ export function chaseMail(input: { readonly language: DocumentLanguage; readonly
 
 /** A chase goes to an order whose goods are still expected, for its lines on the worklist. */
 export function chaseProblem(status: string, chasedLines: number): string | null {
-  if (!['SENT', 'CONFIRMED', 'CHANGES_PROPOSED', 'PARTLY_RECEIVED'].includes(status)) return 'The order does not wait for goods from its supplier: there is nothing to chase.'
-  if (chasedLines === 0) return 'No line of this order is late, unconfirmed or confirmed later than needed: there is nothing to chase.'
+  if (!['SENT', 'CONFIRMED', 'CHANGES_PROPOSED', 'PARTLY_RECEIVED'].includes(status)) return said('The order does not wait for goods from its supplier: there is nothing to chase.', 'L’ordine non aspetta merce dal fornitore: non c’è niente da sollecitare.')
+  if (chasedLines === 0) return said('No line of this order is late, unconfirmed or confirmed later than needed: there is nothing to chase.', 'Nessuna riga di questo ordine è in ritardo o senza conferma: non c’è niente da sollecitare.')
   return null
 }

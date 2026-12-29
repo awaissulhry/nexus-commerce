@@ -1,4 +1,4 @@
-import { saidOf, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -109,7 +109,7 @@ async function complianceView(caller: CommandCaller, order: OrderRow) {
     request: requestView(newest, answer, names, context.actorId),
     may: { ask: mayAsk, decide: mayDecide, withdraw: waiting === true && newest!.askedById === context.actorId },
     heldWhy: {
-      decide: !waiting ? OVERRIDE_REFUSALS.notWaiting : newest!.askedById === context.actorId ? OVERRIDE_REFUSALS.own : !can(actor, PURCHASING_COMPLIANCE_OVERRIDE, place) ? 'You need the right to decide a send without a valid document.' : notApprover ? APPROVAL_REFUSALS.NOT_APPROVER : null,
+      decide: !waiting ? OVERRIDE_REFUSALS.notWaiting : newest!.askedById === context.actorId ? OVERRIDE_REFUSALS.own : !can(actor, PURCHASING_COMPLIANCE_OVERRIDE, place) ? said('You need the right to decide a send without a valid document.', 'Per decidere un invio senza un documento valido ti serve quel diritto.') : notApprover ? APPROVAL_REFUSALS.NOT_APPROVER : null,
     },
   }
 }

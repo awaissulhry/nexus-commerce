@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { measureText, pointOrder, sameMeasure, type SpecValue, type ValueSource } from '../measures/rules'
 import { sizeShown } from '../sizes/shown'
@@ -66,12 +66,12 @@ export interface ScaleSize {
  * its fit ("R", "L"); on a one-dimension scale none does (the database refuses either way).
  */
 export function fitProblems(dimensions: number, sizes: readonly { readonly code: string; readonly fitCode: string | null }[], at = 'sizes', scaleCode = 'This scale'): Issue[] {
-  if (dimensions !== 1 && dimensions !== 2) return [issue('dimensions', 'A size scale has one dimension (size) or two (size and fit).')]
+  if (dimensions !== 1 && dimensions !== 2) return [issue('dimensions', said('A size scale has one dimension (size) or two (size and fit).', 'Una scala taglie ha una misura (la taglia) o due (la taglia e la vestibilità).'))]
   return sizes.flatMap((size, index) => {
     const path = `${at}/${index}/fitCode`
-    if (dimensions === 1) return size.fitCode === null ? [] : [issue(path, `${scaleCode} has one dimension: size ${sizeShown(size.code)} names no fit. A scale of size and fit (52R, 52L) is made with two dimensions.`)]
-    if (size.fitCode === null) return [issue(path, `${scaleCode} has two dimensions (size and fit): name the fit of size ${sizeShown(size.code)} ("R" regular, "L" long, "S" short).`)]
-    return FIT_CODE.test(size.fitCode) ? [] : [issue(path, 'A fit is 1 to 10 capital letters or digits ("R", "L").')]
+    if (dimensions === 1) return size.fitCode === null ? [] : [issue(path, said(`${scaleCode} has one dimension: size ${sizeShown(size.code)} names no fit. A scale of size and fit (52R, 52L) is made with two dimensions.`, `${scaleCode} ha solo la taglia: la taglia ${sizeShown(size.code)} non dice una vestibilità.`))]
+    if (size.fitCode === null) return [issue(path, said(`${scaleCode} has two dimensions (size and fit): name the fit of size ${sizeShown(size.code)} ("R" regular, "L" long, "S" short).`, `${scaleCode} ha taglia e vestibilità: scrivi la vestibilità della taglia ${sizeShown(size.code)} («R» normale, «L» lunga, «S» corta).`))]
+    return FIT_CODE.test(size.fitCode) ? [] : [issue(path, said('A fit is 1 to 10 capital letters or digits ("R", "L").', 'Una vestibilità ha da 1 a 10 lettere maiuscole o cifre («R», «L»).'))]
   })
 }
 
@@ -104,9 +104,9 @@ export const normaliseRule = (fields: RuleFields): RuleFields => ({ code: fields
 export function ruleProblems(fields: RuleFields, scaleSizes: readonly string[]): Issue[] {
   const problems: Issue[] = []
   if (!RULE_CODE.test(fields.code)) problems.push(issue('code', `Expected ${RULE_CODE_RULE}.`))
-  if (fields.name === '' || fields.name.length > RULE_LIMITS.name || CONTROL.test(fields.name)) problems.push(issue('name', `A name of 1 to ${RULE_LIMITS.name} characters.`))
-  if (!scaleSizes.includes(fields.baseSize)) problems.push(issue('baseSize', `The base size is a size of the scale: ${sizeShown(scaleSizes.join(', '))}.`))
-  if (!(GRADE_FORMATS as readonly string[]).includes(fields.format)) problems.push(issue('format', 'RELATIVE (from one size to the next) or ABSOLUTE (from the base size).'))
+  if (fields.name === '' || fields.name.length > RULE_LIMITS.name || CONTROL.test(fields.name)) problems.push(issue('name', said(`A name of 1 to ${RULE_LIMITS.name} characters.`, `Un nome da 1 a ${RULE_LIMITS.name} caratteri.`)))
+  if (!scaleSizes.includes(fields.baseSize)) problems.push(issue('baseSize', said(`The base size is a size of the scale: ${sizeShown(scaleSizes.join(', '))}.`, `La taglia base è una taglia della scala: ${sizeShown(scaleSizes.join(', '))}.`)))
+  if (!(GRADE_FORMATS as readonly string[]).includes(fields.format)) problems.push(issue('format', said('RELATIVE (from one size to the next) or ABSOLUTE (from the base size).', 'Scegli: da una taglia alla prossima, o dalla taglia base.')))
   return problems
 }
 
@@ -143,30 +143,30 @@ export function stepProblems(
   steps: readonly StepData[],
   context: { readonly scaleSizes: readonly string[]; readonly baseSize: string; readonly format: GradeFormat; readonly points: ReadonlyMap<string, StepPoint>; readonly kept?: ReadonlySet<string> },
 ): Issue[] {
-  if (steps.length > RULE_LIMITS.steps) return [issue('steps', `At most ${RULE_LIMITS.steps} steps in one rule.`)]
+  if (steps.length > RULE_LIMITS.steps) return [issue('steps', said(`At most ${RULE_LIMITS.steps} steps in one rule.`, `Al massimo ${RULE_LIMITS.steps} passi in una regola.`))]
   const problems: Issue[] = []
   const seen = new Set<string>()
   steps.forEach((step, index) => {
     const at = `steps/${index}`
     const point = context.points.get(step.pointOfMeasureId)
-    if (!point) problems.push(issue(`${at}/pointOfMeasureId`, 'No such point of measure.'))
-    else if (point.kind !== 'GARMENT') problems.push(issue(`${at}/pointOfMeasureId`, `${point.code} is a body point: a grade rule grades the garment spec.`))
-    else if (point.status !== 'ACTIVE' && !context.kept?.has(point.id)) problems.push(issue(`${at}/pointOfMeasureId`, `${point.code} is archived: it is not added to a rule.`))
+    if (!point) problems.push(issue(`${at}/pointOfMeasureId`, said('No such point of measure.', 'Questo punto di misura non c’è.')))
+    else if (point.kind !== 'GARMENT') problems.push(issue(`${at}/pointOfMeasureId`, said(`${point.code} is a body point: a grade rule grades the garment spec.`, `${point.code} è un punto del corpo: una regola di sviluppo vale per il capo.`)))
+    else if (point.status !== 'ACTIVE' && !context.kept?.has(point.id)) problems.push(issue(`${at}/pointOfMeasureId`, said(`${point.code} is archived: it is not added to a rule.`, `${point.code} è archiviato: non si aggiunge a una regola.`)))
     const name = point?.code ?? 'the point'
-    if ((step.fromSize === null) !== (step.toSize === null)) problems.push(issue(`${at}/toSize`, 'Give both sizes of a step, or neither (the standard increment of every step).'))
+    if ((step.fromSize === null) !== (step.toSize === null)) problems.push(issue(`${at}/toSize`, said('Give both sizes of a step, or neither (the standard increment of every step).', 'Scrivi tutte e due le taglie di un passo, o nessuna (lo stesso aumento per ogni passo).')))
     for (const end of ['fromSize', 'toSize'] as const) {
       const size = step[end]
-      if (size !== null && !context.scaleSizes.includes(size)) problems.push(issue(`${at}/${end}`, `Not a size of the rule's scale: ${sizeShown(size)} (${sizeShown(context.scaleSizes.join(', '))}).`))
+      if (size !== null && !context.scaleSizes.includes(size)) problems.push(issue(`${at}/${end}`, said(`Not a size of the rule's scale: ${sizeShown(size)} (${sizeShown(context.scaleSizes.join(', '))}).`, `Questa taglia non è nella scala della regola: ${sizeShown(size)} (${sizeShown(context.scaleSizes.join(', '))}).`)))
     }
-    if (step.fromSize !== null && step.fromSize === step.toSize) problems.push(issue(`${at}/toSize`, 'A step goes from one size to another.'))
-    if (!incrementOk(step.increment)) problems.push(issue(`${at}/increment`, `The increment is ${INCREMENT_RULE}.`))
+    if (step.fromSize !== null && step.fromSize === step.toSize) problems.push(issue(`${at}/toSize`, said('A step goes from one size to another.', 'Un passo va da una taglia a un’altra.')))
+    if (!incrementOk(step.increment)) problems.push(issue(`${at}/increment`, said(`The increment is ${INCREMENT_RULE}.`, 'L’aumento: un numero con al massimo 2 decimali.')))
     if (context.format === 'ABSOLUTE' && step.fromSize !== null && step.fromSize !== context.baseSize) {
-      problems.push(issue(`${at}/fromSize`, `An absolute rule counts every increment from its base size ${sizeShown(context.baseSize)}: the step of ${name} starts there.`))
+      problems.push(issue(`${at}/fromSize`, said(`An absolute rule counts every increment from its base size ${sizeShown(context.baseSize)}: the step of ${name} starts there.`, `Questa regola conta ogni aumento dalla taglia base ${sizeShown(context.baseSize)}: il passo di ${name} comincia da lì.`)))
     }
     const own = `${step.pointOfMeasureId}|${step.fromSize ?? ''}|${step.toSize ?? ''}`
     const back = `${step.pointOfMeasureId}|${step.toSize ?? ''}|${step.fromSize ?? ''}`
-    if (seen.has(own)) problems.push(issue(`${at}/pointOfMeasureId`, step.fromSize === null ? `${name} has one standard increment.` : `${name} from ${sizeShown(step.fromSize)} to ${sizeShown(step.toSize)} is given twice.`))
-    else if (step.fromSize !== null && seen.has(back)) problems.push(issue(`${at}/pointOfMeasureId`, `${name} between ${sizeShown(step.fromSize)} and ${sizeShown(step.toSize)} is given both ways: give the step once (the other way takes the increment off).`))
+    if (seen.has(own)) problems.push(issue(`${at}/pointOfMeasureId`, step.fromSize === null ? said(`${name} has one standard increment.`, `${name} ha un solo aumento uguale per tutti.`) : said(`${name} from ${sizeShown(step.fromSize)} to ${sizeShown(step.toSize)} is given twice.`, `${name} da ${sizeShown(step.fromSize)} a ${sizeShown(step.toSize)} c’è due volte.`)))
+    else if (step.fromSize !== null && seen.has(back)) problems.push(issue(`${at}/pointOfMeasureId`, said(`${name} between ${sizeShown(step.fromSize)} and ${sizeShown(step.toSize)} is given both ways: give the step once (the other way takes the increment off).`, `${name} tra ${sizeShown(step.fromSize)} e ${sizeShown(step.toSize)} c’è nei due versi: scrivi il passo una volta sola.`)))
     seen.add(own)
   })
   return problems

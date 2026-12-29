@@ -1,4 +1,4 @@
-import { inWords, type BothWords } from '../../core/errors'
+import { said, inWords, type BothWords } from '../../core/errors'
 import { DISPOSITIONS, type Disposition } from '../versions/drift'
 
 /**
@@ -203,8 +203,8 @@ export function requestMoveRefusal(request: RequestFacts, to: ChangeRequestStatu
     return refusal(
       'REQUEST_MOVE',
       to === 'DONE'
-        ? `${requestName(request.number)} is done when the change order that carries it is released, not by hand.`
-        : `${requestName(request.number)} is ${REQUEST_STATUS_WORDS[request.status]}: it cannot be marked ${REQUEST_STATUS_WORDS[to]}.`,
+        ? said(`${requestName(request.number)} is done when the change order that carries it is released, not by hand.`, 'Questa richiesta si chiude da sola quando si rilascia il suo ordine di modifica.')
+        : said(`${requestName(request.number)} is ${REQUEST_STATUS_WORDS[request.status]}: it cannot be marked ${REQUEST_STATUS_WORDS[to]}.`, 'Questa richiesta non può passare a questo stato da quello di ora.'),
     )
   }
   // B-W2b-GF5 (G282): never self-approve.
@@ -269,15 +269,15 @@ export function orderEditRefusal(order: OrderFacts): ChangeRefusal | null {
   return refusal(
     'ORDER_NOT_DRAFT',
     isLiveOrder(order.status)
-      ? `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: what it changes was fixed when it was submitted. Cancel it and write a new one to change it.`
-      : `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: it no longer changes.`,
+      ? said(`Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: what it changes was fixed when it was submitted. Cancel it and write a new one to change it.`, `L’ordine di modifica ${order.number} non è più una bozza: ciò che cambia è fissato. Per cambiarlo annullalo e scrivine uno nuovo.`)
+      : said(`Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: it no longer changes.`, `L’ordine di modifica ${order.number} è chiuso: non cambia più.`),
   )
 }
 
 /** The effect and its day: DATE needs the day, the others none. */
 export function effectRefusal(effect: ChangeEffect, effectiveDate: string | null): ChangeRefusal | null {
   if ((effect === 'DATE') !== (effectiveDate !== null)) {
-    return refusal('EFFECT_DATE', effect === 'DATE' ? 'Say the day the change takes effect.' : 'A day is given only when the change takes effect from a date.')
+    return refusal('EFFECT_DATE', effect === 'DATE' ? said('Say the day the change takes effect.', 'Scrivi il giorno da cui vale la modifica.') : said('A day is given only when the change takes effect from a date.', 'Il giorno si scrive solo se la modifica vale da una data.'))
   }
   return null
 }
@@ -291,7 +291,7 @@ export interface ApprovalFacts {
 /** The four eyes: the author never approves their own change order. */
 export function approverRefusal(order: OrderFacts & { readonly authorId: string }, approverId: string): ChangeRefusal | null {
   if (approverId === order.authorId) {
-    return refusal('OWN_APPROVAL', `The author of change order ${order.number} cannot approve it: name someone else (four eyes).`)
+    return refusal('OWN_APPROVAL', said(`The author of change order ${order.number} cannot approve it: name someone else (four eyes).`, `Chi ha scritto l’ordine di modifica ${order.number} non può approvarlo: scegli un’altra persona.`))
   }
   return null
 }
@@ -394,8 +394,8 @@ export function releaseRefusal(order: OrderFacts & { readonly effect: ChangeEffe
     return refusal(
       'NOT_APPROVED',
       order.status === 'SUBMITTED' || order.status === 'DRAFT'
-        ? `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: its version is released once the change order is approved.`
-        : `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: it is not released.`,
+        ? said(`Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: its version is released once the change order is approved.`, `L’ordine di modifica ${order.number} non è ancora approvato: la sua versione si rilascia dopo.`)
+        : said(`Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: it is not released.`, `L’ordine di modifica ${order.number} è chiuso: non si rilascia.`),
     )
   }
   if (order.effect === 'DATE' && order.effectiveDate !== null && order.effectiveDate > today) {

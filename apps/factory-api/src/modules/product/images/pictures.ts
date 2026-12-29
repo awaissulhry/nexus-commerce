@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { AddPictureBody, OrderPicturesBody, StylePicturesView, UpdatePictureBody } from '@nexus/factory-domain/product/images/contracts'
 import { calloutProblems, calloutsOf, captionProblem, mainAfterRemoval, ONE_PER_SLOT, orderedCallouts, orderProblems, pictureEditKind, PICTURES_MAX, sideHolders, sideProblem, type Callout, type PictureSide } from '@nexus/factory-domain/product/images/rules'
@@ -113,7 +113,7 @@ async function revisionOf(tools: Tools, styleId: string, revisionId: string | nu
 }
 
 const frozenWords = (revision: { revision: number; status: string }) =>
-  `This picture shows version ${revision.revision}, which is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: it keeps what it shows. Move it or make it the main picture; for a change, add the picture to the draft version.`
+  said(`This picture shows version ${revision.revision}, which is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: it keeps what it shows. Move it or make it the main picture; for a change, add the picture to the draft version.`, `Questa immagine mostra la versione ${revision.revision}, che è ${revision.status === 'RELEASED' ? 'rilasciata' : 'superata'}: tiene ciò che mostra. Spostala o falla diventare la principale; per una modifica, aggiungi l’immagine alla bozza.`)
 
 /** A revision a picture may newly show: a DRAFT of this style. */
 async function draftForPicture(tools: Tools, styleId: string, revisionId: string, at: string) {

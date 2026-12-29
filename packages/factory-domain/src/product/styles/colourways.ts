@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { defineMachine } from '../../state/machine'
 import { MASTER_STATUSES } from '../sizes/rules'
 
@@ -55,5 +55,5 @@ export function colourwayListProblems(colourways: readonly ColourwayFields[], ta
 
 /** Why a colourway cannot get a new code: something names it (`uses` from the database: SKUs, BOM cells, order lines). */
 export function colourwayCodeChangeRefusal(code: string, uses: number): string | null {
-  return uses > 0 ? `Colourway ${code} is in use (its SKUs, BOM colours or order lines name it): its code never changes.` : null
+  return uses > 0 ? said(`Colourway ${code} is in use (its SKUs, BOM colours or order lines name it): its code never changes.`, `Il colore ${code} è in uso (in SKU, distinte o righe d’ordine): il suo codice non cambia mai.`) : null
 }

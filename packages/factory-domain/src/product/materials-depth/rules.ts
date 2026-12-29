@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { type BothWords, inWords, type Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import { normalisedWords, officialName, readFibre } from '../../compliance/textile-rules/fibres'
 import { MATERIAL_APPROVALS, type MaterialApproval } from '../bom-structure/rules'
 import type { ItemKind } from '../materials/rules'
@@ -100,7 +100,7 @@ const KEY_WORDS: Readonly<Record<PropertyKey, string>> = {
 /** A decimal above 0 with at most 8 digits and 4 decimals (no float), or why not. */
 export function propertyDecimalProblem(value: unknown): string | null {
   if (typeof value !== 'string' || !DECIMAL.test(value) || new Decimal(value).lte(0) || new Decimal(value).gt(MAX_DECIMAL)) {
-    return 'Expected a number above 0 with at most 8 digits and 4 decimals.'
+    return said('Expected a number above 0 with at most 8 digits and 4 decimals.', 'Qui va un numero sopra 0, con al massimo 8 cifre e 4 decimali.')
   }
   return null
 }
@@ -168,7 +168,7 @@ export function changedProperties(before: MaterialProperties | null, after: Mate
 export function kindChangeProblem(code: string, properties: unknown, nextKind: string): string | null {
   if (properties === null || properties === undefined) return null
   if (propertiesProblems(nextKind, properties).length === 0) return null
-  return `Material ${code} has typed properties of its kind: clear them on Properties & grades before it becomes a ${nextKind.toLowerCase()} material.`
+  return said(`Material ${code} has typed properties of its kind: clear them on Properties & grades before it becomes a ${nextKind.toLowerCase()} material.`, `Il materiale ${code} ha delle proprietà del suo tipo: prima toglile in Proprietà e scelte, poi cambia il tipo.`)
 }
 
 /** The typed weight a textile's composition is weighed with (B-W2b-208): grams per m² and, when known, the width in cm. */

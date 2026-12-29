@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { saidInOne, said, inWords, type Issue } from '../../core/errors'
 import { isCurrencyCode, toMinorUnits, type CurrencyCode, type MinorUnits } from '../../core/money'
 import { Dec } from '../../tax/decimal'
 
@@ -144,31 +144,31 @@ const named = (facts: Pick<ClaimFacts, 'number' | 'status'>) => `Claim ${facts.n
 
 /** Its content (header, reason, lines) changes only while it is a draft. */
 export function editProblems(facts: Pick<ClaimFacts, 'number' | 'status'>, what = 'its lines change'): string[] {
-  return facts.status === 'DRAFT' ? [] : [`${named(facts)}; ${what} only while it is a draft.`]
+  return facts.status === 'DRAFT' ? [] : [said(`${named(facts)}; ${what} only while it is a draft.`, 'Questa contestazione non è più una bozza: cambia solo in bozza.')]
 }
 
 /** A draft (or a rejected claim, again with more evidence) goes to the supplier: with a line and a remedy. */
 export function sendProblems(facts: ClaimFacts): string[] {
-  if (facts.status !== 'DRAFT' && facts.status !== 'REJECTED') return [`${named(facts)}; only a draft, or a claim the supplier rejected, is sent.`]
+  if (facts.status !== 'DRAFT' && facts.status !== 'REJECTED') return [said(`${named(facts)}; only a draft, or a claim the supplier rejected, is sent.`, 'Si manda solo una bozza, o una contestazione che il fornitore ha rifiutato.')]
   const problems: string[] = []
-  if (facts.lines.length === 0) problems.push(`Claim ${facts.number} has no line: say what it is about first.`)
-  if (facts.remedy === null) problems.push(`Claim ${facts.number} asks for nothing yet: choose a credit or a replacement.`)
+  if (facts.lines.length === 0) problems.push(said(`Claim ${facts.number} has no line: say what it is about first.`, `La contestazione ${facts.number} non ha righe: prima di’ di che cosa parla.`))
+  if (facts.remedy === null) problems.push(said(`Claim ${facts.number} asks for nothing yet: choose a credit or a replacement.`, `La contestazione ${facts.number} non chiede ancora niente: scegli un accredito o una sostituzione.`))
   return problems
 }
 
 /** The supplier answers a sent claim. */
 export function answerProblems(facts: Pick<ClaimFacts, 'number' | 'status'>): string[] {
-  return facts.status === 'SENT' ? [] : [`${named(facts)}; only a sent claim gets the supplier's answer.`]
+  return facts.status === 'SENT' ? [] : [said(`${named(facts)}; only a sent claim gets the supplier's answer.`, 'Solo una contestazione inviata riceve la risposta del fornitore.')]
 }
 
 /** A sent, accepted or rejected claim is closed, with how it was settled. */
 export function closeProblems(facts: Pick<ClaimFacts, 'number' | 'status'>): string[] {
-  return canMove(facts.status, 'CLOSED') ? [] : [`${named(facts)}; ${facts.status === 'DRAFT' ? 'cancel a draft instead' : 'it changes no more'}.`]
+  return canMove(facts.status, 'CLOSED') ? [] : [said(`${named(facts)}; ${facts.status === 'DRAFT' ? 'cancel a draft instead' : 'it changes no more'}.`, facts.status === 'DRAFT' ? 'Questa contestazione è una bozza: annullala.' : 'Questa contestazione è chiusa: non cambia più.')]
 }
 
 /** Only a draft is cancelled (a sent one is closed). */
 export function cancelProblems(facts: Pick<ClaimFacts, 'number' | 'status'>): string[] {
-  return facts.status === 'DRAFT' ? [] : [`${named(facts)}; only a draft is cancelled${canMove(facts.status, 'CLOSED') ? ' (close it instead)' : ''}.`]
+  return facts.status === 'DRAFT' ? [] : [said(`${named(facts)}; only a draft is cancelled${canMove(facts.status, 'CLOSED') ? ' (close it instead)' : ''}.`, `Si annulla solo una bozza${canMove(facts.status, 'CLOSED') ? ': questa si può chiudere' : ''}.`)]
 }
 
 /**
@@ -176,14 +176,14 @@ export function cancelProblems(facts: Pick<ClaimFacts, 'number' | 'status'>): st
  * ones named, else every one not gone yet).
  */
 export function returnProblems(facts: ClaimFacts, lineIds?: readonly string[]): string[] {
-  if (facts.kind !== 'RETURN') return [`Claim ${facts.number} keeps the goods (a claim for credit or replacement): only a return claim sends goods back.`]
+  if (facts.kind !== 'RETURN') return [said(`Claim ${facts.number} keeps the goods (a claim for credit or replacement): only a return claim sends goods back.`, `Nella contestazione ${facts.number} la merce resta qui: solo una contestazione con reso la rimanda indietro.`)]
   if (!RETURN_STATUSES.includes(facts.status)) {
-    return [facts.status === 'DRAFT' ? `Claim ${facts.number} is a draft: send it to the supplier first (its goods go back once it is sent).` : `${named(facts)}; its goods go back only while it is sent or accepted.`]
+    return [facts.status === 'DRAFT' ? said(`Claim ${facts.number} is a draft: send it to the supplier first (its goods go back once it is sent).`, `La contestazione ${facts.number} è una bozza: prima mandala al fornitore, poi la merce torna indietro.`) : said(`${named(facts)}; its goods go back only while it is sent or accepted.`, 'La merce torna indietro solo quando la contestazione è inviata o accettata.')]
   }
   const chosen = lineIds ? facts.lines.filter((line) => lineIds.includes(line.id)) : facts.lines.filter((line) => !line.moved)
-  if (chosen.length === 0) return [`Every line of claim ${facts.number} went back already.`]
+  if (chosen.length === 0) return [said(`Every line of claim ${facts.number} went back already.`, `Tutte le righe della contestazione ${facts.number} sono già tornate indietro.`)]
   const gone = chosen.filter((line) => line.moved)
-  return gone.length === 0 ? [] : [`${gone.length === 1 ? `Line ${gone[0]!.seq} went` : `Lines ${gone.map((line) => line.seq).join(', ')} went`} back already.`]
+  return gone.length === 0 ? [] : [said(`${gone.length === 1 ? `Line ${gone[0]!.seq} went` : `Lines ${gone.map((line) => line.seq).join(', ')} went`} back already.`, `${gone.length === 1 ? `La riga ${gone[0]!.seq} è già tornata` : `Le righe ${gone.map((line) => line.seq).join(', ')} sono già tornate`} indietro.`)]
 }
 
 /**
@@ -192,9 +192,9 @@ export function returnProblems(facts: ClaimFacts, lineIds?: readonly string[]): 
  * sent, the supplier may have seen them in the claim letter's count).
  */
 export function photoProblems(facts: Pick<ClaimFacts, 'number' | 'status'>, what: 'add' | 'remove', held = 0): string[] {
-  if (what === 'remove') return facts.status === 'DRAFT' ? [] : [`${named(facts)}; its photos are removed only while it is a draft.`]
-  if (facts.status === 'CLOSED' || facts.status === 'CANCELLED') return [`${named(facts)}; it takes no more photos.`]
-  return held >= CLAIM_LIMITS.photos ? [`Claim ${facts.number} holds ${CLAIM_LIMITS.photos} photos already.`] : []
+  if (what === 'remove') return facts.status === 'DRAFT' ? [] : [said(`${named(facts)}; its photos are removed only while it is a draft.`, 'Le foto si tolgono solo da una bozza.')]
+  if (facts.status === 'CLOSED' || facts.status === 'CANCELLED') return [said(`${named(facts)}; it takes no more photos.`, 'Questa contestazione non prende più foto.')]
+  return held >= CLAIM_LIMITS.photos ? [said(`Claim ${facts.number} holds ${CLAIM_LIMITS.photos} photos already.`, `La contestazione ${facts.number} ha già ${CLAIM_LIMITS.photos} foto.`)] : []
 }
 
 export const CLAIM_ACTIONS = ['edit', 'send', 'answer', 'close', 'cancel', 'returnGoods'] as const
@@ -202,7 +202,7 @@ export type ClaimAction = (typeof CLAIM_ACTIONS)[number]
 
 /** What may be done to the claim now: null = allowed, else why not, in words (the record's band holds the action). */
 export function claimActions(facts: ClaimFacts): Record<ClaimAction, string | null> {
-  const first = (problems: readonly string[]) => (problems.length === 0 ? null : problems.join(' '))
+  const first = (problems: readonly string[]) => (problems.length === 0 ? null : saidInOne(problems))
   return {
     edit: first(editProblems(facts)),
     send: first(sendProblems(facts)),

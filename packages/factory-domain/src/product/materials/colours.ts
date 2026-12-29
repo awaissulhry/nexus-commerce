@@ -1,4 +1,4 @@
-import { type BothWords, inWords, type Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import { MATERIAL_CODE, MATERIAL_CODE_RULE, normaliseCode } from './rules'
 
 /**
@@ -59,8 +59,8 @@ export function parseColourList(text: string): ColourList {
     .split(/[;\n\r]+/)
     .map((part) => part.trim())
     .filter((part) => part !== '')
-  if (parts.length === 0) return { ok: false, message: 'Expected colours written CODE=Name, split by ;.' }
-  if (parts.length > 200) return { ok: false, message: 'At most 200 colours.' }
+  if (parts.length === 0) return { ok: false, message: said('Expected colours written CODE=Name, split by ;.', 'I colori si scrivono CODICE=Nome, separati da ;.') }
+  if (parts.length > 200) return { ok: false, message: said('At most 200 colours.', 'Al massimo 200 colori.') }
   const colours: ColourFields[] = []
   for (const [index, part] of parts.entries()) {
     const [codeAndName = '', supplier] = part.split('|', 2) as [string, string | undefined]
@@ -69,9 +69,9 @@ export function parseColourList(text: string): ColourList {
     const name = at < 0 ? code : codeAndName.slice(at + 1)
     const colour = normaliseColour({ code, name, supplierColourCode: supplier ?? null })
     if (colourProblems(colour).length > 0) {
-      return { ok: false, message: `Colour ${index + 1} is not valid: write CODE=Name|supplier code, the code in ${MATERIAL_CODE_RULE}.` }
+      return { ok: false, message: said(`Colour ${index + 1} is not valid: write CODE=Name|supplier code, the code in ${MATERIAL_CODE_RULE}.`, `Il colore ${index + 1} così non va bene: scrivi CODICE=Nome|codice del fornitore.`) }
     }
-    if (colours.some((other) => other.code === colour.code)) return { ok: false, message: `Colour ${index + 1} repeats a code.` }
+    if (colours.some((other) => other.code === colour.code)) return { ok: false, message: said(`Colour ${index + 1} repeats a code.`, `Il colore ${index + 1} ripete un codice.`) }
     colours.push(colour)
   }
   return { ok: true, colours }

@@ -1,4 +1,4 @@
-import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, said, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
@@ -46,7 +46,7 @@ export interface EndBody {
 type Kind = 'CANCELLED' | 'CLOSED_SHORT'
 
 const refusal = (problems: readonly string[], path: string): DomainError =>
-  new DomainError('conflict', problems.join(' '), problems.map((message): Issue => ({ path, message })))
+  new DomainError('conflict', saidInOne(problems), problems.map((message): Issue => ({ path, message })))
 
 /** The order's state from its receipts with these lines ended too (an ended line counts as complete). */
 function statusAfter(current: OrderRow, facts: readonly LineFacts[], ending: ReadonlySet<string>): PurchaseOrderStatus {
@@ -157,7 +157,7 @@ export async function reachOfAction(caller: CommandCaller, orderId: string, quer
         : query.action === 'CANCEL_LINES'
           ? cancelLinesProblems({ status, revision: order.revision }, chosen, others)
           : closeShortProblems({ status }, chosen)
-    if (query.action !== 'CANCEL_ORDER' && chosen.length === 0) problems.push('Choose the lines.')
+    if (query.action !== 'CANCEL_ORDER' && chosen.length === 0) problems.push(said('Choose the lines.', 'Scegli le righe.'))
     const tells = query.action === 'CANCEL_ORDER' ? supplierHolds(status, order.revision) : mailsSupplier(status)
     const needs: Permission[] = tells ? [PURCHASING_MANAGE, PURCHASING_SEND] : [PURCHASING_MANAGE]
     const reach = await reachOf(client, order, chosen)

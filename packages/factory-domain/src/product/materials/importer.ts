@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { saidOf, inWords, type Issue } from '../../core/errors'
+import { said, saidOf, inWords, type Issue } from '../../core/errors'
 import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { UOMS, type Uom } from '../units/units'
@@ -183,7 +183,7 @@ export function planMaterialRow(values: RowValues, existing: ExistingRecord | nu
 
   const record = recordOf(existing)
   if (record.foreign) return refused([{ column: 'code', ...inWords("This code is another company's material (or one for every company): import it with that company.", 'Questo codice è di un materiale di un’altra società (o di tutte): importalo con quella.') }])
-  if (record.status !== 'ACTIVE') return refused([{ message: 'This material is archived: reactivate it on its page before importing changes.' }])
+  if (record.status !== 'ACTIVE') return refused([{ message: said('This material is archived: reactivate it on its page before importing changes.', 'Questo materiale è archiviato: prima riattivalo nella sua pagina, poi importa le modifiche.') }])
   if (values.baseUom !== undefined && values.baseUom !== record.fields.baseUom) {
     return refused([{ column: 'baseUom', ...inWords("A material's stock unit changes on its page (it checks its BOM lines and its cost), not by an import.", 'L’unità di magazzino di un materiale si cambia nella sua pagina (controlla le distinte e il costo), non con un’importazione.') }])
   }

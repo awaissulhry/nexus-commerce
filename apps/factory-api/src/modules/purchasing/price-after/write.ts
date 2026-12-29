@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CurrencyCode } from '@nexus/factory-domain/core/money'
-import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { decimalOf, type Uom } from '@nexus/factory-domain/product/units/units'
@@ -151,7 +151,7 @@ async function writePrices(caller: CommandCaller, orderId: string, body: PriceAf
     // The rule that would have asked a second person for an order of this value asks now that the value is known; it is said before the Undo is over.
     const asks = await wouldAsk(tools.tx, order.id, context.actorId, tools.now, [...prices].map(([lineId, said]) => ({ lineId, unitPrice: said.unitPrice })))
     if (asks?.namesYou) {
-      const words = 'A rule wants a second person to say yes to an order of this value, and it names only you: ask somebody else to write the price, or change the rule.'
+      const words = said('A rule wants a second person to say yes to an order of this value, and it names only you: ask somebody else to write the price, or change the rule.', 'Una regola vuole il sì di una seconda persona per un ordine di questo valore, e dice solo il tuo nome: fai scrivere il prezzo a un altro, o cambia la regola.')
       throw new DomainError('conflict', words, [{ path: 'refusal/NO_APPROVER', message: words }])
     }
     tools.audit({ action: PRICE_GOING_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, typed: [...prices].map(([lineId, said]) => ({ lineId, unitPrice: markMoney('cost', said.unitPrice), ...(said.noInvoice ? { noInvoice: said.noInvoice, claimId: said.claimId ?? undefined } : {}) })) } })
@@ -177,7 +177,7 @@ export async function priceBack(caller: CommandCaller, body: { readonly purchase
   const { result } = await command(caller, { name: 'purchasing.priceBack', idempotencyKey, input: body }, async (tools) => {
     await tools.tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${purchaseOrderId}::uuid FOR UPDATE`
     if ((await settledPress(tools.tx, purchaseOrderId, pressId)) === 'WRITTEN') {
-      const words = `The prices of order ${seen.number} are written: what the invoice asks more or less is booked as its difference.`
+      const words = said(`The prices of order ${seen.number} are written: what the invoice asks more or less is booked as its difference.`, `I prezzi dell’ordine ${seen.number} sono scritti: se la fattura chiede di più o di meno, la differenza si segna da sola.`)
       throw new DomainError('conflict', words, [{ path: 'refusal/PRICE_WRITTEN', message: words }])
     }
     // A request that waits with this press is taken back with it, and says so itself (./press.ts pricesRefused).

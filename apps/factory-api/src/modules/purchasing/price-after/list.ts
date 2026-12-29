@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -177,7 +177,7 @@ export async function priceAfterWindow(caller: CommandCaller, query: Which & { r
       supplier: { id: party.id, name: party.tradeName ?? party.legalName },
       currency,
       cameOn: cameAt ? businessDate(cameAt, zone) : null,
-      standing: party.status === 'BLOCKED' ? `${party.legalName} is blocked.` : newOrderProblem(standingOf(party, zone)),
+      standing: party.status === 'BLOCKED' ? said(`${party.legalName} is blocked.`, `${party.legalName} è bloccato.`) : newOrderProblem(standingOf(party, zone)),
       lines: rows.map((line) => {
         const item = items.get(line.itemId)!
         const asked = receipt ? pricedAs({ quantity: quantityText(line.quantity), uom: line.uom as Uom, baseQuantity: quantityText(line.baseQuantity) }, unitsOf(item)) : { quantity: quantityText(line.quantity), uom: line.uom as Uom }

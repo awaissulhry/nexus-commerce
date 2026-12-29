@@ -1,4 +1,4 @@
-import { inWords, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { MAX_TEXT, supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { acceptedConfirmationOf, decisionProblem, proposalAcceptedMail, proposedLineOf, type StoredProposalLine } from '@nexus/factory-domain/purchasing/confirm/proposal'
@@ -213,6 +213,6 @@ export async function refuseProposal(caller: CommandCaller, orderId: string, bod
     tools.emit({ type: 'purchase_order.proposal_refused', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { purchaseOrderId: current.id, number: current.number, partyId: current.partyId } })
     // owr-ov-fmig (BLOCKS F14): goods received while the proposal waited — the order's progress again (its confirm request closes).
     await refreshReceiptProgress(tools, current.id)
-    return { ...(await detailInCommand(tools, current.id)), next: 'Nothing is confirmed. Send the supplier a new link with your words, or cancel the order: the supplier is told either way.' }
+    return { ...(await detailInCommand(tools, current.id)), next: said('Nothing is confirmed. Send the supplier a new link with your words, or cancel the order: the supplier is told either way.', 'Non è confermato niente. Manda al fornitore un link nuovo con due parole, o annulla l’ordine: il fornitore lo saprà in ogni caso.') }
   })
 }

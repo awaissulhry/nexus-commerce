@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CreatePrepackBody, PrepackStatusBody, PrepackView, StylePrepacksView, UpdatePrepackBody } from '@nexus/factory-domain/product/prepacks/contracts'
@@ -125,7 +125,7 @@ async function codeTaken(tx: CommandTx, scaleId: string, code: string, exceptId:
   return rows.length > 0
 }
 
-const takenWords = (code: string, scaleCode: string) => `The prepack code ${code} is taken in size scale ${scaleCode}: pick another.`
+const takenWords = (code: string, scaleCode: string) => said(`The prepack code ${code} is taken in size scale ${scaleCode}: pick another.`, `Il codice ${code} è già di un altro assortimento nella scala taglie ${scaleCode}: scegline uno diverso.`)
 
 async function writeLines(tools: CommandTools, prepack: Pick<PrepackRow, 'id' | 'styleId'>, existing: readonly LineRow[], wanted: readonly PrepackLineInput[]): Promise<boolean> {
   const { tx, now } = tools
@@ -186,7 +186,7 @@ export async function createPrepack(caller: CommandCaller, styleId: string, body
         emitChange(tools, row, companyId, 'CREATED')
         return prepackViewInTx(tx, id)
       }),
-    `The prepack code ${body.code} is taken in this size scale: pick another.`,
+    said(`The prepack code ${body.code} is taken in this size scale: pick another.`, `Il codice ${body.code} è già di un altro assortimento in questa scala taglie: scegline uno diverso.`),
   )
   return result
 }

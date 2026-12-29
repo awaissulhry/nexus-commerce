@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { PartyRole, PartyStatus } from '../../parties/rules'
 import type { DepthCheck } from './codes'
 
@@ -45,9 +45,9 @@ export interface ShipToPlace {
 
 /** Why the party cannot be shipped to for an order of `supplierId`, or null. */
 export function shipToPartyProblem(party: ShipToParty, supplierId: string): string | null {
-  if (party.id === supplierId) return 'The supplier is who delivers: ship to another party, or to the order’s own site.'
-  if (!party.roles.some((role) => SHIP_TO_ROLES.includes(role))) return `${party.name} is not a workshop, a customer or a brand: give it its role first.`
-  if (party.status !== 'ACTIVE') return `${party.name} is ${party.status.toLowerCase()}: goods are delivered only to an active party.`
+  if (party.id === supplierId) return said('The supplier is who delivers: ship to another party, or to the order’s own site.', 'Il fornitore è chi consegna: manda la merce a un altro, o alla sede dell’ordine.')
+  if (!party.roles.some((role) => SHIP_TO_ROLES.includes(role))) return said(`${party.name} is not a workshop, a customer or a brand: give it its role first.`, `${party.name} non è un laboratorio, un cliente o un marchio: prima dagli il suo ruolo.`)
+  if (party.status !== 'ACTIVE') return said(`${party.name} is ${party.status.toLowerCase()}: goods are delivered only to an active party.`, `${party.name} non è attivo: la merce si consegna solo a chi è attivo.`)
   return null
 }
 

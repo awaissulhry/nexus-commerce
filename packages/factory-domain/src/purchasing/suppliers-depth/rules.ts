@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { isCountryCode } from '../../parties/geo'
 import { cleanNote, cleanText, type PartyRole, type PartyStatus } from '../../parties/rules'
 import { TANNAGES, type Tannage } from '../../product/materials/rules'
@@ -153,7 +153,7 @@ export function sendProblemIt(standing: Standing, orderKind: 'STANDARD' | 'SAMPL
 export function sendProblem(standing: Standing, orderKind: 'STANDARD' | 'SAMPLE' = 'STANDARD'): string | null {
   const problem = newOrderProblem(standing)
   if (problem) return problem
-  if (standing.supplierStatus === 'PROSPECT' && orderKind !== 'SAMPLE') return `${standing.name} is still a prospect: only a sample order goes to it; approve it as a supplier first.`
+  if (standing.supplierStatus === 'PROSPECT' && orderKind !== 'SAMPLE') return said(`${standing.name} is still a prospect: only a sample order goes to it; approve it as a supplier first.`, `${standing.name} è ancora un potenziale fornitore: riceve solo un ordine di campioni; prima approvalo come fornitore.`)
   return null
 }
 
@@ -248,6 +248,6 @@ export function supplierRoleProblem(name: string, before: readonly string[], aft
   if (!hasSupplierRole(before) || hasSupplierRole(after)) return null
   if (held.kinds.length === 0 && held.supplierStatus === null) return null
   return held.supplierStatus !== null
-    ? `${name} has a supplier status (${STATUS_WORDS[held.supplierStatus]}): it keeps a supplier, subcontractor or carrier role. Set its supplier status to inactive instead.`
-    : `${name} has supplier kinds: remove them on its supplier record before it loses its supplier, subcontractor or carrier role.`
+    ? said(`${name} has a supplier status (${STATUS_WORDS[held.supplierStatus]}): it keeps a supplier, subcontractor or carrier role. Set its supplier status to inactive instead.`, `${name} ha uno stato da fornitore: tiene il ruolo di fornitore, terzista o corriere. Metti invece il suo stato su «non attivo».`)
+    : said(`${name} has supplier kinds: remove them on its supplier record before it loses its supplier, subcontractor or carrier role.`, `${name} ha dei tipi di fornitore: prima toglili nella sua scheda, poi perde il ruolo.`)
 }

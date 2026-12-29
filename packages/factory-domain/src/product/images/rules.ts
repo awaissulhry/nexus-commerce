@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { sizeShown } from '../sizes/shown'
 
 /**
@@ -144,7 +144,7 @@ export const pictureEditKind = (revision: Pick<RevisionFacts, 'status'> | null):
 /** Why a picture's file, kind, caption, callouts, revision or colourway cannot change, in words, or null. */
 export function pictureChangeRefusal(revision: RevisionFacts | null): string | null {
   if (!pictureFrozen(revision)) return null
-  return `This picture shows version ${revision!.revision}, which is ${revision!.status === 'RELEASED' ? 'released' : 'obsolete'}: it keeps what it shows. Move it or make it the main picture; for a change, add the picture to the draft version.`
+  return said(`This picture shows version ${revision!.revision}, which is ${revision!.status === 'RELEASED' ? 'released' : 'obsolete'}: it keeps what it shows. Move it or make it the main picture; for a change, add the picture to the draft version.`, `Questa immagine mostra la versione ${revision!.revision}, che è ${revision!.status === 'RELEASED' ? 'rilasciata' : 'superata'}: tiene ciò che mostra. Spostala o falla diventare la principale; per una modifica, aggiungi l’immagine alla bozza.`)
 }
 
 /** A picture in the gallery's order (its place, then the oldest first). */
@@ -201,7 +201,7 @@ export function sideHolders<P extends PictureSlot>(pictures: readonly P[], next:
 /** A FRONT or BACK is never a priced file (the floor reads those two: the Owner's rule of 2026-11-30 22:30), in words, or null. */
 export const sideProblem = (view: PictureSide | null | undefined, file: { readonly priced: boolean; readonly originalName: string }): string | null =>
   view !== null && view !== undefined && ONE_PER_SLOT.includes(view) && file.priced
-    ? `The file ${file.originalName} carries prices: it is never the front or the back (the floor reads those). Mark it a detail, or pick another picture.`
+    ? said(`The file ${file.originalName} carries prices: it is never the front or the back (the floor reads those). Mark it a detail, or pick another picture.`, `Il file ${file.originalName} ha dei prezzi: non è mai il davanti o il dietro (li legge il reparto). Segnalo come dettaglio, o scegli un’altra immagine.`)
     : null
 
 /** Why a new order cannot be kept (it must name every picture of the style once), or nothing. */
@@ -217,7 +217,7 @@ export function orderProblems(current: readonly string[], asked: readonly string
 
 /** Why a caption cannot be kept, or null (null clears it). */
 export const captionProblem = (caption: string | null | undefined): string | null =>
-  caption === null || caption === undefined || textOk(caption, CAPTION_MAX) ? null : `A caption has 1 to ${CAPTION_MAX} characters on one line.`
+  caption === null || caption === undefined || textOk(caption, CAPTION_MAX) ? null : said(`A caption has 1 to ${CAPTION_MAX} characters on one line.`, `Una didascalia ha da 1 a ${CAPTION_MAX} caratteri in una riga.`)
 
 // ---- pattern files ------------------------------------------------------------------------------------------------------
 
@@ -240,7 +240,7 @@ export const patternEditKind = (revision: Pick<RevisionFacts, 'status'>): 'DETAI
 export function patternRefusal(kind: PatternFileKind, revision: RevisionFacts): string | null {
   if (!patternFrozen(kind, revision)) return null
   const what = kind === 'PATTERN' ? 'pattern' : 'CAD drawing'
-  return `Version ${revision.revision} is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: its ${what} files are its specification and do not change. Start a new version for a new ${what}; a marker can still be added.`
+  return said(`Version ${revision.revision} is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: its ${what} files are its specification and do not change. Start a new version for a new ${what}; a marker can still be added.`, `La versione ${revision.revision} è ${revision.status === 'RELEASED' ? 'rilasciata' : 'superata'}: questi file non cambiano più. Inizia una versione nuova; un piazzamento si può ancora aggiungere.`)
 }
 
 /** Why the sizes cannot be kept (codes of the style's range, each once; none: every size), or nothing. */
@@ -255,7 +255,7 @@ export const inRangeOrder = (sizes: readonly string[], range: readonly string[])
 
 /** Why a note cannot be kept, or null (null clears it). */
 export const noteProblem = (note: string | null | undefined): string | null =>
-  note === null || note === undefined || textOk(note, PATTERN_NOTE_MAX) ? null : `A note has 1 to ${PATTERN_NOTE_MAX} characters on one line.`
+  note === null || note === undefined || textOk(note, PATTERN_NOTE_MAX) ? null : said(`A note has 1 to ${PATTERN_NOTE_MAX} characters on one line.`, `Una nota ha da 1 a ${PATTERN_NOTE_MAX} caratteri in una riga.`)
 
 /**
  * The type a pattern file is sent with (the files platform takes a CAD pattern only sent in parts: DXF and HP-GL; PDF and

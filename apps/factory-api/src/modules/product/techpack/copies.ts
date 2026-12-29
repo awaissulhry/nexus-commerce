@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { TechPackSection } from '@nexus/factory-domain/product/techpack/rules'
@@ -17,7 +18,7 @@ import type { Reader } from './facts'
 export const TECH_PACK_RECORD = 'StyleRevision'
 export const TECH_PACK_KIND = 'TECH_PACK' as const
 export const TECH_PACK_MAKE = 'product.techpack.make'
-export const NOT_IN_YOUR_ACCESS = 'Not in your access.'
+export const NOT_IN_YOUR_ACCESS = saidAlways('Not in your access.', 'Il tuo accesso non arriva qui.')
 
 /** The parts of a tech pack this person may not read, each with why. */
 export function notAllowedFor(actor: Actor, companyId: string | null): Partial<Record<TechPackSection, string>> {

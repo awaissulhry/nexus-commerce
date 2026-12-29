@@ -1,4 +1,4 @@
-import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CurrencyCode } from '@nexus/factory-domain/core/money'
@@ -104,9 +104,9 @@ async function operationFacts(db: Reader, order: OrderRow) {
 }
 
 function heldToBook(context: OfficeContext, order: OrderRow): string | null {
-  if (!can(actorOf(context), PURCHASING_SUBCONTRACT_COST, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) return 'Booking a workshop charge needs the right to book workshop charges.'
-  if (!seesCost(context)) return 'Booking a workshop charge needs the right to see costs.'
-  if (!COSTED_STATUSES.includes(order.status as SubcontractOrderStatus)) return `The order is ${order.status === 'DRAFT' ? 'a draft' : 'cancelled'}: its work costs nothing (issue it first).`
+  if (!can(actorOf(context), PURCHASING_SUBCONTRACT_COST, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) return said('Booking a workshop charge needs the right to book workshop charges.', 'Per segnare un costo del laboratorio ti serve quel diritto.')
+  if (!seesCost(context)) return said('Booking a workshop charge needs the right to see costs.', 'Per segnare un costo del laboratorio ti serve il diritto di vedere i costi.')
+  if (!COSTED_STATUSES.includes(order.status as SubcontractOrderStatus)) return said(`The order is ${order.status === 'DRAFT' ? 'a draft' : 'cancelled'}: its work costs nothing (issue it first).`, `L’ordine è ${order.status === 'DRAFT' ? 'una bozza: prima emettilo' : 'annullato'}. Il suo lavoro non costa niente.`)
   return null
 }
 

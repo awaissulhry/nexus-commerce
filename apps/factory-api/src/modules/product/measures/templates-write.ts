@@ -1,5 +1,5 @@
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -135,7 +135,7 @@ async function viewOf(db: Reader, record: TemplateRecord, context: RequestContex
     styles: { measured, madeToMeasure },
     profiles,
     editable,
-    refusal: editable ? null : template.companyId === null ? 'A measurement template of every company is changed only by a role over every company.' : 'Your roles do not change the size library of this company.',
+    refusal: editable ? null : template.companyId === null ? said('A measurement template of every company is changed only by a role over every company.', 'Un modello di misure di tutte le società lo cambia solo chi lavora per tutte.') : said('Your roles do not change the size library of this company.', 'Il tuo ruolo non cambia le misure di questa società.'),
   }
 }
 

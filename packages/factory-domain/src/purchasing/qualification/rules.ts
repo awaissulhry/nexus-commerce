@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { cleanNote } from '../../parties/rules'
 import { ITEM_KINDS, type ItemKind } from '../../product/materials/rules'
@@ -112,10 +112,10 @@ export const MOVES = Object.freeze({
 })
 
 export const MOVE_REFUSALS = Object.freeze({
-  suspend: 'Only an approved qualification is suspended.',
-  lift: 'Only a suspended qualification is lifted.',
-  withdraw: 'A refused or withdrawn qualification is final.',
-  change: 'Scope, days and evidence change only while it is pending: a new scope is a new qualification.',
+  suspend: saidAlways('Only an approved qualification is suspended.', 'Si sospende solo una qualifica approvata.'),
+  lift: saidAlways('Only a suspended qualification is lifted.', 'Si riattiva solo una qualifica sospesa.'),
+  withdraw: saidAlways('A refused or withdrawn qualification is final.', 'Una qualifica rifiutata o ritirata non cambia più.'),
+  change: saidAlways('Scope, days and evidence change only while it is pending: a new scope is a new qualification.', 'Per che cosa, da quando e con quali prove cambiano solo finché aspetta: per altre cose fai una qualifica nuova.'),
 })
 
 /** What a planner or a buyer asks: a kind of work, an operation of the library, a kind of material. */

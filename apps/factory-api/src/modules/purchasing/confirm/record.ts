@@ -1,4 +1,4 @@
-import { inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { planAnswer, type AnswerMode, type LineAnswerInput } from '@nexus/factory-domain/purchasing/confirm/answer'
 import { STATUS_WORDS, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
@@ -50,12 +50,12 @@ export function recordProblem(status: PurchaseOrderStatus): string | null {
     case 'SENT':
       return null
     case 'CHANGES_PROPOSED':
-      return "The supplier proposed changes on its link or in the portal: accept or refuse the supplier's changes instead."
+      return said("The supplier proposed changes on its link or in the portal: accept or refuse the supplier's changes instead.", 'Il fornitore ha proposto delle modifiche: accettale o rifiutale.')
     case 'DRAFT':
     case 'PENDING_APPROVAL':
-      return 'The order is not sent yet: send it (or mark it as sent outside the app) first.'
+      return said('The order is not sent yet: send it (or mark it as sent outside the app) first.', 'L’ordine non è ancora partito: prima mandalo (o segna che è partito fuori dal programma).')
     default:
-      return `The order is ${STATUS_WORDS[status]}: only an order waiting for its supplier's answer is confirmed.`
+      return said(`The order is ${STATUS_WORDS[status]}: only an order waiting for its supplier's answer is confirmed.`, 'Si conferma solo un ordine che aspetta la risposta del fornitore: questo non la aspetta.')
   }
 }
 

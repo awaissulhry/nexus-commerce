@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { saidOf, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -110,7 +110,7 @@ async function agreementViews(db: Reader, context: OfficeContext, rows: readonly
     const facts = factsOf(row, days.zone(row.companyId))
     const inForce = inForceOn(byPair.get(`${row.companyId}|${row.partyId}`) ?? [], days.of(row.companyId))
     const writer = may(context, PURCHASING_SUBCONTRACT_TERMS, row)
-    const noWriter = writer ? null : 'You may read these terms; writing them needs the right to write subcontract terms.'
+    const noWriter = writer ? null : said('You may read these terms; writing them needs the right to write subcontract terms.', 'Puoi leggere queste condizioni; per scriverle ti serve quel diritto.')
     const company = companies.get(row.companyId)
     const party = parties.get(row.partyId)
     const file = row.termsFileId ? files.get(row.termsFileId) : undefined
@@ -135,8 +135,8 @@ async function agreementViews(db: Reader, context: OfficeContext, rows: readonly
       actions: {
         edit: noWriter ?? draftHeld(facts),
         delete: noWriter ?? draftHeld(facts),
-        sign: noWriter ?? draftHeld(facts) ?? (row.termsFileId ? null : 'Attach the signed terms first (a file of this revision or of the workshop).'),
-        terminate: noWriter ?? (facts.status === 'SIGNED' ? null : `Revision ${row.revision} is ${facts.status.toLowerCase()}: only the signed revision in force is ended.`),
+        sign: noWriter ?? draftHeld(facts) ?? (row.termsFileId ? null : said('Attach the signed terms first (a file of this revision or of the workshop).', 'Prima allega le condizioni firmate.')),
+        terminate: noWriter ?? (facts.status === 'SIGNED' ? null : said(`Revision ${row.revision} is ${facts.status.toLowerCase()}: only the signed revision in force is ended.`, `Queste condizioni (${row.revision}) non sono in vigore: finiscono solo quelle firmate e in vigore.`)),
       },
     }
   })

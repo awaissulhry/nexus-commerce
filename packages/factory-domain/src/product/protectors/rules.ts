@@ -1,4 +1,4 @@
-import { type BothWords, inWords, type Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import type { MaterialApproval } from '../bom-structure/rules'
 import { sizeShown } from '../sizes/shown'
 
@@ -80,8 +80,8 @@ export const sizesWords = (sizes: readonly string[]): string => (sizes.length ==
 
 /** Why a revision's placement cannot be changed now (a 409 in words before the database's own refusal), or null. */
 export function placementEditRefusal(revision: { readonly revision: number; readonly status: string }, styleStatus: string): string | null {
-  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: its protector placement is frozen. Change it in a new draft version.`
-  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before changing its protector placement.'
+  if (revision.status !== 'DRAFT') return said(`Version ${revision.revision} is ${revision.status.toLowerCase()}: its protector placement is frozen. Change it in a new draft version.`, `La versione ${revision.revision} è ${revision.status === 'RELEASED' ? 'rilasciata' : 'superata'}: i posti delle protezioni non cambiano più. Cambiali in una bozza nuova.`)
+  if (styleStatus === 'ARCHIVED') return said('This style is archived: reactivate it before changing its protector placement.', 'Questo modello è archiviato: prima riattivalo, poi cambia i posti delle protezioni.')
   return null
 }
 

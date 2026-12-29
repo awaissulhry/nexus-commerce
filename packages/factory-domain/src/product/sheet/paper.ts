@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { PpeCategory, ProductType } from '../styles/rules'
 import { sizeShown } from '../sizes/shown'
 
@@ -260,7 +261,7 @@ export function mainMaterialNamesOf(leathers: readonly { readonly name: string }
 }
 
 /** The release gate's own words for the leather check (the screens say it in their words: "No material is chosen", mat.js:49). */
-export const NO_LEATHER_MESSAGE = 'No leather is chosen yet: the product cannot be released. Put its leather in the material list, or choose it in Materials › Main material.'
+export const NO_LEATHER_MESSAGE = saidAlways('No leather is chosen yet: the product cannot be released. Put its leather in the material list, or choose it in Materials › Main material.', 'La pelle non è ancora scelta: il prodotto non si può rilasciare. Mettila nella lista dei materiali, o sceglila in Materiali › Materiale principale.')
 
 /**
  * The leather check (design prod.js:35 prodGaps "No material is chosen" for a PROTECTIVE kind; mat.js:49 "No leather is chosen yet: the

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { isCountryCode } from '../../parties/geo'
 import { decimalOf, decimalText } from '../units/units'
@@ -43,20 +43,20 @@ export const normaliseNetMass = (value: string): string => (/^\d+(?:\.\d+)?$/.te
 export function hsCodeProblem(value: string): string | null {
   if (!HS_CODE.test(value)) return `Expected ${HS_CODE_RULE}.`
   const chapter = Number(value.slice(0, 2))
-  if (chapter < 1 || chapter > 97 || chapter === 77) return `Chapter ${value.slice(0, 2)} is not a chapter of the Harmonized System (01 to 97, without 77).`
+  if (chapter < 1 || chapter > 97 || chapter === 77) return said(`Chapter ${value.slice(0, 2)} is not a chapter of the Harmonized System (01 to 97, without 77).`, `Il capitolo ${value.slice(0, 2)} non è un capitolo dei codici doganali (da 01 a 97, senza il 77).`)
   return null
 }
 
 export function originProblem(value: string): string | null {
-  if (value === 'EU') return 'Name the country of origin (ISO 3166-1, like IT), not the EU.'
-  return isCountryCode(value) ? null : 'Expected a country code of ISO 3166-1 (two letters, like IT).'
+  if (value === 'EU') return said('Name the country of origin (ISO 3166-1, like IT), not the EU.', 'Scrivi il paese di origine (come IT), non l’UE.')
+  return isCountryCode(value) ? null : said('Expected a country code of ISO 3166-1 (two letters, like IT).', 'Qui va il codice di un paese (due lettere, come IT).')
 }
 
 export function netMassProblem(value: string): string | null {
   if (!/^\d+(?:\.\d+)?$/.test(value) || !fitsDecimal(value, NET_MASS_PRECISION, NET_MASS_SCALE)) {
-    return `Expected kilograms with at most ${NET_MASS_PRECISION - NET_MASS_SCALE} digits and ${NET_MASS_SCALE} decimals.`
+    return said(`Expected kilograms with at most ${NET_MASS_PRECISION - NET_MASS_SCALE} digits and ${NET_MASS_SCALE} decimals.`, `Qui vanno dei chili, con al massimo ${NET_MASS_PRECISION - NET_MASS_SCALE} cifre e ${NET_MASS_SCALE} decimali.`)
   }
-  return decimalOf(value, 'netMassKg').gt(0) ? null : 'The net mass of one garment is above 0 kg.'
+  return decimalOf(value, 'netMassKg').gt(0) ? null : said('The net mass of one garment is above 0 kg.', 'Il peso netto di un capo è sopra 0 kg.')
 }
 
 /** The customs fields as stored. */

@@ -1,4 +1,4 @@
-import { type BothWords, inWords, type Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { LOCALES } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
@@ -49,12 +49,12 @@ export type MinutesOutcome = { readonly ok: true; readonly minutes: string } | {
  */
 export function minutesOf(value: string, rounding: Rounding = 'HALF_UP'): MinutesOutcome {
   if (!PLAIN.test(value) || !fitsDecimal(value, MINUTES_PRECISION - MINUTES_SCALE + MINUTES_INPUT_SCALE, MINUTES_INPUT_SCALE)) {
-    return { ok: false, message: `Expected minutes above 0 with at most ${MINUTES_PRECISION - MINUTES_SCALE} digits and ${MINUTES_INPUT_SCALE} decimals.` }
+    return { ok: false, message: said(`Expected minutes above 0 with at most ${MINUTES_PRECISION - MINUTES_SCALE} digits and ${MINUTES_INPUT_SCALE} decimals.`, `Qui vanno dei minuti sopra 0, con al massimo ${MINUTES_PRECISION - MINUTES_SCALE} cifre e ${MINUTES_INPUT_SCALE} decimali.`) }
   }
   const rounded = roundTo(value, { scale: MINUTES_SCALE, rounding })
-  if (rounded.lte(0)) return { ok: false, message: `Standard minutes are above 0 (at ${MINUTES_SCALE} decimals).` }
+  if (rounded.lte(0)) return { ok: false, message: said(`Standard minutes are above 0 (at ${MINUTES_SCALE} decimals).`, 'I minuti standard sono sopra 0.') }
   const text = decimalText(rounded)
-  if (!fitsDecimal(text, MINUTES_PRECISION, MINUTES_SCALE)) return { ok: false, message: `At most ${MINUTES_PRECISION - MINUTES_SCALE} digits before the point.` }
+  if (!fitsDecimal(text, MINUTES_PRECISION, MINUTES_SCALE)) return { ok: false, message: said(`At most ${MINUTES_PRECISION - MINUTES_SCALE} digits before the point.`, `Al massimo ${MINUTES_PRECISION - MINUTES_SCALE} cifre prima della virgola.`) }
   return { ok: true, minutes: text }
 }
 
@@ -93,8 +93,8 @@ export const MAX_INSTRUCTIONS = 4000
 
 function textProblem(value: string | null, max: number): string | null {
   if (value === null) return null
-  if (value.trim() !== value || value === '') return 'Expected text without leading or trailing spaces.'
-  return value.length > max ? `At most ${max} characters.` : null
+  if (value.trim() !== value || value === '') return said('Expected text without leading or trailing spaces.', 'Qui va un testo senza spazi all’inizio e alla fine.')
+  return value.length > max ? said(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) : null
 }
 
 export function namesProblems(names: LocalisedNames | null, at = 'nameI18n'): Issue[] {
@@ -116,9 +116,9 @@ export function operationProblems(operation: OperationFields): Issue[] {
     if (message) issues.push({ path, message })
   }
   if (!OPERATION_CODE.test(operation.code)) add('code', `Expected ${OPERATION_CODE_RULE}.`)
-  add('name', operation.name.trim() === '' ? 'Name the operation.' : textProblem(operation.name, 200))
+  add('name', operation.name.trim() === '' ? said('Name the operation.', 'Dai un nome all’operazione.') : textProblem(operation.name, 200))
   issues.push(...namesProblems(operation.nameI18n))
-  if (!(WORK_CENTRE_KINDS as readonly string[]).includes(operation.workCentreKind)) add('workCentreKind', `Expected one of ${WORK_CENTRE_KINDS.join(', ')}.`)
+  if (!(WORK_CENTRE_KINDS as readonly string[]).includes(operation.workCentreKind)) add('workCentreKind', said(`Expected one of ${WORK_CENTRE_KINDS.join(', ')}.`, `Scegli uno di questi: ${WORK_CENTRE_KINDS.join(', ')}.`))
   add('machineType', textProblem(operation.machineType, 60))
   add('skill', textProblem(operation.skill, 60))
   add('instructions', textProblem(operation.instructions, MAX_INSTRUCTIONS))
@@ -188,5 +188,5 @@ export function changeOperation(current: OperationFields, patch: OperationPatch,
 
 /** Why a step cannot be made from this operation now, or null: an archived operation is in no new routing step. */
 export function operationUseRefusal(operation: { readonly code: string; readonly status: OperationStatus }): string | null {
-  return operation.status === 'ACTIVE' ? null : `Operation ${operation.code} is archived: reactivate it, or choose another.`
+  return operation.status === 'ACTIVE' ? null : said(`Operation ${operation.code} is archived: reactivate it, or choose another.`, `L’operazione ${operation.code} è archiviata: riattivala, o scegline un’altra.`)
 }

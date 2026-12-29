@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { isBusinessDate } from '../../core/time'
 import { QUANTITY_SCALE } from '../../product/units/units'
 import { Dec, parseDecimal, type Decimal } from '../../tax/decimal'
@@ -142,5 +142,5 @@ export function scheduleChecks(lines: readonly LineSchedule[], today: string): D
  */
 export function scheduledEditProblem(line: { readonly seq: number; readonly deliveries: number }, change: { readonly quantity: boolean; readonly uom: boolean; readonly needDate: boolean }): string | null {
   if (line.deliveries === 0 || !(change.quantity || change.uom || change.needDate)) return null
-  return `Line ${line.seq} is split into ${line.deliveries} deliveries: its quantity, unit and need date are theirs. Change the delivery schedule, or clear it first.`
+  return said(`Line ${line.seq} is split into ${line.deliveries} deliveries: its quantity, unit and need date are theirs. Change the delivery schedule, or clear it first.`, `La riga ${line.seq} arriva in ${line.deliveries} consegne: quantità, unità e giorno sono i loro. Cambia le consegne, o prima toglile.`)
 }

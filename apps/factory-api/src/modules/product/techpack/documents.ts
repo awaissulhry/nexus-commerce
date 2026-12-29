@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -55,8 +55,8 @@ import { makeFacts, notAllowedFor, shutTechPackCopies, TECH_PACK_KIND, TECH_PACK
 
 /** owr-s4-7s: the make's refusals in the design's words. */
 export const MAKE_WORDS = Object.freeze({
-  ARCHIVED: 'This product is archived. No new PDF is made of it.',
-  NO_RIGHT: 'Only the production manager or the owner makes a PDF.',
+  ARCHIVED: saidAlways('This product is archived. No new PDF is made of it.', 'Questo prodotto è archiviato: non si fa più un PDF nuovo.'),
+  NO_RIGHT: saidAlways('Only the production manager or the owner makes a PDF.', 'Un PDF lo fanno solo il responsabile della produzione o il titolare.'),
 })
 
 const KIND = TECH_PACK_KIND

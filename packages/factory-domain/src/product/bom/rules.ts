@@ -1,4 +1,4 @@
-import { type BothWords, inWords, type Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import type { ItemKind, MaterialStatus } from '../materials/rules'
 import type { MasterStatus } from '../sizes/rules'
 import type { StyleStatus } from '../styles/rules'
@@ -154,7 +154,7 @@ export const nextSeq = (lines: readonly { readonly seq: number }[]): number => (
 
 export function wastageProblem(value: string): string | null {
   const wastage = decimalOf(value, 'wastagePct')
-  if (wastage.isNegative() || wastage.gt(MAX_WASTAGE_PCT)) return `Wastage is 0 to ${MAX_WASTAGE_PCT} %.`
+  if (wastage.isNegative() || wastage.gt(MAX_WASTAGE_PCT)) return said(`Wastage is 0 to ${MAX_WASTAGE_PCT} %.`, `Lo scarto va da 0 a ${MAX_WASTAGE_PCT} %.`)
   return null
 }
 
@@ -162,13 +162,13 @@ export function wastageProblem(value: string): string | null {
 export function hideYieldProblem(value: string | null): string | null {
   if (value === null) return null
   const yieldPct = decimalOf(value, 'plannedHideYieldPct')
-  if (yieldPct.lte(0) || yieldPct.gt(100)) return 'The planned hide yield is above 0 and at most 100 %.'
+  if (yieldPct.lte(0) || yieldPct.gt(100)) return said('The planned hide yield is above 0 and at most 100 %.', 'La resa prevista della pelle è sopra 0 e al massimo 100 %.')
   return null
 }
 
 const unitProblem = (uom: Uom, material: BomMaterial): string | null =>
   baseFactor(uom, material.units) === null
-    ? `${material.code} does not convert ${unitShort(uom, 'en')} to its base unit ${unitShort(material.units.baseUom, 'en')}: use ${unitList(convertibleUnits(material.units), 'en')}.`
+    ? said(`${material.code} does not convert ${unitShort(uom, 'en')} to its base unit ${unitShort(material.units.baseUom, 'en')}: use ${unitList(convertibleUnits(material.units), 'en')}.`, `${material.code} non si converte da ${unitShort(uom, 'it')} a ${unitShort(material.units.baseUom, 'it')}, la sua unità di base: usa ${unitList(convertibleUnits(material.units), 'it')}.`)
     : null
 
 /**
@@ -245,8 +245,8 @@ export function planLine(current: BomLineFields | null, change: LineChange, mate
   const colourOf = new Map(material.colours.map((colour) => [colour.id, colour]))
   const colourProblem = (itemColourId: string, chosen: boolean): string | null => {
     const colour = colourOf.get(itemColourId)
-    if (!colour) return `Not a colour of ${material.code}.`
-    if (chosen && colour.status !== 'ACTIVE') return `Colour ${colour.code} of ${material.code} is archived.`
+    if (!colour) return said(`Not a colour of ${material.code}.`, `${material.code} non ha questo colore.`)
+    if (chosen && colour.status !== 'ACTIVE') return said(`Colour ${colour.code} of ${material.code} is archived.`, `Il colore ${colour.code} di ${material.code} è archiviato.`)
     return null
   }
   const colourDependent = change.colourDependent ?? current?.colourDependent ?? false
@@ -332,7 +332,7 @@ export function planLine(current: BomLineFields | null, change: LineChange, mate
 export function routingSeqProblem(routingSeq: number | null, steps: readonly { readonly seq: number }[]): string | null {
   if (routingSeq === null) return null
   if (!steps.some((step) => step.seq === routingSeq)) {
-    return steps.length === 0 ? 'This version has no routing yet: add its operations first, then say which one uses the line.' : `Step ${routingSeq} is not in this version's routing: choose one of its steps (${steps.map((step) => step.seq).join(', ')}).`
+    return steps.length === 0 ? said('This version has no routing yet: add its operations first, then say which one uses the line.', 'Questa versione non ha ancora un ciclo: prima aggiungi le operazioni, poi di’ quale usa la riga.') : said(`Step ${routingSeq} is not in this version's routing: choose one of its steps (${steps.map((step) => step.seq).join(', ')}).`, `La fase ${routingSeq} non è nel ciclo di questa versione: scegline una (${steps.map((step) => step.seq).join(', ')}).`)
   }
   return null
 }
@@ -444,15 +444,15 @@ export function bomIssues(lines: readonly BomLineData[], style: BomStyle, materi
 
 /** Why the BOM of this revision cannot be changed now (a 409), or null. */
 export function editRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: its BOM is frozen. Copy it into a new draft to change it.`
-  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before changing its BOM.'
+  if (revision.status !== 'DRAFT') return said(`Version ${revision.revision} is ${revision.status.toLowerCase()}: its BOM is frozen. Copy it into a new draft to change it.`, `La versione ${revision.revision} è ${revision.status === 'RELEASED' ? 'rilasciata' : 'superata'}: la sua distinta non cambia più. Per cambiarla copiala in una bozza nuova.`)
+  if (styleStatus === 'ARCHIVED') return said('This style is archived: reactivate it before changing its BOM.', 'Questo modello è archiviato: prima riattivalo, poi cambia la sua distinta.')
   return null
 }
 
 /** Why this revision cannot be released now (a 409; the BOM's blockers come on top), or null. */
 export function releaseRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: only a draft is released.`
-  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before releasing a version.'
+  if (revision.status !== 'DRAFT') return said(`Version ${revision.revision} is ${revision.status.toLowerCase()}: only a draft is released.`, `La versione ${revision.revision} non è una bozza: si rilascia solo una bozza.`)
+  if (styleStatus === 'ARCHIVED') return said('This style is archived: reactivate it before releasing a version.', 'Questo modello è archiviato: prima riattivalo, poi rilascia una versione.')
   return null
 }
 
@@ -461,9 +461,9 @@ export function releaseRefusal(revision: { readonly revision: number; readonly s
  * only while the style is not active (an active style is sold from it: release its replacement instead).
  */
 export function obsoleteRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status === 'OBSOLETE') return `Version ${revision.revision} is obsolete already.`
+  if (revision.status === 'OBSOLETE') return said(`Version ${revision.revision} is obsolete already.`, `La versione ${revision.revision} è già superata.`)
   if (revision.status === 'RELEASED' && styleStatus === 'ACTIVE') {
-    return `Version ${revision.revision} is the active style's current specification: release the version that replaces it, or archive the style first.`
+    return said(`Version ${revision.revision} is the active style's current specification: release the version that replaces it, or archive the style first.`, `La versione ${revision.revision} è quella in uso: prima rilascia quella che la sostituisce, o archivia il modello.`)
   }
   return null
 }

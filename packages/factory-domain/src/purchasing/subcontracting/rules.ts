@@ -1,5 +1,5 @@
 import { inBoth, type CheckResult } from '../../core/overrides'
-import { inWords, type Issue } from '../../core/errors'
+import { saidAlways, said, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, toMinorUnits, UNIT_PRICE, type CurrencyCode, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { decimalOf } from '../../product/units/units'
@@ -165,16 +165,16 @@ export interface OrderFacts {
 /** Why the order cannot be issued now, in words (empty: it can). */
 export function issueProblems(facts: OrderFacts): string[] {
   const problems: string[] = []
-  if (facts.status !== 'DRAFT') problems.push(`The order is ${statusWords(facts.status)}; only a draft is issued.`)
-  if (facts.operations.length === 0) problems.push('The order has no operation: pick what the workshop does from the work order’s routing.')
+  if (facts.status !== 'DRAFT') problems.push(said(`The order is ${statusWords(facts.status)}; only a draft is issued.`, 'L’ordine non è una bozza: si emette solo una bozza.'))
+  if (facts.operations.length === 0) problems.push(said('The order has no operation: pick what the workshop does from the work order’s routing.', 'L’ordine non ha un’operazione: scegli dal ciclo dell’ordine di lavoro che cosa fa il laboratorio.'))
   for (const operation of facts.operations) {
-    if (decimalOf(operation.pricePerPiece, 'pricePerPiece').isZero()) problems.push(`Line ${operation.seq}${operation.code ? ` (${operation.code})` : ''} has no fee per piece: type it before the order goes to the workshop.`)
+    if (decimalOf(operation.pricePerPiece, 'pricePerPiece').isZero()) problems.push(said(`Line ${operation.seq}${operation.code ? ` (${operation.code})` : ''} has no fee per piece: type it before the order goes to the workshop.`, `La riga ${operation.seq}${operation.code ? ` (${operation.code})` : ''} non ha il prezzo al pezzo: scrivilo prima di mandare l’ordine al laboratorio.`))
   }
-  if (facts.expectedBackDate === null) problems.push('The order has no return date: say when the goods are due back.')
-  if (!isCurrencyCode(facts.currency)) problems.push('The order has no valid currency.')
-  if (!facts.workshopActive) problems.push('The workshop is not active (blocked or archived): no work is sent to it.')
-  if (!facts.locationActive) problems.push('The workshop’s stock location is archived: choose its active one.')
-  if (!(WORK_ORDER_STATES as readonly string[]).includes(facts.workOrderStatus)) problems.push(`The work order is ${facts.workOrderStatus}; work is sent out only for a released or running one.`)
+  if (facts.expectedBackDate === null) problems.push(said('The order has no return date: say when the goods are due back.', 'L’ordine non dice quando torna la merce: scrivi il giorno.'))
+  if (!isCurrencyCode(facts.currency)) problems.push(said('The order has no valid currency.', 'L’ordine non ha una valuta giusta.'))
+  if (!facts.workshopActive) problems.push(said('The workshop is not active (blocked or archived): no work is sent to it.', 'Il laboratorio non è attivo (bloccato o archiviato): non gli si manda lavoro.'))
+  if (!facts.locationActive) problems.push(said('The workshop’s stock location is archived: choose its active one.', 'Il posto del laboratorio è archiviato: scegli quello attivo.'))
+  if (!(WORK_ORDER_STATES as readonly string[]).includes(facts.workOrderStatus)) problems.push(said(`The work order is ${facts.workOrderStatus}; work is sent out only for a released or running one.`, 'L’ordine di lavoro non è rilasciato né in corso: fuori si manda solo il lavoro di un ordine rilasciato o in corso.'))
   return problems
 }
 
@@ -190,60 +190,60 @@ export const ISSUE_OVERRIDE_CODES = Object.freeze({ fee: 'SUBCONTRACT_NO_FEE', d
 export function issueChecks(facts: OrderFacts, options: { readonly supplierOverride: boolean }): { readonly hard: string[]; readonly warnings: CheckResult[] } {
   const hard: string[] = []
   const warnings: CheckResult[] = []
-  if (facts.status !== 'DRAFT') hard.push(`The order is ${statusWords(facts.status)}; only a draft is issued.`)
-  if (facts.operations.length === 0) hard.push('The order has no operation: pick what the workshop does from the work order’s routing.')
+  if (facts.status !== 'DRAFT') hard.push(said(`The order is ${statusWords(facts.status)}; only a draft is issued.`, 'L’ordine non è una bozza: si emette solo una bozza.'))
+  if (facts.operations.length === 0) hard.push(said('The order has no operation: pick what the workshop does from the work order’s routing.', 'L’ordine non ha un’operazione: scegli dal ciclo dell’ordine di lavoro che cosa fa il laboratorio.'))
   const noFee = facts.operations.filter((operation) => decimalOf(operation.pricePerPiece, 'pricePerPiece').isZero())
   if (noFee.length > 0) {
     const lines = noFee.map((operation) => `Line ${operation.seq}${operation.code ? ` (${operation.code})` : ''}`).join(', ')
     warnings.push({ code: ISSUE_OVERRIDE_CODES.fee, ...inBoth(`${lines} ${noFee.length === 1 ? 'has' : 'have'} no fee per piece: the fee follows (the workshop’s invoice is booked as its fee).`, `${lines.replace(/\bLine /g, 'Riga ')} ${noFee.length === 1 ? 'non ha' : 'non hanno'} un prezzo per capo: arriva dopo (la fattura del laboratorio si registra come suo prezzo).`), overridable: true })
   }
   if (facts.expectedBackDate === null) warnings.push({ code: ISSUE_OVERRIDE_CODES.date, ...inBoth('The order has no return date: the date is agreed later (set it on the order, or the workshop proposes one).', 'L’ordine non ha un giorno di rientro: si decide dopo (scrivilo nell’ordine, o lo propone il laboratorio).'), overridable: true })
-  if (!isCurrencyCode(facts.currency)) hard.push('The order has no valid currency.')
+  if (!isCurrencyCode(facts.currency)) hard.push(said('The order has no valid currency.', 'L’ordine non ha una valuta giusta.'))
   if (!facts.workshopActive) {
     if (facts.workshopOnHold && options.supplierOverride) warnings.push({ code: ISSUE_OVERRIDE_CODES.standing, ...inBoth('The workshop is on hold, blocked or inactive as a supplier: no work goes to it without a reason.', 'Il laboratorio come fornitore è sospeso, bloccato o non attivo: senza un motivo non riceve lavoro.'), overridable: true })
-    else hard.push('The workshop is not active (blocked or archived): no work is sent to it.')
+    else hard.push(said('The workshop is not active (blocked or archived): no work is sent to it.', 'Il laboratorio non è attivo (bloccato o archiviato): non gli si manda lavoro.'))
   }
-  if (!facts.locationActive) hard.push('The workshop’s stock location is archived: choose its active one.')
-  if (!(WORK_ORDER_STATES as readonly string[]).includes(facts.workOrderStatus)) hard.push(`The work order is ${facts.workOrderStatus}; work is sent out only for a released or running one.`)
+  if (!facts.locationActive) hard.push(said('The workshop’s stock location is archived: choose its active one.', 'Il posto del laboratorio è archiviato: scegli quello attivo.'))
+  if (!(WORK_ORDER_STATES as readonly string[]).includes(facts.workOrderStatus)) hard.push(said(`The work order is ${facts.workOrderStatus}; work is sent out only for a released or running one.`, 'L’ordine di lavoro non è rilasciato né in corso: fuori si manda solo il lavoro di un ordine rilasciato o in corso.'))
   return { hard, warnings }
 }
 
 /** What left for the workshop has no way back in the app but its receipt: the words say so, and what to do. */
-const SENT_OUT_WORDS = 'Part of the kit or the pieces are out already, and what was sent cannot be called back in the app yet. Receive it instead.'
+const SENT_OUT_WORDS = saidAlways('Part of the kit or the pieces are out already, and what was sent cannot be called back in the app yet. Receive it instead.', 'Una parte del kit o i pezzi sono già usciti, e ciò che è uscito non si può ancora richiamare: segna invece il ritorno.')
 const somethingOut = (facts: Pick<OrderFacts, 'operations' | 'kitLines'>): boolean => facts.kitLines.some((line) => line.status === 'SENT') || facts.operations.some((operation) => operation.piecesSent > 0)
 
 /** Why an issued order cannot go back to draft now (empty: it can). */
 export function reopenProblems(facts: Pick<OrderFacts, 'status' | 'operations' | 'kitLines'>): string[] {
-  if (facts.status !== 'ISSUED') return [`The order is ${statusWords(facts.status)}; only an issued order goes back to draft.`]
+  if (facts.status !== 'ISSUED') return [said(`The order is ${statusWords(facts.status)}; only an issued order goes back to draft.`, 'In bozza torna solo un ordine emesso.')]
   if (somethingOut(facts)) return [SENT_OUT_WORDS]
   return []
 }
 
 /** Why the order cannot be cancelled now (empty: it can). */
 export function cancelProblems(facts: Pick<OrderFacts, 'status' | 'operations' | 'kitLines'>): string[] {
-  if (facts.status !== 'DRAFT' && facts.status !== 'ISSUED') return [`The order is ${statusWords(facts.status)}; only a draft or an issued order whose goods never left is cancelled.`]
+  if (facts.status !== 'DRAFT' && facts.status !== 'ISSUED') return [said(`The order is ${statusWords(facts.status)}; only a draft or an issued order whose goods never left is cancelled.`, 'Si annulla solo una bozza, o un ordine emesso la cui merce non è mai partita.')]
   if (somethingOut(facts)) return [SENT_OUT_WORDS]
   return []
 }
 
 /** Why the order cannot be closed now (empty: it can). */
 export function closeProblems(facts: Pick<OrderFacts, 'status'>): string[] {
-  return facts.status === 'RECEIVED' ? [] : [`The order is ${statusWords(facts.status)}; it is closed once every piece is back.`]
+  return facts.status === 'RECEIVED' ? [] : [said(`The order is ${statusWords(facts.status)}; it is closed once every piece is back.`, 'L’ordine si chiude quando sono tornati tutti i pezzi.')]
 }
 
 /** Why the kit or pieces cannot go out now (empty: they can). */
 export function sendProblems(facts: Pick<OrderFacts, 'status' | 'workOrderStatus' | 'locationActive'>): string[] {
   const problems: string[] = []
-  if (!OUT_STATUSES.includes(facts.status)) problems.push(`The order is ${statusWords(facts.status)}; the kit goes out once the order is issued, and until every piece is back.`)
-  if (!(WORK_ORDER_STATES as readonly string[]).includes(facts.workOrderStatus)) problems.push(`The work order is ${facts.workOrderStatus}; nothing is sent out for it now.`)
-  if (!facts.locationActive) problems.push('The workshop’s stock location is archived.')
+  if (!OUT_STATUSES.includes(facts.status)) problems.push(said(`The order is ${statusWords(facts.status)}; the kit goes out once the order is issued, and until every piece is back.`, 'Il kit esce quando l’ordine è emesso, e finché non sono tornati tutti i pezzi.'))
+  if (!(WORK_ORDER_STATES as readonly string[]).includes(facts.workOrderStatus)) problems.push(said(`The work order is ${facts.workOrderStatus}; nothing is sent out for it now.`, 'L’ordine di lavoro non è rilasciato né in corso: ora non si manda niente.'))
+  if (!facts.locationActive) problems.push(said('The workshop’s stock location is archived.', 'Il posto del laboratorio è archiviato.'))
   return problems
 }
 
 /** Why goods cannot be received back now (empty: they can). `piecesBack`: the receipt reports pieces, not only material. */
 export function receiveProblems(facts: Pick<OrderFacts, 'status'>, piecesBack: boolean): string[] {
-  if (piecesBack && !RECEIVING_STATUSES.includes(facts.status)) return [`The order is ${statusWords(facts.status)}; pieces come back only once something went out and until every piece is back.`]
-  if (!piecesBack && !RECEIVING_STATUSES.includes(facts.status) && facts.status !== 'RECEIVED') return [`The order is ${statusWords(facts.status)}; material comes back only from an order whose kit went out.`]
+  if (piecesBack && !RECEIVING_STATUSES.includes(facts.status)) return [said(`The order is ${statusWords(facts.status)}; pieces come back only once something went out and until every piece is back.`, 'I pezzi tornano solo dopo che qualcosa è uscito, e finché non sono tornati tutti.')]
+  if (!piecesBack && !RECEIVING_STATUSES.includes(facts.status) && facts.status !== 'RECEIVED') return [said(`The order is ${statusWords(facts.status)}; material comes back only from an order whose kit went out.`, 'Il materiale torna solo da un ordine il cui kit è uscito.')]
   return []
 }
 

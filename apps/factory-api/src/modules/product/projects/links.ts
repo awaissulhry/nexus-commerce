@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -120,7 +120,7 @@ export async function linkInCommand(tools: CommandTools, actor: Actor, project: 
     refuse('ALREADY_LINKED', `${at}/recordId`)
   }
   const note = ask.note && ask.note.trim() !== '' ? ask.note.trim() : null
-  if (note !== null && (note.length > PROJECT_LIMITS.linkNote || /[\u0000-\u001f\u007f]/.test(note))) badBody(at === 'body' ? 'note' : `${at.slice('body/'.length)}/note`, `The note is one line of up to ${PROJECT_LIMITS.linkNote} characters.`)
+  if (note !== null && (note.length > PROJECT_LIMITS.linkNote || /[\u0000-\u001f\u007f]/.test(note))) badBody(at === 'body' ? 'note' : `${at.slice('body/'.length)}/note`, said(`The note is one line of up to ${PROJECT_LIMITS.linkNote} characters.`, `La nota è una riga di al massimo ${PROJECT_LIMITS.linkNote} caratteri.`))
   const id = newId()
   const createdById = tools.context.audience === 'office' ? tools.context.actorId : null
   await tools.tx.projectLink.create({ data: { id, projectId: project.id, recordType: type, recordId: ask.recordId, key, note, createdAt: tools.now, createdById }, select: { id: true } })
@@ -158,7 +158,7 @@ export async function linkMany(caller: CommandCaller, projectId: string, body: {
   const { context, actor, row: seen } = await managedProject(caller, projectId)
   assertOpen(seen.status)
   const ids = [...new Set(body.recordIds)]
-  if (ids.length === 0 || ids.length > PROJECT_LIMITS.bulk) badBody('recordIds', `Pick 1 to ${PROJECT_LIMITS.bulk} records.`)
+  if (ids.length === 0 || ids.length > PROJECT_LIMITS.bulk) badBody('recordIds', said(`Pick 1 to ${PROJECT_LIMITS.bulk} records.`, `Scegli da 1 a ${PROJECT_LIMITS.bulk} schede.`))
   const { result } = await command(caller, { name: 'projects.linkMany', idempotencyKey, input: { projectId, ...body, recordIds: ids } }, async (tools) => {
     const row = await projectOr404(tools.tx, projectId)
     const linked: { recordId: string; linkId: string; label: string }[] = []

@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 
 /**
  * Colour and size variants of one material (B-W2b-328; SCM-186: "W1 treats each trim colour and size as its own material";
@@ -84,9 +84,9 @@ export interface VariantFacts {
 
 /** Why a line (or a lot) of this colour may not name the variant, in words; null when it may. */
 export function lineVariantProblem(variant: VariantFacts | null, code: string, itemCode: string, lineColourId: string | null): string | null {
-  if (!variant) return `${itemCode} has no variant ${code}.`
-  if (variant.status !== 'ACTIVE') return `Variant ${code} of ${itemCode} is archived: choose an active one.`
-  if (variant.itemColourId !== null && variant.itemColourId !== lineColourId) return `Variant ${code} of ${itemCode} is of another colour than the line.`
+  if (!variant) return said(`${itemCode} has no variant ${code}.`, `${itemCode} non ha la variante ${code}.`)
+  if (variant.status !== 'ACTIVE') return said(`Variant ${code} of ${itemCode} is archived: choose an active one.`, `La variante ${code} di ${itemCode} è archiviata: scegline una attiva.`)
+  if (variant.itemColourId !== null && variant.itemColourId !== lineColourId) return said(`Variant ${code} of ${itemCode} is of another colour than the line.`, `La variante ${code} di ${itemCode} è di un altro colore rispetto alla riga.`)
   return null
 }
 

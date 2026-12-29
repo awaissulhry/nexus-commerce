@@ -1,4 +1,4 @@
-import { type BothWords, inWords } from '../../core/errors'
+import { saidAlways, said, type BothWords, inWords } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import { isUuid } from '../../core/ids'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
@@ -228,7 +228,7 @@ export interface HoldFacts {
 }
 
 /** The words of a supplier that is not an approved source of the material (BLOCKS F1). */
-export const notApprovedWords = (supplierName: string, materialCode: string): string => `${supplierName} is not an approved source of ${materialCode}: pick one of its sources, or add this supplier to them first.`
+export const notApprovedWords = (supplierName: string, materialCode: string): string => said(`${supplierName} is not an approved source of ${materialCode}: pick one of its sources, or add this supplier to them first.`, `${supplierName} non è una fonte approvata di ${materialCode}: scegli una delle sue fonti, oppure prima aggiungi questo fornitore.`)
 
 export const notApprovedWordsIt = (supplierName: string, materialCode: string): string => `${supplierName} non è una fonte approvata di ${materialCode}: scegli una delle sue fonti, oppure prima aggiungi questo fornitore.`
 
@@ -260,13 +260,13 @@ export const REQUEST_WARNINGS = ['SUPPLIER_PROSPECT', 'NO_PRICE', 'ORDER_BY_PASS
 export type RequestWarningCode = (typeof REQUEST_WARNINGS)[number]
 
 export const WARNING_WORDS: Readonly<Record<RequestWarningCode, string>> = Object.freeze({
-  SUPPLIER_PROSPECT: 'The supplier is a prospect: the order can be drafted, not sent, until it is active.',
-  NO_PRICE: 'No price on record for this supplier: the buyer types it on the order before sending it.',
-  ORDER_BY_PASSED: 'The day to order by has passed: the goods may come after the need date.',
-  NO_LEAD_TIME: 'No lead time on record: the day to order by is the need date itself.',
-  SOURCE_UNIT_NOT_CONVERTED: "The material no longer converts the supplier's unit: bought in the material's own purchase unit.",
-  SOURCE_NOT_APPROVED: 'The supplier is not an approved source of the material: it is drafted only with a reason.',
-  SUPPLIER_NOT_ACTIVE: 'The supplier is on hold, blocked or inactive: it is drafted only with a reason.',
+  SUPPLIER_PROSPECT: saidAlways('The supplier is a prospect: the order can be drafted, not sent, until it is active.', 'Il fornitore è ancora un potenziale fornitore: l’ordine si può preparare, ma parte solo quando è attivo.'),
+  NO_PRICE: saidAlways('No price on record for this supplier: the buyer types it on the order before sending it.', 'Per questo fornitore non c’è un prezzo: chi compra lo scrive nell’ordine prima di mandarlo.'),
+  ORDER_BY_PASSED: saidAlways('The day to order by has passed: the goods may come after the need date.', 'Il giorno entro cui ordinare è passato: la merce può arrivare dopo il giorno in cui serve.'),
+  NO_LEAD_TIME: saidAlways('No lead time on record: the day to order by is the need date itself.', 'Non ci sono giorni di consegna: il giorno entro cui ordinare è quello in cui serve.'),
+  SOURCE_UNIT_NOT_CONVERTED: saidAlways("The material no longer converts the supplier's unit: bought in the material's own purchase unit.", 'Il materiale non si converte più nell’unità del fornitore: si compra nella sua unità d’acquisto.'),
+  SOURCE_NOT_APPROVED: saidAlways('The supplier is not an approved source of the material: it is drafted only with a reason.', 'Il fornitore non è una fonte approvata del materiale: si prepara solo con un motivo.'),
+  SUPPLIER_NOT_ACTIVE: saidAlways('The supplier is on hold, blocked or inactive: it is drafted only with a reason.', 'Il fornitore è in sospeso, bloccato o non attivo: si prepara solo con un motivo.'),
 })
 
 // ---- the queue --------------------------------------------------------------------------------------------------------

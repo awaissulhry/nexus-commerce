@@ -1,4 +1,4 @@
-import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { refuseWhatStands } from '@nexus/factory-domain/core/take-back'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -82,7 +82,7 @@ async function assertGoes(tools: CommandTools, context: OfficeContext, order: Or
   const checks = overridesOf(context, order, facts, checksOf(facts, today, lacks).checks, outside)
   if (checks.hard.length > 0 || (!outside && !facts.contact?.email)) throw refusal(checks.checks, lacks)
   if (!outside && !(await companyMailReady(tx, order.companyId))) {
-    const words = 'No mail can go from this company yet: order by WhatsApp or by phone, or save it for later.'
+    const words = said('No mail can go from this company yet: order by WhatsApp or by phone, or save it for later.', 'Da questa società non può ancora partire una mail: ordina con WhatsApp o per telefono, o salvalo per dopo.')
     throw new DomainError('conflict', words, [{ path: 'refusal/NO_MAILBOX', message: words }])
   }
   // How it was placed is what the person pressed: it needs no second yes.
@@ -98,7 +98,7 @@ async function yesFirst(tools: CommandTools, orderId: string, askerId: string): 
   const asks = await wouldAsk(tools.tx, orderId, askerId, tools.now)
   if (!asks) return null
   if (asks.namesYou) {
-    const words = 'A rule wants a second person to say yes to this order, and it names only you: ask somebody else to order it, or change the rule.'
+    const words = said('A rule wants a second person to say yes to this order, and it names only you: ask somebody else to order it, or change the rule.', 'Una regola vuole il sì di una seconda persona, e dice solo il tuo nome: fallo ordinare da un altro, o cambia la regola.')
     throw new DomainError('conflict', words, [{ path: 'refusal/NO_APPROVER', message: words }])
   }
   return { approver: asks.approver?.name ?? null }

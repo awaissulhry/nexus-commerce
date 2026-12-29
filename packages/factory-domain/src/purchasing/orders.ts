@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { type BothWords, inWords, type Issue } from '../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../core/errors'
 import { fitsDecimal, QUANTITY, toMinorUnits, UNIT_PRICE, type CurrencyCode, type MinorUnits } from '../core/money'
 import { isBusinessDate, type BusinessDate } from '../core/time'
 import { addDays, hidesFor } from '../planning/buy'
@@ -332,16 +332,16 @@ export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonl
 export function draftProblem(status: PurchaseOrderStatus): string | null {
   if (status === 'DRAFT') return null
   // B-W2b-305: nothing in an order changes while it waits for its yes.
-  if (status === 'PENDING_APPROVAL') return 'The order waits for a yes before it is sent: take the request back to change it.'
-  return `The order is ${STATUS_WORDS[status]}: its lines and terms change only while it is a draft.`
+  if (status === 'PENDING_APPROVAL') return said('The order waits for a yes before it is sent: take the request back to change it.', 'L’ordine aspetta un sì prima di partire: per cambiarlo ritira la richiesta.')
+  return said(`The order is ${STATUS_WORDS[status]}: its lines and terms change only while it is a draft.`, 'L’ordine non è più una bozza: le righe e le condizioni cambiano solo in bozza.')
 }
 
 /** A new confirm link goes only to an order waiting for its supplier. */
 export function newLinkProblem(status: PurchaseOrderStatus): string | null {
   if (status === 'SENT') return null
-  if (status === 'DRAFT') return 'The order is not sent yet: send it.'
-  if (status === 'CHANGES_PROPOSED') return "The supplier proposed changes: accept or refuse the supplier's changes first (refused, the order waits for a new link)."
-  return `The order is ${STATUS_WORDS[status]}: it waits for no confirmation, so it gets no new link.`
+  if (status === 'DRAFT') return said('The order is not sent yet: send it.', 'L’ordine non è ancora partito: mandalo.')
+  if (status === 'CHANGES_PROPOSED') return said("The supplier proposed changes: accept or refuse the supplier's changes first (refused, the order waits for a new link).", 'Il fornitore ha proposto delle modifiche: prima accettale o rifiutale (se le rifiuti, l’ordine aspetta un link nuovo).')
+  return said(`The order is ${STATUS_WORDS[status]}: it waits for no confirmation, so it gets no new link.`, 'L’ordine non aspetta una conferma: non serve un link nuovo.')
 }
 
 /**
@@ -357,15 +357,15 @@ export function cancelProblem(status: PurchaseOrderStatus): string | null {
     case 'DECLINED':
       return null
     case 'CHANGES_PROPOSED':
-      return "The supplier proposed changes to this order: accept or refuse the supplier's changes first (refused, the order can be cancelled)."
+      return said("The supplier proposed changes to this order: accept or refuse the supplier's changes first (refused, the order can be cancelled).", 'Il fornitore ha proposto delle modifiche a questo ordine: prima accettale o rifiutale (se le rifiuti, poi l’ordine si può annullare).')
     case 'CONFIRMED':
-      return 'The supplier confirmed this order: it is a contract now. Agree any change with the supplier; a confirmed order is not cancelled here.'
+      return said('The supplier confirmed this order: it is a contract now. Agree any change with the supplier; a confirmed order is not cancelled here.', 'Il fornitore ha confermato questo ordine: ora è un contratto. Mettiti d’accordo con lui per ogni modifica; un ordine confermato non si annulla qui.')
     case 'PARTLY_RECEIVED':
     case 'RECEIVED':
-      return 'Goods were received against this order: it is closed, never cancelled.'
+      return said('Goods were received against this order: it is closed, never cancelled.', 'Per questo ordine è già arrivata merce: si chiude, non si annulla.')
     case 'CLOSED':
     case 'CANCELLED':
-      return `The order is ${STATUS_WORDS[status]} already.`
+      return said(`The order is ${STATUS_WORDS[status]} already.`, `L’ordine è già ${status === 'CANCELLED' ? 'annullato' : 'chiuso'}.`)
   }
 }
 
