@@ -53,7 +53,7 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
   }
   const open = useCallback(async () => {
     key.current = newIdempotencyKey()
-    setState({ sites: [], siteId: '', choices: null, supplier: null, supplierQ: '', itemQ: '', asking: null, answered: false, lines: [], paper: '', word: '', note: null, keep: false, photos: [], busy: false, problem: null })
+    setState({ sites: [], siteId: '', choices: null, supplier: null, supplierQ: '', itemQ: '', asking: null, answered: false, lines: [], paper: '', word: '', note: null, shown: null, keep: false, photos: [], busy: false, problem: null })
     try {
       const sites = await listSites(api, companyId)
       const siteId = sites[0]?.id ?? ''
@@ -163,14 +163,19 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
         onLine: (lineKey, next) => change({ lines: next === null ? state.lines.filter((line) => line.key !== lineKey) : state.lines.map((line) => (line.key === lineKey ? { ...line, ...next } : line)) }),
         onDraft: change,
         onPhoto: (fileId) => {
-          // Opened in the press itself, so that no browser stops the new page.
-          const page = window.open('', '_blank')
+          if (state.shown?.id === fileId) return setState((current) => (current ? { ...current, shown: null } : current))
           photoAddress(api, fileId).then(
-            (address) => (page ? (page.location.href = address) : undefined),
-            () => {
-              page?.close()
-              toast(t('readFailed'), 'danger')
-            },
+            (url) => setState((current) => (current?.note?.photos.includes(fileId) ? { ...current, shown: { id: fileId, url } } : current)),
+            () => toast(t('readFailed'), 'danger'),
+          )
+        },
+        // Its address lives for a minute: a new one for the file.
+        onPhotoUndrawn: () => {
+          const shown = state.shown
+          if (!shown) return
+          photoAddress(api, shown.id).then(
+            (url) => setState((current) => (current?.shown?.id === shown.id ? { ...current, shown: { id: shown.id, url, undrawn: true } } : current)),
+            () => toast(t('readFailed'), 'danger'),
           )
         },
         onPhotos: (photos) => change({ photos }),
