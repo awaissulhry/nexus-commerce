@@ -213,7 +213,7 @@ export function priceListPdfFingerprint(input: PriceListPdfInput): string {
 /** The mail that carries the kept PDF (the person's own message, else these words). */
 export function priceListMail(input: { readonly language: DocumentLanguage; readonly code: string; readonly name: string; readonly revision: number; readonly message: string | null }): { readonly subject: string; readonly body: string } {
   if (input.language === 'it') {
-    return { subject: `Listino prezzi ${input.code} - ${input.name}`, body: input.message?.trim() ? input.message.trim() : `Buongiorno,\n\nin allegato il nostro listino prezzi ${input.code} (versione ${input.revision}).` }
+    return { subject: `Listino prezzi ${input.code}`, body: input.message?.trim() ? input.message.trim() : `Buongiorno,\n\nin allegato il nostro listino prezzi ${input.code} (versione ${input.revision}).` }
   }
-  return { subject: `Price list ${input.code} - ${input.name}`, body: input.message?.trim() ? input.message.trim() : `Hello,\n\nplease find attached our price list ${input.code} (version ${input.revision}).` }
+  return { subject: `Price list ${input.code}`, body: input.message?.trim() ? input.message.trim() : `Hello,\n\nplease find attached our price list ${input.code} (version ${input.revision}).` }
 }

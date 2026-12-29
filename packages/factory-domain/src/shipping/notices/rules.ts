@@ -77,9 +77,9 @@ export interface NoticeParcel {
 
 export interface NoticeInput {
   readonly locale: NoticeLocale
-  readonly companyName: string
-  readonly shipmentNumber: string
-  /** The order as the customer names it (its PO, its own number); null: the mail names the shipment. Never the office's number. */
+  /** The delivery note's legal number (DDT), when there is one. Never the office's number of the shipment. */
+  readonly deliveryNote: string | null
+  /** The order as the customer names it (its PO, its own number); null: the mail names no number. Never the office's. */
   readonly customerRef: string | null
   readonly carrierName: string | null
   readonly manualTrackingNumber: string | null
@@ -89,34 +89,35 @@ export interface NoticeInput {
 
 const WORDS = {
   en: {
-    subject: (reference: string, company: string) => `Your order ${reference} is on its way - ${company}`,
+    subject: (reference: string) => `Your order${reference} is on its way`,
     hello: 'Hello,',
-    left: (reference: string) => `your order ${reference} has left us.`,
+    left: (reference: string) => `your order${reference} has left us.`,
     carrier: (name: string) => `Carrier: ${name}`,
     expected: (day: string) => `Expected delivery: ${day}`,
     tracking: 'Tracking number',
     parcel: (seq: number, of: number) => `Parcel ${seq} of ${of}`,
     contents: 'Contents',
     pieces: (count: number) => (count === 1 ? '1 piece' : `${count} pieces`),
-    shipment: (number: string) => `Our shipment ${number}`,
+    note: (number: string) => `Delivery note: ${number}`,
+    follow: 'Track the parcel',
     thanks: 'Thank you.',
   },
   it: {
-    subject: (reference: string, company: string) => `Il vostro ordine ${reference} è in viaggio - ${company}`,
+    subject: (reference: string) => `Il vostro ordine${reference} è in viaggio`,
     hello: 'Gentile cliente,',
-    left: (reference: string) => `il vostro ordine ${reference} è partito.`,
+    left: (reference: string) => `il vostro ordine${reference} è partito.`,
     carrier: (name: string) => `Vettore: ${name}`,
     expected: (day: string) => `Consegna prevista: ${day}`,
     tracking: 'Numero di tracciamento',
     parcel: (seq: number, of: number) => `Collo ${seq} di ${of}`,
     contents: 'Contenuto',
     pieces: (count: number) => (count === 1 ? '1 capo' : `${count} capi`),
-    shipment: (number: string) => `Nostra spedizione ${number}`,
+    note: (number: string) => `DDT: ${number}`,
+    follow: 'Seguite il pacco',
     thanks: 'Grazie.',
   },
 } as const
 
-const escape = (value: string): string => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /** The day as the customer reads it (Rome's day, written out in their language). */
 function dayWords(at: Date, locale: NoticeLocale): string {
@@ -124,40 +125,39 @@ function dayWords(at: Date, locale: NoticeLocale): string {
   return new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year!, month! - 1, day!)))
 }
 
-/** The notice's subject and its text and HTML bodies (the footer is the caller's: the company's legal lines). */
-export function noticeMail(input: NoticeInput): { readonly subject: string; readonly text: string; readonly html: string } {
+/** A mail names the order as the customer does; without a number of its own it names none. */
+const named = (customerRef: string | null): string => (customerRef?.trim() ? ` ${customerRef.trim()}` : '')
+
+/**
+ * The notice's subject and its text (the page around it, the signature and the company's legal lines are the caller's). `follow`: the carrier's page,
+ * when all parcels have one and the same or there is one parcel; its line in the text is the mail's button.
+ */
+export function noticeMail(input: NoticeInput): { readonly subject: string; readonly text: string; readonly follow: string | null } {
   const words = WORDS[input.locale]
-  const reference = input.customerRef ?? input.shipmentNumber
+  const reference = named(input.customerRef)
+  const pages = [...new Set(input.parcels.map((parcel) => (parcel.trackingNumber ? trackingPageOf(parcel.trackingUrl) : null)))]
+  const follow = pages.length === 1 ? pages[0]! : null
   const lines: string[] = [words.hello, '', words.left(reference), '']
   if (input.carrierName) lines.push(words.carrier(input.carrierName))
   if (input.expectedDeliveryAt) lines.push(words.expected(dayWords(input.expectedDeliveryAt, input.locale)))
+  if (input.deliveryNote) lines.push(words.note(input.deliveryNote))
   if (input.manualTrackingNumber) lines.push(`${words.tracking}: ${input.manualTrackingNumber}`)
-  const html: string[] = [`<p>${escape(words.hello)}</p>`, `<p>${escape(lines[2]!)}</p>`, `<ul>${lines.slice(4).map((line) => `<li>${escape(line)}</li>`).join('')}</ul>`]
+  if (follow) lines.push('', `${words.follow}: ${follow}`)
   for (const parcel of input.parcels) {
     const page = trackingPageOf(parcel.trackingUrl)
     lines.push('', words.parcel(parcel.seq, input.parcels.length))
-    const block: string[] = []
-    if (parcel.trackingNumber) {
-      lines.push(`${words.tracking}: ${parcel.trackingNumber}${page ? ` - ${page}` : ''}`)
-      block.push(`${escape(words.tracking)}: ${page ? `<a href="${escape(page)}">${escape(parcel.trackingNumber)}</a>` : escape(parcel.trackingNumber)}`)
-    }
+    if (parcel.trackingNumber) lines.push(`${words.tracking}: ${parcel.trackingNumber}${page && !follow ? ` - ${page}` : ''}`)
     if (parcel.contents.length > 0) {
       lines.push(`${words.contents}:`)
-      const items: string[] = []
       for (const item of parcel.contents) {
         const count = item.sizes.reduce((sum, entry) => sum + entry.quantity, 0)
         const sizes = item.sizes.map((entry) => `${sizeOnPaper(entry.size, input.locale)} × ${entry.quantity}`).join(', ')
-        const line = `${item.style} · ${item.colour}: ${sizes} (${words.pieces(count)})`
-        lines.push(`- ${line}`)
-        items.push(`<li>${escape(line)}</li>`)
+        lines.push(`- ${item.style} · ${item.colour}: ${sizes} (${words.pieces(count)})`)
       }
-      block.push(`${escape(words.contents)}:<ul>${items.join('')}</ul>`)
     }
-    html.push(`<p><strong>${escape(words.parcel(parcel.seq, input.parcels.length))}</strong><br>${block.join('<br>')}</p>`)
   }
-  lines.push('', words.shipment(input.shipmentNumber), '', words.thanks, input.companyName)
-  html.push(`<p>${escape(words.shipment(input.shipmentNumber))}</p>`, `<p>${escape(words.thanks)}<br>${escape(input.companyName)}</p>`)
-  return { subject: words.subject(reference, input.companyName).slice(0, 200), text: lines.join('\n'), html: html.join('') }
+  lines.push('', words.thanks)
+  return { subject: words.subject(reference).slice(0, 200), text: lines.join('\n'), follow }
 }
 
 // ---- it did not leave after all --------------------------------------------------------------------------------------------------------
@@ -178,22 +178,22 @@ export function toldItLeft(mails: readonly { readonly to: readonly string[]; rea
 
 const BACK = {
   en: {
-    subject: (reference: string, company: string) => `Your order ${reference} has not left yet - ${company}`,
-    lines: (reference: string) => ['Hello,', `we told you that your order ${reference} has left us. That was too early: it is still here.`, 'We write to you again when it goes.'],
+    subject: (reference: string) => `Your order${reference} has not left yet`,
+    lines: (reference: string) => ['Hello,', `we told you that your order${reference} has left us. That was too early: it is still here.`, 'We write to you again when it goes.'],
     thanks: 'Sorry for the trouble.',
   },
   it: {
-    subject: (reference: string, company: string) => `Il vostro ordine ${reference} non è ancora partito - ${company}`,
-    lines: (reference: string) => ['Gentile cliente,', `vi abbiamo scritto che il vostro ordine ${reference} è partito. Era troppo presto: è ancora qui.`, 'Vi scriviamo di nuovo quando parte.'],
+    subject: (reference: string) => `Il vostro ordine${reference} non è ancora partito`,
+    lines: (reference: string) => ['Gentile cliente,', `vi abbiamo scritto che il vostro ordine${reference} è partito. Era troppo presto: è ancora qui.`, 'Vi scriviamo di nuovo quando parte.'],
     thanks: 'Ci scusiamo per il disagio.',
   },
 } as const
 
 /** The short mail to who was told that it left (the footer is the caller's). Never why, never a person of ours. */
-export function takenBackMail(input: Pick<NoticeInput, 'locale' | 'companyName' | 'shipmentNumber' | 'customerRef'>): { readonly subject: string; readonly text: string } {
+export function takenBackMail(input: Pick<NoticeInput, 'locale' | 'customerRef'>): { readonly subject: string; readonly text: string } {
   const words = BACK[input.locale]
-  const reference = input.customerRef ?? input.shipmentNumber
-  return { subject: words.subject(reference, input.companyName).slice(0, 200), text: [...words.lines(reference).flatMap((line) => [line, '']), words.thanks, input.companyName].join('\n') }
+  const reference = named(input.customerRef)
+  return { subject: words.subject(reference).slice(0, 200), text: [...words.lines(reference).flatMap((line) => [line, '']), words.thanks].join('\n') }
 }
 
 /** The notice's language: the contact's, else the customer's, else the order's, else Italian. */

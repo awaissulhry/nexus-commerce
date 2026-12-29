@@ -90,12 +90,12 @@ export function decisionProblem(status: string): string | null {
 
 const ACCEPTED_MAIL = {
   it: {
-    subject: (number: string) => `Ordine di acquisto ${number}: modifiche accettate`,
+    subject: (number: string) => `Ordine ${number}: modifiche accettate`,
     hello: (name: string | null) => (name ? `Gentile ${name},` : 'Gentile fornitore,'),
     body: (number: string) => `abbiamo accettato le modifiche che ci avete proposto: l'ordine ${number} è confermato come da vostra proposta. Grazie.`,
   },
   en: {
-    subject: (number: string) => `Purchase order ${number}: changes accepted`,
+    subject: (number: string) => `Order ${number}: changes accepted`,
     hello: (name: string | null) => (name ? `Dear ${name},` : 'Dear supplier,'),
     body: (number: string) => `we accepted the changes you proposed: purchase order ${number} is confirmed as you proposed it. Thank you.`,
   },

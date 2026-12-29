@@ -155,7 +155,7 @@ describe('B-TH-279 / B-TH-098: the request mails and the new-message notice as e
   it('"Ask for info" for the German customer: English until German is read, the German draft with the tick (recorded)', async () => {
     const plain = await owner.post('/templates/mail/events/request.need_info/fill', { recordType: 'Inquiry', recordId: germanRequest })
     expect(plain.status, JSON.stringify(plain.body)).toBe(200)
-    expect(plain.body).toMatchObject({ language: 'en', source: 'CODE', read: false, fellBack: true, subject: 'Your request 7: we need one more thing' })
+    expect(plain.body).toMatchObject({ language: 'en', source: 'CODE', read: false, fellBack: true, subject: 'Your request 7: a question' })
     expect(plain.body.words.en).toContain('German')
     expect(plain.body.missing).toEqual(['question'])
     const ticked = await owner.post('/templates/mail/events/request.need_info/fill', { recordType: 'Inquiry', recordId: germanRequest, sendUnread: true })

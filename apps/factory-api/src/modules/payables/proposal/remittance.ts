@@ -62,8 +62,8 @@ const dayOf = (value: Date | null): string => (value === null ? '' : value.toISO
 function mailOf(language: 'it' | 'en', company: string, invoices: readonly { number: string; issueDate: Date }[], paidOn: string, reference: string) {
   const list = invoices.map((invoice) => `- ${invoice.number} (${dayOf(invoice.issueDate)})`).join('\n')
   return language === 'it'
-    ? { subject: `Avviso di pagamento — ${company} — ${paidOn}`, body: `Buongiorno,\n\nvi comunichiamo il pagamento delle fatture seguenti, con bonifico del ${paidOn} (riferimento banca: ${reference}):\n${list}\n\nCordiali saluti,\n${company}` }
-    : { subject: `Remittance advice — ${company} — ${paidOn}`, body: `Hello,\n\nwe let you know that the invoices below were paid by bank transfer on ${paidOn} (bank reference: ${reference}):\n${list}\n\nKind regards,\n${company}` }
+    ? { subject: `Abbiamo pagato le vostre fatture: ${paidOn}`, body: `Buongiorno,\n\nvi comunichiamo il pagamento delle fatture seguenti, con bonifico del ${paidOn} (riferimento banca: ${reference}):\n${list}\n\nCordiali saluti,\n${company}` }
+    : { subject: `We paid your invoices: ${paidOn}`, body: `Hello,\n\nwe let you know that the invoices below were paid by bank transfer on ${paidOn} (bank reference: ${reference}):\n${list}\n\nKind regards,\n${company}` }
 }
 
 /** After a proposal is recorded paid: one remittance per supplier, while the company's switch is on. */

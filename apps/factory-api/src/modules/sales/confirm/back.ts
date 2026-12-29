@@ -140,8 +140,8 @@ async function closeMoneyPlan(tools: CommandTools, order: OrderRow) {
 }
 
 const MAIL = Object.freeze({
-  en: (number: string, money: boolean) => ({ subject: `Your order ${number} is waiting for our yes again`, body: `Your order ${number} is waiting for our yes again. The confirmation we sent you does not count for now.${money ? ' Please do not pay the deposit yet.' : ''} You hear from us as soon as it is confirmed.` }),
-  it: (number: string, money: boolean) => ({ subject: `Il vostro ordine ${number} è di nuovo in attesa della nostra conferma`, body: `Il vostro ordine ${number} è di nuovo in attesa della nostra conferma. La conferma che vi abbiamo mandato per ora non vale.${money ? ' Vi preghiamo di non pagare ancora l’acconto.' : ''} Vi scriviamo appena è confermato.` }),
+  en: (number: string, money: boolean) => ({ subject: `Your order ${number}: not confirmed yet`, body: `Your order ${number} is waiting for our yes again. The confirmation we sent you does not count for now.${money ? ' Please do not pay the deposit yet.' : ''} You hear from us as soon as it is confirmed.` }),
+  it: (number: string, money: boolean) => ({ subject: `Il vostro ordine ${number}: non ancora confermato`, body: `Il vostro ordine ${number} è di nuovo in attesa della nostra conferma. La conferma che vi abbiamo mandato per ora non vale.${money ? ' Vi preghiamo di non pagare ancora l’acconto.' : ''} Vi scriviamo appena è confermato.` }),
 })
 
 /** The short mail to the addresses that had the order's paper; false: no mail can go now (the person tells the customer). */

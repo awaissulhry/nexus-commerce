@@ -33,6 +33,7 @@ import type { SendBody, WithdrawBody } from './contract'
 import { visibleExport } from './exports'
 import { layoutUsedOf, monthGatesOpen, monthOfRow, refusePayroll, requireMonthGates, type ExportRow } from './store'
 import { DOWNLOAD_ACTION, exportById } from './views'
+import { doorWords } from '@nexus/factory-domain/email/doors'
 
 /**
  * The file travels by a secure link (B-W2b-54; MES-274; GDPR art. 32; design people.payroll pop-up "Send to the labour consultant"):
@@ -167,7 +168,7 @@ export async function sendExport(request: FastifyRequest, exportId: string, body
 async function mimeOf(email: EmailRuntime, caller: CommandCaller, row: ClaimedOutbound, said: { readonly body: string; readonly link: string }, senderName: string | null): Promise<string> {
   const company = await companyLegalOf(caller, row.companyId)
   const locale = row.locale === 'en' ? 'en' : 'it'
-  const mail = compose({ template: 'thread.message', body: cleanBody(said.body), link: said.link, senderName, companyName: row.identity.displayName, attachmentNames: [] }, { locale, company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) })
+  const mail = compose({ template: 'thread.message', body: cleanBody(said.body), link: said.link, linkLabel: doorWords('people.payroll_link', row.locale === 'en' ? 'en' : 'it'), senderName, companyName: row.identity.displayName, attachmentNames: [] }, { locale, company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) })
   return buildMime({ id: row.id, from: { name: row.fromName, address: row.fromAddress }, to: row.to, cc: row.cc, replyTo: null, subject: row.subject, messageId: row.emailMessageId, inReplyTo: null, references: [], date: serverClock.now(), text: mail.text, html: mail.html, automatic: false })
 }
 

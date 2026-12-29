@@ -1,4 +1,4 @@
-import { mailLink, mailText, mailWords } from './page'
+import { mailLines, mailLink, mailPage, mailText, mailWords } from './page'
 import { describe, expect, it } from 'vitest'
 import { compose, formatExpiry } from './compose'
 import { attachClock } from '../documents/model'
@@ -313,5 +313,55 @@ describe('one look for every mail (./page)', () => {
     expect(mail(url).html).toContain('>Look and answer</a>')
     expect(mail(url).text).toContain(url)
     expect(mail(null).html).not.toContain('Look and answer')
+  })
+})
+
+describe('how every mail looks', () => {
+  const page = mailPage(mailText('Hello,'))
+
+  it('names its own ground and letters on the elements, so a mail program that drops the style sheet or darkens the page leaves it readable', () => {
+    const bare = page.replace(/<style>.*?<\/style>/, '')
+    expect(bare).toMatch(/<div class="m-page" style="[^"]*background:#ffffff;color:#222222/)
+    expect(page).toContain('prefers-color-scheme:dark')
+    expect(page).toContain('width=device-width')
+  })
+
+  it('a button is high enough for a finger, and a long word goes on in a second line', () => {
+    const style = /<a class="m-button"[^>]*style="([^"]*)"/.exec(mailLink('https://factory.example/l', 'Open'))![1]!
+    const [, padding] = /padding:(\d+)px/.exec(style)!
+    const [, line] = /line-height:(\d+)px/.exec(style)!
+    expect(Number(padding) * 2 + Number(line)).toBeGreaterThanOrEqual(44)
+    expect(page).toContain('overflow-wrap:break-word')
+  })
+
+  it('a sum and its currency stay together; lines with a mark are a list, their words escaped', () => {
+    expect(mailText('Total: € 1.234.567,89, or 12,50 EUR and 40 %.')).toContain('€\u00a01.234.567,89, or 12,50\u00a0EUR and 40\u00a0%.')
+    expect(mailText('Papers:\n- Invoice\n- <b>List</b>\nThank you.')).toBe(
+      '<p style="margin:0 0 4px">Papers:</p><ul style="margin:0 0 12px;padding-left:20px"><li style="margin:0 0 4px">Invoice</li><li style="margin:0 0 4px">&lt;b&gt;List&lt;/b&gt;</li></ul><p style="margin:0 0 12px">Thank you.</p>',
+    )
+  })
+
+  it('a row of a list is a way only when the sender made its address; a stranger’s address in a row stays words', () => {
+    const ours = 'https://factory.example/l/approve#key=a'
+    const html = mailWords(`Two wait:\n- PO-1: ${ours}\n- PO-2: https://evil.example/x`, null, [ours])
+    expect(html).toContain(`<a href="${ours}"`)
+    expect(html).toContain('>PO-1</a>')
+    expect(html).not.toContain('href="https://evil.example')
+  })
+
+  it('a summary: the line with the door is the one button, how to stop it stands small at the end, and no other line can be either', () => {
+    const at = { door: 'https://factory.example/w/A/home/today', stop: 'https://factory.example/w/A/home/notifications' }
+    const html = mailLines(['Yesterday.', '', '• Shipped: 4', 'Order of: https://evil.example/x', `Open Today: ${at.door}`, `Change or stop this e-mail: ${at.stop}`], at)
+    expect(html.match(/<a /g)).toHaveLength(2)
+    expect(html).toContain('>Open Today</a>')
+    expect(html.indexOf(at.stop)).toBeGreaterThan(html.indexOf(at.door))
+    expect(html).toContain('>Change or stop this e-mail</a>')
+    expect(html).not.toContain('href="https://evil.example')
+  })
+
+  it('is signed once: words that end with the company’s name get no second signature', () => {
+    const sign = (body: string) => compose({ template: 'thread.message', body, senderName: 'Anna Esempio', companyName: 'Officina Demo', attachmentNames: [], link: null }, { locale: 'en', company: COMPANY, privacyUrl: PRIVACY }).text
+    expect(sign('The invoice.\n\nAnna Esempio\nOfficina Demo').match(/Officina Demo/g)!.length).toBe(sign('x').match(/Officina Demo/g)!.length)
+    expect(sign('The invoice.')).toContain('Anna Esempio\nOfficina Demo')
   })
 })

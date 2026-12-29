@@ -24,6 +24,7 @@ import { linkSessionOf, linkUnavailable } from '../../platform/links/authenticat
 import { DEPOSIT_COLUMNS, instructionsFor, type DepositRow } from '../sales/deposits/deposits'
 import { assertMay, officeContextOf } from './store'
 import { companyZone } from '../../core/zones'
+import { doorWords } from '@nexus/factory-domain/email/doors'
 
 /**
  * The customer's deposit page by link (DEPOSIT_INFO; Q12 (a): an acconto paid by bank transfer; design 02-sections:
@@ -256,7 +257,7 @@ export async function deliverLinkMail(runtime: EmailRuntime, caller: CommandCall
         }))
         const company = await companyLegalOf(caller, row.companyId)
         const mail = compose(
-          { template: 'thread.message', body: cleanBody(said.body), link: said.link, senderName: message.authorName, companyName: row.identity.displayName, attachmentNames: [] },
+          { template: 'thread.message', body: cleanBody(said.body), link: said.link, linkLabel: doorWords('paper.payment', localeOf(row.locale)), senderName: message.authorName, companyName: row.identity.displayName, attachmentNames: [] },
           { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(runtime.webOrigin, row.companyId) },
         )
         return buildMime({

@@ -53,7 +53,7 @@ function jobMail(locale: Locale, input: { readonly companyName: string; readonly
   const due = input.due ? shortDay(input.due, locale) : null
   if (locale === 'it') {
     return {
-      subject: `Lavorazione ${input.number} da accettare — ${input.companyName}`,
+      subject: `Lavorazione ${input.number}: accettate?`,
       body: [
         `Buongiorno,`,
         ``,
@@ -66,7 +66,7 @@ function jobMail(locale: Locale, input: { readonly companyName: string; readonly
     }
   }
   return {
-    subject: `Job ${input.number} to accept — ${input.companyName}`,
+    subject: `Job ${input.number}: can you do it?`,
     body: [
       `Hello,`,
       ``,

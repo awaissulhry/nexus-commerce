@@ -53,9 +53,7 @@ function lineText(line: ClaimMailLine, it: boolean): string {
 export function claimMail(input: ClaimMailInput): { readonly subject: string; readonly body: string } {
   const it = input.language === 'it'
   const ddt = input.supplierDdtNumber ? (it ? ` (vs. DDT ${input.supplierDdtNumber})` : ` (your delivery note ${input.supplierDdtNumber})`) : ''
-  const subject = it
-    ? `${input.kind === 'RETURN' ? 'Reso merce e reclamo' : 'Reclamo'} ${input.number}${ddt}`
-    : `${input.kind === 'RETURN' ? 'Goods returned and claim' : 'Claim'} ${input.number}${ddt}`
+  const subject = `${input.kind === 'RETURN' ? (it ? 'Reso e reclamo' : 'Return and claim') : it ? 'Reclamo' : 'Claim'} ${input.number}`
   const greeting = input.recipientName ? (it ? `Gentile ${input.recipientName},` : `Dear ${input.recipientName},`) : it ? 'Buongiorno,' : 'Hello,'
   const own = input.message?.trim() ? input.message.trim() : null
   if (own) return { subject, body: [greeting, own, it ? 'Cordiali saluti' : 'Kind regards'].join('\n\n') }

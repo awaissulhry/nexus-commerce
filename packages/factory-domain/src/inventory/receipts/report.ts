@@ -190,7 +190,8 @@ export function discrepancyReport(input: DiscrepancyReportInput): DiscrepancyRep
 export function discrepancyReportMail(input: { readonly language: DocumentLanguage; readonly receiptNumber: string; readonly supplierDdtNumber: string | null; readonly count: number; readonly recipientName: string | null; readonly message: string | null }): { readonly subject: string; readonly body: string } {
   const it = input.language === 'it'
   const ddt = input.supplierDdtNumber ? (it ? ` (vs. DDT ${input.supplierDdtNumber})` : ` (your delivery note ${input.supplierDdtNumber})`) : ''
-  const subject = it ? `Difformità della consegna ${input.receiptNumber}${ddt}` : `Delivery discrepancies ${input.receiptNumber}${ddt}`
+  const theirs = input.supplierDdtNumber
+  const subject = it ? (theirs ? `Difformità: vostro DDT ${theirs}` : `Difformità: consegna ${input.receiptNumber}`) : theirs ? `Differences: your delivery note ${theirs}` : `Differences: delivery ${input.receiptNumber}`
   const greeting = input.recipientName ? (it ? `Gentile ${input.recipientName},` : `Dear ${input.recipientName},`) : it ? 'Buongiorno,' : 'Hello,'
   const standard = it
     ? `in allegato la segnalazione ${input.count === 1 ? 'della difformità riscontrata' : `delle ${input.count} difformità riscontrate`} alla consegna ${input.receiptNumber}${ddt}. Vi chiediamo di risponderci indicando come intendete procedere.`

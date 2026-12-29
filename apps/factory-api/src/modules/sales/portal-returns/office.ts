@@ -129,7 +129,7 @@ export function claimMail(locale: Locale, input: { readonly companyName: string;
   const until = toUtcIso(input.expiresAt).slice(0, 10)
   if (locale === 'it') {
     return {
-      subject: `Segnala un problema — ${input.label} — ${input.companyName}`,
+      subject: `Qualcosa non va? ${input.label}`,
       body: [
         'Buongiorno,',
         '',
@@ -141,7 +141,7 @@ export function claimMail(locale: Locale, input: { readonly companyName: string;
     }
   }
   return {
-    subject: `Report a problem — ${input.label} — ${input.companyName}`,
+    subject: `Something wrong? ${input.label}`,
     body: ['Hello,', '', `If something about ${input.label} is not right, ask for a return or report a quality problem, with photos, from this link:`, url, '', `The link works until ${until} and is for you only: please do not forward it.`].join('\n'),
   }
 }

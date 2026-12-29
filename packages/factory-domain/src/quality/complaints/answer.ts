@@ -273,7 +273,7 @@ export function letterFingerprintText(letter: EightDReport): string {
 
 /** The subject of the mail that carries the letter. */
 export const letterMailSubject = (language: DocumentLanguage, number: string, customerRef: string | null): string =>
-  language === 'it' ? `Risposta al reclamo ${number}${customerRef ? ` (Vs. rif. ${customerRef})` : ''}` : `Answer to your complaint ${number}${customerRef ? ` (your reference ${customerRef})` : ''}`
+  language === 'it' ? `Risposta al vostro reclamo ${customerRef?.trim() || number}` : `Answer to your complaint ${customerRef?.trim() || number}`
 
 /** The mail's own words (the letter is attached as a PDF). */
 export const letterMailBody = (language: DocumentLanguage, recipient: string | null, number: string): string =>

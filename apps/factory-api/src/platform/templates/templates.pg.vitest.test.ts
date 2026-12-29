@@ -154,7 +154,7 @@ describe('e-mail templates (PLT-232)', () => {
     expect(offered.body.events.map((entry: Json) => entry.event)).toEqual(['service.status_changed', 'shipping.tracking_link', 'request.received', 'request.need_info', 'request.declined', 'thread.message_posted'])
     const made = await owner.post('/templates/mail', { companyId: companyA, event: 'service.status_changed', language: 'it' })
     expect(made.status, JSON.stringify(made.body)).toBe(201)
-    expect(made.body.template).toMatchObject({ companyId: companyA, revision: 1, status: 'DRAFT', subject: 'Pratica di assistenza {{case.number}}: {{case.status}}' })
+    expect(made.body.template).toMatchObject({ companyId: companyA, revision: 1, status: 'DRAFT', subject: 'Assistenza {{case.number}}: {{case.status}}' })
     const bad = await owner.put(`/templates/mail/${made.body.template.id}`, { version: made.body.template.version, body: 'Gentile {{contact.name}}, il suo ordine {{order.number}}.' })
     expect(bad.status).toBe(400)
     const saved = await owner.put(`/templates/mail/${made.body.template.id}`, { version: made.body.template.version, subject: '{{company.name}} · pratica {{case.number}}', body: 'Gentile {{contact.name}},\nla pratica {{case.number}} è {{case.status}}.\n\n{{message}}\n\n{{company.legalName}}' })

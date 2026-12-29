@@ -80,7 +80,7 @@ describe('trusted levels and the payment received notice (FIN-113, FIN-128)', ()
 
   it('tells the customer what arrived and what it paid, in its language', () => {
     const it_ = paymentNoticeMail({ language: 'it', companyName: 'Test Atelier', customerName: 'Cliente Prova', currency: 'EUR', amount: 123450, receivedOn: '2026-11-14', placed: [{ number: 'FT-2026-00001', amount: 100000 }], unplaced: 23450 })
-    expect(it_.subject).toBe('Pagamento ricevuto - Test Atelier')
+    expect(it_.subject).toBe('Abbiamo ricevuto il vostro pagamento')
     expect(it_.body).toContain('1.234,50 EUR in data 14/11/2026')
     expect(it_.body).toContain('- FT-2026-00001: 1.000,00 EUR')
     expect(it_.body).toContain('234,50 EUR restano a Vostro credito.')

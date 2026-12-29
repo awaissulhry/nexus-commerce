@@ -22,6 +22,7 @@ import { TRACKING_MAIL_TEMPLATE } from './template'
 import { assertNoPayByLink, LinkRefusedError } from '../../../platform/links/pay'
 import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
+import { liveDdts } from '../../sales/portal-orders/store'
 
 /**
  * Makes tracking links of a shipment (B-W2b-170; LOG-062; SHIPMENT_TRACK × Shipment): one per address it is mailed to, or
@@ -117,7 +118,8 @@ async function mailFactsOf(caller: CommandCaller, shipment: ShipmentHeader, to: 
     const templates = new Map(await Promise.all(TEMPLATE_LANGUAGES.map(async (language) => [language, await mailTemplateOf(client, caller.factoryContext, { companyId: shipment.companyId, event: 'shipping.tracking_link', language })] as const)))
     const contactIds = to.flatMap((recipient) => (recipient.contactId ? [recipient.contactId] : []))
     const contacts = [...templates.values()].some(Boolean) && contactIds.length > 0 ? await client.partyContact.findMany({ where: { id: { in: contactIds } }, select: { id: true, name: true } }) : []
-    return { order, company, companyName: company?.tradeName ?? company?.legalName ?? '', partyLanguage: party?.language ?? null, templates, contactNames: new Map(contacts.map((contact) => [contact.id, contact.name])) }
+    const deliveryNote = (await liveDdts(client, [shipment.id])).get(shipment.id)?.number ?? null
+    return { order, deliveryNote, company, companyName: company?.tradeName ?? company?.legalName ?? '', partyLanguage: party?.language ?? null, templates, contactNames: new Map(contacts.map((contact) => [contact.id, contact.name])) }
   })
 }
 
@@ -131,7 +133,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
     const input = {
       locale: localeFor(recipient),
       companyName: facts.companyName,
-      shipmentNumber: current.number,
+      deliveryNote: facts.deliveryNote,
       // th-backend-g step 1 (§0.5): the mail names the customer's own order number ("#12"), never the office's SO-… series (its
       // reference first when it gave one; the delivery note's legal number when the order has no number of its own yet).
       orderNumber: customerRefOf('ORDER', facts.order?.customerSeq ?? null),

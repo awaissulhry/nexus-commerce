@@ -212,19 +212,18 @@ describe('who gets the link, and a new one', () => {
 })
 
 describe('the link mail', () => {
-  const input = { locale: 'en' as const, shipmentNumber: 'SH-1', customerRef: 'PO-77', titles: ['Delivery note 12/2026', 'EU Declaration of Conformity, JKT version 1 (it)'], declaration: true, expiresAt: new Date('2027-11-24T09:00:00.000Z'), renewal: false }
+  const input = { locale: 'en' as const, deliveryNote: '12/2026', customerRef: 'PO-77', titles: ['Delivery note 12/2026', 'EU Declaration of Conformity, JKT version 1 (it)'], expiresAt: new Date('2027-11-24T09:00:00.000Z'), renewal: false }
 
   it('carries the link in the mail, never in the text the thread keeps', () => {
     const url = 'http://localhost:3200/l#token=t.p.l.secret'
     const sent = documentsLinkMail(input, url)
-    expect(sent.subject).toBe('Shipment SH-1: documents and declaration of conformity')
+    expect(sent.subject).toBe('The papers of your order PO-77')
     expect(sent.body).toContain(`on this page:\n${url}`)
-    expect(sent.body).toContain('(your order PO-77)')
+    expect(sent.body).toContain('the papers of your order PO-77 (delivery note 12/2026).')
     expect(sent.body).toContain('- EU Declaration of Conformity, JKT version 1 (it)')
     // A day that is true on every clock, not an hour of ours.
     expect(sent.body).toContain('The link works until 23 November 2027.')
     expect(sent.body).not.toContain('Europe/')
-    expect(documentsLinkMail({ ...input, declaration: false }, url).subject).toBe('Shipment SH-1: documents')
     const kept = documentsLinkMail(input, null)
     expect(kept.body).not.toContain('token')
     expect(kept.body).toContain('[A personal link, sent by e-mail only: it is not kept here.]')
@@ -241,9 +240,9 @@ describe('the link mail', () => {
 
   it('writes Italian, and says a renewal is one', () => {
     const sent = documentsLinkMail({ ...input, locale: 'it', customerRef: null, renewal: true }, 'http://localhost:3200/l#token=x')
-    expect(sent.subject).toBe('Spedizione SH-1: documenti e dichiarazione di conformità')
+    expect(sent.subject).toBe('Documenti del vostro ordine')
     expect(sent.body).toContain('Il link funziona fino al 23 novembre 2027.')
-    expect(sent.body).toContain('come richiesto, ecco un nuovo link ai documenti della spedizione SH-1:')
-    expect(documentsLinkMail({ ...input, locale: 'it', customerRef: '#12' }, null).body).toContain('ecco i documenti della spedizione SH-1 (vostro ordine #12).')
+    expect(sent.body).toContain('come richiesto, ecco un nuovo link ai documenti del vostro ordine (DDT 12/2026):')
+    expect(documentsLinkMail({ ...input, locale: 'it', customerRef: '#12', deliveryNote: null }, null).body).toContain('ecco i documenti del vostro ordine #12.')
   })
 })

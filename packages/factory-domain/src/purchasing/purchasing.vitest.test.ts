@@ -282,7 +282,7 @@ describe('the document and the mails (SCM-054, SCM-055)', () => {
       'Our own words.\n\nTo confirm the order (quantities and dates) or decline it, use the personal link in the e-mail as sent, valid until 18 Dec 2026.',
     )
     expect(cancellationMail({ language: 'en', number: 'PO-00012', recipientName: 'Order Desk', message: null })).toEqual({
-      subject: 'Purchase order PO-00012 cancelled',
+      subject: 'Cancelled: order PO-00012',
       body: 'Dear Order Desk,\n\nour purchase order PO-00012 is cancelled: please do not deliver it. Its confirm link no longer works.',
     })
   })

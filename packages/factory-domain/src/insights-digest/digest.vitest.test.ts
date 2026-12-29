@@ -80,7 +80,7 @@ describe('what it says', () => {
 
   it('in Italian: one line per section, the money with its grain, the left-out sections, never a person', () => {
     const mail = digestMail(content, 'it', links)
-    expect(mail.subject).toBe('Il riepilogo del mattino · venerdì 13 novembre')
+    expect(mail.subject).toBe('Riepilogo di venerdì 13 novembre')
     expect(mail.lines[0]).toBe('Ieri, giovedì 12 novembre · Officina Demo.')
     expect(mail.lines).toContain('• Spedito ieri: 4 spedizioni (75,0 % in tempo): SH-1, SH-2 e altri 2.')
     expect(mail.lines).toContain('• In ritardo: 1 ordine oltre la data promessa: SO-12 (3 giorni).')
@@ -94,7 +94,7 @@ describe('what it says', () => {
 
   it('in English, and a test says so; without the amount no money is written', () => {
     const mail = digestMail({ ...content, sections: [ready('NEW_ORDERS', { count: 1, items: [{ label: 'SO-31', days: null, place: null, record: null }] }), ready('WIP_STUCK', { count: 2, extra: 46, amount: { minor: 528000, currency: 'EUR', grain: 'cost' }, items: [{ label: 'WO-98', days: 5, place: 'L1', record: null }] })] }, 'en', links, true)
-    expect(mail.subject).toBe('[Test] Your morning summary · Friday 13 November')
+    expect(mail.subject).toBe('[Test] Summary of Friday 13 November')
     expect(mail.lines).toContain('• New orders yesterday: 1 order: SO-31.')
     expect(mail.lines).toContain('• Work stuck for more than 2 days: 2 work orders, 46 garments waiting, €5,280.00 at cost: WO-98 (L1, 5 days) and 1 more.')
     expect(mail.lines.join('\n')).not.toMatch(/€.*New orders/)

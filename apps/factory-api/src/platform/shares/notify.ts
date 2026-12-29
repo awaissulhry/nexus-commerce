@@ -114,7 +114,7 @@ export async function notifyShares(caller: CommandCaller, event: Pick<EventEnvel
     const companyName = facts.companies.get(share.companyId) ?? ''
     const mail = newMessageMail(locale, {
       companyName,
-      label: recordLabelOf(payload.recordType, facts.record.reference, locale),
+      label: recordLabelOf(payload.recordType, facts.record, locale),
       authorName: facts.message.direction === 'OUTBOUND' ? (facts.message.authorName ?? companyName) : authorNameOf({ contactName: facts.message.authorName, email: share.email }),
       excerpt: excerptOf(facts.message.bodyText),
     })

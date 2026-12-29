@@ -12,6 +12,7 @@ import { serverClock, type Clock } from '../../core/time'
 import { companyLegalOf } from '../documents/documents'
 import { deliverOutbound, sendingIdentity, type ClaimedOutbound } from '../email-out/outbound'
 import type { EmailRuntime } from '../email-out/service'
+import { doorWords } from '@nexus/factory-domain/email/doors'
 
 /**
  * The mail of a link that platform/links makes itself (B-W2b-163: a set of files, a renewal), as B-W2b-54's payroll Send
@@ -83,7 +84,7 @@ export async function deliverLinkMail(
   caller: CommandCaller,
   outboundId: string,
   /** The words with the mail's own link in them, and that link (its button); null: a mail without one. */
-  mail: { readonly body: string; readonly link: string | null },
+  mail: { readonly body: string; readonly link: string | null; readonly ways?: readonly string[] },
   senderName: string | null,
   clock: Clock = serverClock,
 ): Promise<'SENT' | 'FAILED' | 'QUEUED'> {
@@ -91,9 +92,9 @@ export async function deliverLinkMail(
   return outcome === 'sent' ? 'SENT' : outcome === 'failed' ? 'FAILED' : 'QUEUED'
 }
 
-async function mimeOf(email: EmailRuntime, caller: CommandCaller, row: ClaimedOutbound, said: { readonly body: string; readonly link: string | null }, senderName: string | null, clock: Clock): Promise<string> {
+async function mimeOf(email: EmailRuntime, caller: CommandCaller, row: ClaimedOutbound, said: { readonly body: string; readonly link: string | null; readonly ways?: readonly string[] }, senderName: string | null, clock: Clock): Promise<string> {
   const company = await companyLegalOf(caller, row.companyId)
   const locale = row.locale === 'en' ? 'en' : 'it'
-  const mail = compose({ template: 'thread.message', body: cleanBody(said.body), link: said.link, senderName, companyName: row.identity.displayName, attachmentNames: [], ...(row.templateKey === APPROVAL_MAIL_TEMPLATES.request ? { linkLabel: REQUEST_BUTTON[locale] } : {}) }, { locale, company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) })
+  const mail = compose({ template: 'thread.message', body: cleanBody(said.body), link: said.link, ways: said.ways, senderName, companyName: row.identity.displayName, attachmentNames: [], linkLabel: row.templateKey === APPROVAL_MAIL_TEMPLATES.request ? REQUEST_BUTTON[locale] : doorWords(row.templateKey, locale) }, { locale, company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) })
   return buildMime({ id: row.id, from: { name: row.fromName, address: row.fromAddress }, to: row.to, cc: row.cc, replyTo: null, subject: row.subject, messageId: row.emailMessageId, inReplyTo: null, references: [], date: clock.now(), text: mail.text, html: mail.html, automatic: senderName === null })
 }

@@ -63,7 +63,7 @@ export const MAIL_EVENT_DEFINITIONS: Readonly<Record<MailEvent, MailEventDefinit
     placeholders: ['case.number', 'case.status', 'case.sentence', 'contact.name', 'message', ...COMPANY_PLACEHOLDERS],
     words: {
       it: {
-        subject: 'Pratica di assistenza {{case.number}}: {{case.status}}',
+        subject: 'Assistenza {{case.number}}: {{case.status}}',
         body: 'Gentile {{contact.name}},\nla vostra pratica di assistenza {{case.number}} è {{case.status}}.\n\n{{case.sentence}}\n\n{{message}}\n\nPer qualsiasi domanda potete rispondere a questa e-mail.\n\n{{company.name}}',
       },
       en: {
@@ -72,29 +72,30 @@ export const MAIL_EVENT_DEFINITIONS: Readonly<Record<MailEvent, MailEventDefinit
       },
     },
     sample: {
-      it: { 'case.number': 'SVC-2026-0042', 'case.status': 'in lavorazione', 'case.sentence': 'Abbiamo preso in carico la vostra richiesta e la stiamo esaminando.', 'contact.name': 'Anna Esempio', message: 'Il tecnico vi chiamerà domani in mattinata.' },
-      en: { 'case.number': 'SVC-2026-0042', 'case.status': 'in progress', 'case.sentence': 'We have taken your request on and are looking into it.', 'contact.name': 'Ann Example', message: 'The technician will call you tomorrow morning.' },
+      it: { 'case.number': 'del 12/11/2026', 'case.status': 'in lavorazione', 'case.sentence': 'Abbiamo preso in carico la vostra richiesta e la stiamo esaminando.', 'contact.name': 'Anna Esempio', message: 'Il tecnico vi chiamerà domani in mattinata.' },
+      en: { 'case.number': 'of 12/11/2026', 'case.status': 'in progress', 'case.sentence': 'We have taken your request on and are looking into it.', 'contact.name': 'Ann Example', message: 'The technician will call you tomorrow morning.' },
     },
   },
   'shipping.tracking_link': {
     event: 'shipping.tracking_link',
     recordType: 'Shipment',
-    placeholders: ['order.number', 'shipment.number', 'shipment.where', 'shipment.facts', 'carrier.name', 'delivery.expected', 'trackingUrl', 'contact.name', ...COMPANY_PLACEHOLDERS],
+    placeholders: ['order.number', 'shipment.number', 'shipment.status', 'shipment.where', 'shipment.facts', 'carrier.name', 'delivery.expected', 'trackingUrl', 'contact.name', ...COMPANY_PLACEHOLDERS],
     words: {
       it: {
-        subject: 'Il vostro ordine {{order.number}} — {{company.name}}',
+        subject: 'Il vostro ordine {{order.number}} {{shipment.status}}',
         body: 'Buongiorno,\n\n{{shipment.where}}\n\n{{shipment.facts}}\n\nSeguitelo da questa pagina, nella vostra lingua: dove si trova, le notizie del corriere e i documenti della spedizione.\n{{trackingUrl}}\n\nLa pagina resta aperta fino a 60 giorni dopo la consegna. Se qualcosa non va, dalla stessa pagina potete segnalarcelo.',
       },
       en: {
-        subject: 'Your order {{order.number}} — {{company.name}}',
+        subject: 'Your order {{order.number}} {{shipment.status}}',
         body: "Hello,\n\n{{shipment.where}}\n\n{{shipment.facts}}\n\nFollow it on this page, in your language: where it is, the carrier's news and the shipment's papers.\n{{trackingUrl}}\n\nThe page stays open until 60 days after delivery. If something is wrong, you can tell us from the same page.",
       },
     },
     sample: {
       it: {
-        'order.number': 'SO-2026-0101',
-        'shipment.number': 'SH-2026-0077',
-        'shipment.where': 'il vostro ordine SO-2026-0101 è in viaggio (spedizione SH-2026-0077).',
+        'order.number': 'PO-4471',
+        'shipment.number': '812',
+        'shipment.status': 'è in viaggio',
+        'shipment.where': 'il vostro ordine PO-4471 è in viaggio (DDT 812).',
         'shipment.facts': 'Corriere: Corriere Esempio.\nConsegna prevista: 20 novembre 2026.',
         'carrier.name': 'Corriere Esempio',
         'delivery.expected': '20 novembre 2026',
@@ -102,9 +103,10 @@ export const MAIL_EVENT_DEFINITIONS: Readonly<Record<MailEvent, MailEventDefinit
         'contact.name': 'Anna Esempio',
       },
       en: {
-        'order.number': 'SO-2026-0101',
-        'shipment.number': 'SH-2026-0077',
-        'shipment.where': 'your order SO-2026-0101 is on its way (shipment SH-2026-0077).',
+        'order.number': 'PO-4471',
+        'shipment.number': '812',
+        'shipment.status': 'is on its way',
+        'shipment.where': 'your order PO-4471 is on its way (delivery note 812).',
         'shipment.facts': 'Carrier: Example Carrier.\nExpected delivery: 20 November 2026.',
         'carrier.name': 'Example Carrier',
         'delivery.expected': '20 November 2026',
@@ -137,11 +139,11 @@ export const MAIL_EVENT_DEFINITIONS: Readonly<Record<MailEvent, MailEventDefinit
     placeholders: [...REQUEST_PLACEHOLDERS, 'question'],
     words: {
       it: {
-        subject: 'La vostra richiesta {{inquiry.yourNumber}}: ci serve ancora qualcosa',
+        subject: 'La vostra richiesta {{inquiry.yourNumber}}: una domanda',
         body: 'Gentile {{contact.name}},\nper andare avanti con la vostra richiesta {{inquiry.yourNumber}} ({{inquiry.subject}}) ci serve ancora:\n\n{{question}}\n\nPotete rispondere a questa e-mail o scriverci nel portale.\n\n{{company.name}}',
       },
       en: {
-        subject: 'Your request {{inquiry.yourNumber}}: we need one more thing',
+        subject: 'Your request {{inquiry.yourNumber}}: a question',
         body: 'Dear {{contact.name}},\nto go on with your request {{inquiry.yourNumber}} ({{inquiry.subject}}) we still need:\n\n{{question}}\n\nYou can reply to this e-mail or write to us in the portal.\n\n{{company.name}}',
       },
     },
@@ -169,11 +171,11 @@ export const MAIL_EVENT_DEFINITIONS: Readonly<Record<MailEvent, MailEventDefinit
     placeholders: ['record.label', 'author.name', 'message', 'link', 'contact.name', ...COMPANY_PLACEHOLDERS],
     words: {
       it: {
-        subject: 'Nuovo messaggio da {{company.name}} per {{record.label}}',
+        subject: 'Nuovo messaggio: {{record.label}}',
         body: 'Buongiorno {{contact.name}},\n{{author.name}} ha scritto per {{record.label}}:\n\n{{message}}\n\nRispondete nel portale: {{link}}\n\n{{company.name}}',
       },
       en: {
-        subject: 'New message from {{company.name}} on {{record.label}}',
+        subject: 'New message: {{record.label}}',
         body: 'Hello {{contact.name}},\n{{author.name}} wrote on {{record.label}}:\n\n{{message}}\n\nAnswer in the portal: {{link}}\n\n{{company.name}}',
       },
     },
@@ -238,15 +240,15 @@ export const MAIL_DRAFTS: Readonly<Record<MailEvent, Readonly<Record<DraftedLang
   },
   'shipping.tracking_link': {
     de: {
-      subject: 'Ihre Bestellung {{order.number}} — {{company.name}}',
+      subject: 'Ihre Bestellung {{order.number}}',
       body: 'Guten Tag,\n\n{{shipment.where}}\n\n{{shipment.facts}}\n\nVerfolgen Sie die Sendung auf dieser Seite: wo sie ist, die Nachrichten des Kuriers und die Versandpapiere.\n{{trackingUrl}}\n\nDie Seite bleibt bis 60 Tage nach der Zustellung offen. Wenn etwas nicht stimmt, können Sie es uns auf derselben Seite mitteilen.',
     },
     fr: {
-      subject: 'Votre commande {{order.number}} — {{company.name}}',
+      subject: 'Votre commande {{order.number}}',
       body: "Bonjour,\n\n{{shipment.where}}\n\n{{shipment.facts}}\n\nSuivez-la sur cette page : où elle se trouve, les nouvelles du transporteur et les documents de l'expédition.\n{{trackingUrl}}\n\nLa page reste ouverte jusqu'à 60 jours après la livraison. Si quelque chose ne va pas, vous pouvez nous le signaler depuis la même page.",
     },
     es: {
-      subject: 'Su pedido {{order.number}} — {{company.name}}',
+      subject: 'Su pedido {{order.number}}',
       body: 'Buenos días:\n\n{{shipment.where}}\n\n{{shipment.facts}}\n\nSígalo en esta página: dónde está, las noticias del transportista y los documentos del envío.\n{{trackingUrl}}\n\nLa página sigue abierta hasta 60 días después de la entrega. Si algo no va bien, puede decírnoslo desde la misma página.',
     },
   },
@@ -266,15 +268,15 @@ export const MAIL_DRAFTS: Readonly<Record<MailEvent, Readonly<Record<DraftedLang
   },
   'request.need_info': {
     de: {
-      subject: 'Ihre Anfrage {{inquiry.yourNumber}}: Wir benötigen noch etwas',
+      subject: 'Ihre Anfrage {{inquiry.yourNumber}}: eine Frage',
       body: 'Guten Tag {{contact.name}},\num mit Ihrer Anfrage {{inquiry.yourNumber}} ({{inquiry.subject}}) weiterzumachen, benötigen wir noch:\n\n{{question}}\n\nSie können auf diese E-Mail antworten oder uns im Portal schreiben.\n\n{{company.name}}',
     },
     fr: {
-      subject: 'Votre demande {{inquiry.yourNumber}} : il nous manque encore quelque chose',
+      subject: 'Votre demande {{inquiry.yourNumber}} : une question',
       body: 'Bonjour {{contact.name}},\npour avancer sur votre demande {{inquiry.yourNumber}} ({{inquiry.subject}}), il nous faut encore :\n\n{{question}}\n\nVous pouvez répondre à cet e-mail ou nous écrire sur le portail.\n\n{{company.name}}',
     },
     es: {
-      subject: 'Su solicitud {{inquiry.yourNumber}}: necesitamos algo más',
+      subject: 'Su solicitud {{inquiry.yourNumber}}: una pregunta',
       body: 'Estimado/a {{contact.name}}:\npara seguir con su solicitud {{inquiry.yourNumber}} ({{inquiry.subject}}) todavía necesitamos:\n\n{{question}}\n\nPuede responder a este correo o escribirnos en el portal.\n\n{{company.name}}',
     },
   },
@@ -294,15 +296,15 @@ export const MAIL_DRAFTS: Readonly<Record<MailEvent, Readonly<Record<DraftedLang
   },
   'thread.message_posted': {
     de: {
-      subject: 'Neue Nachricht von {{company.name}} zu {{record.label}}',
+      subject: 'Neue Nachricht: {{record.label}}',
       body: 'Hallo {{contact.name}},\n{{author.name}} hat zu {{record.label}} geschrieben:\n\n{{message}}\n\nAntworten Sie im Portal: {{link}}\n\n{{company.name}}',
     },
     fr: {
-      subject: 'Nouveau message de {{company.name}} sur {{record.label}}',
+      subject: 'Nouveau message : {{record.label}}',
       body: 'Bonjour {{contact.name}},\n{{author.name}} a écrit sur {{record.label}} :\n\n{{message}}\n\nRépondez sur le portail : {{link}}\n\n{{company.name}}',
     },
     es: {
-      subject: 'Nuevo mensaje de {{company.name}} sobre {{record.label}}',
+      subject: 'Nuevo mensaje: {{record.label}}',
       body: 'Hola {{contact.name}}:\n{{author.name}} ha escrito sobre {{record.label}}:\n\n{{message}}\n\nResponda en el portal: {{link}}\n\n{{company.name}}',
     },
   },

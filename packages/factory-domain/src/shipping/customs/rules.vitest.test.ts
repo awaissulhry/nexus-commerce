@@ -170,7 +170,7 @@ describe('the broker pack', () => {
   it("mails the broker in its language, with the link only when it is there", () => {
     const facts = { companyName: 'Pelletteria Esempio', shipmentNumber: 'SH-00042', destination: 'Svizzera', openUntil: '2026-11-28' } as const
     const it = brokerPackMail({ ...facts, locale: 'it' }, 'https://example.test/l#token')
-    expect(it.subject).toBe('Documenti per la dichiarazione di esportazione - spedizione SH-00042')
+    expect(it.subject).toBe('Documenti export: spedizione SH-00042')
     expect(it.body).toContain('28/11/2026')
     expect(it.body).toContain('https://example.test/l#token')
     expect(brokerPackMail({ ...facts, locale: 'en' }, null).body).not.toContain('https://')

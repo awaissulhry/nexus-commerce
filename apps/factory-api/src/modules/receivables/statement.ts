@@ -243,7 +243,7 @@ export async function sendStatement(caller: CommandCaller, partyId: string, body
   const { result } = await receivablesCommand(caller, { name: 'receivables.sendStatement', idempotencyKey, input: { partyId, ...body } }, async (tools) => {
     const file = await recordGeneratedFile(tools, prepared, { action: 'receivables.statement', details: { layout: 'STATEMENT/1', from: data.statement.from, to: data.statement.to, currency: data.currency, language } })
     const identity = await tools.tx.emailIdentity.findFirst({ where: { companyId: scope.companyId, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } })
-    const subject = language === 'it' ? `Estratto conto al ${data.statement.to.split('-').reverse().join('/')} - ${data.company.legalName}` : `Statement of account at ${data.statement.to} - ${data.company.legalName}`
+    const subject = language === 'it' ? `Estratto conto al ${data.statement.to.split('-').reverse().join('/')}` : `Statement of account at ${data.statement.to}`
     const text = [
       language === 'it' ? `Gentile ${data.customer.legalName},` : `Dear ${data.customer.legalName},`,
       '',

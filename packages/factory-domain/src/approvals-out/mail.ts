@@ -38,12 +38,15 @@ export interface RequestMailFacts {
 /** "your order 12" in the middle of a sentence. */
 const inSentence = (label: string): string => (/^(?:Il vostro|La vostra|Your) /.test(label) ? `${label.charAt(0).toLowerCase()}${label.slice(1)}` : label)
 
+/** In a subject what is asked comes first, then the paper: "design proof, order 15". */
+const inSubject = (what: string, label: string): string => `${what}, ${label.replace(/^(?:il vostro|la vostra|your) /i, '')}`
+
 export function requestMail(locale: ApprovalLocale, facts: RequestMailFacts, url: string): Mail {
   const what = KIND_RULES[facts.kind].name[locale].toLowerCase()
   const due = shortDayOf(facts.dueAt, locale, facts.timeZone)
   if (locale === 'it') {
     return {
-      subject: `Da approvare: ${what} — ${facts.label} — ${facts.companyName}`,
+      subject: `Approvate: ${inSubject(what, facts.label)}`,
       body: [
         'Buongiorno,',
         '',
@@ -58,7 +61,7 @@ export function requestMail(locale: ApprovalLocale, facts: RequestMailFacts, url
     }
   }
   return {
-    subject: `To approve: ${what} — ${facts.label} — ${facts.companyName}`,
+    subject: `To approve: ${inSubject(what, facts.label)}`,
     body: [
       'Hello,',
       '',
@@ -90,12 +93,12 @@ export function receiptMail(locale: ApprovalLocale, facts: ReceiptFacts): Mail {
   const decided = decidedWords(facts.kind, facts.status, facts.typedName, facts.answeredAt, locale, facts.timeZone)
   if (locale === 'it') {
     return {
-      subject: `Ricevuta della vostra risposta: ${what} — ${facts.label}`,
+      subject: `La vostra risposta: ${inSubject(what, facts.label)}`,
       body: ['Buongiorno,', '', `abbiamo ricevuto la vostra risposta su ${what}, ${inSentence(facts.label)}, per ${facts.companyName}:`, decided, ...(facts.answer ? ['', `Le vostre parole: ${facts.answer}`] : []), '', 'Conservate questa mail come ricevuta.'].join('\n'),
     }
   }
   return {
-    subject: `Receipt of your answer: ${what} — ${facts.label}`,
+    subject: `Your answer: ${inSubject(what, facts.label)}`,
     body: ['Hello,', '', `we received your answer on ${what}, ${inSentence(facts.label)}, for ${facts.companyName}:`, decided, ...(facts.answer ? ['', `Your words: ${facts.answer}`] : []), '', 'Keep this mail as your receipt.'].join('\n'),
   }
 }
@@ -105,6 +108,10 @@ export interface OfficeMailItem {
   readonly label: string
   readonly url: string
 }
+
+/** One approval: its address is the mail's button (`Decide: …`). Several: each a row of its own. */
+const rows = (items: readonly OfficeMailItem[], count: number, locale: ApprovalLocale): string[] =>
+  count === 1 && items[0] ? [items[0].label, '', `${locale === 'it' ? 'Decidi' : 'Decide'}: ${items[0].url}`] : items.map((item) => `- ${item.label}: ${item.url}`)
 
 /** PLT-089: the office approvals waiting for the person, each with its link (at most 20; "and N more in the app"). */
 export function officeApprovalsMail(locale: ApprovalLocale, items: readonly OfficeMailItem[], more: number): Mail {
@@ -116,7 +123,7 @@ export function officeApprovalsMail(locale: ApprovalLocale, items: readonly Offi
         'Buongiorno,',
         '',
         count === 1 ? "un'approvazione attende la tua decisione:" : `${count} approvazioni attendono la tua decisione:`,
-        ...items.map((item) => `- ${item.label}: ${item.url}`),
+        ...rows(items, count, locale),
         ...(more > 0 ? [`… e altre ${more} nell'app (Home › Approvazioni).`] : []),
         '',
         "Ogni link chiede prima di accedere all'ufficio (con il codice a due fattori se il tuo ruolo lo richiede) e apre la decisione solo per te.",
@@ -129,7 +136,7 @@ export function officeApprovalsMail(locale: ApprovalLocale, items: readonly Offi
       'Hello,',
       '',
       count === 1 ? 'an approval waits for your decision:' : `${count} approvals wait for your decision:`,
-      ...items.map((item) => `- ${item.label}: ${item.url}`),
+      ...rows(items, count, locale),
       ...(more > 0 ? [`… and ${more} more in the app (Home › Approvals).`] : []),
       '',
       'Each link asks you to sign in to the office first (with the two-factor code when your role asks for it) and opens the decision for you only.',

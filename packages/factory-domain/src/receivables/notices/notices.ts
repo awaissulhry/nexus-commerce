@@ -51,7 +51,7 @@ export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject
   const lines = input.placed.map((line) => `- ${line.number}: ${money(line.amount, input.currency, language)}`)
   if (language === 'it') {
     return {
-      subject: `Pagamento ricevuto - ${input.companyName}`,
+      subject: 'Abbiamo ricevuto il vostro pagamento',
       body: [
         `Gentile ${input.customerName},`,
         '',
@@ -65,7 +65,7 @@ export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject
     }
   }
   return {
-    subject: `Payment received - ${input.companyName}`,
+    subject: 'We received your payment',
     body: [
       `Dear ${input.customerName},`,
       '',

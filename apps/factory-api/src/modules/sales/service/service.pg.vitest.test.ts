@@ -161,7 +161,7 @@ describe('a warranty case for a consumer: the legal guarantee against the factor
     expect((await events('service_case.changed')).filter((payload) => payload.caseId === consumerCase.id)).toHaveLength(1)
     const opened = await done(await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/status`, { version: consumerCase.version, to: 'OPEN', message: 'We will call you tomorrow about the zip.' }))
     consumerCase = opened.case
-    expect(opened.notified).toMatchObject({ sent: true, to: 'rider.p4@example.com', subject: `Pratica di assistenza ${consumerCase.number}: in lavorazione` })
+    expect(opened.notified).toMatchObject({ sent: true, to: 'rider.p4@example.com', subject: expect.stringMatching(/^Assistenza del \d{2}\/\d{2}\/\d{4}: in lavorazione$/) })
     // REFUSED: resolved before the cover is decided (a warranty claim).
     const held = await done(await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/status`, { version: consumerCase.version, to: 'RESOLVED', resolution: 'Zip replaced.' }), 409)
     expect(held.error.issues[0].path).toBe('held/COVER_UNDECIDED')

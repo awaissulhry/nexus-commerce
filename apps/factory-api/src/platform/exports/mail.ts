@@ -1,6 +1,7 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
+import { mailPage } from '@nexus/factory-domain/email/page'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { buildMime } from '@nexus/factory-domain/email/mime'
 import { identityReady } from '@nexus/factory-domain/email/rules'
@@ -81,7 +82,7 @@ export async function mailExportLink(caller: CommandCaller, jobId: string, work:
   const legal = await companyLegalOf(caller, identity.companyId)
   const footer = footerOf(legal, privacyNoticeUrl(runtime.webOrigin, identity.companyId), query.locale)
   const text = `${words.text}\n\n${footer.text}`
-  const html = `${words.html}${footer.html}`
+  const html = mailPage(words.html + footer.html)
   const from = fromLine(identity, null)
   const { result: outboundId } = await command(caller, { name: 'email.queueSystem', idempotencyKey: `export-mail-${job.id}`, input: { kind: EXPORT_MAIL.templateKey, jobId: job.id }, ...(work.causationId ? { causationId: work.causationId } : {}) }, async ({ tx, now, audit }) => {
     const id = newId()

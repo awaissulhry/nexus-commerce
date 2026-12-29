@@ -19,7 +19,7 @@ export function measureMail(locale: MeasureMailLocale, input: { readonly company
   const until = day(input.expiresAt, locale)
   if (locale === 'it') {
     return {
-      subject: `Le misure per ${input.garment} — ${input.companyName}`,
+      subject: `Le sue misure per ${input.garment}`,
       body: [
         `Buongiorno ${input.riderName},`,
         '',
@@ -32,7 +32,7 @@ export function measureMail(locale: MeasureMailLocale, input: { readonly company
     }
   }
   return {
-    subject: `Your measurements for ${input.garment} — ${input.companyName}`,
+    subject: `Your measurements for ${input.garment}`,
     body: [
       `Hello ${input.riderName},`,
       '',

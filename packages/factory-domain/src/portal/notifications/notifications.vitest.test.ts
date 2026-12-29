@@ -144,7 +144,7 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     expect(one.html).toContain('&lt;Factory&gt;')
     expect(one.html).not.toContain('<Factory>')
     const digest = composeDigestMail({ recipientName: 'Anna', company: 'Factory Spa', weekly: false, items: [item, item], more: 3, links, footer, locale: 'it' })
-    expect(digest.subject).toBe('Il vostro riepilogo giornaliero da Factory Spa: 5 novità')
+    expect(digest.subject).toBe('Il riepilogo di oggi: 5 novità')
     expect(digest.text).toContain('e altre 3 nel portale.')
     expect(digest.text).toContain('Disiscriviti dalle e-mail non essenziali')
     expect(() => composeNotificationMail({ recipientName: 'Anna', item: { ...item, link: 'javascript:alert(1)' }, links, footer, locale: 'en' })).toThrow()

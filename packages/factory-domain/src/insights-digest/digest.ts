@@ -274,7 +274,7 @@ export interface DigestMail {
 export function digestMail(content: DigestContent, locale: DigestLocale, links: { readonly today: string; readonly settings: string }, test = false): DigestMail {
   const it = locale === 'it'
   const when = digestDayWords(content.today, locale)
-  const subject = `${test ? (it ? '[Prova] ' : '[Test] ') : ''}${it ? `Il riepilogo del mattino · ${when}` : `Your morning summary · ${when}`}`
+  const subject = `${test ? (it ? '[Prova] ' : '[Test] ') : ''}${it ? `Riepilogo di ${when}` : `Summary of ${when}`}`
   const lines: string[] = []
   const where = content.companies.length === 0 ? '' : ` · ${content.companies.join(', ')}`
   lines.push(it ? `Ieri, ${digestDayWords(content.day, locale)}${where}.` : `Yesterday, ${digestDayWords(content.day, locale)}${where}.`)

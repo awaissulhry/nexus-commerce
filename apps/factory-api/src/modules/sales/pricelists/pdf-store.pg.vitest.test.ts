@@ -147,7 +147,7 @@ describe('the price list PDF kept for mail (XF6:01)', () => {
     const kept = await one<{ fileId: string }>(`SELECT "fileId" FROM "GeneratedDocument" WHERE "recordId" = $1 AND kind = 'PRICE_LIST' AND version = 3`, [draftId])
     expect(sent.fileId).toBe(kept.fileId)
     const outbound = await one<Json>(`SELECT o.subject, o."recordType", o."recordId", o."to", m."attachmentFileIds" AS attachments FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o.id = $1`, [sent.outboundId])
-    expect(outbound).toMatchObject({ recordType: 'Party', recordId: p1, to: ['buyer.list@example.com'], subject: 'Listino prezzi SEED-PL-P1 - Seed Customer One list' })
+    expect(outbound).toMatchObject({ recordType: 'Party', recordId: p1, to: ['buyer.list@example.com'], subject: 'Listino prezzi SEED-PL-P1' })
     expect(outbound.attachments).toEqual([sent.copyId])
     // The copy is the kept file's bytes on the customer: its source named, the same SHA-256, shared with that customer.
     const copy = await one<Json>(`SELECT c."recordType", c."recordId", c."partyId", c."sourceFileId", c.sha256 = s.sha256 AS same FROM "StoredFile" c JOIN "StoredFile" s ON s.id = c."sourceFileId" WHERE c.id = $1`, [sent.copyId])

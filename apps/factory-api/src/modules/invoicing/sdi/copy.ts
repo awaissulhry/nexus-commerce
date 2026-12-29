@@ -50,14 +50,14 @@ export async function readCopies(db: Reader, invoiceId: string): Promise<Courtes
 
 const TEXT = {
   it: (number: string, date: string, fileName: string) => ({
-    subject: `Fattura n. ${number} del ${date}: copia di cortesia`,
+    subject: `Copia di cortesia della fattura ${number}`,
     body:
       `Gentile cliente,\n\nil Sistema di Interscambio (SDI) dell'Agenzia delle Entrate non ha potuto recapitare la fattura n. ${number} del ${date} (file ${fileName}) al vostro indirizzo telematico.\n\n` +
       "La fattura è comunque emessa ed è a vostra disposizione nella vostra area riservata del sito dell'Agenzia delle Entrate (Fatture e Corrispettivi).\n\n" +
       'In allegato una copia di cortesia in PDF, che non sostituisce la fattura elettronica.',
   }),
   en: (number: string, date: string, fileName: string) => ({
-    subject: `Invoice ${number} of ${date}: courtesy copy`,
+    subject: `Courtesy copy of invoice ${number}`,
     body:
       `Dear customer,\n\nthe Italian tax agency's exchange system (SDI) could not deliver invoice ${number} of ${date} (file ${fileName}) to your electronic address.\n\n` +
       "The invoice is issued all the same and is available in your reserved area of the tax agency's website (Fatture e Corrispettivi).\n\n" +

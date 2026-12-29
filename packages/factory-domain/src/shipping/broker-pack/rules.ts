@@ -52,7 +52,7 @@ export function brokerPackMail(facts: BrokerMailFacts, url: string | null): { re
   const until = facts.openUntil.split('-').reverse().join('/')
   if (facts.locale === 'it') {
     return {
-      subject: `Documenti per la dichiarazione di esportazione - spedizione ${facts.shipmentNumber}`,
+      subject: `Documenti export: spedizione ${facts.shipmentNumber}`,
       body: [
         'Buongiorno,',
         '',
@@ -65,7 +65,7 @@ export function brokerPackMail(facts: BrokerMailFacts, url: string | null): { re
     }
   }
   return {
-    subject: `Export declaration papers - shipment ${facts.shipmentNumber}`,
+    subject: `Export papers: shipment ${facts.shipmentNumber}`,
     body: [
       'Hello,',
       '',

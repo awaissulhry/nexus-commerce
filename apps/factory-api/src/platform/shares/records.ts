@@ -1,5 +1,5 @@
-import { saidPromise } from '../../modules/sales/portal-orders/store'
-import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: returns and complaints by the customer's own number
+import { liveDdts, saidPromise } from '../../modules/sales/portal-orders/store'
+import { customerRefOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: a customer reads its own numbers, never our series
 import type { FactoryClient } from '@nexus/factory-db'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -41,7 +41,10 @@ export interface ShareField {
 }
 
 export interface ShareRecord {
-  /** The record's own number or code as both sides read it (SO-2026-0042, AX-100). */
+  /**
+   * The record's number or code as the PARTNER reads it, in its mail and on its page: a customer's own count ("#12"), a supplier's order (PO-…), a
+   * style's code. Never the office's series of a quote, an order or a shipment: it would say how many we have.
+   */
   readonly reference: string
   /** The partner's own reference for it (their PO, their claim), when the record keeps one. */
   readonly theirRef: string | null
@@ -82,13 +85,13 @@ export const SHARE_RECORDS: Readonly<Record<string, ShareRecordAdapter>> = Objec
     return row ? { reference: row.code, theirRef: null, values: { code: row.code, name: row.name, season: row.season, productType: row.productType, status: row.status } } : null
   }),
   Quote: adapter('Quote', QUOTES_VIEW, QUOTES_MANAGE, async (client, id) => {
-    const row = await client.quote.findUnique({ where: { id }, select: { number: true, customerRef: true, status: true, currentRevision: true } })
-    return row ? { reference: row.number, theirRef: row.customerRef, values: { number: row.number, theirRef: row.customerRef, status: row.status, revision: row.currentRevision } } : null
+    const row = await client.quote.findUnique({ where: { id }, select: { customerSeq: true, customerRef: true, status: true, currentRevision: true } })
+    return row ? { reference: customerRefOrDash('QUOTE', row.customerSeq), theirRef: row.customerRef, values: { number: customerRefOrDash('QUOTE', row.customerSeq), theirRef: row.customerRef, status: row.status, revision: row.currentRevision } } : null
   }),
   SalesOrder: adapter('SalesOrder', ORDERS_VIEW, ORDERS_MANAGE, async (client, id) => {
-    const row = await client.salesOrder.findUnique({ where: { id }, select: { number: true, customerRef: true, status: true, orderDate: true, requestedDate: true, promiseDate: true } })
+    const row = await client.salesOrder.findUnique({ where: { id }, select: { customerSeq: true, customerRef: true, status: true, orderDate: true, requestedDate: true, promiseDate: true } })
     return row
-      ? { reference: row.number, theirRef: row.customerRef, values: { number: row.number, theirRef: row.customerRef, status: row.status, orderDate: day(row.orderDate), requestedDate: day(row.requestedDate), promiseDate: saidPromise(row.status, row.promiseDate) } }
+      ? { reference: customerRefOrDash('ORDER', row.customerSeq), theirRef: row.customerRef, values: { number: customerRefOrDash('ORDER', row.customerSeq), theirRef: row.customerRef, status: row.status, orderDate: day(row.orderDate), requestedDate: day(row.requestedDate), promiseDate: saidPromise(row.status, row.promiseDate) } }
       : null
   }),
   PurchaseOrder: adapter('PurchaseOrder', PURCHASING_VIEW, PURCHASING_MANAGE, async (client, id) => {
@@ -102,9 +105,11 @@ export const SHARE_RECORDS: Readonly<Record<string, ShareRecordAdapter>> = Objec
     return row ? { reference: row.number, theirRef: null, values: { number: row.number, status: row.status, orderDate: day(row.orderDate), expectedBackDate: day(row.expectedBackDate) } } : null
   }),
   Shipment: adapter('Shipment', SHIPPING_VIEW, SHIPPING_MANAGE, async (client, id) => {
-    const row = await client.shipment.findUnique({ where: { id }, select: { number: true, status: true, carrierName: true, shippedAt: true, expectedDeliveryAt: true, deliveredAt: true } })
+    const row = await client.shipment.findUnique({ where: { id }, select: { status: true, carrierName: true, shippedAt: true, expectedDeliveryAt: true, deliveredAt: true, salesOrder: { select: { customerSeq: true, customerRef: true } } } })
+    // A shipment has no number of the customer's: its delivery note's (the legal one on the paper), else its order's.
+    const number = row ? ((await liveDdts(client, [id])).get(id)?.number ?? customerRefOf('ORDER', row.salesOrder?.customerSeq) ?? '—') : '—'
     return row
-      ? { reference: row.number, theirRef: null, values: { number: row.number, status: row.status, carrier: row.carrierName, shippedAt: instant(row.shippedAt), expectedDeliveryAt: instant(row.expectedDeliveryAt), deliveredAt: instant(row.deliveredAt) } }
+      ? { reference: number, theirRef: row.salesOrder?.customerRef ?? null, values: { number, status: row.status, carrier: row.carrierName, shippedAt: instant(row.shippedAt), expectedDeliveryAt: instant(row.expectedDeliveryAt), deliveredAt: instant(row.deliveredAt) } }
       : null
   }),
   Complaint: adapter('Complaint', QUALITY_COMPLAINTS_VIEW, QUALITY_COMPLAINTS_MANAGE, async (client, id) => {

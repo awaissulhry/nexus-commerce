@@ -36,6 +36,8 @@ export interface MailItem {
 }
 
 export interface MailLinks {
+  /** The portal's first page: the button of a summary. */
+  readonly home?: string
   readonly manage: string
   readonly unsubscribe: string
 }
@@ -50,9 +52,10 @@ const WORDS = {
   it: {
     hello: (name: string) => `Buongiorno ${name},`,
     open: 'Apri nel portale',
+    home: 'Apri il portale',
     digestIntro: (company: string) => `ecco le novità dal portale di ${company}:`,
-    daily: (company: string, count: number) => `Il vostro riepilogo giornaliero da ${company}: ${count} ${count === 1 ? 'novità' : 'novità'}`,
-    weekly: (company: string, count: number) => `Il vostro riepilogo settimanale da ${company}: ${count} ${count === 1 ? 'novità' : 'novità'}`,
+    daily: (count: number) => `Il riepilogo di oggi: ${count} novità`,
+    weekly: (count: number) => `Il riepilogo della settimana: ${count} novità`,
     more: (count: number) => `e altre ${count} nel portale.`,
     manage: 'Gestisci le e-mail',
     unsubscribe: 'Disiscriviti dalle e-mail non essenziali',
@@ -61,9 +64,10 @@ const WORDS = {
   en: {
     hello: (name: string) => `Hello ${name},`,
     open: 'Open in the portal',
+    home: 'Open the portal',
     digestIntro: (company: string) => `this is what is new in the ${company} portal:`,
-    daily: (company: string, count: number) => `Your daily summary from ${company}: ${count} ${count === 1 ? 'update' : 'updates'}`,
-    weekly: (company: string, count: number) => `Your weekly summary from ${company}: ${count} ${count === 1 ? 'update' : 'updates'}`,
+    daily: (count: number) => `Today's summary: ${count} ${count === 1 ? 'update' : 'updates'}`,
+    weekly: (count: number) => `This week's summary: ${count} ${count === 1 ? 'update' : 'updates'}`,
     more: (count: number) => `and ${count} more in the portal.`,
     manage: 'Manage e-mails',
     unsubscribe: 'Unsubscribe from non-essential mail',
@@ -85,9 +89,9 @@ function closing(links: MailLinks, footer: Footer, locale: PortalLocale, guest =
   return {
     text: ['', `${words.manage}: ${manage}`, `${words.unsubscribe}: ${unsubscribe}`, ...(guest ? [] : [words.essential]), '', footer.text],
     html:
-      '<p style="color:#666666;font-size:12px">' +
-      `<a href="${escapeHtml(manage)}" style="color:#666666">${escapeHtml(words.manage)}</a> · ` +
-      `<a href="${escapeHtml(unsubscribe)}" style="color:#666666">${escapeHtml(words.unsubscribe)}</a>${guest ? '' : `<br>${escapeHtml(words.essential)}`}</p>` +
+      '<p class="m-small" style="margin:16px 0 0;color:#5f6368;font-size:13px">' +
+      `<a href="${escapeHtml(manage)}" style="color:#5f6368">${escapeHtml(words.manage)}</a> · ` +
+      `<a href="${escapeHtml(unsubscribe)}" style="color:#5f6368">${escapeHtml(words.unsubscribe)}</a>${guest ? '' : `<br>${escapeHtml(words.essential)}`}</p>` +
       footer.html,
   }
 }
@@ -131,16 +135,17 @@ export function composeDigestMail(input: {
 }): ComposedMail {
   const words = WORDS[input.locale]
   const total = input.items.length + input.more
-  const subject = (input.weekly ? words.weekly : words.daily)(input.company, total)
+  const subject = (input.weekly ? words.weekly : words.daily)(total)
   const end = closing(input.links, input.footer, input.locale)
   // B-TH-080: each item's shared message quoted under its sentence.
   const lines = input.items.map((item) => `• ${item.sentence}${item.quote ? `\n  “${item.quote}”` : ''}\n  ${linkOrThrow(item.link)}`)
-  const text = [words.hello(input.recipientName), words.digestIntro(input.company), '', ...lines, ...(input.more > 0 ? ['', words.more(input.more)] : []), ...end.text].join('\n')
+  const text = [words.hello(input.recipientName), words.digestIntro(input.company), '', ...lines, ...(input.more > 0 ? ['', words.more(input.more)] : []), ...(input.links.home ? ['', `${words.home}: ${linkOrThrow(input.links.home)}`] : []), ...end.text].join('\n')
   const html =
     `${mailText(words.hello(input.recipientName))}${mailText(words.digestIntro(input.company))}<ul style="margin:0 0 12px;padding-left:20px">` +
-    input.items.map((item) => `<li><a href="${escapeHtml(linkOrThrow(item.link))}">${escapeHtml(item.sentence)}</a>${item.quote ? `<br><em>“${escapeHtml(item.quote)}”</em>` : ''}</li>`).join('') +
+    input.items.map((item) => `<li style="margin:0 0 4px"><a href="${escapeHtml(linkOrThrow(item.link))}" style="display:inline-block;padding:10px 0;color:#1f4e79">${escapeHtml(item.sentence)}</a>${item.quote ? `<br><em>“${escapeHtml(item.quote)}”</em>` : ''}</li>`).join('') +
     '</ul>' +
     (input.more > 0 ? mailText(words.more(input.more)) : '') +
+    (input.links.home ? mailLink(linkOrThrow(input.links.home), words.home) : '') +
     end.html
   return { subject, text, html: mailPage(html) }
 }

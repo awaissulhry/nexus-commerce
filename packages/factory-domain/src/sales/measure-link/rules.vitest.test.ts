@@ -110,7 +110,7 @@ describe('what lands in the profile', () => {
 describe('the mail', () => {
   it('names the sender, the garment and the day, in the rider language, and holds the link only where given', () => {
     const mail = measureMail('it', { companyName: 'Esempio Srl', riderName: 'Marco', garment: 'la giacca', expiresAt: new Date('2026-11-30T23:00:00.000Z'), photos: true }, 'https://example.test/l#token=x')
-    expect(mail.subject).toBe('Le misure per la giacca — Esempio Srl')
+    expect(mail.subject).toBe('Le sue misure per la giacca')
     expect(mail.body).toContain('30/11/2026')
     expect(mail.body).toContain('https://example.test/l#token=x')
     expect(measureMail('en', { companyName: 'Example Ltd', riderName: 'Marco', garment: 'the jacket', expiresAt: new Date('2026-11-30T23:00:00.000Z'), photos: false }, '').body).not.toContain('photos')

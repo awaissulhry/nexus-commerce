@@ -278,6 +278,7 @@ export async function sendReportMail(system: CommandCaller, tenantId: string, ro
   const link = `${prefix}/home/reports/${encodeURIComponent(report.key)}${query.size > 0 ? `?${query.toString()}` : ''}`
   const periodFilter = report.filters.find((filter) => filter.kind === 'period')
   const period = periodFilter ? applied.values[periodFilter.key] : null
+  const settings = `${prefix}/home/reports/${encodeURIComponent(report.key)}?tab=schedule`
   const mail = reportMail(
     {
       title: reportTitleIn(report.key, report.title, locale),
@@ -290,11 +291,11 @@ export async function sendReportMail(system: CommandCaller, tenantId: string, ro
       records: [...new Set(rows.flatMap((entry) => (entry.record ? [entry.record.label] : [])))],
       leftOut: sight.leftOutColumns.length,
       link,
-      settings: `${prefix}/home/reports/${encodeURIComponent(report.key)}?tab=schedule`,
+      settings,
     },
     locale,
   )
-  const outcome = await mailPerson(system, runtime, { userId: row.userId, to: row.user.email, name: row.user.displayName, locale, templateKey: REPORT_MAIL_TEMPLATE_KEY, subject: mail.subject, lines: mail.lines }, now, clock)
+  const outcome = await mailPerson(system, runtime, { userId: row.userId, to: row.user.email, name: row.user.displayName, locale, templateKey: REPORT_MAIL_TEMPLATE_KEY, subject: mail.subject, lines: mail.lines, door: link, stop: settings }, now, clock)
   if (outcome.sent) return (await finish('sent', { rows: rows.length, outboundId: outcome.outboundId })).result
   return (await finish('failed', { why: outcome.why })).result
 }

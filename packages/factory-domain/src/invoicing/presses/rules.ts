@@ -213,7 +213,7 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
   const person = facts.senderName?.trim() || null
   const sign = person !== null && person.toLowerCase() !== facts.companyName.trim().toLowerCase() ? `${person}\n${facts.companyName}` : facts.companyName
   return {
-    subject: it ? `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}` : `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}`,
+    subject: `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number}`,
     body: [hello, '', what, ...(paid.length + stays.length > 0 ? ['', ...paid, ...stays] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
   }
 }

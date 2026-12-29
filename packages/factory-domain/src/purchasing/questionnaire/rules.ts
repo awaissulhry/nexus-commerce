@@ -58,7 +58,7 @@ export function questionnaireMail(locale: Locale, input: { readonly companyName:
   const note = input.note?.trim() ? ['', input.note.trim()] : []
   if (locale === 'it') {
     return {
-      subject: `Questionario fornitore — ${input.companyName}`,
+      subject: 'Il vostro questionario fornitore',
       body: [
         'Buongiorno,',
         '',
@@ -72,7 +72,7 @@ export function questionnaireMail(locale: Locale, input: { readonly companyName:
     }
   }
   return {
-    subject: `Supplier questionnaire — ${input.companyName}`,
+    subject: 'Your supplier questionnaire',
     body: [
       'Hello,',
       '',
