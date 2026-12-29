@@ -112,8 +112,7 @@ export function fieldHand(says: string, half?: HalfTyped, now?: () => number): F
       return 'write'
     },
     refused: () => {
-      // It may have arrived all the same, when only the answer was lost: whatever is typed now is meant, but what the server says.
-      own = undefined
+      // It may have arrived all the same, when only the answer was lost: whatever is typed now is meant, also what the server still says (`own`).
       showed = undefined
       typed = true
     },

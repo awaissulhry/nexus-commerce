@@ -234,7 +234,7 @@ describe('a field that shows what the server says and saves itself', () => {
       expect([two.field.ends.at(-1), two.field.written, two.field.text]).toEqual(['told', ['8'], '6'])
     })
 
-    it('the save never arrived: back to what the server says is nothing meant; Enter on what was refused writes it again', () => {
+    it('refused, or nobody knows: Enter writes it again, and back to what the server still says is meant too, for the first may have arrived', () => {
       const one = page('6')
       one.enters()
       one.keys('<8')
@@ -245,7 +245,7 @@ describe('a field that shows what the server says and saves itself', () => {
       one.refused()
       one.keys('<6')
       one.enter()
-      expect([one.field.ends.at(-1), one.field.written]).toEqual(['same', ['8', '8']])
+      expect(one.field.written).toEqual(['8', '8', '6'])
     })
 
     it('the cursor stays for minutes after the own save: it is no change of somebody else', () => {
