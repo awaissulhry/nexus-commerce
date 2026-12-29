@@ -165,7 +165,9 @@ function Page() {
         const id = tile.id as keyof typeof TILE_LOOK
         const own = TILES.find((item) => item.id === id)
         // The tiles that are the filter they set, pressed while it is shown (map.ts tilePressed; video fix PR-1: Late too).
-        return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, onClick: tile.onPick, pressed: own ? tilePressed(own, model.filter, model.bar) : false }
+        const on = { pressed: own ? tilePressed(own, model.filter, model.bar) : false }
+        // Pressed once more it lets go.
+        return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, onClick: on.pressed ? () => actions.onFilterOff(own?.bar) : tile.onPick, ...on }
       })}
     />
   )
