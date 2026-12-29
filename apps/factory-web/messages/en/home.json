@@ -900,7 +900,7 @@
       "RECEIPT_STOPPED.MONTH": "{supplier}: the goods of receipt {number} are here and not in stock: the month is closed.",
       "RECEIPT_STOPPED.RIGHT": "{supplier}: the goods of receipt {number} are here and not in stock: who recorded them may not receive goods any more.",
       "RECEIPT_STOPPED.PLACE": "{supplier}: the goods of receipt {number} are here and not in stock: their place takes no goods.",
-      "RECEIPT_STOPPED.COUNT": "{supplier}: the goods of receipt {number} are here and not in stock: their place is being counted.",
+      "RECEIPT_STOPPED.COUNT": "{supplier}: the goods of receipt {number} are here and wait: their place was counted since they came. Look if they are in stock already.",
       "RECEIPT_STOPPED.MORE_CAME": "{supplier}: the goods of receipt {number} are here and not in stock: more of the same came since. Look if it is the same delivery.",
       "RECEIPT_STOPPED.LATE": "{supplier}: the goods of receipt {number} are here and not in stock yet.",
       "RECEIPT_STOPPED.ORDER": "{supplier}: the goods of receipt {number} are here and not in stock: their order takes no goods any more.",

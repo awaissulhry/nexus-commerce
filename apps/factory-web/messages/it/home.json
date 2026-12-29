@@ -900,7 +900,7 @@
       "RECEIPT_STOPPED.MONTH": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: il mese è chiuso.",
       "RECEIPT_STOPPED.RIGHT": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: chi l’ha registrata non può più ricevere merce.",
       "RECEIPT_STOPPED.PLACE": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: il suo posto non prende merce.",
-      "RECEIPT_STOPPED.COUNT": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: il suo posto è in conta.",
+      "RECEIPT_STOPPED.COUNT": "{supplier}: la merce del ricevimento {number} è qui e aspetta: il suo posto è stato contato dopo l’arrivo. Guarda se è già a magazzino.",
       "RECEIPT_STOPPED.MORE_CAME": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: ne è arrivata altra uguale nel frattempo. Guarda se è la stessa consegna.",
       "RECEIPT_STOPPED.LATE": "{supplier}: la merce del ricevimento {number} è qui e non è ancora a magazzino.",
       "RECEIPT_STOPPED.ORDER": "{supplier}: la merce del ricevimento {number} è qui e non è a magazzino: il suo ordine non prende più merce.",

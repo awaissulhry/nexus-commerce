@@ -55,7 +55,8 @@ import { receiptPlaceOf } from '../../purchasing/po-depth/hooks'
 import { receiptHoldsOf, receiptKindsOf } from '../../purchasing/line-kinds/hooks'
 import { passChecks } from '../../../platform/overrides/overrides'
 // owr-ov-fweb (BLOCKS F39): the quarantine place still blocked from an earlier receipt, passed with the same reason.
-import { MORE_CAME } from '@nexus/factory-domain/inventory/receipts/released'
+import { siteLocations, subtreeOf } from '../counts/ledger-at'
+import { COUNTED_SINCE, MORE_CAME } from '@nexus/factory-domain/inventory/receipts/released'
 import { LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
 import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
 import { oneCheckPerCode } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
@@ -229,7 +230,7 @@ export interface RecordOptions {
   readonly unplanned?: { readonly receiptId: string; readonly number: string; name(tools: CommandTools, order: OrderForReceipt): Promise<void> } | undefined
   // B-W2b-377 (SCM-061): a receipt that waited OPEN for the yes of its lines beyond their tolerance is posted as it was sent:
   // its row and lines exist (their ids kept: the requests name them), every line now passes its tolerance.
-  readonly held?: { readonly receiptId: string; readonly number: string; /** When it was recorded: more of a line posted since then is not what the yes was for. */ readonly recordedAt: Date } | undefined
+  readonly held?: { readonly receiptId: string; readonly number: string; /** When it was recorded: more of a line posted since then is not what the yes was for. */ readonly recordedAt: Date; /** A person was told that the place was counted since, looked, and posts it. */ readonly lookedAfterCount?: boolean } | undefined
   /**
    * "It came…" (modules/inventory/deliveries): where each order line's goods go instead of the one dock, by the order line's id. `hold`: the
    * place of the part that is not good — a lot that starts with a hold reason, or `badQuantity` (in the line's unit) of an untracked line,
@@ -343,6 +344,17 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   // 4. What came against what each order line expects: beyond its tolerance over, the receiver says why.
   const notes: ReceiptNote[] = []
   const refusals: Issue[] = []
+  // Goods that waited for their yes stood on the shelf: a count of the place since then may have taken them in. (One kept by lot it cannot: a count
+  // takes in no lot nobody knows.) A person who was told so and looked says whether they are in stock.
+  if (options.held && !options.held.lookedAfterCount) {
+    const loose = planned.filter((line) => line.item.tracking === 'NONE')
+    const counts = loose.length === 0 ? [] : await tx.stockCount.findMany({ where: { siteId: order.siteId, status: { not: 'CANCELLED' }, snapshotAt: { gt: options.held.recordedAt }, lotId: null }, select: { number: true, locationId: true, itemId: true, itemKind: true } })
+    const places = counts.some((count) => count.locationId !== null) ? await siteLocations(tx, order.siteId) : null
+    for (const line of loose) {
+      const count = counts.find((row) => (row.itemId === null || row.itemId === line.item.id) && (row.itemKind === null || row.itemKind === line.item.kind) && (row.locationId === null || subtreeOf(places!, row.locationId).has(location.id)))
+      if (count) refusals.push({ path: `lines/${line.seq}/${COUNTED_SINCE}`, message: `${line.label}: the place was counted since these goods came (count ${count.number}); the count may have taken them in already.` })
+    }
+  }
   // B-W2b-377: the lines beyond a tolerance that needs a yes (by the line's index: the receiver's reason).
   const heldLines = new Map<number, string>()
   const earlier = await readEarlierLots(tx, planned.map((line) => line.orderLine.id))

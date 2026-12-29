@@ -10,6 +10,7 @@ it('says what stopped a released receipt, by the paths the ledger and the page r
     expect(stop('ConflictError', 'conflict', [path], { counted: true }), path).toBe('COUNT')
   }
   expect(stop('ConflictError', 'conflict', ['lines/1/moreCame'])).toBe('MORE_CAME')
+  expect(stop('ConflictError', 'conflict', ['lines/1/countedSince'])).toBe('COUNT')
   expect(stop('ForbiddenError', 'forbidden')).toBe('RIGHT')
   expect(stop('ForbiddenError', 'forbidden', [], { mayReceive: true })).toBe('OTHER')
   expect(stop('InvalidStateError', 'invalid_state')).toBe('ORDER')

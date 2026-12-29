@@ -343,9 +343,9 @@ describe('XF5:03 — a receipt line beyond its tolerance waits for a RECEIPT_OVE
     const noLog = { info() {}, error(facts: object) { throw (facts as { err: Error }).err } }
     const sweepAt = (minutes = 0) => runReleasedReceipts({ database: h.database, log: noLog, clock: { now: () => new Date(Date.now() + minutes * 60_000) } })
     /** An order of ten, thirteen came, the yes is given; the worker has not looked yet. */
-    const waiting = async () => {
+    const waiting = async (what: Json = { lots: [{ quantity: '13' }] }) => {
       const other = await sentAndConfirmed(protector, '10')
-      const answer = await as('receiver', 'POST', '/inventory/receipts', { purchaseOrderId: other.id, lines: [{ purchaseOrderLineId: other.lines[0].id, differenceReason: 'Three spares', lots: [{ quantity: '13' }] }] }, 202)
+      const answer = await as('receiver', 'POST', '/inventory/receipts', { purchaseOrderId: other.id, lines: [{ purchaseOrderLineId: other.lines[0].id, differenceReason: 'Three spares', ...what }] }, 202)
       await as('buyer', 'POST', `/approvals/tasks/${answer.held[0].taskId}/approve`, { version: 1, comment: 'Keep them.' })
       return { order: other, id: answer.receipt.id as string }
     }
@@ -370,6 +370,30 @@ describe('XF5:03 — a receipt line beyond its tolerance waits for a RECEIPT_OVE
       await sweepAt(60)
       expect((await read(id)).status).toBe('OPEN')
       expect((await as('receiver', 'POST', `/inventory/receipts/${id}/cancel`, { reason: 'The same delivery.' })).receipt.status).toBe('CANCELLED')
+    })
+
+    it('counted while they waited for their yes: the worker leaves them, a person looks and posts them', async () => {
+      // Kept without lots: a count takes such goods in as they lie there.
+      const kept = (tracking: string) => h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Item" SET tracking = '${tracking}' WHERE id = '${protector}'; COMMIT;`)
+      const [was] = await sql<{ tracking: string }>(`SELECT tracking::text AS tracking FROM "Item" WHERE id = $1`, [protector])
+      await kept('NONE')
+      const { id } = await waiting({ quantity: '13' })
+      const [receipt] = await sql<{ siteId: string; companyId: string }>(`SELECT "siteId", "companyId" FROM "GoodsReceipt" WHERE id = $1`, [id])
+      const count = async (itemId: string | null, minutes: number) => {
+        const countId = newId()
+        await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "StockCount" (id, "tenantId", "companyId", "siteId", number, kind, status, "itemId", "startedAt", "snapshotAt") VALUES ('${countId}', '${tenant}', '${receipt!.companyId}', '${receipt!.siteId}', 'CNT-${countId.slice(-6)}', 'CYCLE', 'APPLIED', ${itemId ? `'${itemId}'` : 'NULL'}, now(), now() + interval '${minutes} minutes'); COMMIT;`)
+        return countId
+      }
+      // One before they came, and one of another thing: neither can have them.
+      await count(null, -600)
+      await count(newId(), 1)
+      await count(protector, 1)
+      expect(await postIt(id)).toBe('HELD')
+      expect((await read(id)).stopped).toMatchObject({ stop: 'COUNT', byItself: false })
+      await sweepAt(60)
+      expect((await read(id)).status).toBe('OPEN')
+      expect((await as('receiver', 'POST', `/inventory/receipts/${id}/post`, {}, 201)).receipt.status).toBe('POSTED')
+      await kept(was!.tracking)
     })
 
     it('a job that gave up without a word: late after ten minutes, said, and posted by the sweep', async () => {
