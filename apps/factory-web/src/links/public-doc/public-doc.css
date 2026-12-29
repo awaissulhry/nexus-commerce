@@ -71,6 +71,13 @@ p.fw-pubdoc-hint[role='status'] {
   overflow-wrap: anywhere;
 }
 
+/* A sentence with a day ("Valid when this batch was released (02/06/2025)"): it breaks into lines, the day is never cut. */
+.nds-pill.fw-pubdoc-valid {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--nds-radius-lg);
+}
+
 .fw-pubdoc-mono {
   font-family: var(--nds-font-mono);
   font-variant-numeric: tabular-nums;

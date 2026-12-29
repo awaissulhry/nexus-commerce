@@ -165,12 +165,13 @@ export interface AfterPrintChange {
   readonly by?: string | null
 }
 
-/** The act in our words: replaced · removed · put back · changed (any other). */
-export function afterPrintActOf(act: string): 'replaced' | 'removed' | 'putBack' | 'changed' {
+/** The act in our words: replaced · removed · put back · added (a new design) · changed (any other). */
+export function afterPrintActOf(act: string): 'replaced' | 'removed' | 'putBack' | 'added' | 'changed' {
   const plain = act.toLowerCase().replace(/[^a-z]/g, '')
   if (plain.startsWith('replace') || plain === 'newversion' || plain === 'version') return 'replaced'
   if (plain.startsWith('remove')) return 'removed'
   if (plain.startsWith('putback') || plain.startsWith('restore')) return 'putBack'
+  if (plain === 'added') return 'added'
   return 'changed'
 }
 

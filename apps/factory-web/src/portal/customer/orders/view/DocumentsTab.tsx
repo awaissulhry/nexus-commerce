@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, type ReactElement } from 'react'
 import { Check, Download, FileText, Hourglass, ImageIcon, Paperclip, Plus, Send, Undo2, X } from 'lucide-react'
 import { Banner, EmptyState, Field, useToast } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill, Select } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OrderRecord, PortalFileAsk } from '../api'
-import { linesWaitRowShown, waitingLinesOf, type WaitingLine } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H6)
+import { DESIGN_ACCEPT, designNameOf, sameDesignName } from '../line-design'
+import { designLinesOf, linesWaitRowShown, waitingLinesOf, type WaitingLine } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H6)
 import { lifeOf } from '../overview/look' // owr-s1-p3
 import { LinePicture, lineName } from './overview/LookWhere' // owr-s1-p3: the line's picture and name, as the Overview's
 import { ADD_NAME_MAX, addSaidOf, ASK_WHAT_MAX, filesAnswerOf, mayAnswerAsk, saidStays, withGroupWords, type AddOutcome, type AddWindow, type AgainWindow, type AskWindow, type FilesActsModel } from '../files-tab'
@@ -56,6 +57,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
   // owr-s1-p3 (FINISH PORTAL H6; P/files.js:25 `waits`): the lines that still wait for their mockup — rows of Waiting for files, counted.
   // Not once the order left the factory (the Overview row's rule: a shipped order's missing mockup waits for nothing any more).
   const waitingLines = model.record && linesWaitRowShown(lifeOf(model.record.order.status)) ? waitingLinesOf(model.record.lines, model.record.order.designApproved === true) : []
+  const designLines = model.record ? designLinesOf(model.record.lines, lifeOf(model.record.order.status), model.record.order.designApproved === true) : []
   const answer = filesAnswerOf(total, asks, waitingLines.length)
   const sentence =
     total === 0 && answer.open === 0 ? (
@@ -81,6 +83,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
         <Download size={14} aria-hidden /> {page('filesTab.files.downloadAll')}
       </Button>
     ) : null,
+    designDoor(page, designLines, acts, actions),
     // s3-files (N31; picture 15): "Add files" opens the device's chooser — the files go at once on your order, nothing to fill in.
     acts?.may.add && actions?.onAddFiles ? (
       <AddFilesButton key="add" label={page('filesTab.files.addFiles')} held={acts.held ?? (acts.adding ? page('filesTab.files.adding') : null)} onFiles={(picked) => actions.onAddFiles?.(picked)} />
@@ -137,10 +140,23 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
         {model.record && !model.record.seesPrices ? <PricesNote /> : null}
         <FilesSaid said={acts?.said ?? null} added={acts?.addOutcome} onSaid={actions?.onFilesSaid} />
       </Section>
-      {acts?.window ? <AddFileWindow window={acts.window} order={order} lines={model.record ? shownLinesOf(model.record.lines) : []} actions={actions} /> : null}
+      {acts?.window ? <AddFileWindow window={acts.window} order={order} lines={acts.window.mockup ? designLines : model.record ? shownLinesOf(model.record.lines) : []} actions={actions} /> : null}
       {acts?.askWindow ? <AskFileWindow window={acts.askWindow} order={order} actions={actions} /> : null}
       {acts?.againWindow ? <AskAgainWindow window={acts.againWindow} actions={actions} /> : null}
     </div>
+  )
+}
+
+/**
+ * "A design for one product…": the window with the lines that a design can go on (one line: it is chosen already). None: no button. The same on a confirmed
+ * order and on a Draft / Sent one.
+ */
+export function designDoor(page: (key: string) => string, lines: readonly { readonly id: string }[], acts: FilesActsModel | null | undefined, actions: Pick<OrderRecordActions, 'onAttachMockup'> | undefined): ReactElement | null {
+  if (lines.length === 0 || !acts?.may.add || !actions?.onAttachMockup) return null
+  return (
+    <Button key="design" size="sm" variant="secondary" heldReason={acts.held} onClick={() => actions.onAttachMockup?.(lines.length === 1 ? lines[0]!.id : null)}>
+      <ImageIcon size={14} aria-hidden /> {page('filesTab.design.one')}
+    </Button>
   )
 }
 
@@ -287,17 +303,19 @@ export function AddFileWindow({ window, order, lines, actions }: { window: AddWi
   const page = usePageWords()
   const whereId = useId()
   const lineName = (line: OrderRecord['lines'][number]) => [page('ship.where.line', { seq: line.seq }), line.style?.name ?? line.description ?? '', line.colourway?.name ?? ''].filter(Boolean).join(' · ')
+  // A closed picker cuts a long name at its end, where the colour stands: the sentence under it names the chosen product whole.
+  const chosen = lines.find((line) => line.id === window.lineId)
   const place = (group: 'ORDER' | 'LINES') => actions?.onAddPlace?.({ group, lineId: group === 'LINES' ? (window.lineId ?? (lines.length === 1 ? lines[0]!.id : null)) : null })
   return (
-    <WindowShell open onClose={() => actions?.onWindowClose?.()} icon={Paperclip} tone="blue" title={page(window.mockup ? 'filesTab.waiting.attach' : 'filesTab.add.title') /* owr-s1-p3 (H6) */} subtitle={order || undefined} act={{ words: page('filesTab.add.act'), icon: <Check size={15} aria-hidden />, onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md" width={520}>
-      {window.failed ? <Banner tone="danger" title={page('filesTab.add.failed')} /> : null}
-      <Field label={page('filesTab.add.file')} error={window.problem === 'needFile' || window.problem === 'password' ? page(`filesTab.add.${window.problem}`) : undefined}>
-        <Input type="file" onChange={(event) => actions?.onAddPick?.(event.target.files?.[0] ?? null)} />
+    <WindowShell open onClose={() => actions?.onWindowClose?.()} icon={Paperclip} tone="blue" title={page(window.mockup ? 'filesTab.design.title' : 'filesTab.add.title') /* owr-s1-p3 (H6) */} subtitle={order || undefined} act={{ words: page(window.mockup ? 'filesTab.design.act' : 'filesTab.add.act'), icon: <Check size={15} aria-hidden />, onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md" width={520}>
+      {window.refused || window.failed ? <Banner tone="danger" title={window.refused ?? page(window.mockup ? 'filesTab.design.again' : 'filesTab.add.failed')} /> : null}
+      <Field label={page('filesTab.add.file')} error={window.problem === 'needFile' ? page('filesTab.add.needFile') : window.problem === 'type' || window.problem === 'password' ? page(`filesTab.design.${window.problem}`) : undefined}>
+        <Input type="file" accept={window.mockup ? DESIGN_ACCEPT : undefined} onChange={(event) => actions?.onAddPick?.(event.target.files?.[0] ?? null)} />
       </Field>
       <Field label={page('filesTab.add.name')}>
         <Input value={window.name} maxLength={ADD_NAME_MAX} placeholder={page('filesTab.add.namePh')} disabled={window.busy} onChange={(event) => actions?.onAddName?.(event.target.value)} />
       </Field>
-      {lines.length > 0 ? (
+      {lines.length > 0 && !window.mockup ? (
         <div className="fw-pord-add-f">
           <span className="nds-field-lbl" id={whereId}>
             {page('filesTab.add.where')}
@@ -312,18 +330,18 @@ export function AddFileWindow({ window, order, lines, actions }: { window: AddWi
         </div>
       ) : null}
       {window.group === 'LINES' && lines.length > 1 ? (
-        <Field label={page('filesTab.add.line')} error={window.problem === 'needLine' ? page('filesTab.add.needLine') : undefined}>
+        <Field label={page(window.mockup ? 'filesTab.design.line' : 'filesTab.add.line')} error={window.problem === 'needLine' ? page(window.mockup ? 'filesTab.design.needLine' : 'filesTab.add.needLine') : undefined}>
           <Select value={window.lineId ?? ''} onChange={(event) => actions?.onAddPlace?.({ group: 'LINES', lineId: event.target.value || null })}>
-            <option value="">{page('filesTab.add.pickLine')}</option>
+            <option value="">{page(window.mockup ? 'filesTab.design.pick' : 'filesTab.add.pickLine')}</option>
             {lines.map((line) => (
               <option key={line.id} value={line.id}>
-                {lineName(line)}
+                {window.mockup && !sameDesignName(lines, line) ? designNameOf(line) : lineName(line)}
               </option>
             ))}
           </Select>
         </Field>
       ) : null}
-      <p className="fw-pord-quiet">{page('filesTab.add.note')}</p>
+      <p className="fw-pord-quiet">{window.mockup && chosen ? page('filesTab.design.noteFor', { name: designNameOf(chosen) }) : page(window.mockup ? 'filesTab.design.note' : 'filesTab.add.note')}</p>
     </WindowShell>
   )
 }

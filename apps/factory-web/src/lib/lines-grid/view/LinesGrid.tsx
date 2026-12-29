@@ -138,7 +138,7 @@ export interface LinesGridDoor {
   readonly forget: () => void
   /** What a row's own act was refused for, in words, where the grid says its refusals (⚠). */
   readonly say: (words: string) => void
-  /** What a row's own act did, in words, in the same place as a note (✓): an answer that is not a refusal ("Price asked: …"). */
+  /** What a row's own act did, in words, in the same place as a note (✓): an answer that is not a refusal ("Price asked: …"). No words: the note goes. */
   readonly note: (words: string) => void
 }
 export interface NotSavedCells {
@@ -620,7 +620,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     return writer.busy() || (!!api && !api.isDestroyed() && api.getEditingCells().length > 0)
   }, [writer])
   const say = useCallback((words: string) => setSave({ kind: 'refused', words }), [])
-  const note = useCallback((words: string) => setSave({ kind: 'note', words }), [])
+  const note = useCallback((words: string) => setSave(words === '' ? { kind: 'idle' } : { kind: 'note', words }), [])
   const { onDoor } = props
   useEffect(() => {
     onDoor?.({ addLines: writes && withEmpties ? addLines : null, goTo, goToNew, openNew, settle, busy, forget: writer.forget, say, note })

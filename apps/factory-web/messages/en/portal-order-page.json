@@ -539,6 +539,25 @@
       "addFiles": "Add files",
       "adding": "The files are being added…"
     },
+    "design": {
+      "one": "A design for one product…",
+      "title": "Put a design on a product",
+      "act": "Put it on the product",
+      "row": "Put a design on this product…",
+      "adding": "The design goes to {name}…",
+      "on": "The design is on {name}.",
+      "held": "The design for {name} is here. It shows when the virus check is done.",
+      "off": "The design is off {name} again.",
+      "note": "A PDF, a JPG or a PNG. It is for every size of this product. The factory sees it there.",
+      "noteFor": "A PDF, a JPG or a PNG. It is for every size of {name}. The factory sees it there.",
+      "type": "A design is a PDF, a JPG or a PNG. This file is none of them.",
+      "password": "This PDF asks for a password: nobody could see or print it here. Save it without a password and put it in again.",
+      "again": "The design did not arrive. Try again in a moment.",
+      "no": "The design could not go on this product.",
+      "line": "The product",
+      "pick": "Choose a product…",
+      "needLine": "Choose the product."
+    },
     "add": {
       "title": "Add a file",
       "file": "The file",

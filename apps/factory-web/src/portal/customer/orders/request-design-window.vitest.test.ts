@@ -64,7 +64,9 @@ describe('owr-s1-r5-4: the design that waits for you on a Draft / Sent order', (
     expect(hook).toContain('if (designHeld(dialog.page, facts)) return')
     const page = read('./RequestOrderPage.tsx')
     expect(page).toContain("setNotice({ tone: 'success', text: words.t(decision === 'APPROVED' ? 'designWindow.done.APPROVED' : 'designWindow.done.REFUSED') })")
-    expect(page).toContain('...(openDesign ? { onDesign: () => { setChangesOpen(false); openDesign() } } : {}),')
+    // The window it is pressed in stays while the question is read, and closes with the answer (one window at a time).
+    expect(page).toContain('...(openDesign ? { onDesign: openDesign } : {}),')
+    expect(page).toMatch(/shutWindows\.current = \(\) => \{\s*setChangesOpen\(false\)\s*page\.waits\.onClose\(\)/)
     // Who may answer gets the one window of every yes (Home's: the whole file, one press, Undo); the old one says why to who may not.
     // A press before the list of what waits is there reads it first (answers/yes-door.ts): the older window is only for who may not answer.
     expect(page).toContain('const openDesign = yesDoor(door, designApproval?.requestId, design.open, ')

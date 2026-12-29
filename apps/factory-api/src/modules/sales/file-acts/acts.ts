@@ -200,7 +200,7 @@ export async function ownerOf(db: Reader, file: Pick<OfficeRow, 'id' | 'seriesId
 // ---- after the print ---------------------------------------------------------------------------------------------------------
 
 /** The order the customer's change reaches after its print: printed (a FIRST print) and still being made; else null. */
-async function printedOpenOrder(db: Reader, place: FamilyPlace): Promise<string | null> {
+export async function printedOpenOrder(db: Reader, place: FamilyPlace): Promise<string | null> {
   if (!place.orderId || !isOpenOrder(place.orderStatus) || place.recordType === ASK_FILE_RECORD /* s2-lines-tabs: an ask is on no print */) return null
   return (await db.orderPrint.count({ where: { salesOrderId: place.orderId, ...STANDING_PRINT } })) > 0 ? place.orderId : null
 }

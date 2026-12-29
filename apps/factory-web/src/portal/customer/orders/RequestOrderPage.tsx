@@ -41,10 +41,12 @@ import { useOrderBook } from './book-doors'
 import { asksOf, NS as ANSWERS_NS } from '../answers/model'
 import { useAnswers } from '../answers/use-answers'
 import { yesDoor } from '../answers/yes-door'
+import { ReadingAskProvider, type ReadingAsk } from '../../../lib/order-waits/reading'
 import { NS as HOME_NS } from '../home/model'
 import { useWork } from './use-work'
 import { OrderDesignersSee } from '../designers/OrderDesignersSee' // N22 (session 6)
 import { useFilesTabActs, type FilesTabPort, type PortalFilesSide } from './files-tab'
+import { useDesignSaid } from './line-design'
 import { usePortalFileTiles } from './files-tiles' // s3-files (Session 3 PR 1): the ONE list's acts on a Draft / Sent order too
 import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b: moved to lib
 import { useMockupSheets } from './mockup-sheets'
@@ -288,7 +290,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   // The yes to a design has ONE window, as on Home, in the list and on the confirmed order: the whole file, every page of it, one press, and Undo. Who
   // may not answer here reads the design in the old one, which says why.
   const readsApprovals = can('portal.approvals.view')
-  const work = useWork(api, { board: false, approvals: readsApprovals && designApproval !== null })
+  const work = useWork(api, { board: false, approvals: readsApprovals && designApproval !== null, order: id })
   const answers = useAnswers({
     held: preview ? t('held.preview') : offline ? t('held.offline') : null,
     onChanged: () => {
@@ -303,7 +305,23 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     return items && asksOf(items, locale)
   }
   const readingAsks = useRef<object | null>(null)
-  const door = { known: yesAsks, read: readYesAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open, worked: () => setNotice((now) => (now?.text === words.t('designWindow.failed') ? null : now)) }
+  // As on the confirmed order: the button says "Reading…", and the window it was pressed in stays until the answer is there.
+  const [readingAsk, setReadingAsk] = useState<ReadingAsk | null>(null)
+  const shutWindows = useRef<() => void>(() => undefined)
+  const stopReading = () => {
+    readingAsks.current = null
+    setReadingAsk(null)
+  }
+  const door = {
+    known: yesAsks,
+    read: readYesAsks,
+    mayRead: readsApprovals,
+    reading: readingAsks,
+    open: answers.open,
+    worked: () => setNotice((now) => (now?.text === words.t('designWindow.failed') ? null : now)),
+    onReading: (reading: boolean) => setReadingAsk(reading && designApproval ? { id: designApproval.requestId, what: 'design' } : null),
+    settled: () => shutWindows.current(),
+  }
   const openDesign = yesDoor(door, designApproval?.requestId, design.open, () => setNotice({ tone: 'danger', text: words.t('designWindow.failed') }))
   const designFrame = { head: shown?.title ?? '', lines: orderLines }
   const designOpen = design.model({ ...designFrame, sheets: null }) !== null
@@ -327,7 +345,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     void onRead()
     readAsks()
   }, [onRead, readAsks])
-  const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort })
+  const onDesign = useDesignSaid({ api, lines: orderLines, reload: reloadFiles })
+  const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort, onDesign })
   // s3-files: Rename… · Replace… · Remove (Undo) where the request read's `canChange` says yes; "Removed (n)" from its own `removedFiles`.
   const removedFiles = useMemo(() => (record ? requestRemovedFilesOf(record) : []), [record])
   const fileTiles = usePortalFileTiles({ api, orderId: id, read: filesRead, reload: reloadFiles, held, removedFiles })
@@ -393,6 +412,10 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     chat,
     onAllChanges: () => setChangesOpen(true),
   })
+  shutWindows.current = () => {
+    setChangesOpen(false)
+    page.waits.onClose()
+  }
   const mt = useMessageWords()
 
   usePortalBand(
@@ -484,7 +507,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   }
 
   return (
-    <>
+    <ReadingAskProvider value={readingAsk}>
       <RequestOrderView
         model={model}
         actions={{
@@ -500,8 +523,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           // owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" — one press on a Draft / Sent order (who may write in the chat).
           ...(shown && (shown.status === 'DRAFT' || shown.status === 'SENT') && can('portal.comment') && !preview ? { onDesignerHelp: () => void helpDesigner() } : {}),
           onBookPick: book.onPick,
-          // owr-s1-r5-4: "Look at the design" from the notice or the Asks row (the changes window closes first: one window at a time).
-          ...(openDesign ? { onDesign: () => { setChangesOpen(false); openDesign() } } : {}),
+          // owr-s1-r5-4: "Look at the design" from the notice or the Asks row (the changes window closes when the answer is there: one window at a time).
+          ...(openDesign ? { onDesign: openDesign } : {}),
           design: design.actions,
           ...filesActs.actions,
           files: {
@@ -535,8 +558,11 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             log,
             ask: false,
           }}
-          onClose={() => setChangesOpen(false)}
-          {...(openDesign ? { actions: { onDesign: () => { setChangesOpen(false); openDesign() } } } : {}) /* owr-s1-r5-4: the design row's door */}
+          onClose={() => {
+            stopReading()
+            setChangesOpen(false)
+          }}
+          {...(openDesign ? { actions: { onDesign: openDesign } } : {}) /* owr-s1-r5-4: the design row's door */}
         />
       ) : null}
       {/* owr-portal-fb (H7; P/ui.js mockViewer "Open it big"): a line's design file in the ONE file viewer, as on the confirmed order. */}
@@ -561,7 +587,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       {shown ? (
         <WaitsWindow
           model={{ open: page.waits.open, side: 'portal', order: shown.name, subject: shown.subject, other: null, waits: page.waits.rows }}
-          actions={{ onClose: page.waits.onClose, doors: page.waits.doors, onAllChanges: page.waits.onAllChanges }}
+          actions={{ onClose: () => { stopReading(); page.waits.onClose() }, doors: page.waits.doors, onAllChanges: page.waits.onAllChanges }}
         />
       ) : null}
       <NotSavedWindow ask={linesDoor.ask} />
@@ -572,6 +598,6 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           actions={{ onClose: () => setReview(null), onSend: () => void send() }}
         />
       ) : null}
-    </>
+    </ReadingAskProvider>
   )
 }

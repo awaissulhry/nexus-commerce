@@ -135,12 +135,12 @@ export type DoneItem =
   | { readonly kind: 'PAUSED'; readonly workOrders: readonly WorkOrderLabel[] }
   | { readonly kind: 'RESUMED'; readonly workOrders: readonly WorkOrderLabel[] }
   | { readonly kind: 'RELEASED'; readonly changeOrder: string; readonly workOrders: readonly WorkOrderLabel[] }
-  // s3-files (N11): a file of the customer's replaced, removed or put back after the print; `seqs` its line ([]: the order's own file).
+  // s3-files (N11): a file of the customer's replaced, removed or put back after the print, or a new design put on a line; `seqs` its line ([]: the order's own file).
   // Never the file's name (it may carry a brand or a price).
   | { readonly kind: 'CUSTOMER_FILE'; readonly act: CustomerFileAct; readonly seqs: readonly number[] }
 
 /** s3-files (N11): what the customer did to one of its files after the print (a rename gives a quiet chat line only). */
-export const CUSTOMER_FILE_ACTS = ['REPLACED', 'REMOVED', 'PUT_BACK'] as const
+export const CUSTOMER_FILE_ACTS = ['REPLACED', 'REMOVED', 'PUT_BACK', /* a new design on a line */ 'ADDED'] as const
 export type CustomerFileAct = (typeof CUSTOMER_FILE_ACTS)[number]
 
 // ---- B-SA-053b: the extra pieces a lowered work order keeps (cut beyond the order's new figure) and what happens to them, as the
@@ -281,7 +281,7 @@ function doneText(item: DoneItem, locale: NoteLocale): string {
     case 'CUSTOMER_FILE': {
       // s3-files (N11): never the file's name; its line when it is a line's file. "Check the papers" before the next print.
       const where = item.seqs.length > 0 ? ` (${SEQ(item.seqs, locale)})` : ''
-      const act = { REPLACED: { it: 'sostituito', en: 'replaced' }, REMOVED: { it: 'tolto', en: 'removed' }, PUT_BACK: { it: 'rimesso', en: 'put back' } }[item.act][locale]
+      const act = { REPLACED: { it: 'sostituito', en: 'replaced' }, REMOVED: { it: 'tolto', en: 'removed' }, PUT_BACK: { it: 'rimesso', en: 'put back' }, ADDED: { it: 'aggiunto', en: 'added' } }[item.act][locale]
       return it ? `un file del cliente ${act}${where}: controlla le carte` : `a customer file ${act}${where}: check the papers`
     }
   }

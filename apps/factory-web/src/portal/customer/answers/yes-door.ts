@@ -12,11 +12,17 @@ export interface YesDoor {
   readonly reading: { current: object | null }
   /** The press works (again): what was said about one that did not goes away. */
   readonly worked?: () => void
+  /** The press is still reading (true), or not any more: its button says "Reading…". Said only when it takes a moment, so nothing blinks. */
+  readonly onReading?: (reading: boolean) => void
+  /** The press has its answer, whatever it is: the window it was pressed in closes now, just before the next one opens or the refusal is said. */
+  readonly settled?: () => void
   readonly open: (asks: readonly Ask[]) => void
 }
 
 /** A read that says nothing for so long cannot be read now: it is said, and the next press tries again. */
 export const READ_WAITS_MS = 10_000
+/** A read as quick as this is not said: the window is there before one could read the word. */
+export const READ_SAID_MS = 250
 
 const inTime = (read: Promise<readonly Ask[] | null>): Promise<readonly Ask[] | null> => {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -37,11 +43,13 @@ export function yesDoor(door: YesDoor, id: string | null | undefined, otherwise:
   const known = door.known.find((ask) => ask.id === id)
   const open = (asks: readonly Ask[]) => {
     door.worked?.()
+    door.settled?.()
     door.open(asks)
   }
   if (known)
     return () => {
       // The list came while an earlier press was still reading: that one is over, or its answer would start this window anew under the person's hands.
+      if (door.reading.current) door.onReading?.(false)
       door.reading.current = null
       open([known])
     }
@@ -50,13 +58,22 @@ export function yesDoor(door: YesDoor, id: string | null | undefined, otherwise:
     if (door.reading.current) return
     const mine = {}
     door.reading.current = mine
+    const said = setTimeout(() => {
+      if (door.reading.current === mine) door.onReading?.(true)
+    }, READ_SAID_MS)
     void inTime(door.read()).then((asks) => {
+      clearTimeout(said)
       if (door.reading.current !== mine) return
       door.reading.current = null
-      if (asks === null) return failed()
+      door.onReading?.(false)
+      if (asks === null) {
+        door.settled?.()
+        return failed()
+      }
       const ask = asks.find((one) => one.id === id)
       if (ask) return open([ask])
       door.worked?.()
+      door.settled?.()
       otherwise()
     })
   }
