@@ -495,6 +495,26 @@ describe('leather', () => {
     await bare(`DELETE FROM "StandardCost" WHERE "itemId" = $1 AND "validFrom" = '2020-01-01'`, [A.leather])
   })
 
+  it('an order that counts hides, billed in parts: each bill takes the area no bill took before, and the last one closes the line', async () => {
+    const order = await makeOrder([{ ...leather('20', 20), uom: 'HIDE', base: '1000' }])
+    await bare(`INSERT INTO "StandardCost" (id, "tenantId", "companyId", "itemId", "validFrom", source, "unitCost", currency, status, "createdAt", "updatedAt") SELECT $1, $2, $3, $4, '2020-01-01', 'MANUAL', 0.04, 'EUR', 'FROZEN', now(), now()`, [newId(), A.tenant, A.companyA, A.leather])
+    const came = (area: string, hides: number) => press(order, { lines: [{ purchaseOrderLineId: order.lines[0], sum: { area, hides } }] })
+    /** A bill for so many hides, and what its price difference says; it is kept, as the worker keeps it. */
+    const bill = async (hides: number, cents: number) => {
+      const id = newId()
+      await bare(`INSERT INTO "SupplierInvoice" (id, "tenantId", "companyId", "partyId", source, number, "issueDate", "receivedOn", status, kind, currency, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 'MANUAL', $5, now(), now(), 'APPROVED', 'INVOICE', 'EUR', now(), now())`, [id, A.tenant, A.companyA, A.supplier, `SEED-${id.slice(-6)}`])
+      await bare(`INSERT INTO "SupplierInvoiceLine" (id, "tenantId", "partyId", "invoiceId", seq, kind, description, quantity, "netAmount", "vatRatePct", "purchaseOrderLineId", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 1, 'GOODS', 'Made up', $5, $6, 22, $7, now(), now())`, [newId(), A.tenant, A.supplier, id, hides, cents, order.lines[0]])
+      const [draft] = (await system().withClient((client) => planInvoice(client, id)))!.drafts
+      await system().withClient((client) => client.purchasePriceVariance.create({ data: { ...draft!, postedAt: new Date(), createdById: newId() } as never, select: { id: true } }))
+      return [draft!.quantity, draft!.differenceAmount]
+    }
+    await came('500', 12)
+    expect(await bill(12, 2400)).toEqual(['500.0000', 400])
+    await came('430', 8)
+    expect(await bill(8, 1600)).toEqual(['430.0000', -120])
+    await bare(`DELETE FROM "StandardCost" WHERE "itemId" = $1 AND "validFrom" = '2020-01-01'`, [A.leather])
+  })
+
   it('only the sum: as many hides as came, together exactly the sum, each saying it was not measured', async () => {
     const order = await makeOrder([leather('100', 3)])
     const done = await press(order, { lines: [{ purchaseOrderLineId: order.lines[0], sum: { area: '100', hides: 3 } }] })
