@@ -14,6 +14,7 @@ import '@nexus/ui/styles/patterns.css'
 import '@nexus/ui/styles/a11y.css'
 import '../shell/base.css'
 import '../shell/grid-edges.css'
+import '../lib/going/going.css'
 import './fonts/fonts.css'
 import interLatinExt from './fonts/inter/inter-latin-ext-wght-normal.woff2'
 import interLatin from './fonts/inter/inter-latin-wght-normal.woff2'
@@ -33,6 +34,7 @@ import { PdfProvider } from '../lib/pdf/PdfProvider'
 import { SmallTables } from '../lib/small-tables/SmallTables'
 import { RefusalInSight } from '../lib/refusal-in-sight/RefusalInSight'
 import { WholeText } from '../lib/whole-text/WholeText'
+import { GoingLine } from '../lib/going/GoingLine'
 import { SecondTap } from '../lib/second-tap/SecondTap'
 import { THEME_COOKIE, THEME_SCRIPT, themeModeOf } from '../lib/theme/theme'
 
@@ -81,6 +83,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <SmallTables />
         {/* A second tap is no press on what came under the finger, on every page. */}
         <SecondTap />
+        {/* Another page was asked for and is on its way: it moves at once. */}
+        <GoingLine />
         <WordsLine />
         <NewVersion version={floorAppVersion()} />
       </body>
