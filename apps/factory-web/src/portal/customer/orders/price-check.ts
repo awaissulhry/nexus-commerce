@@ -109,6 +109,9 @@ export function priceHeldKeyOf(input: { readonly allowed: boolean; readonly clos
   return input.closed ? 'priceCheck.closed' : 'priceCheck.readsOnly'
 }
 
+/** The card's line for who only reads the prices (Finance): what differs, never "change your price". */
+export const saidKeyOf = (key: string, reads: boolean): string => (reads && (key === 'priceCheck.differ' || key === 'priceCheck.differTotal') ? `${key}Reads` : key)
+
 /** An order no longer open for prices (CLOSED or CANCELLED keep theirs). */
 export const pricesClosed = (status: string): boolean => status === 'CLOSED' || status === 'CANCELLED'
 

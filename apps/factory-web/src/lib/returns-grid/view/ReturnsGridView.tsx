@@ -240,6 +240,8 @@ function Sheet(props: ReturnsGridViewProps) {
   const seesPrices = read?.seesPrices ?? false
   const hidden = props.hidden ?? NO_COLUMNS
   const rows = useMemo(() => rowsOf(cases, shut), [cases, shut])
+  // Who types nothing here (a customer's Finance) is not told that the sheet saves by itself.
+  const types = useMemo(() => cases.some((item) => item.lines.some((line) => line.may.change === null || line.may.amount === null)), [cases])
   const picked = useMemo(() => {
     const keys = new Set(ticked)
     return cases.filter((item) => keys.has(item.key))
@@ -695,7 +697,7 @@ function Sheet(props: ReturnsGridViewProps) {
             count={counts}
             right={
               <>
-                <SaveWords save={save} t={t} />
+                {door === 'office' || types ? <SaveWords save={save} t={t} /> : null}
                 {props.onCustomise ? (
                   <Button size="sm" onClick={() => setWin({ kind: 'customise' })}>
                     {t('toolbar.customise')}
