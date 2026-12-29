@@ -223,6 +223,10 @@ describe('one press', () => {
     expect(chat.chat.text).toContain(chat.order.number)
     expect(chat.chat.text).not.toMatch(/3[.,]10|SEED-SO-/)
     expect(await goes(chat.order.id)).toBe('SENT')
+    // The tab was closed before the text was sent: the same text once more, as long as nobody answered; an order by phone has none.
+    expect((await as('GET', `/purchasing/orders/${chat.order.id}/chat`)).text).toBe(chat.chat.text)
+    await as('GET', `/purchasing/orders/${phone.order.id}/chat`, undefined, 409)
+    expect(((await as('GET', '/purchasing/ordered')).orders as Json[]).filter((row) => [chat.order.id, phone.order.id].includes(row.id)).map((row) => [row.id === chat.order.id, row.chat]).sort()).toEqual([[false, false], [true, true]])
     expect(h.ses.mails.length).toBe(mails)
     expect(await admin(`SELECT "confirmBy", "confirmLinkId" FROM "PurchaseOrder" WHERE id = ANY($1::uuid[])`, [[phone.order.id, chat.order.id]])).toEqual([
       { confirmBy: null, confirmLinkId: null },

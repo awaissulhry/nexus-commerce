@@ -175,7 +175,7 @@ const W2A_LISTS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['W2B_313_HANDLERS', ['lotLifecycleHandler']],
   // B-W2b-292: the warehouse tasks their sources ask (put-aways, quarantine moves, picks).
   ['W2B_292_HANDLERS', ['warehouseTaskHandlers']],
-  ['W2B_305_HANDLERS', ['approvedSendHandler', 'orderGoesHandler', 'deliveryTellsHandler']],
+  ['W2B_305_HANDLERS', ['approvedSendHandler', 'orderGoesHandler', 'deliveryTellsHandler', 'pricesGoHandler', 'goodsValueHandler']],
   // B-W2b-304: the customer's orders held for credit checked again on a payment.
   ['W2B_304_HANDLERS', ['creditHandlers']],
   // B-W2b-317: a supplier's later date opens or clears Supply too late at once.

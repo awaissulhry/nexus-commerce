@@ -160,7 +160,9 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     name: 'portalNews.purchaseOrderSent',
     events: ['purchase_order.sent'],
     async drafts(context, raw) {
-      const event = payload<{ purchaseOrderId: string; number: string; revision: number }>(purchasingEvents, 'purchase_order.sent', raw)
+      const event = payload<{ purchaseOrderId: string; number: string; revision: number; goodsAreHere?: boolean }>(purchasingEvents, 'purchase_order.sent', raw)
+      // Written afterwards for goods that lie here: a "new order" would bring them a second time.
+      if (event.goodsAreHere) return []
       const order = await context.tx.purchaseOrder.findUnique({ where: { id: event.purchaseOrderId }, select: { id: true, number: true, companyId: true, partyId: true } })
       if (!order) return []
       return [draft({ partyId: order.partyId, companyId: order.companyId, record: { type: 'PurchaseOrder', id: order.id, label: order.number }, messageKey: 'portal.order.sent', params: { revision: event.revision }, anchor: null })]

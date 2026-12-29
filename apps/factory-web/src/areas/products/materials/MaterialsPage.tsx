@@ -13,6 +13,7 @@ import { bodyOf, draftFor, filtersOf, listQuery, materialsCsv, searchOf, tileQue
 import { MaterialsListView } from './view/MaterialsListView'
 // B-W2b-427: the check for likely duplicates on create.
 import { useMaterialDuplicates } from '../../admin/import/duplicates/use-check'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/products/materials` (SCR-047): reads the materials the person may see (product.materials.view; the API
@@ -128,7 +129,7 @@ function MaterialsContainer() {
       status: (status) => t(`status.${status}`),
       seesCost: can.seesCost,
     })
-    downloadCsv(`materials-${new Date().toISOString().slice(0, 10)}.csv`, csv)
+    downloadCsv(`materials-${pageDayOf(new Date())}.csv`, csv)
   }
 
   const archiveMany = async (ids: string[], reason: string): Promise<boolean> => {

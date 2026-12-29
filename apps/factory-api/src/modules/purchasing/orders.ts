@@ -57,6 +57,7 @@ import type { OfficeContext } from '../../core/context'
 // B-W2b-305: a waiting order's request is withdrawn when the order is cancelled.
 import { withdrawPending } from '../../platform/approvals/engine'
 import { reopenAsked } from './ask-to-buy/convert'
+import { untieGoods } from './price-after/goods'
 import { waitingRowsOf } from '../../platform/threads/waiting-list' // B-TH-047
 // N33: the filter bar above the list.
 import type { Actor } from '@nexus/factory-domain/core/permissions'
@@ -617,6 +618,8 @@ export async function cancelOrder(caller: CommandCaller, orderId: string, body: 
     // After the version bump (the order's row), the lock a goods receipt takes: a receipt that names the order (also a
     // floor one, which cannot move the order's state) stops the cancel (./receiving.ts).
     await lockOrderReceiving(tools.tx, context.tenantId, current.id)
+    // An order written for goods that are here lets go of them first: they wait for their price again.
+    await untieGoods(tools, current)
     const received = await receiptStopsCancel(tools.tx, current.id)
     if (received) throw new InvalidStateError(received)
     const told = supplierHolds(from, current.revision)

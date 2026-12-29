@@ -17,6 +17,7 @@ import { certificateHref, CertificatesListView } from './view/CertificatesListVi
 import { listBodies, setNotifiedBody, type NotifiedBody } from './depth/api'
 import { bodiesCsv } from './depth/model'
 import { useBodies } from './bodies/use-bodies'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 const EXPLAINER_KEY = 'fw.ce.explainer'
 
@@ -115,7 +116,7 @@ function CertificatesContainer() {
     onExport: (rows) => {
       const header = [d('csv.number'), d('csv.name'), d('csv.country'), d('csv.address'), d('csv.scopes'), d('csv.clothing'), d('csv.nando'), d('csv.email'), d('csv.phone'), d('csv.certificates'), d('csv.status')]
       const lines = bodiesCsv(rows, header, { status: (body) => d(`bodies.status.${body.status}`), scope: (body) => d(`scope.${body.clothing.state}.GARMENT`) }).map(csvLine)
-      downloadText(`notified-bodies-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\r\n'))
+      downloadText(`notified-bodies-${pageDayOf(new Date())}.csv`, lines.join('\r\n'))
     },
   })
 
@@ -228,7 +229,7 @@ function CertificatesContainer() {
       holder: (certificate) => holderOf(certificate, companies, brands).name ?? '',
       modelHidden: t('field.modelHidden'),
     }).map(csvLine)
-    downloadText(`certificates-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\r\n'))
+    downloadText(`certificates-${pageDayOf(new Date())}.csv`, lines.join('\r\n'))
     setNotice({ key: 'done.exported', params: { count: certificates.length }, tone: 'success' })
   }
 

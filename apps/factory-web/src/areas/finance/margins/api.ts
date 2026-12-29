@@ -144,6 +144,7 @@ export const orderMarginSchema = orderMarginRowSchema.extend({
       plan: z.enum(SHARE_PLANS),
       /** Finished, and these parts were planned but nothing is booked on them. */
       notBooked: z.array(z.enum(['material', 'labour', 'subcontract', 'overhead'])),
+      noPrice: z.boolean().optional(),
       estimateCost: grain(z.number().nullable()),
       actualCost: grain(z.number()),
       method: z.enum(COSTING_METHODS),

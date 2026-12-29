@@ -335,10 +335,17 @@ export const manifest = defineManifest({
   'POST /purchasing/order-now/window': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
   'GET /purchasing/order-now/things': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
   'POST /purchasing/order-now': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
+  'GET /purchasing/orders/:purchaseOrderId/chat': { audiences: ['office'], permission: 'purchasing.send', scope: 'record' },
   'POST /purchasing/orders/:purchaseOrderId/go': { audiences: ['office'], permission: 'purchasing.send', scope: 'record' },
   'POST /purchasing/orders/:purchaseOrderId/back': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
   'GET /purchasing/ordered': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
   'GET /purchasing/buying/counts': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
+  // The price of goods that are here (./price-after): who buys, sends orders and sees costs, over the delivery's or the order's company, site and
+  // supplier (all three checked in the handler).
+  'GET /purchasing/price-after': { audiences: ['office'], permission: 'purchasing.send', scope: 'record' },
+  'GET /purchasing/price-after/window': { audiences: ['office'], permission: 'purchasing.send', scope: 'record' },
+  'POST /purchasing/price-after': { audiences: ['office'], permission: 'purchasing.send', scope: 'record' },
+  'POST /purchasing/price-after/back': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
   // Names of the colleagues who may buy or may move a promise, for a person who asks one of them with a task.
   'GET /purchasing/who-may': { audiences: ['office'], permission: 'tasks.manage', scope: 'record' },
 })

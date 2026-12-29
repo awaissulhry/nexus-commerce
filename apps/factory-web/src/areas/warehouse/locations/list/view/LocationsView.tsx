@@ -26,6 +26,7 @@ import '../../../stock/depth/depth.css'
 // N33: the filter bar.
 import { LOCATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { listFilter, valuesIn } from '../../../../../list-frame/filters/model'
+import { pageDayOf } from '../../../../../lib/i18n/clock'
 import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export interface LocationsListModel {
@@ -436,7 +437,7 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
         <DepthDialogs
           dialog={depthDialog}
           places={model.site.locations as PlaceView[]}
-          today={model.today ?? new Date().toISOString().slice(0, 10)}
+          today={model.today ?? pageDayOf(new Date())}
           onClose={() => setDepthDialog(null)}
           actions={{
             onBlock: async (place, draft) => {

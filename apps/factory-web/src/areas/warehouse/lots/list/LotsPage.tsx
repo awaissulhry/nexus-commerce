@@ -18,7 +18,7 @@ import { LotsListView } from './view/LotsListView'
 import { factsOf, listLotsDepth, type DepthCounts, type DepthFacts } from '../depth/api'
 import { DEPTH_NAMESPACE, depthViewQuery, isDepthView } from '../depth/model'
 import { useT } from '../../../../lib/i18n/provider'
-import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/lots` (SCR-201): the view (`?view=`, or the API's own `?onHold=true` `?quality=` `?crVi=`), the
@@ -210,7 +210,7 @@ function LotsContainer() {
         row.issuedTo,
         facts?.[row.id] ? td(`ld.life.state.${facts[row.id]!.lifecycle}`) : '',
       ])
-      downloadText(`lots-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, lines))
+      downloadText(`lots-${pageDayOf(new Date())}.csv`, csvOf(header, lines))
     },
     [rows.items, t, td, facts],
   )
