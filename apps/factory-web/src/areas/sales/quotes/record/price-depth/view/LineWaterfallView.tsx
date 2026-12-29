@@ -227,7 +227,7 @@ function Body({ model, actions }: { model: LineWaterfallModel; actions?: LineWat
       {suggested && suggested.unitPrice && (
         <p className="fw-quo-hint">{grains.margin && suggested.marginPct ? t('drawer.suggestedAt', { price: unitPrice(suggested.unitPrice, currency, locale), pct: percent(suggested.marginPct, locale) }) : t('drawer.suggested', { price: unitPrice(suggested.unitPrice, currency, locale) })}</p>
       )}
-      {suggested && !suggested.unitPrice && pricing.kind === 'SIZE_GRID' && <p className="fw-quo-hint">{t(suggested.basedOn ? 'held.noCost' : 'held.noCostSheet')}</p>}
+      {suggested && !suggested.unitPrice && pricing.kind !== 'FEE' && <p className="fw-quo-hint">{t(suggested.basedOn ? 'held.noCost' : 'held.noCostSheet')}</p>}
 
       <div className="fw-qpd-actions">
         <Button size="sm" heldReason={held('LIST')} onClick={() => actions?.onReprice?.('LIST')}>

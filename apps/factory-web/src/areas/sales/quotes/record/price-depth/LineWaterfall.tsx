@@ -76,7 +76,7 @@ export function LineWaterfall({ api, quote, line, grains, editable, onQuote }: L
   const costKey = `${line.styleId}:${line.styleRevisionId ?? ''}:${quote.companyId}:${tries}`
   useEffect(() => {
     if (!grains.cost) return setCost({ status: 'held', why: { key: 'drawer.noCostGrain' } })
-    if (line.kind !== 'SIZE_GRID') return setCost({ status: 'held', why: { key: 'held.fee' } })
+    if (line.kind === 'FEE') return setCost({ status: 'held', why: { key: 'held.fee' } })
     if (!line.styleRevisionId) return setCost({ status: 'held', why: sales('lines.noCostSheet') })
     const revisionId = line.styleRevisionId
     let live = true

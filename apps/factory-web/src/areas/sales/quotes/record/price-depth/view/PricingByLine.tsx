@@ -95,7 +95,7 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
           <button type="button" className="fw-qpd-rowlink" onClick={(event) => open(event, data.pricing.lineId)}>
             <strong>{data.pricing.seq}</strong> {data.line ? `${data.line.style.code} · ${data.line.colourway.code}` : ''}
           </button>
-          <span className="fw-qpd-sub">{data.pricing.kind === 'SIZE_GRID' ? (data.line?.colourway.name ?? '') : t(`fee.${data.pricing.feeKind ?? 'OTHER'}`)}</span>
+          <span className="fw-qpd-sub">{data.pricing.kind !== 'FEE' ? (data.line?.colourway.name ?? '') : t(`fee.${data.pricing.feeKind ?? 'OTHER'}`)}</span>
         </span>
       ) : null
     const BreakCell = ({ data }: ICellRendererParams<Row>) => {
@@ -176,7 +176,7 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
       const based = data.pricing.suggested?.basedOn ?? null
       const revision = based?.revision ?? data.line?.styleRevision?.revision ?? null
       const status = based?.revisionStatus ?? data.line?.styleRevision?.status ?? null
-      if (revision === null) return <span className="fw-qpd-muted">{data.pricing.kind === 'SIZE_GRID' ? sales('lines.noCostSheet') : '—'}</span>
+      if (revision === null) return <span className="fw-qpd-muted">{data.pricing.kind !== 'FEE' ? sales('lines.noCostSheet') : '—'}</span>
       const on = based?.computedAt ?? based?.on ?? null
       return (
         <span className="fw-qpd-cell">
@@ -263,7 +263,7 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
           columns={columns}
           rowKind="two-line"
           count={rows ? t('pricing.count', { count: rows.length }) : t('common.loading')}
-          isRowSelectable={(row) => (row.pricing.kind === 'SIZE_GRID' ? null : t('held.fee'))}
+          isRowSelectable={(row) => (row.pricing.kind !== 'FEE' ? null : t('held.fee'))}
           selection={{
             selected: model.selected,
             onChange: (ids) => actions?.onSelect?.(ids),
