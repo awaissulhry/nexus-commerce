@@ -44,6 +44,7 @@ describe('change many bids in one window', () => {
 describe('what became of a bid', () => {
   const said = (s: Partial<Parameters<typeof sentSaid>[0]>) => sentSaid({ ok: true, words: '', queued: true, ...s }, 'EUR')
   it('it goes, it waits for the end of a stop, it went smaller', () => {
+    expect(said({ already: { bidCents: 60, by: 'Lee' }, queued: false })).toBe('It is €0.60 already, set by Lee')
     expect([said({ normal: { bidCents: 60 }, queued: false }), said({ normal: {}, queued: false })]).toEqual(['Your normal bid is €0.60 now', 'It is your normal bid now'])
     expect([said({}), said({ kept: true, queued: false }), said({ queued: false })]).toEqual(['On its way', 'It waits, and comes when the stop ends', 'Saved in Nexus, nothing to send'])
     expect(said({ stepped: { wantedCents: 80, bidCents: 55 } })).toBe('On its way. €0.55, not €0.80: the largest change of one step')
@@ -60,6 +61,7 @@ describe('what became of a bid', () => {
     expect(line([sent, sent, no], { kept: 1, queued: [q(14)] })).toEqual({ tone: 'warning', line: '1 on its way, 1 waits for the end of the stop, 1 not sent. You can stop 1 of them for 14 seconds.' })
     // One was in force already, by an hour: it is the normal bid now, and nothing of it is on its way.
     expect(line([sent], { normal: 1 }).line).toBe('1 is your normal bid now. You can take it back for 24 hours.')
+    expect(line([sent], { already: 1, left: 0 }).line).toBe('1 was so already.')
     expect(line([sent, sent, sent, sent], { normal: 2, kept: 1, queued: [q(14)] }).line).toBe('1 on its way, 1 waits for the end of the stop, 2 are your normal bids now. You can stop 1 of them for 14 seconds.')
     expect(line([sent], { queued: [q(-1)] }).line).toBe('1 on its way. The time to stop it is over. You can take it back for 24 hours.')
     expect(line([{ ok: true, verb: 'stopped' }], { undone: 'stopped', left: 0 }).line).toBe('1 stopped: nothing was sent.')

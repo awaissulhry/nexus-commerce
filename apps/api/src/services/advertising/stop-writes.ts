@@ -15,7 +15,7 @@
  */
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
-import { IN_FLIGHT_STATES } from '../ads-core/ad-mutation-state.js'
+import { IN_FLIGHT_STATES, SAVED_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { MEMORIES, dedupeFieldChanges, neverBegan, putBackRefusedWrite, TRIES_TO_BEGIN, WAITING_ACTS, type AdEntityType, type FieldChange, type MemoryMoves, type Tx } from './ads-mutation.service.js'
 import { PRESS_OPEN_MS, type Yes } from './person-window.js'
 import { isPressId, recordStopFirst } from './press-record.js'
@@ -70,8 +70,6 @@ export async function stopFile(waiting: readonly string[], who: Stopper): Promis
   const presses = await prisma.adMutation.findMany({ where: { outboundQueueId: { in: [...waiting] } }, select: { changeSetId: true }, distinct: ['changeSetId'] }), out = await cancelTogether(waiting, who)
   return out.ok ? { ...out, ...(await savedGoesBack(presses.flatMap((p) => p.changeSetId ?? []), who)) } : out
 }
-/** Why such a line is marked as taken back: it is read as "stopped", and a file sends it again (bulksheet/look.ts). */
-export const SAVED_STOPPED = 'stopped with its press, before anything of it was sent'
 /**
  * A bid that was in force already, or that a stop keeps for its end, was never queued, so there was nothing to stop: it stays saved in Nexus. But a person who
  * presses "Stop" wants nothing of that press, and does not think about which of their bids was one of these. Never throws: the stop itself is done.

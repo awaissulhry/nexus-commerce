@@ -27,6 +27,11 @@ export function normalNowWords(answer: unknown, currency: string | null | undefi
   const n = (answer as { becameNormal?: { bidCents?: unknown } | null } | null)?.becameNormal
   return !n ? null : typeof n.bidCents === 'number' && currency ? `Your normal bid is ${formatMoney(n.bidCents / 100, currency, 2)} now` : 'It is your normal bid now'
 }
+/** In an hour with bids of its own it is their normal bid already: who set it, when that is known. Null: the answer does not say so. */
+export function alreadyWords(answer: unknown, currency: string | null | undefined): string | null {
+  const n = (answer as { alreadyNormal?: { bidCents?: unknown; by?: unknown } | null } | null)?.alreadyNormal
+  return !n ? null : `It is ${typeof n.bidCents === 'number' && currency ? formatMoney(n.bidCents / 100, currency, 2) : 'like this'} already${typeof n.by === 'string' && n.by ? `, set by ${n.by}` : ''}`
+}
 const KINDS = ['plan', 'fixed', 'schedule', 'stop'] as const, count = (w: Waits) => KINDS.reduce((n, k) => n + w[k], 0)
 /** `more`: others went back too, and those are on their way. */
 function say(w: Waits, more: boolean): string {

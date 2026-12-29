@@ -10,7 +10,7 @@ import prisma from '../../../db.js'
 import { actorNames } from '../waste/hold.js'
 import { currencyOf } from '../money-pages/shared.js'
 import { NEXUS_STOPPED, PRESS_STOPPED, SENT_WITHOUT_THIS } from '../press-record.js'
-import { SAVED_STOPPED } from '../stop-writes.js'
+import { SAVED_STOPPED } from '../../ads-core/ad-mutation-state.js'
 import type { PreviewRow } from './preview.js'
 
 /** An hour or a stop had this very number in force: nothing had to be sent, but it is the normal bid from now on. */
