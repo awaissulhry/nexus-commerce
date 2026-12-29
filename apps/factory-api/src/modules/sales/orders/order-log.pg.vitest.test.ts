@@ -16,6 +16,7 @@ import { callerFor, command } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { carryPicture } from '../portal-ordering/office'
+import { readableText } from '../../../testing/readable'
 
 /**
  * owb- (order workflow, b3.4): the office's walls of the ONE order log, the order's picture and the departments read — through the
@@ -339,7 +340,8 @@ describe('what we asked the customer about the order (office)', () => {
     // Without the right to prices: every row, and no amount in any word of it.
     const without = await read('approvals')
     expect(without.rows.map((row) => row.id)).toEqual(said.rows.map((row) => row.id))
-    for (const amount of ['4321', '4000']) expect(without.body).not.toContain(amount)
+    // Looked for in what a person reads: a made-up id can hold these digits by chance.
+    for (const amount of ['4321', '4000']) expect(readableText(JSON.parse(without.body))).not.toContain(amount)
     expect(without.body).toContain('Made-up: is this drawing right?')
     // The words of a question have a right of their own: who reads the order without it (a warehouse, the planning) reads that it was asked, of what
     // kind, and what became of it; nothing that anybody typed. Prices or the order in hand give no such word either.

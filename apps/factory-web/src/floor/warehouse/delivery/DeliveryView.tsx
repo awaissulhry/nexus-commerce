@@ -192,12 +192,12 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
             ) : null}
             {page.lines.length > 0 ? (
               <>
-                <ul className="fw-wh-lines" aria-label={t('delivery.lines')} inert={model.waits === true}>
+                <ul className="fw-wh-lines" aria-label={t('delivery.lines')} inert={model.waits === true || model.busy === 'take'}>
                   {page.lines.map((entry) => (
                     <CameRow key={entry.id} line={entry} agreed={page.customer === true} came={model.came} locale={locale} onAction={onAction} />
                   ))}
                 </ul>
-                <div className="fw-wh-two" inert={model.waits === true}>
+                <div className="fw-wh-two" inert={model.waits === true || model.busy === 'take'}>
                   <FloorButton size="lg" variant="secondary" icon={<Camera />} heldReason={!model.online ? t('delivery.needsNetwork') : null} onClick={() => onAction({ type: 'photo' })}>
                     {model.photos > 0 ? fw('delivery.photos', { count: model.photos }) : fw('delivery.photo')}
                   </FloorButton>

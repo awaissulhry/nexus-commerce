@@ -93,6 +93,10 @@
   min-width: 100%;
 }
 
+.fw-qd-chart :is(th, td) {
+  overflow-wrap: break-word;
+}
+
 .fw-qd-chart :is(th, td):first-child {
   min-width: 9rem;
 }
@@ -110,7 +114,7 @@
   }
 
   .fw-qd-chart :is(th, td):nth-child(2) {
-    max-width: 5.5rem;
+    max-width: 7rem;
     white-space: normal;
   }
 }

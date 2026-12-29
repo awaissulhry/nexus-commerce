@@ -143,6 +143,14 @@ p.fw-fpy-muted[role='status'] {
   min-width: 0;
 }
 
+/* Why a line was refused is read whole: the row grows with it. */
+.fw-fpy-map > .fw-fpy-cell-sub {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 .fw-fpy-combo {
   flex: 1 1 auto;
   min-width: 0;

@@ -17,6 +17,7 @@ import { assertScheduledEdit, removeDeliveriesOf, sameQuantity } from './po-dept
 import { assertKindEdit, certificateDefaultFor } from './line-kinds/hooks'
 import type { OrderDetail } from './views'
 import { reopenAsked } from './ask-to-buy/convert'
+import { untieGoods } from './price-after/goods'
 import { companyDay } from '../../core/zones'
 
 /**
@@ -296,6 +297,8 @@ export async function removeLines(tools: CommandTools, order: OrderRow, lineIds:
     if (line.cancelledAt !== null) throw new InvalidStateError(`Line ${line.seq} is cancelled on this draft already: it is not sent.`)
     await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { cancelledAt: tools.now, cancelledById: options.cancelOlder!.actorId, cancelReason: OLDER_PLAN_CANCEL_REASON, version: { increment: 1 } }, select: { id: true } })
   }
+  // Goods that are here already, on the order that was written for them: they wait for their price again.
+  await untieGoods(tools, order, removed.map((line) => line.id))
   const reopened = await reopenPlanLines(tools, order.id, removed.map((line) => line.id))
   // What somebody in the office asked for is to buy again (before the delete: its request names the line).
   if (removed.length > 0) await reopenAsked(tools, order, removed.map((line) => line.id))

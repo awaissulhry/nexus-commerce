@@ -6,8 +6,10 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { CommandTools } from '../../../core/command'
 import { askApproval, recheck } from '../../../platform/approvals/engine'
 import { kindOf } from '../../../platform/approvals/kinds'
+import { readOrderSubject } from '../../../platform/approvals/kinds/purchase-order'
 import { peopleNames, roleNames, TASK_COLUMNS } from '../../../platform/approvals/store'
 import type { OrderRow, Reader } from '../store'
+import type { TypedPrice } from '../price-after/press'
 import { previousSentValue } from './hooks'
 
 /**
@@ -55,10 +57,10 @@ export async function approverOf(db: Reader, task: { readonly approverRoleId: st
   return null
 }
 
-/** What a switched-on rule would ask for this order now, the person asking being `askerId` (null: no rule holds). */
-export async function wouldAsk(db: Reader, orderId: string, askerId: string, now: Date) {
+/** What a switched-on rule would ask for this order now (or with these prices on its lines), the person asking being `askerId` (null: no rule holds). */
+export async function wouldAsk(db: Reader, orderId: string, askerId: string, now: Date, prices?: readonly TypedPrice[]) {
   const kind = kindOf(PO)
-  const subject = kind ? await kind.read(db, orderId) : null
+  const subject = kind ? await (prices ? readOrderSubject(db, orderId, prices) : kind.read(db, orderId)) : null
   if (!kind || !subject) return null
   const rules = await db.approvalRule.findMany({
     where: { kind: PO, active: true, OR: [{ companyId: null }, { companyId: subject.companyId }] },

@@ -658,6 +658,7 @@
     "checkName": {
       "STATE": "Stato del lotto",
       "RECEIPT": "Ricevimento",
+      "MATERIAL": "Che pelle è",
       "CR_VI": "Cromo VI",
       "PPE_CERTIFICATE": "Certificato DPI",
       "SUPPLIER_DOCUMENTS": "Documenti del fornitore",
@@ -679,6 +680,11 @@
         "OK": "ricevuto con un ricevimento registrato",
         "OPEN": "il suo ricevimento non è registrato (o è stato stornato)",
         "NOT_NEEDED": "giacenza iniziale: nessun ricevimento"
+      },
+      "MATERIAL": {
+        "OK": "nota",
+        "OPEN": "nessuno ha ancora scritto che pelle è (animale, concia, scelta, spessore)",
+        "NOT_NEEDED": "nota"
       },
       "CR_VI": {
         "OK": "risultato registrato e sotto il limite",

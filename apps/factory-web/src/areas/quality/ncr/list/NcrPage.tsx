@@ -43,6 +43,7 @@ import { NCR_NAMESPACE, NcrMessages, sayWith, type NcrNotice } from '../parts'
 import { useEscalate } from '../escalate'
 import { costCsv, draftOf, EMPTY_DRAFT, type ListDialog, type NcrListModel } from './view-model'
 import { NcrListView } from './view/NcrListView'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 import { sizedCsv } from '../../../../lib/size'
 
 /**
@@ -376,7 +377,7 @@ function Container() {
         row.capa?.number ?? '',
         ...(can.cost ? [costCsv(row.cost)] : []),
       ])
-      downloadText(`nonconformances-${new Date().toISOString().slice(0, 10)}.csv`, csvText(header, lines))
+      downloadText(`nonconformances-${pageDayOf(new Date())}.csv`, csvText(header, lines))
     },
     [rows.items, t, lang, people, sites, can.cost],
   )

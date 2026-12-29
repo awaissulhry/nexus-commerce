@@ -115,7 +115,9 @@
       "signedOut": "La sessione è terminata.",
       "unavailable": "Nexus non è raggiungibile ora.",
       "failed": "Non è riuscito.",
-      "partial": "{done} su {count} fatte; le altre sono cambiate nel frattempo."
+      "partial": "{done} su {count} fatte; le altre sono cambiate nel frattempo.",
+      "notTheirs": "Questo collega non può prenderla: non segue questo cliente, oppure non smista la posta. Scegline un altro.",
+      "partialTheirs": "{done} su {count} date. Questo collega non può prendere le altre: non segue quei clienti."
     },
     "problem": {
       "read": "Impossibile leggere le caselle condivise.",
@@ -143,7 +145,8 @@
       "clearFollowUp_one": "Sollecito tolto: {count} mail.",
       "clearFollowUp_other": "Sollecito tolto: {count} mail.",
       "move_one": "Spostata: {count} mail.",
-      "move_other": "Spostate: {count} mail."
+      "move_other": "Spostate: {count} mail.",
+      "passOn": "Passata."
     }
   },
   "verb": {
@@ -297,6 +300,28 @@
       "replaced": "Sostituito: il vecchio indirizzo non funziona più.",
       "turnedOff": "Disattivato: nessuna mail viene più abbinata tramite questo indirizzo.",
       "pointed": "Salvato: ora la posta che non può collocare va lì."
+    }
+  },
+  "passOn": {
+    "line": "Un'email di un cliente che non segui",
+    "only": "È di un cliente che non segui: passala a un collega",
+    "open": "Passala a…",
+    "openNamed": "Passa a un collega l'email del {time}",
+    "lies": "In {name}",
+    "count_one": "{count} di un cliente che non segui",
+    "count_other": "{count} di clienti che non segui",
+    "body": "Non vedi chi l'ha scritta né cosa dice. Un collega che segue questo cliente la vede tutta.",
+    "people": "A un collega di {name}",
+    "otherInbox": "A un'altra casella condivisa",
+    "inbox": "In una casella condivisa: un collega la prende da lì",
+    "held": "Prima scegli una persona o una casella",
+    "go": "Passala",
+    "close": "Chiudi",
+    "none": {
+      "gone": "È stata scartata: non va più da nessuna parte.",
+      "elsewhere": "È in una casella condivisa in cui non lavori. Non devi fare nulla: chi lavora in quella casella la trova lì.",
+      "nobody": "Qui non c'è nessuno a cui darla. Non devi fare nulla: chi segue questo cliente la trova nello stesso elenco.",
+      "alone": "In questa casella condivisa lavori solo tu, e non ce n'è un'altra. Chiedi a chi gestisce le caselle condivise di aggiungere un collega che segue questo cliente."
     }
   }
 }

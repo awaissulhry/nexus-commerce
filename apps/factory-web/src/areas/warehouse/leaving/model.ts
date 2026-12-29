@@ -29,7 +29,7 @@ export const oldNotes = (rows: readonly LeavingRow[]): LeavingRow[] => rows.filt
 /** Why a shipment stays: what the door asks about it (./door.ts, one window) or a sentence. */
 export type Stopped =
   | { readonly kind: 'ask'; readonly stops: readonly DoorStop[] }
-  | { readonly kind: 'said'; readonly key: string; readonly words: string | null }
+  | { readonly kind: 'said'; readonly key: string; readonly words: string | null; /** The same in both languages, where the server has it (a stop of Compliance). */ readonly own?: InBoth | undefined }
   /** Somebody said no to the yes over the credit limit: who, and why for who may read it. "Ask again" is a press of its own (./ask-again.tsx). */
   | { readonly kind: 'no'; readonly no: InBoth }
 type InBoth = { readonly en: string; readonly it: string }
@@ -42,7 +42,7 @@ export const inOwn = (words: InBoth, locale: string): string => (locale === 'it'
 /** Why it stays, as one sentence. */
 export function stoppedWords(stopped: Stopped, t: (key: string) => string, locale: string): string {
   if (stopped.kind === 'no') return inOwn(stopped.no, locale)
-  return stopped.kind === 'said' ? (stopped.words ?? t(stopped.key)) : stopped.stops.map((stop) => stop.words).join(' ')
+  return stopped.kind === 'said' ? (stopped.own ? inOwn(stopped.own, locale) : (stopped.words ?? t(stopped.key))) : stopped.stops.map((stop) => stop.words).join(' ')
 }
 
 export function stoppedOf(error: unknown): Stopped {
@@ -59,7 +59,7 @@ export function stoppedOf(error: unknown): Stopped {
   if (paths.includes('credit')) return { kind: 'said', key: 'problem.credit', words: null }
   const stop = paths.find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? ''
   if ((BACK_STOPS as readonly string[]).includes(stop)) return { kind: 'said', key: `back.stop.${stop}`, words: null }
-  if (error.kind === 'conflict' || error.kind === 'invalid') return { kind: 'said', key: 'problem.said', words: error.message || null }
+  if (error.kind === 'conflict' || error.kind === 'invalid') return { kind: 'said', key: 'problem.said', words: error.message || null, own: error.issues.find((issue) => issue.words)?.words }
   return { kind: 'said', key: 'problem.lost', words: null }
 }
 

@@ -31,6 +31,7 @@ import { createTranslator, messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { requestLocale } from '../lib/i18n/server'
 import { PdfProvider } from '../lib/pdf/PdfProvider'
+import { DetailsBoxes } from '../lib/details-box/DetailsBoxes'
 import { SmallTables } from '../lib/small-tables/SmallTables'
 import { RefusalInSight } from '../lib/refusal-in-sight/RefusalInSight'
 import { HintFollows } from '../lib/hint-follows/HintFollows'
@@ -82,6 +83,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         {/* A hint that is open stays at its button when the page moves under it. */}
         <HintFollows />
         <RefusalInSight />
+        {/* A details box whose words come after it opened is placed again, whole in the window. */}
+        <DetailsBoxes />
         {/* A small table shows its words whole: beside each other when they fit its box, else as cards. */}
         <SmallTables />
         {/* A second tap is no press on what came under the finger, on every page. */}

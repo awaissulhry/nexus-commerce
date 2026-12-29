@@ -1,80 +1,105 @@
 'use client'
 
 import { useCallback, useRef, useState, type ReactNode } from 'react'
+import Link from 'next/link'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
+import { useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
+import { useUndo } from '../../../../lib/undo/use-undo'
 import { listSites } from '../../../_shared/buying/api'
+import { uploadDdtPhoto } from '../../receipts/daily-api'
 import { useStockWords } from '../words'
-import { readLoose, takeInLoose } from './api'
-import { numberOf } from './model'
-import { LooseWindow, type LooseLine, type LooseState } from './view/LooseWindow'
+import { readLoose, takeBack, takeInLoose, type LooseAnswer } from './api'
+import { keepFor, lineOf, looseBody, looseHeld, looseRefusal, newLine } from './loose-model'
+import { LooseWindow, type LooseState } from './view/LooseWindow'
 
-/** "Goods without an order…": reads the suppliers and materials to pick, keeps what is typed, takes the goods in with one command. */
-export function useLooseWindow({ api, companyId, onChanged }: { readonly api: ApiClient; readonly companyId: string | null; readonly onChanged: () => void }) {
+/** How long the last letter waits before the names are asked: typing asks once, not at every letter. */
+const TYPING_MS = 180
+
+/**
+ * "Goods without an order…": reads the suppliers and materials to pick, keeps what is typed, takes the goods in with one command: in stock
+ * when who may decide says they are ours, with its Undo; else aside. A new supplier and new materials are made by the same command.
+ */
+export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonly api: ApiClient; readonly companyId: string | null; readonly onChanged: () => void; /** The window "It came…" of an order. */ readonly onOrder: (purchaseOrderId: string) => void }) {
   const t = useStockWords()
   const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
+  const prefix = companyPrefix(useOfficeSession().company?.code ?? '')
   const [state, setState] = useState<LooseState | null>(null)
   const key = useRef(newIdempotencyKey())
   const read = useRef(0)
+  const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const lines = useRef(0)
 
   const find = useCallback(
-    async (siteId: string, q: string) => {
+    async (siteId: string, q: string, first = false) => {
       const id = ++read.current
       try {
         const choices = await readLoose(api, siteId, q)
-        if (id === read.current) setState((current) => (current ? { ...current, choices } : current))
+        if (id === read.current) setState((current) => (current ? { ...current, choices, answered: true, ...(first ? { keep: choices.may.keep } : {}) } : current))
       } catch {
-        if (id === read.current) setState((current) => (current ? { ...current, problem: t('readFailed') } : current))
+        if (id === read.current) setState((current) => (current ? { ...current, problem: { key: 'readFailed' } } : current))
       }
     },
-    [api, t],
+    [api],
   )
+  const ask = (siteId: string, q: string) => {
+    clearTimeout(wait.current)
+    if (q.trim() !== '') wait.current = setTimeout(() => void find(siteId, q), TYPING_MS)
+  }
   const open = useCallback(async () => {
     key.current = newIdempotencyKey()
-    setState({ sites: [], siteId: '', choices: null, supplier: null, supplierQ: '', itemQ: '', asking: null, lines: [], paper: '', note: '', busy: false, problem: null })
+    setState({ sites: [], siteId: '', choices: null, supplier: null, supplierQ: '', itemQ: '', asking: null, answered: false, lines: [], paper: '', note: '', keep: false, photos: [], busy: false, problem: null })
     try {
       const sites = await listSites(api, companyId)
       const siteId = sites[0]?.id ?? ''
-      setState((current) => (current ? { ...current, sites, siteId } : current))
-      if (siteId) await find(siteId, '')
+      setState((current) => (current ? { ...current, sites, siteId, ...(siteId ? {} : { problem: { key: 'loose.noSite' } }) } : current))
+      if (siteId) await find(siteId, '', true)
     } catch {
-      setState((current) => (current ? { ...current, problem: t('readFailed') } : current))
+      setState((current) => (current ? { ...current, problem: { key: 'readFailed' } } : current))
     }
-  }, [api, companyId, find, t])
+  }, [api, companyId, find])
 
-  const heldOf = (current: LooseState): string | null => {
-    if (!current.supplier) return t('loose.held.who')
-    if (current.lines.length === 0) return t('loose.held.what')
-    for (const line of current.lines) {
-      const quantity = numberOf(line.quantity)
-      if (quantity === null || quantity === '0') return t('came.held.number', { thing: line.item.name })
-      if (line.item.colours.length > 0 && !line.colourId) return t('loose.held.colour', { thing: line.item.name })
-      if (line.item.tracking === 'HIDE' && !/^[1-9]\d{0,2}$/.test(line.hides.trim())) return t('came.held.hides', { thing: line.item.name })
-    }
-    return null
+  const change = (next: Partial<LooseState>) => setState((current) => (current ? { ...current, problem: null, ...next } : current))
+  const said = (done: LooseAnswer, mayTakeBack: boolean, things: number) => {
+    if (!done.inStock) return toast(done.buyer ? t('loose.done', { place: done.waitsAt ?? '', name: done.buyer }) : t('loose.doneNobody', { place: done.waitsAt ?? '' }), 'success')
+    const message = (
+      <>
+        {t('done.inStock', { count: things })} {done.tags.printing > 0 ? t('done.tags', { count: done.tags.printing }) : null}
+        {done.tags.printing === 0 && done.hides > 0 ? (
+          <>
+            {t('loose.noPrinter', { count: done.hides })} <Link className="fw-undo-link" href={`${prefix}/warehouse/receipts/${done.receipt.id}/tags`}>{t('loose.onPaper')}</Link>
+          </>
+        ) : null}
+      </>
+    )
+    if (!mayTakeBack) return toast(message, 'success')
+    doneWithUndo({
+      message,
+      undone: t(done.made.supplier || done.made.materials.length > 0 ? 'loose.undoneNames' : 'loose.undone'),
+      undo: async (undoKey) => {
+        await takeBack(api, done.receipt.id, null, undoKey)
+      },
+      refusal: (error) => (isApiError(error) ? t('done.backNo') : null),
+      onAnswer: onChanged,
+    })
   }
   const press = async () => {
-    if (!state || state.busy || heldOf(state)) return
+    if (!state || state.busy || !state.choices || looseHeld(state)) return
     setState({ ...state, busy: true, problem: null })
     try {
-      const done = await takeInLoose(
-        api,
-        {
-          siteId: state.siteId,
-          supplierId: state.supplier!.id,
-          supplierDdtNumber: state.paper.trim() || null,
-          note: state.note.trim() || null,
-          lines: state.lines.map((line) => ({ itemId: line.item.id, itemColourId: line.colourId || null, quantity: numberOf(line.quantity)!, uom: line.uom, hideCount: line.item.tracking === 'HIDE' ? Number(line.hides) : null })),
-        },
-        key.current,
-      )
+      const done = await takeInLoose(api, looseBody(state), key.current)
       setState(null)
-      toast(done.buyer ? t('loose.done', { place: done.waitsAt, name: done.buyer }) : t('loose.doneNobody', { place: done.waitsAt }), 'success')
+      said(done, state.choices.may.takeBack, state.lines.length)
       onChanged()
+      let lost = 0
+      for (const photo of state.photos) await uploadDdtPhoto(api, done.receipt.id, photo, photo.name).catch(() => lost++)
+      if (lost > 0) toast(t('done.photosLost', { count: lost }), 'danger')
     } catch (error) {
       key.current = newIdempotencyKey()
-      const problem = t(isApiError(error) ? (error.kind === 'forbidden' ? 'came.problem.forbidden' : 'loose.problem') : 'came.problem.lost')
+      const problem = !isApiError(error) ? { key: 'came.problem.lost' } : error.kind === 'forbidden' ? { key: 'came.problem.forbidden' } : looseRefusal(error.issues.map((issue) => String(issue.path)), state.supplier?.name ?? '')
       setState((current) => (current ? { ...current, busy: false, problem } : current))
     }
   }
@@ -82,29 +107,36 @@ export function useLooseWindow({ api, companyId, onChanged }: { readonly api: Ap
   const element: ReactNode = state ? (
     <LooseWindow
       state={state}
-      held={heldOf(state)}
       actions={{
         onSite: (siteId) => {
-          setState({ ...state, siteId, supplier: null, lines: [], choices: null })
-          void find(siteId, '')
+          change({ siteId, supplier: null, lines: [], choices: null, answered: false })
+          void find(siteId, '', true)
         },
         onFindSupplier: (q) => {
-          setState({ ...state, supplier: null, supplierQ: q ?? '', asking: q === null ? null : 'supplier' })
-          if (q !== null) void find(state.siteId, q)
+          change({ supplier: null, supplierQ: q, asking: 'supplier', answered: false })
+          ask(state.siteId, q)
         },
-        onSupplier: (supplier) => setState({ ...state, supplier, supplierQ: '', asking: null }),
+        onSupplier: (supplier) => change({ supplier, supplierQ: '', asking: null, keep: keepFor(supplier, state.choices?.may.keep ?? false) }),
+        onOrder: (id) => {
+          setState(null)
+          onOrder(id)
+        },
         onFindItem: (q) => {
-          setState({ ...state, itemQ: q ?? '', asking: q === null ? null : 'item' })
-          if (q !== null) void find(state.siteId, q)
+          change({ itemQ: q, asking: 'item', answered: false })
+          ask(state.siteId, q)
         },
-        onItem: (item) => {
-          const line: LooseLine = { key: `${item.id}-${state.lines.length}`, item, colourId: item.colours.length === 1 ? item.colours[0]!.id : '', quantity: '', uom: item.baseUom, hides: '' }
-          setState({ ...state, itemQ: '', asking: null, lines: [...state.lines, line] })
-        },
-        onLine: (lineKey, next) => setState({ ...state, problem: null, lines: next === null ? state.lines.filter((line) => line.key !== lineKey) : state.lines.map((line) => (line.key === lineKey ? { ...line, ...next } : line)) }),
-        onText: (next) => setState({ ...state, ...next }),
+        onItem: (item) => change({ itemQ: '', asking: null, lines: [...state.lines, lineOf(item, `l${++lines.current}`)] }),
+        onNewItem: (name) => change({ itemQ: '', asking: null, lines: [...state.lines, newLine(name, `l${++lines.current}`)] }),
+        onLine: (lineKey, next) => change({ lines: next === null ? state.lines.filter((line) => line.key !== lineKey) : state.lines.map((line) => (line.key === lineKey ? { ...line, ...next } : line)) }),
+        onDraft: change,
+        onPhotos: (photos) => change({ photos }),
         onPress: () => void press(),
-        onClose: () => (state.busy ? undefined : setState(null)),
+        onClose: () => {
+          if (state.busy) return
+          clearTimeout(wait.current)
+          read.current++
+          setState(null)
+        },
       }}
     />
   ) : null

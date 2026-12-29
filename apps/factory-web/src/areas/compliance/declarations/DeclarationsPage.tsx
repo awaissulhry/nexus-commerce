@@ -12,6 +12,7 @@ import { addressOf, addressText, cellAction, DECLARATIONS_BAR, declarationsCan, 
 import { failedAgain, failedRead, loadingRead, readyRead, type LanguageCheckState, type NewState, type PageNotice, type Read, type TranslateState, type UnrecordedState } from './view-model'
 import { languageOptions } from './view/dialogs'
 import { DeclarationsView } from './view/DeclarationsView'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 const PREVIEW_PAUSE = 350
 
@@ -323,7 +324,7 @@ export function DeclarationsPage() {
           },
           onExport: (ids) => {
             const rows = listRows.filter((row) => ids.includes(row.id))
-            downloadText(words('csv.file', { day: new Date().toISOString().slice(0, 10) }), rowsCsv(rows, words))
+            downloadText(words('csv.file', { day: pageDayOf(new Date()) }), rowsCsv(rows, words))
             setNotice({ tone: 'success', key: 'notice.exported', params: { count: rows.length } })
           },
         }}

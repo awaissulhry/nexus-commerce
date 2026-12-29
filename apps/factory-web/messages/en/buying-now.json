@@ -414,5 +414,70 @@
     "waitsYes": "{quantity} {uom} more are on {order}, which waits for a yes"
   },
   "replacement": "New ones were asked from {supplier} for bad goods. Tick this line only if you do not want to wait for them.",
-  "replacementHidden": "New ones were asked for, for bad goods. Tick this line only if you do not want to wait for them."
+  "replacementHidden": "New ones were asked for, for bad goods. Tick this line only if you do not want to wait for them.",
+  "chat": {
+    "blocked": "Your browser did not open WhatsApp. Allow new tabs for this page, then try again.",
+    "failed": "That did not work. Try again."
+  },
+  "price": {
+    "group": "Here, price not known yet",
+    "groupUntil": "Came until {day}, price not known yet",
+    "showAll": "Show all goods without a price",
+    "groupTip": "These goods are counted, but have no value until you write their price. Then the invoice finds them too.",
+    "write": "Write the price…",
+    "without": "without an order",
+    "agreed": "order {number}, price as agreed",
+    "came": "came {day}",
+    "waits": "its price waits for a yes",
+    "waitsOf": "its price waits for a yes from {person}",
+    "goes": "its price is being written",
+    "NONE": "no value yet",
+    "USUAL": "at your usual price for now",
+    "moreRows": "More goods wait for their price. Here are the newest.",
+    "title": "The price of these goods",
+    "for": "Price",
+    "per": "/ {unit}",
+    "of": "Price of {thing}, per {unit}",
+    "press": "Write the price · {sum}",
+    "pressBare": "Write the price",
+    "missing_one": "{count} price is missing.",
+    "missing_other": "{count} prices are missing.",
+    "nothing": "Every price is written already.",
+    "from": {
+      "INVOICE": "The prices are the ones of the invoice.",
+      "AGREED": "These are the prices you agreed with this supplier.",
+      "LAST": "These are the prices of last time.",
+      "USUAL": "These are your usual prices.",
+      "MIXED": "The prices we know are filled in."
+    },
+    "what": {
+      "NO_ORDER": "This writes the order for these goods, as received. Nothing is sent to {supplier}. The invoice finds it.",
+      "NO_PRICE": "This writes the price on the order. Nothing is sent to {supplier}. The invoice finds it."
+    },
+    "standing": "{supplier} is on hold or blocked. The goods are here, so you may write their price.",
+    "problem": {
+      "lost": "It did not go: no connection. Try again.",
+      "forbidden": "You may not write this price. Ask a colleague who sends orders.",
+      "noApprover": "A rule wants a second person to say yes, and it names only you. Ask somebody else to write it.",
+      "letterhead": "Your company’s own data is not complete: open Settings › Company.",
+      "supplier": "This supplier cannot get an order: open the supplier first.",
+      "changed": "Somebody changed it just now. Close this and open it again.",
+      "other": "It did not go. Try again."
+    },
+    "done": {
+      "NO_ORDER": "The price is written on order {number}.",
+      "NO_PRICE": "The price is written on order {number}.",
+      "yes": "Order {number} waits for a yes. Then the price counts.",
+      "yesOf": "Order {number} waits for a yes from {person}. Then the price counts.",
+      "back": "Taken back. The goods wait for their price again."
+    },
+    "notWritten": "price not written",
+    "again": "Write it again",
+    "takeBack": "Take it back",
+    "twoWays": "Write {small} or {large}.",
+    "invoice": {
+      "NO_ORDER": "Goods of {supplier} are here without an order: {number}. Write their price, then this invoice finds them.",
+      "NO_PRICE": "Order {number} went “price as agreed”. Write its price, then this invoice fits."
+    }
+  }
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -36,5 +37,13 @@ describe('SplitPane', () => {
     expect(open).toContain('<section class="fw-split-pane" aria-label="Reading pane">')
     expect(open).toContain('Back')
     expect(open).toContain('PANE')
+  })
+
+  it('on a narrow screen the record a press opened comes to the top, and the list stands where it was left when it is closed', () => {
+    const part = readFileSync(new URL('./SplitPane.tsx', import.meta.url), 'utf8')
+    expect(part).toContain("pane.scrollIntoView({ block: 'start' })")
+    expect(part).toContain('was.roller.scrollTop = was.top')
+    // Beside each other nothing moves, nor for a record that opened by itself.
+    expect(part).toMatch(/performance\.now\(\) - was\.at > PRESS_MS \|\| getComputedStyle\(list\)\.display !== 'none'/)
   })
 })

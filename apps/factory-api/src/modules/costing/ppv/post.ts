@@ -6,6 +6,7 @@ import type { PpvSkipView } from '@nexus/factory-domain/costing/ppv/contracts'
 import { invoicedBaseQuantity, orderPaidPerBase, paidPerBase, ppvDifference, ppvKeys, PPV_SKIP_WORDS, type PpvAt, type PpvSkip } from '@nexus/factory-domain/costing/ppv/rules'
 import { convertUnit } from '@nexus/factory-domain/money/currency/convert'
 import { markMoney } from '@nexus/factory-domain/money/marked'
+import { priceIsKnown } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import type { CommandTools } from '../../../core/command'
 import { dayRate } from '../../../platform/currency/service'
 import { frozenStandards, standardFor, unique, type Reader } from '../actual/store'
@@ -101,6 +102,10 @@ export async function planReceipt(db: Reader, receiptId: string, ids: () => stri
     const orderLine = line.purchaseOrderLineId ? orderLines.get(line.purchaseOrderLineId) : undefined
     if (!orderLine) {
       skipped.push(skip(line.id, line.seq, 'NO_ORDER_LINE'))
+      continue
+    }
+    if (!priceIsKnown(orderLine.unitPrice)) {
+      skipped.push(skip(line.id, line.seq, 'NO_PRICE'))
       continue
     }
     if (!line.baseQuantity.greaterThan(0)) {

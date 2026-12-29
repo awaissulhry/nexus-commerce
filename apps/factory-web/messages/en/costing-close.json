@@ -311,6 +311,7 @@
       "CUSTOMER_OWNED": "the customer's own goods: never valued, so never compared with a standard.",
       "NOT_GOODS": "not a goods line (a service, a subcontract fee or a charge): no purchase price variance.",
       "NO_ORDER_LINE": "not on a purchase order line: there is no material to compare.",
+      "NO_PRICE": "the price is not known yet: it is compared when somebody writes it.",
       "NO_STANDARD": "the material has no frozen standard on that day: nothing to compare with.",
       "NO_RATE": "the price is in another currency and no exchange rate of that day is kept.",
       "NO_QUANTITY": "no quantity to compare.",

@@ -13,6 +13,7 @@ export const manifest = defineManifest({
   'GET /inventory/receiving/unplanned/:receiptId': { audiences: ['floor'], permission: 'inventory.receive', scope: 'record' },
   'GET /inventory/unplanned/:receiptId': { audiences: ['office'], permission: 'inventory.stock.view', scope: 'record' },
   'POST /inventory/unplanned/:receiptId/order': { audiences: ['office'], permission: 'inventory.unplanned.decide', scope: 'record' },
+  'POST /inventory/unplanned/:receiptId/keep': { audiences: ['office'], permission: 'inventory.unplanned.decide', scope: 'record' },
   'POST /inventory/unplanned/:receiptId/return': { audiences: ['office'], permission: 'inventory.unplanned.decide', scope: 'record' },
   'POST /inventory/unplanned/:receiptId/buyer': { audiences: ['office'], permission: 'inventory.unplanned.decide', scope: 'record' },
 })

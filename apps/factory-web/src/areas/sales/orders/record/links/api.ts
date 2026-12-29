@@ -42,6 +42,8 @@ const gate = z.object({
   subject: z.object({ type: z.enum(['WorkOrder', 'Shipment']), id: z.string(), number: z.string().nullable() }),
   styleCode: z.string().nullable(),
   reason: z.string(),
+  /** The same sentence for both readers. */
+  said: z.object({ en: z.string(), it: z.string() }),
 })
 
 export const linksSchema = z.object({

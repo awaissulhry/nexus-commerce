@@ -3,7 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { CommandTx } from '../../core/command'
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall' // PR-1c
 import { hop, MAX_RECORD_HOPS, RECORD_PARENTS, recordRef, ref, type RecordHop } from '../files/record-parents'
-import { authorityPackScope, fileRecordParty, fileRecordScope, type FileRecordScope } from '../files/record-scope' // FR-1n: authorityPackScope
+import { authorityPackScope, fileRecordParty, fileRecordScope, mixedScope, type FileRecordScope } from '../files/record-scope' // FR-1n: authorityPackScope
 import { wallPartyOf } from '../threads/records'
 
 // ── PR-1 (next round 2026-12-18, the audit wall; P2 hard review claims 1 a–d, R3 § 7) ───────────────────────────────────────
@@ -195,7 +195,12 @@ async function throughScopeOf(client: Reader, tenantId: string, recordType: stri
 /** The scope one record's history is read in (the module comment); `hops` counts the records followed. */
 export async function historyRecordScope(client: Reader, tenantId: string, record: AuditedRecord, hops = 0): Promise<FileRecordScope> {
   const type = record.recordType
-  if (EVERY_CUSTOMER_RECORDS.has(type) || hops > MAX_RECORD_HOPS || !isUuid(record.recordId)) return UNKNOWN
+  if (hops > MAX_RECORD_HOPS || !isUuid(record.recordId)) return UNKNOWN
+  if (EVERY_CUSTOMER_RECORDS.has(type)) {
+    // One that says itself it is one customer's alone (a mail, a collection for the bank) is read as its files are.
+    const own = await mixedScope(client, record)
+    return fileRecordParty(own) === EVERY_PARTY_MARKER ? UNKNOWN : own
+  }
   const authorityPack = await authorityPackScope(client, record) // FR-1n (review N-M2): every customer at its company, before its parents
   if (authorityPack) return authorityPack
   const follow = async (step: RecordHop): Promise<FileRecordScope> =>

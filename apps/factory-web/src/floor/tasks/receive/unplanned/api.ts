@@ -25,7 +25,7 @@ export type Material = z.infer<typeof material>
 const receipt = z.object({
   id: z.string(),
   number: z.string(),
-  state: z.enum(['WAITING', 'ORDER_NAMED', 'SENT_BACK']),
+  state: z.enum(['WAITING', 'ORDER_NAMED', 'KEPT', 'SENT_BACK']),
   supplier: z.object({ id: z.string(), name: z.string() }),
   holding: place.nullable(),
   supplierDdtNumber: z.string().nullable(),

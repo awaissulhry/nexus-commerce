@@ -1,5 +1,6 @@
 import type { BusinessDate } from '../../core/time'
 import type { GateLine } from '../gates/gate'
+import { checkInBoth } from '../gates/in-italian'
 import { GATE_WORDS, type ComplianceGate, type FixPlace, type Who } from '../requirements/rules'
 
 /**
@@ -36,7 +37,7 @@ export interface CellSummary {
   /** The gates the missing requirements block, in gate order. */
   readonly blockedGates: readonly ComplianceGate[]
   /** The first missing (blocking first) line: what to fix first. */
-  readonly first: { readonly code: string; readonly message: string; readonly fix: string | null; readonly who: Who; readonly fixPlace: FixPlace; readonly legalReference: string } | null
+  readonly first: { readonly code: string; readonly message: string; readonly fix: string | null; /** Both, for each reader's language. */ readonly said: ReturnType<typeof checkInBoth>; readonly who: Who; readonly fixPlace: FixPlace; readonly legalReference: string } | null
 }
 
 const GATE_ORDER: readonly ComplianceGate[] = ['WORK_ORDER_RELEASE', 'LABEL_PRINT', 'FINAL_RELEASE', 'SHIPMENT']
@@ -58,7 +59,7 @@ export function cellOf(lines: readonly GateLine[]): CellSummary {
     expiring,
     manual,
     blockedGates,
-    first: firstLine ? { code: firstLine.requirement.code, message: firstLine.message, fix: firstLine.fix, who: firstLine.who, fixPlace: firstLine.fixPlace, legalReference: firstLine.requirement.legalReference } : null,
+    first: firstLine ? { code: firstLine.requirement.code, message: firstLine.message, fix: firstLine.fix, said: checkInBoth(firstLine), who: firstLine.who, fixPlace: firstLine.fixPlace, legalReference: firstLine.requirement.legalReference } : null,
   }
 }
 
@@ -84,6 +85,8 @@ export interface NeedsAction {
   readonly marketCode: string
   readonly requirementCode: string
   readonly words: string
+  /** What is missing and what to do, for both readers. */
+  readonly said: ReturnType<typeof checkInBoth>
   readonly who: Who
   readonly fixPlace: FixPlace
   readonly severity: 'BLOCKED' | 'MISSING' | 'EXPIRING'
@@ -111,6 +114,7 @@ export function needsAction(cells: readonly ActionInput[], limit = 5): { readonl
         marketCode: entry.marketCode,
         requirementCode: first.code,
         words: `${head}: ${first.message.replace(/[.\s]+$/u, '')}. ${WHO_WORDS[first.who]}${first.fix ? ` · ${first.fix}` : ''}`,
+        said: first.said,
         who: first.who,
         fixPlace: first.fixPlace,
         severity: entry.cell.state === 'BLOCKED' || entry.cell.state === 'MISSING' ? entry.cell.state : 'EXPIRING',

@@ -407,11 +407,12 @@
   padding: var(--nds-space-8) 0;
   border-bottom: 1px solid var(--nds-border-subtle);
 }
+/* The name keeps the room of a word: the count goes to the next line before a word breaks. */
 .fw-lboard-op-name {
-  flex: 1;
+  flex: 1 1 8em;
   min-width: 0;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .fw-lboard-op-count {
   font-variant-numeric: tabular-nums;

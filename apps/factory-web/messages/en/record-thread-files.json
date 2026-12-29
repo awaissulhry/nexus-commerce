@@ -67,6 +67,7 @@
     "partial": "{copied} copied; these did not go:",
     "refused": {
       "otherParty": "That record belongs to another customer: a file goes only to a record of the same customer, or to one of no customer.",
+      "money": "This paper speaks of money: it stays at its own record.",
       "notFound": "The file or the record is out of your reach, or gone.",
       "forbidden": "You may not add files to that record, or share them with its customer.",
       "sameRecord": "The file is on this record already.",

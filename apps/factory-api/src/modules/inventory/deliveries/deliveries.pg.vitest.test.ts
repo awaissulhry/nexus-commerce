@@ -218,7 +218,7 @@ describe('put in stock', () => {
     expect((await refused('warehouse', 'POST', '/inventory/deliveries', { purchaseOrderId: order.id, version: seen.order.version, lines }, 409)).code).toMatch(/conflict|invalid_state/)
 
     const back = await ok('warehouse', 'POST', `/inventory/deliveries/${done.receipt.id}/back`, {})
-    expect(back).toEqual({ receipt: { id: done.receipt.id, number: done.receipt.number, status: 'REVERSED' }, told: null })
+    expect(back).toEqual({ receipt: { id: done.receipt.id, number: done.receipt.number, status: 'REVERSED' }, told: null, waitsAgain: null })
     expect(await statusOf(order.id)).toBe('CONFIRMED')
     expect(await onHand(ZIP)).toEqual(before)
     // Last time it was put on the rack, and that move was taken back: the place is still the one people chose.
@@ -426,6 +426,14 @@ describe('take back', () => {
 })
 
 describe('goods without an order', () => {
+  it('the window names the orders of that supplier that still wait here', async () => {
+    const order = await makeOrder([zips('5')])
+    const [supplier] = (await ok('operator', 'GET', `/inventory/deliveries/without-order?siteId=${A.siteA1}`)).suppliers.filter((row: Json) => row.id === A.supplier)
+    expect(supplier.openOrders[0]).toEqual({ id: expect.any(String), number: expect.any(String) })
+    expect(supplier.openOrders.length).toBeLessThanOrEqual(3)
+    expect(supplier.openOrders.map((row: Json) => row.id)).toContain(order.id)
+  })
+
   it('wait on the hold shelf for the buyer; nothing of them is in stock; a person of another party can not take them in', async () => {
     const start = await ok('operator', 'GET', `/inventory/deliveries/without-order?siteId=${A.siteA1}&q=zip`)
     expect(start).toMatchObject({ waitsAt: { code: 'A1-QUA' }, items: [{ id: ZIP, tracking: 'NONE', uoms: ['PCS', 'PAIR'] }] })

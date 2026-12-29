@@ -127,8 +127,9 @@ export function TreeSection({ model, actions, prefix }: { model: BomDepthModel; 
             <Spinner size={14} /> {t('usedIn.loading')}
           </p>
         ) : usedIn.usedIn.length === 0 ? (
-          <p className="fw-bmd-hint">{t('usedIn.none')}</p>
+          <p className="fw-bmd-hint">{t(usedIn.more ? 'usedIn.moreOnly' : 'usedIn.none')}</p>
         ) : (
+          <>
           <SummaryTable
             label={t('usedIn.title')}
             stackOnPhone
@@ -147,6 +148,8 @@ export function TreeSection({ model, actions, prefix }: { model: BomDepthModel; 
               ],
             }))}
           />
+          {usedIn.more && <p className="fw-bmd-hint">{t('usedIn.more')}</p>}
+          </>
         )}
       </Card>
     </div>

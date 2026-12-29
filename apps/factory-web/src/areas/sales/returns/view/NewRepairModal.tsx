@@ -8,6 +8,7 @@ import { Button, Checkbox, Input, SegmentedControl, Spinner } from '@nexus/ui/pr
 import { Combobox, DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { Unread } from '../../../_shared/Unread'
 import { newRepairProblems, previewProblemWords, repairHref } from '../model'
 import { REPAIR_KINDS, type RepairKind } from '../api'
 import type { NewRepairActions, NewRepairModel } from '../view-model'
@@ -120,6 +121,7 @@ export function NewRepairModal({ model, prefix, actions }: { model: NewRepairMod
           </div>
         )}
 
+        {model.previewUnread && !model.previewing && <Unread title={t('newRepair.previewUnread')} onRetry={actions?.onNewRepairLookUp} />}
         {preview?.garment && (
           <Banner tone={preview.garment.forThisCustomer ? 'info' : 'warning'} title={t(preview.garment.forThisCustomer ? 'newRepair.garmentFound' : 'newRepair.garmentOther')}>
             {t('newRepair.garmentFacts', { day: dayWords(preview.garment.madeOn), workOrder: preview.garment.workOrderNumber ?? '—', batch: preview.garment.batchNumber ?? '—' })}

@@ -64,13 +64,13 @@ export interface LotRecordActions {
  * Lots'; Activity's tools in its "⋯", R-ACT), the tabs 4 → 2: Results & limits (the Cr VI results newest first, a superseded one
  * marked; read only) and Documents & release (the checklist in words and the decisions, then the supplier's documents with Add
  * document right under the checklist that names what is missing — typed lot documents on their own route, R-2 — and what the lot
- * needs); every banner in the ONE notice of the body column. Fetches nothing: LotRecord.tsx reads and writes; the thread comes in as
- * `thread` (the office's OfficeRecordThread docked, or a design case's).
+ * needs); every banner in the ONE notice of the body column. Fetches nothing: LotRecord.tsx reads and writes; what is asked first comes in as
+ * `asks` (what nobody wrote about the lot's leather yet), the thread as `thread` (the office's OfficeRecordThread docked, or a design case's).
  */
-export function LotRecordView({ model, actions, thread }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode }) {
+export function LotRecordView({ model, actions, thread, asks }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; asks?: ReactNode }) {
   return (
     <LabMessages>
-      <Record model={model} actions={actions} thread={thread} />
+      <Record model={model} actions={actions} thread={thread} asks={asks} />
     </LabMessages>
   )
 }
@@ -124,7 +124,7 @@ function LotState({ model, onRetry }: { model: LotRecordModel; onRetry?: () => v
   )
 }
 
-function Record({ model, actions, thread }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode }) {
+function Record({ model, actions, thread, asks }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; asks?: ReactNode }) {
   const t = useT('lab')
   const detail = model.detail.value
   const dialog = model.dialog ?? null
@@ -274,8 +274,24 @@ function Record({ model, actions, thread }: { model: LotRecordModel; actions?: L
             </Banner>
           )}
           <NoticeBanner notice={model.notice} namespace="lab" onDismiss={actions?.onDismissNotice} />
-          {receiver && lot.qualityStatus === 'QUARANTINE' && <Banner tone="info" title={t('record.youReceived')} />}
+          {receiver && lot.qualityStatus === 'QUARANTINE' && !detail.onlyReleaser && <Banner tone="info" title={t('record.youReceived')} />}
+          {detail.onlyReleaser && (
+            <Banner
+              tone="warning"
+              title={t('record.onlyYou')}
+              action={
+                model.mayInvite ? (
+                  <Button size="sm" asChild>
+                    <Link href={`${model.prefix}/admin/users?new=invite`}>{t('record.addSecond')}</Link>
+                  </Button>
+                ) : undefined
+              }
+            >
+              {t('record.onlyYouBody')}
+            </Banner>
+          )}
         </RecordNotices>
+        {asks}
 
         {model.tab === 'release' ? (
           <ReleaseTab model={model} detail={detail} heldText={heldText} docHeld={docHeld} onDecide={(decision) => open({ kind: 'decide', decision })} onAdd={() => open({ kind: 'document' })} onDownload={actions?.onDownload} />

@@ -10,6 +10,7 @@ import { boxKeyOf, countOf, NO_PLACE, pickSome, pieceName, placeReady, rowKeyOf,
 import { placeWords, type OfficeWords } from '../words'
 import { PiecePicture } from './PackageCard'
 import { AddressFields, CourierPick, WindowPart } from './windows'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 /** "New package…": the customer called or wrote. The customer, the pieces, the address and the courier in one window; it is confirmed at once. */
 
@@ -175,7 +176,7 @@ export function NewPackageWindow({
               </WindowPart>
             )}
             <Field label={t('new.day')}>
-              <DateField value={draft.wantedOn ?? ''} min={new Date().toISOString().slice(0, 10)} placeholder={t('change.leavesAny')} ariaLabel={t('new.day')} clearable onChange={(value) => onDraft({ ...draft, wantedOn: value === '' ? null : value })} />
+              <DateField value={draft.wantedOn ?? ''} min={pageDayOf(new Date())} placeholder={t('change.leavesAny')} ariaLabel={t('new.day')} clearable onChange={(value) => onDraft({ ...draft, wantedOn: value === '' ? null : value })} />
             </Field>
           </>
         ) : null}

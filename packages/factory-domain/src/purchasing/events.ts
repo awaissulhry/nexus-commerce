@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineEvent } from '../events/define'
-import { ORDER_HOWS } from './order-now/order-now'
+import { GOING_HOWS } from './order-now/order-now'
 import { PURCHASE_ORDER_STATUSES } from './orders'
 import { SOURCE_PREFERENCES } from './sources/sources'
 import { SUBCONTRACT_ORDER_STATUSES } from './subcontracting/rules'
@@ -94,8 +94,8 @@ export const events = [
     type: 'purchase_order.sent',
     context: 'purchasing',
     // owr-ov-f1 (BLOCKS F6): marked sent outside the app (by phone, WhatsApp, the supplier's own PDF): no link, no mail, `outside`.
-    description: 'A purchase order was sent to its supplier: its PDF stored, a one-off confirm link made and the mail queued on its thread (or marked sent outside the app: no link, no mail).',
-    payload: z.strictObject({ ...base, revision: z.number().int().min(1), partyId: z.uuid(), documentFileId: z.uuid(), linkId: z.uuid().nullable(), outboundId: z.uuid().nullable(), outside: z.boolean().optional() }),
+    description: 'A purchase order was sent to its supplier: its PDF stored, a one-off confirm link made and the mail queued on its thread (or marked sent outside the app: no link, no mail). `goodsAreHere`: written afterwards for goods that came without an order; its supplier is asked for nothing.',
+    payload: z.strictObject({ ...base, revision: z.number().int().min(1), partyId: z.uuid(), documentFileId: z.uuid(), linkId: z.uuid().nullable(), outboundId: z.uuid().nullable(), outside: z.boolean().optional(), goodsAreHere: z.boolean().optional() }),
     live,
   }),
   defineEvent({
@@ -391,8 +391,23 @@ export const events = [
     type: 'purchase_order.going',
     context: 'purchasing',
     description: 'A person pressed "Send the order": the draft goes to its supplier in some seconds (by mail, or noted as ordered by WhatsApp or by phone), unless the press is taken back or the order changes.',
-    payload: z.strictObject({ ...base, orderVersion: z.number().int().min(1), how: z.enum(ORDER_HOWS), askedById: z.uuid(), passedCodes: z.array(z.string().min(1).max(64)).max(20) }),
+    payload: z.strictObject({ ...base, orderVersion: z.number().int().min(1), how: z.enum(GOING_HOWS), askedById: z.uuid(), passedCodes: z.array(z.string().min(1).max(64)).max(20) }),
     live: { permission: 'purchasing.view', fields: ['purchaseOrderId', 'number', 'how'] },
+  }),
+  // A price that comes after the goods (purchasing/price-after): an order's lines had none, and get it once the Undo is over.
+  defineEvent({
+    type: 'purchase_order.price_going',
+    context: 'purchasing',
+    description: 'A person wrote the prices of an order that went "price as agreed": its lines take them in some seconds, unless the press is taken back, or a rule asks a second yes first (`approvedTaskId`: that yes is here). The prices are not in the event.',
+    payload: z.strictObject({ ...base, pressId: z.uuid(), askedById: z.uuid(), approvedTaskId: z.uuid().optional() }),
+    live,
+  }),
+  defineEvent({
+    type: 'purchase_order.priced',
+    context: 'purchasing',
+    description: 'The lines of an order that went "price as agreed" have their price now: what came of them gets its value.',
+    payload: z.strictObject({ ...base, lines: z.number().int().min(1).max(200) }),
+    live,
   }),
   defineEvent({
     type: 'purchase_order.going_held',

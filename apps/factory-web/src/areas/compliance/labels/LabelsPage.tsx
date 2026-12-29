@@ -14,6 +14,7 @@ import { LabelsListView } from './view/LabelsListView'
 import type { NewLabelModel } from './view-model'
 import { readMarkets, readPhraseTexts, readWaitingArtwork } from './depth/api'
 import { DEPTH_EVENTS, gapsOf, listPhraseKeys, marketLabelLanguages, NO_DEPTH, type ListDepth } from './depth/model'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * The Labels & marking container (`/w/<company>/compliance/labels`, SCR-053): reads every label the person may see
@@ -164,7 +165,7 @@ function LabelsContainer() {
   const exportRows = (list: readonly LabelTemplate[]) => {
     const header = [t('csv.code'), t('csv.revision'), t('csv.name'), t('csv.style'), t('csv.languages'), t('csv.maker'), t('csv.status'), t('csv.width'), t('csv.height'), t('csv.problems'), t('csv.updated')]
     const lines = labelsCsvRows(list, header, { status: (row) => t(`status.${row.status}`), shared: t('list.shared') }).map(csvLine)
-    downloadText(`labels-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\r\n'))
+    downloadText(`labels-${pageDayOf(new Date())}.csv`, lines.join('\r\n'))
     setNotice({ key: 'done.exported', params: { count: list.length }, tone: 'success' })
   }
 

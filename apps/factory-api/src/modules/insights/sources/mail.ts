@@ -15,6 +15,8 @@ export const mailToSort: Source = async ({ caller }) => {
   const page = await listInbound(caller, { limit: SOURCE_LIMIT })
   const candidates: AttentionCandidate[] = page.mails.flatMap((mail) => {
     if (mail.status !== 'TRIAGE' && mail.status !== 'HELD' && mail.status !== 'FAILED') return []
+    // One of a customer they do not look after is not theirs to sort: Mail to sort lets them pass it on.
+    if (mail.closed) return []
     const state: MailAttentionState = mail.status
     const sender = mail.from.name?.trim() || mail.from.address || 'an unknown sender'
     return [

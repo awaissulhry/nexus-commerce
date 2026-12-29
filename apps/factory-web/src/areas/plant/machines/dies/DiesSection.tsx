@@ -14,6 +14,7 @@ import { blankDieDraft, createBodyOf, CSV_COLUMNS, csvRows, dieCan, dieFieldOf, 
 import type { DieCellState, DieNotice, DieRowsState, DiesDialog, DiesModel } from './view-model'
 import { DiesView } from './view/DiesView'
 import { readsLists } from '../../../../lib/i18n/program-lists'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 readsLists('plant-dies')
 
@@ -198,7 +199,7 @@ export function DiesSection({ prefix, sites }: { prefix: string; sites: PlantSit
       const picked = (rows.items ?? []).filter((row) => ids.includes(row.id))
       const header = [...CSV_COLUMNS, ...(can.cost ? (['cost'] as const) : [])].map((column) => t(`csv.${column}`))
       const lines = csvRows(picked, { everySize: t('die.everySize'), condition: (condition) => t(`condition.${condition}`) }, can.cost)
-      downloadText(`clicking-dies-${new Date().toISOString().slice(0, 10)}.csv`, csvText(header, lines))
+      downloadText(`clicking-dies-${pageDayOf(new Date())}.csv`, csvText(header, lines))
     },
     [rows.items, can.cost, t],
   )

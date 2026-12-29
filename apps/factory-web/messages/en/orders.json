@@ -3701,7 +3701,8 @@
         "actualFinal": "Final: every work order is done",
         "actualOpen": "Reads high while work is open",
         "actualNone": "No cost posted yet",
-        "differenceHint": "now against at quote"
+        "differenceHint": "now against at quote",
+        "noPrice": "A material has no price yet"
       },
       "value": {
         "pct": "{pct}",

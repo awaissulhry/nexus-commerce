@@ -27,6 +27,7 @@ import { depthProblem } from '../record/overview/model'
 import { NO_GATE, unreadIds, type ListGate, type SeasonResult } from './depth/model'
 // B-TH-251: "Add to project" on the selected styles.
 import { useAddToProject } from '../../projects/add-to/use-add-to-project'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/products/styles` (SCR-040): reads the styles the person may see (product.styles.view over companies;
@@ -219,7 +220,7 @@ function StylesContainer() {
     const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }))
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = `products-${new Date().toISOString().slice(0, 10)}.csv`
+    anchor.download = `products-${pageDayOf(new Date())}.csv`
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()

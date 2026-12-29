@@ -519,7 +519,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         if (success) setNotice({ tone: 'success', words: { key: success } })
       } catch (error) {
         if (options.onRefused?.(error)) return
-        const problem = writeProblem(error)
+        const problem = writeProblem(error, locale)
         if (dialogRef.current) setDialogProblem({ words: { key: problem.key }, detail: problem.detail ?? null })
         else setNotice({ tone: 'danger', words: { key: problem.key }, detail: problem.detail ?? null })
         if (problem.reload) void load()

@@ -16,6 +16,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { connectionsOf, smvCanOf } from './depth/model'
 import { useOperationMinutes } from './depth/use-minutes'
 import { useWaiting } from './depth/use-waiting'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/products/operations` (SCR-049): the operation library the person may read (product.routing.view), the
@@ -154,7 +155,7 @@ function Container() {
       kind: (kind) => t(`department.${kind}`),
       status: (status) => t(`status.${status}`),
     })
-    downloadCsv(`operations-${new Date().toISOString().slice(0, 10)}.csv`, csv)
+    downloadCsv(`operations-${pageDayOf(new Date())}.csv`, csv)
   }
 
   const statusMany = async (ids: string[], to: 'ARCHIVED' | 'ACTIVE', reason: string): Promise<boolean> => {

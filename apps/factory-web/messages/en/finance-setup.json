@@ -130,6 +130,7 @@
       "use": "Use these words"
     },
     "done": {
+      "onUncounted": "Reminders are on. We could not count the ones that wait: look at them under Invoices.",
       "on": "Reminders are on.",
       "onWaiting_one": "Reminders are on. {count} is ready to look at.",
       "onWaiting_other": "Reminders are on. {count} are ready to look at.",

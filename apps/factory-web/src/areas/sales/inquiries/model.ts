@@ -735,12 +735,13 @@ export function parseSizes(text: string): Record<string, number> | null {
     return sizes
   }
   for (const part of trimmed.split(/[\s,;]+/).filter(Boolean)) {
-    const match = /^([A-Za-z0-9][A-Za-z0-9._/+-]{0,19})[:=x×]([0-9]{1,6})$/.exec(part)
+    const match = /^([A-Za-z0-9][A-Za-z0-9._/+–-]{0,19})[:=x×]([0-9]{1,6})$/.exec(part)
     if (!match) return null
-    const [, code, pieces] = match
+    const code = sizeKept(match[1]!)
+    const pieces = match[2]
     const n = Number(pieces)
-    if (!SIZE_CODE.test(code!) || !Number.isInteger(n) || n < 1 || n > INQUIRY_LIMITS.sizePieces) return null
-    sizes[code!] = (sizes[code!] ?? 0) + n
+    if (!SIZE_CODE.test(code) || !Number.isInteger(n) || n < 1 || n > INQUIRY_LIMITS.sizePieces) return null
+    sizes[code] = (sizes[code] ?? 0) + n
   }
   return sizes
 }

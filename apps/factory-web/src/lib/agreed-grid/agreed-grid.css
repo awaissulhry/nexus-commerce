@@ -387,6 +387,20 @@
   min-width: 0;
   height: 100%;
 }
+/* The customer's cell: the state's word is never squeezed and nothing lies on it; where word, price and buttons have no room beside each other, the word
+   stands over them. */
+.fw-agr-pcell.is-theirs {
+  flex-wrap: wrap;
+  align-content: center;
+  row-gap: var(--nds-space-2);
+}
+.fw-agr-pcell.is-theirs > .fw-agr-pmeta {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+.fw-agr-pcell.is-theirs > .fw-agr-pin {
+  margin-inline-start: auto;
+}
 /* the chips of a cell go to a second line when the cell is narrow; the tick of an asked price is never cut away (round 36 W1-36) */
 /* a cell with something that waits: the price, and under it which one counts until then */
 .fw-agr-two {
@@ -424,7 +438,7 @@
   gap: var(--nds-space-6);
 }
 .fw-agr-field {
-  width: 74px;
+  width: 80px;
 }
 .fw-agr-num {
   text-align: right;
@@ -462,7 +476,7 @@
   white-space: nowrap;
 }
 .fw-agr-brkfield {
-  width: 58px;
+  width: 64px;
 }
 .fw-agr-brk {
   text-align: center;

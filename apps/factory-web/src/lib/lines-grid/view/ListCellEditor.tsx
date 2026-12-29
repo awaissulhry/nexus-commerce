@@ -7,6 +7,7 @@ import { ListboxPanel } from '../../i18n/ds-parts'
 import type { ListboxPanelOption } from '@nexus/ui/components'
 import { newValue, pickValue, wordsValue, type GridListOption } from '../model'
 import { enterTakes, filterChoices, isCurrent, takesRow } from '../choices'
+import { useInsideScreen } from '../use-inside-screen'
 
 /** The editor's words (the grid's catalogue, passed in: the popup is drawn under the page's body). */
 export interface ListEditorWords {
@@ -90,9 +91,11 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
   // "Other" pressed before a word is typed: the same field asks for the words, and a button takes them.
   const [asks, setAsks] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  useInsideScreen(box)
   useEffect(() => {
     // In a phone's sheet the keyboard would cover the choices: it comes when the field is touched.
-    if (!inSheet) input.current?.focus()
+    if (!inSheet) input.current?.focus({ preventScroll: true })
   }, [inSheet])
   const typed = query.trim()
   const found = useMemo(() => filterChoices(query, options), [query, options])
@@ -164,7 +167,7 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
     }
   }
   return (
-    <div className={inSheet ? 'fw-lg-listeditor is-sheet' : 'fw-lg-listeditor'} role="group" aria-label={label}>
+    <div ref={box} className={inSheet ? 'fw-lg-listeditor is-sheet' : 'fw-lg-listeditor'} role="group" aria-label={label}>
       <Input
         ref={input}
         size="sm"

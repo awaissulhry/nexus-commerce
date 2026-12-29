@@ -70,7 +70,7 @@ import { requestHref } from '../requests/model' // owb-po-f4b: a request row's p
 import { MARK_MANY_MAX, markOrder, markOrders } from '../../../lib/order-seen/api' // N15 (Session 3 PR 2)
 import { withWaitsOpen } from '../../../lib/order-waits/model' // N14
 import { pictureSetSeen, type PictureChange } from '../../../lib/record-picture/changed' // N9
-import { pictureChangeOf } from '../../../lib/order-message/model'
+import { pictureChangeOutside } from '../../../lib/order-message/model'
 import { addCustomLine, changeCustomLine, changeHeader, changeLine, createDraft } from '../neworder/api'
 // ---- end owb-po7b
 // ---- end owb-po7
@@ -470,10 +470,10 @@ function ListContainer() {
         const files = record.request.files ? [...record.request.files.logos, ...record.request.files.references] : []
         const choices = files.filter((file) => file.contentType.startsWith('image/') || file.contentType === 'application/pdf').map((file) => ({ fileId: file.id, name: file.originalName ?? '—', kind: pictureKindOf({ type: file.contentType, name: file.originalName ?? '' }), small: null }))
         // owr-s2-22: a sent order's own number ("Your order 7", the row's); a draft none (D7) — "Your order".
-        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.request.subject), version: record.request.version, fileId: record.request.picture?.fileId ?? null, choices, changed: pictureChangeOf(record.request) })
+        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.request.subject), version: record.request.version, fileId: record.request.picture?.fileId ?? null, choices, changed: pictureChangeOutside(record.request) })
       } else {
         const record = await fetchOrder(api, page.id)
-        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.order.subject), version: record.order.version, fileId: record.picture?.fileId ?? null, choices: [], changed: pictureChangeOf(record) })
+        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.order.subject), version: record.order.version, fileId: record.picture?.fileId ?? null, choices: [], changed: pictureChangeOutside(record) })
       }
     } catch (error) {
       setNotice(refusalWords(error))

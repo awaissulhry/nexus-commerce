@@ -26,7 +26,7 @@ import { usePrintTags } from '../print/usePrintTags'
 import { listRemnants, remnantRecord, type RemnantsPage } from '../remnants/api'
 import type { RemnantsListModel } from '../remnants/view/RemnantsList'
 import { HidesListView } from './view/HidesListView'
-import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/hides` (SCR-200): the view (`?view=`, or the API's own `?state=` `?quality=` `?inStock=`), the
@@ -313,7 +313,7 @@ function HidesContainer() {
         row.receivedAt ?? '',
         row.reservedFor ? demandLabel(row.reservedFor.demand) : '',
       ])
-      downloadText(`hides-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, lines))
+      downloadText(`hides-${pageDayOf(new Date())}.csv`, csvOf(header, lines))
     },
     [rows.items, t],
   )

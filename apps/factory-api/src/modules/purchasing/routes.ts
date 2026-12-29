@@ -232,9 +232,12 @@ import { putLineKind } from './line-kinds/kind'
 import { getLineKinds } from './line-kinds/read'
 // Buying in one press (./order-now).
 import * as orderNowContracts from './order-now/contract'
-import { goNow, orderBack, orderNow } from './order-now/order'
+import { goNow, orderBack, orderChat, orderNow } from './order-now/order'
 import { buyingCounts, orderedList } from './order-now/ordered'
 import { whoMay } from './order-now/who'
+import * as priceAfterContracts from './price-after/contract'
+import { priceAfterList, priceAfterWindow } from './price-after/list'
+import { priceBack, writePriceAfter } from './price-after/write'
 import { orderThings, orderWindow } from './order-now/window'
 // B-W2b-347: sample and development orders (./sample-orders).
 import { sampleChoices } from './sample-orders/choices'
@@ -813,8 +816,14 @@ export default defineRoutes('purchasing', manifest, async (app) => {
   app.get('/purchasing/order-now/things', { schema: orderNowContracts.thingsContract }, async (request) => orderThings(request, request.query))
   app.post('/purchasing/order-now', { schema: orderNowContracts.orderNowContract }, async (request, reply) => reply.code(201).send(await orderNow(request, request.body, idempotencyKeyFrom(request))))
   app.post('/purchasing/orders/:purchaseOrderId/go', { schema: orderNowContracts.goNowContract }, async (request) => goNow(request, request.params.purchaseOrderId, request.body, idempotencyKeyFrom(request)))
+  app.get('/purchasing/orders/:purchaseOrderId/chat', { schema: orderNowContracts.orderChatContract }, async (request) => orderChat(request, request.params.purchaseOrderId))
   app.post('/purchasing/orders/:purchaseOrderId/back', { schema: orderNowContracts.orderBackContract }, async (request) => orderBack(request, request.params.purchaseOrderId, request.body, idempotencyKeyFrom(request)))
   app.get('/purchasing/ordered', { schema: orderNowContracts.orderedContract }, async (request) => orderedList(request, request.query))
   app.get('/purchasing/buying/counts', { schema: orderNowContracts.buyingCountsContract }, async (request) => buyingCounts(request, request.query))
+  // The price of goods that are here (./price-after): what waits for one, one of them line by line, the press, and its Undo.
+  app.get('/purchasing/price-after', { schema: priceAfterContracts.priceAfterListContract }, async (request) => priceAfterList(request, request.query))
+  app.get('/purchasing/price-after/window', { schema: priceAfterContracts.priceAfterWindowContract }, async (request) => priceAfterWindow(request, request.query))
+  app.post('/purchasing/price-after', { schema: priceAfterContracts.priceAfterContract }, async (request, reply) => reply.code(201).send(await writePriceAfter(request, request.body, idempotencyKeyFrom(request))))
+  app.post('/purchasing/price-after/back', { schema: priceAfterContracts.priceBackContract }, async (request) => priceBack(request, request.body, idempotencyKeyFrom(request)))
   app.get('/purchasing/who-may', { schema: orderNowContracts.whoMayContract }, async (request) => whoMay(request, request.query))
 })

@@ -7,6 +7,7 @@ import { postForEvent, reverseForEvent } from './actions'
  *
  *   inventory.receipt_posted       a company that takes its variance at the RECEIPT: the receipt's lines (a customer's own
  *                                  goods never: CUSTOMER_SUPPLIED)
+ *   inventory.receipt_priced       the same, for goods whose price came after them
  *   supplier_invoice.approved      a company that takes it at the INVOICE: the invoice's goods lines
  *   inventory.receipt_reversed     the receipt's live variances taken back
  *   supplier_invoice.voided        the invoice's live variances taken back
@@ -19,9 +20,9 @@ export function ppvHandlers(): EventHandler[] {
   return [
     defineHandler({
       name: 'costing.purchasePriceVariance',
-      events: ['inventory.receipt_posted', 'supplier_invoice.approved', 'inventory.receipt_reversed', 'supplier_invoice.voided'],
+      events: ['inventory.receipt_posted', 'inventory.receipt_priced', 'supplier_invoice.approved', 'inventory.receipt_reversed', 'supplier_invoice.voided'],
       async handle(event, { caller }) {
-        if (event.type === 'inventory.receipt_posted') {
+        if (event.type === 'inventory.receipt_posted' || event.type === 'inventory.receipt_priced') {
           await postForEvent(caller, { receiptId: (event.payload as { receiptId: string }).receiptId }, event.eventId)
         } else if (event.type === 'supplier_invoice.approved') {
           await postForEvent(caller, { supplierInvoiceId: (event.payload as { supplierInvoiceId: string }).supplierInvoiceId }, event.eventId)
