@@ -2,11 +2,14 @@ import { deflateSync } from 'node:zlib'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { pdfPages } from '../shipment-pack/pdf-merge'
-import { fileAsPdf, joinPapers } from './papers'
+import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
+import { fileAsPdf, givenLabelAsPdf, joinPapers } from './papers'
 
 const picture = () => sharp({ create: { width: 60, height: 90, channels: 4, background: { r: 20, g: 80, b: 160, alpha: 0.6 } } })
 /** The file store gives these bytes. */
-const stored = (contentType: string, bytes: Uint8Array) => fileAsPdf({ storage: { read: async () => bytes } } as never, {} as never, { contentType, storeAccountId: 'a', storageKey: 'k' })
+const from = (read: typeof fileAsPdf) => (contentType: string, bytes: Uint8Array | null) => read({ storage: { read: async () => bytes } } as never, {} as never, { contentType, storeAccountId: 'a', storageKey: 'k' })
+const stored = from(fileAsPdf)
+const given = from(givenLabelAsPdf)
 
 /** A one page paper; `list`: what its list of objects says. */
 function paper(list: string): Buffer {
@@ -32,6 +35,25 @@ describe('a courier’s own label among the papers', () => {
     expect(await stored('image/png', damaged)).toEqual([])
     expect(await stored('image/png', png.subarray(0, at + 12))).toEqual([])
     expect(await stored('image/jpeg', jpeg.subarray(0, 24))).toEqual([])
+  })
+
+  it('one that cannot be read prints a page that says so, in both languages; a good one prints as it is', async () => {
+    const png = await picture().png().toBuffer()
+    const [good] = await stored('image/png', png)
+    expect(await given('image/png', png)).toHaveLength(1)
+    expect((await given('application/pdf', good!))[0]).toBe(good)
+    // A picture that does not open; a paper that is none; a file that is gone.
+    const small = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64')
+    for (const [type, bytes] of [['image/png', small], ['application/pdf', Buffer.from('%PDF-1.4 seed')], ['image/jpeg', null]] as const) {
+      const pages = await given(type, bytes)
+      expect(pages, type).toHaveLength(1)
+      const text = pdfFlatText(Buffer.from(pages[0]!))
+      expect(text).toContain('This label cannot be read')
+      expect(text).toContain('Questa etichetta non si può leggere')
+      expect(pdfPages(joinPapers('t', pages, [good!]).pdf)).toBe(2)
+    }
+    // What only a label printer reads was never a page here.
+    expect(await given('application/zpl', Buffer.from('^XA^XZ'))).toEqual([])
   })
 
   it('a paper of theirs that cannot be read never keeps ours from printing', async () => {
