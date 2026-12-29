@@ -145,6 +145,8 @@ describe('the window drawn', () => {
     expect(html.match(/type="radio"/g)).toBeNull()
     expect(text.match(/The picture now/g)?.length).toBe(1)
     expect(text.match(/Use as the picture/g)?.length).toBe(1)
+    // Several files have the same button: read aloud, it says of which file.
+    expect(html).toMatch(/aria-label="Use as the picture · [^"]+\.\w+"/)
     expect(html).toContain('accept="image/png,image/jpeg,image/webp,application/pdf"')
     const atDesign = textOf(render(createElement(OrderPictureWindowBody, { model: model(openPictureState({ fileId: null, version: 3 }, FILES)), actions: { onUse: noop, onFiles: noop } })))
     expect(atDesign).toContain('The design of the first line')
