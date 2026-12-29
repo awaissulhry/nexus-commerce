@@ -25,6 +25,7 @@ import { abuseKey } from '../abuse/guard'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
 import { suppressedAmong } from '../email-out/outbound'
+import { assertReadPrices } from '../portal/tasks/price-sight'
 import { processEmail } from '../email-out/service'
 import { presignedView, storeCall, systemCallerOf } from '../files/files'
 import { readsThroughModule } from '../files/owned'
@@ -178,6 +179,9 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
       throw new ValidationError(message, [{ path: `body/fileIds/${index}`, message }])
     }
   }
+
+  // A file with prices is mailed only to who sees prices (a link taken to be handed over is the office's own act).
+  if (body.send && body.fileIds.some((fileId) => visible.get(fileId)?.priced === true)) await request.withClient((client) => assertReadPrices(client, { companyId: body.companyId, partyId: body.partyId }, [to]))
 
   const passwordHash = body.password === undefined ? null : await hashPassword(body.password)
   const linkId = newId()

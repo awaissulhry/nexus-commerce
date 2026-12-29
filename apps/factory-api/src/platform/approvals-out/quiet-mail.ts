@@ -12,6 +12,7 @@ import { processEmail } from '../email-out/service'
 import { defineHandler, type EventHandler } from '../outbox/dispatch'
 import { noticeMailedTo } from '../portal/notifications/mailed'
 import { partnerMailWords, partnerRefsOf } from '../portal/tasks/partner-label'
+import { mayReadPrices } from '../portal/tasks/price-sight'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { makeLinkInCommand } from './office'
 import { openAboutBefore } from './picture-before'
@@ -45,6 +46,8 @@ export async function mailQuietAsk(caller: CommandCaller, event: Pick<EventEnvel
     const kind = request.kind as ApprovalKind
     const contact = await client.partyContact.findFirst({ where: { id: request.contactId, partyId, status: 'ACTIVE' }, select: { email: true, language: true } })
     const to = contact?.email?.trim().toLowerCase()
+    // The page behind its link shows sums: who sees no prices is asked in the portal alone.
+    if (to && KIND_RULES[kind].price && !(await mayReadPrices(client, { companyId, partyId }, to))) return null
     const record = await adapterOf(kind, recordType)?.read(client, recordId, kind, { partyId, now })
     if (!contact || !to || !record || (await noticeMailedTo(client, tenantId, { kind: KIND_RULES[kind].task, companyId, partyId }, now)).has(to)) return null
     const party = await client.party.findUnique({ where: { id: partyId }, select: { language: true } })

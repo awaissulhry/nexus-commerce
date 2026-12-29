@@ -332,7 +332,10 @@ describe('payment received notices (FIN-128)', () => {
     })
     const sent = await sendPaymentNotice(system, ribaPayment!.id, `payment-notice:${ribaPayment!.id}`)
     expect(sent.held).toBeNull()
-    const [mail] = await admin<{ to: string[]; subject: string; recordType: string }>(`SELECT "to", subject, "recordType" FROM "EmailOutbound" WHERE id = $1`, [sent.outboundId])
+    const [mail] = await admin<{ to: string[]; subject: string; recordType: string; body: string }>(`SELECT o."to", o.subject, o."recordType", m."bodyText" AS body FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o.id = $1`, [sent.outboundId])
+    // Its words stand in the customer's own chat, read by everybody of theirs: no sum.
+    expect(mail!.body).toContain('abbiamo ricevuto il Vostro pagamento del')
+    expect(mail!.body).not.toMatch(/EUR|€|\d,\d\d/)
     expect(mail).toMatchObject({ to: ['accounts.t402@example.com'], recordType: 'Party', subject: 'Abbiamo ricevuto il vostro pagamento' })
     expect((await outbox('payment.receipt_sent')).map((event) => event.payload)).toEqual([{ paymentId: ribaPayment!.id, partyId: ids.P9, outboundId: sent.outboundId }])
     // A repeat of the handler's key sends nothing twice.

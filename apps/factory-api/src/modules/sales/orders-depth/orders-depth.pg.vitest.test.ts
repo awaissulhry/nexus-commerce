@@ -602,7 +602,7 @@ describe('a confirmation and who sees prices', () => {
       const before = await count()
       for (const body of [{ to: [buyer] }, { to: ['made-up.accounts@example.com'], cc: [buyer.toUpperCase()] }]) {
         const refused = await no('owner', 'POST', `/sales/orders/${fromQuote.id}/confirmation/send`, body, 409)
-        expect(refused.issues).toEqual([{ path: 'refusal/NO_PRICES', message: 'Paolo Esempio' }])
+        expect(refused.issues).toEqual([{ path: 'refusal/NO_PRICES', message: (await one<{ name: string }>(`SELECT name FROM "PartyContact" WHERE "partyId" = $1 AND email = $2 AND status = 'ACTIVE' ORDER BY name, id LIMIT 1`, [p1, buyer])).name }])
       }
       expect(await count()).toBe(before)
       // What the window reads before the press: the person, and who may give their login another role.

@@ -33,6 +33,7 @@ import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
 import { openTaskInCommand, closeTasksInCommand } from '../portal/tasks/store'
 import { partnerMailWords, partnerRefsOf } from '../portal/tasks/partner-label' // gh-s1-walk2-order (E16)
+import { assertReadPrices } from '../portal/tasks/price-sight'
 import { assertTellsCustomer } from '../threads/designer-wall' // the designer's wall
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
@@ -437,6 +438,8 @@ export interface AskToWrite {
   readonly sender: { readonly userId: string; readonly name: string; readonly email: string } | null
   readonly mailFacts: Parameters<typeof requestMail>[1]
   readonly copies: readonly PreparedGeneratedFile[]
+  /** A file of it shows prices (its kind may too: KIND_RULES). */
+  readonly pricedFiles?: boolean | undefined
   readonly sentOutside: Awaited<ReturnType<typeof checkRecipientRule>>
   /**
    * A quiet ask (factory-domain approvals-out/quiet): the request and its task now, its link, its mail and its notice in ten minutes
@@ -462,6 +465,8 @@ export async function makeLinkInCommand(tools: Pick<CommandTools, 'tx' | 'now' |
 export async function writeAskInCommand(tools: CommandTools, ask: AskToWrite): Promise<string | null> {
   const { tx, now: at } = tools
   const { requestId, linkId, record, partyId, to, dueAt, locale, sender } = ask
+  // The page behind the link shows sums: the mail goes only to who sees prices.
+  if (ask.send && to && (KIND_RULES[ask.kind].price || ask.pricedFiles)) await assertReadPrices(tx, { companyId: record.companyId, partyId }, [to])
   await tx.approvalRequest.create({
     data: { id: requestId, companyId: record.companyId, recordType: ask.recordType, recordId: ask.recordId, partyId, contactId: ask.contactId, kind: ask.kind, question: ask.question, dueAt, createdAt: at, updatedAt: at, createdById: ask.actorId },
     select: { id: true },
@@ -625,7 +630,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       // B-TH-004 (WALL-G05, the brand wall): the address the request goes to follows the one recipient rule on the party's record.
       const sentOutside = to ? await checkRecipientRule(tx, { recordParty: partyId, to: [to], sendOutside: body.sendOutside, pathOf: () => (body.contactId ? 'body/contactId' : 'body/email') }) : []
       // owr-s3-asks: the request, its link, its task, its mail: writeAskInCommand (an accepted customer change asks with the same).
-      const outboundId = await writeAskInCommand(tools, { requestId, linkId, tokenHash: linkTokenHash(token.value), kind: body.kind, recordType: body.recordType, recordId: body.recordId, record, partyId, contactId: body.contactId ?? null, to, send: body.send, question: body.question.trim(), dueAt: dueAt!, locale, actorId: context.actorId, sender, mailFacts, copies, sentOutside })
+      const outboundId = await writeAskInCommand(tools, { requestId, linkId, tokenHash: linkTokenHash(token.value), kind: body.kind, recordType: body.recordType, recordId: body.recordId, record, partyId, contactId: body.contactId ?? null, to, send: body.send, question: body.question.trim(), dueAt: dueAt!, locale, actorId: context.actorId, sender, mailFacts, copies, pricedFiles: facts.files.some((file) => file.priced === true), sentOutside })
       // The designer's wall: a design a designer handed over goes out with the office's ask; the chat says that it went, and by whom.
       if (DESIGN_KINDS.includes(body.kind) && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) {
         const at = { type: place.type as OrderType, id: place.id }

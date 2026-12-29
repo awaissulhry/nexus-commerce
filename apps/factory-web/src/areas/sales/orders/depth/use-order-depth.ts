@@ -262,7 +262,7 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
     if (!askingRevision || !order) return
     let gone = false
     setAskRevision({ recipient: undefined, reach: null })
-    void askRecipientOf(api, order, { quotes: readsQuotes }).then((recipient) => !gone && setAskRevision((known) => (known ? { ...known, recipient } : known)))
+    void askRecipientOf(api, order, { quotes: readsQuotes, prices: true }).then((recipient) => !gone && setAskRevision((known) => (known ? { ...known, recipient } : known)))
     return () => {
       gone = true
     }
