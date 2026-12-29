@@ -63,7 +63,7 @@ export function LabelSheet({ label, widthMm, heightMm, test, print, onRetry, ret
         ) : null}
         <LabelPaperView paper={paper} name={t('sheet.name', { code: label.template.code, revision: label.template.revision })} />
       </div>
-      {paper.wide === paper.width ? null : <Banner tone="danger" title={t('sheet.side')} />}
+      {paper.side === null ? null : <Banner tone="danger" title={t('sheet.side')} />}
       {paper.end === null ? null : <p className="fw-q-hint">{t('sheet.end')}</p>}
       {print ? (
         <div className="fw-lb-fit" role="status">

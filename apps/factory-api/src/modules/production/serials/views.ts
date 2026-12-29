@@ -1,4 +1,6 @@
 import { PRINT_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
+import type { RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
+import { onPrinter } from '@nexus/factory-domain/compliance/labels/zpl'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -110,6 +112,7 @@ export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: stri
     const identification = facts.style.tracking === 'BATCH' ? batchIdentification(header) : probeIdentification(header, context.tenantId)
     const cells = []
     let preview = null
+    const rendered: RenderedLabel[] = []
     for (const cell of facts.cells) {
       const gate = gates.get(cell.cellId)!
       const words =
@@ -120,6 +123,7 @@ export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: stri
             : gate.reasons.map((reason) => reason.message).join(' ')
       const label = blocked || !header.labelTemplateId ? null : await renderCell(db, header, cell, identification, date, forWhom)
       const refusal = label ? gateRefusal(cell, label) : null
+      if (label?.printable) rendered.push(label)
       if (label && cell.cellId === query.cellId) preview = labelView(label)
       cells.push({
         ...cellView(cell),
@@ -133,7 +137,7 @@ export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: stri
       })
     }
     const size = template ? labelSize(template) : null
-    const printers = (await readLabelPrinters(db, header.siteId)).map((printer) => ({ id: printer.id, code: printer.code, name: printer.name, labelWidthMm: printer.labelWidthMm, labelHeightMm: printer.labelHeightMm, holdsLabel: size ? stockHolds(printer, size) : false }))
+    const printers = (await readLabelPrinters(db, header.siteId)).map((printer) => ({ id: printer.id, code: printer.code, name: printer.name, labelWidthMm: printer.labelWidthMm, labelHeightMm: printer.labelHeightMm, holdsLabel: size ? stockHolds(printer, size) && rendered.every((label) => onPrinter(label, printer.dpi).printable) : false }))
     return {
       workOrder: {
         id: header.id,

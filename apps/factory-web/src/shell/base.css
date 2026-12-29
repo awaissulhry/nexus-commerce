@@ -562,6 +562,27 @@ canvas.nds-pdf-canvas {
   overflow-wrap: anywhere;
 }
 
+/* The same in a window on a phone: a state in more words than its line goes on below ("The customer did not accept the new date: it stands …"), and the
+   choices of a switch stand on two rows; nothing runs over the window's edge. */
+@media (max-width: 760px) {
+  :is(.nds-modal-b, .nds-drawer-b) :is(.nds-pill, .nds-tag) {
+    flex-shrink: 0; /* beside a text it keeps its one line: only a state wider than the whole row goes on below */
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  :is(.nds-modal-b, .nds-drawer-b) .nds-seg {
+    flex-wrap: wrap;
+    height: auto;
+    max-width: 100%;
+  }
+
+  :is(.nds-modal-b, .nds-drawer-b) .nds-seg-opt {
+    min-height: 28px;
+  }
+}
+
 /* A word longer than its line (the name of a file, a code) goes on below: it never leaves its box or makes a page wider than the screen. */
 body {
   overflow-wrap: break-word;
@@ -604,18 +625,11 @@ body {
   }
 }
 
-/* The message after an act, on every page. It may take the width of the screen and never more: a long name (of a product, a file, a brand) goes on
-   below, so its Undo is always there. On a phone it stands above the bars at the foot: it lies on none of their words and covers no button. */
+/* The message after an act, on every page. The design system draws it from edge to edge, in the middle, and a long name (of a product, a file, a brand)
+   goes on below, so its Undo is always there. Here: the middle of what an open chat leaves free. On a phone it stands above the bars at the foot: it lies
+   on none of their words and covers no button. */
 .nds-toasts.nds-toasts {
-  width: max-content;
-  max-width: min(720px, calc(100vw - 2 * var(--nds-space-12)));
-}
-.nds-toast {
-  max-width: 100%;
-}
-.nds-toast > span:not(.dot) {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  inset-inline-end: calc(var(--nds-space-12) + var(--fw-msg-side, 0px));
 }
 @media (max-width: 719px) {
   /* The bars stand on every page of a door, so its mark says how high they are: the bottom bar, and in the portal the bar of the page's own act. */
@@ -629,10 +643,59 @@ body {
     bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom));
   }
 }
+/* Measured when a message comes (lib/undo/foot.ts): over what stands at the foot, beside an open chat, or at the top. */
+.nds-toasts.nds-toasts[data-stands='foot'] {
+  bottom: calc(max(var(--fw-msg-off, 0px), env(safe-area-inset-bottom)) + var(--nds-space-12));
+}
+.nds-toasts.nds-toasts[data-stands='top'] {
+  top: calc(max(var(--fw-msg-off, 0px), env(safe-area-inset-top)) + var(--nds-space-8));
+  bottom: auto;
+}
+@media (max-width: 719px) {
+  .nds-toasts.nds-toasts[data-stands='top'] {
+    gap: var(--nds-space-4);
+  }
+  .nds-toasts.nds-toasts[data-stands='top'] > .nds-toast {
+    padding-block: var(--nds-space-8);
+  }
+}
 
 /* The buttons of a page that could not open (shell/problem/PageProblem.tsx). */
 .fw-problem-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
+}
+
+/* In a table's cell nothing leaves its column: a field shrinks to it, and a state's words go onto a second line. */
+.nds-summary-table td :is(.nds-field, .nds-select, .nds-pill, .nds-tag) {
+  max-width: 100%;
+}
+.nds-summary-table td :is(.nds-pill, .nds-tag) {
+  white-space: normal;
+}
+
+/* On a phone a long button on a row's card goes on below inside its own border; a word that is only a link stays a line of text. */
+@media (max-width: 760px) {
+  .nds-cardlist-card .nds-btn:not(.icon) {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+  }
+  .nds-cardlist-card .nds-btn.sm:not(.icon, .link) {
+    height: auto;
+    min-height: 28px;
+    padding-block: var(--nds-space-4);
+  }
+}
+
+/* A number field that is empty where a number is needed, or holds a text that is no number: the danger edge, as every field in error. */
+.nds-nstep > input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--nds-danger);
+}
+
+/* A date's button is as high as the list boxes and fields beside it. */
+button.nds-listbox-btn > span {
+  line-height: inherit;
 }

@@ -270,3 +270,12 @@
   flex: 1 1 320px;
   min-width: 0;
 }
+
+/* On a phone there is no hover: the whole of it stands there. */
+@media (max-width: 719px) {
+  .nds-cardlist-card .fw-chg-hint {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

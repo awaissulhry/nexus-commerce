@@ -3,6 +3,7 @@ import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { classificationOf } from '../../product/compliance/rules'
+import { careHeight, graphicWidth } from './geometry'
 import { designationOf, MADE_TO_MEASURE_WORDS, personOnLabel, type PersonMeasures, type PersonOnLabel } from './person'
 import {
   animalOriginText,
@@ -15,6 +16,7 @@ import {
   printedFields,
   styleProblems,
   styleWarnings,
+  usualNumber,
   type LabelContent,
   type LabelField,
   type LabelStyle,
@@ -309,6 +311,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
   const { style } = values
   const classification = classificationOf(style)
   const preset = LAYOUT_PRESETS[template.layout.preset]
+  const inner = innerWidth(template)
   const width = charsPerLine(hundredthsOf(template.widthMm), template.layout.preset)
   const wrap = (text: string, language: string | null = null): LabelLine[] => wrapText(text, width).map((line) => ({ text: line, language }))
   const problems: Issue[] = []
@@ -644,7 +647,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
           graphic: { kind: 'CARE', symbols },
           placeholder: false,
           source: { kind: 'TEMPLATE', words: 'Typed in the label: the ISO 3758 care symbols (drawn as stand-ins until the licensed artwork, W2b).', recordType: 'LabelTemplate', recordId: template.id },
-          height: preset.care,
+          height: careHeight(symbols.length, inner, preset),
         })
         break
       }
@@ -654,8 +657,16 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
   return { blocks: sized, problems, warnings }
 }
 
-/** How the blocks fit the label: their height (with the gaps) against the height inside the margins, and the line width. */
-export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'layout'>, blocks: readonly Pick<RenderedBlock, 'height'>[]): { readonly fit: LabelFit | null; readonly problems: Issue[] } {
+/** The width between the margins; that of a 50 mm label where the width is not readable. */
+const innerWidth = (template: Pick<LabelContent, 'widthMm' | 'layout'>): number => (hundredthsOf(template.widthMm) ?? 5000) - 2 * LAYOUT_PRESETS[template.layout.preset].margin
+
+const WIDE_WORDS: Readonly<Partial<Record<LabelField, string>>> = { ceMark: 'The CE mark with its number', pictogram: 'The pictogram', qr: 'The QR code', care: 'A care symbol' }
+
+/**
+ * How the blocks fit the label: their height (with the gaps) against the height inside the margins, the width of each drawn thing against the width
+ * inside them, and the width of a line.
+ */
+export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'layout'>, blocks: readonly Pick<RenderedBlock, 'height' | 'field' | 'graphic'>[]): { readonly fit: LabelFit | null; readonly problems: Issue[] } {
   const width = hundredthsOf(template.widthMm)
   const height = hundredthsOf(template.heightMm)
   if (width === null || height === null) return { fit: null, problems: [] }
@@ -666,6 +677,13 @@ export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'lay
   const problems: Issue[] = []
   if (chars < MIN_CHARS_PER_LINE) {
     problems.push({ path: 'widthMm', message: `At ${mmText(width)} mm wide a line holds ${chars} characters in the ${template.layout.preset.toLowerCase()} layout: make the label at least wide enough for ${MIN_CHARS_PER_LINE}.` })
+  }
+  const inner = innerWidth(template)
+  const widest = blocks.map((block) => ({ block, wide: graphicWidth(block, preset, inner) })).filter(({ wide }) => wide > inner).sort((a, b) => b.wide - a.wide)[0]
+  if (widest) {
+    const { block, wide } = widest
+    const what = block.graphic?.kind === 'BARCODE' ? `The bars of ${block.graphic.value}, as narrow as a scanner reads them` : (WIDE_WORDS[block.field] ?? 'The widest part')
+    problems.push({ path: 'widthMm', message: `${what}: ${mmText(wide)} mm wide, and the label has ${mmText(inner)} mm inside its margins. Make the label wider${template.layout.preset === 'COMPACT' ? '' : ', or choose the compact layout'}.` })
   }
   if (needed > available) {
     problems.push({
@@ -749,7 +767,7 @@ export function probeValues(style: LabelStyle, date: BusinessDate): LabelValues 
     colourway: { id: style.id, code: 'XXX', name: 'Xxxxxxxxxx' },
     size: { code: '52', label: '52 (L)', scaleId: style.id, scaleCode: 'XXXXXXXX', bodyMeasures: { chest: { min: '100', max: '104', unit: 'cm' }, height: { min: '176', max: '182', unit: 'cm' } } },
     certificate: null,
-    identification: { kind: 'BATCH', value: 'XX-00000', recordType: null, recordId: null, reference: null },
+    identification: { kind: style.tracking ?? 'BATCH', value: usualNumber(style), recordType: null, recordId: null, reference: null },
     manufactured: { date, recordType: 'WorkOrder', recordId: style.id, reference: 'XX-00000' },
     date,
     sample: true,
@@ -760,10 +778,11 @@ export function probeValues(style: LabelStyle, date: BusinessDate): LabelValues 
 /**
  * Every problem that keeps the template from ACTIVE: its stored data, its content, the style it is for (a shared
  * template: the checks a style needs are made when a style revision names it), and whether its content fits the label
- * with values of typical length.
+ * with values of typical length: the number as the garments of the style get it, so that no label is active that can never print one (`numberLike`:
+ * of a shared template, whose style nobody knows yet).
  */
-export function activationProblems(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate): Issue[] {
-  const values = probeValues(style ?? PROBE_STYLE(template), date)
+export function activationProblems(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate, numberLike?: string): Issue[] {
+  const values = probeValues(style ?? { ...PROBE_STYLE(template), ...(numberLike === undefined ? {} : { numberLike }) }, date)
   // B-W2b-GF2: an origin claim of typical length ("Made in Italy" and a translation) takes its room in the fit check.
   const probe: LabelValues = template.originClaimKey ? { ...values, originClaim: { key: template.originClaimKey, texts: template.languages.slice(0, 2).map((language, index) => ({ language, text: index === 0 ? 'Xxxx xx Xxxxx' : 'Xxxxxxxxx xx Xxxxxx' })) } } : values
   const built = buildBlocks(template, probe)

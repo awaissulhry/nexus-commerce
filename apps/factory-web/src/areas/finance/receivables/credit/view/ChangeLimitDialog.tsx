@@ -136,7 +136,7 @@ export function ChangeLimitDialog({
         {!row && (
           <Field label={t('change.customer')} required error={shown('customer')} hint={customers === null ? t('change.customersReading') : customers.length === 0 ? t('change.noCustomers') : undefined}>
             <div id={pickId}>
-              <Combobox options={options} value={partyId ?? undefined} onChange={(value) => setPartyId(value || null)} placeholder={t('change.customerSearch')} labelledBy={pickId} />
+              <Combobox className="fw-frc-pick" options={options} value={partyId ?? undefined} onChange={(value) => setPartyId(value || null)} placeholder={t('change.customerSearch')} labelledBy={pickId} />
             </div>
           </Field>
         )}

@@ -32,3 +32,8 @@
 .nds-ag-wrap.nds-ag-nexus .ag-root::after {
   background: linear-gradient(to left, rgb(var(--nds-shadow-rgb) / 0.1), transparent);
 }
+
+/* A column whose rows grow with their words came after the first rows were drawn: its words show when the rows are high enough (lib/grid-fit/rows-stand.ts). */
+.nds-ag-wrap[data-rows-measured='no'][data-rows-stand] .ag-cell-auto-height .ag-cell-wrapper {
+  visibility: visible;
+}

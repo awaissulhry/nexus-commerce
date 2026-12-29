@@ -164,6 +164,7 @@
     "PROTECTION_NOT_SAID": "Nessuno ha ancora detto se protegge chi lo indossa",
     "LABEL_MISSING": "La versione non indica un modello di etichetta del capo.",
     "LABEL_NOT_ACTIVE": "Il modello di etichetta del capo non è attivo.",
+    "LABEL_NO_ROOM": "L’etichetta del capo è troppo stretta per il numero di questi capi: indicane una più larga prima del rilascio.",
     "CELL_NOT_COVERED": "{colourway} {size}: nessun certificato valido la copre.",
     "CERTIFICATE_NO_CELLS": "Ancora nessuna variante in una taglia da verificare con un certificato.",
     "SPEC_MISSING": "La versione non ha una scheda misure.",

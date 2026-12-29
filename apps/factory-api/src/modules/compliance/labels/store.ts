@@ -171,7 +171,8 @@ export const STYLE_SELECT = {
 } as const satisfies Prisma.StyleSelect
 export type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_SELECT }>
 
-export const labelStyleOf = (row: StyleRow): LabelStyle => ({
+/** The style as its label asks it. `numberLike`: a number as its garments get it (./usual-number), where the company's own pattern was read. */
+export const labelStyleOf = (row: StyleRow, numberLike?: string): LabelStyle => ({
   id: row.id,
   code: row.code,
   name: row.name,
@@ -182,6 +183,8 @@ export const labelStyleOf = (row: StyleRow): LabelStyle => ({
   ppeStandard: row.ppeStandard,
   ppeClass: row.ppeClass,
   brandPartyId: row.brandPartyId,
+  tracking: row.garmentTracking,
+  ...(numberLike === undefined ? {} : { numberLike }),
 })
 
 export async function findStyle(client: Reader, styleId: string | null): Promise<StyleRow | null> {

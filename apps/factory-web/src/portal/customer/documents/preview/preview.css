@@ -76,3 +76,18 @@
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text);
 }
+
+/* On a phone "2 of 5" and its arrows stand under the window's title: beside them the title had room for half a word. */
+@media (max-width: 719px) {
+  .nds-modal-h:has(.fw-pdp-nav) {
+    flex-wrap: wrap;
+  }
+  .nds-modal-h:has(.fw-pdp-nav) > .nds-modal-hl {
+    flex-basis: 60%;
+  }
+  .nds-modal-h:has(.fw-pdp-nav) > .nds-modal-h-actions {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+}

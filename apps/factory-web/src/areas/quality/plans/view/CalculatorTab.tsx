@@ -1,9 +1,10 @@
 'use client'
 
 import { Card, Field } from '@nexus/ui/components'
-import { NumberStepper, Select } from '@nexus/ui/primitives'
+import { Select } from '@nexus/ui/primitives'
 import { INSPECTION_LEVELS, type InspectionLevel } from '@nexus/factory-domain/quality/aql/iso2859'
 import { useT } from '../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../lib/number-field/NumberField'
 import { AqlSummary } from '../../_shared/aql/AqlSummary'
 import { aqlText, type CalcAsk } from '../model'
 import { SectionHead } from './parts'

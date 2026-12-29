@@ -3,9 +3,10 @@
 import type { ReactNode } from 'react'
 import { Camera, PackageOpen, Ruler, ScanLine, ShieldAlert, Wrench } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
-import { Button, CheckboxCard, Input, NumberStepper, RadioCard, Select } from '@nexus/ui/primitives'
+import { Button, CheckboxCard, Input, RadioCard, Select } from '@nexus/ui/primitives'
 import { Textarea } from '../../../lib/i18n/ds-parts'
 import { useLocale, useScopedT, useT } from '../../../lib/i18n/provider'
+import { NumberStepper } from '../../../lib/number-field/NumberField'
 import type { ClaimPage, ClaimType } from '../api'
 import {
   addPhotoHeld,

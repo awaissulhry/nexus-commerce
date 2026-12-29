@@ -34,3 +34,8 @@
   flex: none;
   font-variant-numeric: tabular-nums;
 }
+
+/* The box the customer is picked in is as wide as its field, so a long name has the whole width of the window. */
+.fw-frc-pick {
+  width: 100%;
+}

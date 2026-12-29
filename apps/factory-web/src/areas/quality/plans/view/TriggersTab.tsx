@@ -2,10 +2,11 @@
 
 import Link from 'next/link'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
-import { Button, NumberStepper, Pill, Select, Toggle } from '@nexus/ui/primitives'
+import { Button, Pill, Select, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar, Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatNumber } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../lib/number-field/NumberField'
 import { ReadState } from '../../_shared/parts'
 import type { EventInfo } from '../api'
 import { recordKindOf, TRIGGER_EVENTS, type ChipKind, type Frequency, type TriggerEvent } from '../constants'

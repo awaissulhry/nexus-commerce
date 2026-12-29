@@ -364,7 +364,7 @@ function FirstButton({ row, model, onAction }: { readonly row: TeamRow; readonly
   const t = useT(DAY_NS)
   const tb = useT(BASKET_NS)
   return (
-    <FloorButton size="md" variant="secondary" className={row.flags.first ? departmentToneClass('violet') : ''} data-on={row.flags.first ? 'true' : undefined} aria-pressed={row.flags.first} icon={<ArrowUpToLine />} heldReason={model.busy === row.bundleId ? tb('homePage.loading') : null} onClick={() => onAction({ type: 'first', bundleId: row.bundleId, on: !row.flags.first })}>
+    <FloorButton size="md" variant="secondary" className={row.flags.first ? `fw-dy-on ${departmentToneClass('violet')}` : ''} data-on={row.flags.first ? 'true' : undefined} aria-pressed={row.flags.first} icon={<ArrowUpToLine />} heldReason={model.busy === row.bundleId ? tb('homePage.loading') : null} onClick={() => onAction({ type: 'first', bundleId: row.bundleId, on: !row.flags.first })}>
       {t(row.flags.first ? 'firstOn' : 'first')}
     </FloorButton>
   )

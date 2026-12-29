@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react'
 import { ExternalLink, Sparkles } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
-import { Button, CheckboxCard, NumberStepper, RadioCard, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
+import { Button, CheckboxCard, RadioCard, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
 import { Combobox, EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { PartnerPerson } from '../../../../admin/users/partners/api'
 import { SUPERVISOR_NS } from '../../../../_shared/production-supervisor/model'
@@ -237,7 +238,7 @@ function LimitsForm({ model, partyName, portalOn, people, can, previewing, actio
                 {draft.approverMode === 'NAMED' && (
                   <Field label={t('limits.approver.person')} error={problems.approver ? t(problems.approver) : undefined}>
                     {held === null ? (
-                      <Combobox options={approvers.map((entry) => ({ value: entry.value, label: entry.active ? entry.label : `${entry.label} · ${t('limits.approver.inactive')}` }))} value={draft.approverId ?? ''} placeholder={t('limits.approver.search')} onChange={(value) => set({ approverId: value || null })} />
+                      <Combobox className="fw-pa-pick" options={approvers.map((entry) => ({ value: entry.value, label: entry.active ? entry.label : `${entry.label} · ${t('limits.approver.inactive')}` }))} value={draft.approverId ?? ''} placeholder={t('limits.approver.search')} onChange={(value) => set({ approverId: value || null })} />
                     ) : (
                       <span>{saved.approver?.name ?? t('limits.approver.ANYONE')}</span>
                     )}

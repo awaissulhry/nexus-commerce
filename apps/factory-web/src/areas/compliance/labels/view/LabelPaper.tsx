@@ -43,7 +43,7 @@ export function LabelPaperView({ paper, name }: { readonly paper: LabelPaper; re
   return (
     <svg className="fw-lb-paper" viewBox={`0 0 ${paper.wide} ${paper.drawn}`} style={{ '--fw-lb-paper-w': `${(paper.wide / 100) * paperScale(paper)}px` } as CSSProperties} fill="currentColor" role="group" aria-label={name}>
       {paper.end === null ? null : <rect className="fw-lb-paper-over" x="0" y={paper.end} width={paper.width} height={paper.drawn - paper.end} />}
-      {paper.wide === paper.width ? null : <rect className="fw-lb-paper-over" x={paper.width} y="0" width={paper.wide - paper.width} height={paper.drawn} />}
+      {paper.side === null ? null : <rect className="fw-lb-paper-over" x={paper.side} y="0" width={paper.wide - paper.side} height={paper.drawn} />}
       {paper.marks.map((mark, index) => (
         <svg key={index} x={mark.x} y={mark.y} width={mark.side} height={mark.side} viewBox="0 0 100 100" role="img" aria-label={mark.words} data-kind={mark.kind}>
           <StandInMark mark={mark} standIn={t('sheet.standIn')} />
@@ -60,7 +60,7 @@ export function LabelPaperView({ paper, name }: { readonly paper: LabelPaper; re
         <Line key={index} line={line} inner={Math.min(paper.inner, paper.width - line.x)} />
       ))}
       {paper.end === null ? null : <line className="fw-lb-paper-end" x1="0" x2={paper.width} y1={paper.end} y2={paper.end} />}
-      {paper.wide === paper.width ? null : <line className="fw-lb-paper-end" x1={paper.width} x2={paper.width} y1="0" y2={paper.drawn} />}
+      {paper.side === null ? null : <line className="fw-lb-paper-end" x1={paper.side} x2={paper.side} y1="0" y2={paper.drawn} />}
     </svg>
   )
 }

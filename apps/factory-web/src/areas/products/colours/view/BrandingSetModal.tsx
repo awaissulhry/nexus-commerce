@@ -182,7 +182,7 @@ function FileGroup({ role, label, ids, files, editable, modal, model, actions, o
                   {file.picture || !file.available ? (
                     <span>{file.name}</span>
                   ) : (
-                    <Button size="sm" variant="quiet" onClick={() => actions?.onOpenDocument?.(file.fileId)}>
+                    <Button size="sm" variant="quiet" wrap onClick={() => actions?.onOpenDocument?.(file.fileId)}>
                       {file.name}
                     </Button>
                   )}
