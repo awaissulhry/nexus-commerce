@@ -263,3 +263,11 @@
 .fw-pbc-narrow .fw-pbc-role {
   justify-self: start;
 }
+/* The design system lets every pinned column go on a phone, for a wide one would cover the list. This one is narrow, and without it a person is given to a customer unseen. */
+@media (max-width: 760px) {
+  .fw-pbc .nds-ag-nexus .ag-grid-pinned-left-cells {
+    position: sticky;
+    left: 0;
+    box-shadow: var(--nds-grid-lift-start);
+  }
+}
