@@ -141,8 +141,8 @@ export const GROUP_TONE: Readonly<Record<PriceGroup, string>> = Object.freeze({ 
 /** The lock in the strip stands over the side this person cannot change: the factory's on the portal, the customer's in the office. */
 export const lockedGroupOf = (door: PricesDoor): PriceGroup => (door === 'portal' ? 'ours' : 'yours')
 
-/** Each column's first width (px, prototype `sheetCols` prices); the identity column is 256. */
-export const COLUMN_WIDTH: Readonly<Record<PriceColumn, number>> = Object.freeze({ what: 190, customer: 150, pieces: 70, where: 200, ownPrice: 136, ownTotal: 104, equal: 104, factoryPrice: 150, factoryTotal: 104 })
+/** Each column's first width (px, prototype `sheetCols` prices); the identity column is 256. The factory's price: the lock, the longest tag ("speciale") and the price stand whole beside each other. */
+export const COLUMN_WIDTH: Readonly<Record<PriceColumn, number>> = Object.freeze({ what: 190, customer: 150, pieces: 70, where: 200, ownPrice: 136, ownTotal: 104, equal: 104, factoryPrice: 172, factoryTotal: 104 })
 export const IDENTITY_WIDTH = 256
 export const NUMBER_COLUMNS: ReadonlySet<PriceColumn> = new Set<PriceColumn>(['pieces', 'ownPrice', 'ownTotal', 'factoryPrice', 'factoryTotal'])
 /** The columns a person may hide in Customise (the order's subject, the prices and "Equal?" always stay). */
