@@ -24,6 +24,7 @@
     "lastPickup": "Last SDI pickup {time}",
     "lastPickupByPerson": "Last SDI pickup {time} (asked by a person)",
     "pickUp": "Pick up now",
+    "fromFile": "From its file…",
     "addForeign": "Add foreign invoice",
     "more": "More actions",
     "selfInvoices": "Self-invoices TD17/18/19"
@@ -40,6 +41,7 @@
     "noneApprovable": "None of the chosen invoices waits for approval.",
     "lastLine": "An invoice keeps at least one line.",
     "edit": "Only a typed invoice that is received or disputed is corrected.",
+    "editFile": "It comes from the supplier's file: what it says does not change. The wrong file? Cancel it and bring the right one.",
     "editSdi": "It came through SDI: what it says never changes (the supplier's credit note corrects it).",
     "map": "Its lines are mapped while it is received or disputed.",
     "dispute": "Only a received invoice is rejected (disputed with the supplier).",
@@ -120,7 +122,8 @@
   "source": {
     "SDI": "SDI",
     "EMAIL": "E-mail",
-    "MANUAL": "Typed"
+    "MANUAL": "Typed",
+    "FILE": "From a file"
   },
   "status": {
     "RECEIVED": "To approve",
@@ -297,6 +300,7 @@
     "count_one": "{count} line",
     "count_other": "{count} lines",
     "typedHint": "Typed from the supplier's PDF: change, add or remove lines while it is received.",
+    "fileHint": "Read from the supplier's file: what it says never changes; choose the order each line bills (saved at once).",
     "sdiHint": "Read from the XML SDI delivered: what it says never changes; choose the order each line bills (saved at once).",
     "add": "Add line",
     "edit": "Change line",
@@ -347,6 +351,7 @@
     "note": "Note",
     "registered": "Registered",
     "registeredBy": "Typed by {name}",
+    "registeredFile": "Brought from its file by {name}",
     "registeredSdi": "Delivered by SDI (nobody of the office typed it)",
     "ready": "Ready for approval: matched, nothing left to accept.",
     "empty": "Ready for approval once matched.",
@@ -594,6 +599,7 @@
     "LINES_DO_NOT_ADD_UP": "The lines' net does not add up to the invoice's taxable amount: correct the lines or the totals first.",
     "NOT_APPROVED": "Only an approved invoice not paid yet is paid or has its approval withdrawn.",
     "NOT_OPEN": "Its lines change only while it is received or disputed.",
+    "FROM_FILE": "It comes from the supplier's file: what it says never changes (only how its lines are mapped).",
     "FROM_SDI": "It came through SDI: what it says never changes (only how its lines are mapped).",
     "COMES_THROUGH_SDI": "An Italian supplier's invoice arrives through SDI (the XML is the legal invoice): pick it up from SDI instead of typing it.",
     "DUPLICATE": "This supplier's invoice with this number and date is registered already.",
@@ -646,6 +652,7 @@
     "title": "Supplier invoice as received",
     "heading": "{number} as received",
     "fromSdi": "Delivered by SDI as {file} (SDI id {id}).",
+    "fromFile": "From the file {file}, as the supplier sent it.",
     "typed": "Typed from the supplier's PDF: there is no XML.",
     "names": "What it names",
     "noXml": "A typed invoice has no XML: its PDF is the copy we keep.",

@@ -1,0 +1,99 @@
+import { createElement, type ReactElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
+import { I18nProvider } from '../../../../lib/i18n/provider'
+import type { FileRow } from './api'
+import { answered, cameNow, comesIn, countOf, hereAlready, joined, newOnes, notices, PART, partsOfFiles, staysOut, WHY_STAYS, whyWords } from './model'
+import { FilesWindow, type FilesState } from './view/FilesWindow'
+
+// A window draws itself over the page only in a browser: here its name, its body and its button stand in the page.
+vi.mock('../../../../lib/window-shell/view/WindowShell', () => ({
+  WindowShell: ({ title, act, children }: { title: string; act?: { words: string; held?: string | null } | null; children: unknown }) => createElement('section', null, title, children as never, act ? createElement('button', null, act.words, ' | ', act.held ?? 'goes') : ' | no press'),
+}))
+
+const nothing = () => undefined
+const invoice = (number: string, over: Partial<FileRow['invoices'][number]> = {}): FileRow['invoices'][number] => ({ id: null, number, day: '2026-12-03', kind: 'INVOICE', amount: 122_000, currency: 'EUR', dueDate: null, ...over })
+const row = (key: string, over: Partial<FileRow> = {}): FileRow => ({ key, name: `${key}.xml`, zip: null, state: 'READY', why: null, who: null, sender: { name: 'Conceria Demo S.r.l.', taxNumber: 'IT00000000001' }, known: null, invoices: [invoice(key)], ...over })
+const state = (over: Partial<FilesState> = {}): FilesState => ({ phase: 'seen', noLink: false, rows: [], removed: [], reading: null, day: '2026-12-29', lock: null, who: [], problem: null, ...over })
+const draw = (model: FilesState, locale: 'en' | 'it' = 'it'): string =>
+  renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['finance-money', 'finance']) }, createElement(FilesWindow, { model, today: '2026-12-29', onFiles: nothing, onMore: nothing, onOut: nothing, onDay: nothing, onReason: nothing, onTake: nothing, onClose: nothing }) as ReactElement)).replace(/<!-- -->/g, '').replace(/&#x27;/g, "'")
+
+describe('suppliers’ invoices from their files: what the window knows', () => {
+  it('sends the files in parts: never too many or too much at once, a large one alone, in their order', () => {
+    const file = (name: string, size: number) => ({ name, size })
+    expect(partsOfFiles([file('a', 10), file('b', 10)])).toHaveLength(1)
+    expect(partsOfFiles([file('a', 10), file('month.zip', PART.bytes + 1), file('b', 10)]).map((part) => part.map((one) => one.name))).toEqual([['a'], ['month.zip'], ['b']])
+    expect(partsOfFiles(Array.from({ length: PART.files + 1 }, (_, index) => file(`${index}`, 1))).map((part) => part.length)).toEqual([PART.files, 1])
+  })
+
+  it('counts what comes in, what is here, the papers of the tax office and the new suppliers, each once', () => {
+    const rows = [
+      row('A-1'),
+      row('A-2', { invoices: [invoice('A-2'), invoice('A-3', { id: 'here' })] }),
+      row('B-1', { state: 'NEW', sender: { name: 'Bottoni Demo', taxNumber: 'IT00000000002' } }),
+      row('B-2', { state: 'NEW', sender: { name: 'Bottoni Demo', taxNumber: 'IT00000000002' } }),
+      row('H-1', { state: 'HERE', invoices: [invoice('H-1', { id: 'x' })] }),
+      row('mt', { state: 'NOTICE', why: 'NOTICE', sender: null, invoices: [] }),
+      row('pdf', { state: 'NO', why: 'PDF', sender: null, invoices: [] }),
+    ]
+    expect([comesIn(rows).length, countOf(rows), hereAlready(rows), notices(rows), staysOut(rows).length, newOnes(rows)]).toEqual([4, 4, 2, 1, 1, ['Bottoni Demo']])
+    // The same file twice stands there once.
+    expect(joined(rows, [row('A-1'), row('C-1')]).map((one) => one.key)).toEqual([...rows.map((one) => one.key), 'C-1'])
+  })
+
+  it('knows what THIS press brought in: for the Undo, and never less because a file was sent twice', () => {
+    const before = [row('A-1'), row('A-2'), row('A-0', { state: 'IN', invoices: [invoice('A-0', { id: 'i0' })] })]
+    const first = answered(before, [row('A-1', { state: 'IN', invoices: [invoice('A-1', { id: 'i1' })] })])
+    const second = answered(first, [row('A-1', { state: 'HERE', invoices: [invoice('A-1', { id: 'i1' })] }), row('A-2', { state: 'NO', why: 'SOFT_LOCKED' })])
+    expect(second.map((one) => one.state)).toEqual(['IN', 'NO', 'IN'])
+    expect(cameNow(before, second)).toEqual(['i1'])
+  })
+
+  it('has words for every reason, in both languages, and never a code on the screen', () => {
+    for (const locale of ['it', 'en'] as const) {
+      const say = createTranslator(locale, messagesFor(locale, ['finance-money'])['finance-money'] ?? {})
+      for (const why of [...WHY_STAYS, 'SOMETHING_NEW']) {
+        const { key, params } = whyWords({ why, who: 'Demo', sender: { name: 'Demo', taxNumber: null } }, [])
+        expect(say(key, params), `${locale} ${why}`).not.toMatch(/file\.why|[{}]|[A-Z]{3,}_/)
+      }
+    }
+    expect(whyWords({ why: 'NEW_NOT_YOU', who: null, sender: { name: 'Demo', taxNumber: null } }, ['Ada Demo'])).toEqual({ key: 'file.why.NEW_NOT_YOU', params: { name: 'Demo', names: 'Ada Demo' } })
+  })
+})
+
+describe('suppliers’ invoices from their files: the window', () => {
+  it('says what comes in, with its sum and its new supplier, what stays out and why, and has one press', () => {
+    const html = draw(
+      state({
+        rows: [
+          row('A-1'),
+          row('B-1', { state: 'NEW', sender: { name: 'Bottoni Demo', taxNumber: 'IT00000000002' } }),
+          row('C-1', { state: 'NEW', sender: { name: 'Demo Moda', taxNumber: 'IT00000000003' }, known: { id: 'p', name: 'Demo Moda' } }),
+          row('scan', { name: 'scansione.pdf', zip: 'dicembre.zip', state: 'NO', why: 'PDF', sender: null, invoices: [] }),
+          row('H-1', { state: 'HERE', invoices: [invoice('H-1', { id: 'x' })] }),
+        ],
+      }),
+    )
+    for (const text of ['Entrano · 3', 'Conceria Demo S.r.l.', 'fattura A-1 del', '1220,00', 'fornitore nuovo', 'Demo Moda: diventa anche fornitore', 'I 2 fornitori nuovi vengono aggiunti con lo stesso clic.', 'Resta fuori · 1', 'scansione.pdf', 'È un PDF. Qui serve il suo file .xml o .p7m.', 'dicembre.zip', '1 fattura è già qui', 'Arrivate il', 'Prendi 3 fatture | goes']) expect(html, text).toContain(text)
+  })
+
+  it('without the right to see costs no sum stands there, and nothing says that one is missing', () => {
+    const html = draw(state({ rows: [row('A-1', { invoices: [invoice('A-1', { amount: undefined })] })] }))
+    expect(html).toContain('fattura A-1 del')
+    expect(html).not.toContain('€')
+  })
+
+  it('with nothing to take there is no press; with no link to the tax office it says so, and where to get the files', () => {
+    expect(draw(state({ rows: [row('A-1', { state: 'HERE', invoices: [invoice('A-1', { id: 'x' })] })] }))).toContain('| no press')
+    const html = draw(state({ phase: 'pick', noLink: true }))
+    expect(html).toContain('Non c’è ancora un collegamento con l’Agenzia delle Entrate.')
+    expect(html).toContain('Fatture e Corrispettivi')
+    expect(html).toContain('| no press')
+  })
+
+  it('a month that is closed asks why, and the press waits for it', () => {
+    expect(draw(state({ rows: [row('A-1')], lock: { reason: '' } }), 'en')).not.toContain('| goes')
+    expect(draw(state({ rows: [row('A-1')], lock: { reason: 'The accountant asked' } }), 'en')).toContain('Take 1 invoice | goes')
+  })
+})

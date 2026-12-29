@@ -24,6 +24,7 @@
     "lastPickup": "Ultimo ritiro SDI {time}",
     "lastPickupByPerson": "Ultimo ritiro SDI {time} (chiesto da una persona)",
     "pickUp": "Ritira ora",
+    "fromFile": "Dal suo file…",
     "addForeign": "Aggiungi fattura estera",
     "more": "Altre azioni",
     "selfInvoices": "Autofatture TD17/18/19"
@@ -40,6 +41,7 @@
     "noneApprovable": "Nessuna delle fatture scelte attende l'approvazione.",
     "lastLine": "Una fattura tiene almeno una riga.",
     "edit": "Si corregge solo una fattura digitata, ricevuta o contestata.",
+    "editFile": "Viene dal file del fornitore: ciò che dice non cambia. È il file sbagliato? Annullala e porta quello giusto.",
     "editSdi": "È arrivata dallo SDI: ciò che dice non cambia mai (la corregge la nota di credito del fornitore).",
     "map": "Le righe si abbinano finché è ricevuta o contestata.",
     "dispute": "Si respinge (si contesta al fornitore) solo una fattura ricevuta.",
@@ -120,7 +122,8 @@
   "source": {
     "SDI": "SDI",
     "EMAIL": "E-mail",
-    "MANUAL": "Digitata"
+    "MANUAL": "Digitata",
+    "FILE": "Dal file"
   },
   "status": {
     "RECEIVED": "Da approvare",
@@ -297,6 +300,7 @@
     "count_one": "{count} riga",
     "count_other": "{count} righe",
     "typedHint": "Digitata dal PDF del fornitore: modifica, aggiungi o togli righe finché è ricevuta.",
+    "fileHint": "Letta dal file del fornitore: ciò che dice non cambia mai; scegli l'ordine che ogni riga fattura (si salva subito).",
     "sdiHint": "Letta dall'XML consegnato dallo SDI: ciò che dice non cambia mai; scegli l'ordine che ogni riga fattura (si salva subito).",
     "add": "Aggiungi riga",
     "edit": "Modifica riga",
@@ -347,6 +351,7 @@
     "note": "Nota",
     "registered": "Registrata",
     "registeredBy": "Digitata da {name}",
+    "registeredFile": "Portata dal suo file da {name}",
     "registeredSdi": "Consegnata dallo SDI (nessuno dell'ufficio l'ha digitata)",
     "ready": "Pronta per l'approvazione: abbinata, nulla da accettare.",
     "empty": "Pronta per l'approvazione una volta abbinata.",
@@ -594,6 +599,7 @@
     "LINES_DO_NOT_ADD_UP": "L'imponibile delle righe non torna con quello della fattura: correggi prima le righe o i totali.",
     "NOT_APPROVED": "Si paga, o se ne ritira l'approvazione, solo una fattura approvata e non ancora pagata.",
     "NOT_OPEN": "Le righe cambiano solo finché la fattura è ricevuta o contestata.",
+    "FROM_FILE": "Viene dal file del fornitore: ciò che dice non cambia mai (solo come si abbinano le righe).",
     "FROM_SDI": "È arrivata dallo SDI: ciò che dice non cambia mai (solo come si abbinano le righe).",
     "COMES_THROUGH_SDI": "La fattura di un fornitore italiano arriva dallo SDI (l'XML è la fattura legale): ritirala dallo SDI invece di digitarla.",
     "DUPLICATE": "Questa fattura del fornitore con questo numero e questa data è già registrata.",
@@ -646,6 +652,7 @@
     "title": "Fattura fornitore come ricevuta",
     "heading": "{number} come ricevuta",
     "fromSdi": "Consegnata dallo SDI come {file} (id SDI {id}).",
+    "fromFile": "Dal file {file}, come l'ha mandata il fornitore.",
     "typed": "Digitata dal PDF del fornitore: non c'è un XML.",
     "names": "Cosa indica",
     "noXml": "Una fattura digitata non ha XML: la copia che teniamo è il suo PDF.",

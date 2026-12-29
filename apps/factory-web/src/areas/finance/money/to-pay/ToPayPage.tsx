@@ -13,11 +13,15 @@ import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shar
 import { dayInstant, money, readProblem, companyToday } from '../../_shared/model'
 import { acceptDifference, approveInvoice, disputeInvoice, getInvoice, pickUpNow, withdrawApproval, type SupplierInvoice } from '../../payables/api'
 import { invoiceHref, payablesCanOf, writeProblem } from '../../payables/model'
+import { useFromFile } from '../from-file/use-from-file'
 import { MoneyTop } from '../top/MoneyTop'
 import { addNewSupplier, getNewSuppliers, getToPay, payFromBank, sayPaid, takeBackPaid, wholeAccount, type NewSupplierRow, type NewSuppliers, type PaidRow, type ToPay, type ToPayRow, sayKeptDone, type KeptRow } from './api'
 import { bankAsks, bankWords, keepsOf, creditsAsk, creditsWaiting, goesOut, payable, refusalCode, refusedOf, sumsOf } from './model'
 import { ToPayPanel } from './view/ToPayPanel'
 import { ToPayView, type ToPayModel } from './view/ToPayView'
+
+/** No link to the tax office, in whatever way that is said. */
+const NO_LINK: readonly string[] = ['NOT_CONNECTED', 'NO_SDI_ACCOUNT', 'NO_INTERMEDIARY']
 
 /**
  * Finance › Money › We must pay (`/finance/payables`): what waits, this week first. Tick what is right, pay it in the bank's own page (its
@@ -114,6 +118,16 @@ function Container() {
     if (pick) void readDetail(pick)
     else setDetail(null)
   }, [pick, readDetail])
+  const fromFile = useFromFile({ api, companyId, today, may: can.manage, onTaken: () => { void read(); void readNew() } })
+  /** Asked for from the list of all invoices. */
+  const askedFile = params?.get('file') === '1'
+  const openFile = useRef(fromFile.open)
+  openFile.current = fromFile.open
+  useEffect(() => {
+    if (!askedFile) return
+    openFile.current()
+    router.replace(pathname, { scroll: false })
+  }, [askedFile, pathname, router])
   const again = useCoalesced(() => {
     void read()
     if (pick) void readDetail(pick)
@@ -146,6 +160,8 @@ function Container() {
       const others = waiting.length
       toast([t(recorded.length > 0 ? 'add.got' : 'add.nothing', { count: recorded.length }), ...(others > 0 ? [t('add.wait', { count: others })] : [])].join(' '), recorded.length > 0 ? 'success' : 'info')
     } catch (error) {
+      // Nobody hands them over yet: their files are the way.
+      if (NO_LINK.includes(refusalCode(error))) return fromFile.open(true)
       const phrase = writeProblem(error).phrases[0]
       toast(phrase ? p(phrase.key, phrase.params) : t('add.failed'), 'danger')
     } finally {
@@ -339,6 +355,9 @@ function Container() {
     <ToPayView
       model={model}
       top={<MoneyTop tab="pay" />}
+      drop={fromFile.drop}
+      over={fromFile.over}
+      above={fromFile.element}
       side={
         pick ? (
           <ToPayPanel
@@ -367,6 +386,7 @@ function Container() {
         onPick: go,
         onAddSupplier: (row) => void addSupplier(row),
         onFetch: () => void fetchNew(),
+        onFromFile: fromFile.pick,
         onOpen: (id) => router.push(invoiceHref(prefix, id)),
         onTick: (id) => {
           change()

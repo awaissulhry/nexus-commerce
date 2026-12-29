@@ -65,7 +65,9 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
   const can = model.can
   const mapHeld = !can.manage ? { key: 'held.manage' } : actionHeld(invoice, 'map')
   const editHeld = !can.manage ? { key: 'held.manage' } : actionHeld(invoice, 'edit')
-  const typed = invoice.source !== 'SDI'
+  /** Its figures are the supplier's own file's: read only. */
+  const fromFile = invoice.source !== 'SDI' && invoice.files.xml !== null
+  const typed = invoice.source !== 'SDI' && !fromFile
   const live = useRef({ actions, model })
   live.current = { actions, model }
   const options = useMemo(
@@ -172,7 +174,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
         {t('lines.col.map')}
       </span>
       <div className="fw-fpy-head">
-        <span className="fw-fpy-muted">{typed ? t('lines.typedHint') : t('lines.sdiHint')}</span>
+        <span className="fw-fpy-muted">{t(typed ? 'lines.typedHint' : fromFile ? 'lines.fileHint' : 'lines.sdiHint')}</span>
         <span className="fw-fpy-inline">
           {typed && (
             <Button size="sm" heldReason={held(editHeld)} onClick={() => actions?.onDialog?.({ kind: 'line', lineId: null, draft: EMPTY_LINE })}>
@@ -406,7 +408,7 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
                 value: approval.approvedBy ? `${approval.approvedBy.name ?? t('match.someone')} · ${formatDateTime(approval.approvedAt!, { locale })}` : t('approval.notYet'),
               },
               ...(approval.note ? [{ label: t('approval.note'), value: approval.note }] : []),
-              { label: t('approval.registered'), value: invoice.registeredBy ? t('approval.registeredBy', { name: invoice.registeredBy.name ?? t('match.someone') }) : t('approval.registeredSdi') },
+              { label: t('approval.registered'), value: invoice.registeredBy ? t(invoice.files.xml ? 'approval.registeredFile' : 'approval.registeredBy', { name: invoice.registeredBy.name ?? t('match.someone') }) : t('approval.registeredSdi') },
             ]}
           />
           {invoice.status === 'RECEIVED' &&

@@ -36,6 +36,8 @@ const summary = {
   company: named,
   supplier: output({ id: id(), code: z.string(), name: z.string(), country: z.string() }),
   source: z.enum(INVOICE_SOURCES),
+  /** A person brought the supplier's own XML: what it says is read, never typed (./from-file). */
+  fromFile: z.boolean(),
   kind: z.enum(INVOICE_KINDS),
   docType: z.string().nullable(),
   number: z.string(),

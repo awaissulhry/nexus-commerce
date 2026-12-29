@@ -212,6 +212,7 @@ export const REFUSAL_CODES = [
   'NOT_APPROVED',
   'NOT_OPEN',
   'FROM_SDI',
+  'FROM_FILE',
   'COMES_THROUGH_SDI',
   'DUPLICATE',
   'NOTHING_UNMAPPED',
@@ -386,8 +387,9 @@ export type HeldAction = 'edit' | 'map' | 'dispute' | 'reopen' | 'withdraw' | 'p
  * Whether the API holds an action on the invoice now (its `actions.*`, the truth) and why, in this page's words (the API's
  * sentences are English: never shown). An SDI invoice's text and existence never change; otherwise the state decides.
  */
-export function actionHeld(invoice: Pick<SupplierInvoice, 'actions' | 'source'>, action: HeldAction): Phrase | null {
+export function actionHeld(invoice: Pick<SupplierInvoice, 'actions' | 'source'> & Partial<Pick<SupplierInvoice, 'files'>>, action: HeldAction): Phrase | null {
   if (invoice.actions[action] === null) return null
   if ((action === 'edit' || action === 'void') && invoice.source === 'SDI') return { key: `held.${action}Sdi` }
+  if (action === 'edit' && invoice.files?.xml) return { key: 'held.editFile' }
   return { key: `held.${action}` }
 }
