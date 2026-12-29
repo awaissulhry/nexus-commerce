@@ -72,7 +72,7 @@ describe('header mapping', () => {
     expect(mapHeaders(widgets.columns, ['Codice', 'Nome'], { Nome: 'colour', Prezzo: 'unitPrice' }).issues).toEqual([
       { path: 'mapping/Nome', message: 'This import has no column colour.', words: { en: 'This import has no column colour.', it: 'Questa importazione non ha la colonna colour.' } },
       { path: 'mapping/Prezzo', message: 'The sheet has no column with this header.', words: { en: 'The sheet has no column with this header.', it: 'Il foglio non ha una colonna con questo titolo.' } },
-      { path: 'column/name', message: 'The sheet has no column for Name, which is required.', words: { en: 'The sheet has no column for Name, which is required.', it: 'Il foglio non ha la colonna Name, che serve.' } },
+      { path: 'column/name', message: 'The sheet has no column for Name, which is required.', words: { en: 'The sheet has no column for Name, which is required.', it: 'Il foglio non ha la colonna «nome», che serve.' } },
     ])
   })
 })
