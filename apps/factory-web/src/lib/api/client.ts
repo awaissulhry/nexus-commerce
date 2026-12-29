@@ -1,7 +1,7 @@
 import type { ZodType } from 'zod'
 import { ApiError, apiErrorFrom, networkError } from './errors'
 import { rememberAct } from './recent-acts'
-import { ASKED_AGAIN_HEADER, askDone, isOurs } from './ask-done'
+import { ASKED_AGAIN_HEADER, askDone, isOurs, tellArrived } from './ask-done'
 import { isBusy, readAgain } from './read-again'
 import { noteMade, SIGNS, type SamePress } from './same-press'
 import { tellFileRefused } from '../file-refused/refused'
@@ -175,10 +175,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     else press?.answered(answer!.status)
     if (options.askDone && press && unsure && !(answer && isBusy(answer)) && !request.reread && !request.keepalive && !SIGNS.test(path)) {
       const done = await askDone(() => ask(true), request.signal)
-      if (done) {
-        answer = done
-        press.answered(done.status)
-      } else press.stillLost()
+      if (done) answer = done
+      if (done?.response.ok) press.answered(done.status)
+      // "It arrived" is no answer to it: pressed once more it stays the same press.
+      else press.stillLost()
     }
     if (answer === null) {
       if (leaves) throw cause
@@ -193,7 +193,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         if (response.ok) throw new ApiError('contract', response.status, 'contract', 'The factory API answered something that is not JSON.')
       }
     }
-    if (!response.ok) throw tellFileRefused(apiErrorFrom(response.status, body, response.headers))
+    if (!response.ok) throw tellArrived(tellFileRefused(apiErrorFrom(response.status, body, response.headers)))
     // The page's own acts of the last minute, by the number of their request: the message with "Undo" takes them.
     if (options.rememberAddresses && UNSAFE.has(method) && !request.reread && path !== '/shell/undo-keep') rememberAct(response.headers.get('x-request-id'))
     if (options.rememberAddresses && (method === 'GET' || (method === 'POST' && request.reread))) {

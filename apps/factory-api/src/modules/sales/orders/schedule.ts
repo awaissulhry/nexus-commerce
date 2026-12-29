@@ -9,6 +9,7 @@ import { instalmentsOf } from '@nexus/factory-domain/sales/terms/terms'
 import type { CustomerTaxProfile } from '@nexus/factory-domain/tax/vat-treatment'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { lockAll } from '../../payments/locks'
+import { REST_ON_INVOICE } from '../deposits/deposits'
 import { quotePartyOf } from '../quotes/store'
 import { officeOrder } from './moves'
 import { asDay, dayOf, dayOrNull, lockOrder, readOrder, type OrderRow, type Reader } from './store'
@@ -317,6 +318,7 @@ export function milestoneView(row: MilestoneRow) {
     status: row.status,
     paidAt: row.paidAt === null ? null : toUtcIso(row.paidAt),
     statusNote: row.statusNote,
+    onInvoice: row.status === 'WAIVED' && row.statusNote === REST_ON_INVOICE,
     version: row.version,
   }
 }

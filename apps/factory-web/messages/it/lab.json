@@ -369,7 +369,10 @@
     },
     "decidedTitle": "L’ultima decisione",
     "decidedAt": "Deciso",
-    "who": "Sempre una persona: chi è della qualità e non ha ricevuto il lotto ne scrive il codice per rilasciarlo."
+    "who": "Sempre una persona: chi è della qualità e non ha ricevuto il lotto ne scrive il codice per rilasciarlo.",
+    "openPassable_one": "{count} controllo è ancora aperto. Finiscilo prima, oppure rilascia il lotto ora e di’ perché.",
+    "openPassable_other": "{count} controlli sono ancora aperti. Finiscili prima, oppure rilascia il lotto ora e di’ perché.",
+    "openInspection": "Apri {number}"
   },
   "check": {
     "STATE": "Stato del lotto",
@@ -389,13 +392,15 @@
       "title": "Rilascia il lotto {code}",
       "menu": "Rilascia lotto…",
       "confirm": "Rilascia il lotto {code}",
-      "reason": "Nota"
+      "reason": "Nota",
+      "anyway": "Rilascia comunque il lotto {code}…"
     },
     "unblock": {
       "title": "Rilascia di nuovo il lotto {code}",
       "menu": "Rilascia di nuovo…",
       "confirm": "Rilascia di nuovo il lotto {code}",
-      "reason": "Perché la scoperta è risolta"
+      "reason": "Perché la scoperta è risolta",
+      "anyway": "Rilascia comunque di nuovo il lotto {code}…"
     },
     "reject": {
       "title": "Scarta il lotto {code}",

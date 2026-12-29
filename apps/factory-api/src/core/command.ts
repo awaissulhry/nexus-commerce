@@ -10,7 +10,7 @@ import { outboxWriter } from '../platform/outbox/writer'
 import { writeAuditLedgers } from '../platform/audit/security-events/ledgers'
 import { SYSTEM_ACTOR_ID, withContextClient, type RequestContext } from './context'
 import { ApiError, isBusyDatabaseError } from './errors'
-import { mayAct } from './only-tell'
+import { mayAct, tellsAgain, writtenBy } from './only-tell'
 import { serverClock, type Clock } from './time'
 
 /**
@@ -455,17 +455,31 @@ const findReceipt = (client: Pick<CommandTx, 'idempotencyReceipt'>, scope: strin
  */
 export const answeredBefore = async (caller: CommandCaller, scope: string, key: string | undefined): Promise<boolean> => key !== undefined && (await caller.withClient((client) => findReceipt(client, scope, key))) !== null
 
-/** The number of the request with which this person did something under this request's id since then (./only-tell.ts); null: nothing. A handler may give its second command `<id>:part`. */
-export async function wasDoneSince(caller: CommandCaller, key: string | undefined, since: Date): Promise<string | null> {
+/** What is known of a request that was sent before. */
+export interface DoneSince {
+  /** Its number: the history has that one. */
+  readonly requestId: string
+  /** A command kept its answer under exactly this id; false: only under `<id>:part`, as a handler names its parts. */
+  readonly exactly: boolean
+}
+/** Who sent this request; null: nobody who is signed in, or the platform's own. */
+export function senderOf(caller: CommandCaller): string | null {
   const context = caller.factoryContext
-  if (!context || context.audience === 'platform' || key === undefined) return null
-  const { actorId } = writerOf(context)
+  return !context || context.audience === 'platform' ? null : writerOf(context).actorId
+}
+
+/** What this very request (its id, and `of`: ./only-tell.ts requestOf) did for this person since then; null: nothing. */
+export async function wasDoneSince(caller: CommandCaller, key: string | undefined, of: string, since: Date): Promise<DoneSince | null> {
+  const actorId = senderOf(caller)
+  if (actorId === null || key === undefined) return null
   // By its end, not by its beginning: that is what the index knows ([tenantId, expiresAt]). Without it every receipt of a month would be looked through.
-  const where = { key: { startsWith: key }, actorId, expiresAt: { gte: new Date(since.getTime() + RECEIPT_TTL_MS) } }
-  return (await caller.withClient((client) => client.idempotencyReceipt.findFirst({ where, orderBy: { createdAt: 'desc' }, select: { requestId: true } })))?.requestId ?? null
+  const where = { key: { startsWith: key }, actorId, expiresAt: { gte: new Date(since.getTime() + RECEIPT_TTL_MS) }, response: { path: ['of'], equals: of } }
+  const [newest, ...before] = await caller.withClient((client) => client.idempotencyReceipt.findMany({ where, orderBy: { createdAt: 'desc' }, take: 50, select: { requestId: true, key: true } }))
+  return newest ? { requestId: newest.requestId, exactly: [newest, ...before].some((one) => one.key === key) } : null
 }
 
 function answerFrom<Result>(stored: StoredReceipt, hash: string): CommandOutcome<Result> {
+  tellsAgain()
   if (stored.requestHash !== hash) throw new IdempotencyKeyReusedError()
   return { result: (stored.response as { result: Result }).result, replayed: true }
 }
@@ -642,7 +656,8 @@ export async function runCommand<Result, State extends string = string, Facts = 
             })),
           )
           if (key !== null) {
-            const response = { result } as unknown as Prisma.InputJsonValue
+            const of = writtenBy(writer.actorId)
+            const response = { result, ...(of === undefined ? {} : { of }) } as unknown as Prisma.InputJsonValue
             const { count } = await tx.idempotencyReceipt.createMany({
               data: [
                 {

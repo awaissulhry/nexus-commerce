@@ -155,6 +155,7 @@ export const orderMarginSchema = orderMarginRowSchema.extend({
   // ---- F-OM-302: B-OM-007 (S1) the cost sheet revision and the day the quote was costed; B-OM-021 (S3) the hand lines (the cost
   // grain), the target (the margin grain) ----
   basedOn: z.object({ pricedOn: z.string().nullable(), revision: z.number().nullable() }).nullable().optional().catch(undefined),
+  fromProduct: z.boolean().optional(),
   handLines: z.array(handLineSchema).optional().catch(undefined),
   target: targetSchema.nullable().optional().catch(undefined),
   // ---- end F-OM-302

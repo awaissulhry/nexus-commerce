@@ -90,9 +90,9 @@ export const packingListImportAdapter: ImportAdapter = Object.freeze({
     const notices = await noticesByNumber(client, rows.map((row) => String(row.key.notice)), scope)
     return rows.map((row): RowIssue[] => {
       const notice = notices.get(String(row.key.notice).toUpperCase())
-      if (!notice) return [{ column: 'notice', message: `Ship notice ${String(row.key.notice)} is not a notice of this company.` }]
-      if (notice.status !== 'SENT') return [{ column: 'notice', message: `Ship notice ${notice.number} is ${notice.status.toLowerCase()}: only a sent notice takes the tannery's list here.` }]
-      if (!can(actor, INVENTORY_RECEIVE, { companyId: notice.companyId, siteId: notice.siteId })) return [{ column: 'notice', message: `Receiving goods at the notice's site needs the right to receive goods there.` }]
+      if (!notice) return [{ column: 'notice', ...inWords(`Ship notice ${String(row.key.notice)} is not a notice of this company.`, `L’avviso di spedizione ${String(row.key.notice)} non è di questa società.`) }]
+      if (notice.status !== 'SENT') return [{ column: 'notice', ...inWords(`Ship notice ${notice.number} is ${notice.status.toLowerCase()}: only a sent notice takes the tannery's list here.`, `L’avviso ${notice.number} non è tra quelli inviati: qui la distinta della conceria va solo su un avviso inviato.`) }]
+      if (!can(actor, INVENTORY_RECEIVE, { companyId: notice.companyId, siteId: notice.siteId })) return [{ column: 'notice', ...inWords(`Receiving goods at the notice's site needs the right to receive goods there.`, 'Per ricevere la merce in questo stabilimento serve il permesso di riceverla lì.') }]
       const leather = notice.lines.filter((line) => line.leather).map((line) => ({ id: line.id, orderSeq: line.orderSeq, uom: line.uom }))
       const placed = placeHides([{ line: typeof row.values.line === 'number' ? row.values.line : null, hideNumber: String(row.key.hideNumber), area: String(row.values.area ?? '1'), unit: (row.values.unit as Uom | undefined) ?? null }], leather, 'row')
       return placed.issues.map((issue) => ({ column: issue.path.split('/').at(-1), message: issue.message }))

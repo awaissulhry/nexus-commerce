@@ -122,6 +122,8 @@ export const windowContract = defineContract({
           hides: z.number().int().nullable(),
           /** The order counts hides: the last one makes the line complete, whatever it measures. */
           countsHides: z.boolean(),
+          /** Where `overPct` and `underPct` come from; LEATHER: the company's own setting for leather. */
+          toleranceFrom: z.enum(['LINE', 'RULE', 'LEATHER', 'NONE']),
           /** Percent more and less that is no difference. */
           overPct: z.string().nullable(),
           underPct: z.string().nullable(),

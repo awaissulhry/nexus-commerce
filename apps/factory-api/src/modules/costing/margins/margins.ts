@@ -51,6 +51,7 @@ import { shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
 // B-OM-021 (order money tab; lead L2, L4): the hand cost lines count in the margin now and so far; the order's own target.
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { MARGIN_TARGET_ACTION } from '@nexus/factory-domain/costing/margins/hand-lines'
+import { productCostsOf } from './product-cost'
 import { groupToday, onItsDay, type GroupToday } from '../../../core/today'
 import { companyZone } from '../../../core/zones'
 
@@ -71,7 +72,7 @@ const CHUNK = 50
 const ORDER_COLUMNS = { id: true, number: true, status: true, orderDate: true, companyId: true, partyId: true, customerRef: true, currency: true } as const satisfies Prisma.SalesOrderSelect
 type OrderRow = Prisma.SalesOrderGetPayload<{ select: typeof ORDER_COLUMNS }>
 
-const LINE_COLUMNS = { id: true, orderId: true, seq: true, styleId: true, colourwayId: true, quantity: true, netAmount: true, costAmount: true, quoteLineId: true, closedShortQuantity: true, takenOut: true } as const satisfies Prisma.SalesOrderLineSelect
+const LINE_COLUMNS = { id: true, orderId: true, seq: true, kind: true, styleId: true, styleRevisionId: true, baseSize: true, colourwayId: true, quantity: true, netAmount: true, costAmount: true, quoteLineId: true, closedShortQuantity: true, takenOut: true } as const satisfies Prisma.SalesOrderLineSelect
 type LineRow = Prisma.SalesOrderLineGetPayload<{ select: typeof LINE_COLUMNS }>
 
 type Plan = 'STANDARD' | 'ESTIMATE' | 'QUOTED' | 'ACTUAL'
@@ -115,6 +116,8 @@ interface LineComputed {
   readonly inWorkOrders: number
   readonly uncovered: number
   readonly shares: readonly LineShare[]
+  /** The order kept no cost of it: its product's cost of today stands in, until the real one is there. */
+  readonly fromProduct: boolean
 }
 
 interface OrderComputed {
@@ -284,7 +287,7 @@ async function workOrderFigures(db: Reader, lineIds: readonly string[], now: Dat
 }
 
 /** The share of a work order's figures for one order line (by garments). */
-function shareFor(figures: WorkOrderFigures, line: LineRow, mix: ReturnType<typeof mixOfSnapshot>): LineShare | null {
+function shareFor(figures: WorkOrderFigures, line: Pick<LineRow, 'id' | 'quantity' | 'costAmount'>, mix: ReturnType<typeof mixOfSnapshot>): LineShare | null {
   const pieces = figures.weights.get(line.id)
   if (pieces === undefined) return null
   const keys = [...figures.weights.keys()]
@@ -326,6 +329,7 @@ async function computeOrdersWithSnapshots(db: Reader, orders: readonly OrderRow[
   for (const companyId of unique(orders.map((row) => row.companyId))) methods.set(companyId, await methodInForce(db, companyId))
   const freights = await freightOf(db, orders) // B-OM-007
   const hands = await handOf(db, orders) // B-OM-021
+  const products = await productCostsOf(db, orders, lines, figures, now)
 
   const computed = orders.map((order): OrderComputed => {
     const mineLines = lines.filter((line) => line.orderId === order.id)
@@ -333,13 +337,16 @@ async function computeOrdersWithSnapshots(db: Reader, orders: readonly OrderRow[
     const costCurrency = companies.get(order.companyId) ?? costingCurrency(null)
     const otherCurrency = [costCurrency, ...mineFigures.map((row) => row.workOrder.currency)].find((currency) => currency !== order.currency) ?? null
     const computedLines: LineComputed[] = mineLines.map((line) => {
-      const mix = mixOfSnapshot(line.quoteLineId ? snapshots.get(line.quoteLineId) : null)
+      const product = products.get(line.id) ?? null
+      const mix = mixOfSnapshot(product ? product.snapshot : line.quoteLineId ? snapshots.get(line.quoteLineId) : null)
+      // What a piece costs until its work order says it: as kept in the order, else as its product costs today.
+      const cost = line.costAmount ?? product?.amount ?? null
       const closedShort = line.closedShortQuantity ?? 0
       const quotedParts = otherCurrency || line.costAmount === null ? null : partsInMix(line.costAmount, mix)
-      const shares = mineFigures.map((row) => shareFor(row, line, mix)).filter((share): share is LineShare => share !== null)
+      const shares = mineFigures.map((row) => shareFor(row, { ...line, costAmount: cost }, mix)).filter((share): share is LineShare => share !== null)
       const inWorkOrders = shares.filter((share) => share.figures.plan !== 'ACTUAL').reduce((sum, share) => sum + share.pieces, 0)
       const uncovered = Math.max(0, line.quantity - closedShort - inWorkOrders)
-      const uncoveredCost = uncovered === 0 ? 0 : line.costAmount === null ? null : shareOf(line.costAmount, [uncovered, line.quantity - uncovered])[0]!
+      const uncoveredCost = uncovered === 0 ? 0 : cost === null ? null : shareOf(cost, [uncovered, line.quantity - uncovered])[0]!
       const uncoveredParts = uncoveredCost === null ? null : partsInMix(uncoveredCost, mix)
       const estimates = [...shares.map((share) => share.estimate), uncoveredParts]
       return {
@@ -356,6 +363,7 @@ async function computeOrdersWithSnapshots(db: Reader, orders: readonly OrderRow[
         inWorkOrders,
         uncovered,
         shares,
+        fromProduct: product !== null,
       }
     })
     const method = methods.get(order.companyId)
@@ -672,6 +680,7 @@ export async function orderMargin(caller: CommandCaller, orderId: string): Promi
           : 'The order is open: the estimate counts each open work order at the larger of its plan and what it already cost, part by part; the actual grows as work is reported, so the actual margin reads high until every work order is done.',
       shared ? 'A work order that makes several order lines shares its cost by garments.' : null,
       uncovered > 0 ? `${uncovered} piece(s) have no work order yet: counted at the quoted cost per piece.` : null,
+      lines.some((line) => line.fromProduct) ? 'The order kept no cost for some lines: they count at what their product costs today, until their work says it.' : null,
       closedShort > 0 ? `${closedShort} piece(s) were closed short: they are taken off the value pro rata and are not costed.` : null,
     ]
       .filter((text): text is string => text !== null)
@@ -691,6 +700,7 @@ export async function orderMargin(caller: CommandCaller, orderId: string): Promi
       // B-OM-007 (M6-B3): the freight counted, in words; and what the quoted cost was based on (M6-B8).
       freight: { cost: asMoney('cost', computed!.freight.counted > 0 ? computed!.freight.cost : null), words: freightWords(computed!.freight, order.currency) },
       basedOn: basedOnOf(lines, snapshots, zone),
+      fromProduct: lines.some((line) => line.fromProduct),
       // B-OM-021 (L2, L4): the hand cost lines still counted and the order's target, with who set them.
       ...(await handViewsOf(db, order.id, computed!.hand, floor)),
       // B-SA-043 (R1, review P6-4): the extra pieces' cost line — their share by garments of each line's actual cost.
