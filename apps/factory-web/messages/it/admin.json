@@ -1542,6 +1542,7 @@
     }
   },
   "device": {
+    "siteUnread": "Non è stato possibile leggere la sede e le postazioni. Ricarica la pagina.",
     "tab": {
       "binding": "Postazione e modalità",
       "status": "Stato"

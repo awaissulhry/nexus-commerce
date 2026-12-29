@@ -95,10 +95,11 @@ function useGateTitle(): (gate: OrderGate) => string {
 /** The style code, the gate's own sentence (same words as Compliance › Gate refusals: who can fix it and how), the words-only hint. */
 function GateSaid({ gate, href }: { gate: OrderGate; href: string | null }) {
   const t = useT('orders')
+  const locale = useLocale()
   return (
     <span className="fw-so-links-gate">
       {gate.styleCode && <span className="fw-so-links-style">{gate.styleCode}</span>}
-      <span>{gate.reason}</span>
+      <span>{locale === 'it' ? gate.said.it : gate.said.en}</span>
       {!href && <span className="fw-so-hint">{t('links.gate.wordsOnly')}</span>}
     </span>
   )

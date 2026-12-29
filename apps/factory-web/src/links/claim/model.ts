@@ -370,6 +370,12 @@ export function sendRefusal(error: unknown, form: ClaimForm): { key: string; lin
   }
 }
 
+/**
+ * A photo of one piece of a return waits while the return's own lines could not be read: sent to the case instead, nobody would know which piece it
+ * shows. It stands as "not sent" with Try again. A photo of the whole case goes.
+ */
+export const photoWaits = (sent: Pick<ClaimSent, 'type'>, group: string, linesRead: boolean): boolean => sent.type === 'RETURN' && group !== CASE_GROUP && !linesRead
+
 /** A photo's line on the return: the item's place among the picks gives the line's seq (the API numbers them 10, 20 …). */
 export function lineIdFor(group: string, picks: readonly Pick<ReturnPick, 'key'>[], lines: readonly { id: string; seq: number }[]): string | null {
   const index = picks.findIndex((pick) => pick.key === group)
@@ -440,6 +446,8 @@ export interface ClaimViewModel {
   timeZone?: string
   /** B-W2b-342: the repair the API offers on this link and this link's repairs (null: no repair offered). */
   repairOffer?: RepairOffer | null
+  /** Whether a repair is offered could not be read. */
+  repairUnread?: boolean
   /** A photo to mark from the start in "Add a photo" (the design cases; the camera in real use). */
   photoSample?: { src: string; width: number; height: number }
 }

@@ -8,7 +8,7 @@ import { Button, Tag } from '@nexus/ui/primitives'
 import { DetailModal, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { BoardRow, CellDetail, CellItem, LineState } from '../api'
-import { cellWalk, fixHeld, fixHref, marketName, recordHref } from '../model'
+import { cellWalk, fixHeld, fixHref, inOwn, marketName, recordHref } from '../model'
 import { CellMark } from './Panels'
 // B-W2b-288 (FU2:02): where the style is sold (Not sold there).
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
@@ -89,7 +89,7 @@ export function CellModal({ model, actions }: { model: StatusModel; actions?: St
       name: `${inLanguage(item.requirement.nameI18n, locale, item.requirement.name)} (${item.requirement.code})`,
       detail: (
         <span className="fw-cs-check">
-          <span className="fw-cs-api">{item.message}</span>
+          <span className="fw-cs-api">{inOwn(item.said.message, locale)}</span>
           <span className="fw-cs-check-facts">
             <span>{t('cell.who', { who: t(`who.${item.who}`) })}</span>
             {item.requirement.blocks.length > 0 ? <span>{t('cell.blocks', { gates: item.requirement.blocks.map((gate) => t(`gate.${gate}`)).join(', ') })}</span> : <span>{t('cell.blocksNone')}</span>}
@@ -101,7 +101,7 @@ export function CellModal({ model, actions }: { model: StatusModel; actions?: St
             ) : null}
             {item.requirement.legalReference ? <LawRef law={item.requirement.legalReference} plain={plain || t('cell.lawPlain')} labels={ds.lawRef} /> : null}
           </span>
-          {item.state !== 'OK' && item.state !== 'NOT_NEEDED' && item.fix ? <span className="fw-cs-muted">{t('cell.how', { how: item.fix })}</span> : null}
+          {item.state !== 'OK' && item.state !== 'NOT_NEEDED' && item.said.fix ? <span className="fw-cs-muted">{t('cell.how', { how: inOwn(item.said.fix, locale) })}</span> : null}
           {fixable && !href ? <span className="fw-cs-muted">{t(held ?? 'fix.held.settings')}</span> : null}
         </span>
       ),

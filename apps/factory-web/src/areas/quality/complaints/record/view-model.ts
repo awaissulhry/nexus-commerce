@@ -79,6 +79,8 @@ export interface ComplaintRecordModel {
   readonly tab: RecordTab
   readonly complaint: Complaint
   readonly photos: readonly PhotoView[]
+  /** The list of photos could not be read: that is not "no photos". */
+  readonly photosUnread?: boolean
   readonly offline: boolean
   readonly today: string
   readonly notice: Notice | null

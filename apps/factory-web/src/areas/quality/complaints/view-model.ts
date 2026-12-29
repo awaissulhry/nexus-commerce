@@ -36,6 +36,8 @@ export interface TriageModel {
   readonly id: string
   readonly loaded: Loaded<Complaint>
   readonly photos: readonly PhotoView[]
+  /** The list of photos could not be read: that is not "no photos". */
+  readonly photosUnread?: boolean
   readonly draft: TriageDraft
   /** Who may follow it up (the owner picker) and whom a safety alert tells; null while read. */
   readonly people: ComplaintPeople | null
@@ -56,6 +58,7 @@ export interface TriageActions {
   onTriageGo?: (id: string) => void
   onTriageClose?: () => void
   onTriageRetry?: () => void
+  onPhotosRetry?: () => void
   onTriageDraft?: (patch: Partial<TriageDraft>) => void
   /** Save (and walk on to the next of the queue). */
   onTriageSave?: () => void

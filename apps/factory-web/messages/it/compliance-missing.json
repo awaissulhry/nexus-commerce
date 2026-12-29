@@ -80,6 +80,7 @@
   "busy": "Un momento",
   "loading": "Leggo le carte",
   "problem": {
+    "certificateUnread": "Non è stato possibile leggere gli organismi notificati o i certificati. La finestra non si è aperta. Riprova.",
     "read": "Non riesco a leggere le carte. Riprova.",
     "forbidden": "Il tuo ruolo non vede queste carte.",
     "failed": "Non ha funzionato. Non è cambiato niente. Riprova.",

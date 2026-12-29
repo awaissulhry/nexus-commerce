@@ -18,6 +18,7 @@
     "notOpen": "Si ritira solo una richiesta che aspetta ancora la risposta."
   },
   "ask": {
+    "filesUnread": "Non è stato possibile leggere i file. Riprova.",
     "open": "Chiedi l'approvazione al partner",
     "title": "Chiedi l'approvazione al partner",
     "to": "A {partner}",

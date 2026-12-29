@@ -1,3 +1,4 @@
+import { checkInBoth, stopInBoth } from '@nexus/factory-domain/compliance/gates/in-italian'
 import { createElement } from 'react'
 import { defaultSectionLayout } from '@nexus/ui/patterns'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
@@ -38,10 +39,10 @@ const blocked = (marketCode: string, code: string, message: string, fixPlace: Fi
   expiring: 0,
   manual: 1,
   blockedGates: gates,
-  first: { code, message, fix: 'Issue the document in the market\'s language.', who: 'COMPLIANCE', fixPlace, legalReference: 'Reg. (EU) 2016/425 art. 15' },
+  first: { code, message, fix: 'Issue the document in the market\'s language.', said: checkInBoth({ message, fix: 'Issue the document in the market\'s language.', facts: { code: code === 'DOC-LANGUAGE' ? 'doc.missing' : 'userInfo.missing', market: marketCode, languages: ['de'] } }), who: 'COMPLIANCE', fixPlace, legalReference: 'Reg. (EU) 2016/425 art. 15' },
 })
-const missing = (marketCode: string): Cell => ({ marketCode, state: 'MISSING', words: 'Missing 1', missing: 1, blocking: 0, expiring: 0, manual: 1, blockedGates: [], first: { code: 'LABEL-LANGUAGE', message: 'The label has no French text yet.', fix: 'Add French to the label template.', who: 'COMPLIANCE', fixPlace: 'labels', legalReference: 'Reg. (EU) 2016/425 Annex II 1.4' } })
-const expiring = (marketCode: string): Cell => ({ marketCode, state: 'EXPIRING', words: 'Expiring', missing: 0, blocking: 0, expiring: 1, manual: 1, blockedGates: [], first: { code: 'CERT-COVERAGE', message: 'Certificate DEMO-CERT-0001 ends on 08/12/2026.', fix: 'Start the renewal with the notified body.', who: 'COMPLIANCE', fixPlace: 'certificates', legalReference: 'Reg. (EU) 2016/425 Annex V' } })
+const missing = (marketCode: string): Cell => ({ marketCode, state: 'MISSING', words: 'Missing 1', missing: 1, blocking: 0, expiring: 0, manual: 1, blockedGates: [], first: { code: 'LABEL-LANGUAGE', message: 'The label has no French text yet.', fix: 'Add French to the label template.', said: checkInBoth({ message: 'The label has no French text yet.', fix: 'Add French to the label template.', facts: { code: 'label.languageMissing', market: 'FR', languages: ['fr'] } }), who: 'COMPLIANCE', fixPlace: 'labels', legalReference: 'Reg. (EU) 2016/425 Annex II 1.4' } })
+const expiring = (marketCode: string): Cell => ({ marketCode, state: 'EXPIRING', words: 'Expiring', missing: 0, blocking: 0, expiring: 1, manual: 1, blockedGates: [], first: { code: 'CERT-COVERAGE', message: 'Certificate DEMO-CERT-0001 ends on 08/12/2026.', fix: 'Start the renewal with the notified body.', said: checkInBoth({ message: 'Certificate DEMO-CERT-0001 ends on 08/12/2026.', fix: 'Start the renewal with the notified body.', facts: { code: 'certificate.expiring', certificate: 'DEMO-CERT-0001', validTo: '2026-12-08', days: 29 } }), who: 'COMPLIANCE', fixPlace: 'certificates', legalReference: 'Reg. (EU) 2016/425 Annex V' } })
 
 const style = (id: string, code: string, name: string, brand: BoardRow['style']['brand'] = null, ppeCategory = 'CATEGORY_II', productType = 'JACKET'): BoardRow['style'] => ({ id, code, name, companyId: null, ppeCategory, productType, brand, soldUnderOurName: brand === null, /* B-W2b-288: every market */ marketCodes: [] })
 const ROWS: BoardRow[] = [
@@ -53,16 +54,16 @@ const ROWS: BoardRow[] = [
 ]
 
 const LINES: Actions['lines'] = [
-  { styleId: ids.suit, styleCode: 'DEMO-SUT-04', marketCode: 'IT', requirementCode: 'CERT-COVERAGE', words: 'DEMO-SUT-04 cannot ship to Italia: No valid certificate covers size 58. Compliance · Ask the notified body.', who: 'COMPLIANCE', fixPlace: 'certificates', severity: 'BLOCKED' },
-  { styleId: ids.suit, styleCode: 'DEMO-SUT-04', marketCode: 'DE', requirementCode: 'CERT-COVERAGE', words: 'DEMO-SUT-04 cannot ship to Germania: No valid certificate covers size 58.', who: 'COMPLIANCE', fixPlace: 'certificates', severity: 'BLOCKED' },
-  { styleId: ids.jacket, styleCode: 'DEMO-JKT-01', marketCode: 'DE', requirementCode: 'USER-INFO-LANGUAGE', words: 'DEMO-JKT-01 cannot ship to Germania: The user information has no issued de version.', who: 'COMPLIANCE', fixPlace: 'declarations', severity: 'BLOCKED' },
-  { styleId: ids.vest, styleCode: 'DEMO-VST-05', marketCode: 'DE', requirementCode: 'EU-OPERATOR', words: 'DEMO-VST-05 cannot ship to Germania: No economic operator is named.', who: 'COMPLIANCE', fixPlace: 'operators', severity: 'BLOCKED' },
-  { styleId: ids.jacket, styleCode: 'DEMO-JKT-01', marketCode: 'FR', requirementCode: 'LABEL-LANGUAGE', words: 'DEMO-JKT-01 for Francia: The label has no French text yet.', who: 'COMPLIANCE', fixPlace: 'labels', severity: 'MISSING' },
+  { styleId: ids.suit, styleCode: 'DEMO-SUT-04', marketCode: 'IT', requirementCode: 'CERT-COVERAGE', words: 'DEMO-SUT-04 cannot ship to Italia: No valid certificate covers size 58. Compliance · Ask the notified body.', said: checkInBoth({ message: 'No valid certificate covers size 58. Compliance · Ask the notified body.', fix: 'Repair it in Compliance.', facts: { code: 'certificate.missing', reasons: ['size_not_covered'] } }), who: 'COMPLIANCE', fixPlace: 'certificates', severity: 'BLOCKED' },
+  { styleId: ids.suit, styleCode: 'DEMO-SUT-04', marketCode: 'DE', requirementCode: 'CERT-COVERAGE', words: 'DEMO-SUT-04 cannot ship to Germania: No valid certificate covers size 58.', said: checkInBoth({ message: 'No valid certificate covers size 58.', fix: 'Repair it in Compliance.', facts: { code: 'certificate.missing', reasons: ['size_not_covered'] } }), who: 'COMPLIANCE', fixPlace: 'certificates', severity: 'BLOCKED' },
+  { styleId: ids.jacket, styleCode: 'DEMO-JKT-01', marketCode: 'DE', requirementCode: 'USER-INFO-LANGUAGE', words: 'DEMO-JKT-01 cannot ship to Germania: The user information has no issued de version.', said: checkInBoth({ message: 'The user information has no issued de version.', fix: 'Repair it in Compliance.', facts: { code: 'userInfo.missing', market: 'DE', languages: ['de'] } }), who: 'COMPLIANCE', fixPlace: 'declarations', severity: 'BLOCKED' },
+  { styleId: ids.vest, styleCode: 'DEMO-VST-05', marketCode: 'DE', requirementCode: 'EU-OPERATOR', words: 'DEMO-VST-05 cannot ship to Germania: No economic operator is named.', said: checkInBoth({ message: 'No economic operator is named.', fix: 'Repair it in Compliance.', facts: { code: 'operator.missing', role: 'IMPORTER', market: 'DE' } }), who: 'COMPLIANCE', fixPlace: 'operators', severity: 'BLOCKED' },
+  { styleId: ids.jacket, styleCode: 'DEMO-JKT-01', marketCode: 'FR', requirementCode: 'LABEL-LANGUAGE', words: 'DEMO-JKT-01 for Francia: The label has no French text yet.', said: checkInBoth({ message: 'The label has no French text yet.', fix: 'Repair it in Compliance.', facts: { code: 'label.languageMissing', market: 'FR', languages: ['fr'] } }), who: 'COMPLIANCE', fixPlace: 'labels', severity: 'MISSING' },
 ]
 export const MORE_LINES: Actions['lines'] = [
   ...LINES,
-  { styleId: ids.suit, styleCode: 'DEMO-SUT-04', marketCode: 'FR', requirementCode: 'LABEL-LANGUAGE', words: 'DEMO-SUT-04 for Francia: The label has no French text yet.', who: 'COMPLIANCE', fixPlace: 'labels', severity: 'MISSING' },
-  ...(['IT', 'DE', 'FR', 'ES'] as const).map((market) => ({ styleId: ids.gloves, styleCode: 'DEMO-GLV-03', marketCode: market, requirementCode: 'CERT-COVERAGE', words: 'DEMO-GLV-03: certificate ends soon.', who: 'COMPLIANCE' as const, fixPlace: 'certificates' as const, severity: 'EXPIRING' as const })),
+  { styleId: ids.suit, styleCode: 'DEMO-SUT-04', marketCode: 'FR', requirementCode: 'LABEL-LANGUAGE', words: 'DEMO-SUT-04 for Francia: The label has no French text yet.', said: checkInBoth({ message: 'The label has no French text yet.', fix: 'Repair it in Compliance.', facts: { code: 'label.languageMissing', market: 'FR', languages: ['fr'] } }), who: 'COMPLIANCE', fixPlace: 'labels', severity: 'MISSING' },
+  ...(['IT', 'DE', 'FR', 'ES'] as const).map((market) => ({ styleId: ids.gloves, styleCode: 'DEMO-GLV-03', marketCode: market, requirementCode: 'CERT-COVERAGE', words: 'DEMO-GLV-03: certificate ends soon.', said: checkInBoth({ message: 'certificate ends soon.', fix: 'Repair it in Compliance.', facts: { code: 'certificate.missing', reasons: ['size_not_covered'] } }), who: 'COMPLIANCE' as const, fixPlace: 'certificates' as const, severity: 'EXPIRING' as const })),
 ]
 
 export const BOARD: Board = {
@@ -88,6 +89,7 @@ const CELL: CellDetail = {
       state: 'OK',
       message: 'Certificate DEMO-CERT-0002 covers sizes 46-58 until 11/03/2029.',
       fix: null,
+      said: checkInBoth({ message: 'Certificate DEMO-CERT-0002 covers sizes 46-58 until 11/03/2029.', fix: null, facts: { code: 'certificate.covered', certificate: 'DEMO-CERT-0002', validTo: '2029-03-11' } }),
       evidence: { recordType: 'Certificate', recordId: uid('7304', 2), label: 'DEMO-CERT-0002' },
       who: 'COMPLIANCE',
       fixPlace: 'certificates',
@@ -98,6 +100,7 @@ const CELL: CellDetail = {
       state: 'OK',
       message: 'An issued DoC in German exists.',
       fix: null,
+      said: checkInBoth({ message: 'An issued DoC in German exists.', fix: null, facts: { code: 'doc.present', market: 'DE', languages: ['de'] } }),
       evidence: { recordType: 'ComplianceDocument', recordId: uid('7305', 1), label: 'DEMO-DOC-0001 (de)' },
       who: 'COMPLIANCE',
       fixPlace: 'declarations',
@@ -108,6 +111,7 @@ const CELL: CellDetail = {
       state: 'MISSING',
       message: 'The user information has no issued de version for Germany.',
       fix: 'Issue the user information in German.',
+      said: checkInBoth({ message: 'The user information has no issued de version for Germany.', fix: 'Issue the user information in German.', facts: { code: 'userInfo.missing', market: 'DE', languages: ['de'] } }),
       evidence: null,
       who: 'COMPLIANCE',
       fixPlace: 'declarations',
@@ -118,6 +122,7 @@ const CELL: CellDetail = {
       state: 'EXPIRING',
       message: 'The German label text is approved until 31/12/2026.',
       fix: 'Approve the new label artwork.',
+      said: checkInBoth({ message: 'The German label text is approved until 31/12/2026.', fix: 'Approve the new label artwork.', facts: { code: 'label.languageMissing', market: 'DE', languages: ['de'] } }),
       evidence: null,
       who: 'COMPLIANCE',
       fixPlace: 'labels',
@@ -128,6 +133,7 @@ const CELL: CellDetail = {
       state: 'MANUAL',
       message: 'A person checks the lots in stock.',
       fix: 'Record the lots\' test results.',
+      said: checkInBoth({ message: 'A person checks the lots in stock.', fix: 'Record the lots\' test results.', facts: { code: 'manual' } }),
       evidence: null,
       who: 'QUALITY',
       fixPlace: 'tests',
@@ -138,6 +144,7 @@ const CELL: CellDetail = {
       state: 'NOT_NEEDED',
       message: 'Only for market IT.',
       fix: null,
+      said: checkInBoth({ message: 'Only for market IT.', fix: null, facts: { code: 'market.unknown', destination: 'DE' } }),
       evidence: null,
       who: 'COMPLIANCE',
       fixPlace: 'requirements',
@@ -146,6 +153,7 @@ const CELL: CellDetail = {
   asOf: NOW,
 }
 
+const STOP = 'Work order DEMO-WO-0142 (NERO 54) for Germany (DE) cannot be released: The user information has no issued de version.'
 const event = (over: Partial<GateEvent> & Pick<GateEvent, 'id'>): GateEvent => ({
   at: '2026-11-09T14:12:00.000Z',
   gate: 'WORK_ORDER_RELEASE',
@@ -158,7 +166,8 @@ const event = (over: Partial<GateEvent> & Pick<GateEvent, 'id'>): GateEvent => (
   size: '54',
   marketCode: 'DE',
   requirement: { id: uid('7303', 3), code: 'USER-INFO-LANGUAGE', name: 'User information in the market\'s language', legalReference: 'Reg. (EU) 2016/425 Annex II 1.4', locked: false, overrideRoleKeys: ['quality_inspector'], overrideMaxDays: 3 },
-  reason: 'Work order DEMO-WO-0142 (NERO 54) for Germany (DE) cannot be released: The user information has no issued de version.',
+  reason: STOP,
+  said: over.outcome === 'OVERRIDDEN' ? null : stopInBoth(over.reason ?? STOP, { gate: over.gate ?? 'WORK_ORDER_RELEASE', subjectType: over.subject?.type ?? 'WorkOrder', subjectNumber: over.subject?.number ?? 'DEMO-WO-0142', marketCode: 'DE', requirement: { code: 'USER-INFO-LANGUAGE', legalReference: 'Reg. (EU) 2016/425 Annex II 1.4' }, facts: { code: 'userInfo.missing', market: 'DE', languages: ['de'], colourway: 'NERO', size: '54' } }),
   state: 'BLOCKED',
   refusedEventId: null,
   overrideUntil: null,
