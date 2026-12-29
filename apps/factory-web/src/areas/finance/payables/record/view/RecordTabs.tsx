@@ -256,7 +256,7 @@ function InvoiceFacts({ invoice, model, actions }: { invoice: SupplierInvoice; m
         labelCase="sentence"
         columns={2}
         items={[
-          { label: t('col.source'), value: t(`source.${invoice.source}`) },
+          { label: t('col.source'), value: t(`source.${invoice.source !== 'SDI' && invoice.files.xml !== null ? 'FILE' : invoice.source}`) },
           { label: t('col.match'), value: t(`match.${invoice.matchStatus}`) }, // owr-b-22b (B2): every state in words (the band flags only what waits)
           {
             label: t('foreign.kind'),

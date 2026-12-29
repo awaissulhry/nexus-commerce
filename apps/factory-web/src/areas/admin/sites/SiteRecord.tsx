@@ -32,6 +32,7 @@ import { useUndo } from '../../../lib/undo/use-undo'
 import { failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { floorBody, siteTabOf, type FloorDraft, type PartDraft, type SiteDialog } from './model'
 import { SiteRecordView } from './view/SiteRecordView'
+import { WithMessages } from '../../../record-panels/i18n'
 // ---- B-TH-269: the docked thread on the site (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
 
@@ -42,7 +43,15 @@ import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThre
  * site's thread docks beside every tab (notes only — an admin record has no party, W03; with threads.read); `?tab=structure|centres|
  * calendars|devices`, the old `activity` lands on Structure with the thread opened.
  */
-export function SiteRecord({ siteId }: { siteId: string }) {
+export function SiteRecord(props: { siteId: string }) {
+  return (
+    <WithMessages namespaces={['admin']}>
+      <Container {...props} />
+    </WithMessages>
+  )
+}
+
+function Container({ siteId }: { siteId: string }) {
   const api = useOfficeApi()
   const router = useRouter()
   const params = useSearchParams()

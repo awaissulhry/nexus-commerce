@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useUndo } from '../../../lib/undo/use-undo'
+import { WithMessages } from '../../../record-panels/i18n'
 import { buyingRights } from '../../purchasing/buying/model'
 import { readPriceFacts, takePriceBack, writePrice, type PricePressed } from '../../purchasing/buying/price-after/model'
 import { companyToday } from '../_shared/model'
@@ -66,7 +67,12 @@ const SEARCH_MS = 300
  */
 /** What we must pay; every older address of the list of all supplier invoices (a filter, a search, a window) still opens that list. */
 export function PayablesPage() {
-  return asksOldList(useSearchParams()) ? <AllSupplierInvoices /> : <ToPayPage />
+  if (!asksOldList(useSearchParams())) return <ToPayPage />
+  return (
+    <WithMessages namespaces={[PAYABLES_NAMESPACE]}>
+      <AllSupplierInvoices />
+    </WithMessages>
+  )
 }
 
 function AllSupplierInvoices() {

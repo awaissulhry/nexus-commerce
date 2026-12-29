@@ -8,8 +8,9 @@
   border: 0;
 }
 
+/* A fieldset's grid leaves its legend out: the room under it is its own. */
 .fw-fpg legend {
-  padding: 0;
+  padding: 0 0 var(--nds-space-4);
   color: var(--nds-text-strong);
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);

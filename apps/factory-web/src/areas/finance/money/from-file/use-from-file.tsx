@@ -128,8 +128,8 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
         onAnswer: onTaken,
       })
     }
-    // Everything is in: the list behind the window says the rest.
-    if (!failed && !rows.some((row) => row.state === 'NO' || row.state === 'READY' || row.state === 'NEW')) return setState(null)
+    // All that was to come in is in: the list behind the window says the rest. What stays out was read before the press.
+    if (!failed && comesIn(asked.rows).every((row) => rows.some((now) => now.key === row.key && (now.state === 'IN' || now.state === 'HERE')))) return setState(null)
     // A month that is closed softly: the same files once more, with the reason.
     const asksWhy = asked.lock === null && rows.some((row) => row.why === 'SOFT_LOCKED')
     setState({ ...asked, rows: asksWhy ? rows.map((row) => (row.why === 'SOFT_LOCKED' ? { ...row, state: 'READY', why: null } : row)) : rows, phase: 'seen', lock: asksWhy ? { reason: '' } : asked.lock, problem: failed })

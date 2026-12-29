@@ -66,7 +66,7 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onDay, onRea
       subtitle={t('file.sub')}
       closeHeld={phase === 'taking' ? t('file.busy') : null}
       act={count > 0 ? { words: t('file.take', { count }), onAct: onTake, busy: phase === 'taking', held } : null}
-      leave={false}
+      leave={count > 0 ? false : undefined}
     >
       <div className="fw-iff">
         {model.problem && <Banner tone="danger" title={t(`file.problem.${model.problem}`)} />}
@@ -104,6 +104,7 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onDay, onRea
             {suppliers.length > 0 && <p className="fw-fin-hint">{t('file.newOnes', { count: suppliers.length })}</p>}
           </section>
         )}
+        {phase !== 'pick' && here > 0 && <p className="fw-fin-hint">{t('file.here', { count: here })}</p>}
         {out.length > 0 && (
           <section aria-label={t('file.stay', { count: out.length })}>
             <h3 className="fw-iff-head">{t('file.stay', { count: out.length })}</h3>
@@ -121,7 +122,6 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onDay, onRea
             </ul>
           </section>
         )}
-        {phase !== 'pick' && here > 0 && <p className="fw-fin-hint">{t('file.here', { count: here })}</p>}
         {phase !== 'pick' && papers > 0 && <p className="fw-fin-hint">{t('file.papers', { count: papers })}</p>}
         {inside.length > 0 && (
           <Field label={t('file.day')} hint={t('file.dayHint')}>

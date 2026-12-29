@@ -205,7 +205,7 @@
   },
   "foreign": {
     "title": "Add foreign invoice",
-    "subtitle": "A foreign supplier's invoice, typed from its PDF. An Italian supplier's arrives through SDI.",
+    "subtitle": "A foreign supplier's invoice, typed from its PDF. An Italian supplier's comes from the tax office, or from its file.",
     "supplierSearch": "Find the supplier",
     "supplierHint": "Code or name of a supplier or workshop",
     "supplierPlaceholder": "Code or name",
@@ -244,7 +244,7 @@
       "after": "The invoice finds its goods by itself. Another person approves it.",
       "price": "What it costs goes on the goods too.",
       "priceLater": "Who does the buying writes the price on the goods later.",
-      "done": "Invoice {number} is registered, and the price is on the goods.",
+      "done": "Invoice {number} is registered, and the price is on the goods. In a few minutes it finds its goods by itself.",
       "undone": "The goods wait for their price again. The invoice stays."
     },
     "submit": "Register invoice",

@@ -11,6 +11,11 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 
+/* A word under a list keeps off its last line. */
+.fw-iff-rows + .fw-fin-hint {
+  margin-top: var(--nds-space-8);
+}
+
 .fw-iff-rows {
   margin: 0;
   padding: 0;

@@ -37,6 +37,7 @@ import { allocationWarningsOf, NO_RECONCILE, offeredCandidates, orderProblem, or
 import { CutOrderRecordView, type CutOrderRecordModel, type OrderDialog } from './view/CutOrderRecordView'
 import { changeLayPlies } from '../api' // owr-s5-gh-plies (S5-05)
 import { pageTimeZone } from '../../../../../lib/i18n/clock'
+import { WithMessages } from '../../../../../record-panels/i18n'
 
 const LIVE_TYPES = /^(cut_order|cut_ticket|ply_run|lay|cut_consumption)\./
 
@@ -50,7 +51,15 @@ const LIVE_TYPES = /^(cut_order|cut_ticket|ply_run|lay|cut_consumption)\./
  * issue `override/<CODE>`: a quality concession on a roll, a lay of two shrinkage groups) opens the ONE "Do it anyway…" window over the
  * rolls dialog; its act is Allocate's own and sends the same rolls again with the reason. A hard stop stays the dialog's refusal.
  */
-export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
+export function CutOrderRecord(props: { cutOrderId: string }) {
+  return (
+    <WithMessages namespaces={[ORDERS_NAMESPACE]}>
+      <CutOrderRecordContainer {...props} />
+    </WithMessages>
+  )
+}
+
+function CutOrderRecordContainer({ cutOrderId }: { cutOrderId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const pathname = usePathname()

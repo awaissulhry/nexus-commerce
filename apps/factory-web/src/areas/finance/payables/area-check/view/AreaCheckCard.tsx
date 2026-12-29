@@ -5,6 +5,7 @@ import { Ruler } from 'lucide-react'
 import { Banner, Card, KeyValue } from '@nexus/ui/components'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
+import { useUnitWords } from '../../../../../lib/record-sections/Kit'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { decimal } from '../../../_shared/model'
 import { PAY_DEPTH, PAY_DEPTH_NAMESPACES, type Phrase } from '../../../payments/riba/depth'
@@ -114,7 +115,7 @@ function AreaLineRow({ line, model, onClaim, heldWords }: { line: AreaLine; mode
   const p = useT(PAY_DEPTH)
   const s = useScopedT('finance')
   const locale = useLocale()
-  const unit = line.item.baseUom
+  const unit = useUnitWords()(line.item.baseUom)
   const area = (value: string) => p('area.value', { value: decimal(value, locale, 2), unit })
   const check = line.check
   const held = claimHeld(line, model.busy !== null)
