@@ -86,7 +86,7 @@ export async function callAlone(auth: OfficeAuth, request: FastifyRequest, callI
       away: here.away,
       here: mine !== null && hereSince(call, mine) !== null,
       /** Who else comes: counted, never named. */
-      comers: call.comers.filter((comer) => comer.personId !== workerId).map((comer) => ({ minutes: minutesOpen(comingSince(call, comer), now), here: hereSince(call, comer) !== null })),
+      comers: call.comers.filter((comer) => comer.personId !== workerId).map((comer) => ({ minutes: minutesOpen(comingSince(call, call.comers, comer), now), here: hereSince(call, comer) !== null })),
     },
   }
 }

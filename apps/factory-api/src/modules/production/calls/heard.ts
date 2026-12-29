@@ -320,7 +320,7 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
           before: before.get(row.id) ?? null,
           comers: row.comers
             .filter((comer) => comer.personId !== context.actorId)
-            .map((comer) => ({ name: names.get(comer.personId) ?? null, office: !floorIds.has(comer.personId), minutes: minutesOpen(comingSince(row, comer), now), here: hereSince(row, comer) !== null })),
+            .map((comer) => ({ name: names.get(comer.personId) ?? null, office: !floorIds.has(comer.personId), minutes: minutesOpen(comingSince(row, row.comers, comer), now), here: hereSince(row, comer) !== null })),
           rung: row.rungCount,
           pressedAt: row.perPerson ? toUtcIso(row.pressedAgainAt ?? row.sentAt) : null,
           closed: closers.get(row.id) ?? null,
