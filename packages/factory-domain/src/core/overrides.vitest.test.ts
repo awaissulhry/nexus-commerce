@@ -112,5 +112,8 @@ describe('owr-s4-ov4a — a plan\'s stops (shared with S2\'s ov3 / ov5)', () => 
     const error = overrideNeededOf([{ path: 'override/BELOW_MINIMUM', message: 'Below the minimum.' }])
     expect(error).toBeInstanceOf(OverrideNeededError)
     expect(error.issues).toEqual([{ path: 'override/BELOW_MINIMUM', message: 'Below the minimum.' }])
+    // The second language goes with it.
+    const words = { en: 'Below the minimum.', it: 'Sotto il minimo.' }
+    expect(overrideNeededOf([{ path: 'override/BELOW_MINIMUM', message: words.en, words }]).issues).toEqual([{ path: 'override/BELOW_MINIMUM', message: words.en, words }])
   })
 })

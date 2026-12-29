@@ -230,7 +230,10 @@ export function frozenProblems(changes: readonly FrozenChange[], priced: boolean
       change.verdict.state === 'BLOCKED'
         ? `${where}: ${change.verdict.words.en}.`
         : `${where}: ${change.verdict.words.en} — send it as a priced change (POST …/priced-changes), not as a plain amendment.`
-    issues.push({ path, message: what })
+    const whereIt = change.lineId === null ? 'L’ordine' : change.size !== null ? `Riga ${change.seq}, taglia ${sizeShown(change.size)}` : `Riga ${change.seq}`
+    const priceFirst = change.verdict.state === 'BLOCKED' ? null : { en: 'It goes with its price, as a change the customer pays for', it: 'Va con il suo prezzo, come modifica che il cliente paga' }
+    const words = { en: `${where}: ${change.verdict.words.en}.${priceFirst ? ` ${priceFirst.en}.` : ''}`, it: `${whereIt}: ${change.verdict.words.it}.${priceFirst ? ` ${priceFirst.it}.` : ''}` }
+    issues.push({ path, message: what, words })
   }
   return issues
 }

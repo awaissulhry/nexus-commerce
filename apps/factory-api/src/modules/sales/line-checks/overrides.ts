@@ -2,6 +2,7 @@ import type { Issue } from '@nexus/factory-domain/core/errors'
 import { NOT_STARTED_PASSABLE, type NotStartedCode } from '@nexus/factory-domain/sales/mtm/rules' // owr-s4-ov6a (A32)
 import { overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { LineFinding } from './index'
+import { findingSaid, type SaidFinding } from './said'
 
 /**
  * owr-s4-ov4a (design/finish-audit-2026-12-03 BLOCKS A21, A41; S2 handed the rows over, lead d3 2026-12-04; the override kit) — the
@@ -32,12 +33,13 @@ const optionCodesOf = (finding: Pick<LineFinding, 'details'>): string[] => {
 }
 
 /** A finding as the kit's check: passable by its code (the options: only when every broken rule is one of the style's own). */
-export function lineCheckOf(finding: Pick<LineFinding, 'code' | 'message' | 'details'>, mayPass: (code: string) => boolean = () => true): CheckResult {
+export function lineCheckOf(finding: SaidFinding, mayPass: (code: string) => boolean = () => true): CheckResult {
   const options = finding.code === 'OPTIONS_REFUSED' || finding.code === 'OPTIONS_MISSING'
   const rulesOnly = !options || (optionCodesOf(finding).length > 0 && optionCodesOf(finding).every((code) => OPTION_RULES_PASSABLE.has(code)))
   // owr-s4-ov6a (A32): a made-to-measure unit not started passes only for its style's flag or GATE-MTM off (NOT_STARTED_PASSABLE).
   const startable = finding.code !== 'MTM_NOT_STARTED' || NOT_STARTED_PASSABLE.has(finding.details.notStarted as NotStartedCode)
-  return { code: finding.code, words: finding.message, overridable: LINE_PASSABLE.has(finding.code) && rulesOnly && startable && mayPass(finding.code) }
+  const said = findingSaid(finding)
+  return { code: finding.code, words: finding.message, ...(said ? { said } : {}), overridable: LINE_PASSABLE.has(finding.code) && rulesOnly && startable && mayPass(finding.code) }
 }
 
 /**
@@ -48,5 +50,5 @@ export function lineCheckOf(finding: Pick<LineFinding, 'code' | 'message' | 'det
 export function lineProblems(findings: readonly LineFinding[], override: OverrideInput | null | undefined): Issue[] {
   // owr-s4-ov6a: an office order's made-to-measure stops stay as they are (they are passed on the quote: A32, A33).
   const checks = findings.filter((finding) => finding.severity === 'BLOCKS').map((finding) => lineCheckOf(finding, (code) => !code.startsWith('MTM_')))
-  return overrideOutcome(checks, override).refused.map((check) => (check.overridable ? { path: `override/${check.code}`, message: check.words } : { path: 'body/lines', message: check.words }))
+  return overrideOutcome(checks, override).refused.map((check) => (check.overridable ? { path: `override/${check.code}`, message: check.words, ...(check.said ? { words: check.said } : {}) } : { path: 'body/lines', message: check.words }))
 }

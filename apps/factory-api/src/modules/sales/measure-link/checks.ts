@@ -31,7 +31,7 @@ export async function linkRuleChecks(db: Reader, garmentType: string, measures: 
   const words = (result: (typeof results)[number]): string => wordsIn(result.words, locale) ?? result.detail
   return {
     on: true,
-    blocks: results.filter((result) => result.severity === 'BLOCK').map((result) => ({ path: `body/values/${result.pointCode}`, message: words(result) })),
+    blocks: results.filter((result) => result.severity === 'BLOCK').map((result) => ({ path: `body/values/${result.pointCode}`, message: words(result), words: { en: wordsIn(result.words, 'en') ?? result.detail, it: wordsIn(result.words, 'it') ?? result.detail } })),
     warnings: results.filter((result) => result.severity === 'WARN').map((result) => ({ code: result.code, pointCode: result.pointCode, message: words(result) })),
   }
 }
