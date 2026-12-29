@@ -289,7 +289,7 @@ describe('send: the PDF, the confirm link and the mail (SCM-054, SCM-055)', () =
       // owr-ov-f1 (BLOCKS F9): the buyer holds purchasing.supplier.override: the standing is a stop passed with a reason.
       const standing = await refusedAs('POST', `${orderUrl(order.id)}/send`, { version: order.version }, 409)
       expect(standing.message).toMatch(/ is blocked: pick another approved source\.$/)
-      expect(standing.issues).toEqual([{ path: 'override/SUPPLIER_NOT_ACTIVE', message: standing.message }])
+      expect(standing.issues).toEqual([{ path: 'override/SUPPLIER_NOT_ACTIVE', message: standing.message, words: { en: 'Seed Leather Supplier S.p.A. is blocked: pick another approved source.', it: 'Seed Leather Supplier S.p.A. è bloccato: scegli un’altra fonte approvata.' } }])
       expect((await refusedAs('POST', '/purchasing/orders', { companyId: companyA, siteId: siteA1, partyId: P2 }, 409)).message).toMatch(/is blocked: no purchase order goes to it/)
       expect(await admin('SELECT id FROM "StoredFile" WHERE "recordId" = $1', [order.id])).toEqual([])
     } finally {

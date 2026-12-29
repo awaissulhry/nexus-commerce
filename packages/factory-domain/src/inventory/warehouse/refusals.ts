@@ -16,7 +16,7 @@ export const WAREHOUSE_REFUSAL_ISSUES = Object.freeze({
 
 const BLOCK_WORDS: Readonly<Record<string, string>> = Object.freeze({ COUNT: 'a count', DAMAGE: 'damage', CLEAN_UP: 'clean-up', OTHER: 'see the location' })
 
-const BLOCK_WORDS_IT: Readonly<Record<string, string>> = Object.freeze({ COUNT: 'una conta', DAMAGE: 'un danno', CLEAN_UP: 'pulizia', OTHER: 'vedi il posto' })
+const BLOCK_WORDS_IT: Readonly<Record<string, string>> = Object.freeze({ COUNT: 'conta', DAMAGE: 'danno', CLEAN_UP: 'pulizia', OTHER: 'vedi il posto' })
 /** A place that is blocked, in Italian (databaseWarehouseRefusal says the English). */
 export const placeBlockedIt = (code: string, reason: string): string => `Il posto ${code} è bloccato (${BLOCK_WORDS_IT[reason] ?? reason}): niente entra e niente esce finché non si sblocca.`
 

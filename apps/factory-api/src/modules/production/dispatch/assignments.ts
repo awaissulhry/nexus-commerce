@@ -1,6 +1,6 @@
 import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { inBoth, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SKILL_HOLD_CODE, skillHoldOf } from '@nexus/factory-domain/people/skills/qualification'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
@@ -110,7 +110,7 @@ export interface PersonCheck {
   /** A WARN passed with the act's `overrideReason` (as before). */
   readonly override: Override
   /** A hold of a missing skill alone: its words and its findings' codes. */
-  readonly hold: { readonly words: string; readonly codes: readonly string[] } | null
+  readonly hold: { readonly words: string; readonly it?: string | undefined; readonly codes: readonly string[] } | null
 }
 
 export async function personCheck(tx: CommandTx, workerId: string, work: { readonly workOrderOperationId?: string | null | undefined; readonly stationId?: string | null | undefined }, overrideReason: string | null | undefined, now: Date): Promise<PersonCheck> {
@@ -125,12 +125,12 @@ export function mergedChecks(checks: readonly PersonCheck[]): PersonCheck {
   const held = checks.flatMap((check) => (check.hold ? [check.hold] : []))
   return {
     override: warned.length > 0 ? { reason: warned[0]!.reason, codes: [...new Set(warned.flatMap((override) => override.codes))] } : null,
-    hold: held.length > 0 ? { words: [...new Set(held.map((hold) => hold.words))].join(' '), codes: [...new Set(held.flatMap((hold) => hold.codes))] } : null,
+    hold: held.length > 0 ? { words: [...new Set(held.map((hold) => hold.words))].join(' '), it: [...new Set(held.map((hold) => hold.it ?? hold.words))].join(' '), codes: [...new Set(held.flatMap((hold) => hold.codes))] } : null,
   }
 }
 
 /** owr-s5-ov-c4: the kit's check of a skill hold (NOT_QUALIFIED, today's refusal code), or none. */
-export const skillHoldCheck = (check: PersonCheck): CheckResult[] => (check.hold ? [{ code: SKILL_HOLD_CODE, words: check.hold.words, overridable: true }] : [])
+export const skillHoldCheck = (check: PersonCheck): CheckResult[] => (check.hold ? [{ code: SKILL_HOLD_CODE, ...inBoth(check.hold.words, check.hold.it ?? check.hold.words), overridable: true }] : [])
 
 /** owr-s5-ov-c4: what the kit passed in the act: its reason, and whether a station of another work centre was passed. */
 export interface KitPass {

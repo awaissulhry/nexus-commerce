@@ -442,7 +442,7 @@ describe('owr-ov-c6 (C58): more sets than the cell — "Cut extra" with the lead
     const body = { clientEventId: cid('cut-extra'), code: hides['EXTRA']!.code, lines: [{ workOrderSizeId: blkCell, sets: cell!.quantity + 1 }] }
     const asked = await call('cutter', 'POST', cutUrl(), body, body.clientEventId)
     expect(asked.statusCode, asked.body).toBe(409)
-    expect(asked.json().error.issues).toEqual([{ path: 'override/CELL_ALL_CUT', message: expect.stringMatching(/all cut|to cut; this logs/) }])
+    expect(asked.json().error.issues).toEqual([{ path: 'override/CELL_ALL_CUT', message: expect.stringMatching(/all cut|to cut; this logs/), words: { en: 'BLK 50 is all cut (1 garment).', it: 'BLK 50 è già tagliata tutta (1 capo).' } }])
     expect(await cutsOf('EXTRA')).toBe(0)
     // Neither a warning nor extra: nothing for the lead to sign.
     expect((await call('cutter', 'POST', anywayUrl(), anyway(body, { warnings: [] }), body.clientEventId)).statusCode).toBe(400)

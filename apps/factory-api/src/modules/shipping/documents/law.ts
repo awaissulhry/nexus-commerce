@@ -1,4 +1,3 @@
-import { checkInBoth } from '@nexus/factory-domain/compliance/gates/in-italian'
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { euLawHolds } from '@nexus/factory-domain/shipping/customs/rules'
@@ -31,8 +30,7 @@ export async function lawHoldsFor(db: CommandTx, shipment: Pick<ShipmentHeader, 
 export async function lawPapersChecks(tx: CommandTx, shipmentId: string, law: { readonly holds: boolean; readonly mayPass: boolean; readonly styleIds?: readonly string[] | undefined }): Promise<CheckResult[]> {
   const blockers = await shipmentDocumentBlockers(tx, shipmentId, law.styleIds)
   if (blockers.length === 0) return []
-  const both = blockers.map((check) => checkInBoth(check).message)
-  const en = [...both.map((words) => words.en), ...(law.holds ? [] : ['The goods go outside the EU: say why they leave without it.'])].join(' ')
-  const it = [...both.map((words) => words.it), ...(law.holds ? [] : ['La merce va fuori dall’UE: di’ perché parte senza.'])].join(' ')
+  const en = [...blockers.map((check) => check.message), ...(law.holds ? [] : ['The goods go outside the EU: say why they leave without it.'])].join(' ')
+  const it = [...blockers.map((check) => check.messageIt ?? check.message), ...(law.holds ? [] : ['La merce va fuori dall’UE: di’ perché parte senza.'])].join(' ')
   return [{ code: PAPERS_NOT_ON_FILE, words: en, said: { en, it }, overridable: law.mayPass || !law.holds }]
 }

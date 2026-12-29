@@ -117,7 +117,7 @@ describe('owr-b-68 (D45): the preview\'s warnings are drawn as warnings, never a
     const dialog = source('./view/ElsewhereDialog.tsx')
     expect(dialog).toContain('const warnings = previewWarnings(preview)')
     expect(dialog).toContain(`<Banner tone="warning" title={t('elsewhere.ahead')}>`)
-    expect(dialog).toContain('<li key={warning.code}>{warning.words}</li>')
+    expect(dialog).toContain('<li key={warning.code}>{warningWordsIn(warning, locale)}</li>')
     expect(dialog).not.toMatch(/tone="danger"[^>]*elsewhere\.ahead/)
   })
 })

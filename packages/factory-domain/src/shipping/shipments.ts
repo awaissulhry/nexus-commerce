@@ -81,7 +81,7 @@ const unreleasedIt = (cell: CellCount & { readonly label: string }, more: number
   const scrapped = cell.scrapped ?? 0
   const waits = (cell.onHold ?? 0) - scrapped
   const back = `${waits > 0 ? `, ${waits} ${waits === 1 ? 'è tornato e aspetta' : 'sono tornati e aspettano'} la Qualità` : ''}${scrapped > 0 ? `, ${scrapped} ${scrapped === 1 ? 'è tornato ed è stato scartato' : 'sono tornati e sono stati scartati'}` : ''}`
-  return `Partono solo i capi rilasciati dalla Qualità: ${cell.label} ne ha ${netReleased(cell)} rilasciati (meno gli storni)${back} e ${cell.onShipments} già in spedizione. Ne possono ancora partire ${shippable(cell)}, ne chiedi ${more}.`
+  return `Partono solo i capi rilasciati dalla Qualità. ${cell.label}: rilasciati ${netReleased(cell)} (meno gli storni)${back}, già in spedizione ${cell.onShipments}. Possono ancora partire: ${shippable(cell)}; ne chiedi ${more}.`
 }
 
 /** The release cap of one cell as a check of the kit (null: within its releases). */
