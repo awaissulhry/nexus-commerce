@@ -12,7 +12,7 @@
     "province": "Provincia",
     "tax": "Partita IVA o codice fiscale",
     "taxIt": "Partita IVA",
-    "taxLater": "Puoi aggiungerla dopo",
+    "taxLater": "Anche più tardi",
     "taxItHint": "Senza la partita IVA nessun documento si può stampare. Regime fiscale e codice SDI prima della prima fattura.",
     "invoice": "Primo numero di fattura",
     "invoiceHint": "Ne hai già inviate quest’anno? Scrivi il numero dopo.",
