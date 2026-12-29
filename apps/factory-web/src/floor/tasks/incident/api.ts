@@ -51,12 +51,18 @@ const ANSWER_MS = 20_000
 /** The bytes of a photo on weak Wi-Fi. */
 const PHOTO_MS = 120_000
 
+/** The client while the person of the press is still signed in: asked right before each request that changes something, behind the small read that goes first. */
+const whileHere = (api: ApiClient, still: () => boolean): ApiClient => ({
+  ...api,
+  request: (...call: Parameters<ApiClient['request']>) => (still() ? api.request(...call) : Promise.reject(new Error('Its person is not signed in any more.'))),
+}) as ApiClient
+
 /**
  * The report without a name, online only. `key`: kept while no answer came (unsent.ts; a resend with the same key and the
  * same body is answered from the first receipt: one report).
  */
-export const sendWithoutName = (api: ApiClient, body: ReportBody, key: string): Promise<TaskOutcome<ReportAnswer>> =>
-  floorWrite(api, 'POST', '/safety/floor/incidents', { body, schema: reportAnswer, idempotencyKey: key, limitMs: ANSWER_MS })
+export const sendWithoutName = (api: ApiClient, body: ReportBody, key: string, still: () => boolean): Promise<TaskOutcome<ReportAnswer>> =>
+  floorWrite(whileHere(api, still), 'POST', '/safety/floor/incidents', { body, schema: reportAnswer, idempotencyKey: key, limitMs: ANSWER_MS })
 
 const reportState = z.object({ incident: z.object({ id: z.string(), number: z.string(), kind: z.enum(INCIDENT_KINDS), seenAt: z.string().nullable(), closed: z.boolean() }) })
 export type ReportState = z.infer<typeof reportState>['incident']
@@ -81,7 +87,8 @@ export interface PhotoWay {
  * A photo onto the report: announced, its bytes PUT straight to the store, then confirmed. Each step's failure stops it, and so
  * does the end of its person's session (`still`): the next one confirms nobody else's photo.
  */
-export async function uploadPhoto(api: ApiClient, incidentId: string, file: Blob, name: string, way: PhotoWay, still: () => boolean): Promise<TaskOutcome<{ readonly fileId: string }>> {
+export async function uploadPhoto(client: ApiClient, incidentId: string, file: Blob, name: string, way: PhotoWay, still: () => boolean): Promise<TaskOutcome<{ readonly fileId: string }>> {
+  const api = whileHere(client, still)
   const later = { ok: false, problem: { kind: 'unavailable' } } as const
   const base = `/safety/floor/incidents/${seg(incidentId)}/photos`
   if (!way.announced) {
@@ -107,7 +114,6 @@ export async function uploadPhoto(api: ApiClient, incidentId: string, file: Blob
       return later
     }
   }
-  if (!still()) return later
   const done = await floorWrite(api, 'POST', `${base}/${seg(known.id)}/complete`, { schema: completed, limitMs: ANSWER_MS })
   // The office did not find the bytes: they go again.
   if (!done.ok && done.problem.kind === 'conflict') delete way.stored

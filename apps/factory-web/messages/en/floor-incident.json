@@ -214,8 +214,8 @@
     "refused": "The office did not take your report",
     "photoRefused": "The office did not take a photo of your report",
     "text": {
-      "report": "It goes by itself when there is a network, as long as you stay signed in.",
-      "photo": "They go by themselves when there is a network, as long as you stay signed in.",
+      "report": "It goes by itself when there is a network, as long as you stay signed in. Do not close the app before.",
+      "photo": "They go by themselves when there is a network, as long as you stay signed in. Do not close the app before.",
       "refused": "Open it: it says why, and you can send it again.",
       "photoRefused": "The report itself is there."
     },

@@ -42,6 +42,8 @@ export interface UnsentReport {
   readonly since: string | null
   readonly seenAt: string | null
   readonly closed: boolean
+  /** The office knows it no more: nothing is asked again. */
+  readonly gone: boolean
   readonly uploads: readonly PhotoUpload[]
   /** The office refused a photo, and the person has not looked since. */
   readonly unread: boolean
@@ -60,9 +62,9 @@ export interface UnsentSnapshot {
 export type UnsentWhat = 'refused' | 'report' | 'photoRefused' | 'photo'
 
 export interface UnsentDeps {
-  readonly send: (body: ReportBody, key: string) => Promise<TaskOutcome<ReportAnswer>>
+  /** `still`: its person is still signed in, since then without a break. */
+  readonly send: (body: ReportBody, key: string, still: () => boolean) => Promise<TaskOutcome<ReportAnswer>>
   readonly read: (incidentId: string) => Promise<TaskOutcome<ReportState>>
-  /** `still`: its person is still signed in. */
   readonly photo: (incidentId: string, blob: Blob, name: string, way: PhotoWay, still: () => boolean) => Promise<TaskOutcome<unknown>>
   readonly signedOut: () => void
 }
@@ -87,6 +89,8 @@ export const waitsOf = (report: UnsentReport): UnsentWhat | null =>
 export class UnsentReports {
   private snapshot: UnsentSnapshot = { reports: [], shown: null, asked: null, arrived: null }
   private person: string | null = null
+  /** One for each time that somebody signed in or out. */
+  private turn = 0
   private online = false
   private readonly photos = new Map<string, { readonly blob: Blob; readonly way: PhotoWay }>()
   private readonly working = new Set<string>()
@@ -111,7 +115,11 @@ export class UnsentReports {
   /** Who is signed in, and whether the server answers. */
   readonly setContext = (person: string | null, online: boolean): void => {
     if (person === this.person && online === this.online) return
-    if (person !== this.person) for (const report of this.snapshot.reports) if (report.unnamed && report.person === person) this.waitQuietly(report.id)
+    if (person !== this.person) {
+      this.turn += 1
+      // Its photos too: the office sees when each came.
+      for (const report of this.snapshot.reports) if (report.anonymous && report.person === person && waitsOf(report) !== null) this.waitQuietly(report.id)
+    }
     this.person = person
     this.online = online
     for (const timer of this.resting.values()) clearTimeout(timer)
@@ -142,6 +150,7 @@ export class UnsentReports {
       since: null,
       seenAt: null,
       closed: false,
+      gone: false,
       uploads: draft.photos.map((photo, index) => ({ id: photo.id, name: photoName(null, index + 1), state: 'waiting' as const })),
       unread: false,
     }
@@ -218,11 +227,18 @@ export class UnsentReports {
   readonly refresh = async (id: string): Promise<void> => {
     const incidentId = this.of(id)?.incidentId
     if (!incidentId) return
+    const still = this.still()
     const answer = await this.deps.read(incidentId).catch(later)
     if (answer.ok) return this.change(id, { number: answer.value.number, seenAt: answer.value.seenAt, closed: answer.value.closed })
-    if (answer.problem.kind === 'signedOut') return this.deps.signedOut()
+    if (answer.problem.kind === 'signedOut') return still() ? this.deps.signedOut() : undefined
     // The office knows no such report any more: no photo can follow it.
-    if (!quiet(answer.problem)) this.change(id, { uploads: this.of(id)?.uploads.map((photo) => (photo.state === 'added' ? photo : { ...photo, state: 'failed' as const, refusal: 'NOT_OPEN' })) ?? [], unread: true })
+    if (!quiet(answer.problem)) this.change(id, { uploads: this.of(id)?.uploads.map((photo) => (photo.state === 'added' ? photo : { ...photo, state: 'failed' as const, refusal: 'NOT_OPEN' })) ?? [], unread: true, gone: true })
+  }
+
+  /** Whoever is signed in now, without a break: a late answer of before is nobody's business any more. */
+  private still(): () => boolean {
+    const { turn } = this
+    return () => this.turn === turn
   }
 
   private waitQuietly(id: string): void {
@@ -259,7 +275,7 @@ export class UnsentReports {
   private next(report: UnsentReport): (() => Promise<boolean>) | null {
     if (report.unnamed) return report.ticks === 'refused' ? null : () => this.sendIt(report.id, report.unnamed!.body)
     const { incidentId } = report
-    if (incidentId === null) return null
+    if (incidentId === null || report.gone) return null
     // Named by the report's number, which a report with a name gets only by asking.
     if (report.number === null) return () => this.refresh(report.id).then(() => this.of(report.id)?.number != null)
     const photo = nextUpload(report.uploads) ?? report.uploads.find((one) => one.state === 'failed' && !one.refusal)
@@ -268,7 +284,8 @@ export class UnsentReports {
 
   private async sendIt(id: string, body: ReportBody): Promise<boolean> {
     this.change(id, { busy: true })
-    const answer = await this.deps.send(body, id).catch(later)
+    const still = this.still()
+    const answer = await this.deps.send(body, id, still).catch(later)
     if (answer.ok) {
       const { id: incidentId, number } = answer.value.incident
       const report = this.of(id)
@@ -279,7 +296,7 @@ export class UnsentReports {
     }
     if (quiet(answer.problem)) {
       this.change(id, { busy: false, why: answer.problem.kind === 'offline' ? 'offline' : 'unavailable' })
-      if (answer.problem.kind === 'signedOut') this.deps.signedOut()
+      if (answer.problem.kind === 'signedOut' && still()) this.deps.signedOut()
       return false
     }
     this.change(id, { busy: false, ticks: 'refused', problem: answer.problem })
@@ -293,8 +310,8 @@ export class UnsentReports {
       return true
     }
     this.changePhoto(id, photo.id, { state: 'sending' })
-    const { person, number } = this.of(id) ?? { person: null, number: null }
-    const answer = await this.deps.photo(incidentId, taken.blob, photoName(number, index + 1), taken.way, () => this.person === person).catch(later)
+    const still = this.still()
+    const answer = await this.deps.photo(incidentId, taken.blob, photoName(this.of(id)?.number ?? null, index + 1), taken.way, still).catch(later)
     if (answer.ok) {
       this.photos.delete(photo.id)
       this.changePhoto(id, photo.id, { state: 'added' })
@@ -307,7 +324,7 @@ export class UnsentReports {
       return true
     }
     this.changePhoto(id, photo.id, { state: 'failed' })
-    if (answer.problem.kind === 'signedOut') this.deps.signedOut()
+    if (answer.problem.kind === 'signedOut' && still()) this.deps.signedOut()
     return false
   }
 

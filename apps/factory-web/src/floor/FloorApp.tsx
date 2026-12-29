@@ -51,7 +51,7 @@ import { useDeviceHurt } from './calls/use-device-hurt'
 import { isHurt, NOBODY } from './queue/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
 import { keepSiteNumber, siteNumberOf } from './frame/site-number'
-import { NUMBER, SPEAKS } from './problem/here'
+import { HOLDS, NUMBER, SPEAKS } from './problem/here'
 import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
 import { useAlarmAsk } from './alarm/use-ask' // who answers no call is asked once, on Home
 import { useAloneNotice } from './alarm/use-alone' // a touched notice while nobody is signed in
@@ -77,6 +77,7 @@ import { EmergencyNumber } from './frame/view/EmergencyLine'
 import { LeaveAsk } from './frame/LeaveAsk'
 import { LeavePageView } from './frame/view/LeavePageView'
 import { LeavePage } from './leave-page'
+import { loadsItself } from './own-load'
 import { readReport, sendWithoutName, uploadPhoto } from './tasks/incident/api'
 import { keepsVersion, leftBehind, lostByLoading, unsentLine, UnsentReports, type UnsentSnapshot } from './tasks/incident/unsent'
 import { CorrectHost } from './basket/counts/CorrectHost'
@@ -394,7 +395,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const unsent = useMemo(
     () =>
       new UnsentReports({
-        send: (body, key) => sendWithoutName(api, body, key),
+        send: (body, key, still) => sendWithoutName(api, body, key, still),
         read: (incidentId) => readReport(api, incidentId),
         photo: (incidentId, blob, name, way, still) => uploadPhoto(api, incidentId, blob, name, way, still),
         signedOut: () => void endedNow.current(),
@@ -526,10 +527,11 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const lostByLoad = lostByLoading(unsentNow).length > 0
   useEffect(() => {
     if (!lostByLoad) return
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault()
+    const ask = (event: BeforeUnloadEvent) => (loadsItself() ? undefined : event.preventDefault())
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
   }, [lostByLoad])
+  useEffect(() => void (document.documentElement.dataset[HOLDS] = String(leaves !== null)), [leaves])
 
   // The server is back: what waits goes at once, not with the next beat.
   const wasAway = useRef(false)
@@ -547,8 +549,13 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   // Safe app updates (B-W2a-42): ask for the server's version at start, on a timer, back in view and after each send;
   // take a newer one only when updateStep says nothing can be lost.
   // A press survives the reload of an update; only one that is on its way for the person at the screen is worth waiting for.
-  const queued = queuedCount(queueSnapshot.items) + keptSnapshot.waiting + pressesNow.waiting.filter((press) => press.person === pressesOf && press.refused === undefined && !press.needsPage).length + keepsVersion(unsentNow)
-  const step = updateStep({ running: appVersion, latest: updateSnapshot.latest, queued, sending: queueSnapshot.sending, online, path: pathname, triedFor: updateSnapshot.triedFor })
+  const queued = queuedCount(queueSnapshot.items) + keptSnapshot.waiting + pressesNow.waiting.filter((press) => press.person === pressesOf && press.refused === undefined && !press.needsPage).length
+  // A new version waits for a report without a name too. What the device tells the office, and what its own page says of the update, does not count it: a number
+  // that falls in the second the report arrives names the device, and on an own phone its person.
+  const versionNow = { running: appVersion, latest: updateSnapshot.latest, sending: queueSnapshot.sending, online, path: pathname, triedFor: updateSnapshot.triedFor }
+  const held = queued + keepsVersion(unsentNow)
+  const saidStep = updateStep({ ...versionNow, queued })
+  const step = updateStep({ ...versionNow, queued: held })
   useEffect(() => {
     void updater.check()
     const timer = window.setInterval(() => void updater.check(), VERSION_CHECK_MS)
@@ -568,7 +575,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     if (step === 'apply') updater.apply()
   }, [updater, step])
   // The reload brought the old version once more: a person at a screen at rest is told, and presses when they like.
-  const tellVersion = mayTakeByHand({ running: appVersion, latest: updateSnapshot.latest, queued, sending: queueSnapshot.sending, online, path: pathname, triedFor: updateSnapshot.triedFor })
+  const tellVersion = mayTakeByHand({ ...versionNow, queued: held })
   useEffect(() => sayNewVersion(tellVersion), [tellVersion])
 
   // The tablet's own state for the office (B-W2a-42): at start, when the queue empties or fills, and every few minutes.
@@ -1122,7 +1129,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     queue,
     queueSnapshot,
     shellQueue,
-    appUpdate: { ...updateSnapshot, step },
+    appUpdate: { ...updateSnapshot, step: saidStep },
   }
 
   // The red Help in the head of every window: a window covers the page's own.

@@ -131,7 +131,7 @@ export interface FrameModel {
   presses?: PressesSnapshot | null
   /** The report of an accident that the office has not got whole (tasks/incident/unsent.ts). */
   unsent?: UnsentShown | null
-  /** A page about help: nothing that waits stands above "Someone is hurt", the lines come after the page. */
+  /** A page about help. */
   helpFirst?: boolean
   aloneNotice?: { readonly notice: AloneNotice; readonly number: string } | null
   /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
@@ -310,6 +310,8 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       <FloorHelpButton label={t('frame.help')} hasPopup="dialog" expanded={Boolean(frame.helpOpen)} onPress={() => send({ type: 'help', open: true })} />
     )
   // Nobody is signed in: the languages stand open on the screen, so a person who cannot read this one needs one tap.
+  // Nothing that waits stands above the red button: on the pages about help, and where it stands because there is no network.
+  const redFirst = Boolean(frame.helpFirst || frame.hurtHere)
   const waits = frame.pad ? null : (
     <>
       {frame.presses ? <WaitingLines waiting={frame.presses.waiting} arrived={frame.presses.arrived} onOpen={(path) => send({ type: 'open-press', path })} /> : null}
@@ -420,7 +422,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         {frame.pad ? null : languages}
         <CallsHere strip={strip} notice={strip === null && frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null} covered={frame.idle?.warning ?? false} onStay={() => send({ type: 'stay' })} />
         {calls && !frame.pad ? <OwnHurtLines own={own} closed={ownClosed} number={calls.number} onOpen={(callId) => send({ type: 'call-own', callId })} onHelp={() => send({ type: 'help', open: true })} /> : null}
-        {frame.helpFirst ? null : waits}
+        {redFirst ? null : waits}
         {frame.leftHere ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">
             <span className="fw-floor-inline-icon" aria-hidden="true">
@@ -442,7 +444,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         {frame.asksAlarm ? <AskCard onAnswer={(yes) => send({ type: 'alarm-ask', yes })} /> : null}
         {frame.hurtHere ? <HurtHere model={frame.hurtHere} onPress={(another) => send({ type: 'hurt-here', another })} /> : null}
         {children}
-        {frame.helpFirst ? waits : null}
+        {redFirst ? waits : null}
         {frame.pad ? crew : null}
         {frame.pad ? languages : null}
       </div>

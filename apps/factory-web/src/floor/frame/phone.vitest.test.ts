@@ -97,9 +97,9 @@ describe('the head and the bar drawn', () => {
 
   it('a report or a press that waits stands above the page, but on the pages about help below it: nothing pushes "Someone is hurt" down', () => {
     const words = { locale: 'en' as const, messages: messagesFor('en', ['floor', 'floor-incident', 'floor-warehouse']) }
-    const at = (helpFirst: boolean) => {
+    const at = (helpFirst: boolean, hurtHere: { number: string; waits: null; failed: boolean } | null = null) => {
       const press = { key: 'k', person: 'w-1', what: 'delivery' as const, id: 'd', path: '/floor/receive', name: 'PO-1', body: {}, typed: {}, at: '2030-01-01T00:00:00Z' }
-      const model = { ...signedInFrame('tile.help'), helpFirst, presses: { waiting: [press], arrived: null }, unsent: { line: { what: 'report' as const, count: 1, id: 'key-1' }, arrived: null, opens: true } }
+      const model = { ...signedInFrame('tile.help'), helpFirst, hurtHere, presses: { waiting: [press], arrived: null }, unsent: { line: { what: 'report' as const, count: 1, id: 'key-1' }, arrived: null, opens: true } }
       const drawn = renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: model }, 'the page itself')))
       return ['the page itself', 'PO-1', 'Your report is not sent yet'].map((said) => drawn.indexOf(said))
     }
@@ -108,6 +108,9 @@ describe('the head and the bar drawn', () => {
       expect(Math.min(page!, press!, report!)).toBeGreaterThan(-1)
       expect([page! < press!, page! < report!], String(helpFirst)).toEqual([helpFirst, helpFirst])
     }
+    // And where the red button stands because Help does not open without a network.
+    const [page, press, report] = at(false, { number: '1122', waits: null, failed: false })
+    expect([page! < press!, page! < report!]).toEqual([true, true])
     expect(readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')).toContain('helpFirst: ABOUT_HELP.has(pathname)')
   })
 

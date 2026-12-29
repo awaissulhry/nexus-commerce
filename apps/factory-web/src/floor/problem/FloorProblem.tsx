@@ -6,7 +6,7 @@ import en from '../../../messages/en/floor-problem.json'
 import it from '../../../messages/it/floor-problem.json'
 import ur from '../../../messages/ur/floor-problem.json'
 import { dirOf, type FloorLocale } from '../../lib/i18n/locales'
-import { AGAIN_SOON_MS, answersNow, languageHere, loadAnew, numberNow } from './here'
+import { AGAIN_SOON_MS, answersNow, languageHere, holdsNow, loadAnew, numberNow } from './here'
 import './problem.css'
 
 /**
@@ -30,7 +30,7 @@ export function FloorProblem({ kind: asked, onRetry }: { readonly kind: 'broken'
   useEffect(() => {
     if (kind !== 'away') return
     let here = true
-    const look = () => void answersNow().then((answers) => (here && answers && !loadAnew(Date.now()) ? setHelpless(true) : undefined))
+    const look = () => void answersNow().then((answers) => (here && answers && !holdsNow() && !loadAnew(Date.now()) ? setHelpless(true) : undefined))
     look()
     const timer = window.setInterval(look, LOOK_EVERY_MS)
     return () => {

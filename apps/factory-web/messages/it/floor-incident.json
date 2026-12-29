@@ -214,8 +214,8 @@
     "refused": "L’ufficio non ha preso la tua segnalazione",
     "photoRefused": "L’ufficio non ha preso una foto della tua segnalazione",
     "text": {
-      "report": "Parte da sola appena c’è la rete, finché non esci.",
-      "photo": "Partono da sole appena c’è la rete, finché non esci.",
+      "report": "Parte da sola appena c’è la rete, finché non esci. Prima non chiudere l’app.",
+      "photo": "Partono da sole appena c’è la rete, finché non esci. Prima non chiudere l’app.",
       "refused": "Aprila: c’è scritto perché, e puoi mandarla di nuovo.",
       "photoRefused": "La segnalazione è arrivata."
     },

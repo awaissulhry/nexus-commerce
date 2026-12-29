@@ -7,7 +7,7 @@ import { FloorWordsProvider } from '../../../lib/floor-words/provider'
 import type { FloorLocale } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { uploadPhoto, type PhotoWay, type ReportAnswer } from './api'
+import { sendWithoutName, uploadPhoto, type PhotoWay, type ReportAnswer } from './api'
 import { EMPTY_DRAFT, type IncidentDraft, type ReportBody } from './model'
 import { AGAIN_MS, ARRIVED_MS, HANGS_MS, keepsVersion, KEEPS_VERSION_MS, leftBehind, lostByLoading, QUIET_MS, unsentLine, UnsentReports, type UnsentDeps } from './unsent'
 import { UnsentLines, type UnsentShown } from './view/UnsentLines'
@@ -33,6 +33,7 @@ const book = (how: Partial<{ [K in keyof UnsentDeps]: ReturnType<typeof vi.fn> }
   }
   return { deps, reports: new UnsentReports(deps as unknown as UnsentDeps, chance) }
 }
+const sent = (send: { readonly mock: { readonly calls: unknown[][] } }) => send.mock.calls.map((call) => call.slice(0, 2))
 const settle = () => vi.advanceTimersByTimeAsync(0)
 
 beforeEach(() => vi.useFakeTimers())
@@ -50,7 +51,7 @@ describe('a report without a name', () => {
     expect(deps.send).not.toHaveBeenCalled()
     reports.setContext(ANA, true)
     await settle()
-    expect(deps.send.mock.calls).toEqual([[body, 'key-1']])
+    expect(sent(deps.send)).toEqual([[body, 'key-1']])
     expect(deps.photo.mock.calls.map((call: unknown[]) => [call[0], call[2]])).toEqual([['id-INC-1', 'INC-1-photo-1.jpg']])
     expect(reports.getSnapshot()).toMatchObject({ reports: [], arrived: { person: ANA, number: 'INC-1' } })
     await vi.advanceTimersByTimeAsync(ARRIVED_MS)
@@ -116,7 +117,7 @@ describe('a report without a name', () => {
     await settle()
     expect(send).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(AGAIN_MS)
-    expect(send.mock.calls).toEqual([
+    expect(sent(send)).toEqual([
       [body, 'key-1'],
       [body, 'key-1'],
     ])
@@ -162,6 +163,42 @@ describe('a report without a name', () => {
     reports.add({ id: 'key-1', person: ANA, draft: draft(), body }, true)
     await vi.advanceTimersByTimeAsync(AGAIN_MS * 3)
     expect([deps.signedOut.mock.calls.length, deps.send.mock.calls.length, lostByLoading(reports.getSnapshot()).length]).toEqual([1, 1, 1])
+  })
+
+  it('a late "signed out" of the one before signs nobody else out, nor the same person who is back', async () => {
+    for (const next of [BEN, ANA]) {
+      const answers: ((value: unknown) => void)[] = []
+      const { deps, reports } = book({ send: vi.fn(() => new Promise((resolve) => answers.push(resolve))) })
+      reports.setContext(ANA, true)
+      reports.add({ id: 'key-1', person: ANA, draft: draft(), body }, true)
+      reports.setContext(null, true)
+      reports.setContext(next, true)
+      answers[0]!({ ok: false, problem: { kind: 'signedOut' } })
+      await settle()
+      expect([deps.signedOut.mock.calls.length, lostByLoading(reports.getSnapshot()).length], next).toEqual([0, 1])
+    }
+  })
+
+  it('the person changes while the small read before the report hangs: the report itself does not go in the time of the next one', async () => {
+    const asked: string[] = []
+    let read: () => void = () => undefined
+    const api = {
+      get: () => new Promise<void>((resolve) => (read = resolve)),
+      request: async (_method: string, path: string) => (asked.push(path), recorded().value),
+    } as unknown as ApiClient
+    const { reports } = book({ send: vi.fn((...call: Parameters<UnsentDeps['send']>) => sendWithoutName(api, ...call)) })
+    reports.setContext(ANA, true)
+    reports.add({ id: 'key-1', person: ANA, draft: draft(), body }, true)
+    reports.setContext(BEN, true)
+    read()
+    await settle()
+    expect(asked).toEqual([])
+    // The same person is back: also then not in that first second.
+    reports.setContext(ANA, true)
+    await vi.advanceTimersByTimeAsync(QUIET_MS.most)
+    read()
+    await settle()
+    expect(asked).toEqual(['/safety/floor/incidents'])
   })
 })
 
@@ -214,6 +251,30 @@ describe('the photos', () => {
     expect(reports.getSnapshot().reports).toEqual([])
   })
 
+  it('those of a report without a name wait too after a new sign-in: the office sees when each came', async () => {
+    const { deps, reports } = book({ photo: vi.fn(async () => silent()) }, () => 0)
+    reports.setContext(ANA, true)
+    reports.add({ id: 'key-1', person: ANA, draft: draft([photo('p1')]), body }, true)
+    await settle()
+    expect(deps.photo).toHaveBeenCalledTimes(1)
+    reports.setContext(null, true)
+    reports.setContext(ANA, true)
+    await vi.advanceTimersByTimeAsync(QUIET_MS.least - 1)
+    expect(deps.photo).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(deps.photo).toHaveBeenCalledTimes(2)
+  })
+
+  it('the office knows the report no more: it is asked once, and the photo is said to be refused', async () => {
+    const { deps, reports } = book({ read: vi.fn(async () => ({ ok: false, problem: { kind: 'notFound' } })) })
+    reports.setContext(ANA, true)
+    reports.add({ id: 'event-1', person: ANA, draft: draft([photo('p1')]), body: null }, true)
+    reports.show(null)
+    reports.queueSays(queue({ type: 'Incident', id: 'id-INC-1' }))
+    await vi.advanceTimersByTimeAsync(AGAIN_MS * 5)
+    expect([deps.read.mock.calls.length, deps.photo.mock.calls.length, unsentLine(reports.getSnapshot(), ANA)?.what]).toEqual([1, 0, 'photoRefused'])
+  })
+
   /** The office and its store: each request answers the next thing said. */
   const office = (script: { readonly announce?: string[]; readonly put?: (number | 'dies')[]; readonly complete?: string[] }) => {
     const asked: string[] = []
@@ -251,8 +312,11 @@ describe('the photos', () => {
     expect((await uploadPhoto(old.api, 'id-1', new Blob(['made-up']), 'a.jpg', way, () => true)).ok).toBe(true)
     expect(old.asked).toEqual(['announce p1', 'put 403', 'announce p1', 'put 200', 'complete'])
     const gone = office({})
-    expect((await uploadPhoto(gone.api, 'id-1', new Blob(['made-up']), 'a.jpg', { key: 'p2' }, () => false)).ok).toBe(false)
+    expect((await uploadPhoto(gone.api, 'id-1', new Blob(['made-up']), 'a.jpg', { key: 'p2' }, () => gone.asked.length === 0)).ok).toBe(false)
     expect(gone.asked).toEqual(['announce p2'])
+    // Gone before the first step: nothing goes at all.
+    expect((await uploadPhoto(gone.api, 'id-1', new Blob(['made-up']), 'a.jpg', { key: 'p3' }, () => false)).ok).toBe(false)
+    expect(gone.asked).toHaveLength(1)
   })
 })
 
@@ -274,11 +338,17 @@ describe('what would lose them', () => {
       'unsent.queueSays(queueSnapshot)',
       "window.addEventListener('beforeunload', ask)",
       'leavePage.holds(leaves)',
-      '+ keepsVersion(unsentNow)',
+      'const held = queued + keepsVersion(unsentNow)',
+      'mayTakeByHand({ ...versionNow, queued: held })',
       'secondsLeft: idle.secondsLeft, leaves }',
       'line: unsentLine(unsentNow, personHere)',
     ])
       expect(app, wired).toContain(wired)
+    // What the device tells the office, and its own page to whoever is signed in, counts none of them: a number that falls in that second names the device.
+    expect(app).toMatch(/const queued = [^\n]*needsPage\)\.length\n/)
+    expect(app).toContain('queuedNow.current = queued\n')
+    expect(app).toContain('step: saidStep }')
+    expect(app).toContain('const saidStep = updateStep({ ...versionNow, queued })')
     // On a shared tablet the page of the PIN says nothing: the next one would read that somebody reported.
     expect(app).toContain("(device?.device.mode === 'PHONE' ? lostByLoading(unsentNow).length : 0)")
     const page = readFileSync(new URL('./Incident.tsx', import.meta.url), 'utf8')
@@ -294,7 +364,7 @@ describe('the line on every page', () => {
 
   it('says what waits, in the language of the floor, and opens it; while a new one is written it opens nothing; else nothing stands there', () => {
     const line = { what: 'report', count: 1, id: 'key-1' } as const
-    expect(draw({ line, arrived: null, opens: true })).toMatch(/Your report is not sent yet.*as long as you stay signed in\..*Open/)
+    expect(draw({ line, arrived: null, opens: true })).toMatch(/Your report is not sent yet.*as long as you stay signed in\. Do not close the app before\..*Open/)
     expect(draw({ line: { ...line, count: 2 }, arrived: null, opens: false })).toMatch(/2 reports of yours are not sent yet(?!.*Open)/)
     expect(draw({ line: { ...line, what: 'refused' }, arrived: null, opens: true }, 'it')).toMatch(/non ha preso la tua segnalazione.*Aprila/)
     expect(draw({ line: { ...line, what: 'photo' }, arrived: null, opens: true }, 'ur')).toContain('تصاویر')
