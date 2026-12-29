@@ -21,6 +21,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
 import { systemContext } from '../../../platform/outbox/system'
+import { goodsFacts } from '../../payables/matching'
 import { deliveryTells } from './tell'
 
 /**
@@ -430,6 +431,9 @@ describe('leather', () => {
     const last = await press(order, { lines: [{ purchaseOrderLineId: order.lines[0], sum: { area: '61', hides: 1 } }] })
     expect(last).toMatchObject({ hides: 1, missing: [] })
     expect(await statusOf(order.id)).toBe('RECEIVED')
+    // Their invoice is held against the hides that came, never against the number of their square feet.
+    const facts = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => goodsFacts(client, newId(), order.lines[0]!))
+    expect(facts!.facts).toMatchObject({ orderUom: 'HIDE', orderedQuantity: '20.0000', received: '20.0000' })
     // It counts in stock with what was measured.
     expect(await admin(`SELECT sum("baseQuantity")::float8::text AS area, sum("hideCount")::int AS hides FROM "GoodsReceiptLine" WHERE "purchaseOrderLineId" = $1`, [order.lines[0]])).toEqual([{ area: '992', hides: 20 }])
   })

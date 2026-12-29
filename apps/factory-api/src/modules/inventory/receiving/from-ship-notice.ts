@@ -2,9 +2,9 @@ import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } fro
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import { receivesGoods } from '@nexus/factory-domain/inventory/receipts/rules'
+import { cameInOrderUnit, receivesGoods } from '@nexus/factory-domain/inventory/receipts/rules'
 import { blankText, differingLines, receivedPerLine, SHIP_NOTICE_LIMITS } from '@nexus/factory-domain/purchasing/ship-notices/rules'
-import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { dayOf } from '../../purchasing/store'
@@ -150,12 +150,15 @@ export async function markNoticeReceived(tools: CommandTools, noticeId: string, 
   const { tx, now } = tools
   const notice = (await readNotice(tx, noticeId))!
   const lines = await tx.shipNoticeLine.findMany({ where: { shipNoticeId: noticeId }, orderBy: { seq: 'asc' }, select: { id: true, seq: true, purchaseOrderLineId: true, quantity: true } })
-  const taken = await tx.goodsReceiptLine.findMany({ where: { receiptId }, select: { purchaseOrderLineId: true, baseQuantity: true, purchaseOrderLine: { select: { quantity: true, baseQuantity: true } } } })
+  const taken = await tx.goodsReceiptLine.findMany({ where: { receiptId }, select: { purchaseOrderLineId: true, quantity: true, uom: true, baseQuantity: true, hideCount: true, purchaseOrderLine: { select: { quantity: true, uom: true, baseQuantity: true } } } })
   const byOrderLine = new Map<string, string>()
   for (const line of taken) {
     if (!line.purchaseOrderLineId || !line.purchaseOrderLine) continue
-    const base = new Dec(line.purchaseOrderLine.baseQuantity.toString())
-    const inLineUnit = base.isZero() ? ZERO : new Dec(line.baseQuantity.toString()).times(line.purchaseOrderLine.quantity.toString()).dividedBy(base)
+    const order = line.purchaseOrderLine
+    const inLineUnit = cameInOrderUnit(
+      { quantity: line.quantity.toString(), uom: line.uom, baseQuantity: line.baseQuantity.toString(), hideCount: line.hideCount },
+      { quantity: order.quantity.toString(), uom: order.uom, baseQuantity: order.baseQuantity.toString() },
+    )
     byOrderLine.set(line.purchaseOrderLineId, new Dec(byOrderLine.get(line.purchaseOrderLineId) ?? '0').plus(inLineUnit).toFixed(4))
   }
   const received = receivedPerLine(lines.map((line) => ({ id: line.id, seq: line.seq, purchaseOrderLineId: line.purchaseOrderLineId, quantity: line.quantity.toString() })), byOrderLine)
