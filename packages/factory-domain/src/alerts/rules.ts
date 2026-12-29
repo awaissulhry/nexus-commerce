@@ -498,8 +498,9 @@ export function alertPhrase(kind: string, label: string, facts: unknown, today?:
     case 'JOB_FAILING': {
       const topic = JOB_TOPICS.find((entry) => entry === text('topic')) ?? 'UPKEEP'
       if (topic === 'UPDATE') {
-        const code = UPDATE_TROUBLES.find((entry) => entry === text('code') && entry !== 'STOPPED')
-        return code === 'DISK' ? { key: 'alerts.JOB_FAILING.UPDATE.DISK', params: { label, free: num('free'), need: num('need') } } : { key: `alerts.JOB_FAILING.UPDATE${code ? `.${code}` : ''}`, params: { label } }
+        const code = UPDATE_TROUBLES.find((entry) => entry === text('code'))
+        if (code === undefined || code === 'STOPPED') return { key: 'alerts.JOB_FAILING.UPDATE', params: { label } }
+        return code === 'DISK' ? { key: 'alerts.JOB_FAILING.UPDATE.DISK', params: { label, free: num('free'), need: num('need') } } : { key: `alerts.JOB_FAILING.UPDATE.${code}`, params: { label } }
       }
       if (topic === 'BACKUP' && text('state') === 'damaged') return { key: 'alerts.JOB_FAILING.BACKUP.DAMAGED', params: { label } }
       return { key: `alerts.JOB_FAILING.${topic}`, params: { label } }

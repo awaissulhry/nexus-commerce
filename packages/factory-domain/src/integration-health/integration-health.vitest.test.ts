@@ -4,7 +4,7 @@ import { EVENT_CATALOGUE } from '../events/catalogue'
 import { dismissReasonProblem, errorKeyOf, fixPlaceOf, reasonCodeOf, reasonTextOf, retryHeldOf } from './errors'
 import { events } from './events'
 import { CronScheduleError, faultOf, illnessOf, jobStateOf, missedTickOf, nextRunOf, parseCron, partErrorOf, runErrorOf, runNowHeldOf, runNowKeyOf, sharedErrorOf, tickKeyOf, topicOfJob, STUCK_AFTER_MS } from './jobs'
-import { backupIll, backupStateOf } from './backup'
+import { backupIll, backupStateOf, type BackupNote } from './backup'
 import { updateStateOf } from './server-update'
 import { INTEGRATION_HEALTH_PERMISSIONS } from './permissions'
 
@@ -187,7 +187,7 @@ describe('the nightly copy, by the note of the server’s script', () => {
   const now = new Date('2026-11-16T08:00:00Z')
   const hours = (n: number) => new Date(now.getTime() - n * 3_600_000)
   const note = { setUpAt: hours(900), finishedAt: hours(10), bytes: 1, copies: 1, copiesDone: 1, copiedAt: hours(10), checkedAt: null, damaged: false }
-  const say = (over: Partial<typeof note> | { finishedAt: null } | { copiedAt: null }) => backupStateOf({ ...note, ...over }, now)
+  const say = (over: Partial<BackupNote>) => backupStateOf({ ...note, ...over }, now)
 
   it('a missed night is told the same day, so is one that did not leave this machine, and damage at once; no other place set up is not', () => {
     expect([say({}), say({ finishedAt: hours(35) }), say({ finishedAt: hours(37) })]).toEqual(['ok', 'ok', 'late'])
