@@ -9,6 +9,7 @@ import {
   ADD_ROW_KEY,
   AGREED_ADD_ROW_PX,
   AGREED_ROW_PX,
+  AGREED_PHONE_PX,
   AGREED_WAITS_ROW_PX,
   NO_CHOICE_TOAST,
   NS,
@@ -604,7 +605,11 @@ describe('owr-s4-15a — look round 3 (K12 shut card, K13 lines and heads, K14 f
   })
 
   it('K13: the heads row 40 px and the strip 30 px (v2.css:436, :438), as the Prices sheet', () => {
-    expect(grid).toContain('headerHeight={SHEET_HEAD_PX}')
+    // On a phone the field of a step is 44 px high: its row has the room for it.
+    expect(grid).toContain('headerHeight={phone ? AGREED_PHONE_PX.head : SHEET_HEAD_PX}')
+    expect(AGREED_PHONE_PX.head).toBeGreaterThanOrEqual(44 + 8)
+    // Word, field, which price counts, and the yes: 127 px, measured at 390 and 320.
+    expect(AGREED_PHONE_PX.waits).toBeGreaterThanOrEqual(127 + 4)
     expect(grid).toContain('groupHeaderHeight={SHEET_STRIP_PX}')
   })
 
