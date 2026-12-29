@@ -396,7 +396,7 @@ export async function createFile(caller: CommandCaller, body: CreateBody, key: s
   const context = officeOf(caller)
   const actor = actorOf(context)
   const style = await caller.withClient((db) => readStyle(db, body.styleId).catch(() => null))
-  if (!style || !can(actor, TECHFILES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, TECHFILES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // B-PR-10
+  if (!style || !can(actor, TECHFILES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, TECHFILES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.') // B-PR-10
   // One live file per style: said first, before anything else is asked of the person.
   const live = await caller.withClient((db) => db.technicalFile.findFirst({ where: { styleId: style.id, status: { not: 'ARCHIVED' } }, select: { number: true, status: true } }))
   if (live) throw new ConflictError(`Style ${style.code} has technical file ${live.number} (${live.status}): one live file per style. Open that one.`, `Il modello ${style.code} ha già il fascicolo tecnico ${live.number}: ne ha uno solo in uso. Apri quello.`)
@@ -672,7 +672,7 @@ export async function editItem(caller: CommandCaller, fileId: string, itemId: st
         const { tx, now, audit } = tools
         const file = await lockedFile(tx, context, fileId)
         const before = await tx.technicalFileItem.findUnique({ where: { id: itemId }, select: ITEM_SELECT })
-        if (!before || before.technicalFileId !== fileId) throw new NotFoundError('Item not found.', 'Voce non trovata.')
+        if (!before || before.technicalFileId !== fileId) throw new NotFoundError('Item not found.')
         if (file.status !== 'OPEN') throw OPEN_ONLY(file)
         const touched = body.recordType !== undefined || body.recordId !== undefined || body.fileId !== undefined
         let evidence = { recordType: before.recordType, recordId: before.recordId, fileId: before.fileId }
@@ -733,7 +733,7 @@ export async function removeItem(caller: CommandCaller, fileId: string, itemId: 
         const file = await lockedFile(tx, context, fileId)
         await tx.$queryRaw`SELECT id FROM "TechnicalFileItem" WHERE id = ${itemId}::uuid FOR UPDATE`
         const row = await tx.technicalFileItem.findUnique({ where: { id: itemId }, select: ITEM_SELECT })
-        if (!row || row.technicalFileId !== fileId) throw new NotFoundError('Item not found.', 'Voce non trovata.')
+        if (!row || row.technicalFileId !== fileId) throw new NotFoundError('Item not found.')
         if (row.version !== version) throw new ConflictError(`This item changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, 'Questa voce è cambiata da quando l’hai letta: ricarica la pagina.')
         if (file.status !== 'OPEN') throw OPEN_ONLY(file)
         await tx.technicalFileItem.delete({ where: { id: itemId } })

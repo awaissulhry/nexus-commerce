@@ -199,7 +199,7 @@ export async function createMarket(caller: CommandCaller, body: CreateBody, key:
         async (tools) => {
           const { tx, now, audit } = tools
           if (await tx.marketProfile.findFirst({ where: { code: body.code }, select: { id: true } })) throw new ConflictError(takenWords(body.code))
-          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
+          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
           const id = newId()
           const row = await tx.marketProfile.create({
             data: {

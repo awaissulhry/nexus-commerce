@@ -75,7 +75,7 @@ export async function readFile(db: Reader, actor: Actor, fileId: string): Promis
 
 export async function readStyle(db: Reader, styleId: string): Promise<StyleRow> {
   const style = await db.style.findUnique({ where: { id: styleId }, select: STYLE_SELECT })
-  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
+  if (!style) throw new NotFoundError('Style not found.')
   return style
 }
 

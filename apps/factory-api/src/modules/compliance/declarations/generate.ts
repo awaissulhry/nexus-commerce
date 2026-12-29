@@ -327,7 +327,7 @@ export async function writableDraft(db: Reader, context: OfficeContext, document
 /** The composition of a draft from today's records: an original's, or a translation's on its original's points. */
 export async function recompose(db: Reader, row: DocumentRow, day: BusinessDate, signatoryFrom?: DocumentRow | null) {
   const style = await db.style.findUnique({ where: { id: row.styleId }, select: STYLE_SELECT })
-  if (!style) throw new NotFoundError('The style is gone.', 'Il modello non c’è più.')
+  if (!style) throw new NotFoundError('The style is gone.')
   const revision: RevisionRow = await readRevision(db, row.styleId, row.revision)
   const original = row.translationOfId ? await db.complianceDocument.findUnique({ where: { id: row.translationOfId }, select: DOCUMENT_SELECT }) : null
   const signatory = signatoryOf(signatoryFrom ?? original ?? row)

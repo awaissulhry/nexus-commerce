@@ -230,7 +230,7 @@ export async function leafletBatches(caller: CommandCaller, query: { readonly wo
         ? await db.workOrder.findFirst({ where: { AND: [reach, { id: query.workOrderId }] }, select: { id: true, number: true, batchNumber: true, styleId: true, styleRevisionId: true } })
         : null
       : null
-    if (query.workOrderId && !order) throw new NotFoundError('There is no such work order.', 'Questo ordine di lavoro non esiste.')
+    if (query.workOrderId && !order) throw new NotFoundError('There is no such work order.')
     const style = await readVisibleStyle(db, context, order?.styleId ?? query.styleId!)
     const revision = order?.styleRevisionId ? await db.styleRevision.findUnique({ where: { id: order.styleRevisionId }, select: { revision: true } }) : null
     const batchNumber = order ? order.batchNumber : query.batchNumber!.trim()

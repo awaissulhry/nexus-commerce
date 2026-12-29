@@ -60,7 +60,7 @@ async function clearDefault(tools: CommandTools, companyId: string, keep: string
 /** GET /quality/aql/profiles */
 export async function readProfiles(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly active?: 'true' | 'false' | undefined }) {
   const context = officeOf(caller)
-  if (query.companyId && !mayView(context, query.companyId)) throw new NotFoundError('Company not found.', 'La società non si trova.')
+  if (query.companyId && !mayView(context, query.companyId)) throw new NotFoundError('Company not found.')
   return caller.withClient(async (client) => {
     const rows = await client.aqlProfile.findMany({
       where: { AND: [scopeWhere(actorOf(context), QUALITY_AQL_VIEW, { company: 'companyId' }), query.companyId ? { companyId: query.companyId } : {}, query.active ? { active: query.active === 'true' } : {}] },
@@ -98,7 +98,7 @@ const levelIn = (text: string | undefined): string | undefined => (text === unde
 export async function createProfile(caller: CommandCaller, body: CreateProfileBody, idempotencyKey?: string): Promise<{ profile: ProfileView; previousDefaultId: string | null }> {
   const context = officeOf(caller)
   const company = isUuid(body.companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: body.companyId }, select: { id: true } })) : null
-  if (!company || !mayView(context, body.companyId)) throw new NotFoundError('Company not found.', 'La società non si trova.')
+  if (!company || !mayView(context, body.companyId)) throw new NotFoundError('Company not found.')
   assertManage(context, body.companyId)
   const code = body.code.trim().toUpperCase()
   const draft = { ...body, code, inspectionLevel: levelIn(body.inspectionLevel) }

@@ -282,7 +282,7 @@ export async function editDefect(caller: CommandCaller, defectId: string, body: 
   const context = officeOf(caller)
   assertManage(context)
   const before = await caller.withClient((client) => readRow(client, defectId))
-  if (!before) throw new NotFoundError('Defect code not found.', 'Difetto non trovato.')
+  if (!before) throw new NotFoundError('Defect code not found.')
   const problems = defectDraftProblems(body, { isCategory: before.parentId === null, creating: false })
   if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
   const { result } = await command(
@@ -328,11 +328,11 @@ export async function deleteDefect(caller: CommandCaller, defectId: string, quer
   const context = officeOf(caller)
   assertManage(context)
   const before = await caller.withClient((client) => readRow(client, defectId))
-  if (!before) throw new NotFoundError('Defect code not found.', 'Difetto non trovato.')
+  if (!before) throw new NotFoundError('Defect code not found.')
   const { result } = await command(caller, { name: 'quality.deleteDefect', idempotencyKey, input: { defectId, ...query } }, async (tools) => {
     const { tx } = tools
     const [locked] = await tx.$queryRaw<{ version: number }[]>`SELECT "version" FROM "DefectCode" WHERE "id" = ${before.id}::uuid FOR UPDATE`
-    if (!locked) throw new NotFoundError('Defect code not found.', 'Difetto non trovato.')
+    if (!locked) throw new NotFoundError('Defect code not found.')
     if (locked.version !== query.version) throw new StaleVersionError('DefectCode', before.id, locked.version, query.version)
     const current = (await readRow(tx, before.id))!
     const uses = await usesOf(tx, current)

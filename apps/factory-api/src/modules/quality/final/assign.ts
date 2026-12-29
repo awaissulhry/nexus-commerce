@@ -94,7 +94,7 @@ export async function listInspectors(caller: CommandCaller, query: { readonly si
   const ids = (query.workOrderIds ?? '').split(',').map((id) => id.trim()).filter(isUuid).slice(0, 50)
   return caller.withClient(async (db) => {
     const site = isUuid(query.siteId) ? await db.site.findUnique({ where: { id: query.siteId }, select: { id: true, companyId: true } }) : null
-    if (!site || !can(actor, 'quality.inspections.view', { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
+    if (!site || !can(actor, 'quality.inspections.view', { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
     const scope = { companyId: site.companyId, siteId: site.id }
     if (!can(actor, QUALITY_INSPECTIONS_RECORD, scope)) throw new ForbiddenError('Assigning an inspector needs the right to record inspections at its site.', 'Per assegnare un ispettore serve il permesso di registrare ispezioni nel suo stabilimento.')
     const orders = ids.length ? await db.workOrder.findMany({ where: { id: { in: ids }, siteId: site.id }, select: { id: true, number: true } }) : []
@@ -162,7 +162,7 @@ export async function assignInspections(caller: CommandCaller, body: AssignBody,
       await tx.$queryRaw`SELECT "id" FROM "Inspection" WHERE "id" = ${entry.id}::uuid FOR UPDATE`
       const row = await readInspection(tx, entry.id)
       // B-PR-06: the brand wall too (another customer's inspection is not found, as an unknown one).
-      if (!row || !can(actorOf(context), 'quality.inspections.view', { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, 'quality.inspections.view', row))) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
+      if (!row || !can(actorOf(context), 'quality.inspections.view', { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, 'quality.inspections.view', row))) throw new NotFoundError('Inspection not found.')
       if (!can(actorOf(context), QUALITY_INSPECTIONS_RECORD, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_RECORD, row))) throw new ForbiddenError("Assigning an inspector needs the right to record inspections over the inspection's company and site.", 'Per assegnare un ispettore serve il permesso di registrare ispezioni per la società e lo stabilimento dell’ispezione.')
       if (row.version !== entry.version) throw new StaleVersionError('Inspection', row.id, row.version, entry.version)
       const order = await tx.workOrder.findUnique({ where: { id: row.workOrderId }, select: { number: true, /* B-PR-09 */ partyId: true } })

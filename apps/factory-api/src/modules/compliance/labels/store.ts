@@ -141,13 +141,13 @@ export function factsOf(row: TemplateRow): LabelTemplateFacts {
 /** A template the caller may view, or not found. */
 export async function readTemplate(caller: CommandCaller, templateId: string): Promise<TemplateRow> {
   const context = officeOf(caller)
-  if (!isUuid(templateId)) throw new NotFoundError('Label not found.', 'Etichetta non trovata.')
+  if (!isUuid(templateId)) throw new NotFoundError('Label not found.')
   const row = await caller.withClient((client) => client.labelTemplate.findUnique({ where: { id: templateId }, select: TEMPLATE_SELECT }))
-  if (!row || !can(actorOf(context), LABELS_VIEW, { companyId: row.companyId })) throw new NotFoundError('Label not found.', 'Etichetta non trovata.')
+  if (!row || !can(actorOf(context), LABELS_VIEW, { companyId: row.companyId })) throw new NotFoundError('Label not found.')
   // fix-pr-8 (the brand wall): the label of another customer's private-label style, or naming it as the maker, is that customer's.
-  if (!can(actorOf(context), LABELS_VIEW, { partyId: row.makerPartyId })) throw new NotFoundError('Label not found.', 'Etichetta non trovata.')
+  if (!can(actorOf(context), LABELS_VIEW, { partyId: row.makerPartyId })) throw new NotFoundError('Label not found.')
   const brand = row.styleId ? await caller.withClient((client) => client.style.findUnique({ where: { id: row.styleId! }, select: { brandPartyId: true } })) : null
-  if (brand && !can(actorOf(context), LABELS_VIEW, { partyId: brand.brandPartyId })) throw new NotFoundError('Label not found.', 'Etichetta non trovata.')
+  if (brand && !can(actorOf(context), LABELS_VIEW, { partyId: brand.brandPartyId })) throw new NotFoundError('Label not found.')
   return row
 }
 
@@ -196,7 +196,7 @@ export async function findStyle(client: Reader, styleId: string | null): Promise
 /** A style the caller may view here (LABELS_VIEW over its company), or not found. */
 export async function readVisibleStyle(client: Reader, context: RequestContext, styleId: string): Promise<StyleRow> {
   const style = isUuid(styleId) ? await findStyle(client, styleId) : null
-  if (!style || !can(actorOf(context), LABELS_VIEW, { companyId: style.companyId }) || !can(actorOf(context), LABELS_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // fix-pr-8: by brand too
+  if (!style || !can(actorOf(context), LABELS_VIEW, { companyId: style.companyId }) || !can(actorOf(context), LABELS_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.') // fix-pr-8: by brand too
   return style
 }
 
@@ -284,7 +284,7 @@ export function templateView(row: TemplateRow, style: StyleRow | null, today: Bu
 /** The template with its other revisions and who uses it (SCR-053's record). */
 export async function templateDetail(client: Reader, context: RequestContext, templateId: string, now: Date = clock.now()): Promise<TemplateDetail> {
   const row = await client.labelTemplate.findUnique({ where: { id: templateId }, select: TEMPLATE_SELECT })
-  if (!row) throw new NotFoundError('Label not found.', 'Etichetta non trovata.')
+  if (!row) throw new NotFoundError('Label not found.')
   const style = await findStyle(client, row.styleId)
   const revisions = await client.labelTemplate.findMany({ where: { code: row.code }, select: { id: true, revision: true, status: true, version: true, updatedAt: true }, orderBy: { revision: 'asc' } })
   return {

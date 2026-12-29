@@ -35,7 +35,7 @@ const fourEyesOf = (row: Row): FourEyesRow | null => (row ? { releaseFourEyes: (
 async function assertCompany(caller: CommandCaller, companyId: string): Promise<void> {
   const context = officeOf(caller)
   const row = isUuid(companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } })) : null
-  if (!row || !(can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
+  if (!row || !(can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.')
 }
 
 async function ruleView(db: Reader, tenantId: string, companyId: string | null) {

@@ -83,7 +83,7 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
   const base = input.path ?? 'body'
   const at = (index: number, field?: string) => `${base}/lines/${index}${field ? `/${field}` : ''}`
   const code = await dispositionCodeOf(tx, input.dispositionCodeId)
-  if (!code) throw new NotFoundError('Disposition code not found.', 'Destinazione non trovata.')
+  if (!code) throw new NotFoundError('Disposition code not found.')
   if (!code.active) throw new ConflictError(`Disposition ${code.code} is inactive: pick an active one.`, `La destinazione ${code.code} non è attiva: scegline una attiva.`)
   const move = code.stockMoveReason as DispositionMove | null
   const action = { outcome: code.outcome as DispositionOutcome, stockMoveReason: move, followUp: code.followUp as DispositionFollowUp | null, reinspection: code.reinspection }
@@ -97,7 +97,7 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
   if (!input.note.trim()) throw new ValidationError('Say why, in words.', [{ path: `${base}/note`, ...inWords('The moves keep the reason.', 'Il motivo resta scritto sui movimenti.') }], 'Scrivi il motivo.')
 
   const site = await tx.site.findUnique({ where: { id: input.siteId }, select: { id: true, companyId: true } })
-  if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
+  if (!site) throw new NotFoundError('Site not found.')
   let toLocationId: string | null = null
   let workOrderId: string | null = null
   if (move === 'TRANSFER') {

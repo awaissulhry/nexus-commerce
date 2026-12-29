@@ -99,7 +99,7 @@ const auditedVersion = (row: VersionDbRow, checks?: readonly CheckContent[]) => 
 /** The version row, locked, at the version the caller read. */
 async function lockVersion(tx: Tools['tx'], plan: Pick<PlanDbRow, 'id'>, versionId: string, expected: number): Promise<VersionDbRow> {
   const [locked] = await tx.$queryRaw<{ version: number }[]>`SELECT "version" FROM "InspectionPlanVersion" WHERE "id" = ${versionId}::uuid AND "planId" = ${plan.id}::uuid FOR UPDATE`
-  if (!locked) throw new NotFoundError('Plan version not found.', 'Versione del piano non trovata.')
+  if (!locked) throw new NotFoundError('Plan version not found.')
   if (locked.version !== expected) throw new StaleVersionError('InspectionPlanVersion', versionId, locked.version, expected)
   return (await tx.inspectionPlanVersion.findUnique({ where: { id: versionId }, select: VERSION_COLUMNS }))!
 }
@@ -241,7 +241,7 @@ export async function createPlan(caller: CommandCaller, body: CreatePlanBody, id
     }
     if (start.kind === 'COPY') {
       const source = await db.inspectionPlanVersion.findUnique({ where: { id: start.versionId }, select: VERSION_COLUMNS })
-      if (!source || !mayView(context, source.companyId)) throw new NotFoundError('The version to copy was not found.', 'La versione da copiare non si trova.')
+      if (!source || !mayView(context, source.companyId)) throw new NotFoundError('The version to copy was not found.')
       const checks = (await readChecks(db, [source.id])).map(contentOfCheck)
       const sampling = samplingOf(source)
       // Another company's profile is not this company's: the copy takes the one that applies.

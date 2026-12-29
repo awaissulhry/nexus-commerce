@@ -113,7 +113,7 @@ export async function listPlans(caller: CommandCaller, query: ListQuery): Promis
 
 export async function readStarter(caller: CommandCaller, query: { readonly companyId: string }) {
   const context = officeOf(caller)
-  if (!mayView(context, query.companyId)) throw new NotFoundError('Company not found.', 'La società non si trova.')
+  if (!mayView(context, query.companyId)) throw new NotFoundError('Company not found.')
   return caller.withClient(async (client) => {
     const taken = new Set((await client.inspectionPlan.findMany({ where: { companyId: query.companyId }, select: { code: true } })).map((row) => row.code))
     const missing = new Set(missingStarterPlans(taken).map((plan) => plan.code))
@@ -142,7 +142,7 @@ export async function planRecordIn(db: Db, context: OfficeContext, planId: strin
   const approved = versions.find((row) => row.status === 'APPROVED') ?? null
   const draft = versions.find((row) => row.status === 'DRAFT') ?? null
   const current = draft ?? approved ?? versions[0]
-  if (!current) throw new NotFoundError('This plan has no version.', 'Questo piano non ha versioni.')
+  if (!current) throw new NotFoundError('This plan has no version.')
   const facts = await versionFacts(db, versions, draft?.id ?? null, recordWallsOf(context))
   const editors = await editorsOf(db, draft ? [draft.id] : [])
   const names = await userNames(db, [plan.ownerId, ...versions.flatMap((row) => [row.authorId, row.approvedById, row.retiredById]), facts.submitted?.by])
@@ -269,9 +269,9 @@ export async function readFrozenVersion(caller: CommandCaller, versionId: string
   return caller.withClient(async (client) => {
     const db = client as unknown as Db
     const version = isUuid(versionId) ? await db.inspectionPlanVersion.findUnique({ where: { id: versionId }, select: VERSION_COLUMNS }) : null
-    if (!version) throw new NotFoundError('Plan version not found.', 'Versione del piano non trovata.')
+    if (!version) throw new NotFoundError('Plan version not found.')
     const plan = await db.inspectionPlan.findUnique({ where: { id: version.planId }, select: PLAN_COLUMNS })
-    if (!plan) throw new NotFoundError('Plan version not found.', 'Versione del piano non trovata.')
+    if (!plan) throw new NotFoundError('Plan version not found.')
     // Not versionFacts: the floor reads no person (User) and no record counts, only the checks and the profile.
     const checks = await readChecks(db, [version.id])
     const profiles = await profilesOf(db, [version.aqlProfileId])

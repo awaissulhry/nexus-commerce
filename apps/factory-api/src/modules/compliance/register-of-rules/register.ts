@@ -55,7 +55,7 @@ export async function getEntry(request: FastifyRequest, standardId: string) {
   const now = rulesClock().now()
   return request.withClient(async (db) => {
     const row = await db.regulationOrStandard.findUnique({ where: { id: standardId }, select: ENTRY_SELECT })
-    if (!row) throw new NotFoundError('There is no such entry in the register.', 'Questa voce non è nel registro.')
+    if (!row) throw new NotFoundError('There is no such entry in the register.')
     const [entry] = await entryViews(db, [row], actor)
     const certificates = citing(await visibleCertificates(db, actor), row)
     const styles = await stylesCovered(db, certificates.map((certificate) => certificate.id), actor) // fix-pr-8
@@ -258,7 +258,7 @@ export async function deleteEntry(caller: CommandCaller, standardId: string, ver
         async ({ tx, audit, emit }) => {
           await tx.$queryRaw`SELECT id FROM "RegulationOrStandard" WHERE id = ${standardId}::uuid FOR UPDATE`
           const row = await tx.regulationOrStandard.findUnique({ where: { id: standardId }, select: ENTRY_SELECT })
-          if (!row) throw new NotFoundError('There is no such entry in the register.', 'Questa voce non è nel registro.')
+          if (!row) throw new NotFoundError('There is no such entry in the register.')
           if (row.version !== version) throw new ConflictError(`This entry changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, 'Questa voce è cambiata da quando l’hai letta: ricarica la pagina.')
           const label = standardLabel(row.code, row.edition)
           const certificates = (await tx.certificate.findMany({ select: CERTIFICATE_REF })).filter((certificate) => namesEntry(certificate.standard, row))

@@ -115,7 +115,7 @@ export async function listAlertRules(caller: CommandCaller, query: { readonly co
   const context = officeOf(caller)
   const actor = actorOf(context)
   const companyId = query.companyId ?? null
-  if (companyId !== null && (!isUuid(companyId) || !can(actor, QUALITY_RULES_VIEW, { companyId }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
+  if (companyId !== null && (!isUuid(companyId) || !can(actor, QUALITY_RULES_VIEW, { companyId }))) throw new NotFoundError('Company not found.')
   return caller.withClient(async (db) => {
     const now = new Date()
     const all = (await db.qualityAlertRule.findMany({ select: RULE_COLUMNS, take: 1000 })) as unknown as RuleRow[]
@@ -154,7 +154,7 @@ async function assertRole(caller: CommandCaller, roleId: string | null): Promise
 async function readRule(caller: CommandCaller, ruleId: string): Promise<RuleRow> {
   const row = isUuid(ruleId) ? ((await caller.withClient((db) => db.qualityAlertRule.findUnique({ where: { id: ruleId }, select: RULE_COLUMNS }))) as unknown as RuleRow | null) : null
   const context = officeOf(caller)
-  if (!row || (row.companyId !== null && !can(actorOf(context), QUALITY_RULES_VIEW, { companyId: row.companyId }))) throw new NotFoundError('Alert rule not found.', 'Regola di avviso non trovata.')
+  if (!row || (row.companyId !== null && !can(actorOf(context), QUALITY_RULES_VIEW, { companyId: row.companyId }))) throw new NotFoundError('Alert rule not found.')
   return row
 }
 
@@ -237,7 +237,7 @@ export async function editAlertRule(caller: CommandCaller, ruleId: string, body:
   await command(caller, { name: 'quality.alertRules.edit', idempotencyKey, input: { ruleId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const [locked] = await tx.$queryRaw<{ version: number }[]>`SELECT "version" FROM "QualityAlertRule" WHERE "id" = ${ruleId}::uuid FOR UPDATE`
-    if (!locked) throw new NotFoundError('Alert rule not found.', 'Regola di avviso non trovata.')
+    if (!locked) throw new NotFoundError('Alert rule not found.')
     if (locked.version !== body.version) throw new StaleVersionError('QualityAlertRule', ruleId, locked.version, body.version)
     const data = { audience: draft.audience, roleId: draft.roleId, withinMinutes: draft.withinMinutes, daysBefore: sortedDays(draft.daysBefore), channels: [...draft.channels], enabled: body.enabled ?? current.enabled }
     await tx.qualityAlertRule.update({ where: { id: ruleId }, data: { ...data, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
@@ -262,7 +262,7 @@ export async function deleteAlertRule(caller: CommandCaller, ruleId: string, que
   await command(caller, { name: 'quality.alertRules.delete', idempotencyKey, input: { ruleId, version: query.version } }, async (tools) => {
     const { tx } = tools
     const [locked] = await tx.$queryRaw<{ version: number }[]>`SELECT "version" FROM "QualityAlertRule" WHERE "id" = ${ruleId}::uuid FOR UPDATE`
-    if (!locked) throw new NotFoundError('Alert rule not found.', 'Regola di avviso non trovata.')
+    if (!locked) throw new NotFoundError('Alert rule not found.')
     if (locked.version !== query.version) throw new StaleVersionError('QualityAlertRule', ruleId, locked.version, query.version)
     await tx.qualityAlertRule.delete({ where: { id: ruleId }, select: { id: true } })
     tools.audit({ recordType: 'QualityAlertRule', recordId: ruleId, companyId: current.companyId, before: { event: current.event, audience: current.audience, roleId: current.roleId, withinMinutes: current.withinMinutes, daysBefore: current.daysBefore, channels: current.channels, enabled: current.enabled } })

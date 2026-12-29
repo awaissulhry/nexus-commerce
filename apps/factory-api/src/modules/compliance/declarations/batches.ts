@@ -168,10 +168,10 @@ export async function recordBatch(caller: CommandCaller, body: RecordBody, idemp
       ? await db.workOrder.findUnique({ where: { id: body.workOrderId }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true, styleId: true, batchNumber: true, styleRevisionId: true } })
       : null
     // B-PR-10: another customer's work order or shipment is not found (as an unknown id).
-    if (body.workOrderId && (!order || !mayRead(context, order.companyId) || !reachesWorkOrder(actorOf(context), DECLARATIONS_VIEW, order))) throw new NotFoundError('There is no such work order.', 'Questo ordine di lavoro non esiste.')
+    if (body.workOrderId && (!order || !mayRead(context, order.companyId) || !reachesWorkOrder(actorOf(context), DECLARATIONS_VIEW, order))) throw new NotFoundError('There is no such work order.')
     const frozen = order?.styleRevisionId ? await db.styleRevision.findUnique({ where: { id: order.styleRevisionId }, select: { revision: true } }) : null
     const shipment = body.shipmentId && isUuid(body.shipmentId) ? await db.shipment.findUnique({ where: { id: body.shipmentId }, select: { id: true, number: true, status: true, companyId: true, partyId: true } }) : null
-    if (body.shipmentId && (!shipment || !mayRead(context, shipment.companyId) || !can(actorOf(context), DECLARATIONS_VIEW, { companyId: shipment.companyId, partyId: shipment.partyId }))) throw new NotFoundError('There is no such shipment.', 'Questa spedizione non esiste.')
+    if (body.shipmentId && (!shipment || !mayRead(context, shipment.companyId) || !can(actorOf(context), DECLARATIONS_VIEW, { companyId: shipment.companyId, partyId: shipment.partyId }))) throw new NotFoundError('There is no such shipment.')
     const carries = shipment && order ? (await db.shipmentLine.count({ where: { shipmentId: shipment.id, workOrderId: order.id } })) > 0 : null
     // B-W2b-288 (FU2:04): this batch recorded with this document before (while it was in force).
     const batchAsked = order?.batchNumber ?? body.batchNumber?.trim() ?? null
@@ -221,7 +221,7 @@ export async function recordBatch(caller: CommandCaller, body: RecordBody, idemp
 export async function visibleShipment(db: Reader, context: OfficeContext, shipmentId: string): Promise<ShipmentHeader> {
   const shipment = await readShipment(db as Parameters<typeof readShipment>[0], shipmentId)
   // B-PR-10: another customer's shipment is not found (as an unknown id).
-  if (!shipment || !mayRead(context, shipment.companyId) || !can(actorOf(context), DECLARATIONS_VIEW, { companyId: shipment.companyId, partyId: shipment.partyId })) throw new NotFoundError('There is no such shipment.', 'Questa spedizione non esiste.')
+  if (!shipment || !mayRead(context, shipment.companyId) || !can(actorOf(context), DECLARATIONS_VIEW, { companyId: shipment.companyId, partyId: shipment.partyId })) throw new NotFoundError('There is no such shipment.')
   return shipment
 }
 

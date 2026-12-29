@@ -89,9 +89,9 @@ export interface LabelRulesAnswer {
 /** The checks of a label for a market, read with the caller's client inside its own command. */
 export async function labelRulesFor(db: Reader, question: LabelRulesQuestion): Promise<LabelRulesAnswer> {
   const template = await db.labelTemplate.findUnique({ where: { id: question.labelTemplateId }, select: TEMPLATE_SELECT })
-  if (!template) throw new NotFoundError('Label not found.', 'Etichetta non trovata.')
+  if (!template) throw new NotFoundError('Label not found.')
   const style = await db.style.findUnique({ where: { id: question.styleId }, select: RULE_STYLE_SELECT })
-  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
+  if (!style) throw new NotFoundError('Style not found.')
   const order = question.workOrderId ? await db.workOrder.findUnique({ where: { id: question.workOrderId }, select: { id: true, number: true, companyId: true, batchNumber: true, releasedAt: true } }) : null
   const market = question.marketCode ? await db.marketProfile.findFirst({ where: { code: question.marketCode }, select: MARKET_SELECT }) : null
   if (question.marketCode && !market) throw new NotFoundError(`There is no market ${question.marketCode}.`, `Il mercato ${question.marketCode} non esiste.`)

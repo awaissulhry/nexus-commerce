@@ -97,7 +97,7 @@ export const substancesImportAdapter = Object.freeze({
       const issues: { column?: string; message: string }[] = []
       const added = row.values.svhcAddedOn
       if (typeof added === 'string' && (await versionOfDay(client, added)) === undefined) {
-        issues.push({ column: 'svhcAddedOn', message: `No Candidate List version of ${added} is recorded: record it first (Substance list › Candidate List versions).` })
+        issues.push({ column: 'svhcAddedOn', ...inWords(`No Candidate List version of ${added} is recorded: record it first (Substance list › Candidate List versions).`, `La versione ${added} dell’elenco SVHC non è registrata: prima registrala (Elenco sostanze › Versioni dell’elenco SVHC).`) })
       }
       out.push(issues)
     }
@@ -272,10 +272,10 @@ export const substanceRulesImportAdapter = Object.freeze({
       const issues: { column?: string; message: string }[] = []
       const substance = row.values.substance
       if (typeof substance === 'string' && !(await ruleSubstance(client, substance, scope.companyId))) {
-        issues.push({ column: 'substance', message: `No ACTIVE substance ${substance} of this company or for every company on the list: add it first.` })
+        issues.push({ column: 'substance', ...inWords(`No ACTIVE substance ${substance} of this company or for every company on the list: add it first.`, `Nell’elenco non c’è una sostanza attiva ${substance} di questa società o di tutte: prima aggiungila.`) })
       }
       const customer = row.values.customer
-      if (typeof customer === 'string' && !(await partyByCode(client, customer))) issues.push({ column: 'customer', message: `No party with the code ${customer}.` })
+      if (typeof customer === 'string' && !(await partyByCode(client, customer))) issues.push({ column: 'customer', ...inWords(`No party with the code ${customer}.`, `Nessun contatto ha il codice ${customer}.`) })
       out.push(issues)
     }
     return out

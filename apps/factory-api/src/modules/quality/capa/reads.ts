@@ -165,10 +165,10 @@ export async function capaCounts(caller: CommandCaller, query: Pick<ListQuery, '
 export async function capaPeople(caller: CommandCaller, query: { readonly companyId: string; readonly customerId?: string | undefined }) {
   const context = officeOf(caller)
   const scope = { companyId: query.companyId, ...(query.customerId ? { partyId: query.customerId } : {}) }
-  if (!can(actorOf(context), QUALITY_CAPA_VIEW, scope)) throw new NotFoundError('Company not found.', 'La società non si trova.')
+  if (!can(actorOf(context), QUALITY_CAPA_VIEW, scope)) throw new NotFoundError('Company not found.')
   const now = serverClock.now()
   return caller.withClient(async (client) => {
-    if (!(await client.company.findUnique({ where: { id: query.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
+    if (!(await client.company.findUnique({ where: { id: query.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
     const people = await officePeople(client, context.tenantId, now)
     return {
       people: people

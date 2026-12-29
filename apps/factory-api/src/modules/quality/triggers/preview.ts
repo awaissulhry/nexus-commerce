@@ -44,7 +44,7 @@ const refuse = (problems: readonly Issue[], words: string, it?: string): never =
 
 export async function previewRule(caller: CommandCaller, body: PreviewBody) {
   const context = officeOf(caller)
-  if (!mayView(context, body.companyId)) throw new NotFoundError('Company not found.', 'La società non si trova.')
+  if (!mayView(context, body.companyId)) throw new NotFoundError('Company not found.')
   const now = serverClock.now()
   const from = new Date(now.getTime() - LOOKBACK_MS)
   return caller.withClient(async (client) => {

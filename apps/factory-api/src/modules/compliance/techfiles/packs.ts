@@ -449,7 +449,7 @@ export async function withdrawLink(caller: CommandCaller, packId: string, linkId
         const pack = await readPack(tx, actor, packId)
         assertMay(context, TECHFILES_SHARE, pack.companyId, 'Withdrawing an evidence pack link')
         const own = isUuid(linkId) ? await tx.linkFile.findFirst({ where: { linkId, fileId: { in: [pack.fileId, pack.zipFileId].filter((value): value is string => value !== null) } }, select: { id: true } }) : null
-        if (!own) throw new NotFoundError('Link not found.', 'Collegamento non trovato.')
+        if (!own) throw new NotFoundError('Link not found.')
         const { count } = await tx.oneOffLink.updateMany({ where: { id: linkId, revokedAt: null }, data: { revokedAt: now, revokedById: context.actorId, updatedAt: now, version: { increment: 1 } } })
         if (count === 0) throw new InvalidStateError('This link is withdrawn already.', 'Questo link è già ritirato.')
         audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: linkId, companyId: pack.companyId, after: { revokedAt: toUtcIso(now), evidencePackId: packId }, ...(body.reason ? { reason: body.reason } : {}) })

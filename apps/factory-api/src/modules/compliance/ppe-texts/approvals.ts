@@ -216,7 +216,7 @@ export async function recordApproval(caller: CommandCaller, body: RecordBody, id
         { name: 'compliance.ppeTexts.record', idempotencyKey, input: { ...body, languages, templateKey } },
         async (tools) => {
           const { tx, now, audit, emit } = tools
-          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
+          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
           const row = await tx.ppeTextApproval.create({
             data: {
               id: body.approvalId,
@@ -250,7 +250,7 @@ export async function recordApproval(caller: CommandCaller, body: RecordBody, id
 async function readOne(caller: CommandCaller, context: OfficeContext, approvalId: string): Promise<ApprovalView> {
   return caller.withClient(async (db) => {
     const row = await db.ppeTextApproval.findFirst({ where: { AND: [reach(context), { id: approvalId }] }, select: APPROVAL_SELECT })
-    if (!row) throw new NotFoundError('There is no such approval.', 'Questa approvazione non esiste.')
+    if (!row) throw new NotFoundError('There is no such approval.')
     return (await approvalViews(db, context, [row]))[0]!
   })
 }
@@ -261,7 +261,7 @@ export async function withdrawApproval(caller: CommandCaller, approvalId: string
   const problems = withdrawProblems(body.reason)
   if (problems.length > 0) throw new ValidationError('The withdrawal is not valid.', problems, 'Il ritiro non è valido.')
   const known = await caller.withClient((db) => db.ppeTextApproval.findFirst({ where: { AND: [reach(context), { id: approvalId }] }, select: APPROVAL_SELECT }))
-  if (!known) throw new NotFoundError('There is no such approval.', 'Questa approvazione non esiste.')
+  if (!known) throw new NotFoundError('There is no such approval.')
   assertMayManage(context, known.companyId)
   if (known.withdrawnAt) throw refused('WITHDRAWN', `This approval was withdrawn on ${toUtcIso(known.withdrawnAt).slice(0, 10)}: a withdrawal is written once.`, `Questa approvazione è stata ritirata il ${toUtcIso(known.withdrawnAt).slice(0, 10)}: si ritira una volta sola.`)
   const reason = body.reason.trim()

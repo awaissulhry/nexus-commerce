@@ -261,7 +261,7 @@ export async function recordSubstanceResult(caller: Caller, lotId: string, body:
 
 function request(caller: CommandCaller): { readonly actorId: string } {
   const context = caller.factoryContext
-  if (!context || context.audience !== 'office') throw new NotFoundError('Lot not found.', 'Lotto non trovato.')
+  if (!context || context.audience !== 'office') throw new NotFoundError('Lot not found.')
   return context
 }
 

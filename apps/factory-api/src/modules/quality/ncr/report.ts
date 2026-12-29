@@ -180,7 +180,7 @@ async function prepareReport(files: FilesRuntime, caller: CommandCaller, row: Nc
 async function keepReportInCommand(tools: CommandTools, ncrId: string, prepared: PreparedReport): Promise<{ id: string; version: number; fileId: string; made: boolean }> {
   const { tx, now } = tools
   if (prepared.current) return { ...prepared.current, made: false }
-  if (!(await lockNcr(tx, ncrId))) throw new NotFoundError('NCR not found.', 'NC non trovata.')
+  if (!(await lockNcr(tx, ncrId))) throw new NotFoundError('NCR not found.')
   const row = (await readNcr(tx, ncrId))!
   const last = await tx.generatedDocument.findFirst({ where: { recordType: NCR_RECORD, recordId: ncrId, kind: NCR_REPORT_KIND }, select: { id: true, version: true, fingerprint: true, language: true, fileId: true }, orderBy: { version: 'desc' } })
   // Made meanwhile with the same contents: that one.

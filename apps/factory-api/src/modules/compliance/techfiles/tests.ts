@@ -141,7 +141,7 @@ export async function planTest(caller: CommandCaller, body: PlanBody, key: strin
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The test is not valid.', problems, problems.length === 1 ? undefined : 'La prova non è valida.')
   const style = await caller.withClient((db) => db.style.findUnique({ where: { id: body.styleId }, select: { id: true, code: true, companyId: true, brandPartyId: true } }))
   // B-PR-10: another customer's private-label style is not found (as an unknown id).
-  if (!style || !can(actor, TECHFILES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, TECHFILES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
+  if (!style || !can(actor, TECHFILES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, TECHFILES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.')
   const companyId = style.companyId ?? body.companyId ?? null
   if (companyId === null) throw new ValidationError('Say which company the test is of.', [{ path: 'body/companyId', ...inWords(`Style ${style.code} is every company's: say which company's production was tested.`, `Il modello ${style.code} vale per tutte le società: indica di quale è la produzione provata.`) }], 'Indica di quale società è la prova.')
   assertMay(context, TECHFILES_MANAGE, companyId, 'Planning a production-control test')
@@ -230,7 +230,7 @@ export async function announceLabReport(caller: CommandCaller, testId: string, b
 export async function completeLabReport(caller: CommandCaller, testId: string, fileId: string, key: string | null | undefined) {
   await reportable(caller, testId)
   const known = isUuid(fileId) ? await caller.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'ProductionControlTest', recordId: testId }, select: { id: true } })) : null
-  if (!known) throw new NotFoundError('File not found.', 'Il file non si trova.')
+  if (!known) throw new NotFoundError('File not found.')
   return { file: await completeUpload(processFiles(), caller, fileId, key ?? undefined, { viaModule: true }) }
 }
 

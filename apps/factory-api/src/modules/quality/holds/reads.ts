@@ -145,7 +145,7 @@ export async function getHold(caller: CommandCaller, holdId: string) {
   return caller.withClient(async (client) => {
     const row = await readHold(client, holdId)
     // B-PR-06: and every customer of the goods it holds (else not found, as an unknown hold).
-    if (!row || !(await reachesHold(client, actorOf(context), QUALITY_HOLDS_VIEW, row))) throw new NotFoundError('Hold not found.', 'Blocco non trovato.')
+    if (!row || !(await reachesHold(client, actorOf(context), QUALITY_HOLDS_VIEW, row))) throw new NotFoundError('Hold not found.')
     const now = serverClock.now()
     const facts = await viewFactsOf(client, [row], now)
     const workOrders =
@@ -237,7 +237,7 @@ export async function holdPeople(caller: CommandCaller, siteId: string) {
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const site = isUuid(siteId) ? await client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } }) : null
-    if (!site || !can(actor, QUALITY_HOLDS_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
+    if (!site || !can(actor, QUALITY_HOLDS_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
     const scope = { companyId: site.companyId, siteId: site.id }
     if (!can(actor, QUALITY_HOLDS_PLACE, scope)) throw new ForbiddenError("Choosing a hold's owner needs the right to put goods on hold at its site.", 'Per scegliere il responsabile di un blocco serve il permesso di bloccare la merce nel suo stabilimento.')
     const people: { id: string; name: string; me: boolean }[] = []

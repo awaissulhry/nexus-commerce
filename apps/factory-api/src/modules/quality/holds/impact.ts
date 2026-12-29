@@ -220,7 +220,7 @@ async function sitesFacts(db: Reader, actor: Actor, nodes: readonly ImpactNode[]
 async function seenHold(db: Reader, actor: Actor, holdId: string): Promise<HoldRow> {
   const row = await readHold(db, holdId)
   // B-PR-06 (the brand wall): and every customer of the goods it holds (else not found, as an unknown hold).
-  if (!row || !(await reachesHold(db, actor, QUALITY_HOLDS_VIEW, row))) throw new NotFoundError('Hold not found.', 'Blocco non trovato.')
+  if (!row || !(await reachesHold(db, actor, QUALITY_HOLDS_VIEW, row))) throw new NotFoundError('Hold not found.')
   return row
 }
 

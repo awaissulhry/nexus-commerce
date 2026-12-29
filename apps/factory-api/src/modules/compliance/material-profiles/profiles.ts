@@ -181,7 +181,7 @@ export async function listProfiles(request: FastifyRequest, query: ListQuery) {
 
 async function readItem(db: Reader, actor: Actor, itemId: string): Promise<ItemRow> {
   const item = isUuid(itemId) ? await db.item.findUnique({ where: { id: itemId }, select: ITEM_SELECT }) : null
-  if (!item || item.kind === 'FINISHED' || !can(actor, SUBSTANCES_VIEW, { companyId: item.companyId })) throw new NotFoundError('Material not found.', 'Materiale non trovato.')
+  if (!item || item.kind === 'FINISHED' || !can(actor, SUBSTANCES_VIEW, { companyId: item.companyId })) throw new NotFoundError('Material not found.')
   return item
 }
 

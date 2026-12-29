@@ -54,7 +54,7 @@ export async function askForPaper(caller: CommandCaller, body: { readonly styleI
   const actor = actorOf(context)
   const style = await caller.withClient((db) => db.style.findUnique({ where: { id: body.styleId }, select: { id: true, code: true, companyId: true, brandPartyId: true } }))
   const place = { ...(style?.companyId ? { companyId: style.companyId } : {}), ...(style?.brandPartyId ? { partyId: style.brandPartyId } : {}) }
-  if (!style || !MEETS.some((permission) => can(actor, permission, place))) throw new NotFoundError('There is no such product.', 'Questo prodotto non esiste.')
+  if (!style || !MEETS.some((permission) => can(actor, permission, place))) throw new NotFoundError('There is no such product.')
   const open = (await tasksAsked(caller, [style.id])).get(`${style.id}|${body.paper}`)
   if (open) return { taskId: open.taskId, who: open.who ?? '', already: true }
   const keeper = (await keepersReader(caller, context.tenantId, new Date()))(PAPER_KEEPER[body.paper], style.companyId).find((one) => one.id !== context.actorId)

@@ -89,7 +89,7 @@ export async function checkViewOf(caller: CommandCaller, checkId: string) {
   const reach = row ? await caller.withClient((db) => workOrderReachFor(db, row.workOrderId)) : undefined
   if (!row || !mayOnWork(context, QUALITY_INPROCESS_VIEW, row, reach)) {
     // The writer may hold `record` alone (a floor role holds both; an office custom role may not).
-    if (!row || !mayOnWork(context, 'quality.inprocess.record', row, reach)) throw new NotFoundError('Check not found.', 'Controllo non trovato.')
+    if (!row || !mayOnWork(context, 'quality.inprocess.record', row, reach)) throw new NotFoundError('Check not found.')
   }
   await assertNamedFor(caller, context, row.workOrderId)
   const gate = (await gateOf(caller, context, row.siteId)) ?? workerGate(false)

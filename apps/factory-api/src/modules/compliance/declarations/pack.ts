@@ -236,7 +236,7 @@ async function bytesOf(caller: CommandCaller, fileId: string, sha256: string): P
  */
 async function packPdfBytes(caller: CommandCaller, fileId: string, sha256: string): Promise<Buffer> {
   const row = await caller.withClient((db) => db.storedFile.findUnique({ where: { id: fileId }, select: { status: true, sizeBytes: true, storeAccountId: true, storageKey: true } }))
-  if (!row || row.status !== 'AVAILABLE') throw new NotFoundError('There is no such compliance pack.', 'Questo pacchetto di conformità non esiste.')
+  if (!row || row.status !== 'AVAILABLE') throw new NotFoundError('There is no such compliance pack.')
   const body = await readStoredFile(processFiles(), caller, row, row.sizeBytes)
   if (sha(body) !== sha256) throw new ConflictError('The pack\'s PDF in the store is not the one that was sealed: make the pack again.', 'Il PDF del pacchetto non è quello sigillato: rifai il pacchetto.')
   return body
@@ -325,9 +325,9 @@ export async function makePack(caller: CommandCaller, shipmentId: string, body: 
 async function readVersion(caller: CommandCaller, shipmentId: string, documentId: string) {
   const shipment = await officeShipment(caller, shipmentId)
   const row = isUuid(documentId) ? await caller.withClient((db) => db.generatedDocument.findUnique({ where: { id: documentId }, select: { ...VERSION_COLUMNS, recordType: true, recordId: true, kind: true } })) : null
-  if (!row || row.recordType !== RECORD || row.recordId !== shipment.id || row.kind !== KIND) throw new NotFoundError('There is no such compliance pack.', 'Questo pacchetto di conformità non esiste.')
+  if (!row || row.recordType !== RECORD || row.recordId !== shipment.id || row.kind !== KIND) throw new NotFoundError('There is no such compliance pack.')
   const file = await caller.withClient((db) => db.storedFile.findUnique({ where: { id: row.fileId }, select: { status: true, originalName: true, sha256: true } }))
-  if (!file || file.status !== 'AVAILABLE') throw new NotFoundError('There is no such compliance pack.', 'Questo pacchetto di conformità non esiste.')
+  if (!file || file.status !== 'AVAILABLE') throw new NotFoundError('There is no such compliance pack.')
   return { shipment, row, file }
 }
 
@@ -342,7 +342,7 @@ export async function packPdf(caller: CommandCaller, shipmentId: string, documen
 export async function packZip(caller: CommandCaller, shipmentId: string, documentId: string): Promise<{ zip: Buffer; fileName: string }> {
   const { shipment, row, file } = await readVersion(caller, shipmentId, documentId)
   const contents = await caller.withClient((db) => contentsOf(db, shipment.id, row.id))
-  if (!contents) throw new NotFoundError('There is no such compliance pack.', 'Questo pacchetto di conformità non esiste.')
+  if (!contents) throw new NotFoundError('There is no such compliance pack.')
   const pdf = await packPdfBytes(caller, row.fileId, file.sha256)
   const pdfPath = `${file.originalName.replace(/[^\w. -]+/g, '-')}`
   const entries: { path: string; bytes: Uint8Array; sha256: string }[] = [{ path: pdfPath, bytes: pdf, sha256: file.sha256 }]

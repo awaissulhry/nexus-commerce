@@ -158,7 +158,7 @@ export async function listReviews(caller: CommandCaller, query: ListQuery) {
 /** A review the person may see, or not found. */
 async function readReview(db: Reader, actor: Actor, reviewId: string): Promise<ReviewRow> {
   const row = isUuid(reviewId) ? await db.typeChangeReview.findUnique({ where: { id: reviewId }, select: REVIEW_SELECT }) : null
-  if (!row || !can(actor, CERTIFICATES_VIEW, certificateScope(row.certificate))) throw new NotFoundError('Review not found.', 'Riesame non trovato.')
+  if (!row || !can(actor, CERTIFICATES_VIEW, certificateScope(row.certificate))) throw new NotFoundError('Review not found.')
   return row
 }
 
@@ -273,7 +273,7 @@ export async function announceAnswer(caller: CommandCaller, reviewId: string, bo
 export async function completeAnswer(caller: CommandCaller, reviewId: string, fileId: string, idempotencyKey?: string) {
   await uploadable(caller, reviewId)
   const known = isUuid(fileId) ? await caller.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'TypeChangeReview', recordId: reviewId }, select: { id: true } })) : null
-  if (!known) throw new NotFoundError('File not found.', 'Il file non si trova.')
+  if (!known) throw new NotFoundError('File not found.')
   await completeUpload(processFiles(), caller, fileId, idempotencyKey, { viaModule: true })
   return getReview(caller, reviewId)
 }
@@ -285,7 +285,7 @@ export async function styleChanges(caller: CommandCaller, styleId: string, revis
   const actor = actorOf(officeOf(caller))
   return caller.withClient(async (db) => {
     const style = isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: { id: true, companyId: true, brandPartyId: true } }) : null
-    if (!style || !can(actor, CERTIFICATES_VIEW, { companyId: style.companyId }) || !can(actor, CERTIFICATES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // fix-pr-8: by brand too
+    if (!style || !can(actor, CERTIFICATES_VIEW, { companyId: style.companyId }) || !can(actor, CERTIFICATES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.') // fix-pr-8: by brand too
     const revisions = await db.styleRevision.findMany({ where: { styleId }, orderBy: { revision: 'desc' }, select: REVISION_REF })
     const inView = revisionId ? revisions.find((entry) => entry.id === revisionId) : (revisions.find((entry) => entry.status === 'DRAFT') ?? revisions.find((entry) => entry.status === 'RELEASED') ?? revisions[0])
     if (revisionId && !inView) throw new ValidationError('Not a version of the style.', [{ path: 'querystring/revisionId', ...inWords('Pick a version of this style.', 'Scegli una versione di questo modello.') }], 'Non è una versione del modello.')

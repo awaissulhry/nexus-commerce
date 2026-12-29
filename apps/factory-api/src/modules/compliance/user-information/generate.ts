@@ -311,7 +311,7 @@ export async function createLeaflet(caller: CommandCaller, body: CreateBody, ide
 /** The composition of a leaflet draft from today's records: an original's, or a translation's on its original's sections. */
 export async function recompose(db: Reader, row: Pick<LeafletRow, 'styleId' | 'revision' | 'translationOfId' | 'companyId' | 'marketCode' | 'certificateId' | 'language'>, day: BusinessDate) {
   const style = await db.style.findUnique({ where: { id: row.styleId }, select: STYLE_SELECT })
-  if (!style) throw new NotFoundError('The style is gone.', 'Il modello non c’è più.')
+  if (!style) throw new NotFoundError('The style is gone.')
   const revision: RevisionRow = await readRevision(db, row.styleId, row.revision)
   const original = row.translationOfId ? await db.complianceDocument.findUnique({ where: { id: row.translationOfId }, select: LEAFLET_SELECT }) : null
   const read = await readLeafletComposition(db, { style, revision, companyId: row.companyId, marketCode: row.marketCode, day, citedCertificateId: row.certificateId }, [row.language])

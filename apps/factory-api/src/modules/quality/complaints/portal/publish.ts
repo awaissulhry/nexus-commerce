@@ -143,8 +143,8 @@ export async function shareEightD(files: FilesRuntime, caller: CommandCaller, co
     const shared = report ? await sharedEditionOf(db, complaint.id, report) : null
     return { capa, report, shared }
   })
-  if (!facts) throw new NotFoundError('That CAPA was not opened from this complaint.', 'Quella CAPA non è nata da questo reclamo.')
-  if (facts.capa && !can(actorOf(context), QUALITY_CAPA_VIEW, { companyId: facts.capa.companyId, ...(facts.capa.customerId ? { partyId: facts.capa.customerId } : {}) })) throw new NotFoundError('That CAPA was not opened from this complaint.', 'Quella CAPA non è nata da questo reclamo.')
+  if (!facts) throw new NotFoundError('That CAPA was not opened from this complaint.')
+  if (facts.capa && !can(actorOf(context), QUALITY_CAPA_VIEW, { companyId: facts.capa.companyId, ...(facts.capa.customerId ? { partyId: facts.capa.customerId } : {}) })) throw new NotFoundError('That CAPA was not opened from this complaint.')
   const problem = shareHeld({ capaType: facts.capa ? (facts.capa.type as 'CAPA' | 'EIGHT_D') : null, reportFileId: facts.report?.fileId ?? null })
   if (problem) throw held(problem.code, problem.words)
   const capa = facts.capa!

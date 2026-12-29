@@ -126,7 +126,7 @@ export async function visibleNcr(caller: CommandCaller, ncrId: string, permissio
   const context = officeOf(caller)
   const row = await caller.withClient((client) => readNcr(client, ncrId))
   // B-PR-06 (the brand wall): and every customer it names (another customer's NCR is not found, as an unknown one).
-  if (!row || !(await caller.withClient((client) => reachesNcr(client, actorOf(context), QUALITY_NCR_VIEW, row.id, row)))) throw new NotFoundError('NCR not found.', 'NC non trovata.')
+  if (!row || !(await caller.withClient((client) => reachesNcr(client, actorOf(context), QUALITY_NCR_VIEW, row.id, row)))) throw new NotFoundError('NCR not found.')
   if (permission && !(await caller.withClient((client) => reachesNcr(client, actorOf(context), permission, row.id, row)))) throw new ForbiddenError("This needs a right your role does not hold at the NCR's site.", 'Per questo serve un permesso che il tuo ruolo non ha nello stabilimento della NC.')
   return { context, row }
 }
@@ -146,7 +146,7 @@ export function assertOpen(row: Pick<NcrRow, 'stage'>): void {
 export async function lockNcrRow(tools: CommandTools, ncrId: string, expectedVersion?: number): Promise<NcrRow> {
   const { tx, now } = tools
   const [locked] = await tx.$queryRaw<{ version: number; stage: NcrStage }[]>`SELECT "version", "stage"::text AS "stage" FROM "Nonconformance" WHERE "id" = ${ncrId}::uuid FOR UPDATE`
-  if (!locked) throw new NotFoundError('NCR not found.', 'NC non trovata.')
+  if (!locked) throw new NotFoundError('NCR not found.')
   const frozen = frozenWords(locked.stage)
   if (frozen) throw new InvalidStateError(frozen, 'Questa NC è chiusa o annullata e non cambia più.')
   if (expectedVersion !== undefined && locked.version !== expectedVersion) throw new StaleVersionError('Nonconformance', ncrId, locked.version, expectedVersion)
@@ -779,7 +779,7 @@ export async function unlinkRecord(caller: CommandCaller, ncrId: string, linkId:
   const { result } = await command(caller, { name: 'quality.unlinkNcr', idempotencyKey, input: { ncrId, linkId, ...query } }, async (tools) => {
     const current = await lockNcrRow(tools, ncrId, query.version)
     const link = await tools.tx.ncrLink.findUnique({ where: { id: linkId }, select: { id: true, ncrId: true, recordType: true, recordId: true } })
-    if (!link || link.ncrId !== ncrId) throw new NotFoundError('Link not found.', 'Collegamento non trovato.')
+    if (!link || link.ncrId !== ncrId) throw new NotFoundError('Link not found.')
     if (current.sourceType === link.recordType && current.sourceId === link.recordId) throw new ConflictError('This is the record the NCR was raised from: it stays linked.', 'La NC è nata da questo documento: resta collegato.')
     await tools.tx.ncrLink.delete({ where: { id: linkId }, select: { id: true } })
     tools.audit({ recordType: NCR_RECORD, recordId: ncrId, ...SCOPE_FIELDS(current), before: { link } })
@@ -812,7 +812,7 @@ export async function closeNcrHold(caller: CommandCaller, ncrId: string, holdId:
     const { tx } = tools
     const current = await lockNcrRow(tools, ncrId, body.version)
     const hold = isUuid(holdId) ? await tx.qualityHold.findUnique({ where: { id: holdId }, select: { id: true, ncrId: true, status: true } }) : null
-    if (!hold || hold.ncrId !== ncrId) throw new NotFoundError('This NCR decides no such hold.', 'Questa NC non decide di questo blocco.')
+    if (!hold || hold.ncrId !== ncrId) throw new NotFoundError('This NCR decides no such hold.')
     if (hold.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${hold.status.toLowerCase()} already.`, 'Questo blocco è già tolto o chiuso.')
     const closed = await closeHoldInCommand(tools, { holdId, ncrId, note: `Decided in ${current.number}: ${body.note.trim()}`, closedById: context.actorId })
     tools.audit({ recordType: NCR_RECORD, recordId: ncrId, ...SCOPE_FIELDS(current), after: { holdClosed: holdId }, reason: body.note.trim() })

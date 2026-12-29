@@ -97,7 +97,7 @@ export async function visibleHold(caller: CommandCaller, holdId: string, permiss
   const context = officeOf(caller)
   const row = await caller.withClient((client) => readHold(client, holdId))
   // B-PR-06 (the brand wall): and every customer of the goods it holds (another customer's hold is not found, as an unknown one).
-  if (!row || !(await caller.withClient((client) => reachesHold(client, actorOf(context), QUALITY_HOLDS_VIEW, row)))) throw new NotFoundError('Hold not found.', 'Blocco non trovato.')
+  if (!row || !(await caller.withClient((client) => reachesHold(client, actorOf(context), QUALITY_HOLDS_VIEW, row)))) throw new NotFoundError('Hold not found.')
   if (!(await caller.withClient((client) => reachesHold(client, actorOf(context), permission, row)))) throw new ForbiddenError()
   return row
 }
@@ -119,7 +119,7 @@ interface WorkOrderMove {
 /** command()'s record guard by hand on a work order (after its locks): bump its version. */
 async function bumpWorkOrder(tools: CommandTools, workOrderId: string): Promise<void> {
   const row = await tools.tx.workOrder.findUnique({ where: { id: workOrderId }, select: { version: true } })
-  if (!row) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
+  if (!row) throw new NotFoundError('Work order not found.')
   const { count } = await tools.tx.workOrder.updateMany({ where: { id: workOrderId, version: row.version }, data: { version: row.version + 1 } })
   if (count !== 1) throw new StaleVersionError('WorkOrder', workOrderId, row.version + 1, row.version)
 }
@@ -141,7 +141,7 @@ async function holdWorkOrders(tools: CommandTools, ids: readonly string[], hold:
   const moved: WorkOrderMove[] = []
   for (const id of order) {
     const row = await tx.workOrder.findUnique({ where: { id }, select: { id: true, number: true, status: true, companyId: true, siteId: true, /* B-PR-09 */ partyId: true } })
-    if (!row) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
+    if (!row) throw new NotFoundError('Work order not found.')
     const move = workOrderHoldMove(row.status as WorkOrderStatus)
     if (move === 'REFUSED') throw new InvalidStateError(unholdableWords('WorkOrder', { label: row.number, state: row.status })!, `L’ordine di lavoro ${row.number} ora non si può bloccare: è finito o annullato. Blocca i suoi capi.`)
     if (move !== 'HOLD') continue
@@ -385,7 +385,7 @@ export async function placeHold(caller: CommandCaller, body: PlaceHoldInput, ide
  */
 export async function lockActiveHold(tools: CommandTools, holdId: string, expectedVersion: number): Promise<HoldRow> {
   const [locked] = await tools.tx.$queryRaw<{ version: number; status: string }[]>`SELECT "version", "status"::text AS "status" FROM "QualityHold" WHERE "id" = ${holdId}::uuid FOR UPDATE`
-  if (!locked) throw new NotFoundError('Hold not found.', 'Blocco non trovato.')
+  if (!locked) throw new NotFoundError('Hold not found.')
   if (locked.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${locked.status.toLowerCase()}: a released or closed hold never changes.`, 'Questo blocco è già tolto o chiuso e non cambia più.')
   if (locked.version !== expectedVersion) throw new StaleVersionError('QualityHold', holdId, locked.version, expectedVersion)
   return (await readHold(tools.tx, holdId))!
@@ -553,7 +553,7 @@ export async function releaseHold(caller: CommandCaller, holdId: string, body: R
 export async function closeHoldInCommand(tools: CommandTools, input: { readonly holdId: string; readonly ncrId: string; readonly note: string; readonly closedById: string | null }) {
   const { tx, now } = tools
   const current = await readHold(tx, input.holdId)
-  if (!current) throw new NotFoundError('Hold not found.', 'Blocco non trovato.')
+  if (!current) throw new NotFoundError('Hold not found.')
   if (current.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${current.status.toLowerCase()} already.`, 'Questo blocco è già tolto o chiuso.')
   if (current.ncrId !== null && current.ncrId !== input.ncrId) throw new ConflictError('This hold is decided in another NCR.', 'Di questo blocco decide un’altra NC.')
   if (!input.note.trim()) throw new ValidationError('Say how the NCR decided the goods.', [{ path: 'body/note', ...inWords('The closing note.', 'La nota di chiusura.') }], 'Scrivi che cosa ha deciso la NC per la merce.')

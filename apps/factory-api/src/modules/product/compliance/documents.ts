@@ -79,10 +79,10 @@ function mayUpload(context: RequestContext, companyId: string | null): void {
 /** The document of this style as the caller may see it (its style's view; the tab's reads pass both reader rights, owb-b-f1d), or not found. */
 async function readVisibleDocument(client: Reader, context: RequestContext, styleId: string, documentId: string, readers: readonly Permission[] = [STYLE_COMPLIANCE_VIEW]): Promise<DocumentRow> {
   await readVisibleStyle(client, context, styleId, readers)
-  if (!isUuid(documentId)) throw new NotFoundError('Document not found.', 'Il documento non si trova.')
+  if (!isUuid(documentId)) throw new NotFoundError('Document not found.')
   // B-W2b-257: W1's routes see the signed documents only (a generated draft is the DoC generator's).
   const row = await client.complianceDocument.findFirst({ where: { id: documentId, styleId, origin: 'SIGNED' }, select: DOCUMENT_SELECT })
-  if (!row) throw new NotFoundError('Document not found.', 'Il documento non si trova.')
+  if (!row) throw new NotFoundError('Document not found.')
   return row
 }
 
@@ -291,7 +291,7 @@ export async function completeDocumentFile(
   const { row, before } = await caller.withClient(async (client) => {
     const found = await readVisibleDocument(client, context, styleId, documentId)
     const file = isUuid(fileId) ? await client.storedFile.findFirst({ where: { id: fileId, recordType: 'ComplianceDocument', recordId: documentId, kind: 'DOCUMENT' }, select: { ...FILE_SELECT, storeAccountId: true, storageKey: true } }) : null
-    if (!file) throw new NotFoundError('File not found.', 'Il file non si trova.')
+    if (!file) throw new NotFoundError('File not found.')
     return { row: found, before: file }
   })
   mayUpload(context, row.companyId)
@@ -383,7 +383,7 @@ export async function takeBackDocumentFile(caller: CommandCaller, styleId: strin
       const { tx, audit, emit, now } = tools
       const files = await readDocumentFiles(tx, [documentId])
       const file = files.find((entry) => entry.id === fileId)
-      if (!file) throw new NotFoundError('File not found.', 'Il file non si trova.')
+      if (!file) throw new NotFoundError('File not found.')
       if (file.status !== (back ? 'REMOVED' : 'AVAILABLE')) throw new InvalidStateError(back ? 'This file is not taken back.' : 'This file is no signed paper in force or before it.', back ? 'Questo file non è stato ripreso.' : 'Questo file non è un documento firmato in vigore, né lo è stato.')
       const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { code: true } })
       const before = currentFileOf(files)
@@ -434,7 +434,7 @@ export async function downloadDocumentFile(request: FastifyRequest, styleId: str
   await request.withClient(async (client) => {
     await readVisibleDocument(client, context, styleId, documentId, STYLE_COMPLIANCE_READERS)
     const file = isUuid(fileId) ? await client.storedFile.findFirst({ where: { id: fileId, recordType: 'ComplianceDocument', recordId: documentId, kind: 'DOCUMENT' }, select: { id: true } }) : null
-    if (!file) throw new NotFoundError('File not found.', 'Il file non si trova.')
+    if (!file) throw new NotFoundError('File not found.')
   })
   return downloadFile(processFiles(), { caller: request, system: systemCallerOf(request) }, fileId, { takenBack: true })
 }

@@ -202,7 +202,7 @@ export async function editGrade(caller: CommandCaller, gradeId: string, body: Ed
   const context = officeOf(caller)
   assertManage(context)
   const before = await caller.withClient((client) => readRow(client, gradeId))
-  if (!before) throw new NotFoundError('Leather grade not found.', 'Classe della pelle non trovata.')
+  if (!before) throw new NotFoundError('Leather grade not found.')
   const problems = gradeDraftProblems(body, false)
   if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
   const { result } = await command(

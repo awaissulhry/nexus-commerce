@@ -145,7 +145,7 @@ export async function addAction(caller: CommandCaller, ncrId: string, body: AddA
 /** The action of this NCR, OPEN, at the version the caller read (inside the command, after the NCR's lock). */
 async function openAction(tools: CommandTools, ncrId: string, actionId: string, expectedVersion: number): Promise<ActionRow> {
   const action = isUuid(actionId) ? await tools.tx.ncrContainmentAction.findUnique({ where: { id: actionId }, select: ACTION_COLUMNS }) : null
-  if (!action || action.ncrId !== ncrId) throw new NotFoundError('Containment action not found.', 'Azione di contenimento non trovata.')
+  if (!action || action.ncrId !== ncrId) throw new NotFoundError('Containment action not found.')
   if (action.status !== 'OPEN') throw new InvalidStateError(`This action is ${action.status.toLowerCase()}: it never changes.`, 'Questa azione è finita e non cambia più.')
   if (action.version !== expectedVersion) throw new StaleVersionError('NcrContainmentAction', actionId, action.version, expectedVersion)
   return action

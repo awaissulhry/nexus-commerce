@@ -86,7 +86,7 @@ const leftOf = (ncr: NcrRow, decisions: readonly DecisionRow[], except?: string)
 /** The decision of this NCR at the version the caller read (inside the command, after the NCR's lock). */
 async function decisionAt(tools: CommandTools, ncrId: string, decisionId: string, expectedVersion: number): Promise<DecisionRow> {
   const decision = isUuid(decisionId) ? await tools.tx.ncrDispositionLine.findUnique({ where: { id: decisionId }, select: DECISION_COLUMNS }) : null
-  if (!decision || decision.ncrId !== ncrId) throw new NotFoundError('Decision not found.', 'Decisione non trovata.')
+  if (!decision || decision.ncrId !== ncrId) throw new NotFoundError('Decision not found.')
   if (decision.version !== expectedVersion) throw new StaleVersionError('NcrDispositionLine', decisionId, decision.version, expectedVersion)
   return decision
 }
@@ -369,7 +369,7 @@ export async function reworkFromDecision(caller: CommandCaller, ncrId: string, d
   assertOpen(row)
   if (!may(context, PRODUCTION_REWORK, row)) throw new ForbiddenError("A rework order needs the right to send garments to rework at the NCR's site.", 'Per un ordine di rilavorazione serve il permesso di mandare capi in rilavorazione nello stabilimento della NC.')
   const decision = await caller.withClient((client) => client.ncrDispositionLine.findUnique({ where: { id: decisionId }, select: DECISION_COLUMNS }))
-  if (!decision || decision.ncrId !== ncrId) throw new NotFoundError('Decision not found.', 'Decisione non trovata.')
+  if (!decision || decision.ncrId !== ncrId) throw new NotFoundError('Decision not found.')
   if (decision.version !== body.version) throw new StaleVersionError('NcrDispositionLine', decisionId, decision.version, body.version)
   const code = await caller.withClient((client) => client.dispositionCode.findUnique({ where: { id: decision.dispositionCodeId }, select: CODE_COLUMNS }))
   if (!code || code.followUp !== 'REWORK_ORDER') throw new ConflictError(`${code?.code ?? 'This disposition'} opens no rework order.`, `${code?.code ?? 'Questa destinazione'} non apre un ordine di rilavorazione.`)

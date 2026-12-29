@@ -81,7 +81,7 @@ export async function listSwitches(request: FastifyRequest) {
 /** PUT /compliance/textile-rules/switches/:rule { on, reason } */
 export async function switchRule(caller: CommandCaller, rule: string, body: { readonly on: boolean; readonly reason: string }, key: string | null | undefined) {
   const context = officeOf(caller)
-  if (!isSwitchableRule(rule)) throw new NotFoundError('There is no such check to switch.', 'Questo controllo non esiste.')
+  if (!isSwitchableRule(rule)) throw new NotFoundError('There is no such check to switch.')
   if (!mayWrite(actorOf(context), TEXTILE_RULES_MANAGE, null)) throw new ForbiddenError('A check is switched for the whole factory: it needs a role over every company.', 'Un controllo si accende e si spegne per tutta la fabbrica: serve un ruolo su tutte le società.')
   const { result } = await runCommand(
     caller,

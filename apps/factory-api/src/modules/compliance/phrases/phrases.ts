@@ -126,7 +126,7 @@ export async function createPhrase(caller: CommandCaller, body: CreateBody, key:
         async (tools) => {
           const { tx, now, audit, emit } = tools
           if (await tx.phrase.findFirst({ where: { key: body.key }, select: { id: true } })) throw new ConflictError(takenWords(body.key))
-          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
+          if (companyId && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
           const id = newId()
           const row = await tx.phrase.create({
             data: { id, key: body.key, kind: body.kind, companyId, sourceLanguage: body.sourceLanguage ?? 'it', sourceText: body.sourceText, note: body.note ?? null, createdAt: now, updatedAt: now, createdById: context.actorId },
@@ -274,7 +274,7 @@ export async function approveTranslation(caller: CommandCaller, phraseKey: strin
         await lockPhrase(tools, known.id)
         const phrase = await tx.phrase.findUniqueOrThrow({ where: { id: known.id }, select: PHRASE_SELECT })
         const draft = await tx.phraseTranslation.findUnique({ where: { id: translationId }, select: TRANSLATION_SELECT })
-        if (!draft || draft.phraseId !== phrase.id) throw new NotFoundError('There is no such translation of this phrase.', 'Questa frase non ha questa traduzione.')
+        if (!draft || draft.phraseId !== phrase.id) throw new NotFoundError('There is no such translation of this phrase.')
         const refusal = approveRefusal({ status: draft.status as TranslationStatus, sourceRevision: draft.sourceRevision, phraseRevision: phrase.revision, authorId: draft.translatedById ?? draft.createdById, approverId: context.actorId })
         if (refusal) throw refused(refusal)
         const before = await tx.phraseTranslation.findFirst({ where: { phraseId: phrase.id, language: draft.language, status: 'APPROVED' }, select: TRANSLATION_SELECT })
@@ -307,7 +307,7 @@ export async function withdrawTranslation(caller: CommandCaller, phraseKey: stri
         await lockPhrase(tools, known.id)
         const phrase = await tx.phrase.findUniqueOrThrow({ where: { id: known.id }, select: PHRASE_SELECT })
         const draft = await tx.phraseTranslation.findUnique({ where: { id: translationId }, select: TRANSLATION_SELECT })
-        if (!draft || draft.phraseId !== phrase.id) throw new NotFoundError('There is no such translation of this phrase.', 'Questa frase non ha questa traduzione.')
+        if (!draft || draft.phraseId !== phrase.id) throw new NotFoundError('There is no such translation of this phrase.')
         if (draft.status !== 'DRAFT') throw refused({ code: 'NOT_DRAFT', ...inWords(`This translation is ${draft.status}: it is kept (only a proposed one is withdrawn).`, 'Questa traduzione resta: si ritira solo una traduzione proposta.') })
         if (draft.version !== version) throw new ConflictError(`This translation changed since it was read (version ${version}); it is now at version ${draft.version}. Reload it.`, 'Questa traduzione è cambiata da quando l’hai letta: ricarica la pagina.')
         await tx.phraseTranslation.delete({ where: { id: draft.id } })

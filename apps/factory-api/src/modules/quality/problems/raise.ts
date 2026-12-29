@@ -120,7 +120,7 @@ export async function openAgain(caller: CommandCaller, problemId: string, key?: 
   const { problem } = await problemFacts(caller, problemId)
   if (problem.stage !== 'CLOSED' && problem.stage !== 'CANCELLED') throw new ConflictError('This problem is still open.', 'Questo problema è ancora aperto.')
   const old = await caller.withClient((client) => client.nonconformance.findUnique({ where: { id: problemId }, select: { sourceType: true, sourceId: true, styleId: true, colourwayId: true, size: true, serial: true, workOrderId: true, itemId: true, lotId: true, supplierId: true, defectCodeId: true, foundAt: true, source: true } }))
-  if (!old) throw new NotFoundError('Problem not found.', 'Problema non trovato.')
+  if (!old) throw new NotFoundError('Problem not found.')
   const { result } = await command(caller, { name: 'quality.problemOpenedAgain', idempotencyKey: key, input: { problemId } }, async (tools) => {
     const id = await raiseNcrInCommand(
       tools,

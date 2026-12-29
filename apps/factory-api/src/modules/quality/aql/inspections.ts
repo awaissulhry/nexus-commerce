@@ -112,7 +112,7 @@ function isOwn(context: Inspector, row: InspectionRow): boolean {
 async function inspectionFor(caller: CommandCaller, inspectionId: string, permission: typeof QUALITY_INSPECTIONS_VIEW | typeof QUALITY_INSPECTIONS_RECORD): Promise<{ row: InspectionRow; header: LabelHeader; context: Inspector }> {
   const context = inspectorOf(caller)
   const row = isUuid(inspectionId) ? await caller.withClient((client) => readInspection(client, inspectionId)) : null
-  if (!row || !(mayOn(context, QUALITY_INSPECTIONS_VIEW, row) || mayOn(context, permission, row))) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
+  if (!row || !(mayOn(context, QUALITY_INSPECTIONS_VIEW, row) || mayOn(context, permission, row))) throw new NotFoundError('Inspection not found.')
   const header = await finalWorkOrder(caller, row.workOrderId, permission, 'Inspection not found.') // B-PR-10: an unknown inspection's words
   return { row, header, context }
 }

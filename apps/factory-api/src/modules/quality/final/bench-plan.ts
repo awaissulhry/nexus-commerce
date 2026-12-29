@@ -281,7 +281,7 @@ function siteUploader(request: FastifyRequest, tenantId: string, row: Pick<Inspe
 async function photoTarget(request: FastifyRequest, inspectionId: string, resultId: string) {
   const { context, inspection } = await recordable(request, inspectionId)
   const result = isUuid(resultId) ? await request.withClient((client) => client.inspectionCheckResult.findFirst({ where: { id: resultId, inspectionId: inspection.id }, select: { id: true, sampleIndex: true } })) : null
-  if (!result) throw new NotFoundError('Result not found.', 'Risultato non trovato.')
+  if (!result) throw new NotFoundError('Result not found.')
   if (context.audience === 'floor') return { inspection, result, uploader: siteUploader(request, context.tenantId, inspection), floor: true }
   if (!can(actorOf(context), FILES_UPLOAD, { companyId: inspection.companyId, siteId: inspection.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.', 'Per aggiungere una foto serve il permesso di caricare file per la società.')
   return { inspection, result, uploader: request as CommandCaller, floor: false }
@@ -316,7 +316,7 @@ export async function completeResultPhoto(request: FastifyRequest, inspectionId:
   // office-only photo of the result — available or pending — is "Photo not found." as an unknown id: no audit row, no event. The office
   // completes as before.
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: RESULT_RECORD, recordId: result.id, kind: 'PHOTO', ...(floor ? sharedWithFloorAt(inspection.siteId) : {}) }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('Photo not found.', 'Foto non trovata.')
+  if (!file) throw new NotFoundError('Photo not found.')
   const stored = await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true })
   // The live message for the office's photo set and another bench (one command on the inspection: no version is asked of a
   // photo, so the row is locked as it stands; a key derived from the completion's makes a resend the same command).

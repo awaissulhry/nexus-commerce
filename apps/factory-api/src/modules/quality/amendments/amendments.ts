@@ -346,7 +346,7 @@ export async function requestAmendment(caller: CommandCaller, type: AmendedRecor
 /** The request and its record, as the caller may answer it (seen, else 404; the sign permission, else 403). */
 async function requestFor(caller: CommandCaller, context: OfficeContext, requestId: string) {
   const request = isUuid(requestId) ? await caller.withClient((db) => db.inspectionAmendment.findUnique({ where: { id: requestId }, select: AMENDMENT_COLUMNS })) : null
-  if (!request || request.kind !== 'REQUEST') throw new NotFoundError('Amendment not found.', 'Correzione non trovata.')
+  if (!request || request.kind !== 'REQUEST') throw new NotFoundError('Amendment not found.')
   const target = recordOf(request)
   const record = await recordFor(caller, context, target.type, target.id, QUALITY_AMENDMENTS_SIGN)
   return { request: asRow(request), record }

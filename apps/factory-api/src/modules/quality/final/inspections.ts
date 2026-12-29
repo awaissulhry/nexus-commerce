@@ -116,7 +116,7 @@ export const assertOpen = (inspection: Pick<InspectionRow, 'status'>) => {
 export async function lockInspection(tx: CommandTx, inspectionId: string, expectedVersion: number): Promise<InspectionRow> {
   await tx.$queryRaw`SELECT "id" FROM "Inspection" WHERE "id" = ${inspectionId}::uuid FOR UPDATE`
   const row = await readInspection(tx, inspectionId)
-  if (!row) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
+  if (!row) throw new NotFoundError('Inspection not found.')
   if (row.version !== expectedVersion) throw new StaleVersionError('Inspection', row.id, row.version, expectedVersion)
   assertOpen(row)
   return row
@@ -131,7 +131,7 @@ const MADE_THEM_IT = 'Hai lavorato ai capi di questo ordine: li controlla un isp
 export async function inspectionFor(caller: CommandCaller, inspectionId: string, permission: Permission = QUALITY_INSPECTIONS_VIEW): Promise<{ inspection: InspectionRow; header: LabelHeader }> {
   const context = inspectorOf(caller)
   const inspection = await caller.withClient((client) => readInspection(client, inspectionId))
-  if (!inspection || !(mayOn(context, QUALITY_INSPECTIONS_VIEW, inspection) || mayOn(context, permission, inspection))) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
+  if (!inspection || !(mayOn(context, QUALITY_INSPECTIONS_VIEW, inspection) || mayOn(context, permission, inspection))) throw new NotFoundError('Inspection not found.')
   const header = await finalWorkOrder(caller, inspection.workOrderId, permission, 'Inspection not found.') // B-PR-06
   return { inspection, header }
 }

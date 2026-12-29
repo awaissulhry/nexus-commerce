@@ -142,13 +142,13 @@ export class PlanRefusedError extends ConflictError {
 /** The plan, when the caller may see it (else 404: another company's plan is not said to exist). */
 export async function readPlan(db: Pick<Db, 'inspectionPlan'>, context: OfficeContext, planId: string): Promise<PlanDbRow> {
   const row = isUuid(planId) ? await db.inspectionPlan.findUnique({ where: { id: planId }, select: PLAN_COLUMNS }) : null
-  if (!row || !mayView(context, row.companyId)) throw new NotFoundError('Inspection plan not found.', 'Piano di controllo non trovato.')
+  if (!row || !mayView(context, row.companyId)) throw new NotFoundError('Inspection plan not found.')
   return row
 }
 
 export async function readVersion(db: Pick<Db, 'inspectionPlanVersion'>, plan: Pick<PlanDbRow, 'id'>, versionId: string): Promise<VersionDbRow> {
   const row = isUuid(versionId) ? await db.inspectionPlanVersion.findUnique({ where: { id: versionId }, select: VERSION_COLUMNS }) : null
-  if (!row || row.planId !== plan.id) throw new NotFoundError('Plan version not found.', 'Versione del piano non trovata.')
+  if (!row || row.planId !== plan.id) throw new NotFoundError('Plan version not found.')
   return row
 }
 

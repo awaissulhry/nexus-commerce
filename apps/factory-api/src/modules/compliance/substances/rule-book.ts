@@ -64,7 +64,7 @@ export async function listRules(request: FastifyRequest, query: ListQuery) {
 
 async function readRule(db: Reader, caller: CommandCaller, ruleId: string): Promise<RuleRow> {
   const row = isUuid(ruleId) ? await db.substanceRule.findUnique({ where: { id: ruleId }, select: RULE_SELECT }) : null
-  if (!row || !mayReadCompany(actorOf(officeOf(caller)), row.companyId) || !can(actorOf(officeOf(caller)), SUBSTANCES_VIEW, { partyId: row.customerPartyId })) throw new NotFoundError('There is no such substance rule.', 'Questa regola sulle sostanze non esiste.') // fix-pr-8
+  if (!row || !mayReadCompany(actorOf(officeOf(caller)), row.companyId) || !can(actorOf(officeOf(caller)), SUBSTANCES_VIEW, { partyId: row.customerPartyId })) throw new NotFoundError('There is no such substance rule.') // fix-pr-8
   return row
 }
 

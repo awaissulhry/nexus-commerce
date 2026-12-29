@@ -55,7 +55,7 @@ const partyName = (party: { legalName: string; tradeName: string | null }): stri
 /** The certificate in depth, read with this client (a request's, or a command's transaction). */
 export async function certificateDepth(db: Reader, context: OfficeContext, certificateId: string, now: Date): Promise<DepthView> {
   const row = await db.certificate.findUnique({ where: { id: certificateId }, select: DEPTH_SELECT })
-  if (!row) throw new NotFoundError('Certificate not found.', 'Certificato non trovato.')
+  if (!row) throw new NotFoundError('Certificate not found.')
   const today = await ownDay(db, row.companyId, now)
   const visible = visibleCertificates(context)
   const kind = certificateKindOf(row.standard)
@@ -272,10 +272,10 @@ export async function setSupplier(
   const context = officeOf(caller)
   const certificate = await readCertificate(caller, certificateId)
   mayManage(caller, certificate)
-  if (!isUuid(coverageId)) throw new NotFoundError('Coverage not found.', 'Copertura non trovata.')
+  if (!isUuid(coverageId)) throw new NotFoundError('Coverage not found.')
   const articleCode = body.supplierArticleCode?.trim() || null
   const seen = await caller.withClient((db) => db.certificateCoverage.findUnique({ where: { id: coverageId }, select: { certificateId: true, supplierPartyId: true, supplierArticleCode: true } }))
-  if (!seen || seen.certificateId !== certificateId) throw new NotFoundError('Coverage not found.', 'Copertura non trovata.')
+  if (!seen || seen.certificateId !== certificateId) throw new NotFoundError('Coverage not found.')
   // Nothing to change: the depth as it stands, no command (every command is audited).
   if (seen.supplierPartyId === body.supplierPartyId && seen.supplierArticleCode === articleCode) return { depth: await caller.withClient((db) => certificateDepth(db, context, certificateId, certificatesClock().now())) }
   const { result } = await inWords(() =>
@@ -285,7 +285,7 @@ export async function setSupplier(
       async (tools) => {
         const { tx, now, audit } = tools
         const coverage = await tx.certificateCoverage.findUniqueOrThrow({ where: { id: coverageId }, select: { id: true, certificateId: true, itemId: true, status: true, supplierPartyId: true, supplierArticleCode: true } })
-        if (coverage.certificateId !== certificateId) throw new NotFoundError('Coverage not found.', 'Copertura non trovata.')
+        if (coverage.certificateId !== certificateId) throw new NotFoundError('Coverage not found.')
         const owner = await tx.certificate.findUniqueOrThrow({ where: { id: certificateId }, select: { id: true, number: true, status: true, companyId: true } })
         if (coverage.status !== 'ACTIVE') throw new InvalidStateError(`This coverage of certificate ${owner.number} has ended: it names nothing more.`, `Questa copertura del certificato ${owner.number} è finita: non vale più.`)
         if (!acceptsCoverage(owner.status)) throw new InvalidStateError(`Certificate ${owner.number} is ${owner.status}: it covers nothing more.`, `Il certificato ${owner.number} non è in vigore: non copre altro.`)

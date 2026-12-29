@@ -237,7 +237,7 @@ export async function removeHide(caller: CommandCaller, inspectionId: string, hi
   const { result } = await command(caller, { name: 'quality.incoming.removeHide', idempotencyKey, input: { inspectionId, hideId, version } }, async (tools) => {
     const row = await lockIncoming(tools.tx, seen.id, version)
     const existing = isUuid(hideId) ? await tools.tx.incomingHideResult.findFirst({ where: { incomingInspectionId: row.id, hideId }, select: { ...RESULT_COLUMNS, hide: { select: { code: true } } } }) : null
-    if (!existing) throw new NotFoundError('This hide is not in the sample.', 'Questa pelle non è nel campione.')
+    if (!existing) throw new NotFoundError('This hide is not in the sample.')
     await tools.tx.incomingHideResult.delete({ where: { id: existing.id }, select: { id: true } })
     await afterUnits(tools, context, row)
     tools.audit({ recordType: 'IncomingInspection', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { hide: existing.hide.code, inSample: true, decision: existing.decision, marks: existing.marks }, after: { hide: existing.hide.code, inSample: false } })

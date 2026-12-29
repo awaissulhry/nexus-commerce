@@ -90,7 +90,7 @@ export async function holdAtBench(caller: CommandCaller, workOrderId: string, bo
   if ((reasonNote ?? '').length > HOLD_LIMITS.reasonNote) throw new ValidationError(`At most ${HOLD_LIMITS.reasonNote} characters.`, [{ path: 'body/reasonNote', ...inWords(`At most ${HOLD_LIMITS.reasonNote} characters.`, `Al massimo ${HOLD_LIMITS.reasonNote} caratteri.`) }])
   if (body.inspectionId) {
     const inspection = isUuid(body.inspectionId) ? await caller.withClient((db) => db.inspection.findUnique({ where: { id: body.inspectionId! }, select: { workOrderId: true } })) : null
-    if (!inspection || inspection.workOrderId !== header.id) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
+    if (!inspection || inspection.workOrderId !== header.id) throw new NotFoundError('Inspection not found.')
   }
   const unholdable = unholdableWords('WorkOrder', { label: header.number, state: header.status })
   if (unholdable) throw new ConflictError(unholdable, `L’ordine di lavoro ${header.number} ora non si può bloccare: è finito o annullato. Blocca i suoi capi.`)

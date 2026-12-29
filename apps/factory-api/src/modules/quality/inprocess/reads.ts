@@ -46,7 +46,7 @@ async function lineFor(caller: CommandCaller, context: Checker, lineId: string |
   const id = lineId ?? (context.audience === 'floor' ? await caller.withClient(async (db) => (await devicePlaceOf(db, context.deviceId)).lineId) : null)
   if (!id) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the line.', [{ path: 'querystring/lineId', ...inWords('Name the line.', 'Indica la linea.') }], context.audience === 'floor' ? 'Questo tablet non mostra una linea: indicala.' : 'Indica la linea.')
   const line = await caller.withClient((db) => readLine(db, id))
-  if (!line || !mayOn(context, QUALITY_INPROCESS_VIEW, line)) throw new NotFoundError('Line not found.', 'Linea non trovata.')
+  if (!line || !mayOn(context, QUALITY_INPROCESS_VIEW, line)) throw new NotFoundError('Line not found.')
   return line
 }
 
@@ -205,10 +205,10 @@ export async function firstPieceRead(caller: CommandCaller, query: { readonly bu
   const context = checkerOf(caller)
   return caller.withClient(async (db) => {
     const bundle = await db.bundle.findUnique({ where: { id: query.bundleId }, select: { id: true, code: true, workOrderId: true, siteId: true } })
-    if (!bundle || (context.audience === 'floor' && bundle.siteId !== context.siteId)) throw new NotFoundError('Bundle not found.', 'Cesto non trovato.')
+    if (!bundle || (context.audience === 'floor' && bundle.siteId !== context.siteId)) throw new NotFoundError('Bundle not found.')
     const order = await readWorkOrder(db, bundle.workOrderId)
     // B-PR-06: and the work order's customer (another customer's bundle is as an unknown one).
-    if (!order || !mayOnWork(context, PRODUCTION_SCAN, order, await workOrderReachFor(db, order.id))) throw new NotFoundError('Bundle not found.', 'Cesto non trovato.')
+    if (!order || !mayOnWork(context, PRODUCTION_SCAN, order, await workOrderReachFor(db, order.id))) throw new NotFoundError('Bundle not found.')
     const operations = await readOperationsOf(db, [order.id])
     return { bundle: { id: bundle.id, code: bundle.code }, workOrder: { id: order.id, number: order.number }, firstPiece: await firstPieceCardOf(db, bundle, operations.map((operation) => operation.id), order.number) }
   })
@@ -264,20 +264,20 @@ export async function chargesRead(caller: CommandCaller, query: { readonly siteI
     let companyId: string | null = null
     if (query.lineId) {
       const line = await readLine(db, query.lineId)
-      if (!line) throw new NotFoundError('Line not found.', 'Linea non trovata.')
+      if (!line) throw new NotFoundError('Line not found.')
       siteId = line.siteId
       companyId = line.companyId
     }
     if (query.workOrderId) {
       const order = await readWorkOrder(db, query.workOrderId)
       // B-PR-06: another customer's work order is as an unknown one.
-      if (!order || (mayOn(context, QUALITY_INPROCESS_VIEW, order) && !mayOnWork(context, QUALITY_INPROCESS_VIEW, order, await workOrderReachFor(db, order.id)))) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
+      if (!order || (mayOn(context, QUALITY_INPROCESS_VIEW, order) && !mayOnWork(context, QUALITY_INPROCESS_VIEW, order, await workOrderReachFor(db, order.id)))) throw new NotFoundError('Work order not found.')
       siteId = order.siteId
       companyId = order.companyId
     }
     if (!siteId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', ...inWords('Name the site, the line or the work order.', 'Indica lo stabilimento, la linea o l’ordine di lavoro.') }])
     const site = await db.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true, timezone: true } })
-    if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
+    if (!site) throw new NotFoundError('Site not found.')
     assertOn(context, QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_VIEW, { companyId: companyId ?? site.companyId, siteId: site.id }, 'Site')
     // B-PR-06: a line's or a site's charges count every customer's work: they need every customer (one work order: its own).
     if (!query.workOrderId) assertEveryParty(actorOf(context), QUALITY_INPROCESS_VIEW, { companyId: companyId ?? site.companyId, siteId: site.id })

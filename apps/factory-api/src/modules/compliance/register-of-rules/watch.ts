@@ -120,7 +120,7 @@ export async function getChange(request: FastifyRequest, changeId: string) {
   const now = rulesClock().now()
   return request.withClient(async (db) => {
     const row = await db.standardChange.findUnique({ where: { id: changeId }, select: CHANGE_SELECT })
-    if (!row) throw new NotFoundError('There is no such change in the watch.', 'Questa novità non esiste.')
+    if (!row) throw new NotFoundError('There is no such change in the watch.')
     return { change: (await changeViews(db, [row], await ruleDay(db, now), actor))[0]!, asOf: toUtcIso(now) } // fix-pr-8
   })
 }
@@ -146,7 +146,7 @@ export async function recordChange(caller: CommandCaller, standardId: string, bo
       { name: 'compliance.rules.recordChange', idempotencyKey: key, input: { standardId, ...body } },
       async (tools) => {
         const entry = await tools.tx.regulationOrStandard.findUnique({ where: { id: standardId }, select: { id: true, code: true, edition: true } })
-        if (!entry) throw new NotFoundError('There is no such entry in the register.', 'Questa voce non è nel registro.')
+        if (!entry) throw new NotFoundError('There is no such entry in the register.')
         if (body.newStandardId && !(await tools.tx.regulationOrStandard.findUnique({ where: { id: body.newStandardId }, select: { id: true } }))) {
           throw new ValidationError('The change is not valid.', [{ path: 'body/newStandardId', ...inWords('Name an entry of the register (add the new edition first).', 'Indica una voce del registro (prima aggiungi la nuova edizione).') }], 'La modifica non è valida.')
         }
@@ -294,7 +294,7 @@ export async function openImpactTask(caller: CommandCaller, changeId: string, bo
   // The task's words from the change as read now; the command below checks the version and that no task is named yet.
   const words = await caller.withClient(async (db) => {
     const row = await db.standardChange.findUnique({ where: { id: changeId }, select: CHANGE_SELECT })
-    if (!row) throw new NotFoundError('There is no such change in the watch.', 'Questa novità non esiste.')
+    if (!row) throw new NotFoundError('There is no such change in the watch.')
     if (row.version !== body.version) throw new ConflictError(`This change changed since it was read (version ${body.version}); it is now at version ${row.version}. Reload it.`, 'Questa novità è cambiata da quando l’hai letta: ricarica la pagina.')
     if (row.status === 'CLOSED') throw refused({ code: 'CLOSED', ...inWords('This change is closed: it never changes.', 'Questa novità è chiusa e non cambia più.') })
     if (row.taskId) throw refused({ code: 'TASK_NAMED', ...inWords('This change has its impact task already.', 'Questa novità ha già il suo compito di valutazione.') })

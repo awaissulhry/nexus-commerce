@@ -120,7 +120,7 @@ export interface ReleaseBody {
 export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, options: { readonly sign: () => void | Promise<void>; readonly idempotencyKey?: string | undefined }) {
   const context = inspectorOf(caller)
   const inspection = await caller.withClient((client) => readInspection(client, body.inspectionId))
-  if (!inspection || !(mayOn(context, QUALITY_INSPECTIONS_VIEW, inspection) || mayOn(context, QUALITY_GARMENTS_RELEASE, inspection))) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
+  if (!inspection || !(mayOn(context, QUALITY_INSPECTIONS_VIEW, inspection) || mayOn(context, QUALITY_GARMENTS_RELEASE, inspection))) throw new NotFoundError('Inspection not found.')
   const header = await finalWorkOrder(caller, inspection.workOrderId, QUALITY_GARMENTS_RELEASE, 'Inspection not found.') // B-PR-06
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const serialIds = [...new Set(body.serialIds ?? [])]
@@ -350,7 +350,7 @@ export async function releaseView(db: Reader, row: ReleaseRow, number: string) {
 export async function getRelease(caller: CommandCaller, releaseId: string) {
   const context = officeOf(caller)
   const row = await caller.withClient((db) => readRelease(db, releaseId))
-  if (!row || !mayOn(context, QUALITY_INSPECTIONS_VIEW, row)) throw new NotFoundError('Release not found.', 'Rilascio non trovato.')
+  if (!row || !mayOn(context, QUALITY_INSPECTIONS_VIEW, row)) throw new NotFoundError('Release not found.')
   const header = await finalWorkOrder(caller, row.workOrderId, QUALITY_INSPECTIONS_VIEW, 'Release not found.') // B-PR-06
   return caller.withClient(async (db) => {
     const view = await releaseView(db, row, header.number)
@@ -473,7 +473,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
   }
   const inspectionsRows = await caller.withClient((db) => readWorkOrderInspections(db, header.id))
   const asked = query.inspectionId === undefined ? null : (inspectionsRows.find((row) => row.id === query.inspectionId) ?? null)
-  if (query.inspectionId !== undefined && !asked) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
+  if (query.inspectionId !== undefined && !asked) throw new NotFoundError('Inspection not found.')
   const passed = [...inspectionsRows].reverse().filter((row) => row.status === 'PASSED')
   // The newest that passed; once its garments are all released, an older one whose own baskets still wait for their release.
   const left = passed.length < 2 ? new Map<string, number>() : await caller.withClient(async (db) => new Map(await Promise.all(passed.map(async (row) => [row.id, row.lotSize - (await releasedFrom(db, row.id))] as const))))

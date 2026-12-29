@@ -225,7 +225,7 @@ export async function certificateFacts(tx: CommandTx, certificateId: string, now
 /** The certificate with its coverage, as SCR-051 shows it to this person (`coverageWall`; `coverageCount` counts every active one, as the list does). */
 export async function certificateDetail(client: FactoryClient | CommandTx, actor: Actor, certificateId: string, now: Date = clock.now()): Promise<CertificateDetail> {
   const row = await client.certificate.findUnique({ where: { id: certificateId }, select: CERTIFICATE_SELECT })
-  if (!row) throw new NotFoundError('Certificate not found.', 'Certificato non trovato.')
+  if (!row) throw new NotFoundError('Certificate not found.')
   const covered = await client.certificateCoverage.count({ where: { certificateId, status: 'ACTIVE' } })
   const coverage = await client.certificateCoverage.findMany({ where: { AND: [{ certificateId }, coverageWall(actor)] }, select: COVERAGE_SELECT, orderBy: [{ status: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] })
   return {
@@ -238,9 +238,9 @@ export async function certificateDetail(client: FactoryClient | CommandTx, actor
 /** A certificate the caller may view, or not found. */
 export async function readCertificate(caller: CommandCaller, certificateId: string): Promise<CertificateRow> {
   const context = officeOf(caller)
-  if (!isUuid(certificateId)) throw new NotFoundError('Certificate not found.', 'Certificato non trovato.')
+  if (!isUuid(certificateId)) throw new NotFoundError('Certificate not found.')
   const row = await caller.withClient((client) => client.certificate.findUnique({ where: { id: certificateId }, select: CERTIFICATE_SELECT }))
-  if (!row || !can(actorOf(context), CERTIFICATES_VIEW, scopeOf(row))) throw new NotFoundError('Certificate not found.', 'Certificato non trovato.')
+  if (!row || !can(actorOf(context), CERTIFICATES_VIEW, scopeOf(row))) throw new NotFoundError('Certificate not found.')
   return row
 }
 

@@ -52,10 +52,10 @@ function emitAction(tools: Pick<CommandTools, 'emit'>, capa: Pick<CapaRow, 'id' 
 
 /** Inside the command: the action's row locked, of this CAPA, OPEN, at the version the caller read. */
 async function lockAction(tools: CommandTools, capaId: string, actionId: string, version: number): Promise<ActionRow> {
-  if (!isUuid(actionId)) throw new NotFoundError('Action not found.', 'Azione non trovata.')
+  if (!isUuid(actionId)) throw new NotFoundError('Action not found.')
   await tools.tx.$queryRaw`SELECT "id" FROM "CapaAction" WHERE "id" = ${actionId}::uuid FOR UPDATE`
   const row = await tools.tx.capaAction.findUnique({ where: { id: actionId }, select: ACTION_COLUMNS })
-  if (!row || row.capaId !== capaId) throw new NotFoundError('Action not found.', 'Azione non trovata.')
+  if (!row || row.capaId !== capaId) throw new NotFoundError('Action not found.')
   if (row.status !== 'OPEN') throw held('ACTION_ENDED', `Action ${row.seq} is ${row.status === 'DONE' ? 'done' : 'cancelled'}: it never changes.`)
   if (row.version !== version) throw new StaleVersionError('CapaAction', actionId, row.version, version)
   return row

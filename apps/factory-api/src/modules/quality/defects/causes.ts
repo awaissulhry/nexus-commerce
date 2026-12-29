@@ -173,7 +173,7 @@ export async function editCause(caller: CommandCaller, causeId: string, body: Ed
   const context = officeOf(caller)
   assertManage(context)
   const before = await caller.withClient((client) => readRow(client, causeId))
-  if (!before) throw new NotFoundError('Cause code not found.', 'Causa non trovata.')
+  if (!before) throw new NotFoundError('Cause code not found.')
   const problems = causeDraftProblems(body, false)
   if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
   const { result } = await command(
@@ -204,14 +204,14 @@ export async function deleteCause(caller: CommandCaller, causeId: string, query:
   const context = officeOf(caller)
   assertManage(context)
   const before = await caller.withClient((client) => readRow(client, causeId))
-  if (!before) throw new NotFoundError('Cause code not found.', 'Causa non trovata.')
+  if (!before) throw new NotFoundError('Cause code not found.')
   const usedWords = (code: string, uses: number | null) =>
     `Cause code ${code} is used${uses === null ? '' : ` on ${uses} ${uses === 1 ? 'record' : 'records'}`}: retire it instead (it stays on them and leaves the pickers).`
   try {
     const { result } = await command(caller, { name: 'quality.deleteCause', idempotencyKey, input: { causeId, ...query } }, async (tools) => {
       const { tx } = tools
       const [locked] = await tx.$queryRaw<{ version: number }[]>`SELECT "version" FROM "CauseCode" WHERE "id" = ${before.id}::uuid FOR UPDATE`
-      if (!locked) throw new NotFoundError('Cause code not found.', 'Causa non trovata.')
+      if (!locked) throw new NotFoundError('Cause code not found.')
       if (locked.version !== query.version) throw new StaleVersionError('CauseCode', before.id, locked.version, query.version)
       const current = (await readRow(tx, before.id))!
       const uses = await usesOf(tx, current.id)

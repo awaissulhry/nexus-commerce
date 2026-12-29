@@ -131,17 +131,17 @@ export type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_SELECT }>
 export async function readVisibleStyle(db: Reader, context: OfficeContext, styleId: string): Promise<StyleRow> {
   const style = isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: STYLE_SELECT }) : null
   // B-PR-10: another customer's private-label style is not found (as an unknown id).
-  if (!style || !mayRead(context, style.companyId) || !reachesBrand(actorOf(context), DECLARATIONS_VIEW, style.brandPartyId)) throw new NotFoundError('There is no such style.', 'Questo modello non esiste.')
+  if (!style || !mayRead(context, style.companyId) || !reachesBrand(actorOf(context), DECLARATIONS_VIEW, style.brandPartyId)) throw new NotFoundError('There is no such style.')
   return style
 }
 
 /** The document as the caller may see it (its company, and its style's), or not found. */
 export async function readVisibleDocument(db: Reader, context: OfficeContext, documentId: string): Promise<DocumentRow> {
   const row = isUuid(documentId) ? await db.complianceDocument.findUnique({ where: { id: documentId }, select: DOCUMENT_SELECT }) : null
-  if (!row || !mayRead(context, row.companyId)) throw new NotFoundError('There is no such declaration.', 'Questa dichiarazione non esiste.')
+  if (!row || !mayRead(context, row.companyId)) throw new NotFoundError('There is no such declaration.')
   const style = await db.style.findUnique({ where: { id: row.styleId }, select: { companyId: true, brandPartyId: true } })
   // B-PR-10: a declaration of another customer's private-label style is not found.
-  if (!style || !mayRead(context, style.companyId) || !reachesBrand(actorOf(context), DECLARATIONS_VIEW, style.brandPartyId)) throw new NotFoundError('There is no such declaration.', 'Questa dichiarazione non esiste.')
+  if (!style || !mayRead(context, style.companyId) || !reachesBrand(actorOf(context), DECLARATIONS_VIEW, style.brandPartyId)) throw new NotFoundError('There is no such declaration.')
   return row
 }
 

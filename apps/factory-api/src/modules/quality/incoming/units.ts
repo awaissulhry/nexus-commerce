@@ -116,7 +116,7 @@ export async function removeRoll(caller: CommandCaller, inspectionId: string, ro
   const { result } = await command(caller, { name: 'quality.incoming.removeRoll', idempotencyKey, input: { inspectionId, rollResultId, version } }, async (tools) => {
     const row = await lockIncoming(tools.tx, seen.id, version)
     const existing = isUuid(rollResultId) ? await tools.tx.incomingRollResult.findFirst({ where: { id: rollResultId, incomingInspectionId: row.id }, select: ROLL_COLUMNS }) : null
-    if (!existing) throw new NotFoundError('This roll is not on the inspection.', 'Questo rotolo non è nel controllo.')
+    if (!existing) throw new NotFoundError('This roll is not on the inspection.')
     await tools.tx.incomingRollResult.delete({ where: { id: existing.id }, select: { id: true } })
     await tools.tx.incomingInspection.update({ where: { id: row.id }, data: { ...takeOver(context, row), version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ recordType: 'IncomingInspection', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { roll: existing.rollRef, inSample: true, decision: existing.decision, pointsPer100SqYd: existing.pointsPer100SqYd.toFixed(2) }, after: { roll: existing.rollRef, inSample: false } })
@@ -184,7 +184,7 @@ export async function removeComponent(caller: CommandCaller, inspectionId: strin
   const { result } = await command(caller, { name: 'quality.incoming.removeComponent', idempotencyKey, input: { inspectionId, seq, version } }, async (tools) => {
     const row = await lockIncoming(tools.tx, seen.id, version)
     const existing = await tools.tx.incomingComponentResult.findFirst({ where: { incomingInspectionId: row.id, seq }, select: COMPONENT_COLUMNS })
-    if (!existing) throw new NotFoundError('This line is not on the component checklist.', 'Questa riga non è nella lista dei componenti.')
+    if (!existing) throw new NotFoundError('This line is not on the component checklist.')
     await tools.tx.incomingComponentResult.delete({ where: { id: existing.id }, select: { id: true } })
     await tools.tx.incomingInspection.update({ where: { id: row.id }, data: { ...takeOver(context, row), version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ recordType: 'IncomingInspection', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { component: seq, kind: existing.kind, decision: existing.decision }, after: { component: seq, inChecklist: false } })

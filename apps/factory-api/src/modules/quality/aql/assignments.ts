@@ -43,7 +43,7 @@ export async function readAssignments(
   query: { readonly companyId?: string | undefined; readonly profileId?: string | undefined; readonly customerId?: string | undefined; readonly styleId?: string | undefined; readonly active?: 'true' | 'false' | undefined },
 ): Promise<{ assignments: AssignmentView[] }> {
   const context = officeOf(caller)
-  if (query.companyId && !mayView(context, query.companyId)) throw new NotFoundError('Company not found.', 'La società non si trova.')
+  if (query.companyId && !mayView(context, query.companyId)) throw new NotFoundError('Company not found.')
   return caller.withClient(async (client) => {
     const rows = await client.aqlProfileAssignment.findMany({
       where: {
@@ -116,13 +116,13 @@ export async function endAssignment(caller: CommandCaller, assignmentId: string,
     return row ? { row, named: { customerId: row.customerId, brandPartyId: await brandOfStyle(client, row.styleId) } } : null
   })
   // op-fx9: an assignment naming a customer the person does not reach is not found, as an unknown one.
-  if (!found || !mayView(context, found.row.companyId) || !reachesNamed(context, [QUALITY_AQL_VIEW, QUALITY_AQL_MANAGE], found.row.companyId, found.named)) throw new NotFoundError('AQL profile assignment not found.', 'Assegnazione del profilo AQL non trovata.')
+  if (!found || !mayView(context, found.row.companyId) || !reachesNamed(context, [QUALITY_AQL_VIEW, QUALITY_AQL_MANAGE], found.row.companyId, found.named)) throw new NotFoundError('AQL profile assignment not found.')
   const before = found.row
   assertManage(context, before.companyId, found.named)
   const { result } = await command(caller, { name: 'quality.aql.endAssignment', idempotencyKey, input: { assignmentId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const [locked] = await tx.$queryRaw<{ version: number; active: boolean }[]>`SELECT "version", "active" FROM "AqlProfileAssignment" WHERE "id" = ${before.id}::uuid FOR UPDATE`
-    if (!locked) throw new NotFoundError('AQL profile assignment not found.', 'Assegnazione del profilo AQL non trovata.')
+    if (!locked) throw new NotFoundError('AQL profile assignment not found.')
     if (locked.version !== body.version) throw new StaleVersionError('AqlProfileAssignment', before.id, locked.version, body.version)
     if (!locked.active) throw new InvalidStateError('This assignment has already ended.', 'Questa assegnazione è già finita.')
     const row = await tx.aqlProfileAssignment.update({ where: { id: before.id }, data: { active: false, version: { increment: 1 }, updatedAt: now }, select: ASSIGNMENT_COLUMNS })

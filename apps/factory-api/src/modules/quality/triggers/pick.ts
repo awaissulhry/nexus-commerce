@@ -82,11 +82,11 @@ export async function pickRoute(caller: CommandCaller, query: PickQuery) {
   return caller.withClient(async (client) => {
     const db = client as unknown as Db
     const subject = await subjectOf(db, query)
-    if (!subject || !can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId: subject.companyId, siteId: subject.siteId })) throw new NotFoundError('What is inspected was not found.', 'Quello che si controlla non si trova.')
+    if (!subject || !can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId: subject.companyId, siteId: subject.siteId })) throw new NotFoundError('What is inspected was not found.')
     // B-PR-10 (the brand wall): goods of another customer's work order (its own, or a workshop's receipt of it) answer as unknown.
     const workOrderId = query.lotId ? null : query.subcontractReceiptId ? ((await client.subcontractReceipt.findUnique({ where: { id: query.subcontractReceiptId }, select: { workOrderId: true } }))?.workOrderId ?? null) : (query.workOrderId ?? null)
     const work = workOrderId ? await client.workOrder.findUnique({ where: { id: workOrderId }, select: { companyId: true, siteId: true, partyId: true } }) : null
-    if (workOrderId && (!work || !reachesWorkOrder(actorOf(context), QUALITY_INSPECTIONS_VIEW, work))) throw new NotFoundError('What is inspected was not found.', 'Quello che si controlla non si trova.')
+    if (workOrderId && (!work || !reachesWorkOrder(actorOf(context), QUALITY_INSPECTIONS_VIEW, work))) throw new NotFoundError('What is inspected was not found.')
     const pick = await pickFor(db, subject.companyId, query.stage, subject.facts)
     if (!pick) {
       const stage = STAGE_WORDS[query.stage]

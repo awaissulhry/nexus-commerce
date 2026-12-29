@@ -53,7 +53,7 @@ async function receiptFor(caller: CommandCaller, receiptId: string, permission: 
   const scope = receipt ? { companyId: receipt.order.companyId, siteId: receipt.siteId } : null
   const work = receipt ? await receiptWorkOrderAs(caller, context, receipt.workOrderId) : null
   const reaches = (right: Permission): boolean => scope !== null && work !== null && mayOn(context, right, scope) && mayOnWorkOrder(context, right, work)
-  if (!receipt || !(reaches(QUALITY_INCOMING_VIEW) || reaches(permission))) throw new NotFoundError("Workshop's receipt not found.", 'Arrivo dal terzista non trovato.')
+  if (!receipt || !(reaches(QUALITY_INCOMING_VIEW) || reaches(permission))) throw new NotFoundError("Workshop's receipt not found.")
   if (!reaches(permission)) throw new ForbiddenError("This needs a right your role does not hold over the receipt's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questo arrivo.')
   return { receipt, context }
 }

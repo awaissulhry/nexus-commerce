@@ -741,7 +741,7 @@ export async function recordProgress(caller: CommandCaller, recallId: string, pr
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Following a recall per customer')
   const row = before.progress.find((entry) => entry.id === progressId)
-  if (!row) throw new NotFoundError('Progress row not found.', 'Riga non trovata.')
+  if (!row) throw new NotFoundError('Progress row not found.')
   if (before.status !== 'DRAFT' && before.status !== 'ACTIVE') throw new ConflictError(`${before.number} is ${before.status}: its progress stays as it ended.`, `${before.number} è finito: il suo andamento resta com’è.`)
   const counts = {
     unitsSent: body.unitsSent ?? row.unitsSent,

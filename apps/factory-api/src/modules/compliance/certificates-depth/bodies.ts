@@ -128,7 +128,7 @@ export async function listBodies(caller: CommandCaller, query: { readonly status
 
 async function readBody(db: Reader, bodyId: string): Promise<BodyRow> {
   const row = isUuid(bodyId) ? await db.notifiedBody.findUnique({ where: { id: bodyId }, select: BODY_SELECT }) : null
-  if (!row) throw new NotFoundError('Notified body not found.', 'Organismo notificato non trovato.')
+  if (!row) throw new NotFoundError('Notified body not found.')
   return row
 }
 

@@ -125,7 +125,7 @@ export async function listOperators(
 
 async function readOperator(db: Reader, context: OfficeContext, operatorId: string): Promise<Row> {
   const row = await db.economicOperatorRole.findFirst({ where: { AND: [{ id: operatorId }, operatorWall(actorOf(context))] }, select: OPERATOR_SELECT }) // fix-pr-8
-  if (!row || !mayReadCompany(actorOf(context), row.companyId)) throw new NotFoundError('There is no such economic operator.', 'Questo operatore economico non esiste.')
+  if (!row || !mayReadCompany(actorOf(context), row.companyId)) throw new NotFoundError('There is no such economic operator.')
   return row
 }
 
@@ -173,7 +173,7 @@ export async function resolveForStyle(request: FastifyRequest, query: { readonly
   return request.withClient(async (db) => {
     const on = query.on ?? (await ownDay(db, query.companyId ?? null, rulesClock().now()))
     const style = await db.style.findUnique({ where: { id: query.styleId }, select: { id: true, code: true, name: true, companyId: true, brandPartyId: true, soldUnderOurName: true } })
-    if (!style || !mayReadCompany(actor, style.companyId) || !reachesBrand(actor, RULES_LIBRARY_VIEW, style.brandPartyId)) throw new NotFoundError('There is no such style.', 'Questo modello non esiste.') // fix-pr-8
+    if (!style || !mayReadCompany(actor, style.companyId) || !reachesBrand(actor, RULES_LIBRARY_VIEW, style.brandPartyId)) throw new NotFoundError('There is no such style.') // fix-pr-8
     const market = query.marketCode ? await db.marketProfile.findFirst({ where: { code: query.marketCode }, select: { code: true, importerNeeded: true, gpsrContactNeeded: true, companyId: true } }) : null
     if (query.marketCode && (!market || !mayReadCompany(actor, market.companyId))) throw new NotFoundError(`There is no market ${query.marketCode}.`, `Il mercato ${query.marketCode} non esiste.`)
     const { resolved, rows } = await operatorsFor(db, style, { marketCode: query.marketCode ?? null, day: on, companyId: query.companyId ?? null })
@@ -239,12 +239,12 @@ export async function createOperator(caller: CommandCaller, body: CreateBody, ke
   const scope = await caller.withClient(async (db) => {
     if (body.styleId) {
       const style = await db.style.findUnique({ where: { id: body.styleId }, select: { code: true, companyId: true } })
-      if (!style || !mayReadCompany(actorOf(context), style.companyId)) throw new NotFoundError('There is no such style.', 'Questo modello non esiste.')
+      if (!style || !mayReadCompany(actorOf(context), style.companyId)) throw new NotFoundError('There is no such style.')
       return { companyId: style.companyId, where: `Style ${style.code}` }
     }
     if (body.brandPartyId) {
       const brand = await db.party.findUnique({ where: { id: body.brandPartyId }, select: { code: true, legalName: true, tradeName: true, roles: true } })
-      if (!brand) throw new NotFoundError('There is no such brand.', 'Questo marchio non esiste.')
+      if (!brand) throw new NotFoundError('There is no such brand.')
       if (!brand.roles.includes('BRAND')) throw new ValidationError('The economic operator is not valid.', [{ path: 'body/brandPartyId', ...inWords(`${partyName(brand)} is not a brand (give the party the BRAND role first).`, `${partyName(brand)} non è un marchio: prima dagli il ruolo di marchio.`) }], 'L’operatore economico non è valido.')
       return { companyId: body.companyId ?? null, where: `Brand ${partyName(brand)}` }
     }
@@ -260,8 +260,8 @@ export async function createOperator(caller: CommandCaller, body: CreateBody, ke
         if (body.marketCode && !(await tx.marketProfile.findFirst({ where: { code: body.marketCode }, select: { id: true } }))) {
           throw new ValidationError('The economic operator is not valid.', [{ path: 'body/marketCode', ...inWords(`There is no market ${body.marketCode} (add it under Markets first).`, `Il mercato ${body.marketCode} non esiste: prima aggiungilo in Mercati.`) }], 'L’operatore economico non è valido.')
         }
-        if (body.partyId && !(await tx.party.findUnique({ where: { id: body.partyId }, select: { id: true } }))) throw new NotFoundError('There is no such party.', 'Questo contatto non esiste.')
-        if (scope.companyId && !(await tx.company.findUnique({ where: { id: scope.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
+        if (body.partyId && !(await tx.party.findUnique({ where: { id: body.partyId }, select: { id: true } }))) throw new NotFoundError('There is no such party.')
+        if (scope.companyId && !(await tx.company.findUnique({ where: { id: scope.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
         const id = newId()
         const candidate: OperatorRow = {
           id,
@@ -325,7 +325,7 @@ export async function editOperator(caller: CommandCaller, operatorId: string, bo
           validTo: body.validTo !== undefined ? body.validTo : before.validTo,
         }
         check(operatorProblems({ ...next, note: body.note }, true))
-        if (next.partyId && next.partyId !== before.partyId && !(await tx.party.findUnique({ where: { id: next.partyId }, select: { id: true } }))) throw new NotFoundError('There is no such party.', 'Questo contatto non esiste.')
+        if (next.partyId && next.partyId !== before.partyId && !(await tx.party.findUnique({ where: { id: next.partyId }, select: { id: true } }))) throw new NotFoundError('There is no such party.')
         if (next.validFrom !== before.validFrom || next.validTo !== before.validTo) {
           const where = known.style ? `Style ${known.style.code}` : known.brandParty ? `Brand ${partyName(known.brandParty)}` : known.companyId ? 'The company' : 'Every style'
           await refuseOverlap(tools, next, where)

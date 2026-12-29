@@ -31,7 +31,7 @@ export interface CalculateQuery {
 export async function calculate(caller: CommandCaller, query: CalculateQuery) {
   const context = officeOf(caller)
   const profile = query.profileId ? await caller.withClient((client) => readProfile(client, query.profileId!)) : null
-  if (query.profileId && (!profile || !mayView(context, profile.companyId))) throw new NotFoundError('AQL profile not found.', 'Profilo AQL non trovato.')
+  if (query.profileId && (!profile || !mayView(context, profile.companyId))) throw new NotFoundError('AQL profile not found.')
   const level = query.level !== undefined ? (levelOf(query.level) ?? query.level) : (profile?.inspectionLevel ?? '')
   const aqlMajor = query.aqlMajor ?? (profile ? aqlWords(profile.aqlMajor.toString()) : '')
   const aqlMinor = query.aqlMinor ?? (profile ? aqlWords(profile.aqlMinor.toString()) : '')

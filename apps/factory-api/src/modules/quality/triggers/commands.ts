@@ -237,7 +237,7 @@ export async function deleteRule(caller: CommandCaller, triggerId: string, query
     const { tx, now } = tools
     await lockCompanyRules(tx, before.companyId)
     const current = await tx.inspectionTrigger.findUnique({ where: { id: before.id }, select: TRIGGER_COLUMNS })
-    if (!current) throw new NotFoundError('Inspection rule not found.', 'Regola delle ispezioni non trovata.')
+    if (!current) throw new NotFoundError('Inspection rule not found.')
     // B-W2b-213: the records a rule opened name it (a foreign key with Restrict): it is switched off, never deleted then.
     const opened = await recordsOpenedBy(tx, current.id)
     if (opened > 0) {

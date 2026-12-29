@@ -33,7 +33,7 @@ import { CONCESSION_COLUMNS, lockNcr, NCR_RECORD, readConcessions, readNcr, sees
 /** Inside the command: the NCR's row FOR UPDATE (no version bump); `open`: neither closed nor cancelled. */
 async function lockForConcession(tools: CommandTools, ncrId: string, open: boolean): Promise<NcrRow> {
   const locked = await lockNcr(tools.tx, ncrId)
-  if (!locked) throw new NotFoundError('NCR not found.', 'NC non trovata.')
+  if (!locked) throw new NotFoundError('NCR not found.')
   if (open && (locked.stage === 'CLOSED' || locked.stage === 'CANCELLED')) throw new InvalidStateError(`The NCR is ${locked.stage === 'CLOSED' ? 'closed' : 'cancelled'}: its concessions change no more (an answer may still be recorded).`, `La NC è ${locked.stage === 'CLOSED' ? 'chiusa' : 'annullata'}: le sue deroghe non cambiano più (una risposta si può ancora registrare).`)
   return (await readNcr(tools.tx, ncrId))!
 }
@@ -53,7 +53,7 @@ async function partyProblems(tools: CommandTools, context: OfficeContext, ncr: N
 
 async function concessionAt(tools: CommandTools, context: OfficeContext, ncr: NcrRow, concessionId: string, expectedVersion: number): Promise<ConcessionRow> {
   const row = isUuid(concessionId) ? await tools.tx.ncrConcession.findUnique({ where: { id: concessionId }, select: CONCESSION_COLUMNS }) : null
-  if (!row || row.ncrId !== ncr.id || !seesConcession(context, ncr, row.partyId)) throw new NotFoundError('Concession not found.', 'Deroga non trovata.')
+  if (!row || row.ncrId !== ncr.id || !seesConcession(context, ncr, row.partyId)) throw new NotFoundError('Concession not found.')
   if (row.version !== expectedVersion) throw new StaleVersionError(CONCESSION_RECORD, concessionId, row.version, expectedVersion)
   return row
 }

@@ -49,7 +49,7 @@ function mayChange(context: OfficeContext, row: ComplaintRow): void {
 /** The NCR to link or unlink, as the caller sees it (another company's: not found). */
 async function ncrFor(caller: CommandCaller, context: OfficeContext, complaint: ComplaintRow, ncrId: string) {
   const ncr = isUuid(ncrId) ? await caller.withClient((db) => db.nonconformance.findUnique({ where: { id: ncrId }, select: { id: true, number: true, companyId: true, siteId: true, stage: true, sourceType: true, sourceId: true } })) : null
-  if (!ncr || !can(actorOf(context), QUALITY_NCR_VIEW, { companyId: ncr.companyId, siteId: ncr.siteId }) || ncr.companyId !== complaint.companyId) throw new NotFoundError("NCR not found among the complaint's company's NCRs.", 'NC non trovata tra quelle della società di questo reclamo.')
+  if (!ncr || !can(actorOf(context), QUALITY_NCR_VIEW, { companyId: ncr.companyId, siteId: ncr.siteId }) || ncr.companyId !== complaint.companyId) throw new NotFoundError("NCR not found among the complaint's company's NCRs.")
   return ncr
 }
 
@@ -61,7 +61,7 @@ export async function linkToComplaint(caller: CommandCaller, complaintId: string
     const field = factOf(body.recordType)
     if (field === 'serial') {
       const garment = isUuid(body.recordId) ? await caller.withClient((db) => db.garmentSerial.findUnique({ where: { id: body.recordId }, select: { serial: true } })) : null
-      if (!garment) throw new NotFoundError('Garment not found.', 'Capo non trovato.')
+      if (!garment) throw new NotFoundError('Garment not found.')
       if (complaint.serial && complaint.serial !== garment.serial) throw new ConflictError(`The complaint names garment ${complaint.serial} already: unlink it first.`, `Il reclamo indica già il capo ${complaint.serial}: prima scollegalo.`)
       return changeComplaint(caller, complaintId, { version: body.version, serial: garment.serial }, idempotencyKey)
     }
@@ -96,10 +96,10 @@ export async function unlinkFromComplaint(caller: CommandCaller, complaintId: st
     const field = factOf(target.recordType)
     if (field === 'serial') {
       const garment = isUuid(target.recordId) ? await caller.withClient((db) => db.garmentSerial.findUnique({ where: { id: target.recordId }, select: { serial: true } })) : null
-      if (!garment || complaint.serial !== garment.serial) throw new NotFoundError('The complaint does not name this garment.', 'Il reclamo non indica questo capo.')
+      if (!garment || complaint.serial !== garment.serial) throw new NotFoundError('The complaint does not name this garment.')
       return changeComplaint(caller, complaintId, { version: query.version, serial: null }, idempotencyKey)
     }
-    if (complaint[field] !== target.recordId) throw new NotFoundError('The complaint is not linked to it.', 'Il reclamo non è collegato a questo.')
+    if (complaint[field] !== target.recordId) throw new NotFoundError('The complaint is not linked to it.')
     return changeComplaint(caller, complaintId, { version: query.version, [field]: null }, idempotencyKey)
   }
   const ncr = await ncrFor(caller, context, complaint, target.recordId)

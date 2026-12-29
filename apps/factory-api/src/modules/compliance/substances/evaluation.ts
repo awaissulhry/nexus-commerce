@@ -132,7 +132,7 @@ async function readableStyles(db: Reader, actor: Actor, ids: readonly string[]):
 
 async function readMaterialRow(db: Reader, actor: Actor, materialId: string): Promise<MaterialRow> {
   const row = isUuid(materialId) ? await db.item.findUnique({ where: { id: materialId }, select: MATERIAL_SELECT }) : null
-  if (!row || row.kind === 'FINISHED' || !can(actor, SUBSTANCES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Material not found.', 'Materiale non trovato.')
+  if (!row || row.kind === 'FINISHED' || !can(actor, SUBSTANCES_VIEW, { companyId: row.companyId })) throw new NotFoundError('Material not found.')
   return row
 }
 
@@ -307,7 +307,7 @@ export async function styleEvaluation(request: FastifyRequest, styleId: string, 
   const now = substancesClock().now()
   return request.withClient(async (db) => {
     const style = isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: { id: true, code: true, name: true, productType: true, ppeCategory: true, brandPartyId: true, companyId: true } }) : null
-    if (!style || !can(actor, SUBSTANCES_VIEW, { companyId: style.companyId }) || !can(actor, SUBSTANCES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // fix-pr-8: by brand too
+    if (!style || !can(actor, SUBSTANCES_VIEW, { companyId: style.companyId }) || !can(actor, SUBSTANCES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.') // fix-pr-8: by brand too
     const revisions = await db.styleRevision.findMany({ where: { styleId }, select: { id: true, revision: true, status: true }, orderBy: { revision: 'desc' } })
     let revision = revisions.find((row) => row.status === 'RELEASED') ?? revisions.find((row) => row.status === 'DRAFT') ?? revisions[0] ?? null
     if (query.revisionId !== undefined) {

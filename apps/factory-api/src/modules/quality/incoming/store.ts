@@ -123,7 +123,7 @@ export async function lotFor(caller: CommandCaller, lotId: string, permission: P
   const context = inspectorOf(caller)
   const lot = await caller.withClient((client) => readLot(client, lotId))
   const reaches = (right: Permission, row: LotRow): boolean => mayOn(context, right, row) && !lotWalled(actorOf(context), right, row)
-  if (!lot || !(reaches(QUALITY_INCOMING_VIEW, lot) || reaches(permission, lot))) throw new NotFoundError('Lot not found.', 'Lotto non trovato.')
+  if (!lot || !(reaches(QUALITY_INCOMING_VIEW, lot) || reaches(permission, lot))) throw new NotFoundError('Lot not found.')
   if (!reaches(permission, lot)) throw new ForbiddenError("This needs a right your role does not hold over the lot's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questo lotto.')
   return { lot, context }
 }
@@ -158,21 +158,21 @@ export interface Subject {
 export async function incomingFor(caller: CommandCaller, inspectionId: string, permission: Permission): Promise<{ row: IncomingRow; context: Inspector } & Subject> {
   const context = inspectorOf(caller)
   const row = await caller.withClient((client) => readIncoming(client, inspectionId))
-  if (!row || !(row.lotId || row.subcontractReceiptId) || !(mayOn(context, QUALITY_INCOMING_VIEW, row) || mayOn(context, permission, row))) throw new NotFoundError('Incoming inspection not found.', 'Controllo in entrata non trovato.')
+  if (!row || !(row.lotId || row.subcontractReceiptId) || !(mayOn(context, QUALITY_INCOMING_VIEW, row) || mayOn(context, permission, row))) throw new NotFoundError('Incoming inspection not found.')
   if (row.lotId) {
     const lot = (await caller.withClient((client) => readLot(client, row.lotId!)))!
     const reaches = (right: Permission): boolean => mayOn(context, right, row) && !lotWalled(actorOf(context), right, lot)
-    if (!(reaches(QUALITY_INCOMING_VIEW) || reaches(permission))) throw new NotFoundError('Incoming inspection not found.', 'Controllo in entrata non trovato.')
+    if (!(reaches(QUALITY_INCOMING_VIEW) || reaches(permission))) throw new NotFoundError('Incoming inspection not found.')
     if (!reaches(permission)) throw new ForbiddenError("This needs a right your role does not hold over the inspection's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questa ispezione.')
     return { row, lot, receipt: null, context }
   }
   // FR-1g: goods back from a workshop follow their work order's customer (receiptWorkOrderAs).
   const work = row.workOrderId ? await receiptWorkOrderAs(caller, context, row.workOrderId) : null
   const reachesWork = (right: Permission): boolean => work !== null && mayOn(context, right, row) && mayOnWorkOrder(context, right, work)
-  if (!(reachesWork(QUALITY_INCOMING_VIEW) || reachesWork(permission))) throw new NotFoundError('Incoming inspection not found.', 'Controllo in entrata non trovato.')
+  if (!(reachesWork(QUALITY_INCOMING_VIEW) || reachesWork(permission))) throw new NotFoundError('Incoming inspection not found.')
   if (!reachesWork(permission)) throw new ForbiddenError("This needs a right your role does not hold over the inspection's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questa ispezione.')
   const receipt = await receiptAs(caller, context, row.subcontractReceiptId!)
-  if (!receipt) throw new NotFoundError('Incoming inspection not found.', 'Controllo in entrata non trovato.')
+  if (!receipt) throw new NotFoundError('Incoming inspection not found.')
   return { row, lot: null, receipt, context }
 }
 
@@ -191,7 +191,7 @@ export function assertOpen(row: Pick<IncomingRow, 'status' | 'number'>): void {
 export async function lockIncoming(tx: CommandTx, inspectionId: string, expectedVersion: number): Promise<IncomingRow> {
   await tx.$queryRaw`SELECT "id" FROM "IncomingInspection" WHERE "id" = ${inspectionId}::uuid FOR UPDATE`
   const row = await readIncoming(tx, inspectionId)
-  if (!row) throw new NotFoundError('Incoming inspection not found.', 'Controllo in entrata non trovato.')
+  if (!row) throw new NotFoundError('Incoming inspection not found.')
   if (row.version !== expectedVersion) throw new StaleVersionError('IncomingInspection', row.id, row.version, expectedVersion)
   assertOpen(row)
   return row

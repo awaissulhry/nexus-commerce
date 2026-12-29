@@ -45,7 +45,7 @@ export async function missingPapers(caller: CommandCaller, query: { readonly sty
   const demand = await caller.withClient(async (db) => {
     if (query.styleIds) return { lines: [], workOrders: [] }
     const reach = scopeWhere(actor, CERTIFICATES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput
-    if (query.salesOrderId && !(await db.salesOrder.findFirst({ where: { AND: [reach, { id: query.salesOrderId }] }, select: { id: true } }))) throw new NotFoundError('Sales order not found.', 'Ordine cliente non trovato.')
+    if (query.salesOrderId && !(await db.salesOrder.findFirst({ where: { AND: [reach, { id: query.salesOrderId }] }, select: { id: true } }))) throw new NotFoundError('Sales order not found.')
     const which: Prisma.SalesOrderWhereInput = query.salesOrderId ? { id: query.salesOrderId, status: { notIn: ['CANCELLED', 'CLOSED'] } } : { status: { in: [...OPEN_STATUSES] } }
     const lines = await db.salesOrderLine.findMany({
       where: { takenOut: false, closedShortAt: null, ...(query.styleId ? { styleId: query.styleId } : {}), order: { AND: [reach, which] } },

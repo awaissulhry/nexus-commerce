@@ -107,7 +107,7 @@ export async function logSpoiledLabels(caller: CommandCaller, workOrderId: strin
       const { tx } = tools
       await scanWorkOrderLock(tx, context.tenantId, workOrderId)
       const current = await readHeader(tx, workOrderId)
-      if (!current || !mayLabel(context, PRODUCTION_SERIALS, current)) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
+      if (!current || !mayLabel(context, PRODUCTION_SERIALS, current)) throw new NotFoundError('Work order not found.')
       await lockLabelCells(tx, context.tenantId, current.siteId, [body.workOrderSizeId])
       const facts = await labelFacts(tx, current)
       const cell = facts.cells.find((row) => row.cellId === body.workOrderSizeId)

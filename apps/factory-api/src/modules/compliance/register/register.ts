@@ -94,9 +94,9 @@ function mayManage(caller: CommandCaller, row: { companyId: string; partyId: str
 /** An entry the caller may view, or not found. */
 async function visibleEntry(caller: CommandCaller, entryId: string): Promise<EntryRecord> {
   const context = officeOf(caller)
-  if (!isUuid(entryId)) throw new NotFoundError('Register entry not found.', 'Voce del registro non trovata.')
+  if (!isUuid(entryId)) throw new NotFoundError('Register entry not found.')
   const record = await caller.withClient((client) => readEntry(client, entryId))
-  if (!record || !can(actorOf(context), REGISTER_VIEW, scopeOf(record)) || !reachesRegisterAt(actorOf(context), record.companyId)) throw new NotFoundError('Register entry not found.', 'Voce del registro non trovata.')
+  if (!record || !can(actorOf(context), REGISTER_VIEW, scopeOf(record)) || !reachesRegisterAt(actorOf(context), record.companyId)) throw new NotFoundError('Register entry not found.')
   return record
 }
 
@@ -190,9 +190,9 @@ function toCloseOf(record: EntryRecord, trace: TraceView): RegisterProblem[] {
 /** The entry as its record page shows it to `actor`: the view, the trace, the duties and what still stops it from closing. */
 export async function entryDetail(client: FactoryClient | CommandTx, entryId: string, actor: Actor): Promise<EntryDetail> {
   const read = await readEntry(client, entryId)
-  if (!read) throw new NotFoundError('Register entry not found.', 'Voce del registro non trovata.')
+  if (!read) throw new NotFoundError('Register entry not found.')
   const [record] = await asSeen(client, actor, [read]) // FR-1i (review F-H2)
-  if (!record) throw new NotFoundError('Register entry not found.', 'Voce del registro non trovata.')
+  if (!record) throw new NotFoundError('Register entry not found.')
   const trace = await traceOf(client, record.companyId, record)
   return { ...viewOf(record, await namesOf(client, [record])), trace, duties: dutiesOf(record, trace.shippedGoods), toClose: toCloseOf(record, trace) }
 }

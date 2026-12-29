@@ -145,7 +145,7 @@ export async function aqlPlanFor(db: Reader, ask: AqlPlanAsk): Promise<AqlPlanAn
 /** GET /quality/aql/resolve */
 export async function resolveRoute(caller: CommandCaller, query: { readonly companyId: string; readonly customerId?: string | undefined; readonly styleId?: string | undefined }): Promise<{ chain: ChainView }> {
   const context = officeOf(caller)
-  if (!mayView(context, query.companyId)) throw new NotFoundError('Company not found.', 'La società non si trova.')
+  if (!mayView(context, query.companyId)) throw new NotFoundError('Company not found.')
   // op-fx9 (the brand wall): another customer's assignments, or those of its private-label style, are no rows here — the answer of
   // an unknown customer or style. Viewers and keepers alike, as mayView.
   const wall = anyOf([assignmentWall(context, QUALITY_AQL_VIEW), assignmentWall(context, QUALITY_AQL_MANAGE)]) as Prisma.AqlProfileAssignmentWhereInput

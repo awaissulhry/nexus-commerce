@@ -56,7 +56,7 @@ async function costNcr(caller: CommandCaller, ncrId: string, permission?: typeof
 /** Inside the command: the NCR's row FOR UPDATE (no version bump), neither closed nor cancelled. */
 async function lockForCost(tools: CommandTools, ncrId: string): Promise<NcrRow> {
   const locked = await lockNcr(tools.tx, ncrId)
-  if (!locked) throw new NotFoundError('NCR not found.', 'NC non trovata.')
+  if (!locked) throw new NotFoundError('NCR not found.')
   const held = costHeld(locked.stage)
   if (held) throw new InvalidStateError(held, 'Questa NC è chiusa o annullata: il suo costo non cambia più.')
   return (await readNcr(tools.tx, ncrId))!
@@ -223,7 +223,7 @@ export async function addCostLine(caller: CommandCaller, ncrId: string, body: Co
 /** The typed line of this NCR at the version the caller read (a computed line changes only by computing again). */
 async function typedLineAt(tools: CommandTools, ncrId: string, lineId: string, expectedVersion: number): Promise<CostLineRow> {
   const line = isUuid(lineId) ? await tools.tx.ncrCostLine.findUnique({ where: { id: lineId }, select: COST_LINE_COLUMNS }) : null
-  if (!line || line.ncrId !== ncrId) throw new NotFoundError('Cost line not found.', 'Riga di costo non trovata.')
+  if (!line || line.ncrId !== ncrId) throw new NotFoundError('Cost line not found.')
   if (line.version !== expectedVersion) throw new StaleVersionError('NcrCostLine', lineId, line.version, expectedVersion)
   if (line.source === 'COMPUTED') throw new ConflictError('A computed line changes only when the cost is computed again (Compute again).', 'Una riga calcolata cambia solo se ricalcoli il costo (Ricalcola).')
   return line

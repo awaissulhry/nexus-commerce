@@ -109,7 +109,7 @@ export async function createVersion(caller: CommandCaller, body: CreateBody, key
 export async function editVersion(caller: CommandCaller, versionId: string, body: { readonly version: number; readonly note: string | null }, key: string | null | undefined): Promise<{ version: VersionView }> {
   const context = officeOf(caller)
   assertMayKeep(context, SUBSTANCES_MANAGE, null, 'The Candidate List')
-  if (!isUuid(versionId)) throw new NotFoundError('There is no such Candidate List version.', 'Questa versione dell’elenco SVHC non esiste.')
+  if (!isUuid(versionId)) throw new NotFoundError('There is no such Candidate List version.')
   if (body.note !== null && body.note.length > SUBSTANCE_LIMITS.note) throw new ValidationError('The note is too long.', [{ path: 'body/note', ...inWords(`A note takes up to ${SUBSTANCE_LIMITS.note} characters.`, `Una nota ha al massimo ${SUBSTANCE_LIMITS.note} caratteri.`) }], 'La nota è troppo lunga.')
   const { result } = await substancesGuarded(() =>
     runCommand(

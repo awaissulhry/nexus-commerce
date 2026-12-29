@@ -118,9 +118,9 @@ export interface ArchiveCoverageInput {
 export async function archiveCoverage(caller: CommandCaller, certificateId: string, coverageId: string, input: ArchiveCoverageInput, idempotencyKey?: string): Promise<{ coverage: CoverageView }> {
   const certificate = await readCertificate(caller, certificateId)
   mayManage(caller, certificate)
-  if (!isUuid(coverageId)) throw new NotFoundError('Coverage not found.', 'Copertura non trovata.')
+  if (!isUuid(coverageId)) throw new NotFoundError('Coverage not found.')
   const coverage = await caller.withClient((client) => client.certificateCoverage.findFirst({ where: { AND: [{ id: coverageId, certificateId }, coverageWall(actorOf(officeOf(caller)), CERTIFICATES_MANAGE)] }, select: { id: true, status: true } }))
-  if (!coverage) throw new NotFoundError('Coverage not found.', 'Copertura non trovata.')
+  if (!coverage) throw new NotFoundError('Coverage not found.')
   if (coverage.status !== 'ACTIVE') throw new InvalidStateError('This coverage is archived already.', 'Questa copertura è già archiviata.')
   const reason = input.reason?.trim() || null
   const { result } = await certificateCommand(

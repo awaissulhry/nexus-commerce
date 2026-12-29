@@ -63,7 +63,7 @@ export async function listSubstances(request: FastifyRequest, query: ListQuery) 
 
 async function readSubstance(db: Reader, request: CommandCaller, substanceId: string): Promise<SubstanceRow> {
   const row = isUuid(substanceId) ? await db.restrictedSubstance.findUnique({ where: { id: substanceId }, select: SUBSTANCE_SELECT }) : null
-  if (!row || !mayReadCompany(actorOf(officeOf(request)), row.companyId)) throw new NotFoundError('There is no such substance on the list.', 'Questa sostanza non è nell’elenco.')
+  if (!row || !mayReadCompany(actorOf(officeOf(request)), row.companyId)) throw new NotFoundError('There is no such substance on the list.')
   return row
 }
 

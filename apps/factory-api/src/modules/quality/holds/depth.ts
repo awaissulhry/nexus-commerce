@@ -194,7 +194,7 @@ function askedOrRefused(row: Pick<QuarantineHold, 'quarantine'>): void {
  */
 export async function lockHoldForQuarantine(tools: CommandTools, holdId: string): Promise<QuarantineHold> {
   const [locked] = await tools.tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "QualityHold" WHERE "id" = ${holdId}::uuid FOR UPDATE`
-  if (!locked) throw new NotFoundError('Hold not found.', 'Blocco non trovato.')
+  if (!locked) throw new NotFoundError('Hold not found.')
   const current = await tools.tx.qualityHold.findUniqueOrThrow({ where: { id: holdId }, select: QUARANTINE_HOLD_COLUMNS })
   stockOnly(current)
   askedOrRefused(current)
@@ -293,7 +293,7 @@ export interface GenealogyBody {
 /** The group's row, locked (an extension moves its counts). */
 async function lockGroup(tools: CommandTools, groupId: string): Promise<{ id: string; companyId: string; counts: Prisma.JsonValue; version: number }> {
   const [row] = await tools.tx.$queryRaw<{ id: string; companyId: string; counts: Prisma.JsonValue; version: number }[]>`SELECT "id", "companyId", "counts", "version" FROM "QualityHoldGroup" WHERE "id" = ${groupId}::uuid FOR UPDATE`
-  if (!row) throw new NotFoundError('Hold group not found.', 'Gruppo di blocchi non trovato.')
+  if (!row) throw new NotFoundError('Hold group not found.')
   return row
 }
 
@@ -321,7 +321,7 @@ export async function holdByGenealogy(caller: CommandCaller, body: GenealogyBody
     let group: Awaited<ReturnType<typeof lockGroup>> | null = null
     if (body.holdId) {
       extending = isUuid(body.holdId) ? await readHold(tx, body.holdId) : null
-      if (!extending || !can(actor, QUALITY_HOLDS_VIEW, { companyId: extending.companyId, siteId: extending.siteId })) throw new NotFoundError('Hold not found.', 'Blocco non trovato.')
+      if (!extending || !can(actor, QUALITY_HOLDS_VIEW, { companyId: extending.companyId, siteId: extending.siteId })) throw new NotFoundError('Hold not found.')
       if (extending.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${extending.status.toLowerCase()}: only an active hold is extended.`, 'Questo blocco non è più attivo: si allarga solo un blocco attivo.')
       if (extending.companyId !== start.companyId) throw conflict('The suspect record is of another company than the hold: a hold group is one company\'s.', 'Il documento sospetto è di un’altra società: un gruppo di blocchi è di una società sola.', [{ path: 'body/id', ...inWords('Another company.', 'Un’altra società.') }])
       if (extending.groupId) group = await lockGroup(tools, extending.groupId)

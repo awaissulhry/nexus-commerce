@@ -156,7 +156,7 @@ export async function removeSource(caller: CommandCaller, capaId: string, source
     const { tx, now } = tools
     const row = await lockCapaRow(tools, capaId, { version: query.version, bump: false })
     const source = isUuid(sourceId) ? await tx.capaSource.findFirst({ where: { id: sourceId, capaId }, select: { id: true, recordType: true, recordId: true, note: true } }) : null
-    if (!source) throw new NotFoundError('Source not found.', 'Origine non trovata.')
+    if (!source) throw new NotFoundError('Source not found.')
     await lockRecord(tx, source.recordId)
     if (source.recordType === 'Nonconformance') {
       await tx.$queryRaw`SELECT "id" FROM "Nonconformance" WHERE "id" = ${source.recordId}::uuid FOR UPDATE`
@@ -203,7 +203,7 @@ export async function escalationPreview(caller: CommandCaller, query: { readonly
       const escalatedTo = capas[0] ? { capaId: capas[0].capaId, number: capas[0].number, status: capas[0].status } : null
       if (query.recordType === 'Nonconformance') {
         const ncr = await client.nonconformance.findUnique({ where: { id }, select: NCR_SELECT })
-        if (!ncr || !(await reachesNcr(client, actor, QUALITY_NCR_VIEW, ncr.id, ncr))) throw new NotFoundError('NCR not found.', 'NC non trovata.')
+        if (!ncr || !(await reachesNcr(client, actor, QUALITY_NCR_VIEW, ncr.id, ncr))) throw new NotFoundError('NCR not found.')
         const named = ncr.capaId && !escalatedTo ? await client.capa.findUnique({ where: { id: ncr.capaId }, select: { id: true, number: true, status: true } }) : null
         const problem =
           ncr.stage === 'CANCELLED'
@@ -218,7 +218,7 @@ export async function escalationPreview(caller: CommandCaller, query: { readonly
         records.push({ recordType: 'Nonconformance', recordId: id, number: ncr.number, title: ncr.title, companyId: ncr.companyId, state: ncr.stage, reasons: ncrReasons({ severity: ncr.severity, source: ncr.source, repeats: await repeatsOf(client, ncr) }), escalatedTo, problem })
       } else {
         const complaint = await client.complaint.findUnique({ where: { id }, select: COMPLAINT_SELECT })
-        if (!complaint || !can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: complaint.companyId, partyId: complaint.partyId })) throw new NotFoundError('Complaint not found.', 'Il reclamo non si trova.')
+        if (!complaint || !can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: complaint.companyId, partyId: complaint.partyId })) throw new NotFoundError('Complaint not found.')
         records.push({
           recordType: 'Complaint',
           recordId: id,

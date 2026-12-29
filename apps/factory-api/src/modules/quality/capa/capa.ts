@@ -200,7 +200,7 @@ export async function capaRecord(caller: CommandCaller, capaId: string) {
 export async function lockCapaRow(tools: CommandTools, capaId: string, options: { readonly version?: number | undefined; readonly bump?: boolean; readonly allowFinal?: boolean } = {}): Promise<CapaRow> {
   const { tx, now } = tools
   const locked = await lockCapa(tx, capaId)
-  if (!locked) throw new NotFoundError('CAPA not found.', 'CAPA non trovata.')
+  if (!locked) throw new NotFoundError('CAPA not found.')
   const row = (await readCapa(tx, capaId))!
   if (!options.allowFinal) assertOpen(row)
   if (options.version !== undefined && locked.version !== options.version) throw new StaleVersionError('Capa', capaId, locked.version, options.version)

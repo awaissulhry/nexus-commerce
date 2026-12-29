@@ -122,7 +122,7 @@ async function whereOf(caller: CommandCaller, context: Checker, body: OpenBody):
     let lineId = body.lineId ?? null
     if (!lineId && (body.kind === 'ROVING' || body.kind === 'END_OF_LINE')) lineId = (context.audience === 'floor' ? (await devicePlaceOf(db, context.deviceId)).lineId : null) ?? workOrder?.lineId ?? null
     const line = lineId ? await readLine(db, lineId) : null
-    if (lineId && !line) throw invalid('Line not found.', 'Linea non trovata.', [{ path: 'lineId', ...inWords('Line not found.', 'Linea non trovata.') }])
+    if (lineId && !line) throw invalid('Line not found.', 'Linea non trovata.', [{ path: 'lineId', ...inWords('Line not found.', 'Riga o linea non trovata.') }])
     const place = { lineId: line?.id ?? null, workOrderId: workOrder?.id ?? null, bundleId: bundle?.id ?? null, workOrderOperationId: body.workOrderOperationId ?? null }
     const problems = placeProblems(body.kind, place)
     if (problems.length > 0) throw invalid('Say what the check is about.', 'Indica che cosa si controlla.', problems)
@@ -362,7 +362,7 @@ export function assertOpen(row: Pick<CheckRow, 'status'>): void {
 /** The check as the caller may act on it with the permission (404 / 403). */
 export async function checkFor(caller: CommandCaller, context: Checker, checkId: string): Promise<CheckRow> {
   const row = await caller.withClient((db) => readCheck(db, checkId))
-  if (!row) throw new NotFoundError('Check not found.', 'Controllo non trovato.')
+  if (!row) throw new NotFoundError('Check not found.')
   // B-PR-06: a check on a work order also needs its customer (another customer's check is not found).
   assertOn(context, QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_RECORD, row, 'Check', await caller.withClient((db) => workOrderReachFor(db, row.workOrderId)))
   await assertNamedFor(caller, context, row.workOrderId)

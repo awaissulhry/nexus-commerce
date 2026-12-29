@@ -331,9 +331,9 @@ export interface GarmentFibres {
  */
 export async function garmentLabelFor(client: Reader, question: GarmentLabelQuestion): Promise<RenderedLabel> {
   const row = await client.labelTemplate.findUnique({ where: { id: question.labelTemplateId }, select: TEMPLATE_SELECT })
-  if (!row) throw new NotFoundError('Label not found.', 'Etichetta non trovata.')
+  if (!row) throw new NotFoundError('Label not found.')
   const style = await findStyle(client, question.styleId)
-  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
+  if (!style) throw new NotFoundError('Style not found.')
   const cell = await readCell(client, style, row.id, { revisionId: question.styleRevisionId, colourwayId: question.colourwayId, size: question.size, person: question.person, covered: question.covered, made: true, date: question.date })
   const typed = factsOf(row)
   const said = question.fibres ? labelFibres(typed.composition, question.fibres.lines) : null

@@ -210,7 +210,7 @@ export async function editDisposition(caller: CommandCaller, dispositionId: stri
   const context = officeOf(caller)
   assertManage(context)
   const before = await caller.withClient((client) => dispositionCodeOf(client, dispositionId))
-  if (!before) throw new NotFoundError('Disposition code not found.', 'Destinazione non trovata.')
+  if (!before) throw new NotFoundError('Disposition code not found.')
   const problems = dispositionDraftProblems(body, false)
   if (before.outcome === 'USE_AS_IS' && body.reinspection === true) problems.push({ path: 'reinspection', ...inWords('Goods used as they are are not inspected again.', 'La merce usata così com’è non si controlla di nuovo.') })
   if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')

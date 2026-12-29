@@ -113,7 +113,7 @@ export async function readProfile(db: Reader, profileId: string): Promise<Profil
 export async function profileFor(caller: CommandCaller, profileId: string, keep: boolean): Promise<{ context: OfficeContext; row: ProfileRow }> {
   const context = officeOf(caller)
   const row = await caller.withClient((client) => readProfile(client, profileId))
-  if (!row || !mayView(context, row.companyId)) throw new NotFoundError('AQL profile not found.', 'Profilo AQL non trovato.')
+  if (!row || !mayView(context, row.companyId)) throw new NotFoundError('AQL profile not found.')
   if (keep) assertManage(context, row.companyId)
   return { context, row }
 }

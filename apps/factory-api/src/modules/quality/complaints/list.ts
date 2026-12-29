@@ -234,10 +234,10 @@ export function toldOf(people: readonly CompanyPerson[], scope: { readonly compa
 /** GET /quality/complaints/people?companyId= */
 export async function complaintPeople(caller: CommandCaller, companyId: string) {
   const context = officeOf(caller)
-  if (!can(actorOf(context), QUALITY_COMPLAINTS_VIEW, { companyId })) throw new NotFoundError('Company not found.', 'La società non si trova.')
+  if (!can(actorOf(context), QUALITY_COMPLAINTS_VIEW, { companyId })) throw new NotFoundError('Company not found.')
   const now = serverClock.now()
   return caller.withClient(async (client) => {
-    if (!(await client.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
+    if (!(await client.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
     const people = await officePeople(client, context.tenantId, now)
     return {
       owners: people.filter((person) => can(person.actor, QUALITY_COMPLAINTS_MANAGE, { companyId })).map((person) => ({ id: person.id, name: person.name })),

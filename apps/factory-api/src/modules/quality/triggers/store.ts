@@ -101,7 +101,7 @@ export class TriggerRefusedError extends ConflictError {
 /** The rule, when the caller may see it (else 404: another company's rule is not said to exist). */
 export async function readRule(db: Pick<Db, 'inspectionTrigger'>, context: OfficeContext, triggerId: string): Promise<TriggerRow> {
   const row = isUuid(triggerId) ? await db.inspectionTrigger.findUnique({ where: { id: triggerId }, select: TRIGGER_COLUMNS }) : null
-  if (!row || !mayView(context, row.companyId)) throw new NotFoundError('Inspection rule not found.', 'Regola delle ispezioni non trovata.')
+  if (!row || !mayView(context, row.companyId)) throw new NotFoundError('Inspection rule not found.')
   return row
 }
 

@@ -28,7 +28,7 @@ export async function assignLabel(caller: CommandCaller, styleId: string, revisi
   const context = officeOf(caller)
   const style = await caller.withClient((client) => readVisibleStyle(client, context, styleId))
   assertMayManage(context, style.companyId)
-  if (!isUuid(revisionId)) throw new NotFoundError('Version not found.', 'Versione non trovata.')
+  if (!isUuid(revisionId)) throw new NotFoundError('Version not found.')
 
   const { result } = await labelCommand(caller, { name: 'compliance.labels.assign', idempotencyKey, input: { styleId, revisionId, ...input } }, async ({ tx, audit, emit, now }) => {
     const locked = await lockStyleRow(tx, styleId)

@@ -136,7 +136,7 @@ async function fileAndAssessment(tx: CommandTx, context: OfficeContext, fileId: 
   assertMay(context, permission, file.companyId, permission === TECHFILES_SIGN ? 'Signing a risk assessment' : 'Keeping a risk assessment')
   if (assessmentId === null) return { file, assessment: null }
   const assessment = await tx.productRiskAssessment.findUnique({ where: { id: assessmentId }, select: ASSESSMENT_SELECT })
-  if (!assessment || assessment.technicalFileId !== fileId) throw new NotFoundError('Risk assessment not found.', 'Valutazione dei rischi non trovata.')
+  if (!assessment || assessment.technicalFileId !== fileId) throw new NotFoundError('Risk assessment not found.')
   return { file, assessment }
 }
 
@@ -308,7 +308,7 @@ export async function editRow(caller: CommandCaller, fileId: string, assessmentI
         const { tx, now, audit } = tools
         const { file, assessment } = await fileAndAssessment(tx, context, fileId, assessmentId)
         const before = await tx.productRiskRow.findUnique({ where: { id: rowId }, select: ROW_SELECT })
-        if (!before || before.assessmentId !== assessmentId) throw new NotFoundError('Hazard row not found.', 'Riga del pericolo non trovata.')
+        if (!before || before.assessmentId !== assessmentId) throw new NotFoundError('Hazard row not found.')
         if (assessment!.status !== 'DRAFT') throw draftOnly(assessment!)
         const merged: RowBody = {
           hazard: body.hazard ?? before.hazard,
@@ -346,7 +346,7 @@ export async function removeRow(caller: CommandCaller, fileId: string, assessmen
         const { tx, audit } = tools
         const { file, assessment } = await fileAndAssessment(tx, context, fileId, assessmentId)
         const before = await tx.productRiskRow.findUnique({ where: { id: rowId }, select: ROW_SELECT })
-        if (!before || before.assessmentId !== assessmentId) throw new NotFoundError('Hazard row not found.', 'Riga del pericolo non trovata.')
+        if (!before || before.assessmentId !== assessmentId) throw new NotFoundError('Hazard row not found.')
         if (assessment!.status !== 'DRAFT') throw draftOnly(assessment!)
         await tx.productRiskRow.delete({ where: { id: rowId } })
         audit({ recordType: 'ProductRiskRow', recordId: rowId, companyId: file.companyId, before: { assessmentId, seq: before.seq, hazard: before.hazard } })

@@ -56,7 +56,7 @@ export async function listPlans(request: FastifyRequest, query: PlanQuery) {
 
 async function readPlan(db: Reader, actor: Actor, planId: string): Promise<PlanRow> {
   const row = isUuid(planId) ? await db.testPlanRule.findUnique({ where: { id: planId }, select: PLAN_SELECT }) : null
-  if (!row || (row.companyId !== null && !can(actor, SUBSTANCES_VIEW, { companyId: row.companyId }))) throw new NotFoundError('Test plan rule not found.', 'Regola del piano di prova non trovata.')
+  if (!row || (row.companyId !== null && !can(actor, SUBSTANCES_VIEW, { companyId: row.companyId }))) throw new NotFoundError('Test plan rule not found.')
   return row
 }
 

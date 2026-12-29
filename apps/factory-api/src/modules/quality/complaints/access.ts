@@ -27,7 +27,7 @@ export const mayOn = (context: OfficeContext, permission: Permission, row: Compl
 export async function officeComplaint(caller: CommandCaller, complaintId: string, permission: Permission = QUALITY_COMPLAINTS_VIEW): Promise<{ context: OfficeContext; complaint: ComplaintRow }> {
   const context = officeOf(caller)
   const complaint = isUuid(complaintId) ? await caller.withClient((client) => readComplaint(client, complaintId)) : null
-  if (!complaint || !mayOn(context, QUALITY_COMPLAINTS_VIEW, complaint)) throw new NotFoundError('Complaint not found.', 'Il reclamo non si trova.')
+  if (!complaint || !mayOn(context, QUALITY_COMPLAINTS_VIEW, complaint)) throw new NotFoundError('Complaint not found.')
   if (!mayOn(context, permission, complaint)) throw new ForbiddenError()
   return { context, complaint }
 }
