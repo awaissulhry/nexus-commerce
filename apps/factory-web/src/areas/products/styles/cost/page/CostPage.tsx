@@ -344,7 +344,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     onRetry: () => setOtherRound((value) => value + 1),
   }
   /** What the cost does not know, in words that name it, and the page where it is written. */
-  const gapsNow = view && size ? costGaps(view, size, routeSteps ?? [], { material: (itemId) => bomItems?.find((entry) => entry.item.id === itemId)?.item.name ?? null, department: (kind) => tp(`department.${kind}`) }) : []
+  const gapsNow = view && size ? costGaps(view, size, routeSteps ?? [], { material: (itemId) => bomItems?.find((entry) => entry.item.id === itemId)?.item.name ?? null, department: (kind) => tp(`department.${kind}`), step: (stepId) => stepDepts.get(stepId)?.shortName ?? null }) : []
   const gapWords = (gap: CostGap): string => {
     const of = new Intl.ListFormat(locale, { type: 'conjunction' }).format(gap.of)
     if (gap.code === 'NO_MINUTES') return t('now.gap.NO_MINUTES', { of })

@@ -28,7 +28,10 @@ const AT: Readonly<Record<string, CostGap['at']>> = {
 
 export interface GapNames {
   readonly material: (itemId: string) => string | null
+  /** A kind of work: what a minute costs goes by it. */
   readonly department: (kind: string) => string
+  /** The step's own department: one kind of work has several (pattern and cutting). Null: none of ours is named. */
+  readonly step: (stepId: string) => string | null
 }
 
 /** A step of the route, as the record reads it. */
@@ -58,6 +61,6 @@ export function costGaps(view: Pick<ComponentsView, 'missing' | 'lines'>, size: 
   const byPiece = new Set(work.filter((line) => line.source === 'PIECE_RATE').map((line) => line.workCentreKind))
   const timed = new Set(work.filter((line) => Number(line.quantity) > 0).map((line) => line.sourceRecordId))
   const silent = route.filter((step) => !(Number(step.standardMinutes) > 0) && !step.subcontract && !timed.has(step.id) && !byPiece.has(step.workCentreKind as never))
-  if (silent.length > 0) groups.set('NO_MINUTES', { code: 'NO_MINUTES', of: [...new Set(silent.map((step) => names.department(step.workCentreKind)))], itemId: null })
+  if (silent.length > 0) groups.set('NO_MINUTES', { code: 'NO_MINUTES', of: [...new Set(silent.map((step) => names.step(step.id) ?? names.department(step.workCentreKind)))], itemId: null })
   return [...groups].map(([key, group]) => ({ key, ...group, at: group.itemId === null && AT[group.code] === 'material' ? 'materials' : (AT[group.code] ?? null) }))
 }

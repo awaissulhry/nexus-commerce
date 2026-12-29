@@ -8,7 +8,7 @@ const labour = (quantity: string, cost: string | null, over: object = {}) => ({ 
 const step = (id: string, workCentreKind: string, standardMinutes: string, over: object = {}) => ({ id, workCentreKind, standardMinutes, subcontract: null, ...over })
 const ROUTE = [step('s-1', 'CUTTING', '30'), step('s-2', 'SEWING', '420')]
 const view = (gaps: object[], lines: object[] = [labour('30', '12')]) => ({ missing: gaps, lines }) as unknown as View
-const names = { material: (id: string) => ({ 'i-1': 'Cowhide', 'i-2': 'Lining' })[id] ?? null, department: (kind: string) => `the ${kind.toLowerCase()} room` }
+const names = { material: (id: string) => ({ 'i-1': 'Cowhide', 'i-2': 'Lining' })[id] ?? null, department: (kind: string) => `the ${kind.toLowerCase()} room`, step: (id: string) => ({ pattern: 'Pattern', cut: 'Cutting', patch: 'Patch & print' })[id] ?? null }
 
 describe('what a cost does not know', () => {
   it('each material by its name with its own page; the departments in one line', () => {
@@ -27,6 +27,11 @@ describe('what a cost does not know', () => {
     const some = [step('s-1', 'CUTTING', '30'), step('s-2', 'SEWING', '0'), step('s-3', 'INSPECTION', '0')]
     expect(costGaps(view([]), '50', some, names)).toMatchObject([{ code: 'NO_MINUTES', of: ['the sewing room', 'the inspection room'], at: 'route' }])
     expect(costGaps(view([]), '50', ROUTE, names)).toEqual([])
+  })
+  it('a step is named by its own department: one kind of work has several', () => {
+    const route = (pattern: string, cut: string, patch: string) => [step('pattern', 'CUTTING', pattern), step('cut', 'CUTTING', cut), step('patch', 'FINISHING', patch)]
+    expect(costGaps(view([]), '50', route('0', '20', '15'), names)).toMatchObject([{ code: 'NO_MINUTES', of: ['Pattern'] }])
+    expect(costGaps(view([]), '50', route('0', '20', '0'), names)).toMatchObject([{ of: ['Pattern', 'Patch & print'] }])
   })
   it('minutes that are typed are not asked for while an hour has no price: the server makes no line of work then', () => {
     const noRate = [missing('LABOUR_RATE', { workCentreKind: 'CUTTING' }), missing('LABOUR_RATE', { key: 'b', workCentreKind: 'SEWING' })]
