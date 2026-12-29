@@ -161,7 +161,7 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop of the Brain leaves no bid low
     it('🔴 the stock is back in an hour that holds the bid lower: first up to that hour, and after it to its own bid', async () => {
       await soldOut(); await kill(); await hours(EVENING, 1); stock.out.clear(); await brain(EVENING); await send(); expect(atAmazon()).toEqual({ 't-it': 24, 't-low': 24 }); await brain(NOON); await send(); await home()
     })
-    it('the reason for the low bid still holds: nothing goes up, and the watch says what is low, why, and when it comes back', async () => { await soldOut(); await kill(); await hours(); expect(await lowNow()).toEqual([2, 2]); expect(atAmazon()).toEqual({ 't-it': 2, 't-low': 2 }); expect(notices.join()).toMatch(/1 campaign with bids still low.*"race jacket" \(€0\.02, before €0\.45\).*The Brain is stopped there.*comes back when the reason for the low bid is over/) })
+    it('the reason for the low bid still holds: nothing goes up, and the watch says what is low, why, and when it comes back', async () => { await soldOut(); await kill(); await hours(); expect(await lowNow()).toEqual([2, 2]); expect(atAmazon()).toEqual({ 't-it': 2, 't-low': 2 }); expect(notices.join()).toMatch(/1 campaign with bids still low.*"race jacket" \(€0\.02, before €0\.45\).*lowered by the Brain\. The Brain is stopped there since 20\d\d-.*the old bids? comes? back when the reason for the low bids? is over\. You can set (it|them) yourself on the page Bids/) })
   })
 
   it('🔴 nobody stops it: sold out at 2 cents, back in stock in a low hour of 3 cents, and the hour ends', async () => {
