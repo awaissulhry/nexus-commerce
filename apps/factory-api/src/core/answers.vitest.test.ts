@@ -33,6 +33,7 @@ const NEEDS_A_BROWSER = [
   'areas/sales/customers/record/before-order.ts',
   'areas/sales/customers/record/use-customer-work.ts',
   'areas/sales/orders/draft/fixtures.ts',
+  'areas/sales/orders/list/office-sheet/use-office-sheet.ts',
   'areas/sales/orders/record/lines/office-model.ts',
   'areas/sales/orders/record/lines/use-lines-reads.ts',
   'areas/sales/orders/record/page/use-order-page.ts',
