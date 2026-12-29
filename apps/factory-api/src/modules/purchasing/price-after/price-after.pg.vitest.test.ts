@@ -395,6 +395,14 @@ describe('an order that went "price as agreed"', () => {
     expect(await worker(sent.id)).toBe('SETTLED')
     expect((await valuesOf({ lot })).map((move) => move.value)).toEqual([null])
 
+    // Who typed it may not write prices any more when it would go: it is not written, the history says so, and the goods wait for somebody who may.
+    const lost = await call('POST', '/purchasing/price-after', body, 201)
+    await admin(`UPDATE "User" SET status = 'SUSPENDED' WHERE id = $1`, [person])
+    expect(await worker(sent.id)).toBe('SETTLED')
+    await admin(`UPDATE "User" SET status = 'ACTIVE' WHERE id = $1`, [person])
+    expect(await admin(`SELECT after FROM "AuditLog" WHERE action = 'purchasing.priceNotWritten' AND "recordId" = $1 ORDER BY "at" DESC LIMIT 1`, [sent.id])).toEqual([{ after: { pressId: lost.pressId, why: 'NO_RIGHT' } }])
+    expect((await waiting()).find((entry) => entry.why === 'NO_PRICE')).toMatchObject({ order: { id: sent.id }, typed: null })
+
     const again = await call('POST', '/purchasing/price-after', body, 201)
     expect(await worker(sent.id)).toBe('WRITTEN')
     expect(await orderOf(sent.id)).toMatchObject({ status: 'RECEIVED', net: 3_200 })
