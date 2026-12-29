@@ -1,5 +1,5 @@
 import { isApiError, issuePath, namesAnotherAccount, accountSaid } from '../../../lib/api/errors'
-import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
+import { formatLegalMoney, formatNumber, plainBlanks } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { type AheadOrder,
   INVOICE_DOC_TYPES,
@@ -755,7 +755,7 @@ export const standing = (payment: Pick<Payment, 'allocations'>) => payment.alloc
 // ---- CSV ------------------------------------------------------------------------------------------------------------------------
 
 const cell = (value: string | number | null | undefined): string => {
-  const text = value === null || value === undefined ? '' : String(value)
+  const text = value === null || value === undefined ? '' : plainBlanks(String(value))
   return /[",;\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
