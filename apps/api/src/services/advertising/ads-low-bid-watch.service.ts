@@ -576,7 +576,7 @@ async function lowWithoutStop(run: Run): Promise<void> {
     const stop = stopped.get(campaignId)?.bids
     if (owned.has(campaignId) && !stop) continue
     await run.each(campaignId, async () => {
-      const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { id: true, name: true, marketplace: true, type: true, adProduct: true } })
+      const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { id: true, name: true, marketplace: true, dailyBudgetCurrency: true, type: true, adProduct: true } })
       if (!c) return
       const lowered = await loweringsOf(rows)
       if (stop) return lowUnderStoppedBrain(run, c, rows, lowered, new Date(stop.at))
@@ -647,7 +647,7 @@ async function wholeCampaignStop(campaignId: string, rows: readonly LowRow[], lo
  * lifted and only this bid did not come back, or the rule or engine that lowered it says that its stop is over. Told when
  * that is not sure, and when Amazon refuses the old bid for good.
  */
-async function aloneOrTold(run: Run, c: { id: string; name: string; marketplace: string | null }, rows: readonly LowRow[], lowered: ReadonlyMap<string, Lowering>): Promise<void> {
+async function aloneOrTold(run: Run, c: { id: string; name: string; marketplace: string | null; dailyBudgetCurrency: string | null }, rows: readonly LowRow[], lowered: ReadonlyMap<string, Lowering>): Promise<void> {
   const refused = new Map((await refusedBids(rows.map((r) => ({ entity: r.entity, id: r.id, name: r.label, bidCents: r.bid, wantCents: r.remembered })), run.now)).map((r) => [r.id, r.why]))
   const back = new Map<string, LowRow[]>(), told = new Map<string, LowRow[]>()
   const put = (into: Map<string, LowRow[]>, why: string, r: LowRow) => into.set(why, [...(into.get(why) ?? []), r])
@@ -661,25 +661,25 @@ async function aloneOrTold(run: Run, c: { id: string; name: string; marketplace:
     if ('over' in over) put(back, over.over, r)
     else put(told, over.unsure, r)
   }
-  for (const [why, list] of told) run.tell(c, `${named(list)}: ${why}`, list.length)
+  for (const [why, list] of told) run.tell(c, `${named(list, c.dailyBudgetCurrency)}: ${why}`, list.length)
   for (const [why, list] of back) {
     const opts = { actor: LOW_BID_WATCH_ACTOR, reason: `low-bid watch: ${why} → given back alone` }
     await run.step({
-      campaignId: c.id, name: c.name, market: c.marketplace, outcome: 'given-back-alone', kind: 'restore', why: `${named(list)}: ${why}`, actor: LOW_BID_WATCH_ACTOR,
+      campaignId: c.id, name: c.name, market: c.marketplace, outcome: 'given-back-alone', kind: 'restore', why: `${named(list, c.dailyBudgetCurrency)}: ${why}`, actor: LOW_BID_WATCH_ACTOR,
       count: (out) => giveBackAlone(c.id, list, { ...opts, dryRun: true, out }), write: (limit, out) => giveBackAlone(c.id, list, { ...opts, limit, out }),
     })
   }
 }
 
 /** A person stopped the Brain with its switch: it still gives back what it had lowered, when the reason is over. Until then nobody else looks at these bids, so they are told. */
-async function lowUnderStoppedBrain(run: Run, c: { id: string; name: string }, rows: readonly LowRow[], lowered: ReadonlyMap<string, Lowering>, since: Date): Promise<void> {
+async function lowUnderStoppedBrain(run: Run, c: { id: string; name: string; dailyBudgetCurrency: string | null }, rows: readonly LowRow[], lowered: ReadonlyMap<string, Lowering>, since: Date): Promise<void> {
   const mine = rows.filter((r) => { const l = lowered.get(r.id); return l && olderThan(l.at, ALONE_MIN_AGE_MS, run.now) }), asked = mine.filter((r) => lowered.get(r.id)!.askedBack), waits = mine.filter((r) => !asked.includes(r))
-  const by = `The Brain is stopped there ${sinceWords(since)}`
-  if (asked.length) run.tell(c, `${named(asked)}: the old bid was asked back and did not arrive. ${by}, but it asks for this bid again every quarter of an hour`, asked.length)
-  if (waits.length) run.tell(c, `${named(waits)}: lowered by ${floorOwnerWords(lowered.get(waits[0]!.id)!.actor)}. ${by}: the bid comes back when the reason for the low bid is over, or set it on the Bid page`, waits.length)
+  const by = `The Brain is stopped there since ${sinceWords(since)}`, who = (l: Lowering) => (isBidBrain(l.actor) ? 'the Brain' : floorOwnerWords(l.actor)), them = (n: number, one: string, many: string) => (n === 1 ? one : many)
+  if (asked.length) run.tell(c, `${named(asked, c.dailyBudgetCurrency)}: the old ${them(asked.length, 'bid was', 'bids were')} asked back and did not arrive. ${by}, but it asks again every quarter of an hour`, asked.length)
+  if (waits.length) run.tell(c, `${named(waits, c.dailyBudgetCurrency)}: lowered by ${who(lowered.get(waits[0]!.id)!)}. ${by}: ${them(waits.length, 'the old bid comes', 'the old bids come')} back when the reason for the low ${them(waits.length, 'bid', 'bids')} is over. You can set ${them(waits.length, 'it', 'them')} yourself on the page Bids${waits.some((r) => r.entity === 'AD_GROUP') ? ', and the default bid of an ad group in the Ad Manager' : ''}`, waits.length)
 }
 /** The first three of these bids by name, with the bid now and the one from before. */
-const named = (list: readonly LowRow[]) => list.slice(0, 3).map((r) => `"${r.label}" (${euros(r.bid)}, before ${euros(r.remembered)})`).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '')
+const named = (list: readonly LowRow[], currency: string | null) => list.slice(0, 3).map((r) => `"${r.label}" (${cash(r.bid, currency)}, before ${cash(r.remembered, currency)})`).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '')
 
 /** Is the stop this bid was lowered by over? `over`: why it is; `unsure`: why a person decides. */
 async function writerLetGo(l: Lowering, campaignId: string, now: Date): Promise<{ over: string } | { unsure: string }> {
@@ -701,13 +701,16 @@ async function writerLetGo(l: Lowering, campaignId: string, now: Date): Promise<
 // ── Telling ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
-const euros = (cents: number) => `€${(cents / 100).toFixed(2)}`
+const euros = (cents: number) => cash(cents, 'EUR')
+const cash = (cents: number, currency: string | null) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency ?? 'EUR' }).format(cents / 100)
 /** Amazon's reason out of its raw answer: the message it carries, else the answer itself, short. */
 const amazonSays = (error: string): string => (/"message"\s*:\s*"([^"]+)"/.exec(error)?.[1] ?? error.replace(/^amazon_rejected:\s*/, '')).slice(0, 160)
 const listed = (f: readonly WatchFinding[]) => f.slice(0, 10).map((x) => `${x.name}: ${x.bids ? `${plural(x.bids, 'bid')} — ` : ''}${x.why}${x.waits ? ` (waits: ${x.waits})` : ''}`).join('\n') + (f.length > 10 ? `\nand ${f.length - 10} more` : '')
-const notice = async (type: string, severity: 'info' | 'warn', title: string, body: string, campaignIds: readonly string[], more: Record<string, unknown> = {}) => {
+/** The list of the bids that are low now: there a person sees each one, why it is low, and can set it. */
+const LOW_LIST = '/marketing/ads/rules-automation/bid?view=keywords&show=low'
+const notice = async (type: string, severity: 'info' | 'warn', title: string, body: string, campaignIds: readonly string[], more: Record<string, unknown> = {}, href = '/marketing/ads/rules-automation/control-room') => {
   const { notifyAutomation } = await import('./ads-automation-notify.service.js')
-  await notifyAutomation({ type, severity, title, body, href: '/marketing/ads/rules-automation/control-room', meta: { campaignIds: [...new Set(campaignIds)].slice(0, 50), ...more } }).catch(() => 0)
+  await notifyAutomation({ type, severity, title, body, href, meta: { campaignIds: [...new Set(campaignIds)].slice(0, 50), ...more } }).catch(() => 0)
 }
 
 /**
@@ -750,8 +753,8 @@ async function tellPeople(findings: readonly WatchFinding[], now: Date): Promise
   for (const f of findings) if ((f.outcome === 'told' || (f.waits && f.writes === 0)) && f.outcome !== 'lowered' && (await waitsLong(f))) stuck.push(f)
   const above = findings.filter((f) => f.outcome === 'lowered' && f.writes === 0 && f.waits)
   const back = findings.filter((f) => f.outcome.startsWith('given-back') && f.writes > 0)
-  const send = (type: string, severity: 'info' | 'warn', title: string, list: readonly WatchFinding[]) => notice(type, severity, title, listed(list), list.map((f) => f.campaignId))
-  if (stuck.length) await send('ads_low_bids_stuck', 'warn', `${plural(new Set(stuck.map((f) => f.campaignId)).size, 'campaign')} with bids still low`, stuck)
+  const send = (type: string, severity: 'info' | 'warn', title: string, list: readonly WatchFinding[], href?: string) => notice(type, severity, title, listed(list), list.map((f) => f.campaignId), {}, href)
+  if (stuck.length) await send('ads_low_bids_stuck', 'warn', `${plural(new Set(stuck.map((f) => f.campaignId)).size, 'campaign')} with bids still low`, stuck, LOW_LIST)
   if (above.length) await send('ads_low_bids_not_low', 'warn', `${plural(new Set(above.map((f) => f.campaignId)).size, 'stopped campaign')} with bids above the stop`, above)
   if (back.length) await send('ads_low_bids_back', 'info', `Bids given back on ${plural(new Set(back.map((f) => f.campaignId)).size, 'campaign')}`, back)
 }
