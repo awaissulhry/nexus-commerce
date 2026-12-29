@@ -1,7 +1,7 @@
 import { groupToday } from '../../../core/today'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { PARTNERS_VIEW } from '@nexus/factory-domain/auth/partners/permissions'
-import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -121,7 +121,7 @@ export async function askPartner(app: FastifyInstance, request: FastifyRequest, 
 
 // ---- B-TH-051: why a task may not be handed on a request, in words at `refusal/<code>` (a kind a request never needs: 400 on the kind).
 function requestTaskError(code: 'REQUEST_PROSPECT' | 'REQUEST_CLOSED' | 'REQUEST_KIND'): DomainError {
-  const words = REQUEST_TASK_WORDS[code].en
+  const words = said(REQUEST_TASK_WORDS[code].en, REQUEST_TASK_WORDS[code].it)
   if (code === 'REQUEST_KIND') return new ValidationError(words, [{ path: 'body/kind', message: words }])
   return new DomainError('conflict', words, [{ path: `refusal/${code}`, message: words }])
 }

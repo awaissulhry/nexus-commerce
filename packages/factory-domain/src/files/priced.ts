@@ -115,7 +115,7 @@ export function pricedFileProblem(file: { readonly priced?: boolean | null; read
 
 /** 403 in words: a priced document is made, mailed or opened only by someone who sees prices (nothing is made, mailed or audited). */
 export function pricedDocumentHeld(what: 'make' | 'send' | 'open'): DomainError {
-  const words = PRICED_WORDS[what].en
+  const words = said(PRICED_WORDS[what].en, PRICED_WORDS[what].it)
   return new DomainError('forbidden', words, [{ path: `refusal/${PRICED_REFUSALS.HELD}`, message: words }])
 }
 

@@ -2,7 +2,7 @@ import { LEATHER_NAME, type ReaderLocale, leatherNameIn, namedFor, everyNameOf }
 import { countedPrices, type CountedOrder } from '../sales/order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { minorPlaces } from '@nexus/factory-domain/core/money'
 import { can, holds, NO_ROWS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -289,7 +289,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
     const steps = await stepWordsOf(db, request, today.of(request.companyId), listed.map((line) => ({ id: line.id, styleId: line.styleId, materialValueId: line.materialValueId, pieces: piecesOfLine(line) })), answers)
     const kind = request.status === 'DRAFT' ? 'DRAFT' : 'SENT'
     const editable = scope.door === 'portal' && can(scope.actor, kind === 'DRAFT' ? PORTAL_ORDER_DRAFTS_EDIT : PORTAL_SALES_ORDERS_ASK, { companyId: request.companyId, partyId: request.partyId })
-    const why = editable ? null : scope.door === 'office' ? PRICES_WORDS.officeOwn.en : kind === 'DRAFT' ? PRICES_WORDS.draftReadsOnly[scope.locale] : PRICES_WORDS.readsOnly[scope.locale]
+    const why = editable ? null : scope.door === 'office' ? said(PRICES_WORDS.officeOwn.en, PRICES_WORDS.officeOwn.it) : kind === 'DRAFT' ? PRICES_WORDS.draftReadsOnly[scope.locale] : PRICES_WORDS.readsOnly[scope.locale]
     built.push({
       kind,
       id: request.id,
@@ -327,7 +327,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
   const counted: ReadonlyMap<string, CountedOrder> = scope.door === 'portal' ? await countedPrices(db, orders.map((order) => order.id)) : new Map()
   for (const order of orders) {
     const editable = scope.door === 'portal' && !CLOSED.has(order.status) && can(scope.actor, PORTAL_SALES_ORDERS_ASK, { companyId: order.companyId, partyId: order.partyId })
-    const why = editable ? null : scope.door === 'office' ? PRICES_WORDS.officeOwn.en : CLOSED.has(order.status) ? PRICES_WORDS.closed[scope.locale] : PRICES_WORDS.readsOnly[scope.locale]
+    const why = editable ? null : scope.door === 'office' ? said(PRICES_WORDS.officeOwn.en, PRICES_WORDS.officeOwn.it) : CLOSED.has(order.status) ? PRICES_WORDS.closed[scope.locale] : PRICES_WORDS.readsOnly[scope.locale]
     const places = minorPlacesOf(order.currency)
     const ownNumber = customerNumberOf('ORDER', order.customerSeq)
     built.push({

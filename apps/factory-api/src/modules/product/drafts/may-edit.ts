@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_DRAFTS_EDIT } from '@nexus/factory-domain/product/drafts/permissions'
 import { designerMayWrite, DRAFT_EDIT_REFUSALS, type DraftEditRefusal, type DraftState } from '@nexus/factory-domain/product/drafts/refusals'
@@ -27,7 +27,7 @@ export type { DraftState }
 
 /** A refusal of the designer's right in words (DRAFT_ONLY: 409; the others: 403). */
 export function draftRefusal(code: DraftEditRefusal): DomainError {
-  const message = DRAFT_EDIT_REFUSALS[code].en
+  const message = said(DRAFT_EDIT_REFUSALS[code].en, DRAFT_EDIT_REFUSALS[code].it)
   return new DomainError(code === 'DRAFT_ONLY' ? 'conflict' : 'forbidden', message, [{ path: `refusal/${code}`, message }])
 }
 

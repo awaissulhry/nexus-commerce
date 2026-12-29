@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { PROJECTS_MANAGE } from '@nexus/factory-domain/projects/permissions'
@@ -94,7 +94,7 @@ export async function managedProject(caller: CommandCaller, projectId: string): 
 
 /** The 409 of a refusal: its English words, the code at `refusal/<CODE>` (the screen says the Italian from the same list). */
 export function refuse(code: ProjectRefusalCode, path = `refusal/${code}`): never {
-  const words = PROJECT_REFUSALS[code].en
+  const words = said(PROJECT_REFUSALS[code].en, PROJECT_REFUSALS[code].it)
   throw new DomainError('conflict', words, [{ path, message: words }])
 }
 

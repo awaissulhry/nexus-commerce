@@ -1,6 +1,6 @@
 import { STANDING_PRINT } from '../../production/print-start/store'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
@@ -41,7 +41,7 @@ import { exceptionStepsOf, LINE_ROUTE_COLUMNS, lineRouteFacts, type LineRouteRow
  */
 
 function refused(code: LineRouteRefusal, kind: 'conflict' | 'forbidden' | 'validation_failed'): DomainError {
-  const message = LINE_ROUTE_REFUSALS[code].en
+  const message = said(LINE_ROUTE_REFUSALS[code].en, LINE_ROUTE_REFUSALS[code].it)
   return new DomainError(kind, message, [{ path: `refusal/${code}`, message }])
 }
 
