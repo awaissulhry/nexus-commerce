@@ -3,7 +3,8 @@ import { faultOf, illnessOf, topicOfJob, type FaultCause, type JobIllness, type 
 import { thresholdOf } from '@nexus/factory-domain/alerts/kinds'
 import type { Finding } from '@nexus/factory-domain/alerts/rules'
 import { backupIll, backupStateOf } from '@nexus/factory-domain/integration-health/backup'
-import { readBackupNote } from '../../local/backup-note'
+import { updateStateOf } from '@nexus/factory-domain/integration-health/server-update'
+import { readBackupNote, readUpdateNote } from '../../local/server-notes'
 import { JOB_CATALOGUE, type JobEntry } from './catalogue'
 
 /**
@@ -109,14 +110,18 @@ export async function jobsFailingFindings(tx: Client, rule: { readonly companyId
   if (rule.companyId || rule.siteId) return []
   const { fails } = thresholdOf('JOB_FAILING', rule.threshold) as { fails: number }
   const ill = await illJobs(tx, now, fails)
-  // The nightly copy is no job of the app: the server's script leaves a note of it.
+  // The nightly copy and the updates are no jobs of the app: the server's scripts leave a note of each.
   const note = await readBackupNote()
   const backup = note && backupIll(backupStateOf(note, now)) ? backupStateOf(note, now) : null
-  if (ill.length === 0 && !backup) return []
+  const auto = await readUpdateNote()
+  const stopped = auto && !['ok', 'off'].includes(updateStateOf(auto, now)) ? auto : null
+  if (ill.length === 0 && !backup && !stopped) return []
   const tenant = await tx.tenant.findFirstOrThrow({ select: { id: true } })
   const topics = new Map<JobTopic, IllJob[]>()
   for (const job of ill) topics.set(topicOfJob(job.entry.key), [...(topics.get(topicOfJob(job.entry.key)) ?? []), job])
   const finding = (topic: JobTopic, facts: Finding['facts']): Finding => ({ recordType: 'Tenant', recordId: tenant.id, subKey: topic, label: LABEL, scope: { companyId: null, siteId: null, partyId: null }, facts })
   const found = [...topics].map(([topic, jobs]) => finding(topic, { topic, jobs: jobs.map((job) => job.entry.key).join(' '), late: jobs.filter((job) => job.illness === 'late').length }))
-  return backup ? [...found, finding('BACKUP', { topic: 'BACKUP', state: backup })] : found
+  if (backup) found.push(finding('BACKUP', { topic: 'BACKUP', state: backup }))
+  if (stopped) found.push(finding('UPDATE', { topic: 'UPDATE', code: updateStateOf(stopped, now), free: stopped.trouble?.free ?? null, need: stopped.trouble?.need ?? null }))
+  return found
 }

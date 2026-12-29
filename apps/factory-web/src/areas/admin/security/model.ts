@@ -92,6 +92,13 @@ export function backupWords(last: LastBackup): { key: string; params: Record<str
   return { key: `sec.status.backups.${BACKUP_KEY[last.state]}`, params: {}, at: last.finishedAt }
 }
 
+/** The build that runs, since when, and what stopped the next one. */
+export function versionWords(update: SecurityFacts['update']): { key: string; params: Record<string, string | number>; at?: string } {
+  if (!update) return { key: 'sec.status.version.off', params: {} }
+  const params = { build: update.build ?? '?', wanted: update.wanted ?? '?', free: update.free ?? 0, need: update.need ?? 0 }
+  return { key: `sec.status.version.${update.state}`, params, ...(update.runsSince ? { at: update.runsSince } : {}) }
+}
+
 /** A size in the reader's numbers: "2.4 GB", "310 MB". */
 export function sizeWords(bytes: number, locale: Locale): string {
   const big = bytes >= 1_000_000_000
@@ -99,7 +106,7 @@ export function sizeWords(bytes: number, locale: Locale): string {
 }
 
 /** Each part's line in words: a message key with its values (the drill's from the drill's own state); `own`: an own server's. */
-export function statusWords(line: StatusLine, drill: DrillStatus, own = false, last: LastBackup = null): { key: string; params: Record<string, string | number>; /** A time the line names. */ at?: string } {
+export function statusWords(line: StatusLine, drill: DrillStatus, own = false, last: LastBackup = null, update: SecurityFacts['update'] = null): { key: string; params: Record<string, string | number>; /** A time the line names. */ at?: string } {
   switch (line.part) {
     case 'jobs':
       if (line.state === 'failing') return { key: 'sec.status.jobs.failing', params: { count: line.count ?? 0 } }
@@ -113,6 +120,8 @@ export function statusWords(line: StatusLine, drill: DrillStatus, own = false, l
       if (!line.count) return { key: `sec.status.files.${kind}Clean`, params: {} }
       return { key: `sec.status.files.${kind}`, params: { count: line.count } }
     }
+    case 'version':
+      return versionWords(update)
     case 'backups':
       return own ? backupWords(last) : { key: `sec.status.backups.${line.state}`, params: {} }
     case 'drill':

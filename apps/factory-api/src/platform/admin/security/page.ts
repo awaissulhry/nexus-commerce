@@ -14,7 +14,8 @@ import type { StatusLine } from './contract'
 import { drillsOf } from './drills'
 import { scanningOn } from '../../files/scan/service'
 import { isOwnServer } from '../../local/own-server'
-import { readBackupNote } from '../../local/backup-note'
+import { readBackupNote, readUpdateNote } from '../../local/server-notes'
+import { updateStateOf } from '@nexus/factory-domain/integration-health/server-update'
 import { backupStateOf, type BackupState } from '@nexus/factory-domain/integration-health/backup'
 import { scheduledStatus } from '../jobs/jobs'
 
@@ -84,6 +85,8 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
     const { drills, status: drill } = await drillsOf(client, now, 10)
     const jobs = await jobsLine(client, now)
     const note = await readBackupNote()
+    const auto = await readUpdateNote()
+    const update = auto ? { state: updateStateOf(auto, now), build: auto.build, runsSince: auto.runsSince ? toUtcIso(auto.runsSince) : null, wanted: auto.trouble?.build ?? null, free: auto.trouble?.free ?? null, need: auto.trouble?.need ?? null } : null
     const scheduled = await scheduledStatus(client, now)
     const stores = await client.integrationAccount.findMany({ where: { provider: 'R2', status: { not: 'DISABLED' } }, select: { mode: true, status: true } })
     const quarantined = await quarantinedSince(client, now)
@@ -107,13 +110,15 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
       asOf: toUtcIso(now),
       server: isOwnServer() ? ('own' as const) : null,
       status: [
+        // Nexus runs, only not its newest version: a look, no failure. HELP and CUT want a person.
+        ...(update ? [line('version', update.state === 'ok' || update.state === 'off' ? 'ok' : update.state === 'HELP' || update.state === 'CUT' ? 'failing' : 'warning', { at: update.runsSince })] : []),
         line('api', 'ok', { at: toUtcIso(now) }),
         line('database', 'ok', { at: toUtcIso(now) }),
         jobs,
         // B-W2b-415: every cron writes its run (core/cron-runs.ts); failing, missed or stuck jobs (Jobs and integrations).
         line('scheduled', scheduled.state, { count: scheduled.count }),
         files,
-        // On an own server the script's note (platform/local/backup-note.ts); a database provider's recovery is not readable here.
+        // On an own server the script's note (platform/local/server-notes.ts); a database provider's recovery is not readable here.
         note ? line('backups', BACKUP_LINE[backupStateOf(note, now)], { at: note.finishedAt ? toUtcIso(note.finishedAt) : null, count: note.copies }) : line('backups', 'unknown'),
         drillLine(drill),
       ],
@@ -124,6 +129,7 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
         sessions: { idleHours: rules.officeIdleMinutes / 60, absoluteDays: rules.officeLongestHours / 24, stepUpMinutes: STEP_UP_VALID_MS / 60_000 },
         twoFactor,
       },
+      update,
       backups: {
         drill,
         drills,

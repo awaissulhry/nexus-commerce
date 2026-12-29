@@ -55,7 +55,7 @@ const FAILED_OCT = drill(3, {
 })
 
 const status = (drill: DrillStatus, over: Partial<Record<SecurityFacts['status'][number]['part'], Partial<SecurityFacts['status'][number]>>> = {}): SecurityFacts['status'] =>
-  (['api', 'database', 'jobs', 'scheduled', 'files', 'backups', 'drill'] as const).map((part) => ({
+  (['version', 'api', 'database', 'jobs', 'scheduled', 'files', 'backups', 'drill'] as const).filter((part) => part !== 'version' || over.version).map((part) => ({
     part,
     state: part === 'scheduled' || part === 'backups' ? 'unknown' : part === 'drill' ? (drill.state === 'ok' ? 'ok' : drill.state === 'due_soon' ? 'warning' : drill.state === 'none' ? 'needs' : 'failing') : 'ok',
     count: part === 'jobs' ? 2 : part === 'files' ? 0 : null,
@@ -82,6 +82,7 @@ function facts(drillStatus: DrillStatus, drills: Drill[], over: Partial<Security
       sessions: { idleHours: 8, absoluteDays: 7, stepUpMinutes: 5 },
       twoFactor: { officeRoles: 12, asking: 5, holdersWithout: 2 },
     },
+    update: null,
     backups: { drill: drillStatus, drills, canRecord: true, last: null },
     protection: [
       { fact: 'inTransit', state: 'on', count: null },
@@ -236,8 +237,9 @@ function SecurityDesign({ model: c }: { model: Case }) {
   return inShell('/admin/security', createElement(SecurityView, { model: c.model, stepUp: c.stepUp ?? STEP_UP_CLOSED, attention: createElement(AttentionSection, { attention: c.attention ?? ok({ ...ATTENTION, items: [] }), prefix: PREFIX }) }), c.permissions ?? OWNER)
 }
 
+const RUNS: NonNullable<SecurityFacts['update']> = { state: 'ok', build: '0123456789', runsSince: '2026-11-12T20:14:00.000Z', wanted: null, free: null, need: null }
 const ownFacts = (last: NonNullable<SecurityFacts['backups']['last']>, state: 'ok' | 'failing'): SecurityFacts =>
-  facts(DUE_SOON, [PASSED_AUG], { server: 'own', status: status(DUE_SOON, { files: { mode: 'FAKE' }, backups: { state, at: last.finishedAt } }), backups: { drill: DUE_SOON, drills: [PASSED_AUG], canRecord: true, last } })
+  facts(DUE_SOON, [PASSED_AUG], { server: 'own', status: status(DUE_SOON, { files: { mode: 'FAKE' }, backups: { state, at: last.finishedAt }, version: { state: state === 'ok' ? 'ok' : 'warning' } }), update: state === 'ok' ? RUNS : { ...RUNS, state: 'DISK', wanted: 'fedcba9876', free: 8, need: 9 }, backups: { drill: DUE_SOON, drills: [PASSED_AUG], canRecord: true, last } })
 
 export const designScreen = defineDesignScreen<Case>({
   screen: 'SCR-166',
@@ -266,7 +268,7 @@ export const designScreen = defineDesignScreen<Case>({
     },
     {
       id: 'own-server-late',
-      label: 'An own server: no copy for days, and none ever left the machine',
+      label: 'An own server: no copy for days, none ever left the machine, and its disk is too full for the new version',
       model: { model: model({ facts: ok(ownFacts({ state: 'late', finishedAt: '2026-11-10T22:06:00.000Z', bytes: 310_000_000, copies: 2, copiesDone: 1, copiedAt: null }, 'failing')) }) },
       note: 'The Owner has a notice of it (bell and Today) until a copy is made again.',
     },

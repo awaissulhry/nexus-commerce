@@ -103,6 +103,8 @@ describe('the page rules', () => {
     expect(statusWords(line('backups', 'ok'), drill, true, copy)).toEqual({ key: 'sec.status.backups.ownOk', params: {}, at: copy.finishedAt })
     expect(statusWords(line('backups', 'failing'), drill, true, { ...copy, state: 'copy_late' }).key).toBe('sec.status.backups.ownCopyLate')
     expect(statusWords(line('backups', 'failing'), drill, true, { ...copy, state: 'late', finishedAt: null }).key).toBe('sec.status.backups.ownNever')
+    const update = { state: 'DISK', build: '0123456789', runsSince: copy.finishedAt, wanted: 'fedcba9876', free: 8, need: 9 } as const
+    expect(statusWords(line('version', 'failing'), drill, true, null, update)).toEqual({ key: 'sec.status.version.DISK', params: { build: '0123456789', wanted: 'fedcba9876', free: 8, need: 9 }, at: copy.finishedAt })
     expect([sizeWords(3_420_000_000, 'it'), sizeWords(310_400_000, 'en')]).toEqual(['3,4 GB', '310 MB'])
     expect(statusWords(line('backups', 'unknown'), drill, true)).toEqual({ key: 'sec.status.backups.own', params: {} })
     expect(statusWords(line('files', 'ok', { mode: 'FAKE', count: 0 }), drill, true)).toEqual({ key: 'sec.status.files.serverClean', params: {} })

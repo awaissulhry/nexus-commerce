@@ -3,13 +3,15 @@ import { DRILL_KEYS } from '@nexus/factory-domain/ops/drills'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { GRAINS } from '@nexus/factory-domain/auth/grains/grains'
 import { BACKUP_STATES } from '@nexus/factory-domain/integration-health/backup'
+import { UPDATE_TROUBLES } from '@nexus/factory-domain/integration-health/server-update'
 
 /**
  * Security & health (B-W2a-36; PLT-045, PLT-214; SCR-166). Every answer is facts and states in codes: the web says them
  * in words. Never a secret, a token, a money figure or a worker's name.
  */
 
-export const STATUS_PARTS = ['api', 'database', 'jobs', 'scheduled', 'files', 'backups', 'drill'] as const
+/** `version`: an own server whose automatic leaves its note; else the line is not there. */
+export const STATUS_PARTS = ['version', 'api', 'database', 'jobs', 'scheduled', 'files', 'backups', 'drill'] as const
 export const STATUS_STATES = ['ok', 'warning', 'failing', 'needs', 'unknown'] as const
 export const PROTECTION_FACTS = ['inTransit', 'atRest', 'secrets', 'bank', 'headers', 'virusScan'] as const
 export const PROTECTION_STATES = ['on', 'off', 'provider', 'partly'] as const
@@ -75,6 +77,8 @@ export const pageContract = defineContract({
         /** The office roles and how many ask for two-factor; null without roles.view. */
         twoFactor: output({ officeRoles: z.number().int(), asking: z.number().int(), holdersWithout: z.number().int() }).nullable(),
       }),
+      /** Which build runs and what stopped the next one, by the note of an own server's automatic; null: no note. */
+      update: output({ state: z.enum(['ok', 'off', ...UPDATE_TROUBLES]), build: z.string().nullable(), runsSince: instant().nullable(), wanted: z.string().nullable(), free: z.number().int().nullable(), need: z.number().int().nullable() }).nullable(),
       backups: output({
         drill: drillStatusView,
         drills: z.array(drillView),

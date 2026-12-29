@@ -169,7 +169,7 @@ function StatusCard({ facts, prefix, onRetry }: { facts: Read<SecurityFacts>; pr
           <ul className="fw-sec-lines">
             {facts.value.status.map((line: StatusLine) => {
               const Icon = STATE_ICON[line.state]
-              const words = statusWords(line, facts.value.backups.drill, isOwnServer(facts.value), facts.value.backups.last)
+              const words = statusWords(line, facts.value.backups.drill, isOwnServer(facts.value), facts.value.backups.last, facts.value.update)
               const link = STATUS_LINKS[line.part]
               return (
                 <li key={line.part} className={`fw-sec-line is-${line.state}`}>

@@ -5,6 +5,7 @@ import { dismissReasonProblem, errorKeyOf, fixPlaceOf, reasonCodeOf, reasonTextO
 import { events } from './events'
 import { CronScheduleError, faultOf, illnessOf, jobStateOf, missedTickOf, nextRunOf, parseCron, partErrorOf, runErrorOf, runNowHeldOf, runNowKeyOf, sharedErrorOf, tickKeyOf, topicOfJob, STUCK_AFTER_MS } from './jobs'
 import { backupIll, backupStateOf } from './backup'
+import { updateStateOf } from './server-update'
 import { INTEGRATION_HEALTH_PERMISSIONS } from './permissions'
 
 const ROME = 'Europe/Rome'
@@ -196,5 +197,17 @@ describe('the nightly copy, by the note of the server’s script', () => {
     expect(backupStateOf({ ...note, setUpAt: hours(5), finishedAt: null, copiedAt: null }, now)).toBe('ok')
     expect(backupStateOf({ ...note, finishedAt: null }, now)).toBe('late')
     expect((['ok', 'here_only', 'copy_late', 'late'] as const).map(backupIll)).toEqual([false, false, true, true])
+  })
+})
+
+describe('the server’s automatic, by its note', () => {
+  const now = new Date('2026-11-16T08:00:00Z')
+  const note = { lookedAt: new Date('2026-11-16T07:53:00Z'), on: true, build: '0123456789', runsSince: null, trouble: null }
+
+  it('says what stopped a new build; a day without a look is told too; switched off is not', () => {
+    expect(updateStateOf(note, now)).toBe('ok')
+    expect(updateStateOf({ ...note, trouble: { code: 'DISK', build: 'fedcba9876', since: now, free: 8, need: 9 } }, now)).toBe('DISK')
+    expect(updateStateOf({ ...note, lookedAt: new Date('2026-11-15T07:00:00Z') }, now)).toBe('SILENT')
+    expect(updateStateOf({ ...note, on: false, lookedAt: new Date('2026-10-01T07:00:00Z') }, now)).toBe('off')
   })
 })

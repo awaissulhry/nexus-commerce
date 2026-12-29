@@ -39,7 +39,8 @@
       "scheduled": "Scheduled jobs",
       "files": "Files",
       "backups": "Backups",
-      "drill": "Restore drill"
+      "drill": "Restore drill",
+      "version": "Version of Nexus"
     },
     "status": {
       "title": "Is everything working?",
@@ -93,6 +94,16 @@
         "server_one": "Files are kept on this server's own disk; 1 file was held back in the last 30 days.",
         "server_other": "Files are kept on this server's own disk; {count} files were held back in the last 30 days.",
         "serverClean": "Files are kept on this server's own disk; no file was held back in the last 30 days."
+      },
+      "version": {
+        "ok": "{build}, since {at}.",
+        "off": "New versions do not go in by themselves: it is switched off on the server.",
+        "STOPPED": "{build} runs. {wanted} did not go in; nothing was changed.",
+        "DISK": "{build} runs. {wanted} did not go in: the server's disk is too full ({free} GB free, it needs {need} GB).",
+        "BACK": "{wanted} did not open. {build} is back, with its data.",
+        "HELP": "Not every part runs after the update. Somebody who knows the server must look.",
+        "CUT": "An update was cut in the middle. Somebody who knows the server must look.",
+        "SILENT": "{build} runs. For a day the server has not learnt whether a new one waits."
       }
     },
     "protection": {

@@ -108,6 +108,10 @@ It deletes no file: the folders `update-…` with the copies of the data stay un
 keeps the build that runs and the one before it. It never changes itself: a new auto.sh is switched on by a person, with a
 YES. `update.sh` by hand works as before.
 
+Each look leaves a small note for the app (`auto/last.json` among its files). Admin › Security & health says which build runs and since
+when; the Owner is told by the bell and on Today when a build did not go in (the disk is too full, it went back, it did not start), when
+an update was cut, and when for a day nobody could read which build waits. A disk that is too full is asked again each hour.
+
 ## Is all well?
     bash check.sh
 

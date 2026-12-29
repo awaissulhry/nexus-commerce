@@ -4,6 +4,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { BACKUP_STATES } from '@nexus/factory-domain/integration-health/backup'
+import { UPDATE_TROUBLES } from '@nexus/factory-domain/integration-health/server-update'
 
 /**
  * Every call of Admin › Security & health (SCR-166; apps/factory-api platform/admin/security, B-W2a-36), with the
@@ -11,7 +12,7 @@ import { BACKUP_STATES } from '@nexus/factory-domain/integration-health/backup'
  * messages) is never drawn: the page says its own words from the codes, counts and dates.
  */
 
-export const STATUS_PARTS = ['api', 'database', 'jobs', 'scheduled', 'files', 'backups', 'drill'] as const
+export const STATUS_PARTS = ['version', 'api', 'database', 'jobs', 'scheduled', 'files', 'backups', 'drill'] as const
 export const STATUS_STATES = ['ok', 'warning', 'failing', 'needs', 'unknown'] as const
 export const PROTECTION_FACTS = ['inTransit', 'atRest', 'secrets', 'bank', 'headers', 'virusScan'] as const
 export const PROTECTION_STATES = ['on', 'off', 'provider', 'partly'] as const
@@ -66,6 +67,8 @@ const page = z.object({
     sessions: z.object({ idleHours: z.number(), absoluteDays: z.number(), stepUpMinutes: z.number() }),
     twoFactor: z.object({ officeRoles: z.number(), asking: z.number(), holdersWithout: z.number() }).nullable(),
   }),
+  /** The build that runs on an own server, and what stopped the next one; null: no note of it. */
+  update: z.object({ state: z.enum(['ok', 'off', ...UPDATE_TROUBLES]), build: z.string().nullable(), runsSince: z.string().nullable(), wanted: z.string().nullable(), free: z.number().nullable(), need: z.number().nullable() }).nullable(),
   backups: z.object({
     drill: drillStatus,
     drills: z.array(drill),

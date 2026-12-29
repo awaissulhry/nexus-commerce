@@ -39,7 +39,8 @@
       "scheduled": "Processi pianificati",
       "files": "File",
       "backups": "Backup",
-      "drill": "Prova di ripristino"
+      "drill": "Prova di ripristino",
+      "version": "Versione di Nexus"
     },
     "status": {
       "title": "Funziona tutto?",
@@ -93,6 +94,16 @@
         "server_one": "I file sono conservati sul disco di questo server; 1 file trattenuto negli ultimi 30 giorni.",
         "server_other": "I file sono conservati sul disco di questo server; {count} file trattenuti negli ultimi 30 giorni.",
         "serverClean": "I file sono conservati sul disco di questo server; nessun file trattenuto negli ultimi 30 giorni."
+      },
+      "version": {
+        "ok": "{build}, dal {at}.",
+        "off": "Le nuove versioni non entrano da sole: sul server è spento.",
+        "STOPPED": "Funziona {build}. {wanted} non è entrata; niente è cambiato.",
+        "DISK": "Funziona {build}. {wanted} non è entrata: il disco del server è troppo pieno ({free} GB liberi, ne servono {need}).",
+        "BACK": "{wanted} non si è aperta. È tornata {build}, con i suoi dati.",
+        "HELP": "Dopo l'aggiornamento non tutte le parti funzionano. Deve guardarci chi conosce il server.",
+        "CUT": "Un aggiornamento si è interrotto a metà. Deve guardarci chi conosce il server.",
+        "SILENT": "Funziona {build}. Da un giorno il server non sa se ce n'è una nuova."
       }
     },
     "protection": {

@@ -18,7 +18,7 @@ import { jobsWatchClock, watchJobs } from './watch'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BACKUP_NOTE, readBackupNote, useBackupFolder } from '../../local/backup-note'
+import { BACKUP_NOTE, UPDATE_NOTE, readBackupNote, readUpdateNote, useNotesFolder } from '../../local/server-notes'
 import { useOwnServer } from '../../local/own-server'
 import { ensureBuiltInRules } from '../../alerts/built-in'
 import { callerFor, COMMAND_SETTINGS } from '../../../core/command'
@@ -309,11 +309,11 @@ describe('the nightly copy, by the note of the server’s script', { timeout: SL
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'backup-note-'))
     await mkdir(join(folder, 'backup'))
-    useBackupFolder(folder)
+    useNotesFolder(folder)
     useOwnServer(true)
   })
   afterAll(async () => {
-    useBackupFolder(undefined)
+    useNotesFolder(undefined)
     useOwnServer(undefined)
     await rm(folder, { recursive: true })
   })
@@ -336,6 +336,19 @@ describe('the nightly copy, by the note of the server’s script', { timeout: SL
     await leave(note({}))
     await watchJobs({ database, log: LOG })
     expect(await open()).toBe(0)
+  })
+
+  it('an update that did not go in: the Owner of each business is told with the numbers, until one goes in', async () => {
+    const stopped = async () => admin(`SELECT facts FROM "Alert" WHERE "dedupeKey" LIKE 'JOB_FAILING:%:UPDATE' AND state <> 'RESOLVED'`)
+    await mkdir(join(folder, 'auto'))
+    const auto = (trouble: object | null) => writeFile(join(folder, UPDATE_NOTE), JSON.stringify({ version: 1, lookedAt: hours(0), on: true, build: 'sha-0123456789', runsSince: hours(90), trouble }))
+    await auto({ code: 'DISK', build: 'sha-fedcba9876', since: hours(1), free: 8, need: 9 })
+    await watchJobs({ database, log: LOG })
+    expect((await stopped()).map((row) => row.facts)).toEqual([0, 1].map(() => expect.objectContaining({ topic: 'UPDATE', code: 'DISK', free: 8, need: 9 })))
+    await auto(null)
+    expect(await readUpdateNote()).toMatchObject({ build: '0123456789', trouble: null })
+    await watchJobs({ database, log: LOG })
+    expect(await stopped()).toEqual([])
   })
 
   it('is read on an own server only', async () => {
