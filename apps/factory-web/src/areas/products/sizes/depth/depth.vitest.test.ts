@@ -225,3 +225,13 @@ describe('every design case draws in both languages with no key left on screen',
     for (const english of ['Grade rule', 'Every step', 'What it grades to', 'Points of measure']) expect(html).not.toContain(english)
   })
 })
+
+describe('how to measure, in the list of the points', () => {
+  it('is a sentence that is read whole: a field of many lines, in a row that grows with it', () => {
+    const view = readFileSync(new URL('./view/PomsView.tsx', import.meta.url), 'utf8')
+    const css = readFileSync(new URL('./depth.css', import.meta.url), 'utf8')
+    expect(view).toMatch(/<TextCell lines value=\{shown\(data, 'howTo'\)\}/)
+    expect(view).toMatch(/colId: 'howTo'[^\n]*autoHeight: true/)
+    expect(css).toMatch(/\.fw-szd-lines\.nds-textarea \{[^}]*field-sizing: content;/)
+  })
+})

@@ -9,6 +9,7 @@ import { acceptLinkQuote, askNewLink, declineLinkQuote, documentBytes, proofByte
 import { pictureAddress } from '../../lib/proofs/address'
 import { declineNote, type QuoteAcceptViewModel } from './model'
 import { QuoteAcceptView } from './view/QuoteAcceptView'
+import { plainBlanks } from '../../lib/i18n/format'
 
 /** A refused answer in this page's words (`quote-link`), and the link state it means when it is the link's. */
 function answerProblem(error: unknown): { key: string; link?: QuoteAcceptViewModel['link'] } {
@@ -111,7 +112,7 @@ function QuoteAcceptContainer({ api }: { api: ApiClient }) {
             .catch(refused)
         },
         onCopy: (text) => {
-          void navigator.clipboard?.writeText(text).catch(() => undefined)
+          void navigator.clipboard?.writeText(plainBlanks(text)).catch(() => undefined)
         },
         onProof: (fileId) => {
           setModel((current) => ({ ...current, proofOpen: fileId }))

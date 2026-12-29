@@ -17,6 +17,7 @@ import { ListCellEditor } from './view/ListCellEditor'
 import { TickedBar } from './view/TickedBar'
 import { SaveWords } from './view/LinesGrid'
 import { I18nProvider } from '../i18n/provider'
+import { sums } from '../testing/sums'
 
 const words = (locale: Locale, reader: 'office' | 'outside' = 'office') => createTranslator(locale, catalogueFor(locale, 'lines-grid', reader))
 
@@ -337,13 +338,13 @@ describe('the price check words (O5; lead 12-17: factory − brand on BOTH doors
     expect(priceCheckCounts([priceCheckOf('1', '1'), priceCheckOf('1', '2'), priceCheckOf(null, '2'), priceCheckOf('545', '560')])).toEqual({ same: 1, differ: 2, noBrand: 1 })
   })
   it('every amount goes through ONE writer; a line total is price × pieces', () => {
-    expect(gridMoney('560', 'EUR', 'en')).toBe('€ 560.00')
+    expect(gridMoney('560', 'EUR', 'en')).toBe(sums('€ 560.00'))
     expect(gridMoney(null, 'EUR', 'en')).toBe('')
     expect(lineTotalOf('560.00', 2)).toBe(1120)
-    expect(gridMoney(lineTotalOf('54.55', 3), 'EUR', 'en')).toBe('€ 163.65')
+    expect(gridMoney(lineTotalOf('54.55', 3), 'EUR', 'en')).toBe(sums('€ 163.65'))
   })
   it('the money eye (N18) hides the grid\'s amounts and the Same? difference, not the pieces', () => {
-    expect(maskText(gridMoney('560', 'EUR', 'en'))).toBe(`€ ${MONEY_DOTS}`)
+    expect(maskText(gridMoney('560', 'EUR', 'en'))).toBe(sums(`€ ${MONEY_DOTS}`))
     expect(maskText(priceCheckWords(priceCheckOf('545.00', '560.00'), 'en', words('en', 'outside')))).toBe(`≠ ${MONEY_DOTS}`)
     expect(maskText(priceCheckWords(priceCheckOf('600', '560'), 'it', words('it')))).toBe(`≠ ${MONEY_DOTS}`)
     expect(maskText('12')).toBeNull()

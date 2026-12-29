@@ -8,7 +8,7 @@ import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } 
 import { Button, Input, Pill, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { notTaken, type HalfTyped } from '../../../../../lib/typed-cell/field'
-import { TypedInput, useHalves } from '../../../../../lib/typed-cell/TypedInput'
+import { TypedInput, TypedTextarea, useHalves } from '../../../../../lib/typed-cell/TypedInput'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -161,9 +161,9 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
         <span className="fw-szd-edit">
           {data.hasPicture && <PictureCard point={data} look={latest.current.model.looks[data.id]} onLook={() => latest.current.actions?.onLook?.(data.id)} />}
           {editableRow(data) ? (
-            <TextCell of={`${data.id}:howTo`} kept={halves} value={shown(data, 'howTo')} label={t('poms.cell.howTo', { code: data.code })} maxLength={2000} placeholder={t('poms.howToPlaceholder')} mark={mark(data.id, 'howTo')} onCommit={(text) => latest.current.actions?.onCell?.(data, 'howTo', text)} />
+            <TextCell lines of={`${data.id}:howTo`} kept={halves} value={shown(data, 'howTo')} label={t('poms.cell.howTo', { code: data.code })} maxLength={2000} placeholder={t('poms.howToPlaceholder')} mark={mark(data.id, 'howTo')} onCommit={(text) => latest.current.actions?.onCell?.(data, 'howTo', text)} />
           ) : (
-            <span className="fw-szd-text" title={data.howTo ?? undefined}>
+            <span className="fw-szd-lines">
               {data.howTo ?? <span className="fw-szd-sub">{t('poms.noHowTo')}</span>}
             </span>
           )}
@@ -205,7 +205,7 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
       { colId: 'code', headerName: t('poms.col.code'), field: 'code', minWidth: 170, flex: 1, pinned: 'left', cellRenderer: CodeCell, ...plain, sortable: true },
       { colId: 'name', headerName: t('poms.col.name'), field: 'name', minWidth: 200, flex: 1.4, cellRenderer: NameCell, ...plain },
       // The value names the picture too: a picture added to a row redraws its cell.
-      { colId: 'howTo', headerName: t('poms.col.howTo'), minWidth: 260, flex: 2, valueGetter: (params) => `${params.data?.howTo ?? ''}${params.data?.hasPicture ? ' ·' : ''}`, cellRenderer: HowToCell, ...plain },
+      { colId: 'howTo', headerName: t('poms.col.howTo'), minWidth: 260, flex: 2, autoHeight: true, valueGetter: (params) => `${params.data?.howTo ?? ''}${params.data?.hasPicture ? ' ·' : ''}`, cellRenderer: HowToCell, ...plain },
       { colId: 'uom', headerName: t('poms.col.uom'), field: 'uom', minWidth: 96, maxWidth: 120, cellRenderer: UnitCell, ...plain },
       { colId: 'tolerance', headerName: t('poms.col.tolerance'), field: 'defaultTolerance', minWidth: 180, flex: 0.9, cellRenderer: ToleranceCell, ...plain },
       { colId: 'body', headerName: t('poms.col.body'), minWidth: 130, flex: 0.8, valueGetter: (params) => params.data?.bodyPoint?.code ?? '', cellRenderer: BodyCell, ...plain },
@@ -406,9 +406,13 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
   )
 }
 
-/** A text cell: typed freely, saved when it is left or on Enter (Esc puts the stored value back). */
-function TextCell({ of, kept, value, label, maxLength, placeholder, mark, inputMode, onCommit }: { of: string; kept: Map<string, HalfTyped>; value: string; label: string; maxLength: number; placeholder?: string; mark?: CellMark; inputMode?: 'decimal'; onCommit: (next: string) => void }) {
-  return <TypedInput of={of} kept={kept} inGrid size="xs" what={label} says={value} maxLength={maxLength} placeholder={placeholder} inputMode={inputMode} back failed={notTaken(mark)} onWrite={(text) => onCommit(text)} />
+/**
+ * A text cell: typed freely, saved when it is left or on Enter (Esc puts the stored value back). `lines`: a sentence, read whole; the field takes the lines it
+ * needs and its row grows with it.
+ */
+function TextCell({ lines = false, of, kept, value, label, maxLength, placeholder, mark, inputMode, onCommit }: { lines?: boolean; of: string; kept: Map<string, HalfTyped>; value: string; label: string; maxLength: number; placeholder?: string; mark?: CellMark; inputMode?: 'decimal'; onCommit: (next: string) => void }) {
+  const field = { of, kept, inGrid: true, what: label, says: value, maxLength, placeholder, back: true, failed: notTaken(mark), onWrite: (text: string) => onCommit(text) }
+  return lines ? <TypedTextarea sentence honourRows rows={1} className="fw-szd-lines" {...field} /> : <TypedInput size="xs" inputMode={inputMode} {...field} />
 }
 
 /** A cell's save mark: saving or waiting (the DS CellSaveMark), refused ("!" with our words); nothing once saved. */

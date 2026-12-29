@@ -202,13 +202,26 @@ export function capabilitiesFor(role: PartnerRole | undefined, chosen: readonly 
   return chosen.filter((capability) => role.capabilities.allowed.includes(capability))
 }
 
-/** Field → key of `portal-access`. `today` is the site's day; an end of access is a day after it, or none (not a guest). */
-export function inviteProblems(draft: PartnerInviteDraft, access: Pick<PortalAccess, 'kinds' | 'roles' | 'people' | 'mayGivePriceRole'>, today: string): Record<string, string> {
+/**
+ * Whether the person in the list is the one this very invitation made. Not somebody whom a colleague invited meanwhile as something else: the server would
+ * invite them anew, with this role, and the link in the colleague's mail would be dead.
+ */
+const isThisInvite = (person: PortalAccess['people'][number], draft: PartnerInviteDraft): boolean =>
+  person.displayName === draft.name.trim() &&
+  person.roleKey === draft.roleKey &&
+  (draft.kind === null || person.kind === draft.kind) &&
+  (person.accessUntil ? dayOf(person.accessUntil) : '') === draft.until &&
+  [...person.capabilities].sort().join() === [...draft.capabilities].sort().join()
+/** Nobody knows whether it was done: no answer came, or the server fell over. */
+export const answerLost = (problem: string | null): boolean => problem === 'problem.unavailable' || problem === 'problem.internal'
+
+/** Field → key of `portal-access`. `today` is the site's day; an end of access is a day after it, or none (not a guest). `again`: its answer was lost. */
+export function inviteProblems(draft: PartnerInviteDraft, access: Pick<PortalAccess, 'kinds' | 'roles' | 'people' | 'mayGivePriceRole'>, today: string, again = false): Record<string, string> {
   const out: Record<string, string> = {}
   if (draft.name.trim() === '') out.name = 'form.required'
   const email = draft.email.trim().toLowerCase()
   if (!EMAIL.test(email)) out.email = 'form.email'
-  else if (access.people.some((person) => person.email.toLowerCase() === email && person.status !== 'DEACTIVATED')) out.email = 'invite.exists'
+  else if (access.people.some((person) => person.email.toLowerCase() === email && person.status !== 'DEACTIVATED' && !(again && isThisInvite(person, draft)))) out.email = 'invite.exists'
   if (access.kinds.length > 1 && !draft.kind) out.kind = 'invite.kindNeeded'
   const role = access.roles.find((entry) => entry.key === draft.roleKey && entry.kind === draft.kind)
   // B-CP-011: (follow-up 15) no role chosen where every role is the Owner's, or a role only the Owner gives: said in the 403's words.
@@ -355,11 +368,11 @@ export function ownerRefusalOf(paths: readonly string[]): string | null {
  */
 export function partnerProblem(error: unknown): string {
   if (!isApiError(error)) return 'problem.internal'
-  const known = CONFLICTS.find(([words]) => error.message === words)
+  const known = CONFLICTS.find(([words]) => error.english === words)
   if (known) return known[1]
-  if (error.message.startsWith('The portal of ') && error.message.includes(' at most ')) return 'problem.seatsFull'
+  if (error.english.startsWith('The portal of ') && error.english.includes(' at most ')) return 'problem.seatsFull'
   // apps/factory-api platform/auth/portal/terms.ts PORTAL_TERMS_MISSING (GATE-PRIVACY: no invitation before the terms).
-  if (error.message.startsWith('The portal terms of this company are not published yet')) return 'problem.noTerms'
+  if (error.english.startsWith('The portal terms of this company are not published yet')) return 'problem.noTerms'
   const path = error.issues.map(issuePath).find((value) => value !== '') ?? ''
   if (path === 'portal/off') return 'problem.portalOff'
   if (path === 'portal/offNoRight') return 'problem.portalOffNoRight'

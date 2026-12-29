@@ -4,6 +4,7 @@ import type { ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { JOB_STATUSES, MACHINE_STATUSES } from '../_shared/api'
+import { plantDayOf } from '../../../lib/i18n/clock'
 
 /**
  * Every call of Plant › Maintenance › Preventive & statutory checks (SCR-266; B-W2b-142 on the merged API of B-W2b-124,
@@ -94,6 +95,8 @@ export const planSchema = z.object({
   reminderFrom: z.string(),
   lastRemindedAt: z.string().nullable(),
   lastDone: z.object({ resultId: z.string(), performedOn: z.string(), outcome: z.enum(CHECK_OUTCOMES) }).nullable(),
+  /** The day it is at its plant: a check is recorded up to it. */
+  today: z.string().default(() => plantDayOf()),
   due: z.object({ state: z.enum(DUE_STATES), days: z.number().int() }),
   status: z.enum(CHECK_PLAN_STATUSES),
   endedAt: z.string().nullable(),

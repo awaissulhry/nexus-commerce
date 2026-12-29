@@ -65,6 +65,7 @@ import { DEPTH_PREFIX, useOrderDepth } from '../depth/use-order-depth'
 // ---- B-TH-263: the docked thread on the PO (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { quantityInField, readQuantity } from '../../../../lib/typed-quantity'
 
 
 /**
@@ -423,9 +424,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
         lineId,
         materials: [],
         itemColourId: line.itemColourId ?? '',
-        quantity: line.quantity.replace(/\.?0+$/, ''),
+        quantity: quantityInField(line.quantity, locale),
         uom: line.uom,
-        unitPrice: line.unitPrice ? line.unitPrice.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : '',
+        unitPrice: quantityInField(line.unitPrice, locale),
         needDate: line.needDate,
         grade: line.grade ?? '',
         thicknessMinMm: line.thicknessMinMm ?? '',
@@ -445,7 +446,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         setDialog((open) => (open?.kind === 'line' ? { kind: 'line', draft: { ...open.draft, materialProblem: readProblem(error) } } : open))
       }
     },
-    [api],
+    [api, locale],
   )
 
   const saveLine = useCallback(async () => {
@@ -456,7 +457,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     const text = (value: string) => (value.trim() ? value.trim() : null)
     const fields = {
       uom: draft.uom || undefined,
-      ...(can.cost && draft.unitPrice.trim() ? { unitPrice: draft.unitPrice.trim() } : {}),
+      ...(can.cost && draft.unitPrice.trim() ? { unitPrice: readQuantity(draft.unitPrice, 6) ?? '' } : {}),
       supplierArticleCode: text(draft.supplierArticleCode),
       supplierColourCode: text(draft.supplierColourCode),
       note: text(draft.note),
@@ -470,9 +471,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
       return null
     }
     if (draft.lineId) {
-      await write(() => editLine(api, orderId, draft.lineId!, version(), { ...fields, quantity: draft.quantity.trim(), needDate: draft.needDate }), phrase('po.notice.lineSaved'), pathWords)
+      await write(() => editLine(api, orderId, draft.lineId!, version(), { ...fields, quantity: readQuantity(draft.quantity) ?? '', needDate: draft.needDate }), phrase('po.notice.lineSaved'), pathWords)
     } else {
-      await write(() => addLine(api, orderId, version(), { itemId: material.id, quantity: draft.quantity.trim(), needDate: draft.needDate, ...(draft.itemColourId ? { itemColourId: draft.itemColourId } : {}), ...fields }), phrase('po.notice.lineAdded'), pathWords)
+      await write(() => addLine(api, orderId, version(), { itemId: material.id, quantity: readQuantity(draft.quantity) ?? '', needDate: draft.needDate, ...(draft.itemColourId ? { itemColourId: draft.itemColourId } : {}), ...fields }), phrase('po.notice.lineAdded'), pathWords)
     }
   }, [api, can.cost, dialog, orderId, write])
 

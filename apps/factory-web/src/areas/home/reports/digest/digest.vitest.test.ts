@@ -22,6 +22,7 @@ import { designScreen as digestScreen } from './fixtures'
 import { changesOf, daysWords, draftHeld, draftOf, heldKey, withDay, withSection, writeProblem } from './model'
 import { designScreen as emailMeScreen } from './subscribe/fixtures'
 import { draftChanges, emailMeHeld, emailMeProblem, newDraft } from './subscribe/model'
+import { sums } from '../../../../lib/testing/sums'
 
 /** The owner digest, "E-mail me this", WIP ageing, Today's value per stage and alert routes on screen (B-W2b-435). */
 
@@ -99,7 +100,7 @@ describe('WIP ageing, value per stage, routes', () => {
   })
 
   it('writes a stage’s value at cost; no total with an unknown stage', () => {
-    expect(stageValueText(1846000, 'EUR', 'en')).toBe('€ 18,460')
+    expect(stageValueText(1846000, 'EUR', 'en')).toBe(sums('€ 18,460'))
     expect(stageValueText(null, 'EUR', 'en')).toBeNull()
     const flow = flowScreen.cases[0]!.model.read
     if (flow.status !== 'ready') throw new Error('fixture')

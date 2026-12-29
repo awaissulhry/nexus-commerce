@@ -127,7 +127,8 @@
         "note": "The note is at most 500 characters.",
         "pastDate": "Stock as of a past date cannot be changed.",
         "noRight": "Your role may not move stock.",
-        "pickRows": "Select the rows to move first."
+        "pickRows": "Select the rows to move first.",
+        "twoWays": "This could be two numbers. Write {small} or {large}."
       },
       "problem": {
         "blocked": "The place is blocked (a count, damage or a clean-up): nothing moves in or out.",

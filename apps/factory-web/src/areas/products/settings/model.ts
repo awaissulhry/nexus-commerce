@@ -577,10 +577,10 @@ export function writeProblemOf(error: unknown, scope: Scope): WriteProblem {
   }
   switch (error.kind) {
     case 'conflict': {
-      if (error.code === 'version_conflict' || paths.some((path) => path.split('/').includes('version')) || /load (them|it) again|meanwhile|at the same time/i.test(error.message)) return { key: 'problem.write.moved', reload: true, fields }
-      if (error.code === 'invalid_state') return { key: /archived/i.test(error.message) ? 'problem.write.archived' : 'problem.write.state', reload: true, fields }
-      if (/taken/i.test(error.message)) return { key: 'problem.write.codeTaken', reload: false, fields: { ...fields, code: 'type.problem.codeTaken' } }
-      if (/kind of garment stays/i.test(error.message)) return { key: 'problem.write.kindInUse', reload: false, fields: { ...fields, productType: 'type.problem.kindInUse' } }
+      if (error.code === 'version_conflict' || paths.some((path) => path.split('/').includes('version')) || /load (them|it) again|meanwhile|at the same time/i.test(error.english)) return { key: 'problem.write.moved', reload: true, fields }
+      if (error.code === 'invalid_state') return { key: /archived/i.test(error.english) ? 'problem.write.archived' : 'problem.write.state', reload: true, fields }
+      if (/taken/i.test(error.english)) return { key: 'problem.write.codeTaken', reload: false, fields: { ...fields, code: 'type.problem.codeTaken' } }
+      if (/kind of garment stays/i.test(error.english)) return { key: 'problem.write.kindInUse', reload: false, fields: { ...fields, productType: 'type.problem.kindInUse' } }
       return { key: 'problem.write.state', reload: true, fields }
     }
     case 'invalid':

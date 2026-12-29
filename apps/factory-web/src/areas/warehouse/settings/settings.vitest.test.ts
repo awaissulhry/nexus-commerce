@@ -84,6 +84,7 @@ import {
   WRITE_PROBLEM_KEYS,
   writeProblemOf,
 } from './model'
+import { sums } from '../../../lib/testing/sums'
 
 describe('the address and the navigation', () => {
   it('reads and writes the scope and the site', () => {
@@ -158,7 +159,7 @@ describe('adjustment approval (the cost grain)', () => {
   it('the value in the currency’s major units; minor units sent', () => {
     expect(amountDraftOf(RULES_COMPANY, 'company')).toEqual({ mode: 'OWN', amount: 500 })
     expect(amountValueOf({ mode: 'OWN', amount: 1500 }, 'EUR')).toBe(150000)
-    expect(amountWords(50000, 'EUR', 'en')).toBe('€ 500')
+    expect(amountWords(50000, 'EUR', 'en')).toBe(sums('€ 500'))
     expect(amountProblem({ mode: 'OWN', amount: '' }, 'EUR')).toBe('problem.amountNeeded')
     expect(amountProblem({ mode: 'OWN', amount: -1 }, 'EUR')).toBe('problem.amountRange')
   })

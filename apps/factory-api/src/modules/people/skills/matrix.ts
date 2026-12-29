@@ -120,7 +120,6 @@ export async function skillsMatrix(caller: CommandCaller, query: MatrixQuery) {
     const ids = people.map((person) => person.id)
     // The day it is at each person's plant: one for all of them most of the day, two at night.
     const todayOf = new Map(people.map((person) => [person.id, clock.of(person.siteId)]))
-    const days = [...new Set(todayOf.values())]
     const companies = [...new Set(people.map((person) => person.companyId))]
     const siteIds = [...new Set(people.map((person) => person.siteId))]
     const skills =
@@ -143,14 +142,12 @@ export async function skillsMatrix(caller: CommandCaller, query: MatrixQuery) {
     const safetyPeople = people.filter((person) => may(context, SAFETY_VIEW, person))
     const trainingPeople = people.map((person) => ({ employeeId: person.id, name: `${person.firstName} ${person.lastName}`, companyId: person.companyId, siteId: person.siteId, roleSheetId: person.roleSheetId, startDate: dayOf(person.startDate) }))
     const safetyIds = new Set(safetyPeople.map((person) => person.id))
-    const { needs } = ids.length === 0 || (!machinesShown && safetyIds.size === 0) ? { needs: [] } : { needs: (await Promise.all(days.map((day) => trainingNeedsOf(client, trainingPeople.filter((person) => todayOf.get(person.employeeId) === day), day)))).flatMap((found) => found.needs) }
+    const { needs } = ids.length === 0 || (!machinesShown && safetyIds.size === 0) ? { needs: [] } : await trainingNeedsOf(client, trainingPeople, clock)
     const held = heldByTrainingOf(needs, required)
     const showSafety = (show === 'ALL' || show === 'SAFETY') && safetyIds.size > 0
     const records = safetyIds.size > 0 ? await recordFactsOf(client, [...safetyIds]) : []
-    const cells: DueCell[] = days.flatMap((day) => {
-      const here = (row: { readonly employeeId: string }): boolean => safetyIds.has(row.employeeId) && todayOf.get(row.employeeId) === day
-      return safetyIds.size > 0 ? dueCellsOf({ needs: needs.filter(here), records: records.filter(here), today: day }) : []
-    })
+    const ofSafety = (row: { readonly employeeId: string }): boolean => safetyIds.has(row.employeeId)
+    const cells: DueCell[] = safetyIds.size > 0 ? dueCellsOf({ needs: needs.filter(ofSafety), records: records.filter(ofSafety), today: (employeeId) => todayOf.get(employeeId)! }) : []
     const courses = showSafety ? await courseRefs(client, cells.map((cell) => cell.courseId)) : []
 
     const levelCells = levels.map((row) => {

@@ -8,11 +8,12 @@ import { lineEventId, lineProblems, PPE_REFUSALS, RECEIPT_STATEMENT, signedRecei
 import { sha256Hex } from '@nexus/factory-domain/safety/ppe/receipt-hash'
 import { command, type CommandTx } from '../../../core/command'
 import { requireContext, type FloorContext } from '../../../core/context'
+import { placeDay } from '../clock'
 import { floorSessionOf } from '../../../platform/auth/floor/authenticator'
 import { requireDevice } from '../../../platform/auth/floor/device'
 import { claimProved, provedWorker, refuseByMode } from '../../../platform/auth/floor/sign-in'
 import type { OfficeAuth } from '../../../platform/auth/sessions/office-auth'
-import { problemsError, refuse, todayOf } from '../organisation/access'
+import { problemsError, refuse } from '../organisation/access'
 import { holdingsOf } from '../rolesheets/needs'
 import { holdingKey } from '@nexus/factory-domain/safety/rolesheets/rules'
 import { itemsOfLines } from './issues'
@@ -92,7 +93,7 @@ export async function floorPerson(request: FastifyRequest, body: Credentials, no
       const sheet = await client.roleSheet.findUnique({ where: { id: employee.roleSheetId }, select: { code: true, name: true } })
       role = sheet ? { code: sheet.code, name: sheet.name } : null
       const lines = await client.ppeKitLine.findMany({ where: { roleSheetId: employee.roleSheetId }, orderBy: [{ seq: 'asc' }], select: { ppeItemId: true, quantity: true, whenToWear: true } })
-      const { held } = await holdingsOf(client, [worker.employeeId!], [], lines.map((line) => line.ppeItemId), todayOf(now))
+      const { held } = await holdingsOf(client, [worker.employeeId!], [], lines.map((line) => line.ppeItemId), await placeDay(client, { siteId: context.siteId }, now))
       for (const line of lines) {
         const units = held.get(holdingKey(worker.employeeId!, line.ppeItemId)) ?? 0
         kit.push({ ppeItemId: line.ppeItemId, quantity: line.quantity, held: units, missing: Math.max(0, line.quantity - units), whenToWear: line.whenToWear })

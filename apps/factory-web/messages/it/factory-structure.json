@@ -386,6 +386,8 @@
     "subtitle": "Parti da una. Poi cambiala come vuoi.",
     "act": "Usa questa struttura",
     "choose": "Scegli una struttura",
+    "site": "Quale sede?",
+    "siteFirst": "Scegli una sede…",
     "OWNER_TEAMS": {
       "name": "Il titolare e le squadre",
       "does": "Il titolare guida ogni squadra e ogni servizio. Nessun livello in mezzo."

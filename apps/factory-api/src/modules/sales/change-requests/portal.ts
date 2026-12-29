@@ -726,9 +726,9 @@ export class BatchAskRefused extends DomainError {
   override name = 'BatchAskRefused'
   constructor(
     readonly refusal: string,
-    readonly words: Words,
+    override readonly words: Words,
   ) {
-    super('invalid_state', words.en, [{ path: `body/${refusal}`, message: words.en }])
+    super('invalid_state', words.en, [{ path: `body/${refusal}`, message: words.en, words }], words)
   }
 }
 

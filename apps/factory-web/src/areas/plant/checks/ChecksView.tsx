@@ -110,7 +110,7 @@ function Done({ model, onAction }: { readonly model: ChecksModel; readonly onAct
   const dialog = model.dialog!
   const { plan } = dialog
   const change = (patch: Partial<typeof dialog>) => onAction({ type: 'dialog', dialog: { ...dialog, ...patch } })
-  const held = !ready(dialog, model.today, model.mayLock)
+  const held = !ready(dialog, model.mayLock)
   const send = () => {
     if (!held && !model.busy) onAction({ type: 'send' })
   }
@@ -156,7 +156,7 @@ function Done({ model, onAction }: { readonly model: ChecksModel; readonly onAct
         ) : null}
         <div className="fw-repair-fields">
           <Field label={t('checks.day')} required>
-            <DateField value={dialog.performedOn} max={model.today ?? undefined} onChange={(performedOn) => change({ performedOn })} />
+            <DateField value={dialog.performedOn} max={dialog.plan.today} onChange={(performedOn) => change({ performedOn })} />
           </Field>
           <Field label={t('checks.who')} required>
             <Input value={dialog.performedBy} maxLength={200} onChange={(event) => change({ performedBy: event.target.value })} />

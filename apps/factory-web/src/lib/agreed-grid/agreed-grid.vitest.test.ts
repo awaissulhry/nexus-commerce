@@ -9,6 +9,7 @@ import {
   ADD_ROW_KEY,
   AGREED_ADD_ROW_PX,
   AGREED_ROW_PX,
+  AGREED_PHONE_PX,
   AGREED_WAITS_ROW_PX,
   NO_CHOICE_TOAST,
   NS,
@@ -53,6 +54,7 @@ import { AgreedChip, MoneyField, PriceCell, ProductCell, type AgreedContext } fr
 import { PricesShut } from './view/PricesShut'
 import { CustomerChips } from './view/CustomerChips'
 import { AgreedNote } from './view/AgreedNote'
+import { sums } from '../testing/sums'
 
 /**
  * owr-s4-3 step 3.1 — THE AGREED GRID (one part, two doors): the step words, the chips, what a person types, what a bulk act reaches, every
@@ -322,7 +324,7 @@ describe('owr-s4-3 3.1 — what each door may do in a cell', () => {
 
   it('the office tick agrees to an asked price, only where the customer wished one (A4)', () => {
     const gloves = rowOf(SEED_SHEET, 3)
-    expect(priceCell(context('office', OFFICE), gloves, 'c1-s3')).toContain('Agree to the asked price (€ 38)')
+    expect(priceCell(context('office', OFFICE), gloves, 'c1-s3')).toContain(sums('Agree to the asked price (€ 38)'))
     expect(priceCell(context('office', OFFICE), gloves, 'c1-s1')).not.toContain('Agree to the asked price')
     expect(priceCell(context('office', OFFICE_READS), gloves, 'c1-s3')).not.toContain('Agree to the asked price')
   })
@@ -604,7 +606,11 @@ describe('owr-s4-15a — look round 3 (K12 shut card, K13 lines and heads, K14 f
   })
 
   it('K13: the heads row 40 px and the strip 30 px (v2.css:436, :438), as the Prices sheet', () => {
-    expect(grid).toContain('headerHeight={SHEET_HEAD_PX}')
+    // On a phone the field of a step is 44 px high: its row has the room for it.
+    expect(grid).toContain('headerHeight={phone ? AGREED_PHONE_PX.head : SHEET_HEAD_PX}')
+    expect(AGREED_PHONE_PX.head).toBeGreaterThanOrEqual(44 + 8)
+    // Word, field, which price counts, and the yes: 127 px, measured at 390 and 320.
+    expect(AGREED_PHONE_PX.waits).toBeGreaterThanOrEqual(127 + 4)
     expect(grid).toContain('groupHeaderHeight={SHEET_STRIP_PX}')
   })
 

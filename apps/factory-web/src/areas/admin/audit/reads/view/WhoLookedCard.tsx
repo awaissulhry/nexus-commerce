@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Eye, Search } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
-import { type ColDef } from '@nexus/ui/grid'
+import type { ColDef } from '@nexus/ui/grid'
 import { Button, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'

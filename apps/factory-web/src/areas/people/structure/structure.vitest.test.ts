@@ -524,7 +524,7 @@ describe('owb-ss-lm3h look match: People table columns, Move every unit, New ord
     // owr-s3-fin3 (finish audit row 8): "A new role…" is the profile's Role section (org.js:175), no more Edit the profile's
     expect(windows).not.toContain("t('person.newRole')")
     expect(source('./view/PersonProfileView.tsx')).toContain("t('person.newRole')")
-    expect(source('./StructurePage.tsx')).toContain('previewReadyMade(api, kind).then((answer) => ({ kind, same: answer.rows.length === 0 }))')
+    expect(source('./StructurePage.tsx')).toContain('previewReadyMade(api, kind, readyAt).then((answer) => ({ kind, same: answer.rows.length === 0 }))')
     expect(windowsScreen.cases.find((item) => item.id === 'ready')!.model).toMatchObject({ kind: 'ready', model: { inUse: 'SUPERVISORS' } })
   })
 })

@@ -1,7 +1,7 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod'
 import { databaseHardLockWords, PERIOD_LOCK_ISSUES } from '@nexus/factory-domain/accounting/periods'
-import { DomainError, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
+import { BUSY_WORDS, DomainError, SAID_BY_CODE, wordsOfRefusal, type BothWords, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
 // B-W2b-220 (PRD-167): a write that reached the database's lock of a released revision is a 409 in words.
 import { databaseLockWords, LOCKED_ISSUE } from '@nexus/factory-domain/product/versions/lock'
 // B-W2b-277 (W2b-5 schema wave 36/44): a move that reached the database's warehouse rules is a 409 in words.
@@ -60,22 +60,7 @@ export const STATUS_OF: Readonly<Record<ErrorCode, number>> = {
   internal_error: 500,
 }
 
-const MESSAGE_OF: Readonly<Record<ErrorCode, string>> = {
-  bad_request: 'The request could not be read.',
-  validation_failed: 'The request is not valid.',
-  unauthenticated: 'Sign in first.',
-  forbidden: 'You may not do this.',
-  origin_not_allowed: 'Requests from this origin are not allowed.',
-  not_found: 'Not found.',
-  route_not_found: 'There is no such route.',
-  conflict: 'This clashes with what is stored.',
-  invalid_state: 'This is not possible in the current state.',
-  payload_too_large: 'The request body is too large.',
-  unsupported_media_type: 'This content type is not accepted.',
-  rate_limited: 'Too many requests. Try again shortly.',
-  not_ready: 'The service is not ready.',
-  internal_error: 'Something went wrong. The error was logged.',
-}
+const MESSAGE_OF = Object.fromEntries(Object.entries(SAID_BY_CODE).map(([code, words]) => [code, words.en])) as Readonly<Record<ErrorCode, string>>
 
 /** An error the API itself raises (as opposed to a rule in the domain), with a stable code. */
 export class ApiError extends Error {
@@ -113,6 +98,8 @@ export interface MappedError {
   readonly status: number
   readonly code: ErrorCode
   readonly message: string
+  /** The message in both languages, where the refusal has it in both. */
+  readonly words?: BothWords
   readonly issues?: readonly Issue[]
   /** True when the error was not expected: it is logged at error level. */
   readonly unexpected: boolean
@@ -123,7 +110,7 @@ export interface MappedError {
 }
 
 /** B-W2b-F2: the answer to a busy database, in words, and how long the caller waits before trying again. */
-export const BUSY_MESSAGE = 'The factory is busy. Try again in a moment.'
+export const BUSY_MESSAGE = BUSY_WORDS.en
 export const BUSY_RETRY_AFTER_SECONDS = 3
 
 /**
@@ -434,7 +421,7 @@ function databaseRuleRefusal(error: unknown, audience: string | undefined): Mapp
 export function mapError(error: unknown, audience?: string): MappedError {
   if (error instanceof DomainError) {
     const issues = error.issues && error.issues.length > 0 ? { issues: error.issues } : {}
-    return { status: STATUS_OF[error.code], code: error.code, message: error.message, ...issues, unexpected: false }
+    return { status: STATUS_OF[error.code], code: error.code, message: error.message, ...(error.words ? { words: error.words } : {}), ...issues, unexpected: false }
   }
   if (error instanceof ApiError) {
     return { status: STATUS_OF[error.code], code: error.code, message: error.message, ...(error.issues ? { issues: error.issues } : {}), unexpected: error.code === 'internal_error' }
@@ -504,8 +491,9 @@ export function mapError(error: unknown, audience?: string): MappedError {
   return { status: 500, code: 'internal_error', message: MESSAGE_OF.internal_error, unexpected: true }
 }
 
-export function errorBodyFor(code: ErrorCode, requestId: string, message: string = MESSAGE_OF[code], issues?: readonly Issue[]): ErrorBody {
-  return { error: { code, message, requestId, ...(issues && issues.length > 0 ? { issues: [...issues] } : {}) } }
+export function errorBodyFor(code: ErrorCode, requestId: string, message: string = MESSAGE_OF[code], issues?: readonly Issue[], words?: BothWords): ErrorBody {
+  const both = wordsOfRefusal(message, words, issues)
+  return { error: { code, message, ...(both ? { words: both } : {}), requestId, ...(issues && issues.length > 0 ? { issues: [...issues] } : {}) } }
 }
 
 /** Sends an error answer for a code (used by hooks that answer before a route runs). */
@@ -541,7 +529,7 @@ export function installErrorHandling(app: FastifyInstance): void {
     void reply
       .code(mapped.status)
       .type('application/json; charset=utf-8')
-      .send(errorBodyFor(mapped.code, String(request.id), mapped.message, mapped.issues))
+      .send(errorBodyFor(mapped.code, String(request.id), mapped.message, mapped.issues, mapped.words))
   })
   app.setNotFoundHandler((_request, reply) => {
     void sendError(reply, 'route_not_found')

@@ -207,6 +207,25 @@
     gap: 0;
   }
 }
+/* "Large words" on a small phone: what and where are one sentence that takes a second row; in one row the first of them was one letter and three dots. */
+@container nds-floor-frame (max-width: 319.98px) {
+  .fw-calls-page .fw-call-line > .fw-call-line-text:has(.fw-call-line-what) {
+    display: block;
+  }
+  .fw-calls-page .fw-call-line > .fw-call-line-text:has(.fw-call-line-what) > span {
+    white-space: normal;
+  }
+  .fw-calls-page .fw-call-line > .fw-call-line-text > .fw-call-line-what + span ~ span {
+    display: block;
+  }
+  .fw-calls-page .fw-call-line > .fw-call-line-text > .fw-call-line-what + span::before {
+    content: ' · ';
+  }
+  /* its picture gives its place to the words: two rows, not three */
+  .fw-calls-page .fw-call-line:has(.fw-call-line-what) > .fw-call-icon {
+    display: none;
+  }
+}
 /* The dark ground took no press for a moment (window-ground.ts): the way out is here. */
 .nds-modal-x[data-look-here] {
   border-radius: var(--nds-density-radius);

@@ -236,7 +236,8 @@
     "resolution": "Pick how it is settled.",
     "scanFirst": "Scan or type a hide tag first.",
     "trackingUrl": "The tracking page is an https address.",
-    "weight": "The gross weight in kg, above 0."
+    "weight": "The gross weight in kg, above 0.",
+    "twoWays": "This could be two numbers. Write {small} or {large}."
   },
   "new": {
     "title": "New transfer",

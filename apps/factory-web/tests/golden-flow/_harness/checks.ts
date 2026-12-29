@@ -107,6 +107,10 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
     why: 'the delivery note as a PDF to print, when the label printer took the box labels already (modules/shipping/finish/papers.ts): a stored paper read; with the box labels in it they are marked as printed, and that has its audit row',
   },
   {
+    path: /^\/shell\/undo-keep$/,
+    why: 'a person is at the message with "Undo" (platform/shell/undo-keep.ts): what their own act set going waits a little longer in the queue; nothing is written in the database, and the act itself has its audit rows',
+  },
+  {
     path: /^\/invoicing\/presses\/check$/,
     why: "the invoice these goods would make, looked at before the press (modules/invoicing/presses/check.ts): made by the press's own code and taken away with the transaction, nothing is kept",
   },

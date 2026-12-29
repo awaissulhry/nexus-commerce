@@ -1,9 +1,9 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { completion, DVR_SIGNER_ROLES, dvrSignatureId, dvrSignatureKey, type DvrSignerRole } from '@nexus/factory-domain/safety/risk/rules'
 import { SAFETY_RISK_MANAGE } from '@nexus/factory-domain/safety/risk/permissions'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { siteDay } from '../../../core/zones'
 import { sameWords, words, type ReadContext, type RecordAdapter, type RequestRef } from '../../../platform/approvals-out/adapter'
 import { dateOf, dayOf } from '../organisation/access'
 
@@ -52,7 +52,7 @@ const VERSION = {
 
 /** The outside appointees who still sign the version: role, party, contact (in force at its site today). */
 async function outsideSigners(client: Client, version: { readonly companyId: string; readonly siteId: string; readonly signersRequired: readonly string[]; readonly signatures: readonly { readonly role: string }[] }, now: Date) {
-  const day = new Date(`${businessDate(now)}T00:00:00.000Z`)
+  const day = dateOf(await siteDay(client, version.siteId, now))
   const signed = new Set(version.signatures.map((signature) => signature.role))
   const waiting = version.signersRequired.filter((role) => !signed.has(role) && (DVR_SIGNER_ROLES as readonly string[]).includes(role))
   if (waiting.length === 0) return []
@@ -154,7 +154,8 @@ async function settleSignature(tools: CommandTools, request: RequestRef): Promis
     return { role, signatureWritten: false, why }
   }
   const signerRole = signer.role as DvrSignerRole
-  const signedOn = businessDate(answeredAt)
+  // The day it was where the signed place is, as with a signature given at the desk.
+  const signedOn = await siteDay(tx, version.siteId, answeredAt)
   const signatureId = dvrSignatureId(version.id, signerRole)
   const signerName = request.typedName!.trim()
   await tx.riskAssessmentSignature.create({

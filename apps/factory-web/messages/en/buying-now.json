@@ -480,7 +480,8 @@
     "invoice": {
       "NO_ORDER": "Goods of {supplier} are here without an order: {number}. Write their price, then this invoice finds them.",
       "NO_PRICE": "Order {number} went “price as agreed”. Write its price, then this invoice fits.",
-      "REPLACEMENT": "Order {number} holds new goods for claim {claim}, and no invoice was expected. If this invoice is for them, write their price."
+      "REPLACEMENT": "Order {number} holds new goods for claim {claim}, and no invoice was expected. If this invoice is for them, write their price.",
+      "GIFT": "Order {number} holds goods that were said to be a present, and no invoice was expected. If this invoice is for them, write their price."
     },
     "pressFree": "Write it down",
     "free": {
@@ -495,7 +496,9 @@
       "not": {
         "MORE": "Claim {claim} still waits for {owed}: more came. Write a price.",
         "NO_WORTH": "Claim {claim} waits for goods like these, but nobody wrote what the bad ones cost. Write a price."
-      }
+      },
+      "wasPresent": "They were said to be a present, and stand at 0 in the stock. Write a price only if you pay for them after all.",
+      "staysAtNothing": "They stand at 0 in the stock and stay so: {sum} will not be in its value. Nothing used yet? Take the delivery back and take it in again: then they get the price."
     }
   }
 }

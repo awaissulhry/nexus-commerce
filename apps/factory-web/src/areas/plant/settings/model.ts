@@ -152,7 +152,7 @@ export function fieldOfEdit(edit: Omit<SymptomEdit, 'version'>): CellField {
  */
 export function problemOf(error: unknown, write: 'create' | 'edit' = 'edit'): { key: string; unknown: boolean } {
   if (!isApiError(error)) return { key: 'problem.failed', unknown: true }
-  const first = error.issues[0]?.message ?? error.message ?? ''
+  const first = error.issues[0]?.message ?? error.english
   switch (error.kind) {
     case 'conflict':
       if (write === 'create') return { key: /at most/i.test(first) ? 'problem.tooMany' : /retired/i.test(first) ? 'problem.codeTakenRetired' : 'problem.codeTaken', unknown: false }

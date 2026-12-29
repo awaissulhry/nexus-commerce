@@ -5,9 +5,12 @@
  *                                          never over a change: a write that starts or ends and any live news of the server make the next question a new one.
  *   an answer that came already            a page may ask several small questions in one (`bringAnswers`). The part that then asks one of them gets that
  *                                          answer, once; every later time it asks the API itself. An answer that did not come is asked for as always.
+ *                                          So may the page itself, before its programs are here (early.ts).
  *
  * Reads only (GET). Kept in this tab, for seconds, never written anywhere.
  */
+import { forgetEarly, takeEarly } from './early'
+
 export const SAME_MOMENT_MS = 100
 export const BROUGHT_FOR_MS = 10_000
 /** How long a part waits for an answer that is on its way in another question; then it asks for itself. */
@@ -26,6 +29,7 @@ const brought = new Map<string, { readonly until: number; readonly answer: Promi
 export function forgetAsked(): void {
   asked.clear()
   brought.clear()
+  forgetEarly()
 }
 
 const writers = new Set<() => void>()
@@ -105,6 +109,11 @@ export const askOnce: typeof fetch = async (input, init = {}) => {
       const answer = await soon(held.answer, signal)
       if (answer) return answer
     }
+  }
+  const early = takeEarly(url, headers)
+  if (early) {
+    const answer = await soon(early, signal)
+    if (answer) return answer
   }
   const known = asked.get(key)
   if (known && Date.now() - known.at < SAME_MOMENT_MS && !known.stop.signal.aborted) return join(known, signal)

@@ -56,6 +56,7 @@ import { plainNumber } from '../numbers'
 import { pastePlan, writesOfPaste, type PasteColumn } from '../paste'
 import { createGridWriter } from '../writer'
 import { controlBeside } from '../leave-grid'
+import { useRowLeaves } from '../../typed-cell/use-row-leaves'
 import { cellKey, heldBack, waitingCells, writtenMeanwhile, type OpenedCell } from '../opened-cell'
 import { GridCell, markOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
@@ -221,10 +222,9 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         const cell = cellKey(key, columnId)
         const now = savedIn(rowsRef.current.find((row) => row.key === key), columnId)
         const typed = typedText(input)
-        if (!waiting.again(cell, now, typed)) return null
-        waiting.holds(cell, input, now)
-        return heldBack(typed, now, phoneRef.current ? 'again' : 'enter')
+        return waiting.again(cell, now, typed) ? heldBack(typed, now, phoneRef.current ? 'again' : 'enter') : null
       },
+      onHeld: (key, columnId, input) => waiting.holds(cellKey(key, columnId), input, savedIn(rowsRef.current.find((row) => row.key === key), columnId)),
       onAnswers: () => setSave({ kind: 'idle' }), // the rows refused are in `unsaved`: the bar says them (SaveWords)
     }),
   )
@@ -250,6 +250,14 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     const now = row ? opens(row, open.cell.slice(row.key.length + 1)) : null
     if (now && !now.mine) opened.current = now
   }, [opens, rows, unsaved])
+  /** What this person knows a cell to say as they write over it: what is saved, and their own value that is on its way. */
+  const knownIn = useCallback(
+    (key: string, colId: string): readonly string[] => {
+      const before = cellsOf(key)[colId]
+      return [savedIn(rowsRef.current.find((row) => row.key === key), colId), ...(before && before.kind !== 'unclear' ? [typedText(before)] : [])]
+    },
+    [cellsOf, savedIn],
+  )
   /** Every typed value goes through here. `start`: the cell as it was opened; null: nothing was opened (a range filled or cleared). */
   const put = useCallback(
     (key: string, colId: string, value: CellInput, start: OpenedCell | null, keep: 'enter' | 'again' = 'enter') => {
@@ -260,27 +268,32 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         waiting.holds(cell, value, now)
         return writer.queue(key, colId, heldBack(typed, now, keep))
       }
-      const before = cellsOf(key)[colId]
-      waiting.goes(cell, before && before.kind !== 'unclear' ? [now, typedText(before)] : [now])
+      waiting.goes(cell, knownIn(key, colId))
       writer.queue(key, colId, value)
     },
-    [cellsOf, savedIn, waiting, writer],
+    [knownIn, savedIn, waiting, writer],
   )
   /** A phone's card: the row as its field or window was opened. */
   const putFromCard = useCallback((row: GridRow<R>, colId: string, value: CellInput) => put(row.key, colId, value, opens(row, colId), 'again'), [opens, put])
+  const rowGone = useRowLeaves(
+    useCallback((key: string) => rows.some((row) => row.key === key), [rows]),
+    useCallback((words: string) => setSave({ kind: 'refused', words }), []),
+  )
   const onCellEditingStarted = useCallback(
-    (event: { data?: GridRow<R>; column?: { getColId(): string } }) => {
+    (event: { data?: GridRow<R>; column?: { getColId(): string }; event?: Event | null }) => {
       const colId = event.column?.getColId()
       const row = rowsRef.current.find((entry) => entry.key === event.data?.key)
       lastKey.current = null // a key of the cell before says nothing about this one
       opened.current = row && colId ? opens(row, colId) : null
+      if (row) rowGone.began(row.key, event.event)
     },
-    [opens],
+    [opens, rowGone],
   )
   // The grid sees no change in a value that was held back and asks nothing: Enter once more sends it from here, Esc lets it go. Any other way out leaves it.
   const onCellEditingStopped = useCallback(
     (event: { data?: GridRow<R>; column?: { getColId(): string }; valueChanged?: boolean }) => {
       // Closed: what is written in it later without an editor (a range cleared) is no answer to what it said then.
+      rowGone.closed()
       const start = opened.current
       setTimeout(() => {
         if (opened.current === start) opened.current = null
@@ -292,7 +305,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       waiting.letGo(start.cell)
       writer.drop(event.data.key, colId)
     },
-    [put, waiting, writer],
+    [put, rowGone, waiting, writer],
   )
 
   // ---- the short way: what fills itself, and the cell that opens next (lib/lines-grid/quick.ts) --------------------------------------
@@ -411,7 +424,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       const first = writesOfPaste(plan, rowsNow, allowedNow, mint, cellsOf)
       if (first.added.length > 0) setEmpties((before) => [...before, ...first.added])
       const write = ({ writes: batch, leftOut }: Pick<typeof first, 'writes' | 'leftOut'>) => {
-        for (const { key, cells } of batch) for (const id of Object.keys(cells)) waiting.goes(cellKey(key, id), [savedIn(rowsRef.current.find((row) => row.key === key), id)])
+        for (const { key, cells } of batch) for (const id of Object.keys(cells)) waiting.goes(cellKey(key, id), knownIn(key, id))
         writer.send(batch)
         const names = [...plan.leftOut, ...new Set(leftOut.map((entry) => { const column = byIdRef.current.get(entry.column); return column ? labelOf(column, current.layout) : entry.column }))]
         if (names.length > 0) writer.after(() => setSave({ kind: 'note', words: t('paste.leftOut', { columns: names.join(', ') }) }))
@@ -428,7 +441,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       }
       return null
     },
-    [pasteColumn, cellsOf, savedIn, waiting, writer, t],
+    [pasteColumn, cellsOf, knownIn, waiting, writer, t],
   )
 
   // ---- keys: ⌘D copies the row, F2 / Enter opens a cell's window (Files) ---------------------------------------------------------
@@ -765,7 +778,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
 
   return (
     // As high as its rows, and no higher than the room it is given (lines-grid.css): its foot stands right under the last row.
-    <div className="fw-lg" ref={ref} role="region" aria-label={props.name} onFocus={onFocus} onBlur={onBlur} style={{ '--fw-lg-rows': Math.max(rows.length, 3) } as CSSProperties}>
+    <div className="fw-lg" ref={ref} onInput={rowGone.typing} role="region" aria-label={props.name} onFocus={onFocus} onBlur={onBlur} style={{ '--fw-lg-rows': Math.max(rows.length, 3) } as CSSProperties}>
       {phone ? (
         <>
           <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.colId, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => {

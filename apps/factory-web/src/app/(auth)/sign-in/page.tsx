@@ -1,5 +1,6 @@
 import { pageTitle } from '../../../lib/i18n/page-title'
 import { cookies } from 'next/headers'
+import { Ahead } from '../../../lib/ahead/Ahead'
 import { officeNext, TENANT_COOKIE } from '../_auth/auth-model'
 import { OfficeAuth } from '../_auth/OfficeAuth'
 
@@ -14,5 +15,10 @@ type Search = Promise<Record<string, string | string[] | undefined>>
  */
 export default async function SignInPage({ searchParams }: { searchParams: Search }) {
   const { next } = await searchParams
-  return <OfficeAuth start="sign-in" company={(await cookies()).get(TENANT_COOKIE)?.value ?? ''} next={officeNext(typeof next === 'string' ? next : null)} />
+  return (
+    <>
+      <OfficeAuth start="sign-in" company={(await cookies()).get(TENANT_COOKIE)?.value ?? ''} next={officeNext(typeof next === 'string' ? next : null)} />
+      <Ahead door="office" />
+    </>
+  )
 }

@@ -17,7 +17,7 @@ type Ask = Omit<TypedFieldAsk, 'id' | 'onHeld' | 'onWrite' | 'failed'> &
     readonly boxId?: string
   }
 
-export type TypedInputProps = Omit<ComponentProps<typeof Input>, Own> & Ask
+export type TypedInputProps = Omit<ComponentProps<typeof Input>, Own> & Omit<Ask, 'sentence'>
 export type TypedTextareaProps = Omit<ComponentProps<typeof Textarea>, Own> & Ask
 
 /** What a table that draws its cells anew keeps for them (`kept`). */
@@ -60,8 +60,8 @@ export function TypedTextarea(props: TypedTextareaProps) {
   return <Lines key={props.of} {...props} />
 }
 
-function Lines({ of, what, says, onWrite, failed, plain, named, clears, back, kept, inGrid = false, boxId, ...rest }: TypedTextareaProps) {
-  const field = useTypedField<HTMLTextAreaElement>({ what, says, plain, named, clears, back, kept, id: of, onWrite, failed } as TypedFieldAsk)
+function Lines({ of, what, says, onWrite, failed, plain, named, clears, back, sentence, kept, inGrid = false, boxId, ...rest }: TypedTextareaProps) {
+  const field = useTypedField<HTMLTextAreaElement>({ what, says, plain, named, clears, back, sentence, kept, id: of, onWrite, failed } as TypedFieldAsk)
   return (
     <Textarea
       {...rest}

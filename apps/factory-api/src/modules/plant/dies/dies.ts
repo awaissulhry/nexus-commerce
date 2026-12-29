@@ -2,7 +2,7 @@ import type { DieCondition as DbDieCondition, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { PLANT_MACHINES_MANAGE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import {
@@ -21,6 +21,7 @@ import {
 import { DIE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
 import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { assertMay, assertMayWrite, assertVersion, bodyIssue, officeOf, plantWall, problemsError } from '../access'
 
@@ -400,7 +401,7 @@ export async function retireDie(caller: CommandCaller, dieId: string, body: { re
     assertVersion('die', die.version, body.version)
     if (die.condition === 'RETIRED') refuse(dieRefusal.retired(die.code))
     const reason = body.reason.trim()
-    await tx.clickingDie.update({ where: { id: die.id }, data: { condition: 'RETIRED', note: retiredNote(die.note, reason, businessDate(now)), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+    await tx.clickingDie.update({ where: { id: die.id }, data: { condition: 'RETIRED', note: retiredNote(die.note, reason, await siteDay(tx, die.siteId, now)), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     const after = (await readDie(tx, die.id))!
     tools.audit({ action: 'plant.retireDie', recordType: 'ClickingDie', recordId: die.id, companyId: die.companyId, siteId: die.siteId, reason, before: audited(die), after: audited(after) })
     emitDie(tools, after, 'RETIRED', ['condition', 'note'])

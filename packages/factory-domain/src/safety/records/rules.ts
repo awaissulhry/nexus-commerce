@@ -174,9 +174,9 @@ export interface DueCell {
  * validity and the need's state. A lapsed record nobody needs any more is EXPIRED but neither overdue nor soon (the due list's
  * `all` view shows it; the tiles do not count it).
  */
-export function dueCellsOf(input: { readonly needs: readonly PersonNeed[]; readonly records: readonly RecordFacts[]; readonly today: BusinessDate; readonly soonDays?: number }): DueCell[] {
+export function dueCellsOf(input: { readonly needs: readonly PersonNeed[]; readonly records: readonly RecordFacts[]; /** The day, or each person's own (their plants may have two). */ readonly today: BusinessDate | ((employeeId: string) => BusinessDate); readonly soonDays?: number }): DueCell[] {
+  const todayOf = (employeeId: string): BusinessDate => (typeof input.today === 'function' ? input.today(employeeId) : input.today)
   const soonDays = input.soonDays ?? RECORD_LIMITS.soonDays
-  const soonEnd = addDays(input.today, soonDays)
   const latest = latestOf(input.records)
   const needs = new Map(input.needs.map((need) => [holdingKey(need.employeeId, need.courseId), need] as const))
   const keys = new Set([...needs.keys(), ...[...latest.entries()].filter(([, entry]) => entry.passed !== null).map(([key]) => key)])
@@ -186,7 +186,9 @@ export function dueCellsOf(input: { readonly needs: readonly PersonNeed[]; reado
     const entry = latest.get(key) ?? null
     const passed = entry?.passed ?? null
     const [employeeId, courseId] = key.split('|') as [string, string]
-    const validity = passed ? validityOf(passed.validUntil, input.today, soonDays) : null
+    const today = todayOf(employeeId)
+    const soonEnd = addDays(today, soonDays)
+    const validity = passed ? validityOf(passed.validUntil, today, soonDays) : null
     const state: DueState = validity ?? 'NEEDED'
     const holds = validity === 'VALID' || validity === 'DUE_SOON'
     const overdue = need !== null && need.state === 'OVERDUE' && !holds

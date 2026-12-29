@@ -338,6 +338,33 @@ describe('stamp duty on VAT-free invoices charged to the customer, and the quart
     expect(noPrice.status).toBe(200)
     expect(noPrice.body.quarters[0]).not.toHaveProperty('total')
   })
+
+  it('a quarter of last year that is not paid is said beside this year, whatever year is asked; paid, it is gone', async () => {
+    const url = `/invoicing/stamp-duty/quarters?companyId=${c1()}`
+    expect((await as('GET', url)).stillToPay).toEqual([])
+    const start = `${Number(YEAR) - 1}-10-01`
+    const [was] = await admin<{ id: string; day: string }>(`SELECT id, "issueDate"::text AS day FROM "Invoice" WHERE "companyId" = $1 AND "stampDutyAmount" IS NOT NULL AND status NOT IN ('DRAFT', 'REJECTED') ORDER BY id LIMIT 1`, [c1()])
+    const issuedOn = async (day: string) => {
+      await admin('BEGIN')
+      await admin(`SET LOCAL session_replication_role = 'replica'`)
+      await admin(`UPDATE "Invoice" SET "issueDate" = $2::date WHERE id = $1`, [was!.id, day])
+      await admin('COMMIT')
+    }
+    await issuedOn(`${Number(YEAR) - 1}-11-10`)
+    try {
+      // Never counted: said all the same, and counted with one press.
+      const owed = { quarterStart: start, id: null, liveCount: 1, liveTotal: 200, dueOn: expect.stringMatching(new RegExp(`^${YEAR}-02-2[89]$`)), stale: true }
+      for (const year of ['', `&year=${YEAR}`, `&year=${Number(YEAR) - 1}`]) expect((await as('GET', url + year)).stillToPay, year).toEqual([expect.objectContaining(owed)])
+      const blind = (await wall('noPrice', 'GET', url)).body.stillToPay[0]
+      expect([blind.liveCount, 'total' in blind, 'liveTotal' in blind]).toEqual([1, false, false])
+      const { quarter } = await as('POST', '/invoicing/stamp-duty/quarters/recount', { companyId: c1(), quarterStart: start })
+      expect((await as('GET', url)).stillToPay).toEqual([expect.objectContaining({ id: quarter.id, invoiceCount: 1, stale: false })])
+      await as('POST', `/invoicing/stamp-duty/quarters/${quarter.id}/paid`, { version: quarter.version, paidOn: `${YEAR}-01-15` })
+      expect((await as('GET', url)).stillToPay).toEqual([])
+    } finally {
+      await issuedOn(was!.day)
+    }
+  })
 })
 
 describe('declarations of intent checked and used up (FIN-100)', () => {

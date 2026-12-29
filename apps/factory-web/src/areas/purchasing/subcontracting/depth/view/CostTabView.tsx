@@ -12,6 +12,7 @@ import { say, type Words } from '../../model'
 import { KINDS, type CostEntry, type CostKind, type OrderCost } from '../api'
 import { bookDraftOf, bookHeld, bookHeldDraft, bookPreview, costRungs, DEPTH, entryWords, ledgerWords, noCostYet, reverseHeld, type BookDraft, type CostActions, type CostModel } from '../model'
 import { ActLine } from '../../../../../lib/undo/ActLine'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import '../depth.css'
 
 /**
@@ -282,6 +283,7 @@ const MATCH = ['PENDING', 'MATCHED', 'DIFFERENCES', 'NO_PO', 'WAITING_GOODS']
 
 function BookDialog({ draft, cost, model, actions }: { draft: BookDraft; cost: OrderCost; model: CostModel; actions?: CostActions }) {
   const t = useT(DEPTH)
+  const doubt = useDoubt()
   const sayWords = useSay()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -319,7 +321,7 @@ function BookDialog({ draft, cost, model, actions }: { draft: BookDraft; cost: O
           <Field label={draft.kind === 'FEE' ? t('cost.book.pieces') : t('cost.book.quantity')}>
             <Input size="sm" inputMode={draft.kind === 'FEE' ? 'numeric' : 'decimal'} value={draft.quantity} onChange={(event) => set({ quantity: event.target.value })} />
           </Field>
-          <Field label={t('cost.book.price', { currency })}>
+          <Field label={t('cost.book.price', { currency })} error={doubt(draft.unitPrice)}>
             <Input size="sm" inputMode="decimal" value={draft.unitPrice} onChange={(event) => set({ unitPrice: event.target.value })} />
           </Field>
           <Field label={t('cost.book.receipt')}>

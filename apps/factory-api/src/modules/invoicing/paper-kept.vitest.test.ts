@@ -1,5 +1,6 @@
 import type { FatturaPaSeller } from '@nexus/factory-domain/invoicing/fatturapa/types'
 import { describe, expect, it } from 'vitest'
+import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import { sellerOf } from '@nexus/factory-domain/invoicing/document'
 import { dressAsIssued, keptPaperOf } from './paper-kept'
@@ -32,5 +33,13 @@ describe('the company on a paper made later', () => {
     }
     expect(company(silent)).toEqual(TODAY)
     expect(company(seller! as FatturaPaSeller)).toEqual({ ...TODAY, reaOffice: 'MI', reaNumber: '0000001', shareCapital: '10000.00', soleShareholder: false })
+  })
+  it('kept without a register entry: its paper takes the entry of today, and nothing else of today', () => {
+    const lacking = { ...THAT_DAY, reaOffice: null, reaNumber: null, shareCapital: null, soleShareholder: false, inLiquidation: false }
+    const dress = dressAsIssued({ lookId: null, kept: keptPaperOf({ ...JSON.parse(JSON.stringify(kept)), company: lacking }), seller: silent })
+    if (!dress || !('lookId' in dress)) throw new Error('no dress of an issued invoice')
+    expect(legalProblems(lacking as CompanyLegal)).toHaveLength(1)
+    expect(legalProblems(dress.asIssued!.company(TODAY))).toEqual([])
+    expect(dress.asIssued!.company(TODAY)).toEqual({ ...lacking, reaOffice: 'BO', reaNumber: '0000002' })
   })
 })

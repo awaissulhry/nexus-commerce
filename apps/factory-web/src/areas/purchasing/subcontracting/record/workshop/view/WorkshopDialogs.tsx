@@ -12,6 +12,7 @@ import { DECLINE_REASONS, type WorkshopAnswer } from '../api'
 import { cellKey, dialogHeld, plain, sentLines, type WorkshopActions, type WorkshopDialog, type WorkshopPanelModel } from '../model'
 import { useScrapWords, useUnitWords, useWords } from './words'
 import { sized } from '../../../../../../lib/size'
+import { useDoubt } from '../../../../../../lib/use-doubt'
 
 type Of<K extends WorkshopDialog['kind']> = Extract<WorkshopDialog, { kind: K }>
 
@@ -206,6 +207,7 @@ function AnswerDialog({ answer, model, actions, dialog }: DialogProps<'answer'>)
 function KitDialog({ answer, model, actions, dialog }: DialogProps<'kit'>) {
   const { t } = useWords()
   const unit = useUnitWords()
+  const doubt = useDoubt()
   const open = sentLines(answer.job).filter((line) => line.check === null)
   const set = (patch: Partial<Of<'kit'>>) => actions?.onDialog?.({ ...dialog, ...patch })
   const line = (id: string, patch: Partial<{ quantity: string; note: string }>) => set({ lines: { ...dialog.lines, [id]: { quantity: dialog.lines[id]?.quantity ?? '', note: dialog.lines[id]?.note ?? '', ...patch } } })
@@ -217,7 +219,7 @@ function KitDialog({ answer, model, actions, dialog }: DialogProps<'kit'>) {
         <ul className="fw-ws-rows">
           {open.map((entry) => (
             <li key={entry.id} className="fw-by-fields">
-              <Field label={t('kitDialog.counted', { line: entry.seq, code: entry.item.code, sent: `${plain(entry.quantity)} ${unit(entry.uom)}` })}>
+              <Field label={t('kitDialog.counted', { line: entry.seq, code: entry.item.code, sent: `${plain(entry.quantity)} ${unit(entry.uom)}` })} error={doubt(dialog.lines[entry.id]?.quantity ?? '')}>
                 <Input size="sm" inputMode="decimal" value={dialog.lines[entry.id]?.quantity ?? ''} onChange={(event) => line(entry.id, { quantity: event.target.value })} />
               </Field>
               <Field label={t('kitDialog.note')} hint={t('kitDialog.noteHint')}>
@@ -275,6 +277,7 @@ function ProgressDialog({ answer, model, actions, dialog }: DialogProps<'progres
 function ReturnsDialog({ answer, model, actions, dialog }: DialogProps<'returns'>) {
   const { t } = useWords()
   const scrapWords = useScrapWords()
+  const doubt = useDoubt()
   const locale = useLocale()
   const set = (patch: Partial<Of<'returns'>>) => actions?.onDialog?.({ ...dialog, ...patch })
   const row = (operationId: string, patch: Partial<{ finished: string; scrapped: string; reasonCode: string }>) =>
@@ -317,7 +320,7 @@ function ReturnsDialog({ answer, model, actions, dialog }: DialogProps<'returns'
           <legend className="fw-by-h3">{t('returnsDialog.material')}</legend>
           <div className="fw-by-fields">
             {sentLines(answer.job).map((line) => (
-              <Field key={line.id} label={t('returnsDialog.materialLine', { line: line.seq, code: line.item.code, sent: `${plain(line.quantity)} ${unitShort(line.uom, locale)}` })}>
+              <Field key={line.id} label={t('returnsDialog.materialLine', { line: line.seq, code: line.item.code, sent: `${plain(line.quantity)} ${unitShort(line.uom, locale)}` })} error={doubt(dialog.material[line.id] ?? '')}>
                 <Input size="sm" inputMode="decimal" value={dialog.material[line.id] ?? ''} onChange={(event) => set({ material: { ...dialog.material, [line.id]: event.target.value } })} />
               </Field>
             ))}

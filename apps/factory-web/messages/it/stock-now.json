@@ -393,7 +393,9 @@
     "fromNote": "L’ha scritto il magazzino alla porta. Guardalo e cambia quello che non va.",
     "fromNoteBy": "L’ha scritto {name} alla porta. Guardalo e cambia quello che non va.",
     "paperPhoto": "Il loro documento, foto {number}",
-    "noteGone": "{name} ha fatto prima: questa nota è già stata presa in carico o chiusa. Chiudi questa finestra e guarda l’elenco."
+    "noteGone": "{name} ha fatto prima: questa nota è già stata presa in carico o chiusa. Chiudi questa finestra e guarda l’elenco.",
+    "paperUndrawn": "Questa foto non si può mostrare qui.",
+    "paperFile": "Salvala come file"
   },
   "customer": {
     "hint": "Appartiene a {customer} ed è tenuto per questo ordine. Cambia solo ciò che è diverso.",
@@ -851,5 +853,7 @@
       "TAKEN_BACK": "La nota su {supplier} è stata ritirata. {name}, {when}."
     },
     "somebody": "Qualcuno"
-  }
+  },
+  "twoWays": "Potrebbero essere due numeri. Scrivi {small} oppure {large}.",
+  "twoWaysOf": "{thing}: potrebbero essere due numeri. Scrivi {small} oppure {large}."
 }

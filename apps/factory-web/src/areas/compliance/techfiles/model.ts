@@ -88,7 +88,7 @@ export function problemOf(error: unknown): string {
  */
 export function refusalDetail(error: unknown): string[] {
   if (!isApiError(error)) return []
-  return error.issues.map((entry) => entry.message ?? '').filter((message) => message.trim() !== '' && message !== error.message)
+  return error.issues.map((entry) => entry.message ?? '').filter((message) => message.trim() !== '' && message !== error.english)
 }
 
 /** The API's issue paths of a 400 (which fields it refused). */

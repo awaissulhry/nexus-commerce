@@ -392,8 +392,8 @@ export function writeProblemOf(error: unknown, scope: Scope): WriteProblem {
   switch (error.kind) {
     case 'conflict':
       if (paths.some((path) => path.includes('version'))) return { key: 'problem.write.moved', reload: true, fields: {} }
-      if (/already exists/i.test(error.message)) return { key: 'problem.write.sameScope', reload: true, fields: {} }
-      if (/archived|active already/i.test(error.message)) return { key: 'problem.write.state', reload: true, fields: {} }
+      if (/already exists/i.test(error.english)) return { key: 'problem.write.sameScope', reload: true, fields: {} }
+      if (/archived|active already/i.test(error.english)) return { key: 'problem.write.state', reload: true, fields: {} }
       return { key: 'problem.write.moved', reload: true, fields: {} }
     case 'invalid':
       return { key: 'problem.write.invalid', reload: false, fields }

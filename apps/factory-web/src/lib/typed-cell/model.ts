@@ -40,15 +40,19 @@ export function begunCells(now: () => number = Date.now): BegunCells {
   }
 }
 
+/** So long a save waits for the one before it, at most. */
+export const TURN_MS = 20_000
+
 /**
  * The saves of one record go one after the other, so that a quick hand is never refused by its own save before (each needs the version the one before was
- * answered with). `waited`: another one went before it, so the record may have changed since the press.
+ * answered with). `waited`: another one went before it, so the record may have changed since the press. One that is never answered holds the others back
+ * no longer than TURN_MS.
  */
 export function inTurns(): <T>(record: string, save: (waited: boolean) => Promise<T>) => Promise<T> {
   const last = new Map<string, Promise<unknown>>()
   return (record, save) => {
     const before = last.get(record)
-    const turn = before ? before.then(() => save(true)) : save(false)
+    const turn = before ? Promise.race([before, new Promise((late) => setTimeout(late, TURN_MS))]).then(() => save(true)) : save(false)
     const over = turn.then(
       () => undefined,
       () => undefined,

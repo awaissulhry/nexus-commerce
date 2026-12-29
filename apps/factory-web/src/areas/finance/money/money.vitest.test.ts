@@ -13,6 +13,7 @@ import { designScreen as cameInScreen } from './came-in/demo/fixtures'
 import { asDeposit, splitOf, depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, bankKept, whichOf, softLocked, takeBackProblem, withoutPlace, wordsOf, type CameInDraft } from './came-in/model'
 import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
 import { creditsAsk, actOf, asksOldList, bankWords, keepsOf, keptAsks, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
+import { sums } from '../../../lib/testing/sums'
 
 /** Finance › Money: money that came in, a payment taken back, what we must pay. Every name, number and amount is made up. */
 
@@ -35,7 +36,7 @@ describe('"Money came in"', () => {
   })
   it('what the customer wrote with its "I paid" is the start of the bank’s words, only when the server would take it', () => {
     expect(wordsOf(' Bonifico 4711 ')).toBe('Bonifico 4711')
-    for (const words of [null, undefined, '', '  ', 'pagato ieri € 200!']) expect(wordsOf(words)).toBe('')
+    for (const words of [null, undefined, '', '  ', sums('pagato ieri € 200!')]) expect(wordsOf(words)).toBe('')
   })
   it('a paper that asks exactly this amount gets it, whatever is due first; two of the same amount: it asks which, unless the bank’s words say it', () => {
     const paper = (id: string, open: number, dueDate: string, over: Partial<(typeof OPEN_ITEMS)[number]> = {}) => ({ ...OPEN_ITEMS[1]!, id, openAmount: open, dueDate, orderNumber: `SO-2026-${id}`, ...over })
@@ -211,7 +212,7 @@ describe('the pages', () => {
   })
   it('two picked: how much, the bank data and one press for both', () => {
     const html = drawn(payScreen, 'picked')
-    for (const words of ['2 picked · € 640.00', 'Copy the bank data', 'I paid these 2']) expect(html).toContain(words)
+    for (const words of [sums('2 picked · € 640.00'), 'Copy the bank data', 'I paid these 2']) expect(html).toContain(words)
     expect(drawn(payScreen, 'list')).not.toContain('Copy the bank data')
   })
   it('without the cost right no amount stands on the list, and nothing is ticked without the right to pay', () => {

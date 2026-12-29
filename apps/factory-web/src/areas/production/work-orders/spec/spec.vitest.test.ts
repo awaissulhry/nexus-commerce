@@ -26,6 +26,8 @@ describe("the work order's spec against the master", () => {
   it("Compare with the current master: the work order's revision against the released one, held with why", () => {
     const spec = demoSpec()
     expect(comparePair(spec)).toEqual({ styleId: spec.workOrder.styleId, from: spec.revision!.id, to: spec.released!.id })
+    // Made to the version in use: nothing is asked, for a version is not compared with itself.
+    expect(comparePair({ ...spec, released: { ...spec.released!, id: spec.revision!.id } })).toBeNull()
     expect(compareHeld({ status: 'loading' })).toBe('wo.held.reading')
     expect(compareHeld({ status: 'ready', value: demoSpec('withdrawn') })).toBe('wo.held.noReleased')
     expect(compareHeld({ status: 'ready', value: spec })).toBeNull()

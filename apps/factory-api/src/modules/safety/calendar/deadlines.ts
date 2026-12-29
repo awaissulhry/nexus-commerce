@@ -10,9 +10,10 @@ import { addDays, DEADLINE_LIMITS, deadlineProblems, doneRefusal, itemStateOf, n
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
+import { dayAt, type SafetyClock, safetyClock } from '../clock'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { userNames } from '../../people/employees/employees'
-import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, dateOf, dayOf, mayAt, officeOf, problemsError, refuse, todayOf } from '../organisation/access'
+import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, dateOf, dayOf, mayAt, officeOf, problemsError, refuse } from '../organisation/access'
 
 /**
  * The deadlines typed on the safety calendar (B-W2b-120; QHS-227; factory-db SafetyDeadline; design plant.calendar pop-ups
@@ -66,7 +67,7 @@ const refuseWith = (refusal: DeadlineRefusal | null): void => {
   if (refusal) refuse(refusal.code, refusal.message, refusal.field)
 }
 
-async function deadlineViews(client: Client, context: OfficeContext, rows: readonly DeadlineRow[], today: BusinessDate) {
+async function deadlineViews(client: Client, context: OfficeContext, rows: readonly DeadlineRow[], clock: SafetyClock) {
   const files = await client.storedFile.findMany({
     where: { recordType: 'SafetyDeadline', recordId: { in: rows.map((row) => row.id) }, status: 'AVAILABLE' },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -92,7 +93,7 @@ async function deadlineViews(client: Client, context: OfficeContext, rows: reado
       evidenceRequired: row.evidenceRequired,
       evidence,
       status: row.status as DeadlineStatus,
-      state: itemStateOf({ dueOn, done: row.status === 'DONE', cancelled: row.status === 'CANCELLED' }, today),
+      state: itemStateOf({ dueOn, done: row.status === 'DONE', cancelled: row.status === 'CANCELLED' }, dayAt(clock, row)),
       doneAt: row.doneAt?.toISOString() ?? null,
       doneBy: row.doneById ? (names.get(row.doneById) ?? null) : null,
       doneNote: row.doneNote,
@@ -108,12 +109,11 @@ async function deadlineViews(client: Client, context: OfficeContext, rows: reado
 }
 
 const readRow = (client: Client, id: string): Promise<DeadlineRow | null> => client.safetyDeadline.findUnique({ where: { id }, select: DEADLINE_SELECT }) as Promise<DeadlineRow | null>
-const viewOf = async (client: Client, context: OfficeContext, id: string, today: BusinessDate) => (await deadlineViews(client, context, [(await readRow(client, id))!], today))[0]!
+const viewOf = async (client: Client, context: OfficeContext, id: string, clock: SafetyClock) => (await deadlineViews(client, context, [(await readRow(client, id))!], clock))[0]!
 
 /** GET /safety/deadlines/:deadlineId. */
 export async function deadlineRecord(caller: CommandCaller, deadlineId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
     const row = isUuid(deadlineId) ? await readRow(client, deadlineId) : null
     if (!row) throw new NotFoundError('Deadline not found.')
@@ -127,7 +127,8 @@ export async function deadlineRecord(caller: CommandCaller, deadlineId: string, 
       earlier.push({ id: before.id, dueOn: dayOf(before.dueOn), status: before.status as DeadlineStatus, doneAt: before.doneAt?.toISOString() ?? null })
       previous = before.previousId
     }
-    return { deadline: (await deadlineViews(client, context, [row], today))[0]!, earlier, canUpload: mayAt(context, FILES_UPLOAD, { companyId: row.companyId, siteId: null }), today }
+    const clock = await safetyClock(client, now)
+    return { deadline: (await deadlineViews(client, context, [row], clock))[0]!, earlier, canUpload: mayAt(context, FILES_UPLOAD, { companyId: row.companyId, siteId: null }), today: dayAt(clock, row) }
   })
 }
 
@@ -187,8 +188,8 @@ export async function addDeadline(caller: CommandCaller, body: DeadlineBody, ide
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'safety.addDeadline', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
-    checkDue(body.dueOn, today)
+    const clock = await safetyClock(tx, now)
+    checkDue(body.dueOn, dayAt(clock, place))
     if (place.siteId) {
       const site = await tx.site.findUnique({ where: { id: place.siteId }, select: { companyId: true } })
       if (!site || site.companyId !== body.companyId) refuse('SITE_OTHER_COMPANY', 'The site is one of the company’s sites (or the whole company).', 'siteId')
@@ -216,7 +217,7 @@ export async function addDeadline(caller: CommandCaller, body: DeadlineBody, ide
     })
     tools.audit({ action: 'safety.addDeadline', recordType: 'SafetyDeadline', recordId: id, companyId: body.companyId, siteId: place.siteId, after: { title: body.title.trim(), kind: body.kind, dueOn: body.dueOn, repeatEvery: body.repeatEvery ?? null, repeatUnit: body.repeatUnit ?? null, ownerId: body.ownerId ?? null, evidenceRequired: body.evidenceRequired } })
     tools.emit({ type: 'safety_deadline.changed', subject: id, companyId: body.companyId, siteId: place.siteId, payload: { deadlineId: id, kind: body.kind, change: 'ADDED', nextId: null } })
-    return { deadline: await viewOf(tx, tools.context as OfficeContext, id, today) }
+    return { deadline: await viewOf(tx, tools.context as OfficeContext, id, clock) }
   })
   return { ...result, replayed }
 }
@@ -254,14 +255,14 @@ export async function editDeadline(caller: CommandCaller, deadlineId: string, bo
   const { result } = await command(caller, { name: 'safety.editDeadline', idempotencyKey, input: { deadlineId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await locked(tools, deadlineId, body.version)
-    const today = todayOf(now)
+    const clock = await safetyClock(tx, now)
     const fields = (['title', 'dueOn', 'repeatEvery', 'repeatUnit', 'ownerId', 'evidenceRequired'] as const).filter((field) => body[field] !== undefined)
     if (fields.length > 0) refuseWith(openRefusal(row.status as DeadlineStatus))
     const repeatEvery = body.repeatEvery !== undefined ? body.repeatEvery : row.repeatEvery
     const repeatUnit = body.repeatUnit !== undefined ? body.repeatUnit : (row.repeatUnit as RepeatUnit | null)
     const problems = deadlineProblems({ ...(body.title !== undefined ? { title: body.title } : {}), repeatEvery, repeatUnit })
     if (problems.length > 0) throw problemsError(problems, 'The deadline is not complete.')
-    if (body.dueOn !== undefined) checkDue(body.dueOn, today)
+    if (body.dueOn !== undefined) checkDue(body.dueOn, dayAt(clock, row))
     if (body.ownerId) await checkOwner(tx, tools.context as OfficeContext, row.companyId, body.ownerId, now)
     const data: Prisma.SafetyDeadlineUncheckedUpdateInput = {
       ...(body.title !== undefined ? { title: body.title.trim() } : {}),
@@ -275,7 +276,7 @@ export async function editDeadline(caller: CommandCaller, deadlineId: string, bo
     const before = { title: row.title, dueOn: dayOf(row.dueOn), repeatEvery: row.repeatEvery, repeatUnit: row.repeatUnit, ownerId: row.ownerId, evidenceRequired: row.evidenceRequired, note: row.note }
     tools.audit({ action: 'safety.editDeadline', recordType: 'SafetyDeadline', recordId: deadlineId, companyId: row.companyId, siteId: row.siteId, before, after: { ...before, ...Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'version')) } })
     tools.emit({ type: 'safety_deadline.changed', subject: deadlineId, companyId: row.companyId, siteId: row.siteId, payload: { deadlineId, kind: row.kind as DeadlineKind, change: 'EDITED', nextId: null } })
-    return { deadline: await viewOf(tx, tools.context as OfficeContext, deadlineId, today) }
+    return { deadline: await viewOf(tx, tools.context as OfficeContext, deadlineId, clock) }
   })
   return result
 }
@@ -287,7 +288,7 @@ export async function markDone(caller: CommandCaller, deadlineId: string, body: 
   const { result } = await command(caller, { name: 'safety.deadlineDone', idempotencyKey, input: { deadlineId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await locked(tools, deadlineId, body.version)
-    const today = todayOf(now)
+    const clock = await safetyClock(tx, now)
     const evidenceOnFile = (await tx.storedFile.count({ where: { recordType: 'SafetyDeadline', recordId: deadlineId, status: 'AVAILABLE' } })) > 0
     refuseWith(doneRefusal({ status: row.status as DeadlineStatus, evidenceRequired: row.evidenceRequired, evidenceOnFile }))
     const actorId = actorIdOf(tools.context)
@@ -301,10 +302,10 @@ export async function markDone(caller: CommandCaller, deadlineId: string, body: 
         select: { id: true },
       })
       tools.audit({ action: 'safety.addDeadline', recordType: 'SafetyDeadline', recordId: nextId, companyId: row.companyId, siteId: row.siteId, after: { previousId: row.id, dueOn, repeatEvery: row.repeatEvery, repeatUnit: row.repeatUnit } })
-      next = await viewOf(tx, tools.context as OfficeContext, nextId, today)
+      next = await viewOf(tx, tools.context as OfficeContext, nextId, clock)
     }
     tools.emit({ type: 'safety_deadline.changed', subject: deadlineId, companyId: row.companyId, siteId: row.siteId, payload: { deadlineId, kind: row.kind as DeadlineKind, change: 'DONE', nextId: next ? nextId : null } })
-    return { deadline: await viewOf(tx, tools.context as OfficeContext, deadlineId, today), next }
+    return { deadline: await viewOf(tx, tools.context as OfficeContext, deadlineId, clock), next }
   })
   return result
 }
@@ -319,7 +320,7 @@ export async function cancelDeadline(caller: CommandCaller, deadlineId: string, 
     await tx.safetyDeadline.update({ where: { id: deadlineId }, data: { status: 'CANCELLED', cancelledAt: now, cancelReason: body.reason.trim(), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'safety.cancelDeadline', recordType: 'SafetyDeadline', recordId: deadlineId, companyId: row.companyId, siteId: row.siteId, before: { status: row.status }, after: { status: 'CANCELLED' }, reason: body.reason })
     tools.emit({ type: 'safety_deadline.changed', subject: deadlineId, companyId: row.companyId, siteId: row.siteId, payload: { deadlineId, kind: row.kind as DeadlineKind, change: 'CANCELLED', nextId: null } })
-    return { deadline: await viewOf(tx, tools.context as OfficeContext, deadlineId, todayOf(now)) }
+    return { deadline: await viewOf(tx, tools.context as OfficeContext, deadlineId, await safetyClock(tx, now)) }
   })
   return result
 }

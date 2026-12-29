@@ -50,6 +50,20 @@ export function setPlantTimeZone(zone: string | null | undefined): void {
 /** The clock of the chosen plant; with none chosen, the page's: people work, and goods are held and leave, on the day of their plant. */
 export const plantTimeZone = (): string => plant ?? pageTimeZone()
 
+let plants: ReadonlyMap<string, string> = new Map()
+
+/** The clock of every plant the reader has, set by the frame: a window about one thing asks for the day of the plant it is of. */
+export function setPlants(sites: readonly { readonly id: string; readonly timeZone?: string | null | undefined }[]): void {
+  if (typeof window === 'undefined') return
+  plants = new Map(sites.flatMap((site) => (knownTimeZone(site.timeZone) ? [[site.id, site.timeZone] as const] : [])))
+}
+
+/** The day it is at this plant; of no plant, or one the reader does not have: the day given (what the list said). */
+export function dayAtPlant(siteId: string | null | undefined, otherwise: string): string {
+  const zone = siteId ? plants.get(siteId) : undefined
+  return zone ? dayIn(zone, new Date()) : otherwise
+}
+
 const dayIn = (zone: string, at: Date | string | number): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at instanceof Date ? at : new Date(at))
 

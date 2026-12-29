@@ -22,6 +22,8 @@ interface FieldAsk {
   readonly plain?: (text: string) => string
   /** How the message names what the server says ("€ 530.00"). Default: as the field does. */
   readonly named?: (says: string) => string
+  /** A box of several lines that holds one sentence: Enter writes it, Shift+Enter is a new line. */
+  readonly sentence?: boolean
   /** Half typed words, by the field's `id`, for a field that its page draws anew. */
   readonly kept?: Map<string, HalfTyped>
   readonly id?: string
@@ -59,7 +61,7 @@ export interface TypedField<E extends Box = HTMLInputElement> {
  * A field that saves itself: leaving it or Enter writes, Esc puts back what the server says. What the server says meanwhile never comes under the hand
  * (./field.ts); when somebody else changed it, nothing is written and the message asks which one stands. A refused value stays typed.
  */
-export function useTypedField<E extends Box = HTMLInputElement>({ what: name, says, onWrite, failed = false, clears = false, back = false, plain = (text) => text.trim(), named = (text) => text, kept, id = '', onHeld }: TypedFieldAsk): TypedField<E> {
+export function useTypedField<E extends Box = HTMLInputElement>({ what: name, says, onWrite, failed = false, clears = false, back = false, plain = (text) => text.trim(), named = (text) => text, sentence = false, kept, id = '', onHeld }: TypedFieldAsk): TypedField<E> {
   const t = useTypedWords()
   const { toast } = useToast()
   const [half] = useState(() => kept?.get(id))
@@ -69,8 +71,8 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
   const handRef = useRef<FieldHand | null>(null)
   const hand = (handRef.current ??= fieldHand(says, half))
   /** The newest of everything, for a press and for an answer that comes later. */
-  const now = useRef({ name, says, text, onWrite, failed, clears, back, plain, named, onHeld })
-  now.current = { name, says, text, onWrite, failed, clears, back, plain, named, onHeld }
+  const now = useRef({ name, says, text, onWrite, failed, clears, back, plain, named, sentence, onHeld })
+  now.current = { name, says, text, onWrite, failed, clears, back, plain, named, sentence, onHeld }
   /** What the server said when the field last took it over. */
   const taken = useRef(says)
   const bar = useRef<(() => void) | null>(null)
@@ -232,8 +234,8 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
       },
       onBlur: () => void end('leave'),
       onKeyDown: (event) => {
-        // In a box of several lines Enter is a new line; leaving it writes.
-        if (event.key === 'Enter' && event.currentTarget.tagName !== 'TEXTAREA') {
+        // In a box of several lines Enter is a new line; leaving it writes. One sentence that only takes the lines it needs: Enter writes, Shift+Enter is a new line.
+        if (event.key === 'Enter' && (event.currentTarget.tagName !== 'TEXTAREA' || (now.current.sentence && !event.shiftKey))) {
           event.preventDefault()
           if (!held(event) && end('enter')) event.currentTarget.blur()
         } else if (event.key === 'Escape') {

@@ -82,6 +82,7 @@ const EVENTS = [
 ]
 
 export const HISTORY: HistoryAnswer = {
+  timeZone: 'Europe/Rome',
   from: '2026-10-25T23:00:00.000Z',
   to: '2026-11-01T23:00:00.000Z',
   now: at(30, 9, 42),

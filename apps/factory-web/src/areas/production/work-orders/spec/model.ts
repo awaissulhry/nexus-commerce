@@ -94,9 +94,9 @@ export function differsCount(spec: Pick<WorkOrderSpecView, 'differs'>): number {
   return spec.differs.reduce((sum, entry) => sum + entry.added + entry.removed + entry.changed, 0)
 }
 
-/** The compare's pair: the work order's revision against the style's released one (null: nothing to compare against). */
+/** The compare's pair: the work order's revision against the style's released one (null: nothing to compare against, or it is that one). */
 export function comparePair(spec: WorkOrderSpecView): { styleId: string; from: string; to: string } | null {
-  if (!spec.revision || !spec.released) return null
+  if (!spec.revision || !spec.released || spec.revision.id === spec.released.id) return null
   return { styleId: spec.workOrder.styleId, from: spec.revision.id, to: spec.released.id }
 }
 

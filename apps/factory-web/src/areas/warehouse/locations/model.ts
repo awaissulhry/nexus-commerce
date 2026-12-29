@@ -185,7 +185,7 @@ export function newPlaceProblems(form: NewPlaceForm, locations: readonly Pick<Lo
 export function locationWriteProblem(error: unknown): { key: string; field?: 'code' | 'name' | 'parent' } {
   if (!isApiError(error)) return { key: 'lc.problem.write' }
   const paths = error.issues.map(issuePath)
-  if (error.kind === 'conflict' && error.code === 'conflict' && paths.length === 0 && /already has a location/i.test(error.message)) return { key: 'lc.new.codeTaken', field: 'code' }
+  if (error.kind === 'conflict' && error.code === 'conflict' && paths.length === 0 && /already has a location/i.test(error.english)) return { key: 'lc.new.codeTaken', field: 'code' }
   if (error.kind === 'conflict' && error.code === 'invalid_state') return { key: 'lc.problem.notNow' }
   if (error.kind === 'conflict') return { key: 'lc.problem.changed' }
   if (error.kind === 'invalid' && paths.some((path) => path.includes('parentId'))) return { key: 'lc.problem.parent', field: 'parent' }

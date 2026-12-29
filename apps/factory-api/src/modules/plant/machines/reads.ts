@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { MACHINE_RECORD } from '@nexus/factory-domain/plant/machines/documents'
 import { MACHINE_TAG_KIND } from '@nexus/factory-domain/plant/machines/tag'
 import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
@@ -7,6 +7,7 @@ import type { MachineStatus } from '@nexus/factory-domain/plant/rules'
 import { dateOf, dayOf, dueStateOf } from '@nexus/factory-domain/plant/statutory/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { dayToSay, type GroupToday, onItsDay, sitesToday } from '../../../core/today'
 import { officeOf, scopeOf, type PlantContext } from '../access'
 import { machineBar, machineSearch } from './bar'
 import { classBrief, locksOf, machineViews, MACHINE_COLUMNS, wordsOf, type MachineRow, type Reader } from '../store'
@@ -50,23 +51,25 @@ async function documentsOf(db: DepthReader, ids: readonly string[]): Promise<{ c
 }
 
 /** The machines (ids) with an ACTIVE check plan due before today. */
-async function overdueOf(db: DepthReader, where: Prisma.MachineWhereInput, today: string): Promise<string[]> {
-  const rows = await db.machineCheckPlan.findMany({ where: { status: 'ACTIVE', nextDueOn: { lt: dateOf(today) }, machine: where }, distinct: ['machineId'], select: { machineId: true } })
+async function overdueOf(db: DepthReader, where: Prisma.MachineWhereInput, clock: GroupToday): Promise<string[]> {
+  const rows = await db.machineCheckPlan.findMany({ where: { AND: [{ status: 'ACTIVE', machine: where }, onItsDay<Prisma.MachineCheckPlanWhereInput>(clock, (today) => ({ nextDueOn: { lt: dateOf(today) } }))] }, distinct: ['machineId'], select: { machineId: true } })
   return rows.map((row) => row.machineId)
 }
 
 export async function machineDepth(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly ids?: readonly string[] | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeOf(caller)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
     const db = client as unknown as DepthReader
+    const clock = await sitesToday(client, serverClock.now())
     // N33: the tiles count under the search and the bar, each without the field it sets itself.
     const under = async (without: 'nextCheck' | 'ce'): Promise<Prisma.MachineWhereInput> => ({ AND: [inUse(context, query.siteId), machineSearch(query.q), await machineBar(client, context, query.f, without)] })
     const machines = await db.machine.findMany({ where: await under('ce'), select: { id: true } })
     const all = machines.map((row) => row.id)
     const withCe = all.length === 0 ? new Set<string>() : (await documentsOf(db, all)).ce
-    const overdue = await overdueOf(db, await under('nextCheck'), today)
-    const named = query.ids && query.ids.length > 0 ? (await db.machine.findMany({ where: { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MachineWhereInput, { id: { in: [...query.ids] } }] }, select: { id: true } })).map((row) => row.id) : []
+    const overdue = await overdueOf(db, await under('nextCheck'), clock)
+    const asked = query.ids && query.ids.length > 0 ? await db.machine.findMany({ where: { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MachineWhereInput, { id: { in: [...query.ids] } }] }, select: { id: true, siteId: true } }) : []
+    const named = asked.map((row) => row.id)
+    const siteOf = new Map(asked.map((row) => [row.id, row.siteId]))
     const docs = await documentsOf(db, named)
     const plans = named.length === 0 ? [] : await db.machineCheckPlan.findMany({
       where: { status: 'ACTIVE', machineId: { in: named } },
@@ -83,7 +86,7 @@ export async function machineDepth(caller: CommandCaller, query: { readonly site
       machines: named.map((id) => {
         const plan = plans.find((row) => row.machineId === id) ?? null
         const job = jobs.find((row) => row.recordId === id) ?? null
-        const due = plan ? dueStateOf({ status: plan.status, nextDueOn: dayOf(plan.nextDueOn) }, today) : null
+        const due = plan ? dueStateOf({ status: plan.status, nextDueOn: dayOf(plan.nextDueOn) }, dayToSay(clock, siteOf.get(id))) : null
         return {
           id,
           ceOnFile: docs.ce.has(id),
@@ -92,7 +95,7 @@ export async function machineDepth(caller: CommandCaller, query: { readonly site
           tag: job ? { state: job.status, jobId: job.id, at: toUtcIso(job.createdAt), printedAt: job.printedAt ? toUtcIso(job.printedAt) : null } : null,
         }
       }),
-      today,
+      today: dayToSay(clock, query.siteId),
     }
   })
 }
@@ -101,12 +104,11 @@ const SORT: Prisma.MachineOrderByWithRelationInput[] = [{ assetNumber: 'asc' }, 
 
 export async function machinesNeeding(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly need: 'CE' | 'CHECKS'; readonly cursor?: string | undefined; readonly limit: number }) {
   const context = officeOf(caller)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
     const db = client as unknown as DepthReader
     const where = inUse(context, query.siteId)
     let picked: Prisma.MachineWhereInput
-    if (query.need === 'CHECKS') picked = { id: { in: await overdueOf(db, where, today) } }
+    if (query.need === 'CHECKS') picked = { id: { in: await overdueOf(db, where, await sitesToday(client, serverClock.now())) } }
     else {
       const all = (await db.machine.findMany({ where, select: { id: true } })).map((row) => row.id)
       picked = { id: { notIn: [...(await documentsOf(db, all)).ce] } }

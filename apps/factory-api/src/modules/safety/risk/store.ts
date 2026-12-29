@@ -1,7 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { sameName, type SafetyRole } from '@nexus/factory-domain/safety/organisation/rules'
@@ -26,6 +25,7 @@ import {
 } from '@nexus/factory-domain/safety/risk/rules'
 import type { CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
+import { dayAt, type SafetyClock } from '../clock'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { userNames } from '../../people/employees/employees'
 import { dayOf, dayOrNull, mayAt } from '../organisation/access'
@@ -96,9 +96,6 @@ export type VersionRow = Prisma.RiskAssessmentVersionGetPayload<{ select: typeof
 
 export const readAssessment = (client: Client, id: string): Promise<AssessmentRow | null> => client.riskAssessment.findUnique({ where: { id }, select: ASSESSMENT_SELECT }) as Promise<AssessmentRow | null>
 export const readVersion = (client: Client, id: string): Promise<VersionRow | null> => client.riskAssessmentVersion.findUnique({ where: { id }, select: VERSION_SELECT }) as Promise<VersionRow | null>
-
-/** The day an instant falls on in Europe/Rome (the guards' "today", the day a version was frozen). */
-export const romeDay = (instant: Date): BusinessDate => businessDate(instant)
 
 const placeOf = (row: { readonly companyId: string; readonly siteId: string }) => ({ companyId: row.companyId, siteId: row.siteId })
 
@@ -181,7 +178,7 @@ export async function signedPersons(client: Client, signatures: readonly Signatu
 // ---- versions ------------------------------------------------------------------------------------------------------------
 
 /** The versions of one assessment as the record shows them (newest first), or the ones asked for. */
-export async function versionViews(client: Client, context: OfficeContext, rows: readonly VersionRow[], today: BusinessDate) {
+export async function versionViews(client: Client, context: OfficeContext, rows: readonly VersionRow[], clock: SafetyClock) {
   if (rows.length === 0) return []
   const assessmentId = rows[0]!.assessmentId
   const newestSigned = await client.riskAssessmentVersion.findFirst({ where: { assessmentId, status: 'SIGNED' }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } })
@@ -230,7 +227,7 @@ export async function versionViews(client: Client, context: OfficeContext, rows:
         const signature = row.signatures.find((entry) => entry.role === role) ?? null
         const signatureId = signature?.id ?? dvrSignatureId(row.id, role)
         const appointment = signature?.appointmentId ? organisation.appointments.find((candidate) => candidate.id === signature.appointmentId) : undefined
-        const holder = signature ? (appointment ?? null) : waiting ? (holdersOf(organisation.appointments, role, row.siteId, today)[0] ?? null) : null
+        const holder = signature ? (appointment ?? null) : waiting ? (holdersOf(organisation.appointments, role, row.siteId, dayAt(clock, row))[0] ?? null) : null
         const mine =
           canSign && signature === null && holder !== null && isHolder(me, holder, organisation) && !signed.some((entry) => entry.persons.some((person) => person === personKeyOf(holder) || mySelf.includes(person)))
         return {
@@ -294,7 +291,7 @@ const briefOf = (row: BriefRow) => ({
 })
 
 /** The assessments as the Assessments list shows them (one read for the versions, the open measures and the role sheets). */
-export async function assessmentViews(client: Client, context: OfficeContext, rows: readonly AssessmentRow[], today: BusinessDate) {
+export async function assessmentViews(client: Client, context: OfficeContext, rows: readonly AssessmentRow[], clock: SafetyClock) {
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
   const versions = (await client.riskAssessmentVersion.findMany({
@@ -319,12 +316,12 @@ export async function assessmentViews(client: Client, context: OfficeContext, ro
       name: row.name,
       status: row.status as 'ACTIVE' | 'ARCHIVED',
       nextReviewOn,
-      reviewState: row.status === 'ACTIVE' ? reviewState(nextReviewOn, today) : null,
+      reviewState: row.status === 'ACTIVE' ? reviewState(nextReviewOn, dayAt(clock, row)) : null,
       note: row.note,
       inForce: inForce ? briefOf(inForce) : null,
       waiting: waiting ? briefOf(waiting) : null,
       openMeasures: measures.length,
-      overdueMeasures: measures.filter((measure) => measure.dueOn !== null && dayOf(measure.dueOn) < today).length,
+      overdueMeasures: measures.filter((measure) => measure.dueOn !== null && dayOf(measure.dueOn) < dayAt(clock, row)).length,
       roles: sheets.filter((sheet) => sheet.siteId === row.siteId).length,
       version: row.version,
       canManage: mayAt(context, SAFETY_RISK_MANAGE, placeOf(row)),
@@ -368,7 +365,7 @@ export type MeasureRow = Prisma.RiskMeasureGetPayload<{ select: typeof MEASURE_S
 export const readMeasure = (client: Client, id: string): Promise<MeasureRow | null> => client.riskMeasure.findUnique({ where: { id }, select: MEASURE_SELECT }) as Promise<MeasureRow | null>
 
 /** The measures as the improvement plan shows them (one read for the roles, the names and the evidence). */
-export async function measureViews(client: Client, context: OfficeContext, rows: readonly MeasureRow[], today: BusinessDate) {
+export async function measureViews(client: Client, context: OfficeContext, rows: readonly MeasureRow[], clock: SafetyClock) {
   if (rows.length === 0) return []
   const sheetIds = [...new Set(rows.flatMap((row) => row.roleSheetIds))]
   const sheets = sheetIds.length > 0 ? await client.roleSheet.findMany({ where: { id: { in: sheetIds } }, select: { id: true, code: true, name: true } }) : []
@@ -398,7 +395,7 @@ export async function measureViews(client: Client, context: OfficeContext, rows:
       owner: row.ownerId ? (names.get(row.ownerId) ?? null) : null,
       mine,
       dueOn,
-      dueState: measureDueState({ status, dueOn }, today),
+      dueState: measureDueState({ status, dueOn }, dayAt(clock, row)),
       cost: asMoney('cost', row.cost),
       currency: row.assessment.site.company.currency,
       status,

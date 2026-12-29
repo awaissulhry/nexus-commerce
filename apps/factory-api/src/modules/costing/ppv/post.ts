@@ -86,7 +86,7 @@ export async function planReceipt(db: Reader, receiptId: string, ids: () => stri
   if (receipt.kind === 'CUSTOMER_SUPPLIED') return { ...plan, drafts: [], skipped: lines.map((line) => skip(line.id, line.seq, 'CUSTOMER_OWNED')) }
   const taken = await takenOf(db, { receiptLineId: { in: lines.map((line) => line.id) } }, (row) => row.receiptLineId)
   const orderLines = new Map(
-    (await db.purchaseOrderLine.findMany({ where: { id: { in: unique(lines.map((line) => line.purchaseOrderLineId)) } }, select: { id: true, unitPrice: true, quantity: true, baseQuantity: true, purchaseOrderId: true } })).map((row) => [row.id, row]),
+    (await db.purchaseOrderLine.findMany({ where: { id: { in: unique(lines.map((line) => line.purchaseOrderLineId)) } }, select: { id: true, unitPrice: true, noInvoice: true, quantity: true, baseQuantity: true, purchaseOrderId: true } })).map((row) => [row.id, row]),
   )
   const orders = new Map((await db.purchaseOrder.findMany({ where: { id: { in: unique([...orderLines.values()].map((row) => row.purchaseOrderId)) } }, select: { id: true, currency: true } })).map((row) => [row.id, row.currency]))
   const currency = costingCurrency((await db.company.findUnique({ where: { id: receipt.companyId }, select: { currency: true } }))?.currency ?? null)
@@ -105,7 +105,7 @@ export async function planReceipt(db: Reader, receiptId: string, ids: () => stri
       continue
     }
     if (!priceIsKnown(orderLine.unitPrice)) {
-      skipped.push(skip(line.id, line.seq, 'NO_PRICE'))
+      skipped.push(skip(line.id, line.seq, orderLine.noInvoice === null ? 'NO_PRICE' : 'NO_INVOICE'))
       continue
     }
     if (!line.baseQuantity.greaterThan(0)) {

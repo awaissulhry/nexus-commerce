@@ -1,3 +1,4 @@
+import { legalProblems } from '../documents/legal'
 import { createHash } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
@@ -121,6 +122,28 @@ export function sellerOf(company: CompanySellerFacts): { readonly seller: Invoic
   return { seller, issues }
 }
 
+/**
+ * Everything that keeps the company from issuing an invoice: what the invoice itself needs of its seller (sellerOf), and what its paper must print
+ * (documents/legal legalProblems, the printer's own list). One question for the issue, the settings and "Ready to issue invoices": a number is
+ * never given to an invoice whose paper can not be made.
+ */
+export function sellerProblems(company: CompanySellerFacts & { readonly currency: string }): Issue[] {
+  const own = sellerOf(company).issues
+  const said = new Set(own.map((issue) => (issue.path === 'company/taxNumber' ? 'company/vatNumber' : issue.path)))
+  return [...own, ...legalProblems(company as CompanyLegal).filter((issue) => !said.has(issue.path))]
+}
+
+/**
+ * An invoice that got its number while the company had no register entry (REA) keeps a company its printer refuses. The entry the company has now
+ * is put where NONE stood; what stood stays as it was. Only of the same company: its codice fiscale is the one on the invoice.
+ */
+export function withRegisterEntry(asIssued: CompanyLegal, today: CompanyLegal): CompanyLegal {
+  const has = (company: CompanyLegal): boolean => !!company.reaOffice?.trim() && !!company.reaNumber?.trim()
+  const number = (company: CompanyLegal): string => (company.fiscalCode ?? '').replace(/\s+/g, '').toUpperCase()
+  if (has(asIssued) || !has(today) || number(asIssued) === '' || number(asIssued) !== number(today)) return asIssued
+  return { ...asIssued, reaOffice: today.reaOffice, reaNumber: today.reaNumber }
+}
+
 /** A FatturaPA address as a paper prints it: its house number, when it stands apart, behind its street. */
 export const printedAddressOf = (address: Address): PostalAddress => ({
   line1: [address.street, address.streetNumber].filter((part) => typeof part === 'string' && part.trim() !== '').join(' '),
@@ -231,8 +254,6 @@ export interface BuyerFacts {
   readonly abroad?: { readonly business: boolean } | undefined
 }
 
-/** What a business customer of a company outside Italy still lacks, and where it is typed. */
-export const NO_TAX_NUMBER = "The customer's tax number is missing: the invoice names it. Type it with the customer (in Italy the VAT number, IT and 11 digits), or say that they have none."
 
 /** Why no invoice is made of a customer without tax details: what to add, and where (the one sentence of every invoice path). */
 export const NO_TAX_DETAILS =

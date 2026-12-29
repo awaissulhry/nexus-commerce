@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { UNDO_NOTICE_WAIT_MS } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { useLocale } from '../../../../lib/i18n/provider'
-import { useUndo } from '../../../../lib/undo/use-undo'
+import { useUndo, type UndoHandle } from '../../../../lib/undo/use-undo'
 import { oneDot } from '../model'
 import { useBuyingWords } from '../words'
 import { missing, priceRefusal, readPriceFacts, readPriceList, takePriceBack, typedFrom, writePrice, type PriceFacts, type PriceList, type PriceOf, type Typed, saidOf, unpaidFrom, type Unpaid } from './model'
@@ -48,6 +48,17 @@ export function usePriceAfter({ api, may, companyId, supplierId, until, onChange
 
   /** Taken back, or over: the goods and their order of this press speak for themselves again. */
   const free = useCallback((id: string) => setPresses((shown) => shown.filter((ids) => !ids.includes(id))), [])
+  /** The message with the Undo of each press, by its order. */
+  const bars = useRef(new Map<string, UndoHandle>())
+  /** Taken back by its row: the message goes too, for its Undo would ask for what is done already. */
+  const takenBack = useCallback(
+    (orderId: string) => {
+      bars.current.get(orderId)?.end()
+      bars.current.delete(orderId)
+      free(orderId)
+    },
+    [free],
+  )
   /** What the page asks at the end of the seconds is what it shows then, not what it showed at the press. */
   const now = useRef({ load, onChanged })
   useEffect(() => {
@@ -95,7 +106,7 @@ export function usePriceAfter({ api, may, companyId, supplierId, until, onChange
       setState(null)
       const number = done.order.number
       const said = done.waitsForYes ? t(done.waitsForYes.approver ? 'price.done.yesOf' : 'price.done.yes', { number, person: done.waitsForYes.approver ?? '' }) : t(`price.done.${facts.lines.every((line) => state.unpaid[line.id]) ? 'FREE' : done.why}`, { number, supplier: facts.supplier.name })
-      doneWithUndo({
+      const bar = doneWithUndo({
         message: oneDot(said),
         undone: t('price.done.back'),
         undo: async (undoKey) => {
@@ -107,6 +118,7 @@ export function usePriceAfter({ api, may, companyId, supplierId, until, onChange
           onChanged()
         },
       })
+      bars.current.set(done.order.id, bar)
       load()
       onChanged()
     } catch (error) {
@@ -120,5 +132,5 @@ export function usePriceAfter({ api, may, companyId, supplierId, until, onChange
     <PriceAfterWindow model={state} onType={(id, text) => setState((current) => (current ? { ...current, typed: { ...current.typed, [id]: text }, problem: null } : current))} onUnpaid={(id, why) => setState((current) => (current ? { ...current, unpaid: { ...current.unpaid, [id]: why }, problem: null } : current))} onPress={() => void press()} onRetry={() => open(state.of)} onClose={close} />
   ) : null
   const waiting = (list?.waiting ?? []).filter((row) => !going.includes(row.why === 'NO_ORDER' ? row.receipt.id : row.order!.id))
-  return { waiting, more: list?.more ?? false, open, reload: load, going, goes, free, element }
+  return { waiting, more: list?.more ?? false, open, reload: load, going, goes, takenBack, element }
 }

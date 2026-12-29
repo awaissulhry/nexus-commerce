@@ -80,6 +80,23 @@
   min-width: 0;
   flex: 1 1 auto;
 }
+/* A sentence of a cell, whole: the field is as high as its words. */
+.fw-szd-lines {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin-block: var(--nds-space-6);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fw-szd-lines.nds-textarea {
+  field-sizing: content;
+  min-height: 24px;
+  max-height: 160px;
+  padding: 3px 9px;
+  font-size: var(--nds-font-size-xs-plus);
+  resize: none;
+}
 .fw-szd-text {
   overflow: hidden;
   text-overflow: ellipsis;

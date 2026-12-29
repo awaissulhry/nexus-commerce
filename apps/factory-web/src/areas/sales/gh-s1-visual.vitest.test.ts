@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { costMoney } from './pricelists/model'
 import { minimumOf } from './quotes/record/lines-depth/model'
 import { countAxis } from './reports/model'
+import { sums } from '../../lib/testing/sums'
 
 /**
  * gh-s1-visual (glitch hunt 12-07, visual review rows V03-P21 … V03-P31, lane S1's own): what each fix promises. The shared parts
@@ -12,8 +13,8 @@ const read = (path: string): string => readFileSync(new URL(path, import.meta.ur
 
 describe('V03-P26 price list: standard cost as money, the facts as one grid', () => {
   it('a standard cost has two decimals, never the three or four of a unit price', () => {
-    expect(costMoney('290.439', 'EUR', 'en')).toBe('€ 290.44')
-    expect(costMoney('290.4', 'EUR', 'en')).toBe('€ 290.40')
+    expect(costMoney('290.439', 'EUR', 'en')).toBe(sums('€ 290.44'))
+    expect(costMoney('290.4', 'EUR', 'en')).toBe(sums('€ 290.40'))
     expect(costMoney(null, 'EUR', 'en')).toBe('—')
     expect(costMoney('', 'EUR', 'en')).toBe('—')
     expect(costMoney('x', 'EUR', 'en')).toBe('—')

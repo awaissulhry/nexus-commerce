@@ -192,6 +192,7 @@ export const noticeSchema = z.object({
   appointmentId: z.string(),
   role: z.enum(SAFETY_ROLES),
   appointee: z.string(),
+  siteId: z.string().nullable().default(null),
   site: codeName.nullable(),
   appointedFrom: z.string(),
   dueOn: z.string(),

@@ -221,6 +221,8 @@ const missingKey = (path: string): string => {
   if (path.endsWith('vatNumber') || path.endsWith('taxNumber')) return 'settings.missing.vatNumber'
   if (path.endsWith('regimeFiscale')) return 'settings.missing.regime'
   if (path.endsWith('address')) return 'settings.missing.address'
+  if (path.endsWith('/rea')) return 'settings.missing.rea'
+  if (path.endsWith('fiscalCode')) return 'settings.missing.fiscalCode'
   return 'settings.missing.other'
 }
 

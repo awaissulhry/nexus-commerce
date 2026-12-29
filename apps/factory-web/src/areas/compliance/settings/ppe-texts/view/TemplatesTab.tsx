@@ -3,7 +3,7 @@
 import { useMemo, useRef } from 'react'
 import { AlertTriangle, CheckCircle2, CircleDashed, FileCheck2, Paperclip, Plus } from 'lucide-react'
 import { Banner, EmptyState, Field, KeyValue } from '@nexus/ui/components'
-import { type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { Modal, StepUpModal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'

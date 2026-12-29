@@ -197,7 +197,7 @@ describe('one customer per work order', () => {
     // A cell of another customer on it (the database refuses one) is never carried into the new work order.
     expect(splitParty({ partyId: P1 }, [...cells, { id: id(53), partyId: P2 }], [{ cellId: id(53), quantity: 1 }])).toEqual({
       partyId: null,
-      problems: [{ path: 'body/cells', message: ONE_CUSTOMER_SPLIT_WORDS.en }],
+      problems: [{ path: 'body/cells', message: ONE_CUSTOMER_SPLIT_WORDS.en, words: { en: "These sizes are of more than one customer: move one customer's sizes at a time (one customer per work order).", it: 'Queste taglie sono di più clienti: sposta le taglie di un cliente alla volta (un solo cliente per ordine di lavoro).' } }],
     })
   })
 
@@ -209,7 +209,7 @@ describe('one customer per work order', () => {
     ]
     expect(splitParty({ partyId: null }, mixed, [{ cellId: id(62), quantity: 2 }, { cellId: id(63), quantity: 1 }])).toEqual({ partyId: P2, problems: [] })
     const both = splitParty({ partyId: null }, mixed, [{ cellId: id(61), quantity: 1 }, { cellId: id(62), quantity: 1 }], 'body/cells')
-    expect(both).toEqual({ partyId: null, problems: [{ path: 'body/cells', message: "These sizes are of more than one customer: move one customer's sizes at a time (one customer per work order)." }] })
+    expect(both).toEqual({ partyId: null, problems: [{ path: 'body/cells', message: "These sizes are of more than one customer: move one customer's sizes at a time (one customer per work order).", words: { en: "These sizes are of more than one customer: move one customer's sizes at a time (one customer per work order).", it: 'Queste taglie sono di più clienti: sposta le taglie di un cliente alla volta (un solo cliente per ordine di lavoro).' } }] })
     expect(ONE_CUSTOMER_SPLIT_WORDS.it).toBe('Queste taglie sono di più clienti: sposta le taglie di un cliente alla volta (un solo cliente per ordine di lavoro).')
     for (const text of [ONE_CUSTOMER_SPLIT_WORDS.en, ONE_CUSTOMER_SPLIT_WORDS.it]) namesNoCustomer(text)
     // An unknown cell is splitProblems' to name; it decides no customer here.

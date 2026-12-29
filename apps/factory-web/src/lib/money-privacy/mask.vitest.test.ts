@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { formatBareMoney, formatLegalMoney, formatMoney, formatNumber } from '../i18n/format'
 import { MONEY_DOTS, maskText } from './mask'
 import { createMaskLedger, MASK_SKIP } from './screen-mask'
+import { sums } from '../testing/sums'
 
 /**
  * N18 — the writer ↔ mask contract (the Owner, 2026-12-17: one eye that hides every amount on the screen). The mask reads EXACTLY what
@@ -28,10 +29,10 @@ function written(value: number, currency: string, locale: (typeof LOCALES)[numbe
 describe('N18 — every amount the writer writes is masked, its mark kept, the words kept', () => {
   it('the usual marks are known before the page writes any amount (an amount in the server\'s words)', () => {
     // This runs first in a fresh module: nothing was written yet.
-    expect(maskText('Total € 4,099.20 due')).toBe(`Total € ${MONEY_DOTS} due`)
+    expect(maskText(sums('Total € 4,099.20 due'))).toBe(sums(`Total € ${MONEY_DOTS} due`))
     expect(maskText('Totale 18.450,50\u00a0€ dovuti')).toBe(`Totale ${MONEY_DOTS}\u00a0€ dovuti`)
     expect(maskText('Paid CHF\u00a012.50')).toBe(`Paid CHF\u00a0${MONEY_DOTS}`)
-    expect(maskText('Owed US$ 1,080')).toBe(`Owed US$ ${MONEY_DOTS}`)
+    expect(maskText(sums('Owed US$ 1,080'))).toBe(sums(`Owed US$ ${MONEY_DOTS}`))
   })
 
   for (const locale of LOCALES) {
@@ -55,16 +56,16 @@ describe('N18 — every amount the writer writes is masked, its mark kept, the w
   }
 
   it('the mark stays where the writer puts it: € ••••, •••• €, CHF ••••; a sign goes with the amount', () => {
-    expect(maskText(formatMoney(560, 'EUR', 'en'))).toBe(`€ ${MONEY_DOTS}`)
-    expect(maskText(formatMoney(-5, 'EUR', 'en'))).toBe(`€ ${MONEY_DOTS}`)
+    expect(maskText(formatMoney(560, 'EUR', 'en'))).toBe(sums(`€ ${MONEY_DOTS}`))
+    expect(maskText(formatMoney(-5, 'EUR', 'en'))).toBe(sums(`€ ${MONEY_DOTS}`))
     expect(maskText(formatMoney(560, 'EUR', 'it'))).toBe(`${MONEY_DOTS}\u00a0€`)
     expect(maskText(formatLegalMoney(-18450.5, 'EUR', 'it'))).toBe(`${MONEY_DOTS}\u00a0€`)
     expect(maskText(formatMoney(12.5, 'CHF', 'en'))).toBe(`CHF\u00a0${MONEY_DOTS}`)
-    expect(maskText(formatMoney(1080, 'USD', 'en'))).toBe(`US$ ${MONEY_DOTS}`)
+    expect(maskText(formatMoney(1080, 'USD', 'en'))).toBe(sums(`US$ ${MONEY_DOTS}`))
     // a currency outside the usual ones: masked once the writer wrote it (Intl's `XYZ 12.50`, the writer's own fallback `12.50 EURO`)
     expect(maskText(`Owed ${formatMoney(12.5, 'XYZ', 'en')}`)).toBe(`Owed XYZ\u00a0${MONEY_DOTS}`)
-    expect(formatMoney(12.5, 'EURO', 'en')).toBe('12.50 EURO')
-    expect(maskText(`Owed ${formatMoney(12.5, 'EURO', 'en')}`)).toBe(`Owed ${MONEY_DOTS} EURO`)
+    expect(formatMoney(12.5, 'EURO', 'en')).toBe('12.50\u00a0EURO')
+    expect(maskText(`Owed ${formatMoney(12.5, 'EURO', 'en')}`)).toBe(`Owed ${MONEY_DOTS}\u00a0EURO`)
   })
 
   it('a bare amount (a screen that knows no currency) is masked once the writer wrote it; the same digits elsewhere as a weight are not', () => {
@@ -85,11 +86,11 @@ describe('N18 — every amount the writer writes is masked, its mark kept, the w
     expect(maskText('24 % margin · the target is 35,5 %', true)).toBe(`${MONEY_DOTS} % margin · the target is ${MONEY_DOTS} %`)
     expect(maskText('+3.2 points', true)).toBe(`${MONEY_DOTS} points`)
     expect(maskText('BAG-0012 BLK · 28/10/2026 14:05', true)).toBeNull()
-    expect(maskText(`€ 260 · 24 %`, true)).toBe(`€ ${MONEY_DOTS} · ${MONEY_DOTS} %`)
+    expect(maskText(sums(`€ 260 · 24 %`), true)).toBe(sums(`€ ${MONEY_DOTS} · ${MONEY_DOTS} %`))
   })
 
   it('never masks its own dots twice; a text with no digit is never touched', () => {
-    expect(maskText(`€ ${MONEY_DOTS}`)).toBeNull()
+    expect(maskText(sums(`€ ${MONEY_DOTS}`))).toBeNull()
     expect(maskText(`${MONEY_DOTS} %`, true)).toBeNull()
     expect(maskText('Hide amounts')).toBeNull()
   })
@@ -138,12 +139,12 @@ describe('N18 — the screen mask\'s memory (screen-mask.ts createMaskLedger)', 
     ledger.text(node as unknown as Text)
     node.nodeValue = formatMoney(600, 'EUR', 'en') // React wrote a new amount
     ledger.text(node as unknown as Text)
-    expect(node.nodeValue).toBe(`€ ${MONEY_DOTS}`)
+    expect(node.nodeValue).toBe(sums(`€ ${MONEY_DOTS}`))
     const other = textNode(formatMoney(5, 'EUR', 'en'), element())
     ledger.text(other as unknown as Text)
     other.nodeValue = 'Paid' // the page drew something else in its place
     ledger.restore()
-    expect(node.nodeValue).toBe('€ 600')
+    expect(node.nodeValue).toBe(sums('€ 600'))
     expect(other.nodeValue).toBe('Paid')
   })
 
@@ -151,7 +152,7 @@ describe('N18 — the screen mask\'s memory (screen-mask.ts createMaskLedger)', 
     const ledger = createMaskLedger()
     const typed = textNode(formatMoney(560, 'EUR', 'en'), element([], 'textarea'))
     ledger.text(typed as unknown as Text)
-    expect(typed.nodeValue).toBe('€ 560')
+    expect(typed.nodeValue).toBe(sums('€ 560'))
     const margin = textNode('24 %', element(['fw-money']))
     ledger.text(margin as unknown as Text)
     expect(margin.nodeValue).toBe(`${MONEY_DOTS} %`)
@@ -187,7 +188,7 @@ describe('N18 — the screen mask\'s memory (screen-mask.ts createMaskLedger)', 
     cell.setAttribute('title', `Unit price ${formatMoney(12.5, 'EUR', 'en')}`)
     cell.setAttribute('aria-label', 'Order 12')
     ledger.attributes(cell as unknown as Element)
-    expect(cell.getAttribute('title')).toBe(`Unit price € ${MONEY_DOTS}`)
+    expect(cell.getAttribute('title')).toBe(sums(`Unit price € ${MONEY_DOTS}`))
     expect(cell.getAttribute('aria-label')).toBe('Order 12')
     const gone = element()
     gone.setAttribute('title', formatMoney(5, 'EUR', 'en'))
@@ -195,7 +196,7 @@ describe('N18 — the screen mask\'s memory (screen-mask.ts createMaskLedger)', 
     gone.isConnected = false
     ledger.sweep()
     ledger.restore()
-    expect(cell.getAttribute('title')).toBe('Unit price € 12.50')
-    expect(gone.getAttribute('title')).toBe(`€ ${MONEY_DOTS}`) // forgotten: it is no longer on the page
+    expect(cell.getAttribute('title')).toBe(sums('Unit price € 12.50'))
+    expect(gone.getAttribute('title')).toBe(sums(`€ ${MONEY_DOTS}`)) // forgotten: it is no longer on the page
   })
 })

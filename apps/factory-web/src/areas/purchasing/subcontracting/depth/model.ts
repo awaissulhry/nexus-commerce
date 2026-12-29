@@ -6,6 +6,7 @@ import type { Loaded } from '../record/record-model'
 import type { Ageing, AgeingRow, BalanceFlag, BalanceLine, CostEntry, CostKind, OpenBalance, OrderBalance, OrderCost, OrderTerms } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
+import { quantityInField, readQuantity, twoWaysPhrase } from '../../../../lib/typed-quantity'
 
 /**
  * Subcontracting in depth on screen (B-W2b-344; design purchasing.subcontracting: the record's Material balance and Cost
@@ -37,15 +38,14 @@ export const plain = (text: string): string => {
 
 /** A typed quantity → the API's plain decimal (a comma allowed; at most 4 decimals), or null. Signed: '+' / '-' allowed. */
 export function typedQuantity(text: string, signed = false): string | null {
-  const value = text.trim().replace(',', '.')
-  if (!(signed ? /^[-+]?\d{1,14}(\.\d{1,4})?$/ : /^\d{1,14}(\.\d{1,4})?$/).test(value)) return null
-  return value.replace(/^\+/, '')
+  const sign = signed ? (/^\s*([-+])/.exec(text)?.[1] ?? '') : ''
+  const value = readQuantity(sign ? text.replace(sign, '') : text)
+  return value === null ? null : `${sign === '-' ? '-' : ''}${value}`
 }
 
 /** A typed price → the API's plain decimal (at most 6 decimals), or null. */
 export function typedPrice(text: string): string | null {
-  const value = text.trim().replace(',', '.')
-  return /^\d{1,12}(\.\d{1,6})?$/.test(value) ? value : null
+  return readQuantity(text, 6)
 }
 
 /** quantity × price, rounded once (half up) to cents: what the API books (the preview's amount, minor units). */
@@ -107,7 +107,7 @@ export function kindProblem(error: unknown): Words {
 const pathsOf = (error: unknown): string[] => (isApiError(error) ? error.issues.map(issuePath).map((path) => path.replace(/\./g, '/')) : [])
 const has = (paths: readonly string[], part: string) => paths.some((path) => path.includes(part))
 /** The sentence of a refusal is read only to classify it (never drawn). */
-const sentence = (error: unknown): string => (isApiError(error) ? error.message.toLowerCase() : '')
+const sentence = (error: unknown): string => (isApiError(error) ? error.english.toLowerCase() : '')
 // B-W2b-408: a month lock's own issue paths (period/SOFT_LOCKED, period/HARD_LOCKED) are a period refusal too.
 const periodLocked = (error: unknown, paths: readonly string[]) => has(paths, 'periodLock') || has(paths, 'period/') || /period/.test(sentence(error))
 
@@ -229,7 +229,7 @@ export function declareDraftOf(balance: OrderBalance): DeclareDraft {
   const receipt = [...balance.receipts].sort((a, b) => b.seq - a.seq)[0]
   return {
     receiptId: receipt?.id ?? '',
-    lines: balance.lines.filter(isOpen).map((line) => ({ kitLineId: line.kitLineId, used: plain(line.suggestion.used), returned: plain(line.suggestion.returned), scrapped: plain(line.suggestion.scrapped) })),
+    lines: balance.lines.filter(isOpen).map((line) => ({ kitLineId: line.kitLineId, used: quantityInField(line.suggestion.used, 'en'), returned: quantityInField(line.suggestion.returned, 'en'), scrapped: quantityInField(line.suggestion.scrapped, 'en') })),
     note: '',
     lockReason: null,
   }
@@ -243,7 +243,7 @@ export function declareHeldDraft(draft: DeclareDraft, balance: OrderBalance): Wo
     const line = lineOf(balance, entry.kitLineId)
     if (!line) continue
     const values = [entry.used, entry.returned, entry.scrapped].map((text) => (text.trim() === '' ? '0' : typedQuantity(text)))
-    if (values.some((value) => value === null)) return words('balance.declare.held.number', { line: line.seq })
+    if (values.some((value) => value === null)) return twoWaysPhrase([entry.used, entry.returned, entry.scrapped][values.indexOf(null)]!) ?? words('balance.declare.held.number', { line: line.seq })
     const sum = values.reduce((total, value) => total.plus(decimal(value)), new Dec(0))
     if (sum.greaterThan(decimal(line.open))) return words('balance.declare.held.open', { line: line.seq, open: plain(line.open), uom: `@uom.${line.uom}` })
     if (sum.greaterThan(0)) any = true
@@ -324,7 +324,7 @@ export function adjustAfter(draft: AdjustDraft, line: BalanceLine): { used: stri
 
 export function adjustHeldDraft(draft: AdjustDraft, line: BalanceLine): Words | null {
   const after = adjustAfter(draft, line)
-  if (!after) return words('balance.adjust.held.number')
+  if (!after) return [draft.used, draft.returned, draft.scrapped].map((text) => twoWaysPhrase(text.replace(/^\s*[-+]/, ''))).find((doubt) => doubt !== null) ?? words('balance.adjust.held.number')
   if ([draft.used, draft.returned, draft.scrapped].every((text) => decimal(typedQuantity(text.trim() || '0', true)).isZero())) return words('balance.adjust.held.nothing')
   for (const field of ['used', 'returned', 'scrapped'] as const) {
     if (decimal(after[field]).lessThan(0)) return words('balance.adjust.held.belowZero', { what: `@balance.rung.${field}`, now: plain(line[field]), uom: `@uom.${line.uom}` })
@@ -458,10 +458,11 @@ export function bookDraftOf(cost: OrderCost, kind: CostKind = 'TRANSPORT'): Book
   return { kind, operationId: '', quantity: '1', unitPrice: '', receiptId: '', reason: '' }
 }
 
-/** "7.000000" → "7.00" (two decimals at least, more only when there are). */
+/** "7.000000" → "7.00": two decimals at least, more only when there are, and never three, which its field would have to ask about. */
 export const plainPrice = (text: string): string => {
   const [whole, fraction = ''] = text.split('.')
-  return `${whole}.${fraction.replace(/0+$/, '').padEnd(2, '0')}`
+  const kept = fraction.replace(/0+$/, '')
+  return `${whole}.${kept.padEnd(kept.length === 3 ? 4 : 2, '0')}`
 }
 
 export function bookHeldDraft(draft: BookDraft, cost: OrderCost): Words | null {
@@ -472,9 +473,9 @@ export function bookHeldDraft(draft: BookDraft, cost: OrderCost): Words | null {
     if (Number(draft.quantity) > operation.bookable) return words('cost.book.held.bookable', { line: operation.seq, count: operation.bookable })
   } else {
     const quantity = typedQuantity(draft.quantity)
-    if (!quantity || !decimal(quantity).greaterThan(0)) return words('cost.book.held.quantity')
+    if (!quantity || !decimal(quantity).greaterThan(0)) return twoWaysPhrase(draft.quantity) ?? words('cost.book.held.quantity')
   }
-  if (!typedPrice(draft.unitPrice)) return words('cost.book.held.price')
+  if (!typedPrice(draft.unitPrice)) return twoWaysPhrase(draft.unitPrice) ?? words('cost.book.held.price')
   if (draft.kind === 'OTHER' && draft.reason.trim() === '') return words('cost.book.held.what')
   if (draft.reason.trim().length > 2000) return words('balance.held.reasonLong')
   return null

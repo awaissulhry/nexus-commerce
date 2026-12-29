@@ -41,6 +41,7 @@ import {
   NO_CHOICE_TOAST,
   NS,
   WIDTHS,
+  AGREED_PHONE_PX,
   agreedRowHeightOf,
   askableOf,
   barChipsOf,
@@ -610,7 +611,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
                 rowHeight={AGREED_ROW_PX}
                 getRowHeight={rowHeight}
                 // owr-s4-15a (look S4 K13): the heads row 40 px, the strip 30 px — the design's table (prototype css/v2.css:436, :438).
-                headerHeight={SHEET_HEAD_PX}
+                headerHeight={phone ? AGREED_PHONE_PX.head : SHEET_HEAD_PX}
                 groupHeaderHeight={SHEET_STRIP_PX}
                 rowData={rows}
                 columnDefs={columnDefs}

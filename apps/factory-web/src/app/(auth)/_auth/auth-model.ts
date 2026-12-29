@@ -163,11 +163,11 @@ export function signInHref(next: string | null | undefined): string {
 
 /**
  * Where a session the sign-in opened goes (B25): the office page that sent the person here, unless their role needs the
- * authenticator app they have not set up (that set-up first, as always); else where a session always opens.
+ * authenticator app they have not set up (that set-up first, as always); else where a session always opens: the person's first page, else the entry.
  */
-export function signedInDestination(opened: { to: string; entry: string }, next: string | null | undefined): string {
+export function signedInDestination(opened: { to: string; entry: string; start?: string }, next: string | null | undefined): string {
   if (opened.to !== opened.entry) return opened.to
-  return officeNext(next) ?? opened.to
+  return officeNext(next) ?? opened.start ?? opened.to
 }
 
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/i

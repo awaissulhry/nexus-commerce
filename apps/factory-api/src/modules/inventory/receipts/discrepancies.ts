@@ -335,7 +335,7 @@ export async function settleDiscrepancy(caller: CommandCaller, receiptId: string
       const { tx, now } = tools
       const current = (await tx.receiptDiscrepancy.findUnique({ where: { id: row.id }, select: DISCREPANCY_COLUMNS }))!
       const problems = settleProblems(current.status, body.to, body.note)
-      if (problems.length > 0) throw new (problems[0]!.path === 'body/note' ? ValidationError : InvalidStateError)(problems[0]!.message, problems)
+      if (problems.length > 0) throw problems[0]!.path === 'body/note' ? new ValidationError(problems[0]!.message, problems) : new InvalidStateError(problems[0]!.message)
       const note = body.note?.trim() ? body.note.trim().slice(0, DISCREPANCY_LIMITS.resolution) : null
       // The answers so far, in order (the supplier agreed …, credit note …, closed because …).
       const resolution = [current.resolutionNote, note].filter((part): part is string => part !== null && part !== '').join(' · ').slice(0, DISCREPANCY_LIMITS.resolution) || null
