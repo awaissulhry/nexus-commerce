@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
@@ -197,7 +197,7 @@ async function customerOf(caller: CommandCaller, place: { readonly companyId: st
   if (!party || (party.companyId !== null && party.companyId !== place.companyId) || !mayOn(context, SHIPPING_VIEW, place)) throw new NotFoundError('Customer not found.')
   if (!mayPlanShipments(context, place)) throw new ForbiddenError()
   assertTellsCustomer(context, 'Party', { companyId: place.companyId, siteId: null, partyId: place.partyId })
-  if (!party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) throw new ValidationError('Not a customer.', [{ path: 'body/partyId', message: 'Expected a customer.' }])
+  if (!party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) throw new ValidationError('Not a customer.', [{ path: 'body/partyId', ...inWords('Expected a customer.', 'Scegli un cliente.') }], 'Non è un cliente.')
 }
 
 /** GET /shipping/packages/pieces?companyId=&partyId=: what of ONE customer can go now or soon. */

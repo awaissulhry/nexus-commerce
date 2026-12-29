@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -123,7 +123,7 @@ async function referenceProblems(caller: CommandCaller, site: { id: string; comp
     if (body.integrationAccountId) {
       const account = await client.integrationAccount.findUnique({ where: { id: body.integrationAccountId }, select: { provider: true, companyId: true } })
       if (!account || account.provider !== 'SENDCLOUD' || (account.companyId !== null && account.companyId !== site.companyId)) {
-        problems.push({ path: 'body/integrationAccountId', message: "Not a Sendcloud account of this site's company." })
+        problems.push({ path: 'body/integrationAccountId', ...inWords("Not a Sendcloud account of this site's company.", 'Non è un conto Sendcloud della società di questo stabilimento.') })
       }
     }
   })
@@ -150,7 +150,7 @@ export async function saveSettings(caller: CommandCaller, siteId: string, body: 
     ...shippingSettingsProblems({ ...body, defaultCarrierCode: data.defaultCarrierCode, defaultServiceCode: data.defaultServiceCode, cutOffTime: data.cutOffTime }),
     ...(await referenceProblems(caller, site, body)),
   ]
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The shipping settings are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The shipping settings are not valid.', problems, problems.length === 1 ? undefined : 'Le impostazioni di spedizione non sono valide.')
 
   const existing = await caller.withClient((client) => readSettings(client, site.id))
   if (!existing && body.version !== undefined) throw new NotFoundError('This site has no shipping settings yet; save them without a version.')
@@ -173,7 +173,7 @@ export async function saveSettings(caller: CommandCaller, siteId: string, body: 
           data: [{ id: site.id, companyId: site.companyId, siteId: site.id, ...data, ...(returnAddress ? { returnAddress } : {}), createdById: context.actorId }],
           skipDuplicates: true,
         })
-        if (count !== 1) throw new ConflictError('The shipping settings of this site were just saved by someone else; reload them and save again.')
+        if (count !== 1) throw new ConflictError('The shipping settings of this site were just saved by someone else; reload them and save again.', 'Qualcun altro ha appena salvato le impostazioni di questo stabilimento: ricaricale e salva di nuovo.')
       }
       const after = (await readSettings(tools.tx, site.id))!
       // The box label may say the sender: those printed of boxes that are still here are due again (box labels, 2026-12-22).

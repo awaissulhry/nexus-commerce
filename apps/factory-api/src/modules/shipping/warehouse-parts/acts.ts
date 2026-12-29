@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -130,7 +130,7 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
     const last = await tools.tx.shipmentWarehousePart.aggregate({ where: { shipmentId: current.id }, _max: { seq: true } })
     const seq = (last._max.seq ?? 0) + 1
     const carrierName = transportBy === 'CARRIER' ? (agreed?.carrierName ?? typed(body.carrierName)) : null
-    if (transportBy === 'CARRIER' && carrierName === null) throw new ValidationError('Say which courier takes it.', [{ path: 'body/carrierName', message: 'Say which courier takes it.' }])
+    if (transportBy === 'CARRIER' && carrierName === null) throw new ValidationError('Say which courier takes it.', [{ path: 'body/carrierName', ...inWords('Say which courier takes it.', 'Indica quale corriere la porta.') }])
     const trackingNumber = typed(body.trackingNumber)
     await tools.tx.shipmentWarehousePart.create({
       data: {

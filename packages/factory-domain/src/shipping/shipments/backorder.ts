@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { CheckResult } from '../../core/overrides'
 
 /**
@@ -150,4 +151,4 @@ export function closedShortAtShipProblems(lines: readonly { readonly label: stri
  * a shipment (made before the rule) neither grows nor leaves.
  */
 export const repairCellWords = (workOrderNumber: string): string =>
-  `${workOrderNumber} is a repair work order: its garment goes back with the repair's DDT, never on a shipment of the order.`
+  said(`${workOrderNumber} is a repair work order: its garment goes back with the repair's DDT, never on a shipment of the order.`, `${workOrderNumber} è un ordine di riparazione: il suo capo torna con il DDT della riparazione, mai con una spedizione dell’ordine.`)

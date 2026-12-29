@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isoWeekday } from '../../calendars/dates'
 import type { BusinessDate } from '../../core/time'
 
@@ -60,16 +60,16 @@ export const CUT_OFF_LIMITS = Object.freeze({ rows: 7 * 40 })
 /** A site's cut-off table as the office types it: each carrier and weekday once, an HH:MM time (paths under `cutOffs/<i>`). */
 export function cutOffProblems(rows: readonly { readonly carrierCode: string; readonly weekday: string; readonly time: string }[]): Issue[] {
   const issues: Issue[] = []
-  if (rows.length > CUT_OFF_LIMITS.rows) issues.push({ path: 'cutOffs', message: `At most ${CUT_OFF_LIMITS.rows} cut-offs.` })
+  if (rows.length > CUT_OFF_LIMITS.rows) issues.push({ path: 'cutOffs', ...inWords(`At most ${CUT_OFF_LIMITS.rows} cut-offs.`, `Al massimo ${CUT_OFF_LIMITS.rows} orari limite.`) })
   const seen = new Set<string>()
   rows.forEach((row, index) => {
     const at = `cutOffs/${index}`
     const code = row.carrierCode.trim()
-    if (!CARRIER_CODE.test(code)) issues.push({ path: `${at}/carrierCode`, message: "The carrier's code: 1 to 40 characters, no spaces." })
-    if (!(ISO_WEEKDAYS as readonly string[]).includes(row.weekday)) issues.push({ path: `${at}/weekday`, message: 'A weekday: MONDAY … SUNDAY.' })
-    if (minuteOf(row.time) === null) issues.push({ path: `${at}/time`, message: 'A time of day, HH:MM (24 hours).' })
+    if (!CARRIER_CODE.test(code)) issues.push({ path: `${at}/carrierCode`, ...inWords("The carrier's code: 1 to 40 characters, no spaces.", 'Il codice del corriere: da 1 a 40 caratteri, senza spazi.') })
+    if (!(ISO_WEEKDAYS as readonly string[]).includes(row.weekday)) issues.push({ path: `${at}/weekday`, ...inWords('A weekday: MONDAY … SUNDAY.', 'Un giorno della settimana.') })
+    if (minuteOf(row.time) === null) issues.push({ path: `${at}/time`, ...inWords('A time of day, HH:MM (24 hours).', 'Un’ora del giorno, HH:MM (24 ore).') })
     const key = `${code}|${row.weekday}`
-    if (seen.has(key)) issues.push({ path: `${at}/weekday`, message: `${code} has a cut-off on ${row.weekday} already.` })
+    if (seen.has(key)) issues.push({ path: `${at}/weekday`, ...inWords(`${code} has a cut-off on ${row.weekday} already.`, `${code} ha già un orario limite per quel giorno.`) })
     seen.add(key)
   })
   return issues

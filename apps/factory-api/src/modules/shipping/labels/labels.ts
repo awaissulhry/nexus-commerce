@@ -1,5 +1,5 @@
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -400,7 +400,7 @@ export async function voidAllLabels(carrier: CarrierRuntime, caller: CommandCall
     // B-W2b-390 (LOG-035): a TEST label was never sent to a carrier: cleared here (NOT_SENT).
     if (row.carrierParcelId !== null && !isTestLabel(row.carrierParcelId)) {
       if (!shipment.integrationAccountId) {
-        outcomes.push({ parcelId: row.id, seq: row.seq, ok: false, carrier: null, problem: 'The shipment names no Sendcloud connection: its label cannot be voided from here.' })
+        outcomes.push({ parcelId: row.id, seq: row.seq, ok: false, carrier: null, problem: said('The shipment names no Sendcloud connection: its label cannot be voided from here.', 'La spedizione non indica un collegamento Sendcloud: da qui la sua etichetta non si può annullare.') })
         continue
       }
       try {
@@ -448,7 +448,7 @@ export async function voidAllLabels(carrier: CarrierRuntime, caller: CommandCall
   return {
     ...view,
     outcomes: outcomes.sort((a, b) => a.seq - b.seq).map((outcome) => ({ ...outcome, words: outcome.carrier ? voidOutcomeWords(outcome.carrier) : null })),
-    problem: outcomes.some((outcome) => !outcome.ok) ? `${cancelled.length} of ${outcomes.length} labels were voided; see each parcel.` : null,
+    problem: outcomes.some((outcome) => !outcome.ok) ? said(`${cancelled.length} of ${outcomes.length} labels were voided; see each parcel.`, `Etichette annullate: ${cancelled.length} di ${outcomes.length}; guarda ogni collo.`) : null,
   }
 }
 

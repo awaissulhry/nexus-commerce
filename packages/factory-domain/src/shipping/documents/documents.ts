@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { PURPOSE_RULES } from '../../links/purposes'
 import { isLanguageCode } from '../../parties/geo'
 import { DOCUMENT_RETENTION_YEARS, DOCUMENT_WORDS, type ComplianceCheck, type ComplianceCheckState, type DocumentKind } from '../../product/compliance/rules'
@@ -194,27 +194,27 @@ function ddtDocument(facts: ShipmentDocumentsFacts): ShipmentDocument {
   const { ddt } = facts
   const base = { key: 'DDT', kind: 'DDT' as const, byLink: true, style: null, wantedLanguage: null, language: null, fallback: false }
   if (!ddt.required && ddt.live === null) {
-    return { ...base, state: 'NOT_REQUIRED', number: null, date: null, documentId: null, source: null, copy: null, message: 'The goods leave with an immediate invoice instead of a DDT.' }
+    return { ...base, state: 'NOT_REQUIRED', number: null, date: null, documentId: null, source: null, copy: null, message: said('The goods leave with an immediate invoice instead of a DDT.', 'La merce parte con una fattura immediata al posto del DDT.') }
   }
   if (ddt.live === null) {
-    return { ...base, state: 'MISSING', number: null, date: null, documentId: null, source: null, copy: null, message: 'The shipment has no live DDT: issue it first.' }
+    return { ...base, state: 'MISSING', number: null, date: null, documentId: null, source: null, copy: null, message: said('The shipment has no live DDT: issue it first.', 'La spedizione non ha un DDT valido: prima emettilo.') }
   }
   const { live } = ddt
   const common = { ...base, number: live.number, date: live.documentDate, documentId: live.id, source: live.pdf }
   if (live.pdf === null) {
-    return { ...common, state: 'MISSING', copy: null, message: `DDT ${live.number} is issued, but its PDF is not stored yet: print it again, then attach the documents.` }
+    return { ...common, state: 'MISSING', copy: null, message: said(`DDT ${live.number} is issued, but its PDF is not stored yet: print it again, then attach the documents.`, `Il DDT ${live.number} è emesso, ma il suo PDF non è ancora salvato: ristampalo, poi unisci i documenti.`) }
   }
   const copy = copyOf(facts.shared, live.pdf)
   return copy
-    ? { ...common, state: 'ATTACHED', copy, message: `DDT ${live.number} is attached: it travels by the link.` }
-    : { ...common, state: 'ON_FILE', copy: null, message: `DDT ${live.number} is stored: attaching copies it onto the shipment for the link.` }
+    ? { ...common, state: 'ATTACHED', copy, message: said(`DDT ${live.number} is attached: it travels by the link.`, `Il DDT ${live.number} è unito: viaggia con il link.`) }
+    : { ...common, state: 'ON_FILE', copy: null, message: said(`DDT ${live.number} is stored: attaching copies it onto the shipment for the link.`, `Il DDT ${live.number} è salvato: unendolo se ne mette una copia sulla spedizione per il link.`) }
 }
 
 function packingListDocument(facts: ShipmentDocumentsFacts): ShipmentDocument {
   const base = { key: 'PACKING_LIST', kind: 'PACKING_LIST' as const, byLink: false, style: null, wantedLanguage: null, language: null, fallback: false, number: facts.shipment.number, date: null, documentId: null, copy: null }
   return facts.packingList
-    ? { ...base, state: 'ON_FILE', source: facts.packingList, message: 'The packing list is printed: it travels in the parcels.' }
-    : { ...base, state: 'MISSING', source: null, message: 'No packing list is printed yet: print it for the parcels.' }
+    ? { ...base, state: 'ON_FILE', source: facts.packingList, message: said('The packing list is printed: it travels in the parcels.', 'La packing list è stampata: viaggia nei colli.') }
+    : { ...base, state: 'MISSING', source: null, message: said('No packing list is printed yet: print it for the parcels.', 'La packing list non è ancora stampata: stampala per i colli.') }
 }
 
 function styleDocument(kind: DocumentKind, style: StyleOnShipment, chain: readonly string[], facts: ShipmentDocumentsFacts): ShipmentDocument {
@@ -293,7 +293,7 @@ export function shipmentDocuments(facts: ShipmentDocumentsFacts): ShipmentDocume
     .filter((document) => document.fallback)
     .map((document) => ({
       path: `documents/${document.kind}/${document.style!.code}`,
-      message: `The ${DOCUMENT_WORDS[document.kind as DocumentKind]} of ${document.style!.code} is not on file in ${document.wantedLanguage}: the one in ${document.language} travels. Upload the signed one in ${document.wantedLanguage} when the country the goods are sold in asks for it (${TRAVEL_LAW[document.kind as DocumentKind]}).`,
+      ...inWords(`The ${DOCUMENT_WORDS[document.kind as DocumentKind]} of ${document.style!.code} is not on file in ${document.wantedLanguage}: the one in ${document.language} travels. Upload the signed one in ${document.wantedLanguage} when the country the goods are sold in asks for it (${TRAVEL_LAW[document.kind as DocumentKind]}).`, `Il documento di ${document.style!.code} non è archiviato in ${document.wantedLanguage}: viaggia quello in ${document.language}. Carica quello firmato in ${document.wantedLanguage} se lo chiede il paese in cui si vende la merce.`),
     }))
   const byLink = documents.filter((document) => document.byLink)
   return {

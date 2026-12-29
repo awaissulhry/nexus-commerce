@@ -107,7 +107,7 @@ export interface IssueBody extends DdtRequest {
 const sendOnOf = (facts: DdtFacts, body: Pick<DdtRequest, 'reason'>): SendOnState | null =>
   facts.warehouseLeg ? { legArrived: facts.warehouseLeg.arrived, liveDdtReason: facts.liveDdtReason ?? null, reason: ddtReasonOf(facts, body) } : null
 
-const issues = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The DDT cannot be issued as it stands.', problems)
+const issues = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The DDT cannot be issued as it stands.', problems, problems.length === 1 ? undefined : 'Il DDT non si può emettere così com’è.')
 
 const day = (date: BusinessDate): Date => new Date(`${date}T00:00:00.000Z`)
 
@@ -156,7 +156,7 @@ export async function previewDdt(caller: CommandCaller, shipmentId: string, body
     ...(waits ? [{ path: partRefusalPath(waits), ...inWords(PART_WORDS[waits].en, PART_WORDS[waits].it) }] : []),
     ...issueStateProblems(shipment.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body)).map((message) => ({ path: 'state', message })),
     ...problems,
-    ...(expectedNumber === null ? [{ path: 'company/numbering', message: 'The company has no single active DDT series: an administrator sets it up under numbering.' }] : []),
+    ...(expectedNumber === null ? [{ path: 'company/numbering', ...inWords('The company has no single active DDT series: an administrator sets it up under numbering.', 'La società non ha una sola serie attiva per i DDT: un amministratore la imposta nella numerazione.') }] : []),
   ]
   return { draft: draftView(draft), problems: all, expectedNumber, language: facts.language }
 }
@@ -265,7 +265,7 @@ export interface IssuedAnswer {
 export async function issueDdt(files: FilesRuntime, caller: CommandCaller, shipmentId: string, body: IssueBody, idempotencyKey?: string, onPdfError?: (error: unknown) => void): Promise<IssuedAnswer> {
   const context = officeContextOf(caller)
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_DDT_ISSUE)
-  if (body.ship === true && !mayOn(context, SHIPPING_MANAGE, shipment)) throw new ForbiddenError('Shipping the goods with the DDT needs the right to work on shipments too.')
+  if (body.ship === true && !mayOn(context, SHIPPING_MANAGE, shipment)) throw new ForbiddenError('Shipping the goods with the DDT needs the right to work on shipments too.', 'Per spedire la merce insieme al DDT serve anche il diritto di lavorare sulle spedizioni.')
   const company = await companyLegalOf(caller, shipment.companyId)
   const { result } = await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => command(
     caller,
@@ -380,7 +380,7 @@ async function ensurePdf(files: FilesRuntime, caller: CommandCaller, ddtId: stri
     // language, one for another reason its party's (B-W2a-17).
     const kept = isDocumentLanguage(row.language) ? row.language : null
     if (isShipmentDdt(row)) return { ddt: row, document: ddtDocument(issuedOf(row), kept ?? (await languageOf(client, row.shipment.salesOrderId)), currency, { timeZone, startAt: startForPaper(row) }) }
-    if (!isSourceDdt(row)) throw new InvalidStateError('This DDT names neither a shipment nor a source record.')
+    if (!isSourceDdt(row)) throw new InvalidStateError('This DDT names neither a shipment nor a source record.', 'Questo DDT non indica né una spedizione né il documento da cui nasce.')
     return { ddt: row, document: sourceDdtDocument(sourceIssuedOf(row), kept ?? (await sourceLanguageOf(client, row.partyId)), currency, { timeZone }) }
   })
   try {
@@ -440,7 +440,7 @@ export async function printDdt(files: FilesRuntime, caller: CommandCaller, ddtId
 export async function downloadDdtPdf(files: FilesRuntime, callers: Callers, ddtId: string) {
   await officeDdt(callers.caller, ddtId)
   const fileId = await callers.caller.withClient((client) => pdfFileIdOf(client, ddtId))
-  if (!fileId) throw new NotFoundError(`This DDT's PDF is not stored yet: print it again (POST /shipping/ddts/${ddtId}/pdf).`)
+  if (!fileId) throw new NotFoundError(`This DDT's PDF is not stored yet: print it again (POST /shipping/ddts/${ddtId}/pdf).`, 'Il PDF di questo DDT non è ancora salvato: stampalo di nuovo.')
   return { file: await getFile(callers.caller, fileId), download: await downloadFile(files, callers, fileId) }
 }
 
@@ -585,7 +585,7 @@ export async function shipInCommand(
   const reason = body.reason?.trim() ? body.reason.trim() : null
   const shippedAt = body.shippedAt !== undefined ? parseInstant(body.shippedAt) : null
   if (body.shippedAt !== undefined) {
-    if (shippedAt === null) throw new ValidationError('Expected an ISO 8601 time with a zone.', [{ path: 'body/shippedAt', message: 'Expected an ISO 8601 time with a zone.' }])
+    if (shippedAt === null) throw new ValidationError('Expected an ISO 8601 time with a zone.', [{ path: 'body/shippedAt', ...inWords('Expected an ISO 8601 time with a zone.', 'Serve un giorno e un’ora con il fuso orario.') }])
     const ddtIssuedAt = live ? ((await tools.tx.ddt.findUnique({ where: { id: live.id }, select: { issuedAt: true } }))?.issuedAt ?? null) : null
     const problems = handOverTimeProblems(shippedAt, { now: tools.now, packedAt: current.packedAt, ddtIssuedAt, reason })
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -636,7 +636,7 @@ export async function cancelDdt(caller: CommandCaller, ddtId: string, body: { ve
 /** Inside a command that holds the shipment's row: its DDT is cancelled with the reason and keeps its number (also ../finish, the way back). */
 export async function cancelDdtInCommand(tools: CommandTools, ddt: Pick<DdtRow, 'id' | 'number' | 'companyId' | 'siteId' | 'partyId' | 'shipmentId'>, reason: string): Promise<{ shipment: ShipmentHeader; drafts: string[] }> {
   const shipment = await readShipment(tools.tx, ddt.shipmentId)
-  if (!shipment) throw new InvalidStateError('The shipment is gone.')
+  if (!shipment) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
   const cancelled = (await tools.tx.ddtCancellation.count({ where: { ddtId: ddt.id } })) > 0
   // The invoices whose lines name the DDT, locked: an issue racing this cancel waits, then the money guards refuse
   // it (a DDT named is not cancelled); a cancel racing an issue waits, then reads it ISSUED and refuses.
@@ -686,7 +686,7 @@ export async function cancelSourceDdtInCommand(tools: CommandTools, ddtId: strin
   const ddt = await readAnyDdt(tools.tx, ddtId)
   if (!ddt || !isSourceDdt(ddt)) throw new NotFoundError('DDT not found.')
   const source = await lockSource(tools.tx, { type: ddt.sourceType, id: ddt.sourceId })
-  if (!source) throw new InvalidStateError('The source record of this DDT is gone.')
+  if (!source) throw new InvalidStateError('The source record of this DDT is gone.', 'Il documento da cui nasce questo DDT non c’è più.')
   if (version !== undefined && version !== source.version) throw new StaleVersionError(source.type, source.id, source.version, version)
   const cancelled = (await tools.tx.ddtCancellation.count({ where: { ddtId: ddt.id } })) > 0
   const invoices = await tools.tx.$queryRaw<InvoiceOfDdt[]>`
@@ -726,7 +726,7 @@ export async function cancelSourceDdtInCommand(tools: CommandTools, ddtId: strin
 export async function setDdtRequired(caller: CommandCaller, shipmentId: string, body: { version?: number | undefined; required: boolean; reason: string }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
-  if (!mayOn(context, SHIPPING_DDT_ISSUE, shipment)) throw new ForbiddenError('Choosing whether a DDT travels needs the right to issue DDTs too.')
+  if (!mayOn(context, SHIPPING_DDT_ISSUE, shipment)) throw new ForbiddenError('Choosing whether a DDT travels needs the right to issue DDTs too.', 'Per scegliere se viaggia un DDT serve anche il diritto di emettere DDT.')
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'shipping.ddtRequired', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readShipment(tools.tx, shipment.id))!

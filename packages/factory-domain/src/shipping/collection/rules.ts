@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, saidAlways, inWords, type Issue } from '../../core/errors'
 import type { ShipmentStatus, TransportBy } from '../shipments'
 
 /**
@@ -42,11 +42,11 @@ export const collectionRefusalPath = (code: CollectionRefusalCode): string => `r
 
 /** The words of each refusal (English; the screens word the code themselves). */
 export const COLLECTION_WORDS: Readonly<Record<CollectionRefusalCode, string>> = Object.freeze({
-  NOT_COLLECTED: "The customer's own carrier does not collect these goods (they travel with a carrier or our van): set the transport to the customer collecting first.",
-  NOT_PACKED: 'Who collected is recorded once the goods are packed and wait at the dock.',
-  LEFT: 'The goods left: who collected, the plate and the signed delivery note no longer change once recorded; only a part still missing is added.',
+  NOT_COLLECTED: saidAlways("The customer's own carrier does not collect these goods (they travel with a carrier or our van): set the transport to the customer collecting first.", 'Questa merce non la ritira il corriere del cliente (viaggia con un corriere o con il nostro furgone): prima imposta il ritiro del cliente.'),
+  NOT_PACKED: saidAlways('Who collected is recorded once the goods are packed and wait at the dock.', 'Chi ha ritirato si registra quando la merce è imballata e aspetta al molo.'),
+  LEFT: saidAlways('The goods left: who collected, the plate and the signed delivery note no longer change once recorded; only a part still missing is added.', 'La merce è partita: chi ha ritirato, la targa e il DDT firmato non cambiano più; si aggiunge solo quello che manca.'),
   CANCELLED: 'The shipment is cancelled.',
-  INCOMPLETE: "The customer's carrier collects these goods: record who collected, the vehicle's plate and the delivery note signed by the driver before they leave.",
+  INCOMPLETE: saidAlways("The customer's carrier collects these goods: record who collected, the vehicle's plate and the delivery note signed by the driver before they leave.", 'Il corriere del cliente ritira questa merce: prima che parta registra chi l’ha ritirata, la targa del veicolo e il DDT firmato dall’autista.'),
 })
 
 /** What a collection still lacks when the goods leave, in Italian (leaveRefusal says the English). */
@@ -73,11 +73,11 @@ export function collectionProblems(input: { readonly collectedByName?: string | 
   const problems: Issue[] = []
   if (typeof input.collectedByName === 'string') {
     const name = collectorOf(input.collectedByName)
-    if (name === '') problems.push({ path: 'body/collectedByName', message: 'Name who collected (or leave it out).' })
-    else if (name.length > COLLECTION_LIMITS.name || /[\r\n]/.test(name)) problems.push({ path: 'body/collectedByName', message: `At most ${COLLECTION_LIMITS.name} characters on one line.` })
+    if (name === '') problems.push({ path: 'body/collectedByName', ...inWords('Name who collected (or leave it out).', 'Indica chi ha ritirato, oppure lascialo vuoto.') })
+    else if (name.length > COLLECTION_LIMITS.name || /[\r\n]/.test(name)) problems.push({ path: 'body/collectedByName', ...inWords(`At most ${COLLECTION_LIMITS.name} characters on one line.`, `Al massimo ${COLLECTION_LIMITS.name} caratteri su una riga.`) })
   }
   if (typeof input.vehiclePlate === 'string' && !PLATE.test(plateOf(input.vehiclePlate))) {
-    problems.push({ path: 'body/vehiclePlate', message: `Expected a plate: letters, digits, spaces or hyphens, at most ${COLLECTION_LIMITS.plate}.` })
+    problems.push({ path: 'body/vehiclePlate', ...inWords(`Expected a plate: letters, digits, spaces or hyphens, at most ${COLLECTION_LIMITS.plate}.`, `Scrivi una targa: lettere, cifre, spazi o trattini, al massimo ${COLLECTION_LIMITS.plate}.`) })
   }
   return problems
 }
@@ -145,15 +145,15 @@ export function leaveRefusal(facts: CollectionFacts): { code: CollectionRefusalC
   if (facts.transportBy !== 'RECIPIENT') return null
   const missing = missingParts(facts)
   if (missing.length === 0) return null
-  if (facts.leavesFrom !== 'IT') return { code: 'INCOMPLETE', message: 'The customer fetches these goods: say who takes them before they leave.' }
-  return { code: 'INCOMPLETE', message: `${COLLECTION_WORDS.INCOMPLETE} Still missing: ${missing.map((part) => COLLECTION_PART_WORDS[part]).join(', ')}.` }
+  if (facts.leavesFrom !== 'IT') return { code: 'INCOMPLETE', ...inWords('The customer fetches these goods: say who takes them before they leave.', 'Il cliente ritira questa merce: prima che parta, indica chi la prende.') }
+  return { code: 'INCOMPLETE', ...inWords(`${COLLECTION_WORDS.INCOMPLETE} Still missing: ${missing.map((part) => COLLECTION_PART_WORDS[part]).join(', ')}.`, 'Il ritiro non è ancora completo: guarda che cosa manca.') }
 }
 
 /** The order's terms beside a collection: whether they fit, and the warning when they do not. */
 export function incotermFit(incoterm: string | null): { readonly fits: boolean; readonly warning: string | null } {
-  if (incoterm === null) return { fits: false, warning: 'The order names no Incoterms rule: a collection by the customer is ex works (EXW) or free carrier (FCA) at our premises: check the terms agreed.' }
+  if (incoterm === null) return { fits: false, warning: said('The order names no Incoterms rule: a collection by the customer is ex works (EXW) or free carrier (FCA) at our premises: check the terms agreed.', 'L’ordine non indica una resa Incoterms: se il cliente ritira, è franco fabbrica (EXW) o franco vettore (FCA) da noi: controlla che cosa avete concordato.') }
   if ((COLLECTION_INCOTERMS as readonly string[]).includes(incoterm)) return { fits: true, warning: null }
-  return { fits: false, warning: `The order's terms are ${incoterm}: the goods are to be delivered by us, yet the customer's carrier collects them. Check with the customer before they leave.` }
+  return { fits: false, warning: said(`The order's terms are ${incoterm}: the goods are to be delivered by us, yet the customer's carrier collects them. Check with the customer before they leave.`, `La resa dell’ordine è ${incoterm}: la merce la dovremmo consegnare noi, ma la ritira il corriere del cliente. Chiedi al cliente prima che parta.`) }
 }
 
 /** The tracking event's words of a collection (no person: the timeline is read beyond this record). */

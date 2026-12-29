@@ -265,7 +265,7 @@ export async function readDocuments(db: Reader, shipment: ShipmentHeader, only?:
  */
 export async function shipmentDocumentBlockers(tx: Reader, shipmentId: string, only?: readonly string[]): Promise<ComplianceCheck[]> {
   const shipment = await readShipment(tx as CommandTx, shipmentId)
-  if (!shipment) throw new InvalidStateError('The shipment is gone.')
+  if (!shipment) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
   return [...(await readDocuments(tx, shipment, only)).documents.blockers]
 }
 

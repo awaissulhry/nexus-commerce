@@ -1,4 +1,4 @@
-import { inWords, DomainError, saidOf } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, saidOf } from '@nexus/factory-domain/core/errors'
 import { ownTransportRefusalPath, trackingRefusal } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { courierNumberOf } from '@nexus/factory-domain/shipping/packing/phone'
 import { command } from '../../../core/command'
@@ -17,7 +17,7 @@ export async function scanCourierNumber(callers: PackCallers, shipmentId: string
   const { context, system, shipment } = await phoneShipment(callers.caller, shipmentId)
   const read = courierNumberOf(scanned, { shipmentNumber: shipment.number })
   if (!read.ok) {
-    const message = read.code === 'OWN_LABEL' ? "That is our own label. Scan the number on the courier's sticker." : "That is no courier's number."
+    const message = read.code === 'OWN_LABEL' ? said("That is our own label. Scan the number on the courier's sticker.", 'Questa è la nostra etichetta. Scansiona il numero sull’adesivo del corriere.') : said("That is no courier's number.", 'Questo non è il numero di un corriere.')
     throw new DomainError('conflict', message, [{ path: `refusal/${read.code}`, message }])
   }
   await command(system, { name: 'shipping.scanCourierNumber', idempotencyKey: `floor:${context.deviceId}:${key}`.slice(0, 128), input: { shipmentId, number: read.number }, record: { type: 'Shipment', id: shipment.id } }, async (tools) => {

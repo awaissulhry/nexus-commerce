@@ -60,7 +60,7 @@ export async function makeLinksByHand(input: { readonly email: Pick<EmailRuntime
       const { tx, now } = tools
       await lockShipmentDocuments(tx, context.tenantId, shipment.id)
       const current = await readShipment(tx, shipment.id)
-      if (!current) throw new InvalidStateError('The shipment is gone.')
+      if (!current) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
       const stateProblem = attachStateProblem(current.status)
       if (stateProblem) throw new InvalidStateError(stateProblem)
       const existing = await tx.oneOffLink.findMany({ where: { recordType: 'Shipment', recordId: current.id, purpose: 'DOCUMENT_VIEW' }, select: { id: true, email: true, revokedAt: true, expiresAt: true, uses: true, maxUses: true } })
@@ -109,7 +109,7 @@ export async function tellByHand(caller: CommandCaller, tenantId: string, shipme
     const { tx, now } = tools
     await lockShipmentDocuments(tx, tenantId, shipment.id)
     const scope = await resolveRecord(tx, 'Shipment', shipment.id)
-    if (!scope) throw new InvalidStateError('The shipment is gone.')
+    if (!scope) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
     // Who marked it handed over: the last person of the office who changed this shipment before its goods were gone.
     const by = await tx.auditLog.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, audience: 'OFFICE', after: { path: ['status'], equals: 'SHIPPED' } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { actorId: true } })
     const assigneeId = by && (await mayBeAssigned(tx, tenantId, by.actorId, scope, true, now, 'Shipment')) ? by.actorId : null

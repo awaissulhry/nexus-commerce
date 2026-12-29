@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto' // owr-f1-wall3
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_DOCUMENTS } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { asSaid, inWords, DomainError, ForbiddenError, NotFoundError, said, saidTogether } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -128,7 +128,7 @@ async function readParts(db: CommandTx, shipment: ShipmentHeader, seesPrices: bo
   const parcels = await readLabelParcels(db, shipment.id)
   const extra = await db.shipment.findUnique({ where: { id: shipment.id }, select: { manualTrackingNumber: true } })
   if (shipment.transportBy !== 'CARRIER' || extra?.manualTrackingNumber) {
-    parts.push(notReady('LABELS', 'NONE', shipment.transportBy !== 'CARRIER' ? 'No carrier label: our van or the customer carries the goods.' : "No label of ours: the carrier's own label carries the typed tracking number."))
+    parts.push(notReady('LABELS', 'NONE', shipment.transportBy !== 'CARRIER' ? said('No carrier label: our van or the customer carries the goods.', 'Nessuna etichetta del corriere: la merce va con il nostro furgone o con il cliente.') : said("No label of ours: the carrier's own label carries the typed tracking number.", 'Nessuna etichetta nostra: quella del corriere porta il numero scritto.')))
   } else {
     const labelFiles = await labelFilesOf(db, parcels)
     const pdfIds = parcels.flatMap((parcel) => labelFiles.get(parcel.id)?.filter((file) => file.format === 'PDF').map((file) => file.fileId) ?? [])
@@ -142,11 +142,11 @@ async function readParts(db: CommandTx, shipment: ShipmentHeader, seesPrices: bo
         rows.push(files.get(pdf.fileId)!)
         // B-W2b-390: a TEST label of test mode (its PDF says TEST LABEL - NOT FOR SHIPPING, no barcode).
         if (isTestLabel(parcel.carrierParcelId)) test = true
-      } else if (parcel.labelledAt === null) notes.push(`Parcel ${parcel.seq} has no carrier label yet.`)
-      else notes.push(`Parcel ${parcel.seq}: its label is kept as ZPL only: print it on the label printer.`)
+      } else if (parcel.labelledAt === null) notes.push(said(`Parcel ${parcel.seq} has no carrier label yet.`, `Il collo ${parcel.seq} non ha ancora un’etichetta del corriere.`))
+      else notes.push(said(`Parcel ${parcel.seq}: its label is kept as ZPL only: print it on the label printer.`, `Collo ${parcel.seq}: la sua etichetta c’è solo in ZPL: stampala sulla stampante per etichette.`))
     }
     if (test) notes.unshift(TEST_PACK_WORDS)
-    parts.push(rows.length > 0 ? ready('LABELS', rows, null, notes.length > 0 ? notes.join(' ') : null, test) : notReady('LABELS', 'MISSING', parcels.length === 0 ? 'Pack the parcels and buy their carrier labels first.' : notes.join(' ') || 'Buy the carrier labels first.'))
+    parts.push(rows.length > 0 ? ready('LABELS', rows, null, notes.length > 0 ? notes.join(' ') : null, test) : notReady('LABELS', 'MISSING', parcels.length === 0 ? said('Pack the parcels and buy their carrier labels first.', 'Prima imballa i colli e compra le loro etichette.') : notes.join(' ') || 'Buy the carrier labels first.'))
   }
 
   // The packing list: the newest version, while it matches the parcels.
@@ -154,22 +154,22 @@ async function readParts(db: CommandTx, shipment: ShipmentHeader, seesPrices: bo
   const contents = await readContents(db, shipment.id)
   const listFile = newestList ? (await availableFiles(db, [newestList.fileId])).get(newestList.fileId) : undefined
   if (newestList && listFile && newestList.fingerprint === packingListFingerprint(contents)) parts.push(ready('PACKING_LIST', [listFile], newestList.number))
-  else parts.push(notReady('PACKING_LIST', 'MISSING', newestList ? 'The packing list no longer matches the parcels: the office prints it again.' : 'The office prints the packing list first.'))
+  else parts.push(notReady('PACKING_LIST', 'MISSING', newestList ? said('The packing list no longer matches the parcels: the office prints it again.', 'La packing list non corrisponde più ai colli: l’ufficio la ristampa.') : said('The office prints the packing list first.', 'Prima l’ufficio stampa la packing list.')))
 
   // The live DDT's stored PDF.
-  if (!shipment.ddtRequired) parts.push(notReady('DDT', 'NONE', 'This shipment travels without a DDT (an immediate invoice goes with it).'))
+  if (!shipment.ddtRequired) parts.push(notReady('DDT', 'NONE', said('This shipment travels without a DDT (an immediate invoice goes with it).', 'Questa spedizione viaggia senza DDT: con lei va una fattura immediata.')))
   else {
     const live = await liveDdtOf(db, shipment.id)
     const fileId = live ? await pdfFileIdOf(db, live.id) : null
     const file = fileId ? (await availableFiles(db, [fileId])).get(fileId) : undefined
-    parts.push(file ? ready('DDT', [file], live!.number) : notReady('DDT', 'MISSING', live ? "The DDT's PDF is not stored yet: print it from the DDT in the office." : 'The office issues the DDT first.'))
+    parts.push(file ? ready('DDT', [file], live!.number) : notReady('DDT', 'MISSING', live ? said("The DDT's PDF is not stored yet: print it from the DDT in the office.", 'Il PDF del DDT non è ancora salvato: stampalo dal DDT in ufficio.') : said('The office issues the DDT first.', 'Prima l’ufficio emette il DDT.')))
   }
 
   // The priced papers: only for one who sees prices.
   for (const kind of ['COMMERCIAL_INVOICE', 'PROFORMA'] as const) {
     const newest = await newestOf(db, shipment, kind)
     // Over a customs border the commercial invoice is asked for, whoever makes it: a box from outside the EU has one also for Italy.
-    if (!newest?.file) parts.push(kind === 'COMMERCIAL_INVOICE' && (await crossesBorder(db, shipment)) ? notReady(kind, 'MISSING', 'The goods cross a customs border: the office makes the commercial invoice first.') : notReady(kind, 'NONE'))
+    if (!newest?.file) parts.push(kind === 'COMMERCIAL_INVOICE' && (await crossesBorder(db, shipment)) ? notReady(kind, 'MISSING', said('The goods cross a customs border: the office makes the commercial invoice first.', 'La merce passa una dogana: prima l’ufficio fa la fattura commerciale.')) : notReady(kind, 'NONE'))
     else if (!mayHave(kind, seesPrices)) parts.push(notReady(kind, 'NOT_SHOWN', NOT_SHOWN_WORDS))
     else parts.push(ready(kind, [newest.file], newest.number))
   }
@@ -238,7 +238,9 @@ export async function packState(callers: Callers, shipmentId: string) {
   })
 }
 
-const refused = (message: string, code = 'PACK') => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+const refused = (message: string, it?: string, code = 'PACK') => new DomainError('conflict', it === undefined ? message : said(message, it), [{ path: `refusal/${code}`, message }])
+/** Why the papers do not go in one PDF: our words, then the file's own problem. */
+const notMerged = (why: PdfMergeError) => refused(saidTogether([inWords('The papers cannot be merged:', 'Non è stato possibile unire i documenti:'), asSaid(why.message)]).message)
 
 /**
  * owr-ov-d1 (BLOCKS D50; the Owner's "single PDF" case): the ready parts whose PDF cannot be merged on its own (unreadable,
@@ -295,12 +297,12 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
   // words, so the dock still prints the rest.
   const bytesOf = new Map<string, Uint8Array>()
   const readyRows = parts.filter((part) => part.state === 'READY').flatMap((part) => part.rows)
-  if (readyRows.reduce((sum, row) => sum + row.sizeBytes, 0) > PACK_MAX_BYTES) throw refused('The papers are too large for one PDF: print them one by one.')
+  if (readyRows.reduce((sum, row) => sum + row.sizeBytes, 0) > PACK_MAX_BYTES) throw refused('The papers are too large for one PDF: print them one by one.', 'I documenti sono troppo grandi per un solo PDF: stampali uno per uno.')
   for (const row of readyRows) {
     const bytes = await files.storage.read(store, row.storeAccountId, row.storageKey, PACK_MAX_BYTES)
     if (bytes) bytesOf.set(row.id, bytes)
   }
-  parts = parts.map((part) => (part.state === 'READY' && part.rows.some((row) => !bytesOf.has(row.id)) ? notReady(part.kind, 'MISSING', 'Its file is missing from the file store: print it again in the office.') : part))
+  parts = parts.map((part) => (part.state === 'READY' && part.rows.some((row) => !bytesOf.has(row.id)) ? notReady(part.kind, 'MISSING', said('Its file is missing from the file store: print it again in the office.', 'Il suo file manca dall’archivio: ristampalo in ufficio.')) : part))
   const problems = packProblems(shipment.status, parts)
   if (problems.length > 0) throw refused(problems.join(' '))
   let { fingerprint, priced, floorShared } = sharingOf(parts, shipment.siteId) // owr-f1-wall3 (owr-ov-d1: again when a part is left out)
@@ -319,13 +321,13 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
     )
     if (!chosen) {
       if (body.printerId) throw new NotFoundError('Printer not found.')
-      problem = { code: 'NO_PRINTER', message: "The site has no document printer: print the PDF from the browser (or set the site's document printer)." }
+      problem = { code: 'NO_PRINTER', ...inWords("The site has no document printer: print the PDF from the browser (or set the site's document printer).", 'Lo stabilimento non ha una stampante per documenti: stampa il PDF dal browser, oppure imposta la stampante.') }
     } else if (chosen.siteId !== shipment.siteId || chosen.kind !== 'A4_PDF') {
-      throw refused("Choose a document (A4) printer of the shipment's site.", 'PRINTER')
+      throw refused("Choose a document (A4) printer of the shipment's site.", 'Scegli una stampante per documenti (A4) dello stabilimento della spedizione.', 'PRINTER')
     } else if (chosen.status !== 'ACTIVE') {
-      throw refused(`The printer ${chosen.code} is ${chosen.status.toLowerCase()}; it takes no jobs now.`, 'PRINTER')
+      throw refused(`The printer ${chosen.code} is ${chosen.status.toLowerCase()}; it takes no jobs now.`, `La stampante ${chosen.code} ora non prende lavori.`, 'PRINTER')
     } else if (chosen.mode === 'PDF') {
-      problem = { code: 'PRINTER', message: `The printer ${chosen.code} prints from the browser: print the PDF there.` }
+      problem = { code: 'PRINTER', ...inWords(`The printer ${chosen.code} prints from the browser: print the PDF there.`, `La stampante ${chosen.code} stampa dal browser: stampa lì il PDF.`) }
     } else {
       if (!can(actorOf(context), PRINT_DOCUMENTS, { companyId: chosen.companyId, siteId: chosen.siteId })) throw new ForbiddenError()
       printer = chosen
@@ -351,7 +353,7 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
       if (!(error instanceof PdfMergeError)) throw error
       // owr-ov-d1 (BLOCKS D50): a part whose PDF cannot be merged is left out in words (before: the whole pack was refused).
       const kept = withoutUnmergeable(parts, bytesOf)
-      if (kept === parts) throw refused(`The papers cannot be merged: ${error.message}`)
+      if (kept === parts) throw notMerged(error)
       parts = kept
       const left = packProblems(shipment.status, parts)
       if (left.length > 0) throw refused(left.join(' '))
@@ -361,7 +363,7 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
         try {
           merged = mergeReady()
         } catch (again) {
-          if (again instanceof PdfMergeError) throw refused(`The papers cannot be merged: ${again.message}`)
+          if (again instanceof PdfMergeError) throw notMerged(again)
           throw again
         }
       }
@@ -411,11 +413,11 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
     let document: { id: string; version: number; fileId: string; createdAt: string; made: boolean }
     if (last && last.fingerprint === fingerprint) {
       // Made a moment ago by another request: with nothing to print there is nothing to write (every write is audited).
-      if (!printer) throw refused('The pack was made a moment ago: look again.')
+      if (!printer) throw refused('The pack was made a moment ago: look again.', 'Il fascicolo è stato fatto un momento fa: guarda di nuovo.')
       document = { id: last.id, version: last.version, fileId: last.fileId, createdAt: toUtcIso(last.createdAt), made: false }
     }
     else {
-      if (!prepared) throw refused('The papers changed while the pack was being made: make it again.')
+      if (!prepared) throw refused('The papers changed while the pack was being made: make it again.', 'I documenti sono cambiati mentre si faceva il fascicolo: fallo di nuovo.')
       const file = await recordGeneratedFile(tools, prepared, { details: { documentType: PACK_KIND, number: shipment.number } })
       const id = newId()
       const version = (last?.version ?? 0) + 1
@@ -437,7 +439,7 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
     let job: { jobId: string; printerId: string; status: 'QUEUED' } | null = null
     if (printer) {
       const current = await tx.printer.findUnique({ where: { id: printer.id }, select: { status: true } })
-      if (current?.status !== 'ACTIVE') throw refused(`The printer ${printer.code} takes no jobs now.`, 'PRINTER')
+      if (current?.status !== 'ACTIVE') throw refused(`The printer ${printer.code} takes no jobs now.`, `La stampante ${printer.code} ora non prende lavori.`, 'PRINTER')
       const jobId = newId()
       const copies = body.copies ?? 1
       await tx.printJob.create({
@@ -490,7 +492,7 @@ async function floorVersion(db: CommandTx, shipment: ShipmentHeader, named: numb
   if (named !== undefined && newest?.version !== named) {
     const asked = versions.find((entry) => entry.version === named)
     const file = asked ? await db.storedFile.findFirst({ where: { id: asked.fileId, status: 'AVAILABLE' }, select: { visibility: true } }) : null
-    if (file && !file.visibility.includes('FLOOR')) throw new ForbiddenError('This pack shows prices.')
+    if (file && !file.visibility.includes('FLOOR')) throw new ForbiddenError('This pack shows prices.', 'Questo fascicolo mostra dei prezzi.')
     return null
   }
   if (!newest || newest.fingerprint !== sharingOf(await readParts(db, shipment, false), shipment.siteId).fingerprint) return null
@@ -510,12 +512,12 @@ export async function packPdf(files: FilesRuntime, callers: Callers, shipmentId:
     for (const version of versions) {
       const file = await db.storedFile.findFirst({ where: { id: version.fileId, status: 'AVAILABLE' }, select: FILE })
       if (file && (seesPrices || file.visibility.includes('FLOOR'))) return { version, file }
-      if (file && query.version !== undefined) throw new ForbiddenError('This pack shows prices.')
+      if (file && query.version !== undefined) throw new ForbiddenError('This pack shows prices.', 'Questo fascicolo mostra dei prezzi.')
     }
     return null
   })
-  if (!found) throw new NotFoundError(query.version === undefined ? 'The shipment has no pack yet: make it first.' : 'Pack version not found.')
+  if (!found) throw new NotFoundError(query.version === undefined ? 'The shipment has no pack yet: make it first.' : 'Pack version not found.', query.version === undefined ? 'La spedizione non ha ancora un fascicolo: fallo prima.' : 'Questa versione del fascicolo non si trova.')
   const pdf = await files.storage.read(store, found.file.storeAccountId, found.file.storageKey, PACK_MAX_BYTES * 2)
-  if (!pdf) throw refused('The pack is missing from the file store: make it again.')
+  if (!pdf) throw refused('The pack is missing from the file store: make it again.', 'Il fascicolo manca dall’archivio dei file: fallo di nuovo.')
   return { pdf, fileName: `${shipment.number.replace(/[\\/]/g, '-')} documents v${found.version.version}.pdf` }
 }

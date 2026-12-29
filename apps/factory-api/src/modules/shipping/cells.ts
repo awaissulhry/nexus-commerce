@@ -1,6 +1,6 @@
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { SHIPPING_UNRELEASED_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import { refusalPath } from '@nexus/factory-domain/shipping/cartons/rules'
 import { beyondReleased, netReleased, SHIP_UNRELEASED, unreleasedCheck, type CellCount } from '@nexus/factory-domain/shipping/shipments'
 import type { CommandCaller, CommandTools, CommandTx } from '../../core/command'
@@ -108,7 +108,7 @@ export async function passStoredUnreleased(tools: CommandTools, shipmentId: stri
   const count = (await cellCounts(tools.tx, [cellId])).get(cellId)
   if (!count || !isBeyond(count)) return
   const reason = tools.context.audience === 'floor' ? (floorReason ?? '') : await storedReason(tools.tx, shipmentId)
-  const words = `Only released garments ship: this line's garments are beyond their releases (${netReleased(count)} released, less reversals; ${count.onShipments} on shipments).`
+  const words = said(`Only released garments ship: this line's garments are beyond their releases (${netReleased(count)} released, less reversals; ${count.onShipments} on shipments).`, `Si spediscono solo i capi rilasciati: quelli di questa riga sono più dei rilasci (${netReleased(count)} rilasciati, meno gli storni; ${count.onShipments} in spedizione).`)
   if (reason.length < 3) {
     const message = `${words} No reason on this shipment passed them: ask quality to release them first.`
     throw new DomainError('conflict', message, [{ path: refusalPath('BEYOND_RELEASE'), message }])

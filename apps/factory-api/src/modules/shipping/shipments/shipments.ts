@@ -412,7 +412,7 @@ async function cellsFor(
     const cell = cells.get(cellId)
     const at = `${path}/${index}`
     if (!cell) {
-      problems.push({ path: `${at}/workOrderSizeId`, message: 'Not a work order cell.' })
+      problems.push({ path: `${at}/workOrderSizeId`, ...inWords('Not a work order cell.', 'Non è una riga di un ordine di lavoro.') })
       continue
     }
     // B-W2a-12 / B-W2a-48: a repaired garment goes back with its repair's DDT (B-W2a-17), never on a shipment of the order.
@@ -422,14 +422,14 @@ async function cellsFor(
     }
     // B-W2b-275: a SAMPLE cell of an internal or uncharged round names no order line: it never ships on an order's shipment.
     if (cell.salesOrderLineId === null || cell.partyId === null || cell.salesOrderLine === null) {
-      problems.push({ path: `${at}/workOrderSizeId`, message: `Work order ${cell.workOrder.number} makes samples for no order line: they do not ship on an order's shipment.` })
+      problems.push({ path: `${at}/workOrderSizeId`, ...inWords(`Work order ${cell.workOrder.number} makes samples for no order line: they do not ship on an order's shipment.`, `L’ordine di lavoro ${cell.workOrder.number} fa campioni senza una riga d’ordine: non partono con la spedizione di un ordine.`) })
       continue
     }
     const ofLine: ShippableCell = { ...cell, salesOrderLineId: cell.salesOrderLineId, partyId: cell.partyId, salesOrderLine: cell.salesOrderLine }
     problems.push(...lineProblems(shipment, { siteId: ofLine.siteId, partyId: ofLine.partyId, salesOrderId: ofLine.salesOrderLine.orderId }, quantity, at, /* B-OP-040 */ joining(ofLine.salesOrderLine.orderId)))
     shippable.set(cellId, ofLine)
   }
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These lines cannot ship on this shipment.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These lines cannot ship on this shipment.', problems, problems.length === 1 ? undefined : 'Queste righe non possono partire con questa spedizione.')
   return shippable
 }
 
@@ -503,7 +503,7 @@ const SHIP_TO_SELECT = { partyId: true, kinds: true, status: true, approvalStatu
 async function shipToOf(db: CommandTx, partyId: string, addressId: string, path: string): Promise<Record<string, string>> {
   const address = isUuid(addressId) ? await db.partyAddress.findUnique({ where: { id: addressId }, select: SHIP_TO_SELECT }) : null
   if (!address || address.partyId !== partyId || address.status !== 'ACTIVE' || !address.kinds.includes('SHIP_TO')) {
-    throw new ValidationError('Not a delivery address of this customer.', [{ path, message: "Expected an active delivery (SHIP_TO) address of the order's party." }])
+    throw new ValidationError('Not a delivery address of this customer.', [{ path, ...inWords("Expected an active delivery (SHIP_TO) address of the order's party.", 'Scegli un indirizzo di consegna attivo del cliente dell’ordine.') }], 'Non è un indirizzo di consegna di questo cliente.')
   }
   // B-W2b-F13b: an address the customer added in the portal ships once we approved it (the database refuses it too).
   const unchecked = addressUseProblem(address.approvalStatus)
@@ -522,7 +522,7 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
 async function otherOrdersOf(db: CommandTx, context: ReturnType<typeof officeContextOf>, body: CreateShipmentInput, firstId: string, join: JoinShipment | null): Promise<string[]> {
   const asked = body.salesOrderIds ?? []
   if (asked.length === 0) return []
-  if (asked[0] !== firstId) throw new ValidationError('The first order of a shipment is its salesOrderId.', [{ path: 'body/salesOrderIds/0', message: 'Expected the salesOrderId first.' }])
+  if (asked[0] !== firstId) throw new ValidationError('The first order of a shipment is its salesOrderId.', [{ path: 'body/salesOrderIds/0', ...inWords('Expected the salesOrderId first.', 'Il primo ordine va per primo.') }], 'Il primo ordine della spedizione deve essere il primo della lista.')
   const others = [...new Set(asked.slice(1))].filter((id) => id !== firstId)
   if (others.length === 0) return []
   const rows = await joinOrdersOf(db, others)
@@ -615,13 +615,13 @@ export async function planNewShipment(caller: CommandCaller, body: CreateShipmen
     const cellRows = await client.workOrderSize.findMany({ where: { id: { in: [...byCell.keys()] } }, select: { siteId: true } })
     const sites = new Set(cellRows.map((cell) => cell.siteId))
     const siteId = body.siteId ?? (sites.size === 1 ? [...sites][0]! : null)
-    if (!siteId) throw new ValidationError('Name the site the goods leave from.', [{ path: 'body/siteId', message: 'Required when the lines do not name one site.' }])
+    if (!siteId) throw new ValidationError('Name the site the goods leave from.', [{ path: 'body/siteId', ...inWords('Required when the lines do not name one site.', 'Serve quando le righe non indicano un solo stabilimento.') }], 'Indica lo stabilimento da cui parte la merce.')
     const site = await client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } })
-    if (!site || site.companyId !== order.companyId) throw new ValidationError("Not a site of the order's company.", [{ path: 'body/siteId', message: "Expected a site of the order's company." }])
+    if (!site || site.companyId !== order.companyId) throw new ValidationError("Not a site of the order's company.", [{ path: 'body/siteId', ...inWords("Expected a site of the order's company.", 'Scegli uno stabilimento della società dell’ordine.') }], 'Non è uno stabilimento della società dell’ordine.')
     assertMayPlan(context, { companyId: order.companyId, siteId, partyId: order.partyId }, 'Sales order') // owb- (S3 ss1): plan OR manage
-    if (order.status === 'CANCELLED' || order.status === 'CLOSED') throw new InvalidStateError(`The sales order is ${order.status}; nothing more ships for it.`)
+    if (order.status === 'CANCELLED' || order.status === 'CLOSED') throw new InvalidStateError(`The sales order is ${order.status}; nothing more ships for it.`, 'L’ordine è chiuso o annullato: non si spedisce più nulla.')
     // W2b-5 (B-W2b-281): the database refuses a shipment of an order that waits for a yes; say it in words first.
-    if (order.status === 'PENDING_APPROVAL') throw new InvalidStateError('The sales order waits for a yes; nothing ships for it until it is confirmed.')
+    if (order.status === 'PENDING_APPROVAL') throw new InvalidStateError('The sales order waits for a yes; nothing ships for it until it is confirmed.', 'L’ordine aspetta un sì: non si spedisce nulla finché non è confermato.')
     // owr-s3-1 (Deliver directly, design § 5h, walk 32): the brand put its own customer's delivery name and address on the order
     // (OrderDeliverTo; the only thing of its book the factory reads): the goods go there, unless the office names another address.
     const direct = body.shipToAddressId ? null : await openDeliveryOfOrder(client, order.id)
@@ -895,9 +895,9 @@ export async function updateShipment(caller: CommandCaller, shipmentId: string, 
     // owb- (S3 ss1): a shipment to our warehouse first keeps the warehouse's address (its leg names that warehouse).
     if (body.shipToAddressId && (await legOf(tools.tx, current.id))) refusedLeg('LEG_ADDRESS')
     if (delivery) {
-      if (current.status !== 'DRAFT' && current.status !== 'PACKED') throw new InvalidStateError(`The shipment is ${current.status}; its delivery details change only until it leaves.`)
+      if (current.status !== 'DRAFT' && current.status !== 'PACKED') throw new InvalidStateError(`The shipment is ${current.status}; its delivery details change only until it leaves.`, 'I dati di consegna si cambiano solo finché la spedizione non è partita.')
       const facts = await shipmentFacts(tools.tx, current.id)
-      if (facts.parcels.some((parcel) => parcel.labelled) || facts.liveDdts > 0) throw new InvalidStateError('A carrier label or a DDT names these delivery details: void the labels and cancel the DDT first.')
+      if (facts.parcels.some((parcel) => parcel.labelled) || facts.liveDdts > 0) throw new InvalidStateError('A carrier label or a DDT names these delivery details: void the labels and cancel the DDT first.', 'Un’etichetta del corriere o un DDT riporta questi dati di consegna: prima annulla le etichette e il DDT.')
     }
     const mode = body.transportMode !== undefined ? transportModeProblems(current.status) : []
     if (mode.length > 0) throw new InvalidStateError(mode.join(' '))

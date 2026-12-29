@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { finishRefusalPath, phoneBeganWords, planBoxes, serialNeeds, serialPlan, serialsNeededWords, weightsNeededWords, type FinishPiece, type FinishRefusalCode, type FinishTransport } from '@nexus/factory-domain/shipping/finish/rules'
 import { arrangementProblems, arrangeRefusal } from '@nexus/factory-domain/shipping/own-transport/rules'
@@ -64,7 +64,7 @@ export async function putInBoxes(tools: CommandTools, shipment: ShipmentHeader, 
   // A cell's lines are locked in one order for the whole press, before the first is moved.
   await lockCells(tx, tenantOf(tools.context), lines.map((line) => line.workOrderSizeId))
   const boxes = asked ?? (parcels.length > 0 ? parcels.map((parcel) => ({ parcelId: parcel.id })) : [{}])
-  for (const box of boxes) if (box.parcelId && !parcels.some((parcel) => parcel.id === box.parcelId)) finishRefused('EMPTY_BOX', 'A box of this shipment is gone meanwhile: look at it again.')
+  for (const box of boxes) if (box.parcelId && !parcels.some((parcel) => parcel.id === box.parcelId)) finishRefused('EMPTY_BOX', said('A box of this shipment is gone meanwhile: look at it again.', 'Una scatola di questa spedizione non c’è più: guardala di nuovo.'))
   const plan = planBoxes(
     piecesOf(lines),
     boxes.map((box) => ({
@@ -137,8 +137,8 @@ export async function weighBoxes(tools: CommandTools, shipment: ShipmentHeader, 
   if (!asked) return
   const { lines, parcels } = await readContents(tools.tx, shipment.id)
   for (const box of asked) {
-    if (!box.parcelId) finishRefused('NOT_IN_A_BOX', 'Say which box: a new one is made at the packing.')
-    if (box.contents !== undefined && !sameContents(box.contents, countOf(lines.filter((line) => line.parcelId === box.parcelId)))) finishRefused('PACKED_ALREADY', 'What lies in the boxes is said at the packing, not here.')
+    if (!box.parcelId) finishRefused('NOT_IN_A_BOX', said('Say which box: a new one is made at the packing.', 'Indica quale scatola: una nuova si fa all’imballaggio.'))
+    if (box.contents !== undefined && !sameContents(box.contents, countOf(lines.filter((line) => line.parcelId === box.parcelId)))) finishRefused('PACKED_ALREADY', said('What lies in the boxes is said at the packing, not here.', 'Che cosa c’è nelle scatole si dice all’imballaggio, non qui.'))
     if (box.grossWeightKg === undefined || parcels.find((parcel) => parcel.id === box.parcelId)?.grossWeightKg?.equals(box.grossWeightKg)) continue
     await changeParcelInCommand(tools, shipment, box.parcelId, { grossWeightKg: box.grossWeightKg })
   }

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
@@ -423,7 +423,7 @@ export async function closeDay(files: FilesRuntime, caller: CommandCaller, body:
   const today = businessDate(serverClock.now(), site.timeZone)
   const day = dayAsked(body.day, today)
   const asked = body.carrierCodes ? [...new Set(body.carrierCodes.map((code) => code.trim()))] : null
-  if (asked && asked.length === 0) throw new ValidationError('Name at least one carrier, or none for every carrier.', [{ path: 'body/carrierCodes', message: 'At least one carrier.' }])
+  if (asked && asked.length === 0) throw new ValidationError('Name at least one carrier, or none for every carrier.', [{ path: 'body/carrierCodes', ...inWords('At least one carrier.', 'Almeno un corriere.') }], 'Indica almeno un corriere, oppure nessuno per averli tutti.')
   const carriers = asked ?? (await caller.withClient(async (db) => (await readDay(db, site, day, today)).filter((facts) => closeRefusal(facts) === null).map((facts) => facts.carrierCode)))
   const outcomes: SheetOutcome[] = []
   for (const carrierCode of carriers) outcomes.push(await closeSheet(files, caller, { site, carrierCode, day, bySystem: false, idempotencyKey }))

@@ -65,7 +65,7 @@ describe('switching a site (LOG-035)', () => {
     expect(goLiveRefusal(null, [])?.code).toBe('NO_SETTINGS')
     expect(goLiveRefusal({ testMode: false }, [])?.code).toBe('ALREADY_LIVE')
     const noAccount = goLiveRefusal({ testMode: true }, [{ path: 'account', message: 'This company has no Sendcloud connection.' }])
-    expect(noAccount).toEqual({ code: 'NO_CARRIER_ACCOUNT', message: "Live labels need the company's own Sendcloud connection: This company has no Sendcloud connection." })
+    expect(noAccount).toMatchObject({ code: 'NO_CARRIER_ACCOUNT', message: "Live labels need the company's own Sendcloud connection: This company has no Sendcloud connection." })
     expect(goLiveRefusal({ testMode: true }, [])).toBeNull()
   })
 

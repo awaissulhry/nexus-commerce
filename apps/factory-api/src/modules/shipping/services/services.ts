@@ -1,4 +1,4 @@
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { serviceCodeProblem } from '@nexus/factory-domain/shipping/carrier-accounts/rules'
 import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
@@ -56,7 +56,7 @@ export interface ServicesBody {
 export async function setServices(caller: CommandCaller, shipmentId: string, body: ServicesBody, idempotencyKey?: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   const sent = (['serviceCode', 'express', 'dutyPayer', 'paperless'] as const).some((field) => body[field] !== undefined) || body.customerDefaults === true
-  if (!sent) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send a service, express, who pays the duties, paperless trade or the customer’s defaults.' }])
+  if (!sent) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send a service, express, who pays the duties, paperless trade or the customer’s defaults.', 'Indica un servizio, espresso, chi paga i dazi, i documenti elettronici o i valori del cliente.') }], 'Non c’è nulla da cambiare.')
   const service = serviceCodeProblem(body.serviceCode, 'body/serviceCode')
   if (service) throw new ValidationError(service.message, [service])
 
@@ -68,8 +68,8 @@ export async function setServices(caller: CommandCaller, shipmentId: string, bod
     let serviceCode = body.serviceCode === undefined ? current.serviceCode : body.serviceCode === null ? null : body.serviceCode.trim()
     if (body.customerDefaults) {
       const customer = read.facts.customer
-      if (transportBy !== 'CARRIER') throw refusedFor('NOT_CARRIER', 'The goods do not travel with a carrier (our own van or the customer collects): the customer’s carrier does not apply.')
-      if (!customer?.carrierCode) throw refusedFor('NO_CUSTOMER_CARRIER', `${customer?.name ?? 'The customer'} has no carrier of its own on file (its preferred carrier): choose the carrier here.`)
+      if (transportBy !== 'CARRIER') throw refusedFor('NOT_CARRIER', said('The goods do not travel with a carrier (our own van or the customer collects): the customer’s carrier does not apply.', 'La merce non viaggia con un corriere (va con il nostro furgone o la ritira il cliente): il corriere del cliente non conta.'))
+      if (!customer?.carrierCode) throw refusedFor('NO_CUSTOMER_CARRIER', said(`${customer?.name ?? 'The customer'} has no carrier of its own on file (its preferred carrier): choose the carrier here.`, 'Il cliente non ha un corriere suo registrato: scegli qui il corriere.'))
       carrierCode = customer.carrierCode
       if (body.serviceCode === undefined) serviceCode = customer.defaultService ?? (carrierCode === current.carrierCode ? current.serviceCode : null)
     }

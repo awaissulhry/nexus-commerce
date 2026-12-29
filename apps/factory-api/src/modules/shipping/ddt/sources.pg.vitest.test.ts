@@ -318,9 +318,9 @@ describe('a subcontract kit on conto lavorazione (WORK_ON_ACCOUNT; SCM-140)', ()
     await admin(`UPDATE "SubcontractOrder" SET status = 'ISSUED', "issuedAt" = now(), "issuedById" = $2, version = version + 1 WHERE id = $1`, [order(), A.actor])
     const preview = await ok('warehouse', 'POST', sourceUrl('SubcontractOrder', order(), 'ddt/preview'), TYPED)
     expect(preview.goods).toEqual([expect.objectContaining({ sourceLineId: subcontractA.kitLineId, held: 'Kit line 10 is not sent yet: its transfer to the workshop comes first.' })])
-    expect(preview.problems).toEqual([{ path: 'source/lines', message: 'Nothing of subcontract order SEED-SC-0001 may travel now: Kit line 10 is not sent yet: its transfer to the workshop comes first.' }])
+    expect(preview.problems).toMatchObject([{ path: 'source/lines', message: 'Nothing of subcontract order SEED-SC-0001 may travel now: Kit line 10 is not sent yet: its transfer to the workshop comes first.' }])
     expect(preview.draft.reason).toBe('WORK_ON_ACCOUNT')
-    expect((await refused('warehouse', 'POST', sourceUrl('SubcontractOrder', order()), TYPED, 400)).issues).toEqual(preview.problems)
+    expect((await refused('warehouse', 'POST', sourceUrl('SubcontractOrder', order()), TYPED, 400)).issues).toMatchObject(preview.problems)
   })
 
   it("issues inside the kit send's own command (B-W2a-25): the transfer, the line SENT, then the DDT; the line names it", async () => {
@@ -358,7 +358,7 @@ describe('a subcontract kit on conto lavorazione (WORK_ON_ACCOUNT; SCM-140)', ()
   it('a kit line on a live DDT is refused by line (400), in words', async () => {
     const preview = await ok('warehouse', 'POST', sourceUrl('SubcontractOrder', order(), 'ddt/preview'), { ...TYPED, lineIds: [subcontractA.kitLineId] })
     expect(preview.goods[0].liveDdt).toEqual({ id: S.kitDdt, number: expect.any(String) })
-    expect(preview.problems).toEqual([{ path: 'body/lineIds/0', message: `Line 10 travels with DDT ${preview.goods[0].liveDdt.number} already.` }])
+    expect(preview.problems).toMatchObject([{ path: 'body/lineIds/0', message: `Line 10 travels with DDT ${preview.goods[0].liveDdt.number} already.` }])
   })
 })
 

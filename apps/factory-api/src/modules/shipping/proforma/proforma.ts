@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -51,7 +51,7 @@ async function factsFor(caller: CommandCaller, recordType: ProformaRecordType, r
   const facts = await caller.withClient((db) => proformaFactsOf(db, recordType, recordId, asked))
   const scope = { companyId: facts.companyId, partyId: facts.partyId, ...(facts.siteId ? { siteId: facts.siteId } : {}) }
   if (!can(actorOf(context), SHIPPING_PROFORMA_ISSUE, scope)) throw holds(actorOf(context), SHIPPING_PROFORMA_ISSUE) ? new NotFoundError(PROFORMA_GONE[recordType]) : new ForbiddenError()
-  if (!holds(actorOf(context), 'money.price')) throw new ForbiddenError('A proforma shows prices: it needs the price grain.')
+  if (!holds(actorOf(context), 'money.price')) throw new ForbiddenError('A proforma shows prices: it needs the price grain.', 'Una proforma mostra i prezzi: serve il diritto di vederli.')
   return { context, facts }
 }
 
@@ -118,7 +118,7 @@ export async function makeProforma(files: FilesRuntime, caller: CommandCaller, b
   if (problems.length > 0) throw refused(problems.join(' '))
   const company = await companyLegalOf(caller, facts.companyId, { partyId: facts.partyId })
   const letterhead = legalProblems(company)
-  if (letterhead.length > 0) throw refused(letterhead.length === 1 ? letterhead[0]!.message : "The company's letterhead is not complete: the proforma cannot be printed.")
+  if (letterhead.length > 0) throw refused(letterhead.length === 1 ? letterhead[0]!.message : said("The company's letterhead is not complete: the proforma cannot be printed.", 'La carta intestata della società non è completa: la proforma non si può stampare.'))
   const language = body.language ?? facts.source.language
   const date = await caller.withClient((db) => companyDay(db, facts.companyId, serverClock.now()))
 

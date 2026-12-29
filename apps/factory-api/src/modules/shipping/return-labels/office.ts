@@ -1,6 +1,6 @@
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import type { FastifyRequest } from 'fastify'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
@@ -92,10 +92,10 @@ export interface MakeBody {
 /** POST: a return label made (see above). Answers the labels and, for a link to pass on, its address once. */
 export async function makeReturnLabel(runtime: { readonly carrier: CarrierRuntime; readonly files: FilesRuntime }, request: FastifyRequest, returnId: string, body: MakeBody, idempotencyKey?: string) {
   const { context, rma: header } = await officeReturn(request, returnId, SALES_RETURNS_MANAGE)
-  if (body.shipmentId !== undefined && !isUuid(body.shipmentId)) throw new ValidationError('Choose a shipment of the return\'s order.', [{ path: 'body/shipmentId', message: 'Not a shipment of the return\'s order.' }])
+  if (body.shipmentId !== undefined && !isUuid(body.shipmentId)) throw new ValidationError('Choose a shipment of the return\'s order.', [{ path: 'body/shipmentId', ...inWords('Not a shipment of the return\'s order.', 'Non è una spedizione dell’ordine del reso.') }], 'Scegli una spedizione dell’ordine del reso.')
   const rma = (await request.withClient((db) => readReturn(db, header.id)))!
   const facts = await request.withClient((db) => labelFactsOf(db, rma, body.shipmentId))
-  if (body.shipmentId !== undefined && facts.shipment === null) throw new ValidationError('Choose a shipment of the return\'s order.', [{ path: 'body/shipmentId', message: 'Not a shipment of the return\'s order that left us.' }])
+  if (body.shipmentId !== undefined && facts.shipment === null) throw new ValidationError('Choose a shipment of the return\'s order.', [{ path: 'body/shipmentId', ...inWords('Not a shipment of the return\'s order that left us.', 'Non è una spedizione dell’ordine del reso che è già partita da noi.') }], 'Scegli una spedizione dell’ordine del reso.')
   if (facts.held) refused(facts.held)
   let url: string | null = null
   if (body.mode === 'LABEL') {
@@ -117,7 +117,7 @@ async function offerByLink(request: FastifyRequest, actorId: string, tenantId: s
   const send = body.send !== false
   const all = await recipientsOf(request, rma.partyId)
   const unknown = (body.contactIds ?? []).filter((id) => !all.some((recipient) => recipient.contactId === id))
-  if (unknown.length > 0) throw new ValidationError('Choose among the customer\'s orders contacts.', [{ path: 'body/contactIds', message: 'One of these is not an active orders contact of the customer with an e-mail address.' }])
+  if (unknown.length > 0) throw new ValidationError('Choose among the customer\'s orders contacts.', [{ path: 'body/contactIds', ...inWords('One of these is not an active orders contact of the customer with an e-mail address.', 'Uno di questi non è un contatto attivo per gli ordini con un indirizzo e-mail.') }], 'Scegli tra i contatti per gli ordini del cliente.')
   const to = send ? (body.contactIds && body.contactIds.length > 0 ? all.filter((recipient) => body.contactIds!.includes(recipient.contactId)) : all) : []
   if (send && to.length === 0) refused('NO_RECIPIENT')
   const words = await request.withClient(async (db) => {
@@ -136,7 +136,7 @@ async function offerByLink(request: FastifyRequest, actorId: string, tenantId: s
     const expiresAt = new Date(now.getTime() + RETURN_LABEL_LINK.expiryDays * 86_400_000)
     const suppressed = await suppressedAmong(tx, to.map((recipient) => recipient.email))
     const going = to.filter((recipient) => !suppressed.has(recipient.email))
-    if (send && going.length === 0) refused('NO_RECIPIENT', 'Every address of the customer\'s orders contacts bounced or complained (it is suppressed): correct it, or pass the link on.')
+    if (send && going.length === 0) refused('NO_RECIPIENT', 'Every address of the customer\'s orders contacts bounced or complained (it is suppressed): correct it, or pass the link on.', 'Tutti gli indirizzi dei contatti per gli ordini del cliente sono bloccati, perché le e-mail tornano indietro: correggili, oppure passa tu il link.')
     await tx.oneOffLink.createMany({
       data: [
         {

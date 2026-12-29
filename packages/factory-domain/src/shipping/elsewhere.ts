@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { said, saidAlways, type Issue } from '../core/errors'
 import { businessDate, type BusinessDate } from '../core/time'
 
 /**
@@ -63,14 +63,14 @@ export const elsewhereRefusalPath = (code: ElsewhereRefusalCode): string => `ref
 
 /** The words of each refusal (English; the screens word the code themselves). R-10: DDT_NUMBER_USED names no customer. */
 export const ELSEWHERE_WORDS: Readonly<Record<Exclude<ElsewhereRefusalCode, 'NEXUS_DDT'>, string>> = Object.freeze({
-  HELD: 'The customer is on hold: only a person who may release holds records a shipment made elsewhere now, with the reason.',
-  REASON_REQUIRED: 'The customer is on hold: say why the goods were let go anyway.',
-  DDT_NUMBER_USED: 'That DDT number and date are already recorded.',
+  HELD: saidAlways('The customer is on hold: only a person who may release holds records a shipment made elsewhere now, with the reason.', 'Il cliente è bloccato: ora una spedizione fatta altrove la registra solo chi può togliere i blocchi, scrivendo perché.'),
+  REASON_REQUIRED: saidAlways('The customer is on hold: say why the goods were let go anyway.', 'Il cliente è bloccato: scrivi perché la merce è partita lo stesso.'),
+  DDT_NUMBER_USED: saidAlways('That DDT number and date are already recorded.', 'Quel numero di DDT con quella data è già registrato.'),
 })
 
 /** 409 words for a Nexus DDT of a shipment made elsewhere (no second fiscal number). */
 export const nexusDdtWords = (paper: { readonly number: string } | null): string =>
-  paper ? `This shipment left with paper DDT n. ${paper.number}: Nexus issues no DDT of it.` : 'This shipment left with an immediate invoice instead of a DDT: Nexus issues no DDT of it.'
+  paper ? said(`This shipment left with paper DDT n. ${paper.number}: Nexus issues no DDT of it.`, `Questa spedizione è partita con il DDT di carta n. ${paper.number}: Nexus non ne emette un altro.`) : said('This shipment left with an immediate invoice instead of a DDT: Nexus issues no DDT of it.', 'Questa spedizione è partita con una fattura immediata al posto del DDT: Nexus non ne emette uno.')
 
 /** A cell's quality release, as these rules read it. */
 export interface ReleaseAt {
@@ -141,31 +141,31 @@ export function elsewhereProblems(input: ElsewhereInput, now: Date, at = 'body')
   const problems: ElsewhereProblem[] = []
   const push = (code: ElsewhereProblemCode, path: string, message: string) => problems.push({ code, path, message })
   const left = Date.parse(input.shippedAt)
-  if (input.cells.length === 0) push('NO_LINES', `${at}/lines`, 'Name the garments that left.')
+  if (input.cells.length === 0) push('NO_LINES', `${at}/lines`, said('Name the garments that left.', 'Indica i capi che sono partiti.'))
   if (!Number.isFinite(left)) {
-    push('FUTURE', `${at}/shippedAt`, 'Say when the goods left.')
+    push('FUTURE', `${at}/shippedAt`, said('Say when the goods left.', 'Indica quando è partita la merce.'))
   } else {
-    if (left > now.getTime() + ELSEWHERE_LIMITS.futureSkewMs) push('FUTURE', `${at}/shippedAt`, 'The goods cannot have left in the future.')
-    if (left < now.getTime() - ELSEWHERE_LIMITS.daysBack * DAY_MS) push('TOO_OLD', `${at}/shippedAt`, `A shipment made elsewhere is recorded at most ${ELSEWHERE_LIMITS.daysBack} days after it left.`)
+    if (left > now.getTime() + ELSEWHERE_LIMITS.futureSkewMs) push('FUTURE', `${at}/shippedAt`, said('The goods cannot have left in the future.', 'La merce non può essere partita nel futuro.'))
+    if (left < now.getTime() - ELSEWHERE_LIMITS.daysBack * DAY_MS) push('TOO_OLD', `${at}/shippedAt`, said(`A shipment made elsewhere is recorded at most ${ELSEWHERE_LIMITS.daysBack} days after it left.`, `Una spedizione fatta altrove si registra al massimo ${ELSEWHERE_LIMITS.daysBack} giorni dopo la partenza.`))
   }
   input.cells.forEach((cell, index) => {
     const path = `${at}/lines/${index}`
     // owr-ov-d (BLOCKS D45): a batch style's garments beyond their releases are a warning of the release cap (SHIP_UNRELEASED),
     // not a field problem; with no release covering them there is no release day to compare (BEFORE_RELEASE only with one).
     if (cell.quantity > cell.shippable) {
-      if (cell.serialTracked) push('NOT_RELEASED', `${path}/quantity`, `Only released garments ship: ${cell.label} has ${cell.shippable} released and on no shipment.`)
+      if (cell.serialTracked) push('NOT_RELEASED', `${path}/quantity`, said(`Only released garments ship: ${cell.label} has ${cell.shippable} released and on no shipment.`, `Si spediscono solo i capi rilasciati: di ${cell.label} ce ne sono ${cell.shippable} rilasciati e su nessuna spedizione.`))
     } else if (cell.releasedAt === null) {
-      if (cell.serialTracked) push('NOT_RELEASED', `${path}/quantity`, `Only released garments ship: ${cell.label} is not released.`)
-    } else if (Number.isFinite(left) && left < Date.parse(cell.releasedAt)) push('BEFORE_RELEASE', `${at}/shippedAt`, `${cell.label} was released on ${cell.releasedAt.slice(0, 10)}: the goods cannot have left before.`)
-    if (cell.serialTracked && cell.serials !== cell.quantity) push('SERIALS', `${path}/serials`, `${cell.label} is serial-tracked: name the serial of each garment (${cell.serials} of ${cell.quantity}).`)
+      if (cell.serialTracked) push('NOT_RELEASED', `${path}/quantity`, said(`Only released garments ship: ${cell.label} is not released.`, `Si spediscono solo i capi rilasciati: ${cell.label} non lo è.`))
+    } else if (Number.isFinite(left) && left < Date.parse(cell.releasedAt)) push('BEFORE_RELEASE', `${at}/shippedAt`, said(`${cell.label} was released on ${cell.releasedAt.slice(0, 10)}: the goods cannot have left before.`, `${cell.label} è stato rilasciato il ${cell.releasedAt.slice(0, 10)}: la merce non può essere partita prima.`))
+    if (cell.serialTracked && cell.serials !== cell.quantity) push('SERIALS', `${path}/serials`, said(`${cell.label} is serial-tracked: name the serial of each garment (${cell.serials} of ${cell.quantity}).`, `${cell.label}: ogni capo ha un numero. Indica il numero di ciascuno (${cell.serials} di ${cell.quantity}).`))
   })
   const ddt = input.externalDdt
   if (ddt === null) {
-    if (input.ddtRequired) push('DDT_REQUIRED', `${at}/externalDdt`, 'Type the number and date of the paper DDT that went with the goods, or say that an immediate invoice travelled instead.')
+    if (input.ddtRequired) push('DDT_REQUIRED', `${at}/externalDdt`, said('Type the number and date of the paper DDT that went with the goods, or say that an immediate invoice travelled instead.', 'Scrivi il numero e la data del DDT di carta che è andato con la merce, oppure di’ che con lei è andata una fattura immediata.'))
   } else {
     const number = paperDdtNumber(ddt.number)
-    if (number.length === 0 || number.length > ELSEWHERE_LIMITS.ddtNumber || !oneLine(number)) push('DDT_NUMBER', `${at}/externalDdt/number`, `A paper DDT number is 1 to ${ELSEWHERE_LIMITS.ddtNumber} characters on one line, as printed.`)
-    if (Number.isFinite(left) && ddt.date > leftOn(input.shippedAt, input.zone)) push('DDT_AFTER_LEFT', `${at}/externalDdt/date`, 'The paper DDT is dated on or before the day the goods left.')
+    if (number.length === 0 || number.length > ELSEWHERE_LIMITS.ddtNumber || !oneLine(number)) push('DDT_NUMBER', `${at}/externalDdt/number`, said(`A paper DDT number is 1 to ${ELSEWHERE_LIMITS.ddtNumber} characters on one line, as printed.`, `Il numero di un DDT di carta ha da 1 a ${ELSEWHERE_LIMITS.ddtNumber} caratteri su una riga, come è stampato.`))
+    if (Number.isFinite(left) && ddt.date > leftOn(input.shippedAt, input.zone)) push('DDT_AFTER_LEFT', `${at}/externalDdt/date`, said('The paper DDT is dated on or before the day the goods left.', 'Il DDT di carta ha la data del giorno della partenza, o di un giorno prima.'))
   }
   return problems
 }

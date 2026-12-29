@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { said, saidAlways, inWords, type Issue } from '../core/errors'
 import { fitsDecimal } from '../core/money'
 // owr-ov-d (BLOCKS D22, D45): the release cap of a batch style as a warning of the override kit.
 import type { CheckResult } from '../core/overrides'
@@ -114,7 +114,7 @@ export interface LineShipment {
 }
 
 /** B-OP-040: the words of a cell the caller cannot use, the same as an unknown id's (another customer's garments are never named). */
-export const NOT_A_CELL = 'Not a work order cell.'
+export const NOT_A_CELL = saidAlways('Not a work order cell.', 'Non è una riga di un ordine di lavoro.')
 
 /** B-OP-040: the orders a shipment carries now: its lines' orders, the first order first (one, before any line of another order). */
 export const ordersOn = (shipment: Pick<LineShipment, 'salesOrderId' | 'salesOrderIds'>): readonly string[] => (shipment.salesOrderIds && shipment.salesOrderIds.length > 0 ? shipment.salesOrderIds : [shipment.salesOrderId])
@@ -127,8 +127,8 @@ export const ordersOn = (shipment: Pick<LineShipment, 'salesOrderId' | 'salesOrd
  */
 export function lineProblems(shipment: LineShipment, cell: LineCell, quantity: number, at: string, /* B-OP-040 */ joining?: readonly string[]): Issue[] {
   const problems: Issue[] = []
-  if (shipment.status !== 'DRAFT') problems.push({ path: at, message: `The shipment is ${shipment.status}; its lines change only while it is a DRAFT.` })
-  if (!Number.isSafeInteger(quantity) || quantity < 1) problems.push({ path: `${at}/quantity`, message: 'A line ships at least one garment.' })
+  if (shipment.status !== 'DRAFT') problems.push({ path: at, ...inWords(`The shipment is ${shipment.status}; its lines change only while it is a DRAFT.`, 'Le righe si cambiano solo finché la spedizione non è imballata.') })
+  if (!Number.isSafeInteger(quantity) || quantity < 1) problems.push({ path: `${at}/quantity`, ...inWords('A line ships at least one garment.', 'Una riga spedisce almeno un capo.') })
   // B-OP-040 (N6): another customer's garments are never named (the line's FK carries the party too); another order of
   // the customer joins only as joinProblems allows (B-OP-047: N6 is on, the real reasons alone).
   if (cell.partyId !== shipment.partyId) {
@@ -136,12 +136,12 @@ export function lineProblems(shipment: LineShipment, cell: LineCell, quantity: n
     return problems
   }
   if (!ordersOn(shipment).includes(cell.salesOrderId)) {
-    const words = joining ?? ["These garments are not of the shipment's sales order."]
+    const words = joining ?? [said("These garments are not of the shipment's sales order.", 'Questi capi non sono dell’ordine di questa spedizione.')]
     for (const message of words) problems.push({ path: `${at}/workOrderSizeId`, message })
     if (words.length > 0) return problems
   }
   if (cell.siteId !== shipment.siteId) {
-    problems.push({ path: `${at}/workOrderSizeId`, message: 'These garments are made at another site; a shipment sends the goods of its own site.' })
+    problems.push({ path: `${at}/workOrderSizeId`, ...inWords('These garments are made at another site; a shipment sends the goods of its own site.', 'Questi capi si fanno in un altro stabilimento; una spedizione manda la merce del suo.') })
   }
   return problems
 }
@@ -306,8 +306,8 @@ export interface PackLine {
 
 /** A new quantity for a line (the office): from 1, never below the serials it holds. */
 export function lineQuantityProblems(line: PackLine, quantity: number): string[] {
-  if (!Number.isSafeInteger(quantity) || quantity < 1) return ['A line ships at least one garment; remove it instead.']
-  if (quantity < line.serials) return [`The line holds ${line.serials} serial(s); unpack ${line.serials - quantity} of them first.`]
+  if (!Number.isSafeInteger(quantity) || quantity < 1) return [said('A line ships at least one garment; remove it instead.', 'Una riga spedisce almeno un capo: toglila, invece.')]
+  if (quantity < line.serials) return [said(`The line holds ${line.serials} serial(s); unpack ${line.serials - quantity} of them first.`, `Capi con un numero su questa riga: ${line.serials}. Prima tirane fuori ${line.serials - quantity}.`)]
   return []
 }
 
@@ -332,12 +332,12 @@ export type PlacementResult = { readonly ok: true; readonly placement: Placement
 
 export function placementOf(line: PackLine, parcelId: string | null, quantity: number, lines: readonly PackLine[]): PlacementResult {
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > line.quantity) {
-    return { ok: false, problem: `Move from 1 to ${line.quantity} garment(s) of this line.` }
+    return { ok: false, problem: said(`Move from 1 to ${line.quantity} garment(s) of this line.`, `Di questa riga si spostano da 1 a ${line.quantity} capi.`) }
   }
   if (line.parcelId === parcelId) return { ok: true, placement: { kind: 'none' } }
   const whole = quantity === line.quantity
   if (!whole && line.serials > 0) {
-    return { ok: false, problem: `The line holds ${line.serials} serial(s): move it whole, or unpack its serials and pack them one by one.` }
+    return { ok: false, problem: said(`The line holds ${line.serials} serial(s): move it whole, or unpack its serials and pack them one by one.`, `Capi con un numero su questa riga: ${line.serials}. Spostala tutta, oppure tirali fuori e imballali uno per uno.`) }
   }
   const target = lines.find((other) => other.id !== line.id && other.workOrderSizeId === line.workOrderSizeId && other.parcelId === parcelId)
   if (target) {
@@ -363,10 +363,10 @@ const positive = (value: string, precision: number, scale: number): boolean => f
 export function parcelMeasureProblems(measures: ParcelMeasures, at = 'body'): Issue[] {
   const problems: Issue[] = []
   const weight = measures.grossWeightKg
-  if (weight !== null && weight !== undefined && !positive(weight, 18, 4)) problems.push({ path: `${at}/grossWeightKg`, message: 'Expected a weight in kilograms above 0, with at most 4 decimals.' })
+  if (weight !== null && weight !== undefined && !positive(weight, 18, 4)) problems.push({ path: `${at}/grossWeightKg`, ...inWords('Expected a weight in kilograms above 0, with at most 4 decimals.', 'Serve un peso in chilogrammi sopra 0, con al massimo 4 decimali.') })
   for (const key of ['lengthCm', 'widthCm', 'heightCm'] as const) {
     const value = measures[key]
-    if (value !== null && value !== undefined && !positive(value, 10, 2)) problems.push({ path: `${at}/${key}`, message: 'Expected centimetres above 0, with at most 2 decimals.' })
+    if (value !== null && value !== undefined && !positive(value, 10, 2)) problems.push({ path: `${at}/${key}`, ...inWords('Expected centimetres above 0, with at most 2 decimals.', 'Servono centimetri sopra 0, con al massimo 2 decimali.') })
   }
   return problems
 }
@@ -453,12 +453,12 @@ export const HAND_OVER_LIMITS = Object.freeze({ futureSkewMs: 5 * 60_000, pastDa
 export function handOverTimeProblems(at: Date, facts: { readonly now: Date; readonly packedAt: Date | null; readonly ddtIssuedAt: Date | null; readonly reason: string | null | undefined }): Issue[] {
   const problems: Issue[] = []
   const reason = (facts.reason ?? '').trim()
-  if (at.getTime() > facts.now.getTime() + HAND_OVER_LIMITS.futureSkewMs) problems.push({ path: 'body/shippedAt', message: 'The time is in the future.' })
-  else if (at.getTime() < facts.now.getTime() - HAND_OVER_LIMITS.pastDays * 86_400_000) problems.push({ path: 'body/shippedAt', message: `At most ${HAND_OVER_LIMITS.pastDays} days back.` })
-  else if (facts.packedAt && at.getTime() < facts.packedAt.getTime()) problems.push({ path: 'body/shippedAt', message: 'The time is before the goods were packed.' })
-  else if (facts.ddtIssuedAt && at.getTime() < facts.ddtIssuedAt.getTime()) problems.push({ path: 'body/shippedAt', message: 'The time is before the DDT was issued.' })
-  if (reason.length > HAND_OVER_LIMITS.reasonMax) problems.push({ path: 'body/reason', message: `A reason is at most ${HAND_OVER_LIMITS.reasonMax} characters.` })
-  else if (facts.now.getTime() - at.getTime() > HAND_OVER_LIMITS.reasonAfterMs && reason.length < HAND_OVER_LIMITS.reasonMin) problems.push({ path: 'body/reason', message: 'Say why the goods are recorded as handed over at another time (3 to 500 characters).' })
+  if (at.getTime() > facts.now.getTime() + HAND_OVER_LIMITS.futureSkewMs) problems.push({ path: 'body/shippedAt', ...inWords('The time is in the future.', 'L’ora è nel futuro.') })
+  else if (at.getTime() < facts.now.getTime() - HAND_OVER_LIMITS.pastDays * 86_400_000) problems.push({ path: 'body/shippedAt', ...inWords(`At most ${HAND_OVER_LIMITS.pastDays} days back.`, `Al massimo ${HAND_OVER_LIMITS.pastDays} giorni indietro.`) })
+  else if (facts.packedAt && at.getTime() < facts.packedAt.getTime()) problems.push({ path: 'body/shippedAt', ...inWords('The time is before the goods were packed.', 'L’ora è prima dell’imballaggio della merce.') })
+  else if (facts.ddtIssuedAt && at.getTime() < facts.ddtIssuedAt.getTime()) problems.push({ path: 'body/shippedAt', ...inWords('The time is before the DDT was issued.', 'L’ora è prima dell’emissione del DDT.') })
+  if (reason.length > HAND_OVER_LIMITS.reasonMax) problems.push({ path: 'body/reason', ...inWords(`A reason is at most ${HAND_OVER_LIMITS.reasonMax} characters.`, `Il motivo ha al massimo ${HAND_OVER_LIMITS.reasonMax} caratteri.`) })
+  else if (facts.now.getTime() - at.getTime() > HAND_OVER_LIMITS.reasonAfterMs && reason.length < HAND_OVER_LIMITS.reasonMin) problems.push({ path: 'body/reason', ...inWords('Say why the goods are recorded as handed over at another time (3 to 500 characters).', 'Scrivi perché la merce risulta consegnata al corriere in un altro momento (da 3 a 500 caratteri).') })
   return problems
 }
 // ── end B-OS-014 ──
@@ -499,7 +499,7 @@ export const isPackable = (status: ShipmentStatus): boolean => status === 'DRAFT
  * only once the label is voided (empty: the parcel is not labelled).
  */
 export function labelledParcelProblems(parcel: { readonly seq: number; readonly labelled: boolean } | null | undefined): string[] {
-  return parcel?.labelled ? [`Parcel ${parcel.seq} has a carrier label: void the label first (it was bought for this weight, size and contents).`] : []
+  return parcel?.labelled ? [said(`Parcel ${parcel.seq} has a carrier label: void the label first (it was bought for this weight, size and contents).`, `Il collo ${parcel.seq} ha un’etichetta del corriere: prima annullala (è comprata per questo peso, queste misure e questo contenuto).`)] : []
 }
 
 /**
@@ -507,10 +507,10 @@ export function labelledParcelProblems(parcel: { readonly seq: number; readonly 
  * labelled parcel keeps them until its label is voided.
  */
 export function parcelChangeProblems(status: ShipmentStatus, measures: ParcelMeasures, parcel?: { readonly seq: number; readonly labelled: boolean } | null): string[] {
-  if (status !== 'DRAFT' && status !== 'PACKED') return [`The shipment is ${status}; its parcels change only until it leaves.`]
+  if (status !== 'DRAFT' && status !== 'PACKED') return [said(`The shipment is ${status}; its parcels change only until it leaves.`, 'I colli si cambiano solo finché la spedizione non è partita.')]
   const labelled = labelledParcelProblems(parcel)
   if (labelled.length > 0) return labelled
-  if (status === 'PACKED' && measures.grossWeightKg === null) return ['The shipment is PACKED: every parcel keeps a weight (unpack it first).']
+  if (status === 'PACKED' && measures.grossWeightKg === null) return [said('The shipment is PACKED: every parcel keeps a weight (unpack it first).', 'La spedizione è imballata: ogni collo tiene un peso (prima riaprila).')]
   return []
 }
 

@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { businessDate, businessDayStart } from '../../core/time'
 import type { CheckResult } from '../../core/overrides'
 import type { CarrierAddress, CarrierLabelRequest, LabelFormat } from '../../ports/carrier'
@@ -256,8 +256,8 @@ export function labelFileName(shipmentNumber: string, seq: number, trackingNumbe
  * — the shipment left (SHIPPED) and no carrier scan names the parcel yet: the void goes on as the warning voidAfterLeavingCheck.
  */
 export function voidProblems(status: ShipmentStatus, parcel: Pick<LabelParcel, 'seq' | 'trackingNumber' | 'providerId'>, options: { readonly afterLeaving?: boolean } = {}): string[] {
-  if (status !== 'DRAFT' && status !== 'PACKED' && !(options.afterLeaving === true && status === 'SHIPPED')) return [`The shipment is ${status}; a label is voided only before the goods leave.`]
-  if (!isLabelled(parcel)) return [`Parcel ${parcel.seq} has no carrier label.`]
+  if (status !== 'DRAFT' && status !== 'PACKED' && !(options.afterLeaving === true && status === 'SHIPPED')) return [said(`The shipment is ${status}; a label is voided only before the goods leave.`, 'Un’etichetta si annulla solo prima che la merce parta.')]
+  if (!isLabelled(parcel)) return [said(`Parcel ${parcel.seq} has no carrier label.`, `Il collo ${parcel.seq} non ha un’etichetta del corriere.`)]
   return []
 }
 
@@ -289,8 +289,8 @@ export function partialProblem(outcomes: readonly ParcelOutcome[]): string | nul
   const bought = outcomes.length - failed.length
   const list = failed.map((outcome) => `parcel ${outcome.seq}`).join(', ')
   return bought === 0
-    ? `No label was bought (${list}): see each parcel's problem, then buy again.`
-    : `${bought} of ${outcomes.length} labels were bought; ${list} still need one: see each parcel's problem, then buy again (the labels bought are kept).`
+    ? said(`No label was bought (${list}): see each parcel's problem, then buy again.`, `Nessuna etichetta è stata comprata (${list}): guarda il problema di ogni collo, poi compra di nuovo.`)
+    : said(`${bought} of ${outcomes.length} labels were bought; ${list} still need one: see each parcel's problem, then buy again (the labels bought are kept).`, `Etichette comprate: ${bought} di ${outcomes.length}. Mancano ancora: ${list}. Guarda il problema di ogni collo, poi compra di nuovo (quelle comprate restano).`)
 }
 
 // ---- the carrier's cut-off (LOG-117; SCR-098 "the carrier cut-off countdown above the ship-today queue") -------------

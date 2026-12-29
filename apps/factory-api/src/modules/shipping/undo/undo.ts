@@ -254,7 +254,7 @@ export async function undoShipped(caller: CommandCaller, shipmentId: string, bod
  */
 async function undoFetched(caller: CommandCaller, shipment: ShipmentHeader, body: UndoBody, idempotencyKey?: string) {
   if (!mayOn(officeContextOf(caller), SHIPPING_SHIP_UNDO, shipment)) throw new ForbiddenError()
-  if (shipment.status !== 'DELIVERED' || shipment.transportBy !== 'RECIPIENT') throw new ConflictError(`Shipment ${shipment.number} was not fetched by the customer: undo its delivery first, then its leaving.`)
+  if (shipment.status !== 'DELIVERED' || shipment.transportBy !== 'RECIPIENT') throw new ConflictError(`Shipment ${shipment.number} was not fetched by the customer: undo its delivery first, then its leaving.`, `Il cliente non ha ritirato la spedizione ${shipment.number}: annulla prima la consegna, poi la partenza.`)
   await command(caller, { name: 'shipping.undoFetched', idempotencyKey, input: { shipmentId: shipment.id, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     await undoDeliveredInCommand(tools, shipment.id, body)
     return undoShippedInCommand(tools, shipment.id, body)

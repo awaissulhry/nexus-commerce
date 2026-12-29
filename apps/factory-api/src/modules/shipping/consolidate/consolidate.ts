@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { asSaid, said, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { joinProblems, joinVerdict } from '@nexus/factory-domain/shipping/shipments'
@@ -227,7 +227,7 @@ async function moveInCommand(tools: CommandTools, sourceId: string, targetId: st
   for (const shipment of [source, target]) if (shipment.status !== 'DRAFT') refusedMove('NOT_DRAFT', { number: shipment.number, status: shipment.status })
   if (target.siteId !== source.siteId) refusedMove('OTHER_SITE', { number: source.number, target: target.number })
   if (target.packageId !== source.packageId) {
-    const message = `${source.number} and ${target.number} are not of the same package a customer asked for: their garments stay apart.`
+    const message = said(`${source.number} and ${target.number} are not of the same package a customer asked for: their garments stay apart.`, `${source.number} e ${target.number} non sono dello stesso pacco chiesto dal cliente: i loro capi restano separati.`)
     throw new DomainError('conflict', message, [{ path: 'refusal/OTHER_PACKAGE', message }])
   }
   const lines = await readSplitLines(tx, source.id)
@@ -244,7 +244,7 @@ async function moveInCommand(tools: CommandTools, sourceId: string, targetId: st
     const rows = await joinOrdersOf(tx, joining)
     for (const orderId of joining) {
       const row = rows.get(orderId)
-      const problem = row && facts ? joinProblems(facts, joinOrderOf(row))[0] : { code: 'CUSTOMER' as const, message: 'Sales order not found.' }
+      const problem = row && facts ? joinProblems(facts, joinOrderOf(row))[0] : { code: 'CUSTOMER' as const, ...asSaid('Sales order not found.') }
       if (problem) throw new DomainError('conflict', problem.message, [{ path: moveRefusalPath(`JOIN_${problem.code}`), message: problem.message }])
     }
     // As when its goods are put on it one by one: an order whose address is still to follow takes this one; one that goes straight stays by itself.

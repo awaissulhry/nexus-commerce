@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { carrierNameFor } from '../labels/labels'
 
 /**
@@ -30,18 +30,18 @@ export const SERVICE_CODE = /^[^\r\n\p{Cc}]{1,100}$/u
 export const normalCarrierCode = (value: string): string => value.trim().toLowerCase()
 
 export function carrierCodeProblem(value: string | null | undefined, path = 'body/carrierCode'): Issue | null {
-  if (typeof value !== 'string' || !CARRIER_CODE.test(normalCarrierCode(value))) return { path, message: 'Name the carrier by its code (as Sendcloud names it, e.g. "brt"): 1 to 40 characters without spaces.' }
+  if (typeof value !== 'string' || !CARRIER_CODE.test(normalCarrierCode(value))) return { path, ...inWords('Name the carrier by its code (as Sendcloud names it, e.g. "brt"): 1 to 40 characters without spaces.', 'Indica il corriere con il suo codice (come lo chiama Sendcloud, ad esempio "brt"): da 1 a 40 caratteri senza spazi.') }
   return null
 }
 
 export function accountNumberProblem(value: string | null | undefined, path = 'body/accountNumber'): Issue | null {
-  if (typeof value !== 'string' || !ACCOUNT_NUMBER.test(value.trim())) return { path, message: "The account number is the carrier's: 3 to 40 letters, digits, spaces, dots, slashes or hyphens on one line." }
+  if (typeof value !== 'string' || !ACCOUNT_NUMBER.test(value.trim())) return { path, ...inWords("The account number is the carrier's: 3 to 40 letters, digits, spaces, dots, slashes or hyphens on one line.", 'Il numero di conto è quello del corriere: da 3 a 40 lettere, cifre, spazi, punti, barre o trattini su una riga.') }
   return null
 }
 
 export function serviceCodeProblem(value: string | null | undefined, path = 'body/defaultCarrierService'): Issue | null {
   if (value === null || value === undefined) return null
-  if (!SERVICE_CODE.test(value.trim()) || value.trim() === '') return { path, message: 'The carrier service is its code (Sendcloud shipping option code): 1 to 100 characters on one line.' }
+  if (!SERVICE_CODE.test(value.trim()) || value.trim() === '') return { path, ...inWords('The carrier service is its code (Sendcloud shipping option code): 1 to 100 characters on one line.', 'Il servizio del corriere è il suo codice in Sendcloud: da 1 a 100 caratteri su una riga.') }
   return null
 }
 
@@ -97,8 +97,8 @@ export type CustomerAccountRefusalCode = (typeof CUSTOMER_ACCOUNT_REFUSALS)[numb
 /** The field problems (400) of a customer's carrier terms as they would stand after the change. */
 export function customerAccountProblems(next: { readonly carrierCode: string | null; readonly accountOnFile: boolean; readonly freightBilling: FreightBilling; readonly defaultService: string | null }): Issue[] {
   const problems: Issue[] = []
-  if (next.accountOnFile && next.carrierCode === null) problems.push({ path: 'body/carrierCode', message: "A carrier account is the account with one carrier: name the customer's carrier." })
-  if (next.freightBilling !== 'SENDER' && !next.accountOnFile) problems.push({ path: 'body/freightBilling', message: "The customer (or a third party) pays the freight only on its own account with the carrier: give the account number, or let us pay (SENDER)." })
-  if (next.defaultService !== null && next.carrierCode === null) problems.push({ path: 'body/defaultCarrierService', message: "A default service is a service of the customer's carrier: name the carrier." })
+  if (next.accountOnFile && next.carrierCode === null) problems.push({ path: 'body/carrierCode', ...inWords("A carrier account is the account with one carrier: name the customer's carrier.", 'Un conto è presso un solo corriere: indica il corriere del cliente.') })
+  if (next.freightBilling !== 'SENDER' && !next.accountOnFile) problems.push({ path: 'body/freightBilling', ...inWords("The customer (or a third party) pays the freight only on its own account with the carrier: give the account number, or let us pay (SENDER).", 'Il cliente (o un terzo) paga il trasporto solo con il proprio conto presso il corriere: indica il numero di conto, oppure paghiamo noi.') })
+  if (next.defaultService !== null && next.carrierCode === null) problems.push({ path: 'body/defaultCarrierService', ...inWords("A default service is a service of the customer's carrier: name the carrier.", 'Il servizio usuale è un servizio del corriere del cliente: indica il corriere.') })
   return problems
 }

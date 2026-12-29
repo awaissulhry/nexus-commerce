@@ -283,7 +283,7 @@ export interface PaperBody {
 export async function announcePaper(files: FilesRuntime, caller: CommandCaller, shipmentId: string, body: PaperBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_EVIDENCE_MANAGE)
-  if (!can(actorOf(context), FILES_UPLOAD, { companyId: shipment.companyId, siteId: shipment.siteId, partyId: shipment.partyId })) throw new ForbiddenError('Filing a paper needs the right to upload files over the company.')
+  if (!can(actorOf(context), FILES_UPLOAD, { companyId: shipment.companyId, siteId: shipment.siteId, partyId: shipment.partyId })) throw new ForbiddenError('Filing a paper needs the right to upload files over the company.', 'Per archiviare un documento serve il diritto di caricare file per la società.')
   const row = await caller.withClient((client) => evidenceRow(client, shipment.id))
   const problems = filingProblems(shipment.status, row.transportEvidence as TransportEvidenceStatus)
   if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
@@ -352,7 +352,7 @@ export async function reopenEvidence(caller: CommandCaller, shipmentId: string, 
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_EVIDENCE_MANAGE)
   return onShipment(caller, shipment, { name: 'shipping.evidenceReopen', idempotencyKey, input: { shipmentId, ...body }, version: body.version }, async (tools, current) => {
     const row = await evidenceRow(tools.tx, current.id)
-    if (row.transportEvidence !== 'COMPLETE') throw new InvalidStateError(`The transport evidence is ${row.transportEvidence}: only COMPLETE evidence is reopened.`)
+    if (row.transportEvidence !== 'COMPLETE') throw new InvalidStateError(`The transport evidence is ${row.transportEvidence}: only COMPLETE evidence is reopened.`, 'Si riapre solo una prova di trasporto completa: questa non lo è.')
     const papers = available(await papersOf(tools.tx, current.id)).length
     const to = stateAfterReopen(papers)
     await tools.tx.shipment.update({ where: { id: current.id }, data: { transportEvidence: to, transportEvidenceAt: null, transportEvidenceById: null }, select: { id: true } })

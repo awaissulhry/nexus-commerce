@@ -1,5 +1,5 @@
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
-import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { DomainError, InvalidStateError, said } from '@nexus/factory-domain/core/errors'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { carrierAddressOf } from '@nexus/factory-domain/shipping/labels/labels'
 import {
@@ -39,7 +39,8 @@ export type ReturnRow = NonNullable<Awaited<ReturnType<typeof readReturn>>>
 export const readReturn = (db: CommandTx, returnId: string) => db.returnAuthorisation.findUnique({ where: { id: returnId }, select: RETURN_SELECT })
 
 /** A refusal in words, 409 with `refusal/<CODE>`. */
-export function refused(code: ReturnLabelRefusal, message: string = RETURN_LABEL_REFUSAL_WORDS[code]): never {
+export function refused(code: ReturnLabelRefusal, message: string = RETURN_LABEL_REFUSAL_WORDS[code], it?: string): never {
+  if (it !== undefined) said(message, it)
   throw new DomainError('conflict', message, [{ path: returnLabelRefusalPath(code), message }])
 }
 
@@ -110,7 +111,7 @@ export async function bookCarrier(runtime: { readonly carrier: CarrierRuntime; r
   try {
     const label = await runtime.carrier.createLabel(caller, facts.accountId!, request)
     const document = await runtime.carrier.labelDocument(caller, facts.accountId!, label.providerId, 'PDF')
-    if (document.format !== 'PDF') refused('CARRIER', 'The carrier gave the return label only as printer text (ZPL): a customer prints a PDF. Choose another carrier service.')
+    if (document.format !== 'PDF') refused('CARRIER', 'The carrier gave the return label only as printer text (ZPL): a customer prints a PDF. Choose another carrier service.', 'Il corriere ha dato l’etichetta di reso solo come testo per stampante (ZPL): un cliente stampa un PDF. Scegli un altro servizio.')
     trackingNumber = label.trackingNumber
     body = document.body
   } catch (error) {
@@ -162,6 +163,6 @@ export async function bookOfferedInCommand(tools: CommandTools, rma: ReturnRow, 
 export async function lockReturn(tx: CommandTx, returnId: string) {
   await tx.$queryRaw`SELECT 1 FROM "ReturnAuthorisation" WHERE "id" = ${returnId}::uuid FOR UPDATE`
   const row = await readReturn(tx, returnId)
-  if (!row) throw new InvalidStateError('The return is gone.')
+  if (!row) throw new InvalidStateError('The return is gone.', 'Il reso non c’è più.')
   return row
 }

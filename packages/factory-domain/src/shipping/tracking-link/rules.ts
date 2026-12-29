@@ -1,4 +1,4 @@
-import { saidAlways, type Issue } from '../../core/errors'
+import { inWords, saidAlways, type Issue } from '../../core/errors'
 import { PURPOSE_RULES } from '../../links/purposes'
 import type { TrackingStatus } from '../labels/tracking'
 import type { ShipmentStatus } from '../shipments'
@@ -246,10 +246,10 @@ export function searchProblems(input: { readonly reference: string; readonly pos
   const issues: Issue[] = []
   const reference = normalReference(input.reference)
   const postcode = normalPostcode(input.postcode)
-  if (reference === '') issues.push({ path: 'body/reference', message: 'Type your order reference.' })
-  else if (reference.length > SEARCH_LIMITS.reference) issues.push({ path: 'body/reference', message: `An order reference has at most ${SEARCH_LIMITS.reference} characters.` })
-  if (postcode === '') issues.push({ path: 'body/postcode', message: 'Type the delivery postcode.' })
-  else if (postcode.length > SEARCH_LIMITS.postcode || !/^[A-Z0-9]+$/.test(postcode)) issues.push({ path: 'body/postcode', message: 'Type the postcode as it is on the delivery address.' })
+  if (reference === '') issues.push({ path: 'body/reference', ...inWords('Type your order reference.', 'Scrivete il riferimento del vostro ordine.') })
+  else if (reference.length > SEARCH_LIMITS.reference) issues.push({ path: 'body/reference', ...inWords(`An order reference has at most ${SEARCH_LIMITS.reference} characters.`, `Il riferimento di un ordine ha al massimo ${SEARCH_LIMITS.reference} caratteri.`) })
+  if (postcode === '') issues.push({ path: 'body/postcode', ...inWords('Type the delivery postcode.', 'Scrivete il CAP di consegna.') })
+  else if (postcode.length > SEARCH_LIMITS.postcode || !/^[A-Z0-9]+$/.test(postcode)) issues.push({ path: 'body/postcode', ...inWords('Type the postcode as it is on the delivery address.', 'Scrivete il CAP come sta nell’indirizzo di consegna.') })
   return issues
 }
 

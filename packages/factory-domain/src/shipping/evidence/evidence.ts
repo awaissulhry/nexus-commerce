@@ -20,6 +20,7 @@
  */
 
 // B-W2b-GF2: the EU's special fiscal territories, told apart by the address.
+import { said } from '../../core/errors'
 import { specialTerritoryOf } from '../../tax/special-territories'
 
 /** The 27 EU member states (ISO 3166-1 alpha-2; Greece is GR here, EL only in VAT numbers). */
@@ -74,20 +75,20 @@ export function stateAfterFiling(current: TransportEvidenceStatus): TransportEvi
 
 /** Why a paper cannot be filed now (empty: it can): only for a shipment that left and needs the evidence. */
 export function filingProblems(shipmentStatus: string, current: TransportEvidenceStatus): string[] {
-  if (!['SHIPPED', 'DELIVERED', 'RETURNED'].includes(shipmentStatus)) return [`The shipment is ${shipmentStatus}: transport evidence is filed once the goods left.`]
-  if (current === 'NOT_NEEDED') return ['This shipment needs no intra-EU transport evidence: say it does first (with the reason), then file the papers.']
+  if (!['SHIPPED', 'DELIVERED', 'RETURNED'].includes(shipmentStatus)) return [said(`The shipment is ${shipmentStatus}: transport evidence is filed once the goods left.`, 'Le prove di trasporto si archiviano dopo che la merce è partita.')]
+  if (current === 'NOT_NEEDED') return [said('This shipment needs no intra-EU transport evidence: say it does first (with the reason), then file the papers.', 'Questa spedizione non ha bisogno di prove di trasporto dentro l’UE: prima di’ che servono (con il motivo), poi archivia i documenti.')]
   return []
 }
 
 /** What COMPLETE asks of the papers on file (empty: they are enough to be checked). */
 export function completeProblems(current: TransportEvidenceStatus, kinds: readonly EvidenceKind[]): string[] {
-  if (current === 'NOT_NEEDED') return ['This shipment needs no intra-EU transport evidence.']
-  if (current === 'COMPLETE') return ['The transport evidence is complete already.']
+  if (current === 'NOT_NEEDED') return [said('This shipment needs no intra-EU transport evidence.', 'Questa spedizione non ha bisogno di prove di trasporto dentro l’UE.')]
+  if (current === 'COMPLETE') return [said('The transport evidence is complete already.', 'Le prove di trasporto sono già complete.')]
   const transport = kinds.filter((kind) => TRANSPORT_DOCUMENTS.includes(kind)).length
   if (kinds.length >= 2 && transport >= 1) return []
   const onFile = kinds.length === 0 ? 'nothing' : summary(kinds)
   return [
-    `Art. 45a Reg. (EU) 282/2011 asks for two non-contradictory papers from parties independent of each other: two transport documents (a signed CMR, the carrier's invoice, the proof of delivery), or one with an insurance, bank or authority paper. On file: ${onFile}.`,
+    said(`Art. 45a Reg. (EU) 282/2011 asks for two non-contradictory papers from parties independent of each other: two transport documents (a signed CMR, the carrier's invoice, the proof of delivery), or one with an insurance, bank or authority paper. On file: ${onFile}.`, `L’art. 45 bis del Reg. (UE) 282/2011 chiede due documenti che non si contraddicono, di due parti indipendenti tra loro: due documenti di trasporto (un CMR firmato, la fattura del vettore, la prova di consegna), oppure uno insieme a un documento di assicurazione, di banca o di un’autorità. In archivio: ${onFile}.`),
   ]
 }
 
@@ -105,11 +106,11 @@ export const stateAfterReopen = (papers: number): TransportEvidenceStatus => (pa
 
 /** Why the office cannot say a shipment does (or does not) need the evidence (empty: it can). */
 export function needChangeProblems(shipmentStatus: string, current: TransportEvidenceStatus, needed: boolean, papers: number): string[] {
-  if (!['SHIPPED', 'DELIVERED', 'RETURNED'].includes(shipmentStatus)) return [`The shipment is ${shipmentStatus}: whether it needs transport evidence is decided when the goods leave.`]
-  if (needed && current !== 'NOT_NEEDED') return ['The shipment already needs its transport evidence.']
-  if (!needed && current === 'NOT_NEEDED') return ['The shipment already needs no transport evidence.']
-  if (!needed && current === 'COMPLETE') return ['The transport evidence is complete: reopen it first.']
-  if (!needed && papers > 0) return [`${papers} paper(s) are on file as transport evidence: a shipment with papers stays one that needs them.`]
+  if (!['SHIPPED', 'DELIVERED', 'RETURNED'].includes(shipmentStatus)) return [said(`The shipment is ${shipmentStatus}: whether it needs transport evidence is decided when the goods leave.`, 'Se servono prove di trasporto si decide quando la merce parte.')]
+  if (needed && current !== 'NOT_NEEDED') return [said('The shipment already needs its transport evidence.', 'Per questa spedizione le prove di trasporto servono già.')]
+  if (!needed && current === 'NOT_NEEDED') return [said('The shipment already needs no transport evidence.', 'Per questa spedizione le prove di trasporto già non servono.')]
+  if (!needed && current === 'COMPLETE') return [said('The transport evidence is complete: reopen it first.', 'Le prove di trasporto sono complete: prima riaprile.')]
+  if (!needed && papers > 0) return [said(`${papers} paper(s) are on file as transport evidence: a shipment with papers stays one that needs them.`, `Documenti archiviati come prova di trasporto: ${papers}. Una spedizione che ne ha resta una che ne ha bisogno.`)]
   return []
 }
 
@@ -120,5 +121,5 @@ export const stateWhenNeeded = (papers: number): TransportEvidenceStatus => (pap
 export function missingWords(current: TransportEvidenceStatus, kinds: readonly EvidenceKind[]): string | null {
   if (current === 'NOT_NEEDED' || current === 'COMPLETE') return null
   const problems = completeProblems(current, kinds)
-  return problems.length > 0 ? problems[0]! : 'The papers on file may be enough: a person checks them and marks the evidence complete.'
+  return problems.length > 0 ? problems[0]! : said('The papers on file may be enough: a person checks them and marks the evidence complete.', 'I documenti in archivio possono bastare: una persona li controlla e segna le prove come complete.')
 }

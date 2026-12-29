@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CarrierAddress } from '@nexus/factory-domain/ports/carrier'
@@ -161,7 +161,7 @@ function parseCursor(cursor: string | undefined): { readyAt: Date; id: string } 
   if (!cursor) return null
   const [at, id] = Buffer.from(cursor, 'base64url').toString('utf8').split('|')
   const readyAt = new Date(at ?? '')
-  if (!id || !isUuid(id) || Number.isNaN(readyAt.getTime())) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Expected a cursor this list gave.' }])
+  if (!id || !isUuid(id) || Number.isNaN(readyAt.getTime())) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', ...inWords('Expected a cursor this list gave.', 'Riparti dall’inizio della lista.') }], 'La pagina chiesta non viene da questa lista.')
   return { readyAt, id }
 }
 
@@ -169,7 +169,7 @@ function parseCursor(cursor: string | undefined): { readyAt: Date; id: string } 
 export async function listPickups(caller: CommandCaller, query: ListPickupsQuery) {
   const context = officeContextOf(caller)
   if (query.siteId) await siteFor(caller, query.siteId, SHIPPING_VIEW)
-  if (query.day && (query.from || query.to)) throw new ValidationError('Ask for one day, or a range of days, not both.', [{ path: 'querystring/day', message: 'Not with from or to.' }])
+  if (query.day && (query.from || query.to)) throw new ValidationError('Ask for one day, or a range of days, not both.', [{ path: 'querystring/day', ...inWords('Not with from or to.', 'Non insieme a un periodo.') }], 'Chiedi un giorno, oppure un periodo: non tutti e due.')
   const where: Prisma.PickupRequestWhereInput = {
     ...(query.siteId ? { siteId: query.siteId } : {}),
     ...(query.status ? { status: query.status } : {}),
@@ -232,7 +232,7 @@ export async function pickupDraft(caller: CommandCaller, query: { siteId: string
   const context = officeContextOf(caller)
   const site = await siteFor(caller, query.siteId, SHIPPING_VIEW)
   const asked = [...new Set((query.shipmentIds ?? '').split(',').map((part) => part.trim()).filter((part) => part !== ''))]
-  if (asked.length > 100 || asked.some((value) => !isUuid(value))) throw new ValidationError('Expected at most 100 shipment ids, comma-separated.', [{ path: 'querystring/shipmentIds', message: 'Expected at most 100 shipment ids, comma-separated.' }])
+  if (asked.length > 100 || asked.some((value) => !isUuid(value))) throw new ValidationError('Expected at most 100 shipment ids, comma-separated.', [{ path: 'querystring/shipmentIds', ...inWords('Expected at most 100 shipment ids, comma-separated.', 'Al massimo 100 spedizioni, separate da virgole.') }])
   const now = serverClock.now()
   return caller.withClient(async (db) => {
     const settings = await settingsOf(db, site.id)
@@ -348,7 +348,7 @@ export async function bookPickup(caller: CommandCaller, body: BookPickupBody, id
     weightKg: blank(body.weightKg),
   }
   const problems = bookingProblems(booking, now)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The pickup is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The pickup is not valid.', problems, problems.length === 1 ? undefined : 'Il ritiro non è valido.')
   const facts = await caller.withClient(async (db) => {
     const settings = await settingsOf(db, site.id)
     const testMode = settings?.testMode ?? true
