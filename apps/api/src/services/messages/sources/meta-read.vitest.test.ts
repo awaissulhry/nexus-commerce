@@ -24,6 +24,7 @@ vi.mock('../../gateway/gateway.js', async (original) => ({ ...(await original<ob
 import { runMessagesMetaRead } from '../../../jobs/messages-meta-read.job.js'
 import { connectMeta, fakeMeta, metaRefuses, META_RIGHTS, type FakeMetaChat, type FakeMetaMessage } from '../../../test-support/fake-meta.js'
 import { GatewayRefusal } from '../../gateway/gateway.js'
+import { readSources } from '../source-read.js'
 import { purgeDue } from '../thread-store.js'
 import { forgetRefusedFields } from './meta-client.js'
 import { openMetaFile } from './meta-file.js'
@@ -276,6 +277,14 @@ describe('when something is wrong', () => {
     await inside(() => db().metaAccountLink.updateMany({ where: { product: 'PAGE' }, data: { externalId: PAGE_2 } }))
     expect(await sync()).toMatchObject({ accounts: 1, read: 1, chats: 1 })
     expect(await chat('t_9')).not.toBeNull()
+  })
+
+  it('🔴 a row of a kind that this version does not know is no account: it is not shown, and the page is read all the same', async () => {
+    // Test shops of before 29 December 2026 hold one ("META_API"); the page of Messages broke on it.
+    await inside(() => db().messageSource.create({ data: { kind: 'META_API', sourceKey: 'META_API:old', label: 'Instagram' } }))
+    const { sources: shown, band } = await inside(() => readSources())
+    expect([shown.some((source) => (source.kind as string) === 'META_API'), shown.length > 0]).toEqual([false, true])
+    expect(band.every((line) => !!line.name && !!line.words)).toBe(true)
   })
 })
 

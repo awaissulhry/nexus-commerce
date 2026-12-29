@@ -75,7 +75,8 @@ export async function readSourceFacts(now = new Date()): Promise<SourceFacts[]> 
   const wrote = new Map(metaIds.length ? (await prisma.buyerThread.groupBy({ by: ['sourceId'], where: { sourceId: { in: metaIds }, lastInAt: { not: null } }, _count: { _all: true } })).map((row) => [row.sourceId, row._count._all]) : [])
   const common = (kind: SourceKind) => ({ readOn: isMailSource(kind) ? mailOn : kind === 'EBAY_API' ? ebayReadOn() : metaReadOn(), sendOn: routeState(SEND_ROUTE[kind], switches).open, shopSender: sender })
   // A Page or an Instagram account that nobody chooses any more, and a WhatsApp door without its Meta account: the chats stay, the row is history.
-  const current = rows.filter((row) => (isMetaKind(row.kind) ? chosen.some((account) => account.sourceKey === row.sourceKey) : row.kind !== WHATSAPP_KIND || row.connection?.isActive))
+  // A row of a kind that this version does not know (an older or a newer one wrote it) is no account to show: it must not break the page.
+  const current = rows.filter((row) => row.kind in SEND_ROUTE).filter((row) => (isMetaKind(row.kind) ? chosen.some((account) => account.sourceKey === row.sourceKey) : row.kind !== WHATSAPP_KIND || row.connection?.isActive))
   const stand = current.map((row): SourceFacts => {
     const kind = row.kind as SourceKind
     const account = row.connection
