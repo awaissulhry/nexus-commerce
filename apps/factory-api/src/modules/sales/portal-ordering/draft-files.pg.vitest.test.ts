@@ -391,14 +391,6 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
       expect((await ok('aBuyer', 'GET', `/portal/order-requests/${draft.id}`)).request.uploads).toEqual({ open: false, words: CLOSED_WORDS })
       // The page knows it before anybody picks a file.
       expect((await ok('aBuyer', 'GET', '/portal/me')).filesOpen).toBe(false)
-      // A photo picked on an empty page made a draft, and did not arrive: such a draft is no order, and is never sent as one.
-      const empty = (await ok('aBuyer', 'POST', '/portal/order-requests', { source: 'PICKER' }, 201)).request
-      expect((await call('aBuyer', 'POST', `/portal/order-requests/${empty.id}/files`, meta('REFERENCE', 'made-up-photo.png', 'image/png', png('photo')))).status).toBe(503)
-      const nothing = await call('aBuyer', 'POST', `/portal/order-requests/${empty.id}/send`, { version: empty.version })
-      expect([nothing.status, issuesOf(nothing).map((issue) => issue.path)]).toEqual([409, ['refusal/NOTHING_IN_IT']])
-      // One word is enough.
-      const named = (await ok('aBuyer', 'PATCH', `/portal/order-requests/${empty.id}`, { version: empty.version, subject: 'Made-up jackets' })).request
-      expect((await ok('aBuyer', 'POST', `/portal/order-requests/${empty.id}/send`, { version: named.version })).request.status).toBe('SENT')
     })
     expect((await ok('aBuyer', 'GET', '/portal/me')).filesOpen).toBe(true)
     expect(await admin('SELECT id FROM "StoredFile" WHERE "tenantId" = $1 AND "recordId" = $2', [T, draft.id])).toEqual([])

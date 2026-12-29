@@ -1143,6 +1143,7 @@ function ListContainer() {
           choices={picture.choices}
           save={orderPictureSaver(api, orderPicturePath('portal', picture.page.kind, picture.page.id))}
           upload={pictureUpload(picture.page)}
+          closed={frame.me.filesOpen === false}
           onSaved={() => void load()}
         />
       ) : null}

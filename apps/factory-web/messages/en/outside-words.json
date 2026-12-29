@@ -79,6 +79,7 @@
     "window": {
       "who": "Everybody who works on this order sees this picture: you, the office and the floor. You decide it.",
       "upload": "A picture from your computer or phone",
+      "closed": "Photos and files cannot be added here yet. Please send them to your contact at the factory.",
       "held": {
         "stale": "The picture changed meanwhile. Close the window and open it again.",
         "gone": "This order is out of your reach now.",

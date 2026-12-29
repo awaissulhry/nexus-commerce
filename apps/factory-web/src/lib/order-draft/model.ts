@@ -329,9 +329,12 @@ export const fileHeldKey = (file: Pick<DraftFile, 'status'>): string | null => (
 export const draftMailName = (request: Pick<DraftRequest, 'customerRef' | 'lines'> & Partial<Pick<DraftRequest, 'customLines' | 'subject'>>, t: Translate): string =>
   request.customerRef ?? (request.subject?.trim() || entriesInOrder(request).length > 0 ? draftTitleOf(request, t) : '')
 
-/** Nothing is in it yet: no subject, no message, no reference, no row and no file. (The server refuses to send such a one.) */
+/**
+ * Nothing is in it yet: no subject, no message, no reference, no row and no file that arrived. The server takes such a one all the same (it asks for
+ * nothing); the page asks for a word first, so that nobody sends by mistake what they believe has a photo in it.
+ */
 export const holdsNothing = (request: Pick<DraftRequest, 'customerRef' | 'lines' | 'files'> & Partial<Pick<DraftRequest, 'customLines' | 'subject' | 'note'>>): boolean =>
-  !request.subject?.trim() && !request.note?.trim() && !request.customerRef?.trim() && entriesInOrder(request).length === 0 && draftFileCount(request) === 0
+  !request.subject?.trim() && !request.note?.trim() && !request.customerRef?.trim() && entriesInOrder(request).length === 0 && !Object.values(draftFilesOf(request)).flat().some((file) => file.status !== 'PENDING_UPLOAD')
 
 /** Files are closed here: where they go instead, with the draft's name when it has one. */
 export const filesClosedWords = (draft: string, t: Translate): string => (draft ? t('draftPage.files.closed', { draft }) : t('draftPage.files.closedNew'))

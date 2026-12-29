@@ -321,6 +321,9 @@ function NewOrderContainer() {
   // Said before anybody picks a file; the server decides (an older answer without it: yes).
   const takesFiles = frame.me.filesOpen !== false
   const { styles, currency, reading: readingProducts, newProduct } = useModelStyles({ api, locale, enabled: allowed, ...(takesFiles ? { upload: (picture: File) => uploadPicture(picture).then((up) => up.fileId) } : { filesClosed: true }), onSaid: (words) => setNotice({ lines: [words], undo: null }) })
+  // Had they a product when the page opened? Without one there is nothing to choose from: they start with the words of the order.
+  const hadProducts = useRef<boolean | null>(null)
+  if (!readingProducts && hadProducts.current === null) hadProducts.current = styles.length > 0
   const [piecesWin, setPiecesWin] = useState<PiecesState | null>(null)
   // ---- end F-CP-154
   // ---- owb-po3: "Columns of your own" (the customer's columns: null while read), the picture window.
@@ -1385,7 +1388,7 @@ function NewOrderContainer() {
     header,
     subjectFrom: record && !header.subject.trim() && od.length > 0 ? titleOf({ ...record.request, subject: null }) : null,
     startsWithWords: !readingProducts && styles.length === 0,
-    asksSubject: asksSubject && !header.subject.trim(),
+    asksSubject: asksSubject && !header.subject.trim() && (!request || holdsNothing(request)),
     headerErrors: headerProblem('requestedDate', header, today) ? { ...headerErrors, requestedDate: 'head.problem.datePast' } : headerErrors, // a day that passed since it was typed holds Send: its field says it
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
     shipToHidden: record?.addressesHidden === true, // N22 (session 6)
@@ -1519,8 +1522,8 @@ function NewOrderContainer() {
             customer: null,
             onDoor: linesDoor.onDoor,
             readingProducts,
-            // A customer without a product has nothing to choose from: they start with the words of the order.
-            startsOpen: startsWithList && !readingProducts && styles.length > 0,
+            // Said once, as the products are read: the first product they make here does not open the list of the next row.
+            startsOpen: startsWithList && hadProducts.current === true,
             startsWith: !draftId && held === null ? (search?.get('product') ?? null) : null,
             holds: request && holding ? lineHoldsOf(request, kitOf(request)) : [],
             saved: request ? savedWhenOf(request, dw.t, { time: words.time, day: words.day, today }) : null,
@@ -1622,6 +1625,7 @@ function NewOrderContainer() {
           choices={pictureChoices}
           save={orderPictureSaver(api, orderPicturePath('portal', 'request', request.id))}
           upload={uploadPicture}
+          closed={frame.me.filesOpen === false}
           onSaved={(saved) => {
             const now = recordRef.current
             if (now) apply({ ...now, request: { ...now.request, version: saved.version, picture: { fileId: saved.pictureFileId, setAt: saved.pictureSetAt, contentType: null }, pictureSetBy: { side: 'CUSTOMER', name: frame.me.user.displayName }, pictureSetAt: saved.pictureSetAt } })
