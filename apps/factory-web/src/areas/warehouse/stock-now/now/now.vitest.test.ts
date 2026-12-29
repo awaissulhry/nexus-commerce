@@ -13,7 +13,7 @@ import { opensStockList, stockRights } from '../model'
 import { stockWordsFor } from '../words'
 import type { Act, Cover, StockNow } from './api'
 import { act, countAct, countRow, countWindow, finishedRow, leatherItem, leatherRow, lyingPart, nowRow, PLACES, stockItem, stockNow } from './fixtures'
-import { actSaid, backButton, countBody, countHeld, countKey, differencesOf, EMPTY_COUNT, FROM_HOLD, giveBody, giveDraft, giveHeld, groupsOf, isOver, mayAskWhich, moveBody, moveDraft, moveHeld, nowAddressOf, nowQueryOf, numberToBuy, placeOf, placesFor, problemOf, soughtRow, sourcesOf, stillToAsk, withOrder } from './model'
+import { actSaid, backButton, countBody, countHeld, countKey, differencesOf, EMPTY_COUNT, FROM_HOLD, giveBody, giveDraft, giveHeld, groupsOf, holdDoorOf, isOver, mayAskWhich, moveBody, moveDraft, moveHeld, nowAddressOf, nowQueryOf, numberToBuy, placeOf, placesFor, problemOf, soughtRow, sourcesOf, stillToAsk, withOrder } from './model'
 import { sayWith } from './say'
 import { actWho } from './view/Acts'
 import { ActBackWindow } from './view/ActBackWindow'
@@ -38,7 +38,7 @@ const render = (node: ReactElement, locale: 'en' | 'it' = 'en') => renderToStati
 const WAREHOUSE = ['inventory.stock.view', 'inventory.receive', 'inventory.issue', 'inventory.transfer', 'inventory.counts.view', 'inventory.counts.manage', 'inventory.locations.view', 'print.labels', 'tasks.manage']
 const OPEN = { siteId: 'site-1', itemId: 'it-zip', colourId: null }
 const model = (permissions: readonly string[], over: Partial<NowModel> = {}): NowModel => ({ prefix: '/w/SCA', permissions, rights: { ...stockRights(permissions), buy: 'ORDER', always: false }, counts: { deliveries: 3, counts: 1 }, list: stockNow(), failed: false, q: '', show: 'all', open: null, item: null, itemFailed: false, undoing: null, manySites: false, ...over })
-const NO_KEYS = /(?:now|give|move|which|count|undo|act|pane|hold|history|place|problem|col)\.[a-zA-Z_]+/
+const NO_KEYS = /(?:now|give|move|which|count|undo|act|pane|hold|waits|history|place|problem|col)\.[a-zA-Z_]+/
 
 describe('the address', () => {
   it('keeps what stands open; an old link with its own words opens the long list of before', () => {
@@ -118,6 +118,21 @@ describe('the list', () => {
     const italian = render(createElement(NowView, { model: model(WAREHOUSE), say: say.it, onAction: nothing }), 'it')
     for (const text of ['ne mancano 80', '31,4 m²', 'bloccato', 'Compra…']) expect(italian, text).toContain(text)
     expect(italian).not.toMatch(NO_KEYS)
+  })
+  it('what is on hold says what it waits for, with the door to exactly that window for who may answer it', () => {
+    const lab = ['quality.lots.view', 'quality.lots.test', 'quality.lots.release']
+    const shown = (permissions: readonly string[], locale: 'en' | 'it' = 'it') => render(createElement(NowView, { model: model([...WAREHOUSE, ...permissions]), say: say[locale], onAction: nothing }), locale)
+    const italian = shown(lab)
+    for (const text of ['Aspetta la prova del cromo VI', 'Scrivi il risultato…', '/compliance/tests/lot-32?act=result']) expect(italian, text).toContain(text)
+    // Who may look and not write opens the test; who sees no test at all reads only what it waits for.
+    expect(shown(['quality.lots.view'])).toContain('Apri la prova')
+    expect(shown([])).toContain('Aspetta la prova del cromo VI')
+    expect(shown([])).not.toContain('/compliance/tests')
+    expect([holdDoorOf('CHECK', { id: 'l-1' }, '/w/SCA', lab), holdDoorOf('TEST_WAITS', null, '/w/SCA', lab), holdDoorOf('TEST_FAILED', { id: 'l-1' }, '/w/SCA', lab)]).toEqual([
+      { key: 'release', href: '/w/SCA/compliance/tests/l-1?act=release' },
+      { key: 'openAll', href: '/w/SCA/compliance/tests?view=quarantine' },
+      { key: 'open', href: '/w/SCA/compliance/tests/l-1' },
+    ])
   })
   it('a person who only looks has no act; who may not order asks', () => {
     const reader = render(createElement(NowView, { model: model(['inventory.stock.view'], { rights: { ...stockRights(['inventory.stock.view']), buy: null, always: false } }), say: say.en, onAction: nothing }))

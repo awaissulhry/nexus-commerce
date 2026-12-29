@@ -12,7 +12,7 @@ import type { StockRights } from '../../model'
 import { KindTile } from '../../view/KindTile'
 import { StockTabs } from '../../view/StockTabs'
 import type { Act, Beyond, CountScope, ItemRef, NowRow, StockItem, StockNow } from '../api'
-import { coverWords, groupsOf, refOf, sameRef, STOCK_SHOWS, stillToAsk, thingName, type StockShow } from '../model'
+import { coverWords, groupsOf, holdDoorOf, refOf, sameRef, STOCK_SHOWS, stillToAsk, thingName, type StockShow } from '../model'
 import type { Say } from '../say'
 import { ItemPane } from './ItemPane'
 import { sized } from '../../../../../lib/size'
@@ -236,6 +236,7 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
     ...(!finished && !row.owner && model.rights.buy ? [{ id: 'buy', label: t(`now.buy.${model.rights.buy}`), onSelect: () => onAction({ type: 'buy', ref }) }] : []),
     ...(!finished && !row.owner && model.rights.always ? [{ id: 'always', label: t('now.always'), onSelect: () => onAction({ type: 'always', ref }) }] : []),
   ]
+  const door = row.hold ? holdDoorOf(row.hold.why, row.lot, model.prefix, model.permissions) : null
   return (
     <tr id={row.hold || row.owner ? undefined : rowId(ref)} data-chosen={chosen ? '' : undefined}>
       <td>
@@ -277,9 +278,17 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
       </td>
       <td className="fw-bn-num" data-label={t('col.free')}>
         {row.hold ? (
-          <Tag tone="warning">
-            <Hand size={12} aria-hidden /> {t('onHold')}
-          </Tag>
+          <>
+            <Tag tone="warning">
+              <Hand size={12} aria-hidden /> {t('onHold')}
+            </Tag>
+            <span className="fw-bn-hint">{t(`waits.${row.hold.why}`)}</span>
+            {door ? (
+              <Link className="fw-bn-link" href={door.href} aria-label={`${t(`waits.door.${door.key}`)} ${name}`}>
+                {t(`waits.door.${door.key}`)}
+              </Link>
+            ) : null}
+          </>
         ) : row.missing ? (
           <>
             <Tag tone={Number(row.cover?.toBuy ?? row.missing) > 0 ? 'danger' : 'warning'}>{t('now.missing', { quantity: say.amount(row.missing, uom) })}</Tag>
