@@ -8,6 +8,7 @@ import { isOverridableKind } from '@nexus/factory-domain/numbering/override'
 import type { CommandTools } from '../../core/command'
 import { SYSTEM_ACTOR_ID } from '../../core/context'
 import { ApiError } from '../../core/errors'
+import { makeFirstSeries } from './first-use'
 import { documentHas } from './override'
 import { companyDay } from '../../core/zones'
 
@@ -34,7 +35,8 @@ import { companyDay } from '../../core/zones'
  * FatturaPA's 20 characters.
  *
  * The series is named by company and kind, and by code when the company keeps several of that kind (sezionali); with
- * no code, the company's only active one. Office and system (worker) commands issue numbers of every kind. A floor
+ * no code, the company's only active one. A company that has none of the kind at all gets it here, with its first number (./first-use; never a
+ * paper of the law). Office and system (worker) commands issue numbers of every kind. A floor
  * tablet's command issues numbers of the floor's document kinds only (FLOOR_DOCUMENT_KINDS: goods receipts, lots,
  * inspections, releases), of its own site's company, from the same series and through the same lock, so office and
  * floor numbers interleave without a gap; any other kind (a fiscal one above all) is refused here, and the database
@@ -117,7 +119,7 @@ export async function allocateNumber(tools: AllocationTools, series: SeriesRef, 
   const actorId = context.audience === 'system' ? SYSTEM_ACTOR_ID : context.audience === 'floor' ? context.deviceId : context.actorId
   const label = kindLabel(kind)
 
-  const code = series.code ?? (await onlyActiveCode(tools, companyId, kind))
+  const code = series.code ?? (await onlyActiveCode(tools, companyId, kind, date))
   const newest = await tx.numberSeries.findFirst({
     where: { companyId, kind, code },
     orderBy: { scopeKey: 'desc' },
@@ -216,11 +218,15 @@ async function drawNumber({ tx }: AllocationTools, companyId: string, kind: Numb
   throw new ConflictError(`The ${kindLabel(kind)} series found no free number; an admin opens a new series with more digits under numbering.`)
 }
 
-/** The code of the company's only active series of a kind; several or none is the caller's mistake to fix. */
-async function onlyActiveCode({ tx }: AllocationTools, companyId: string, kind: NumberKind): Promise<string> {
+/** The code of the company's only active series of a kind (its very first one is made here); several, or one that was closed, is a person's to fix. */
+async function onlyActiveCode(tools: AllocationTools, companyId: string, kind: NumberKind, date: BusinessDate): Promise<string> {
+  const { tx } = tools
   const rows = await tx.numberSeries.findMany({ where: { companyId, kind, status: 'ACTIVE' }, select: { code: true }, distinct: ['code'], orderBy: { code: 'asc' } })
   const label = kindLabel(kind)
-  if (rows.length === 0) throw new NotFoundError(`This company has no active ${label} series; an admin sets it up under numbering.`)
+  if (rows.length === 0) {
+    if (await makeFirstSeries(tools, companyId, kind, date)) return onlyActiveCode(tools, companyId, kind, date)
+    throw new NotFoundError(`This company has no active ${label} series; an admin sets it up under numbering.`)
+  }
   if (rows.length > 1) {
     throw new ValidationError(`This company has several ${label} series; name the one to use.`, [{ path: 'series', message: `One of ${rows.map((row) => row.code).join(', ')}.` }])
   }

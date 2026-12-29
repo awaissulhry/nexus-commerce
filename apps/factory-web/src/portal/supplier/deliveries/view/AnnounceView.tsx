@@ -87,6 +87,8 @@ export interface AnnounceActions {
   onSendNote?: (value: string) => void
   onStep?: (step: Step) => void
   onNext?: () => void
+  /** Step 1: straight to the last step. */
+  onToReview?: () => void
   onBack?: () => void
   onFile?: (file: File) => void
   onKeepSheet?: () => void
@@ -223,9 +225,16 @@ export function AnnounceView({ model, actions }: { model: AnnounceViewModel; act
             <a href={noticeHref(model.prefix, model.page.notice.id)}>{primary}</a>
           </Button>
         ) : (
-          <Button variant="primary" heldReason={held ? t(held) : null} onClick={() => actions?.onNext?.()}>
-            {model.facts.busy ? t('state.saving') : primary}
-          </Button>
+          <span className="fw-psn-go">
+            {model.step === 'lines' && !model.changing ? (
+              <Button heldReason={held ? t(held) : null} onClick={() => actions?.onToReview?.()}>
+                {t('step.review')}
+              </Button>
+            ) : null}
+            <Button variant="primary" heldReason={held ? t(held) : null} onClick={() => actions?.onNext?.()}>
+              {model.facts.busy ? t('state.saving') : primary}
+            </Button>
+          </span>
         )}
       </div>
     </div>

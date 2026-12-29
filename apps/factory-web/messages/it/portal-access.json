@@ -115,7 +115,7 @@
     "rolesNotReady": "I ruoli del portale non sono ancora impostati: un amministratore aggiorna i modelli di ruolo (Sistema › Ruoli e permessi).",
     "noKind": "Questa organizzazione non ha un portale: nei suoi ruoli non è né cliente, né marchio, né fornitore, né terzista, né consulente.",
     "notInvited": "Questa persona non ha un invito aperto.",
-    "stillInvited": "Questa persona non ha ancora fatto l'accesso: rimanda invece l'invito.",
+    "stillInvited": "Questa persona è già invitata e il suo link funziona ancora. Rimandalo dall’elenco, oppure prima fermalo.",
     "noPortalCompany": "Indica per quale azienda è il portale: l'organizzazione lavora con tutte le aziende.",
     "seatsFull": "Tutti i posti di questo portale sono occupati: disattiva qualcuno o alza il numero massimo di persone.",
     "roleNotOffered": "Il portale di questa organizzazione non offre quel ruolo.",

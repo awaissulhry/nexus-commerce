@@ -488,10 +488,10 @@ export async function invitePerson(auth: OfficeAuth, request: FastifyRequest, pa
   const held: HeldToken = { token: null }
   const outcome = await auth.command(
     context,
-    { name: 'partners.invite', idempotencyKey, input: { partyId, email, displayName: body.displayName, locale: body.locale ?? 'it', companyId: company.id, ...choice, accessUntil: body.accessUntil ?? null, reopen: body.openPortal === true } },
+    { name: 'partners.invite', idempotencyKey, input: { partyId, email, displayName: body.displayName, locale: body.locale ?? 'it', companyId: company.id, ...choice, accessUntil: body.accessUntil ?? null, reopen: body.openPortal === true, ...(body.replace === true ? { replace: true } : {}) } },
     async (tools) => {
       await portalOnInCommand(tools, party, { actorId: context.actorId, mayManage, reopen: body.openPortal === true, why: 'an invitation' })
-      return inviteInCommand(tools, { partyId: party.id, companyId: company.id, email, displayName: body.displayName, locale: body.locale ?? 'it', choice, onToken: (token) => (held.token = token) }, { actorId: context.actorId, byPartner: false })
+      return inviteInCommand(tools, { partyId: party.id, companyId: company.id, email, displayName: body.displayName, locale: body.locale ?? 'it', choice, onToken: (token) => (held.token = token), replaces: body.replace === true }, { actorId: context.actorId, byPartner: false })
     },
   )
   return answerInvitation(auth, request, { tenantId: context.tenantId, actorId: context.actorId, company, outcome, held, roleKey: choice.roleKey })
@@ -531,7 +531,7 @@ export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest
     { name: 'partners.invite', input: { partyId, userId, resend: true, companyId: company.id } },
     async (tools) => {
       await portalOnInCommand(tools, party, { actorId: context.actorId, mayManage, reopen: body.openPortal === true, why: 'an invitation' })
-      return inviteInCommand(tools, { partyId: party.id, companyId: company.id, email: person.email, displayName: person.displayName, locale: person.locale === 'en' ? 'en' : 'it', choice, onToken: (token) => (held.token = token) }, { actorId: context.actorId, byPartner: false })
+      return inviteInCommand(tools, { partyId: party.id, companyId: company.id, email: person.email, displayName: person.displayName, locale: person.locale === 'en' ? 'en' : 'it', choice, onToken: (token) => (held.token = token), replaces: true }, { actorId: context.actorId, byPartner: false })
     },
   )
   return answerInvitation(auth, request, { tenantId: context.tenantId, actorId: context.actorId, company, outcome, held, roleKey: choice.roleKey })

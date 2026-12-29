@@ -6,7 +6,7 @@ import { Button, Input, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { PORTAL_DECLINE_REASONS, type OrderChanges, type OrderLine, type PortalDeclineReason } from '../api'
 import { lineTitle, quantityWords } from '../../../../lib/po-answer/lines'
-import { changeItems, MAX_NOTE, MAX_REF, type AnswerProblem, type DeclineDraft } from '../model'
+import { changeItems, MAX_NOTE, MAX_REF, unreadHeld, type AnswerProblem, type DeclineDraft } from '../model'
 import { useOrderWords } from '../words'
 
 /**
@@ -43,8 +43,10 @@ export function ConfirmAllDialog({ model, actions }: { model: ConfirmAllModel; a
   const open = one?.lines?.filter((line) => !line.ended && !line.locked) ?? []
   const count = one ? (one.lines ? open.length : one.lineCount) : model.orders.length
   const title = one ? t('confirmAll.title', { number: one.documentNumber }) : t('confirmAll.titleMany', { count: model.orders.length })
+  const unread = unreadHeld(model.orders)
+  const held = model.heldReason ?? (unread ? t(unread) : null)
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' && !(event.target instanceof HTMLTextAreaElement) && !model.heldReason && !model.result) {
+    if (event.key === 'Enter' && !(event.target instanceof HTMLTextAreaElement) && !held && !model.result) {
       event.preventDefault()
       actions?.onConfirm?.()
     }
@@ -64,7 +66,7 @@ export function ConfirmAllDialog({ model, actions }: { model: ConfirmAllModel; a
         ) : (
           <>
             <Button onClick={() => actions?.onClose?.()}>{t('confirmAll.cancel')}</Button>
-            <Button variant="primary" heldReason={model.heldReason} onClick={() => actions?.onConfirm?.()}>
+            <Button variant="primary" heldReason={held} onClick={() => actions?.onConfirm?.()}>
               {model.busy ? <Spinner size={14} /> : null} {one ? t('confirmAll.go', { count }) : t('confirmAll.goMany', { count })}
             </Button>
           </>

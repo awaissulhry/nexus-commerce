@@ -115,7 +115,7 @@
     "rolesNotReady": "The portal roles are not set up yet: an administrator brings the role templates up to date (Admin › Roles & permissions).",
     "noKind": "This organisation has no portal: in its roles it is neither a customer, a brand, a supplier, a workshop nor an adviser.",
     "notInvited": "This person has no open invitation.",
-    "stillInvited": "This person has not signed in yet: send the invitation again instead.",
+    "stillInvited": "This person was invited already, and their link still works. Send it again from the list, or stop it first.",
     "noPortalCompany": "Say which company this portal is for: the organisation works with every company.",
     "seatsFull": "Every seat of this portal is taken: deactivate someone or raise the people at most.",
     "roleNotOffered": "This organisation's portal does not offer that role.",

@@ -36,9 +36,9 @@ const notToTheReader = (namespace: string, key: string): boolean => key.startsWi
 /** A "tu" word: pronoun, possessive or second-person-singular verb. Not "sei": it is also "six" ("al massimo sei"). */
 const TU = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|vuoi|devi|stai)\b/i
 /** A "tu" imperative inside a sentence (after ". ", ": ", "; ", ", " or " e "/" o "/" poi "): the forms the portal used to say. */
-const TU_IN_SENTENCE = /(?:[.:;,]\s+|\b(?:e|o|poi|oppure)\s+)(scrivi|scrivici|chiedi|chiedici|riprova|manda|scarica|scaricala|scaricalo|stampala|applicala|prenota|controlla|controllale|salvale|aggiungilo|aspetta|tieni|leggi|vedi|accetti)\b/i
+const TU_IN_SENTENCE = /(?:[.:;,]\s+|\b(?:e|o|poi|oppure)\s+)(scrivi|scrivici|chiedi|chiedici|riprova|manda|scarica|scaricala|scaricalo|stampala|applicala|prenota|controlla|controllale|salvale|aggiungilo|aspetta|tieni|leggi|vedi|accetti|salvalo|salvala|mettilo|mettila)\b/i
 /** A sentence (it ends with a full stop) that opens with a "tu" imperative: "Scrivi prima il nome del prodotto." */
-const TU_SENTENCE = /^(Scrivi|Chiedi|Manda|Scarica|Prenota|Controlla|Controllale|Tieni|Leggi|Accetti)\b[^\n]*\.$/
+const TU_SENTENCE = /^(Salvalo|Salvala|Scrivi|Chiedi|Manda|Scarica|Prenota|Controlla|Controllale|Tieni|Leggi|Accetti)\b[^\n]*\.$/
 /** A label that says "tu" to a "voi" reader in one breath: "Torna ai vostri ordini". FR-3 (R1 IT): + "Cerca nei vostri ordini". */
 const MIXED_LABEL = /^(Torna|Invia|Annulla|Salva|Apri|Scarica|Chiedi|Scrivi|Aggiungi|Ordinalo|Cerca)\b.*\b(vostr[aeio]|voi)\b/
 /**
