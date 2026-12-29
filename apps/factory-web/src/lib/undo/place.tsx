@@ -2,7 +2,6 @@
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { ToastProvider, useToast } from '@nexus/ui/components'
-import { Button } from '@nexus/ui/primitives'
 import { pageLanguage } from '../api/shape-sentence'
 import { onArrived } from '../api/ask-done'
 import { onSamePress } from '../api/same-press'
@@ -13,7 +12,7 @@ import { useLocale } from '../i18n/provider'
 import { doneAtFoot } from './done-at-foot'
 import { keepClear } from './foot'
 import { watchReach } from './reach'
-import { InTopWindow } from './view/InTopWindow'
+import { ArrivedBar } from './view/ArrivedBar'
 import { useUndoWords } from './words'
 
 /**
@@ -37,7 +36,7 @@ const PRESS_MS = 30_000
 
 const Place = createContext<ToastPlaceValue | null>(null)
 
-export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceValue['hrefOf']; readonly children?: ReactNode }) {
+export function ToastPlace({ hrefOf, byLink = false, children }: { readonly hrefOf: ToastPlaceValue['hrefOf']; /** The page was opened with a one-off link. */ readonly byLink?: boolean; readonly children?: ReactNode }) {
   const value = useMemo<ToastPlaceValue>(() => ({ hrefOf }), [hrefOf])
   useEffect(() => keepClear(), [])
   useSaidAbove()
@@ -50,21 +49,12 @@ export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceVa
   useEffect(
     () =>
       onArrived((words) =>
-        // In the open window, if there is one: the button can be pressed there.
-        toast(
-          <InTopWindow tone="info" text="arrived">
-            <span className="fw-undo">
-              <span>{words[pageLanguage()]}</span>
-              <Button size="sm" variant="secondary" onClick={() => window.location.reload()}>
-                {t('openAgain')}
-              </Button>
-            </span>
-          </InTopWindow>,
-          'info',
-          { duration: PRESS_MS },
-        ),
+        // The word that opens a link is gone from the address: opened again, the page would say that the link is missing. So the link they were given is named, and there is no button.
+        byLink
+          ? toast(t('arrivedByLink'), 'info', { duration: PRESS_MS })
+          : toast(<ArrivedBar words={words[pageLanguage()]} act={t('openAgain')} />, 'info', { duration: PRESS_MS }),
       ),
-    [toast, t],
+    [toast, t, byLink],
   )
   useEffect(() => onSamePress((since) => toast(t('samePress', { time: formatTime(since, { locale }) }), 'info', { duration: READ_MS })), [toast, t, locale])
   return <Place.Provider value={value}>{children}</Place.Provider>
@@ -73,12 +63,14 @@ export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceVa
 const NOWHERE: ToastPlaceValue = Object.freeze({ hrefOf: null })
 export const useToastPlace = (): ToastPlaceValue => useContext(Place) ?? NOWHERE
 
-export function OwnToasts({ children }: { readonly children?: ReactNode }) {
+export function OwnToasts({ byLink = false, children }: { readonly byLink?: boolean; readonly children?: ReactNode }) {
   const above = useContext(Place)
   if (above) return <>{children}</>
   return (
     <ToastProvider>
-      <ToastPlace hrefOf={null}>{children}</ToastPlace>
+      <ToastPlace hrefOf={null} byLink={byLink}>
+        {children}
+      </ToastPlace>
     </ToastProvider>
   )
 }

@@ -4,8 +4,11 @@
  * (it takes room there and covers nothing); with no window, at the foot of the page. Plain DOM, so its rules are held without a browser.
  */
 
-/** The design system's own windows. A page that draws itself over the whole screen (a paper before it is printed) is none: the message stands over it. */
-const WINDOWS = '.nds-modal[aria-modal="true"], .nds-drawer[aria-modal="true"], .nds-drawer-ovcard[aria-modal="true"]'
+/**
+ * The design system's own windows. A page that draws itself over the whole screen (a paper before it is printed) is none: the message stands over it. "Someone
+ * is hurt" and "I am coming" (areas/production/calls/alarm) take none in: "your press arrived" would be read there as "they know that I am coming". It waits under them.
+ */
+const WINDOWS = '.nds-modal[aria-modal="true"]:not(.fw-hurt-screen, .fw-hurt-coming), .nds-drawer[aria-modal="true"], .nds-drawer-ovcard[aria-modal="true"]'
 const BUTTONS = ['nds-modal-f', 'nds-drawer-f']
 const HOST = 'fw-undo-window'
 

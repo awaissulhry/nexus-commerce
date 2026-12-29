@@ -7,5 +7,6 @@
   "changed": "It changed since. Look at it now before you do more.",
   "refused": "It cannot be undone here. Nothing changed.",
   "samePress": "At {time} you pressed and no clear answer came. That press and this one count as one. Do you want it a second time? Do it again.",
-  "openAgain": "Open the page again"
+  "openAgain": "Open the page again",
+  "arrivedByLink": "Your press arrived. Only the answer was lost on the way. To see how it stands, open the link you were given again."
 }
