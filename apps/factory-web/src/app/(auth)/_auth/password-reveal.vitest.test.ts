@@ -179,7 +179,7 @@ describe('the portal sign-in: the main button and the six code boxes read as one
     // (A held button is drawn as type="button" with its reason: the code step's waits for the sixth digit.)
     for (const id of ['email', 'code', 'code-wrong', 'link', 'first-visit']) {
       const html = draw(portalScreen, id)
-      expect(html, id).toMatch(/<button type="(?:submit|button)" class="nds-btn primary lg block"/)
+      expect(html, id).toMatch(/<button(?=[^>]* type="(?:submit|button)")[^>]* class="nds-btn primary lg block"/)
       expect(html, id).not.toContain('class="nds-btn primary block"')
     }
     expect(rule(read('../../../portal/signin/signin.css'), '.fw-psi-actions .nds-btn.block')).toContain('min-height: var(--nds-density-control-h-primary);')
