@@ -6,9 +6,9 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { RECORD_PARENTS } from '../files/record-parents'
-import { EVERY_CUSTOMER_AT_COMPANY, EVERY_PARTY_RECORDS, PARENT_RECORDS, partyColumnOf, PRODUCTION_CHILD_RECORDS, WORK_ORDER_RECORDS } from '../files/record-scope'
+import { EVERY_CUSTOMER_AT_COMPANY, EVERY_PARTY_RECORDS, OWN_WALL_RECORDS, PARENT_RECORDS, partyColumnOf, PRODUCTION_CHILD_RECORDS, WORK_ORDER_RECORDS } from '../files/record-scope'
 import { THREAD_RECORDS } from '../threads/records'
-import { EVERY_CUSTOMER_RECORDS, EVERY_CUSTOMER_WITHOUT_PARTY, HISTORY_THROUGH, HISTORY_THROUGH_EACH, NO_CUSTOMER_RECORDS } from './history-scope'
+import { CLOSED_RECORDS, EVERY_CUSTOMER_RECORDS, EVERY_CUSTOMER_WITHOUT_PARTY, HISTORY_THROUGH, HISTORY_THROUGH_EACH, NO_CUSTOMER_RECORDS } from './history-scope'
 import { historyRowsReached, PRICE_HELD_PARENTS } from './read'
 
 /**
@@ -19,6 +19,7 @@ import { historyRowsReached, PRICE_HELD_PARENTS } from './read'
  */
 
 const SRC = fileURLToPath(new URL('../..', import.meta.url))
+const RULES = fileURLToPath(new URL('../../../../../packages/factory-domain/src', import.meta.url))
 const SCHEMA = fileURLToPath(new URL('../../../../../packages/factory-db/prisma/schema', import.meta.url))
 
 /** Finds its customer: the record's own (thread resolver, party column), its parent's, or the record it is about. */
@@ -94,26 +95,39 @@ const EVERY_CUSTOMER = [
   'FloorRefusedAction', 'FloorRoom', 'FloorSuggestion', 'FloorSyncEvent', 'HandoverNote', 'ImportJob', 'InboundEmail', 'InboundWebhook',
   'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'Mailbox', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
   'PlanVersion', 'PlanningRun', /* PR-1c: the PPE register (its page: every customer only) */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch',
-  'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment', 'SavedView', 'SdiInboxItem', 'StandardChange', 'StockAdjustment', 'StockCount', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
+  'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment', 'SavedView', 'SdiInboxItem', 'StandardChange', 'StockAdjustment', 'StockCount', 'StockWriteOff', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
   /* FR-1l, FR-1m: the register's wall, every customer at its own company */ 'AuthorityRequest', 'RecallAction',
 ]
 
-/** The record types the API writes, read from its source (tests and test harnesses aside). */
+/** May be a customer's and does not say whose: closed on purpose, its files and its history. */
+const CLOSED = ['AccidentLogEntry', 'OpeningStock', 'ProductSafetyInjury', 'ServiceCaseLink']
+
+/** Its files stand behind the wall of their own module (its history is closed, as CLOSED). */
+const OWN_WALL = ['PriceListVersion']
+
+/**
+ * The record types the API writes, a row of the history or a file, read from its source (tests and test harnesses aside): a type written there, and one
+ * whose name stands in the rules' package and is used there.
+ */
 function auditedTypes(): Set<string> {
   const found = new Set<string>()
-  const walk = (dir: string): void => {
+  const names = new Set<string>()
+  const read = (dir: string, each: (text: string) => void): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) {
-        if (entry.name !== 'testing' && entry.name !== 'node_modules') walk(path)
-      } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
-        const text = readFileSync(path, 'utf8')
-        for (const match of text.matchAll(/recordType: '([A-Z][a-z][A-Za-z0-9]*)'/g)) found.add(match[1]!)
-        for (const match of text.matchAll(/const [A-Z_]*RECORD[A-Z_]*(?: as const)?(?:: [A-Za-z]+)? = '([A-Z][a-z][A-Za-z0-9]*)'/g)) found.add(match[1]!)
-      }
+        if (entry.name !== 'testing' && entry.name !== 'node_modules') read(path, each)
+      } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) each(readFileSync(path, 'utf8'))
     }
   }
-  walk(SRC)
+  read(SRC, (text) => {
+    for (const match of text.matchAll(/recordType: '([A-Z][a-z][A-Za-z0-9]*)'/g)) found.add(match[1]!)
+    for (const match of text.matchAll(/const [A-Z_]*RECORD[A-Z_]*(?: as const)?(?:: [A-Za-z]+)? = '([A-Z][a-z][A-Za-z0-9]*)'/g)) found.add(match[1]!)
+    for (const match of text.matchAll(/\b[A-Z][A-Z0-9_]*RECORD[A-Z0-9_]*\b/g)) names.add(match[0])
+  })
+  read(RULES, (text) => {
+    for (const match of text.matchAll(/export const ([A-Z][A-Z0-9_]*RECORD[A-Z0-9_]*)(?:: [^=\n]+)? = '([A-Z][a-z][A-Za-z0-9]*)'/g)) if (names.has(match[1]!)) found.add(match[2]!)
+  })
   return found
 }
 
@@ -148,8 +162,8 @@ describe('every audited record type finds its customer, names none by design, or
     PRICE_HELD_PARENTS.has(type) ||
     (schema.get(type)?.has(partyColumnOf(type)) ?? false)
 
-  it('the three lists name exactly the types the API writes, each once', () => {
-    const listed = [...FINDS_ITS_CUSTOMER, ...NAMES_NO_CUSTOMER, ...EVERY_CUSTOMER]
+  it('the lists name exactly the types the API writes, a file or a row of the history, each once', () => {
+    const listed = [...FINDS_ITS_CUSTOMER, ...NAMES_NO_CUSTOMER, ...EVERY_CUSTOMER, ...CLOSED, ...OWN_WALL]
     expect(new Set(listed).size).toBe(listed.length)
     expect([...audited].filter((type) => !listed.includes(type)).sort(), 'written by the API, in no list here').toEqual([])
     expect(listed.filter((type) => !audited.has(type)).sort(), 'listed here, written nowhere').toEqual(NO_LONGER_WRITTEN)
@@ -168,6 +182,12 @@ describe('every audited record type finds its customer, names none by design, or
     expect(EVERY_CUSTOMER.filter((type) => !EVERY_CUSTOMER_RECORDS.has(type) && !EVERY_PARTY_RECORDS.includes(type) && !has(EVERY_CUSTOMER_AT_COMPANY, type))).toEqual([])
     expect([...EVERY_CUSTOMER_RECORDS].filter((type) => !EVERY_CUSTOMER.includes(type))).toEqual([])
     expect([...EVERY_CUSTOMER_WITHOUT_PARTY].filter((type) => !FINDS_ITS_CUSTOMER.includes(type))).toEqual([])
+  })
+
+  it('a type closed on purpose, and one behind its own wall, is listed so in the code, in one list alone', () => {
+    expect([...CLOSED_RECORDS].sort()).toEqual(CLOSED)
+    expect([...OWN_WALL_RECORDS].sort()).toEqual(OWN_WALL)
+    expect([...CLOSED, ...OWN_WALL].filter((type) => customerPath(type) || NO_CUSTOMER_RECORDS.has(type) || EVERY_CUSTOMER_RECORDS.has(type))).toEqual([])
   })
 
   it('each child and history map reads a real model', () => {

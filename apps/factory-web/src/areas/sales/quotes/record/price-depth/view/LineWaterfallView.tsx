@@ -12,7 +12,7 @@ import { useLocale } from '../../../../../../lib/i18n/provider'
 import type { QuoteLine } from '../../../api'
 import { percent, unitPrice, type Grains } from '../../../model'
 import type { ListPriceLine, PriceReason, PricingLine } from '../api'
-import { lineFlag, lineHeld, marginOf, netProblems, reasonLabel, sizeOrder, sizeSurchargesOf, stepWords, type CostBreakdown, type NetDraft, type Tone, type Words } from '../model'
+import { lineFlag, lineHeld, marginOf, netProblems, reasonLabel, sizeOrder, sizeSurchargesOf, startOf, stepWords, type CostBreakdown, type NetDraft, type Tone, type Words } from '../model'
 import { PriceDepthMessages, usePriceWords } from '../words'
 import { signedPrice } from './signed'
 import '../price-depth.css'
@@ -132,6 +132,8 @@ function Body({ model, actions }: { model: LineWaterfallModel; actions?: LineWat
         <p className="fw-quo-hint">{t(pricing.fromList ? 'drawer.noStepsList' : 'drawer.noSteps', { price: unitPrice(pricing.unitPrice, currency, locale) })}</p>
       )}
       {pricing.stepsProblem && <Banner tone="warning" title={t('drawer.stepsProblem')} />}
+      {/* Who sells it must not read the list's price as whole: the list knows sizes, no measures. */}
+      {pricing.kind === 'MADE_TO_MEASURE' && (startOf(pricing.steps)?.kind === 'LIST' || pricing.fromList) ? <p className="fw-quo-hint">{t('drawer.measured')}</p> : null}
       {sizes.length > 0 && (
         <div className="fw-qpd-sizes">
           <span className="fw-quo-hint">{t('drawer.bySize')}</span>
