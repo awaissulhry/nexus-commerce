@@ -9,4 +9,5 @@
 .mark[data-channel='EBAY'], .mark[data-channel='MESSENGER'] { background: var(--nds-grid-tone-blue-bg); color: var(--nds-grid-tone-blue-fg); }
 .mark[data-channel='SHOPIFY'] { background: var(--nds-grid-tone-emerald-bg); color: var(--nds-grid-tone-emerald-fg); }
 .mark[data-channel='ETSY'] { background: var(--nds-grid-tone-brown-bg); color: var(--nds-grid-tone-brown-fg); }
+.mark[data-channel='WHATSAPP'] { background: var(--nds-grid-tone-lime-bg); color: var(--nds-grid-tone-lime-fg); }
 .mark[data-channel='INSTAGRAM'] { background: var(--nds-grid-tone-pink-bg); color: var(--nds-grid-tone-pink-fg); }

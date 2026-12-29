@@ -37,10 +37,22 @@ describe('messages', () => {
     expect(notice({ snoozedUntil: '2026-12-25T08:00:00Z' })).toMatchObject({ title: 'Snoozed: this chat comes back tomorrow 09:00.', action: 'wake' })
     expect(notice({ kind: 'SPAM', purgedAt: 'x' })?.tone).toBe('danger')
     // The name goes on Amazon's day; while its masked address is there, an answer goes out.
-    expect(notice({ purgedAt: 'x' }, { heldCode: 'PURGED' })).toMatchObject({ title: 'Name and address of this buyer are deleted.', words: 'Amazon asks for that 30 days after the delivery. The words of the chat stay.' })
-    expect(notice({ purgedAt: 'x' }, { heldCode: null })).toMatchObject({ title: 'The name of this buyer is deleted.', words: expect.stringContaining('You can still answer') })
+    expect(notice({ purgedAt: 'x', channel: 'AMAZON' }, { heldCode: 'PURGED' })).toMatchObject({ title: 'Name and address of this buyer are deleted.', words: 'Amazon asks for that 30 days after the delivery. The words of the chat stay.' })
+    expect(notice({ purgedAt: 'x', channel: 'AMAZON' }, { heldCode: null })).toMatchObject({ title: 'The name of this buyer is deleted.', words: expect.stringContaining('You can still answer') })
     expect(notice({}, { draft: { by: 'RULE' } })?.title).toBe('This automatic message waits for your yes.')
     expect(notice({}, { route: 'ETSY' })?.title).toBe('Etsy lets nobody answer from outside.')
+    // Only Amazon has a rule of 30 days; every other chat is cleaned after the time the shop chose.
+    expect(notice({ purgedAt: 'x', channel: 'INSTAGRAM' }, { heldCode: 'PURGED' })?.words).toContain('Messages › Settings')
+  })
+  it('Instagram and Messenger: the window that closes, then only by hand, then nobody; WhatsApp is copied', () => {
+    const at = (hours: number) => ({ kind: 'WINDOW', answerBy: new Date(now.getTime() + hours * 3_600_000).toISOString() })
+    const notice = (thread: object, composer: object) => chatNotice({ thread: { deleted: false, kind: 'BUYER', purgedAt: null, snoozedUntil: null, clock: null, state: 'TO_ANSWER', ...thread }, composer: { draft: null, held: null, heldCode: null, ...composer } } as never, now, (iso) => iso.slice(0, 16))
+    expect(notice({ clock: at(5) }, { route: 'INSTAGRAM' })?.title).toBe(`The Instagram window closes ${at(5).answerBy.slice(0, 16)}.`)
+    expect(notice({ clock: at(5) }, { route: 'MESSENGER' })?.title).toContain('Messenger window')
+    expect(notice({ clock: at(-6) }, { route: 'INSTAGRAM' })).toMatchObject({ tone: 'warning', title: `Only by hand now, until ${at(6 * 24 - 6).answerBy.slice(0, 16)}.` })
+    // The write box says it, with the way out: not a second time above it.
+    expect(notice({ clock: at(-150) }, { route: 'INSTAGRAM', heldCode: 'WINDOW_OVER', held: 'x' })).toBeNull()
+    expect(notice({}, { route: 'WHATSAPP' })?.words).toContain('Copy and open WhatsApp')
   })
 })
 

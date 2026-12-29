@@ -24,7 +24,7 @@ export async function readMyAlerts(userId: string, may: { connect: boolean; repl
   return {
     signInEnded: { mail: mail(SIGN_IN_ENDED_ALERT, true), forMe: may.connect },
     ruleNotice: { mail: mail(RULE_NOTICE_ALERT, false), forMe: may.replenish },
-    mailsLeave: mailsLeave(),
+    mailsLeave: await mailsLeave(),
   }
 }
 export async function saveMyAlerts(userId: string, input: { signInEndedMail?: boolean; ruleNoticeMail?: boolean }): Promise<void> {

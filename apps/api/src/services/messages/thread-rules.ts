@@ -19,6 +19,8 @@ export const threadKeys = {
   /** A mail names no chat: the source, the sender and the order it is about make one. The address itself is never in a key. */
   mail: (sourceId: string, sender: string, orderNumber?: string | null) => `mail:${sourceId}:${sha256(sender.trim().toLowerCase()).slice(0, 32)}:${orderNumber || '-'}`,
   meta: (conversationId: string) => `meta:${conversationId}`,
+  /** WhatsApp names no chat: one of our numbers and one person make one. The person's number is never in a key. */
+  whatsapp: (sourceId: string, ourNumberId: string, person: string) => `wa:${sourceId}:${ourNumberId}:${sha256(person.trim()).slice(0, 32)}`,
 }
 
 /** Finds "this buyer" again without keeping the name: business + channel + the name or address, hashed. */

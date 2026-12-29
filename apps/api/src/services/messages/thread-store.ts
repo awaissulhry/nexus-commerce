@@ -28,7 +28,7 @@ import { MESSAGE_AI_SWITCH } from './ai-state.js'
 import { removeFiles } from './file-store.js'
 import { refuse } from './refusal.js'
 import { readSettings } from './settings-store.js'
-import { NOTICE, threadFacts } from './thread-facts.js'
+import { COPIED, NOTICE, threadFacts } from './thread-facts.js'
 import { answerableUntil, buyerKeyOf, ebayBuyerOf, marketOf, purgeTimeOf, shownName, threadKeys, topicOf } from './thread-rules.js'
 
 type Tx = Prisma.TransactionClient
@@ -198,16 +198,25 @@ async function startedByUs(tx: Tx, input: IncomingMessage): Promise<string | nul
   return fits.length === 1 ? fits[0].id : null
 }
 
-/** Our own answer read back from the channel: it proves that a message we were not sure about went out. */
+/**
+ * Our own answer read back from the channel: it proves that a message we were not sure about went out. The same for words a person copied
+ * to send them there: "Did you send it?" is answered by the channel, and the words do not stand in the chat twice.
+ */
 async function settleOwn(tx: Tx, threadId: string, input: IncomingMessage): Promise<string | null> {
   const rows = await tx.buyerMessage.findMany({
-    where: { threadId, direction: 'OUT', externalMessageId: null, status: { in: ['SENDING', 'UNKNOWN', 'SENT', 'PENDING'] }, deletedAt: null },
-    orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, body: true, sendingAt: true, createdAt: true },
+    where: { threadId, direction: 'OUT', externalMessageId: null, deletedAt: null, OR: [{ status: { in: ['SENDING', 'UNKNOWN', 'SENT', 'PENDING'] } }, { status: 'DRAFT', errorCode: COPIED }] },
+    orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, body: true, status: true, sendingAt: true, createdAt: true },
   })
   const hit = rows.find((row) => sameWords(row.body, input.body) && input.at.getTime() >= (row.sendingAt ?? row.createdAt).getTime() - 5 * 60_000)
   if (!hit) return null
-  await tx.buyerMessage.update({ where: { id: hit.id }, data: { status: 'SENT', externalMessageId: input.externalMessageId, channelAt: input.at, sentAt: input.at, error: null, errorCode: null, ...(input.readByBuyerAt ? { readByBuyerAt: input.readByBuyerAt } : {}) } })
+  await tx.buyerMessage.update({ where: { id: hit.id }, data: { status: 'SENT', externalMessageId: input.externalMessageId, channelAt: input.at, sentAt: input.at, error: null, errorCode: null, ...(hit.status === 'DRAFT' ? { via: 'copied' } : {}), ...(input.readByBuyerAt ? { readByBuyerAt: input.readByBuyerAt } : {}) } })
   return hit.id
+}
+
+/** We answered on the channel's own page, or an answer nobody was sure about did go out: the chat waits for the buyer now. */
+async function nobodyWaits(tx: Tx, threadId: string): Promise<void> {
+  const after = await tx.buyerThread.findUniqueOrThrow({ where: { id: threadId }, select: { state: true, answerSince: true } })
+  if (after.state === 'TO_ANSWER' && !after.answerSince) await recount(tx, threadId, { state: 'WAITING', unread: 0 })
 }
 
 /** The ONLY way a message from outside gets into Nexus. Twice the same message answers the first row. */
@@ -266,7 +275,7 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
     const row = own ? { id: own } : await tx.buyerMessage.findUniqueOrThrow({ where: { workspace_externalMessage: { channel: input.channel, externalMessageId: input.externalMessageId } } as never, select: { id: true, threadId: true } })
     if (count === 0) {
       if (input.readByBuyerAt) await tx.buyerMessage.updateMany({ where: { id: row.id, readByBuyerAt: null }, data: { readByBuyerAt: input.readByBuyerAt } })
-      if (own) await recount(tx, thread.id)
+      if (own) { await recount(tx, thread.id); await nobodyWaits(tx, thread.id) }
       return { threadId: 'threadId' in row && row.threadId ? row.threadId : thread.id, messageId: row.id, isNew: false }
     }
     if (input.files?.length) await tx.buyerMessageFile.createMany({ data: input.files.map((file) => ({ messageId: row.id, name: file.name.slice(0, 200), mime: file.mime ?? null, bytes: file.bytes ?? null, origin: input.from === 'US' ? 'US' : 'BUYER', sourceRef: file.sourceRef ?? null, storageKey: file.storageKey ?? null })) })
@@ -293,11 +302,7 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
       ...(input.externalThreadId && !thread.externalThreadId ? { externalThreadId: input.externalThreadId } : {}),
       ...(late ? { orderId: late.order.id, orderBasis: late.basis, customerId: late.order.customerId, marketplace: thread.marketplace ?? late.order.marketplace } : {}),
     })
-    // We answered on the channel's own page: nobody waits any more.
-    if (input.from === 'US') {
-      const after = await tx.buyerThread.findUniqueOrThrow({ where: { id: thread.id }, select: { state: true, answerSince: true } })
-      if (after.state === 'TO_ANSWER' && !after.answerSince) await recount(tx, thread.id, { state: 'WAITING', unread: 0 })
-    }
+    if (input.from === 'US') await nobodyWaits(tx, thread.id)
     return { threadId: thread.id, messageId: row.id, isNew: true }
   }, { timeout: 20_000 })
   if (answer.isNew && fromTheBuyerNow(input, kind)) {
@@ -365,6 +370,7 @@ export async function linkOrder(tx: Tx, threadId: string, orderId: string | null
   if (!thread) return refuse('NOT_FOUND')
   const order = orderId ? await tx.order.findFirst({ where: { id: orderId }, select: ORDER_SELECT }) : null
   if (orderId && !order) refuse('NOT_FOUND', 'This order is not here.')
+  // Also for Instagram, Messenger and WhatsApp: the chat of an order is where the mails and notes about it leave, and they must not leave there.
   if (order && String(order.channel) !== thread.channel) refuse('BAD_INPUT', 'This order is from another channel.')
   const started = order ? await tx.buyerThread.findUnique({ where: { threadKey: threadKeys.order(order.id) } as never, select: { id: true } }) : null
   if (started && started.id !== threadId) await joinThreads(tx, started.id, threadId)

@@ -60,9 +60,9 @@ const refused = (r: unknown): r is Refusal => !!r && typeof r === 'object' && 'e
 const emailLive = () => mailsLeave()
 /** An order's mail has its own switch on top (buying/send-order.ts). */
 const orderMailLive = () => supplierMailOn()
-const emailWhat = (to: string | null) =>
+const emailWhat = (to: string | null, live: boolean) =>
   !to ? 'The supplier has no e-mail address: the PO is marked sent and nothing is e-mailed — send it to the supplier yourself.'
-    : !orderMailLive() ? 'Order mail is off here: the PO is marked sent and nothing is e-mailed — send the supplier the link or the PDF yourself.'
+    : !live ? 'Order mail is off here: the PO is marked sent and nothing is e-mailed — send the supplier the link or the PDF yourself.'
         : 'The PO is e-mailed to the supplier with an acknowledgement link. This cannot be taken back.'
 
 // ── upsert-supplier ───────────────────────────────────────────────────────────────────────────────────
@@ -595,6 +595,7 @@ const advancePurchaseOrder: AgentTool = {
     const po = await poForWorkflow(args)
     if (refused(po)) return { ok: false, error: po.error }
     if (NEEDS_APPROVE.has(String(args.transition)) && !ctx.can(F.poApprove)) return { ok: false, error: `${po.poNumber}: to ${args.transition} a purchase order you need the permission to approve purchase orders.` }
+    const mailLive = await orderMailLive()
     const { needsYes } = await readYesCheck(prisma as never, po)
     const step = nextStatus({ current: po.status, transition: args.transition as WorkflowTransition, requireApproval: needsYes })
     if (step.ok === false) return { ok: false, error: `${po.poNumber}: ${step.reason}.` }
@@ -607,7 +608,7 @@ const advancePurchaseOrder: AgentTool = {
         supplier: { name: po.supplier?.name ?? null, email: po.supplier?.email ?? null },
         totalCents: po.totalCents,
         currencyCode: po.currencyCode,
-        ...(args.transition === 'send' ? { email: { to: po.supplier?.email ?? null, live: orderMailLive() && !!po.supplier?.email, what: emailWhat(po.supplier?.email ?? null) } } : {}),
+        ...(args.transition === 'send' ? { email: { to: po.supplier?.email ?? null, live: mailLive && !!po.supplier?.email, what: emailWhat(po.supplier?.email ?? null, mailLive) } } : {}),
         note: `${NOT_YET} The person who approves is recorded as the one who ${args.transition === 'approve' ? 'approved' : args.transition === 'send' ? 'sent' : 'moved'} it.${args.transition === 'send' ? ' Sending commits the spend.' : ''}`,
       },
     }
@@ -1619,7 +1620,7 @@ async function planSupplierEmail(args: Record<string, unknown>) {
   if (identity.ok === false) return { error: identity.reason } as Refusal
   const { sendsAs } = await import('../../email/transport.js')
   const subject = (typeof args.subject === 'string' && args.subject.trim()) || (po ? `${identity.identity.brandName} — purchase order ${po.poNumber}` : `Message from ${identity.identity.brandName}`)
-  return { supplier: { id: supplier.id, name: supplier.name }, po, to, from: identity.identity.emailFrom, shownFrom: sendsAs(identity.identity.emailFrom).from, subject, text: String(args.message).trim() }
+  return { supplier: { id: supplier.id, name: supplier.name }, po, to, from: identity.identity.emailFrom, shownFrom: (await sendsAs(identity.identity.emailFrom)).from, subject, text: String(args.message).trim() }
 }
 
 const emailSupplier: AgentTool = {
@@ -1648,7 +1649,7 @@ const emailSupplier: AgentTool = {
   async handler(args): Promise<ToolResult> {
     const plan = await planSupplierEmail(args)
     if (refused(plan)) return { ok: false, error: plan.error }
-    const live = emailLive()
+    const live = await emailLive()
     return {
       ok: true,
       preview: {

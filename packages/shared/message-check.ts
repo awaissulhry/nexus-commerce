@@ -37,8 +37,10 @@ export const ROUTE_RULES: Record<MessageRoute, RouteRule> = {
   AMAZON_MAIL: { name: 'Amazon', max: 2000, links: 'no', contacts: false, files: NO_FILES('Amazon refuses files in an answer.'), rule: 'no links, no phone, no e-mail', adverts: true },
   EMAIL: { name: 'The e-mail', max: 5000, links: 'yes', contacts: true, files: { max: 5, words: 'Up to 5 files' }, rule: 'no advertising', adverts: false },
   ETSY: { name: 'Etsy', max: 2000, links: 'yes', contacts: false, files: NO_FILES('Add the file on Etsy.'), rule: 'copy, then paste it in Etsy', adverts: false },
-  INSTAGRAM: { name: 'Instagram', max: 1000, links: 'yes', contacts: true, files: NO_FILES('Add the file in Instagram.'), rule: 'only until 24 h after the buyer’s last words', adverts: false },
-  MESSENGER: { name: 'Messenger', max: 2000, links: 'yes', contacts: true, files: NO_FILES('Add the file in Messenger.'), rule: 'only until 24 h after the buyer’s last words', adverts: false },
+  // Meta takes "less than 1,000" signs into Instagram and "fewer than 2,000" into Messenger (the pages are named in services/gateway/meta-messaging-rules.ts).
+  INSTAGRAM: { name: 'Instagram', max: 999, links: 'yes', contacts: true, files: NO_FILES('Add the file in Instagram.'), rule: 'free for 24 h after the buyer’s last words, then only by hand', adverts: false },
+  MESSENGER: { name: 'Messenger', max: 1999, links: 'yes', contacts: true, files: NO_FILES('Add the file in Messenger.'), rule: 'free for 24 h after the buyer’s last words, then only by hand', adverts: false },
+  WHATSAPP: { name: 'WhatsApp', max: 4096, links: 'yes', contacts: true, files: NO_FILES('Add the file in WhatsApp.'), rule: 'copy, then paste it in WhatsApp', adverts: false },
 }
 
 const word = (list: string) => new RegExp(`(?<![\\p{L}\\d])(?:${list})(?![\\p{L}\\d])`, 'iu')
@@ -68,6 +70,9 @@ const NEWS = word('is on its way|will leave shortly|has (?:been )?shipped|è (?:
 const PART = /\{[a-z][a-z _]{1,30}\}/i
 const HTML = /<\/?[a-z][a-z0-9]*(?:\s[^<>]*)?>/i
 const EMOJI = /\p{Extended_Pictographic}/u
+/** Instagram counts bytes too, at most 1,000: "è" is 2 and a small picture is 4. */
+const INSTAGRAM_BYTES = 1000
+const bytesOf = (text: string): number => [...text].reduce((sum, sign) => { const code = sign.codePointAt(0)!; return sum + (code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4) }, 0)
 const EBAY_ITEM = /^https?:\/\/(?:www\.)?ebay\.(?:it|de|fr|es|co\.uk|com|ie|nl|at|be|ch|pl)\/(?:itm|p)\/[^\s]*$/i
 
 export interface CheckInput {
@@ -96,6 +101,7 @@ export function checkMessage(input: CheckInput): CheckIssue[] {
   const part = PART.exec(text)
   if (part) add('PART', 'block', `Fill in ${part[0]} first.`, part[0])
   if (text.length > rule.max) add('TOO_LONG', 'block', `${(text.length - rule.max).toLocaleString('en-GB')} signs too long for ${rule.name}: ${rule.max.toLocaleString('en-GB')} is the most.`)
+  else if (input.route === 'INSTAGRAM' && bytesOf(text) > INSTAGRAM_BYTES) add('TOO_LONG', 'block', 'A little too long for Instagram: letters like è count double there, small pictures four times. Make it shorter.')
 
   if (rule.links !== 'yes') {
     // The channel's own name ("look on amazon.it") leads nobody away.

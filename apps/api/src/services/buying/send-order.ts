@@ -43,12 +43,12 @@ import { assertDayAhead } from './wish-day.js'
 import { languageOf, mailText, noteForSupplier, orderMail, pdfLanguage, type MailKind, type OrderLanguage } from './order-words.js'
 
 export const SUPPLIER_MAIL_SWITCH = 'NEXUS_ENABLE_SUPPLIER_ORDER_MAIL'
-export const supplierMailOn = () => envEnabled(SUPPLIER_MAIL_SWITCH, true) && mailsLeave()
+export const supplierMailOn = async () => envEnabled(SUPPLIER_MAIL_SWITCH, true) && (await mailsLeave())
 
 export type MailState = 'WAITING' | 'SENT' | 'FAILED' | 'OFF' | 'NO_ADDRESS'
 /** Why, in words a person reads. The mail service's own words are kept in the log and on the mail, not shown as the reason. */
 export const MAIL_REASONS: Record<string, string> = {
-  OFF: 'Not mailed: sending is off. Copy the link, or send the PDF yourself.',
+  OFF: 'Not mailed: no mail can leave yet. Copy the link, or send the PDF yourself. An owner sets mails up in Settings › Mail.',
   NO_ADDRESS: 'This supplier has no e-mail address. Copy the link and send it by phone or WhatsApp, or add an address.',
   NO_ANSWER: 'The mail service gave no answer. The mail may have arrived: ask the supplier before you send it again.',
   REFUSED: 'The mail service did not take the mail. Check the address, then send it again.',
@@ -125,6 +125,7 @@ export async function mailOrder(id: string, options: { kind?: MailKind; actor: s
   const kind = options.kind ?? 'ORDER'
   const identity = await resolveBusinessIdentity()
   const settings = await prisma.brandSettings.findFirst({ select: { companyName: true, contactEmail: true, factoryEmailFrom: true } })
+  const mailOn = await supplierMailOn()
   const now = new Date()
   const claimed = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`
@@ -148,7 +149,7 @@ export async function mailOrder(id: string, options: { kind?: MailKind; actor: s
     }
 
     const { token, until } = await giveLink(tx, po, now, options.newLink)
-    const state: MailState = !to ? 'NO_ADDRESS' : !supplierMailOn() ? 'OFF' : identity.ok ? 'WAITING' : 'FAILED'
+    const state: MailState = !to ? 'NO_ADDRESS' : !mailOn ? 'OFF' : identity.ok ? 'WAITING' : 'FAILED'
     const facts = factsOf(po, { kind, company: companyName(settings, identity), token, reason: options.reason ?? null, withPdf: true })
     const written = orderMail(facts, language)
     const data = {

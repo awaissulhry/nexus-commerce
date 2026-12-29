@@ -910,6 +910,8 @@ export const ENTRIES: Entry[] = [
   // Messages with buyers — first the settings, rules and deletes (manage), then the POSTs that only read, then the rest.
   // "Cancel the order" inside a send also needs orders.cancel (checked in the route: the path does not show it).
   P(F.messagesManage, (m, p) => m === 'DELETE' && p === '/api/messages/threads'),
+  // The switch of a channel and the last drafts before "Sends by itself": also the windows are only for who may press.
+  P(F.messagesManage, (_m, p) => p === '/api/messages/ways/:way' || p === '/api/messages/automation/send-ask'),
   P(F.messagesManage, (m, p) => !isRead(m) && ['/api/messages/threads/restore', '/api/messages/threads/delete-for-good', '/api/messages/automation/mode', '/api/messages/automation/resume', '/api/messages/automation/translate', '/api/messages/automation/test-mail'].includes(p)),
   P(F.messagesView, (m, p) => m === 'POST' && ['/api/messages/check', '/api/messages/for-order/:orderId', '/api/messages/automation/preview', '/api/messages/automation/rules/:id/test'].includes(p)),
   P(F.messagesManage, (m, p) => !isRead(m) && (p.startsWith('/api/messages/automation/rules') || p.startsWith('/api/messages/sources') || p === '/api/messages/settings' || p === '/api/messages/size-tables')),

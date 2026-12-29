@@ -33,6 +33,7 @@ import { monitoringRoutes } from "./routes/monitoring.js";
 import { shopifyWebhookRoutes } from "./routes/shopify-webhooks.js";
 import etsyWebhookRoutes from "./routes/etsy-webhooks.routes.js";
 import metaWebhookRoutes from "./routes/meta-webhooks.routes.js";
+import whatsAppWebhookRoutes from "./routes/whatsapp-webhooks.routes.js";
 import { estyRoutes } from "./routes/etsy.js";
 import { syncRoutes } from "./routes/sync.routes.js";
 import { ebayAuthRoutes } from "./routes/ebay-auth.js";
@@ -62,9 +63,11 @@ import todayRoutes from "./routes/today.routes.js";
 import orderBuyerMessagesRoutes from "./routes/order-buyer-messages.routes.js";
 import messagesRoutes from "./routes/messages.routes.js";
 import messageSourcesRoutes from "./routes/message-sources.routes.js";
+import messageWaysRoutes from "./routes/message-ways.routes.js";
 import messageTemplatesRoutes from "./routes/message-templates.routes.js";
 import messageAutomationRoutes from "./routes/message-automation.routes.js";
 import mailInboundRoutes from "./routes/mail-inbound.routes.js";
+import mailSettingsRoutes from "./routes/mail-settings.routes.js";
 import { customersRoutes } from "./routes/customers.routes.js";
 import { catalogSafeRoutes } from "./routes/catalog-safe.routes.js";
 import catalogOrganizeRoutes from "./routes/catalog-organize.routes.js";
@@ -683,6 +686,8 @@ app.register(adminRoutes);
 app.register(recycleBinRoutes, { prefix: '/api' });
 app.register(deletedRoutes, { prefix: '/api' });
 app.register(companyRoutes, { prefix: '/api' });
+// Settings › Mail: the mail service of a business, and the mailbox for its chats.
+app.register(mailSettingsRoutes, { prefix: '/api' });
 app.register(channelDeskRoutes, { prefix: '/api' });
 app.register(changeHistoryRoutes, { prefix: '/api' });
 app.register(monitoringRoutes);
@@ -695,6 +700,8 @@ app.register(etsyWebhookRoutes);
 // Meta ads step 30 — Meta's webhook receiver (/webhooks/meta/<app id>): signature on the raw bytes with the business's
 // own app secret, then the inbound ledger. Nothing arrives until the Owner subscribes the app (set-meta-webhooks).
 app.register(metaWebhookRoutes);
+// Messages — WhatsApp: Meta tells us each message at an address of its own.
+app.register(whatsAppWebhookRoutes);
 app.register(estyRoutes);
 app.register(syncRoutes, { prefix: '/api' });
 app.register(ebayAuthRoutes);
@@ -961,6 +968,7 @@ app.register(notificationsRoutes, { prefix: '/api' });
 // automatic messages, and the door for incoming mails.
 app.register(messagesRoutes, { prefix: '/api' });
 app.register(messageSourcesRoutes, { prefix: '/api' });
+app.register(messageWaysRoutes, { prefix: '/api' });
 app.register(messageTemplatesRoutes, { prefix: '/api' });
 app.register(messageAutomationRoutes, { prefix: '/api' });
 app.register(mailInboundRoutes, { prefix: '/api' });

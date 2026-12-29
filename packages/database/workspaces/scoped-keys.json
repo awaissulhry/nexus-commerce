@@ -7963,6 +7963,11 @@
       }
     ]
   },
+  "BusinessMail": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
   "ReviewAppConnection": {
     "scalar": {
       "app": "workspace_app"

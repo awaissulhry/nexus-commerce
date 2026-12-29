@@ -9,8 +9,9 @@
  *               the one call to the wire; everybody else gets nothing. An answer that never came is UNKNOWN, never sent again.
  *   sendAgain   a person's press on a message that surely did not go out.   resolveMessage   "it went out" / "it did not".
  *
- * Two locks stand before the wire (message-route.ts): the channel's old switch and NEXUS_MESSAGES_LIVE_ROUTES. While they are
- * shut a press makes a DRY_RUN row at once ("Not sent: sending is off") and nothing is called.
+ * A switch per channel stands before the wire, born Off (message-ways.ts). While it is off a press makes a DRY_RUN row at once ("Not
+ * sent: sending is off") and nothing is called. What was queued BEFORE a person switched it on never leaves: it is a draft again.
+ * A message that goes by itself (automation/runner.ts) is asked once more right before the wire: automation/gate.ts.
  * Claude's approved send has its own door (comms/buyer-message.service.ts) and ends in the same `finishSend`.
  */
 import { Prisma } from '@prisma/client'
@@ -25,12 +26,12 @@ import { readNumberForBuyer } from '../orders/number-for-buyer.js'
 import { ADAPTERS } from './adapters/index.js'
 import type { OutgoingFile, OutgoingMessage } from './adapters/types.js'
 import { forgetFiles } from './message-files.js'
-import { routeIsLive } from './message-route.js'
+import { readRouteState } from './message-ways.js'
 import { cancelForBuyer, cancelProblem } from './order-cancel.js'
 import { changeForBuyer, readChange, type CarriedChange } from './order-size.js'
 import { loadPanelOrder, type PanelOrder } from './order-panel.js'
 import { MessageRefusal, refuse } from './refusal.js'
-import { finishSend, settleThread } from './send-outcome.js'
+import { finishSend, lockChatOf, settleThread } from './send-outcome.js'
 import { confirmSize } from './size-card.js'
 import { composerFor, COPIED, readThreadRow } from './thread-read.js'
 import { NOTICE } from './thread-facts.js'
@@ -46,7 +47,7 @@ export interface Queued { messageId: string; undoUntil: string | null; status: s
 
 type Tx = Prisma.TransactionClient
 const lock = (tx: Tx, threadId: string) => tx.$queryRaw`SELECT id FROM "BuyerThread" WHERE id = ${threadId} FOR UPDATE`
-const databaseNow = async (tx: Tx): Promise<Date> => (await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`)[0].now
+export const databaseNow = async (tx: Tx): Promise<Date> => (await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`)[0].now
 const newestIncoming = (tx: Tx, threadId: string) => tx.buyerMessage.findFirst({ where: { threadId, direction: 'IN', via: { not: NOTICE }, deletedAt: null }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true } })
 const undoOf = (row: { status: string; sendAfter: Date | null }) => (row.status === 'QUEUED' ? row.sendAfter?.toISOString() ?? null : null)
 
@@ -93,7 +94,7 @@ async function mayChange(action: string | null, order: PanelOrder | null, toProd
 }
 
 /** Puts the job on the send queue; without Redis or workers the minute tick carries the row (jobs/messages-tick.job.ts). */
-async function enqueue(messageId: string, sendAfter: Date): Promise<void> {
+export async function enqueue(messageId: string, sendAfter: Date): Promise<void> {
   try {
     const { addJobSafely, buyerMessageSendQueue } = await import('../../lib/queue.js')
     const delay = Math.max(0, sendAfter.getTime() - Date.now()) + 250
@@ -169,8 +170,9 @@ export async function queueSend(threadId: string, raw: Record<string, unknown>, 
 /** Takes a queued message back while its 10 seconds run: it is the draft in the box again. */
 export async function undoSend(messageId: string): Promise<void> {
   const threadId = await prisma.$transaction(async (tx) => {
+    await lockChatOf(tx, messageId)
     const [row] = await tx.$queryRaw<{ threadId: string | null }[]>`
-      UPDATE "BuyerMessage" SET status = 'DRAFT', "sendAfter" = NULL, "updatedAt" = (clock_timestamp() AT TIME ZONE 'UTC')
+      UPDATE "BuyerMessage" SET status = 'DRAFT', "sendAfter" = NULL, "sendKey" = CASE WHEN "sendKey" LIKE 'alone:%' THEN NULL ELSE "sendKey" END, "updatedAt" = (clock_timestamp() AT TIME ZONE 'UTC')
       WHERE id = ${messageId} AND status = 'QUEUED' AND "sendAfter" > (clock_timestamp() AT TIME ZONE 'UTC') RETURNING "threadId"`
     if (!row) return null
     if (row.threadId) await recount(tx, row.threadId)
@@ -180,30 +182,41 @@ export async function undoSend(messageId: string): Promise<void> {
   if (threadId) threadChanged(threadId)
 }
 
-interface Claimed { id: string; threadId: string | null; route: MessageRoute; seenMessageId: string | null; action: MessageAction | null; actionState: Partial<CarriedChange> | null }
+interface Claimed { id: string; threadId: string | null; route: MessageRoute; seenMessageId: string | null; action: MessageAction | null; actionState: Partial<CarriedChange> | null; sendAfter: Date | null; via: string; runId: string | null; sentByUserId: string | null }
 
 /** QUEUED and due → SENDING, in one statement: of two workers, a worker and the tick, or a worker and Undo, one wins. */
 async function claim(messageId: string): Promise<Claimed | null> {
   const [row] = await prisma.$queryRaw<Claimed[]>`
     UPDATE "BuyerMessage" SET status = 'SENDING', "sendingAt" = (clock_timestamp() AT TIME ZONE 'UTC'), attempt = attempt + 1, "updatedAt" = (clock_timestamp() AT TIME ZONE 'UTC')
-    WHERE id = ${messageId} AND status = 'QUEUED' AND "sendAfter" <= (clock_timestamp() AT TIME ZONE 'UTC') RETURNING id, "threadId", route, "seenMessageId", action, "actionState"`
+    WHERE id = ${messageId} AND status = 'QUEUED' AND "sendAfter" <= (clock_timestamp() AT TIME ZONE 'UTC') RETURNING id, "threadId", route, "seenMessageId", action, "actionState", "sendAfter", via, "runId", "sentByUserId"`
   return row ?? null
 }
 
 /** Back to the box with a reason: the buyer wrote again, or the chat cannot be answered any more. Nothing was called. */
 async function handBack(message: Claimed, code: string, words: string): Promise<void> {
+  // Its key said "by itself, once for this order". It is a person's draft now, and their press brings its own key.
+  const alone = message.via === 'rule' && !message.sentByUserId ? { sendKey: null } : {}
   await prisma.$transaction(async (tx) => {
-    await tx.buyerMessage.updateMany({ where: { id: message.id, status: 'SENDING' }, data: { status: 'DRAFT', sendAfter: null, sendingAt: null, attempt: { decrement: 1 }, errorCode: code, error: words } })
+    // The chat first, then the message: "Pause all" takes them in this order too, so the two never wait for each other.
+    if (message.threadId) await lock(tx, message.threadId)
+    await tx.buyerMessage.updateMany({ where: { id: message.id, status: 'SENDING' }, data: { status: 'DRAFT', sendAfter: null, sendingAt: null, attempt: { decrement: 1 }, errorCode: code, error: words, ...alone } })
+    // The log of the automatic messages says it too.
+    if (message.runId) await tx.messageRuleRun.updateMany({ where: { id: message.runId, state: 'DRAFT' }, data: { reasonWords: words } })
     if (message.threadId) await recount(tx, message.threadId, { state: 'TO_ANSWER', doneAt: null, doneBy: null, doneAs: null })
   })
   if (message.threadId) threadChanged(message.threadId)
 }
 
-function outgoing(message: { id: string; attempt: number; body: string; subject: string | null; language: string; orderId: string | null; connectionId: string | null }, thread: NonNullable<Awaited<ReturnType<typeof readThreadRow>>>, order: PanelOrder | null, forBuyer: string | null, source: { sendingAddress: string | null; address: string | null } | null, inReplyTo: string | null, files: OutgoingFile[]): OutgoingMessage {
-  const mail = !['AMAZON', 'EBAY'].includes(thread.channel)
+/** Words of a draft that came back: it stood in the queue before a person switched the answers on. */
+export const BEFORE_THE_SWITCH = 'It waited from before answers were switched on. Read it, then send it.'
+/** Was it queued before this moment? Every press leaves UNDO_SECONDS after it was queued. */
+const queuedBefore = (sendAfter: Date | null, moment: Date): boolean => !sendAfter || sendAfter.getTime() < moment.getTime() + UNDO_SECONDS * 1000
+
+function outgoing(message: { id: string; attempt: number; body: string; subject: string | null; language: string; orderId: string | null; connectionId: string | null }, thread: NonNullable<Awaited<ReturnType<typeof readThreadRow>>>, order: PanelOrder | null, forBuyer: string | null, source: { sendingAddress: string | null; address: string | null } | null, inReplyTo: string | null, files: OutgoingFile[], byPerson: boolean): OutgoingMessage {
+  const mail = !['AMAZON', 'EBAY', 'INSTAGRAM', 'MESSENGER'].includes(thread.channel)
   return {
     ...message, connectionId: message.connectionId ?? thread.connectionId, order: order ? { number: order.channelOrderId, forBuyer: forBuyer ?? order.channelOrderId, marketplace: order.marketplace } : null, to: mail ? usableEmail(thread.replyTo) ?? usableEmail(order?.customerEmail) : thread.replyTo,
-    externalThreadId: thread.externalThreadId, externalListingId: thread.externalListingId, sendingAddress: source?.sendingAddress ?? null, readingAddress: source?.address ?? null, inReplyTo, files,
+    externalThreadId: thread.externalThreadId, externalListingId: thread.externalListingId, sendingAddress: source?.sendingAddress ?? null, readingAddress: source?.address ?? null, inReplyTo, lastInAt: thread.lastInAt, byPerson, files,
   }
 }
 
@@ -252,18 +265,28 @@ export async function deliver(messageId: string): Promise<'handled' | 'not-mine'
     if (composer.heldCode && composer.heldCode !== 'SENDING_OFF') { await finishSend(messageId, { outcome: composer.heldCode === 'OPTED_OUT' ? 'SUPPRESSED' : 'FAILED', errorCode: composer.heldCode, words: composer.held }); return 'handled' }
     const adapter = ADAPTERS[message.route]
     if (!adapter || composer.route !== message.route) { await finishSend(messageId, { outcome: 'FAILED', errorCode: 'ROUTE_CHANGED', words: 'The way to this buyer changed. Look at the chat and send again.' }); return 'handled' }
-    if (!routeIsLive(message.route)) { await finishSend(messageId, { outcome: 'DRY_RUN', errorCode: 'SENDING_OFF', words: null }); return 'handled' }
-    const actionProblem = await runAction(message, thread, row.sentByUserId)
-    if (actionProblem) { await finishSend(messageId, { outcome: 'FAILED', errorCode: 'ACTION', words: actionProblem }); return 'handled' }
-    const [source, lastIn, forBuyer] = await Promise.all([
+    // Everything is read before the last look, so that nothing stands between that look and the wire.
+    const [source, lastIn, forBuyer, onIt] = await Promise.all([
       thread.sourceId ? prisma.messageSource.findUnique({ where: { id: thread.sourceId }, select: { sendingAddress: true, address: true } }) : null,
       message.route === 'AMAZON_MAIL' || message.route === 'EMAIL' ? prisma.buyerMessage.findFirst({ where: { threadId: thread.id, direction: 'IN', externalMessageId: { startsWith: '<' } }, orderBy: { createdAt: 'desc' }, select: { externalMessageId: true } }) : null,
-      order ? readNumberForBuyer(order) : null,
+      order ? readNumberForBuyer(order) : null, filesOf(prisma, messageId),
     ])
     const { sentByUserId: _who, ...words } = row
-    const files = (await filesOf(prisma, messageId)).map((file) => ({ name: file.name, mime: file.mime ?? 'application/octet-stream', storageKey: file.storageKey ?? '' }))
+    const files = onIt.map((file) => ({ name: file.name, mime: file.mime ?? 'application/octet-stream', storageKey: file.storageKey ?? '' }))
+    const way = await readRouteState(message.route)
+    if (!way.open) { await finishSend(messageId, { outcome: 'DRY_RUN', errorCode: 'SENDING_OFF', words: null }); return 'handled' }
+    if (way.since && queuedBefore(message.sendAfter, way.since)) { await handBack(message, 'BEFORE_SWITCH', BEFORE_THE_SWITCH); return 'handled' }
+    // Nobody pressed Send: Nexus wrote it by itself. "Pause all", Off, night, a cancelled order … are asked here once more.
+    const byPerson = !!message.sentByUserId || message.via !== 'rule'
+    if (!byPerson) {
+      const { gate } = await import('./automation/gate.js')
+      const no = await gate({ runId: message.runId, sendAfter: message.sendAfter, route: message.route })
+      if (no) { await handBack(message, no.code, no.words); await no.after?.(); return 'handled' }
+    }
+    const actionProblem = await runAction(message, thread, row.sentByUserId)
+    if (actionProblem) { await finishSend(messageId, { outcome: 'FAILED', errorCode: 'ACTION', words: actionProblem }); return 'handled' }
     called = true
-    const result = await adapter.send(outgoing(words, thread, order, forBuyer, source, lastIn?.externalMessageId ?? null, files))
+    const result = await adapter.send(outgoing(words, thread, order, forBuyer, source, lastIn?.externalMessageId ?? null, files, byPerson))
     await finishSend(messageId, result)
     // The message is out and written down: a fault here must not touch it any more.
     if (result.outcome === 'SENT') await confirmSize(thread.id, message.seenMessageId, row.sentByUserId).catch((error: unknown) => logger.warn('messages: a confirmed size was not noted', { messageId, kind: error instanceof Error ? error.name : 'unknown' }))

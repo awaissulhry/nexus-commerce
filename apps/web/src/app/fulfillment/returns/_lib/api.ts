@@ -21,7 +21,8 @@ export const drop = <T,>(path: string, body?: unknown): Promise<Answer<T>> => se
 const OLD = '/fulfillment/returns'
 export const addPhoto = (returnId: string, itemId: string, file: File) => upload<{ url: string; photoUrls: string[] }>(`${OLD}/${id(returnId)}/items/${id(itemId)}/upload-photo`, file)
 export const dropPhoto = (returnId: string, itemId: string, url: string) => send<{ photoUrls: string[] }>('DELETE', `${OLD}/${id(returnId)}/items/${id(itemId)}/photos`, { url })
-export const makeLabel = (returnId: string) => send<{ dryRun?: boolean; labelUrl?: string; trackingNumber?: string }>('POST', `${OLD}/${id(returnId)}/generate-label`, {})
+/** The price that the window named goes with the press: a label that became dearer is not bought. */
+export const makeLabel = (returnId: string, cents: number | null) => send<{ dryRun?: boolean; labelUrl?: string; trackingNumber?: string }>('POST', `${OLD}/${id(returnId)}/generate-label`, cents === null ? {} : { cents })
 export const attachLabel = (returnId: string, label: { url: string; carrier: string; trackingNumber: string }) => send('POST', `${OLD}/${id(returnId)}/label`, label)
 export const dropLabel = (returnId: string, onlyHere: boolean) => send('DELETE', `${OLD}/${id(returnId)}/label${onlyHere ? '?onlyHere=1' : ''}`)
 export const saveGuarantee = (returnId: string, body: Record<string, unknown>) => send('PATCH', `${OLD}/${id(returnId)}/warranty`, body)

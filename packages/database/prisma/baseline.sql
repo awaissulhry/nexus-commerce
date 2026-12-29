@@ -3509,6 +3509,7 @@ CREATE TABLE "MessageRule" (
     "sendFrom" INTEGER NOT NULL DEFAULT 8,
     "sendTo" INTEGER NOT NULL DEFAULT 21,
     "dailyCap" INTEGER NOT NULL DEFAULT 20,
+    "sendYesAt" TIMESTAMP(3),
     "version" INTEGER NOT NULL DEFAULT 1,
     "createdBy" TEXT,
     "updatedBy" TEXT,
@@ -3592,6 +3593,10 @@ CREATE TABLE "MessageSettings" (
     "sendYesAt" TIMESTAMP(3),
     "pausedAt" TIMESTAMP(3),
     "pausedBy" TEXT,
+    "pausedWhy" TEXT,
+    "automationSetAt" TIMESTAMP(3),
+    "sendDailyMax" INTEGER,
+    "ways" JSONB,
     "goals" JSONB NOT NULL DEFAULT '{}',
     "redBeforeHours" INTEGER NOT NULL DEFAULT 4,
     "owners" JSONB NOT NULL DEFAULT '[]',
@@ -6450,6 +6455,7 @@ CREATE TABLE "ReturnPolicy" (
     "noteOnArrival" BOOLEAN,
     "swapFree" BOOLEAN,
     "swapLeaves" TEXT,
+    "autoLabelAt" TIMESTAMP(3),
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "notes" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -8008,6 +8014,43 @@ CREATE TABLE "ReviewReplyTemplate" (
 );
 
 -- CreateTable
+CREATE TABLE "BusinessMail" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "credentials" TEXT,
+    "credentialsKeyId" TEXT,
+    "keyRefusedAt" TIMESTAMP(3),
+    "domain" TEXT,
+    "domainId" TEXT,
+    "domainStatus" TEXT,
+    "sendingOk" BOOLEAN NOT NULL DEFAULT false,
+    "records" JSONB,
+    "connect" JSONB,
+    "senderName" TEXT NOT NULL DEFAULT 'mail',
+    "startedAt" TIMESTAMP(3),
+    "buyerMails" BOOLEAN,
+    "buyerMailsAt" TIMESTAMP(3),
+    "boxDomain" TEXT,
+    "boxDomainId" TEXT,
+    "boxStatus" TEXT,
+    "boxOk" BOOLEAN NOT NULL DEFAULT false,
+    "boxRecords" JSONB,
+    "boxConnect" JSONB,
+    "boxHookId" TEXT,
+    "boxHookSecret" TEXT,
+    "boxHookKeyId" TEXT,
+    "lookedAt" TIMESTAMP(3),
+    "lookError" TEXT,
+    "lookUntil" TIMESTAMP(3),
+    "createdBy" TEXT,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BusinessMail_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "ReviewAppConnection" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -8342,6 +8385,7 @@ CREATE TABLE "DashboardLayout" (
     "hiddenWidgets" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "widgetOrder" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "activeViewId" TEXT,
+    "setupLaterUntil" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -10559,6 +10603,24 @@ CREATE TABLE "AdsAutomationState" (
 );
 
 -- CreateTable
+CREATE TABLE "AmazonMoneyAgain" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "connectionId" TEXT NOT NULL,
+    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "upTo" TIMESTAMP(3) NOT NULL,
+    "goal" TIMESTAMP(3) NOT NULL,
+    "doneTo" TIMESTAMP(3) NOT NULL,
+    "added" INTEGER NOT NULL DEFAULT 0,
+    "completed" INTEGER NOT NULL DEFAULT 0,
+    "lastRunAt" TIMESTAMP(3),
+    "lastStop" TEXT,
+    "finishedAt" TIMESTAMP(3),
+
+    CONSTRAINT "AmazonMoneyAgain_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "AmazonReportRun" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -10602,24 +10664,6 @@ CREATE TABLE "SharedListingMembership" (
     "pinnedUntil" TIMESTAMP(3),
     "pausedUntil" TIMESTAMP(3),
     "lastQtyPushed" INTEGER,
--- CreateTable
-CREATE TABLE "AmazonMoneyAgain" (
-    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
-    "id" TEXT NOT NULL,
-    "connectionId" TEXT NOT NULL,
-    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "upTo" TIMESTAMP(3) NOT NULL,
-    "goal" TIMESTAMP(3) NOT NULL,
-    "doneTo" TIMESTAMP(3) NOT NULL,
-    "added" INTEGER NOT NULL DEFAULT 0,
-    "completed" INTEGER NOT NULL DEFAULT 0,
-    "lastRunAt" TIMESTAMP(3),
-    "lastStop" TEXT,
-    "finishedAt" TIMESTAMP(3),
-
-    CONSTRAINT "AmazonMoneyAgain_pkey" PRIMARY KEY ("id")
-);
-
     "lastPushedAt" TIMESTAMP(3),
     "lastError" TEXT,
     "flatFileSnapshot" JSONB,
@@ -17677,6 +17721,9 @@ CREATE INDEX "ReviewReplyTemplate_workspaceId_idx" ON "ReviewReplyTemplate"("wor
 CREATE UNIQUE INDEX "ReviewReplyTemplate_workspace_name_key" ON "ReviewReplyTemplate"("workspaceId", "name");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "BusinessMail_workspaceId_key" ON "BusinessMail"("workspaceId");
+
+-- CreateIndex
 CREATE INDEX "ReviewAppConnection_workspaceId_idx" ON "ReviewAppConnection"("workspaceId");
 
 -- CreateIndex
@@ -18937,6 +18984,12 @@ CREATE UNIQUE INDEX "AdsAutoUndoJudgement_workspace_actionLogId_key" ON "AdsAuto
 CREATE INDEX "AdsAutomationState_workspaceId_idx" ON "AdsAutomationState"("workspaceId");
 
 -- CreateIndex
+CREATE INDEX "AmazonMoneyAgain_workspaceId_idx" ON "AmazonMoneyAgain"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AmazonMoneyAgain_workspace_connection_key" ON "AmazonMoneyAgain"("workspaceId", "connectionId");
+
+-- CreateIndex
 CREATE INDEX "AmazonReportRun_reportType_requestedAt_idx" ON "AmazonReportRun"("reportType", "requestedAt" DESC);
 
 -- CreateIndex
@@ -18983,12 +19036,6 @@ CREATE INDEX "SyncControlAudit_createdAt_idx" ON "SyncControlAudit"("createdAt")
 
 -- CreateIndex
 CREATE INDEX "SyncControlAudit_workspaceId_idx" ON "SyncControlAudit"("workspaceId");
--- CreateIndex
-CREATE INDEX "AmazonMoneyAgain_workspaceId_idx" ON "AmazonMoneyAgain"("workspaceId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "AmazonMoneyAgain_workspace_connection_key" ON "AmazonMoneyAgain"("workspaceId", "connectionId");
-
 
 -- CreateIndex
 CREATE INDEX "EbayDescriptionTheme_isDefault_active_idx" ON "EbayDescriptionTheme"("isDefault", "active");
