@@ -20,6 +20,8 @@ import { workHeldWords } from '../../estimate/model'
 import { EstimateTab } from '../../estimate/view/EstimateTab'
 import { RepairDialogs } from './RepairDialogs'
 import { sized } from '../../../../../lib/size'
+import { ActNotice, onlyDone } from '../../../../../lib/undo/notice-place'
+import { NAMES_WORK } from '../../stays'
 
 /**
  * A repair or alteration's record (SCR-112, design sales.returns › Repair order, `?tab=intake|estimate|work|safety|return`; B-TH-259: on
@@ -150,22 +152,24 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
             />
           )}
           {model.receipt && (
-            <Banner
-              tone={model.receipt.tone}
-              title={say(t, model.receipt.words)}
-              action={
-                <span className="fw-q-actions">
-                  {model.receipt.href && (
-                    <Link className="fw-q-link" href={model.receipt.href}>
-                      {t('record.openIt')}
-                    </Link>
-                  )}
-                  <Button size="sm" variant="quiet" onClick={() => actions?.onDismissReceipt?.()}>
-                    {t('quality:common.dismiss')}
-                  </Button>
-                </span>
-              }
-            />
+            <ActNotice words={say(t, model.receipt.words) ?? ''} done={onlyDone(model.receipt) && !NAMES_WORK.has(model.receipt.words.key)} onSaid={actions?.onDismissReceipt}>
+              <Banner
+                tone={model.receipt.tone}
+                title={say(t, model.receipt.words)}
+                action={
+                  <span className="fw-q-actions">
+                    {model.receipt.href && (
+                      <Link className="fw-q-link" href={model.receipt.href}>
+                        {t('record.openIt')}
+                      </Link>
+                    )}
+                    <Button size="sm" variant="quiet" onClick={() => actions?.onDismissReceipt?.()}>
+                      {t('quality:common.dismiss')}
+                    </Button>
+                  </span>
+                }
+              />
+            </ActNotice>
           )}
           {repair.stage === 'CANCELLED' && (
             <Banner tone={isScrapped(repair) ? 'danger' : 'info'} title={t(isScrapped(repair) ? 'repair.scrapped' : 'repair.cancelled')}>

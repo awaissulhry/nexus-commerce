@@ -208,7 +208,7 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
           {newButton}
         </div>
       </div>
-      <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
+      <NoticeLine after notice={model.notice} onDismiss={actions?.onDismissNotice} />
       <MetricStrip
         metrics={TILES.map((tile) => ({
           label: t(`tile.${tile}`),

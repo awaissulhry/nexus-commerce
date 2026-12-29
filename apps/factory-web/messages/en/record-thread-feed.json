@@ -60,7 +60,9 @@
     "text_other": "{count} changes by {who}",
     "show": "Show",
     "hide": "Hide",
-    "fields": "Changed: {fields}"
+    "fields": "Changed: {fields}",
+    "yes": "yes",
+    "no": "no"
   },
   "who": {
     "floorPerson": "A person on the floor",

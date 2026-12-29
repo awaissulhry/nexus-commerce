@@ -311,7 +311,7 @@ function List({ model, actions }: { model: SamplesListModel; actions?: SamplesLi
   return (
     <div className="fw-smp">
       <PageHead intro={t('list.intro')} status={<Freshness asOf={model.asOf} live={model.live} />} actions={newButton} />
-      <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
+      <NoticeLine after notice={model.notice} onDismiss={actions?.onDismissNotice} />
       <MetricStrip metrics={DESIGN_TILES.map(tile)} />
       <ListFrame<RoundRow>
         label={t('list.tableLabel')}
