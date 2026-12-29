@@ -120,7 +120,9 @@ async function readRaw(caller: CommandCaller, place: Place, raw: Buffer): Promis
       from = { address: inside.address, name: inside.name }
       text = forwardedTextOf(parsed.text, inside.start)
     }
-    return { from, contactId: await writerOf(client, from.address, place.scope.partyId), at: parsed.sentAt, subject: parsed.subject, text, mailId: parsed.emailMessageId, parts: parsed.parts }
+    // A mail from a machine whose clock is ahead says no time that can be believed: then the person says when.
+    const at = parsed.sentAt && broughtTimeProblem(parsed.sentAt, serverClock.now()) !== 'FUTURE' ? parsed.sentAt : null
+    return { from, contactId: await writerOf(client, from.address, place.scope.partyId), at, subject: parsed.subject, text, mailId: parsed.emailMessageId, parts: parsed.parts }
   })
 }
 

@@ -46,7 +46,8 @@ import { draftFactsOf } from './notices'
  *               recipient. When the last recipient was told, W1's entry gets its "distributors informed" date (when empty)
  *               and a note on its thread naming who was told how.
  *   answer      the distributor's reply on the notice's thread is recorded as its answer by the worker (handler
- *               compliance.recall.distributorReply); one taken by phone is recorded by hand. A bounce or a failed send
+ *               compliance.recall.distributorReply); one taken by phone, or in a
+ *               mail that a person put into the thread, is recorded by hand. A bounce or a failed send
  *               marks the notice FAILED (handler compliance.recall.distributorMail); a second try is a new notice.
  */
 
@@ -627,8 +628,9 @@ export function distributorHandlers(): EventHandler[] {
       async handle(event, { caller }) {
         const payload = event.payload as { recordType: string; recordId: string; messageId: string; direction: string }
         if (payload.recordType !== 'DistributorNotice' || payload.direction !== 'INBOUND') return
-        const message = await caller.withClient((db) => db.message.findUnique({ where: { id: payload.messageId }, select: { bodyText: true, authorName: true, at: true } }))
-        if (!message) return
+        const message = await caller.withClient((db) => db.message.findUnique({ where: { id: payload.messageId }, select: { bodyText: true, authorName: true, at: true, broughtById: true } }))
+        // A mail that one of us put in by hand (threads/brought-mail) proves nothing: whoever read it records the answer, with their own name.
+        if (!message || message.broughtById) return
         await systemMove(caller, payload.recordId, event.eventId, 'ANSWERED', ({ sentAt }) => ({
           answeredAt: message.at.getTime() < sentAt.getTime() ? sentAt : message.at,
           answer: (message.bodyText.trim() || '(an empty reply)').slice(0, RECALL_LIMITS.answer),

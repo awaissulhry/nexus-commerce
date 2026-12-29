@@ -174,6 +174,14 @@ describe('whose mail it is', () => {
     expect((await putFile(raw, `?contactId=${contacts.get('anna')}`)).status).toBe(201)
   })
 
+  it('a mail whose clock runs ahead says no time: the person says when', async () => {
+    const ahead = mail({ subject: 'Tomorrow', text: 'From tomorrow.', date: new Date(Date.now() + 86_400_000) })
+    expect((await look(ahead)).body).toMatchObject({ at: null, contactId: contacts.get('anna') })
+    const at = new Date(Date.now() - 3_600_000).toISOString()
+    expect((await putFile(ahead, `?at=${encodeURIComponent(at)}`)).status).toBe(201)
+    expect(new Date((await messages(quoteOne)).at(-1)!.at).toISOString()).toBe(at)
+  })
+
   it('our own mail is refused; one that somebody forwarded to us is the mail inside it', async () => {
     const ours = 'Sara <sara@brought.example.com>'
     expect(codeOf(await look(mail({ from: ours })))).toBe('OURS')
