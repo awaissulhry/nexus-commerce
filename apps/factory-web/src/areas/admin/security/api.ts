@@ -3,6 +3,7 @@ import { DRILL_KEYS } from '@nexus/factory-domain/ops/drills'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
+import { BACKUP_STATES } from '@nexus/factory-domain/integration-health/backup'
 
 /**
  * Every call of Admin › Security & health (SCR-166; apps/factory-api platform/admin/security, B-W2a-36), with the
@@ -65,7 +66,13 @@ const page = z.object({
     sessions: z.object({ idleHours: z.number(), absoluteDays: z.number(), stepUpMinutes: z.number() }),
     twoFactor: z.object({ officeRoles: z.number(), asking: z.number(), holdersWithout: z.number() }).nullable(),
   }),
-  backups: z.object({ drill: drillStatus, drills: z.array(drill), canRecord: z.boolean() }),
+  backups: z.object({
+    drill: drillStatus,
+    drills: z.array(drill),
+    canRecord: z.boolean(),
+    /** The last nightly copy of an own server; null: no note of one. */
+    last: z.object({ state: z.enum(BACKUP_STATES), finishedAt: z.string().nullable(), bytes: z.number().nullable(), copies: z.number(), copiesDone: z.number(), copiedAt: z.string().nullable() }).nullable(),
+  }),
   protection: z.array(z.object({ fact: z.enum(PROTECTION_FACTS), state: z.enum(PROTECTION_STATES), count: z.number().nullable() })),
 })
 export type SecurityFacts = z.infer<typeof page>

@@ -15,6 +15,11 @@ import { activeTenants } from '../../outbox/system'
 import { testRedis, type TestRedis } from '../../outbox/testing'
 import { useHealthRedis } from './redis'
 import { jobsWatchClock, watchJobs } from './watch'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { BACKUP_NOTE, readBackupNote, useBackupFolder } from '../../local/backup-note'
+import { useOwnServer } from '../../local/own-server'
 import { ensureBuiltInRules } from '../../alerts/built-in'
 import { callerFor, COMMAND_SETTINGS } from '../../../core/command'
 import { systemContext } from '../../outbox/system'
@@ -291,5 +296,52 @@ describe('a job that goes on past what it could not do', { timeout: SLOW_TEST_TI
     const settings = { redis: silent, prefix: 'made-up', log: LOG }
     expect(await runTick(jobsWatchClock({ database, log: LOG }), new Date(), settings)).toBe('ran')
     expect(await runTick(defineCron({ name: 'made.up', schedule: '* * * * *', run: async () => {} }), new Date(), settings)).toBe('no_lock')
+  })
+})
+
+describe('the nightly copy, by the note of the server’s script', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  let folder: string
+  const hours = (n: number) => `${new Date(Date.now() - n * 3_600_000).toISOString().slice(0, 19)}Z`
+  const leave = (note: unknown) => writeFile(join(folder, BACKUP_NOTE), typeof note === 'string' ? note : JSON.stringify(note))
+  const note = (over: object) => ({ version: 1, setUpAt: hours(900), finishedAt: hours(8), bytes: 5_000_000, copies: 1, copiesDone: 1, copiedAt: hours(8), ...over })
+  const open = async () => (await admin(`SELECT "tenantId" FROM "Alert" WHERE "dedupeKey" LIKE 'JOB_FAILING:%:BACKUP' AND state <> 'RESOLVED'`)).length
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'backup-note-'))
+    await mkdir(join(folder, 'backup'))
+    useBackupFolder(folder)
+    useOwnServer(true)
+  })
+  afterAll(async () => {
+    useBackupFolder(undefined)
+    useOwnServer(undefined)
+    await rm(folder, { recursive: true })
+  })
+
+  it('no note, or one that cannot be read, rings nobody: an older script leaves none', async () => {
+    expect(await readBackupNote()).toBeNull()
+    await leave('{"version":1,')
+    expect(await readBackupNote()).toBeNull()
+    await watchJobs({ database, log: LOG })
+    expect(await open()).toBe(0)
+  })
+
+  it('no copy for two days, or none that left the machine: the Owner of each business is told, until one is made', async () => {
+    await leave(note({}))
+    await watchJobs({ database, log: LOG })
+    expect(await open()).toBe(0)
+    await leave(note({ finishedAt: hours(50) }))
+    await watchJobs({ database, log: LOG })
+    expect(await open()).toBe(2)
+    await leave(note({}))
+    await watchJobs({ database, log: LOG })
+    expect(await open()).toBe(0)
+  })
+
+  it('is read on an own server only', async () => {
+    useOwnServer(false)
+    expect(await readBackupNote()).toBeNull()
+    useOwnServer(true)
+    expect(await readBackupNote()).toMatchObject({ bytes: 5_000_000, copies: 1 })
   })
 })

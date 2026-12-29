@@ -160,6 +160,11 @@ data (`restic check`). If a copy fails (for example, the disk is not plugged in)
 exit code 1. Read `backup.log`, or on Linux
 `journalctl -u factory-backup`.
 
+The run leaves a small note for the app (`backup/last.json` among its files: when, how big, how many copies went out). Admin ›
+Security & health shows it, and the Owner is told by the bell and on Today when no copy was made for two days, or none went out of
+this machine for two days though one is set up. A machine whose `backup.sh` is older leaves no note: the page says that it knows of
+none. Take the new `backup.sh`; the next night's run leaves the first one.
+
 ### Restore test
     ./restore-test.sh /absolute/path/to/compose.env              # the main repository
     ./restore-test.sh /absolute/path/to/compose.env REPOSITORY   # a copy

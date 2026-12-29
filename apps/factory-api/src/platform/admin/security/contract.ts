@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { DRILL_KEYS } from '@nexus/factory-domain/ops/drills'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { GRAINS } from '@nexus/factory-domain/auth/grains/grains'
+import { BACKUP_STATES } from '@nexus/factory-domain/integration-health/backup'
 
 /**
  * Security & health (B-W2a-36; PLT-045, PLT-214; SCR-166). Every answer is facts and states in codes: the web says them
@@ -74,7 +75,13 @@ export const pageContract = defineContract({
         /** The office roles and how many ask for two-factor; null without roles.view. */
         twoFactor: output({ officeRoles: z.number().int(), asking: z.number().int(), holdersWithout: z.number().int() }).nullable(),
       }),
-      backups: output({ drill: drillStatusView, drills: z.array(drillView), canRecord: z.boolean() }),
+      backups: output({
+        drill: drillStatusView,
+        drills: z.array(drillView),
+        canRecord: z.boolean(),
+        /** The last copy, by the note of an own server's script; null: no note (or a provider keeps them). */
+        last: output({ state: z.enum(BACKUP_STATES), finishedAt: instant().nullable(), bytes: z.number().nullable(), copies: z.number().int(), copiesDone: z.number().int(), copiedAt: instant().nullable() }).nullable(),
+      }),
       protection: z.array(output({ fact: z.enum(PROTECTION_FACTS), state: z.enum(PROTECTION_STATES), count: z.number().int().nullable() })),
     }),
   },

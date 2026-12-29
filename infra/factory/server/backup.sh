@@ -20,6 +20,10 @@
 #   secrets   the two secrets files and SETTINGS: FACTORY_SECRETS_MASTER_KEY must travel with the backups
 # The dumps stream straight into restic: nothing unlocked is written to disk. A copy that fails (a disk not plugged in)
 # does not stop the others; the run then ends with 1, after everything else is done.
+#
+# After it a small note lies beside the app's files (backup/last.json in the volume factory_files): when, how big the
+# repository is, how many of the copies went out. The app reads it: Admin > Security & health says when the last copy was
+# made, and the Owner hears of it when there was none for two days. No path, no address and no password stands in it.
 set -euo pipefail
 
 settings=${1:?usage: backup.sh SETTINGS [init]}
@@ -66,12 +70,26 @@ fi
 
 exists() { restic -r "$1" cat config >/dev/null 2>&1 </dev/null; }
 
+# The note for the app. The volume is Docker's, so a throwaway container reads and writes it. A note that cannot be left is
+# said and stops nothing: the copy is what counts.
+note() { docker run --rm -i --network none -v "$files_volume:/files$1" --entrypoint sh postgres:17-alpine -c "$2"; }
+noted() { note :ro 'cat /files/backup/last.json 2>/dev/null || true' </dev/null 2>/dev/null | sed -n "s/.*\"$1\":\"\([0-9TZ:-]*\)\".*/\1/p" || true; }
+leave_note() { # leave_note JSON
+  echo "$1" | note '' 'mkdir -p /files/backup && cat >/files/backup/last.new && chmod 755 /files/backup && chmod 644 /files/backup/last.new && mv /files/backup/last.new /files/backup/last.json' \
+    || say "the note for the app could not be left (the copy itself is made)"
+}
+text() { [ -n "$1" ] && echo "\"$1\"" || echo null; }
+
 if [ "$mode" = init ]; then
   if exists "$repo"; then say "main repository is there"; else restic -r "$repo" init </dev/null; fi
   for copy in $copies; do
     # Same chunking as the main repository, so a copy stores each piece once.
     if exists "$copy"; then say "copy is there: $copy"; else restic -r "$copy" init --from-repo "$repo" --copy-chunker-params </dev/null; fi
   done
+  # From now on the app expects a copy each night: one that never comes is told too.
+  if docker volume inspect "$files_volume" >/dev/null 2>&1 && [ -z "$(noted finishedAt)$(noted setUpAt)" ]; then
+    leave_note "{\"version\":1,\"setUpAt\":\"$(stamp)\",\"finishedAt\":null,\"bytes\":null,\"copies\":$(echo $copies | wc -w | tr -d ' '),\"copiesDone\":0,\"copiedAt\":null}"
+  fi
   exit 0
 fi
 [ "$mode" = run ] || die "unknown mode: $mode (init, or nothing)"
@@ -97,14 +115,24 @@ restic -r "$repo" forget "${tags_filter[@]}" "${keep[@]}" </dev/null
 if [ "$(date +%u)" = 7 ]; then restic -r "$repo" check --read-data-subset=10% </dev/null; fi
 
 failed=0
+wanted=0
+out=0
 for copy in $copies; do
+  wanted=$((wanted + 1))
   if restic -r "$copy" copy --from-repo "$repo" "${tags_filter[@]}" </dev/null \
     && restic -r "$copy" forget "${tags_filter[@]}" "${keep[@]}" </dev/null; then
     say "copy done: $copy"
+    out=$((out + 1))
   else
     say "COPY FAILED: $copy"
     failed=1
   fi
 done
+now=$(stamp)
+# When every copy was last out: tonight, or as the note before says; since when they are missing, when they never were.
+if [ "$wanted" -gt 0 ] && [ "$out" = "$wanted" ]; then copied=$now; else copied=$(noted copiedAt); fi
+since=$(noted setUpAt)
+size=$(du -sk "$repo" | awk '{ print $1 * 1024 }') || size=null
+leave_note "{\"version\":1,\"setUpAt\":\"${since:-$now}\",\"finishedAt\":\"$now\",\"bytes\":${size:-null},\"copies\":$wanted,\"copiesDone\":$out,\"copiedAt\":$(text "$copied")}"
 say "done$([ "$failed" = 0 ] || echo ' (a copy failed)')"
 exit "$failed"

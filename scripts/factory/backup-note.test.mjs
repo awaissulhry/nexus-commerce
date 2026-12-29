@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+/**
+ * infra/factory/server/backup.sh leaves a note for the app after each night. The script itself runs here, with a restic and a Docker that only pretend:
+ * Docker's volume is a folder, and a copy fails where a file says so.
+ */
+const home = mkdtempSync(join(tmpdir(), 'backup-note-'))
+after(() => rmSync(home, { recursive: true }))
+const at = (...parts) => join(home, ...parts)
+const volume = at('volume')
+for (const folder of ['bin', 'volume', 'server', 'repo']) mkdirSync(at(folder))
+const script = at('server', 'backup.sh')
+copyFileSync(fileURLToPath(new URL('../../infra/factory/server/backup.sh', import.meta.url)), script)
+writeFileSync(at('server', 'compose.yml'), 'name: factory-server\n')
+writeFileSync(at('repo', 'data'), 'x'.repeat(100_000))
+for (const secret of ['password', 'app.env', 'db.env']) writeFileSync(at(secret), 'made-up=1\n', { mode: 0o600 })
+const program = (name, text) => (writeFileSync(at('bin', name), `#!/bin/bash\n${text}\n`), chmodSync(at('bin', name), 0o755))
+program('restic', `case "$*" in *"copy --from-repo"*) [ ! -e "${at('no-copy')}" ];; esac`)
+// run … --entrypoint sh IMAGE -c SCRIPT: the script runs here, on the folder that plays the volume.
+program('docker', `[ "$1" = run ] || exit 0; [ ! -e "${at('no-docker')}" ] || exit 1; for last; do :; done; case "$*" in *"--entrypoint sh"*) exec bash -c "\${last//\\/files/${volume}}";; esac`)
+
+function night({ copies = '', mode = [] } = {}) {
+  writeFileSync(at('settings.env'), `FACTORY_BACKUP_REPOSITORY=${at('repo')}\nFACTORY_BACKUP_PASSWORD_FILE=${at('password')}\nFACTORY_BACKUP_COPIES=${copies}\nFACTORY_SECRETS_FILE=${at('app.env')}\nFACTORY_DB_SECRETS_FILE=${at('db.env')}\n`)
+  const run = spawnSync('bash', [script, at('settings.env'), ...mode], { encoding: 'utf8', env: { ...process.env, PATH: `${at('bin')}:${process.env.PATH}` } })
+  const file = join(volume, 'backup', 'last.json')
+  return { status: run.status, said: run.stdout + run.stderr, note: existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null }
+}
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/
+
+test('set up: the app expects a copy from now on', () => {
+  const { status, note, said } = night({ copies: '/disk/one', mode: ['init'] })
+  assert.equal(status, 0, said)
+  assert.match(note.setUpAt, TIME)
+  assert.deepEqual({ ...note, setUpAt: '' }, { version: 1, setUpAt: '', finishedAt: null, bytes: null, copies: 1, copiesDone: 0, copiedAt: null })
+})
+
+test('a night: when, how big, and that every copy went out; no path and no address in it', () => {
+  const before = night({ copies: '/disk/one', mode: ['init'] }).note
+  const { status, note, said } = night({ copies: '/disk/one s3:https://made-up.example/bucket' })
+  assert.equal(status, 0, said)
+  assert.equal(note.setUpAt, before.setUpAt)
+  assert.match(note.finishedAt, TIME)
+  assert.ok(note.bytes >= 100_000)
+  assert.deepEqual([note.copies, note.copiesDone, note.copiedAt], [2, 2, note.finishedAt])
+  assert.doesNotMatch(JSON.stringify(note), /disk|s3|example|repo|\//)
+})
+
+test('a copy that does not go out: the night fails as before, and the note keeps when the last one did', () => {
+  const before = night({ copies: '/disk/one' }).note
+  writeFileSync(at('no-copy'), '')
+  const { status, note } = night({ copies: '/disk/one' })
+  rmSync(at('no-copy'))
+  assert.equal(status, 1)
+  assert.deepEqual([note.copies, note.copiesDone, note.copiedAt], [1, 0, before.copiedAt])
+  assert.match(note.finishedAt, TIME)
+})
+
+test('no other place set up', () => {
+  assert.deepEqual([night().note.copies, night().status], [0, 0])
+})
+
+test('a note that cannot be left stops nothing', () => {
+  writeFileSync(at('no-docker'), '')
+  const { status, said } = night()
+  rmSync(at('no-docker'))
+  assert.equal(status, 0, said)
+  assert.match(said, /the note for the app could not be left/)
+  assert.match(said, /backup: done/)
+})

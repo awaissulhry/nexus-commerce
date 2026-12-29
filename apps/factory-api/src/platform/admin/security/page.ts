@@ -14,6 +14,8 @@ import type { StatusLine } from './contract'
 import { drillsOf } from './drills'
 import { scanningOn } from '../../files/scan/service'
 import { isOwnServer } from '../../local/own-server'
+import { readBackupNote } from '../../local/backup-note'
+import { backupStateOf, type BackupState } from '@nexus/factory-domain/integration-health/backup'
 import { scheduledStatus } from '../jobs/jobs'
 
 /**
@@ -21,7 +23,7 @@ import { scheduledStatus } from '../jobs/jobs'
  * see for itself, never assumed:
  *
  *   status      api and database (this answer reached both), background jobs (the tenant's outbox: waiting, the oldest
- *               one's age, failed for good), scheduled jobs and backups (not watched by Nexus yet: said so, never "ok"),
+ *               one's age, failed for good), scheduled jobs (their runs), backups (the note of an own server's script; none: said so, never "ok"),
  *               files (the tenant's file store and its mode; quarantined files of the last 30 days), the restore drill
  *   signIn      the fixed rules (passwords, lockout, sessions, the step-up's life) and, for a reader with roles.view, how
  *               many office roles ask for two-factor and how many of their holders have none yet
@@ -45,6 +47,9 @@ const line = (part: StatusLine['part'], state: StatusLine['state'], facts: Parti
   days: facts.days ?? null,
   mode: facts.mode ?? null,
 })
+
+/** A copy on this machine alone wants a second place; it is no failure. */
+const BACKUP_LINE: Readonly<Record<BackupState, StatusLine['state']>> = { ok: 'ok', here_only: 'warning', copy_late: 'failing', late: 'failing' }
 
 export function drillLine(status: DrillStatus): StatusLine {
   const state: StatusLine['state'] = status.state === 'ok' ? 'ok' : status.state === 'due_soon' ? 'warning' : status.state === 'none' ? 'needs' : 'failing'
@@ -78,6 +83,7 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
   return request.withClient(async (client) => {
     const { drills, status: drill } = await drillsOf(client, now, 10)
     const jobs = await jobsLine(client, now)
+    const note = await readBackupNote()
     const scheduled = await scheduledStatus(client, now)
     const stores = await client.integrationAccount.findMany({ where: { provider: 'R2', status: { not: 'DISABLED' } }, select: { mode: true, status: true } })
     const quarantined = await quarantinedSince(client, now)
@@ -107,8 +113,8 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
         // B-W2b-415: every cron writes its run (core/cron-runs.ts); failing, missed or stuck jobs (Jobs and integrations).
         line('scheduled', scheduled.state, { count: scheduled.count }),
         files,
-        // The database provider's point-in-time recovery and the second EU copy (B-W0-32, GATE-SPEND) are not readable here.
-        line('backups', 'unknown'),
+        // On an own server the script's note (platform/local/backup-note.ts); a database provider's recovery is not readable here.
+        note ? line('backups', BACKUP_LINE[backupStateOf(note, now)], { at: note.finishedAt ? toUtcIso(note.finishedAt) : null, count: note.copies }) : line('backups', 'unknown'),
         drillLine(drill),
       ],
       signIn: {
@@ -118,7 +124,12 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
         sessions: { idleHours: rules.officeIdleMinutes / 60, absoluteDays: rules.officeLongestHours / 24, stepUpMinutes: STEP_UP_VALID_MS / 60_000 },
         twoFactor,
       },
-      backups: { drill, drills, canRecord: holds(actor, 'security.drills.record') },
+      backups: {
+        drill,
+        drills,
+        canRecord: holds(actor, 'security.drills.record'),
+        last: note ? { state: backupStateOf(note, now), finishedAt: note.finishedAt ? toUtcIso(note.finishedAt) : null, bytes: note.bytes, copies: note.copies, copiesDone: note.copiesDone, copiedAt: note.copiedAt ? toUtcIso(note.copiedAt) : null } : null,
+      },
       protection: [
         { fact: 'inTransit' as const, state: 'on' as const, count: null },
         { fact: 'atRest' as const, state: 'provider' as const, count: null },

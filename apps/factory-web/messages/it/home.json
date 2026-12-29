@@ -920,7 +920,8 @@
       "alerts.JOB_FAILING.GOODS": "Acquisti, magazzino e spedizioni: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
       "alerts.JOB_FAILING.WORK": "Produzione, persone e controlli: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
       "alerts.JOB_FAILING.CUSTOMERS": "Clienti e loro ordini: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
-      "alerts.JOB_FAILING.UPKEEP": "La manutenzione notturna di Nexus: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando."
+      "alerts.JOB_FAILING.UPKEEP": "La manutenzione notturna di Nexus: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+      "alerts.JOB_FAILING.BACKUP": "La copia notturna della fabbrica non si fa da due giorni, o non è uscita da questa macchina. Sicurezza e stato dice quando è stata l'ultima."
     },
     "actions": {
       "menu": "Azioni su {record}",

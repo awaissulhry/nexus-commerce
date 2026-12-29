@@ -62,7 +62,12 @@
       },
       "backups": {
         "unknown": "I backup li tiene il fornitore del database; Nexus non può ancora leggerli. La seconda copia presso un altro fornitore UE aspetta il sì del titolare.",
-        "own": "Qui non c'è un fornitore del database: le copie si fanno sulla macchina di questo server, e Nexus non può vederle né sapere se l'ultima è andata a buon fine. Una prova di ripristino dimostra che una copia torna."
+        "own": "Nessuna nota di una copia su questo server. Lo script di backup ne lascia una ogni notte; uno più vecchio no.",
+        "ownOk": "Ultima copia {at}; è anche fuori da questa macchina.",
+        "ownHereOnly": "Ultima copia {at}, solo su questa macchina: se si perde la macchina, si perde la copia.",
+        "ownCopyLate": "Ultima copia {at}, ma da due giorni non esce da questa macchina.",
+        "ownLate": "Nessuna copia da due giorni. L'ultima: {at}.",
+        "ownNever": "Impostata, ma nessuna copia è mai stata fatta."
       },
       "jobs": {
         "ok_one": "1 evento in attesa di essere gestito; nessuno fallito.",
@@ -245,12 +250,16 @@
       "lastDrill": "Ultima prova di ripristino",
       "own": {
         "copies": "Copie dei dati",
-        "copiesValue": "La copia notturna, fatta sulla macchina di questo server",
-        "copiesHint": "Qui nessun fornitore del database tiene copie. Nexus non può vedere la copia né sapere se quella di stanotte è andata: una prova di ripristino dimostra che una copia torna.",
+        "copiesValue": "Nessuna nota di una copia",
+        "copiesHint": "Lo script di backup del server lascia una nota ogni notte; uno più vecchio no. Una prova di ripristino dimostra che una copia torna.",
         "away": "Una copia fuori da questa macchina",
-        "awayValue": "Non visibile a Nexus",
-        "awayHint": "Se questa macchina o il suo disco vanno persi, solo una copia tenuta altrove riporta i dati. Nexus non può vedere se viene fatta.",
-        "filesHint": "Sono conservati in una cartella sul disco di questo server; le loro copie sono quelle della macchina, che Nexus non può vedere."
+        "awayHint": "Se questa macchina o il suo disco vanno persi, solo una copia tenuta altrove riporta i dati.",
+        "filesHint": "Sono conservati in una cartella sul disco di questo server ed entrano nella copia notturna.",
+        "lastHint": "Fatta ogni notte sulla macchina di questo server: database, file e chiavi, chiusi con la password dei backup.",
+        "never": "Ancora nessuna",
+        "awayNone": "Nessuna impostata",
+        "awayOut": "{done} su {all}, l'ultima completa {at}",
+        "awayNever": "{done} su {all}, mai completa finora"
       }
     },
     "drill": {

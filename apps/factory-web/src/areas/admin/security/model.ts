@@ -2,6 +2,8 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { compareFingerprints, DRILL_KEYS, drillProblems, drillResultOf, parseFingerprint, type DrillCheck, type Fingerprint } from '@nexus/factory-domain/ops/drills'
 import type { Drill, DrillStatus, FingerprintAnswer, SecurityFacts, StatusLine, TwoFactorChange, TwoFactorList, TwoFactorPreview, TwoFactorRole } from './api'
 import type { PriceHolderRole, PriceHolders } from './api' // F-CP-145
+import { formatNumber } from '../../../lib/i18n/format'
+import type { Locale } from '../../../lib/i18n/locales'
 import type { SecurityDepthModel } from './sessions/view/SecurityDepth'
 
 /**
@@ -65,7 +67,7 @@ export function overallOf(status: readonly StatusLine[]): { key: string; params:
 
 /**
  * gh-b-6 (glitch hunt 12-07, B15): an own server (the API's `server: 'own'`) has no database or file provider. Its backups are
- * the copies made on its own machine, which the page cannot see; its files are kept in a folder on its own disk (the files
+ * the copies made on its own machine, known by the note of its script (`backups.last`); its files are kept in a folder on its own disk (the files
  * account is FAKE in the data, the one real store in truth); its disk is safe at rest only by the machine's own encryption.
  */
 export const isOwnServer = (facts: Pick<SecurityFacts, 'server'>): boolean => facts.server === 'own'
@@ -80,8 +82,24 @@ export function lateJobsWords(count: number, minutes: number): { key: string; pa
   return { key: 'sec.status.jobs.lateDays', params: { count, days: Math.floor(minutes / (24 * 60)) } }
 }
 
+export type LastBackup = SecurityFacts['backups']['last']
+const BACKUP_KEY = { ok: 'ownOk', here_only: 'ownHereOnly', copy_late: 'ownCopyLate', late: 'ownLate' } as const
+
+/** An own server's last nightly copy in words: as the note of its script says; without a note, that there is none. */
+export function backupWords(last: LastBackup): { key: string; params: Record<string, string>; at?: string } {
+  if (!last) return { key: 'sec.status.backups.own', params: {} }
+  if (!last.finishedAt) return { key: 'sec.status.backups.ownNever', params: {} }
+  return { key: `sec.status.backups.${BACKUP_KEY[last.state]}`, params: {}, at: last.finishedAt }
+}
+
+/** A size in the reader's numbers: "2.4 GB", "310 MB". */
+export function sizeWords(bytes: number, locale: Locale): string {
+  const big = bytes >= 1_000_000_000
+  return `${formatNumber(bytes / (big ? 1_000_000_000 : 1_000_000), locale, { maximumFractionDigits: big ? 1 : 0 })} ${big ? 'GB' : 'MB'}`
+}
+
 /** Each part's line in words: a message key with its values (the drill's from the drill's own state); `own`: an own server's. */
-export function statusWords(line: StatusLine, drill: DrillStatus, own = false): { key: string; params: Record<string, string | number> } {
+export function statusWords(line: StatusLine, drill: DrillStatus, own = false, last: LastBackup = null): { key: string; params: Record<string, string | number>; /** A time the line names. */ at?: string } {
   switch (line.part) {
     case 'jobs':
       if (line.state === 'failing') return { key: 'sec.status.jobs.failing', params: { count: line.count ?? 0 } }
@@ -96,7 +114,7 @@ export function statusWords(line: StatusLine, drill: DrillStatus, own = false): 
       return { key: `sec.status.files.${kind}`, params: { count: line.count } }
     }
     case 'backups':
-      return { key: own ? 'sec.status.backups.own' : `sec.status.backups.${line.state}`, params: {} }
+      return own ? backupWords(last) : { key: `sec.status.backups.${line.state}`, params: {} }
     case 'drill':
       return drillWords(drill)
     // B-W2b-415: every cron writes its run; failing, missed or stuck jobs are counted (Jobs and integrations, #jobs).

@@ -17,7 +17,7 @@ import { designScreen } from './fixtures'
 import { PRICE_HOLDERS } from './fixtures' // F-CP-145
 import { rolePermissions } from '../../../shell/design-data' // F-CP-145
 import { designScreen as jobsScreen } from './jobs/fixtures'
-import { bulkHeld, canTake, changesFor, drillFormErrors, drillPreview, emptyDrillForm, overallOf, refusalWords, rowHeld, STATUS_LINKS, statusWords } from './model'
+import { bulkHeld, canTake, changesFor, drillFormErrors, drillPreview, emptyDrillForm, overallOf, refusalWords, rowHeld, STATUS_LINKS, sizeWords, statusWords } from './model'
 import { grainsShown, MAKE_PRICE_ROLE, priceHolderCount, reachWords, securityCan, withoutTwoFactorOf } from './model' // F-CP-145
 import { adminHref } from '../shared/model'
 import { attentionColumns, attentionWords } from './view/AttentionSection'
@@ -99,6 +99,11 @@ describe('the page rules', () => {
   it('an own server says what is true: no provider keeps its backups; its files are on its disk, not a test (gh-b-6, B14 + B15)', () => {
     const drill = { state: 'none' as const, lastOn: null, lastResult: null, daysAgo: null, dueOn: null, daysLeft: null }
     expect(statusWords(line('backups', 'unknown'), drill)).toEqual({ key: 'sec.status.backups.unknown', params: {} })
+    const copy = { state: 'ok', finishedAt: '2026-11-13T22:06:00.000Z', bytes: 1, copies: 1, copiesDone: 1, copiedAt: null } as const
+    expect(statusWords(line('backups', 'ok'), drill, true, copy)).toEqual({ key: 'sec.status.backups.ownOk', params: {}, at: copy.finishedAt })
+    expect(statusWords(line('backups', 'failing'), drill, true, { ...copy, state: 'copy_late' }).key).toBe('sec.status.backups.ownCopyLate')
+    expect(statusWords(line('backups', 'failing'), drill, true, { ...copy, state: 'late', finishedAt: null }).key).toBe('sec.status.backups.ownNever')
+    expect([sizeWords(3_420_000_000, 'it'), sizeWords(310_400_000, 'en')]).toEqual(['3,4 GB', '310 MB'])
     expect(statusWords(line('backups', 'unknown'), drill, true)).toEqual({ key: 'sec.status.backups.own', params: {} })
     expect(statusWords(line('files', 'ok', { mode: 'FAKE', count: 0 }), drill, true)).toEqual({ key: 'sec.status.files.serverClean', params: {} })
     expect(statusWords(line('files', 'warning', { mode: 'FAKE', count: 3 }), drill, true)).toEqual({ key: 'sec.status.files.server', params: { count: 3 } })
@@ -106,9 +111,9 @@ describe('the page rules', () => {
     expect(statusWords(line('files', 'needs'), drill, true).key).toBe('sec.status.files.none')
     const html = (locale: Locale) => render(designScreen as DesignScreen<unknown>, designScreen.cases.find((item) => item.id === 'own-server')!.model, locale)
     const en = html('en')
-    for (const said of ['The nightly copy, made on this server', 'Nexus cannot see the copy, nor whether last night', 'Files are kept on this server', 'By this machine']) expect(en).toContain(said)
+    for (const said of ['No note of a copy', 'an older script does not', 'Files are kept on this server', 'By this machine']) expect(en).toContain(said)
     for (const untrue of ['Kept by the database provider', 'Continuous recovery', 'Test mode: files stay', 'By the provider']) expect(en).not.toContain(untrue)
-    expect(html('it')).toContain('La copia notturna, fatta sulla macchina di questo server')
+    expect(html('it')).toContain('Nessuna nota di una copia')
   })
 
   it('ticks and bulk actions: only roles that can take the change; held with the reason', () => {

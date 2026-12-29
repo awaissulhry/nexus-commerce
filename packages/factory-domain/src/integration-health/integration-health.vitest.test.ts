@@ -4,6 +4,7 @@ import { EVENT_CATALOGUE } from '../events/catalogue'
 import { dismissReasonProblem, errorKeyOf, fixPlaceOf, reasonCodeOf, reasonTextOf, retryHeldOf } from './errors'
 import { events } from './events'
 import { CronScheduleError, faultOf, illnessOf, jobStateOf, missedTickOf, nextRunOf, parseCron, partErrorOf, runErrorOf, runNowHeldOf, runNowKeyOf, sharedErrorOf, tickKeyOf, topicOfJob, STUCK_AFTER_MS } from './jobs'
+import { backupIll, backupStateOf } from './backup'
 import { INTEGRATION_HEALTH_PERMISSIONS } from './permissions'
 
 const ROME = 'Europe/Rome'
@@ -178,5 +179,22 @@ describe('when the Owner must hear of a job', () => {
     expect(topicOfJob('invoicing.sdiPoll')).toBe('MONEY')
     expect(topicOfJob('receivables.ladder')).toBe('MAIL')
     expect(topicOfJob('files.sweepDeleted')).toBe('UPKEEP')
+  })
+})
+
+describe('the nightly copy, by the note of the server’s script', () => {
+  const now = new Date('2026-11-16T08:00:00Z')
+  const hours = (n: number) => new Date(now.getTime() - n * 3_600_000)
+  const note = { setUpAt: hours(900), finishedAt: hours(10), bytes: 1, copies: 1, copiesDone: 1, copiedAt: hours(10) }
+  const say = (over: Partial<typeof note> | { finishedAt: null } | { copiedAt: null }) => backupStateOf({ ...note, ...over }, now)
+
+  it('two nights without one, or without one that left this machine, is told; one night, or no other place set up, is not', () => {
+    expect([say({}), say({ finishedAt: hours(34) }), say({ finishedAt: hours(49) })]).toEqual(['ok', 'ok', 'late'])
+    expect([say({ copiesDone: 0, copiedAt: hours(34) }), say({ copiesDone: 0, copiedAt: hours(58) }), say({ copiesDone: 0, copiedAt: null })]).toEqual(['ok', 'copy_late', 'copy_late'])
+    expect(say({ copies: 0, copiesDone: 0, copiedAt: null })).toBe('here_only')
+    // Set up today, and no night has passed yet.
+    expect(backupStateOf({ ...note, setUpAt: hours(5), finishedAt: null, copiedAt: null }, now)).toBe('ok')
+    expect(backupStateOf({ ...note, finishedAt: null }, now)).toBe('late')
+    expect((['ok', 'here_only', 'copy_late', 'late'] as const).map(backupIll)).toEqual([false, false, true, true])
   })
 })
