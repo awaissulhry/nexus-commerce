@@ -1737,5 +1737,16 @@
   "anyway": {
     "change": "Change anyway",
     "start": "Start the version anyway"
+  },
+  "leather": {
+    "what": {
+      "title": "What leather is it?",
+      "why": "{name} came in before anybody knew. Nobody can use it until this is written. You can write a part now and the rest later.",
+      "mayNot": "It came in before anybody knew. Who keeps the materials writes its animal, tannage, selection and thickness. Until then nobody can use it.",
+      "save": "Write it down",
+      "held": "Answer at least one. A thickness has a smaller and a bigger number.",
+      "failed": "It could not be written. Try again.",
+      "changed": "Somebody changed this material in this moment. Look at it again, then press once more."
+    }
   }
 }

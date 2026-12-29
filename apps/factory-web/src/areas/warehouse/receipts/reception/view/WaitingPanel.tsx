@@ -1,17 +1,18 @@
 'use client'
 
 import Link from 'next/link'
-import { ClipboardList, PackageX, UserPlus } from 'lucide-react'
+import { ClipboardList, PackageCheck, PackageX, UserPlus } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Radio, Select, Spinner } from '@nexus/ui/primitives'
 import { hideAreasOf } from '@nexus/factory-domain/inventory/unplanned/rules'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import { dayAt, quantity, type Phrase } from '../../../../_shared/buying/model'
 import type { Unplanned } from '../api'
-import { fitsOf, NAMESPACE, namingFor, namingHeld, sendBackHeld, type NamingDraft, type NamingLine } from '../model'
+import { fitsOf, keepBody, NAMESPACE, uncounted, namingFor, namingHeld, sendBackHeld, type NamingDraft, type NamingLine } from '../model'
 import '../reception.css'
 
 /**
@@ -23,7 +24,7 @@ import '../reception.css'
  * Held buttons say why; no money.
  */
 
-export type WaitingDialog = { readonly kind: 'name'; readonly draft: NamingDraft } | { readonly kind: 'back'; readonly reason: string }
+export type WaitingDialog = { readonly kind: 'name'; readonly draft: NamingDraft } | { readonly kind: 'back'; readonly reason: string } | { readonly kind: 'keep'; readonly counts: Readonly<Record<string, string>> }
 
 export interface WaitingModel {
   readonly unplanned: Unplanned
@@ -37,6 +38,7 @@ export interface WaitingModel {
 export interface WaitingActions {
   onDialog?: (dialog: WaitingDialog | null) => void
   onName?: () => void
+  onKeep?: () => void
   onSendBack?: () => void
   onAskBuyer?: () => void
 }
@@ -54,6 +56,7 @@ export function WaitingBanner({ model, actions }: { model: WaitingModel; actions
   const place = { locale, timeZone: model.timeZone }
   const { receipt, buyerTask, can } = model.unplanned
   if (receipt.state === 'SENT_BACK') return <Banner tone="neutral" icon={<PackageX size={16} aria-hidden />} title={t('waiting.sentBack')}>{receipt.note}</Banner>
+  if (receipt.state === 'KEPT') return receipt.status === 'POSTED' ? <Banner tone="success" title={t('waiting.kept')} /> : null
   if (receipt.state === 'ORDER_NAMED') return <Banner tone="success" title={t('waiting.named', { order: receipt.purchaseOrder?.number ?? '—', place: receipt.holding?.code ?? '—' })} />
   const nameHeld = namingHeld(model.unplanned, { orderId: model.unplanned.orders[0]?.id ?? null, lines: {} }, model.busy)
   const noOrder = model.unplanned.orders.length === 0
@@ -72,7 +75,10 @@ export function WaitingBanner({ model, actions }: { model: WaitingModel; actions
           <Button size="sm" heldReason={can.decide ? null : t('waiting.held.noDecide')} onClick={() => actions?.onDialog?.({ kind: 'back', reason: '' })}>
             <PackageX size={13} aria-hidden /> {t('waiting.sendBack')}
           </Button>
-          <Button size="sm" variant="primary" heldReason={noOrder || !can.decide ? (nameHeld ? t(nameHeld.key, nameHeld.params) : null) : null} onClick={() => actions?.onDialog?.({ kind: 'name', draft: { orderId: null, lines: {} } })}>
+          <Button size="sm" variant={noOrder ? 'primary' : 'secondary'} heldReason={can.decide ? null : t('waiting.held.noDecide')} onClick={() => actions?.onDialog?.({ kind: 'keep', counts: {} })}>
+            <PackageCheck size={13} aria-hidden /> {t('waiting.keep')}
+          </Button>
+          <Button size="sm" variant={noOrder ? 'secondary' : 'primary'} heldReason={noOrder || !can.decide ? (nameHeld ? t(nameHeld.key, nameHeld.params) : null) : null} onClick={() => actions?.onDialog?.({ kind: 'name', draft: { orderId: null, lines: {} } })}>
             {t('waiting.name')}
           </Button>
         </span>
@@ -102,6 +108,29 @@ export function WaitingDialogs({ model, actions }: { model: WaitingModel; action
   const dialog = model.dialog
   if (!dialog) return null
   const { receipt, lines, orders } = model.unplanned
+  if (dialog.kind === 'keep') {
+    const held = keepBody(model.unplanned, dialog.counts) === null ? t('waiting.keepDialog.held') : model.busy ? t('waiting.held.busy') : null
+    return (
+      <WindowShell
+        open
+        onClose={() => actions?.onDialog?.(null)}
+        icon={PackageCheck}
+        tone="emerald"
+        title={t('waiting.keepDialog.title')}
+        subtitle={t('waiting.keepDialog.sub', { number: receipt.number, supplier: receipt.supplier.name })}
+        closeHeld={model.busy ? t('waiting.held.busy') : null}
+        act={{ words: t('waiting.keepDialog.press'), onAct: () => actions?.onKeep?.(), held, busy: model.busy }}
+      >
+        {model.problem ? <Banner tone="danger" title={t('waiting.keepDialog.problem')} /> : null}
+        <p>{t('waiting.keepDialog.body')}</p>
+        {uncounted(model.unplanned).map((line) => (
+          <Field key={line.id} label={t('waiting.keepDialog.hides', { thing: line.item.name })}>
+            <Input inputMode="numeric" value={dialog.counts[line.id] ?? ''} onChange={(event) => actions?.onDialog?.({ kind: 'keep', counts: { ...dialog.counts, [line.id]: event.target.value } })} />
+          </Field>
+        ))}
+      </WindowShell>
+    )
+  }
   if (dialog.kind === 'back') {
     const held = sendBackHeld(model.unplanned, dialog.reason, model.busy)
     return (

@@ -7,6 +7,7 @@ import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../ledger/access'
 import { reverseReceiptInCommand } from '../receipts/reverse'
 import { untoldGoesToo } from '../receipts/untold'
+import { waitAgain } from '../unplanned/again'
 
 /**
  * "Take back…" of a delivery (inventory.reverse over its site and supplier): the goods are "not here" again and the order waits for them, as
@@ -25,8 +26,9 @@ export async function takeBackDelivery(caller: CommandCaller, receiptId: string,
   const { result } = await command(caller, { name: 'inventory.deliveryBack', idempotencyKey, input: { receiptId, ...body }, record: { type: 'GoodsReceipt', id: found.id, expectedVersion: found.version } }, async (tools) => {
     const { receipt } = await reverseReceiptInCommand(tools, found.id, { reason, key: `inventory.deliveryBack:${idempotencyKey ?? `g-${newId()}`}` })
     const { cancelled, told } = await untoldGoesToo(tools, receipt)
+    const waitsAgain = await waitAgain(tools, receipt, context.actorId)
     tools.audit({ action: 'inventory.deliveryTakenBack', recordType: 'GoodsReceipt', recordId: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, reason, after: { number: receipt.number, cancelled, told: told?.number ?? null } })
-    return { receipt: { id: receipt.id, number: receipt.number, status: 'REVERSED' as const }, told }
+    return { receipt: { id: receipt.id, number: receipt.number, status: 'REVERSED' as const }, told, waitsAgain }
   })
   return result
 }

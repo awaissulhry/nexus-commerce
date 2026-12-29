@@ -1,52 +1,60 @@
 'use client'
 
-import { PackagePlus, X } from 'lucide-react'
-import { Banner, Field } from '@nexus/ui/components'
+import { Check, PackagePlus, Plus, X } from 'lucide-react'
+import { Banner, Field, type SuggestItem } from '@nexus/ui/components'
 import { SuggestField } from '../../../../../lib/suggest-field/SuggestField'
-import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
+import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
+import { Button, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { DOOR_KINDS, doorUnits, sameName, type DoorKind } from '@nexus/factory-domain/inventory/deliveries/own'
+import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
+import { quantity } from '../../../../_shared/buying/model'
 import type { LooseChoices, LooseItem, Uom } from '../api'
+import { amountOf, areasOf, isLeather, isNewName, looseHeld, LOOSE_LIMITS, usualPlace, withKind, type LooseDraft, type LooseLine, type LooseSupplier } from '../loose-model'
+import type { Phrase } from '../model'
+import { KindTile } from '../../view/KindTile'
 import { useStockWords } from '../../words'
+import { PhotoPick } from './PhotoPick'
+import '../../../../purchasing/buying/buying-now.css'
+import '../../stock-now.css'
 
-export interface LooseLine {
-  readonly key: string
-  readonly item: LooseItem
-  readonly colourId: string
-  readonly quantity: string
-  readonly uom: Uom
-  readonly hides: string
-}
-export interface LooseState {
+export interface LooseState extends LooseDraft {
   readonly sites: readonly { readonly id: string; readonly name: string }[]
-  readonly siteId: string
-  readonly choices: LooseChoices | null
-  readonly supplier: { readonly id: string; readonly name: string } | null
   readonly supplierQ: string
   readonly itemQ: string
-  /** Which box asks now: its answers stand open under it. */
+  /** Which box asks now, and whether its answers are of what is typed there now. */
   readonly asking: 'supplier' | 'item' | null
-  readonly lines: readonly LooseLine[]
-  readonly paper: string
-  readonly note: string
+  readonly answered: boolean
+  readonly photos: readonly File[]
   readonly busy: boolean
-  readonly problem: string | null
+  readonly problem: Phrase | null
 }
 export interface LooseActions {
   readonly onSite: (siteId: string) => void
-  readonly onFindSupplier: (q: string | null) => void
-  readonly onSupplier: (supplier: { readonly id: string; readonly name: string }) => void
-  readonly onFindItem: (q: string | null) => void
+  readonly onFindSupplier: (q: string) => void
+  readonly onSupplier: (supplier: LooseSupplier) => void
+  readonly onFindItem: (q: string) => void
   readonly onItem: (item: LooseItem) => void
+  readonly onNewItem: (name: string) => void
   readonly onLine: (key: string, next: Partial<LooseLine> | null) => void
-  readonly onText: (next: { readonly paper?: string; readonly note?: string }) => void
+  readonly onDraft: (next: Partial<Pick<LooseDraft, 'paper' | 'note' | 'keep'>>) => void
+  /** Open the window of an order instead: these goods are its goods. */
+  readonly onOrder: (purchaseOrderId: string) => void
+  readonly onPhotos: (photos: readonly File[]) => void
   readonly onPress: () => void
   readonly onClose: () => void
 }
 
-/** "Goods without an order…": who brought it, what, how many. It waits aside until the buyer says which order it is, or sends it back. */
-export function LooseWindow({ state, held, actions }: { readonly state: LooseState; readonly held: string | null; readonly actions: LooseActions }) {
+/**
+ * "Goods without an order…": who brought it, what, how much. A name nobody wrote down yet is taken as it is, in the same box. Who may decide
+ * says "it is ours" and it is in stock with one press; else it waits aside. View only.
+ */
+export function LooseWindow({ state, actions }: { readonly state: LooseState; readonly actions: LooseActions }) {
   const t = useStockWords()
+  const { selectableCard } = useDsWords()
   const { choices } = state
+  const held = choices ? looseHeld(state) : { key: 'reading' }
   return (
     <WindowShell
       open
@@ -55,13 +63,13 @@ export function LooseWindow({ state, held, actions }: { readonly state: LooseSta
       icon={PackagePlus}
       tone="yellow"
       title={t('loose.title')}
-      subtitle={t('loose.hint')}
+      subtitle={t(state.keep ? 'loose.hintKeep' : 'loose.hint')}
       closeHeld={state.busy ? t('busy') : null}
-      act={{ words: t('loose.press'), onAct: actions.onPress, held, busy: state.busy }}
-      more={<span className="fw-bn-foot">{t('loose.back')}</span>}
+      act={{ words: t(state.keep ? 'came.press' : 'loose.press'), icon: <Check size={14} aria-hidden />, onAct: actions.onPress, held: held ? t(held.key, held.params) : null, busy: state.busy }}
+      more={<span className="fw-bn-foot">{t(!state.keep ? 'loose.back' : choices?.may.takeBack ? 'came.backPossible' : 'came.backOther')}</span>}
     >
       <div className="fw-bn-stack">
-        {state.problem ? <Banner tone="danger" title={state.problem} /> : null}
+        {state.problem ? <Banner tone="danger" title={t(state.problem.key, state.problem.params)} /> : null}
         {state.sites.length > 1 ? (
           <Field label={t('loose.site')}>
             <Select value={state.siteId} onChange={(event) => actions.onSite(event.target.value)}>
@@ -73,79 +81,251 @@ export function LooseWindow({ state, held, actions }: { readonly state: LooseSta
             </Select>
           </Field>
         ) : null}
-        {choices === null ? <Skeleton height={48} /> : null}
-        <Field label={t('loose.who')}>
-          {state.supplier ? (
-            <span className="fw-sn-photo">
-              <b>{state.supplier.name}</b>
-              <Button size="sm" variant="quiet" aria-label={t('loose.another')} onClick={() => actions.onFindSupplier('')}>
-                <X size={12} aria-hidden />
-              </Button>
-            </span>
-          ) : (
-            <SuggestField
-              value={state.supplierQ}
-              onChange={actions.onFindSupplier}
-              open={state.asking === 'supplier' && choices !== null}
-              items={(choices?.suppliers ?? []).map((supplier) => ({ id: supplier.id, name: supplier.name, desc: supplier.code, onSelect: () => actions.onSupplier({ id: supplier.id, name: supplier.name }) }))}
-              note={choices?.suppliers.length === 0 ? t('loose.nobody') : undefined}
-              ariaLabel={t('loose.who')}
-              placeholder={t('loose.whoType')}
-            />
-          )}
-        </Field>
+        {choices === null && !state.problem ? <Skeleton height={48} /> : null}
+        <Who state={state} actions={actions} />
+        <TheirOrders state={state} onOrder={actions.onOrder} />
         {state.lines.length > 0 ? (
           <ul className="fw-sn-loose">
             {state.lines.map((line) => (
-              <li key={line.key}>
-                <b>{line.item.name}</b>
-                {line.item.colours.length > 0 ? (
-                  <Select size="sm" aria-label={t('loose.colourOf', { thing: line.item.name })} value={line.colourId} onChange={(event) => actions.onLine(line.key, { colourId: event.target.value })}>
-                    <option value="">{t('loose.colour')}</option>
-                    {line.item.colours.map((colour) => (
-                      <option key={colour.id} value={colour.id}>
-                        {colour.name}
-                      </option>
-                    ))}
-                  </Select>
-                ) : null}
-                <Input size="sm" inputMode="decimal" className="fw-sn-number" aria-label={t('came.howManyOf', { thing: line.item.name })} value={line.quantity} onChange={(event) => actions.onLine(line.key, { quantity: event.target.value })} />
-                <Select size="sm" aria-label={t('loose.unitOf', { thing: line.item.name })} value={line.uom} onChange={(event) => actions.onLine(line.key, { uom: event.target.value as Uom })}>
-                  {line.item.uoms.map((uom) => (
-                    <option key={uom} value={uom}>
-                      {t(`uom.${uom}`)}
-                    </option>
-                  ))}
-                </Select>
-                {line.item.tracking === 'HIDE' ? <Input size="sm" inputMode="numeric" className="fw-sn-number" suffix={t('loose.hidesWord')} aria-label={t('leather.sumHides')} value={line.hides} onChange={(event) => actions.onLine(line.key, { hides: event.target.value })} /> : null}
-                <Button size="sm" variant="quiet" aria-label={t('loose.remove', { thing: line.item.name })} onClick={() => actions.onLine(line.key, null)}>
-                  <X size={14} aria-hidden />
-                </Button>
-              </li>
+              <Line key={line.key} line={line} choices={choices} keep={state.keep} onChange={(next) => actions.onLine(line.key, next)} />
             ))}
           </ul>
         ) : null}
-        <Field label={t('loose.what')}>
-          <SuggestField
-            value={state.itemQ}
-            onChange={actions.onFindItem}
-            open={state.asking === 'item' && choices !== null}
-            items={(choices?.items ?? []).map((item) => ({ id: item.id, name: item.name, desc: item.code, onSelect: () => actions.onItem(item) }))}
-            note={choices?.items.length === 0 ? t('loose.nothing') : undefined}
-            ariaLabel={t('loose.what')}
-            placeholder={t('loose.whatType')}
-          />
-        </Field>
+        <What state={state} actions={actions} />
         <div className="fw-bn-two">
-          <Field label={t('came.paper')}>
-            <Input value={state.paper} maxLength={60} placeholder={t('came.paperExample')} onChange={(event) => actions.onText({ paper: event.target.value })} />
+          <Field label={t('came.paper')} hint={t('came.paperHint')}>
+            <Input value={state.paper} maxLength={60} placeholder={t('came.paperExample')} onChange={(event) => actions.onDraft({ paper: event.target.value })} />
           </Field>
-          <Field label={t('loose.note')}>
-            <Input value={state.note} maxLength={500} onChange={(event) => actions.onText({ note: event.target.value })} />
-          </Field>
+          {choices?.may.photos ? (
+            <Field label={t('came.paperPhoto')} hint={t('came.paperPhotoHint')}>
+              <PhotoPick photos={state.photos} label={t('came.paperPhoto')} onChange={actions.onPhotos} />
+            </Field>
+          ) : null}
         </div>
-        {choices ? <p className="fw-bn-hint">{t('loose.waits', { place: choices.waitsAt?.code ?? t('wrong.holdPlace') })}</p> : null}
+        {choices?.may.keep ? (
+          <div className="fw-bn-two" role="radiogroup" aria-label={t('loose.whose')}>
+            <SelectableCard labels={selectableCard} role="radio" title={t('loose.ours')} selected={state.keep} onSelect={() => actions.onDraft({ keep: true })}>
+              {t('loose.oursHint')}
+            </SelectableCard>
+            <SelectableCard labels={selectableCard} role="radio" title={t('loose.aside')} selected={!state.keep} onSelect={() => actions.onDraft({ keep: false })}>
+              {t('loose.asideHint')}
+            </SelectableCard>
+          </div>
+        ) : null}
+        {state.keep ? null : (
+          <>
+            <Field label={t('loose.note')}>
+              <Input value={state.note} maxLength={500} onChange={(event) => actions.onDraft({ note: event.target.value })} />
+            </Field>
+            {choices ? <p className="fw-bn-hint">{t('loose.waits', { place: choices.waitsAt?.name ?? t('wrong.holdPlace') })}</p> : null}
+          </>
+        )}
       </div>
     </WindowShell>
+  )
+}
+
+const NEW = 'new'
+
+function Who({ state, actions }: { readonly state: LooseState; readonly actions: LooseActions }) {
+  const t = useStockWords()
+  const { choices, supplier, supplierQ } = state
+  if (supplier) {
+    return (
+      <Field label={t('loose.who')} hint={supplier.id === null ? t('loose.newSupplierHint') : undefined}>
+        <span className="fw-sn-photo">
+          <b>{supplier.name}</b>
+          {supplier.id === null ? <Tag tone="info">{t('loose.isNew')}</Tag> : null}
+          <Button size="sm" variant="quiet" aria-label={t('loose.another')} onClick={() => actions.onFindSupplier('')}>
+            <X size={12} aria-hidden />
+          </Button>
+        </span>
+      </Field>
+    )
+  }
+  const known = choices?.suppliers ?? []
+  const offer = Boolean(choices?.may.newSupplier) && isNewName(supplierQ, known)
+  const items: SuggestItem[] = known.map((entry) => ({ id: entry.id, name: entry.name, desc: entry.code, onSelect: () => actions.onSupplier(entry) }))
+  if (offer) items.push({ id: NEW, name: <NewName name={supplierQ} />, desc: t('loose.newSupplierDesc'), onSelect: () => actions.onSupplier({ id: null, name: plain(supplierQ) }) })
+  return (
+    <Field label={t('loose.who')}>
+      <SuggestField
+        value={supplierQ}
+        onChange={actions.onFindSupplier}
+        open={state.asking === 'supplier' && state.answered}
+        items={items}
+        note={items.length === 0 ? t('loose.nobody') : undefined}
+        ariaLabel={t('loose.who')}
+        placeholder={t('loose.whoType')}
+        onEnter={(typed) => {
+          const same = known.find((entry) => sameName(entry.name, typed))
+          if (same) actions.onSupplier(same)
+          else if (state.answered && offer) actions.onSupplier({ id: null, name: plain(typed) })
+        }}
+      />
+    </Field>
+  )
+}
+
+function What({ state, actions }: { readonly state: LooseState; readonly actions: LooseActions }) {
+  const t = useStockWords()
+  const { choices, itemQ } = state
+  if (state.lines.length >= LOOSE_LIMITS.lines) return <p className="fw-bn-hint">{t('loose.full', { count: LOOSE_LIMITS.lines })}</p>
+  const known = choices?.items ?? []
+  const typedAlready = state.lines.filter((line) => line.item === null)
+  const offer = Boolean(choices?.may.newMaterial) && isNewName(itemQ, [...known, ...typedAlready])
+  const items: SuggestItem[] = known.map((item) => ({ id: item.id, name: item.name, desc: item.code, onSelect: () => actions.onItem(item) }))
+  if (offer) items.push({ id: NEW, name: <NewName name={itemQ} />, desc: t('loose.newItemDesc'), onSelect: () => actions.onNewItem(itemQ) })
+  return (
+    <Field label={t(state.lines.length === 0 ? 'loose.what' : 'loose.whatMore')}>
+      <SuggestField
+        value={itemQ}
+        onChange={actions.onFindItem}
+        open={state.asking === 'item' && state.answered}
+        items={items}
+        note={items.length === 0 ? t('loose.nothing') : undefined}
+        ariaLabel={t('loose.what')}
+        placeholder={t('loose.whatType')}
+        onEnter={(typed) => {
+          const same = known.find((item) => sameName(item.name, typed))
+          if (same) actions.onItem(same)
+          else if (state.answered && offer) actions.onNewItem(typed)
+        }}
+      />
+    </Field>
+  )
+}
+
+/** An order of theirs still waits here: said before anything is typed, with its own window one press away. */
+function TheirOrders({ state, onOrder }: { readonly state: LooseState; readonly onOrder: (purchaseOrderId: string) => void }) {
+  const t = useStockWords()
+  const orders = state.supplier?.openOrders ?? []
+  if (orders.length === 0) return null
+  return (
+    <Banner tone="info" title={t('loose.theirOrders', { count: orders.length, name: state.supplier!.name })}>
+      <span className="fw-sn-photos">
+        {orders.map((order) => (
+          <Button key={order.id} size="sm" heldReason={state.busy ? t('busy') : null} onClick={() => onOrder(order.id)}>
+            {t('loose.ofOrder', { number: order.number })}
+          </Button>
+        ))}
+      </span>
+    </Banner>
+  )
+}
+
+const plain = (name: string): string => name.trim().replace(/\s+/g, ' ')
+function NewName({ name }: { readonly name: string }) {
+  const t = useStockWords()
+  return (
+    <>
+      <Plus size={14} aria-hidden /> {t('loose.makeNew', { name: plain(name) })}
+    </>
+  )
+}
+
+/** One thing: what it is, how much, and where it goes when it is ours. */
+function Line({ line, choices, keep, onChange }: { readonly line: LooseLine; readonly choices: LooseChoices | null; readonly keep: boolean; readonly onChange: (next: Partial<LooseLine> | null) => void }) {
+  const t = useStockWords()
+  const locale = useLocale()
+  const thing = line.name
+  const leather = isLeather(line)
+  const units: readonly Uom[] = line.item ? line.item.uoms : line.kind ? doorUnits(line.kind) : []
+  const each = areasOf(line)
+  const amount = amountOf(line)
+  const usual = choices ? choices.places.find((place) => place.id === usualPlace(line, choices)) : undefined
+  return (
+    <li className="fw-sn-thing">
+      <span className="fw-sn-what">
+        <KindTile kind={line.item?.kind ?? line.kind ?? ''} />
+        <span>
+          <b>{thing}</b> {line.item ? null : <Tag tone="info">{t('loose.isNew')}</Tag>}
+        </span>
+        <Button size="sm" variant="quiet" aria-label={t('loose.remove', { thing })} onClick={() => onChange(null)}>
+          <X size={14} aria-hidden />
+        </Button>
+      </span>
+      <div className="fw-sn-facts">
+        {line.item ? null : (
+          <Field label={t('loose.kind')}>
+            <Select value={line.kind ?? ''} onChange={(event) => onChange(withKind(line, event.target.value as DoorKind))}>
+              <option value="" disabled>
+                {t('loose.choose')}
+              </option>
+              {DOOR_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {t(`loose.kinds.${kind}`)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {line.item && line.item.colours.length > 0 ? (
+          <Field label={t('loose.colour')}>
+            <Select value={line.colourId} onChange={(event) => onChange({ colourId: event.target.value })}>
+              <option value="" disabled>
+                {t('loose.choose')}
+              </option>
+              {line.item.colours.map((colour) => (
+                <option key={colour.id} value={colour.id}>
+                  {colour.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+        {each === null ? (
+          <Field label={t('loose.howMuch')}>
+            <Input inputMode="decimal" aria-label={t('came.howManyOf', { thing })} value={line.quantity} onChange={(event) => onChange({ quantity: event.target.value })} />
+          </Field>
+        ) : null}
+        <Field label={t('loose.unit')}>
+          <Select aria-label={t('loose.unitOf', { thing })} value={line.uom ?? ''} disabled={units.length === 0} onChange={(event) => onChange({ uom: event.target.value as Uom })}>
+            {units.length === 0 ? <option value="">{t('loose.choose')}</option> : null}
+            {units.map((uom) => (
+              <option key={uom} value={uom}>
+                {t(`uom.${uom}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {leather && each === null ? (
+          <Field label={t('leather.sumHides')}>
+            <Input inputMode="numeric" value={line.hides} onChange={(event) => onChange({ hides: event.target.value })} />
+          </Field>
+        ) : null}
+        {keep && choices && choices.places.length > 0 ? (
+          <Field label={t('loose.place')}>
+            <Select aria-label={t('came.placeOf', { thing })} value={line.placeId ?? ''} onChange={(event) => onChange({ placeId: event.target.value || null })}>
+              <option value="">{usual ? usual.name : t('came.place.DOCK')}</option>
+              {choices.places
+                .filter((place) => place.id !== usual?.id)
+                .map((place) => (
+                  <option key={place.id} value={place.id}>
+                    {place.name}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+        ) : null}
+      </div>
+      {leather && each !== null ? (
+        <Field
+          label={t('loose.areas', { uom: line.uom ? t(`uom.${line.uom}`) : '' })}
+          hint={amount.quantity ? t('loose.areasSum', { hides: t('hides', { count: amount.hides ?? 0 }), quantity: quantity(amount.quantity, locale), uom: t(`uom.${line.uom}`) }) : t('loose.areasHint')}
+        >
+          <Input inputMode="text" value={line.areas ?? ''} placeholder="44,5  43  45,2" onChange={(event) => onChange({ areas: event.target.value })} />
+        </Field>
+      ) : null}
+      {leather && keep ? (
+        <p className="fw-bn-hint">
+          {each === null ? t('loose.shares') : null}{' '}
+          <Button size="sm" variant="link" onClick={() => onChange(each === null ? { areas: '' } : { areas: null })}>
+            {t(each === null ? 'loose.eachHide' : 'loose.onlySum')}
+          </Button>
+        </p>
+      ) : null}
+      {leather && keep ? <p className="fw-bn-hint">{t('loose.waitsTest')}</p> : null}
+    </li>
   )
 }
