@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toMinorUnits } from '@nexus/factory-domain/core/money'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { cellView, exactCell, missingView, prepareSheet, type PreparedSheet } from '@nexus/factory-domain/costing/sheet'
 import { lineCostOf, priceBasisOf, priceVersion, type LineCost, type PricedVersion, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -27,6 +27,7 @@ import { lineOptionsCost, quoteLineValues } from '../../costing/option-cost/line
 import { planningLossOf, withPlanningLoss } from '../../planning/leather/planning-loss'
 // owr-s4-5 step 2 (lead 68 answer 5: price parts only): the standard a line falls back to.
 import { standardOf } from '../../costing/price-against-cost/store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * A quote version's money, written (B-W1-21): the cost of a line from its style's cost sheet (costing, B-W1-16: the
@@ -97,7 +98,7 @@ async function standardLine(tx: CommandTx | Reader, target: CostTarget, company:
   if (pieces <= 0) return null
   const style = await tx.style.findUnique({ where: { id: target.styleId }, select: { baseSize: true, sizes: true } })
   if (!style) return null
-  const standard = await standardOf(tx, target.styleId, company, businessDate(now), style.baseSize ?? style.sizes[0] ?? null)
+  const standard = await standardOf(tx, target.styleId, company, await companyDay(tx, company.id, now), style.baseSize ?? style.sizes[0] ?? null)
   if (standard.amount === null || (standard.from === 'KEPT' && company.currency !== 'EUR')) return null
   const unit = new Dec(standard.amount)
   const cost: LineCost = { complete: true, unitCost: decimalText(unit.toDecimalPlaces(6)), amount: toMinorUnits(unit.times(pieces), company.currency) }
@@ -181,7 +182,7 @@ const sameDecimal = (stored: Prisma.Decimal | null, value: string | null): boole
  */
 export async function refreshVersion(tools: CommandTools, quote: QuoteRow, version: VersionRow, recost: ReadonlySet<string> | 'all'): Promise<Refreshed> {
   const { tx, now } = tools
-  const party = await quotePartyOf(tx, quote.partyId, businessDate(now), now, quote.companyId)
+  const party = await quotePartyOf(tx, quote.partyId, now, quote.companyId)
   if (!party) throw new NotFoundError('Customer not found.')
   const treatment = decideTreatment(party)
   const taxMode = saleTaxModeOf(party)

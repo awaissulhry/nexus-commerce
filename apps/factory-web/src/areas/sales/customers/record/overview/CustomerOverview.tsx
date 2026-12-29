@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { withheldParts } from '@nexus/factory-domain/sales/customer-360/glance'
 import { useOfficeSession } from '../../../../../lib/session/context'
-import { romeToday } from '../../../../finance/costing/model'
+import { companyToday } from '../../../../finance/costing/model'
 import type { Party } from '../../../../parties/_shared/api'
 import type { PartyRecordModel } from '../../../../parties/_shared/model'
 import type { PartyRecordActions } from '../../../../parties/_shared/view/PartyRecordView'
@@ -111,7 +111,7 @@ export function CustomerOverview({ party, model, actions, reads, counts, before,
   const session = useOfficeSession()
   // The glance's parts this reader may read — the API's own rule (the domain's PART_PERMISSIONS), so a failed glance still knows them.
   const withheld = useMemo(() => withheldParts((permission) => session.permissions.includes(permission)), [session.permissions])
-  const today = useMemo(() => romeToday(), [])
+  const today = useMemo(() => companyToday(), [])
   const { prefix } = model
   const id = party.id
   // Each part and each act reads its OWN right (the record's and the money reads' own).

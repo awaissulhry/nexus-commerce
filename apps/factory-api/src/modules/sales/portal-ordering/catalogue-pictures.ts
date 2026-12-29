@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
-import { toUtcIso, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { dispositionOf, PREVIEW_URL_SECONDS } from '@nexus/factory-domain/files/preview/rules'
 import { isStrippable } from '@nexus/factory-domain/files/thumbs/strip'
 import { isPictureType } from '@nexus/factory-domain/product/images/rules'
@@ -15,6 +15,7 @@ import { DRAFT_REQUEST, LISTED_REQUEST, OFFERED_REQUEST } from '../portal-orders
 import { offersOf, offerStands } from './offers'
 import { readCatalogue, type CatalogueStyle } from './catalogue'
 import { LIVE_LINE } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * owb-pd-lm18s (LOOK MATCH of the customer's Products, A8 + A9; lead 88's yes, S1's yes in shared-asks 22:21): what the portal's
@@ -233,7 +234,7 @@ export async function cataloguePictureFiles(db: FactoryClient, input: { readonly
 export async function cataloguePictures(app: FastifyInstance, request: FastifyRequest, styleIds: readonly string[]): Promise<{ pictures: { styleId: string; fileId: string; url: string; smallUrl: string; expiresAt: string }[]; asOf: string }> {
   const reader = portalReader(app, request)
   const now = appClock(app).now()
-  const files = await reader.inTenant((db) => cataloguePictureFiles(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day: businessDate(now), styleIds }))
+  const files = await reader.inTenant(async (db) => cataloguePictureFiles(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day: await companyDay(db, reader.session.company.id, now), styleIds }))
   const addresses = files.size > 0 ? await pictureAddresses(systemCallerOf(request)(reader.session.tenantId), [...files.values()]) : new Map<string, { url: string; smallUrl: string; expiresAt: string }>()
   const pictures: { styleId: string; fileId: string; url: string; smallUrl: string; expiresAt: string }[] = []
   // In the asked order; a style not in the catalogue, or without a picture that can be shown, is absent.

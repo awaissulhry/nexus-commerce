@@ -191,7 +191,7 @@ import { NS as PRODUCTION_NS, rowName } from '../production/model'
 import { problemChipOf } from '../production/problem/model'
 import { useReportProblem } from '../production/problem/useReportProblem'
 import { useProductionPageWords } from '../production/words'
-import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 // ---- end F-PR-24
 
 /**
@@ -653,7 +653,7 @@ function OrderContainer({ id }: { id: string }) {
   }
 
   // ---- F-PR-13: the Ask dialog — what, the details of a production ask, what it means before Send ----
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const today = pageDayOf(Date.now())
   // The day they paid is said on the company's clock, as the factory counts its money.
   const payDay = pageDayOf(Date.now())
   const choices = useMemo(() => (rules.read ? askChoicesOf(rules.read, requests.items) : []), [rules.read, requests.items])

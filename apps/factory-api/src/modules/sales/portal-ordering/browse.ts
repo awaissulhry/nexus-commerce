@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { ownAgreedOf } from '../../pricing/portal'
 import { PPE_CATEGORIES, type PpeCategory } from '@nexus/factory-domain/product/styles/rules'
 import { PPE_WORDS, priceShown, rangeLabel, type RangeFilter } from '@nexus/factory-domain/sales/portal-ordering/rules'
@@ -20,6 +20,8 @@ import { ordersWith, cardExtrasOf, cardFieldsOf, designPicturesOf, pictureAddres
 import { systemCallerOf } from '../../../platform/files/files'
 // B-W2b-227: a style's names and descriptions per language (StyleText) on the cards and in the search.
 import { catalogueTextsOf, type CatalogueTexts } from '../../product/style-texts/texts'
+import { companyDay } from '../../../core/zones'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * The customer's catalogue in the portal (B-W2b-190, SAL-071; design portal.customer.catalogue "Styles you can buy",
@@ -153,7 +155,7 @@ const count = (values: readonly (string | null)[]) => {
 export async function browseCatalogue(app: FastifyInstance, request: FastifyRequest, query: CatalogueQuery) {
   const reader = portalReader(app, request)
   const now = appClock(app).now()
-  const catalogue = await reader.inTenant((db) => readCatalogue(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day: businessDate(now) }))
+  const catalogue = await reader.inTenant(async (db) => readCatalogue(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day: await companyDay(db, reader.session.company.id, now) }))
   const all = [...catalogue.styles.values()]
   // B-W2b-227: the private-label filter stays readCatalogue's (mayOffer: another brand's own style is never offered); the
   // cards and the search read the style's names in every language.
@@ -179,7 +181,7 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
     if (query.category && style.productType !== query.category) return false
     return query.range !== 'OPEN_RANGE'
   })
-  const ownFacts = await ownFactsOf(reader, own.map((style) => style.id), businessDate(now))
+  const ownFacts = await ownFactsOf(reader, own.map((style) => style.id), await portalDay(request, now))
   return {
     styles: [...matches.map((style) => withTexts(cardOf(style, extras, facts), texts.get(style.id))), ...own.map((style) => ownDesignInListOf(style, ownFacts))],
     count: matches.length + own.length,
@@ -201,7 +203,7 @@ export async function catalogueStyle(app: FastifyInstance, request: FastifyReque
   const reader = portalReader(app, request)
   if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
   const now = appClock(app).now()
-  const catalogue = await reader.inTenant((db) => readCatalogue(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day: businessDate(now), styleIds: [styleId] }))
+  const catalogue = await reader.inTenant(async (db) => readCatalogue(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day: await companyDay(db, reader.session.company.id, now), styleIds: [styleId] }))
   const style = catalogue.styles.get(styleId)
   if (!style) {
     // owr-s4-f8: the customer's OWN design not offered yet opens ("The factory works on it"); any other style that is not in the
@@ -209,7 +211,7 @@ export async function catalogueStyle(app: FastifyInstance, request: FastifyReque
     const [own] = await reader.inTenant((db) => ownDesignsOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, offered: [], styleId }))
     if (!own) throw new NotFoundError('Style not found.')
     return {
-      style: { ...ownDesignCardOf(own, await ownFactsOf(reader, [styleId], businessDate(now))), description: own.description, baseSize: own.baseSize, revision: null, colourways: [], pictures: [] },
+      style: { ...ownDesignCardOf(own, await ownFactsOf(reader, [styleId], await portalDay(request, now))), description: own.description, baseSize: own.baseSize, revision: null, colourways: [], pictures: [] },
       currency: catalogue.currency,
       asOf: toUtcIso(now),
       seesPrices: reader.seesPrices,

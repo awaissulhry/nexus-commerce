@@ -42,6 +42,7 @@ import { snippetOf } from '@nexus/factory-domain/sales/orders/written-message' /
 import { portalSeenReader, rowNewsFor } from '../orders/seen' // s3-page (N15)
 import { leatherChoicesOf, linesInWork, toTellOf, type ToTell } from './to-tell'
 import { orderWaitsOf, portalWaitsReader, waitCountsView, waitsOfKind } from '../orders/waits' // s3-page (N14); next round B3: waitsOfKind
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * The portal orders sheet's rows as ONE order (owb- order workflow, S1 po1.1; design § 5b, § 5zi C, § 5zj A; the S1 build's FIXED
@@ -189,6 +190,7 @@ const OFFER_OVER_WORDS = { it: 'Offerta chiusa', en: 'Quote closed' } as const
  */
 export async function closedRows(request: FastifyRequest, reader: PortalReader, q: string | undefined): Promise<{ readonly rows: SheetItem[]; readonly styles: Map<string, string[]> }> {
   const found = (await request.withClient((client) => closedRequests(client, { companyId: reader.session.company.id, partyId: reader.session.partyId }, offersFor(reader)))).filter((row) => closedFound(q, row))
+  const zone = await portalTimeZone(request)
   const rows: SheetItem[] = found.map((row) => ({
     kind: 'REQUEST',
     id: row.id,
@@ -196,7 +198,7 @@ export async function closedRows(request: FastifyRequest, reader: PortalReader, 
     subject: row.subject,
     number: null,
     yourNumber: customerNumberOf('ORDER', row.customerSeq),
-    orderedOn: row.sentAt ? businessDate(row.sentAt) : null,
+    orderedOn: row.sentAt ? businessDate(row.sentAt, zone) : null,
     status: 'CANCELLED',
     words: { ...(row.offer ? OFFER_OVER_WORDS : REQUEST_STATUS_WORDS[row.status]) },
     promiseDate: null,

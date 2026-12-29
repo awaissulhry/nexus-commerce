@@ -1,6 +1,5 @@
 import { OFFERED_REQUEST } from './listed'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions'
 import { isOnTheWay } from '@nexus/factory-domain/sales/portal-orders/shipments'
 import { isOpenForCustomer, isStillToShip, weekOf } from '@nexus/factory-domain/sales/portal-orders/status'
@@ -10,6 +9,7 @@ import { statusOfOrder } from './orders'
 import { handStepOf, standingStepsOf } from '../orders/step-read' // N16
 import { orderWaitsOf, portalWaitsReader, waitCountsView } from '../orders/waits' // N14
 import { readOrders, readShipments, saidPromise } from './store'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * B-W2b-175: a customer's Home counts of its orders (design portal.customer.home "At a glance": Open orders, In production,
@@ -43,7 +43,7 @@ export const SALES_ORDER_COUNTS: HomeSource = Object.freeze<HomeSource>({
       return { orders, shipments: await readShipments(client, orders.map((order) => order.id)), standing: await standingStepsOf(client, orders.map((order) => order.id), { customer: true }), requests: await client.portalOrderRequest.findMany({ where: { companyId: reader.session.company.id, OR: [{ status: { in: isDraftKeeper(reader) ? ['DRAFT', 'SENT'] : ['SENT'] } }, OFFERED_REQUEST] }, select: { id: true } }) }
     })
     const waits = await reader.inTenant((client) => orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: orders.map((order) => order.id), requestIds: requests.map((row) => row.id) })) // N14
-    const week = weekOf(businessDate(now))
+    const week = weekOf(await portalDay(request, now))
     // B-OP-044 (order page N6): a shared shipment counts on every order it carries.
     const statuses = orders.map((order) => ({ order, status: statusOfOrder(order, shipments.filter((row) => row.salesOrderIds.includes(order.id)), handStepOf(order.status, standing.get(order.id))) }))
     const promised = (day: string | null): boolean => day !== null && day >= week.from && day <= week.to

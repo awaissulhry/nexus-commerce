@@ -474,17 +474,22 @@ describe('what a person may do next', () => {
   })
 })
 
-// owr-s4-f7b (the lead's pick A): ONE rule of "past" for a promise day — the order's business day (Europe/Rome) on the given clock.
+// owr-s4-f7b (the lead's pick A): ONE rule of "past" for a promise day — the day at the order's company on the given clock.
 describe('owr-s4-f7b: promiseDayChecksAt — the promise command\'s own rule, on a clock', () => {
   it('a site west of Rome in its evening: its own day is already "yesterday" in Rome, so that day is past', () => {
     const evening = new Date('2026-12-06T01:30:00.000Z') // 20:30 in New York on 5 Dec; 02:30 in Rome on 6 Dec
     expect(businessDate(evening, 'America/New_York')).toBe('2026-12-05')
-    expect(promiseDayChecksAt(evening, '2026-12-05').map((check) => check.code)).toEqual([PROMISE_DAY_PAST])
-    expect(promiseDayChecksAt(evening, '2026-12-06')).toEqual([])
+    expect(promiseDayChecksAt(evening, '2026-12-05', 'Europe/Rome').map((check) => check.code)).toEqual([PROMISE_DAY_PAST])
+    expect(promiseDayChecksAt(evening, '2026-12-06', 'Europe/Rome')).toEqual([])
+  })
+  it('at 01:30 in Karachi the day before is past there, while a company in Italy still has it', () => {
+    const night = new Date('2025-12-31T20:30:00.000Z')
+    expect(promiseDayChecksAt(night, '2025-12-31', 'Asia/Karachi').map((check) => check.code)).toEqual([PROMISE_DAY_PAST])
+    expect(promiseDayChecksAt(night, '2025-12-31', 'Europe/Rome')).toEqual([])
   })
   it('a check just before midnight and the command just after read two days: the command\'s clock decides', () => {
-    expect(promiseDayChecksAt(new Date('2026-12-05T22:59:59.900Z'), '2026-12-05')).toEqual([]) // 23:59:59.9 in Rome
-    expect(promiseDayChecksAt(new Date('2026-12-05T23:00:00.100Z'), '2026-12-05').map((check) => check.code)).toEqual([PROMISE_DAY_PAST]) // 00:00:00.1
+    expect(promiseDayChecksAt(new Date('2026-12-05T22:59:59.900Z'), '2026-12-05', 'Europe/Rome')).toEqual([]) // 23:59:59.9 in Rome
+    expect(promiseDayChecksAt(new Date('2026-12-05T23:00:00.100Z'), '2026-12-05', 'Europe/Rome').map((check) => check.code)).toEqual([PROMISE_DAY_PAST]) // 00:00:00.1
   })
 })
 

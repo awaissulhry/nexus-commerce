@@ -3,7 +3,7 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { AskInfoBody, AssignBody, BulkAssignBody, BulkDeclineBody, CreateInquiryBody, DeclineBody, InquiryListQuery, LineBody, LoseBody, ProspectBody, ReopenBody, UpdateInquiryBody, VersionBody } from '@nexus/factory-domain/sales/inquiries/contracts'
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s2-ov1b
@@ -71,6 +71,7 @@ import {
   type Reader,
 } from './store'
 import { inquiryViewOf, rowsOf, waitingMinutesOf } from './views'
+import { groupToday, type GroupToday, onItsClock } from '../../../core/today'
 
 /**
  * Inquiries (B-W2b-295; SAL-032, SAL-033, SAL-305; design sales.inquiries SCR-105: the tiles, the list, New inquiry, the
@@ -125,7 +126,7 @@ export async function viewInCommand(tools: CommandTools, inquiryId: string) {
 export const requestWall = (actor: Actor): Prisma.InquiryWhereInput => scopeWhere(actor, SALES_INQUIRIES_VIEW, { company: 'companyId', party: { field: 'partyId', nullable: true } }) as Prisma.InquiryWhereInput
 
 // B-TH-039: Sales › Incoming's one read (modules/sales/incoming) filters its requests with the same words.
-export function baseWhere(context: OfficeContext, query: Omit<InquiryListQuery, 'tile' | 'limit'>): Prisma.InquiryWhereInput {
+export function baseWhere(context: OfficeContext, /** A request came on a day of the company it was sent to. */ today: GroupToday, query: Omit<InquiryListQuery, 'tile' | 'limit'>): Prisma.InquiryWhereInput {
   const q = query.q?.trim()
   // B-TH-016 (PR-30): a prospect's e-mail is searched only for a reader who keeps inquiries (a reader who only reads them never
   // finds a request by an address it is not shown).
@@ -138,8 +139,11 @@ export function baseWhere(context: OfficeContext, query: Omit<InquiryListQuery, 
       query.partyId ? { partyId: query.partyId } : {},
       query.prospect === true ? { partyId: null } : query.prospect === false ? { partyId: { not: null } } : {},
       query.companyId ? { companyId: query.companyId } : {},
-      query.receivedFrom ? { receivedAt: { gte: businessDayStart(query.receivedFrom) } } : {},
-      query.receivedTo ? { receivedAt: { lt: businessDayStart(plusOne(query.receivedTo)) } } : {},
+      query.receivedFrom || query.receivedTo
+        ? onItsClock<Prisma.InquiryWhereInput>(today, (_day, zone) => ({
+            receivedAt: { ...(query.receivedFrom ? { gte: businessDayStart(query.receivedFrom, zone) } : {}), ...(query.receivedTo ? { lt: businessDayStart(plusOne(query.receivedTo), zone) } : {}) },
+          }))
+        : {},
       query.outcome ? outcomeWhere(context, query.outcome) : {}, // B-TH-235
       q
         ? {
@@ -185,8 +189,8 @@ function outcomeWhere(context: OfficeContext, outcome: RequestOutcome): Prisma.I
 const plusOne = (day: string): string => new Date(asDay(day).getTime() + 86_400_000).toISOString().slice(0, 10)
 const OPEN: Prisma.InquiryWhereInput = { status: { in: [...OPEN_STATUSES] } }
 
-/** A tile's saved filter (SCR-105 "Saved-filter tiles", the Rows ▾ saved rows), today in Europe/Rome. */
-function tileWhere(tile: InquiryTile, context: OfficeContext, today: string, waitingUs: readonly string[]): Prisma.InquiryWhereInput {
+/** A tile's saved filter (SCR-105 "Saved-filter tiles", the Rows ▾ saved rows), this week at the company of each request. */
+function tileWhere(tile: InquiryTile, context: OfficeContext, today: GroupToday, waitingUs: readonly string[]): Prisma.InquiryWhereInput {
   switch (tile) {
     case 'NEW':
       return { status: 'NEW' }
@@ -194,10 +198,11 @@ function tileWhere(tile: InquiryTile, context: OfficeContext, today: string, wai
       return { id: { in: [...waitingUs] } }
     case 'WAITING_CUSTOMER':
       return { status: 'NEED_INFO' }
-    case 'QUOTED_THIS_WEEK': {
-      const week = relativeRange('this-week', today)
-      return { status: 'QUOTED', closedAt: { gte: businessDayStart(week.from!), lt: businessDayStart(plusOne(week.to!)) } }
-    }
+    case 'QUOTED_THIS_WEEK':
+      return onItsClock<Prisma.InquiryWhereInput>(today, (day, zone) => {
+        const week = relativeRange('this-week', day)
+        return { status: 'QUOTED', closedAt: { gte: businessDayStart(week.from!, zone), lt: businessDayStart(plusOne(week.to!), zone) } }
+      })
     case 'MINE':
       return { AND: [OPEN, { assigneeId: context.actorId }] }
     case 'OPEN':
@@ -220,11 +225,11 @@ const QUEUE_TILES: readonly InquiryTile[] = ['NEW', 'WAITING_US', 'WAITING_CUSTO
 export async function listInquiries(caller: CommandCaller, query: InquiryListQuery) {
   const context = officeOf(caller)
   const now = serverClock.now()
-  const today = businessDate(now)
   const tile = query.tile ?? 'OPEN'
   const limit = query.limit ?? LIST_LIMIT
-  const base = baseWhere(context, query)
   return caller.withClient(async (db) => {
+    const today = await groupToday(db, now)
+    const base = baseWhere(context, today, query)
     // The waiting time of the open inquiries that wait for us (NEW, ASSIGNED), on their companies' calendars.
     const waitingRows = await db.inquiry.findMany({ where: { AND: [base, { status: { in: ['NEW', 'ASSIGNED'] } }] }, select: { id: true, companyId: true, status: true, receivedAt: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }], take: WAITING_READ_MAX + 1 })
     const complete = waitingRows.length <= WAITING_READ_MAX

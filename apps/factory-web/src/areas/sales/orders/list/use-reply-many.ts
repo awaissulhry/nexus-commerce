@@ -13,7 +13,7 @@ import { getPortalAccess } from '../../../admin/users/partners/api'
 // F-CW-203: the customer's to-do beside the message — the existing ask command (POST /partners/:partyId/tasks, ANSWER_MESSAGE).
 import { askPartner } from '../../../admin/users/partners/api'
 import { endOfDay } from '../../../admin/users/partners/model'
-import { romeToday } from '../model'
+import { companyToday } from '../model'
 import {
   keyFor,
   portalStateOf,
@@ -85,7 +85,7 @@ export function useReplyMany(api: ApiClient, permissions: readonly string[], onP
     const batchId = newIdempotencyKey()
     keys.current = new Map()
     todoKeys.current = new Map()
-    const today = romeToday()
+    const today = companyToday()
     const asked = canTodo && !!options?.todo // F-CW-203
     const next: ReplyManyModel = { customer, targets, batchId, draft: startDraft(replyComposerContext(customer.name)), notes: [], language: undefined, portal: readsPortal ? undefined : 'unknown', sending: false, progress: null, results: {}, done: false, todo: canTodo ? todoStart(asked, today) : null, asked, today /* F-CW-203 */, ...typed /* F-CQ-304 */ }
     current.current = next
@@ -110,7 +110,7 @@ export function useReplyMany(api: ApiClient, permissions: readonly string[], onP
     const pending = [...toSend(now.targets, now.results), ...todoOnly]
     const context = replyComposerContext(now.customer.name)
     const todo = now.todo?.on ? now.todo : null
-    if (replySendHeld(now.portal, now.customer.name, pending.length) || todoHeld(todo, now.today ?? romeToday())) return
+    if (replySendHeld(now.portal, now.customer.name, pending.length) || todoHeld(todo, now.today ?? companyToday())) return
     // A round that only makes to-dos posts no text: the composer's own holds (an empty box) do not apply to it.
     if (pending.length > todoOnly.length && heldReason(now.draft, context)) return
     const { batchId } = now

@@ -29,7 +29,7 @@ import { useOffline } from '../../orders/hooks'
 import { SHEET_NS } from '../../orders/sheet/view/SheetParts'
 import { FileViewer } from '../../../../lib/record-thread/popups/view/FileViewer' // owr-s4-f2b
 import { useMockupBig } from '../../../../lib/order-lines/mockup-big'
-import { serverYear } from '../../../../lib/i18n/clock'
+import { pageYear } from '../../../../lib/i18n/clock'
 
 /**
  * owr-s4-4 step 4.2 — the customer's Orders › Prices (`/p/<party>/prices?tab=&f=`; design § 5c; prototype sheet.js `pricesPage('portal')`,
@@ -52,7 +52,7 @@ export function PortalPricesPage() {
 function usePricesBand(): void {
   const { prefix } = usePortalFrame()
   const t = useT(AGREED_NS)
-  usePortalBand(pricesBandOf(t, 'onOrders', prefix, serverYear()))
+  usePortalBand(pricesBandOf(t, 'onOrders', prefix, pageYear()))
 }
 
 function Door() {

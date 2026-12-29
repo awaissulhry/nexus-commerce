@@ -3,7 +3,7 @@ import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates
 import { COMPLIANCE_GATES, GATE_WORDS, type ComplianceGate } from '@nexus/factory-domain/compliance/requirements/rules'
 import { businessDate as businessDateSchema, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { PROPOSAL_STATES, proposalWords } from '@nexus/factory-domain/planning/promise-keep/repromise'
 import { dayWords } from '@nexus/factory-domain/planning/promise/rules'
@@ -22,6 +22,7 @@ import { caseWishOf } from '../returns/store' // s4 (review #22)
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 // B-SC-005 (stage control B, the red notice in plain words): what a phrase key prints, to say a refusal without its code.
 import { approvedTexts } from '../../compliance/phrases/store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * What points at a sales order (B-TH-077; threads plan TH-6, gaps X-G02, ORD-G04, ORD-G09; design O-SAL-ORD-REC.body and
@@ -216,8 +217,8 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
   const actor = actorOf(context)
   const order = await officeOrder(caller, orderId)
   const now = serverClock.now()
-  const today = businessDate(now)
     return caller.withClient(async (db) => {
+      const today = await companyDay(db, order.companyId, now)
     const head = await db.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { id: true, number: true } })
 
     // ── B-OS-004 (order shipments tab; H4-B1, H4-B2, H4-B3): the order's lines and shipments first (all of its customer and company:

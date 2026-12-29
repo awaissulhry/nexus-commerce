@@ -59,6 +59,7 @@ import { discountShownFor } from '../pricing-depth/store'
 import { quoteCreditInCommand } from '../credit/check'
 // B-W2b-340 (SAL-133): the options chosen on the lines go to the new version.
 import { carryOptionsToRevision } from '../configurator/copy'
+import { companyDay, companyZone } from '../../../core/zones'
 
 /**
  * Sending a quote (B-W1-24; A1 §2.5 "Sending freezes a version"; SAL-157, SAL-192, SAL-194, SAL-093; GAP-005, GAP-008;
@@ -269,7 +270,8 @@ export async function sendCheck(caller: CommandCaller, quoteId: string) {
   // Q2 = A (next round PR-12, D6): the paper and its mail name the customer's own number ("#3 v2"), never the office's QT-….
   const number = customerPaperNumber('QUOTE', quote.customerSeq, version.revision)
   const terms = validUntil ? acceptLinkTerms(facts.today, validUntil, now) : null
-  const mail = validUntil && terms ? quoteMail({ language: languageOf(version.language), number, validUntil, linkUntil: businessDate(terms.expiresAt), recipientName: facts.contact?.name ?? null, message: null, resend: false, vatLater: version.taxMode === null }) : null
+  const zone = await caller.withClient((client) => companyZone(client, quote.companyId))
+  const mail = validUntil && terms ? quoteMail({ language: languageOf(version.language), number, validUntil, linkUntil: businessDate(terms.expiresAt, zone), recipientName: facts.contact?.name ?? null, message: null, resend: false, vatLater: version.taxMode === null }) : null
   return {
     ready: facts.checks.ready,
     checks: facts.checks.checks,
@@ -352,11 +354,12 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
         priced: pricedDocument(composed.type), // B-CP-015
       })
       const terms = acceptLinkTerms(facts.today, customer.validUntil, now)
+      const zone = await caller.withClient((client) => companyZone(client, quote.companyId))
       const mail = quoteMail({
         language: customer.language,
         number: customerPaperNumber('QUOTE', customer.customerSeq, customer.revision), // Q2 = A: as the PDF prints it
         validUntil: customer.validUntil,
-        linkUntil: businessDate(terms.expiresAt),
+        linkUntil: businessDate(terms.expiresAt, zone),
         recipientName: facts.contact.name,
         message: body.message ?? null,
         resend: false,
@@ -500,7 +503,8 @@ export async function sendNewLink(request: FastifyRequest, quoteId: string, body
   // B-CP-015: the new link's mail carries the priced PDF: sent by someone who sees prices (403 in words).
   if (!seesPrices(actorOf(context))) throw pricedDocumentHeld('send')
   const now = serverClock.now()
-  const today = businessDate(now)
+  const zone = await caller.withClient((client) => companyZone(client, quote.companyId))
+  const today = businessDate(now, zone)
 
   const facts = await caller.withClient(async (client) => {
     const version = await client.quoteVersion.findFirst({ where: { quoteId: quote.id, revision: quote.currentRevision }, select: CUSTOMER_VERSION_COLUMNS })
@@ -523,7 +527,7 @@ export async function sendNewLink(request: FastifyRequest, quoteId: string, body
       if (!pdf) throw new InvalidStateError("The sent version's PDF is missing from the file store.")
       const terms = acceptLinkTerms(today, validUntil, now)
       // Q2 = A: the customer's own number. A version sent before the change keeps its frozen PDF (the office's number in it).
-      const mail = quoteMail({ language: languageOf(version.language), number: customerPaperNumber('QUOTE', quote.customerSeq, version.revision), validUntil, linkUntil: businessDate(terms.expiresAt), recipientName: contact.name, message: body.message ?? null, resend: true, vatLater: version.taxMode === null })
+      const mail = quoteMail({ language: languageOf(version.language), number: customerPaperNumber('QUOTE', quote.customerSeq, version.revision), validUntil, linkUntil: businessDate(terms.expiresAt, zone), recipientName: contact.name, message: body.message ?? null, resend: true, vatLater: version.taxMode === null })
       plan = { link: mintAcceptLink(context.tenantId, quote.partyId), terms, mail, pdf, to: contact.email, fileId: file.id, fileName: file.originalName }
     }
   } else if (quote.version === body.version) {
@@ -566,7 +570,7 @@ export async function reviseQuote(caller: CommandCaller, quoteId: string, body: 
     const problem = reviseProblem(from.status)
     if (problem) throw new InvalidStateError(problem)
     const { tx, now } = tools
-    const today = businessDate(now)
+    const today = await companyDay(tx, current.companyId, now)
     const rules = await quoteRulesFor(tx, current.companyId)
     const source = await tx.quoteVersion.findUniqueOrThrow({ where: { id: from.id }, select: { firmOffer: true, termsText: true, termsVersion: true, paymentTerms: true, promiseDate: true, noWithdrawal: true, taxIdentityId: true } })
     // B-W2b-303 (SAL-277): the revision keeps the version's season while it is open.

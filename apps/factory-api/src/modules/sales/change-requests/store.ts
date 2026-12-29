@@ -31,6 +31,7 @@ import { isDesignAppliesTo, type DesignAppliesTo } from '@nexus/factory-domain/s
 import { counteredWords, counterPriced, counterStateOf, COUNTER_STATE_WORDS, type Counter, type CounterState } from '@nexus/factory-domain/sales/change-requests/counter'
 // owb- (order workflow, S3 ss2 step 2.4, guard 3): a basket made at print counts as cut once its first cuts are on it.
 import { BUNDLE_IS_CUT } from '../../production/print-start/cut-filter'
+import { zoneOfLines } from '../order-changes/stages'
 
 /**
  * The reads of change and cancel requests (B-W2b-183). Two kinds, never mixed in one query:
@@ -83,10 +84,11 @@ export async function readCuts(db: Reader, lineIds: readonly string[]): Promise<
   if (cells.length === 0) return found
   const lineOf = new Map(cells.map((cell) => [cell.id, cell.salesOrderLineId]))
   const cellIds = cells.map((cell) => cell.id)
+  const zone = await zoneOfLines(db, lineIds)
   const note = (cellId: string, at: Date, leather: boolean) => {
     const lineId = lineOf.get(cellId)
     if (!lineId) return
-    const day = businessDate(at)
+    const day = businessDate(at, zone)
     const known = found.get(lineId)
     if (!known || day < known.day || (day === known.day && leather && !known.leather)) found.set(lineId, { day, leather })
   }

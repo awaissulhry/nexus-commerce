@@ -1,7 +1,7 @@
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
@@ -24,6 +24,7 @@ import { givePriceListInCommand } from './assignments'
 import { listCodesOf, listProblemFor, lockBase } from './lists'
 import { assertMayChangeList, changeHeldOf, dayValue, keepsEveryList, LIST_COLUMNS, lockList, priceChainOf, priceListWall, versionFactsOf, versionsOf, type ListRow } from './store'
 import { targetIssues } from './targets'
+import { companyDay } from '../../../core/zones'
 
 /**
  * "What does it cost?": the price of ONE product that has none yet, for every customer or for one, in force at once. The person says a price;
@@ -56,9 +57,6 @@ const NO_WORDS: Readonly<Record<FirstPriceNo, string>> = Object.freeze({
   TOO_LATE: 'The time to take it back is over: change it on the price list.',
   MOVED_ON: 'A new version of the price list was made since: change the price there.',
 })
-/** The day on which an order looks for its price: one day for every company, as everywhere the price lists are read. */
-const dayOfPrices = (at: Date): BusinessDate => businessDate(at, BUSINESS_TIME_ZONE)
-
 const refused = (code: FirstPriceNo): DomainError => new DomainError('conflict', NO_WORDS[code], [{ path: `refusal/${code}`, message: NO_WORDS[code] }])
 
 type Company = { readonly id: string; readonly name: string; readonly currency: string }
@@ -255,8 +253,8 @@ export async function readFirstPrice(caller: CommandCaller, query: FirstPriceQue
   if (!can(actor, PRICE_LISTS_VIEW, { companyId: query.companyId })) throw new ForbiddenError()
   if (!holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
   const company = await companyFor(caller, query.companyId)
-  const today = dayOfPrices(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await companyDay(client, company.id, serverClock.now()) // the day on which an order of this company looks for its price
     const viewOf = async (place: Place) => ({ no: place.no, price: asMoney('price', place.price), others: place.others, list: await seenList(client, actor, place.list), until: place.until })
     const product = query.styleId === undefined ? null : await styleFor(client, actor, company.id, query.styleId)
     if (query.styleId !== undefined && !product) throw new NotFoundError('Product not found.')
@@ -378,7 +376,7 @@ export async function setFirstPrice(caller: CommandCaller, body: FirstPriceBody,
   const company = await companyFor(caller, body.companyId)
   const { result } = await command(caller, { name: 'priceLists.firstPrice', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const today = dayOfPrices(now)
+    const today = await companyDay(tx, company.id, now)
     await lockBase(tx, context.tenantId, { companyId: company.id, currency: company.currency })
     const wrong = await targetIssues(tx, actor, { companyId: company.id }, [{ styleId: body.styleId, colourwayId: null, unitPrice: price }], () => 'body')
     if (wrong.length > 0) throw new ValidationError(wrong[0]!.message, wrong)

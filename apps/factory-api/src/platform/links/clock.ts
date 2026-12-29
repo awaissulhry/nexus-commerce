@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
+import { readableZone } from '../../core/zones'
 import { systemCallerOf } from '../files/files'
 import { linkSessionOf } from './authenticator'
 
@@ -7,5 +7,5 @@ import { linkSessionOf } from './authenticator'
 export async function senderTimeZone(request: FastifyRequest): Promise<string> {
   const { tenantId, companyId } = linkSessionOf(request)
   const company = await systemCallerOf(request)(tenantId).withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { timezone: true } }))
-  return company?.timezone ?? BUSINESS_TIME_ZONE
+  return readableZone(company?.timezone)
 }

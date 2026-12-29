@@ -2,7 +2,6 @@ import { LEATHER_NAME, type ReaderLocale, leatherNameIn, namedFor } from '../../
 import { priceYesOpen } from '../orders-depth/approval'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { isMarkedJson } from '@nexus/factory-domain/money/marked'
 import { priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
 import { orderPriceStateOf, priceOfColours, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, priceHoldOf, type AskedLine, type GivenOnce, type OrderPriceState, type PricedLine, type PriceFrom, type PriceHold, type SizePrice } from '@nexus/factory-domain/sales/order-price/rules'
@@ -14,6 +13,7 @@ import { orderLineLeathers } from '../../pricing/agreed-or-list'
 import { requestLineUnitPricesOf } from '../../pricing/portal'
 import { readCatalogue } from '../portal-ordering/catalogue'
 import { readAcceptedLineMap, readLines, readPeople, type LineRow } from '../portal-ordering/store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * What the price of an order is made of, read for one or many: each line with its price (a request line: ours typed by hand, else the ONE price
@@ -148,7 +148,7 @@ async function requestPriceLines(db: Reader, record: PriceRecord, now: Date, loc
     const persons = people.filter((person) => person.lineId === row.id).length
     return row.sizes.length > 0 ? row.sizes.reduce((sum, size) => sum + size.quantity, 0) : persons > 0 ? persons : (row.quantity ?? 0)
   }
-  const day = businessDate(now)
+  const day = await companyDay(db, record.companyId, now)
   const named = rows.flatMap((row) => (row.styleId && row.colourwayId ? [{ row, styleId: row.styleId, colourwayId: row.colourwayId }] : []))
   const uncoloured = rows.flatMap((row) => (row.styleId && !row.colourwayId ? [{ row, styleId: row.styleId }] : []))
   const catalogue = named.length + uncoloured.length === 0 ? null : await readCatalogue(db, { companyId: record.companyId, partyId: record.partyId, day, styleIds: [...named, ...uncoloured].map((line) => line.styleId) })

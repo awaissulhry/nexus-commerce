@@ -3,7 +3,7 @@ import { heldGrains, type Grain } from '@nexus/factory-domain/auth/grains/grains
 import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { isCustomer, type PartyKind, type PartyRole, type PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { customerTaxProfile, identityAt, type PartyTaxMode, type TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
 import { viesProves, viesStanding } from '@nexus/factory-domain/parties/vies'
@@ -17,6 +17,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { sellerAbroadOf } from '../../invoicing/abroad'
 import { dateText, TAX_COLUMNS, taxFieldsOf, VIES_COLUMNS, viesFactsOf } from '../../parties/store'
+import { companyDay, taxDay } from '../../../core/zones'
 
 /**
  * The quotes' reads (factory-db sales.prisma Quote, QuoteVersion, QuoteLine, QuoteLineSize, QuoteApproval): the columns
@@ -253,13 +254,14 @@ export interface QuoteParty {
   readonly abroad?: { readonly taxWithInvoice: boolean } | undefined
 }
 
-/** The party on `date` (its identity in force) at `instant` (the VIES window), as a customer of `companyId`. Null: not visible. */
-export async function quotePartyOf(db: Reader, partyId: string, date: BusinessDate, instant: Date, companyId: string): Promise<QuoteParty | null> {
+/** The party at `instant`, as a customer of `companyId`: its identity in force on that company's day, and the VIES window. Null: not visible. */
+export async function quotePartyOf(db: Reader, partyId: string, instant: Date, companyId: string): Promise<QuoteParty | null> {
   if (!isUuid(partyId)) return null
   const row = await db.party.findUnique({ where: { id: partyId }, select: PARTY_COLUMNS })
   if (!row) return null
   const identities = await db.partyTaxIdentity.findMany({ where: { partyId }, select: TAX_COLUMNS })
-  const current = identityAt(identities.map((identity) => ({ row: identity, validFrom: dateText(identity.validFrom) })), date)?.row ?? null
+  const day = taxDay(await companyDay(db, companyId, instant), instant)
+  const current = identityAt(identities.map((identity) => ({ row: identity, validFrom: dateText(identity.validFrom) })), day)?.row ?? null
   const identity = current ? taxFieldsOf(current) : null
   const checks = current ? await db.viesCheck.findMany({ where: { taxIdentityId: current.id }, select: VIES_COLUMNS }) : []
   const vies = viesStanding(identity, checks.map(viesFactsOf), instant)

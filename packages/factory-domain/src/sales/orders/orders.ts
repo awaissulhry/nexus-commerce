@@ -529,13 +529,13 @@ export function promiseDayChecks(change: { readonly promiseDate: BusinessDate; r
 }
 
 /**
- * owr-s4-f7b (the lead's pick A, 2026-12-05): THE rule of "past" for a promise day, on a clock — the order's business day (Europe/Rome:
- * the promise command's own), never a site's day. The promise command asks it, and every caller of the command asks it BEFORE it calls
- * (fittings' alteration, re-promise's line date), so ONE rule decides everywhere: a site west of Rome in its evening (already the next
- * day in Rome) cannot pass a caller's check and then meet the command's 409.
+ * owr-s4-f7b (the lead's pick A, 2026-12-05): THE rule of "past" for a promise day, on a clock — the day at the order's
+ * company (the promise command's own), never a site's day. The promise command asks it, and every caller of the command asks it BEFORE it calls
+ * (fittings' alteration, re-promise's line date), so ONE rule decides everywhere: a site west of the company in its evening (already the next
+ * day there) cannot pass a caller's check and then meet the command's 409.
  */
-export function promiseDayChecksAt(now: Date, promiseDate: BusinessDate): CheckResult[] {
-  return promiseDayChecks({ promiseDate, today: businessDate(now) })
+export function promiseDayChecksAt(now: Date, promiseDate: BusinessDate, /** The clock of the order's company. */ zone: string): CheckResult[] {
+  return promiseDayChecks({ promiseDate, today: businessDate(now, zone) })
 }
 
 /** Why the order's promise (or its lines' promises) cannot change in this state; null when it can. */

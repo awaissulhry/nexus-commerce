@@ -6,7 +6,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-d
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { minorPlaces } from '@nexus/factory-domain/core/money'
 import { can, holds, NO_ROWS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { shares } from '@nexus/factory-domain/production-brand/levels' // owr-s4-20d: the share level gates the departments (as S2's portal list)
@@ -50,6 +50,8 @@ import { officeStartedIds } from '../sales/portal-ordering/requests' // owr-s4-2
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { agreedOrListPrices, agreedSourcesOf, orderLineLeathers } from './agreed-or-list'
 import { sheetPartiesOf } from './sheet'
+import { portalDay } from '../../platform/portal/clock'
+import { groupToday, onItsDay, type GroupToday } from '../../core/today'
 
 /**
  * owr-s4-2 step 2.3 — THE TWO PRICES READS and THE ONE "NOT EQUAL" COUNT (§ Shape `PriceOrder` / `PriceLine`; design prototype sheet.js
@@ -152,7 +154,7 @@ export const PRICED_LINE = { kind: { in: [...GOODS_LINE_KINDS] } } satisfies Pri
 const NO_REQUEST: Prisma.PortalOrderRequestWhereInput = { id: { in: [] } }
 
 /** N33: the filter bar beside the wall, for the requests and for the orders. */
-function barWheres(actor: Actor, term: string | undefined, today: BusinessDate): { readonly requests: Prisma.PortalOrderRequestWhereInput; readonly orders: Prisma.SalesOrderWhereInput } {
+function barWheres(actor: Actor, term: string | undefined, today: GroupToday): { readonly requests: Prisma.PortalOrderRequestWhereInput; readonly orders: Prisma.SalesOrderWhereInput } {
   const asks = asksOf(actor, PRICED_ORDER_FILTERS, term)
   return {
     requests: filterWhere<typeof PRICED_ORDER_FILTERS, Prisma.PortalOrderRequestWhereInput>(PRICED_ORDER_FILTERS, asks, {
@@ -168,7 +170,7 @@ function barWheres(actor: Actor, term: string | undefined, today: BusinessDate):
       order: ({ values }) => ({ id: { in: [...values] } }),
       state: ({ values }) => ({ status: { in: orderStatusesOf(values) } }),
       price: null,
-      ordered: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (orderDate) => ({ orderDate: orderDate ?? { in: [] } }) }),
+      ordered: (ask) => onItsDay(today, (day) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today: day, column: (orderDate) => ({ orderDate: orderDate ?? { in: [] } }) })),
       product: ({ values }) => ({ lines: { some: { ...PRICED_LINE, styleId: { in: [...values] } } } }),
     }),
   }
@@ -186,7 +188,7 @@ const ids = (values: readonly string[]): string[] => values.filter((value) => va
  * 500 of each are taken. A request has no order and no order day (NO_REQUEST); a line counts while it is in its request (not taken
  * out) or on its order (a goods line not taken out): the lines the sheet shows.
  */
-function portalBarWheres(actor: Actor, term: string | undefined, today: BusinessDate): { readonly requests: Prisma.PortalOrderRequestWhereInput; readonly orders: Prisma.SalesOrderWhereInput } {
+function portalBarWheres(actor: Actor, term: string | undefined, today: GroupToday): { readonly requests: Prisma.PortalOrderRequestWhereInput; readonly orders: Prisma.SalesOrderWhereInput } {
   const asks = portalPricesAsks(actor, term)
   const shownLine = { ...PRICED_LINE, takenOut: false } satisfies Prisma.SalesOrderLineWhereInput
   return {
@@ -202,7 +204,7 @@ function portalBarWheres(actor: Actor, term: string | undefined, today: Business
       order: ({ values }) => ({ id: { in: [...values] } }),
       state: ({ values }) => ({ status: { in: orderStatusesOf(values) } }),
       price: null,
-      ordered: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (orderDate) => ({ orderDate: orderDate ?? { in: [] } }) }),
+      ordered: (ask) => onItsDay(today, (day) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today: day, column: (orderDate) => ({ orderDate: orderDate ?? { in: [] } }) })),
       product: ({ values }) => ({ lines: { some: { ...shownLine, styleId: { in: [...values] } } } }),
       material: ({ values }) => ({ lines: { some: { ...shownLine, OR: [{ options: { some: { ...MATERIAL_GROUP, valueId: { in: ids(values) } } } }, ...(values.includes('NONE') ? [{ options: { none: MATERIAL_GROUP } }] : [])] } } }),
     }),
@@ -210,20 +212,20 @@ function portalBarWheres(actor: Actor, term: string | undefined, today: Business
 }
 
 /** The requests and orders of the scope, each with its lines, prices and compare (see the module's head). */
-export const buildPriceOrders = async (db: Reader, scope: PricesScope, day: BusinessDate): Promise<BuiltOrder[]> => (await readPriceOrders(db, scope, day)).orders
+export const buildPriceOrders = async (db: Reader, scope: PricesScope, today: GroupToday): Promise<BuiltOrder[]> => (await readPriceOrders(db, scope, today)).orders
 
 /** The same, under the door's filter bar (the office's or the portal's, N33), and whether more wait than one read holds. */
-export async function readPriceOrders(db: Reader, scope: PricesScope, day: BusinessDate, term?: string): Promise<{ readonly orders: BuiltOrder[]; readonly cut: boolean }> {
+export async function readPriceOrders(db: Reader, scope: PricesScope, /** A price holds on the day of the order's company. */ today: GroupToday, term?: string): Promise<{ readonly orders: BuiltOrder[]; readonly cut: boolean }> {
   let where: Prisma.PortalOrderRequestWhereInput
   let orderWhere: Prisma.SalesOrderWhereInput
   if (scope.door === 'portal') {
     // N33 F1: the party's own rows, then the bar beside them (it only narrows).
-    const bar = portalBarWheres(scope.actor, term, day)
+    const bar = portalBarWheres(scope.actor, term, today)
     where = { AND: [{ companyId: scope.companyId, partyId: scope.partyId }, bar.requests] }
     orderWhere = { AND: [{ companyId: scope.companyId, partyId: scope.partyId }, bar.orders] }
   } else {
     const reach = scopeWhere(scope.actor, PRICE_LISTS_VIEW, COLUMNS)
-    const bar = barWheres(scope.actor, term, day)
+    const bar = barWheres(scope.actor, term, today)
     if (reach === NO_ROWS) return { orders: [], cut: false }
     const named = scope.partyId ? { partyId: scope.partyId } : {}
     where = { AND: [reach as Prisma.PortalOrderRequestWhereInput, named, bar.requests] }
@@ -275,7 +277,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
     const at = `${request.companyId}|${request.partyId}`
     if (catalogues.has(at)) continue
     const ids = [...new Set(lines.filter((line) => requests.some((entry) => entry.id === line.requestId && `${entry.companyId}|${entry.partyId}` === at)).flatMap((line) => (line.styleId ? [line.styleId] : [])))]
-    catalogues.set(at, await readCatalogue(db, { companyId: request.companyId, partyId: request.partyId, day, styleIds: ids }))
+    catalogues.set(at, await readCatalogue(db, { companyId: request.companyId, partyId: request.partyId, day: today.of(request.companyId), styleIds: ids }))
   }
   const built: BuiltOrder[] = []
   for (const request of requests) {
@@ -283,8 +285,8 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
     const listed = catalogueLines(own)
     const catalogue = catalogues.get(`${request.companyId}|${request.partyId}`)!
     const piecesOfLine = (line: LineRow): number => (line.sizes.length > 0 ? line.sizes.reduce((total, size) => total + size.quantity, 0) : (line.quantity ?? 0))
-    const answers = await agreedOrListPrices(db, { companyId: request.companyId, partyId: request.partyId, day, chain: catalogue.chain.levels, lines: listed.map((line) => ({ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, pieces: piecesOfLine(line) })) })
-    const steps = await stepWordsOf(db, request, day, listed.map((line) => ({ id: line.id, styleId: line.styleId, materialValueId: line.materialValueId, pieces: piecesOfLine(line) })), answers)
+    const answers = await agreedOrListPrices(db, { companyId: request.companyId, partyId: request.partyId, day: today.of(request.companyId), chain: catalogue.chain.levels, lines: listed.map((line) => ({ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, pieces: piecesOfLine(line) })) })
+    const steps = await stepWordsOf(db, request, today.of(request.companyId), listed.map((line) => ({ id: line.id, styleId: line.styleId, materialValueId: line.materialValueId, pieces: piecesOfLine(line) })), answers)
     const kind = request.status === 'DRAFT' ? 'DRAFT' : 'SENT'
     const editable = scope.door === 'portal' && can(scope.actor, kind === 'DRAFT' ? PORTAL_ORDER_DRAFTS_EDIT : PORTAL_SALES_ORDERS_ASK, { companyId: request.companyId, partyId: request.partyId })
     const why = editable ? null : scope.door === 'office' ? PRICES_WORDS.officeOwn.en : kind === 'DRAFT' ? PRICES_WORDS.draftReadsOnly[scope.locale] : PRICES_WORDS.readsOnly[scope.locale]
@@ -630,8 +632,8 @@ export function withDiscards(view: PricesView, discards: ReadonlyMap<string, boo
 }
 
 /** THE ONE "not equal" count: the lines of the scope whose own price is not the factory's (the same build and compare as the reads). */
-export async function notEqualCount(db: Reader, scope: PricesScope, day: BusinessDate): Promise<number> {
-  const built = await buildPriceOrders(db, scope, day)
+export async function notEqualCount(db: Reader, scope: PricesScope, today: GroupToday): Promise<number> {
+  const built = await buildPriceOrders(db, scope, today)
   return built.reduce((total, order) => total + order.lines.filter((line) => line.view.equal === 'NOT_EQUAL').length, 0)
 }
 
@@ -669,14 +671,11 @@ export function portalPricesScope(reader: PortalReader): PricesScope & { readonl
   return { door: 'portal', actor: reader.actor, companyId: reader.session.company.id, partyId: reader.session.partyId, locale }
 }
 
-const officeDay = (): BusinessDate => businessDate(serverClock.now())
-const portalDay = (app: FastifyInstance): BusinessDate => businessDate(appClock(app).now())
-
 /** GET /pricing/prices (see the module's head). */
 export async function readOfficePrices(request: FastifyRequest, query: OfficePricesQuery): Promise<PricesView> {
   const scope = await officeScope(request, query.partyId)
   const context = officeOf(request)
-  const { orders: built, cut } = await request.withClient((client) => readPriceOrders(client, scope, officeDay(), query.f))
+  const { orders: built, cut } = await request.withClient(async (client) => readPriceOrders(client, scope, await groupToday(client, serverClock.now()), query.f))
   const answer = pricesViewOf(await withPictures(built, <T>(work: (client: FactoryClient) => Promise<T>) => request.withClient(work), systemCallerOf(request)(context.tenantId)), query.tab ?? 'all', query.q, choiceOf(asksOf(scope.actor, PRICED_ORDER_FILTERS, query.f), 'price'))
   const shown: PricesView = { ...answer, cut }
   // owr-s4-23 (S2's yes 2026-12-01): each shown DRAFT row says whether this person may delete it (S2's office discard rule).
@@ -692,7 +691,7 @@ export async function readPortalPrices(app: FastifyInstance, request: FastifyReq
   const scope = portalPricesScope(reader)
   // N33 F1: the term read before anything is read (400 / 403 in words); it narrows the question before the newest 500 are taken.
   const asks = portalPricesAsks(scope.actor, query.f)
-  const { orders: built, cut } = await reader.inTenant((client) => readPriceOrders(client, scope, portalDay(app), query.f))
+  const { orders: built, cut } = await reader.inTenant(async (client) => readPriceOrders(client, scope, await groupToday(client, appClock(app).now()), query.f))
   const view: PricesView = { ...pricesViewOf(await withPictures(built, reader.inTenant, systemCallerOf(request)(reader.session.tenantId)), query.tab ?? 'all', query.q, choiceOf(asks, 'price')), cut }
   // owr-s4-20d (K17): each shown ORDER row's department bar, as the portal orders list reads it (share level, the party's own orders);
   // owr-s4-f6: each piece row's slowest basket, from share level PROGRESS on.
@@ -703,17 +702,18 @@ export async function readPortalPrices(app: FastifyInstance, request: FastifyReq
 /** GET /pricing/prices/not-equal (the office's red count; see the module's head). */
 export async function readOfficeNotEqual(caller: CommandCaller, query: { readonly partyId?: string | undefined }): Promise<{ notEqual: number }> {
   const scope = await officeScope(caller, query.partyId)
-  return { notEqual: await caller.withClient((client) => notEqualCount(client, scope, officeDay())) }
+  return { notEqual: await caller.withClient(async (client) => notEqualCount(client, scope, await groupToday(client, serverClock.now()))) }
 }
 
 /** GET /portal/pricing/prices/not-equal (the portal's red count), with the new agreed prices that wait for this customer's yes. */
 export async function readPortalNotEqual(app: FastifyInstance, request: FastifyRequest): Promise<{ notEqual: number; offers: { count: number; year: number } | null }> {
   const reader = portalReader(app, request)
   const scope = portalPricesScope(reader)
-  const notEqual = await reader.inTenant((client) => notEqualCount(client, scope, portalDay(app)))
+  const notEqual = await reader.inTenant(async (client) => notEqualCount(client, scope, await groupToday(client, appClock(app).now())))
   // The partner's own scope: its own party's prices only. A yes that can still be taken back waits for nobody.
+  const year = Number((await portalDay(request, appClock(app).now())).slice(0, 4))
   const waiting = await request.withClient((client) =>
-    client.agreedPrice.groupBy({ by: ['year'], where: { companyId: reader.session.company.id, state: 'OFFER', yesHeldUntil: null, year: { gte: Number(portalDay(app).slice(0, 4)) } }, orderBy: { year: 'asc' }, _count: { _all: true } }),
+    client.agreedPrice.groupBy({ by: ['year'], where: { companyId: reader.session.company.id, state: 'OFFER', yesHeldUntil: null, year: { gte: year } }, orderBy: { year: 'asc' }, _count: { _all: true } }),
   )
   return { notEqual, offers: waiting[0] ? { count: waiting[0]._count._all, year: waiting[0].year } : null }
 }
@@ -768,12 +768,12 @@ export async function officeNotEqualCountFor(caller: CommandCaller): Promise<num
   if (!context || context.audience !== 'office') return undefined
   const actor = actorOf(context)
   if (!holds(actor, PRICE_LISTS_VIEW) || !holds(actor, 'money.price')) return undefined
-  return caller.withClient((client) => notEqualCount(client, { door: 'office', actor }, officeDay()))
+  return caller.withClient(async (client) => notEqualCount(client, { door: 'office', actor }, await groupToday(client, serverClock.now())))
 }
 
 /** One built line of the scope by its order and line (for the writes' answers), or 404 in words. */
-export async function builtLineOf(db: Reader, scope: PricesScope, day: BusinessDate, orderId: string, lineId: string): Promise<{ order: BuiltOrder; line: BuiltLine }> {
-  const built = await buildPriceOrders(db, scope, day)
+export async function builtLineOf(db: Reader, scope: PricesScope, today: GroupToday, orderId: string, lineId: string): Promise<{ order: BuiltOrder; line: BuiltLine }> {
+  const built = await buildPriceOrders(db, scope, today)
   const order = built.find((entry) => entry.id === orderId)
   const line = order?.lines.find((entry) => entry.view.lineId === lineId)
   if (!order || !line) throw new NotFoundError(scope.door === 'portal' ? PRICES_WORDS.noOrder[scope.locale] : PRICES_WORDS.noOrder.en)

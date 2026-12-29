@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { listCodeOf, listFieldProblems, noLaterDay, validityProblems, type PriceListKind, type PriceListState } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
@@ -20,6 +20,7 @@ import { mayWrite } from '../../product/materials/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assignmentStartsOf, givePriceListInCommand } from './assignments'
 import { assertMayChange, assertMayChangeList, byTermsOf, changeHeldOf, otherListsAt, dayValue, giveHeldOf, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
+import { ownDay, groupToday, dayToSay } from '../../../core/today'
 
 /**
  * Price lists (B-W2a-19; SAL-165; design sales.pricelists: the list with its tiles, "New price list", the record's
@@ -38,7 +39,7 @@ const isUnique = (error: unknown): boolean => (error as { code?: unknown } | nul
 
 /** The record as the command left it. */
 export async function listDetailOf(db: Reader, actor: Actor, list: ListRow, today: BusinessDate) {
-  const [row] = await listRowsOf(db, actor, [list], today)
+  const [row] = await listRowsOf(db, actor, [list], () => today)
   const versions = await versionsOf(db, [list.id])
   const counts = await db.priceListEntry.groupBy({ by: ['versionId'], where: { versionId: { in: versions.map((version) => version.id) }, ...seenPrices(actor) }, _count: { _all: true } })
   const entriesOf = new Map(counts.map((entry) => [entry.versionId, entry._count._all]))
@@ -67,7 +68,10 @@ export async function listDetailOf(db: Reader, actor: Actor, list: ListRow, toda
 }
 export type ListDetail = Awaited<ReturnType<typeof listDetailOf>>
 
-const detailInCommand = async (tools: CommandTools, actor: Actor, listId: string): Promise<{ list: ListDetail }> => ({ list: await listDetailOf(tools.tx, actor, (await tools.tx.priceList.findUniqueOrThrow({ where: { id: listId }, select: LIST_COLUMNS })), businessDate(tools.now)) })
+const detailInCommand = async (tools: CommandTools, actor: Actor, listId: string): Promise<{ list: ListDetail }> => {
+  const list = await tools.tx.priceList.findUniqueOrThrow({ where: { id: listId }, select: LIST_COLUMNS })
+  return { list: await listDetailOf(tools.tx, actor, list, await ownDay(tools.tx, list.companyId, tools.now)) }
+}
 
 // ---- reads -------------------------------------------------------------------------------------------------------------
 
@@ -113,13 +117,16 @@ export async function listLists(caller: CommandCaller, query: ListListsQuery) {
       search ? { OR: [{ code: { contains: search, mode: 'insensitive' } }, { name: { contains: search, mode: 'insensitive' } }] } : {},
     ],
   }
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    // A list holds from and to a day of its company; one of every company, of the day they share.
+    const days = await groupToday(client, serverClock.now())
+    const today = dayToSay(days, query.companyId)
+    const dayOf = (list: { readonly companyId: string | null }): BusinessDate => dayToSay(days, list.companyId ?? query.companyId)
     const lists = await client.priceList.findMany({ where, select: LIST_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
-    const every = await listRowsOf(client, actor, lists, today)
+    const every = await listRowsOf(client, actor, lists, dayOf)
     const values = { customer: () => null, state: (row: ListRowView) => row.state, kind: (row: ListRowView) => row.kind, currency: (row: ListRowView) => row.currency, validUntil: (row: ListRowView) => row.shownVersion?.validTo ?? null }
     const only = (key: string) => new Map([...asks].filter(([field]) => field === key))
-    const rows = every.filter(rowTest<typeof PRICE_LIST_FILTERS, ListRowView>(PRICE_LIST_FILTERS, only('validUntil'), values, today))
+    const rows = every.filter((row) => rowTest<typeof PRICE_LIST_FILTERS, ListRowView>(PRICE_LIST_FILTERS, only('validUntil'), values, dayOf(row))(row))
     const counted = rows.filter((row) => row.status === 'ACTIVE')
     const inState = rowTest<typeof PRICE_LIST_FILTERS, ListRowView>(PRICE_LIST_FILTERS, only('state'), values, today)
     return {
@@ -133,7 +140,7 @@ export async function listLists(caller: CommandCaller, query: ListListsQuery) {
 /** GET /sales/price-lists/:listId: the record. */
 export async function getList(caller: CommandCaller, listId: string): Promise<{ list: ListDetail }> {
   const list = await readListFor(caller, listId)
-  return caller.withClient(async (client) => ({ list: await listDetailOf(client, actorOf(officeContextOf(caller)), list, businessDate(serverClock.now())) }))
+  return caller.withClient(async (client) => ({ list: await listDetailOf(client, actorOf(officeContextOf(caller)), list, await ownDay(client, list.companyId, serverClock.now())) }))
 }
 
 // ---- writes -------------------------------------------------------------------------------------------------------------
@@ -338,7 +345,7 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
       } else if (party.priceListId !== listId && !terms.some((row) => row.partyId === party.id)) issues.push({ path: at, message: `${party.code} is not priced from ${list.code}.` })
     }
     if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some customers cannot be changed.', issues)
-    const today = businessDate(now)
+    const today = await ownDay(tx, list.companyId, now) // a price list counts on the day of its company
     if (action === 'add' && body.validFrom !== undefined && body.validFrom > today) throw new ValidationError(noLaterDay(today), [{ path: 'body/validFrom', message: noLaterDay(today) }])
     // A customer whose own list is another company's keeps it there: with the company of this one, it goes into their terms. So it does on a day
     // that had a list already, given and taken away: their history keeps one a day.

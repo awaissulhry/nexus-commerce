@@ -2,7 +2,6 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
 import { PRICES_WRITE_WORDS } from '@nexus/factory-domain/pricing/write-words'
@@ -33,6 +32,8 @@ import { portalReader } from '../sales/portal-orders/access'
 import { agreedOrListPrices, orderLineLeathers } from './agreed-or-list'
 import { agreedOnBasis } from './on-basis'
 import { builtLineOf, buildPriceOrders, ownPriceProblem, portalPricesScope, type BuiltLine, type BuiltOrder, type PricesScope } from './prices'
+import { companyDay } from '../../core/zones'
+import { groupToday } from '../../core/today'
 
 /**
  * owr-s4-2 steps 2.3–2.4 — THE PRICES SHEET'S WRITES. Each act goes through TODAY'S writer of what it changes, imported, never copied:
@@ -80,8 +81,6 @@ function isRuleRefusal(error: unknown): boolean {
   return cause?.originalCode === '23514'
 }
 
-const portalDay = (app: FastifyInstance): BusinessDate => businessDate(appClock(app).now())
-const officeDay = (): BusinessDate => businessDate(serverClock.now())
 
 // ---- the portal --------------------------------------------------------------------------------------------------------------
 
@@ -132,7 +131,7 @@ export async function setOwnPrice(app: FastifyInstance, request: FastifyRequest,
   if (problem) throw problem
   if (!can(reader.actor, PORTAL_SALES_ORDERS_ASK, { companyId: scope.companyId, partyId: scope.partyId })) throw new ForbiddenError(AGREED_WORDS.readsOnlyPortal[scope.locale])
   await writeSentOwnPrices(app, request, body.requestId, [{ lineId: body.lineId, version: body.version, price: price === null ? null : price.trim() }], scope.locale, idempotencyKey)
-  const { line } = await reader.inTenant((client) => builtLineOf(client, scope, portalDay(app), body.requestId, body.lineId))
+  const { line } = await reader.inTenant(async (client) => builtLineOf(client, scope, await groupToday(client, appClock(app).now()), body.requestId, body.lineId))
   return { line: line.view }
 }
 
@@ -141,7 +140,7 @@ export async function takeFactoryPrices(app: FastifyInstance, request: FastifyRe
   const reader = portalReader(app, request)
   const scope = portalPricesScope(reader)
   const { locale } = scope
-  const built = await reader.inTenant((client) => buildPriceOrders(client, scope, portalDay(app)))
+  const built = await reader.inTenant(async (client) => buildPriceOrders(client, scope, await groupToday(client, appClock(app).now())))
   const picked: { order: BuiltOrder; line: BuiltLine; version: number | null; factory: string }[] = []
   const seen = new Set<string>()
   for (const entry of body.lines) {
@@ -271,7 +270,7 @@ async function liveAgreedOf(caller: CommandCaller, found: Awaited<ReturnType<typ
     const now = serverClock.now()
     const { party, chain } = await orderPriceChain(client, order, now, [...new Set(goods.map((entry) => entry.styleId))])
     const leathers = await orderLineLeathers(client, goods.map((entry) => entry.id))
-    const answers = await agreedOrListPrices(client, { companyId: order.companyId, partyId: order.partyId, day: businessDate(now), chain: chain.levels, lines: goods.map((entry) => ({ id: entry.id, styleId: entry.styleId, colourwayId: entry.colourwayId, materialValueId: leathers.get(entry.id) ?? null, pieces: entry.quantity })) })
+    const answers = await agreedOrListPrices(client, { companyId: order.companyId, partyId: order.partyId, day: await companyDay(client, order.companyId, now), chain: chain.levels, lines: goods.map((entry) => ({ id: entry.id, styleId: entry.styleId, colourwayId: entry.colourwayId, materialValueId: leathers.get(entry.id) ?? null, pieces: entry.quantity })) })
     const answer = answers.get(line.id) ?? null
     return answer && answer.source !== 'LIST' ? { price: agreedOnBasis(answer.unitPrice, order.taxMode, party), offer: answer.source === 'OFFER' } : null
   })
@@ -281,7 +280,7 @@ async function liveAgreedOf(caller: CommandCaller, found: Awaited<ReturnType<typ
 async function officeLineView(caller: CommandCaller, orderId: string, lineId: string): Promise<PriceLineView> {
   const { actor } = officePriceHolder(caller)
   const scope: PricesScope = { door: 'office', actor }
-  const { line } = await caller.withClient((client) => builtLineOf(client, scope, officeDay(), orderId, lineId))
+  const { line } = await caller.withClient(async (client) => builtLineOf(client, scope, await groupToday(client, serverClock.now()), orderId, lineId))
   return line.view
 }
 

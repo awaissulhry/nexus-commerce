@@ -1,6 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { NumberFormat } from '@nexus/factory-domain/imports/cells'
 import { mapHeaders } from '@nexus/factory-domain/imports/headers'
 import type { CsvEncoding } from '@nexus/factory-domain/imports/job'
@@ -22,6 +21,7 @@ import { staleDraftError } from './requests'
 import { StaleVersionError } from '../../../core/command'
 import { markEdited } from './store'
 import { readRequest } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Order upload from a spreadsheet (B-W2b-190, SAL-073; design portal.customer.neworder upload, its template tab).
@@ -95,7 +95,7 @@ export async function uploadSheet(app: FastifyInstance, request: FastifyRequest,
   if (missing.length > 0) throw unreadable(`no column for ${missing.join(', ')} (the template's headers: Style, Colour, Size, Quantity, Your code).`)
   const numberFormat = body.numberFormat ?? (reader.session.person.locale === 'en' ? 'en' : 'it')
   const parsed = sheet.rows.map((sheetRow) => parseRow(importer, mapping.columns, sheetRow, { numberFormat }))
-  const catalogue = await reader.inTenant((db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: businessDate(appClock(app).now()) }))
+  const catalogue = await reader.inTenant(async (db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: await companyDay(db, row.companyId, appClock(app).now()) }))
   const verdicts = uploadVerdicts(parsed, uploadIndexOf(catalogue))
   const lines = linesOfReady(verdicts)
   const locale = body.locale ?? (reader.session.person.locale === 'en' ? 'en' : 'it')

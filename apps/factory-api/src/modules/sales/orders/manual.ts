@@ -5,7 +5,7 @@ import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexu
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { fitsDecimal, fromMinorUnits, toMinorUnits, type CurrencyCode, type MinorUnits } from '@nexus/factory-domain/core/money'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { previewNumber } from '@nexus/factory-domain/numbering/format'
@@ -61,6 +61,7 @@ import { mtmOrderPlan } from '../mtm/order-gate'
 import { assertMayTakeOptions, entryOptionsAudit, planEntryOptions, writeEntryOptions, type EntryOptions } from './lines/options-entry'
 // owr-s4-1 (step 1.3): the ONE price function (the agreed price of each line's product + leather before the list).
 import { agreedOrListPrices, leathersOfPicks } from '../../pricing/agreed-or-list'
+import { companyDay } from '../../../core/zones'
 
 /** B-W2b-360: a line of a manual order made as a made-to-measure unit (the remake order of a return, modules/sales/fittings). */
 export interface ManualUnit {
@@ -149,12 +150,12 @@ export interface ManualPlan {
  */
 // B-W2b-303: exported for the sheet import's dry run (modules/sales/order-import: the same judgement as the apply; no context: nobody passes).
 export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Date, picked: { id: string } | null, context: RequestContext | null = null): Promise<ManualPlan | Issue[]> {
-  const today = businessDate(now)
+  const today = await companyDay(db, body.companyId, now)
   const issues: Issue[] = []
   const company = await db.company.findUnique({ where: { id: body.companyId }, select: { id: true, currency: true } })
   if (!company) throw new NotFoundError('Company not found.')
   // B-W2b-290 (SAL-028): the customer's terms with this company over its own (payment terms, price list, deposit).
-  const party = await withCompanyTerms(db, await quotePartyOf(db, body.partyId, today, now, company.id), company.id)
+  const party = await withCompanyTerms(db, await quotePartyOf(db, body.partyId, now, company.id), company.id)
   if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
   if (!party.isCustomer) return [{ path: 'body/partyId', message: 'Give the party the customer (or brand) role first.' }]
   // owr-s2-ov3 (BLOCKS A15–A18): the customer's stops, each the kit's check (passable by who may lift it), said beside the rest.
@@ -299,7 +300,7 @@ async function nextNumberOf(db: Reader, companyId: string, today: BusinessDate):
 export async function nextOrderNumber(caller: CommandCaller, companyId: string): Promise<{ number: string | null }> {
   const context = officeContextOf(caller)
   if (!can(actorOf(context), ORDERS_MANAGE, { companyId })) throw new NotFoundError('Company not found.')
-  return caller.withClient(async (client) => ({ number: await nextNumberOf(client, companyId, businessDate(serverClock.now())) }))
+  return caller.withClient(async (client) => ({ number: await nextNumberOf(client, companyId, await companyDay(client, companyId, serverClock.now())) }))
 }
 
 const linesView = (priced: PricedLines, options?: ReadonlyMap<number, EntryOptions>) =>
@@ -331,12 +332,12 @@ export async function previewManualOrder(caller: CommandCaller, body: ManualOrde
   const picked = body.paymentTermsId ? await termsForParty(caller, body.paymentTermsId, body.companyId, 'body/paymentTermsId') : null
   const now = serverClock.now()
   return caller.withClient(async (client) => {
-    const number = await nextNumberOf(client, body.companyId, businessDate(now))
+    const number = await nextNumberOf(client, body.companyId, await companyDay(client, body.companyId, now))
     const plan = await planManualOrder(client, body, now, picked, context) // owr-s2-ov3: the person's rights pass the customer's stops
     const problems = isIssueList(plan) ? [...plan] : []
     if (number === null) problems.push({ path: 'body/companyId', message: 'The company has no active SALES_ORDER number series: an administrator adds one under Numbering.' })
     if (isIssueList(plan)) return { ok: false, number, problems, order: null }
-    const schedule = paymentScheduleOf({ gross: plan.priced.grossAmount, instalments: plan.instalments, deposit: plan.depositAmount ? { requestId: 'pending', amount: plan.depositAmount, dueDate: businessDate(now), sharePct: plan.depositPct } : null, promiseDate: plan.promiseDate })
+    const schedule = paymentScheduleOf({ gross: plan.priced.grossAmount, instalments: plan.instalments, deposit: plan.depositAmount ? { requestId: 'pending', amount: plan.depositAmount, dueDate: await companyDay(client, body.companyId, now), sharePct: plan.depositPct } : null, promiseDate: plan.promiseDate })
     return {
       ok: problems.length === 0,
       number,
@@ -406,7 +407,7 @@ export async function createManualOrder(caller: CommandCaller, body: ManualOrder
  */
 export async function makeManualOrderInCommand(tools: CommandTools, sent: ManualOrderBody, picked: { id: string } | null, creditStep: OrderStep | null = 'ORDER', options: { readonly requesterId?: string | null; readonly units?: readonly (ManualUnit | null)[]; readonly customerSeq?: number | null } = {} /* B-W2b-303: who asks a SALES_ORDER yes (the sheet import's applier); B-W2b-360: `units`; owr-s2-22: `customerSeq` */): Promise<{ orderId: string; number: string }> {
   const { tx, now } = tools
-  const today = businessDate(now)
+  const today = await companyDay(tx, sent.companyId, now)
   if (!(await hasOrderSeries(tx, sent.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.')
   // owr-s4-ov4b (A20; S2's yes): the product fixed first. s2-lines-tabs: or, by a person who may not change it, a custom size on its line only.
   const custom = await customSizesFor(tools, sent.companyId, sent.lines, sent.override)
@@ -422,7 +423,7 @@ export async function makeManualOrderInCommand(tools: CommandTools, sent: Manual
   // reactivation does (audit, party.status_changed; its required documents stay a stop).
   if (plan.party.row.status === 'ARCHIVED') await reactivateInCommand(tools, plan.party.row.id)
   const id = newId()
-  const number = await allocateNumber(tools, { companyId: body.companyId, kind: 'SALES_ORDER' }, { type: 'SalesOrder', id, date: today })
+  const number = await allocateNumber(tools, { companyId: body.companyId, kind: 'SALES_ORDER' }, { type: 'SalesOrder', id })
   const actorId = actorIdOf(tools)
   const stamp = { createdAt: now, updatedAt: now, createdById: actorId }
   const depositAsked = plan.depositAmount !== null && plan.depositAmount > 0

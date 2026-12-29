@@ -21,7 +21,7 @@ import { orderLogPath, orderLogReader } from '../../../../../lib/change-log/api'
 import { askApproval, readRecordRequests } from '../../../../../record-panels/approvals/api' // owb-of7: the design's approval
 import { isDesigner } from '../../../../../lib/session/designer' // the designer's wall
 import { bringDesignWords, designQuestion, useFlowWords } from '../flow-words'
-import { readProblem, romeToday } from '../../model' // FR-10 (R2 #10): + readProblem (a failed first baskets read, in words)
+import { readProblem, companyToday } from '../../model' // FR-10 (R2 #10): + readProblem (a failed first baskets read, in words)
 import { basketsFailureOf } from '../production/flow-now' // FR-10 (R2 #10)
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
@@ -311,7 +311,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     const recipient = order ? askRecipientOf(api, order, { quotes: permissions.includes('quotes.view') }) : Promise.resolve(null)
     bringDesignWords()
       .then(() => recipient)
-      .then((to) => askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId: look.fileIds[0]!, language: look.language, today: romeToday(), question: designQuestion, recipient: to, others: look.fileIds.slice(1) }), ...(override ? { override } : {}) }))
+      .then((to) => askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId: look.fileIds[0]!, language: look.language, today: companyToday(), question: designQuestion, recipient: to, others: look.fileIds.slice(1) }), ...(override ? { override } : {}) }))
       .then((answer) => {
         setDesignWarnings(null)
         setLooking(false)

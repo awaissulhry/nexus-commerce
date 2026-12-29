@@ -47,5 +47,8 @@ export const serverDayOf = (at: Date | string | number = new Date()): string => 
 
 export const serverYear = (at: Date | string | number = new Date()): number => Number(serverDayOf(at).slice(0, 4))
 
+/** The year it is at the company of the page: the agreed prices of this year. */
+export const pageYear = (at: Date | string | number = new Date()): number => Number(pageDayOf(at).slice(0, 4))
+
 /** The day of a moment on the page's clock (`2026-12-23`): for words such as "today" and "yesterday" beside a time that is shown. */
 export const pageDayOf = (at: Date | string | number): string => dayIn(pageTimeZone(), at)

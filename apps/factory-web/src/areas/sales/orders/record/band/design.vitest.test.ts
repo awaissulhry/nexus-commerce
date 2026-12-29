@@ -22,7 +22,7 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
   it('ONE askApproval: kind ARTWORK, recordType SalesOrder, recordId the order, the picture as its file, sent; nothing while one runs', () => {
     const flow = read('./use-order-flow.ts')
     // owr-s1-f12b (pin moved): the body is the ONE builder (model designAskBodyOf), shared with the design desk; what it holds is pinned there.
-    expect(flow).toContain('askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId: look.fileIds[0]!, language: look.language, today: romeToday(),')
+    expect(flow).toContain('askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId: look.fileIds[0]!, language: look.language, today: companyToday(),')
     // What the look showed is what goes: the drawing a designer handed over, read at the press, before the order's own picture.
     expect(flow).toContain("nextDesignOf(api, { type: 'SalesOrder', id: orderId }, own)")
     const model = read('./model.ts')
