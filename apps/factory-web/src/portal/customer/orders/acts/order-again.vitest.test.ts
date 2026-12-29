@@ -29,11 +29,16 @@ const failureOf = (client: ApiClient): Promise<unknown> => orderAgain(client, { 
 
 describe('an order that cannot be ordered again from here', () => {
   it('says why, and leaves no empty draft', async () => {
-    const { client, calls } = api({ lines: [line(false, 'MADE_TO_MEASURE'), line(false, 'PRICE_CHANGED', 'NO_SIZES_LEFT')] })
+    const { client, calls } = api({ lines: [line(false, 'MADE_TO_MEASURE'), line(false, 'PRICE_CHANGED', 'MADE_TO_MEASURE')] })
     const error = await failureOf(client)
     expect(error).toBeInstanceOf(CannotOrderAgain)
     expect((error as CannotOrderAgain).why).toBe('MADE_TO_MEASURE')
     expect(calls.filter((call) => call.startsWith('DELETE'))).toHaveLength(1)
+  })
+
+  it('lines with different reasons: one sentence that is true for all of them', async () => {
+    const error = await failureOf(api({ lines: [line(false, 'MADE_TO_MEASURE'), line(false, 'COLOUR_DISCONTINUED'), line(true, 'PRICE_CHANGED')] }).client)
+    expect((error as CannotOrderAgain).why).toBe('SEVERAL')
   })
 
   it('when the reason cannot be read, or it is another refusal, the first answer is said as before', async () => {
@@ -45,6 +50,8 @@ describe('an order that cannot be ordered again from here', () => {
   })
 
   it('every reason has its sentence in both languages', () => {
-    for (const locale of ['it', 'en'] as const) for (const why of WHY_NOT) expect(CATALOGUE[locale]['portal-order-acts']![`said.cannot.${why}`], `${locale} ${why}`).toMatch(/\. .+\.$/)
+    for (const locale of ['it', 'en'] as const) for (const why of [...WHY_NOT, 'SEVERAL']) expect(CATALOGUE[locale]['portal-order-acts']![`said.cannot.${why}`], `${locale} ${why}`).toMatch(/\. .+\.$/)
+    // The code says only that it is not in this customer's list: the factory may make it every day.
+    expect(CATALOGUE.en['portal-order-acts']!['said.cannot.STYLE_NOT_SOLD']).not.toMatch(/any more|no longer/)
   })
 })

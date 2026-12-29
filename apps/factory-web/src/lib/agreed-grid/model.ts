@@ -447,7 +447,7 @@ export const AGREED_KEYS: ReadonlyArray<{ readonly keys: readonly string[]; read
 
 /** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110); the
  * product column's most (`productWide`, owr-gh-s2-s4v-planning, below). */
-export const WIDTHS = Object.freeze({ product: 230, productWide: 300, stepOffice: 238, stepPortal: 240, lines: 110 })
+export const WIDTHS = Object.freeze({ product: 230, productWide: 300, stepOffice: 238, stepPortal: 256, lines: 110 })
 
 /** What a grid's room takes before its product column: the card's two 1 px borders and the 43 px tick column. */
 const ROOM_EDGES_PX = 2 + 43
@@ -474,5 +474,9 @@ export const AGREED_ADD_ROW_PX = 50
 /** A row with something that waits says under its price which one counts. */
 export const AGREED_WAITS_ROW_PX = 66
 
-/** A row's height by its kind (the grid's `getRowHeight`; the agreed grid has no pinned row). */
-export const agreedRowHeightOf = (row: Pick<GridRow, 'kind'> & Partial<Pick<GridRow, 'row'>> | undefined): number => (row?.kind === 'N' ? AGREED_ADD_ROW_PX : row?.row?.cells.some((cell) => countsOf(cell) !== null || mayAccept(cell)) ? AGREED_WAITS_ROW_PX : AGREED_ROW_PX)
+/** A row's height by its kind (the grid's `getRowHeight`; the agreed grid has no pinned row). The customer's new price has its word over its price and two buttons. */
+export const agreedRowHeightOf = (row: (Pick<GridRow, 'kind'> & Partial<Pick<GridRow, 'row'>>) | undefined, door: 'office' | 'portal' = 'office'): number => {
+  if (row?.kind === 'N') return AGREED_ADD_ROW_PX
+  const waits = row?.row?.cells.some((cell) => countsOf(cell) !== null || mayAccept(cell) || (door === 'portal' && cell.state === 'OFFER'))
+  return waits ? AGREED_WAITS_ROW_PX : AGREED_ROW_PX
+}

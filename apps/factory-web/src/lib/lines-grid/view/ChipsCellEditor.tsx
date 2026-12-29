@@ -5,6 +5,7 @@ import { Pencil } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
 import { pickValue, wordsValue, type GridListOption } from '../model'
 import { matchChoice } from '../choices'
+import { useInsideScreen } from '../use-inside-screen'
 
 export interface ChipsCellEditorProps {
   readonly value?: unknown
@@ -40,8 +41,10 @@ export function ChipsCellEditor({ value, eventKey, onValueChange, stopEditing, o
   const [typed, setTyped] = useState(() => typedStart ?? (known ? '' : current))
   const [active, setActive] = useState(() => (typedStart === null ? all.findIndex((option) => option.label === current) : -1))
   const input = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  useInsideScreen(box)
   useEffect(() => {
-    if (!inSheet) input.current?.focus()
+    if (!inSheet) input.current?.focus({ preventScroll: true })
   }, [inSheet])
   const words = typed.trim()
   const match = matchChoice(words, all)
@@ -72,7 +75,7 @@ export function ChipsCellEditor({ value, eventKey, onValueChange, stopEditing, o
     }
   }
   return (
-    <div className="fw-lg-chips" role="group" aria-label={label}>
+    <div ref={box} className="fw-lg-chips" role="group" aria-label={label}>
       <p className="fw-lg-chipshead">{title}</p>
       {options.length > 0 ? (
         <div className="fw-lg-chiprow">
