@@ -45,6 +45,12 @@ describe('an open hint stays at its button', () => {
     expect(p.said).toEqual(['scroll'])
     p.frame()
     expect(p.said).toEqual(['scroll'])
+    // A part above that opens softly: less than a pixel a frame, and it adds up.
+    for (let i = 0; i < 10; i++) {
+      p.spot.top += 0.4
+      p.frame()
+    }
+    expect(p.said.length).toBeGreaterThanOrEqual(3)
     p.close()
     p.frame()
     expect(p.frames).toHaveLength(0)

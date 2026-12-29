@@ -38,4 +38,9 @@ describe('what has the focus stands below the head that stays at the top', () =>
     walk('')
     expect(wrong).toEqual([])
   })
+
+  it('the head has a ground of its own also where no band of an area lies under it: the page never shines through', () => {
+    const css = readFileSync(new URL('../../shell/office/office-shell.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-office-band \{\s*background: var\(--nds-surface\);/)
+  })
 })
