@@ -1,6 +1,7 @@
 'use client'
 
 import { useContext, useEffect, useMemo, useState } from 'react'
+import { fieldSaid } from '@nexus/factory-domain/threads/field-words'
 import { Lock, Pin, WifiOff } from 'lucide-react'
 // B-TH-255: the pills of what the View hides and of the mail that waits for a person.
 import { EyeOff, MailWarning } from 'lucide-react'
@@ -11,6 +12,7 @@ import { rightWords } from '../../../i18n/messages'
 import { useLocale, useT } from '../../../i18n/provider'
 import type { Translate } from '../../../i18n/messages'
 import type { Locale } from '../../../i18n/locales'
+import { formatDate } from '../../../i18n/format'
 import { replyWay, type CardContext, type CardMessage } from '../../card/model'
 import { MessageCard, type CardActions } from '../../card/view/MessageCard'
 // pt-w1 W1.3 (lane pt-, S4): the list both doors draw — its behaviour (the hook) and its scroller (the view); this feed draws the rows.
@@ -254,7 +256,10 @@ function Row({
   // ---- end F-OP-214
   const first = row.events[0]
   const who = whoWords(first)
-  const lines = row.events.flatMap((event) => (event.values.length > 0 ? event.values.map((value) => (value.field === 'status' ? (statusMove({ from: value.before, to: value.after }, t, statusWords) ?? value.field) : `${value.field}: ${value.before} → ${value.after}`)) : event.fields.length > 0 ? [t('changes.fields', { fields: event.fields.join(', ') })] : []))
+  // The history keeps a field's inner name and its value as data: here both are said in words, and a day as a day.
+  const named = (field: string) => fieldSaid(field, locale === 'it' ? 'it' : 'en')
+  const shown = (value: string) => (/^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/.test(value) ? formatDate(value.length === 10 ? `${value}T12:00:00Z` : value, { locale }) : value === 'true' ? t('changes.yes') : value === 'false' ? t('changes.no') : value)
+  const lines = row.events.flatMap((event) => (event.values.length > 0 ? event.values.map((value) => (value.field === 'status' ? (statusMove({ from: value.before, to: value.after }, t, statusWords) ?? named(value.field)) : value.data ? t('changes.fields', { fields: named(value.field) }) : `${named(value.field)}: ${shown(value.before)} → ${shown(value.after)}`)) : event.fields.length > 0 ? [t('changes.fields', { fields: event.fields.map(named).join(', ') })] : []))
   const count = row.events.reduce((sum, event) => sum + Math.max(1, event.values.length || event.fields.length), 0)
   const listId = `changes-${first.id}`
   return (

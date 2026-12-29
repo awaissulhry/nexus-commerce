@@ -208,7 +208,17 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
           {newButton}
         </div>
       </div>
-      <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
+      <NoticeLine after notice={model.notice} onDismiss={actions?.onDismissNotice} />
+      <MetricStrip
+        metrics={TILES.map((tile) => ({
+          label: t(`tile.${tile}`),
+          value: tileValue(model.counts, tile),
+          hint: model.countsFailed ? t('tile.failed') : t(`tile.hint.${tile}`),
+          onClick: () => actions?.onAddress?.(SERVICE_BAR.view(model.address, model.address.view === tile ? HOME_ADDRESS.view : tile)),
+          active: model.address.view === tile,
+        }))}
+      />
+      {/* Under the tiles: they come from the rows that are shown, so a pressed tile would push every tile up or down if they stood above. */}
       {notices.length > 0 && (
         <div className="fw-svc-notices" aria-label={t('notice.label')}>
           {(noticesOpen ? notices : notices.slice(0, 1)).map((notice) => (
@@ -221,15 +231,6 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
           )}
         </div>
       )}
-      <MetricStrip
-        metrics={TILES.map((tile) => ({
-          label: t(`tile.${tile}`),
-          value: tileValue(model.counts, tile),
-          hint: model.countsFailed ? t('tile.failed') : t(`tile.hint.${tile}`),
-          onClick: () => actions?.onAddress?.(SERVICE_BAR.view(model.address, model.address.view === tile ? HOME_ADDRESS.view : tile)),
-          active: model.address.view === tile,
-        }))}
-      />
       {chips.length > 0 && (
         <div className="fw-svc-chips" aria-label={t('chip.label')}>
           {chips.map((chip) => (

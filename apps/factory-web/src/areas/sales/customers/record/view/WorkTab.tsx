@@ -547,7 +547,7 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
           buttons={
             shownGroup
               ? [
-                  <Button key="all" size="sm" onClick={showAll}>
+                  <Button key="all" size="sm" className="fw-cw-all is-head" onClick={showAll}>
                     <X size={14} aria-hidden /> {t('customers.work.card.showAll')}
                   </Button>,
                 ]
@@ -555,6 +555,12 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
           }
         >
           <WorkCardBody model={bandModel} actions={bandActions} quotesHref={`${prefix}${basePath}?tab=quotes`} />
+          {/* On a phone it stands here: in the head it would take a line of its own there, and every tile would move down under the finger. */}
+          {shownGroup ? (
+            <Button size="sm" className="fw-cw-all is-below" onClick={showAll}>
+              <X size={14} aria-hidden /> {t('customers.work.card.showAll')}
+            </Button>
+          ) : null}
         </Section>
         {gone && (
           <p className="fw-cw-line" role="status">

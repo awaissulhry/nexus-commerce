@@ -727,7 +727,12 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
     if (!record) return
     try {
       const page = await readThreadPage(api, { type: record.type, id: record.id }, null)
-      if (!page.thread) throw new Error('no thread')
+      // Nobody has written here yet, so there is no conversation to close: said as it is, never as a fault of the network.
+      if (!page.thread) {
+        setClosing(null)
+        setNotice({ key: 'pane.noThread', params: { number: view?.number ?? '' }, tone: 'info' })
+        return
+      }
       await setThreadStatus(api, { type: record.type, id: record.id }, 'CLOSED', page.thread.version)
       setClosing(null)
       setNotice({ key: 'pane.threadClosed', params: { number: view?.number ?? '' }, tone: 'success' })

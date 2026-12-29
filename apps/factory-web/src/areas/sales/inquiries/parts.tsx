@@ -11,6 +11,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import type { LiveState } from '../../../shell/live/use-live'
 import { NAMESPACES, NS, STATUS_TONE, waitingOf, type InquirySource, type InquiryStatus, type Notice, type Phrase } from './model'
 import type { InquiryRow } from './api'
+import { ActNotice, onlyDone } from '../../../lib/undo/notice-place'
 import './inquiries.css'
 
 /** The page's catalogues (`sales-inquiries`, the list frame's `lists`) around a view. */
@@ -85,10 +86,13 @@ export function NextUp({ next, onGo }: { readonly next: { readonly id: string; r
 }
 
 /** One notice (a receipt or a refusal) with its link and the lines under it. */
-export function NoticeLine({ notice, onDismiss }: { notice: Notice | null | undefined; onDismiss?: () => void }) {
+/** Done, but it names what is left to do: it stays on the page until it is closed. */
+const NAMES_WORK: ReadonlySet<string> = new Set(['new.doneFiles'])
+
+export function NoticeLine({ notice, onDismiss, after = false }: { notice: Notice | null | undefined; onDismiss?: () => void; /** It answers an act of the person, on the page itself (never a standing line, never in a window). */ after?: boolean }) {
   const { t, say } = useWords()
   if (!notice) return null
-  return (
+  const line = (
     <Banner
       tone={notice.tone}
       title={say(notice)}
@@ -115,6 +119,13 @@ export function NoticeLine({ notice, onDismiss }: { notice: Notice | null | unde
         </ul>
       ) : null}
     </Banner>
+  )
+  return after ? (
+    <ActNotice words={say(notice) ?? ''} done={onlyDone(notice) && !NAMES_WORK.has(notice.key)} onSaid={onDismiss}>
+      {line}
+    </ActNotice>
+  ) : (
+    line
   )
 }
 

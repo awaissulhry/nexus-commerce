@@ -22,6 +22,8 @@ import type { Notice, ReturnsListActions, ReturnsListModel } from '../view-model
 import { CloseReturnModal } from './CloseReturnModal'
 import { NewRepairModal } from './NewRepairModal'
 import { isPageKey, ReturnsMessages, say, useWords } from './parts'
+import { ActNotice, onlyDone } from '../../../../lib/undo/notice-place'
+import { NAMES_WORK } from '../stays'
 
 /**
  * SCR-111 Returns & repairs (Sales › After-sales), on THE RETURNS SHEET since s4 (N28): above it the offline line, the receipt, ONE
@@ -120,15 +122,17 @@ function ReturnsList({ model, actions }: { model: ReturnsListModel; actions?: Re
         </Banner>
       )}
       {model.receipt && (
-        <Banner
-          tone={model.receipt.tone}
-          title={say(t, model.receipt.words)}
-          action={
-            <Button size="sm" variant="quiet" onClick={() => actions?.onDismissReceipt?.()}>
-              {t('quality:common.dismiss')}
-            </Button>
-          }
-        />
+        <ActNotice words={say(t, model.receipt.words) ?? ''} done={onlyDone(model.receipt) && !NAMES_WORK.has(model.receipt.words.key)} onSaid={actions?.onDismissReceipt}>
+          <Banner
+            tone={model.receipt.tone}
+            title={say(t, model.receipt.words)}
+            action={
+              <Button size="sm" variant="quiet" onClick={() => actions?.onDismissReceipt?.()}>
+                {t('quality:common.dismiss')}
+              </Button>
+            }
+          />
+        </ActNotice>
       )}
       <div className="fw-rr-over">
         <Notices notices={model.notices} t={t} onDismiss={(id) => actions?.onDismissNotice?.(id)} />

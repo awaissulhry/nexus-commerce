@@ -9,6 +9,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import type { LiveState } from '../../../shell/live/use-live'
 import { DECISION_TONE, NAMESPACES, NS, STAGE_TONE, type Notice, type Phrase, type SampleDecision, type SampleKind, type SampleStage } from './model'
 import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5c: `flag` — the record band's chip as the design's flag
+import { ActNotice, onlyDone } from '../../../lib/undo/notice-place'
 import './samples.css'
 
 /** The page's catalogues (`products-samples`, the list frame's `lists`) around a view. */
@@ -68,10 +69,10 @@ export function KindTag({ kind }: { kind: SampleKind }) {
 }
 
 /** One notice (a receipt or a refusal) with the places the API named under it. */
-export function NoticeLine({ notice, lines, onDismiss }: { notice: Notice | null | undefined; lines?: readonly Phrase[]; onDismiss?: () => void }) {
+export function NoticeLine({ notice, lines, onDismiss, after = false }: { notice: Notice | null | undefined; lines?: readonly Phrase[]; onDismiss?: () => void; /** It answers an act of the person, on the page itself (never a standing line, never in a window). */ after?: boolean }) {
   const { t, say } = useWords()
   if (!notice) return null
-  return (
+  const line = (
     <Banner
       tone={notice.tone}
       title={say(notice)}
@@ -91,6 +92,13 @@ export function NoticeLine({ notice, lines, onDismiss }: { notice: Notice | null
         </ul>
       ) : null}
     </Banner>
+  )
+  return after ? (
+    <ActNotice words={say(notice) ?? ''} done={onlyDone({ tone: notice.tone, lines })} onSaid={onDismiss}>
+      {line}
+    </ActNotice>
+  ) : (
+    line
   )
 }
 

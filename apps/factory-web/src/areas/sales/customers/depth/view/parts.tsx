@@ -5,6 +5,7 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { money } from '../../../../parties/_shared/model'
 import { NS, type Notice, type Words } from '../model'
+import { ActNotice, onlyDone } from '../../../../../lib/undo/notice-place'
 
 /** The page's translate, a `Words` said with it, and the page's dates and amounts. */
 export function useSay() {
@@ -23,5 +24,10 @@ export function useSay() {
 export function NoticeLine({ notice, onDismiss }: { notice: Notice; onDismiss?: (() => void) | undefined }) {
   const { say } = useSay()
   if (!notice) return null
-  return <Banner tone={notice.tone} title={say(notice.words)} onDismiss={onDismiss} />
+  const words = say(notice.words)
+  return (
+    <ActNotice words={words} done={onlyDone(notice)} onSaid={onDismiss}>
+      <Banner tone={notice.tone} title={words} onDismiss={onDismiss} />
+    </ActNotice>
+  )
 }

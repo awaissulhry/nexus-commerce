@@ -18,6 +18,7 @@ import { archiveReach, barChange, barTerm, besideBar, filtersOfTile, LIST_ROWS, 
 import { Freshness, KeysModal, KindTag, NoListsAccess, PriceListsMessages, say, StatePill, useValidity, useWords } from '../../parts'
 import type { PriceListsActions, PriceListsViewModel } from '../list-model'
 import { NewPriceListDialog } from './NewPriceListDialog'
+import { ActNotice, onlyDone } from '../../../../../lib/undo/notice-place'
 
 export type { PriceListsActions, PriceListsViewModel } from '../list-model'
 
@@ -233,17 +234,19 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
       </div>
 
       {model.notice && (
-        <Banner
-          tone={model.notice.tone}
-          title={say(t, model.notice.words) ?? ''}
-          action={
-            actions?.onDismissNotice ? (
-              <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
-                {t('common.dismiss')}
-              </Button>
-            ) : undefined
-          }
-        />
+        <ActNotice words={say(t, model.notice.words) ?? ''} done={onlyDone(model.notice) && model.notice.words.key !== 'list.bulk.archivedPartly'} onSaid={actions?.onDismissNotice}>
+          <Banner
+            tone={model.notice.tone}
+            title={say(t, model.notice.words) ?? ''}
+            action={
+              actions?.onDismissNotice ? (
+                <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
+                  {t('common.dismiss')}
+                </Button>
+              ) : undefined
+            }
+          />
+        </ActNotice>
       )}
 
       <MetricStrip

@@ -516,3 +516,9 @@ a.fw-cl-lean-chip:focus-visible {
   color: var(--nds-text-2);
 }
 
+/* "Show all" beside the tiles: in the card's head; on a phone under the tiles, so that no tile moves when it comes. */
+.fw-cl-all.is-below { display: none; }
+@media (max-width: 719px) {
+  .fw-cl-all.is-head { display: none; }
+  .fw-cl-all.is-below { display: inline-flex; align-self: flex-start; }
+}
