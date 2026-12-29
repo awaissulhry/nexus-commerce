@@ -389,6 +389,12 @@ describe('paying an invoice by link, on the FAKE provider (FIN-123)', { timeout:
       expect(await receiptsAgain(system(), A.P1, newId())).toBe(0)
       expect(await told()).toEqual([{ status: 'OPEN', recordId: A.P1 }])
     })
+    // Their payment taken back meanwhile: no receipt for it.
+    const [paid] = await admin<{ paymentId: string }>(`SELECT "paymentId" FROM "PaymentIntent" WHERE id = $1`, [paidIntent])
+    const paymentIs = (status: string) => h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Payment" SET status = '${status}' WHERE id = '${paid!.paymentId}'; COMMIT;`)
+    await paymentIs('VOIDED')
+    expect(await receiptsAgain(system(), A.P1, newId())).toBe(0)
+    await paymentIs('RECEIVED')
     // Now who paid may see prices: the receipt goes by itself, and the task is done.
     expect(await receiptsAgain(system(), A.P1, newId())).toBe(1)
     expect(await told()).toEqual([{ status: 'DONE', recordId: A.P1 }])

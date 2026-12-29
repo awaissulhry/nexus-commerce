@@ -142,7 +142,9 @@ export async function receiptsAgain(caller: CommandCaller, partyId: string, caus
   let sent = 0
   for (const intentId of intentIds) {
     const intent = await caller.withClient((db) => readIntent(db, intentId))
-    if (intent?.paymentId && (await receiptOf(caller, intent, false, causationId)) === 'queued') sent++
+    // Taken back or given back meanwhile: nobody is told that their money is here.
+    if (!intent?.paymentId || !(await caller.withClient((db) => db.payment.findFirst({ where: { id: intent.paymentId!, status: 'RECEIVED', refunds: { none: { status: { in: ['DUE', 'PAID'] } } } }, select: { id: true } })))) continue
+    if ((await receiptOf(caller, intent, false, causationId)) === 'queued') sent++
   }
   return sent
 }

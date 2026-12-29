@@ -69,19 +69,26 @@ export async function tellByHand(tools: CommandTools, ask: ByHand): Promise<stri
   return taskId
 }
 
-/** The mail went after all: its task is done. Inside the command that sends it. */
-export async function toldAfterAll(tools: CommandTools, key: string): Promise<void> {
+/** Inside a command that writes again: whether its task still waits, held until the command is over. */
+export async function stillOpenLocked(tools: CommandTools, key: string): Promise<boolean> {
+  const rows = await tools.tx.$queryRaw<{ status: string }[]>`SELECT status::text AS status FROM "Task" WHERE id = ${byHandTaskIdOf(key)}::uuid FOR UPDATE`
+  return rows[0]?.status === 'OPEN'
+}
+
+/** The mail went after all (`by`: or there is nothing to tell any more): its task is done. Inside the command that sends it. */
+export async function toldAfterAll(tools: CommandTools, key: string, by: 'mail' | 'NOT_PAID' = 'mail'): Promise<void> {
   const { tx, now } = tools
   const task = await tx.task.findUnique({ where: { id: byHandTaskIdOf(key) }, select: { id: true, status: true, companyId: true, siteId: true, recordType: true, recordId: true } })
   if (task?.status !== 'OPEN') return
   const where = { companyId: task.companyId, siteId: task.siteId }
   await tx.task.update({ where: { id: task.id }, data: { status: 'DONE', closedAt: now, closedById: null, snoozedUntil: null, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-  tools.audit({ action: 'tasks.status', recordType: 'Task', recordId: task.id, ...where, before: { status: 'OPEN' }, after: { status: 'DONE', by: 'mail' } })
+  tools.audit({ action: 'tasks.status', recordType: 'Task', recordId: task.id, ...where, before: { status: 'OPEN' }, after: { status: 'DONE', by } })
   tools.emit(eventFor(taskCompleted, { subject: task.id, ...where, payload: { taskId: task.id, recordType: task.recordType, recordId: task.recordId } }))
 }
 
-/** Of these keys, those whose task still waits for a person: only for them the mail is tried again (a person who closed it told them already). */
-export async function stillToTell(db: Pick<FactoryClient, 'task'>, keys: readonly string[]): Promise<Set<string>> {
-  const open = new Set((await db.task.findMany({ where: { id: { in: keys.map(byHandTaskIdOf) }, status: 'OPEN' }, select: { id: true } })).map((row) => row.id))
+/** Of these keys, those whose task still waits for a person: only for them the mail is tried again (a person who closed it told them already). `since`: made
+ * after that moment: an older one is a person's alone. */
+export async function stillToTell(db: Pick<FactoryClient, 'task'>, keys: readonly string[], since?: Date): Promise<Set<string>> {
+  const open = new Set((await db.task.findMany({ where: { id: { in: keys.map(byHandTaskIdOf) }, status: 'OPEN', ...(since ? { createdAt: { gt: since } } : {}) }, select: { id: true } })).map((row) => row.id))
   return new Set(keys.filter((key) => open.has(byHandTaskIdOf(key))))
 }

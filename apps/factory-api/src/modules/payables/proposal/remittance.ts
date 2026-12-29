@@ -5,15 +5,16 @@ import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { PAYABLES_REMITTANCE_SWITCH } from '@nexus/factory-domain/payables/proposal/permissions'
 import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { copiesOf, routeMail } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
-import { stillToTell, tellByHand, toldAfterAll } from '../../../platform/tasks/by-hand'
+import { stillOpenLocked, stillToTell, tellByHand, toldAfterAll } from '../../../platform/tasks/by-hand'
 import { asPerson } from '../../purchasing/po-approvals/approved-send'
 import { senderOf } from '../../purchasing/store'
 import { officeOf, type Reader } from '../store'
+import { remittanceTaskKeyOf } from './told'
 
 /**
  * The remittance advice (B-W2b-403; PQ1:02 "the remittance advice goes through routeMail('REMITTANCE') (behind the company's
@@ -75,27 +76,41 @@ function mailOf(language: 'it' | 'en', company: string, invoices: readonly { num
     : { subject: `We paid your invoices: ${paid}`, body: `Hello,\n\nwe let you know that the invoices below were paid by bank transfer on ${paid} (bank reference: ${reference}):\n${list}\n\nKind regards,\n${company}` }
 }
 
-const taskKeyOf = (proposalId: string, partyId: string): string => `remittance|${proposalId}|${partyId}`
-
 /** After a proposal is recorded paid: one remittance per supplier, while the company's switch is on. `onlyFor`: this supplier alone (asked again). */
 export async function sendRemittances(caller: CommandCaller, proposalId: string, idempotencyKey?: string, onlyFor?: string): Promise<RemittanceOutcome[]> {
   const context = officeOf(caller)
   const facts = await caller.withClient(async (client) => {
-    const proposal = await client.paymentProposal.findUniqueOrThrow({ where: { id: proposalId }, select: { id: true, companyId: true, company: { select: { legalName: true } }, lines: { select: { partyId: true, supplierInvoice: { select: { id: true, number: true, issueDate: true, dueDate: true, paidOn: true, paymentRef: true } } }, orderBy: { id: 'asc' } } } })
+    const proposal = await client.paymentProposal.findUniqueOrThrow({ where: { id: proposalId }, select: { id: true, companyId: true, company: { select: { legalName: true } }, lines: { select: { partyId: true, supplierInvoice: { select: { id: true, status: true, number: true, issueDate: true, dueDate: true, paidOn: true, paymentRef: true } } }, orderBy: { id: 'asc' } } } })
     return { proposal, switch: await remittanceOf(client, proposal.companyId) }
   })
-  const bySupplier = new Map<string, { id: string; number: string; issueDate: Date; dueDate: Date | null; paidOn: Date | null; paymentRef: string | null }[]>()
+  const bySupplier = new Map<string, { id: string; number: string; issueDate: Date; dueDate: Date | null; paidOn: Date | null; paymentRef: string | null; status: string }[]>()
   for (const line of facts.proposal.lines) if (onlyFor === undefined || line.partyId === onlyFor) bySupplier.set(line.partyId, [...(bySupplier.get(line.partyId) ?? []), line.supplierInvoice])
   const outcomes: RemittanceOutcome[] = []
-  for (const [partyId, invoices] of bySupplier) {
+  for (const [partyId, listed] of bySupplier) {
+    const notDue = (tools: CommandTools, why: 'NOT_PAID' | 'TOLD') => tools.audit({ action: 'payables.proposals.remittanceNotDue', recordType: 'PaymentProposal', recordId: proposalId, companyId: facts.proposal.companyId, after: { partyId, why } })
+    // Taken back meanwhile: it is not paid any more, and nobody is told that it is. (Only a mail that goes later meets this.)
+    const invoices = listed.filter((invoice) => invoice.status === 'PAID')
+    if (invoices.length === 0) {
+      if (onlyFor !== undefined) await command(caller, { name: 'payables.proposals.remittanceNotDue', input: { proposalId, partyId } }, async (tools) => {
+        notDue(tools, 'NOT_PAID')
+        await toldAfterAll(tools, remittanceTaskKeyOf(proposalId, partyId), 'NOT_PAID')
+        return { closed: true }
+      })
+      continue
+    }
     if (!facts.switch.on) {
       outcomes.push({ partyId, sent: false, held: 'SWITCHED_OFF', emailId: null, recipients: 0, words: OFF_WORDS.en })
       continue
     }
     const ordered = [...invoices].sort((a, b) => dayOf(a.dueDate).localeCompare(dayOf(b.dueDate)) || a.number.localeCompare(b.number))
-    const task = { key: taskKeyOf(proposalId, partyId), companyId: facts.proposal.companyId, partyId, about: ordered.map((invoice) => invoice.number).join(', '), first: [context.actorId], permission: PAYABLES_VIEW } as const
+    const task = { key: remittanceTaskKeyOf(proposalId, partyId), companyId: facts.proposal.companyId, partyId, about: ordered.map((invoice) => invoice.number).join(', '), first: [context.actorId], permission: PAYABLES_VIEW } as const
     try {
       const { result } = await command(caller, { name: 'payables.proposals.remittance', idempotencyKey: idempotencyKey ? `${idempotencyKey}:remit:${partyId}` : undefined, input: { proposalId, partyId } }, async (tools) => {
+        // Asked again: only while its task is open, looked at under its lock (two contacts saved at once send one mail).
+        if (onlyFor !== undefined && !(await stillOpenLocked(tools, task.key))) {
+          notDue(tools, 'TOLD')
+          return { emailId: null, recipients: 0, over: true }
+        }
         const party = await tools.tx.party.findUniqueOrThrow({ where: { id: partyId }, select: { language: true } })
         const contacts = await tools.tx.partyContact.findMany({ where: { partyId, status: 'ACTIVE', email: { not: null } }, select: { id: true, name: true, email: true, roles: true, receives: true, language: true, status: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
         const routing = routeMail('REMITTANCE', contacts)
@@ -114,6 +129,7 @@ export async function sendRemittances(caller: CommandCaller, proposalId: string,
         await toldAfterAll(tools, task.key)
         return { emailId: sent.outbound.id, recipients: 1 + cc.length }
       })
+      if ('over' in result) continue
       outcomes.push(result.emailId ? { partyId, sent: true, held: null, emailId: result.emailId, recipients: result.recipients, words: null } : { partyId, sent: false, held: 'NO_CONTACT', emailId: null, recipients: 0, words: 'No active contact with an e-mail receives remittance advices (nor has the INVOICES role).' })
     } catch (error) {
       // The payment stands; the mail did not go (no sender identity, a refused address …): said in words.
@@ -141,8 +157,8 @@ export async function remittancesAgain(system: CommandCaller, partyId: string): 
   const wanted = await system.withClient(async (db) => {
     const held = await db.auditLog.findMany({ where: { action: 'payables.proposals.remittanceHeld', recordType: 'PaymentProposal', at: { gt: new Date(now.getTime() - AGAIN_FOR_MS) }, after: { path: ['partyId'], equals: partyId } }, select: { recordId: true, actorId: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
     const rows = [...new Map(held.flatMap((row) => (row.recordId && row.actorId ? [[row.recordId, { proposalId: row.recordId, payerId: row.actorId }] as const] : []))).values()]
-    const open = await stillToTell(db, rows.map((row) => taskKeyOf(row.proposalId, partyId)))
-    return rows.filter((row) => open.has(taskKeyOf(row.proposalId, partyId)))
+    const open = await stillToTell(db, rows.map((row) => remittanceTaskKeyOf(row.proposalId, partyId)), new Date(now.getTime() - AGAIN_FOR_MS))
+    return rows.filter((row) => open.has(remittanceTaskKeyOf(row.proposalId, partyId)))
   })
   let sent = 0
   for (const { proposalId, payerId } of wanted) {

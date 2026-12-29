@@ -1,3 +1,4 @@
+import { nothingToTell } from '../proposal/told'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { DomainError } from '@nexus/factory-domain/core/errors'
@@ -144,6 +145,8 @@ export async function unpayInCommand(tools: CommandTools, invoice: InvoiceRow, r
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { status: 'APPROVED', paidOn: null, paymentRef: null }, select: { id: true } })
   tools.audit({ action: 'payables.takeBackPaid', recordType: RECORD, recordId: invoice.id, companyId: invoice.companyId, reason, before: { status: 'PAID', paidOn, paymentRef: invoice.paymentRef }, after: { status: 'APPROVED' } })
   tools.emit({ type: 'supplier_invoice.payment_taken_back', subject: invoice.id, companyId: invoice.companyId, payload: { supplierInvoiceId: invoice.id, partyId: invoice.partyId, status: 'APPROVED', matchStatus: invoice.matchStatus } })
+  // Nobody is asked any more to tell the supplier that it is paid.
+  await nothingToTell(tools, invoice.id)
 }
 
 /**
