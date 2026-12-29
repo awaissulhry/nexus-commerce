@@ -13,6 +13,7 @@ import { formatDate } from '../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../lib/i18n/locales'
 import { boardCardOf, calendarDaysOf, calendarMonthOf, type ListBoardMode, type ListCalendarMode, type ListMode } from './model'
 import type { InlineEdit } from './edit'
+import { useIntoSight } from '../../lib/into-sight/use-into-sight'
 
 /**
  * The list frame's view modes (B-W2b-13; PLT-164; design shell.lists sec:view-modes "Table · Board · Calendar · Cards —
@@ -132,6 +133,7 @@ export function CalendarMode<T>({ label, rows, rowId, nameOf, calendar, today, h
   const { days, undated } = useMemo(() => calendarDaysOf(rows, calendar.dateOf), [rows, calendar])
   const [month, setMonth] = useState(() => calendarMonthOf(days, openDay ?? today))
   const [day, setDay] = useState<string | null>(openDay ?? null)
+  const [agenda, showAgenda] = useIntoSight<HTMLElement>()
   const [moving, setMoving] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const kinds: CalendarKind[] = useMemo(() => [{ id: 'rows', label: t('calendarMode.kindRows'), tone: 'info' }, { id: 'none', label: t('calendarMode.kindNone') }], [t])
@@ -196,11 +198,14 @@ export function CalendarMode<T>({ label, rows, rowId, nameOf, calendar, today, h
         onMonthChange={setMonth}
         views={['month']}
         today={today}
-        onDayOpen={(iso) => setDay(iso)}
+        onDayOpen={(iso) => {
+          setDay(iso)
+          showAgenda()
+        }}
         words={words}
         locale={INTL_LOCALE[locale]}
       />
-      <section className="fw-list-agenda" aria-live="polite" aria-label={t('calendarMode.dayLabel')}>
+      <section ref={agenda} className="fw-list-agenda" aria-live="polite" aria-label={t('calendarMode.dayLabel')}>
         {day ? (
           <>
             <h3 className="fw-list-agenda-title">{t('calendarMode.dayTitle', { day: dayText(day), count: shown.length })}</h3>

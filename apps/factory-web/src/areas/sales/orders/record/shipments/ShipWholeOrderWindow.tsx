@@ -48,7 +48,7 @@ export interface ShipWholeOrderWindowProps {
 export function ShipWholeOrderWindow(props: ShipWholeOrderWindowProps): ReactElement | null {
   if (!props.open) return null
   return (
-    <WithMessages namespaces={['ship-ways', 'shipments', 'warehouse-shipments-depth', 'orders']}>
+    <WithMessages namespaces={['ship-ways', 'shipments', 'warehouse-shipments-depth', 'orders', 'ds-words']}>
       <Container {...props} />
     </WithMessages>
   )
