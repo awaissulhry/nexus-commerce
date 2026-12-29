@@ -141,7 +141,7 @@
       "change": "You asked us for a change.",
       "phone": "You told us on the phone."
     },
-    "next": "From now on the print asks first, and you can ask them again. A mistake? You can undo it.",
+    "next": "From now on the print asks first, and they can be asked again. A mistake? You can undo it.",
     "nextTwo": "Two people decide for this customer: a colleague says yes first, in Home › Approvals. After that it cannot be undone, only asked again.",
     "done": "Their yes is taken back. In the first 10 seconds {customer} hears nothing.",
     "undone": "Their yes counts again."
@@ -178,8 +178,8 @@
     "unavailable": "The factory service did not answer. Try again in a moment.",
     "failed": "It could not be done. Try again.",
     "NOT_REVERSED": "Their yes counts: there is nothing to undo.",
-    "NO_UNDO": "This one stays taken back: ask the customer again.",
-    "TWO_PEOPLE": "Two people decide for this customer: ask the customer again.",
+    "NO_UNDO": "This one stays taken back: the customer is asked again.",
+    "TWO_PEOPLE": "Two people decide for this customer: it stays taken back, and the customer is asked again.",
     "ASKED_SINCE": "The customer was asked about the design again since: their new answer counts."
   },
   "field": {

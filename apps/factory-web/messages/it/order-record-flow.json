@@ -1006,6 +1006,7 @@
       "notConfirmed": "Non hai ancora confermato l’ordine.",
       "agreed": "Il cliente e voi siete d’accordo su questo ordine.",
       "designWaits": "La grafica attende ancora l’approvazione del cliente.",
+      "designBack": "Il loro sì alla grafica non vale più: si chiede di nuovo.",
       "theirs": "Il loro ordine",
       "design": "La loro approvazione della grafica",
       "accepted": "Hanno accettato l’ordine modificato",

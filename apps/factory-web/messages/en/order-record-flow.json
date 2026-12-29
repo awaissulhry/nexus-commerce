@@ -1006,6 +1006,7 @@
       "notConfirmed": "You did not confirm the order yet.",
       "agreed": "The customer and you agree on this order.",
       "designWaits": "The design still waits for the customer’s approval.",
+      "designBack": "Their yes to the design counts no more: they are asked again.",
       "theirs": "Their order",
       "design": "Their approval of the design",
       "accepted": "They accepted the changed order",

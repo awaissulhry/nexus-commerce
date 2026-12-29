@@ -213,7 +213,9 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
         : state.kind === 'agreed' || state.kind === 'sendNew' || state.kind === 'notSent'
           ? designWaits
             ? { tag: f('owr.agree.tag.design'), tone: 'info', sentence: `${f('owr.agree.agreed')} ${f('owr.agree.designWaits')}` }
-            : { tag: f('owr.agree.tag.agreed'), tone: 'success', sentence: f('owr.agree.agreed') }
+            : flow.design.state === 'BACK'
+              ? { tag: f('design.state.BACK'), tone: 'warning', sentence: `${f('owr.agree.agreed')} ${f('owr.agree.designBack')}` }
+              : { tag: f('owr.agree.tag.agreed'), tone: 'success', sentence: f('owr.agree.agreed') }
           : null
   const said = face ? (
     <>
@@ -271,12 +273,12 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
           <div>
             <dt>{f('owr.agree.design')}</dt>
             {/* owr-buildc-ns3 (no-stops S3): their yes the office recorded for them names us, never as theirs. */}
-            <dd>{flow.design.approved.ours ? f('owr.agree.recordedBy', { name: flow.design.approved.name, date: formatDayTime(flow.design.approved.at, { locale }) }) : `${flow.design.approved.name} · ${formatDayTime(flow.design.approved.at, { locale })}`} <DesignAnswerDoor order={order} model={model} /></dd>
+            <dd><DesignAnswerDoor order={order} model={model}>{flow.design.approved.ours ? f('owr.agree.recordedBy', { name: flow.design.approved.name, date: formatDayTime(flow.design.approved.at, { locale }) }) : `${flow.design.approved.name} · ${formatDayTime(flow.design.approved.at, { locale })}`}</DesignAnswerDoor></dd>
           </div>
         ) : flow.design.answer?.back ? (
           <div>
             <dt>{f('owr.agree.design')}</dt>
-            <dd>{f(flow.design.answer.back.name ? 'owr.agree.takenBack' : 'owr.agree.takenBackUs', { name: flow.design.answer.back.name ?? '', date: formatDayTime(flow.design.answer.back.at, { locale }), reason: flow.design.answer.back.reason })} <DesignAnswerDoor order={order} model={model} /></dd>
+            <dd><DesignAnswerDoor order={order} model={model}>{f(flow.design.answer.back.name ? 'owr.agree.takenBack' : 'owr.agree.takenBackUs', { name: flow.design.answer.back.name ?? '', date: formatDayTime(flow.design.answer.back.at, { locale }), reason: flow.design.answer.back.reason })}</DesignAnswerDoor></dd>
           </div>
         ) : null}
         {accepted ? (

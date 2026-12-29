@@ -47,6 +47,7 @@ export function TakeBackYesWindow({ request, customer, outlook, reason, problem,
       open
       onClose={onClose}
       title={t('takeBack.title')}
+      icon={Undo2}
       subtitle={request.record.words[locale]}
       size="md"
       footer={

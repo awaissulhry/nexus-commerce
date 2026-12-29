@@ -141,7 +141,7 @@
       "change": "Ci avete chiesto una modifica.",
       "phone": "Ce lo avete detto al telefono."
     },
-    "next": "D’ora in poi la stampa chiede prima, e puoi chiedere di nuovo al cliente. Uno sbaglio? Lo puoi annullare.",
+    "next": "D’ora in poi la stampa chiede prima, e al cliente si può chiedere di nuovo. Uno sbaglio? Lo puoi annullare.",
     "nextTwo": "Per questo cliente decidono due persone: prima dice di sì un collega, in Home › Approvazioni. Poi non si annulla più: si chiede di nuovo.",
     "done": "Il loro sì non vale più. Nei primi 10 secondi {customer} non ne sa niente.",
     "undone": "Il loro sì vale di nuovo."
@@ -178,8 +178,8 @@
     "unavailable": "Il servizio della fabbrica non ha risposto. Riprova tra poco.",
     "failed": "Non è stato possibile farlo. Riprova.",
     "NOT_REVERSED": "Il loro sì vale: non c’è niente da annullare.",
-    "NO_UNDO": "Qui non si torna indietro: chiedi di nuovo al cliente.",
-    "TWO_PEOPLE": "Per questo cliente decidono due persone: chiedi di nuovo al cliente.",
+    "NO_UNDO": "Qui non si torna indietro: si chiede di nuovo al cliente.",
+    "TWO_PEOPLE": "Per questo cliente decidono due persone: il sì resta ripreso, e si chiede di nuovo.",
     "ASKED_SINCE": "Da allora la grafica è stata chiesta di nuovo al cliente: vale la sua nuova risposta."
   },
   "field": {

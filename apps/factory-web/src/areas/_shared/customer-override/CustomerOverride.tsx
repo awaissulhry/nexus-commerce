@@ -363,7 +363,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
   }
 
   if (read.status === 'hidden') return null
-  if (read.status === 'loading') return layout === 'row' ? null : <p className="fw-cov-hint" aria-busy="true">{t('read.loading')}</p>
+  if (read.status === 'loading') return layout !== 'block' ? null : <p className="fw-cov-hint" aria-busy="true">{t('read.loading')}</p>
   if (read.status === 'failed') {
     return (
       <span className="fw-cov-line">
@@ -387,7 +387,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
       {act === 'decide' ? <Gavel size={13} aria-hidden /> : <Undo2 size={13} aria-hidden />} {t(act === 'decide' ? 'act.decide' : isOrderDesign(request) ? 'takeBack.act' : 'act.reverse', { customer })}
     </Button>
   ) : undo ? (
-    <Button size="sm" variant="quiet" heldReason={live === 'offline' ? t('held.offline') : null} disabled={busy} onClick={() => void sendUndo(request)}>
+    <Button size="sm" variant="secondary" heldReason={live === 'offline' ? t('held.offline') : null} disabled={busy} onClick={() => void sendUndo(request)}>
       <Undo2 size={13} aria-hidden /> {t('takeBack.undo')}
     </Button>
   ) : null

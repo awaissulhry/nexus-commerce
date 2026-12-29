@@ -263,14 +263,20 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const seesApprovals = readsDesignState(permissions)
   // owr-s2-f3 (rows 3, 4): the order whose design requests answered — "no request yet" is a fact only once read (a failed read: none).
   const [designRead, setDesignRead] = useState<string | null>(null)
+  // Two reads can cross (an act, then its Undo): an older one never takes the place of a newer one.
+  const designTurn = useRef({ asked: 0, shown: 0 })
   const readDesign = useCallback(
-    (id: string, signal?: AbortSignal) =>
-      readRecordRequests(api, { type: 'SalesOrder', id }, signal)
+    (id: string, signal?: AbortSignal) => {
+      const mine = ++designTurn.current.asked
+      return readRecordRequests(api, { type: 'SalesOrder', id }, signal)
         .then((answer) => {
+          if (mine < designTurn.current.shown) return
+          designTurn.current.shown = mine
           setDesign((now) => ({ ...now, state: designStateOf(answer.requests), approved: designApprovedOf(answer.requests), answer: designAnswerOf(answer.requests), handedOver: answer.handedOver !== undefined, ...(answer.toOffice !== undefined ? { toOffice: answer.toOffice } : {}) })) // owr-s4-f9: + who approved
           setDesignRead(id)
         })
-        .catch(() => undefined),
+        .catch(() => undefined)
+    },
     [api],
   )
   useEffect(() => {

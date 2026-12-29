@@ -99,7 +99,7 @@ function TakeBackState({ model }: { readonly model: TakeBackCaseModel }) {
   const [reason, setReason] = useState(model.reason)
   return (
     <span className="fw-cov-row">
-      <Button size="sm" variant={model.request.may.undoReverse ? 'quiet' : 'secondary'} onClick={() => setOpen(!model.request.may.undoReverse)}>
+      <Button size="sm" variant="secondary" onClick={() => setOpen(!model.request.may.undoReverse)}>
         <Undo2 size={13} aria-hidden /> {t(model.request.may.undoReverse ? 'takeBack.undo' : 'takeBack.act')}
       </Button>
       {open && (
