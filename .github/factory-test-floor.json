@@ -32,7 +32,7 @@
     "golden-sales-page": { "group": "golden", "min": 11 },
     "golden-production": { "group": "golden", "min": 16 },
     "golden-money-wall": { "group": "golden", "min": 23, "$comment": "B-CP-022: the money-wall sweep's 23 steps (every step must run)" },
-    "browser": { "group": "browser", "min": 40, "$comment": "exactly: every stage of the browser golden flow once (37) and the end checks at the end of each of its three parts (3); a part that walked fewer stages, or none, is below it. A new stage: one more" }
+    "browser": { "group": "browser", "min": 41, "$comment": "exactly: every stage of the browser golden flow once (38) and the end checks at the end of each of its three parts (3); a part that walked fewer stages, or none, is below it. A new stage: one more" }
   },
   "quickCheck": {
     "typecheck-factory-db": {},

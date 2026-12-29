@@ -166,7 +166,10 @@ jobs:
           ref: ${{ inputs.ref }}
       - uses: ./.github/actions/factory-setup
       - name: Factory guards
+        # One memory line each half minute in this step's log (not in guards.log): check-web-asks takes about 7 GB.
         run: |
+          ( while sleep 30; do echo "[runner] $(free -m | awk '/^Mem:/ {print "memory used " $3 " MB, available " $7 " MB"}'), swap used $(free -m | awk '/^Swap:/ {print $3}') MB"; done ) &
+          sampler=$!
           set +e
           node scripts/factory/run-guards.mjs 2>&1 | tee "$RUNNER_TEMP/guards.log"; a=${PIPESTATUS[0]}
           node scripts/factory/check-i18n.mjs 2>&1 | tee -a "$RUNNER_TEMP/guards.log"; b=${PIPESTATUS[0]}
@@ -174,7 +177,7 @@ jobs:
           # The small tests of the scripts these checks stand on (ci-report, affected-tests).
           node --test --test-reporter=spec 'scripts/factory/*.test.mjs' 2>&1 | tee -a "$RUNNER_TEMP/guards.log"; d=${PIPESTATUS[0]}
           [ "$d" -eq 0 ] || echo 'FAIL  scripts/factory/*.test.mjs' | tee -a "$RUNNER_TEMP/guards.log"
-          rc=$(( a || b || c || d )); echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
+          kill "$sampler"; rc=$(( a || b || c || d )); echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
       - name: Record
         if: always()
         run: node scripts/factory/ci-report.mjs record --part guards --kind guards --input "$RUNNER_TEMP/guards.log" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
