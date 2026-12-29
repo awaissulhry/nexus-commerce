@@ -3,7 +3,6 @@ import { namedFor, type ReaderLocale } from '../../../platform/portal/product-na
 import { offerIsOver, offerStands, type OffersRead, type RequestOffer } from '../portal-ordering/offers'
 import { DRAFT_REQUEST, LISTED_REQUEST, OFFERED_REQUEST } from './listed'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import type { CommandTx } from '../../../core/command'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { ProductionShareLevel } from '@nexus/factory-domain/production-brand/levels'
@@ -200,16 +199,8 @@ export type PortalTrackingRow = Prisma.TrackingEventGetPayload<{ select: typeof 
 export const readTracking = (db: Reader, shipmentIds: readonly string[]): Promise<PortalTrackingRow[]> =>
   shipmentIds.length === 0 ? Promise.resolve([]) : db.trackingEvent.findMany({ where: { shipmentId: { in: [...shipmentIds] } }, select: TRACKING_SELECT, orderBy: [{ occurredAt: 'asc' }, { recordedAt: 'asc' }, { id: 'asc' }] })
 
-/** Each shipment's live DDT (the newest one not cancelled): number and date. */
-export async function liveDdts(db: Reader | CommandTx, shipmentIds: readonly string[]): Promise<Map<string, { number: string; date: BusinessDate }>> { // owb-po-f1b: also inside a command (the claim link)
-  if (shipmentIds.length === 0) return new Map()
-  const ddts = await db.ddt.findMany({ where: { shipmentId: { in: [...shipmentIds] } }, select: { id: true, shipmentId: true, number: true, documentDate: true, issuedAt: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }] })
-  if (ddts.length === 0) return new Map()
-  const cancelled = new Set((await db.ddtCancellation.findMany({ where: { ddtId: { in: ddts.map((row) => row.id) } }, select: { ddtId: true } })).map((row) => row.ddtId))
-  const live = new Map<string, { number: string; date: BusinessDate }>()
-  for (const ddt of ddts) if (ddt.shipmentId && !cancelled.has(ddt.id) && !live.has(ddt.shipmentId)) live.set(ddt.shipmentId, { number: ddt.number, date: dayOf(ddt.documentDate) })
-  return live
-}
+/** Each shipment's live DDT; in a file of its own, which the shipping modules under this one read too. */
+export { liveDdts } from '../../shipping/ddt/live'
 
 /** The shipments' papers the office shared with the party's portal (available, the newest version of each); of-fx6s (B-OF-005): a priced one only for a person who sees prices. */
 export const readPapers = (db: Reader, shipmentIds: readonly string[], seesPrices: boolean) =>
