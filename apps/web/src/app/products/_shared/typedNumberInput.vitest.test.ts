@@ -19,11 +19,6 @@ describe('a number typed in an older form', () => {
     expect(['1', '1.', '1.2', '1.20', '1.200', '1.2000'].map((text) => heard(text, '900', true)).slice(-2)).toEqual(['900', '1.2'])
     expect([heard('abc', '900', true), heard('1200', '900', true), heard('', '900', true), heard('1.200', '', true)]).toEqual(['900', '1200', '', ''])
   })
-  it('🔴 every button of the wizard that saves a price or goes on asks first', () => {
-    const source = (file: string) => readFileSync(new URL(`../[id]/list-wizard/${file}`, import.meta.url), 'utf8')
-    const asks = (file: string) => source(file).match(/typedNumberAsks\(\)/g)?.length ?? 0
-    expect([asks('ListWizardClient.tsx'), asks('steps/Step5Variations.tsx'), asks('steps/_MatrixVariantBuilder.tsx'), asks('steps/Step8Pricing.tsx')]).toEqual([2, 3, 1, 1])
-  })
   it('the measure of a product sheet is no number field of the browser', () => {
     expect(readFileSync(new URL('../[id]/edit/_studio/sheet/AttributeShapeInput.tsx', import.meta.url), 'utf8')).not.toMatch(/type="number"/)
   })

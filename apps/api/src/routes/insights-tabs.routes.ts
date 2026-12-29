@@ -59,7 +59,7 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
   }))
   app.get<Ask>('/insights/tabs/sizes', (request, reply) => answer(request, reply, async () => sizesTab(await asked(request.query), seesMoney(request))))
   app.get<Ask>('/insights/tabs/profit', money, (request, reply) => answer(request, reply, async () => profitTab(await asked(request.query))))
-  app.get<Ask>('/insights/tabs/tax', money, (request, reply) => answer(request, reply, async () => ({ ...(await taxTab(await askedTax(request.query))), mail: mailState() })))
+  app.get<Ask>('/insights/tabs/tax', money, (request, reply) => answer(request, reply, async () => ({ ...(await taxTab(await askedTax(request.query))), mail: await mailState() })))
 
   // Papers of any day that Nexus counted wrong, and apart from them the ones that say the goods only, for the accountant.
   app.get('/insights/tabs/tax/wrong-papers', money, (request, reply) => answer(request, reply, () => wrongPapers()))

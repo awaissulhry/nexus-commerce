@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asksWords, fromTo, inJob, missThatFit, missWords, rulesOf, shown, studioAt, type GapRow, type MissId, type ReadyCheck } from './model'
+import { asksWords, fromTo, inJob, keptTyped, missThatFit, missWords, rulesOf, shown, studioAt, type GapRow, type MissId, type ReadyCheck } from './model'
 
 const row = (id: string, ...miss: MissId[]): GapRow => ({ id, name: `Product ${id}`, sku: `T-${id}`, colours: 'Blue', photo: null, sizes: 3, productIds: [id], sold: 0, soldAt: null, note: null, priceCents: 100, keepCents: null, here: 1, amazon: 0, miss: miss.map((m) => ({ id: m, label: m })), also: [] })
 const check = (ok: boolean): ReadyCheck => ({ id: 'text', label: 'Text', ok, words: '' })
@@ -23,5 +23,9 @@ describe('Not listed yet', () => {
   it('says what a place asks, and opens the studio on that place', () => {
     expect([asksWords('eBay', [check(true), check(false)]), asksWords('eBay', [check(true)]), asksWords('eBay', [check(true), check(false), check(false)])]).toEqual(['eBay asks for 2 things: 1 is there, 1 is missing.', 'eBay asks for 1 things: all are there.', 'eBay asks for 3 things: 1 is there, 2 are missing.'])
     expect(studioAt('p1', { channel: 'EBAY', market: 'DE', accountId: 'acc' })).toBe('/products/p1/edit/studio?tab=sheet&scope=EBAY&market=DE&account=acc')
+  })
+  it('🔴 after the AI put facts in, what the person typed stays, and what stands there now wins over an empty box', () => {
+    const fact = (field: string, value: string) => ({ field, label: field, options: null, value, from: null })
+    expect(keptTyped([fact('a', ''), fact('b', 'Pelle'), fact('c', 'x')], { a: 'mine', b: '  ', gone: 'y' })).toEqual({ a: 'mine', b: 'Pelle', c: 'x' })
   })
 })

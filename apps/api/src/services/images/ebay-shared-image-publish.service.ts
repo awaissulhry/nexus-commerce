@@ -265,8 +265,8 @@ export async function publishEbaySharedListingImages(
   if (targets.length === 0) {
     return fail(
       wantMarket
-        ? `No live eBay ${wantMarket} listing found for ${product.sku} — publish the listing from the flat-file page first, then push images.`
-        : `No live eBay listing found for ${product.sku} — publish the listing from the flat-file page first, then push images.`,
+        ? `No live eBay ${wantMarket} listing found for ${product.sku} — publish the product first (its studio, Publish), then send its photos.`
+        : `No live eBay listing found for ${product.sku} — publish the product first (its studio, Publish), then send its photos.`,
       'No live ItemID',
     )
   }

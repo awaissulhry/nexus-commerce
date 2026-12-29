@@ -13,7 +13,7 @@ export interface OutgoingMessage {
   connectionId: string | null
   /** The order's number and market on the channel, and the number the buyer knows. */
   order: { number: string; forBuyer: string; marketplace: string | null } | null
-  /** The masked Amazon address, the eBay name, or the buyer's e-mail address. */
+  /** The masked Amazon address, the eBay name, the person's id at Meta, or the buyer's e-mail address. */
   to: string | null
   externalThreadId: string | null
   externalListingId: string | null
@@ -22,6 +22,10 @@ export interface OutgoingMessage {
   readingAddress: string | null
   /** The newest incoming mail's own id, so that mail programs keep the thread together. */
   inReplyTo: string | null
+  /** When the buyer wrote last; null = never. */
+  lastInAt: Date | null
+  /** Did a person press Send? False = Nexus sends it by itself (messages/automation): Meta takes such a one only inside 24 hours. */
+  byPerson: boolean
   /** The files that go with it; their bytes stand in the private store (file-store.ts). */
   files: OutgoingFile[]
 }

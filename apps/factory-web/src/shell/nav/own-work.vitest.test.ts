@@ -71,7 +71,7 @@ describe('the first icons of the rail open what somebody does every day', () => 
     }
     const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
     expect(source('../office/OfficeShell.tsx')).toContain('workFirst(officeNavFor(permissionCheck(session.permissions)), permissionCheck(session.permissions))')
-    expect(source('../office/office-entry.ts')).toContain('doors: areaDoorsOf(can)')
+    expect(source('../office/office-start.ts')).toContain('doors: areaDoorsOf(can)')
     // The button of the area's pages says the area's name beside its sign.
     expect(source('../office/view/OfficeShellView.tsx')).toContain("'--fw-area-name': JSON.stringify(headArea.label)")
     expect(source('../office/office-shell.css')).toContain("content: var(--fw-area-name) / ''")

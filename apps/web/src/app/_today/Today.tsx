@@ -26,6 +26,7 @@ import { ORDER_CHANGED } from '../orders/_window/useOrder'
 import { firstPageFor } from './firstPage'
 import { Happened, type HistoryAnswer } from './Happened'
 import { Jobs } from './Jobs'
+import { SetupCard } from './SetupCard'
 import { Channels, NextDays, Sales, Strip } from './Side'
 import { TODAY_AREA } from './todayRoutes'
 import { shownParts, type CalendarAnswer } from './words'
@@ -36,7 +37,7 @@ import './today-frame.css'
 const dayIn = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: SHOP_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 
 function Page() {
-  const { status, has } = useAuth()
+  const { status, has, isOwner } = useAuth()
   const { toast } = useToast()
   const authed = status === 'authed'
   const narrow = useNarrow()
@@ -88,6 +89,7 @@ function Page() {
   return (
     <AreaPage title={`Today, ${title}`} actions={<><LiveNote className={s.fresh} updatedAt={jobs.at} live={live} pollSeconds={60} failed={!!jobs.error && !!jobs.data} reading={jobs.reading} onRefresh={refresh} touch={narrow} labels={narrow ? { polling: () => 'not live' } : undefined} /><Button size={narrow ? 'md' : 'sm'} touch={narrow} aria-label="Customise this page" onClick={() => setCustom(true)}><SlidersHorizontal size={14} aria-hidden />{narrow ? null : ' Customise'}</Button></>}>
       <div className={s.page} data-today-area="">
+        {authed && isOwner && <SetupCard narrow={narrow} />}
         {narrow && parts.includes('sales') && <Strip read={sales} />}
         {wide ? <div className={s.cols}>{draw.needs}<div className={s.side}>{beside.map((part) => draw[part])}</div></div> : parts.filter((part) => part !== 'happened').map((part) => draw[part])}
         {parts.includes('happened') && draw.happened}

@@ -354,7 +354,7 @@ describe('the ZIP for the accountant', () => {
   })
   it('🔴 sends no mail while the switch is off, and says so', async () => {
     expect((await get(`/tax?${OCTOBER}`)).mail).toMatchObject({ on: false })
-    expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'accountant@example.test', message: 'Hello' })).body).toMatchObject({ sent: false, state: 'OFF', why: expect.stringContaining('switched off') })
+    expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'accountant@example.test', message: 'Hello' })).body).toMatchObject({ sent: false, state: 'OFF', why: expect.stringContaining('No mail can leave yet') })
     // The general switch alone is not enough.
     vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000')
     expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'accountant@example.test', message: 'Hello' })).body.state).toBe('OFF')

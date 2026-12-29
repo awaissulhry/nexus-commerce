@@ -2,6 +2,7 @@ import { SUBSTITUTION_LIMITS } from '@nexus/factory-domain/inventory/substitutio
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { Phrase, Tone } from '../../../_shared/stock/model'
 import type { AskBody, BomLineChoice, BomRows, StockLot, SubstituteChoice, SubstituteOptions, Substitution, SubstitutionStatus } from './api'
+import { readQuantity, twoWaysPhrase } from '../../../../lib/typed-quantity'
 
 /**
  * B-W2b-320 — "Use a substitute", pure: who may ask (inventory.issue) and see the list (inventory.stock.view), the work
@@ -99,8 +100,11 @@ export const blankAsk = (options: SubstituteOptions): AskDraft => {
   return { choice: first >= 0 ? first : null, lotId: null, quantity: '', reason: '', note: '' }
 }
 
-const DECIMAL = /^\d{1,8}([.,]\d{1,4})?$/
-const decimal = (text: string): string | null => (DECIMAL.test(text.trim()) ? text.trim().replace(',', '.') : null)
+/** At most eight digits before the mark; one that could be two numbers is asked for. */
+const decimal = (text: string): string | null => {
+  const read = readQuantity(text)
+  return read !== null && /^\d{1,8}(\.|$)/.test(read) ? read : null
+}
 
 /** Why "Ask for approval" waits, in words; null: it may go. */
 export function askHeld(options: SubstituteOptions, draft: AskDraft, can: Pick<SubCan, 'ask'>, busy: boolean): Phrase | null {
@@ -114,7 +118,7 @@ export function askHeld(options: SubstituteOptions, draft: AskDraft, can: Pick<S
   if (choice.kind === 'OWN_MATERIAL' && !lot) return { key: 'sb.held.pickLot' }
   if (lot && !lot.usable) return lotHeld(lot)
   const quantity = decimal(draft.quantity)
-  if (quantity === null || Number(quantity) <= 0) return { key: 'sb.held.quantity', params: { uom: choice.item.baseUom } }
+  if (quantity === null || Number(quantity) <= 0) return twoWaysPhrase(draft.quantity) ?? { key: 'sb.held.quantity', params: { uom: choice.item.baseUom } }
   if (choice.max !== null && Number(quantity) > Number(choice.max)) return { key: 'sb.held.tooMuch', params: { max: choice.max, uom: choice.item.baseUom } }
   if (lot && Number(quantity) > Number(lot.onHand)) return { key: 'sb.held.moreThanLot', params: { onHand: lot.onHand, uom: choice.item.baseUom } }
   if (draft.reason.trim() === '') return { key: 'sb.held.reason' }

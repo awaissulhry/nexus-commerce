@@ -205,12 +205,12 @@ export function MetaConnectionCards({ connectionId, reloadSignal, onChanged }: {
     {
       label: 'Facebook Page',
       value: connection.page ? connection.page.name?.trim() || 'Unnamed Facebook Page' : 'None',
-      hint: connection.page ? 'Chosen, not read yet: used in a later step.' : undefined,
+      hint: connection.page ? 'Its chats come into Messages.' : undefined,
     },
     {
       label: 'Instagram account',
       value: connection.instagram ? (connection.instagram.username ? `@${connection.instagram.username}` : 'Instagram account') : 'None',
-      hint: connection.instagram ? 'Chosen, not read yet: used in a later step.' : undefined,
+      hint: connection.instagram ? 'Its chats come into Messages, through the Facebook Page.' : undefined,
     },
     { label: 'Read state', value: <Pill tone={pill.tone} dot>{pill.label}</Pill>, hint: connection.stateText },
     { label: 'Last read', value: <AsOf at={connection.read.lastReadAt} kind="event" /> },

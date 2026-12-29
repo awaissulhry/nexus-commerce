@@ -6,10 +6,10 @@ import type { Locale } from './i18n/locales'
  */
 const ONE_MARK = /^[1-9]\d{0,2}[.,]\d{3}$/
 
-/** How to write each of the two numbers it could be; null: it can only be one. */
+/** How to write each of the two numbers it could be, with its sign where it has one; null: it can only be one. */
 export function readTwoWays(text: string): { readonly small: string; readonly large: string } | null {
   const typed = text.trim().replace(/\s+/g, '')
-  return ONE_MARK.test(typed) ? { small: `${typed}0`, large: typed.replace(/[.,]/, '') } : null
+  return ONE_MARK.test(typed.replace(/^[-+]/, '')) ? { small: `${typed}0`, large: typed.replace(/[.,]/, '') } : null
 }
 
 /** What a window says of it (the words are the shell's, which every office page has); null: it can only be one number. */
