@@ -235,6 +235,10 @@ export const MESSAGE_TEMPLATES = {
   // ---- end B-SA-051
   // B-W2b-385 (NT1:01-03): a request to buy put on a purchase order ({title}: the order's number) or refused by the buyer, to who
   // asked; an inquiry given to a person; a product-safety report to the people who assess them (with an accident: said).
+  // What the supplier answered to an order of ours, to who sent it ({supplier} by its name). The order opens at the answer.
+  'notifications.purchasing.confirmed': { en: '{supplier} confirmed {record}: everything as asked', it: '{supplier} ha confermato {record}: tutto come richiesto' },
+  'notifications.purchasing.changesProposed': { en: '{supplier} asks for changes to {record}: accept or refuse them', it: '{supplier} chiede modifiche a {record}: accettale o rifiutale' },
+  'notifications.purchasing.declined': { en: '{supplier} does not accept {record}: change it and send it again, or cancel it', it: '{supplier} non accetta {record}: cambialo e invialo di nuovo, oppure annullalo' },
   'notifications.purchasing.requestOrdered': { en: 'Your request to buy {record} was put on purchase order {title}', it: 'La tua richiesta di acquisto {record} è stata messa nell’ordine di acquisto {title}' },
   'notifications.purchasing.requestRefused': { en: '{actor} refused your request to buy {record}', it: '{actor} ha rifiutato la tua richiesta di acquisto {record}' },
   // B-TH-224 (threads plan TH-1b): one word — request (Sales › Incoming).

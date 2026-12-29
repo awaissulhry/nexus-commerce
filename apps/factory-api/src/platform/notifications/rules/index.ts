@@ -60,6 +60,7 @@ import { BANK_ACCOUNT_RULES } from './bank-account'
 import { MONEY_RULES } from './money'
 import { SUPPLIER_INVOICE_YES_NOTICES } from '../../../modules/payables/to-pay/yes-notices'
 import { CLAIM_SETTLED_NOTICES } from '../../../modules/payables/to-pay/claim-notices'
+import { SUPPLIER_ANSWER_NOTICES } from '../../../modules/purchasing/confirm/notices'
 // B-W2b-GB29 (G217): a schedule published to the floor, to the leaders of the lines it covers.
 import { SCHEDULE_PUBLISH_RULES } from '../../../modules/planning/schedule/notices'
 // B-W2b-GB29 (G221): a pre-production gate marked done or started before, to its owner.
@@ -169,6 +170,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...CUSTOMER_ANSWER_RULES,
   // portal_order_request.sent (a customer's new order, or one without a price to who sets it), return_request.sent: one bell each.
   ...ARRIVAL_RULES,
+  // purchase_order.confirmed, .changes_proposed, .declined: what the supplier answered, to who sent the order; the order's next step settles it.
+  ...SUPPLIER_ANSWER_NOTICES,
   ...DESIGNER_RULES,
   // B-SA-041: work_order_change.proposed (ASSIGNMENT to the work order's supervisor and followers with workorders.manage),
   // work_order_change.applied / declined (SYSTEM to the proposer).

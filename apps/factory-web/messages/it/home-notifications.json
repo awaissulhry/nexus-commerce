@@ -423,7 +423,10 @@
       },
       "purchasing": {
         "requestOrdered": "La tua richiesta di acquisto {record} è stata messa nell’ordine di acquisto {title}",
-        "requestRefused": "{actor} ha rifiutato la tua richiesta di acquisto {record}"
+        "requestRefused": "{actor} ha rifiutato la tua richiesta di acquisto {record}",
+        "confirmed": "{supplier} ha confermato {record}: tutto come richiesto",
+        "changesProposed": "{supplier} chiede modifiche a {record}: accettale o rifiutale",
+        "declined": "{supplier} non accetta {record}: cambialo e invialo di nuovo, oppure annullalo"
       },
       "claims": {
         "credit": "{supplier} accetta il reclamo {record}: arriva una nota di credito",

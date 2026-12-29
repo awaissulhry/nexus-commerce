@@ -438,6 +438,7 @@
       "QUOTE_APPROVAL.PENDING": "Quote {number} for {customer} waits for an approval: {reasons}.",
       "QUOTE_APPROVAL.blocks": "It cannot be sent to the customer until it is decided.",
       "PO_PROPOSAL.CHANGES_PROPOSED": "{supplier} proposed changes to purchase order {number}: accept or refuse them.",
+      "PO_PROPOSAL.DECLINED": "{supplier} does not accept purchase order {number}: change it and send it again, or cancel it.",
       "PO_PROPOSAL.blocks": "Receiving and a new link wait for your answer.",
       "PO_NOT_CONFIRMED.DAYS_one": "Purchase order {number} to {supplier} is not confirmed {count} day after it was sent.",
       "PO_NOT_CONFIRMED.DAYS_other": "Purchase order {number} to {supplier} is not confirmed {count} days after it was sent.",

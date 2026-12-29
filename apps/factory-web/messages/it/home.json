@@ -438,6 +438,7 @@
       "QUOTE_APPROVAL.PENDING": "L'offerta {number} per {customer} aspetta un'approvazione: {reasons}.",
       "QUOTE_APPROVAL.blocks": "Non può essere inviata al cliente finché non è decisa.",
       "PO_PROPOSAL.CHANGES_PROPOSED": "{supplier} ha proposto modifiche all'ordine d'acquisto {number}: accettale o rifiutale.",
+      "PO_PROPOSAL.DECLINED": "{supplier} non accetta l'ordine d'acquisto {number}: cambialo e invialo di nuovo, oppure annullalo.",
       "PO_PROPOSAL.blocks": "Il ricevimento e un nuovo link aspettano la tua risposta.",
       "PO_NOT_CONFIRMED.DAYS_one": "L'ordine d'acquisto {number} a {supplier} non è confermato {count} giorno dopo l'invio.",
       "PO_NOT_CONFIRMED.DAYS_other": "L'ordine d'acquisto {number} a {supplier} non è confermato {count} giorni dopo l'invio.",

@@ -20,6 +20,9 @@ import { partnerViewOf, viewFits } from '../search/partner/views'
 import { isPartnerKind, partnerKindsOf, type PartnerKind } from '@nexus/factory-domain/auth/partners/kinds'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import type { PartnerReader } from '../search/partner/view'
+import { eventFor } from '@nexus/factory-domain/events/define'
+import { events as notificationEvents } from '@nexus/factory-domain/notifications/events'
+import { settleNotifications } from '../notifications/store'
 import { databaseNow } from '../audit/security-events/record' // pg-fx2: a read mark's time is never ahead of the database's
 import { orderWallFilter, orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
 import { firstDayOf, NOTHING_READ, placesOf, readsNothing, waitingFrom, type Place } from './first-day'
@@ -65,6 +68,8 @@ export interface Reading {
   readonly firstNewMessageId: string | null
 }
 
+const notificationCreated = notificationEvents.find((event) => event.type === 'notification.created')!
+
 type Reader = FactoryClient | CommandTx
 type Who = { readonly userId: string; readonly office: boolean }
 
@@ -86,6 +91,13 @@ async function markOf(client: Reader, threadId: string, userId: string): Promise
   // The message read last, by its own read (no relation select: the partner role reads only the message columns it holds).
   const message = await client.message.findFirst({ where: { id: mark.lastReadMessageId }, select: { at: true } })
   return { ...mark, lastReadMessage: message }
+}
+
+/** Whether an office person's mark stands at this message already, or after it. */
+export async function hasRead(client: Reader, threadId: string, userId: string, message: Place): Promise<boolean> {
+  const mark = await markOf(client, threadId, userId)
+  if (!mark?.lastReadMessage) return false
+  return mark.lastReadMessage.at > message.at || (mark.lastReadMessage.at.getTime() === message.at.getTime() && mark.lastReadMessageId >= message.id)
 }
 
 /** What is new to the person after a message (at, id), in the feed's order; the office leaves out its own. No message read yet: what came since `after.since`, and what waits for our answer (./first-day.ts; no `waits`: nobody does). */
@@ -177,6 +189,21 @@ export async function readOwnMessage(
 }
 // ---- end pg-s1 S1.4
 
+/**
+ * A mention of the person that they read where it stands waits for them no more: it leaves their bell and their Today, as their own "done" would take
+ * it. "Read" is the mark, which moves when the chat was seen, never the opening of a page. Their other screens read their bell again.
+ */
+async function mentionsRead(tools: Pick<CommandTools, 'tx' | 'now' | 'audit' | 'emit'>, thread: { readonly id: string; readonly companyId: string | null; readonly siteId: string | null; readonly recordType: string; readonly recordId: string }, userId: string, upTo: Place): Promise<void> {
+  const open = await tools.tx.notification.findMany({ where: { userId, partyId: null, category: 'MENTION', doneAt: null, recordType: thread.recordType, recordId: thread.recordId }, select: { id: true, params: true }, take: 1000 })
+  const noticeOf = new Map(open.flatMap((row) => { const id = (row.params as { messageId?: unknown } | null)?.messageId; return typeof id === 'string' ? [[id, row.id] as const] : [] }))
+  if (noticeOf.size === 0) return
+  const read = await tools.tx.message.findMany({ where: { id: { in: [...noticeOf.keys()] }, threadId: thread.id, OR: [{ at: { lt: upTo.at } }, { at: upTo.at, id: { lte: upTo.id } }] }, select: { id: true } })
+  const settled = await settleNotifications(tools.tx, read.map((message) => noticeOf.get(message.id)!), tools.now)
+  if (settled === 0) return
+  tools.audit({ action: 'notifications.readInChat', recordType: 'Thread', recordId: thread.id, companyId: thread.companyId, siteId: thread.siteId, after: { settled } })
+  tools.emit(eventFor(notificationCreated, { subject: thread.id, companyId: thread.companyId, siteId: thread.siteId, payload: { sourceEventId: thread.id, sourceType: 'threads.markRead', count: settled } }))
+}
+
 const THREAD_SCOPE = { id: true, companyId: true, siteId: true, partyId: true, recordType: true, recordId: true } as const satisfies Prisma.ThreadSelect
 
 // ---- B-CP-071 residual (customer page lead addition 5; PA1's known residual): a portal person's unread read counts only the records
@@ -255,6 +282,7 @@ export async function markThreadRead(caller: CommandCaller, record: RecordRef, b
     const ahead = !mark?.lastReadMessage || mark.lastReadMessage.at < target.at || (mark.lastReadMessage.at.getTime() === target.at.getTime() && mark.lastReadMessageId < target.id)
     const move = () => command(caller, { name: 'threads.markRead', idempotencyKey, input: { recordType: record.type, recordId: record.id, messageId: target.id } }, async (tools) => {
       const moved = await moveMark(tools, found.thread, who, target, true)
+      if (who.office) await mentionsRead(tools, found.thread, who.userId, target)
       // The person's other page was a moment earlier: the mark stands there already, which is no error of this one.
       if (!moved) tools.audit({ action: 'threads.markRead', recordType: 'Thread', recordId: found.thread.id, companyId: found.thread.companyId, siteId: found.thread.siteId, after: { moved: 'ALREADY' } })
       return { moved }

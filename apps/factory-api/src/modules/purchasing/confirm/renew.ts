@@ -117,7 +117,12 @@ export async function renewConfirmLink(email: EmailRuntime, request: FastifyRequ
         if (live.some((row) => linkState(row, tools.now) === 'LIVE')) throw new InvalidStateError('The order has a live link already.', 'L’ordine ha già un link valido.')
         const made = await insertConfirmLink(tools, minted, current, { email: to, terms, actorId: SYSTEM_ACTOR_ID })
         const queued = await queueLinkMail(tools, { orderId: current.id, sender: SYSTEM_SENDER, to, cc: [], subject: mail.subject, storedText: mail.stored, attachments: [fileId], locale: language })
-        await writeBuyerNote(tools, current.id, `The supplier asked for a new link: the old one had expired before it was answered. A new one went to ${to} (valid until ${businessDate(made.expiresAt, prepared.zone)}).`)
+        const until = businessDate(made.expiresAt, prepared.zone)
+        await writeBuyerNote(tools, current, (words) =>
+          words === 'it'
+            ? `Il fornitore ha chiesto un nuovo link: il vecchio era scaduto prima della risposta. Uno nuovo è partito da solo per ${to} (valido fino al ${until}).`
+            : `The supplier asked for a new link: the old one had expired before it was answered. A new one went to ${to} (valid until ${until}).`,
+        )
         tools.audit({ action: 'purchasing.renewLink', recordType: 'PurchaseOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { linkId: made.linkId, renewalOf: link.id, linkExpiresAt: toUtcIso(made.expiresAt), outboundId: queued.outbound.id, to } })
         tools.emit({ type: 'purchase_order.link_sent', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { purchaseOrderId: current.id, number: current.number, linkId: made.linkId, revokedLinkIds: [], outboundId: queued.outbound.id } })
         return { outboundId: queued.outbound.id }

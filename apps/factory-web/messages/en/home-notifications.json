@@ -423,7 +423,10 @@
       },
       "purchasing": {
         "requestOrdered": "Your request to buy {record} was put on purchase order {title}",
-        "requestRefused": "{actor} refused your request to buy {record}"
+        "requestRefused": "{actor} refused your request to buy {record}",
+        "confirmed": "{supplier} confirmed {record}: everything as asked",
+        "changesProposed": "{supplier} asks for changes to {record}: accept or refuse them",
+        "declined": "{supplier} does not accept {record}: change it and send it again, or cancel it"
       },
       "claims": {
         "credit": "{supplier} says yes to claim {record}: a credit note comes",
