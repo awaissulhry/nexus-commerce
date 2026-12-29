@@ -218,8 +218,9 @@
 .fw-om-pc-w { display: none; }
 .fw-om-pcr.is-hd { display: none; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); padding: 0 var(--nds-space-2) var(--nds-space-6); border-bottom: 1px solid var(--nds-border); }
 .fw-om-pcr.is-tot { font-weight: var(--nds-font-weight-bold); border-bottom: 0; border-top: 1px solid var(--nds-border); }
-@container ompcl (min-width: 600px) {
-  .fw-om-pcr, .fw-om-pcr.is-hd { grid-template-columns: minmax(0, 1.5fr) 64px 140px 140px minmax(0, 1fr) 150px; grid-template-areas: none; }
+/* Six columns from the room that holds each one's own words ("≠ Diverso", "Verifica"); under it the lines stand as on a phone. */
+@container ompcl (min-width: 700px) {
+  .fw-om-pcr, .fw-om-pcr.is-hd { grid-template-columns: minmax(0, 1.5fr) 56px minmax(0, 130px) minmax(0, 130px) minmax(88px, 1fr) minmax(0, 140px); grid-template-areas: none; }
   .fw-om-pcr.is-hd { display: grid; }
   .fw-om-pcr > div { grid-area: auto; }
   .fw-om-pc-o { display: none; }

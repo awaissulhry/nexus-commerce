@@ -82,7 +82,7 @@ import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordT
 // B-TH-256: what points at the order (complaints, returns, planning's re-promises, the gates' refusals).
 import { useOrderLinks } from './links/use-order-links'
 import { useDeliverTo } from './overview/use-deliver-to' // owr-s2-7 step 1
-import { useMockupPages } from './overview/use-mockup-pages' // owr-s2-7: the mockup viewer's read, made here (check-view-boundaries)
+import { mayReadPlaces, useMockupPages } from './overview/use-mockup-pages' // owr-s2-7: the mockup viewer's read, made here (check-view-boundaries)
 import { forgetRecord } from '../../../../lib/record-picture/cache' // owr-buildc-f5f6s (row 21): the order's picture read again after a mockup is on
 import { mayAskProof, proofLinesOf } from './proof/model' // owr-s3-asks
 import { ProofAskWindow } from './proof/ProofAsk' // owr-s3-asks
@@ -648,7 +648,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // owr-s2-4 O7 (moved by owr-s2-7: a view fetches nothing): the Overview's design pages — S3's print read and the drawn pages.
   // owr-s2-42 item 5: Production's "What we make it to" draws the same design pages (the same read, no new one).
   // owr-s1-32 (the full list's row 2): read on Files too — its viewer offers "Zoom…" on a line's design page (the same read, the same rights).
-  const mockupPages = useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production' || tab === 'files')
+  const mockupPages = useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production' || tab === 'files', mayReadPlaces(session.permissions))
   const [zoomAt, setZoomAt] = useState<string | null>(null) // owr-s1-32: the design page "Zoom…" opened from the file viewer
   linksAgain.current = () => links.actions.onRetry?.() // F-OS-303
 
