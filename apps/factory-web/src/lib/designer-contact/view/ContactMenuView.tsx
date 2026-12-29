@@ -55,6 +55,8 @@ export function ContactMenuView({ model, onOpen, onChange }: { readonly model: C
   if (!model.mayChange) return <ContactChip step={form.step} />
   const Icon = ICON[form.step]
   const busy = model.state === 'saving' || model.state === 'reading'
+  // Nothing is switched off while it reads or saves: a part that is switched off loses the focus, and then Esc closes nothing. A pick waits its turn.
+  const pick = (next: Partial<ContactForm>) => (busy ? undefined : onChange(next))
   const title = t('menu.title', words)
   return (
     <DetailPopover
@@ -77,7 +79,7 @@ export function ContactMenuView({ model, onOpen, onChange }: { readonly model: C
         <p className="fw-dc-title">{title}</p>
         <div className="fw-dc-steps" role="radiogroup" aria-label={title}>
           {STEPS.map((step) => (
-            <RadioCard key={step} name={name} value={step} checked={form.step === step} selected={form.step === step} disabled={busy} title={t(`step.${step}.title`)} description={t(`step.${step}.says`, words)} onChange={() => onChange({ step })} />
+            <RadioCard key={step} name={name} value={step} checked={form.step === step} selected={form.step === step} title={t(`step.${step}.title`)} description={t(`step.${step}.says`, words)} onChange={() => pick({ step })} />
           ))}
         </div>
         {model.onOrder ? (
@@ -88,8 +90,8 @@ export function ContactMenuView({ model, onOpen, onChange }: { readonly model: C
               wrap
               ariaLabel={t('menu.for')}
               value={form.scope}
-              disabled={busy}
-              onChange={(scope) => onChange({ scope: scope === 'all' ? 'all' : 'order' })}
+             
+              onChange={(scope) => pick({ scope: scope === 'all' ? 'all' : 'order' })}
               options={[
                 { value: 'order', label: t('scope.order') },
                 { value: 'all', label: t('scope.all', words) },
@@ -102,14 +104,14 @@ export function ContactMenuView({ model, onOpen, onChange }: { readonly model: C
             <label className="fw-dc-key" htmlFor={`${name}-until`}>
               {t('menu.until')}
             </label>
-            <Select id={`${name}-until`} size="sm" value={form.until} disabled={busy} onChange={(event) => onChange({ until: event.currentTarget.value as ContactUntil })}>
+            <Select id={`${name}-until`} size="sm" value={form.until} onChange={(event) => pick({ until: event.currentTarget.value as ContactUntil })}>
               {untilsOf(form.scope, model.approved).map((until) => (
                 <option key={until} value={until}>
                   {t(`until.${until}`)}
                 </option>
               ))}
             </Select>
-            {form.until === 'DAY' ? <DateField size="sm" value={form.day} min={model.today} locale={locale === 'it' ? 'it-IT' : 'en-GB'} ariaLabel={t('until.day')} placeholder={t('until.day')} disabled={busy} onChange={(day) => onChange({ day })} /> : null}
+            {form.until === 'DAY' ? <DateField size="sm" value={form.day} min={model.today} locale={locale === 'it' ? 'it-IT' : 'en-GB'} ariaLabel={t('until.day')} placeholder={t('until.day')} onChange={(day) => pick({ day })} /> : null}
           </div>
         )}
         {form.until === 'DAY' && form.step !== 'NONE' && form.day === '' ? <p className="fw-dc-note">{t('until.pick')}</p> : null}

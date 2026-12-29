@@ -5,6 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import { useBackClosesWindow } from '../window-shell/back-closes'
 import { WindowHelpContext } from '../window-shell/window-help'
 import { windowIconOf } from '../window-shell/window-icons'
+import { useWayBack } from './window-opener'
 import { useStoreAddresses } from '../store-address/StoreImage' // PR-14 (OFF-08 fix 1)
 import {
   ActionConfirm as DsActionConfirm,
@@ -135,6 +136,7 @@ export const Modal = ({ icon, tone, title, width, help = true, ...props }: Modal
   const Help = useContext(WindowHelpContext)
   // owr-b-60 (FINISH row 3; P nav.js:7): with a window open, the browser's Back (a phone's swipe) closes it first
   useBackClosesWindow(props.open, props.onClose)
+  const wayBack = useWayBack(props.open)
   // owr-b-63 (FINISH row 5; P ui.js:282-285 round 36): a window that names no icon takes the one its title's words give (the design's
   // table, else info); `icon={null}` and a floor window (`fw-floor…`, the design's plain floor head) keep no tile
   const auto = icon === undefined && typeof title === 'string' && !/\bfw-floor/.test(props.className ?? '') ? windowIconOf(title) : null
@@ -142,6 +144,7 @@ export const Modal = ({ icon, tone, title, width, help = true, ...props }: Modal
   return (
   <DsModal
     {...props}
+    returnFocusTo={props.returnFocusTo ?? wayBack}
     className={classWithWidth(props.className, width)}
     {...(Help && help ? { headerActions: <>{props.headerActions}<Help close={props.onClose} /></> } : {})}
     title={tile && title != null ? (
@@ -158,7 +161,8 @@ export const Modal = ({ icon, tone, title, width, help = true, ...props }: Modal
 // owr-b-60 (FINISH row 3): every kind of window closes on the browser's Back first, not only Modal
 export const DetailModal: typeof DsDetailModal = (props) => {
   useBackClosesWindow(props.open, props.onClose)
-  return <DsDetailModal {...props} labels={own(useDsWords().detail, props.labels)} />
+  const wayBack = useWayBack(props.open)
+  return <DsDetailModal {...props} returnFocusTo={props.returnFocusTo ?? wayBack} labels={own(useDsWords().detail, props.labels)} />
 }
 export const StepUpModal: typeof DsStepUpModal = (props) => {
   useBackClosesWindow(props.open, props.onClose)
@@ -166,8 +170,9 @@ export const StepUpModal: typeof DsStepUpModal = (props) => {
 }
 export const ReviewChangesModal: typeof DsReviewChangesModal = (props) => {
   useBackClosesWindow(props.open, props.onClose)
+  const wayBack = useWayBack(props.open)
   const ds = useDsWords()
-  return <DsReviewChangesModal {...props} doneVerb={props.doneVerb ?? ds.reviewDoneVerb} labels={own(ds.review, props.labels)} />
+  return <DsReviewChangesModal {...props} returnFocusTo={props.returnFocusTo ?? wayBack} doneVerb={props.doneVerb ?? ds.reviewDoneVerb} labels={own(ds.review, props.labels)} />
 }
 export const ReviewChangesPanel: typeof DsReviewChangesPanel = (props) => <DsReviewChangesPanel {...props} labels={own(useDsWords().review, props.labels)} />
 export const ActionConfirm: typeof DsActionConfirm = (props) => {
