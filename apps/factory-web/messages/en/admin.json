@@ -1539,6 +1539,7 @@
     }
   },
   "device": {
+    "siteUnread": "The site and the stations could not be read. Load the page again.",
     "tab": {
       "binding": "Station & mode",
       "status": "Status"

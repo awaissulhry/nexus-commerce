@@ -102,6 +102,7 @@
     "more": "More"
   },
   "list": {
+    "reductionsUnread": "The requests to make fewer pieces could not be read. Some may wait for your decision. Try again.",
     "tableLabel": "Scrap and rework",
     "search": "Search work order, bundle, reason or lot",
     "viewLabel": "Rows",
@@ -164,6 +165,7 @@
     "currency": "Currency"
   },
   "held": {
+    "reductionUnread": "What waits for a decision could not be read. Try again.",
     "permission": "This needs the right “{right}”.",
     "busy": "Working…",
     "loading": "Still loading",

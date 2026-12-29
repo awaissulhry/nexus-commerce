@@ -165,6 +165,7 @@
     "team": "Squadra"
   },
   "day": {
+    "correctionsUnread": "Non è stato possibile leggere le correzioni di questo giorno. Potrebbero essercene. Riprova.",
     "absences": "Assenza",
     "accept": "Accetta con una nota",
     "anomalies": "Anomalie",
@@ -544,6 +545,7 @@
     "lead": "I capi squadra confermano i giorni, non le ore: le ore restano a HR"
   },
   "problem": {
+    "listsUnread": "Non è stato possibile leggere le squadre, le linee o i codici di assenza: le scelte non sono complete. Ricarica la pagina.",
     "conflict": "Qualcuno l'ha cambiato nel frattempo: è stato riletto, riprova.",
     "forbidden": "Non puoi aprire questa pagina",
     "invalid": "Non si può salvare così.",

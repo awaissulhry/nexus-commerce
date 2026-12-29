@@ -102,6 +102,7 @@
     "more": "Altro"
   },
   "list": {
+    "reductionsUnread": "Non è stato possibile leggere le richieste di fare meno capi. Qualcuna potrebbe aspettare la tua decisione. Riprova.",
     "tableLabel": "Scarti e rilavorazioni",
     "search": "Cerca ordine, fascio, motivo o lotto",
     "viewLabel": "Righe",
@@ -164,6 +165,7 @@
     "currency": "Valuta"
   },
   "held": {
+    "reductionUnread": "Non è stato possibile leggere cosa aspetta una decisione. Riprova.",
     "permission": "Serve il permesso «{right}».",
     "busy": "In corso…",
     "loading": "Ancora in caricamento",

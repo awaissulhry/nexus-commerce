@@ -431,8 +431,13 @@ function Container({ returnId }: { returnId: string }) {
     const draft = { ...BLANK_REPAIR, returnLineId: lineId }
     const model: NewRepairModel = { draft, fromLine: { returnNumber: current.number, seq: line.seq, garment: garmentOf(line) }, customers: { items: [], problem: null }, preview: null, previewing: true, showProblems: false, busy: false, problem: null, today }
     setNewRepair(model)
+    await lookUpRepair(draft)
+  }
+  const lookUpRepair = async (draft: NewRepairModel['draft']) => {
+    const current = latest.current
+    if (!current) return
     const preview = await previewRepair(api, newRepairBody(draft, current.companyId)).catch(() => null)
-    setNewRepair((open) => (open ? { ...open, preview, previewing: false } : open))
+    setNewRepair((open) => (open ? { ...open, preview, previewing: false, previewUnread: !preview } : open))
   }
   // The preview again while the dialog's words change (debounced): its problems stay true to what would be sent.
   const repairDraftKey = newRepair ? JSON.stringify(newRepair.draft) : ''
@@ -443,8 +448,8 @@ function Container({ returnId }: { returnId: string }) {
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       previewRepair(api, body, controller.signal)
-        .then((preview) => setNewRepair((open) => (open ? { ...open, preview, previewing: false } : open)))
-        .catch(() => undefined)
+        .then((preview) => setNewRepair((open) => (open ? { ...open, preview, previewing: false, previewUnread: false } : open)))
+        .catch(() => !controller.signal.aborted && setNewRepair((open) => (open ? { ...open, preview: null, previewing: false, previewUnread: true } : open)))
     }, 400)
     return () => {
       window.clearTimeout(timer)
@@ -609,6 +614,7 @@ function Container({ returnId }: { returnId: string }) {
         onWhichAgain: which.onWhichAgain,
         onMakeRepair: (lineId) => void openRepair(lineId),
         onNewRepairDraft: (patch) => setNewRepair((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current)),
+        onNewRepairLookUp: () => newRepair && void lookUpRepair(newRepair.draft),
         onNewRepairSubmit: () => void submitRepair(),
         onNewRepairClose: () => setNewRepair(null),
         onCloseOpen: () => {

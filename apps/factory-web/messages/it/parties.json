@@ -788,6 +788,7 @@
     "right": "Serve il permesso {right}."
   },
   "new": {
+    "conflictUnread": "Il codice o il numero fiscale è già usato. Non è stato possibile leggere quale dei due. Non è stato salvato niente. Riprova.",
     "who": "Chi sono",
     "tax": "Dati fiscali (facoltativi)",
     "noTax": "Ancora nessun dato fiscale",

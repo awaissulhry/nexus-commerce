@@ -15,6 +15,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { LiveState } from '../../_shared/hooks'
 import type { Replacement } from '../../cutting/api'
 import type { OverLimitAnswer, ScrapRow, ScrapTiles } from '../api'
+import { Unread } from '../../../_shared/Unread'
 import {
   APPROVAL_TONE,
   approvable,
@@ -73,6 +74,8 @@ export interface ScrapModel {
   readonly tiles: ScrapTiles | null
   /** The open lower-quantity requests (their version and who asked). */
   readonly reductions: readonly Replacement[]
+  /** They could not be read: a row must not say that nothing waits on it. */
+  readonly reductionsUnread?: boolean
   readonly asOf: string | null
   readonly live: LiveState
   readonly updates: number
@@ -212,6 +215,8 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
           }
         />
       )}
+
+      {model.reductionsUnread && <Unread title={t('list.reductionsUnread')} onRetry={actions?.onRetry} />}
 
       <section aria-label={t('tiles.label')}>
         <MetricStrip

@@ -13,6 +13,7 @@ import { RecordProblem, RecordSkeleton, Section } from '../../../_shared/parts'
 import { COMPLAINT_SEVERITIES, OFFICE_CHANNELS, type Complaint, type ComplaintAction, type ComplaintLinkType, type OfficeChannel } from '../../api'
 import { answerDueWords, capaWords, dayAt, evidenceHref, garmentWords, LINK_TYPES, linkSaveHeld, linksHeld, linkTypeHeld, linkTypeKey, personName, primaryAction, recordHref, stepOf, unlinkHeld } from '../../model'
 import { AcknowledgeDialog, CategoryTag, ComplaintsMessages, DueText, InstantText, say, SeverityTag, StatusPill, useWords } from '../../view/parts'
+import { Unread } from '../../../../_shared/Unread'
 import { TriageModal } from '../../view/TriageModal'
 import type { ComplaintRecordActions, ComplaintRecordModel, FactsDraft, RecordDialog, RecordTab } from '../view-model'
 import { AnswerTab, InvestigationTab, SendBody, sendReviewHeld } from './AnswerTabs'
@@ -273,8 +274,10 @@ function ComplaintTab({ model, actions, held, run }: { model: ComplaintRecordMod
           >
             {edit ? <FactsForm model={model} actions={actions} /> : <p className="fw-cmp-words">{complaint.description}</p>}
           </Section>
-          <Section id="cmp-photos" title={t('photos.title', { count: model.photos.length })} sub={model.can.filesRead ? undefined : t('photos.noRight')}>
-            {model.photos.length === 0 ? (
+          <Section id="cmp-photos" title={model.photosUnread ? t('photos.titleUnread') : t('photos.title', { count: model.photos.length })} sub={model.can.filesRead ? undefined : t('photos.noRight')}>
+            {model.photosUnread ? (
+              <Unread title={t('photos.listUnread')} onRetry={actions?.onPhotosRetry} />
+            ) : model.photos.length === 0 ? (
               <p className="fw-q-hint">{t('photos.none')}</p>
             ) : (
               <div className="fw-cmp-photos" role="list" aria-label={t('photos.label', { count: model.photos.length })}>

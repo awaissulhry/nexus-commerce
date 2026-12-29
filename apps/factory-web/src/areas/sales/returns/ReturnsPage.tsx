@@ -271,9 +271,9 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
     setNewRepair({ ...current, previewing: true })
     try {
       const preview = await previewRepair(api, newRepairBody(current.draft, companyId))
-      setNewRepair((latest) => (latest ? { ...latest, preview, previewing: false, draft: preview.draft && !latest.draft.partyId ? { ...latest.draft, partyId: preview.draft.partyId } : latest.draft } : latest))
+      setNewRepair((latest) => (latest ? { ...latest, preview, previewing: false, previewUnread: false, draft: preview.draft && !latest.draft.partyId ? { ...latest.draft, partyId: preview.draft.partyId } : latest.draft } : latest))
     } catch {
-      setNewRepair((latest) => (latest ? { ...latest, previewing: false } : latest))
+      setNewRepair((latest) => (latest ? { ...latest, preview: null, previewing: false, previewUnread: true } : latest))
     }
   }, [api, companyId, newRepair])
 
@@ -285,8 +285,8 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       previewRepair(api, body, controller.signal)
-        .then((preview) => setNewRepair((latest) => (latest ? { ...latest, preview } : latest)))
-        .catch(() => undefined)
+        .then((preview) => setNewRepair((latest) => (latest ? { ...latest, preview, previewUnread: false } : latest)))
+        .catch(() => !controller.signal.aborted && setNewRepair((latest) => (latest ? { ...latest, preview: null, previewUnread: true } : latest)))
     }, 500)
     return () => {
       window.clearTimeout(timer)
