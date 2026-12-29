@@ -560,6 +560,7 @@ export function Composer(props: ComposerProps) {
               )}
             </p>
           )}
+          {context.byMailOnly && <p className="fw-rt-cx-line">{t(context.byMailOnly.before ? 'byMail.before' : 'byMail.line')}</p>}
           {/* The designer's wall: that these words wait for the office is said in words; every other reader is the box itself. */}
           {passOn && <p className="fw-rt-cx-line">{wall('composer.hint', { customer: party })}</p>}
           {draft.ask && <p className="fw-rt-cx-line">{t('ask.hint')}</p>}

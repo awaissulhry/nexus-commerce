@@ -17,7 +17,8 @@ import { contentWalledFor } from '../files/content-wall'
 import { knownContentOf, OWN_FILE, wordFor } from '../files/known-content'
 import { partyReaders } from '../portal/tasks/people'
 import type { MessageView, ThreadView } from './contract'
-import { designerStepOf, mayOnThread, mayShare, notShareableRefusal, wallScopeOf, type WallScope } from './records'
+import { writtenByMailOnly } from '@nexus/factory-domain/threads/by-mail-only'
+import { byMailOnlyRefusal, designerStepOf, mayOnThread, mayShare, notShareableRefusal, wallScopeOf, type WallScope } from './records'
 import { writePlaceOf } from './records' // B-SA-048
 import { openedRecord } from './office-record'
 import { answersTalkBefore } from './talk-before'
@@ -264,6 +265,7 @@ async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, given: R
   if (!mayOnThread(actor, THREADS_READ, record.type, scope) || !on) throw new NotFoundError('Record not found.')
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()
   if (!mayShare(record.type)) throw notShareableRefusal()
+  if (writtenByMailOnly(record.type)) throw byMailOnlyRefusal()
   assertTellsCustomer(context, record.type, scope) // a factory designer writes to the office; the office writes to the customer
   if (scope.partyId === null) throw replyRefusal('NO_PARTY')
   if (existing && existing.status !== 'OPEN') throw replyRefusal('CLOSED')

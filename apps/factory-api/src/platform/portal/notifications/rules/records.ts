@@ -440,7 +440,8 @@ async function chatDrafts(
   // serves (its Party record is tenant-wide) — tells the party's people too: one draft per company whose portal they may use (the
   // fan-out tells each person once, under the first). The party is the thread's, never the event's (W06).
   // Only a record the customer opens in its portal (its partner view: the account itself): a company-less thread of a record with
-  // no portal page (a rider's measurements) stays news for the office alone.
+  // no portal page (a rider's measurements: data about one person's body, which the portal has no right for) stays news for the office
+  // alone; what the office writes to the customer there goes by e-mail, to a person it chooses (factory-domain portal/records).
   if (!thread.companyId && !partnerViewOf(thread.recordType)) return []
   if (thread.recordType === 'SupplierClaim') {
     // A draft or a cancelled claim does not exist for the supplier (factory-domain purchasing/claims/portal): what we write on it opens nothing there.
