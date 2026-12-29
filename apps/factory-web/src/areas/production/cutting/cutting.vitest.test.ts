@@ -21,7 +21,7 @@ import {
   piecesMatrix,
   recutEntries,
   recutHeld,
-  romeDayStart,
+  pageDayStart,
   ticketsHeld,
   tileValue,
   usedText,
@@ -82,10 +82,10 @@ describe('the cutting office: address, tiles, states', () => {
   })
 
   it('the start of the day in Rome, summer and winter', () => {
-    expect(romeDayStart(new Date('2026-10-30T09:00:00Z')).toISOString()).toBe('2026-10-29T23:00:00.000Z')
+    expect(pageDayStart(new Date('2026-10-30T09:00:00Z')).toISOString()).toBe('2026-10-29T23:00:00.000Z')
     // 23:30 on 15 July in Rome is still the 15th; 00:30 is the 16th.
-    expect(romeDayStart(new Date('2026-07-15T21:30:00Z')).toISOString()).toBe('2026-07-14T22:00:00.000Z')
-    expect(romeDayStart(new Date('2026-07-15T22:30:00Z')).toISOString()).toBe('2026-07-15T22:00:00.000Z')
+    expect(pageDayStart(new Date('2026-07-15T21:30:00Z')).toISOString()).toBe('2026-07-14T22:00:00.000Z')
+    expect(pageDayStart(new Date('2026-07-15T22:30:00Z')).toISOString()).toBe('2026-07-15T22:00:00.000Z')
   })
 })
 

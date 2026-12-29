@@ -3,7 +3,7 @@ import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors
 import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { withActions } from '@nexus/factory-domain/insights/actions'
-import { matchesScope, sourcesFor, type AttentionItem, type Viewer } from '@nexus/factory-domain/insights/attention'
+import { matchesScope, sourcesFor, type AttentionItem } from '@nexus/factory-domain/insights/attention'
 import { attentionFor } from '@nexus/factory-domain/insights/present'
 import { supervisorMarkOf, type SupervisorMark } from '@nexus/factory-domain/production-brand/supervisor'
 import { OPEN_STATUSES, type WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
@@ -14,7 +14,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { readActions, storedOf } from '../../insights/actions-store'
 import { portalChangeRequests } from '../../insights/sources/portal-change-requests'
-import { viewerOf } from '../../insights/viewer'
+import { viewerOf, type OfficeViewer } from '../../insights/viewer'
 import { gateHoldsOf } from '../../planning/schedule/gates'
 import { LIVE_EVENTS as REQUEST_LIVE_EVENTS } from '../../sales/change-requests/store'
 import { workOrderCustomerUrgency } from '../brand/urgency-of'
@@ -143,7 +143,7 @@ async function ordersSupervisedBy(db: Reader, orders: readonly { readonly orderI
  * source read in full, matched to the reader, inside the page's site, done and snoozed rows left out). None when the reader cannot
  * see that source at all (no orders.view anywhere).
  */
-async function requestsToAnswer(caller: CommandCaller, viewer: Viewer, scope: { readonly site: { readonly id: string; readonly companyId: string } | null; readonly partyId: string | undefined }): Promise<AttentionItem[]> {
+async function requestsToAnswer(caller: CommandCaller, viewer: OfficeViewer, scope: { readonly site: { readonly id: string; readonly companyId: string } | null; readonly partyId: string | undefined }): Promise<AttentionItem[]> {
   if (!sourcesFor(viewer.actor).includes('ORDER_CHANGE_REQUEST')) return []
   const answer = await portalChangeRequests({ caller, viewer, all: true })
   const rows = attentionFor(viewer, answer.candidates).filter((item) => matchesScope(item, { site: scope.site }) && (scope.partyId === undefined || item.partyId === scope.partyId))
@@ -159,7 +159,7 @@ export async function productionOverview(caller: CommandCaller, query: OverviewQ
   if (query.partyId && !can(actor, WORKORDERS_VIEW, { partyId: query.partyId })) throw new NotFoundError('Customer not found.')
   const after = decodeCursor('risk', query.cursor)
   const now = serverClock.now()
-  const viewer = viewerOf(caller)
+  const viewer = await viewerOf(caller)
   const siteId = query.siteId
   const site = siteId ? await caller.withClient((db) => db.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true, timezone: true } })) : null
   if (siteId && !site) throw new NotFoundError('Site not found.')

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { PLANNING_MILESTONES_MANAGE, PLANNING_MILESTONES_OVERRIDE } from '@nexus/factory-domain/planning/milestones/permissions'
 import {
@@ -35,6 +35,8 @@ import { action, GATE_COLUMNS, lacking, namesOf, ORDER_COLUMNS, SYSTEM_PASSER, t
 import { portalOnParties } from '../../sales/sample-decisions/owner'
 // B-OP-043 (order page N6, lines-derived): the orders a shipment carries.
 import { orderIdsOfShipments, shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
+import { dayToSay, groupToday, zoneToSay } from '../../../core/today'
+import { companyZone } from '../../../core/zones'
 
 /**
  * Time & action's read model (B-W2b-263; design planning.milestones sec:gates, sec:calendar): the open sales orders the caller
@@ -203,6 +205,12 @@ export interface WorldContext {
   readonly now: Date
 }
 
+/** An order's milestones are said, and late, on the clock of its company. */
+export interface OrderClock {
+  readonly today: BusinessDate
+  readonly zone: string
+}
+
 /** One gate as the screens draw it, with what may happen now. */
 export function gateViewOf(
   gate: GateRow,
@@ -212,7 +220,8 @@ export function gateViewOf(
   names: ReadonlyMap<string, string>,
   facts: OrderFacts,
   world: WorldContext,
-  today: BusinessDate,
+  /** Its order's company: its day and its clock. */
+  { today, zone }: OrderClock,
 ): GateView {
   const kind = gate.kind as GateKind
   const gateFacts: GateFacts = {
@@ -239,7 +248,7 @@ export function gateViewOf(
     ownerId: gate.ownerId,
     makerId: gate.createdById,
     state: gateStateOf(gate),
-    passedOn: gate.passedAt ? businessDate(gate.passedAt) : null,
+    passedOn: gate.passedAt ? businessDate(gate.passedAt, zone) : null,
     passedAt: at(gate.passedAt),
     passedBy: byEvent ? null : person(gate.passedById),
     via: gate.passedAt === null ? null : byEvent ? (isSampleGate(kind) ? 'SAMPLE' : 'LOT') : 'OFFICE',
@@ -256,7 +265,7 @@ export function gateViewOf(
   }
 }
 
-function milestonesOf(order: OrderRow, gates: readonly GateView[], facts: OrderFacts, today: BusinessDate): MilestoneView[] {
+function milestonesOf(order: OrderRow, gates: readonly GateView[], facts: OrderFacts, { today, zone }: OrderClock): MilestoneView[] {
   const row = (id: string, kind: MilestoneKind, gate: GateView | null, target: BusinessDate | null, actual: BusinessDate | null): MilestoneView => ({
     id,
     kind,
@@ -274,8 +283,8 @@ function milestonesOf(order: OrderRow, gates: readonly GateView[], facts: OrderF
   const start = productionStartOf(facts.workOrders)
   const rows = [
     ...gates.map((gate) => row(`gate:${gate.id}`, 'GATE', gate, gate.targetDate, gate.passedOn)),
-    ...(start ? [row(`start:${order.id}`, 'START', null, start.firstBar ? businessDate(start.firstBar) : null, start.firstStart ? businessDate(start.firstStart) : null)] : []),
-    row(`ship:${order.id}`, 'SHIP', null, day(order.promiseDate), facts.shippedAt ? businessDate(facts.shippedAt) : null),
+    ...(start ? [row(`start:${order.id}`, 'START', null, start.firstBar ? businessDate(start.firstBar, zone) : null, start.firstStart ? businessDate(start.firstStart, zone) : null)] : []),
+    row(`ship:${order.id}`, 'SHIP', null, day(order.promiseDate), facts.shippedAt ? businessDate(facts.shippedAt, zone) : null),
   ]
   return rows.sort(milestoneOrder)
 }
@@ -291,7 +300,7 @@ export interface WorldOptions {
 
 /** The orders' gates, milestones and the tiles, as the page reads them (see above). */
 export async function readWorld(db: Reader, world: WorldContext, filter: WorldFilter, options: WorldOptions = {}): Promise<{ today: BusinessDate; timeZone: string; tiles: ReturnType<typeof tileCounts>; orders: OrderView[]; truncated: boolean }> {
-  const today = businessDate(world.now)
+  const days = await groupToday(db, world.now)
   const q = filter.q?.trim()
   const where: Prisma.SalesOrderWhereInput = {
     AND: [
@@ -320,9 +329,10 @@ export async function readWorld(db: Reader, world: WorldContext, filter: WorldFi
   const roundOf = new Map(rounds.map((row) => [row.id, { id: row.id, number: row.number, kind: row.kind, decision: row.decision, customerDecides: row.partyId !== null && theirs.has(row.partyId), cancelled: row.stage === 'CANCELLED' }]))
   const partyOf = new Map(parties.map((row) => [row.id, row]))
   const views: OrderView[] = orders.map((order) => {
+    const clock: OrderClock = { today: days.of(order.companyId), zone: days.zone(order.companyId) }
     const own = facts.get(order.id) ?? { workOrders: [], shippedAt: null, leather: 'NOT_RECEIVED' as const }
-    const gateViews = gates.filter((gate) => gate.salesOrderId === order.id).map((gate) => gateViewOf(gate, order, gate.sampleRoundId ? (roundOf.get(gate.sampleRoundId) ?? null) : null, names, own, world, today))
-    const milestones = milestonesOf(order, gateViews, own, today)
+    const gateViews = gates.filter((gate) => gate.salesOrderId === order.id).map((gate) => gateViewOf(gate, order, gate.sampleRoundId ? (roundOf.get(gate.sampleRoundId) ?? null) : null, names, own, world, clock))
+    const milestones = milestonesOf(order, gateViews, own, clock)
     const party = partyOf.get(order.partyId)
     const next = milestones.find((row) => row.state === 'WAITING' || row.state === 'TO_COME') ?? null
     return {
@@ -355,7 +365,7 @@ export async function readWorld(db: Reader, world: WorldContext, filter: WorldFi
   const under = views.map(asked).filter((entry) => entry.shown)
   const tiles = tileCounts(under.flatMap(({ order, gates: own }) => own.map((gate) => ({ salesOrderId: order.id, kind: gate.kind, state: gate.state, leather: gate.leather }))))
   const shown = under.filter((entry) => !tile || entry.gates.some((gate) => gate.state === 'WAITING' && tileOf(gate.kind, gate.leather) === tile)).map((entry) => entry.order)
-  return { today, timeZone: BUSINESS_TIME_ZONE, tiles, orders: shown.slice(0, GATE_LIMITS.orders), truncated: shown.length > GATE_LIMITS.orders || found.length > ORDERS_READ }
+  return { today: dayToSay(days, filter.companyId), timeZone: zoneToSay(days, filter.companyId), tiles, orders: shown.slice(0, GATE_LIMITS.orders), truncated: shown.length > GATE_LIMITS.orders || found.length > ORDERS_READ }
 }
 
 /** One gate's view after a write (its order's facts read again). */
@@ -368,7 +378,8 @@ export async function readGateView(db: Reader, world: WorldContext, gateId: stri
     namesOf(db, [gate.ownerId, gate.createdById, gate.passedById, gate.overriddenById]),
   ])
   const theirs = round?.partyId ? await portalOnParties(db, [round.partyId]) : new Set<string>() // B-PR-38
-  return gateViewOf(gate, order, round ? { id: round.id, number: round.number, kind: round.kind, decision: round.decision, customerDecides: round.partyId !== null && theirs.has(round.partyId), cancelled: round.stage === 'CANCELLED' } : null, names, facts.get(order.id) ?? { workOrders: [], shippedAt: null, leather: 'NOT_RECEIVED' }, world, businessDate(world.now))
+  const zone = await companyZone(db, order.companyId)
+  return gateViewOf(gate, order, round ? { id: round.id, number: round.number, kind: round.kind, decision: round.decision, customerDecides: round.partyId !== null && theirs.has(round.partyId), cancelled: round.stage === 'CANCELLED' } : null, names, facts.get(order.id) ?? { workOrders: [], shippedAt: null, leather: 'NOT_RECEIVED' }, world, { today: businessDate(world.now, zone), zone })
 }
 
 export { orderFactsOf }

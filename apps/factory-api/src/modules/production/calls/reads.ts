@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions' // N33
-import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CALLS_ANSWER, PRODUCTION_CALLS_VIEW } from '@nexus/factory-domain/production/calls/permissions'
 import { placeNamesOf, SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { CALL_LIMITS, callsByHour, median, OPEN_CALL_STATUSES, secondsOpen, stationCallState, type CallKind, type CallStatus, type CallTile, type CallView } from '@nexus/factory-domain/production/calls/rules'
@@ -15,6 +15,7 @@ import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/wh
 import { workOrderWhere } from '../work-orders/scope'
 import { assertMay, assertMayCall, callWall, contextOf, may, mayCall, officeOf, siteScopeOf, type CallContext } from './access'
 import { answeredOf, CALL_COLUMNS, callRecord, callViews, devicePlaceOf, FROM_ITS_STATION, ofLines, ofStations, readCall, senderOf, siteOf, type CallRow, type Reader } from './store'
+import { sitesToday, zoneToSay } from '../../../core/today'
 
 /**
  * The reads of help calls (B-W2b-35; MES-144, MES-145, MES-147; design production.calls SCR-142 "Call tiles", "Calls",
@@ -41,9 +42,9 @@ async function sitesInScope(db: Reader, context: CallContext, permission: typeof
   return (await db.site.findMany({ where: siteScopeOf(context, permission) as Prisma.SiteWhereInput, select: { id: true } })).map((site) => site.id)
 }
 
-/** The time zone of the days asked: the site's, else the business zone. */
+/** The clock of the days asked: the site's; without one, the one all plants share. */
 async function zoneOf(db: Reader, siteId: string | undefined): Promise<string> {
-  return siteId ? ((await siteOf(db, siteId))?.timezone ?? BUSINESS_TIME_ZONE) : BUSINESS_TIME_ZONE
+  return zoneToSay(await sitesToday(db, new Date()), siteId)
 }
 
 export interface ListQuery {

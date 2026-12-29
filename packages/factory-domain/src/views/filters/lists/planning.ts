@@ -291,7 +291,7 @@ export const MILESTONE_FILTERS = listFilters({
 })
 
 export interface MilestoneFacts {
-  readonly order: { readonly id: string; readonly customer: { readonly id: string } }
+  readonly order: { readonly id: string; readonly companyId: string; readonly customer: { readonly id: string } }
   readonly kind: string
   readonly gateKind: string | null
   readonly owner: { readonly id: string } | null

@@ -9,6 +9,7 @@ import { renderDocumentPdf } from '../../../platform/documents/pdf'
 import { userNames } from '../../people/employees/employees'
 import { settingsOf } from './lookup'
 import { classesOf, mediaOf, officeOf, operationsOf, readInstruction, readVersion, revisionsOf, statusOf, stepsOf, wordsOrNull, type Db } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * GET /production/instructions/:instructionId/versions/:versionId/sheet?language=it|en (B-W2b-214; PRD-117 "the PDF sheet";
@@ -30,13 +31,13 @@ export async function sheetPdf(caller: CommandCaller, instructionId: string, ver
     const settings = await settingsOf(db, { routingOperationId: null, operationId: instruction.operationId })
     const classes = await classesOf(db, settings.map((row) => row.machineClassId))
     const names = await userNames(db, [version.authorId, version.approvedById])
-    return { instruction, version, steps, media, operation, revision, settings, classes, names }
+    return { zone: await companyZone(client, instruction.companyId), instruction, version, steps, media, operation, revision, settings, classes, names }
   })
   const { instruction, version } = facts
   const composed = instructionSheetDocument({
     language,
     company: await companyLegalOf(caller, instruction.companyId),
-    printedOn: businessDate(serverClock.now()),
+    printedOn: businessDate(serverClock.now(), facts.zone),
     instruction: {
       number: instruction.number,
       operation: { code: facts.operation?.code ?? '', name: (facts.operation ? wordsIn(facts.operation.nameI18n, language)?.text : null) ?? facts.operation?.name ?? '' },
@@ -45,7 +46,7 @@ export async function sheetPdf(caller: CommandCaller, instructionId: string, ver
     version: {
       number: version.number,
       status: statusOf(version),
-      publishedOn: version.publishedAt ? businessDate(version.publishedAt) : null,
+      publishedOn: version.publishedAt ? businessDate(version.publishedAt, facts.zone) : null,
       authorName: facts.names.get(version.authorId) ?? null,
       approvedByName: version.approvedById ? (facts.names.get(version.approvedById) ?? null) : null,
       changeNote: version.changeNote,

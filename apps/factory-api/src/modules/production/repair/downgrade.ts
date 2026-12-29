@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_DOWNGRADE } from '@nexus/factory-domain/production/repair/permissions'
 import {
   DOWNGRADE_REASONS,
@@ -38,6 +38,8 @@ import { DOWNGRADE_COLUMNS, downgradesOfSource, lockDowngrade, readDowngrade, re
 import { movesOfDowngrades, originalAmong, originalMoveOf } from './downgrade-move'
 import { inWords } from '../settings/cutting-rules'
 import { customerOfRow, workOrderCustomers } from '../work-orders/customers' // F-PR-02
+import { onItsClock, sitesToday } from '../../../core/today'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Second quality instead of scrap (B-W2b-126; MES-133; design production.scrap pop:sc-downgrade "Downgrade to second quality":
@@ -245,7 +247,7 @@ export async function downgrade(caller: CommandCaller, body: DowngradeBody, idem
     // The garments into the place: one ADJUSTMENT naming the work order, valued as a finished garment is (its frozen standard),
     // posted before the row (B-W2b-219: the row names it).
     await lockReservations(tx, context.tenantId, [{ siteId: facts.workOrder.siteId, itemId, itemColourId: null }])
-    const cost = await standardCostFor(tx, facts.workOrder.companyId, itemId, businessDate(tools.now))
+    const cost = await standardCostFor(tx, facts.workOrder.companyId, itemId, await companyDay(tx, facts.workOrder.companyId, tools.now))
     const draft: MoveDraft = {
       siteId: facts.workOrder.siteId,
       reason: 'ADJUSTMENT',
@@ -381,23 +383,22 @@ export interface DowngradeQuery {
 export async function listDowngrades(caller: CommandCaller, query: DowngradeQuery) {
   const context = officeOf(caller)
   const asks = asksOf(actorOf(context), SCRAP_FILTERS, query.f) // N33
-  const today = businessDate(serverClock.now())
   // B-PR-05 (the brand wall): through the downgrade's cell's work order (company, site and customer); the garments count the same.
   const scope: Prisma.GarmentDowngradeWhereInput = {
     AND: [viaCell(actorOf(context), PRODUCTION_SCRAP_VIEW) as Prisma.GarmentDowngradeWhereInput, query.partyId ? { workOrderSize: { is: { workOrder: { is: { partyId: query.partyId } } } } } : {}],
   }
-  const listed: Prisma.GarmentDowngradeWhereInput = {
-    AND: [scope, query.siteId ? { siteId: query.siteId } : {}, query.workOrderId ? { workOrderId: query.workOrderId } : {}, query.from ? { createdAt: { gte: query.from } } : {}, query.to ? { createdAt: { lt: query.to } } : {}, secondWhere(withoutKind(asks), today) /* N33: the totals too */],
-  }
   return caller.withClient(async (db) => {
+    const today = await sitesToday(db, serverClock.now())
+    const listed: Prisma.GarmentDowngradeWhereInput = {
+      AND: [scope, query.siteId ? { siteId: query.siteId } : {}, query.workOrderId ? { workOrderId: query.workOrderId } : {}, query.from ? { createdAt: { gte: query.from } } : {}, query.to ? { createdAt: { lt: query.to } } : {}, secondWhere(withoutKind(asks), today) /* N33: the totals too */],
+    }
     const typed = await typedWhere(db, workOrderWhere(actorOf(context), PRODUCTION_SCRAP_VIEW), query.q) // N33: the rows and the totals
     const where: Prisma.GarmentDowngradeWhereInput = { AND: [listed, typed?.second ?? {}] }
     const rows = query.view ? [] : await db.garmentDowngrade.findMany({ where: { AND: [where, secondWhere(asks, today)] }, select: DOWNGRADE_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit })
-    const since = businessDayStart(today)
     const standing = (extra: Prisma.GarmentDowngradeWhereInput) => db.garmentDowngrade.aggregate({ where: { AND: [where, { voidedAt: null }, extra] }, _sum: { quantity: true } })
     return {
       downgrades: await downgradeViews(db, rows),
-      garments: { today: (await standing({ createdAt: { gte: since } }))._sum.quantity ?? 0, period: (await standing({}))._sum.quantity ?? 0 },
+      garments: { today: (await standing(onItsClock(today, (day, zone) => ({ createdAt: { gte: businessDayStart(day, zone) } }))))._sum.quantity ?? 0, period: (await standing({}))._sum.quantity ?? 0 },
     }
   })
 }

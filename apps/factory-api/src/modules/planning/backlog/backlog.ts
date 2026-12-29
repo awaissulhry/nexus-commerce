@@ -4,7 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 // B-SA-004b: the customers a ranking moved, for the office's live wall.
 import { partyIdsOf } from '@nexus/factory-domain/events/live'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANNING_BACKLOG_MANAGE } from '@nexus/factory-domain/planning/backlog/permissions'
 import { rankedBacklog, rankProblems, ruleCompare, RULE_WORDS, urgencyCounts, whyWords, type BacklogOrder, type PriorityLevel, type RankItem } from '@nexus/factory-domain/planning/backlog/rank'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -19,6 +19,7 @@ import { serverClock } from '../../../core/time'
 import { officeContextOf } from '../access'
 import { ORDER_DEMAND_STATUSES, readPromiseRows } from '../promise/store'
 import { dayOf, type Reader } from '../store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The backlog ranked (B-W2b-317; PLN-177 "Backlog ranking drives allocation"; factory-domain planning/backlog/rank for the
@@ -151,8 +152,7 @@ async function companyFor(caller: CommandCaller, db: Reader, companyId: string, 
   return { context, company: { id: row.id, code: row.code, name: row.tradeName ?? row.legalName } }
 }
 
-function viewOf(company: { id: string; code: string; name: string }, entries: Awaited<ReturnType<typeof backlogOf>>, context: OfficeContext, now: Date, q?: string) {
-  const today = businessDate(now)
+function viewOf(company: { id: string; code: string; name: string }, entries: Awaited<ReturnType<typeof backlogOf>>, context: OfficeContext, now: Date, /** Today at the company. */ today: BusinessDate, q?: string) {
   const words = (date: BusinessDate) => dayWords(date, today)
   const needle = q?.trim().toLowerCase() ?? ''
   const shown = needle ? entries.filter((entry) => entry.number.toLowerCase().includes(needle) || entry.customer.code.toLowerCase().includes(needle) || entry.customer.name.toLowerCase().includes(needle)) : entries
@@ -193,7 +193,7 @@ export async function readBacklog(caller: CommandCaller, query: { readonly compa
       const site = isUuid(query.siteId) ? await db.site.findUnique({ where: { id: query.siteId }, select: { companyId: true } }) : null
       if (!site || site.companyId !== company.id) throw new ValidationError('The site is not a site of the company.', [{ path: 'querystring/siteId', message: 'Name a site of the company.' }])
     }
-    return viewOf(company, await backlogOf(db, company.id, context, { siteId: query.siteId }), context, serverClock.now(), query.q)
+    return viewOf(company, await backlogOf(db, company.id, context, { siteId: query.siteId }), context, serverClock.now(), await companyDay(db, company.id, serverClock.now()), query.q)
   })
 }
 
@@ -242,7 +242,7 @@ export async function setRanks(caller: CommandCaller, body: RanksBody, idempoten
     tools.emit({ type: 'backlog.ranked', subject: company.id, companyId: company.id, payload: { companyId: company.id, mode: 'BY_HAND', orderIds: changed, partyIds: partyIdsOf(parties) /* B-SA-004b */ } })
     return { changed: changed.length }
   })
-  const view = await caller.withClient(async (db) => viewOf(company, await backlogOf(db, company.id, context), context, serverClock.now()))
+  const view = await caller.withClient(async (db) => viewOf(company, await backlogOf(db, company.id, context), context, serverClock.now(), await companyDay(db, company.id, serverClock.now())))
   return { changed: outcome.result.changed, replayed: outcome.replayed, backlog: view }
 }
 
@@ -276,6 +276,6 @@ export async function rankByRule(caller: CommandCaller, body: { readonly company
     tools.emit({ type: 'backlog.ranked', subject: company.id, companyId: company.id, payload: { companyId: company.id, mode: 'BY_RULE', orderIds: changed.slice(0, 500), partyIds: partyIdsOf(parties) /* B-SA-004b: every moved order's, beyond the 500 named */ } })
     return { changed: changed.length, ranks }
   })
-  const view = await caller.withClient(async (db) => viewOf(company, await backlogOf(db, company.id, context), context, serverClock.now()))
+  const view = await caller.withClient(async (db) => viewOf(company, await backlogOf(db, company.id, context), context, serverClock.now(), await companyDay(db, company.id, serverClock.now())))
   return { applied: true, changed: outcome.result.changed, ranks: outcome.result.ranks, replayed: outcome.replayed, backlog: view }
 }

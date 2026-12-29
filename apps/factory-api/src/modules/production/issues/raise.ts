@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { productionIssueRaised } from '@nexus/factory-domain/production-brand/events'
 import { ISSUE_DUE_TIME, ISSUE_WORDS, issueTaskWords } from '@nexus/factory-domain/production-brand/issues'
@@ -14,6 +14,7 @@ import { WORKING_DAY_HORIZON_DAYS, workingCalendarFor } from '../../../platform/
 import { mayBeAssigned } from '../../../platform/tasks/tasks'
 import { followInCommand } from '../../../platform/threads/followers'
 import type { SeenRecord } from '../notes/check'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-PR-43b — "Needs an answer" on a note (production plan §1 "'Needs an answer' makes it a task; no answer in 1 working day → the
@@ -68,7 +69,7 @@ const asDay = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
 
 /** The due day of an issue raised now at a company: raise + 1 working day (R-44); a calendar that never opens: the next day. */
 export async function issueDueOn(tools: Pick<CommandTools, 'tx' | 'now'>, companyId: string): Promise<BusinessDate> {
-  const raisedOn = businessDate(tools.now)
+  const raisedOn = await companyDay(tools.tx, companyId, tools.now)
   for (const span of [31, WORKING_DAY_HORIZON_DAYS]) {
     const loaded = await workingCalendarFor(tools.tx, { scope: 'COMPANY', id: companyId }, { from: plusDays(raisedOn, -1), to: plusDays(raisedOn, span) })
     const clock = escalationClock(loaded.calendar, tools.now)

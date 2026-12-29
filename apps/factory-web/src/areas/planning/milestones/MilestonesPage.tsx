@@ -1,5 +1,6 @@
 'use client'
 
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -107,7 +108,7 @@ function MilestonesContainer() {
   const opened = controls.open ? orders.find((order) => order.milestones.some((row) => row.id === controls.open)) : undefined
   if (opened) openOrder.current = opened.id
   const gateOf = (id: string): Gate | undefined => orders.flatMap((order) => order.gates).find((gate) => gate.id === id)
-  const today = world.status === 'ready' ? world.value.today : new Date().toISOString().slice(0, 10)
+  const today = world.status === 'ready' ? world.value.today : pageDayOf(new Date())
 
   const loadChoices = useCallback(
     (orderId: string) => {

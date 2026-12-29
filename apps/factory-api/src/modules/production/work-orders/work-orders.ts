@@ -4,7 +4,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { previewNumber } from '@nexus/factory-domain/numbering/format'
 import { yearOfScope } from '@nexus/factory-domain/numbering/kinds'
 import {
@@ -75,7 +75,6 @@ import { WORK_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/pr
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { workDepartmentsOf } from './departments'
 import { onItsDay, sitesToday, type GroupToday } from '../../../core/today'
-import { siteZone } from '../../../core/zones'
 
 /**
  * The office's work orders (B-W1-38; MES-001, MES-002, MES-007, MES-305; A2 SCR-069, SCR-070): the list, the record,
@@ -85,9 +84,6 @@ import { siteZone } from '../../../core/zones'
  * bump locks the row), the cells of one order line are serialised by an advisory lock per line, and what is still open
  * on a line is read under those locks.
  */
-
-export const todayNow = (): BusinessDate => businessDate(serverClock.now())
-export const todayOfCommand = (tools: Pick<CommandTools, 'now'>): BusinessDate => businessDate(tools.now)
 
 // ---- reading ------------------------------------------------------------------------------------------------------------
 
@@ -103,7 +99,7 @@ export async function getWorkOrder(caller: CommandCaller, workOrderId: string): 
   const row = await officeWorkOrder(caller, workOrderId)
   // B-PR-42a: its production supervisor by name (inside one record only) and, for the supervisor himself, his muted follow.
   const viewerId = officeContextOf(caller).actorId
-  return { workOrder: await caller.withClient(async (client) => ({ ...(await workOrderView(client, row, businessDate(serverClock.now(), await siteZone(client, row.siteId)))), ...(await recordSupervisorOf(client, row, viewerId)) })) }
+  return { workOrder: await caller.withClient(async (client) => ({ ...(await workOrderView(client, row, serverClock.now())), ...(await recordSupervisorOf(client, row, viewerId)) })) }
 }
 
 export interface ListQuery {
@@ -866,7 +862,7 @@ async function writeDraftInCommand(
   if (planned) await planned.inCommand(tools, { id, number: number.formatted, pieces })
   // B-SA-041: the WorkOrderChange it was made by becomes APPLIED in this transaction, naming it.
   if (change) await change.inCommand(tools, { id, number: number.formatted, pieces })
-  return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, id))!, todayOfCommand(tools)) }
+  return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, id))!, tools.now) }
 }
 // ── end B-OP-011 ──
 
@@ -994,7 +990,7 @@ export async function createSampleWorkOrder(
     })
     createdEvent(tools, { workOrderId: id, number: number.formatted, partyId: sample.partyId /* B-PR-09 */, companyId: site.companyId, siteId: site.id, styleId: style.id, salesOrderIds: [], cells: rows.length, pieces })
     await sample.inCommand(tools, { id, number: number.formatted })
-    return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, id))!, todayOfCommand(tools)) }
+    return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, id))!, tools.now) }
   })
   return result
 }
@@ -1117,7 +1113,7 @@ export async function setCellsInCommand(tools: CommandTools, context: ReturnType
   const cells = await tx.workOrderSize.findMany({ where: { workOrderId: current.id }, select: { quantity: true } })
   tools.audit({ recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { cells: changes, draftSpecCleared: cleared } })
   changedEvent(tools, current, ['cells'], cells)
-  return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, current.id))!, todayOfCommand(tools)) }
+  return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, current.id))!, tools.now) }
 }
 // ── end B-SA-041 ──
 
@@ -1199,7 +1195,7 @@ export async function updateWorkOrder(caller: CommandCaller, workOrderId: string
     changedEvent(tools, current, changes, cells)
     // B-W2b-51 (MES-009): the dispatch lists and the tablets of its site reorder (rush first).
     if (after.priority !== current.priority || after.rush !== current.rush) priorityEvent(tools, current, after)
-    return { workOrder: await workOrderView(tx, after, todayOfCommand(tools)) }
+    return { workOrder: await workOrderView(tx, after, tools.now) }
   })
 }
 

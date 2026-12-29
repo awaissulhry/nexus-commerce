@@ -26,7 +26,7 @@ import { ASK_NAMESPACE, type ShortageLine } from '../../purchasing/requests/ask/
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { DEPTH_NAMESPACE } from './depth/model'
 import { useDepth } from './depth/use-depth'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/planning/mrp` (SCR-055): the company's sites (`?site=`, else the first), the site's latest plan with its
@@ -66,7 +66,7 @@ function PlanContainer() {
   const [dialog, setDialog] = useState<PlanDialog | null>(null)
   const [explain, setExplain] = useState<{ lineId: string; explain: Loaded<Explain> } | null>(null)
   const [shortages, setShortages] = useState<Loaded<Shortages> | null>(null)
-  const today = useMemo(() => todayIn(SERVER_DAY_ZONE), [])
+  const today = useMemo(() => todayIn(pageTimeZone()), [])
   const locale = useLocale()
   const canFirm = session.permissions.includes('planning.firm')
   // B-W2b-332: Ask to buy on a shortage; the shortages asked already (their request waits for the buyers or for a yes).
@@ -380,7 +380,7 @@ function PlanContainer() {
   const moveFirm = useCallback(async () => {
     if (dialog?.kind !== 'moveFirm' || dialog.busy) return
     const line = linesById([dialog.requirementId])[0] ?? null
-    const problem = moveFirmProblem(line, dialog.date, todayIn(SERVER_DAY_ZONE)) // gh-s4 (PL-15): today when it is pressed (a page open past midnight)
+    const problem = moveFirmProblem(line, dialog.date, todayIn(pageTimeZone())) // gh-s4 (PL-15): today when it is pressed (a page open past midnight)
     if (problem || !line?.firm) {
       setDialog({ ...dialog, problem: problem ?? 'held.notFirm' })
       return
@@ -469,7 +469,7 @@ function PlanContainer() {
         line.orders.map((order) => order.number).join(' '),
         line.decision,
       ])
-      downloadText(`what-to-buy-${todayIn(SERVER_DAY_ZONE)}.csv`, csvOf(header, rows)) // gh-s4 (PL-13): Rome's day, never the UTC one
+      downloadText(`what-to-buy-${todayIn(pageTimeZone())}.csv`, csvOf(header, rows)) // gh-s4 (PL-13): Rome's day, never the UTC one
     },
     [can.cost, t],
   )
@@ -564,7 +564,7 @@ function PlanContainer() {
         onUnfirm: (lineId) => void unfirm(lineId), // W1-BGF
         onMoveFirm: (requirementId) => {
           const line = linesById([requirementId])[0]
-          setDialog({ kind: 'moveFirm', requirementId, date: line?.firm?.date ?? todayIn(SERVER_DAY_ZONE), busy: false, problem: null })
+          setDialog({ kind: 'moveFirm', requirementId, date: line?.firm?.date ?? todayIn(pageTimeZone()), busy: false, problem: null })
         },
         moveFirm: {
           onDate: (date) => setDialog((current) => (current?.kind === 'moveFirm' ? { ...current, date, problem: null } : current)),

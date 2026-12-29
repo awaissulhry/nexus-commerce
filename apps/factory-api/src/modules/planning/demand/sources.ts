@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate, businessDate } from '@nexus/factory-domain/core/time'
 import { OPEN_WORK_ORDER_STATUSES, PLANNED_ORDER_STATUSES } from '@nexus/factory-domain/planning/explode' // B-W2b-GB29 (G222): + open work orders
 import { OPEN_ORDER_STATUSES } from '@nexus/factory-domain/planning/milestones/rules'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -389,10 +389,10 @@ async function returnRemakeSources(db: Reader, site: SiteRow): Promise<DemandSou
   })
   return rows.flatMap((row) => {
     if (!row.salesOrderLine) return []
-    const date = day(row.decidedAt)
+    const date = row.decidedAt ? businessDate(row.decidedAt, site.timezone) : null
     return [
       {
-        key: keyOf('RETURN_REMAKE', row.id, row.salesOrderLine.colourwayId, row.size, date),
+        key: keyOf('RETURN_REMAKE', row.id, row.salesOrderLine.colourwayId, row.size, day(row.decidedAt) /* a key once given stays */),
         kind: 'RETURN_REMAKE',
         sourceId: row.id,
         styleId: row.salesOrderLine.styleId,

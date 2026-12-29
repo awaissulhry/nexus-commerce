@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { closeBody, closeRecordView, splitView, type CloseBody, type CloseRecordView, type SplitView } from '@nexus/factory-domain/costing/close/contracts'
 import { WORKORDERS_REOPEN } from '@nexus/factory-domain/costing/close/permissions'
 import { CLOSE_WAITS, closeReasonOf, reasonRefusal } from '@nexus/factory-domain/costing/close/rules'
@@ -24,7 +24,8 @@ import { workOrderSchema } from './contract'
 import { bumpVersion } from './moves'
 import { readWorkOrder } from './store'
 import { workOrderView, type WorkOrderView } from './views'
-import { officeWorkOrder, todayOfCommand } from './work-orders'
+import { officeWorkOrder } from './work-orders'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Close a work order (B-W2b-411; MES-012, FIN-034; design production.workorders pop "Close work order": planned against
@@ -86,7 +87,7 @@ export async function closeWorkOrder(caller: CommandCaller, workOrderId: string,
       const kept = closeReasonOf(facts.beyond, body.reasonCode, body.reasonNote)
       if (facts.settles) {
         if (waiting.length > 0) throw refused('COSTS_WAITING', `The cost close freezes the actual cost, so nothing may still wait to post: ${waiting.map((row) => row.words).join(' ')}`)
-        const lock = await hardLockWords(tx, costed.companyId, businessDate(now))
+        const lock = await hardLockWords(tx, costed.companyId, await companyDay(tx, costed.companyId, now))
         if (lock) throw refused('LOCKED', lock)
       }
 
@@ -142,7 +143,7 @@ export async function closeWorkOrder(caller: CommandCaller, workOrderId: string,
       const mayCost = can(actor, COSTING_VIEW, scope)
       const [close] = await closeRecordViews(tx, [row], { actorId: context.actorId, mayManage: true, mayReopen: can(actor, WORKORDERS_REOPEN, scope), now })
       return {
-        workOrder: await workOrderView(tx, (await readWorkOrder(tx, current.id))!, todayOfCommand(tools)),
+        workOrder: await workOrderView(tx, (await readWorkOrder(tx, current.id))!, tools.now),
         close: close!,
         split: settlement && mayCost ? splitViewOf(facts.split, await itemsOf(tx, facts.itemIds), settlement.varianceIds.map((varianceId) => ({ id: varianceId }))) : null,
         waits: facts.settles ? null : CLOSE_WAITS,

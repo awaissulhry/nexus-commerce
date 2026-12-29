@@ -87,7 +87,7 @@ export async function lockedStatus(tx: CommandTx, workOrderId: string, allowed: 
 export const STYLE_COLUMNS = { id: true, code: true, name: true, companyId: true, sizes: true, ppeCategory: true, protectionSaid: true, garmentTracking: true, status: true } as const satisfies Prisma.StyleSelect
 export type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_COLUMNS }>
 
-export const SITE_COLUMNS = { id: true, companyId: true, code: true, name: true, kind: true, status: true } as const satisfies Prisma.SiteSelect
+export const SITE_COLUMNS = { id: true, companyId: true, code: true, name: true, kind: true, status: true, timezone: true } as const satisfies Prisma.SiteSelect
 export type SiteRow = Prisma.SiteGetPayload<{ select: typeof SITE_COLUMNS }>
 
 export const REVISION_COLUMNS = { id: true, styleId: true, revision: true, status: true, labelTemplateId: true, plannedHideYieldPct: true, releasedAt: true } as const satisfies Prisma.StyleRevisionSelect

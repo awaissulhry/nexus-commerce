@@ -14,7 +14,7 @@ import { acceptLoss, dismissLoss, getNeed, getProtectors, getYield, reserveLeath
 import { askNote, controlsOf, csvOfNeed, leatherCan, NAMESPACE, queryOf, readProblemOf, reasonHeld, refusalOf, splitLines, splitWords, visibleNeed, type LeatherControls, type ShadeOption, type Words } from './model'
 import type { LeatherDialog, LeatherModel, LeatherNotice, Loaded } from './view-model'
 import { LeatherView } from './view/LeatherView'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/planning/leather` (SCR-252; Planning › Leather & cut plan, planning.view): the company's planning sites
@@ -282,7 +282,7 @@ function LeatherContainer() {
         },
         onExport: (ids) => {
           const rows = need.status === 'ready' ? visibleNeed(need.value.rows, controlsRef.current).filter((row) => ids.length === 0 || ids.includes(row.id)) : []
-          downloadText(`leather-need-${todayIn(SERVER_DAY_ZONE)}.csv`, csvOfNeed(rows, words)) // gh-s4 (PL-13): Rome's day
+          downloadText(`leather-need-${todayIn(pageTimeZone())}.csv`, csvOfNeed(rows, words)) // gh-s4 (PL-13): Rome's day
         },
         onKeys: () => setDialog({ kind: 'keys' }),
         onCloseDialog: () => setDialog(null),

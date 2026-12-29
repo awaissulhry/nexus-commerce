@@ -1,4 +1,4 @@
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate, businessDate } from '@nexus/factory-domain/core/time'
 import { usabilityOf } from '@nexus/factory-domain/planning/usable'
 import { sizeFitsStyle } from '@nexus/factory-domain/product/styles/to-measure'
 import { COMMITTED_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
@@ -32,7 +32,6 @@ import { readUnitCells, unitCellsCheck, type UnitCell } from './mtm-cells'
 import { certificateOverridden, type CertificateOverride } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { isCertificateCoverage } from '@nexus/factory-domain/compliance/requirements/rules'
 import { overridesFor } from '../../compliance/gates/facts'
-import { serverClock } from '../../../core/time'
 import { gateRequirements } from '../../compliance/requirements/store'
 import type { UnusableReason } from '@nexus/factory-domain/planning/usable'
 import { decimalOf, decimalText } from '@nexus/factory-domain/product/units/units'
@@ -315,11 +314,12 @@ export async function repairSpecOf(db: Reader, workOrderId: string, parts: SpecP
 }
 
 /**
- * Everything the release check reads, for a DRAFT, on the day `date`. B-W2a-46: `plans` shares a site's live plan between
+ * Everything the release check reads, for a DRAFT, on the day it is `now` at its plant. B-W2a-46: `plans` shares a site's live plan between
  * many drafts; the plan's readiness is read when a material is short (it decides MATERIAL then), always for the record,
  * never for a reader of many drafts that cannot afford a site netting each (Today's held source: W1's material check).
  */
-export async function readReleaseFacts(db: Reader, basics: Basics, date: BusinessDate, plans?: PlanCache, readiness: 'always' | 'whenShort' | 'never' = 'whenShort', now: Date = serverClock.now()): Promise<ReleaseFacts> {
+export async function readReleaseFacts(db: Reader, basics: Basics, now: Date, plans?: PlanCache, readiness: 'always' | 'whenShort' | 'never' = 'whenShort'): Promise<ReleaseFacts> {
+  const date = businessDate(now, basics.site.timezone)
   const { workOrder, style, cells, revision, label, ownLabel } = basics
   const current = await readReleasedRevision(db, style.id)
   const parts = await readSpecParts(db, revision?.styleId === style.id ? revision.id : null, workOrder.siteId)

@@ -1,5 +1,6 @@
+import { serverClock } from '../../../core/time'
 import { ConflictError, DomainError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate, businessDate } from '@nexus/factory-domain/core/time'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { workOrderMachine } from '@nexus/factory-domain/production/work-orders/machine'
@@ -25,7 +26,7 @@ import { officeContextOf } from './access'
 import { makeRepairBasket } from './repair-basket'
 import { clearDraftMaterials, readWorkOrder, syncDraftOperations, type Header } from './store'
 import { workOrderView, type WorkOrderView } from './views'
-import { officeWorkOrder, onWorkOrder, todayNow, todayOfCommand } from './work-orders'
+import { officeWorkOrder, onWorkOrder } from './work-orders'
 import { readinessPart } from './release/blockers'
 // B-W2b-254 (PRD-272): the one compliance gate at the work-order release (MES-004 as a requirement); refusals become GateEvents.
 import { releaseGate } from '../../compliance/gates/at-steps'
@@ -167,7 +168,7 @@ export async function releaseCheck(caller: CommandCaller, workOrderId: string) {
   return caller.withClient(async (client) => {
     if (!beforeRelease(workOrder)) return checkAnswer(workOrder, null)
     // The record shows the plan's readiness beside the checks: read it always here.
-    const facts = await readReleaseFacts(client, await readBasics(client, workOrder), todayNow(), undefined, 'always')
+    const facts = await readReleaseFacts(client, await readBasics(client, workOrder), serverClock.now(), undefined, 'always')
     return checkAnswer(workOrder, checklistOf(facts, null), facts.material, facts.blockers, rights)
   })
 }
@@ -272,7 +273,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     const current = (await readWorkOrder(tx, workOrder.id))!
     if (!beforeRelease(current)) throw new InvalidStateError(`Work order ${current.number} is ${current.status}; it was released already.`)
 
-    let facts = await readReleaseFacts(tx, await readBasics(tx, current), todayOfCommand(tools), undefined, 'whenShort', now)
+    let facts = await readReleaseFacts(tx, await readBasics(tx, current), now, undefined, 'whenShort')
     const override = body.materialOverride ?? null
     let checklist = checklistOf(facts, override)
     const rights = releaseRightsOf(tools.context, current.companyId)
@@ -283,7 +284,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
       // The work order's other stops it may pass go with the product's in one refusal, so the window asks for every code at once.
       const others = releaseOverrides(checklist, rights).warnings.filter((check) => check.code !== 'REVISION_DRAFT')
       await releaseDraftRevisionInCommand(tools, { styleId: current.styleId, revisionId: facts.revision.id, companyId: current.companyId, words: draft, others }, body.override!)
-      facts = await readReleaseFacts(tx, await readBasics(tx, (await readWorkOrder(tx, current.id))!), todayOfCommand(tools), undefined, 'whenShort', now)
+      facts = await readReleaseFacts(tx, await readBasics(tx, (await readWorkOrder(tx, current.id))!), now, undefined, 'whenShort')
       checklist = checklistOf(facts, override)
     }
     // owr-ov-b1 (the override kit): a stop nobody passes refuses as today (every blocker listed); the passable ones wait for a reason.
@@ -295,7 +296,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     // owr-ov-b1: without the reason (or a code not named) 409 `override/<CODE>`; with it the release goes on and every audit row of the
     // act carries `after.overridden = { codes, reason }` (core/command).
     const office = tools.context.audience === 'office' ? tools.context : null // a release by hand is a person's of the office
-    const asked = options.byHand && office && current.kind !== 'REPAIR' ? await orderQuestions(tx, office, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.cells.map((cell) => cell.id), todayOfCommand(tools), (orderIds) => holdFirstPieces(tx, orderIds)) : { pieces: [], checks: [] }
+    const asked = options.byHand && office && current.kind !== 'REPAIR' ? await orderQuestions(tx, office, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.cells.map((cell) => cell.id), businessDate(now, facts.site.timezone), (orderIds) => holdFirstPieces(tx, orderIds)) : { pieces: [], checks: [] }
     const passed = new Set((await passChecks(tools, [...sorted.warnings, ...asked.checks], body.override)).map((check) => check.code))
     if (passed.has(REST_WITHOUT_YES)) keepWithoutYes(tools, asked.pieces)
     assertTransition(workOrderMachine, current.status, 'RELEASED', { releaseBlockers: [] })
@@ -408,7 +409,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
       },
     })
     // The record reads the override back from this audit row, which command() writes after the work: say it here.
-    const view = await workOrderView(tx, (await readWorkOrder(tx, current.id))!, todayOfCommand(tools))
+    const view = await workOrderView(tx, (await readWorkOrder(tx, current.id))!, tools.now)
     const release = view.release && materialOverride ? { ...view.release, materialOverride: { ...materialOverride, byId: actorId, at: toUtcIso(now) } } : view.release
     return { workOrder: { ...view, release } }
   }
