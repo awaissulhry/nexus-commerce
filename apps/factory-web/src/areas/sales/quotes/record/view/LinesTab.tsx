@@ -7,6 +7,7 @@ import { Banner, Card, EmptyState, Field, KeyValue, Menu, RecordLayout, SummaryT
 import { SizeGridEditor, SizeGridView, type SizeGridIssue } from '@nexus/ui/grid/size-grid/index'
 import { Button, Checkbox, InfoTip, Input, Pill, RadioCard, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -16,7 +17,7 @@ import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 import { sizeGridWords } from './grid-copy'
 import { lineOfColour } from '../lines/key'
 import type { QuoteDepthSlots } from '../lines-depth/slots'
-import { needsApprovalKey } from '../../model' // B-CP-012
+import { needsApprovalKey, parsePrice } from '../../model' // B-CP-012
 import { requestWithdrawnOf } from '../../model' // owr-b-22a (22a.5)
 import { sized } from '../../../../../lib/size'
 
@@ -226,21 +227,16 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
         line ? String(line.quantity) : '0',
         model.grains.price ? (
           editable ? (
-            <Input
-              key={`p-${line?.unitPrice ?? typedPrice ?? ''}`}
+            <TypedInput
+              of={`${key}:price`}
               size="sm"
               fieldClassName="fw-quo-price"
               inputMode="decimal"
-              aria-label={t('lines.priceOf', { colour: colour.label })}
-              defaultValue={typedPrice ?? line?.unitPrice ?? ''}
+              what={t('lines.priceOf', { colour: colour.label })}
+              says={typedPrice ?? line?.unitPrice ?? ''}
               placeholder={t('lines.pricePlaceholder')}
-              onBlur={(event) => {
-                const next = event.target.value
-                if (next !== (typedPrice ?? line?.unitPrice ?? '')) actions?.onPrice?.(block.styleId, colour.key, next)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-              }}
+              plain={(text) => parsePrice(text) ?? text.trim()}
+              onWrite={async (text) => (await actions?.onPrice?.(block.styleId, colour.key, text)) ?? true}
             />
           ) : (
             unitPrice(line?.unitPrice, currency, locale)

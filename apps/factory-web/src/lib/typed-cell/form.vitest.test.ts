@@ -108,6 +108,18 @@ describe('a form over a record that others change too', () => {
     expect([form.draft().name, form.both()]).toEqual(['Alfa srl', []])
   })
 
+  it('a list by name: a name one adds and one that is taken away stay so when it is read again; the others follow', () => {
+    const words = formHand<Record<string, string>>({ it: 'uno', en: 'one', fr: 'un' })
+    words.types({ it: 'uno', en: 'one two', de: 'eins' })
+    words.reads({ it: 'uno due', en: 'one', fr: 'un', es: 'uno' })
+    expect(words.draft()).toEqual({ it: 'uno due', en: 'one two', de: 'eins', es: 'uno' })
+    expect(words.both()).toEqual([])
+    words.reads({ it: 'uno due', en: 'one', fr: 'un deux', es: 'uno' }) // somebody still writes in the one taken away
+    expect([words.both(), words.presses()]).toEqual([['fr'], 'told'])
+    words.takesTheirs()
+    expect(words.draft()).toEqual({ it: 'uno due', en: 'one two', de: 'eins', es: 'uno', fr: 'un deux' })
+  })
+
   it('refused because somebody was faster: it stays typed, and the next Save says what stands there', () => {
     for (const first of ['read', 'answer']) {
       const form = page()

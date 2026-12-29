@@ -320,7 +320,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     [loadQuote, setValue],
   )
 
-  const enqueue = useCallback((work: () => Promise<unknown>) => {
+  const enqueue = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
     const next = queue.current.then(work, work)
     queue.current = next.catch(() => undefined)
     return next
@@ -379,18 +379,19 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   }
   useEffect(() => () => timers.current.forEach((timer) => clearTimeout(timer)), [])
 
-  const onPrice = (styleId: string, colourwayId: string, text: string) => {
+  /** True: saved, or kept for the line that is still to come. */
+  const onPrice = async (styleId: string, colourwayId: string, text: string): Promise<boolean> => {
     const parsed = parsePrice(text)
     if (parsed === null) {
       setNotice({ key: 'lines.priceInvalid', tone: 'warning' })
-      return
+      return false
     }
     const line = quoteRef.current?.lines.find((entry) => entry.styleId === styleId && entry.colourwayId === colourwayId)
     if (!line) {
       setPrices((all) => ({ ...all, [`${styleId}:${colourwayId}`]: parsed }))
-      return
+      return true
     }
-    void enqueue(() => runWrite((quote) => editLine(api, quote, line.id, { unitPrice: parsed }, grains /* F-CP-146 */)))
+    return enqueue(() => runWrite((quote) => editLine(api, quote, line.id, { unitPrice: parsed }, grains /* F-CP-146 */)))
   }
 
   const onRemoveBlock = (styleId: string) => {

@@ -319,10 +319,16 @@ function BadgeTab({ model, open, credentialsHeld }: { model: WorkerRecordModel; 
 function RolesModal({ model, open, onClose, actions }: { model: WorkerRecordModel; open: boolean; onClose: () => void; actions?: WorkerRecordActions }) {
   const t = useT('admin')
   const current = model.worker?.roles.map((role) => role.roleId) ?? []
-  const [picked, setPicked] = useState<string[]>(current)
-  useEffect(() => {
-    if (open) setPicked(model.worker?.roles.map((role) => role.roleId) ?? [])
-  }, [open, model.worker])
+  const read = { roles: [...current].sort() }
+  const form = useTypedForm<typeof read>({
+    read,
+    of: String(open),
+    same: (_, one, other) => [...one.roles].sort().join() === [...other.roles].sort().join(),
+    named: (_, says) => [t('users.worker.roles'), says.roles.map((id) => { const role = (model.floorRoles ?? []).find((entry) => entry.id === id); return role ? words.name(role) : id })],
+    onSave: (typed) => actions?.onSaveRoles?.(typed.roles),
+  })
+  const picked = form.draft?.roles ?? read.roles
+  const setPicked = (next: string[] | ((now: string[]) => string[])) => form.setDraft((now) => ({ roles: typeof next === 'function' ? next(now.roles) : next }))
   const roles = (model.floorRoles ?? []).filter((role) => role.audience === 'floor')
   const words = useRoleWords()
   return (
@@ -335,7 +341,7 @@ function RolesModal({ model, open, onClose, actions }: { model: WorkerRecordMode
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" heldReason={model.busy ? t('common.saving') : null} onClick={() => void actions?.onSaveRoles?.(picked)}>
+          <Button variant="primary" heldReason={model.busy ? t('common.saving') : null} onClick={form.save}>
             {t('common.save')}
           </Button>
         </>

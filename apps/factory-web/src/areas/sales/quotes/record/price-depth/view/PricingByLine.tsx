@@ -4,8 +4,9 @@ import { useMemo, useRef, type MouseEvent } from 'react'
 import { Calculator, ListRestart } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
+import { TypedInput, useHalves } from '../../../../../../lib/typed-cell/TypedInput'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../../list-frame/model'
@@ -79,8 +80,9 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
   const ready = model.pricing.status === 'ready' ? model.pricing.value : null
   const rows = useMemo<Row[] | null>(() => (ready ? pricingRows(ready, quote) : null), [ready, quote])
   const editable = model.readOnly === null
-  const live = useRef({ actions, cells: model.cells, editable, reasons: model.reasons, list: model.listPrices, resetKey: model.resetKey ?? 0, costChanges: model.costChanges })
-  live.current = { actions, cells: model.cells, editable, reasons: model.reasons, list: model.listPrices, resetKey: model.resetKey ?? 0, costChanges: model.costChanges }
+  const halves = useHalves()
+  const live = useRef({ actions, cells: model.cells, editable, reasons: model.reasons, list: model.listPrices, resetKey: model.resetKey ?? 0, halves, costChanges: model.costChanges })
+  live.current = { actions, cells: model.cells, editable, reasons: model.reasons, list: model.listPrices, resetKey: model.resetKey ?? 0, halves, costChanges: model.costChanges }
   const lang = locale === 'it' ? 'it' : 'en'
 
   const columns = useMemo<ColDef<Row>[]>(() => {
@@ -144,24 +146,21 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
       if (!canEdit || held) return <span className="fw-qpd-num">{unitPrice(data.pricing.unitPrice, currency, locale)}</span>
       return (
         <span className="fw-qpd-net">
-          <Input
-            key={`n-${data.pricing.lineId}-${now}-${live.current.resetKey}`}
+          <TypedInput
+            // Closing the question why without an answer gives the net back: another field.
+            of={`${data.pricing.lineId}:net:${live.current.resetKey}`}
+            inGrid
+            kept={live.current.halves}
             size="sm"
             fieldClassName="fw-qpd-net-input"
             inputMode="decimal"
-            aria-label={t('col.netOf', { line: data.pricing.seq })}
-            defaultValue={now}
-            onKeyDown={(event) => {
-              event.stopPropagation()
-              if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-              if (event.key === 'Escape') {
-                ;(event.target as HTMLInputElement).value = now
-                ;(event.target as HTMLInputElement).blur()
-              }
-            }}
-            onBlur={(event) => {
-              const next = event.target.value.trim()
-              if (next !== now && next !== '') live.current.actions?.onNet?.(data.pricing.lineId, next)
+            what={t('col.netOf', { line: data.pricing.seq })}
+            says={now}
+            back
+            failed={mark === 'failed'}
+            onWrite={(text) => {
+              if (text.trim() === '') return false
+              live.current.actions?.onNet?.(data.pricing.lineId, text.trim())
             }}
           />
           {mark && (

@@ -40,14 +40,19 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
   let taken: T | null = null
   /** What was told and not answered yet. */
   let told: readonly (keyof T & string)[] = []
-  const fields = () => Object.keys(server) as (keyof T & string)[]
+  /** Of the server's and of the person's: in a list by name (words by language) one adds a name or takes one away. */
+  const fields = () => [...new Set([...Object.keys(server), ...Object.keys(draft)])] as (keyof T & string)[]
+  const put = (into: T, field: keyof T & string, from: T) => {
+    if (field in from) into[field] = from[field]
+    else delete into[field]
+  }
   const both = () => fields().filter((field) => !same(field, known, draft) && !same(field, known, server) && !same(field, server, draft))
   /** The fields that are still what was sent. */
   const settles = (from: T) => {
     const out = { ...draft }
     for (const field of fields())
       if (same(field, from, draft)) {
-        out[field] = server[field]
+        put(out, field, server)
         known = { ...known, [field]: server[field] }
       }
     draft = out
@@ -64,7 +69,7 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
       const next = { ...fresh }
       for (const field of fields()) {
         if (!same(field, known, draft) && !same(field, fresh, draft)) {
-          next[field] = draft[field]
+          put(next, field, draft)
           // Their own save comes back while they already type on: no news.
           if ([sent?.draft, taken].some((own) => own && same(field, own, fresh))) known = { ...known, [field]: fresh[field] }
         } else known = { ...known, [field]: fresh[field] }
@@ -94,7 +99,7 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
     },
     takesTheirs: () => {
       const next = { ...draft }
-      for (const field of told) next[field] = server[field]
+      for (const field of told) put(next, field, server)
       draft = next
       told = []
     },

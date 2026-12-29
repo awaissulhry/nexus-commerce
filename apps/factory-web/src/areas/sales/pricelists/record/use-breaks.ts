@@ -158,10 +158,13 @@ export function useBreaks(input: BreaksInput): { model: BreaksDepthModel | undef
   }
 
   const actions: BreaksDepthActions = {
-    onBreakCell: (row, field, text) => {
+    onBreakCell: async (row, field, text) => {
       const next = breakCellRow(row, field, text)
-      if (isPhrase(next)) return setNotice({ tone: 'warning', words: next })
-      void breakWrite([next], [`${row.id}:${field}`], null)
+      if (isPhrase(next)) {
+        setNotice({ tone: 'warning', words: next })
+        return false
+      }
+      return breakWrite([next], [`${row.id}:${field}`], null)
     },
     onSurchargeCell: (row, size, value) => {
       const next = surchargeCellRow(row, size, value)

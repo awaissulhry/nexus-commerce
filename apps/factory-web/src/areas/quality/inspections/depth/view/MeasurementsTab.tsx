@@ -4,8 +4,10 @@ import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { type KeyboardEvent } from 'react'
 import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { ToleranceCell } from '@nexus/ui/components/LimitMeter/index'
-import { Button, Input, SegmentedControl, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Button, SegmentedControl, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { notTaken } from '../../../../../lib/typed-cell/field'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { Section } from '../../../_shared/parts'
@@ -186,19 +188,16 @@ export function MeasurementsTab({ model, actions }: { model: MeasurementsModel; 
                     if (!editable) return <span key={unit}>{shown ?? <span className="fw-q-hint">—</span>}</span>
                     return (
                       <span key={unit} className="fw-q-cell fw-qd-cell">
-                        <Input
+                        <TypedInput
+                          of={cellKey(point, unit)}
                           size="sm"
                           inputMode="decimal"
                           className="fw-qd-value"
                           data-cell={`${row}:${col}`}
-                          aria-label={td('chart.cellFor', { point: point.label, unit })}
-                          defaultValue={entry ? format(Number(entry.measured)) : ''}
-                          key={`${point.pointCode}:${unit}:${entry?.measured ?? ''}`}
-                          onBlur={(event) => {
-                            const text = event.target.value.trim()
-                            const before = entry ? format(Number(entry.measured)) : ''
-                            if (text !== before) actions?.onMeasure?.(point, unit, text)
-                          }}
+                          what={td('chart.cellFor', { point: point.label, unit })}
+                          says={entry ? format(Number(entry.measured)) : ''}
+                          failed={notTaken(model.marks[cellKey(point, unit)])}
+                          onWrite={(text) => actions?.onMeasure?.(point, unit, text.trim())}
                         />
                         {shown}
                         <DepthMark mark={model.marks[cellKey(point, unit)]} />

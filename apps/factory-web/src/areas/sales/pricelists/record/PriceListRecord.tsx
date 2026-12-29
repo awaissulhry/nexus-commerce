@@ -218,20 +218,21 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
     [api, dialog, enqueue, listId, loadList, loadPrices],
   )
 
-  const onPrice = (entry: PriceEntry, text: string) => {
+  /** True: saved. */
+  const onPrice = async (entry: PriceEntry, text: string): Promise<boolean> => {
     if (text.trim() === '') {
       setNotice({ tone: 'warning', words: { key: 'prices.emptyCell', params: { style: entry.style.code } } })
-      return
+      return false
     }
     const parsed = parseListPrice(text)
     if (parsed === null) {
       setCells((current) => ({ ...current, [entry.id]: 'failed' }))
       setNotice({ tone: 'warning', words: { key: 'prices.invalid', params: { style: entry.style.code } } })
-      return
+      return false
     }
     // B-W2b-343: a dated price (or one of a style with dated prices) is written with its days.
-    if (entry.validFrom !== null || entry.validTo !== null) void writePrices([], null, [entry.id], [{ styleId: entry.styleId, colourwayId: entry.colourwayId, validFrom: entry.validFrom, validTo: entry.validTo, unitPrice: parsed }])
-    else void writePrices([{ styleId: entry.styleId, colourwayId: entry.colourwayId, unitPrice: parsed }], null, [entry.id])
+    if (entry.validFrom !== null || entry.validTo !== null) return writePrices([], null, [entry.id], [{ styleId: entry.styleId, colourwayId: entry.colourwayId, validFrom: entry.validFrom, validTo: entry.validTo, unitPrice: parsed }])
+    return writePrices([{ styleId: entry.styleId, colourwayId: entry.colourwayId, unitPrice: parsed }], null, [entry.id])
   }
 
   /** A list write (customers, archive): the record it answers replaces ours. */
