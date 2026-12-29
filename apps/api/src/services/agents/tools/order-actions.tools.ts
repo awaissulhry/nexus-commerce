@@ -88,6 +88,8 @@ const cancelOrderTool: AgentTool = {
   category: 'orders',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): the order ends and the money goes back.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'none',

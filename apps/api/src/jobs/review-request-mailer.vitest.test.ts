@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const db = vi.hoisted(() => ({
   /** The name Shopify gave the order (orders/number-for-buyer.ts). */
   $queryRaw: vi.fn(async () => [] as Array<{ name: string | null }>),
-  reviewRequest: { updateMany: vi.fn(async () => ({ count: 0 })), findMany: vi.fn(async () => []), update: vi.fn(async () => ({})) },
+  // An updateMany is the hourly run bringing retries back, or a run that takes ONE request before it writes (count 1 = it is the only one).
+  reviewRequest: { updateMany: vi.fn(async () => ({ count: 1 })), findMany: vi.fn(async () => []), update: vi.fn(async () => ({})) },
   reviewSentimentCheck: { update: vi.fn(async () => ({})) },
   reviewSendWindow: { findMany: vi.fn(async () => [] as unknown[]) },
   // The shop's own review page (review-links.service.ts): no store, no website.
@@ -58,6 +59,8 @@ const due = (id: string, channel: string, marketplace: string | null, deliveredD
   },
   ...over,
 })
+/** The requests a run took before it wrote to their buyers. */
+const takenIds = () => db.reviewRequest.updateMany.mock.calls.filter(([arg]) => arg.where.status === 'SCHEDULED').map(([arg]) => arg.where.id)
 const TOO_EARLY = "HTTP 403 — You can't use this feature to request a review outside the 5-30 day range after the order delivery date."
 
 beforeEach(() => {
@@ -77,9 +80,25 @@ describe('runReviewMailerOnce', () => {
     expect(where).toMatchObject({ status: 'SCHEDULED', id: { in: ['r1', 'r2'] } })
     expect(spies.applyShipDeliveryHeuristic).not.toHaveBeenCalled()
     expect(spies.schedulePendingOrders).not.toHaveBeenCalled()
-    expect(db.reviewRequest.updateMany).not.toHaveBeenCalled()
+    expect(takenIds()).toEqual(['r1'])
+    expect(db.reviewRequest.updateMany).toHaveBeenCalledTimes(1)
     expect(spies.sendAmazonSolicitation).toHaveBeenCalledTimes(1)
     expect(result).toMatchObject({ sent: 1, scheduled: 0, retried: 0, byChannel: { AMAZON: { sent: 1, failed: 0, skipped: 0, tooEarly: 0 } }, byMarket: { 'AMAZON:IT': { sent: 1 } } })
+  })
+
+  it('🔴 a request that another run took a moment ago is left to it: nobody is written to twice; each mail carries one key for all its tries', async () => {
+    const check = { sentimentCheck: { id: 'c9', token: 'TOKEN', response: 'NONE', sentimentEmailSentAt: null } }
+    db.reviewRequest.findMany.mockResolvedValue([due('mine', 'SHOPIFY', null, 12), due('theirs', 'SHOPIFY', null, 12), due('theirs-too', 'AMAZON', 'IT', 8), due('asks', 'SHOPIFY', null, 12, check)])
+    db.reviewRequest.updateMany.mockImplementation(async ({ where }: any) => ({ count: String(where.id).startsWith('theirs') ? 0 : 1 }))
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
+    spies.sendSentimentCheckEmail.mockResolvedValue({ ok: true, dryRun: false })
+    const result = await runReviewMailerOnce({ onlyIds: ['mine', 'theirs', 'theirs-too', 'asks'] })
+    db.reviewRequest.updateMany.mockImplementation(async () => ({ count: 1 }))
+    expect(spies.sendReviewRequestEmail.mock.calls.map(([m]) => [m.channelOrderId, m.onceKey])).toEqual([['ORDER-mine', 'review-request-mine']])
+    expect(spies.sendSentimentCheckEmail.mock.calls.map(([m]) => m.onceKey)).toEqual(['review-check-c9'])
+    expect(spies.sendAmazonSolicitation).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ sent: 1, sentimentEmails: 1, failed: 0, skipped: 0 })
+    expect(db.reviewRequest.update.mock.calls.map(([arg]) => arg.where.id)).toEqual(['mine', 'asks'])
   })
 
   it('onlyIds empty: nothing is read or sent', async () => {
@@ -105,7 +124,7 @@ describe('runReviewMailerOnce', () => {
 
     expect(spies.applyShipDeliveryHeuristic).toHaveBeenCalledTimes(1)
     expect(spies.schedulePendingOrders).toHaveBeenCalledTimes(1)
-    expect(db.reviewRequest.updateMany).toHaveBeenCalledTimes(1)
+    expect(db.reviewRequest.updateMany.mock.calls.filter(([arg]) => arg.where.status === 'FAILED')).toHaveLength(1)
     expect(db.reviewRequest.findMany.mock.calls[0][0].where.id).toBeUndefined()
     // a3 is before our day 4: not sent, waits.
     expect(spies.sendAmazonSolicitation).toHaveBeenCalledTimes(2)

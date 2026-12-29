@@ -49,6 +49,11 @@ export interface ThreadQuery {
   q?: string | null
   sort: ThreadSort
   cursor?: string | null
+  topic?: MessageTopic | null
+  /** Only chats somebody put off to a later day (they stand in "Waiting" until then). */
+  later?: boolean
+  /** Rows of one page, at most LIST_LIMIT (the page's own number). */
+  limit?: number
 }
 
 const live = Prisma.sql`t."deletedAt" IS NULL`
@@ -70,8 +75,11 @@ const viewSql = (view: ThreadView, now: Date): Prisma.Sql => {
 // 110,000 chats the counts never came, and with them the menu.
 const SOURCE = Prisma.sql`(SELECT th.*, th.id IN (SELECT m."threadId" FROM "BuyerMessage" m WHERE m.status = 'DRAFT' AND m."deletedAt" IS NULL AND m."threadId" IS NOT NULL) AS "hasDraft" FROM "BuyerThread" th) t`
 
-function filterSql(query: Pick<ThreadQuery, 'channel' | 'market' | 'owner'>): Prisma.Sql {
+type Filter = Pick<ThreadQuery, 'channel' | 'market' | 'owner' | 'topic'>
+const laterSql = (now: Date) => Prisma.sql`${buyer} AND t.state = 'TO_ANSWER' AND NOT ${awake(now)}`
+function filterSql(query: Filter): Prisma.Sql {
   const parts = [Prisma.sql`TRUE`]
+  if (query.topic) parts.push(Prisma.sql`t.topic = ${query.topic}`)
   const channels = (query.channel ?? '').split(',').map((name) => name.trim().toUpperCase()).filter(Boolean)
   if (channels.length) parts.push(Prisma.sql`t.channel IN (${Prisma.join(channels)})`)
   const market = marketOf(query.market)
@@ -91,7 +99,7 @@ function searchSql(q: string | null | undefined): Prisma.Sql {
   const like = `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`
   return Prisma.sql`(t."buyerName" ILIKE ${like} OR t.subject ILIKE ${like}
     OR EXISTS (SELECT 1 FROM "BuyerMessage" m WHERE m."threadId" = t.id AND m."deletedAt" IS NULL AND (m.body ILIKE ${like} OR m."bodyEn" ILIKE ${like}))
-    OR EXISTS (SELECT 1 FROM "Order" o WHERE o.id = t."orderId" AND (o."channelOrderId" ILIKE ${like} OR o."customerName" ILIKE ${like}))
+    OR EXISTS (SELECT 1 FROM "Order" o WHERE o.id = t."orderId" AND (o."channelOrderId" ILIKE ${like} OR o."shopifyMetadata"->>'name' ILIKE ${like} OR o."customerName" ILIKE ${like}))
     OR EXISTS (SELECT 1 FROM "OrderItem" i LEFT JOIN "Product" p ON p.id = i."productId" WHERE i."orderId" = t."orderId" AND (i.sku ILIKE ${like} OR p.name ILIKE ${like})))`
 }
 
@@ -121,11 +129,17 @@ function sortSql(sort: ThreadSort, at: Date, redBeforeHours: number): Prisma.Sql
 }
 
 /** How many chats stand in each place, and how many clocks are red. One read. */
-export async function threadCounts(query: Pick<ThreadQuery, 'channel' | 'market' | 'owner'> = {}, now = new Date()): Promise<ThreadCounts> {
+export async function threadCounts(query: Filter = {}, now = new Date()): Promise<ThreadCounts> {
   const red = new Date(now.getTime() + (await readSettings()).redBeforeHours * 3_600_000)
   const columns = Prisma.join(THREAD_VIEWS.map((view) => Prisma.sql`count(*) FILTER (WHERE ${viewSql(view, now)})::int AS ${Prisma.raw(`"${view}"`)}`), ', ')
   const [row] = await prisma.$queryRaw<ThreadCounts[]>`SELECT ${columns}, count(*) FILTER (WHERE ${viewSql('answer', now)} AND ((t."clockKind" = 'SCORE' AND t."answerBy" <= ${red}::timestamp) OR t."hasFailed"))::int AS red FROM ${SOURCE} WHERE ${filterSql(query)}`
   return row
+}
+
+/** How many chats are put off to a later day. They are a part of "Waiting". */
+export async function laterCount(query: Filter = {}, now = new Date()): Promise<number> {
+  const [row] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "BuyerThread" t WHERE ${laterSql(now)} AND ${filterSql(query)}`
+  return row?.n ?? 0
 }
 
 /** Our answers of the last 7 days, and the middle time from the buyer's first waiting message to the answer. */
@@ -199,6 +213,14 @@ async function rowContext(rows: RowSource[], now: Date) {
   return { names, products, now, redBeforeHours: settings.redBeforeHours }
 }
 
+/** These chats as rows of the list (a chat of another business is not among them). */
+export async function threadRows(ids: readonly string[], now = new Date()): Promise<ThreadRow[]> {
+  const found = await prisma.buyerThread.findMany({ where: { id: { in: [...ids] } }, select: ROW_SELECT })
+  const ctx = await rowContext(found, now)
+  const byId = new Map(found.map((row) => [row.id, rowView(row, ctx)]))
+  return ids.flatMap((id) => byId.get(id) ?? [])
+}
+
 export async function listThreads(query: ThreadQuery, now = new Date()): Promise<ThreadList> {
   // Messages written before this area (drafts of "Contact buyer" nobody could see) get their chat on the first look.
   if (await prisma.buyerMessage.findFirst({ where: { threadId: null, orderId: { not: null } }, select: { id: true } })) await adoptOldMessages()
@@ -207,21 +229,22 @@ export async function listThreads(query: ThreadQuery, now = new Date()): Promise
   const { redBeforeHours } = await readSettings()
   const keys = sortSql(query.sort, at, redBeforeHours)
   const tuple = Prisma.sql`(${Prisma.join(keys, ', ')}, t.id)`
+  const size = Math.min(LIST_LIMIT, Math.max(1, query.limit ?? LIST_LIMIT))
   const after = cursor ? Prisma.sql`${tuple} > (${Prisma.join(cursor.keys.map((k) => Prisma.sql`${k}::float8`), ', ')}, ${cursor.id})` : Prisma.sql`TRUE`
   const [page, counts, week] = await Promise.all([
     prisma.$queryRaw<{ id: string; keys: number[] }[]>`
       SELECT t.id, ARRAY[${Prisma.join(keys, ', ')}]::float8[] AS keys FROM ${SOURCE}
-      WHERE ${viewSql(query.view, now)} AND ${filterSql(query)} AND ${searchSql(query.q)} AND ${after}
-      ORDER BY ${Prisma.join([...keys, Prisma.sql`t.id`], ', ')} LIMIT ${LIST_LIMIT + 1}`,
+      WHERE ${viewSql(query.view, now)} AND ${query.later ? laterSql(now) : Prisma.sql`TRUE`} AND ${filterSql(query)} AND ${searchSql(query.q)} AND ${after}
+      ORDER BY ${Prisma.join([...keys, Prisma.sql`t.id`], ', ')} LIMIT ${size + 1}`,
     threadCounts(query, now), weekNumbers(now),
   ])
-  const shown = page.slice(0, LIST_LIMIT)
+  const shown = page.slice(0, size)
   const found = await prisma.buyerThread.findMany({ where: { id: { in: shown.map((r) => r.id) } }, select: ROW_SELECT })
   const byId = new Map(found.map((row) => [row.id, row]))
   const rows = shown.flatMap((r) => byId.get(r.id) ?? [])
   const ctx = await rowContext(rows, now)
   const last = shown.at(-1)
-  return { rows: rows.map((row) => rowView(row, ctx)), next: page.length > LIST_LIMIT && last ? writeCursor({ at: at.getTime(), sort: query.sort, keys: last.keys.map(Number), id: last.id }) : null, counts, week, readAt: now.toISOString() }
+  return { rows: rows.map((row) => rowView(row, ctx)), next: page.length > size && last ? writeCursor({ at: at.getTime(), sort: query.sort, keys: last.keys.map(Number), id: last.id }) : null, counts, week, readAt: now.toISOString() }
 }
 
 // ── One chat ────────────────────────────────────────────────────────
@@ -285,6 +308,12 @@ export async function composerFor(row: RowSource, order: PanelOrder | null, now:
   const optedOut = mail && email ? (await isEmailSuppressed(email, SUPPRESSION_CHANNEL)).suppressed : false
   const composer = composerOf({ thread: row, order: order ? { ...order, activeMcf: order.mcfShipments.length } : null, source, connection, optedOut, now, switches, market: marketOf(row.marketplace) ?? marketOf(order?.marketplace) })
   return { ...composer, keep: [order?.channelOrderId, row.externalListingId, ...(order?.shipments ?? []).map((s) => s.trackingNumber)].filter((number): number is string => !!number) }
+}
+
+/** The messages of a chat that were said, in the order of their time: all of them, at most the `max` newest. For a reader that turns no pages. */
+export async function everyMessage(threadId: string, max = 1000): Promise<MessageSource[]> {
+  const rows = await prisma.buyerMessage.findMany({ where: { threadId, deletedAt: null, OR: [{ status: { not: 'DRAFT' } }, { errorCode: COPIED }] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: max, select: MESSAGE_SELECT })
+  return rows.sort((a, b) => messageTime(a).getTime() - messageTime(b).getTime() || a.id.localeCompare(b.id))
 }
 
 export async function readThreadRow(id: string): Promise<RowSource | null> {

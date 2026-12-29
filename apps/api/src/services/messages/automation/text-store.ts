@@ -6,17 +6,20 @@
  *   text keeps the hash of the words it was translated from; when those change, the page says Old.
  */
 import { MESSAGE_LANGUAGES, languageName, type MessageLanguage } from '@nexus/shared/message-language'
-import { PARTS_OF_KIND, type SavedText, type SavedTexts, type TextLevel, type TextsRow, type TextsView, type TextWindowView } from '@nexus/shared/messages'
+import type { Prisma } from '@prisma/client'
+import { PARTS_OF_KIND, type RuleKind, type SavedText, type SavedTexts, type TextLevel, type TextsRow, type TextsView, type TextWindowView } from '@nexus/shared/messages'
 import prisma from '../../../db.js'
 import { lineProducts, productOf } from '../../supply/inbound-line-product.js'
 import { ask, quoted, words } from '../message-ai.service.js'
 import { readPeople } from '../people.js'
 import { MessageRefusal, refuse } from '../refusal.js'
 import { kindOfNew } from './defaults.js'
+import { mustNotFreeMore } from './goes-away.js'
 import { lineInScope, linesOfKind, readLines, typeName, wrongSizeReturns, type Line } from './lines.js'
 import { previewOrders } from './preview.js'
 import { cellState, hashOf, isOld, LEVELS, partsOf, rowsFor, textFor, type TextRow, type TextTarget } from './rule-text.js'
-import { readRule, saveRule, type EngineRule } from './rule-store.js'
+import { createRuleIn, readRule, readRules, saveRule, saveRuleIn, stopOff, type EngineRule } from './rule-store.js'
+import { stampOf as wholeStampOf } from './send-yes.js'
 
 const MAX_TEXT = 2_000
 const ROW_LIMIT = 400
@@ -126,10 +129,10 @@ export function changedTexts(before: SavedTexts, input: unknown, now: Date): Sav
   return after
 }
 
-function mustFit(rule: EngineRule, texts: SavedTexts): void {
+function mustFit(kind: RuleKind, texts: SavedTexts): void {
   for (const [language, saved] of Object.entries(texts) as [MessageLanguage, SavedText][]) {
     if (saved.text.length > MAX_TEXT) refuse('CHECK', `The ${languageName(language)} text is too long: ${MAX_TEXT.toLocaleString('en-GB')} signs is the most.`)
-    const wrong = partsOf(saved.text).find((part) => !(PARTS_OF_KIND[rule.kind] as readonly string[]).includes(part))
+    const wrong = partsOf(saved.text).find((part) => !(PARTS_OF_KIND[kind] as readonly string[]).includes(part))
     if (wrong) refuse('CHECK', `Nexus cannot fill {${wrong}} in this message. Take it out of the ${languageName(language)} text.`)
   }
 }
@@ -139,27 +142,64 @@ export async function saveTexts(ruleId: string, input: Record<string, unknown>, 
   const level = LEVELS.find((l) => l === input.level) ?? refuse('BAD_INPUT')
   const targetId = level === 'ALL' ? '' : typeof input.targetId === 'string' && input.targetId && input.targetId.length < 200 ? input.targetId : refuse('BAD_INPUT')
   const id = kindOfNew(ruleId) ? await saveRule(ruleId, {}, actor) : ruleId
-  const rule = await mustRead(id)
+  const { kind } = await mustRead(id)
   if (level === 'LINE' && !(await prisma.product.findFirst({ where: { id: targetId, deletedAt: null }, select: { id: true } }))) refuse('NOT_FOUND', 'This product is not here any more.')
-  await prisma.$transaction(async (tx) => {
-    // The rule's row: two windows that save the same place stand in line.
-    await tx.$queryRaw`SELECT id FROM "MessageRule" WHERE id = ${id} FOR NO KEY UPDATE`
-    const row = await tx.messageRuleText.findFirst({ where: { ruleId: id, level, targetId } })
-    const before = (row?.texts ?? {}) as SavedTexts
-    if (typeof input.version === 'string' && input.version !== stampOf(before, row?.never)) refuse('VERSION')
-    const texts = changedTexts(before, input.texts, now)
-    mustFit(rule, texts)
-    const never = typeof input.never === 'boolean' ? input.never : row?.never ?? false
-    if (level === 'ALL' && never) refuse('BAD_INPUT', 'Switch the message off instead.')
-    if (level === 'ALL' && !Object.keys(texts).length) refuse('CHECK', 'The general text needs at least one language.')
-    if (!Object.keys(texts).length && !never) { if (row) await tx.messageRuleText.delete({ where: { id: row.id } }) }
-    else if (row) await tx.messageRuleText.update({ where: { id: row.id }, data: { texts: texts as never, never, updatedBy: actor } })
-    else await tx.messageRuleText.create({ data: { ruleId: id, level, targetId, texts: texts as never, never, updatedBy: actor } })
-    // An owner said yes to other words: with new ones it makes drafts until the next yes.
-    if (stampOf(texts, never) !== stampOf(before, row?.never)) await tx.messageRule.updateMany({ where: { id, sendYesAt: { not: null } }, data: { sendYesAt: null } })
-    await tx.auditLog.create({ data: { userId: actor, entityType: 'MessageRule', entityId: id, action: 'message-rule.text', before: { level, targetId, texts: before, never: row?.never ?? false } as never, after: { level, targetId, texts, never } as never } })
-  })
+  await prisma.$transaction((tx) => saveTextsIn(tx, { id, kind }, { ...input, level, targetId }, actor, now))
   return { ruleId: id }
+}
+
+export interface PlaceChange { level: TextLevel; targetId: string; /** Language → new words; null = take them away. A language that is not named stays. */ texts?: unknown; never?: unknown; version?: unknown }
+/** The words of one place after a change; refuses what the save would refuse. PURE. */
+export function plannedTexts(kind: RuleKind, stored: { texts: SavedTexts; never: boolean } | null, change: PlaceChange, now: Date): { texts: SavedTexts; never: boolean } {
+  const texts = changedTexts(stored?.texts ?? {}, change.texts, now)
+  mustFit(kind, texts)
+  const never = typeof change.never === 'boolean' ? change.never : stored?.never ?? false
+  if (change.level === 'ALL' && never) refuse('BAD_INPUT', 'Switch the message off instead.')
+  if (change.level === 'ALL' && !Object.keys(texts).length) refuse('CHECK', 'The general text needs at least one language.')
+  return { texts, never }
+}
+/** One place in the transaction of the caller. */
+async function saveTextsIn(tx: Prisma.TransactionClient, rule: { id: string; kind: RuleKind }, change: PlaceChange, actor: string, now: Date): Promise<void> {
+  const { id } = rule
+  const { level, targetId } = change
+  // The rule's row: two windows that save the same place stand in line.
+  await tx.$queryRaw`SELECT id FROM "MessageRule" WHERE id = ${id} FOR NO KEY UPDATE`
+  const row = await tx.messageRuleText.findFirst({ where: { ruleId: id, level, targetId } })
+  const before = (row?.texts ?? {}) as SavedTexts
+  if (typeof change.version === 'string' && change.version !== stampOf(before, row?.never)) refuse('VERSION')
+  const { texts, never } = plannedTexts(rule.kind, row && { texts: before, never: row.never }, change, now)
+  if (!Object.keys(texts).length && !never) { if (row) await tx.messageRuleText.delete({ where: { id: row.id } }) }
+  else if (row) await tx.messageRuleText.update({ where: { id: row.id }, data: { texts: texts as never, never, updatedBy: actor } })
+  else await tx.messageRuleText.create({ data: { ruleId: id, level, targetId, texts: texts as never, never, updatedBy: actor } })
+  // An owner said yes to other words: with new ones it makes drafts until the next yes.
+  if (stampOf(texts, never) !== stampOf(before, row?.never)) await tx.messageRule.updateMany({ where: { id, sendYesAt: { not: null } }, data: { sendYesAt: null } })
+  await tx.auditLog.create({ data: { userId: actor, entityType: 'MessageRule', entityId: id, action: 'message-rule.text', before: { level, targetId, texts: before, never: row?.never ?? false } as never, after: { level, targetId, texts, never } as never } })
+}
+
+/**
+ * The settings and the texts of one message in ONE transaction: all of it, or nothing. `which.stamp` is the message as it was read
+ * (send-yes.ts, `stampOf`): another one now = somebody changed it since. `which.kind` makes a new message.
+ */
+export async function saveWhole(which: { id: string; stamp: string } | { kind: RuleKind }, input: { settings: Record<string, unknown>; places: readonly PlaceChange[]; /** So many parcels may ship when it is switched off (goes-away.ts). */ atMost?: number }, actor: string, now = new Date()): Promise<string> {
+  const saved = await prisma.$transaction(async (tx) => {
+    let id: string, off = false
+    let kind: RuleKind
+    if ('kind' in which) { kind = which.kind; id = await createRuleIn(tx, { ...input.settings, kind }, actor) }
+    else {
+      await tx.$queryRaw`SELECT id FROM "MessageRule" WHERE id = ${which.id} FOR UPDATE`
+      const rule = (await readRules(tx)).find((r) => r.id === which.id) ?? refuse('VERSION')
+      if (wholeStampOf(rule) !== which.stamp) refuse('VERSION')
+      kind = rule.kind
+      // Only texts: the settings and their version stay, unless Nexus has to write its own message first.
+      if (Object.keys(input.settings).length || kindOfNew(which.id)) ({ id, off } = await saveRuleIn(tx, which.id, { ...input.settings, version: rule.version }, actor))
+      else id = which.id
+    }
+    for (const place of input.places) await saveTextsIn(tx, { id, kind }, place, actor, now)
+    if (off) await mustNotFreeMore(tx, id, input.atMost)
+    return { id, off }
+  })
+  if (saved.off) await stopOff(saved.id, actor)
+  return saved.id
 }
 
 // ── Written by a model, read by a person ────────────────────────────

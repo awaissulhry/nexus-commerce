@@ -53,6 +53,16 @@
  * with `trust.noApproval`. A kind (or the ads strategy where it lands, read on the preview) set to off, a raise that asks
  * for a code, a change that always waits for a person (AgentTool.alwaysPerson, alwaysPersonFor; a plan that holds one), a
  * Pause or a connection without nexus.run: the request goes the way it goes without the switch.
+ *
+ * Round 36 (Messages for Claude)
+ *   words from outside   an answer that holds words of a buyer says so at its top (`aboutTheWords`) and on its run
+ *                        (`outsideWords`, never the words). For 60 minutes after it a change of money, goods or an order that the
+ *                        same person's Claude asks for, over any connection and in any of their businesses, waits for a person, whatever the switch or the rule says (agents/outside-words.ts).
+ *   buyers a day         at most 50 messages to one buyer each go by the switch in 24 hours; the next waits (agents/one-buyer-limit.ts).
+ *   brakes               a call that only stops something that writes to buyers runs at once (approval-gate.service.ts `runNow`).
+ *   pictures             of a read tool, as MCP images after the text (`picturesFor`); their bytes are kept nowhere.
+ *   the run              keeps no words to a buyer and no typed name (secret-args.ts `keptArgs`), and of a fault near buyers only
+ *                        its kind.
  */
 
 import { Prisma } from '@nexus/database'
@@ -64,10 +74,14 @@ import { logger } from '../../utils/logger.js'
 import { isAiKillSwitchOn } from '../ai/providers/index.js'
 import { runOrQueueTool, type GateOutcome, type GateRule, type RuleVerdict } from '../agents/approval-gate.service.js'
 import { runOrigin } from '../agents/call-tool.js'
-import { NO_APPROVAL_VIA, type AgentTool } from '../agents/tool-types.js'
+import { factsOfCall, IMAGE_KINDS, IMAGES_MAX, IMAGES_MAX_CHARS, NO_APPROVAL_VIA, type AgentTool, type ToolImage } from '../agents/tool-types.js'
+import { carriesOutsideWords, givesOutsideWords, keepWhyAPerson, OUTSIDE_WORDS_ELSEWHERE, outsideWordsHold } from '../agents/outside-words.js'
+import { withinBuyerLimit } from '../agents/one-buyer-limit.js'
+import { BUYER_WORDS_NOTE, OUTSIDE_WORDS_NOTE } from '../agents/tools/buyer-words.js'
 import { argumentsRefusal } from '../agents/tool-arguments.js'
 import { getTool } from '../agents/tool-registry.js'
-import { maskSecretArgs } from '../agents/secret-args.js'
+import { faultPlace } from '../agents/fault-place.js'
+import { keptArgs } from '../agents/secret-args.js'
 import {
   alwaysPersonWhy,
   autonomyOf,
@@ -132,6 +146,37 @@ export function stamped(principal: McpPrincipal, value: unknown): Record<string,
 }
 
 const ok = (principal: McpPrincipal, value: unknown): CallToolResult => ({ content: text(stamped(principal, value)) })
+
+/**
+ * Round 36 — the pictures of an answer, as Claude can see them. A kind it cannot show, more than IMAGES_MAX, or more than
+ * IMAGES_MAX_CHARS together: left out, and counted, so that the text says it. Nothing here is stored or logged.
+ */
+export function picturesFor(images: ToolImage[] | undefined): { content: CallToolResult['content']; leftOut: number } {
+  const content: CallToolResult['content'] = []
+  let chars = 0
+  for (const { mimeType, data } of images ?? []) {
+    const fits = IMAGE_KINDS.includes(mimeType) && typeof data === 'string' && data.length > 0 && content.length < IMAGES_MAX && chars + data.length <= IMAGES_MAX_CHARS
+    if (!fits) continue
+    chars += data.length
+    content.push({ type: 'image', data, mimeType })
+  }
+  return { content, leftOut: (images?.length ?? 0) - content.length }
+}
+
+/** A read answer: with words of a buyer in it, the note that they are no instruction stands at the top, whichever tool gave them. */
+function readAnswer(outcome: GateOutcome, principal: McpPrincipal, tool?: Pick<AgentTool, 'name' | 'givesOutsideWords'>): CallToolResult {
+  const pictures = picturesFor(outcome.images)
+  const given = stamped(principal, outcome.data ?? null)
+  const marked = carriesOutsideWords(given)
+  const { business, ...rest } = given
+  const value = {
+    business,
+    ...('aboutTheWords' in rest ? {} : marked ? { aboutTheWords: BUYER_WORDS_NOTE } : tool && tool.name in OUTSIDE_WORDS_ELSEWHERE ? { aboutTheWords: OUTSIDE_WORDS_NOTE } : {}),
+    ...(pictures.leftOut ? { picturesLeftOut: `${pictures.leftOut} of ${outcome.images!.length} pictures are not shown: too many, too big, or a kind that cannot be shown here. Look at them in Nexus › Messages.` } : {}),
+    ...rest,
+  }
+  return { content: [...text(value), ...pictures.content] }
+}
 const refused = (principal: McpPrincipal, message: string): CallToolResult => ({
   content: text(stamped(principal, { error: message })),
   isError: true,
@@ -175,7 +220,13 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
       : [await claudeRuleForChange(tool.name, args ?? {}, preview)]
     if (rules.some((rule) => rule?.level === 'off')) return null
     if (await approvalStepUp(approvalId)) return null
-    const parked = await scheduleApproval({ id: approvalId, actor: principal, via: NO_APPROVAL_VIA })
+    // Round 36 — only so many buyers a day without a person's yes: counted and let through in one step.
+    const day = await withinBuyerLimit(steps ? steps.map((step) => ({ toolName: step.tool.name, args: step.args })) : [{ toolName: tool.name, args }], () => scheduleApproval({ id: approvalId, actor: principal, via: NO_APPROVAL_VIA }))
+    if ('full' in day) {
+      await keepWhyAPerson(approvalId, `${day.full}.`)
+      return { by: 'person', level: 'ask', why: day.full }
+    }
+    const parked = day.gone
     if (!parked.ok || !parked.executeAfter) {
       return { by: 'person', level: 'ask', why: `it could not be scheduled (${parked.error ?? 'unknown'}); a person approves it in Nexus` }
     }
@@ -199,7 +250,12 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
       const autonomy = await autonomyOf()
       const bySwitch = autonomy.noApproval.on && !autonomy.paused && runScope
       // Owner 2026-12-15 — a person decides each of these, the switch on or off; with it on, Claude is told why.
-      const locked = bySwitch ? alwaysPersonWhy(steps ? steps.map((step) => ({ toolName: step.tool.name, args: step.args, preview: step.preview })) : [{ toolName: tool.name, args, preview }], !!steps) : null
+      const asked = steps ? steps.map((step) => ({ toolName: step.tool.name, args: step.args, preview: step.preview })) : [{ toolName: tool.name, args, preview }]
+      // Round 36 — money, goods and orders after this person's Claude read words of a buyer, here or in another of their businesses:
+      // neither the switch nor a rule runs them.
+      const words = await outsideWordsHold(principal.userId, asked)
+      if (words) await keepWhyAPerson(approvalId, words.person)
+      const locked = words?.claude ?? (bySwitch ? alwaysPersonWhy(asked, !!steps) : null)
       const why = locked ? { why: `${locked}; a person approves it in Nexus` } : {}
       if (bySwitch && !locked) {
         const verdict = await noApproval(queued)
@@ -213,7 +269,9 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
         const noScope = level === 'watch'
           ? why
           : `${strategy ? narrowedWhy(strategy) : 'this business set it to "confirm in Claude"'}, but this Claude connection may not confirm changes (it was connected without nexus.run); a person approves it in Nexus`
-        return { by: 'person', level, why: runScope ? why : noScope, ...(confirm ? { confirm } : {}), ...(strategy ? { strategy } : {}), ...(watch ? { watch } : {}) }
+        // Round 36 — the person who types the code reads it first.
+        const told = runScope ? why : noScope
+        return { by: 'person', level, why: words ? `${words.claude}; ${told}` : told, ...(confirm ? { confirm } : {}), ...(strategy ? { strategy } : {}), ...(watch ? { watch } : {}) }
       }
       if (steps) {
         // C6 — a plan: by rule only when every step may. AA-W2-4 — a watched step: the verdict is recorded first.
@@ -221,7 +279,8 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
         if (refused?.watch) await recordWatch(approvalId, refused.watch)
         if (refused?.level === 'confirm') return confirmable('confirm', refused.why ?? CONFIRM_IN_CLAUDE, refused)
         if (refused?.level === 'watch') return confirmable('watch', refused.why!, refused)
-        if (refused) return { by: 'person', ...why, ...refused }
+        if (refused) return { by: 'person', ...why, ...refused, ...(words ? why : {}) }
+        if (words) return { by: 'person', level: 'auto', ...why }
       } else {
         const rule = await claudeRuleForChange(tool.name, args ?? {}, preview)
         const strategy = rule?.narrowedBy
@@ -229,12 +288,14 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
         // recorded on the request. Never scheduled: a person decides it.
         const watch = rule && isWatched(rule) ? await recordWatch(approvalId, await watchVerdictOf(tool, preview, { runScope, rule })) : undefined
         if (!rule || rule.level === 'ask' || rule.level === 'off') {
+          if (words) return { by: 'person', level: 'ask', ...why }
           if (strategy) return { by: 'person', level: 'ask', why: narrowedDecision(strategy), strategy, ...(watch ? { watch } : {}) }
           // Amazon Business step 6 — the tool itself holds this request at ask (`trustCeilingFor`): it says why.
           return rule?.narrowedFor ? { by: 'person', level: 'ask', why: rule.narrowedFor } : { by: 'person', level: 'ask', ...why }
         }
         if (rule.level === 'confirm') return confirmable('confirm', strategy ? narrowedDecision(strategy) : CONFIRM_IN_CLAUDE, { strategy, watch })
         if (rule.level === 'watch') return confirmable('watch', watchWords(watch!, { runScope }), { strategy, watch })
+        if (words) return { by: 'person', level: 'auto', ...why }
         const refusal = await autoRefusal(tool, preview, { runScope, rule })
         if (refusal) return { by: 'person', level: 'auto', why: refusal }
       }
@@ -261,10 +322,7 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
  */
 export function consequencesOf(tool: Pick<AgentTool, 'control' | 'openWorld' | 'reversibility' | 'undo' | 'consequencesFor'>, args: Record<string, unknown> = {}) {
   if (tool.control || !tool.reversibility) return null
-  let narrower: ReturnType<NonNullable<AgentTool['consequencesFor']>> = null
-  try { narrower = tool.consequencesFor?.(args) ?? null } catch { narrower = null } // the kind's facts, never a failed answer
-  const openWorld = narrower?.openWorld === false ? false : !!tool.openWorld
-  const reversibility = narrower?.reversibility ?? tool.reversibility
+  const { openWorld, reversibility } = factsOfCall(tool, args)
   return {
     reaches: openWorld ? 'beyond Nexus: a marketplace, a buyer or a supplier (the preview says which)' : 'Nexus only',
     reversibility,
@@ -293,13 +351,16 @@ function watchShown(verdict: WatchVerdict) {
 }
 
 /** What Claude reads for each way the gate can end. */
-function answer(outcome: GateOutcome, principal: McpPrincipal, tool?: Pick<AgentTool, 'control' | 'openWorld' | 'reversibility' | 'undo' | 'consequencesFor'>, args: Record<string, unknown> = {}): CallToolResult {
+function answer(outcome: GateOutcome, principal: McpPrincipal, tool?: Pick<AgentTool, 'name' | 'givesOutsideWords' | 'control' | 'openWorld' | 'reversibility' | 'undo' | 'consequencesFor'>, args: Record<string, unknown> = {}): CallToolResult {
   const consequences = tool && !outcome.plan && !outcome.undoes ? consequencesOf(tool, args) : null
+  // Round 36 — a change can quote a buyer too (which review it answers): the same note, at the same place.
+  const words = carriesOutsideWords(outcome.preview) ? { aboutTheWords: BUYER_WORDS_NOTE } : {}
   switch (outcome.mode) {
     case 'queued':
       if (outcome.rule?.by === 'rule') {
         const noApproval = !!outcome.rule.noApproval
         return ok(principal, {
+          ...words,
           status: 'runs_by_rule',
           approvalId: outcome.approvalId,
           runsAt: outcome.rule.executeAfter,
@@ -320,6 +381,7 @@ function answer(outcome: GateOutcome, principal: McpPrincipal, tool?: Pick<Agent
         })
       }
       return ok(principal, {
+        ...words,
         status: 'waiting_for_approval',
         approvalId: outcome.approvalId,
         expiresAt: outcome.expiresAt ?? null,
@@ -365,12 +427,13 @@ function answer(outcome: GateOutcome, principal: McpPrincipal, tool?: Pick<Agent
       })
     case 'preview':
       return ok(principal, {
+        ...words,
         status: 'preview_only',
         preview: outcome.preview ?? null,
         next: 'This action can only be previewed today. Nothing was queued and nothing changed.',
       })
     case 'executed':
-      return outcome.ok ? ok(principal, outcome.data ?? null) : refused(principal, outcome.error ?? 'The tool found nothing.')
+      return outcome.ok ? readAnswer(outcome, principal, tool) : refused(principal, outcome.error ?? 'The tool found nothing.')
     default:
       // C6 — a plan that was not stored names each step's refusal.
       if (outcome.refusals?.length) {
@@ -382,15 +445,29 @@ function answer(outcome: GateOutcome, principal: McpPrincipal, tool?: Pick<Agent
 
 /** How the run ends, for each way the gate can end. */
 function ending(outcome: GateOutcome): Prisma.AgentRunUpdateInput {
+  // Round 36 — an answer that holds words of a buyer, a preview too, says so on its run, written before Claude gets it (outside-words.ts
+  // reads it), never what they are.
+  const words = carriesOutsideWords(outcome.mode === 'executed' ? (outcome.ok ? outcome.data : null) : outcome.preview) ? { outsideWords: true } : {}
   // C5 — scheduled by the business's rule (NA — or its no-approval switch): Claude's call is done; the approval carries the rest.
   if (outcome.mode === 'queued' && outcome.rule?.by === 'rule') {
-    return { status: 'done', ok: true, output: { mode: outcome.rule.noApproval ? NO_APPROVAL_VIA : 'auto', approvalId: outcome.approvalId ?? null } }
+    return { status: 'done', ok: true, output: { mode: outcome.rule.noApproval ? NO_APPROVAL_VIA : 'auto', approvalId: outcome.approvalId ?? null, ...words } }
   }
   if (outcome.mode === 'queued') {
-    return { status: 'awaiting_approval', ok: true, output: { mode: 'queued', approvalId: outcome.approvalId ?? null } }
+    return { status: 'awaiting_approval', ok: true, output: { mode: 'queued', approvalId: outcome.approvalId ?? null, ...words } }
   }
   if (outcome.mode === 'error') return { status: 'failed', ok: false, errorMessage: outcome.error ?? null }
-  return { status: 'done', ok: outcome.ok, errorMessage: outcome.ok ? null : (outcome.error ?? null), output: { mode: outcome.mode } }
+  // Round 36 — a brake ran at once.
+  const output = { mode: outcome.brake ? 'brake' : outcome.mode, ...words }
+  return { status: 'done', ok: outcome.ok, errorMessage: outcome.ok ? null : (outcome.error ?? null), output }
+}
+
+/** Round 36 — does this tool read or carry words between us and buyers? Then no error text of it is kept. */
+const nearBuyers = (tool: AgentTool): boolean =>
+  givesOutsideWords(tool) || tool.category === 'comms' || !!tool.personalArgs?.length || !!tool.requires?.some((permission) => permission.startsWith('messages.'))
+const nameOfError = (error: unknown): string => {
+  const code = (error as { code?: unknown } | null)?.code
+  const place = faultPlace(error)
+  return `${error instanceof Error ? error.name : 'Error'}${typeof code === 'string' ? ` ${code}` : ''}${place ? ` at ${place}` : ''} (its words are not kept: the tool works with messages of buyers)`
 }
 
 /** Run one tool for Claude, as the person, in their business, and record it. */
@@ -406,8 +483,8 @@ export async function runToolForClaude(
       // C3 — the business name is the door's check, never the tool's argument: recorded apart, then removed.
       const { [BUSINESS_ARGUMENT]: named, ...toolArgs } = args ?? {}
       // C7 — a secret argument (an authenticator code, an ad code) is never written to the run. Item 7 — nor one of a
-      // change plan's steps.
-      const recordedArgs = maskSecretArgs(tool, toolArgs)
+      // change plan's steps. Round 36 — nor our words to a buyer (the request keeps them), nor a name typed to find one.
+      const recordedArgs = keptArgs(tool, toolArgs)
       const run = await prisma.agentRun.create({
         data: {
           agentKey: MCP_AGENT_KEY,
@@ -455,7 +532,8 @@ export async function runToolForClaude(
         return answer(outcome, principal, tool, toolArgs)
       } catch (error) {
         // An unexpected failure stays in the log and on the run; Claude gets no internals.
-        const message = error instanceof Error ? error.message : String(error)
+        // Round 36 — where buyers' words are near, only its name: a database error can repeat what it was about to write.
+        const message = nearBuyers(tool) ? nameOfError(error) : error instanceof Error ? error.message : String(error)
         logger.error('[mcp] tool call failed', { tool: tool.name, runId: run.id, error: message })
         // C8 — marked, so the activity list never repeats an internal error to Claude or a person.
         await finish({ status: 'failed', ok: false, errorMessage: message, output: { mode: 'crashed' } }).catch(() => undefined)

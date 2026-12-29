@@ -46,7 +46,7 @@ import prisma from '../../db.js'
 import { actorLabel, missingPermissions, storedOutputOf, type ToolPrincipal } from '../agents/call-tool.js'
 import { EXPIRY_HOURS } from '../agents/approval-gate.service.js'
 import { getTool, listTools } from '../agents/tool-registry.js'
-import { NO_APPROVAL_VIA, PLAN_TOOL, type AgentTool, type ClaudeTrust } from '../agents/tool-types.js'
+import { factsOfCall, NO_APPROVAL_VIA, PLAN_TOOL, type AgentTool, type ClaudeTrust } from '../agents/tool-types.js'
 import { autonomyOf, autoRunsInLastDay, CLAUDE_CHARTER, narrowedWhy, ruleFrom, type Autonomy } from '../agents/claude-trust.service.js'
 import { strategyLevelFor, strategyMemo, type StrategyMemo } from '../advertising/ads-strategy/claude.js'
 import { undoStateOf } from '../agents/claude-activity.service.js'
@@ -62,7 +62,8 @@ import {
 } from '../agents/tools/approval.tools.js'
 import { masterCurrency } from '../fx-rate.service.js'
 import { cannotApproveFor, planApprovalRefusal, reversibilityOf, UNDO_WINDOW_MS } from './approval-inbox.service.js'
-import { askedOrders } from '../agents/person-locks.js'
+import { askedOrders, OWNER_ONLY, ownerOnly } from '../agents/person-locks.js'
+import { keptWhyAPerson } from '../agents/outside-words.js'
 import { stepUpOf } from '../agents/step-up-approval.js'
 import { maskSecretArgs } from '../agents/secret-args.js'
 import { bulkApproveRefusal } from './bulk-approve-policy.js'
@@ -639,7 +640,7 @@ function noteOf(ap: ApprovalRow, state: QueueState, decider: QueueDecider | null
       return `${done} of ${plan.steps} steps done${failed ? `, ${failed} failed` : ''}${skipped ? `, ${skipped} skipped` : ''}`
     }
     case 'done':
-      if (plan && reason) return capitalised(reason)
+      if (plan && reason && !keptWhyAPerson(reason)) return capitalised(reason)
       // It ran, and not all of it: what did not is what a person has to know.
       if (reason.startsWith('partly run — ')) return reason.slice('partly run — '.length)
       return decider?.kind === 'rule' ? 'Ran by your rule' : decider ? `Ran · approved by ${decider.label}` : 'Ran'
@@ -699,7 +700,10 @@ async function buildRows(
       }
     }
 
-    const automation = await automationOf(ap, state, tool, asker, run, joins, opts.planSteps?.get(ap.id))
+    const ruled = await automationOf(ap, state, tool, asker, run, joins, opts.planSteps?.get(ap.id))
+    // Round 36 — asked for after Claude read words of a buyer: that is what the person must know, before any rule.
+    const heard = state === 'waiting' ? keptWhyAPerson(ap.reason) : null
+    const automation = heard ? { ...ruled, whyWaits: heard } : ruled
 
     // May THIS viewer approve it now? Only a waiting request can be approved; the approve's own refusal words.
     // W1-3 — a raise (its preview's, or a plan's, `stepUp`): approved only with the approver's authenticator code.
@@ -711,6 +715,7 @@ async function buildRows(
     let canApprove = false
     if (PENDING_STATES.has(state)) {
       cannotApproveWhy = cannotApprove(ap.toolName)
+      if (!cannotApproveWhy && viewer?.kind === 'user' && !viewer.permissions.isOwner && ownerOnly(ap.toolName, ap.args)) cannotApproveWhy = OWNER_ONLY
       if (!cannotApproveWhy && isPlan && viewer) cannotApproveWhy = await planApprovalRefusal(ap.id, viewer)
       if (!cannotApproveWhy && ap.expiresAt && ap.expiresAt.getTime() <= now) cannotApproveWhy = 'This request expired before anyone approved it. Nothing changed.'
       if (!cannotApproveWhy && stepUp && !(viewer?.kind === 'user' && (viewer.permissions.isOwner || viewer.permissions.permissions.has(F.settingsSecurityManage)))) {
@@ -723,10 +728,13 @@ async function buildRows(
     let bulkBlockedWhy: string | null = isPlan ? 'A plan is approved on its own' : bulkApproveRefusal(ap.toolName)
     if (!bulkBlockedWhy && stepUp) bulkBlockedWhy = 'A raise is approved on its own, with your authenticator code'
     if (!bulkBlockedWhy && askedOrders(ap.preview).length) bulkBlockedWhy = 'It names an order that a person must look at first, so it is approved on its own'
+    if (!bulkBlockedWhy && keptWhyAPerson(ap.reason)) bulkBlockedWhy = 'Claude read messages of buyers before it asked for it, so it is approved on its own'
     if (!bulkBlockedWhy && !PENDING_STATES.has(state)) bulkBlockedWhy = 'Only a request that waits for a decision can be approved'
     if (!bulkBlockedWhy && !canApprove) bulkBlockedWhy = cannotApproveWhy ?? 'You may not approve it'
 
-    const reachOutside = isPlan ? Number(rec(rec(ap.preview)?.totals)?.reachOutside ?? 0) > 0 : !!tool?.openWorld
+    // What THIS request does: "Start the automatic messages" as drafts stays in Nexus, a deleted message does not come back.
+    const facts = tool && !isPlan ? factsOfCall(tool, rec(ap.args) ?? {}) : null
+    const reachOutside = isPlan ? Number(rec(rec(ap.preview)?.totals)?.reachOutside ?? 0) > 0 : !!facts?.openWorld
 
     const row: QueueRow = {
       id: ap.id,
@@ -744,7 +752,7 @@ async function buildRows(
       summary: resolved.summary ? clip(resolved.summary, 400) : null,
       asker,
       decider,
-      reversibility: reversibilityOf(ap.toolName),
+      reversibility: facts?.reversibility ?? reversibilityOf(ap.toolName),
       reachesOutside: reachOutside,
       nexusRecord: resolved.nexusRecord,
       requestedAt: ap.requestedAt.toISOString(),
@@ -870,7 +878,7 @@ async function channelResultOf(ap: ApprovalRow, tool: AgentTool | undefined, cha
     return { state, words: executedMeaning(ap.toolName, queue) }
   }
   // A change that stays in Nexus has no channel to answer.
-  if (!tool?.openWorld) return null
+  if (!tool || !factsOfCall(tool, rec(ap.args) ?? {}).openWorld) return null
   return { state: 'unknown', words: NEXUS_CANNOT_SEE }
 }
 

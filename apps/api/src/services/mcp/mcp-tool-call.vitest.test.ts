@@ -291,3 +291,49 @@ describe('C7 / item 7 — a secret argument never reaches the run record', () =>
     expect(JSON.stringify(input)).not.toContain('SECRET_CODE_1')
   })
 })
+
+describe('Round 36 — pictures, and the words of buyers', () => {
+  beforeEach(() => { gate.runOrQueueTool.mockReset(); db.agentRun.create.mockClear(); db.agentRun.update.mockClear() })
+  const reader = (over: Partial<AgentTool> = {}) => ({ name: 'a-read', readOnly: true, category: 'comms', requires: ['messages.view'], ...over }) as unknown as AgentTool
+  const picture = (data = 'AAAA', mimeType = 'image/jpeg') => ({ mimeType, data })
+  const give = async (outcome: Record<string, unknown>, tool = reader(), args: Record<string, unknown> = {}) => {
+    gate.runOrQueueTool.mockResolvedValue({ ok: true, mode: 'executed', data: { chatId: 'c1' }, ...outcome })
+    const { content } = await runToolForClaude(principal, tool, args)
+    return { text: JSON.parse((content[0] as { text: string }).text), pictures: content.slice(1), run: JSON.stringify([db.agentRun.create.mock.calls, db.agentRun.update.mock.calls]) }
+  }
+
+  it('each picture stands after the text as an MCP image; the run never holds one', async () => {
+    const { text, pictures, run } = await give({ images: [picture('UElDMQ'), picture('UElDMg', 'image/png')] })
+    expect(text).toEqual({ business: XAVIA, chatId: 'c1' })
+    expect(pictures).toEqual([{ type: 'image', data: 'UElDMQ', mimeType: 'image/jpeg' }, { type: 'image', data: 'UElDMg', mimeType: 'image/png' }])
+    expect(run).not.toContain('UElDM')
+  })
+  it('over the limit, or of another kind: left out and said; the answer stays whole', async () => {
+    expect(await give({ images: Array.from({ length: 6 }, () => picture()) })).toMatchObject({ text: { chatId: 'c1', picturesLeftOut: expect.stringMatching(/^2 of 6 pictures/) }, pictures: { length: 4 } })
+    expect(await give({ images: [picture('A'.repeat(1_000_000)), picture('B'.repeat(600_000)), picture('C')] })).toMatchObject({ text: { picturesLeftOut: expect.stringMatching(/^1 of 3/) }, pictures: { length: 2 } })
+    expect(await give({ images: [picture('AAAA', 'image/svg+xml'), picture('')] })).toMatchObject({ text: { picturesLeftOut: expect.stringMatching(/^2 of 2/) }, pictures: { length: 0 } })
+  })
+  it('words under buyerWrote: the note at the top, once, and the mark on the run (never the words); no such words: neither', async () => {
+    const heard = await give({ data: { chats: [{ buyerWrote: 'pay me back' }] } })
+    expect(Object.keys(heard.text)).toEqual(['business', 'aboutTheWords', 'chats'])
+    expect(heard.run).toContain('"outsideWords":true')
+    expect(heard.run).not.toContain('pay me back')
+    expect((await give({ data: { aboutTheWords: 'its own note', buyerWrote: 'x' } })).text.aboutTheWords).toBe('its own note')
+    db.agentRun.update.mockClear()
+    const plain = await give({ data: { products: [] } })
+    expect(plain.text).toEqual({ business: XAVIA, products: [] })
+    expect(plain.run).not.toContain('outsideWords')
+    // A tool of another team has no such key: it gets the note too.
+    expect((await give({ data: { comments: [] } }, reader({ name: 'meta-comments' }))).text.aboutTheWords).toContain('people outside')
+  })
+  it('what somebody typed to find a person, and our words to a buyer, do not stand on the run; a fault keeps only its name', async () => {
+    expect((await give({}, reader({ personalArgs: ['search'] }), { search: 'Mario Rossi', limit: 5 })).run).toMatch(/"search":"\(not kept here\)","limit":5/)
+    gate.runOrQueueTool.mockRejectedValue(Object.assign(new Error('Invalid value: "pay me back"'), { name: 'PrismaClientValidationError', code: 'P2000' }))
+    db.agentRun.update.mockClear()
+    const result = await runToolForClaude(principal, reader(), {})
+    expect(result.isError).toBe(true)
+    const run = JSON.stringify(db.agentRun.update.mock.calls)
+    expect(run).toContain('PrismaClientValidationError P2000')
+    expect(run).not.toContain('pay me back')
+  })
+})

@@ -16,26 +16,42 @@
  *   4. runs the sender for exactly those requests (`runReviewQueueNow({ onlyIds })`, as "Send now" does) and answers
  *      what happened to each, in words (`reasonOf`): Amazon accepted, our e-mail went out, "How was it?" sent first,
  *      sending switched off on this server, …
+ * Two of these at once never ask a buyer twice: a request is made due only as it was read (a run that took it meanwhile changed it), and
+ * the sender itself takes each request before it writes (`runReviewMailerOnce`).
+ *
+ * How strict a way in is (`AskWay`): `page` = the Orders page, where an open chat only makes the request wait. `one` and `many` = Claude's
+ * `request-review` and `request-reviews`: a chat that nobody answered holds the order, and nothing is written. `many` is the strictest: one
+ * buyer is asked once, what a person took out stays out, and a channel whose sending is off is left out with the reason.
+ *
  * So Shopify buyers get the rules' review e-mail instead of a permanent "skipped", and the pause switch, the
  * rule's check and the do-not-email list apply to every way in.
  *
  * `suppressReviewRequestsForRefund` (a refund in Nexus stops the order's waiting requests) lives here too.
  */
 
+import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { amazonMarketplaceIdFor } from './amazon-solicitations.service.js'
 import {
   AMAZON_FIRST_DAY,
   AMAZON_LAST_DAY,
   ASKED_CHANNELS,
+  ANSWERED_WORDS,
   EBAY_ASKS_WORDS,
   EXCLUSION_REASON,
   HOLDOUT_HELD,
+  OWN_LAST_DAY,
+  QUEUE_STATUS_WORDS,
   REASON_FACET_WORDS,
+  TOO_LATE_WORDS,
   allowAgainHeldFor,
+  chatHoldsWords,
+  ownMailTooLate,
+  queueStatusOf,
   reasonOf,
   sendNowHeldFor,
   shortDate,
+  stopBeforeSend,
   type HeldFacts,
 } from './review-queue-words.js'
 import { ALLOW_AGAIN_DATA, runReviewQueueNow, sendHeldNow } from './review-queue.service.js'
@@ -47,11 +63,16 @@ import {
   decideRuleForOrder,
   groupForOrder,
   matchableOrderOf,
+  requestsOfBuyers,
   runningTestsWithRules,
+  sameBuyer,
 } from './review-scheduler.service.js'
 import { HOLDOUT_CODE } from './review-timing-test-math.js'
 import { timezoneForMarketplace } from './review-timing.service.js'
-import { mailsLeave } from '../email/transport.js'
+import { mailsHeldWords, mailsLeave } from '../email/transport.js'
+import { WITH_THE_BUYER } from '../messages/thread-rules.js'
+import { buyerLanguageOf, type BuyerLanguage } from '../outside/buyer-language.js'
+import { deliveryIsEstimate } from './review-request-timeline.js'
 
 /** Returns in these states suppress a review request. */
 export const ACTIVE_RETURN_STATUSES = ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED', 'INSPECTING'] as const
@@ -146,9 +167,10 @@ export function orderAskPlan(order: AskOrderFacts, existing: (HeldFacts & { id: 
 // ── Reads ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const ORDER_SELECT = {
-  id: true, channel: true, channelOrderId: true, marketplace: true, deliveredAt: true, customerEmail: true, customerId: true,
-  status: true, cancelledAt: true, deletedAt: true, totalPrice: true, fulfillmentMethod: true,
-  returns: { select: { status: true } },
+  id: true, channel: true, channelOrderId: true, marketplace: true, deliveredAt: true, deliveredAtSource: true, customerEmail: true, customerId: true,
+  status: true, cancelledAt: true, deletedAt: true, totalPrice: true, fulfillmentMethod: true, shippingAddress: true, shippingAddressOverride: true,
+  returns: { select: { status: true, refundStatus: true } },
+  buyerThreads: { where: WITH_THE_BUYER, select: { topic: true, state: true } },
   financialTransactions: { where: { transactionType: 'Refund' }, select: { id: true } },
   items: { take: 1, select: { product: { select: { productType: true } } } },
   reviewRequests: {
@@ -156,6 +178,7 @@ const ORDER_SELECT = {
       id: true, channel: true, marketplace: true, status: true, scheduledFor: true, sentAt: true, providerResponseCode: true,
       errorMessage: true, suppressedReason: true, attemptCount: true, lastAttemptAt: true, nextRetryAt: true,
       sentimentCheck: { select: { sentimentEmailSentAt: true, response: true } },
+      rule: { select: { id: true, name: true, sendDelayDays: true, useSentimentDiversion: true } },
     },
   },
 } as const
@@ -167,17 +190,22 @@ async function readOrders(ids: string[]) {
 }
 
 function factsOfOrder(o: OrderRow): AskOrderFacts {
+  // What the sender asks again right before it writes: held here in words, before anything is made.
+  const stop = stopBeforeSend(o)
   return {
     id: o.id, channel: o.channel, channelOrderId: o.channelOrderId, marketplace: o.marketplace, deliveredAt: o.deliveredAt,
     customerEmail: o.customerEmail,
-    hasOpenReturn: o.returns.some((r) => (ACTIVE_RETURN_STATUSES as readonly string[]).includes(r.status)),
-    hasRefund: o.financialTransactions.length > 0 || o.returns.some((r) => r.status === 'REFUNDED'),
-    isCancelled: o.status === 'CANCELLED' || o.cancelledAt != null,
+    hasOpenReturn: stop === 'has_active_return' || o.returns.some((r) => (ACTIVE_RETURN_STATUSES as readonly string[]).includes(r.status)),
+    hasRefund: stop === 'has_refund',
+    isCancelled: stop === 'is_cancelled',
   }
 }
 
+/** The order's request on its own channel, or none. */
+const requestOf = (o: OrderRow) => o.reviewRequests.find((x) => x.channel === o.channel) ?? null
+
 function existingOf(o: OrderRow): (HeldFacts & { id: string }) | null {
-  const r = o.reviewRequests.find((x) => x.channel === o.channel)
+  const r = requestOf(o)
   if (!r) return null
   return {
     id: r.id, status: r.status, channel: r.channel, marketplace: r.marketplace ?? o.marketplace, scheduledFor: r.scheduledFor,
@@ -218,19 +246,168 @@ export function parseAskIds(raw: unknown): string[] {
   return ids
 }
 
-/** What `orderAskPlan` says for one order, read now (no write): the MCP tool's preview and the order page. */
+/** Which way asks (see the head): `page` the Orders page, `one` and `many` Claude's two tools. */
+export type AskWay = 'page' | 'one' | 'many'
+interface AskRule { id: string; name: string; useSentimentDiversion: boolean; sendDelayDays: number | null }
+interface Planned { plan: AskPlan; rule: AskRule | null }
+
+const ruleOf = (r: { id: string; name: string; useSentimentDiversion?: boolean | null; sendDelayDays?: number | null } | null | undefined): AskRule | null =>
+  (r ? { id: r.id, name: r.name, useSentimentDiversion: r.useSentimentDiversion === true, sendDelayDays: r.sendDelayDays ?? null } : null)
+
+/** Why a request that was not asked stays so when MANY are asked at once: somebody, or the buyer, said no. One order alone can still be asked. */
+const SAID_NO: Record<string, string> = {
+  SKIPPED_BY_HAND: 'A person took this order out — ask for it alone if you want it after all.',
+  DIVERTED_NEGATIVE: 'The buyer answered “How was it?” unhappily.',
+  NO_RESPONSE_NO_FALLBACK: 'No answer to “How was it?” — the rule does not ask then.',
+}
+
+/** What asking does with each of these orders, read now; nothing is written. */
+async function planAsks(orders: OrderRow[], now: Date, way: AskWay): Promise<Map<string, Planned>> {
+  const out = new Map<string, Planned>()
+  const hold = (o: OrderRow, words: string) => out.set(o.id, { plan: { kind: 'held', words }, rule: out.get(o.id)?.rule ?? null })
+  const going = (...kinds: AskPlan['kind'][]) => orders.filter((o) => { const kind = out.get(o.id)!.plan.kind; return kinds.length ? kinds.includes(kind) : kind !== 'held' })
+  for (const o of orders) out.set(o.id, { plan: orderAskPlan(factsOfOrder(o), existingOf(o), now), rule: ruleOf(requestOf(o)?.rule) })
+
+  if (way !== 'page') {
+    const [amazonOff, mailOff] = way === 'many' ? [amazonSolicitationMode() !== 'live', await mailsHeldWords()] : [false, null]
+    for (const o of going()) {
+      const request = requestOf(o)
+      const no = way === 'many' ? SAID_NO[request?.providerResponseCode ?? ''] : undefined
+      const chat = chatHoldsWords(o.buyerThreads)
+      if (o.channel === 'AMAZON' && amazonOff) hold(o, 'Sending to Amazon is switched off on this server.')
+      else if (o.channel !== 'AMAZON' && mailOff) hold(o, `No mail can leave now: ${mailOff}`)
+      else if (chat) hold(o, chat)
+      else if (request && NOT_ASKED.has(request.status) && no) hold(o, no)
+      else if (o.channel !== 'AMAZON' && request?.sentimentCheck && request.sentimentCheck.response !== 'NONE') hold(o, `${ANSWERED_WORDS}.`)
+    }
+  }
+
+  const undecided = going(...(way === 'many' ? ['create', 'again'] as const : ['create'] as const))
+  const decided = await decideFor(undecided)
+  for (const o of undecided) {
+    const d = decided.get(o.id)!
+    const { plan, rule } = out.get(o.id)!
+    if (d.held) hold(o, d.held)
+    else if (plan.kind === 'create') out.set(o.id, { plan, rule: ruleOf(d.rule) })
+    else out.set(o.id, { plan, rule })
+  }
+  if (way === 'page') return out
+
+  // The sender ends our own mail after its last day, whoever pressed for it.
+  for (const o of going()) if (o.channel !== 'AMAZON' && ownMailTooLate(o.deliveredAt, out.get(o.id)!.rule?.sendDelayDays, now)) hold(o, `${TOO_LATE_WORDS}.`)
+  if (way === 'many') await askEachBuyerOnce(going(), now, hold)
+  return out
+}
+
+/** Many at once: a buyer who was asked for another order in 90 days, or who will be, is not asked again; of two orders here the first one goes. */
+async function askEachBuyerOnce(orders: OrderRow[], now: Date, hold: (o: OrderRow, words: string) => void): Promise<void> {
+  if (orders.length === 0) return
+  const rows = await requestsOfBuyers(orders, new Date(now.getTime() - ASKED_BUYER_DAYS * DAY_MS))
+  const here = new Set(orders.map((o) => o.id))
+  const go: OrderRow[] = []
+  for (const o of orders) {
+    // A request that waits for another order of this very list goes now or stays out here: it is no second question.
+    const other = rows.find((r) => r.orderId !== o.id && sameBuyer(r.order, o) && (r.status === 'SENT' || !here.has(r.orderId)))
+    if (other) hold(o, other.status === 'SENT' ? `This buyer was asked for another order in the last ${ASKED_BUYER_DAYS} days.` : 'This buyer is asked for another order already: that request waits for its day.')
+    else if (go.some((one) => sameBuyer(one, o))) hold(o, 'Another order of the same buyer is in this list — a buyer is asked once.')
+    else go.push(o)
+  }
+}
+
+/** What `orderAskPlan` says for one order, read now (no write): Claude's `request-review` preview. An open chat holds it (AskWay `one`). */
 export async function askPreview(orderId: string, now = new Date()): Promise<{ order: OrderRow; plan: AskPlan; rule: { id: string; name: string; useSentimentDiversion: boolean } | null } | null> {
   const [order] = await readOrders([orderId])
   if (!order) return null
-  let plan = orderAskPlan(factsOfOrder(order), existingOf(order), now)
-  let rule: { id: string; name: string; useSentimentDiversion: boolean } | null = null
-  if (plan.kind === 'create') {
-    const decided = await decideFor([order])
-    const d = decided.get(order.id)
-    if (d?.held) plan = { kind: 'held', words: d.held }
-    rule = d?.rule ? { id: d.rule.id, name: d.rule.name, useSentimentDiversion: d.rule.useSentimentDiversion === true } : null
+  const { plan, rule } = (await planAsks([order], now, 'one')).get(order.id)!
+  return { order, plan, rule: plan.kind === 'create' ? rule : null }
+}
+
+/** One order for a list of many: can its buyer be asked now, since when and until when, and why not. No name, address or word of the buyer. */
+export interface AskLine {
+  orderId: string
+  order: string | null
+  channel: string
+  market: string | null
+  deliveredAt: Date | null
+  /** The day of the delivery is counted, not told by the carrier or the channel. */
+  estimate: boolean
+  goes: boolean
+  why: string | null
+  /** The first and the last day this order can be asked. */
+  from: Date | null
+  until: Date | null
+  /** Nexus asks by itself on this day; null = it does not. */
+  planned: Date | null
+  /** The order's request as it stands ("Sent", "Our email went out"); null = Nexus made none. */
+  request: { state: string; words: string; sentAt: Date | null } | null
+  /** "How was it?" goes out first, the request after the answer. */
+  checkFirst: boolean
+  rule: { id: string; name: string } | null
+  /** The language of our own mail (the review mail, or "How was it?"); null = only Amazon writes. */
+  language: BuyerLanguage | null
+}
+
+const day = (from: Date | null, days: number): Date | null => (from ? new Date(from.getTime() + days * DAY_MS) : null)
+
+/** The lines of these orders (ids of Nexus, or numbers of the channel), in the order they were named, and what was not found. */
+export async function askLines(refs: readonly string[], now = new Date()): Promise<{ lines: AskLine[]; notFound: string[] }> {
+  const list = [...new Set(refs)]
+  const numbered = await prisma.order.findMany({ where: { deletedAt: null, OR: [{ id: { in: list } }, { channelOrderId: { in: list } }] }, select: { id: true, channelOrderId: true } })
+  const idOf = (ref: string) => numbered.find((o) => o.id === ref || o.channelOrderId === ref)?.id ?? null
+  const ids = [...new Set(list.map(idOf).filter((id): id is string => !!id))]
+  const byId = new Map((await readOrders(ids)).map((o) => [o.id, o]))
+  // In the order of the list: of two orders of one buyer the first one goes, today and when the request runs.
+  const orders = ids.map((id) => byId.get(id)).filter((o): o is OrderRow => !!o)
+  const planned = await planAsks(orders, now, 'many')
+  const lines = orders.map((o): AskLine => {
+    const { plan, rule } = planned.get(o.id)!
+    const request = requestOf(o)
+    const amazon = o.channel === 'AMAZON'
+    const existing = existingOf(o)
+    const waits = !!request && WAITING.has(request.status) ? (request.status === 'FAILED' ? request.nextRetryAt : request.scheduledFor) : null
+    const checkFirst = plan.kind !== 'held' && !!(o.customerEmail ?? '').trim() && (request?.sentimentCheck ? !request.sentimentCheck.sentimentEmailSentAt : plan.kind === 'create' && !!rule?.useSentimentDiversion)
+    return {
+      orderId: o.id, order: o.channelOrderId, channel: o.channel, market: o.marketplace,
+      deliveredAt: o.deliveredAt, estimate: !!o.deliveredAt && deliveryIsEstimate(o.deliveredAtSource),
+      goes: plan.kind !== 'held', why: plan.kind === 'held' ? plan.words : null,
+      from: amazon ? day(o.deliveredAt, AMAZON_FIRST_DAY) : o.deliveredAt,
+      until: amazon ? day(o.deliveredAt, AMAZON_LAST_DAY) : day(o.deliveredAt, Math.max(OWN_LAST_DAY, (rule?.sendDelayDays ?? 0) + 14)),
+      planned: waits,
+      request: existing ? { state: QUEUE_STATUS_WORDS[queueStatusOf(existing, now)], words: reasonOf(existing, now).words, sentAt: existing.sentAt ?? null } : null,
+      checkFirst,
+      rule: rule ? { id: rule.id, name: rule.name } : null,
+      language: amazon && !checkFirst ? null : buyerLanguageOf(o),
+    }
+  })
+  return { lines, notFound: list.filter((ref) => { const id = idOf(ref); return !id || !byId.has(id) }) }
+}
+
+/** What "all that can be asked" looks at. Dates are of the delivery. */
+export interface AskScope { channel?: string; market?: string; deliveredFrom?: Date; deliveredTo?: Date; /** Also those that Nexus asks by itself later. */ alsoPlanned?: boolean }
+/**
+ * The delivered orders whose buyer nobody asked, and that no request of Nexus waits for: the one whose last day comes first stands first.
+ * Whether each one can be asked, `askLines` says.
+ */
+export async function ordersNobodyAsked(scope: AskScope, take: number, now = new Date()): Promise<{ ids: string[]; more: boolean }> {
+  const channels = scope.channel ? [scope.channel.toUpperCase()].filter((c) => ASKED_CHANNELS.includes(c)) : [...ASKED_CHANNELS]
+  const window = (channel: string) => {
+    const oldest = day(now, -(channel === 'AMAZON' ? AMAZON_LAST_DAY : OWN_LAST_DAY + 14))!
+    const newest = channel === 'AMAZON' ? day(now, -AMAZON_FIRST_DAY)! : now
+    return { gte: scope.deliveredFrom && scope.deliveredFrom > oldest ? scope.deliveredFrom : oldest, lte: scope.deliveredTo && scope.deliveredTo < newest ? scope.deliveredTo : newest }
   }
-  return { order, plan, rule }
+  const waits: Prisma.ReviewRequestWhereInput[] = scope.alsoPlanned ? [] : [{ status: { in: ['SCHEDULED', 'ELIGIBLE'] } }, { status: 'FAILED', nextRetryAt: { not: null } }]
+  const rows = channels.length === 0 ? [] : await prisma.order.findMany({
+    where: {
+      deletedAt: null,
+      ...(scope.market ? { marketplace: scope.market.toUpperCase() } : {}),
+      OR: channels.map((channel) => ({ channel: channel as 'AMAZON', deliveredAt: window(channel) })),
+      reviewRequests: { none: { OR: [{ status: 'SENT' }, ...waits] } },
+    },
+    select: { id: true },
+    orderBy: [{ deliveredAt: 'asc' }, { id: 'asc' }],
+    take: take + 1,
+  })
+  return { ids: rows.slice(0, take).map((r) => r.id), more: rows.length > take }
 }
 
 /**
@@ -263,11 +440,10 @@ async function decideFor(orders: OrderRow[]): Promise<Map<string, { rule: any | 
  * Ask these orders' buyers for a review now, through the one sender. Held (nothing written) while sending is paused
  * or a run is going on. Answers each order in words.
  */
-export async function askForReviews(orderIdsRaw: unknown, now = new Date()): Promise<AskAnswer> {
+export async function askForReviews(orderIdsRaw: unknown, now = new Date(), way: AskWay = 'page'): Promise<AskAnswer> {
   const ids = parseAskIds(orderIdsRaw)
-  const blocked = await sendHeldNow(now)
-  const orders = await readOrders(ids)
-  const byId = new Map(orders.map((o) => [o.id, o]))
+  const byId = new Map((await readOrders(ids)).map((o) => [o.id, o]))
+  const orders = ids.map((id) => byId.get(id)).filter((o): o is OrderRow => !!o)
   const results = new Map<string, OrderAskResult>()
   const base = (id: string): Omit<OrderAskResult, 'outcome' | 'words' | 'requestId'> => {
     const o = byId.get(id)
@@ -275,46 +451,48 @@ export async function askForReviews(orderIdsRaw: unknown, now = new Date()): Pro
   }
   const hold = (id: string, words: string, requestId: string | null = null) => results.set(id, { ...base(id), requestId, outcome: 'held', words })
 
+  const planned = await planAsks(orders, now, way)
+  // Asked after the read, never before it: a run that took one of these requests before the read still goes on (held here) or is over
+  // (then the read says SENT); one that takes it after the read changes it, and `asRead` below finds nothing.
+  const blocked = await sendHeldNow(now)
   if (blocked) {
     for (const id of ids) hold(id, `${blocked.replace(/\.$/, '')}. Nothing was sent.`)
     const list = ids.map((id) => results.get(id)!)
     return { results: list, counts: count(list) }
   }
 
-  const plans = new Map<string, AskPlan>()
+  const requestIds = new Map<string, string>()
+  const MOVED = 'The request changed meanwhile — open the order again.'
   for (const id of ids) {
     const o = byId.get(id)
     if (!o) { hold(id, 'Order not found.'); continue }
-    const plan = orderAskPlan(factsOfOrder(o), existingOf(o), now)
+    const { plan, rule } = planned.get(id)!
     if (plan.kind === 'held') hold(id, plan.words)
-    else plans.set(id, plan)
-  }
-  const toCreate = orders.filter((o) => plans.get(o.id)?.kind === 'create')
-  const decided = await decideFor(toCreate)
-
-  const requestIds = new Map<string, string>()
-  for (const [orderId, plan] of plans) {
-    const o = byId.get(orderId)!
-    if (plan.kind === 'create') {
-      const d = decided.get(orderId)!
-      if (d.held) { hold(orderId, d.held); continue }
-      const made = await createScheduledRequest(o, d.rule, now)
-      requestIds.set(orderId, made.id)
+    else if (plan.kind === 'create') {
+      try {
+        requestIds.set(id, (await createScheduledRequest(o, rule, now)).id)
+      } catch (err) {
+        // One request per order: somebody else made it a moment ago.
+        if ((err as { code?: string }).code !== 'P2002') throw err
+        hold(id, MOVED)
+      }
     } else if (plan.kind === 'due') {
+      const read = requestOf(o)!
+      const asRead = { scheduledFor: read.scheduledFor, attemptCount: read.attemptCount }
       const done = await prisma.reviewRequest.updateMany({
-        where: { id: plan.requestId, status: { in: [...PENDING_REVIEW_REQUEST_STATUSES] } },
+        where: { id: plan.requestId, status: { in: [...PENDING_REVIEW_REQUEST_STATUSES] }, ...asRead },
         data: { status: 'SCHEDULED', scheduledFor: now, nextRetryAt: null },
       })
-      if (done.count === 0) hold(orderId, 'The request changed meanwhile — open the order again.', plan.requestId)
-      else requestIds.set(orderId, plan.requestId)
-    } else if (plan.kind === 'again') {
+      if (done.count === 0) hold(id, MOVED, plan.requestId)
+      else requestIds.set(id, plan.requestId)
+    } else {
       const done = await prisma.reviewRequest.updateMany({
         // A timing test's holdout row is never put back (PR J), even if it changed after the plan was read.
         where: { id: plan.requestId, status: { in: ['SKIPPED', 'SUPPRESSED'] }, OR: [{ providerResponseCode: null }, { providerResponseCode: { not: HOLDOUT_CODE } }] },
         data: { ...ALLOW_AGAIN_DATA, scheduledFor: now },
       })
-      if (done.count === 0) hold(orderId, 'The request changed meanwhile — open the order again.', plan.requestId)
-      else requestIds.set(orderId, plan.requestId)
+      if (done.count === 0) hold(id, MOVED, plan.requestId)
+      else requestIds.set(id, plan.requestId)
     }
   }
 
