@@ -2,11 +2,13 @@
 
 import Link from 'next/link'
 import { Banner } from '@nexus/ui/components'
+import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { DEPTH_NAMESPACES } from '../../queue/shared/depth'
 import { useDepthWords } from '../../queue/shared/DepthDialog'
 import type { Holds } from '../api'
 import { inForce, MONEY_REASONS } from '../model'
+import { CREDIT_NS } from './CreditYes'
 import '../../shipments.css'
 
 /**
@@ -16,7 +18,7 @@ import '../../shipments.css'
  */
 export function HoldBanner({ holds, holdsHref }: { holds: Holds | null; holdsHref: string | null }) {
   return (
-    <WithMessages namespaces={DEPTH_NAMESPACES}>
+    <WithMessages namespaces={[...DEPTH_NAMESPACES, CREDIT_NS]}>
       <HoldLine holds={holds} holdsHref={holdsHref} />
     </WithMessages>
   )
@@ -24,13 +26,15 @@ export function HoldBanner({ holds, holdsHref }: { holds: Holds | null; holdsHre
 
 function HoldLine({ holds, holdsHref }: { holds: Holds | null; holdsHref: string | null }) {
   const { t } = useDepthWords()
+  const c = useT(CREDIT_NS)
   if (!holds?.held) return null
   const live = inForce(holds)
   const reasons = [...new Set(live.map((hold) => t(`holdReason.${hold.reason}`)))].join(', ')
+  const credit = live.length > 0 && live.every((hold) => hold.yes !== null)
   const finance = live.some((hold) => hold.bySystem || MONEY_REASONS.includes(hold.reason))
   return (
     <Banner tone="danger" title={t('holds.banner', { reasons })}>
-      {finance ? t('holds.bannerFinance') : t('holds.bannerWarehouse')}{' '}
+      {credit ? c('words') : finance ? t('holds.bannerFinance') : t('holds.bannerWarehouse')}{' '}
       {holdsHref && (
         <Link className="fw-sh-link" href={holdsHref}>
           {t('holds.openHolds')}

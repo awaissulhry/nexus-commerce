@@ -1,6 +1,8 @@
 import { HOLD_LIMITS, HOLD_REFUSALS, SHIPMENT_HOLD_REASONS } from '@nexus/factory-domain/shipping/holds/holds'
+import { LIFT_WORDS, whoSaidYes } from '@nexus/factory-domain/shipping/holds/system'
 import { words, type DepthAbilities, type Read, type Words } from '../queue/shared/depth'
 import type { Hold, HoldReason, Holds, Placed } from './api'
+import type { CreditYesActions, CreditYesState } from './view/CreditYes'
 
 /**
  * A shipment's holds, pure (SCR-592; design warehouse.shipments sh-ready "W2b: no hold (credit, deposit or balance, quality,
@@ -23,6 +25,8 @@ export interface HoldsPanelModel {
   readonly problem: Words | null
   /** The last write, in words (placed, released). */
   readonly done: Words | null
+  /** The press of the yes on the app's own hold for credit. */
+  readonly credit?: CreditYesState
 }
 
 export interface HoldsPanelActions {
@@ -30,12 +34,23 @@ export interface HoldsPanelActions {
   onDialog?: (dialog: HoldsDialog) => void
   onPlace?: () => void
   onRelease?: () => void
+  credit?: CreditYesActions
 }
 
 export const initialHolds: HoldsPanelModel = { holds: { state: 'loading' }, can: { holdsManage: false, holdsRelease: false }, dialog: null, busy: false, problem: null, done: null }
 
 /** The holds in force (the ready check's "no hold" fails while one is). */
 export const inForce = (holds: Holds): Hold[] => holds.holds.filter((hold) => hold.inForce)
+
+/** The app's own hold for the customer's credit that is in force. */
+export const creditHoldOf = (holds: Holds | null): Hold | null => holds?.holds.find((hold) => hold.inForce && hold.yes !== null) ?? null
+
+/** How the app's own hold for credit ended: somebody said yes (who), or the credit let the goods go; null: any other hold, or its own words. */
+export function creditEndOf(hold: Pick<Hold, 'reason' | 'bySystem' | 'releasedBySystem' | 'releaseWords'>): { readonly yes: string } | 'credit' | null {
+  if (hold.reason !== 'CREDIT' || !hold.bySystem || !hold.releasedBySystem) return null
+  const by = whoSaidYes(hold.releaseWords)
+  return by ? { yes: by } : hold.releaseWords === LIFT_WORDS.CREDIT ? 'credit' : null
+}
 
 /** Who releases a hold, in words: finance for money and the system's, else the warehouse. */
 export function releasedByWords(hold: Pick<Hold, 'reason' | 'bySystem'>): Words {

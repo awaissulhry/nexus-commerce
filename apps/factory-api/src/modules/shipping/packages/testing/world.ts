@@ -58,6 +58,8 @@ export interface World {
    *  `designer`: reads files and orders, as a designer of the factory does; `fileReader`: the same, and plans shipments; `warehouse`, `sales`:
    *  the real roles, with their real rights. */
   office(session: 'answerer' | 'second' | 'betaOnly' | 'planner' | 'reader' | 'planningDesigner' | 'shipper' | 'designer' | 'fileReader' | 'warehouse' | 'sales', method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
+  /** One more person of the office, with these rights: the same calls, in their name. */
+  sit(actorId: string, permissions: Permission[]): (method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, body?: unknown) => Promise<{ status: number; body: Json; text: string }>
   floor(session: 'pia' | 'otto', method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
   /** The same with an Idempotency-Key, as a tablet sends every write. */
   floorKeyed(session: 'pia' | 'otto', method: 'POST', url: string, body: unknown, key: string): Promise<{ status: number; body: Json; text: string }>
@@ -220,6 +222,10 @@ export async function packagesWorld(namespace: string): Promise<World> {
     release,
     filePapers: () => fileTravelDocuments(app, 'quality', seed.quality.production.styleId, seed.quality.production.revisionId),
     office: call,
+    sit(actorId, permissions) {
+      sessions[actorId] = { audience: 'office', tenantId, actorId, grants: [grant(permissions)] }
+      return (method, url, body) => call(actorId, method, url, body)
+    },
     floor: call,
     floorKeyed: call,
     // By its id (made in the order of time): the portal's acts run on the harness's own clock, minutes ahead of the office's.

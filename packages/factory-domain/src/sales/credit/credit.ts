@@ -146,10 +146,10 @@ export function checkWords(findings: readonly CreditFinding[], result: CreditRes
 }
 
 /** A step held for credit, in words (the 409 of a release or a shipment, the order's notice). */
-export function heldWords(label: string, findings: readonly CreditFinding[], asked: 'ASKED' | 'TO_ASK', locale: 'en' | 'it' = 'en'): string {
-  const found = findings.map((finding) => FINDING_WORDS[finding][locale]).join(' · ') || FINDING_WORDS.OVER_LIMIT[locale]
-  if (locale === 'it') return asked === 'ASKED' ? `${label} è fermo per il fido (${found}): attende il sì richiesto.` : `${label} è fermo per il fido (${found}): chiedi un sì, o controlla di nuovo dopo un pagamento.`
-  return asked === 'ASKED' ? `${label} is held for credit (${found}): it waits for the yes that was asked.` : `${label} is held for credit (${found}): ask for a yes, or check again after a payment.`
+export function heldWords(label: string, /** null: a reader who may not know how the customer pays. */ findings: readonly CreditFinding[] | null, asked: 'ASKED' | 'TO_ASK', locale: 'en' | 'it' = 'en'): string {
+  const found = findings === null ? '' : ` (${findings.map((finding) => FINDING_WORDS[finding][locale]).join(' · ') || FINDING_WORDS.OVER_LIMIT[locale]})`
+  if (locale === 'it') return asked === 'ASKED' ? `${label} è fermo per il fido${found}: attende il sì richiesto.` : `${label} è fermo per il fido${found}: chiedi un sì, o controlla di nuovo dopo un pagamento.`
+  return asked === 'ASKED' ? `${label} is held for credit${found}: it waits for the yes that was asked.` : `${label} is held for credit${found}: ask for a yes, or check again after a payment.`
 }
 
 /**

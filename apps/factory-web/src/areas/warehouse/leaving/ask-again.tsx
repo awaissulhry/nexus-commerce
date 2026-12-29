@@ -26,14 +26,14 @@ export interface SaidNo {
   readonly no: { readonly en: string; readonly it: string }
 }
 
-export function useAskAgain(): { readonly ask: (rows: readonly SaidNo[]) => void; readonly window: ReactElement | null } {
+export function useAskAgain(/** The window is closed: whoever opened it reads again. */ onEnd?: () => void): { readonly ask: (rows: readonly SaidNo[]) => void; readonly window: ReactElement | null } {
   const [rows, setRows] = useState<readonly SaidNo[]>([])
   return {
     ask: (next) => (next.length > 0 ? setRows(next) : undefined),
     window:
       rows.length > 0 ? (
         <WithMessages namespaces={[LEAVING_NS]}>
-          <AskAgainWindow key={rows.map((row) => row.id).join()} rows={rows} onClose={() => setRows([])} />
+          <AskAgainWindow key={rows.map((row) => row.id).join()} rows={rows} onClose={() => { setRows([]); onEnd?.() }} />
         </WithMessages>
       ) : null,
   }

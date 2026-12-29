@@ -20,8 +20,9 @@ import { inForce } from './holds'
  *
  * so a shipment drafted before the credit hold came can no longer be packed or leave (W1 only stopped it leaving). The system
  * lifts only its own holds (placedById null) when their cause is gone; a person's hold stays until a person releases it.
- * A person who releases the system's hold while its cause still stands lets the shipment go: the system does not place
- * that reason again until a new cause comes (a cause newer than that release).
+ * A yes to the credit of this shipment lets it go: the credit check lets it through from then on, so the system lifts the hold.
+ * A person who released the system's hold by hand (before a yes took the place of that) let the shipment go too: the system
+ * does not place that reason again until a new cause comes (a cause newer than that release).
  */
 
 export interface SystemHoldFacts {
@@ -68,6 +69,23 @@ export const LIFT_WORDS: Readonly<Record<ShipmentHoldReason, string>> = Object.f
   CUSTOMER_REQUEST: "The customer's request is over.",
   OTHER: "A customer's account hold no longer holds a shipment: only new orders wait, running orders ship.",
 })
+
+/** Why the hold for credit went, when somebody said yes; `whoSaidYes` reads the name back, for a screen to say it in its reader's words. */
+export const yesWords = (name: string): string => `${name} said yes.`
+export const whoSaidYes = (words: string | null): string | null => /^(.+) said yes\.$/.exec(words ?? '')?.[1] ?? null
+
+/**
+ * A yes covers what was there when it was said (./covers.ts). Pieces that a person adds afterwards need a new one: the system holds the shipment
+ * again and its words say how many. Taken off again, the first yes stands as before (`OFF_AGAIN_WORDS`): fewer pieces never need a yes.
+ */
+export const addedWords = (pieces: number): string => `${pieces} added after the yes: a new yes is needed.`
+export const addedAfterYes = (words: string | null): number | null => {
+  const count = /^(\d+) added after the yes: a new yes is needed\.$/.exec(words ?? '')?.[1]
+  return count === undefined ? null : Number(count)
+}
+export const OFF_AGAIN_WORDS = 'What was added after the yes is off again: the yes stands.'
+export const COUNTED_AGAIN_WORDS = 'What was added after the yes is counted again.'
+export const TAKEN_BACK_WORDS = 'The yes was taken back.'
 
 export interface SystemHoldPlan {
   readonly place: readonly WantedHold[]
