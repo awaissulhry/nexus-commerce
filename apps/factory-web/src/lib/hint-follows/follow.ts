@@ -27,8 +27,10 @@ export function followHints(page: Document = document): () => void {
     frame = hints.length > 0 ? requestAnimationFrame(look) : 0
     for (const { hint, button } of hints) {
       const now = button.getBoundingClientRect()
-      // The design system places an open hint anew at a scroll.
-      if (moved(spots.get(hint) ?? null, now)) hint.dispatchEvent(new Event('scroll'))
+      const was = spots.get(hint) ?? null
+      if (was !== null && !moved(was, now)) continue
+      // The design system places an open hint anew at a scroll. The place is written down only then: a slow move adds up, frame by frame.
+      if (was !== null) hint.dispatchEvent(new Event('scroll'))
       spots.set(hint, { left: now.left, top: now.top, width: now.width })
     }
   }
