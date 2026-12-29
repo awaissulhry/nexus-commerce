@@ -15,6 +15,7 @@ import { actorOf } from '../../../core/context'
 import { contextOf } from '../../product/materials/store'
 // B-OP-045 (order page N6, lines-derived): an order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The order profitability report's documents (B-W2b-416; FIN-053; design finance.margins pop:order "Documents (W2b):
@@ -29,7 +30,6 @@ import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
  */
 
 const DAY = (value: Date | null | undefined): string | null => (value ? value.toISOString().slice(0, 10) : null)
-const romeDay = (value: Date | null | undefined): string | null => (value ? businessDate(value) : null)
 const unique = <T>(values: readonly T[]): T[] => [...new Set(values)]
 
 const PAYMENTS_VIEW = 'payments.view' satisfies Permission
@@ -125,6 +125,9 @@ export async function orderDocuments(caller: CommandCaller, orderId: string): Pr
       orderBy: [{ number: 'asc' }],
     })
     const shipLines = shipments.length === 0 ? [] : await db.shipmentLine.findMany({ where: { shipmentId: { in: shipments.map((row) => row.id) } }, select: { shipmentId: true, quantity: true, salesOrderLine: { select: { orderId: true, quantity: true, netAmount: true } } } })
+    /** The day of a document of this order's company. */
+    const zone = await companyZone(db, order.companyId)
+    const bookDay = (value: Date | null | undefined): string | null => (value ? businessDate(value, zone) : null)
     const shareOf = (shipmentId: string): number => {
       const mine = shipLines.filter((line) => line.shipmentId === shipmentId)
       const valueOf = (line: (typeof mine)[number]) => (line.salesOrderLine.quantity > 0 ? (line.salesOrderLine.netAmount * line.quantity) / line.salesOrderLine.quantity : 0)
@@ -142,7 +145,7 @@ export async function orderDocuments(caller: CommandCaller, orderId: string): Pr
       if (sees.shipping && row.freightCost === null && (row.status === 'SHIPPED' || row.status === 'DELIVERED')) notes.add('FREIGHT_COST_MISSING')
       return {
         shipment: { id: row.id, number: row.number, status: row.status },
-        date: romeDay(row.shippedAt),
+        date: bookDay(row.shippedAt),
         carrier: row.carrierName,
         chargeCurrency: order.currency,
         charge: asMoney('price', shareAmount(row.freightCharge, share)),
@@ -167,7 +170,7 @@ export async function orderDocuments(caller: CommandCaller, orderId: string): Pr
       const ofPieces = cellsOf.reduce((sum, cell) => sum + cell.quantity, 0)
       if (pieces < ofPieces) notes.add('SHARED_WORK_ORDER')
       if (currencyOf(mine) !== order.currency) notes.add('OTHER_CURRENCY')
-      costRows.push({ kind: 'WORK_ORDER', record: { type: 'WorkOrder', id: workOrder.id, number: workOrder.number }, status: workOrder.status, date: romeDay(latest(mine)), currency: currencyOf(mine), amount: asMoney('cost', mine.reduce((sum, row) => sum + row.amount, 0)), entries: mine.length, pieces, ofPieces, reversed: mine.some((row) => row.reversalOfId !== null) })
+      costRows.push({ kind: 'WORK_ORDER', record: { type: 'WorkOrder', id: workOrder.id, number: workOrder.number }, status: workOrder.status, date: bookDay(latest(mine)), currency: currencyOf(mine), amount: asMoney('cost', mine.reduce((sum, row) => sum + row.amount, 0)), entries: mine.length, pieces, ofPieces, reversed: mine.some((row) => row.reversalOfId !== null) })
     }
     // The cost of goods sold of its shipments' lines (B-W2b-407), one row per shipment.
     const shipmentLines = shipments.length === 0 ? [] : await db.shipmentLine.findMany({ where: { shipmentId: { in: shipments.map((row) => row.id) } }, select: { id: true, shipmentId: true } })
@@ -181,7 +184,7 @@ export async function orderDocuments(caller: CommandCaller, orderId: string): Pr
         kind: 'COST_OF_SALES',
         record: { type: 'Shipment', id: shipment.id, number: shipment.number },
         status: shipment.status,
-        date: romeDay(mine.reduce<Date | null>((max, row) => (max === null || row.postedAt > max ? row.postedAt : max), null)),
+        date: bookDay(mine.reduce<Date | null>((max, row) => (max === null || row.postedAt > max ? row.postedAt : max), null)),
         currency: currencyOf(mine),
         amount: asMoney('cost', mine.reduce((sum, row) => sum + row.amount, 0)),
         entries: mine.length,
@@ -195,7 +198,7 @@ export async function orderDocuments(caller: CommandCaller, orderId: string): Pr
     const subcontracts = bySubcontract.length === 0 ? [] : await db.subcontractOrder.findMany({ where: { id: { in: bySubcontract } }, select: { id: true, number: true, status: true, companyId: true, partyId: true }, orderBy: { number: 'asc' } })
     for (const row of subcontracts.filter((entry) => can(actor, PURCHASING_VIEW, { companyId: entry.companyId, partyId: entry.partyId }))) {
       const mine = entries.filter((entry) => entry.subcontractOrderId === row.id)
-      costRows.push({ kind: 'SUBCONTRACT_ORDER', record: { type: 'SubcontractOrder', id: row.id, number: row.number }, status: row.status, date: romeDay(latest(mine)), currency: currencyOf(mine), amount: asMoney('cost', mine.reduce((sum, entry) => sum + entry.amount, 0)), entries: mine.length, pieces: null, ofPieces: null, reversed: mine.some((entry) => entry.reversalOfId !== null) })
+      costRows.push({ kind: 'SUBCONTRACT_ORDER', record: { type: 'SubcontractOrder', id: row.id, number: row.number }, status: row.status, date: bookDay(latest(mine)), currency: currencyOf(mine), amount: asMoney('cost', mine.reduce((sum, entry) => sum + entry.amount, 0)), entries: mine.length, pieces: null, ofPieces: null, reversed: mine.some((entry) => entry.reversalOfId !== null) })
     }
     const byInvoiceLine = unique(entries.map((row) => row.supplierInvoiceLineId).filter((value): value is string => value !== null))
     const supplierLines = byInvoiceLine.length === 0 ? [] : await db.supplierInvoiceLine.findMany({ where: { id: { in: byInvoiceLine } }, select: { id: true, invoiceId: true } })
@@ -203,7 +206,7 @@ export async function orderDocuments(caller: CommandCaller, orderId: string): Pr
     for (const row of supplierInvoices.filter((entry) => can(actor, PAYABLES_VIEW, { companyId: entry.companyId, partyId: entry.partyId }))) {
       const lines = new Set(supplierLines.filter((line) => line.invoiceId === row.id).map((line) => line.id))
       const mine = entries.filter((entry) => entry.supplierInvoiceLineId !== null && lines.has(entry.supplierInvoiceLineId))
-      costRows.push({ kind: 'SUPPLIER_INVOICE', record: { type: 'SupplierInvoice', id: row.id, number: row.number }, status: row.status, date: romeDay(latest(mine)), currency: currencyOf(mine), amount: asMoney('cost', mine.reduce((sum, entry) => sum + entry.amount, 0)), entries: mine.length, pieces: null, ofPieces: null, reversed: mine.some((entry) => entry.reversalOfId !== null) })
+      costRows.push({ kind: 'SUPPLIER_INVOICE', record: { type: 'SupplierInvoice', id: row.id, number: row.number }, status: row.status, date: bookDay(latest(mine)), currency: currencyOf(mine), amount: asMoney('cost', mine.reduce((sum, entry) => sum + entry.amount, 0)), entries: mine.length, pieces: null, ofPieces: null, reversed: mine.some((entry) => entry.reversalOfId !== null) })
     }
 
     const totals = totalsOf({

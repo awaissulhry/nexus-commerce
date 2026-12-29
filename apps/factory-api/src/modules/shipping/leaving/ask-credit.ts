@@ -1,4 +1,5 @@
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { CREDIT_ASKED_AGAIN_ACTION } from '@nexus/factory-domain/sales/order-log/payments'
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller } from '../../../core/command'
 import { withGateRecords } from '../../compliance/gates/gate'
@@ -22,7 +23,7 @@ export async function askCredit(caller: CommandCaller, shipmentId: string, { not
     await goodsMayGoInCommand(tools, shipment)
     const answer = await askCreditAgainInCommand(tools, creditOf(shipment), note)
     if (answer === 'FREE') await creditHoldGoesInCommand(tools, shipment)
-    tools.audit({ action: 'shipping.askCredit', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { answer }, reason: note })
+    tools.audit({ action: CREDIT_ASKED_AGAIN_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { answer }, reason: note })
     return { answer }
   }))
   return result

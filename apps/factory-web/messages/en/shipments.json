@@ -138,7 +138,7 @@
     "notYet": "Not read yet",
     "new": "New shipment",
     "keyNew": "New shipment",
-    "search": "Search number, order, customer or tracking",
+    "search": "Number, order, customer, tracking",
     "searchAll": "Search number, order, customer's order number, customer or tracking",
     "rowsLabel": "Rows",
     "tableLabel": "Shipments",
@@ -213,7 +213,7 @@
     "create_one": "Create shipment ({count} garment)",
     "create_other": "Create shipment ({count} garments)",
     "step": {
-      "order": "Order and who carries it",
+      "order": "Order and carrier",
       "quantities": "Garments per size"
     },
     "loading": "Reading what quality released…",
@@ -874,7 +874,7 @@
     "shipUndone": "{number} is packed again.",
     "deliveryUndone": "{number} is on its way again.",
     "packTakenBack": "The delivery note is annulled and the boxes are open again.",
-    "printFailed": "The papers could not be opened"
+    "printFailed": "The papers could not be opened."
   },
   "problem": {
     "read": {

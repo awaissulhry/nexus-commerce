@@ -3,7 +3,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { DomainError, ForbiddenError, isDomainError /* B-PR-46a */, NotFoundError /* B-PR-46a */, ValidationError, type Issue /* B-PR-46a */ } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { counterOf, counterProblems, officeAnswerProblem } from '@nexus/factory-domain/sales/change-requests/counter'
 import { answerProblems, ASK_RULES, ORDER_REQUEST_KIND_WORDS, type OrderRequestKind, type RequestStatus } from '@nexus/factory-domain/sales/change-requests/rules'
@@ -20,6 +20,7 @@ import { brandRequestViews, brandRequestWhere, readableBatch /* B-PR-46a */, rea
 import { createHash } from 'node:crypto'
 import { BATCH_ANSWER_WORDS, OFFICE_BATCH_NOT_FOUND, refusalCodeOf } from '@nexus/factory-domain/production-brand/bulk'
 import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-PR-26 — the office answers a customer's request with words it reads (production plan §3 "We accept, counter or refuse with
@@ -111,7 +112,7 @@ export async function counterBrandRequest(caller: CommandCaller, requestId: stri
   const now = clock.now()
   const stands = officeAnswerProblem('COUNTERED', { kind, status }, await caller.withClient((client) => counterStateIn(client, found)))
   if (stands) throw new DomainError('invalid_state', stands.message, [stands])
-  const problems = counterProblems({ kind, status }, draft, businessDate(now))
+  const problems = counterProblems({ kind, status }, draft, await caller.withClient((client) => companyDay(client, found.companyId, now)))
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The counter-offer is not complete.', problems)
   const counter = counterOf(draft)
   // The approval's id, its link's token and its due time made outside the command (the engine's own ask does the same). The

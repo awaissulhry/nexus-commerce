@@ -213,6 +213,12 @@ const PRESETS: ReadonlyArray<readonly [string, string]> = [
 ]
 const MEDIA_TYPES: Readonly<Record<string, string>> = { IMAGE: 'IMAGE', VIDEO: 'VIDEO', EXTERNAL_VIDEO: 'EXTERNAL_VIDEO', MODEL_3D: 'MODEL_3D', MODEL3D: 'MODEL_3D', AUDIO: 'AUDIO', DOC: 'DOC' }
 
+/**
+ * The week of the calendars begins on Monday, in Italian and in British English. The design system draws its days under a week that begins on
+ * Sunday: the letters are turned here, and the days move with them in `shell/base.css` ("The week begins on Monday"). One goes with the other.
+ */
+export const fromMonday = (fromSunday: readonly string[]): string[] => [...fromSunday.slice(1), ...fromSunday.slice(0, 1)]
+
 /** Every DS part's labels from the `ds-words` catalogue's translator (`t` = `useT('ds-words')`). */
 /** `agoIntl` (owr-a-gh-floor-words-2): the Intl tag the "ago" ladder speaks, when it is not the page language's (the floor's Urdu). */
 export function dsLabels(t: Translate, locale: Locale, timeZone: string = pageTimeZone(), agoIntl: string = INTL_LOCALE[locale]): DsLabels {
@@ -224,7 +230,7 @@ export function dsLabels(t: Translate, locale: Locale, timeZone: string = pageTi
     when: (iso) => formatDateTime(iso, { locale, timeZone }),
   }
   const dateField: DateFieldLabels = {
-    weekdays: t('date.weekdays').split(','),
+    weekdays: fromMonday(t('date.weekdays').split(',')),
     previousMonth: t('date.previousMonth'),
     nextMonth: t('date.nextMonth'),
     pickDate: t('date.pickDate'),

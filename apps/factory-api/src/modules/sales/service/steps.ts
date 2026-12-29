@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_SERVICE_DECIDE, SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import {
   buyerOfParty,
@@ -29,6 +29,7 @@ import { tellCustomerInCommand, type Notified } from './notify'
 import { blank, othersOf, ownerProblems, planGarment, planParty, refuse, WALLED_STYLE_WORDS } from './open'
 import { asDay, checkOfRow, dayOrNull, daysFor, hiddenLinksOf, linkHidden, lockCase, partyOf, touchCase, type CaseRow, type OfficeSight } from './store'
 import { caseRecordOf, type CaseView } from './view'
+import { companyDay } from '../../../core/zones'
 
 /**
  * A service case's record and its steps (B-W2b-345; design "Service case": Case, Warranty check, Actions): read it, change
@@ -105,7 +106,7 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
   const { context, row: seen } = await officeCase(caller, caseId, SALES_SERVICE_MANAGE)
   const { result } = await command(caller, { name: 'serviceCases.change', idempotencyKey, input: { caseId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const today = businessDate(now)
+    const today = await companyDay(tx, seen.companyId, now)
     const row = await lockCase(tools, seen.id, body.version, { closedToo: true })
     const asked = Object.entries(body).filter(([field, value]) => field !== 'version' && value !== undefined).map(([field]) => field)
     if (row.status === 'CLOSED' && asked.some((field) => field !== 'internalNote')) throw new InvalidStateError(`Case ${row.number} is closed: only its internal note may still change.`)
@@ -237,7 +238,7 @@ export async function decideCover(caller: CommandCaller, caseId: string, body: {
     const factoryEnd = dayOrNull(days.factoryGuaranteeEndsOn)
     const problems = coverProblems({ cover: body.cover, decision: body.decision, note: body.note, legalGuaranteeEndsOn: legalEnd, factoryGuaranteeEndsOn: factoryEnd })
     if (problems.length > 0) refuse(problems, 'The cover cannot be decided like this.')
-    const check = checkOfRow(days, buyerOfParty(await partyOf(tx, row.partyId)), businessDate(now))
+    const check = checkOfRow(days, buyerOfParty(await partyOf(tx, row.partyId)), await companyDay(tx, row.companyId, now))
     const warnings = coverWarnings({ cover: body.cover, decision: body.decision, check })
     const note = body.note.trim()
     const decidedById = context.audience === 'office' ? context.actorId : null

@@ -637,7 +637,7 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
       needed: reorder === null ? !nothingLeft(raw) : reorder.need.triggered,
       planned: raw.kind === 'PLAN',
       material: { code: item.code, active: item.status === 'ACTIVE' },
-      supplier: party ? { name: party.tradeName ?? party.legalName, roles: party.roles as PartyRole[], status: party.status as PartyStatus, newOrderProblem: newOrderProblem(standingOf(party)) } : null,
+      supplier: party ? { name: party.tradeName ?? party.legalName, roles: party.roles as PartyRole[], status: party.status as PartyStatus, newOrderProblem: newOrderProblem(standingOf(party, zone)) } : null,
       approved,
     })
     // What the buyer should know before drafting: only for what is still to buy.

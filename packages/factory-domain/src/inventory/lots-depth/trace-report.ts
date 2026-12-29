@@ -1,5 +1,5 @@
 import type { Issue } from '../../core/errors'
-import { BUSINESS_TIME_ZONE, businessDate, isBusinessDate, type BusinessDate } from '../../core/time'
+import { businessDate, isBusinessDate, type BusinessDate } from '../../core/time'
 import { csvText } from '../../views/exports'
 
 /**
@@ -107,7 +107,7 @@ export interface ReportContext {
   /** When it was made (the command's time) and by whom (the office user's name). */
   readonly madeAt: Date
   /** The clock it is written on: the company's. */
-  readonly timeZone?: string
+  readonly timeZone: string
   readonly madeBy: string
 }
 
@@ -208,7 +208,7 @@ export interface TraceReport {
 }
 
 /** "12/11/2026 10:42" on the company's clock (it) or "2026-11-12 10:42" (en). */
-function stamp(at: Date, language: TraceReportLanguage, timeZone: string = BUSINESS_TIME_ZONE): string {
+function stamp(at: Date, language: TraceReportLanguage, timeZone: string): string {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
       .formatToParts(at)
@@ -218,16 +218,16 @@ function stamp(at: Date, language: TraceReportLanguage, timeZone: string = BUSIN
 }
 
 const day = (value: BusinessDate, language: TraceReportLanguage): string => (language === 'it' ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}` : value)
-const dayOf = (iso: string | null | undefined): BusinessDate | null => (iso ? businessDate(new Date(iso)) : null)
+const dayOf = (iso: string | null | undefined, timeZone: string): BusinessDate | null => (iso ? businessDate(new Date(iso), timeZone) : null)
 
 /** The shipments that left by the end of the day asked, and the customers they reached. */
-function reachedBy(trace: ReportTrace, asOf: BusinessDate): { readonly shipments: Set<string>; readonly customers: Set<string> } {
+function reachedBy(trace: ReportTrace, asOf: BusinessDate, timeZone: string): { readonly shipments: Set<string>; readonly customers: Set<string> } {
   const nodes = new Map(trace.nodes.map((node) => [node.key, node]))
   const shipments = new Set(
     trace.nodes
       .filter((node) => node.kind === 'SHIPMENT' && node.shipment?.left === true)
       .filter((node) => {
-        const left = dayOf(node.shipment?.shippedAt ?? null)
+        const left = dayOf(node.shipment?.shippedAt ?? null, timeZone)
         return left !== null && left <= asOf
       })
       .map((node) => node.key),
@@ -236,7 +236,7 @@ function reachedBy(trace: ReportTrace, asOf: BusinessDate): { readonly shipments
   return { shipments, customers }
 }
 
-function detailsOf(node: ReportNode, words: (typeof WORDS)[TraceReportLanguage], language: TraceReportLanguage): string {
+function detailsOf(node: ReportNode, words: (typeof WORDS)[TraceReportLanguage], language: TraceReportLanguage, timeZone: string): string {
   if (node.restricted.length > 0) return words.hidden
   const parts: string[] = []
   switch (node.kind) {
@@ -250,7 +250,7 @@ function detailsOf(node: ReportNode, words: (typeof WORDS)[TraceReportLanguage],
       if (node.kind === 'CUSTOMER' && node.received) parts.push(words.received)
       break
     case 'RECEIPT':
-      if (node.receipt?.receivedAt) parts.push(day(dayOf(node.receipt.receivedAt)!, language))
+      if (node.receipt?.receivedAt) parts.push(day(dayOf(node.receipt.receivedAt, timeZone)!, language))
       if (node.receipt?.supplierDdtNumber) parts.push(`${words.ddt} ${node.receipt.supplierDdtNumber}${node.receipt.supplierDdtDate ? ` ${day(node.receipt.supplierDdtDate, language)}` : ''}`)
       break
     case 'LOT':
@@ -268,8 +268,8 @@ function detailsOf(node: ReportNode, words: (typeof WORDS)[TraceReportLanguage],
       if (node.workOrder?.status) parts.push(node.workOrder.status)
       break
     case 'SHIPMENT':
-      if (node.shipment?.shippedAt) parts.push(`${words.shipped} ${day(dayOf(node.shipment.shippedAt)!, language)}`)
-      if (node.shipment?.deliveredAt) parts.push(`${words.delivered} ${day(dayOf(node.shipment.deliveredAt)!, language)}`)
+      if (node.shipment?.shippedAt) parts.push(`${words.shipped} ${day(dayOf(node.shipment.shippedAt, timeZone)!, language)}`)
+      if (node.shipment?.deliveredAt) parts.push(`${words.delivered} ${day(dayOf(node.shipment.deliveredAt, timeZone)!, language)}`)
       if (node.shipment?.ddtNumbers && node.shipment.ddtNumbers.length > 0) parts.push(`${words.ddt} ${node.shipment.ddtNumbers.join(', ')}`)
       if (node.shipment?.status) parts.push(node.shipment.status)
       break
@@ -293,7 +293,7 @@ export function composeTraceReport(trace: ReportTrace, request: TraceReportReque
   const words = WORDS[language]
   const madeOn = businessDate(context.madeAt, context.timeZone)
   const asOf = request.asOf ?? madeOn
-  const reached = reachedBy(trace, asOf)
+  const reached = reachedBy(trace, asOf, context.timeZone)
   const sideOf = (node: ReportNode): string => (node.key === trace.start.key ? (words.side.START ?? 'START') : node.sides.map((side) => words.side[side] ?? side).join(', '))
   const order = new Map(trace.levels.map((level, index) => [level.kind, index]))
   const rows: ReportRow[] = [...trace.nodes]
@@ -303,7 +303,7 @@ export function composeTraceReport(trace: ReportTrace, request: TraceReportReque
       code: node.code ?? '—',
       reach: words.reach[node.reach],
       side: sideOf(node),
-      details: detailsOf(node, words, language),
+      details: detailsOf(node, words, language, context.timeZone),
       byAsOf: node.kind === 'SHIPMENT' || node.kind === 'CUSTOMER' ? (reached.shipments.has(node.key) || reached.customers.has(node.key) ? words.yes : words.no) : '',
     }))
   const customers = trace.nodes.filter((node) => node.kind === 'CUSTOMER' && reached.customers.has(node.key))

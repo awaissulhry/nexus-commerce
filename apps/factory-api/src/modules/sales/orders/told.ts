@@ -37,7 +37,7 @@ import { officeOrder } from './moves'
  * nothing is written.
  */
 
-export const TOLD_WHY = ['SUPERVISOR', 'TASK', 'FOLLOWS_ORDER', 'FOLLOWS_WORK_ORDER'] as const
+export const TOLD_WHY = ['SUPERVISOR', 'TASK', 'FOLLOWS_ORDER', 'FOLLOWS_WORK_ORDER', 'NOBODY_ELSE'] as const
 export type ToldWhy = (typeof TOLD_WHY)[number]
 
 /** The groups' words (the catalogue's: "Supervisore", "Sostituto", "Attività", "segue"). */
@@ -46,6 +46,7 @@ export const TOLD_WHY_WORDS: Readonly<Record<ToldWhy, { readonly it: string; rea
   TASK: { it: 'Ha un’attività', en: 'Has a task' },
   FOLLOWS_ORDER: { it: 'Segue l’ordine', en: 'Follows the order' },
   FOLLOWS_WORK_ORDER: { it: 'Segue un ordine di lavoro', en: 'Follows a work order' },
+  NOBODY_ELSE: { it: 'Nessuno segue l’ordine: avvisato chi può cambiarlo', en: 'Nobody follows the order: told who may change it' },
 })
 
 const NOT_FOUND = 'Change not found.'
@@ -84,6 +85,8 @@ interface NotesRecord {
   readonly requestId?: string | null
   /** Told of the same act by B-PR-32's notice (a withdrawal: the supervisor and the backup), not by the change's bell. */
   readonly alreadyTold?: readonly string[]
+  /** Nobody was on the order: told because they may change it (or are an Owner). */
+  readonly instead?: readonly string[]
   readonly floor?: readonly { readonly workOrderId: string; readonly messageId: string }[]
   readonly workshops?: readonly { readonly subcontractOrderId: string; readonly workOrderId: string }[]
   /** B-OC-009: what spoke for the change (read with storedSpeakerOf; absent on a row written before). */
@@ -143,7 +146,7 @@ export async function whoWasTold(caller: CommandCaller, orderId: string, query: 
       if (name === undefined) continue
       const rows = told.filter((entry) => entry.userId === userId)
       const onOrder = rows.some((entry) => entry.recordType === 'SalesOrder')
-      const why: ToldWhy = supervisors.has(userId) || (notes.alreadyTold ?? []).includes(userId) ? 'SUPERVISOR' : tasked.has(userId) ? 'TASK' : onOrder ? 'FOLLOWS_ORDER' : 'FOLLOWS_WORK_ORDER'
+      const why: ToldWhy = (notes.instead ?? []).includes(userId) ? 'NOBODY_ELSE' : supervisors.has(userId) || (notes.alreadyTold ?? []).includes(userId) ? 'SUPERVISOR' : tasked.has(userId) ? 'TASK' : onOrder ? 'FOLLOWS_ORDER' : 'FOLLOWS_WORK_ORDER'
       const workOrder = why === 'FOLLOWS_WORK_ORDER' ? reached(rows.find((entry) => entry.recordType === 'WorkOrder')?.recordId ?? '') : null
       groups.set(why, [...(groups.get(why) ?? []), { id: userId, name, workOrder }])
     }

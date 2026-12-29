@@ -33,7 +33,7 @@ const rowSchema = z.object({
   /** The bank has a payment for it already: is it this one? */
   /** Claims of broken goods of its order the supplier has not given the money back for. */
   claims: z.array(z.object({ id: z.string(), number: z.string(), status: z.enum(['SENT', 'ACCEPTED']), net: z.number().nullable().optional(), gross: z.number().nullable().optional(), /** Its sum can be kept back from the payment now. */ keep: z.boolean(), /** A credit note of theirs that names no claim: which one is it for? */ creditHere: z.object({ id: z.string(), number: z.string() }).nullable() })).default([]),
-  bankSays: z.object({ matchId: z.string(), lineId: z.string(), day: z.string(), amount: z.number().optional(), accepted: z.boolean(), fits: z.boolean(), /** One transfer for several: the other invoices, by number. */ together: z.array(z.string()).default([]), may: z.boolean() }).nullable().optional(),
+  bankSays: z.object({ matchId: z.string(), lineId: z.string(), day: z.string(), amount: z.number().optional(), accepted: z.boolean(), fits: z.boolean(), /** One transfer for several: the other invoices, by number. */ together: z.array(z.string()).default([]), /** It is right less these claims, to the cent. */ less: z.array(z.string()).default([]), may: z.boolean() }).nullable().optional(),
 })
 export type ToPayRow = z.infer<typeof rowSchema>
 const paidSchema = z.object({ ...base, /** What left the bank: less the credit notes settled with it. */ wentOut: z.number().optional(), paidOn: z.string(), /** A line of the bank says so. */ byBank: z.boolean().optional(), words: z.string().nullable() })
@@ -70,8 +70,8 @@ export const sayPaid = (api: ApiClient, body: { readonly items: readonly (PayIte
   api.post('/payables/invoices/pay', { body, schema: paidAnswer, idempotencyKey: key })
 
 /** "Yes, it is this one": the bank's line and the invoice it paid; the day and the words are the bank's. */
-export async function payFromBank(api: ApiClient, invoice: PayItem, matchId: string, lockReason: string, key: string): Promise<{ id: string; version: number }> {
-  const body = { version: invoice.version, matchId, ...(lockReason ? { periodLockOverride: { reason: lockReason } } : {}) }
+export async function payFromBank(api: ApiClient, invoice: PayItem, matchId: string, lessClaims: readonly string[], lockReason: string, key: string): Promise<{ id: string; version: number }> {
+  const body = { version: invoice.version, matchId, ...(lessClaims.length > 0 ? { lessClaims } : {}), ...(lockReason ? { periodLockOverride: { reason: lockReason } } : {}) }
   return (await api.post(`/payables/invoices/${encodeURIComponent(invoice.id)}/pay-from-bank`, { body, schema: z.object({ invoice: z.object({ id: z.string(), version: z.number() }) }), idempotencyKey: key })).invoice
 }
 

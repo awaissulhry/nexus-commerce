@@ -2,7 +2,6 @@ import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/error
 import { EVERY_PARTY_WORDS, reachesEveryParty, type Actor } from '@nexus/factory-domain/core/permissions'
 // B-PR-09: the production reports add up every customer's work.
 import { PRODUCTION_REPORTS_VIEW } from '@nexus/factory-domain/production/reports/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { REPORT_ROW_LIMIT, type ReportColumn } from '@nexus/factory-domain/insights/reports/definition'
 import { HOME_REPORTS_VIEW } from '@nexus/factory-domain/insights/reports/permissions'
 import { appliedFilters } from '@nexus/factory-domain/insights/reports/results'
@@ -15,6 +14,7 @@ import type { ReportDefinition } from '../../../modules/insights/reports/report'
 import { sitesReached } from '../../../modules/insights/reports/run'
 import { officeContextOf } from '../../../modules/insights/viewer'
 import { defineExportSource, type AnyExportSource } from '../source'
+import { runClock } from '../../../modules/insights/reports/kit'
 
 /**
  * Home › Reports › a report (SCR-104-report, `/home/reports/<key>`): "XLSX of a report" (B-W2b-11; design home.reports
@@ -205,7 +205,7 @@ export function reportSource(report: ReportDefinition): AnyExportSource {
       const siteId = siteFilter ? query.values[siteFilter.key] : null
       if (siteFilter && siteId && !(await sitesReached(caller, actor, report.permission)).some((site) => site.id === siteId)) throw new NotFoundError('Site not found.')
       const now = serverClock.now()
-      const read = await report.read({ caller, filters: query.values, today: businessDate(now), now, limit: REPORT_ROW_LIMIT, locale: options?.locale === 'it' ? 'it' : 'en' })
+      const read = await report.read({ caller, filters: query.values, ...(await runClock(caller, now, { siteId })), now, limit: REPORT_ROW_LIMIT, locale: options?.locale === 'it' ? 'it' : 'en' })
       const small = hideSmallGroups(read.rows.slice(0, REPORT_ROW_LIMIT), report.columns)
       return { rows: small.rows, next: null }
     },

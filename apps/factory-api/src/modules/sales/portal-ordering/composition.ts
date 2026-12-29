@@ -5,11 +5,12 @@ import { COMPONENT_WORDS, computeComposition } from '@nexus/factory-domain/compl
 import { officialName, readFibre } from '@nexus/factory-domain/compliance/textile-rules/fibres'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { labelOf, revisionLines } from '../../compliance/textile-rules/facts'
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { portalReader } from '../portal-orders/access'
 import { readCatalogue } from './catalogue'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * The fibres of a style in the customer's catalogue, before the order (B-W2b-208; PRD-341; Reg. (EU) 1007/2011 art. 16(1):
@@ -108,7 +109,7 @@ export async function catalogueComposition(app: FastifyInstance, request: Fastif
   const reader = portalReader(app, request)
   if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
   const language = (query.language ?? reader.session.person.locale ?? 'it').slice(0, 2).toLowerCase()
-  const day = businessDate(appClock(app).now())
+  const day = await portalDay(request, appClock(app).now())
   const answer = await reader.inTenant((db) => compositionFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId, language }))
   // Not in the customer's catalogue: the same answer as a style that does not exist.
   if (!answer) throw new NotFoundError('Style not found.')

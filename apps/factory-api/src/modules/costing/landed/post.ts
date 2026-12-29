@@ -1,4 +1,3 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { ACCOUNTANT_WAITS } from '@nexus/factory-domain/costing/ppv/settings'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { command, StaleVersionError, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -35,7 +34,7 @@ export async function postLanded(caller: CommandCaller, allocationId: string, ve
     if (allocation.version !== version) throw new StaleVersionError('LandedCostAllocation', allocationId, allocation.version, version)
     if (allocation.status !== 'DRAFT') throw refused('NOT_DRAFT', `This landed cost is ${allocation.status}: only a draft is posted.`)
     if (!(await actualSettingsOf(tx, allocation.companyId)).postingsOn) throw refused('WAITS_FOR_ACCOUNTANT', ACCOUNTANT_WAITS)
-    const locked = await hardLockWords(tx, allocation.companyId, businessDate(now))
+    const locked = await hardLockWords(tx, allocation.companyId, now)
     if (locked) throw refused('LOCKED', locked)
     if (await tx.landedCostAllocation.findFirst({ where: { supplierInvoiceLineId: allocation.supplierInvoiceLineId, status: 'POSTED' }, select: { id: true } })) {
       throw refused('POSTED_ALREADY', 'This charge is landed already: reverse that landed cost first.')

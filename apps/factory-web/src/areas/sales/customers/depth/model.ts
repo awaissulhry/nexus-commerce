@@ -2,7 +2,7 @@ import { keptOnFailure } from '../../../../shell/live/bus'
 import { LAWFUL_BASES, PRIVACY_LIMITS } from '@nexus/factory-domain/parties/contact-privacy/privacy'
 import { REQUIREMENT_KINDS, REQUIREMENT_LIMITS, REQUIREMENT_STAGES } from '@nexus/factory-domain/parties/requirements/requirements'
 import type { AccessCopy, Erased, HoldReason, LawfulBasis, PrivacyContact, Requirement, RequirementBody, RequirementKind, RequirementStage } from './api'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * Customer 360 and customers in depth (B-W2b-324), pure: who may do what (`depthCan`), the glance's words (free credit,
@@ -342,7 +342,7 @@ export function copyCounts(copy: { readonly records: Readonly<Record<'quotes' | 
 export const KEPT_KINDS = ['documents', 'inboundMails', 'messages', 'auditRows', 'links', 'measurementProfiles'] as const
 export const keptKey = (kind: string): string => ((KEPT_KINDS as readonly string[]).includes(kind) ? `erase.kept.${kind}` : 'erase.kept.other')
 
-/** Today in Europe/Rome, YYYY-MM-DD. */
+/** Today at the company, YYYY-MM-DD. */
 export function todayOf(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return pageDayOf(now)
 }

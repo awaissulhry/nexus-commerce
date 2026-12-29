@@ -260,7 +260,7 @@
   /* The sum and "Pay…" above the bar of the pages. */
   .fw-pdesk-foot {
     position: sticky;
-    bottom: calc(64px + env(safe-area-inset-bottom));
+    bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + env(safe-area-inset-bottom));
     z-index: 4;
     display: flex;
     align-items: center;

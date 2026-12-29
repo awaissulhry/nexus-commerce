@@ -5,9 +5,9 @@ import type { TaxCodeFacts, VarianceCategory } from '@nexus/factory-domain/accou
 import type { AccountingPackage } from '@nexus/factory-domain/accounting/packages'
 import type { Period } from '@nexus/factory-domain/accounting/periods'
 import { businessDate, businessDayStart, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { endOfDay } from '../../costing/valuation/valuation'
+import { endOfDay } from '../../costing/valuation/as-of'
 import { journalsSettingsOf, mappingRowsOf, taxCodesOf, type StoredMapping } from '../mapping/store'
-import type { CompanyRow, Reader } from '../store'
+import { bookZone, type CompanyRow, type Reader } from '../store'
 
 /**
  * What the accountant's bridge reads of a company's month besides the W2a journals (B-W2b-408; read by facts.ts's
@@ -48,8 +48,8 @@ export interface BridgeIds {
   readonly partyCodes: readonly string[]
 }
 
-/** The month's instants: from the first day's start (Rome) to the last day's end. */
-const monthInstants = (period: Period) => ({ gte: businessDayStart(period.start), lte: endOfDay(period.end) })
+/** The month's instants: from the first day's start at the company to the last day's end there. */
+const monthInstants = (period: Period, zone: string) => ({ gte: businessDayStart(period.start, zone), lte: endOfDay(period.end, zone) })
 
 /** `entries`: read the entries' facts whatever the switch says (the integrity check LEDGER_BALANCES). */
 export async function readBridgeFacts(db: Reader, company: CompanyRow, period: Period, packages: readonly AccountingPackage[], ids: BridgeIds, options: { readonly entries?: boolean } = {}): Promise<BridgeFacts> {
@@ -79,16 +79,16 @@ export async function readBridgeFacts(db: Reader, company: CompanyRow, period: P
 
   const costFigures = wanted.has('COST_OF_SALES') ? await readCostFigures(db, company, period) : null
   const openWorkOrders = wanted.has('COST_OF_SALES')
-    ? await db.workOrder.findMany({ where: { companyId: company.id, status: 'COMPLETED', completedAt: { lte: endOfDay(period.end) } }, select: { id: true, number: true }, orderBy: { number: 'asc' } })
+    ? await db.workOrder.findMany({ where: { companyId: company.id, status: 'COMPLETED', completedAt: { lte: endOfDay(period.end, bookZone(company)) } }, select: { id: true, number: true }, orderBy: { number: 'asc' } })
     : null
   return { journalsOn, entriesRead: entries, mapping, codes, salesLines, purchaseLines, countries, costFigures, openWorkOrders }
 }
 
-const day = (at: Date): BusinessDate => businessDate(at)
-
 /** The month's cost of goods sold, live work-order variances and purchase price variances, oldest first. */
 async function readCostFigures(db: Reader, company: CompanyRow, period: Period): Promise<CostRegisterFacts[]> {
-  const when = monthInstants(period)
+  const zone = bookZone(company)
+  const when = monthInstants(period, zone)
+  const day = (at: Date): BusinessDate => businessDate(at, zone)
   const sold = await db.costOfSalesEntry.findMany({
     where: { companyId: company.id, postedAt: when },
     select: {

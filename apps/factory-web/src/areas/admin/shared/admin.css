@@ -545,7 +545,7 @@
   flex-wrap: wrap;
 }
 /* The small line under a name (its label and code) ends in "…" where its cell ends; the whole of it on hover. */
-.nds-cell-sub.nds-cell-sub > .fw-adm-ellipsis.fw-adm-ellipsis {
+.nds-cell-sub.nds-cell-sub.nds-cell-sub > .fw-adm-ellipsis.fw-adm-ellipsis {
   display: block;
   flex: 0 1 auto;
   min-width: 0;

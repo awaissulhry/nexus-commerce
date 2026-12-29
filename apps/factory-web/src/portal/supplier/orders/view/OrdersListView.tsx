@@ -183,7 +183,7 @@ export function OrdersListView({ model, actions }: { model: OrdersListViewModel;
           <Input
             type="search"
             aria-label={t('list.search')}
-            placeholder={t('list.searchHint')}
+            placeholder={t('list.searchHint')} title={t('list.searchHintAll')}
             defaultValue={model.q}
             onKeyDown={(event) => {
               if (event.key === 'Enter') actions?.onSearch?.((event.target as HTMLInputElement).value)

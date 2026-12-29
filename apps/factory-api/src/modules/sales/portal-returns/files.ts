@@ -5,7 +5,6 @@ import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissio
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { addressLine, legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
 import { asAddress } from './send-facts'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
@@ -26,6 +25,7 @@ import { contentWalledFor } from '../../../platform/files/content-wall' // fix-w
 import { renderEightD } from '../../quality/capa/report-pdf'
 import { policyOf } from '../returns/policy'
 import { COMPLAINT_RECORD, LINE_RECORD, readLines, RETURN_RECORD, type CaseRma, type Place, type Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Files of a case from outside (B-W2b-192), the same for a portal person and a claim link:
@@ -158,6 +158,7 @@ export async function instructionsPdf(request: FastifyRequest, tenantId: string,
   const system = systemCallerOf(request)(tenantId)
   const company = await companyLegalOf(system, rma.companyId)
   const facts = await system.withClient(async (client) => ({
+    today: await companyDay(client, rma.companyId, now),
     site: await client.site.findUnique({ where: { id: rma.siteId }, select: { name: true, address: true } }),
     party: await client.party.findUnique({ where: { id: rma.partyId }, select: { legalName: true } }),
     lines: await linesWordedFor(client, await readLines(client, [rma.id]), language),
@@ -167,7 +168,7 @@ export async function instructionsPdf(request: FastifyRequest, tenantId: string,
   const address = asAddress(facts.site?.address)
   const report = returnInstructions({
     language,
-    date: businessDate(now),
+    date: facts.today,
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
     number: customerRefOrDash('RETURN', rma.customerSeq),
     customer: { name: facts.party?.legalName ?? '', reference: rma.customerRef },

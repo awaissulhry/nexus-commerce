@@ -1,5 +1,6 @@
 'use client'
 
+import { pageDayOf } from '../../../../lib/i18n/clock'
 import { useEffect, useMemo, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { CalendarGrid, type CalendarKind } from '@nexus/ui/components/CalendarGrid/index'
@@ -38,7 +39,7 @@ export function CalendarSection({ model, actions, words }: { model: MilestonesMo
   const modeWords = useModeWords()
   const world = model.world.status === 'ready' ? model.world.value : null
   const rows = useMemo(() => (world ? visibleRows(rowsOf(world), model.controls, world.today) : []), [world, model.controls])
-  const today = world?.today ?? new Date().toISOString().slice(0, 10)
+  const today = world?.today ?? pageDayOf(new Date())
   const [month, setMonth] = useState(() => (model.day ?? today).slice(0, 7))
   const [day, setDay] = useState<string | null>(model.day ?? null)
   useEffect(() => {

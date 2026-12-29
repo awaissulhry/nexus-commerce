@@ -4,7 +4,7 @@ import { PORTAL_COMMENT } from '@nexus/factory-domain/auth/partners/permissions'
 import { DomainError, ForbiddenError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { productionIssueRaised } from '@nexus/factory-domain/production-brand/events'
 import { ESCALATION_ROLE_KEYS, firstTaker, PROBLEM_WORDS, problemTaskWords } from '@nexus/factory-domain/production-brand/issues'
@@ -22,6 +22,7 @@ import { isKeptState } from '../brand/facts'
 import { issueDueOn } from '../issues/raise'
 import { localeOf, roleHolders, takesIssueTask, writeSystemTask, type TaskRecord } from '../issues/tasks'
 import { supervisorOfOrder } from '../supervisor/resolver'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * B-PR-45 — the customer reports a problem (production plan §1 "Report a problem on one or many orders: it lands in each order's
@@ -160,7 +161,7 @@ export async function reportProblem(app: FastifyInstance, request: FastifyReques
   const input = { partyId: session.partyId, companyId: session.company.id, userId: session.userId, orders: posted.map((entry) => ({ orderId: entry.order.orderId, messageId: entry.messageId })), body: body.body }
   const system = systemCallerOf(request)(session.tenantId)
   const { result, replayed } = await commandOn(app, system, { name: 'portal.production.reportProblem', idempotencyKey: raiseKeyOf(input.orders.map((entry) => entry.messageId)), input }, (tools) => raiseProblemsInCommand(tools, { ...input, tenantId: session.tenantId }))
-  const since = businessDate(new Date(result.raisedAt))
+  const since = await portalDay(request, new Date(result.raisedAt))
   for (const { order } of posted) {
     const problem = { state: 'WAITING_ON_US' as const, since }
     results.set(order.orderId, { orderId: order.orderId, number: null, customerRef: order.customerRef, done: true, words: null, problem: { ...problem, words: problemWords(problem) } })

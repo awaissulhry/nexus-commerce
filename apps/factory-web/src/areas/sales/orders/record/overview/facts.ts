@@ -4,7 +4,7 @@ import { BULK_LIMITS } from '@nexus/factory-domain/views/bulk/rules' // F-OO-210
 import type { Order } from '../../api'
 import { addressLineOf, amendHeld } from '../../daily-model'
 import { depthEditHeld, type DepthCan } from '../../depth/model'
-import { isFinal, romeToday, shipToFollows, type OrderAbilities, type Phrase } from '../../model'
+import { isFinal, companyToday, shipToFollows, type OrderAbilities, type Phrase } from '../../model'
 import { INTL_LOCALE, type Locale } from '../../../../../lib/i18n/locales'
 import { languageName } from '../../../../_shared/reasons/model'
 import { piecesToMake } from '../lines/office-model' // next round B11: the ONE rule of the order's pieces
@@ -55,7 +55,7 @@ export const shipToFactOf = (order: Pick<Order, 'shipTo'>): Phrase | string => (
  */
 export function madeOf(order: Pick<Order, 'createdAt' | 'createdById' | 'people' | 'orderDate'>): { readonly by: string | null; readonly ordered: string | null } {
   const by = order.createdById ? (order.people.find((person) => person.id === order.createdById)?.name ?? null) : null
-  return { by, ordered: order.orderDate !== romeToday(new Date(order.createdAt)) ? order.orderDate : null }
+  return { by, ordered: order.orderDate !== companyToday(new Date(order.createdAt)) ? order.orderDate : null }
 }
 
 /**

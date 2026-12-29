@@ -119,7 +119,7 @@ describe('owr-gh-s2-s4v-warehouse — Lots & traceability and a lot (V12-P08, P0
     const view = lotScreen.view as ComponentType<{ model: unknown }>
     const html = renderView(view, lotScreen.cases.find((item) => item.id === 'quality-tab')!.model)
     expect(html).toContain('<span class="fw-stock-sub fw-wl-note">Venature da verificare con la conceria</span>')
-    expect(source('./lots/shared/warehouse-lots.css')).toMatch(/\.fw-stock-sub\.fw-wl-note \{\n {2}white-space: normal;\n {2}overflow-wrap: break-word;\n\}/)
+    expect(source('./lots/shared/warehouse-lots.css')).toMatch(/\.fw-stock-sub\.fw-wl-note\.fw-wl-note \{\n {2}white-space: normal;\n {2}overflow-wrap: break-word;\n\}/)
   })
 })
 

@@ -25,7 +25,7 @@ export async function assigneeNames(client: FactoryClient | CommandTx, rows: rea
  * stays one text (the row's own: the office reads it as it was asked).
  * Videos 2026-12-20 PR-5 (#1618): `side` — the office's Italian says "tu", the partner's (partnerTaskView, the handover) "voi".
  */
-export function taskView(row: TaskRow, now: Date, names: ReadonlyMap<string, string> = NO_NAMES, label?: Words, side: TaskSide = 'OFFICE') {
+export function taskView(row: TaskRow, now: Date, /** The clock of the company that asks: what is due today. */ zone: string, names: ReadonlyMap<string, string> = NO_NAMES, label?: Words, side: TaskSide = 'OFFICE') {
   const rule = KIND_RULES[row.kind]
   const labels = label ?? { it: row.recordLabel, en: row.recordLabel }
   return {
@@ -36,7 +36,7 @@ export function taskView(row: TaskRow, now: Date, names: ReadonlyMap<string, str
     record: { type: row.recordType, id: row.recordId, label: row.recordLabel, words: { it: labels.it, en: labels.en } },
     companyId: row.companyId,
     dueAt: row.dueAt ? toUtcIso(row.dueAt) : null,
-    due: row.status === 'OPEN' ? dueStateOf(row.dueAt, now) : ('NONE' as const),
+    due: row.status === 'OPEN' ? dueStateOf(row.dueAt, now, zone) : ('NONE' as const),
     askedBy: row.askedByName,
     status: row.status,
     closedAt: row.closedAt ? toUtcIso(row.closedAt) : null,
@@ -59,14 +59,14 @@ export function taskView(row: TaskRow, now: Date, names: ReadonlyMap<string, str
 export function partnerTaskView(
   row: TaskRow,
   now: Date,
-  facts: { readonly partyCode: string; readonly personId: string; readonly preview: boolean; readonly locale: PortalLocale; readonly names?: ReadonlyMap<string, string>; readonly partnerKind?: string | null; readonly labels?: ReadonlyMap<string, PartnerLabel> },
+  facts: { readonly zone: string; readonly partyCode: string; readonly personId: string; readonly preview: boolean; readonly locale: PortalLocale; readonly names?: ReadonlyMap<string, string>; readonly partnerKind?: string | null; readonly labels?: ReadonlyMap<string, PartnerLabel> },
 ) {
   const source = sourceOf(row.sourceKey)
   const label = facts.labels?.get(row.id)
   const words: Words = label?.words ?? { it: row.recordLabel, en: row.recordLabel }
   return {
     // th3b follow-up 5 (§0.5): the record as the partner reads it (./partner-label.ts: a customer's own numbers), never the office's.
-    ...taskView({ ...row, recordLabel: words[facts.locale] }, now, facts.names, words, 'PORTAL'),
+    ...taskView({ ...row, recordLabel: words[facts.locale] }, now, facts.zone, facts.names, words, 'PORTAL'),
     yours: label?.yours ? { kind: label.yours.kind, seq: label.yours.seq, words: { it: label.yours.words.it, en: label.yours.words.en } } : null,
     detail: label?.detail ? { it: label.detail.it, en: label.detail.en } : null,
     // owr-s3-22: the approval's kind of a task that answers one of this party's approvals (partnerTaskLabelsOf); absent otherwise.

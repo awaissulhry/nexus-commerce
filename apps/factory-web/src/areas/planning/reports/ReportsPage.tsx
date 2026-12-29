@@ -9,7 +9,7 @@ import { useLive } from '../../_shared/buying/hooks'
 import { readProblem } from '../../_shared/stock/model'
 import { liveMatches } from '../../quality/_shared/hooks'
 import { getAdherence, getAdherenceRows, getCover, getUtilisation, getUtilisationRows, type Adherence, type Cover, type Utilisation } from './api'
-import { csvName, csvOf, drillKey, LAYOUT_KEY, LIVE_EVERY_MS, LIVE_TYPES, pointOf, rangeShown, reportsAddressOf, reportsAddressText, reportsCan, romeToday, sectionSpecs, type DrillTarget, type ReportsAddress, type ReportSection } from './model'
+import { csvName, csvOf, drillKey, LAYOUT_KEY, LIVE_EVERY_MS, LIVE_TYPES, pointOf, rangeShown, reportsAddressOf, reportsAddressText, reportsCan, companyToday, sectionSpecs, type DrillTarget, type ReportsAddress, type ReportSection } from './model'
 import { ReportsView, type DrillState, type Read } from './view/ReportsView'
 import { PinDialog } from '../../home/dashboards/pin/view/PinDialog'
 import { usePinToDashboard } from '../../home/dashboards/pin/usePinToDashboard'
@@ -142,7 +142,7 @@ export function ReportsPage() {
 
   const go = (change: Partial<ReportsAddress>) => router.replace(`${pathname}${reportsAddressText({ ...address, ...change })}`, { scroll: false })
   const answered = adherence.status === 'ready' ? adherence.value : utilisation.status === 'ready' ? utilisation.value : null
-  const today = answered?.today ?? (cover.status === 'ready' ? cover.value.today : romeToday())
+  const today = answered?.today ?? (cover.status === 'ready' ? cover.value.today : companyToday())
   const range = rangeShown(address, answered, today)
 
   // ---- the drill ----------------------------------------------------------------------------------------------------------

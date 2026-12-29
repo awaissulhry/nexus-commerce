@@ -5,7 +5,7 @@
  */
 
 /* ── the card's three switch rows ── */
-.fw-dsee-row {
+.fw-pacc-topic.fw-dsee-row {
   flex-wrap: nowrap;
   gap: var(--nds-space-16);
   padding-block: var(--nds-space-12);
@@ -118,7 +118,7 @@
 /* A phone (the account rows' own edge): the switch takes its own line under the words, its name at their start (its 44 px target is the
    design system's: .nds-phone-touch .nds-toggle::before). */
 @media (max-width: 719px) {
-  .fw-dsee-row {
+  .fw-pacc-topic.fw-dsee-row {
     flex-wrap: wrap;
     align-items: flex-start;
     gap: var(--nds-space-8) var(--nds-space-12);

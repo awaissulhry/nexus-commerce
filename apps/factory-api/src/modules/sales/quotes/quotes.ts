@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { fitsDecimal } from '@nexus/factory-domain/core/money'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
@@ -27,6 +27,8 @@ import { withCompanyTerms } from '../../parties/company-terms/in-force'
 // B-CQ-010 … 012 (customer page › Quotes & incoming): the `group` and `sort` terms and the row's new facts.
 import type { QuoteGroupTerm, QuoteSort } from '@nexus/factory-domain/sales/before-order/groups'
 import { customerHoldsOf, quoteBarWhere, quoteGroupWhere, quoteWall, urgentQuotePage, validQuotePage /* N33: + the bar, the wall, the last day's order */ } from './list-terms'
+import { companyDay } from '../../../core/zones'
+import { groupToday } from '../../../core/today'
 
 /**
  * Quotes (B-W1-21; SAL-143, SAL-157; A2 SCR-030, SCR-034): the list, the record, a new quote, its header and its draft
@@ -143,11 +145,11 @@ export async function createQuote(caller: CommandCaller, body: CreateQuoteInput,
   const picked = body.paymentTermsId ? await termsForParty(caller, body.paymentTermsId, body.companyId, 'body/paymentTermsId') : null
   const { result } = await command(caller, { name: 'quotes.create', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const today = businessDate(now)
+    const today = await companyDay(tx, body.companyId, now)
     const company = await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true, currency: true } })
     if (!company) throw new NotFoundError('Company not found.')
     // B-W2b-290 (SAL-028): the customer's terms with this company over its own (payment terms, price list, deposit).
-    const party = await withCompanyTerms(tx, await quotePartyOf(tx, body.partyId, today, now, company.id), company.id)
+    const party = await withCompanyTerms(tx, await quotePartyOf(tx, body.partyId, now, company.id), company.id)
     if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
     assertQuotable(party)
     decideTreatment(party)
@@ -262,7 +264,7 @@ export async function updateQuote(caller: CommandCaller, quoteId: string, body: 
     const fields = [...QUOTE_FIELDS, ...VERSION_FIELDS].filter((field) => body[field] !== undefined)
     if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
     if (fields.some((field) => field !== 'internalNote')) assertDraft(version)
-    const today = businessDate(tools.now)
+    const today = await companyDay(tools.tx, current.companyId, tools.now)
     await checkPartyRefs(tools, current.partyId, body, today)
     const quoteData: Prisma.QuoteUncheckedUpdateInput = {
       ...(body.contactId !== undefined ? { contactId: body.contactId } : {}),
@@ -336,7 +338,7 @@ export async function cancelQuote(caller: CommandCaller, quoteId: string, body: 
     const reason = blankToNull(body.reason)
     if (sent.length > 0) {
       if (reason === null) throw new ValidationError('Say why the sent quote is withdrawn: the customer is told it was withdrawn.', [{ path: 'body/reason', message: 'A reason is needed once the quote was sent.' }])
-      const today = businessDate(tools.now)
+      const today = await companyDay(tools.tx, current.companyId, tools.now)
       const firm = sent.find((row) => row.firmOffer && row.validUntil !== null && day(row.validUntil)! >= today)
       if (firm) throw new InvalidStateError(`Version ${firm.revision} is a firm offer until ${day(firm.validUntil)} (c.c. art. 1329): it cannot be withdrawn before then.`)
     }
@@ -404,7 +406,7 @@ export async function listQuotes(caller: CommandCaller, query: ListQuotesQuery) 
     quoteGroupWhere(query.group), // B-CQ-010
   ]
   return caller.withClient(async (client) => {
-    filters.push(await quoteBarWhere(client, actorOf(context), { f: query.f, expiring: query.expiring === 'true' }, { AND: [...filters] }, businessDate(serverClock.now()))) // N33
+    filters.push(await quoteBarWhere(client, actorOf(context), { f: query.f, expiring: query.expiring === 'true' }, { AND: [...filters] }, await groupToday(client, serverClock.now()))) // N33
     // B-CQ-011: "Most urgent first" picks the page's ids (./list-terms.ts); newest first pages by id as before. N33: the last day too.
     const urgent = query.sort === 'urgent' ? await urgentQuotePage(client, { AND: filters }, query.cursor, query.limit, serverClock.now()) : query.sort === 'valid' ? await validQuotePage(client, { AND: filters }, query.cursor, query.limit) : null
     const where: Prisma.QuoteWhereInput = { AND: [...filters, urgent ? { id: { in: urgent.ids } } : query.cursor ? { id: { lt: query.cursor } } : {}] }

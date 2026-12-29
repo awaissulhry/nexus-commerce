@@ -38,6 +38,7 @@ import { TagInput as DsTagInput } from '@nexus/ui/primitives'
 import { ChangeValue as DsChangeValue } from '@nexus/ui/grid'
 import { dsLabels, type DsLabels } from './ds-labels'
 import { pageTimeZone } from './clock'
+import { QUICK_CHOICES } from './picker-day'
 import { ZonedDateTimeField, type ZonedDateTimeFieldProps } from '../zoned-moment/DateTimeField'
 import { useFloorLanguage } from '../floor-words/provider'
 import { catalogueFor, createTranslator, URDU, type Reader } from './messages'
@@ -185,7 +186,9 @@ export const DateTimeField = (props: ZonedDateTimeFieldProps) => {
   const ds = useDsWords()
   return <ZonedDateTimeField {...props} locale={props.locale ?? ds.dateRange.locale} labels={own(ds.dateTimeField, props.labels)} />
 }
-export const DateRangePicker: typeof DsDateRangePicker = (props) => <DsDateRangePicker {...props} labels={own(useDsWords().dateRange, props.labels)} />
+/** The design system's quick choices, with our week: it begins on Monday, as the calendar beside them (ds-labels.ts, fromMonday). */
+const CHOICES = QUICK_CHOICES.map(({ label, of }) => ({ label, get: () => of(new Date()) }))
+export const DateRangePicker: typeof DsDateRangePicker = (props) => <DsDateRangePicker {...props} presets={props.presets ?? CHOICES} labels={own(useDsWords().dateRange, props.labels)} />
 export const AsOf: typeof DsAsOf = (props) => <DsAsOf {...props} labels={own(useDsWords().asOf, props.labels)} />
 /**
  * gh-b-24 (glitch hunt 2026-12-07, S2's look VS16) — a page band's freshness says what it is: "Updated now", "Updated 5 minutes ago"

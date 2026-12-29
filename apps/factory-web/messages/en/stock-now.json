@@ -441,7 +441,8 @@
       "written": "{quantity} are on {order}, which did not go yet",
       "waitsYes": "{quantity} are on {order}, which waits for a yes"
     },
-    "openOrder": "Open {order}"
+    "openOrder": "Open {order}",
+    "findShort": "Scan or type: material"
   },
   "pane": {
     "from": "bought from {name}",
@@ -706,7 +707,8 @@
       "moved": "Moved",
       "counted": "Counted",
       "came": "Came in"
-    }
+    },
+    "findShort": "Material, place, lot"
   },
   "which": {
     "title": "Which one?",

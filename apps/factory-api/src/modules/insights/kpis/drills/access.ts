@@ -3,7 +3,7 @@ import { heldGrains, type Grain } from '@nexus/factory-domain/auth/grains/grains
 import { daysFrom } from '@nexus/factory-domain/calendars/dates'
 import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { grainsOfKpi, permissionsOfKpi } from '@nexus/factory-domain/insights/kpis/catalogue'
 import { kpiFileOf } from '@nexus/factory-domain/insights/kpis/registry'
 import { periodOf } from '@nexus/factory-domain/insights/periods/periods'
@@ -52,8 +52,7 @@ export interface Span {
  * The asked period, else the KPI's current period, up to today at most (nothing is due, shipped, cut or received in the days
  * to come: the facts stop at today too); 400 in words when it runs backwards, has not begun or is too long.
  */
-export function spanOf(kpiKey: string, query: { readonly from?: BusinessDate | undefined; readonly to?: BusinessDate | undefined }): Span {
-  const today = businessDate(serverClock.now())
+export function spanOf(kpiKey: string, query: { readonly from?: BusinessDate | undefined; readonly to?: BusinessDate | undefined }, /** At the place asked for (placeToday). */ today: BusinessDate): Span {
   const period = periodOf(kpiFileOf(kpiKey)!.period, query.to ?? today)
   const from = query.from ?? period.from
   const asked = query.to ?? period.to

@@ -1,5 +1,4 @@
 import type { Prisma } from '@nexus/factory-db'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { listPriceOf } from '../quotes/list-price'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -8,6 +7,7 @@ import { orderPriceChain } from './pricing'
 // owr-s4-1 (step 1.3): a product with an agreed price of the customer is priced too (the one price function's rows).
 import { agreedStylesOf } from '../../pricing/agreed-or-list'
 import type { Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-OL-033 (order lines plan, 18 F1 and F24) — the style search for an order: "Add a style" on the order's Lines tab
@@ -59,7 +59,7 @@ export async function orderStyleSearch(caller: CommandCaller, orderId: string): 
       const rows = await db.colourway.findMany({ where: { styleId: { in: [...styleIds] }, status: 'ACTIVE', OR: [{ brandPartyId: null }, { brandPartyId: { in: own } }] /* s2-lines-tabs (D7) */ }, select: { id: true, styleId: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
       const now = serverClock.now()
       const { party, chain } = await orderPriceChain(db, order, now, styleIds)
-      const agreed = await agreedStylesOf(db, { companyId: order.companyId, partyId: order.partyId, day: businessDate(now), styleIds })
+      const agreed = await agreedStylesOf(db, { companyId: order.companyId, partyId: order.partyId, day: await companyDay(db, order.companyId, now), styleIds })
       for (const row of rows) {
         const list = out.get(row.styleId) ?? []
         list.push({ id: row.id, code: row.code, name: row.name, listPriced: agreed.has(row.styleId) || listPriceOf(chain, order.taxMode, party, row.styleId, row.id) !== null })

@@ -115,6 +115,14 @@ export const groundOf = (app: FastifyInstance, request: FastifyRequest, who: Pic
 
 const sameFiles = (seen: readonly string[], now: readonly string[]): boolean => new Set(seen).size === now.length && now.every((id) => seen.includes(id))
 
+/** The files of a question that may not reach this reader: one whose content is another customer's (files/content-wall), and a priced one without the price right. */
+async function hiddenFrom(caller: CommandCaller, system: CommandCaller, who: Pick<Answerer, 'via'>, seesPrices: boolean, fileIds: readonly string[]): Promise<Set<string>> {
+  const walled = await walledForOutside(caller, fileIds)
+  if (seesPrices || who.via !== 'PORTAL' || fileIds.length === 0) return new Set(walled)
+  const priced = await system.withClient((client) => client.storedFile.findMany({ where: { id: { in: [...fileIds] }, priced: true }, select: { id: true } }))
+  return new Set([...walled, ...priced.map((file) => file.id)])
+}
+
 /** Reads the request as the session sees it, and the record's own hold as the system does. */
 export async function prepare(ground: AnswerGround, who: Answerer, requestId: string, body: AnswerBody) {
   const row = await ground.caller.withClient((client) => readPartner(client, requestId))
@@ -148,9 +156,9 @@ export async function prepare(ground: AnswerGround, who: Answerer, requestId: st
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The answer is not complete.', problems)
   const files = (await system.withClient((client) => filesOf(client, row.id))).map((file) => file.id)
   if (body.files !== undefined && !sameFiles(body.files, files)) {
-    // A page never shows a file that may not reach them (files/content-wall): it is not asked for either.
-    const walled = await walledForOutside(ground.caller, files)
-    if (!sameFiles(body.files, files.filter((id) => !walled.has(id)))) throw new ConflictError(HOLD_REFUSALS.FILES_CHANGED[who.locale])
+    // A page never shows a file that may not reach them: it is not asked for either.
+    const hidden = await hiddenFrom(ground.caller, system, who, ground.seesPrices, files)
+    if (!sameFiles(body.files, files.filter((id) => !hidden.has(id)))) throw new ConflictError(HOLD_REFUSALS.FILES_CHANGED[who.locale])
   }
   return { row, kind, system, markupFile, files }
 }
@@ -435,6 +443,8 @@ async function orderOfApproval(request: FastifyRequest, system: CommandCaller, r
 
 /** The most questions one answer of the list holds; `next` says that there are more. */
 const LIST_PAGE = 100
+/** So many hundreds are looked through for ONE answer (an order's own questions among many others); `next` goes on where it stopped. */
+const MOST_ROUNDS = 3
 
 /** The records whose question is about ONE order by their own id. A question on any other record (a sample, a colour) says its order itself. */
 const ORDER_RECORDS = ['SalesOrder', 'SalesOrderLine', 'SalesOrderAmendment', 'OrderChangeRequest', ORDER_REQUEST_RECORD]
@@ -463,7 +473,7 @@ export interface PortalListQuery {
 
 /**
  * GET /portal/approvals?state=OPEN|DONE: what we ask the organisation (OPEN), or what it answered or no longer waits (DONE). `order`: only what is
- * asked about that order. A hundred at a time: `next` says that there are more, and `after` reads on.
+ * asked about that order. A hundred at most: `next` says that there may be more (also after a short answer), and `after` reads on.
  */
 export async function portalApprovals(app: FastifyInstance, request: FastifyRequest, query: PortalListQuery = {}) {
   const who = portalWho(request)
@@ -477,8 +487,13 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
     query.after === undefined ? undefined : await request.withClient((client) => client.approvalRequest.findUnique({ where: { id: query.after! }, select: { id: true, dueAt: true, updatedAt: true } }))
   const found: { readonly row: PartnerRow; readonly order: Awaited<ReturnType<typeof orderOfApproval>> }[] = []
   let last = from
+  let stopped: string | null = null
   // `null`: the question to read on from is none of theirs.
-  while (last !== null && found.length <= LIST_PAGE) {
+  for (let round = 0; last !== null && found.length <= LIST_PAGE; round++) {
+    if (round === MOST_ROUNDS && last !== undefined) {
+      stopped = last.id
+      break
+    }
     const past: Prisma.ApprovalRequestWhereInput =
       last === undefined ? {} : state === 'OPEN' ? { OR: [{ dueAt: { gt: last.dueAt } }, { dueAt: last.dueAt, id: { gt: last.id } }] } : { OR: [{ updatedAt: { lt: last.updatedAt } }, { updatedAt: last.updatedAt, id: { lt: last.id } }] }
     const rows = await request.withClient((client) =>
@@ -500,7 +515,7 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
   }
   const orderOf = new Map(found.map(({ row, order }) => [row.id, order]))
   const shown = found.slice(0, LIST_PAGE).map(({ row }) => row)
-  const next = found.length > LIST_PAGE ? shown.at(-1)!.id : null
+  const next = found.length > LIST_PAGE ? shown.at(-1)!.id : stopped
   const items = []
   const names = await namesOfApprovals(system, shown, who.locale)
   // An answer that still waits its seconds (./hold.ts): the page says so, and offers its Undo.
@@ -519,9 +534,9 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
     const mine = mayApprove && page.may.answer && (named === null || named.may) && !waitingForBuyer && !holds.has(row.id)
     items.push({ version: row.version, name: names.get(row.id) ?? null, files: page.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })), may: { answer: mine, withChanges: mine && page.may.withChanges }, changed: page.changed, held: holds.get(row.id) ?? null, id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, colleagues: waitingForBuyer ? (colleagues ??= await system.withClient((client) => colleaguesWhoMay(client, who.tenantId, who, who.userId, now))) : [], order: orderOf.get(row.id) ?? null })
   }
-  // A shared file whose content is another customer's (an old copy) is never listed.
-  const walled = await walledForOutside(request, items.flatMap((item) => item.files.map((file) => file.id)))
-  return { state, next, items: items.map((item) => ({ ...item, files: item.files.filter((file) => !walled.has(file.id)) })) }
+  // A shared file whose content is another customer's (an old copy) is never listed, and a priced one is not named to who sees no prices.
+  const hidden = await hiddenFrom(request, system, who, seesPricesOf(request, who), items.flatMap((item) => item.files.map((file) => file.id)))
+  return { state, next, items: items.map((item) => ({ ...item, files: item.files.filter((file) => !hidden.has(file.id)) })) }
 }
 
 async function portalRow(request: FastifyRequest, requestId: string): Promise<PartnerRow> {
@@ -546,8 +561,10 @@ export async function portalApproval(app: FastifyInstance, request: FastifyReque
   // An answer of the party that still waits its seconds: nobody answers beside it.
   const held = row.status === 'OPEN' && (await request.withClient((client) => waitingHoldOf(client, row.id))) !== null
   const mine = mayApprove && (named === null || named.may) && answerer === null && !held
+  const hidden = await hiddenFrom(request, system, who, seesPricesOf(request, who), page.files.map((file) => file.id))
   return {
     ...page,
+    files: page.files.filter((file) => !hidden.has(file.id)),
     may: {
       ...page.may,
       answer: page.may.answer && mine,

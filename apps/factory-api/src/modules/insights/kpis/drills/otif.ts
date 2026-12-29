@@ -11,6 +11,7 @@ import { serverClock } from '../../../../core/time'
 import { asksOf, choiceOf, filterWhere } from '../../../../platform/list-filters/where' // N33
 import { readOtifLines } from '../../facts/sources/delivery'
 import { asOf, companiesFor, drillActor, groupBy, limited, namesOf, refOf, spanOf } from './access'
+import { placeToday } from '../../viewer'
 
 /**
  * GET /insights/kpis/drills/otif (B-W2b-429; ANA-013; KPI delivery.otif / delivery.otif_current): the garment order lines due
@@ -43,7 +44,7 @@ export async function otifDrill(caller: CommandCaller, query: OtifDrillQuery) {
   const promise = query.promise ?? 'FIRST'
   const kpiKey = promise === 'FIRST' ? 'delivery.otif' : 'delivery.otif_current'
   const actor = drillActor(caller, [kpiKey])
-  const span = spanOf(kpiKey, query)
+  const span = spanOf(kpiKey, query, await placeToday(caller, query))
   const asks = asksOf(actor, OTIF_RECORD_FILTERS, query.f)
   const outcomes = choiceOf(asks, 'outcome')
   return caller.withClient(async (db) => {

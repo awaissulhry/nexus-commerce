@@ -15,7 +15,9 @@ import { actorOf } from '../../../core/context' // fix-pg-2 (B-PR-10)
 import { officeContextOf, siteFor } from '../../inventory/ledger/access'
 import { assertEveryParty } from '../../production/work-orders/scope' // fix-pg-2 (B-PR-10)
 import { unique } from '../actual/store'
-import { endOfDay, keyBalances, methodsOf, visibleSites } from './valuation'
+import { endOfDay, stockAsOf } from './as-of'
+import { keyBalances, methodsOf, visibleSites } from './valuation'
+import { companyZone } from '../../../core/zones'
 
 /**
  * "How this lot is valued" (design finance.reports pop-up: method, cost layers, receipts and their prices) and value by
@@ -42,8 +44,9 @@ export async function valuationLayers(caller: CommandCaller, query: LayersQuery)
   // fix-pg-2 (B-PR-10, the warehouse decision): a stock key's moves name the work orders they went to, every customer's (an issue's
   // reference is its work order's number): every customer only, as the report and the ledger.
   assertEveryParty(actorOf(officeContextOf(caller)), INVENTORY_STOCK_VIEW, { companyId: site.companyId, siteId: site.id })
-  const at = query.asOf ? endOfDay(query.asOf) : null
   return caller.withClient(async (db) => {
+    const zone = await companyZone(db, site.companyId)
+    const at = query.asOf ? endOfDay(query.asOf, zone) : null
     const item = isUuid(query.itemId) ? await db.item.findUnique({ where: { id: query.itemId }, select: { id: true, code: true, name: true, kind: true, baseUom: true, tracking: true } }) : null
     if (!item) throw new NotFoundError('Item not found.')
     const lot = query.lotId ? await db.lot.findUnique({ where: { id: query.lotId }, select: { id: true, code: true, qualityStatus: true, siteId: true, itemId: true } }) : null
@@ -99,7 +102,7 @@ export async function valuationLayers(caller: CommandCaller, query: LayersQuery)
         moveId: move.id,
         reason: move.reason,
         occurredAt: toUtcIso(move.occurredAt),
-        day: businessDate(move.occurredAt),
+        day: businessDate(move.occurredAt, zone),
         reference: move.reference,
         hide: move.hideId ? (hides.get(move.hideId) ?? null) : null,
         quantity: quantityText(signed),
@@ -160,12 +163,12 @@ const mergeValued = (a: ValuedState, b: ValuedState): ValuedState => (a === b ? 
 
 /** GET /costing/valuation/leather: leather on hand valued by area, per site, article and colour, with its lots. */
 export async function leatherByArea(caller: CommandCaller, query: LeatherQuery) {
-  const at = query.asOf ? endOfDay(query.asOf) : null
   return caller.withClient(async (db) => {
+    const asOf = query.asOf ? await stockAsOf(db, query.asOf) : null
     const siteIds = await visibleSites(caller, db, query)
     const leathers = await db.item.findMany({ where: { kind: 'LEATHER', ...(query.itemId ? { id: query.itemId } : {}) }, select: { id: true, code: true, name: true, kind: true, baseUom: true, tracking: true } })
     const itemOf = new Map(leathers.map((row) => [row.id, row]))
-    const { rows } = valuationRows((await keyBalances(db, { siteIds, companyId: query.companyId, itemId: query.itemId }, at)).filter((row) => itemOf.has(row.itemId)))
+    const { rows } = valuationRows((await keyBalances(db, { siteIds, companyId: query.companyId, itemId: query.itemId }, asOf)).filter((row) => itemOf.has(row.itemId)))
     const lots = new Map((await db.lot.findMany({ where: { id: { in: unique(rows.map((row) => row.lotId)) } }, select: { id: true, code: true, qualityStatus: true } })).map((row) => [row.id, row]))
     const colours = new Map((await db.itemColour.findMany({ where: { id: { in: unique(rows.map((row) => row.itemColourId)) } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
     const sites = new Map((await db.site.findMany({ where: { id: { in: unique(rows.map((row) => row.siteId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
@@ -221,7 +224,7 @@ export async function leatherByArea(caller: CommandCaller, query: LeatherQuery) 
     const notArea = out.filter((row) => row.exactArea === null).length
     const allArea = notArea === 0
     return {
-      asOf: at === null ? null : toUtcIso(at),
+      asOf: asOf === null ? null : toUtcIso(asOf.endOf(query.companyId ?? asOf.ends[0]?.ids[0])),
       rows: out.map(({ exactArea: _exact, ...row }) => row),
       hides: out.reduce((sum, row) => sum + row.hides, 0),
       areaM2: quantityText(area),

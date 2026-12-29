@@ -49,7 +49,7 @@ import {
   refusalOf,
   repairHref,
   returnsCan,
-  romeToday,
+  companyToday,
   type DecisionDraft,
   type Words,
 } from '../model'
@@ -100,7 +100,7 @@ function Container({ returnId }: { returnId: string }) {
   const prefix = companyPrefix(session.company?.code ?? '')
   // B-TH-259 (R-8): an old `?tab=activity` lands on Lines (the frame opens the thread).
   const tab = tabOfAddress(RMA_TABS, MERGED_RMA_TABS, params?.get('tab'))
-  const today = romeToday()
+  const today = companyToday()
   const [offline, setOffline] = useState(false)
   useEffect(() => {
     const update = () => setOffline(typeof navigator !== 'undefined' && navigator.onLine === false)

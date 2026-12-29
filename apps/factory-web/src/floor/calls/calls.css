@@ -145,7 +145,7 @@
   min-width: 0;
   border-radius: var(--nds-density-radius);
 }
-.fw-call-said > .nds-floor-btn {
+.fw-call-said > .nds-floor-btn.nds-floor-btn {
   height: auto;
   padding: var(--nds-space-4) var(--nds-space-8);
   color: inherit;

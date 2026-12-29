@@ -272,14 +272,14 @@ export function answeredInOf(problem: { readonly orderId: string; readonly raise
  * "Waiting on us" since the oldest open one was raised; else the newest answered one reads "Answered", or "Answered in" the order
  * whose thread holds the answer. Throws on a problem of another customer (wall).
  */
-export function problemStateOf(orderId: string, partyId: string, problems: readonly ReportedProblem[]): ProblemState | null {
+export function problemStateOf(orderId: string, partyId: string, problems: readonly ReportedProblem[], /** The clock of the company it writes to. */ zone: string): ProblemState | null {
   if (problems.some((problem) => problem.partyId !== partyId)) throw new Error("production-brand portal-read: a customer's problems were given one of another customer")
   const own = problems.filter((problem) => problem.orderId === orderId && problem.status !== 'CANCELLED')
   const open = own.filter((problem) => problem.status === 'OPEN')
-  if (open.length > 0) return { state: 'WAITING_ON_US', since: businessDate(new Date(Math.min(...open.map((problem) => problem.raisedAt.getTime())))) }
+  if (open.length > 0) return { state: 'WAITING_ON_US', since: businessDate(new Date(Math.min(...open.map((problem) => problem.raisedAt.getTime()))), zone) }
   const answered = own.filter((problem) => problem.status === 'ANSWERED').sort((a, b) => (b.answeredAt?.getTime() ?? 0) - (a.answeredAt?.getTime() ?? 0))[0]
   if (!answered) return null
-  const on = answered.answeredAt ? businessDate(answered.answeredAt) : null
+  const on = answered.answeredAt ? businessDate(answered.answeredAt, zone) : null
   if (answered.answeredInOrderId !== null && answered.answeredInOrderId !== orderId) return { state: 'ANSWERED_IN', on, orderId: answered.answeredInOrderId }
   return { state: 'ANSWERED', on }
 }

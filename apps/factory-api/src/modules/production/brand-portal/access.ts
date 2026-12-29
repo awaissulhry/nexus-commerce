@@ -22,6 +22,7 @@ import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import { reasonWords } from '../../../platform/reasons/service'
 import { dayOf, type PortalLine } from '../../sales/portal-orders/store'
 import { GOODS_LINE_KINDS, KEEPER_ORDER_STATES } from '../brand/facts'
+import { sitesToday } from '../../../core/today'
 
 /**
  * B-PR-18: the reads behind the customer's production pages, in two kinds never mixed in one query (the portal-orders pattern,
@@ -115,7 +116,7 @@ export interface SwatchAnswer {
 }
 
 /** Its sent swatches of these styles (colour, leather …) with their answers: approvals, not gates. */
-export async function readSwatchAnswers(db: FactoryClient, styleIds: readonly string[]): Promise<SwatchAnswer[]> {
+export async function readSwatchAnswers(db: FactoryClient, styleIds: readonly string[], zone: string): Promise<SwatchAnswer[]> {
   if (styleIds.length === 0) return []
   const swatches = await db.sampleSwatch.findMany({
     where: { styleId: { in: [...styleIds] }, sentAt: { not: null } },
@@ -130,7 +131,7 @@ export async function readSwatchAnswers(db: FactoryClient, styleIds: readonly st
     const state = swatchStateOf({ decision: swatch.decision, requestStatus: request?.status ?? null })
     if (state === null) return []
     const answeredAt = swatch.decidedAt ?? request?.answeredAt ?? null
-    return [{ kind: swatch.kind as string, state, sentOn: swatch.sentAt ? businessDate(swatch.sentAt) : null, answeredOn: state === 'WAITING_YOU' || answeredAt === null ? null : businessDate(answeredAt) }]
+    return [{ kind: swatch.kind as string, state, sentOn: swatch.sentAt ? businessDate(swatch.sentAt, zone) : null, answeredOn: state === 'WAITING_YOU' || answeredAt === null ? null : businessDate(answeredAt, zone) }]
   })
 }
 
@@ -229,7 +230,7 @@ export const PRODUCTION_HOLD_WORDS: Words = Object.freeze({ it: 'Fermo di produz
  * production hold by the words meant for the customer when the work order is its own (else the reason's words), its pause in
  * its words. Never the office's note, never who placed it.
  */
-export async function readWork(db: FactoryClient, partyId: string, lines: readonly PortalLine[], options: { readonly words: boolean }): Promise<Map<string, OrderWork>> {
+export async function readWork(db: FactoryClient, partyId: string, lines: readonly PortalLine[], options: { readonly words: boolean; /** The clock the days are said on: its company's. */ readonly zone: string }): Promise<Map<string, OrderWork>> {
   const goods = lines.filter((line) => (GOODS_LINE_KINDS as readonly string[]).includes(line.kind))
   if (goods.length === 0) return new Map()
   const orderOfLine = new Map(goods.map((line) => [line.id, line.orderId]))
@@ -276,7 +277,7 @@ export async function readWork(db: FactoryClient, partyId: string, lines: readon
     const orderIds = ordersOf.get(hold.workOrderId) ?? new Set<string>()
     if (hold.kind === 'BRAND') for (const orderId of orderIds) entryOf(orderId).paused = true
     if (!options.words) continue
-    const since = businessDate(hold.placedAt)
+    const since = businessDate(hold.placedAt, options.zone)
     if (hold.kind === 'BRAND') addHold(orderIds, { kind: 'BRAND', since, words: PAUSED_WORDS })
     else {
       // The words meant for the customer only on its own work order (a legacy mixed one reads the reason's words).
@@ -287,7 +288,7 @@ export async function readWork(db: FactoryClient, partyId: string, lines: readon
   if (options.words) {
     for (const hold of quality) {
       const orderIds = new Set(hold.subjectIds.flatMap((workOrderId) => [...(ordersOf.get(workOrderId) ?? [])]))
-      addHold(orderIds, { kind: 'QUALITY', since: businessDate(hold.placedAt), words: wordsOf(qualityWords.get(hold.reasonCode), QUALITY_HOLD_WORDS) })
+      addHold(orderIds, { kind: 'QUALITY', since: businessDate(hold.placedAt, options.zone), words: wordsOf(qualityWords.get(hold.reasonCode), QUALITY_HOLD_WORDS) })
     }
   }
   return new Map(
@@ -305,7 +306,7 @@ export const workOf = (work: ReadonlyMap<string, OrderWork>, orderId: string): O
  * The customer's real gates of these orders (OrderGate of its party; OTHER, a gate in the office's words, stays the office's):
  * waiting on it while the gate's sample round waits for its answer, else on us; passed or started before with the day.
  */
-export async function readGates(db: FactoryClient, partyId: string, orderIds: readonly string[]): Promise<Map<string, BrandGate[]>> {
+export async function readGates(db: FactoryClient, partyId: string, orderIds: readonly string[], zone: string): Promise<Map<string, BrandGate[]>> {
   if (orderIds.length === 0) return new Map()
   const rows = await db.orderGate.findMany({ where: { salesOrderId: { in: [...orderIds] }, partyId }, select: { salesOrderId: true, kind: true, targetDate: true, passedAt: true, overriddenAt: true, sampleRoundId: true } })
   const roundIds = [...new Set(rows.flatMap((row) => (row.sampleRoundId && row.passedAt === null && row.overriddenAt === null ? [row.sampleRoundId] : [])))]
@@ -322,7 +323,7 @@ export async function readGates(db: FactoryClient, partyId: string, orderIds: re
       kind,
       state: brandGateStateOf({ passedAt: row.passedAt, overriddenAt: row.overriddenAt, waitsOnYou: row.sampleRoundId !== null && roundOpen.has(row.sampleRoundId) }),
       targetDate: row.targetDate ? dayOf(row.targetDate) : null,
-      doneOn: done ? businessDate(done) : null,
+      doneOn: done ? businessDate(done, zone) : null,
     }
     gates.set(row.salesOrderId, [...(gates.get(row.salesOrderId) ?? []), gate])
   }
@@ -336,7 +337,9 @@ export async function readGates(db: FactoryClient, partyId: string, orderIds: re
 export async function readPlanned(db: FactoryClient, ownWorkOrders: ReadonlyMap<string, readonly string[]>): Promise<Map<string, PlannedDates>> {
   const workOrderIds = [...new Set([...ownWorkOrders.values()].flat())]
   if (workOrderIds.length === 0) return new Map()
-  const sites = [...new Set((await db.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { siteId: true } })).map((row) => row.siteId))]
+  const siteOf = new Map((await db.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, siteId: true } })).map((row) => [row.id, row.siteId]))
+  const sites = [...new Set(siteOf.values())]
+  const days = await sitesToday(db, new Date()) // the plan's days are its plant's
   const versionIds: string[] = []
   for (const siteId of sites) {
     const version = await db.planVersion.findFirst({ where: { siteId, kind: 'PUBLISHED', publishedAt: { not: null } }, select: { id: true }, orderBy: { number: 'desc' } })
@@ -352,7 +355,7 @@ export async function readPlanned(db: FactoryClient, ownWorkOrders: ReadonlyMap<
     const mine = new Set(ids)
     const own = slots.filter((slot) => mine.has(slot.workOrderId))
     if (own.length === 0) continue
-    planned.set(orderId, plannedDatesOf(own.map((slot) => ({ centre: slot.operation?.workCentre.kind ?? null, start: businessDate(slot.startAt), end: businessDate(slot.endAt) }))))
+    planned.set(orderId, plannedDatesOf(own.map((slot) => ({ centre: slot.operation?.workCentre.kind ?? null, start: businessDate(slot.startAt, days.zone(siteOf.get(slot.workOrderId))), end: businessDate(slot.endAt, days.zone(siteOf.get(slot.workOrderId))) }))))
   }
   return planned
 }

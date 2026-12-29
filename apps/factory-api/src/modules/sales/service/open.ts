@@ -27,6 +27,7 @@ import { mayOn, officeOf, scopeOfCase } from './access'
 import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
 import { asDay, batchFor, batchOf, deliveredOnOf, garmentFor, garmentOf, garmentSummary, hiddenFor, hiddenWords, namedStylesOf, NOT_ITS_BATCH_WORDS, NOTHING_HIDDEN, partyOf, type BatchFacts, type GarmentFacts, type HiddenFacts, type OfficeSight, type Reader, type Sight } from './store'
 import { caseRecordOf, type CaseView } from './view'
+import { companyDay, companyZone } from '../../../core/zones'
 
 /**
  * Opening a warranty or service case (B-W2b-345; design service.new "Customer or rider · Serial (scan or type) · Problem ·
@@ -226,7 +227,8 @@ interface OpenPlan {
 export const WALLED_STYLE_WORDS = "This garment is of a customer's own label you do not work for: a colleague who works for that customer opens its case."
 
 async function planOpen(db: Reader, context: OfficeContext, body: OpenBody, now: Date) {
-  const today = businessDate(now)
+  const zone = await companyZone(db, body.companyId && isUuid(body.companyId) ? body.companyId : null)
+  const today = businessDate(now, zone)
   const problems: Issue[] = []
   const warnings: Issue[] = []
   if (!body.companyId) problems.push({ path: 'body/companyId', message: 'Name the company the case is for.' })
@@ -316,7 +318,7 @@ export async function previewCase(caller: CommandCaller, body: OpenBody) {
         garmentSerial: garment.garmentSerial,
         garmentBatch: garment.garmentBatch,
         partyId: blank(body.partyId) ?? shippedTo,
-        deliveredOn: plan?.deliveredOn ?? (body.deliveredOn === undefined ? (delivery.day && delivery.day <= businessDate(now) ? delivery.day : null) : (body.deliveredOn ?? null)),
+        deliveredOn: plan?.deliveredOn ?? (body.deliveredOn === undefined ? (delivery.day && delivery.day <= (await companyDay(client, body.companyId && isUuid(body.companyId) ? body.companyId : null, now)) ? delivery.day : null) : (body.deliveredOn ?? null)),
         legalGuaranteeEndsOn: check.legal.endsOn,
         factoryGuaranteeEndsOn: check.factory.endsOn,
       },

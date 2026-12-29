@@ -4,11 +4,12 @@ import { BOOK_WORDS, CHANGE_KEYS, isContactDetail, textOrNull, type BrandCustome
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { appClock } from '../../platform/portal/tasks/clock'
 import { agreementAccepted, assertChangeable, bookReader, bookWrite, customerOf, openBook, refusal, withShares, type BookReader, type BookTx, type ChangeValue } from './access'
 import { customerViewOf, factsOf, freeOrdersOf, namesOfPeople, readCustomer, readCustomers, type CustomerRow, type RecordType } from './views'
 import { bookShown, bookTerms, cityIndex } from './bar' // N33 F2
+import { portalDay } from '../../platform/portal/clock'
 
 /**
  * Your customers (owr-s3-1, steps 1 and 3; plan/S3-book-contract.md § 2–4, § 6; prototype crm.js custPage, payPage, ccNew, ccSet,
@@ -68,7 +69,7 @@ export async function readBook(app: FastifyInstance, request: FastifyRequest, qu
   const reader = await openBook(app, request)
   // N33 F2: the bars' terms first (400 a field the list does not know; 403 a money field without the price grain), before any row is read.
   const terms = bookTerms(reader.actor, query)
-  const today = businessDate(appClock(app).now())
+  const today = await portalDay(request, appClock(app).now())
   return reader.scoped(async (client) => {
     const all = await readCustomers(client)
     const shown = all.filter((row) => (query.archive === '1' ? row.archivedAt !== null : row.archivedAt === null))

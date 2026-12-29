@@ -185,10 +185,10 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
           </div>
           {draft.to === 'typed' ? (
             <div className="fw-pww-two">
-              <Field label={t('to.name')}>
+              <Field label={t('to.name')} className="fw-pww-whole">
                 <Input value={draft.typed.name} maxLength={200} autoComplete="off" onChange={(event) => type({ name: event.target.value })} />
               </Field>
-              <Field label={t('to.street')}>
+              <Field label={t('to.street')} className="fw-pww-whole">
                 <Input value={draft.typed.line1} maxLength={200} autoComplete="off" onChange={(event) => type({ line1: event.target.value })} />
               </Field>
               <Field label={t('to.postalCode')}>
@@ -223,7 +223,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
         </div>
         {draft.by === 'CARRIER' ? (
           <div className="fw-pww-two">
-            <Field label={t('who.name')}>
+            <Field label={t('who.name')} className="fw-pww-whole">
               <Input value={draft.carrier} maxLength={120} readOnly={Boolean(pack?.carrierName)} onChange={(event) => set({ carrier: event.target.value })} />
             </Field>
             <Field label={t('who.number')} hint={t('who.later')}>
@@ -234,7 +234,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
         ) : null}
         {draft.by === 'RECIPIENT' ? (
           <div className="fw-pww-two">
-            <Field label={t('who.taker')}>
+            <Field label={t('who.taker')} className="fw-pww-whole">
               <Input value={draft.taker.name} maxLength={COLLECTION_LIMITS.name} autoComplete="off" onChange={(event) => set({ taker: { ...draft.taker, name: event.target.value } })} />
             </Field>
             <Field label={t('who.plate')} hint={t('who.plateHint')}>

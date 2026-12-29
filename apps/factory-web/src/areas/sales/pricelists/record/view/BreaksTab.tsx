@@ -52,7 +52,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
     const PriceOf = ({ data }: ICellRendererParams<PriceBreak>) =>
       data ? (
         data.entry ? (
-          <span className="fw-pld-cell">
+          <span className="fw-pld-cell is-whole">
             <strong>
               {data.entry.style.code} · {data.entry.colourway ? data.entry.colourway.code : t('breaks.everyColour')}
             </strong>
@@ -97,7 +97,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
         )
       }
     return [
-      { colId: 'price', headerName: t('breaks.col.price'), minWidth: 220, flex: 1.6, cellRenderer: PriceOf, valueGetter: (params) => params.data?.entry?.style.code ?? '' },
+      { colId: 'price', headerName: t('breaks.col.price'), minWidth: 220, flex: 1.6, autoHeight: true, cellRenderer: PriceOf, valueGetter: (params) => params.data?.entry?.style.code ?? '' },
       { colId: 'from', headerName: t('breaks.col.from'), minWidth: 120, flex: 0.7, type: 'rightAligned', valueGetter: (params) => (params.data ? t('breaks.pieces', { count: params.data.minQuantity }) : '') },
       ...(model.can.price
         ? [
@@ -113,7 +113,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
   const surchargeColumns = useMemo<ColDef<SurchargeGridRow>[]>(() => {
     const WhoCell = ({ data }: ICellRendererParams<SurchargeGridRow>) =>
       data ? (
-        <span className="fw-pld-cell">
+        <span className="fw-pld-cell is-whole">
           <strong>{data.style ? `${data.style.code} · ${data.style.name}` : t('surcharges.everyStyle')}</strong>
           <span className="fw-pld-sub">
             {t(data.kind === 'amount' ? 'surcharges.kindAmount' : 'surcharges.kindPct', { currency })}
@@ -122,7 +122,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
         </span>
       ) : null
     return [
-      { colId: 'who', headerName: t('surcharges.col.who'), minWidth: 220, flex: 1.6, pinned: 'left', cellRenderer: WhoCell, valueGetter: (params) => params.data?.id ?? '' },
+      { colId: 'who', headerName: t('surcharges.col.who'), minWidth: 220, flex: 1.6, pinned: 'left', autoHeight: true, cellRenderer: WhoCell, valueGetter: (params) => params.data?.id ?? '' },
       ...(sizes.length > 0
         ? sizeColumns<SurchargeGridRow>({
             sizes,

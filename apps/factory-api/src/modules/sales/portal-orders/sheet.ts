@@ -4,7 +4,6 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { orderDepartmentsOf, type OrderDepartment } from './departments' // owb-po-lms1 (item 12); owr-s2-21: + the type
 import { requestDepartmentsOf } from './request-departments' // owr-s2-1 P8: the Draft and Sent rows' bar, every department to come
 import { lastNewsOf } from './last-news' // owr-s2-2 (web A's ask, P2): the List's "Last news"
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { isMarkedJson } from '@nexus/factory-domain/money/marked'
 import { pageStatusWords, type OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
 import { bandCounts, type BandRow } from '@nexus/factory-domain/sales/portal-orders/status' // pg-s1 S1.2
@@ -27,6 +26,7 @@ import { draftRequests, readLines, readOrders, sentRequests } from './store' // 
 // owb- po1.1 (order workflow): the order as ONE thing — drafts as rows, each row's page, life, lines, own columns, waits and acts.
 import { closedRows, draftRows, sheetFacts, type SheetItem } from './sheet-rows'
 import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows' // owr-s2-fl3: KIND_WORDS names a DRAFT row too
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * The customer's own sheet in its portal (B-TH-061; threads plan TH-4, SHEET-G10, Owner decision 13; design SHEET.portal-sheet,
@@ -83,12 +83,13 @@ const ROWS_WORDS = (count: number): Words => ({ it: `${count} ${count === 1 ? 'r
 export async function orderSheet(app: FastifyInstance, request: FastifyRequest, query: ListQuery, now: Date) {
   const reader = portalReader(app, request)
   // owr-s2-fl3: the list's rows WITHOUT its drafts option — the sheet adds its drafts its own way below (draftRows: never counted).
+  const today = await portalDay(request, now)
   const { answer: list, everyRow } = await listOrdersWithRows(app, request, { ...query, drafts: 'false' }, now)
   const { columns, rows } = await portalRowValues(request, 'ORDER', list.items.filter((item) => item.kind === 'ORDER').map((item) => item.id), reader.session.company.id)
   // ---- pg-s1 S1.2 (portal grid Z3, H4): the band's numbers, made here over the party's OWN rows — its orders and catalogue
   // requests (the partner read above) and its requests (the partner read of GET /portal/inquiries) — before the search and the
   // chip, so a search never moves them. Never a tenant read "by party", never a count summed in the browser.
-  const states = await requestStatesOf(app, request, { f: query.f, today: businessDate(now) }) // N33: under the bar's term too
+  const states = await requestStatesOf(app, request, { f: query.f, today }) // N33: under the bar's term too
   const band = bandCounts([...everyRow.map((row): BandRow => ({ kind: 'ROW', status: row.status, needsYou: row.needsYou })), ...states.map((state): BandRow => ({ kind: 'INQUIRY', state }))])
   // ---- end pg-s1 S1.2
   // ---- owb- po1.1: the drafts (asked with drafts=true: an older web reads no DRAFT kind), then every row's facts.
@@ -97,17 +98,17 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
   // N33: the drafts under the bar's term too (their products: the partner's own read of their lines, only when the term asks one).
   const asks = portalOrdersAsks(reader.actor, query.f)
   const draftStyles = asks.has('product') && drafts.rows.length > 0 ? new Map((await request.withClient((client) => draftRequests(client, { companyId: reader.session.company.id, partyId: reader.session.partyId }))).map((row) => [row.id, row.styleIds])) : new Map<string, string[]>()
-  const keptDrafts = await keptByBar(reader, asks, businessDate(now), drafts.rows, (row) => sheetBarRow(row, draftStyles.get(row.id) ?? []))
+  const keptDrafts = await keptByBar(reader, asks, today, drafts.rows, (row) => sheetBarRow(row, draftStyles.get(row.id) ?? []))
   // ---- PR-16 (video build 2026-12-20, CUS-04; design R1 § W4 "Withdrawn orders are kept, but hidden"): asked with withdrawn=true (the
   // Orders page: its ‹Withdrawn n› chip shows them), the party's withdrawn and refused requests on the first page of ALL, last — under the
   // bar's term and the search as every row, never counted in `count`, the chips or the band (as the drafts). Home and the list never ask.
   const withClosed = query.withdrawn === 'true' && query.offset === 0 && query.chip === 'ALL'
   const closed = withClosed ? await closedRows(request, reader, query.q) : { rows: [], styles: new Map<string, string[]>() }
-  const keptClosed = await keptByBar(reader, asks, businessDate(now), closed.rows, (row) => sheetBarRow(row, closed.styles.get(row.id) ?? []))
+  const keptClosed = await keptByBar(reader, asks, today, closed.rows, (row) => sheetBarRow(row, closed.styles.get(row.id) ?? []))
   const closedIds = new Set(keptClosed.map((row) => row.id))
   // ---- end PR-16
   const items: SheetItem[] = [...keptDrafts, ...list.items, ...keptClosed]
-  const { facts, ownColumns } = await sheetFacts(request, reader, items, drafts.facts, businessDate(now))
+  const { facts, ownColumns } = await sheetFacts(request, reader, items, drafts.facts, today)
   // ---- end owb- po1.1
   // owr-s2-21 (owr-s2-15's ask; prototype ui.js deptBar / lifeChip0, round 36 W2-23): a customer whose share level is "Status" reads no
   // department — no bar, no dot, no department in "Where it is" (the web's chip falls back to the life word), as its order page; the
@@ -200,7 +201,7 @@ export async function orderSheetFile(app: FastifyInstance, request: FastifyReque
     ...columns.map((column) => cellOf(column, rows.get(item.id)?.[column.columnId], locale)),
   ])
   const bytes = await writeExport({ format: query.format, locale, title: say(TITLE), note: prices ? null : say(NO_PRICES), headings, rows: body, tail: say(ROWS_WORDS(body.length)) })
-  const stamp = businessDate(now)
+  const stamp = await portalDay(request, now)
   const extension = query.format === 'XLSX' ? 'xlsx' : 'csv'
   return {
     bytes,

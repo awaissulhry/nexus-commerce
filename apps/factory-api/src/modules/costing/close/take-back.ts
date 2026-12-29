@@ -1,6 +1,6 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CloseRecordView, ReopenBody, UndoBody } from '@nexus/factory-domain/costing/close/contracts'
 import { WORKORDERS_REOPEN } from '@nexus/factory-domain/costing/close/permissions'
 import { mayUndo, UNDO_SECONDS } from '@nexus/factory-domain/costing/close/rules'
@@ -12,7 +12,7 @@ import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../../production/work-orders/access'
 import { readWorkOrder } from '../../production/work-orders/store'
 import { workOrderView, type WorkOrderView } from '../../production/work-orders/views'
-import { officeWorkOrder, todayOfCommand } from '../../production/work-orders/work-orders'
+import { officeWorkOrder } from '../../production/work-orders/work-orders'
 import { entryFacts } from '../actual/store'
 import { lockMethodInCommand } from '../method/method'
 import { hardLockWords, refusalOf } from '../ppv/settings'
@@ -65,7 +65,7 @@ async function takeBack(caller: CommandCaller, workOrderId: string, mode: 'undo'
         }
         const entries = await liveEntriesOfClose(tx, context.tenantId, current.id, live.id)
         if (entries.length > 0) {
-          const lock = await hardLockWords(tx, current.companyId, businessDate(now))
+          const lock = await hardLockWords(tx, current.companyId, now)
           if (lock) throw refused('LOCKED', lock)
         }
         const undone = await tx.workOrderClose.update({ where: { id: live.id }, data: { undoneAt: now, undoneById: context.actorId, reopenReason: reason, version: live.version + 1, updatedAt: now }, select: CLOSE_COLUMNS })
@@ -95,7 +95,7 @@ async function takeBack(caller: CommandCaller, workOrderId: string, mode: 'undo'
           tools.emit({ ...event, type: 'work_order_cost.posted', payload: { workOrderId: current.id, number: current.number, entryIds: reversals.map((draft) => draft.id), kinds: [...new Set(reversals.map((draft) => draft.kind))], reversals: reversals.length } })
         }
         const [close] = await closeRecordViews(tx, [undone], { actorId: context.actorId, mayManage: true, mayReopen: can(actor, WORKORDERS_REOPEN, scope), now })
-        return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, current.id))!, todayOfCommand(tools)), close: close! }
+        return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, current.id))!, tools.now), close: close! }
       },
     )
     return result

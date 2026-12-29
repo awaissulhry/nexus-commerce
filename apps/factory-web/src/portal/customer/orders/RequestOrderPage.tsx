@@ -28,7 +28,7 @@ import { isEmailKind } from '../requests/model' // FR-10 (R2 #3): `?k=email`
 import { NS, recordHref } from './model'
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
 import { pictureChoicesOfDraft } from './picture'
-import { changesStageOf, readRequestRoute, requestFrameOf, requestTabOf, takeBackRefusal, takeBackRequest } from './request-record' // next round B12: readRequestRoute
+import { changesStageOf, fetchRequestRecord, readRequestRoute, requestFrameOf, requestTabOf, takeBackRefusal, takeBackRequest } from './request-record' // next round B12: readRequestRoute
 import { RequestOrderView, type RequestOrderViewModel } from './view/RequestOrderView'
 import { saveBytes, useOffline } from './hooks'
 // ---- owr-portal-fb (PORTAL.md H7 · H8 · L12 · L31): the confirmed order's body on the request's reads, its parts reused
@@ -345,8 +345,19 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     void onRead()
     readAsks()
   }, [onRead, readAsks])
-  const onDesign = useDesignSaid({ api, lines: orderLines, reload: reloadFiles })
-  const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort, onDesign })
+  const onDesign = useDesignSaid({
+    api,
+    lines: orderLines,
+    reload: () => {
+      readAsks()
+      return onRead()
+    },
+  })
+  const designOn = useCallback(async (lineId: string) => {
+    const read = await fetchRequestRecord(api, id)
+    return (read ? requestLinesOf(read, locale) : []).find((line) => line.id === lineId)?.mockup?.fileId ?? null
+  }, [api, id, locale])
+  const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort, onDesign, designOn })
   // s3-files: Rename… · Replace… · Remove (Undo) where the request read's `canChange` says yes; "Removed (n)" from its own `removedFiles`.
   const removedFiles = useMemo(() => (record ? requestRemovedFilesOf(record) : []), [record])
   const fileTiles = usePortalFileTiles({ api, orderId: id, read: filesRead, reload: reloadFiles, held, removedFiles })

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { useT } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -69,6 +69,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
   const [rowAct, setRowAct] = useState<{ readonly shipmentId: string; readonly act: 'delivered' | 'arrived' } | null>(null)
   const [packing, setPacking] = useState<PackFor | null>(null)
   const { toast } = useToast()
+  const locale = useLocale()
   const w = useT(PACK_NS)
   const [orders, setOrders] = useState<Part<ReadyOrder[]>>({ state: 'reading' })
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
@@ -213,7 +214,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
     openPdfWhenMade(() => papersOf(api, [row.id]), `${row.number}.pdf`)
       .then(loadShipments)
       .catch((error: unknown) => {
-        const said = packProblem(error)
+        const said = packProblem(error, locale)
         toast(said.detail ?? w(said.key), 'danger')
       })
   }
@@ -222,7 +223,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
     openPdfWhenMade(() => newLabelsPdf(api, row.id), `${row.number}.pdf`)
       .then(loadShipments)
       .catch((error: unknown) => {
-        const said = packProblem(error)
+        const said = packProblem(error, locale)
         toast(said.detail ?? w(said.key), 'danger')
       })
   }
@@ -234,7 +235,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
       setOpening(null)
       toast(w('done.undone', { number: row.number }), 'success')
     } catch (error) {
-      const said = packProblem(error)
+      const said = packProblem(error, locale)
       toast(said.detail ?? w(said.key), 'danger')
     } finally {
       setBusy(false)

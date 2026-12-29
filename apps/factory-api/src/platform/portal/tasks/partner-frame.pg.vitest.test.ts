@@ -148,7 +148,13 @@ describe('the one task list (COL-043)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
     const mine = await buyer.get('/portal/tasks')
     expect(mine.status, JSON.stringify(mine.body)).toBe(200)
     expect(mine.body.items).toHaveLength(1)
-    expect(mine.body.items[0]).toMatchObject({ id: taskId, verb: { en: 'Upload', it: 'Carica' }, canMarkDone: true, canUndo: false, askedBy: 'sam sales' })
+    expect(mine.body.items[0]).toMatchObject({ id: taskId, verb: { en: 'Upload', it: 'Carica' }, canMarkDone: true, canUndo: false, askedBy: null })
+    // Who of us asked: only once the owner gave this person to the customer (its chat names them by the same rule).
+    await h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: newId() }, async (client) => {
+      const seller = await client.partnerTask.findUniqueOrThrow({ where: { id: taskId }, select: { askedById: true } })
+      await client.partyOfficePerson.create({ data: { id: newId(), companyId: world.companyId, partyId: world.partyId, userId: seller.askedById! }, select: { id: true } })
+    })
+    expect((await buyer.get('/portal/tasks')).body.items[0]).toMatchObject({ id: taskId, askedBy: 'sam sales' })
     expect(mine.body.items[0].link).toMatch(new RegExp(`^/p/P[0-9a-f]{6}/open/Party/${world.partyId}#task%3A${taskId}$`))
     expect(mine.body.badges).toEqual([expect.objectContaining({ area: 'documents', count: 1, words: { it: '1 richiesti', en: '1 requested' } })])
     expect(mine.body.counts).toEqual({ open: 1, overdue: 0, dueSoon: 1, mine: 0 })

@@ -5,7 +5,7 @@ import type { LiveState } from '../../../../shell/live/bus'
 import { addGate, editGate, getChoices, passGates, removeGate, startBefore, type Gate } from '../../../planning/milestones/api'
 import { bodyOf, canOf, DEFAULT_CONTROLS, emptyDraft, kindsLeft, readProblemOf, reasonHeld, refusalOf, type GateDraft } from '../../../planning/milestones/model'
 import type { Loaded, MilestonesActions, MilestonesDialog, MilestonesModel } from '../../../planning/milestones/view-model'
-import { romeToday, type Phrase } from '../model'
+import { companyToday, type Phrase } from '../model'
 import type { ProductionPart } from './overview/api'
 import { readOf, type ProductionState } from './overview/model'
 import { gateChangesOf, gateDraftOf, gateWorldOf } from './overview/dates'
@@ -89,7 +89,7 @@ export function useGateActs(input: GateActsInput | undefined, base: RecordActsBa
   // The Change the gate draft as it opened (Save sends only what changed from it).
   const [initial, setInitial] = useState<GateDraft | null>(null)
   const order = base?.current.current ?? null
-  const today = romeToday()
+  const today = companyToday()
   const state = input?.production ?? null
   const world = order ? gateWorldOf(order, readOf(state)?.dates ?? null, today) : null
   const gates: readonly Gate[] = world?.orders[0]?.gates ?? []

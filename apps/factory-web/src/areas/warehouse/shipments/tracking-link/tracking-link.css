@@ -56,9 +56,7 @@
 }
 
 .fw-tracklink-ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fw-tracklink-sub {

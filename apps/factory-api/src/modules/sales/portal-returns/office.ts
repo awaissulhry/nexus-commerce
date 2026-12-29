@@ -3,7 +3,7 @@ import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // 
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { linkTerms } from '@nexus/factory-domain/links/purposes'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
@@ -25,6 +25,7 @@ import { lockReturn, recordOf, touchReturn } from '../returns/rma'
 import { asDay, LINE_COLUMNS } from '../returns/store'
 import type { Reader } from './store'
 import { liveDdts } from '../portal-orders/store' // owb-po-f1b: a shipment's live DDT (the portal's ONE rule)
+import { companyDay } from '../../../core/zones'
 
 /**
  * The office's side of a request from outside (B-W2b-192; design sales.returns "Return (RMA)", the plan "the office
@@ -52,7 +53,7 @@ export async function authoriseReturn(caller: CommandCaller, returnId: string, b
   const registerEntries = (
     await command(caller, { name: 'portalReturns.authorise', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
       const rma = await lockReturn(tools, seen.id, body.version, ['REQUESTED'], 'it is authorised')
-      const today = businessDate(tools.now)
+      const today = await companyDay(tools.tx, rma.companyId, tools.now)
       if (body.goodsDueBy && body.goodsDueBy < today) throw new ValidationError('The deadline for the goods is today or later.', [{ path: 'body/goodsDueBy', message: 'The deadline for the goods is today or later.' }])
       // s4 (review #3): the LIVE rows only (a taken-out row is not authorised, nor its PPE entry opened).
       const lines = await tools.tx.returnLine.findMany({ where: { returnId: rma.id, removedAt: null }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })

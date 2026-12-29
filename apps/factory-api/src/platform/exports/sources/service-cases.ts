@@ -1,10 +1,9 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import { CASE_KINDS, CASE_VIEWS, COVER_STATES, type CaseKind, type CaseView, type CoverState } from '@nexus/factory-domain/sales/service/rules'
 import { SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 import { listCases, type ListQuery } from '../../../modules/sales/service/list'
-import { barTerm, defineExportSource } from '../source'
+import { barTerm, defineExportSource, dayOfRow } from '../source'
 
 /**
  * Sales › After-sales › Warranty & service (`/sales/service`, the service.grid; B-W2b-345): the export of the list as the screen
@@ -52,7 +51,7 @@ export const serviceCases = defineExportSource<Query, Row>({
     style: { value: (row) => (row.style ? `${row.style.code}${row.size ? ` · ${row.size}` : ''}` : row.size) },
     cover: { value: (row, words) => [words(`cover.${row.cover.state}`), row.cover.decision ? words(`decision.${row.cover.decision}`) : words('decision.none')].join(' · ') },
     status: { value: (row, words) => words(`status.${row.status}`) },
-    opened: { value: (row) => ({ day: businessDate(new Date(row.openedAt)) }) },
+    opened: { value: (row, _words, clock) => ({ day: dayOfRow(clock, row.openedAt, row) }) },
     owner: { value: (row) => row.ownerName },
     kind: { value: (row, words) => words(`kind.${row.kind}`) },
   },

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { PublicDocPage } from '@nexus/factory-domain/compliance/public-doc/contracts'
 import type { ApiClient } from '../../../lib/api/client'
-import { romeToday } from '../../../lib/safety-reports/intake'
+import { companyToday } from '../../../lib/safety-reports/intake'
 import { uploadSafetyPhoto } from '../../../lib/safety-reports/photos'
 import { useReportDialog } from '../../../lib/safety-reports/use-dialog'
 import { publicPhotoDoor, readPublicStatus, sendPublicReport } from './api'
@@ -19,7 +19,7 @@ import type { DoorState, PublicReportActions, PublicReportModel } from './model'
 export function usePublicReport(api: ApiClient, page: PublicDocPage | null): { model: PublicReportModel; actions: PublicReportActions } {
   const [door, setDoor] = useState<DoorState>('loading')
   const [ticket, setTicket] = useState<string | null>(null)
-  const today = romeToday()
+  const today = companyToday()
   const batch = page?.product.batch?.number ?? null
   const found = page !== null
 

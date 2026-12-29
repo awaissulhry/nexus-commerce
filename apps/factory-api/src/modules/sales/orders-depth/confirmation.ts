@@ -1,6 +1,6 @@
 import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { formatMoney } from '@nexus/factory-domain/documents/format'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
@@ -30,6 +30,7 @@ import { officeContextOf } from '../orders/access'
 import { officeOrder } from '../orders/moves'
 import { readLines, readOrder, type OrderRow, type Reader } from '../orders/store'
 import { discountShownFor } from '../pricing-depth/store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The order confirmation (B-W2b-303; SAL-208 "W1 emailed accepted quote confirms the order; confirmation PDF later"; design
@@ -169,8 +170,8 @@ async function prepare(files: FilesRuntime, caller: CommandCaller, order: OrderR
   const problems = legalProblems(company)
   if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : "The company's letterhead is not complete: the confirmation cannot be printed.", problems)
   const language = languageOf(order, asked)
-  const today = businessDate(serverClock.now())
   const { versions, draft } = await caller.withClient(async (db) => {
+    const today = await companyDay(db, order.companyId, serverClock.now())
     const rows = await db.generatedDocument.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, kind: CONFIRMATION_KIND }, select: VERSION_COLUMNS, orderBy: { version: 'desc' } })
     return { versions: rows, draft: await customerOrderOf(db, order, (rows[0]?.version ?? 0) + 1, today, language) }
   })
@@ -257,7 +258,7 @@ export async function confirmationStands(db: Parameters<typeof readOrder>[0], or
   const paper = await db.generatedDocument.findFirst({ where: { recordType: 'SalesOrder', recordId: orderId, kind: CONFIRMATION_KIND, fileId }, select: VERSION_COLUMNS })
   const order = paper ? await readOrder(db, orderId) : null
   if (!paper || !order || NOT_NOW.has(order.status)) return true
-  return confirmationFingerprint(await customerOrderOf(db, order, paper.version, businessDate(serverClock.now()), paper.language === 'en' ? 'en' : 'it')) === paper.fingerprint
+  return confirmationFingerprint(await customerOrderOf(db, order, paper.version, await companyDay(db, order.companyId, serverClock.now()), paper.language === 'en' ? 'en' : 'it')) === paper.fingerprint
 }
 
 async function readState(caller: CommandCaller, order: OrderRow) {
@@ -273,7 +274,7 @@ async function readState(caller: CommandCaller, order: OrderRow) {
     let upToDate: boolean | null = null
     if (rows[0] && !NOT_NOW.has(sent.status)) {
       const fresh = (await readOrder(db, order.id))!
-      upToDate = confirmationFingerprint(await customerOrderOf(db, fresh, rows[0].version, businessDate(serverClock.now()), rows[0].language === 'en' ? 'en' : 'it')) === rows[0].fingerprint
+      upToDate = confirmationFingerprint(await customerOrderOf(db, fresh, rows[0].version, await companyDay(db, order.companyId, serverClock.now()), rows[0].language === 'en' ? 'en' : 'it')) === rows[0].fingerprint
     }
     return {
       orderId: order.id,

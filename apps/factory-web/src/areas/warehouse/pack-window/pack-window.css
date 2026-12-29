@@ -80,6 +80,11 @@
 .fw-pww-in li:last-child {
   border-bottom: 0;
 }
+/* The number of pieces keeps its room beside a long name: squeezed, only "− +" stood there and nobody could read how many. */
+.fw-pww-in li > .nds-nstep,
+.fw-pww-in li > b {
+  flex: none;
+}
 .fw-pww-pic {
   display: inline-grid;
   flex: none;
@@ -116,6 +121,10 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--nds-space-10);
+}
+/* A name or a street has the whole row: half of it cuts a long one. */
+.fw-pww-whole {
+  grid-column: 1 / -1;
 }
 .fw-pww-file {
   display: flex;

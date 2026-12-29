@@ -124,6 +124,24 @@ describe('the office makes a measurement link', { timeout: SLOW_TEST_TIMEOUT_MS 
     expect((await events('measure_link.sent')).at(-1)).toMatchObject({ linkId, profileId: seeded.profileId, mailed: false, photos: 'REQUIRED' })
   })
 
+  it('made for a line of an order, its page names the order as the customer does, never by our number', async () => {
+    const line = await one<{ id: string; number: string; ref: string | null; seq: number }>(
+      `SELECT l.id, o.number, o."customerRef" AS ref, o."customerSeq" AS seq FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId"
+       JOIN "MeasurementProfile" m ON m.id = $3 AND m."partyId" = o."partyId" WHERE l."tenantId" = $1 AND o."companyId" = $2 ORDER BY l.id LIMIT 1`,
+      [T, companyA, seeded.profileId],
+    )
+    // A line of this rider's customer, made to measure.
+    await admin('SET session_replication_role = replica')
+    await admin('UPDATE "SalesOrderLine" SET "measurementProfileId" = $2 WHERE id = $1', [line.id, seeded.profileId])
+    await admin('SET session_replication_role = DEFAULT')
+    const made = await post(office, '/sales/measure-links', { salesOrderLineId: line.id, send: false, email: 'rider@seed-racing.example' })
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    const answer = await linkCall(tokenOf(made.body.url), 'GET', '/link/measure?language=en')
+    expect(answer.statusCode, answer.body).toBe(200)
+    expect((answer.json() as Json).order).toEqual({ number: line.ref?.trim() || `#${line.seq}` })
+    expect(answer.body).not.toContain(line.number)
+  })
+
   it('REFUSES a company without a public privacy notice, a line not made to measure, and a person without the right', async () => {
     const refused = await post(office, '/sales/measure-links', { profileId: seeded.profileId, companyId: companyB, send: false })
     expect(refused.status).toBe(409)

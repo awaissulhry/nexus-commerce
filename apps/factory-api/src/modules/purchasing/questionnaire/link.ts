@@ -385,7 +385,7 @@ export async function linkSubmit(app: FastifyInstance, request: FastifyRequest, 
     await dropLinkDraft(tools, link.id)
     const known = await tools.tx.task.findUnique({ where: { id: taskId }, select: { id: true } })
     if (!known) {
-      await openReviewTask(tools, { id: taskId, companyId: link.companyId, partyId: link.partyId, label: read.party!.code, assigneeId: assignee, assignedById: facts.makerId, title: words.title, description: words.description, dueDate: reviewDueOf(businessDate(submittedAt)) })
+      await openReviewTask(tools, { id: taskId, companyId: link.companyId, partyId: link.partyId, label: read.party!.code, assigneeId: assignee, assignedById: facts.makerId, title: words.title, description: words.description, dueDate: reviewDueOf(await companyDay(tools.tx, link.companyId, submittedAt)) })
       if (assignee) await followInCommand(tools, { type: 'Party', id: link.partyId, companyId: link.companyId, siteId: null }, assignee, 'ASSIGNEE', null)
     }
     tools.emit({

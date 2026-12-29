@@ -24,14 +24,15 @@ const OPEN_ORDERS = ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as
 const DUE_PURCHASES = ['SENT', 'CONFIRMED', 'CHANGES_PROPOSED', 'PARTLY_RECEIVED'] as const
 
 export async function comingUp(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }) {
-  const viewer = viewerOf(caller)
+  const viewer = await viewerOf(caller)
   const filter = await scopeFilterOf(caller, query)
   const owner: CalendarOwner | null = filter.site ? { scope: 'SITE', id: filter.site.id } : query.companyId ? { scope: 'COMPANY', id: query.companyId } : null
-  const reach = plusDays(viewer.today, 31)
-  const calendar = owner ? await caller.withClient((client) => workingTimeFor(client as Prisma.TransactionClient, owner, plusDays(viewer.today, 1), reach)) : null
+  const today = filter.site ? viewer.sites.of(filter.site.id) : query.companyId ? viewer.days.of(query.companyId) : viewer.today
+  const reach = plusDays(today, 31)
+  const calendar = owner ? await caller.withClient((client) => workingTimeFor(client as Prisma.TransactionClient, owner, plusDays(today, 1), reach)) : null
   const working = new Map(calendar?.days.map((day) => [day.date, day.working]) ?? [])
-  const days = comingWindow(viewer.today, (date) => (calendar ? (working.get(date) ?? false) : isoWeekday(date) <= 5), plusDays)
-  const from = days[0]?.date ?? plusDays(viewer.today, 1)
+  const days = comingWindow(today, (date) => (calendar ? (working.get(date) ?? false) : isoWeekday(date) <= 5), plusDays)
+  const from = days[0]?.date ?? plusDays(today, 1)
   const to = days.at(-1)?.date ?? from
   const window = { gte: asDay(from), lte: asDay(to) }
   const kinds = comingKindsFor(viewer.actor)
@@ -86,7 +87,7 @@ export async function comingUp(caller: CommandCaller, query: { readonly companyI
 
   return {
     asOf: toUtcIso(viewer.now),
-    today: viewer.today,
+    today: today,
     /** The calendar the days follow (null: Monday to Friday, no calendar asked). */
     calendar: owner,
     kinds,

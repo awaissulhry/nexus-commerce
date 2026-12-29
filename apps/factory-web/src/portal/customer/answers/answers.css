@@ -83,6 +83,8 @@
 
 .fw-pans-files {
   display: grid;
+  /* never wider than the window: a page of a PDF is as wide as its own drawing, and would push the list out of it */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-12);
   margin: 0;
   padding: 0;

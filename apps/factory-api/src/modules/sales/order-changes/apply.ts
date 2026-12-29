@@ -1,7 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { toMinorUnits, type CurrencyCode } from '@nexus/factory-domain/core/money'
 import { isMarkedJson, markMoney } from '@nexus/factory-domain/money/marked'
 import { depositFiscalOf } from '@nexus/factory-domain/sales/deposits/deposits'
@@ -26,6 +25,7 @@ import { lockOrder, readOrder, type OrderRow } from '../orders/store'
 import { quotePartyOf } from '../quotes/store'
 import { frozenChangesOf } from './freeze'
 import { pendingChangeYes } from './yes'
+import { companyDay } from '../../../core/zones'
 
 /**
  * What an order change adds to W2a's amendment (B-W2b-309; SAL-218, SAL-219, SAL-221, SAL-190, SAL-306), called by
@@ -73,7 +73,7 @@ export async function beforeAmendmentWrites(tools: CommandTools, order: OrderRow
   if (options.split) return
   if (!options.putBack) {
     const waiting = await pendingChangeYes(tools.tx, order.id)
-    if (waiting) throw conflict(`${order.number}'s last change waits for its yes (request of ${businessDate(waiting.requestedAt)}): ask the approver, or take the request back, before another change.`)
+    if (waiting) throw conflict(`${order.number}'s last change waits for its yes (request of ${await companyDay(tools.tx, order.companyId, waiting.requestedAt)}): ask the approver, or take the request back, before another change.`)
   }
   if (options.priced) {
     const issues = pricedInputProblems(options.priced, order.currency)
@@ -137,11 +137,11 @@ async function extraDepositInCommand(tools: CommandTools, order: OrderRow, input
     if (!(await caparraPenitenzialeOn(tools.tx, tenantOf(tools), order.companyId)).on) throw conflict(PENITENTIAL_OFF_WORDS.en, 'body/deposit/kind')
     fiscal = penitentialFiscal(PENITENTIAL_FISCAL_REASON)
   } else {
-    const party = await quotePartyOf(tools.tx, order.partyId, businessDate(tools.now), tools.now, order.companyId)
+    const party = await quotePartyOf(tools.tx, order.partyId, tools.now, order.companyId)
     fiscal = depositFiscalOf(kind, party?.profile ?? null)
   }
-  const dueDate = input.asked?.dueDate ?? addDays(businessDate(tools.now), DEPOSIT_DUE_DAYS)
-  if (dueDate < businessDate(tools.now)) throw new DomainError('validation_failed', 'The extra deposit is due today or later.', [{ path: 'body/deposit/dueDate', message: 'Today or later.' }])
+  const dueDate = input.asked?.dueDate ?? addDays(await companyDay(tools.tx, order.companyId, tools.now), DEPOSIT_DUE_DAYS)
+  if (dueDate < await companyDay(tools.tx, order.companyId, tools.now)) throw new DomainError('validation_failed', 'The extra deposit is due today or later.', [{ path: 'body/deposit/dueDate', message: 'Today or later.' }])
   if (input.waitsFrom !== undefined) {
     tools.audit({ action: DEPOSIT_WAITS_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { revision: input.revision, grossBefore: markMoney('price', input.waitsFrom), growth: markMoney('price', input.growth), asked: markMoney('price', input.asked ? { ...input.asked } : null) } })
     return null
@@ -187,7 +187,7 @@ export async function changeMoneyAfterYesInCommand(tools: CommandTools, orderId:
     // A part that was split off meanwhile took some of the sum along: the order grew by the whole all the same.
     const grossNow = order.grossAmount + (await grossSplitOffSince(tx, orderId, since.at(-1)!.at))
     const grown = Math.min(grossNow - Number(valueOf(waited.at(-1)!.grossBefore) ?? order.grossAmount), waited.reduce((sum, row) => sum + Number(valueOf(row.growth) ?? 0), 0))
-    const asked = stillRight(valueOf(waited[0]!.asked) as PricedInput['deposit'], grown, order.currency, businessDate(tools.now))
+    const asked = stillRight(valueOf(waited[0]!.asked) as PricedInput['deposit'], grown, order.currency, await companyDay(tx, order.companyId, tools.now))
     // A kind of deposit that was switched off meanwhile is not asked, and never stands in the way of the yes: who wanted it hears it.
     const off = !wholeAsked && grown > 0 && asked && (asked.kind ?? (await orderDepositOf(tools, order)).kind) === PENITENTIAL_KIND && !(await caparraPenitenzialeOn(tx, tenantOf(tools), order.companyId)).on
     const depositRequestId = off || wholeAsked ? null : await extraDepositInCommand(tools, order, { growth: grown, revision: null, asked })

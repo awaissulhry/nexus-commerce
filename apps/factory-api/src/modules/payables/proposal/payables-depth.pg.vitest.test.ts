@@ -269,7 +269,17 @@ describe('the weekly payment proposal (FIN-140, FIN-142; PQ1:01, PQ1:02)', () =>
 
   it('recorded paid once the transfers left the bank: every invoice PAID; no remittance while the switch is off', async () => {
     expect(await refusal(call('clerk', 'POST', `/payables/proposals/${proposal.id}/paid`, { version: proposal.version, paidOn: '2099-01-01', paymentRef: 'CRO 0000-TEST' }), 400)).toEqual(['body/paidOn'])
-    const paid = await ok(call('clerk', 'POST', `/payables/proposals/${proposal.id}/paid`, { version: proposal.version, paidOn: TODAY, paymentRef: 'CRO 0000-TEST-403' }))
+    // Somebody holds the first of its invoices: this press waits there and holds nothing else yet, neither the other one nor the list. So two at once wait for each other.
+    const [first, second] = [p2Big.id, p2Small.id].sort()
+    await admin('BEGIN')
+    await admin('SELECT id FROM "SupplierInvoice" WHERE id = $1 FOR NO KEY UPDATE', [first])
+    const press = ok(call('clerk', 'POST', `/payables/proposals/${proposal.id}/paid`, { version: proposal.version, paidOn: TODAY, paymentRef: 'CRO 0000-TEST-403' }))
+    const waits = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n > 0
+    for (let look = 0; look < 300 && !(await waits()); look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+    const free = [await waits(), (await admin('SELECT id FROM "SupplierInvoice" WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED', [second])).length, (await admin('SELECT id FROM "PaymentProposal" WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED', [proposal.id])).length]
+    await admin('COMMIT')
+    const paid = await press
+    expect(free).toEqual([true, 1, 1])
     expect(paid.proposal).toMatchObject({ status: 'PAID' })
     expect(paid.remittances).toEqual([{ partyId: A.P2, sent: false, held: 'SWITCHED_OFF', emailId: null, recipients: 0, words: expect.stringContaining('off') }])
     for (const id of [p2Big.id, p2Small.id]) expect(await current(id)).toMatchObject({ status: 'PAID', payment: { paidOn: TODAY, paymentRef: 'CRO 0000-TEST-403' } })

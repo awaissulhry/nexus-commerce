@@ -18,7 +18,7 @@ import { officeContextOf } from './access'
 import { planSpec, readBasics, readSpecParts, type SpecParts } from './facts'
 import { asDay, cellLabel, clearDraftMaterials, dayOrNull, hasSeries, lockOrderLines, readCells, readWorkOrder, STYLE_COLUMNS, type CellRow, type Header } from './store'
 import { workOrderView, type WorkOrderView } from './views'
-import { actorIdOf, blankToNull, changedEvent, numberPreview, officeWorkOrder, todayOfCommand } from './work-orders'
+import { actorIdOf, blankToNull, changedEvent, numberPreview, officeWorkOrder } from './work-orders'
 
 /**
  * Split a work order (B-W2b-51; MES-010 "Split a work order"; design production.workorders pop wo-split "sizes or
@@ -288,9 +288,8 @@ export async function splitWorkOrderInCommand(tools: CommandTools, context: Retu
     tools.audit({ recordType: 'WorkOrder', recordId: parent.id, companyId: parent.companyId, siteId: parent.siteId, before: { partyId: null }, after: { partyId: settled } })
   }
   changedEvent(tools, { ...parent, partyId: settled ?? parent.partyId } /* B-PR-09: its customer after the split */, ['cells', 'split'], left)
-  const today = todayOfCommand(tools)
   return {
-    workOrder: await workOrderView(tx, (await readWorkOrder(tx, id))!, today),
-    parent: await workOrderView(tx, (await readWorkOrder(tx, parent.id))!, today),
+    workOrder: await workOrderView(tx, (await readWorkOrder(tx, id))!, tools.now),
+    parent: await workOrderView(tx, (await readWorkOrder(tx, parent.id))!, tools.now),
   }
 }

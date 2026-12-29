@@ -343,7 +343,8 @@ g.fw-ms-figure-tape circle {
 /* On a phone the six step names do not fit: the badges stay, the names are read by a screen reader only (the card's head
    says "Step 3 of 6" and the step's name). */
 @media (max-width: 559px) {
-  .fw-ms-stepper .nds-step-label {
+  .fw-ms-stepper .nds-step-label,
+  .fw-link .fw-ms-stepper .nds-step-label {
     position: absolute;
     width: 1px;
     height: 1px;

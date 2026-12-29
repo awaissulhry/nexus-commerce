@@ -1,11 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { askTwice } from '../../../lib/api/sure'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import type { OrderFilesRead } from '../../../lib/record-thread/files-view/model'
 import { uploadTurns } from '../../../lib/record-thread/files-view/upload-turns' // s3-files
 import { acceptFileAsk, announcePortalOrderFile, askFactoryForFile, askFileAgain, ASK_AGAIN_WHY_MAX, completePortalOrderFile, downloadOrderFilesZip, withdrawFileAsk, type PortalFileAsk, type PortalOrderFiles } from './api'
 import { saveBytes } from './hooks'
-import { sendDesign, type DesignOutcome } from './line-design'
+import { foundOf, sendDesign, type DesignOutcome } from './line-design'
 import type { PortalTasksValue } from '../../shell/PortalShell' // PR-20: the frame's ONE window for a request asked for by hand
 
 /**
@@ -76,6 +77,8 @@ export interface AddWindow {
   readonly mockup?: boolean
   /** The server's own sentence why the design does not go on the line (the order is closed …). */
   readonly refused?: string | null
+  /** `failed`: why a design is not on the line, or that nobody knows (words of `filesTab.design.*`). */
+  readonly why?: 'again' | 'unsure' | 'going' | 'bad' | 'no'
 }
 
 /** What the add window still needs (a key of `filesTab.add.*`), or null: a file, and the line when it goes on a line. */
@@ -201,6 +204,8 @@ export interface FilesActs {
   readonly onAttachMockup?: (lineId: string | null) => void
   /** A design on this line from its own menu: the file goes at once, with nothing to fill in. */
   readonly onDesignNow?: (lineId: string, file: File) => Promise<DesignOutcome>
+  /** A design for this line is on its way, or the order is not read again since: no second one now. */
+  readonly designGoes?: (lineId: string) => boolean
   readonly onAddPlace: (place: { group: 'ORDER' | 'LINES'; lineId: string | null }) => void
   /** owr-s2-13: "Its name" typed. */
   readonly onAddName?: (name: string) => void
@@ -239,9 +244,18 @@ export interface AddPlace {
 export interface FilesTabPort {
   readonly ask: (body: { what: string; dueOn?: string }, idempotencyKey: string) => Promise<unknown>
   /** s3-files: the answer's status (AVAILABLE: on the order; else the virus check holds it). */
-  readonly add: (file: File, place: AddPlace, name: string) => Promise<{ readonly status: string; readonly id?: string }>
+  readonly add: (file: File, place: AddPlace, name: string) => Promise<{ readonly status: string; readonly id?: string; readonly held?: boolean | undefined }>
   readonly zip: (() => Promise<{ bytes: Uint8Array; fileName: string | null }>) | null
 }
+
+/** The window with another place for the file. A design stays one whatever product is chosen for it; a file for the whole order is none. */
+export const placedIn = (window: AddWindow, place: { readonly group: 'ORDER' | 'LINES'; readonly lineId: string | null }): AddWindow => ({
+  ...window,
+  group: place.group,
+  lineId: place.group === 'LINES' ? place.lineId : null,
+  problem: null,
+  mockup: window.mockup === true && place.group === 'LINES',
+})
 
 /**
  * The Files tab's doors for OrderPage (builder B wires it in lm3):
@@ -258,7 +272,9 @@ export function useFilesTabActs(input: {
   /** PR-20: the frame's task list — which of the factory's asks its window sends a file for (the ask's id is its request's). */
   asked?: Pick<PortalTasksValue, 'askAct' | 'onAsk'> | null
   /** A design is on its line: the page says so, with its Undo, and reads the order again (./line-design.ts useDesignSaid). */
-  onDesign: (lineId: string, outcome: Extract<DesignOutcome, { readonly state: 'on' | 'held' }>) => void
+  onDesign: (lineId: string, outcome: Extract<DesignOutcome, { readonly state: 'on' | 'held' }>) => unknown
+  /** The design that is on this line now, read anew: asked when nobody knows whether one arrived. */
+  designOn?: (lineId: string) => Promise<string | null>
 }): { readonly model: FilesActsModel; readonly actions: FilesActs } {
   const { api, orderId, side, held, reload } = input
   const port = input.port ?? null
@@ -317,13 +333,13 @@ export function useFilesTabActs(input: {
   // One file on the order (or a Draft / Sent order's own way: `port`): announced, its bytes PUT, completed — the answer says whether it is
   // there (AVAILABLE) or the virus check holds it.
   const addOne = useCallback(
-    async (file: File, place: AddPlace, name: string): Promise<{ readonly status: string; readonly id?: string }> => {
+    async (file: File, place: AddPlace, name: string): Promise<{ readonly status: string; readonly id?: string; readonly held?: boolean | undefined }> => {
       if (port) return port.add(file, place, name)
       const bytes = await file.arrayBuffer()
       const contentType = file.type || 'application/octet-stream'
       const { file: announced, upload } = await announcePortalOrderFile(api, orderId, { originalName: name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes), group: place.group, ...(place.group === 'LINES' && place.lineId ? { lineId: place.lineId } : {}), ...(place.mockup ? { mockup: true } : {}) /* owr-s1-p3 */ })
       await putToStore(upload, new Blob([bytes], { type: contentType }))
-      return completePortalOrderFile(api, orderId, announced.id)
+      return askTwice((key) => completePortalOrderFile(api, orderId, announced.id, key), announced.id)
     },
     [api, orderId, port],
   )
@@ -352,15 +368,24 @@ export function useFilesTabActs(input: {
   )
 
   // A design on one line: from the line's menu or from the window, sent the same way and said the same way.
-  const { onDesign } = input
+  const { onDesign, designOn } = input
+  const going = useRef(new Set<string>())
   const designNow = useCallback(
     async (lineId: string, file: File, name?: string): Promise<DesignOutcome> => {
       if (held || !may.add) return { state: 'no', why: held ? { words: held } : { key: 'no' } }
-      const outcome = await sendDesign(file, lineId, addOne, name)
-      if (outcome.state !== 'no') onDesign(lineId, outcome)
-      return outcome
+      if (going.current.has(lineId)) return { state: 'no', why: { key: 'going' } }
+      going.current.add(lineId)
+      try {
+        const sent = await sendDesign(file, lineId, addOne, name)
+        // Its answer was lost: the order itself says whether THIS design is there (a colleague may have put one on the line meanwhile).
+        const outcome = 'lost' in sent ? foundOf(sent, designOn ? await designOn(lineId).then((fileId) => ({ fileId }), () => null) : null) : sent
+        if (outcome.state !== 'no') await onDesign(lineId, outcome)
+        return outcome
+      } finally {
+        going.current.delete(lineId)
+      }
     },
-    [held, may.add, addOne, onDesign],
+    [held, may.add, addOne, onDesign, designOn],
   )
 
   const send = useCallback(async () => {
@@ -377,7 +402,7 @@ export function useFilesTabActs(input: {
       }
       const { why } = outcome
       return setWin((current) =>
-        current ? { ...current, busy: false, ...('words' in why ? { refused: why.words } : why.key === 'type' || why.key === 'password' ? { problem: why.key } : { failed: true }) } : current,
+        current ? { ...current, busy: false, ...('words' in why ? { refused: why.words } : why.key === 'type' || why.key === 'password' ? { problem: why.key } : { failed: true, why: why.key }) } : current,
       )
     }
     try {
@@ -410,6 +435,7 @@ export function useFilesTabActs(input: {
       setWin({ fileName: null, name: '', group: 'LINES', lineId, busy: false, problem: null, failed: false, mockup: true })
     },
     onDesignNow: (lineId, file) => designNow(lineId, file),
+    designGoes: (lineId) => going.current.has(lineId),
     onDownloadAll: () => {
       const zip = port ? port.zip : () => downloadOrderFilesZip(api, orderId)
       if (held || !may.zip || zipping || !zip) return
@@ -425,7 +451,7 @@ export function useFilesTabActs(input: {
       setWin((current) => (current ? { ...current, fileName: file?.name ?? null, name: file?.name ?? '', problem: null } : current))
     },
     onAddName: (name) => setWin((current) => (current && !current.busy ? { ...current, name } : current)),
-    onAddPlace: (place) => setWin((current) => (current ? { ...current, group: place.group, lineId: place.group === 'LINES' ? place.lineId : null, problem: null, mockup: current.mockup === true && place.group === 'LINES' && place.lineId === current.lineId } : current)),
+    onAddPlace: (place) => setWin((current) => (current ? placedIn(current, place) : current)),
     onWindowSend: () => void send(),
     onWindowClose: () => setWin((current) => (current?.busy ? current : null)),
     onAskFile: () => {

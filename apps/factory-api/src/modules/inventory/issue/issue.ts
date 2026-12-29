@@ -37,7 +37,7 @@ import { heldShades, shadeFactsOf, shadeOverrideOf, shadeRuleFor } from '../rese
 import { remnantSizeRefusalAt } from '../remnants/size'
 // B-W2b-289 (SCM-179): the site's default issue place (taken from first) and return place (when none is named).
 import { defaultPlaceFor } from '../locations-depth/defaults'
-import { blockToday, dayOf } from '../locations-depth/places'
+import { blockToday, dayOf, type PlaceClock } from '../locations-depth/places'
 import { assertRemnantMoveReversible, remnantsOnClose, remnantsOnIssue, remnantsOnIssueReversed, remnantsOnMoveReversed, remnantsOnWholeReturn, tagRemnantInCommand } from '../remnants/lifecycle'
 import {
   itemUnitsOf,
@@ -212,8 +212,8 @@ async function givableNow(tx: CommandTx, siteId: string, itemId: string, itemCol
 }
 
 /** Which of these places are closed now. */
-const closedOf = (places: readonly { readonly id: string; readonly blockedAt: Date | null; readonly blockReason: Parameters<typeof blockHolds>[0]['blockReason']; readonly blockedUntil: Date | null }[]): Set<string> =>
-  new Set(places.filter((place) => blockHolds({ blockedAt: place.blockedAt, blockReason: place.blockReason, blockNote: null, blockedUntil: dayOf(place.blockedUntil) }, blockToday())).map((place) => place.id))
+const closedOf = (places: readonly (PlaceClock & { readonly id: string; readonly blockedAt: Date | null; readonly blockReason: Parameters<typeof blockHolds>[0]['blockReason']; readonly blockedUntil: Date | null })[]): Set<string> =>
+  new Set(places.filter((place) => blockHolds({ blockedAt: place.blockedAt, blockReason: place.blockReason, blockNote: null, blockedUntil: dayOf(place.blockedUntil) }, blockToday(place))).map((place) => place.id))
 
 /** Which of these places are outside the house: at a workshop, a customer, in a van. */
 const outsideOf = async (tx: CommandTx, locationIds: readonly string[]): Promise<Set<string>> =>

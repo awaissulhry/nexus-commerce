@@ -523,7 +523,7 @@ button.fw-lg-chipsline {
 /* the dark bar over the page's foot while something typed has not gone (design 3 and 4) */
 .fw-lg-changes {
   position: sticky;
-  bottom: var(--nds-space-12);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + var(--fw-foot-safe, env(safe-area-inset-bottom)));
   z-index: 5;
   display: flex;
   flex-wrap: wrap;

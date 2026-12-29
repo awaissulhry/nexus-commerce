@@ -203,7 +203,7 @@ describe('the promise in customer words (PLN-178)', () => {
     }
     // A note whose own words name another code never wins over the code picked.
     expect(promiseReasonOf(promiseReasonText('TRANSPORT', 'QUALITY: not really'))).toBe('TRANSPORT')
-    const [move] = customerPromiseHistory([{ at: new Date('2026-11-03T09:00:00.000Z'), from: '2026-12-01', to: '2026-12-08', lineIds: [], reason: promiseReasonText('CAPACITY', 'line 2 down') }], () => undefined)
+    const [move] = customerPromiseHistory([{ at: new Date('2026-11-03T09:00:00.000Z'), from: '2026-12-01', to: '2026-12-08', lineIds: [], reason: promiseReasonText('CAPACITY', 'line 2 down') }], () => undefined, 'Europe/Rome')
     expect(move!.reason).toEqual({ code: 'CAPACITY', words: { it: 'Capacità produttiva', en: 'Production capacity' } })
     expect(JSON.stringify(move)).not.toMatch(/line 2 down/)
   })
@@ -216,6 +216,7 @@ describe('the promise in customer words (PLN-178)', () => {
         { at: new Date('2026-11-10T23:30:00.000Z'), from: '2026-12-08', to: '2026-12-15', lineIds: ['a', 'gone'], reason: 'internal: buyer is slow' },
       ],
       (lineId) => (lineId === 'a' ? 20 : undefined),
+      'Europe/Rome',
     )
     expect(history).toEqual([
       { on: '2026-11-11', from: '2026-12-08', to: '2026-12-15', lines: [20], reason: { code: 'PLANNING', words: { it: 'La nostra pianificazione è cambiata', en: 'Our planning changed' } } },
@@ -227,7 +228,7 @@ describe('the promise in customer words (PLN-178)', () => {
   // ── B-OL-004 (order lines plan D2; 18 F23): no reason given, no reason shown ──
   it('B-OL-004: a move with no reason given (none, empty, or the automatic words) shows no reason; a typed note still reads PLANNING', () => {
     const at = new Date('2026-11-03T09:00:00.000Z')
-    const move = (reason: string | null) => customerPromiseHistory([{ at, from: '2026-12-01', to: '2026-12-08', lineIds: [], reason }], () => undefined)[0]!
+    const move = (reason: string | null) => customerPromiseHistory([{ at, from: '2026-12-01', to: '2026-12-08', lineIds: [], reason }], () => undefined, 'Europe/Rome')[0]!
     expect(move(AUTOMATIC_REASONS.promise).reason).toBeNull()
     expect(move(null).reason).toBeNull()
     expect(move('  ').reason).toBeNull()

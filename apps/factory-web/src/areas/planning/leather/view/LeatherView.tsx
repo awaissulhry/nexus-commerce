@@ -102,7 +102,7 @@ function LeatherScreen({ model, actions }: { model: LeatherModel; actions?: Leat
             size="sm"
             type="search"
             leadingIcon={<Search size={13} aria-hidden />}
-            aria-label={t('page.search')}
+            aria-label={t('page.searchAll')} title={t('page.searchAll')}
             placeholder={t('page.search')}
             value={query}
             onChange={(event) => {

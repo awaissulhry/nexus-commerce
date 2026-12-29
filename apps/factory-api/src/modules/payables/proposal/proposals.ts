@@ -25,7 +25,7 @@ import {
   type ProposalStatus,
 } from '@nexus/factory-domain/payables/proposal/rules'
 import { maskedIban } from '@nexus/factory-domain/purchasing/bank/rules'
-import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { historyLine } from '../../../platform/approvals/engine'
@@ -34,7 +34,7 @@ import { payableAccountOf } from '../../purchasing/bank/store'
 import { RefusedError } from '../invoices'
 import { creditsOffOf, openCreditsOf, settleCountedCredits } from '../pay-with'
 import { bankSaysOf, type BankSays } from '../to-pay/bank-says'
-import { officeOf, peopleNames, type Reader } from '../store'
+import { holdCreditNotes, holdInvoices, officeOf, peopleNames, type Reader } from '../store'
 import { remittanceOf, sendRemittances, type RemittanceOutcome } from './remittance'
 import { companyDay } from '../../../core/zones'
 
@@ -562,6 +562,13 @@ export interface PaidInput {
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
 
+/** The invoices of a list and their credit notes, held before the list itself: in the order every press on one of them takes them in. */
+async function holdListed(tx: CommandTx, proposalId: string): Promise<void> {
+  const ids = (await tx.paymentProposalLine.findMany({ where: { proposalId }, select: { supplierInvoiceId: true } })).map((line) => line.supplierInvoiceId)
+  await holdInvoices(tx, ids)
+  await holdCreditNotes(tx, ids)
+}
+
 /**
  * POST /payables/proposals/:proposalId/paid (proposals.manage + payables.pay over every invoice): every invoice PAID (the
  * bank's day and reference, W2a's columns) and the proposal PAID in ONE command; then the remittance advices.
@@ -570,11 +577,11 @@ export async function recordProposalPaid(caller: CommandCaller, proposalId: stri
   const { context, proposal: seen } = await officeProposal(caller, proposalId, PAYABLES_PROPOSALS_MANAGE)
   if (seen.status !== 'APPROVED') throw refuse(['NOT_APPROVED'])
   if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError(PROPOSAL_WORDS.NOT_PAID_YET.en, [{ path: 'body/paidOn', message: 'The transfers are recorded once they left the bank.' }])
-  const { result } = await command(caller, { name: 'payables.proposals.paid', idempotencyKey, input: { proposalId, ...input }, record: { type: 'PaymentProposal', id: proposalId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.proposals.paid', idempotencyKey, input: { proposalId, ...input }, record: { type: 'PaymentProposal', id: proposalId, expectedVersion: input.version, holdFirst: (tx) => holdListed(tx, proposalId) } }, async (tools) => {
     const proposal = (await readProposal(tools.tx, proposalId))!
     if (proposal.status !== 'APPROVED') throw refuse(['NOT_APPROVED'])
     const lines = await tools.tx.paymentProposalLine.findMany({ where: { proposalId }, select: LINE_COLUMNS })
-    const invoices = await tools.tx.supplierInvoice.findMany({ where: { id: { in: lines.map((line) => line.supplierInvoiceId) } }, select: INVOICE_COLUMNS })
+    const invoices = await tools.tx.supplierInvoice.findMany({ where: { id: { in: lines.map((line) => line.supplierInvoiceId) } }, select: INVOICE_COLUMNS, orderBy: { id: 'asc' } })
     const missing = invoices.filter((invoice) => !mayAt(context, PAYABLES_PAY, invoice.companyId, invoice.partyId))
     if (missing.length > 0) throw new ForbiddenError(`Recording the payment of ${missing.map((invoice) => invoice.number).join(', ')} needs the right to record supplier payments over its supplier.`)
     const early = invoices.filter((invoice) => input.paidOn < dayOf(invoice.issueDate)!)

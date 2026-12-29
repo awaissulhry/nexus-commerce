@@ -1,6 +1,6 @@
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { OrderBody } from '@nexus/factory-domain/sales/inquiries/contracts'
 import { draftHeaderOf, draftLineOf, type DraftLineOf } from '@nexus/factory-domain/sales/inquiries/draft-lines'
 import { SALES_INQUIRIES_MANAGE } from '@nexus/factory-domain/sales/inquiries/permissions'
@@ -16,6 +16,7 @@ import type { Reader } from '../portal-ordering/store'
 import { carryFiles, requestFiles, type CarriedFiles } from './carry'
 import { emitClosed, lockForChange, viewInCommand, writeInquiry } from './inquiries'
 import { databaseRefusal, dayOrNull, factsOf, LINE_COLUMNS, officeInquiry, readInquiryRow, refuse, type InquiryData, type LineData } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-TH-025 (threads plan TH-2, G3; design O-SAL-INQ-LIST.pane-actions-F02 "Make order"; wall W37) — owr-s2-ov1c (BLOCKS A3; the order
@@ -89,7 +90,7 @@ export async function orderInquiry(caller: CommandCaller, inquiryId: string, bod
     }
     const row = await lockForChange(tools, context, inquiryId, body.version)
     const partyId = row.partyId!
-    const today = businessDate(tools.now)
+    const today = await companyDay(tools.tx, row.companyId, tools.now)
     const locked = await tools.tx.inquiryLine.findMany({ where: { inquiryId: row.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
     // The customer's catalogue today for the lines' styles (the tenant's scope as the person), read with the request locked.
     const held = await readCatalogue(tools.tx, { companyId: row.companyId, partyId, day: today, styleIds: locked.flatMap((line) => (line.styleId ? [line.styleId] : [])) })

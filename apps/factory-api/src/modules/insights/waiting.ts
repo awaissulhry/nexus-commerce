@@ -28,7 +28,7 @@ import { officeContextOf, scopeFilterOf, viewerOf } from './viewer'
  */
 
 export async function waitingOnOthers(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }) {
-  const viewer = viewerOf(caller)
+  const viewer = await viewerOf(caller)
   const filter = await scopeFilterOf(caller, query)
   const kinds = waitingKindsFor(viewer.actor)
   const me = viewer.personId
@@ -125,13 +125,13 @@ export async function waitingOnOthers(caller: CommandCaller, query: { readonly c
       const dueBy = new Map<string, string | null>()
       for (const message of lastPerThread.values()) {
         if (answered.some((reply) => reply.threadId === message.threadId && reply.at > message.at)) continue
-        const sentDay = businessDate(message.at)
+        const sentDay = businessDate(message.at, viewer.days.zone(message.thread.companyId))
         const calendarKey = `${message.thread.companyId ?? ''}:${sentDay}`
         if (!dueBy.has(calendarKey)) {
           dueBy.set(calendarKey, message.thread.companyId ? (await addWorkingDaysFor(db, { scope: 'COMPANY', id: message.thread.companyId }, sentDay, REPLY_WORKING_DAYS)).date : plainWorkingDays(sentDay, REPLY_WORKING_DAYS))
         }
         const due = dueBy.get(calendarKey) ?? null
-        if (due === null || viewer.today <= due) continue
+        if (due === null || viewer.days.of(message.thread.companyId) <= due) continue
         const label = await recordLabelOf(db, message.thread.recordType, message.thread.recordId)
         if (label === null) continue
         const party = message.thread.partyId ? (names.get(message.thread.partyId) ?? 'The party') : 'The party'
@@ -167,7 +167,7 @@ export async function waitingOnOthers(caller: CommandCaller, query: { readonly c
           sentence: linkUnopenedWords({ label, party }),
           waitingFor: party,
           since: link.createdAt,
-          due: dayOrNull(link.expiresAt),
+          due: businessDate(link.expiresAt, viewer.days.zone(link.companyId)),
         })
       }
     }
@@ -175,7 +175,7 @@ export async function waitingOnOthers(caller: CommandCaller, query: { readonly c
   })
   const items = waitingFor(viewer, candidates).filter((item) => matchesScope(item, filter))
   // W2a: may the person nudge it now (an approval they asked for, not nudged today)?
-  const nudged = await caller.withClient((db) => nudgedToday(db, me, items.filter((item) => NUDGE_KINDS.includes(item.kind)).map((item) => item.record.id), businessDayStart(viewer.today)))
+  const nudged = await caller.withClient((db) => nudgedToday(db, me, items.filter((item) => NUDGE_KINDS.includes(item.kind)).map((item) => item.record.id), businessDayStart(viewer.today, viewer.zone)))
   return {
     asOf: toUtcIso(viewer.now),
     counts: { total: items.length, byKind: WAITING_KINDS.filter((kind) => kinds.includes(kind)).map((kind) => ({ kind, label: WAITING_RULES[kind].label, count: items.filter((item) => item.kind === kind).length })) },
@@ -229,7 +229,7 @@ const nudgeRefused = (code: NudgeRefusal) => new DomainError('conflict', NUDGE_R
  * (what "once a day" reads), and `attention.nudged`, which tells each person who may decide (platform/notifications).
  */
 export async function nudge(caller: CommandCaller, key: string, idempotencyKey?: string) {
-  const viewer = viewerOf(caller)
+  const viewer = await viewerOf(caller)
   const context = officeContextOf(caller)
   const answer = await waitingOnOthers(caller, {})
   const item = answer.items.find((entry) => entry.key === key)
@@ -237,7 +237,7 @@ export async function nudge(caller: CommandCaller, key: string, idempotencyKey?:
   if (!NUDGE_KINDS.includes(item.kind)) throw nudgeRefused('OUTSIDE')
   const { result } = await command(caller, { name: 'insights.nudge', idempotencyKey, input: { key } }, async (tools) => {
     const { tx, now } = tools
-    if ((await nudgedToday(tx, context.actorId, [item.record.id], businessDayStart(viewer.today))).size > 0) throw nudgeRefused('TODAY_ALREADY')
+    if ((await nudgedToday(tx, context.actorId, [item.record.id], businessDayStart(viewer.today, viewer.zone))).size > 0) throw nudgeRefused('TODAY_ALREADY')
     const deciders = await quoteDeciders(ruleContext(tx, context.tenantId, now), item.record.id)
     const refusal = nudgeRefusal(item.kind, false, deciders.length)
     if (refusal !== null) throw nudgeRefused(refusal)

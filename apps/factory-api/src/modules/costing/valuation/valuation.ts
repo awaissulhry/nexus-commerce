@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { isProvisional, type CostingMethod } from '@nexus/factory-domain/costing/ledger/entries'
 import type { ValuationAnswer, ValuationQuery, ValuationRowView } from '@nexus/factory-domain/costing/valuation/contracts'
@@ -36,6 +36,7 @@ import { methodInForce } from '../method/method'
 import { withLanded } from '../landed/lot-cost'
 import { markCustomerOwned } from './customer-owned'
 import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
+import { stockAsOf, type StockAsOf, upTo } from './as-of'
 
 /**
  * Stock valuation at any date (B-W2a-29; FIN-039; design finance.reports "Stock valuation"): value on hand by category,
@@ -51,9 +52,6 @@ import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
 const ROW_LIMIT = 5_000
 const SITE_SCOPE = { company: 'companyId', site: 'id' } as const
 const DONE = new Set(['COMPLETED', 'CLOSED', 'CANCELLED'])
-
-/** The last instant of a Europe/Rome day: every move up to its end. */
-export const endOfDay = (day: BusinessDate): Date => new Date(businessDayRange(day).end.getTime() - 1)
 
 /** What to value; the caller's scope is already in `siteIds`. */
 export interface StockValuationFilters {
@@ -89,9 +87,12 @@ interface RawBalance {
 }
 
 /** The stock keys' balances and values up to `at` (one GROUP BY over the moves and their valuations; RLS keeps the tenant). */
-export async function keyBalances(db: Reader, filters: StockValuationFilters, at: Date | null): Promise<KeyBalance[]> {
+export async function keyBalances(db: Reader, filters: StockValuationFilters, asOf: StockAsOf | null): Promise<KeyBalance[]> {
   const siteIds = sitesIn(filters)
   if (siteIds !== null && siteIds.length === 0) return []
+  // One end for every company is the plain question; else each move is asked for the end at its company.
+  const one = asOf === null ? null : asOf.ends.length <= 1 || filters.companyId ? asOf.endOf(filters.companyId ?? asOf.ends[0]?.ids[0]) : null
+  const several = asOf !== null && one === null ? asOf.ends.flatMap(({ at, ids }) => ids.map((id) => ({ id, at }))) : null
   const rows = await db.$queryRaw<RawBalance[]>`
     SELECT m."companyId" AS "companyId", m."siteId" AS "siteId", m."itemId" AS "itemId", m."itemColourId" AS "itemColourId",
            m."lotId" AS "lotId", m."hideId" AS "hideId",
@@ -108,7 +109,10 @@ export async function keyBalances(db: Reader, filters: StockValuationFilters, at
        AND (${filters.companyId ?? null}::uuid IS NULL OR m."companyId" = ${filters.companyId ?? null}::uuid)
        AND (${filters.itemId ?? null}::uuid IS NULL OR m."itemId" = ${filters.itemId ?? null}::uuid)
        AND (${filters.lotId ?? null}::uuid IS NULL OR m."lotId" = ${filters.lotId ?? null}::uuid)
-       AND (${at}::timestamptz IS NULL OR m."occurredAt" <= ${at}::timestamptz)
+       AND (${one}::timestamptz IS NULL OR m."occurredAt" <= ${one}::timestamptz)
+       AND (${several === null}::boolean OR EXISTS (
+             SELECT 1 FROM unnest(${(several ?? []).map((end) => end.id)}::uuid[], ${(several ?? []).map((end) => end.at)}::timestamptz[]) AS e(company, ends)
+              WHERE e.company = m."companyId" AND m."occurredAt" <= e.ends))
      GROUP BY m."companyId", m."siteId", m."itemId", m."itemColourId", m."lotId", m."hideId"`
   return rows.map((row) => ({
     ...row,
@@ -130,13 +134,13 @@ export async function methodsOf(db: Reader, companyIds: readonly string[]) {
 const CATEGORY_ORDER = new Map(VALUATION_CATEGORIES.map((category, index) => [category, index]))
 
 /**
- * The stock as the ledgers value it at `at` (null: now), in the shape of GET /costing/valuation (values marked with the
- * cost grain). B-W2a-39's year-end pack calls it with `endOfDay('2026-12-31')` and the company.
+ * The stock as the ledgers value it at the end of a day (null: now), in the shape of GET /costing/valuation (values marked with the
+ * cost grain). B-W2a-39's year-end pack calls it with `stockAsOf(db, '2026-12-31')` and the company.
  */
-export async function valueStockAsOf(db: Reader, filters: StockValuationFilters, at: Date | null): Promise<Omit<ValuationAnswer, 'truncated'> & { readonly rows: ValuationRowView[] }> {
+export async function valueStockAsOf(db: Reader, filters: StockValuationFilters, asOf: StockAsOf | null): Promise<Omit<ValuationAnswer, 'truncated'> & { readonly rows: ValuationRowView[] }> {
   const wanted = new Set(filters.categories && filters.categories.length > 0 ? filters.categories : VALUATION_CATEGORIES)
   // B-W2b-407
-  const landed = await withLanded(db, await keyBalances(db, filters, at), at)
+  const landed = await withLanded(db, await keyBalances(db, filters, asOf), asOf)
   const { rows: stockRows, residues } = valuationRows(landed.balances)
   const items = new Map(
     (await db.item.findMany({ where: { id: { in: unique([...stockRows, ...residues].map((row) => row.itemId)) } }, select: { id: true, code: true, name: true, kind: true, baseUom: true, tracking: true } })).map((row) => [row.id, row]),
@@ -151,7 +155,7 @@ export async function valueStockAsOf(db: Reader, filters: StockValuationFilters,
     withWip && (siteIds === null || siteIds.length > 0)
       ? await db.workOrderCostEntry.groupBy({
           by: ['workOrderId', 'companyId', 'siteId', 'currency'],
-          where: { AND: [siteIds === null ? {} : { siteId: { in: [...siteIds] } }, filters.companyId ? { companyId: filters.companyId } : {}, at ? { occurredAt: { lte: at } } : {}] },
+          where: { AND: [siteIds === null ? {} : { siteId: { in: [...siteIds] } }, filters.companyId ? { companyId: filters.companyId } : {}, upTo<Prisma.WorkOrderCostEntryWhereInput>(asOf, (at) => ({ occurredAt: { lte: at } }))] },
           _sum: { amount: true },
           _count: { _all: true },
         })
@@ -159,8 +163,8 @@ export async function valueStockAsOf(db: Reader, filters: StockValuationFilters,
   const workOrders = new Map(
     (await db.workOrder.findMany({ where: { id: { in: unique(wipGroups.map((row) => row.workOrderId)) } }, select: { id: true, number: true, status: true, completedAt: true, closedAt: true, cancelledAt: true } })).map((row) => [row.id, row]),
   )
-  const doneBy = (row: { status: string; completedAt: Date | null; closedAt: Date | null; cancelledAt: Date | null }): boolean =>
-    at === null ? DONE.has(row.status) : [row.completedAt, row.closedAt, row.cancelledAt].some((when) => when !== null && when.getTime() <= at.getTime())
+  const doneBy = (row: { status: string; completedAt: Date | null; closedAt: Date | null; cancelledAt: Date | null }, companyId: string): boolean =>
+    asOf === null ? DONE.has(row.status) : [row.completedAt, row.closedAt, row.cancelledAt].some((when) => when !== null && when.getTime() <= asOf.endOf(companyId).getTime())
   const sites = new Map(
     (await db.site.findMany({ where: { id: { in: unique([...stockRows.map((row) => row.siteId), ...wipGroups.map((row) => row.siteId)]) } }, select: { id: true, code: true } })).map((row) => [row.id, row]),
   )
@@ -205,7 +209,7 @@ export async function valueStockAsOf(db: Reader, filters: StockValuationFilters,
     const source = wipGroups.find((row) => row.workOrderId === group.workOrderId)!
     const workOrder = workOrders.get(group.workOrderId)!
     if (needle && !workOrder.number.toLowerCase().includes(needle)) continue
-    const done = doneBy(workOrder)
+    const done = doneBy(workOrder, source.companyId)
     rows.push({
       category: 'WIP',
       companyId: source.companyId,
@@ -256,7 +260,7 @@ export async function valueStockAsOf(db: Reader, filters: StockValuationFilters,
   const unvaluedMoves = rows.reduce((sum, row) => sum + row.unvaluedMoves, 0)
   const methodViews = [...methods.values()]
   const words = [
-    at === null ? 'The stock as the ledgers hold it now.' : `The stock at the end of ${businessDate(at)} (Europe/Rome): every move up to then.`,
+    asOf === null ? 'The stock as the ledgers hold it now.' : `The stock at the end of ${asOf.day}: every move up to then, on the clock of its company.`,
     'Each value is the stock ledger\'s: the sum of what its moves were valued at (receipts at their purchase order price, issues at their lot\'s average cost, opening stock, untracked items and finished garments at the standard cost), never recomputed; work in progress is the work orders\' cost ledger.',
     unvaluedMoves > 0 ? `${unvaluedMoves} move(s) have no cost yet: their stock is counted but not valued.` : null,
     // B-W2b-407
@@ -269,8 +273,8 @@ export async function valueStockAsOf(db: Reader, filters: StockValuationFilters,
     .filter((text): text is string => text !== null)
     .join(' ')
   return {
-    asOf: at === null ? null : toUtcIso(at),
-    asOfDay: at === null ? null : businessDate(at),
+    asOf: asOf === null ? null : toUtcIso(asOf.endOf(filters.companyId ?? asOf.ends[0]?.ids[0])),
+    asOfDay: asOf?.day ?? null,
     rows,
     categories,
     value: asMoney('cost', total.value),
@@ -307,7 +311,6 @@ export async function visibleSites(caller: CommandCaller, db: Reader, filters: {
 
 /** GET /costing/valuation: the report for the caller's sites. */
 export async function stockValuation(caller: CommandCaller, query: ValuationQuery): Promise<ValuationAnswer> {
-  const at = query.asOf ? endOfDay(query.asOf) : null
   // N33: the bar narrows the rows before they are cut and the totals with them; its sites and categories narrow what is read.
   const asks = asksOf(actorOf(valuationDoor(caller)), STOCK_VALUE_FILTERS, query.f)
   const byRow = ['item', 'lot', 'valued', 'value'].some((key) => asks.has(key))
@@ -316,13 +319,15 @@ export async function stockValuation(caller: CommandCaller, query: ValuationQuer
     STOCK_VALUE_FILTERS,
     asks,
     { category: (row) => row.category, site: (row) => row.site.id, item: (row) => row.item?.id, lot: (row) => row.lot?.id, valued: (row) => row.valued, value: (row) => row.value as number },
-    businessDate(serverClock.now()),
+    // The bar of this list asks no day.
+    businessDate(serverClock.now(), 'UTC'),
   )
   return caller.withClient(async (db) => {
+    const asOf = query.asOf ? await stockAsOf(db, query.asOf) : null
     const siteIds = (await visibleSites(caller, db, query)).filter((id) => !sites || sites.includes(id))
     const categories = picked ? picked.filter((category) => !query.category?.length || query.category.includes(category)) : query.category
-    if (picked && categories?.length === 0) return { ...(await valueStockAsOf(db, { siteIds: [] }, at)), truncated: false }
-    const answer = await valueStockAsOf(db, { siteIds, companyId: query.companyId, itemId: query.itemId, lotId: query.lotId, categories, q: query.q, ...(byRow ? { keep } : {}) }, at)
+    if (picked && categories?.length === 0) return { ...(await valueStockAsOf(db, { siteIds: [] }, asOf)), truncated: false }
+    const answer = await valueStockAsOf(db, { siteIds, companyId: query.companyId, itemId: query.itemId, lotId: query.lotId, categories, q: query.q, ...(byRow ? { keep } : {}) }, asOf)
     return { ...answer, rows: answer.rows.slice(0, ROW_LIMIT), truncated: answer.rows.length > ROW_LIMIT }
   })
 }

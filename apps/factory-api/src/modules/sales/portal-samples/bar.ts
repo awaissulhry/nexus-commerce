@@ -44,8 +44,8 @@ export interface StyleBarRow {
 
 /** A round still open (neither decided nor cancelled): only then is a past due day late. */
 const isOpen = (stage: SampleStage): boolean => stage !== 'DECIDED' && stage !== 'CANCELLED'
-/** An instant's business day (the site's zone). */
-const dayOf = (instant: string | null | undefined): BusinessDate | null => (instant ? businessDate(new Date(instant)) : null)
+/** The day of an instant at the company of the portal. */
+const dayOf = (instant: string | null | undefined, timeZone: string): BusinessDate | null => (instant ? businessDate(new Date(instant), timeZone) : null)
 /** A season as the bar says it (the text, without its spaces). */
 const seasonOf = (season: string | null | undefined): string | null => season?.trim() || null
 
@@ -56,7 +56,7 @@ export const sampleRoundsAsks = (actor: Actor, term: string | undefined): Readon
 export const sampleStylesAsks = (actor: Actor, term: string | undefined): ReadonlyMap<string, Ask> => asksOf(actor, PORTAL_SAMPLE_STYLES_FILTERS, term)
 
 /** The test of a round row: true when it meets every ask. */
-export const roundKeeps = (asks: ReadonlyMap<string, Ask>, today: BusinessDate): ((row: RoundBarRow) => boolean) =>
+export const roundKeeps = (asks: ReadonlyMap<string, Ask>, today: BusinessDate, timeZone: string): ((row: RoundBarRow) => boolean) =>
   rowTest(
     PORTAL_SAMPLE_ROUNDS_FILTERS,
     asks,
@@ -65,8 +65,8 @@ export const roundKeeps = (asks: ReadonlyMap<string, Ask>, today: BusinessDate):
       kind: (row) => row.kind,
       product: (row) => row.style.id,
       due: (row) => ({ day: row.dueDate, open: isOpen(row.stage) }),
-      sent: (row) => dayOf(row.shipment?.sentAt),
-      received: (row) => dayOf(row.shipment?.receivedAt),
+      sent: (row) => dayOf(row.shipment?.sentAt, timeZone),
+      received: (row) => dayOf(row.shipment?.receivedAt, timeZone),
     },
     today,
   )

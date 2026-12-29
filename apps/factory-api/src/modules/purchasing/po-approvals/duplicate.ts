@@ -13,7 +13,7 @@ import { assertBuyable, detailInCommand, insertDraft, refreshTotal } from '../or
 import { dayOf, decimal, officeOrder, PARTY_COLUMNS, quantityText, readLines, readOrder, SITE_COLUMNS } from '../store'
 import { activeSourcesOf } from '../supplier-items/store'
 import type { OrderDetail } from '../views'
-import { companyDay } from '../../../core/zones'
+import { companyDay, companyZone } from '../../../core/zones'
 
 /**
  * Duplicate a purchase order, or reorder some of its lines (B-W2b-305; SCM-057; the rules: factory-domain
@@ -52,7 +52,7 @@ export async function duplicateOrder(caller: CommandCaller, orderId: string, bod
     if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.')
     const party = await tx.party.findUnique({ where: { id: order.partyId }, select: PARTY_COLUMNS })
     if (!party) throw new NotFoundError('Supplier not found.')
-    assertBuyable(party, 'partyId')
+    assertBuyable(party, await companyZone(tx, order.companyId), 'partyId')
     const copied = lines.filter((line) => chosen.ids.includes(line.id))
     const items = new Map<string, Awaited<ReturnType<typeof itemFor>>>()
     for (const line of copied) if (!items.has(line.itemId)) items.set(line.itemId, await itemFor(tools, order, line.itemId))

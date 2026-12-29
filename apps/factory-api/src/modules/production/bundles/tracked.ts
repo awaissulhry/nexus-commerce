@@ -4,7 +4,7 @@ import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
 import type { BundlePlace } from '@nexus/factory-domain/production/bundles/where'
 import { BUNDLE_FILTERS, STUCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/production' // N33
@@ -22,6 +22,7 @@ import { placeView, stationsOf, trackBundles, type Tracked } from './track'
 import { hidesOf } from './views'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-04a
 import { customerFacts } from '../work-orders/customers' // F-PR-02
+import { onItsClock, sitesToday } from '../../../core/today'
 
 /**
  * Where every bundle is (B-W2b-41; MES-074, MES-168; design production.bundles SCR-259: tiles, the grid, the Bundle
@@ -191,6 +192,9 @@ async function openTracked(db: Reader, context: OfficeContext, siteId: string | 
   return { rows: await trackBundles(db, bundles.slice(0, MAX_TRACKED), now), capped: bundles.length > MAX_TRACKED }
 }
 
+/** From the start of a day on a clock to the start of the next. */
+const madeOn = (day: BusinessDate, zone: string) => ({ gte: businessDayStart(day, zone), lt: businessDayStart(plusDays(day, 1), zone) })
+
 /** GET /production/bundles/tiles: Active · Stuck (no scan for the site's limit) · Tickets replaced today · On hold · At a subcontractor. */
 export async function bundleTiles(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined; readonly f?: string | undefined; readonly q?: string | undefined }) {
   const context = officeOf(caller)
@@ -202,13 +206,12 @@ export async function bundleTiles(caller: CommandCaller, query: { readonly siteI
     const bar: Prisma.BundleWhereInput = { AND: [barWhere(asks), await typedWhere(db, query.q)] }
     const { rows: tracked, capped } = await openTracked(db, context, query.siteId, now, query.partyId, bar)
     const rows = passes ? tracked.filter(passes) : tracked
-    // Today: from the business day's start to the next one's (a row dated later is not today's).
-    const today = businessDate(now)
-    const day = { gte: businessDayStart(today), lt: businessDayStart(plusDays(today, 1)) }
+    // Today at each plant: from its day's start to the next one's (a row dated later is not today's).
+    const days = await sitesToday(db, now)
     const scope: Prisma.BundleWhereInput = { AND: [scopeOf(context, query.partyId), bar, passes ? { id: { in: rows.map((row) => row.bundle.id) } } : {}] }
     const site = query.siteId ? { siteId: query.siteId } : {}
-    const reprints = await db.bundleReprint.count({ where: { createdAt: day, ...site, bundle: { is: scope } } })
-    const couponReprints = await db.bundleCoupon.count({ where: { createdAt: day, replacesId: { not: null }, ...site, bundle: { is: scope } } })
+    const reprints = await db.bundleReprint.count({ where: { AND: [onItsClock<Prisma.BundleReprintWhereInput>(days, (day, zone) => ({ createdAt: madeOn(day, zone) }))], ...site, bundle: { is: scope } } })
+    const couponReprints = await db.bundleCoupon.count({ where: { AND: [onItsClock<Prisma.BundleCouponWhereInput>(days, (day, zone) => ({ createdAt: madeOn(day, zone) }))], replacesId: { not: null }, ...site, bundle: { is: scope } } })
     const limits = [...new Set(rows.map((row) => row.limitHours))]
     return {
       active: rows.length,

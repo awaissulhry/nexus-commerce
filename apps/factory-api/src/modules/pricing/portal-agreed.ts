@@ -4,7 +4,7 @@ import { finalAtOf, undoSecondsOf } from '@nexus/factory-domain/approvals-out/ho
 import { PORTAL_COLLEAGUES_MANAGE } from '@nexus/factory-domain/auth/partners/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, isAgreedYear, nextStepFrom, portalAgreedSheet, priceText, wishProblem, yearOf, type AgreedWordKey } from '@nexus/factory-domain/pricing/agreed'
 import type { AgreedRef, AgreedSheetView, AskBackBody, AskBody, AskRowBody, AskStepBody, PortalAgreedQuery, PortalAgreedView, YesBody, YesUndoBody } from '@nexus/factory-domain/pricing/contracts'
@@ -22,6 +22,7 @@ import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { namedByCustomer } from '../sales/portal-ordering/catalogue'
 import { portalReader, type PortalReader } from '../sales/portal-orders/access'
 import { ensureSteps, readSheet, refKey, rowRefsOf, sheetPartiesOf, sheetYearsOf, stepsOf, type SheetParty } from './sheet'
+import { portalDay } from '../../platform/portal/clock'
 
 /**
  * owr-s4-2 step 2.2 — ORDERS › AGREED PRICES, the customer's portal (§ Shape; design § 5e "Customer: asks for a price, says Yes to a new
@@ -77,7 +78,7 @@ async function portalScope(app: FastifyInstance, request: FastifyRequest): Promi
   const partyId = reader.session.partyId
   const [party] = await reader.inTenant((client) => sheetPartiesOf(client, [partyId]))
   if (!party) throw new NotFoundError('Not found.')
-  return { reader, party, companyId: reader.session.company.id, locale, today: businessDate(appClock(app).now()) }
+  return { reader, party, companyId: reader.session.company.id, locale, today: await portalDay(request, appClock(app).now()) }
 }
 
 /** May this person say Yes and ask (portal.salesOrders.ask over its company and party, with the price grain checked above). */
@@ -86,8 +87,6 @@ const mayAct = (scope: PortalScope): boolean => can(scope.reader.actor, PORTAL_S
 function assertMayAct(scope: PortalScope): void {
   if (!mayAct(scope)) throw new ForbiddenError(words('readsOnlyPortal', scope.locale))
 }
-
-const todayYear = (app: FastifyInstance): number => yearOf(businessDate(appClock(app).now()))
 
 function assertYear(year: number): void {
   if (!isAgreedYear(year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', message: 'A year from 2000 to 2999.' }])
@@ -107,8 +106,8 @@ const sheetOf = (scope: PortalScope, year: number): Promise<AgreedSheetView> =>
   })
 
 /** The year the page shows (the one asked, else the one that holds today) and every year the customer has. */
-async function yearsOf(app: FastifyInstance, scope: PortalScope, asked: number | undefined): Promise<{ year: number; years: number[] }> {
-  const today = todayYear(app)
+async function yearsOf(scope: PortalScope, asked: number | undefined): Promise<{ year: number; years: number[] }> {
+  const today = yearOf(scope.today)
   const { yearOf: years, years: all } = await scope.reader.inTenant((client) => sheetYearsOf(client, [scope.party.id], asked, today))
   return { year: years.get(scope.party.id) ?? today, years: all }
 }
@@ -121,7 +120,7 @@ export async function readPortalAgreed(app: FastifyInstance, request: FastifyReq
   const scope = await portalScope(app, request)
   if (query.year !== undefined && !isAgreedYear(query.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'querystring/year', message: 'A year from 2000 to 2999.' }])
   const asks = portalAgreedAsks(scope.reader.actor, query.f) // N33 F1: 400 / 403 in words before anything is read
-  const { year, years: all } = await yearsOf(app, scope, query.year)
+  const { year, years: all } = await yearsOf(scope, query.year)
   const may = mayAct(scope)
   return { year, years: all, sheet: portalAgreedSheet(await sheetOf(scope, year), asks), may: { yes: may, ask: may }, waiting: may ? await ownWaiting(app, scope, year) : [] }
 }
@@ -156,7 +155,7 @@ export function agreedChoicesOf(sheet: Pick<AgreedSheetView, 'rows'>): { readonl
  */
 export async function portalAgreedChoiceFacts(app: FastifyInstance, request: FastifyRequest): Promise<ReturnType<typeof agreedChoicesOf>> {
   const scope = await portalScope(app, request)
-  const { year } = await yearsOf(app, scope, undefined)
+  const { year } = await yearsOf(scope, undefined)
   return agreedChoicesOf(await sheetOf(scope, year))
 }
 

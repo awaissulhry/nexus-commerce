@@ -68,6 +68,7 @@
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface-raised);
+  container: fw-pboard-lane / inline-size;
 }
 
 .fw-pboard-head {
@@ -213,11 +214,29 @@
   max-width: 100%;
 }
 
-/* why it is on hold is read whole, on two lines when it must */
-.fw-pboard-chips > .fw-pboard-hold {
+/* what needs a look is read whole, on two lines when it must */
+.fw-pboard-chips > .nds-pill {
   height: auto;
-  border-radius: var(--nds-radius-md);
+  border-radius: var(--nds-space-12);
   white-space: normal;
+}
+
+/* In a narrow lane the picture leaves no room for a long word beside it: what the order is about stands under both, as wide as the card. */
+@container fw-pboard-lane (max-width: 11rem) {
+  .fw-pboard-card:not(.is-row) > .fw-pboard-words {
+    display: contents;
+  }
+
+  .fw-pboard-card:not(.is-row) .fw-pboard-open {
+    grid-column: 2 / -1;
+    align-self: center;
+  }
+
+  .fw-pboard-card:not(.is-row) .fw-pboard-style {
+    grid-column: 1 / -1;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
 }
 
 /* on a phone a card is a row: the picture beside its lines, the menu at the end */

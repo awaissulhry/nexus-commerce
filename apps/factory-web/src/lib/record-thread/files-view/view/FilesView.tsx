@@ -1154,8 +1154,9 @@ function Tile({ file, face, chosen, onChoose, preview, flag, menu, busy, actions
   const { t, locale } = words
   const card = cardKindOf(file)
   const from = fromWordsOf(file, face)
-  // a library paper says what it is first ("Delivery note"), as its card did
-  const paper = file.documentWords ? (locale === 'it' ? file.documentWords.it : file.documentWords.en) : null
+  // a library paper says what it is first ("Delivery note"), as its card did; so does the design the customer said yes to
+  const what = file.documentWords ?? file.said ?? null
+  const paper = what ? (locale === 'it' ? what.it : what.en) : null
   const meta = [paper, from ? t(from.key, from.params) : null, ddmmOf(file.at, locale), sizeWords(file.sizeBytes, locale)].filter(Boolean).join(' · ')
   const kind = tileKindOf(file)
   const word = tileWordOf(file)

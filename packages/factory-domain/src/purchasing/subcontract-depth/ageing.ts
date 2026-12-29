@@ -52,11 +52,11 @@ export interface Ageing {
 }
 
 /** The days out of a line's layers on `today`. */
-export function ageingOf(layers: readonly Layer[], today: BusinessDate): Ageing {
+export function ageingOf(layers: readonly Layer[], today: BusinessDate, /** The clock of the company whose goods they are. */ zone: string): Ageing {
   const sums: Record<AgeBucket, Decimal> = { upTo30: ZERO, upTo60: ZERO, upTo90: ZERO, over90: ZERO }
   let since: BusinessDate | null = null
   for (const layer of layers) {
-    const day = businessDate(layer.since)
+    const day = businessDate(layer.since, zone)
     if (since === null || day < since) since = day
     const bucket = bucketOf(Math.max(0, daysBetween(day, today)))
     sums[bucket] = sums[bucket].plus(layer.quantity)
@@ -71,7 +71,7 @@ export function ageingOf(layers: readonly Layer[], today: BusinessDate): Ageing 
 }
 
 /** The days a kit line's open rest has been out (since it was sent), or null when nothing is open. */
-export function lineDaysOut(sentAt: Date | null, open: string, today: BusinessDate): number | null {
+export function lineDaysOut(sentAt: Date | null, open: string, today: BusinessDate, zone: string): number | null {
   if (sentAt === null || !decimalOf(open).greaterThan(0)) return null
-  return Math.max(0, daysBetween(businessDate(sentAt), today))
+  return Math.max(0, daysBetween(businessDate(sentAt, zone), today))
 }

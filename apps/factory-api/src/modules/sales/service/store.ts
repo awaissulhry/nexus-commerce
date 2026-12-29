@@ -1,11 +1,12 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { buyerOfParty, coverStateOf, isFinal, SERVICE_CASE_RECORD, statusWords, summaryOf, warrantyCheckOf, type BuyerKind, type CaseStatus, type Cover, type WarrantyCheck } from '@nexus/factory-domain/sales/service/rules'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
 import { reachesCustomers, seesEveryCustomer, type Customers } from '../../quality/wall'
+import { companyZones } from '../../../core/zones'
 
 /**
  * The reads and the one row write of a service case (B-W2b-345): its row, our garment its serial names (style, colourway,
@@ -108,13 +109,15 @@ export interface Delivery {
 
 // B-OP-043 (order page N6): `salesOrderId` is the shipment's first order, fine as such: a garment's own order is its cell's
 // line's (GarmentFacts.salesOrderId), and a delivery names only its customer and day.
-const deliveryOf = (shipment: { id: string; number: string; partyId: string; companyId: string; salesOrderId: string; shippedAt: Date | null; deliveredAt: Date | null }): Delivery => ({
+type ZoneOf = Awaited<ReturnType<typeof companyZones>>
+
+const deliveryOf = (shipment: { id: string; number: string; partyId: string; companyId: string; salesOrderId: string; shippedAt: Date | null; deliveredAt: Date | null }, /** The clock of the company it left from. */ zoneOf: ZoneOf): Delivery => ({
   shipmentId: shipment.id,
   number: shipment.number,
   partyId: shipment.partyId,
   companyId: shipment.companyId,
   salesOrderId: shipment.salesOrderId,
-  day: shipment.deliveredAt ? businessDate(shipment.deliveredAt) : shipment.shippedAt ? businessDate(shipment.shippedAt) : null,
+  day: shipment.deliveredAt ? businessDate(shipment.deliveredAt, zoneOf(shipment.companyId)) : shipment.shippedAt ? businessDate(shipment.shippedAt, zoneOf(shipment.companyId)) : null,
   delivered: shipment.deliveredAt !== null,
 })
 
@@ -304,10 +307,13 @@ export interface HiddenLinks {
 
 const valuesOf = (values: readonly (string | null | undefined)[]): string[] => [...new Set(values.filter((value): value is string => typeof value === 'string' && value !== ''))]
 
-/** FR-1h (review N-R2): the days of the shipment a garment left on (none while it has not left). */
-function ownDaysOf(shipment: { readonly status: string; readonly shippedAt: Date | null; readonly deliveredAt: Date | null } | null | undefined): ReadonlySet<BusinessDate> {
+/**
+ * FR-1h (review N-R2): the days of the shipment a garment left on (none while it has not left). At its company; and in Italy too: a day stored before a
+ * company had its own clock is still this garment's own.
+ */
+function ownDaysOf(shipment: { readonly companyId: string; readonly status: string; readonly shippedAt: Date | null; readonly deliveredAt: Date | null } | null | undefined, zoneOf: ZoneOf): ReadonlySet<BusinessDate> {
   if (!shipment || !LEFT.has(shipment.status)) return new Set()
-  return new Set([shipment.shippedAt, shipment.deliveredAt].filter((at): at is Date => at instanceof Date).map((at) => businessDate(at)))
+  return new Set([shipment.shippedAt, shipment.deliveredAt].filter((at): at is Date => at instanceof Date).flatMap((at) => [businessDate(at, zoneOf(shipment.companyId)), businessDate(at, BUSINESS_TIME_ZONE)]))
 }
 
 /** FR-1e: whom each serial and batch of ours that the rows name is of, read once (two reads for any page). */
@@ -317,6 +323,7 @@ async function linkOwnersOf(db: Reader, rows: readonly LinkRow[]) {
   const wantedSerials = valuesOf(rows.flatMap((row) => [row.garmentSerial, row.serial]))
   const wantedBatches = valuesOf(rows.flatMap((row) => [row.garmentBatch, row.batchNumber]))
   if (wantedSerials.length > 0) {
+    const zoneOf = await companyZones(db)
     const found = await db.garmentSerial.findMany({
       where: { serial: { in: wantedSerials } },
       select: {
@@ -325,7 +332,7 @@ async function linkOwnersOf(db: Reader, rows: readonly LinkRow[]) {
         shipmentLine: { select: { shipment: { select: { companyId: true, partyId: true, status: true, shippedAt: true, deliveredAt: true } } } }, // FR-1h (N-R2): its days
       },
     })
-    for (const row of found) serials.set(row.serial, { owners: ownersOf(row), batchNumber: row.workOrderSize.workOrder.batchNumber, ownDays: ownDaysOf(row.shipmentLine?.shipment) })
+    for (const row of found) serials.set(row.serial, { owners: ownersOf(row), batchNumber: row.workOrderSize.workOrder.batchNumber, ownDays: ownDaysOf(row.shipmentLine?.shipment, zoneOf) })
   }
   if (wantedBatches.length > 0) {
     for (const order of await db.workOrder.findMany({ where: { batchNumber: { in: wantedBatches } }, select: { ...OWNER_WORK_ORDER, batchNumber: true } })) {
@@ -506,9 +513,10 @@ export async function garmentOf(db: Reader, serial: string | null | undefined): 
     },
   })
   if (!row) return null
+  const zoneOf = await companyZones(db)
   const cell = row.workOrderSize
   const line = row.shipmentLine
-  const shipment = line && LEFT.has(line.shipment.status) ? { ...deliveryOf(line.shipment), salesOrderLineId: line.salesOrderLineId, size: line.size } : null
+  const shipment = line && LEFT.has(line.shipment.status) ? { ...deliveryOf(line.shipment, zoneOf), salesOrderLineId: line.salesOrderLineId, size: line.size } : null
   return {
     serial: row.serial,
     companyId: cell.workOrder.companyId,
@@ -518,7 +526,7 @@ export async function garmentOf(db: Reader, serial: string | null | undefined): 
     partyId: cell.partyId,
     salesOrderLineId: cell.salesOrderLineId,
     salesOrderId: cell.salesOrderLine?.orderId ?? null,
-    madeOn: businessDate(row.createdAt),
+    madeOn: businessDate(row.createdAt, zoneOf(cell.workOrder.companyId)),
     workOrderId: cell.workOrder.id,
     workOrderNumber: cell.workOrder.number,
     batchNumber: cell.workOrder.batchNumber,
@@ -550,8 +558,9 @@ export async function batchOf(db: Reader, batchNumber: string | null | undefined
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: 200,
   })
+  const zoneOf = await companyZones(db)
   const seen = new Map<string, Delivery>()
-  for (const line of lines) if (!seen.has(line.shipment.id)) seen.set(line.shipment.id, deliveryOf(line.shipment))
+  for (const line of lines) if (!seen.has(line.shipment.id)) seen.set(line.shipment.id, deliveryOf(line.shipment, zoneOf))
   return { batchNumber: wanted, companyId: order.companyId, styleId: order.styleId, workOrderId: order.id, workOrderNumber: order.number, deliveries: [...seen.values()], owners: workOrderOwners(order) }
 }
 

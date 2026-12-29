@@ -56,7 +56,7 @@ export function reportsAddressText(address: ReportsAddress): string {
 export { dateOfDay, dayOfDate } from '../../../lib/i18n/picker-day'
 
 /** Today in Rome as YYYY-MM-DD (the API's "today": a period never ends after it). */
-export const romeToday = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: pageTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+export const companyToday = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: pageTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 /** This month so far (the API's default: the monthly stock review). */
 export const thisMonth = (today: string): { from: string; to: string } => ({ from: `${today.slice(0, 7)}-01`, to: today })
