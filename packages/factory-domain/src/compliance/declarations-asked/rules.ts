@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { inWords, said, saidAlways, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { DECLARATION_KINDS, SUBSTANCE_UNITS, type DeclarationKind, type SubstanceUnit } from '../substances/rules'
 
@@ -186,7 +186,7 @@ export function planAsk(input: {
     for (const kind of input.kinds) {
       const base = { partyId, kind, lines }
       if (!party) {
-        groups.push({ ...base, channel: null, outcome: 'SKIP', why: 'Not a party of this company.', openRequest: null })
+        groups.push({ ...base, channel: null, outcome: 'SKIP', why: saidAlways('Not a party of this company.', 'Non è un fornitore di questa società.'), openRequest: null })
         continue
       }
       if (party.refusal) {
@@ -194,7 +194,7 @@ export function planAsk(input: {
         continue
       }
       if (kind === 'REACH_SVHC' && input.svhcListVersionId === null) {
-        groups.push({ ...base, channel: null, outcome: 'SKIP', why: 'No Candidate List version is recorded: record the ECHA list it asks about first.', openRequest: null })
+        groups.push({ ...base, channel: null, outcome: 'SKIP', why: saidAlways('No Candidate List version is recorded: record the ECHA list it asks about first.', 'Non è registrata nessuna versione dell’elenco delle sostanze candidate: prima registra l’elenco ECHA su cui chiedi.'), openRequest: null })
         continue
       }
       const open = input.open.find((request) => request.partyId === partyId && request.kind === kind && (kind !== 'REACH_SVHC' || request.svhcListVersionId === input.svhcListVersionId))
@@ -202,23 +202,23 @@ export function planAsk(input: {
         const ref = { requestId: open.requestId, number: open.number }
         const fresh = lines.filter((line) => !open.itemIds.includes(line.itemId))
         if (open.status === 'ANSWERED') {
-          groups.push({ ...base, channel: null, outcome: 'SKIP', why: `${party.code} answered ${open.number} already: decide it, then ask again.`, openRequest: ref })
+          groups.push({ ...base, channel: null, outcome: 'SKIP', why: said(`${party.code} answered ${open.number} already: decide it, then ask again.`, `${party.code} ha già risposto a ${open.number}: decidi la risposta, poi chiedi di nuovo.`), openRequest: ref })
         } else if (fresh.length === 0) {
-          groups.push({ ...base, channel: null, outcome: 'SKIP', why: `Already asked in ${open.number} (due, not answered yet).`, openRequest: ref })
+          groups.push({ ...base, channel: null, outcome: 'SKIP', why: said(`Already asked in ${open.number} (due, not answered yet).`, `Già chiesto in ${open.number}: aspetta la risposta.`), openRequest: ref })
         } else if (open.lines + fresh.length > DECLARATION_LIMITS.lines) {
-          groups.push({ ...base, lines: fresh, channel: null, outcome: 'SKIP', why: `${open.number} would hold more than ${DECLARATION_LIMITS.lines} lines.`, openRequest: ref })
+          groups.push({ ...base, lines: fresh, channel: null, outcome: 'SKIP', why: said(`${open.number} would hold more than ${DECLARATION_LIMITS.lines} lines.`, `${open.number} avrebbe più di ${DECLARATION_LIMITS.lines} righe.`), openRequest: ref })
         } else {
-          groups.push({ ...base, lines: fresh, channel: null, outcome: 'ADD', why: `Added to ${open.number}, which waits for its answer.`, openRequest: ref })
+          groups.push({ ...base, lines: fresh, channel: null, outcome: 'ADD', why: said(`Added to ${open.number}, which waits for its answer.`, `Aggiunto a ${open.number}, che aspetta la risposta.`), openRequest: ref })
         }
         continue
       }
       if (lines.length > DECLARATION_LIMITS.lines) {
-        groups.push({ ...base, channel: null, outcome: 'SKIP', why: `At most ${DECLARATION_LIMITS.lines} materials in one request.`, openRequest: null })
+        groups.push({ ...base, channel: null, outcome: 'SKIP', why: said(`At most ${DECLARATION_LIMITS.lines} materials in one request.`, `In una richiesta al massimo ${DECLARATION_LIMITS.lines} materiali.`), openRequest: null })
         continue
       }
       const channel: AskChannel = input.channel ?? (party.portalOn ? 'PORTAL' : 'OFFICE')
       if (channel === 'PORTAL' && !party.portalOn) {
-        groups.push({ ...base, channel, outcome: 'SKIP', why: `${party.code}'s portal is off: ask by e-mail (OFFICE), or switch its portal on first.`, openRequest: null })
+        groups.push({ ...base, channel, outcome: 'SKIP', why: said(`${party.code}'s portal is off: ask by e-mail (OFFICE), or switch its portal on first.`, `Il portale di ${party.code} è spento: chiedi per e-mail, o prima accendi il suo portale.`), openRequest: null })
         continue
       }
       groups.push({ ...base, channel, outcome: 'SEND', why: null, openRequest: null })

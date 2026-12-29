@@ -166,7 +166,7 @@ export function certificateProblems(fields: CertificateFields): Issue[] {
     if (daysBetween(fields.validFrom, fields.validTo) <= 0) {
       problems.push({ path: 'validTo', ...inWords('The last valid day comes after the first.', 'L’ultimo giorno viene dopo il primo.') })
     } else if (daysBetween(addYears(fields.validFrom, MAX_VALIDITY_YEARS), fields.validTo) > 0) {
-      problems.push({ path: 'validTo', ...inWords(`An EU type-examination certificate is valid for at most ${MAX_VALIDITY_YEARS} years (Reg. (EU) 2016/425 Annex V): the last day can be ${addYears(fields.validFrom, MAX_VALIDITY_YEARS)} at the latest.`, `Un certificato di esame UE del tipo vale al massimo ${MAX_VALIDITY_YEARS} anni: l’ultimo giorno può essere il ${addYears(fields.validFrom, MAX_VALIDITY_YEARS)}.`) })
+      problems.push({ path: 'validTo', ...inWords(`An EU type-examination certificate is valid for at most ${MAX_VALIDITY_YEARS} years (Reg. (EU) 2016/425 Annex V): the last day can be ${addYears(fields.validFrom, MAX_VALIDITY_YEARS)} at the latest.`, `Un certificato di esame UE del tipo vale al massimo ${MAX_VALIDITY_YEARS} anni (regolamento (UE) 2016/425, allegato V): l’ultimo giorno può essere il ${addYears(fields.validFrom, MAX_VALIDITY_YEARS)}.`) })
     }
   }
   return problems

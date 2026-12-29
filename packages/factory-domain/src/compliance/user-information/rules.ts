@@ -230,13 +230,13 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
   const styleSource = source('STYLE', 'Style', style.id)
 
   if (style.protectionSaid === false) blocking.push({ code: 'NOT_SAID', point: null, ...inWords(`Nobody said yet if ${style.code} protects its rider: say it on the product's page first.`, `Nessuno ha ancora detto se ${style.code} protegge chi lo porta: prima scrivilo sulla pagina del prodotto.`) })
-  else if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, ...inWords(`Style ${style.code} is not PPE: it has no PPE user information (Annex II 1.4).`, `Il modello ${style.code} non è un DPI: non ha una nota informativa.`) })
+  else if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, ...inWords(`Style ${style.code} is not PPE: it has no PPE user information (Annex II 1.4).`, `Il modello ${style.code} non è un DPI: non ha una nota informativa (allegato II, 1.4).`) })
   if (!declaration.revision) blocking.push({ code: 'NO_REVISION', point: null, ...inWords(`Style ${style.code} has no version to write the user information of.`, `Il modello ${style.code} non ha una versione di cui scrivere la nota informativa.`) })
   if (!declaration.maker) {
     blocking.push({
       code: 'NO_MAKER',
       point: 'maker',
-      ...inWords(`The manufacturer of ${style.code} is not known: add a MANUFACTURER row in Rules & markets › Operators, or give the company or brand its registered address (Annex II 1.4).`, `Non si sa chi è il fabbricante di ${style.code}: aggiungilo in Regole e mercati › Operatori, o dai alla società o al marchio la sua sede legale.`),
+      ...inWords(`The manufacturer of ${style.code} is not known: add a MANUFACTURER row in Rules & markets › Operators, or give the company or brand its registered address (Annex II 1.4).`, `Non si sa chi è il fabbricante di ${style.code}: aggiungilo in Regole e mercati › Operatori, o dai alla società o al marchio la sua sede legale (allegato II, 1.4).`),
     })
   }
   const certified = category === 'CATEGORY_II' || category === 'CATEGORY_III'
@@ -393,7 +393,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
       },
     )
     if (facts.placements.length === 0 && motorcycleGarment && ppeClass && ppeClass.value !== 'B') {
-      warnings.push({ code: 'NO_PROTECTORS', point: 'protectors', ...inWords(`Class ${ppeClass.value} of EN 17092 holds with its impact protectors, and version ${declaration.revision.revision} places none: record them in Products › Styles › Sizes › Protectors.`, `La classe ${ppeClass.value} della EN 17092 vale con le protezioni, e la versione ${declaration.revision.revision} non ne ha: scrivile in Prodotti › Modelli › Taglie › Protezioni.`) })
+      warnings.push({ code: 'NO_PROTECTORS', point: 'protectors', ...inWords(`Class ${ppeClass.value} of EN 17092 holds with its impact protectors, and version ${declaration.revision.revision} places none: record them in Products › Styles › Sizes › Protectors.`, `La classe ${ppeClass.value} della EN 17092 vale con le protezioni contro gli urti, e la versione ${declaration.revision.revision} non ne ha: scrivile in Prodotti › Modelli › Taglie › Protezioni.`) })
     }
   }
   for (const finding of facts.placementFindings) warnings.push({ code: `PLACEMENT_${finding.code}`, point: 'protectors', message: finding.message })
@@ -404,7 +404,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
     warnings.push({
       code: 'SPARE_NOT_CERTIFIED',
       point: 'spares',
-      ...inWords(`${entry.placed ? 'Protector' : 'Alternate protector'} ${entry.code} has no certificate valid today for the standard and level of the ${entry.zones.join(', ')}: it is not listed as a spare.`, `La protezione ${entry.code} non ha un certificato valido oggi per la norma e il livello di ${entry.zones.join(', ')}: non è scritta tra i ricambi.`),
+      ...inWords(`${entry.placed ? 'Protector' : 'Alternate protector'} ${entry.code} has no certificate valid today for the standard and level of the ${entry.zones.join(', ')}: it is not listed as a spare.`, `La protezione ${entry.placed ? '' : 'alternativa '}${entry.code} non ha un certificato valido oggi per la norma e il livello di ${entry.zones.join(', ')}: non è scritta tra i ricambi.`),
     })
   }
   if (declaration.revision && facts.placements.length > 0) {
@@ -469,7 +469,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
       const certificate = declaration.certificate
       const certificateSource = source('CERTIFICATE', 'Certificate', certificate.id)
       const bodySource = certificate.bodyId ? source('NOTIFIED_BODY', 'NotifiedBody', certificate.bodyId) : certificateSource
-      if (!facts.bodyAddress) warnings.push({ code: 'NO_BODY_ADDRESS', point: 'notifiedBody', ...inWords(`The notified body ${certificate.bodyName} (${certificate.bodyNumber}) has no address in the register: Annex II 1.4(j) asks for it.`, `L’organismo notificato ${certificate.bodyName} (${certificate.bodyNumber}) non ha un indirizzo nel registro: nella nota informativa serve.`) })
+      if (!facts.bodyAddress) warnings.push({ code: 'NO_BODY_ADDRESS', point: 'notifiedBody', ...inWords(`The notified body ${certificate.bodyName} (${certificate.bodyNumber}) has no address in the register: Annex II 1.4(j) asks for it.`, `L’organismo notificato ${certificate.bodyName} (${certificate.bodyNumber}) non ha un indirizzo nel registro: lo chiede l’allegato II, 1.4(j).`) })
       put(
         'notifiedBody',
         certificateSource,
