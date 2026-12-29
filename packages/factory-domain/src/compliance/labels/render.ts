@@ -538,13 +538,13 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
         for (const { language, fibres } of unnamed) {
           warnings.push({
             path: `composition/${language}`,
-            message: `The fibres are not on the label in ${language.toUpperCase()}: the official name of ${fibres.join(', ')} in that language is not on file here. A country asks for its own language (Reg. (EU) 1007/2011 art. 16(3)): type the part and its fibres by hand in it too${byHand.length > 0 ? ', if no part typed by hand says it already' : ''}.`,
+            ...inWords(`The fibres are not on the label in ${language.toUpperCase()}: the official name of ${fibres.join(', ')} in that language is not on file here. A country asks for its own language (Reg. (EU) 1007/2011 art. 16(3)): type the part and its fibres by hand in it too${byHand.length > 0 ? ', if no part typed by hand says it already' : ''}.`, `Le fibre non sono sull’etichetta in ${language.toUpperCase()}: qui manca il nome ufficiale di ${fibres.join(', ')} in quella lingua. Un paese chiede la sua lingua (Reg. (UE) 1007/2011 art. 16(3)): scrivi a mano la parte e le sue fibre anche in quella lingua${byHand.length > 0 ? ', se nessuna parte scritta a mano la dice già' : ''}.`),
           })
         }
         if (byHand.length > 0) {
           warnings.push({
             path: 'composition',
-            message: `These parts stand on the label as they were typed: ${byHand.join(', ')}. Look yourself that they say their fibres in ${template.languages.map((language) => language.toUpperCase()).join(', ')} (Reg. (EU) 1007/2011 art. 16(3)).`,
+            ...inWords(`These parts stand on the label as they were typed: ${byHand.join(', ')}. Look yourself that they say their fibres in ${template.languages.map((language) => language.toUpperCase()).join(', ')} (Reg. (EU) 1007/2011 art. 16(3)).`, `Queste parti stanno sull’etichetta come sono state scritte: ${byHand.join(', ')}. Controlla tu che dicano le fibre in ${template.languages.map((language) => language.toUpperCase()).join(', ')} (Reg. (UE) 1007/2011 art. 16(3)).`),
           })
         }
         add({
@@ -716,7 +716,7 @@ export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'lay
 const heightFor = (template: LabelTemplateFacts, fit: ReturnType<typeof fitOf>): string => mmText(hundredthsOf(fit.fit!.neededMm)! + 2 * LAYOUT_PRESETS[template.layout.preset].margin)
 const tooShort = (template: LabelTemplateFacts, neededMm: string): Issue => ({
   path: 'heightMm',
-  message: `This label is too short to say its fibres and the measures of the body in each language (${template.languages.join(', ')}): it says them once, as before. A country asks for its own language (Reg. (EU) 1007/2011 art. 16(3)): make a new version, at least ${neededMm} mm high.`,
+  ...inWords(`This label is too short to say its fibres and the measures of the body in each language (${template.languages.join(', ')}): it says them once, as before. A country asks for its own language (Reg. (EU) 1007/2011 art. 16(3)): make a new version, at least ${neededMm} mm high.`, `Questa etichetta è troppo bassa per dire le fibre e le misure del corpo in ogni lingua (${template.languages.join(', ')}): le dice una volta sola, come prima. Un paese chiede la sua lingua (Reg. (UE) 1007/2011 art. 16(3)): fai una nuova versione, alta almeno ${neededMm} mm.`),
 })
 
 /**

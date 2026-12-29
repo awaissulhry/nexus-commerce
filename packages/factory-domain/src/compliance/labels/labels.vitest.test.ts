@@ -337,7 +337,7 @@ describe('the rendered label of a cell, with the source of each value', () => {
     expect(paths(activationProblems(inUse, STYLE, '2026-12-29'))).not.toContain('heightMm')
     expect(paths(activationProblems({ ...inUse, status: 'DRAFT' }, STYLE, '2026-12-29'))).toContain('heightMm')
     // It is told on its page, whoever prints; a taller one, and one that is not in use yet, are not.
-    expect(roomWarning(inUse, STYLE, '2026-12-29')).toMatchObject({ path: 'heightMm', message: expect.stringContaining('at least') })
+    expect(roomWarning(inUse, STYLE, '2026-12-29')).toMatchObject({ path: 'heightMm', message: expect.stringContaining('at least'), words: { it: expect.stringMatching(/^Questa etichetta è troppo bassa .* alta almeno \d+\.\d{2} mm\.$/) } })
     expect(roomWarning({ ...inUse, heightMm: '120.00' }, STYLE, '2026-12-29')).toBeNull()
     expect(roomWarning({ ...inUse, status: 'DRAFT' }, STYLE, '2026-12-29')).toBeNull()
     // Too short also for what it said before: it is refused, as it was.
