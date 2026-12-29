@@ -810,7 +810,13 @@
       "pastTitle": "{day} è nel passato.",
       "pastBody": "L’ordine dirà subito “In ritardo”, e il cliente vede questa data. Scrivi perché, poi salvala comunque.",
       "farTitle": "{day} è a più di due anni da oggi.",
-      "farBody": "Il cliente vede questa data. Controllala, o salvala comunque."
+      "farBody": "Il cliente vede questa data. Controllala, o salvala comunque.",
+      "which": "Quali partono in questo giorno? Con più consegne, lascia solo le loro righe.",
+      "ownDay": "ora {day}",
+      "after_one": "{count} consegna:",
+      "after_other": "{count} consegne:",
+      "onDay": "{pieces} il {day}",
+      "noDay": "{pieces} senza data"
     },
     "money": {
       "takingOut": "Il pagamento viene tolto…",

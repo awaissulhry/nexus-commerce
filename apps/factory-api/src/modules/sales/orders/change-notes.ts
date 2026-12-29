@@ -104,7 +104,7 @@ export type Speaker =
   | { readonly kind: 'AMENDED'; readonly amendmentId: string }
   | { readonly kind: 'LINES'; readonly change: 'CLOSED' | 'REOPENED'; readonly lineIds: readonly string[] }
   | { readonly kind: 'CANCELLED' }
-  | { readonly kind: 'PROMISE'; readonly from: string | null; readonly to: string }
+  | { readonly kind: 'PROMISE'; readonly from: string | null; readonly to: string; /** Some of the order only: how many pieces. */ readonly pieces?: number }
   | { readonly kind: 'WORK_ORDER_CHANGE'; readonly changeId: string }
   | { readonly kind: 'HOLD'; readonly holdId: string; readonly placed: boolean }
   | { readonly kind: 'ECO'; readonly changeOrderId: string }
@@ -132,6 +132,14 @@ export const changeNotesKey = (correlationId: string, orderId: string): string =
 /** A request of the order decided (answered or withdrawn) in the command of that instant: then it speaks for the order. */
 async function requestDecidedAt(db: Reader, orderId: string, at: Date): Promise<boolean> {
   return (await db.orderChangeRequest.count({ where: { orderId, OR: [{ answeredAt: at }, { withdrawnAt: at }] } })) > 0
+}
+
+/** The pieces of the lines a new day is for; nothing: the whole order, which needs no number. */
+async function piecesOf(db: Reader, orderId: string, lineIds: unknown): Promise<{ pieces?: number }> {
+  const ids = Array.isArray(lineIds) ? lineIds.filter((id): id is string => typeof id === 'string') : []
+  if (ids.length === 0) return {}
+  const pieces = (await db.salesOrderLine.aggregate({ where: { orderId, id: { in: ids } }, _sum: { quantity: true } }))._sum.quantity ?? 0
+  return pieces > 0 ? { pieces } : {}
 }
 
 /** The orders whose own lines a work order makes (a mixed one may make several customers' orders). */
@@ -179,7 +187,7 @@ export async function spokenOf(db: Reader, event: Envelope): Promise<Spoken[]> {
     case 'sales_order.promise_changed':
       if (!orderId || typeof payload.promiseDate !== 'string' || (await requestDecidedAt(db, orderId, at))) return []
       if ((await db.salesOrderAmendment.count({ where: { orderId, requestId: event.correlationId } })) > 0) return []
-      return [{ orderId, speaker: { kind: 'PROMISE', from: typeof payload.previous === 'string' ? payload.previous : null, to: payload.promiseDate } }]
+      return [{ orderId, speaker: { kind: 'PROMISE', from: typeof payload.previous === 'string' ? payload.previous : null, to: payload.promiseDate, ...(await piecesOf(db, orderId, payload.lineIds)) } }]
     case 'work_order_change.applied':
     case 'work_order_change.declined': {
       const changeId = typeof payload.changeId === 'string' ? payload.changeId : null
@@ -484,7 +492,7 @@ async function compose(tools: CommandTools, tenantId: string, order: OrderFacts,
       return { head: { kind: 'CHANGED', by: await nameOf(tx, actor) }, causedById: actor, asked: null, answer: null, done, next, floor, closes, requestId: null }
     }
     case 'PROMISE': {
-      done.push({ kind: 'PROMISE', from: speaker.from, to: speaker.to })
+      done.push({ kind: 'PROMISE', from: speaker.from, to: speaker.to, ...(speaker.pieces ? { pieces: speaker.pieces } : {}) })
       const actor = await auditActorOf(tx, order.id, correlationId, at)
       return { head: { kind: 'CHANGED', by: await nameOf(tx, actor) }, causedById: actor, asked: null, answer: null, done, next, floor, closes, requestId: null }
     }

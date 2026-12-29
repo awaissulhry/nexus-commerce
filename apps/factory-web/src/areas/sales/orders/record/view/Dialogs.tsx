@@ -22,6 +22,7 @@ import { RequestedDateDialog } from './RequestedDateDialog' // F-OO-144
 import { OrderNoteDialog } from './OrderNoteDialog' // F-OO-210
 import { CustomerRefDialog, ShipToDialog } from './OrderFactsDialogs' // F-OL-04: Order facts' Customer PO and Ship to windows
 import { StageHandDialogs } from './overview/StageByHandDialog' // F-SC-W2: the stage set by hand — one dialog for Overview and Production
+import { isWholeOrder, ownDayOf, promiseDaysOf, promisedLines, sameDayFor, tickedAtFirst } from '../promise-days'
 import { followUpOf } from '../overview/dates' // F-OO-143: the promise dialog opened by Decide… names the customer's refusal
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-41 step 5: the customer's short name, the ONE rule
 // F-OO-142 (order overview §4.3; B-OO-009): the reason list — what the customer reads, in Italian and English; the office's own note.
@@ -175,16 +176,19 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
   const linesAllowed = linePromisesAllowed(order)
   // F-OL-04: a line's ⋯ "Ready-by date…" opens the dialog on that line (Chosen lines, it ticked).
   const asked = model.dialog?.kind === 'promise' ? (model.dialog.lineIds ?? null) : null
-  const [scope, setScope] = useState<'order' | 'lines'>(model.draft?.scope ?? (asked && asked.length > 0 ? 'lines' : 'order'))
-  const [date, setDate] = useState(model.draft?.date ?? (model.flow ? (order.promiseDate ?? '') : '')) // owr-s2-4 (M-46): the design's field starts on the promise
+  // On the real page the lines always stand in the window when there are several: which of them are ticked says whether it is the order's day.
+  const byTicks = !!model.flow && linesAllowed && promisedLines(order).length > 1
+  const [picked, setScope] = useState<'order' | 'lines'>(model.draft?.scope ?? (asked && asked.length > 0 ? 'lines' : 'order'))
+  const [date, setDate] = useState(model.draft?.date ?? (model.flow ? (order.lines.find((line) => line.id === asked?.[0])?.promiseDate ?? order.promiseDate ?? '') : '')) // owr-s2-4 (M-46): the design's field starts on the promise
   // F-OO-142: why is picked from the curated reasons (the customer reads its words); the note is the office's own.
   const draftCode = model.draft?.reasonCode
   const [reasonCode, setReasonCode] = useState<string>(isPromiseReasonCode(draftCode) ? draftCode : '')
   const [note, setNote] = useState(model.draft?.reason ?? '')
-  const [lineIds, setLineIds] = useState<string[]>(model.draft?.lineIds ?? (asked ? [...asked] : [])) // F-OL-04
+  const [lineIds, setLineIds] = useState<string[]>(model.draft?.lineIds ?? (byTicks ? tickedAtFirst(order, asked) : asked ? [...asked] : [])) // F-OL-04
+  const scope = !byTicks ? picked : isWholeOrder(order, lineIds) ? 'order' : 'lines'
   const [tried, setTried] = useState(false) // owr-s2-16: Save pressed with something to fix (the design's window opens calm)
   // F-PT-201 (B9): a charge line (FEE) has no date: it is never offered as a line to promise.
-  const promiseLines = order.lines.filter((line) => line.kind !== 'FEE')
+  const promiseLines = promisedLines(order)
   // owr-s4-f7 (OFFICE-ORDERS row 33): on the design face a past day warns (it is no problem here): promiseOddOf below.
   const problems = promiseProblems({ date, reasonCode, today: model.today, current: order.promiseDate, lineIds, allLines: scope === 'order', pastWarns: !!model.flow })
   const firstProblem = problems.date ?? problems.lines ?? problems.reasonCode ?? null
@@ -215,7 +219,9 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
   const whyNeeded = warnOn && odd === 'past'
   const whyHeld = whyNeeded && note.trim().length < PROMISE_ANYWAY_WHY_MIN
   // owr-s4-f7c (the last walk; P rec.js promiseSet `to === o.promised`): the same day closes the window — nothing to save, no words.
-  const sameDay = problems.date === PROMISE_SAME_DAY
+  const sameDay = problems.date === PROMISE_SAME_DAY || (scope === 'lines' && !problems.date && sameDayFor(order, lineIds, date))
+  // What it will be: said before the press, when the pieces come on more than one day.
+  const after = !byTicks || problems.date || lineIds.length === 0 ? [] : promiseDaysOf({ promiseDate: scope === 'order' ? date : order.promiseDate, lines: order.lines.map((line) => (scope === 'lines' && lineIds.includes(line.id) ? { ...line, promiseDate: date } : line)) })
   const flowGo = () => {
     if (sameDay && !problems.lines && !problems.reasonCode) return actions?.onDialog?.(null)
     if (firstProblem) return setTried(true)
@@ -257,17 +263,20 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
         >
           <DialogProblem model={model} />
           {followUp && <Banner tone="warning" title={t(scope === 'lines' ? 'dates.refusedDialogLines' : 'dates.refusedDialog', { customer: order.party ? customerNameOf(order.party) : '', current: promised })} />}
-          {scope === 'lines' && (
+          {(byTicks || scope === 'lines') && (
             <fieldset className="fw-so-choices">
-              <legend className="fw-so-legend">{t('promise.lines')}</legend>
-              {promiseLines.map((line) => (
-                <Checkbox
-                  key={line.id}
-                  checked={lineIds.includes(line.id)}
-                  onChange={(event) => setLineIds((current) => (event.target.checked ? [...current, line.id] : current.filter((id) => id !== line.id)))}
-                  label={`${line.style?.code ?? '—'} · ${line.colourway ? `${line.colourway.code} ${line.colourway.name}` : '—'} (${t('list.units', { count: line.quantity })})`}
-                />
-              ))}
+              <legend className="fw-so-legend">{byTicks ? f('owr.promise.which') : t('promise.lines')}</legend>
+              {promiseLines.map((line) => {
+                const own = ownDayOf(order, line)
+                return (
+                  <Checkbox
+                    key={line.id}
+                    checked={lineIds.includes(line.id)}
+                    onChange={(event) => setLineIds((current) => (event.target.checked ? [...current, line.id] : current.filter((id) => id !== line.id)))}
+                    label={[line.style?.name.trim() || line.style?.code || line.description?.trim() || '—', line.colourway?.name || line.colourway?.code, line.sizes.map((size) => size.size).filter(Boolean).join(', '), t('list.units', { count: line.quantity }), own ? f('owr.promise.ownDay', { day: formatDate(dayInstant(own), { locale }) }) : null].filter(Boolean).join(' · ')}
+                  />
+                )
+              })}
               {problems.lines && <p className="fw-so-hint">{t(problems.lines)}</p>}
             </fieldset>
           )}
@@ -287,6 +296,11 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
               {f(odd === 'past' ? 'owr.promise.pastBody' : 'owr.promise.farBody')}
             </Banner>
           ) : null}
+          {after.length > 1 && (
+            <p className="fw-so-hint" role="status">
+              <b>{f('owr.promise.after', { count: after.length })}</b> {after.map((one) => f(one.day ? 'owr.promise.onDay' : 'owr.promise.noDay', { pieces: t('list.units', { count: one.pieces }), ...(one.day ? { day: formatDate(dayInstant(one.day), { locale }) } : {}) })).join(' · ')}
+            </p>
+          )}
           <p className="fw-so-hint">{f('owr.promise.sees')}</p>
         </form>
       </Modal>
