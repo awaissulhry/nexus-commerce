@@ -26,6 +26,7 @@ import { fanOut } from '../notifications/fan-out'
 import { systemContext } from '../outbox/system'
 import { fireDueTimers } from '../timers/fire'
 import { alertsRecheckHandler, evaluateKind, runAlertEvaluation } from './engine'
+import { alertRecipients } from './routes/recipients'
 
 /**
  * Exception rules, stored alerts and date timers (B-W2a-33; ANA-036, PLT-100) on the local stack: a throwaway PostgreSQL 17
@@ -418,6 +419,51 @@ describe('Today (include=ALERTS)', () => {
     // A Today row of an alert takes none of Today's own verbs (the alert has its own).
     const verb = await call('planner', 'POST', `/home/today/rows/${encodeURIComponent(row.key)}/snooze`, { condition: row.condition, version: 0, until: null })
     expect([verb.status, issuePaths(verb.body)]).toEqual([409, ['action/NOT_AN_ALERT']])
+  })
+})
+
+describe('a rule whose role nobody holds at the place tells the Owners', () => {
+  const rowOf = async (person: Person) => ((await ok(person, 'GET', '/home/today?limit=200&include=ALERTS')).items as Json[]).find((item) => item.kind === 'RULE_ALERT' && item.record.label === 'SEED-SO-0002')
+  const forMe = async (person: Person) => ((await ok(person, 'GET', '/alerts?tile=OPEN_FOR_ME')).items as Json[]).map((item) => item.record.label)
+  const told = async () => {
+    const alert = await h.database.withScope({ audience: 'office', tenantId: T, actorId: PEOPLE.owner }, (client) => client.alert.findFirstOrThrow({ where: { recordId: ids.so2, ruleKind: 'ORDER_LATE_RISK' }, select: { ruleId: true, recordType: true, recordId: true, companyId: true, siteId: true, partyId: true, facts: true, rule: { select: { recipientRoleId: true } } } }))
+    return h.database.withScope({ audience: 'office', tenantId: T, actorId: PEOPLE.owner }, async (client) => [...(await alertRecipients(client as never, alert, at, 50)).people])
+  }
+
+  it('while somebody holds it the Owner hears nothing; without them the Owner does, on Today, in the list and by the bell; the next one takes it over', async () => {
+    expect([await rowOf('owner'), await told()]).toEqual([undefined, [PEOPLE.planner]])
+    expect(await forMe('owner')).not.toContain('SEED-SO-0002')
+    const owners = (await admin<{ id: string }>(`SELECT DISTINCT a."userId" AS id FROM "RoleAssignment" a JOIN "Role" r ON r.id = a."roleId" JOIN "User" u ON u.id = a."userId" WHERE a."tenantId" = $1 AND r.key = 'owner' AND a."endedAt" IS NULL AND u.status = 'ACTIVE'`, [T])).map((row) => row.id).sort()
+    expect(owners).toContain(PEOPLE.owner)
+    // The planner leaves. The other one plans company B alone: no help at this place.
+    await force(`UPDATE "RoleAssignment" SET "endedAt" = now() WHERE "userId" = $1`, [PEOPLE.planner])
+    try {
+      expect(await rowOf('owner')).toMatchObject({ category: 'ALERT', words: { why: { key: 'why.RULE_ALERT.standIn', params: { forRole: 'Planner' } } } })
+      expect(await forMe('owner')).toContain('SEED-SO-0002')
+      const list = await ok('owner', 'GET', '/alerts?limit=200')
+      expect((list.tiles as Json[]).find((entry) => entry.tile === 'OPEN_FOR_ME')!.count).toBe((await forMe('owner')).length)
+      expect((await told()).sort()).toEqual(owners)
+      expect([await rowOf('outsider'), await rowOf('finance')]).toEqual([undefined, undefined])
+      // Invited is not there yet: nobody would read it.
+      await force(`UPDATE "RoleAssignment" SET "endedAt" = NULL WHERE "userId" = $1`, [PEOPLE.planner])
+      await force(`UPDATE "User" SET status = 'INVITED' WHERE id = $1`, [PEOPLE.planner])
+      expect((await told()).sort()).toEqual(owners)
+      expect((await rowOf('owner'))?.words.why.key).toBe('why.RULE_ALERT.standIn')
+    } finally {
+      await force(`UPDATE "RoleAssignment" SET "endedAt" = NULL WHERE "userId" = $1`, [PEOPLE.planner])
+      await force(`UPDATE "User" SET status = 'ACTIVE' WHERE id = $1`, [PEOPLE.planner])
+    }
+    expect([await rowOf('owner'), await told()]).toEqual([undefined, [PEOPLE.planner]])
+  })
+
+  it('a rule that names no role still tells nobody', async () => {
+    const rule = await ruleOf('ORDER_LATE_RISK')
+    await force(`UPDATE "AlertRule" SET "recipientRoleId" = NULL WHERE id = $1`, [rule.id])
+    try {
+      expect([await rowOf('owner'), await told()]).toEqual([undefined, []])
+    } finally {
+      await force(`UPDATE "AlertRule" SET "recipientRoleId" = $2 WHERE id = $1`, [rule.id, rule.recipientRoleId])
+    }
   })
 })
 
