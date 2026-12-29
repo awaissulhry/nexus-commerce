@@ -227,6 +227,7 @@ const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/write-refusals': [['money', '']],
   '/ebay-ads/ad-groups/:id': [['none', 'nothing']],
   '/ebay-ads/automation/executions': [['none', '']],
+  '/ebay-ads/automation/proposals/:id/rollback': [['money', 'over']],
   '/ebay-ads/automation/rules/:id': [['none', 'nothing']],
   '/ebay-ads/automation/rules/:id/versions': [['none', 'nothing']],
   '/ebay-ads/automation/rules/templates': [['none', '']],
@@ -280,6 +281,8 @@ async function fillOlder(c: any): Promise<void> {
   await c.amazonAdsDailyPerformance.updateMany({ data: { reportRunId: 'run' } })
   await c.importJob.create({ data: { id: 'sheet', jobName: 'Test sheet', filename: 'sheet.xlsx', fileKind: 'xlsx', targetEntity: 'adsBulksheet', status: 'PENDING_PREVIEW', totalRows: 0 } })
   await c.adsConsoleImport.create({ data: { id: 'file', fileName: 'report.csv', fileSize: 10, status: 'COMMITTED', costCents: 71_317n, salesCents: 42_731n, errors: [{ line: 3, field: 'Total cost', value: '€713.17x', message: 'Not a number' }] } })
+  // A yes that took a rate down; "Take back" would put it over what a sale leaves now.
+  await c.ebayAdsProposal.create({ data: { id: 'over', kind: 'adjust_ad_rate', proposedKey: 'adjust_ad_rate:1001', status: 'APPLIED', decidedAt: ago(1), entityRef: { campaignId: 'rates', listingId: '1001', marketplace: 'EBAY_IT' }, proposedAction: { from: '12.7%', to: '8%', inverse: { type: 'set_rate', ratePct: 12.7 } }, reasoning: {}, appliedResult: { ok: true, did: { rates: { 1001: { was: 12.7, set: 8 } } } } } })
   await c.ebayCampaignAutomationPolicy.create({ data: { campaignId: 'keys', rateCapPct: '12.70', rateFloorPct: '2.10', bidCapCents: 5_009 } })
 }
 const A = 'ads_money_rights_older', FILES = ['advertising', 'advertising-intel', 'keyword-actions', 'ebay-ads', 'advertising-strategy', 'advertising-playbook'] as const

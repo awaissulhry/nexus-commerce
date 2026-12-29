@@ -2,7 +2,7 @@
  * eBay ad rates over what a sale leaves for ads (PGlite, production schema; eBay's Marketing API is a recorder, nothing leaves the
  * test). A rate that goes down always goes through, also while it is still over the limit; one that goes up over it does not.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, aroundAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -13,6 +13,10 @@ const gate = vi.hoisted(() => ({ mode: 'live' as 'live' | 'sandbox' }))
 vi.mock('./marketing-write-gate.js', async (original) => ({ ...await original<object>(), checkMarketingWriteGate: vi.fn(() => ({ allowed: true, mode: gate.mode })) }))
 
 import { setAdRates } from './ebay-ads-write.service.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+/** In a business, as on the live site: the same with business profiles on and off. */
+aroundAll((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 const db = () => database.client as any
 const ctx = { actorUserId: 'user:test' }

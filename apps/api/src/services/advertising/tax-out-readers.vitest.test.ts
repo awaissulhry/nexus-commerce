@@ -6,7 +6,7 @@
  *   held  not proven, or no tax rate: the number of today, also with the switch on
  *   kept  the stored rows keep their meaning: rules and shared budgets read them
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, aroundAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -29,6 +29,10 @@ import { limitAnswer, limitAcosOf, limitsOf } from './money-pages/shared.js'
 import { amazonPlaces } from './places/amazon.js'
 import { howOf } from './products/pure.js'
 import { addProfit, profitShown } from './profit-shown.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+/** In a business, as on the live site: the same with business profiles on and off. */
+aroundAll((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 const db = () => database.client as any
 const day = (ago: number) => new Date(new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10) + 'T00:00:00Z')

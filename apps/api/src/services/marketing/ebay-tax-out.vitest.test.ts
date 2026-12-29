@@ -9,7 +9,7 @@
  *   rate      a person sets another tax rate for the country: the limits follow with a line in the log, a rate goes up in steps too
  *   waiting   before the first run after the migration each page counts the second number itself
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, aroundAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -35,6 +35,10 @@ import { overAfter } from './ebay-take-back.js'
 import { followTaxRates } from '../advertising/tax-switch.service.js'
 import { moveTaxRates } from '../ads-core/tax-rate-moves.js'
 import { decideProposals, evaluateEbayAdsRules, rollbackProposal, stepForTax, type RuleAction, type RuleTrigger } from './ebay-ads-automation.service.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+/** In a business, as on the live site: the same with business profiles on and off. */
+aroundAll((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 const db = () => database.client as any
 const row = (itemId = 'lamp', marketplace = 'IT') => db().ebayListingEconomics.findFirst({ where: { itemId, marketplace } })

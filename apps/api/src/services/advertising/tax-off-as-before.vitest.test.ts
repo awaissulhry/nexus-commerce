@@ -9,7 +9,7 @@
  *   places    the sums of the places: added up, one digit
  *   engines   the mean of the single limits, a loss counted as 0: campaigns, ad groups, the brain
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, aroundAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -24,6 +24,10 @@ import type { ManagerPlace } from './manager/scope.js'
 import { limitAnswer, limitsOf } from './money-pages/shared.js'
 import { amazonPlaces } from './places/amazon.js'
 import { daysOf, summarize, type PlaceRow } from './places/sums.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+/** In a business, as on the live site: the same with business profiles on and off. */
+aroundAll((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 const db = () => database.client as any
 const day = (ago: number) => new Date(`${new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10)}T00:00:00Z`), iso = (d: Date) => d.toISOString().slice(0, 10)

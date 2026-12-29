@@ -9,12 +9,12 @@
  *   log      each press once, with who and when; a second press of the same writes nothing
  */
 import Fastify, { type FastifyInstance } from 'fastify'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, aroundAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import type { AdsTaxLook, AdsTaxLookAnswer, AdsTaxPressed, AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
-import { LEGACY_WORKSPACE_ID } from '../lib/workspace-context.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 const broken = vi.hoisted(() => ({ table: null as string | null }))
@@ -27,6 +27,9 @@ import { rebuildEbayListingEconomics } from '../services/ads-core/ebay-margin.js
 import { listControlChanges } from '../services/advertising/ads-control-changes.service.js'
 import { breakevenByProduct } from '../services/advertising/ads-target-acos.service.js'
 import advertisingTaxSwitchRoutes from './advertising-tax-switch.routes.js'
+
+/** In a business, as on the live site: the same with business profiles on and off. */
+aroundAll((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 const db = () => database.client as any
 const proven = PROVEN_AD_SALES as Record<string, 'without_tax' | 'with_tax'>

@@ -1,5 +1,5 @@
 /** The nightly rebuild of what a sale leaves for ads on eBay (PGlite, production schema). */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, aroundAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -13,6 +13,10 @@ vi.mock('../../db.js', () => ({
   }),
 }))
 import { knownCostCents, rebuildEbayListingEconomics } from './ebay-margin.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+/** In a business, as on the live site: the same with business profiles on and off. */
+aroundAll((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 const db = () => database.client as any
 const product = (id: string, o: object = {}) => db().product.create({ data: { id, sku: id.toUpperCase(), name: id, basePrice: 100, ...o } })

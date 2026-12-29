@@ -1,11 +1,15 @@
 /** What a sale leaves for ads on eBay where a listing has other money than the cost of its product (PGlite, production schema, made-up numbers). */
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, aroundAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
 import { rateGuardrail } from '../marketing/ebay-ads-write.service.js'
 import { rebuildEbayListingEconomics } from './ebay-margin.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+/** In a business, as on the live site: the same with business profiles on and off. */
+aroundAll((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 const db = () => database.client as any
 const listing = (marketplace: string, currency: string | null, price: string) => db().ebayListingIndex.create({ data: { marketplace, itemId: `lamp-${marketplace}`, title: 'lamp', price, currency, productIds: ['lamp'] } })
