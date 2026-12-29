@@ -128,8 +128,43 @@ const LONG = {
   'inline-size': ['width'], 'block-size': ['height'], 'min-inline-size': ['min-width'], 'max-inline-size': ['max-width'], 'min-block-size': ['min-height'], 'max-block-size': ['max-height'], 'text-decoration': ['text-decoration-line'], container: ['container-name', 'container-type'], outline: ['outline-width', 'outline-style', 'outline-color'],
   'grid-row': ['grid-row-start', 'grid-row-end'], 'grid-column': ['grid-column-start', 'grid-column-end'], 'grid-area': ['grid-row-start', 'grid-row-end', 'grid-column-start', 'grid-column-end'], 'grid-template': ['grid-template-rows', 'grid-template-columns', 'grid-template-areas'],
 }
-/** The widths that a media or a container rule leaves over: [from, to]. */
-const rangeOf = (head) => [Math.max(0, ...[...head.matchAll(/min-(?:width|inline-size):\s*([\d.]+)px/g)].map(([, px]) => Number(px))), Math.min(Infinity, ...[...head.matchAll(/max-(?:width|inline-size):\s*([\d.]+)px/g)].map(([, px]) => Number(px)))]
+/**
+ * The widths that the rules around a rule leave over, by what they measure: the screen, or a container by its name. In px: 1rem is 16. A width that
+ * is written in another way (`cqi`, a calculation) says nothing.
+ */
+function rangesOf(heads) {
+  const ranges = new Map()
+  for (const head of heads) {
+    const [, kind, name = ''] = /^@(media|container)\s*([\w-]+(?=\s*\())?/.exec(head) ?? []
+    if (!kind || /,|\bor\b|\bnot\b/.test(head)) continue
+    const measures = kind === 'media' ? 'screen' : `container ${name}`
+    const range = ranges.get(measures) ?? [0, Infinity]
+    const px = (number, unit) => Number(number) * (unit === 'rem' ? 16 : 1)
+    for (const [, side, number, unit] of head.matchAll(/(min|max)-(?:width|inline-size):\s*([\d.]+)(px|rem)/g)) side === 'min' ? (range[0] = Math.max(range[0], px(number, unit))) : (range[1] = Math.min(range[1], px(number, unit)))
+    for (const [, sign, number, unit] of head.matchAll(/(?:width|inline-size)\s*([<>]=?)\s*([\d.]+)(px|rem)/g)) {
+      const edge = px(number, unit) + (sign === '<' ? -0.01 : sign === '>' ? 0.01 : 0)
+      sign[0] === '>' ? (range[0] = Math.max(range[0], edge)) : (range[1] = Math.min(range[1], edge))
+    }
+    ranges.set(measures, range)
+  }
+  return ranges
+}
+const everyWidth = [0, Infinity]
+const apart = (a, b) => [...a].some(([measures, [from, to]]) => b.has(measures) && (from > b.get(measures)[1] || b.get(measures)[0] > to))
+/** Whether a rule is there at every width at which both others are. */
+const covers = (rule, a, b) =>
+  [...rule].every(([measures, [from, to]]) => {
+    const [one, other] = [a.get(measures) ?? everyWidth, b.get(measures) ?? everyWidth]
+    return from <= Math.max(one[0], other[0]) && to >= Math.min(one[1], other[1])
+  })
+/** `margin: 0 auto` for each of its sides; `0px` is 0. */
+function valuesOf(name, value) {
+  const long = LONG[name] ?? [name]
+  const parts = cut(value.replace(/\s*!important/, ''), /\s/).map((part) => part.replace(/^-?0(px|rem|em)$/, '0'))
+  if (long.length === 4 && /^(padding|margin|inset|border-(width|style|color))$/.test(name) && parts.length <= 4) return long.map((side, at) => [side, parts[at] ?? parts[at - 2] ?? parts[0]])
+  if (long.length === 2 && /^(gap|overflow|(padding|margin|inset)-(block|inline)|place-\w+)$/.test(name) && parts.length <= 2) return long.map((side, at) => [side, parts[/-inline$/.test(name) ? 1 - at : at] ?? parts[0]])
+  return long.map((side) => [side, `${long.length > 1 ? `${name}: ` : ''}${parts.join(' ')}`])
+}
 
 const first = new Set() // what the root's layout loads: it comes before everything else on every page
 const layout = `${WEB}/app/layout.tsx`
@@ -161,15 +196,15 @@ for (const file of files.filter((one) => one.endsWith('.css') && !first.has(one)
           const [, name, value] = /^([\w-]+)\s*:\s*([\s\S]+)$/.exec(part) ?? []
           if (!name) continue
           const strong = /!important/.test(value)
-          for (const long of LONG[name] ?? [name]) says.set(`${long}${strong ? ' !' : ''}`, `${LONG[name] && LONG[name].length > 1 ? `${name}: ` : ''}${value.replace(/\s+/g, ' ').trim()}`)
+          for (const [side, what] of valuesOf(name, value.trim())) says.set(`${side}${strong ? ' !' : ''}`, what)
         }
         if (says.size > 0)
           for (const selector of cut(head, /,/)) {
             const weight = weightOf(selector).join('.')
             for (const one of branches(selector)) {
-              const steps = one.replace(/\s*([>+~])\s*(?![^[]*\])/g, ' ').split(/\s+(?![^([]*[)\]])/).filter(Boolean).map(stepOf)
+              const steps = cut(one, /[\s>+~]/).map(stepOf)
               const last = steps.pop()
-              if (last) rules.push({ file, line: at, selector: selector.replace(/\s+/g, ' '), weight, last, around: [...new Set(steps.flatMap((step) => step.classes))], says, range: rangeOf(outer.join(' ')) })
+              if (last) rules.push({ file, line: at, selector: selector.replace(/\s+/g, ' '), weight, last, around: [...new Set(steps.flatMap((step) => step.classes))], root: steps.filter((step) => step.tag === 'html' || step.states.includes('root')), says, ranges: rangesOf(outer) })
             }
           }
       }
@@ -476,14 +511,20 @@ const meets = (a, b) => a === b || together[number.get(a)].has(number.get(b))
 const standsIn = (one, outer) => around[number.get(one)].has(number.get(outer))
 function onOneElement(a, b) {
   if (a.last.after !== b.last.after || (a.last.tag && b.last.tag && a.last.tag !== b.last.tag)) return false
-  if (a.range[0] > b.range[1] || b.range[0] > a.range[1]) return false
+  if (apart(a.ranges, b.ranges)) return false
   if (a.last.holds || b.last.holds) return false // `:has(.x)`: what is inside is not known here
   for (const [name, value] of a.last.marks) if (value !== undefined && b.last.marks.get(name) !== undefined && b.last.marks.get(name) !== value) return false
   const refused = (one, other) => one.last.without.some((not) => (/^\.[\w-]+$/.test(not) && other.last.classes.includes(not.slice(1))) || other.last.states.includes(not.replace(/^:/, '')) || (/^\[[\w-]+\]$/.test(not) && other.last.marks.has(not.slice(1, -1))))
   if (refused(a, b) || refused(b, a)) return false
+  // `:root.dark` and `:root:not(.dark)`
+  const other = (one, two) => one.root.some((step) => two.root.some((root) => step.without.some((not) => root.classes.includes(not.slice(1)))))
+  if (other(a, b) || other(b, a)) return false
   if (!a.last.classes.every((one) => b.last.classes.every((other) => meets(one, other)))) return false
   const own = [...new Set([...a.last.classes, ...b.last.classes])].filter((name) => !isMark(name))
   if (own.length === 0 || ![...a.last.partly, ...b.last.partly].every((some) => own.some((name) => name.includes(some)))) return false
+  // All that one asks for the other asks for too, and it stands inside the same part: where the longer one fits, both do.
+  const within = (one, longer) => one.around.length > 0 && one.around.every((name) => longer.around.includes(name)) && one.last.classes.every((name) => longer.last.classes.includes(name))
+  if (within(a, b) || within(b, a)) return true
   const outer = [a.around, b.around].map((all) => all.filter((name) => !isMark(name)))
   if (outer.some((all) => all.length > 0) && !own.some((name) => name.startsWith('fw-'))) return false // a button of the design system stands everywhere
   if (!own.every((one) => outer.every((all) => all.every((name) => standsIn(one, name))))) return false
@@ -501,7 +542,7 @@ function settled(a, b, property) {
       (rule) =>
         rule.says.has(property) && rule.around.length === 0 && rule.last.after === a.last.after && !rule.last.holds && rule.last.without.length === 0 && rule.last.marks.size === 0 && isOn(rule.last) &&
         rule.last.classes.every((one) => classes.has(one)) && rule.last.states.every((one) => states.has(one)) && stronger(rule.weight, a.weight) &&
-        rule.range[0] <= Math.max(a.range[0], b.range[0]) && rule.range[1] >= Math.min(a.range[1], b.range[1]),
+        covers(rule.ranges, a.ranges, b.ranges),
     ),
   )
 }

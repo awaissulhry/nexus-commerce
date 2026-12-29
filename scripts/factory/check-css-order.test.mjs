@@ -96,6 +96,28 @@ describe('check-css-order', () => {
     assert.equal(page(both('"fw-hint fw-late"'), '.fw-late { color: red; }\ntd.fw-late { color: red; }\n').status, 1)
     assert.equal(page(both('"fw-hint fw-late"'), '.fw-late { color: red; }\n@media (min-width: 900px) { .fw-hint.fw-late { color: red; } }\n').status, 1)
   })
+  it('a part of the design system inside a part of the page: found where one rule asks for all that the other asks for', () => {
+    const row = 'import { Card } from "@nexus/ui/components"\nexport const Bills = () => <div className="fw-page"><ul className="fw-row"><Card /></ul></div>\n'
+    const kit = { 'apps/factory-web/src/areas/shared/hint.css': '.fw-row .nds-card:not(.tight) { gap: 28px; }\n' }
+    assert.equal(page(row, '.fw-page .fw-row .nds-card { gap: 40px; }\n', kit).status, 1)
+    assert.equal(page(row, '.fw-page .fw-row.fw-row .nds-card { gap: 40px; }\n', kit).status, 0)
+    assert.equal(page(row, '.fw-desk .fw-plate .nds-card { gap: 40px; }\n', kit).status, 0, 'another surrounding')
+  })
+  it('knows widths in px and rem, of the screen and of a container', () => {
+    const two = (one, other) => page(both('"fw-hint fw-late"'), `${one} { .fw-late { color: red; } }\n`, { 'apps/factory-web/src/areas/shared/hint.css': `${other} { .fw-hint { color: grey; } }\n` }).status
+    assert.equal(two('@media (min-width: 48rem)', '@media (max-width: 47rem)'), 0)
+    assert.equal(two('@media (width >= 760px)', '@media (width < 760px)'), 0)
+    assert.equal(two('@container list (min-width: 900px)', '@container list (max-width: 500px)'), 0)
+    assert.equal(two('@media (min-width: 900px)', '@container list (max-width: 500px)'), 1, 'a small box on a wide screen')
+    assert.equal(two('@media (min-width: 48rem)', '@media (max-width: 800px)'), 1)
+  })
+  it('knows that a value can be written in two ways, and that light is not dark', () => {
+    const hint = (css) => ({ 'apps/factory-web/src/areas/shared/hint.css': css })
+    assert.equal(page(both('"fw-hint fw-late"'), '.fw-late { margin-top: 0px; }\n').status, 0)
+    assert.equal(page(both('"fw-hint fw-late"'), '.fw-late { margin-left: 4px; }\n', hint('.fw-hint { margin: 0 4px; }\n')).status, 0)
+    assert.equal(page(both('"fw-hint fw-late"'), '.fw-late { margin-top: 4px; }\n', hint('.fw-hint { margin: 0 4px; }\n')).status, 1)
+    assert.equal(page(both('"fw-hint fw-late"'), ':root.dark .fw-late { color: red; }\n', hint(':root:not(.dark) .fw-hint { color: grey; }\n')).status, 0)
+  })
   it('two parts of the design system: a fault until the app says which one is meant', () => {
     const card = { 'packages/ui/src/components/Card.tsx': 'export function Card() { return <div className="nds-card nds-plate" /> }\n', 'packages/ui/src/components/plate.css': '.nds-plate { gap: 1px; }\n' }
     assert.equal(guard(card).status, 1)
