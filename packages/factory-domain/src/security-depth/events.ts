@@ -6,7 +6,7 @@ import { defineEvent } from '../events/define'
  *
  *   security.settings_changed       the company's session lengths or the actions that ask for a fresh code changed: the
  *                                   Security page reads them again (a shorter length ends open sessions at their next
- *                                   request)
+ *                                   request); or the Owner allowed files from outside, or stopped them
  *   security.role_archive_changed   a custom role was archived (its live assignments ended in the same command) or
  *                                   restored: the roles list and the role's record read it again
  *
@@ -16,9 +16,9 @@ export const events = [
   defineEvent({
     type: 'security.settings_changed',
     context: 'security-depth',
-    description: "The company's session lengths or the actions that ask for a fresh code changed.",
+    description: "The company's session lengths, the actions that ask for a fresh code, or whether files from outside may come changed.",
     payload: z.strictObject({
-      part: z.enum(['SESSIONS', 'STEP_UP']),
+      part: z.enum(['SESSIONS', 'STEP_UP', 'OUTSIDE_FILES']),
       version: z.number().int().min(1),
     }),
     live: { permission: 'security.view', fields: ['part'] },

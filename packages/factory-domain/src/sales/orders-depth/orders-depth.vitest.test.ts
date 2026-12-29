@@ -105,7 +105,7 @@ describe('the order confirmation (SAL-208)', () => {
     expect(document.lines[0]).toMatchObject({ code: 'JK-210 BLK', quantity: '6', uom: 'pcs', unitPrice: '90', discountPercent: '10', amountMinor: 54_000 })
     expect(document.lines[0]!.description).toContain('Sizes: 50×2 · 52×4')
     expect(document.lines[0]!.description).toContain('PPE cat. II · EN 17092-4 · class AA')
-    expect(document.lines[0]!.description).toContain('Deliveries: 2027-01-15 × 2 · 2027-02-01 × 4')
+    expect(document.lines[0]!.description).toContain('Deliveries: 15 Jan 2027 × 2 · 1 Feb 2027 × 4')
     // The order as the customer names it (its PO, with the order's date), its quote by its own number: no SALES_ORDER (office) reference.
     expect(document.references).toEqual([{ kind: 'CUSTOMER_ORDER', number: 'PO-EX-7', date: '2026-11-10' }, { kind: 'QUOTE', number: '#3 v2' }])
     expect(document.notes).toContain('Season: FW27 - Autumn-winter 2027.')
@@ -144,7 +144,7 @@ describe('the order confirmation (SAL-208)', () => {
   // it, and a line prints exactly the customer's words (its description), its sizes, PPE class and deliveries — nothing more.
   it('owr-s2-fx4: a line prints the customer’s words, sizes, PPE class and deliveries only — never a floor note', () => {
     const document = confirmationDocument(ORDER, (minor) => `€ ${(minor / 100).toFixed(2)}`)
-    expect(document.lines[0]!.description).toBe('Racing jacket — Sizes: 50×2 · 52×4 — PPE cat. II · EN 17092-4 · class AA — Deliveries: 2027-01-15 × 2 · 2027-02-01 × 4')
+    expect(document.lines[0]!.description).toBe('Racing jacket — Sizes: 50×2 · 52×4 — PPE cat. II · EN 17092-4 · class AA — Deliveries: 15 Jan 2027 × 2 · 1 Feb 2027 × 4')
     expect(Object.keys(ORDER.lines[0]!)).not.toContain('note')
   })
 

@@ -35,15 +35,15 @@ describe('PR-25: a style of our range the customer’s catalogue does not offer'
     expect(checkCustomLine({ kind: 'MADE_TO_MEASURE', styleId: RANGE, byPerson: true }, catalogue, mtm, undefined, 'office')).toEqual([])
   })
   it('a colour of it that is not active is still refused at the office, by its cell', () => {
-    expect(row({ styleId: RANGE, colourwayId: OLD }, 'office')).toEqual([{ path: 'body/rows/0/colourwayId', message: 'Not an available colour of TEAM-HOOD.' }])
+    expect(row({ styleId: RANGE, colourwayId: OLD }, 'office')).toEqual([{ path: 'body/rows/0/colourwayId', message: 'Not an available colour of TEAM-HOOD.', words: { en: 'Not an available colour of TEAM-HOOD.', it: 'Questo colore non c’è per TEAM-HOOD.' } }])
   })
   it('the portal keeps its catalogue: the customer cannot name it (the default door is the portal)', () => {
-    expect(row({ styleId: RANGE }, 'portal')).toEqual([{ path: 'body/rows/0/styleId', message: 'Not a style of your catalogue.' }])
-    expect(checkCustomLine({ kind: 'DESCRIBED', quantity: 2, styleId: RANGE }, catalogue, mtm)).toEqual([{ path: 'body/line/styleId', message: 'Not a style of your catalogue.' }])
+    expect(row({ styleId: RANGE }, 'portal')).toEqual([{ path: 'body/rows/0/styleId', message: 'Not a style of your catalogue.', words: { en: 'Not a style of your catalogue.', it: 'Questo modello non è nel vostro catalogo.' } }])
+    expect(checkCustomLine({ kind: 'DESCRIBED', quantity: 2, styleId: RANGE }, catalogue, mtm)).toEqual([{ path: 'body/line/styleId', message: 'Not a style of your catalogue.', words: { en: 'Not a style of your catalogue.', it: 'Questo modello non è nel vostro catalogo.' } }])
   })
   it('WALL: another customer’s own design is refused at BOTH doors, in the same words as an unknown style', () => {
     const unknown = '0194f0e2-1940-7000-8000-0000000000ff'
-    for (const door of ['portal', 'office'] as const) for (const styleId of [THEIRS, unknown]) expect(row({ styleId }, door)).toEqual([{ path: 'body/rows/0/styleId', message: 'Not a style of your catalogue.' }])
+    for (const door of ['portal', 'office'] as const) for (const styleId of [THEIRS, unknown]) expect(row({ styleId }, door)).toEqual([{ path: 'body/rows/0/styleId', message: 'Not a style of your catalogue.', words: { en: 'Not a style of your catalogue.', it: 'Questo modello non è nel vostro catalogo.' } }])
   })
   it('the line keeps STYLE_NOT_SOLD (the warning and the Confirm’s question), and its active colour is never "discontinued"', () => {
     const line = { id: 'l1', kind: 'DESCRIBED', quantity: 2, sizes: [], byPerson: false, styleId: RANGE, colourwayId: BLACK, garmentType: null } as unknown as Parameters<typeof customLineFactsOf>[0]

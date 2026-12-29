@@ -218,9 +218,9 @@ export async function requestStatesOf(app: FastifyInstance, request: FastifyRequ
 
 /** The party's own request in the portal's company (partner scope), or 404: another party's request is never found (W37). */
 export async function partnerRequest(request: FastifyRequest, companyId: string, inquiryId: string): Promise<InquiryRow> {
-  if (!isUuid(inquiryId)) throw new NotFoundError('Request not found.')
+  if (!isUuid(inquiryId)) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
   const [row] = await request.withClient((client) => partnerInquiries(client, companyId, { id: inquiryId }, 1))
-  if (!row) throw new NotFoundError('Request not found.')
+  if (!row) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
   return row
 }
 

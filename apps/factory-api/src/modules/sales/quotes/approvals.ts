@@ -7,6 +7,7 @@ import { previewNumber } from '@nexus/factory-domain/numbering/format'
 import { isNumberValue, scopeKeyFor, yearOfScope } from '@nexus/factory-domain/numbering/kinds'
 import { QUOTES_APPROVE, QUOTES_MANAGE, QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import type { ApprovalReason, ApprovalStatus } from '@nexus/factory-domain/sales/quotes/quotes'
+import { firstNumberShown } from '../../../platform/numbering/first-use'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -166,6 +167,7 @@ export async function nextQuoteNumber(caller: CommandCaller, companyId: string):
   return caller.withClient(async (client) => {
     const today = await companyDay(client, companyId, serverClock.now())
     const codes = await client.numberSeries.findMany({ where: { companyId, kind: 'QUOTE', status: 'ACTIVE' }, select: { code: true }, distinct: ['code'] })
+    if (codes.length === 0) return { number: await firstNumberShown(client, companyId, 'QUOTE', today) }
     if (codes.length !== 1) return { number: null }
     const newest = await client.numberSeries.findFirst({ where: { companyId, kind: 'QUOTE', code: codes[0]!.code }, orderBy: { scopeKey: 'desc' }, select: { reset: true, scopeKey: true, pattern: true, nextValue: true, status: true } })
     if (!newest || newest.status !== 'ACTIVE') return { number: null }

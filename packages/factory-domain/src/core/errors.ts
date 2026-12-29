@@ -41,6 +41,20 @@ export interface BothWords {
 }
 /** The words of an issue in both languages: `{ path, ...inWords(en, it) }`. */
 export const inWords = (en: string, it: string): { readonly message: string; readonly words: BothWords } => ({ message: en, words: { en, it } })
+/** What a refusal of a module says (`{ code, message, … }`), with its second language if it was written with `inWords`. */
+export const saidOf = (refusal: { readonly message: string; readonly words?: BothWords | undefined }): { readonly message: string; readonly words?: BothWords } =>
+  refusal.words ? { message: refusal.message, words: refusal.words } : { message: refusal.message }
+/** The same with what it is about in brackets ("… (A1)"). */
+export const saidWith = (refusal: Parameters<typeof saidOf>[0], detail: string | undefined): ReturnType<typeof saidOf> => {
+  const { message, words } = saidOf(refusal)
+  const about = detail ? ` (${detail})` : ''
+  return words ? inWords(`${message}${about}`, `${words.it}${about}`) : { message: `${message}${about}` }
+}
+/** Several refusals as one, a sentence after the other; Italian when one of them has it. */
+export const saidTogether = (refusals: readonly Parameters<typeof saidOf>[0][]): ReturnType<typeof saidOf> => {
+  const message = refusals.map((refusal) => refusal.message).join(' ')
+  return refusals.some((refusal) => refusal.words) ? inWords(message, refusals.map((refusal) => refusal.words?.it ?? refusal.message).join(' ')) : { message }
+}
 const both = (en: string, it: string | undefined): BothWords | undefined => (it === undefined ? undefined : { en, it })
 
 /**

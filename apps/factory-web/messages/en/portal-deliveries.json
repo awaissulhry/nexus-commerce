@@ -138,7 +138,7 @@
   },
   "pick": {
     "title": "Which order do you ship from?",
-    "hint": "The orders confirmed with lines still to deliver. One ship notice is one order.",
+    "hint": "The orders you confirmed with lines still to deliver. Each notice is for one order.",
     "lines_one": "{count} open line",
     "lines_other": "{count} open lines",
     "firstDue": "first due {date}",
@@ -279,7 +279,11 @@
     "noteHint": "What differs and why.",
     "before": "Before you send:",
     "fix": "Fix it",
-    "changing": "Each step saves as you go: our warehouse sees the changes at once."
+    "changing": "Each step saves as you go: our warehouse sees the changes at once.",
+    "days": "When does it leave and when does it arrive? Look at the two days: our dock plans with them.",
+    "dayOver": "This day is over: is it right?",
+    "ddtHelps": "With the number we know the goods at once when they arrive.",
+    "arrivesAt": "At {site}."
   },
   "send": {
     "noLines": "Add at least one line to ship.",

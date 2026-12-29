@@ -91,6 +91,9 @@ export function formatDate(date: BusinessDate, language: DocumentLanguage): stri
   return `${Number.parseInt(day, 10)} ${MONTHS_EN[Number.parseInt(month, 10) - 1]} ${year}`
 }
 
+/** A day a paper was given as text: in the paper's language when it is a business date, else as it was given. */
+export const dayInWords = (value: string, language: DocumentLanguage): string => (isBusinessDate(value) ? formatDate(value, language) : value)
+
 const clocks = new Map<string, Intl.DateTimeFormat>()
 
 /** The wall-clock date (`YYYY-MM-DD`) and time (`HH:mm`) of an instant in a time zone. */

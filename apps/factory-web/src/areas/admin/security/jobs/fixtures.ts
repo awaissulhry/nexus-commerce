@@ -21,6 +21,7 @@ const run = (n: number, over: Partial<JobRun> = {}): JobRun => ({
   finishedAt: at(14, 9, 40),
   durationMs: 820,
   error: null,
+  fault: null,
   ranOn: 'scheduler-demo:4242',
   byPerson: false,
   ...over,
@@ -37,6 +38,9 @@ const job = (key: string, over: Partial<Job> = {}): Job => ({
   state: 'ok',
   lastRun: run(1),
   lastFinished: run(1),
+  lastGoodAt: at(14, 9, 40),
+  lastFailure: null,
+  failsInRow: 0,
   nextRunAt: at(14, 9, 45),
   missedAt: null,
   failures7d: 0,
@@ -46,11 +50,12 @@ const job = (key: string, over: Partial<Job> = {}): Job => ({
   ...over,
 })
 
-const FAILED_RUN = run(2, { status: 'FAILED', startedAt: at(14, 0, 20), finishedAt: at(14, 0, 21), scheduledAt: at(14, 0, 20), error: 'Error: the database did not answer in time (example).' })
+const FAILED_RUN = run(2, { status: 'FAILED', startedAt: at(14, 0, 20), finishedAt: at(14, 0, 21), scheduledAt: at(14, 0, 20), error: 'Not done: 3\n2× the made-up sends of a tenant could not be polled · Error ETIMEDOUT\n1× a made-up answer could not be read · Error', fault: { whole: false, count: 3, cause: 'AWAY' } })
+const FAILURE = { at: at(14, 0, 21), whole: false, count: 3, cause: 'AWAY' } as const
 
 export const DEMO_JOBS: readonly Job[] = [
-  job('compliance.certificateExpiry', { schedule: '20 0 * * *', state: 'missed', lastRun: run(3, { startedAt: at(13, 0, 20), finishedAt: at(13, 0, 20) }), lastFinished: run(3, { startedAt: at(13, 0, 20), finishedAt: at(13, 0, 20) }), missedAt: at(13, 23, 20), nextRunAt: at(14, 23, 20), runs7d: 6 }),
-  job('invoicing.sdiPoll', { state: 'failing', lastRun: FAILED_RUN, lastFinished: FAILED_RUN, failures7d: 3 }),
+  job('compliance.certificateExpiry', { schedule: '20 0 * * *', state: 'missed', lastGoodAt: at(13, 0, 20), lastFailure: { at: at(9, 0, 20), whole: true, count: 1, cause: 'DATABASE' }, lastRun: run(3, { startedAt: at(13, 0, 20), finishedAt: at(13, 0, 20) }), lastFinished: run(3, { startedAt: at(13, 0, 20), finishedAt: at(13, 0, 20) }), missedAt: at(13, 23, 20), nextRunAt: at(14, 23, 20), runs7d: 6 }),
+  job('invoicing.sdiPoll', { state: 'failing', lastGoodAt: at(14, 0, 5), lastFailure: FAILURE, failsInRow: 3, lastRun: FAILED_RUN, lastFinished: FAILED_RUN, failures7d: 3 }),
   job('files.scanPending', { state: 'stuck', lastRun: run(4, { status: 'RUNNING', finishedAt: null, durationMs: null, startedAt: at(14, 8, 55) }) }),
   job('outbox.lag', { schedule: '* * * * *', nextRunAt: at(14, 9, 41), runs7d: 10080 }),
   job('alerts.evaluate'),
@@ -58,7 +63,7 @@ export const DEMO_JOBS: readonly Job[] = [
   job('notifications.digest', { schedule: '*/15 * * * *', policy: 'schedule', runNow: { held: 'SCHEDULE_ONLY' } }),
   job('purchasing.confirmationReminders', { schedule: '0 9 * * *', policy: 'schedule', runNow: { held: 'SCHEDULE_ONLY' }, nextRunAt: at(15, 8, 0), runs7d: 7 }),
   job('roles.syncTemplates', { schedule: '15 3 * * *', nextRunAt: at(15, 2, 15), runs7d: 7, waiting: 1, runNow: { held: 'ASKED' } }),
-  job('integrations.collectErrors', { schedule: '* * * * *', state: 'never', lastRun: null, lastFinished: null, runs7d: 0 }),
+  job('integrations.collectErrors', { schedule: '* * * * *', state: 'never', lastGoodAt: null, lastRun: null, lastFinished: null, runs7d: 0 }),
 ]
 
 const answer = (over: Partial<JobList> = {}): JobList => ({ jobs: [...DEMO_JOBS], outbox: { waiting: 2, dead: 1 }, canRun: true, waitingKnown: true, asOf: at(14, 9, 42), ...over })

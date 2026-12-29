@@ -2,6 +2,7 @@ import { clamdScanner } from '../../../adapters/clamav/clamd'
 import { FactoryEnvError, readFactoryVariables } from '../../../env'
 import { fakeScanner } from './fake'
 import type { VirusScanner } from './port'
+import { scannerWorks } from './watch'
 
 /**
  * The process's virus scanner (PLT-245; B-W2a-42), made on first use from apps/factory-api/.env (or the process):
@@ -12,8 +13,8 @@ import type { VirusScanner } from './port'
  *   FACTORY_CLAMAV_TIMEOUT_MS one file's scan, default 30000 (the connection: 5 s)
  *
  * Off: uploads become AVAILABLE when they match their announcement, unscanned (NOT_SCANNED), as before this step.
- * On: a confirmed upload waits QUARANTINED (`scan_pending`) until the scan says CLEAN. Live scanning (clamav on staging
- * or production) needs the Owner's spend yes (GATE-SPEND: the scanner service). Tests set their own with useScanner().
+ * On: a confirmed upload waits QUARANTINED (`scan_pending`) until the scan says CLEAN. The server's own set always says clamav
+ * (infra/factory/server/compose.yml), whether a scanner runs there or not: watch.ts knows whether it works. Tests set their own with useScanner().
  */
 
 export const SCAN_MODES = ['off', 'fake', 'clamav'] as const
@@ -68,10 +69,20 @@ export function processScanner(): VirusScanner | null {
   return fromEnv.scanner
 }
 
-/** Whether uploads are scanned here (the security page's "virus scan on uploads"); a broken configuration is not on. */
+/**
+ * The scanner this new upload waits for, or null: it goes in unscanned. Everything is scanned while the scanner works. While it does not, only what our own
+ * people send goes in, as on a machine without one: a scanner that died must not stop the tablets and the office; it is scanned when the scanner is back
+ * (rules.ts SCANNED_LATER). Whatever is not surely theirs waits.
+ */
+export function scannerForUpload(file: { readonly createdById?: string | null; readonly floorSiteId?: string | null }): VirusScanner | null {
+  const ours = Boolean(file.createdById) || Boolean(file.floorSiteId)
+  return ours && !scannerWorks() ? null : processScanner()
+}
+
+/** Whether uploads are scanned here now (the security page's "virus scan on uploads"); a scanner that does not answer, or a broken configuration, is not on. */
 export function scanningOn(): boolean {
   try {
-    return processScanner() !== null
+    return processScanner() !== null && scannerWorks()
   } catch {
     return false
   }

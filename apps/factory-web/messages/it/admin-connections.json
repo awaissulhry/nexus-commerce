@@ -92,7 +92,8 @@
     },
     "serverFolder": {
       "name": "Archivio file (disco di questo server)",
-      "region": "Disco di questo server"
+      "region": "Disco di questo server",
+      "label": "File (cartella di questo server)"
     },
     "modeBanner": {
       "SANDBOX": "Modalità di prova: risponde il sistema di prova del servizio. Niente di ciò che passa di qui è reale.",

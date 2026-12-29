@@ -27,7 +27,7 @@ export interface MissingRow {
 
 const SOLVER: Readonly<Record<string, Solver>> = {
   MATERIAL: 'WAREHOUSE',
-  CERTIFICATE: 'COMPLIANCE', CERTIFICATE_LATER: 'COMPLIANCE', COMPLIANCE_GATE: 'COMPLIANCE', LABEL_TEMPLATE: 'COMPLIANCE', NO_LABEL: 'COMPLIANCE', LABEL_RETIRED: 'COMPLIANCE', LABEL_ROOM: 'COMPLIANCE',
+  CERTIFICATE: 'COMPLIANCE', CERTIFICATE_LATER: 'COMPLIANCE', CERTIFICATE_CHECK: 'COMPLIANCE', COMPLIANCE_GATE: 'COMPLIANCE', LABEL_TEMPLATE: 'COMPLIANCE', NO_LABEL: 'COMPLIANCE', LABEL_RETIRED: 'COMPLIANCE', LABEL_ROOM: 'COMPLIANCE',
   CREDIT_HOLD: 'FINANCE', CREDIT_WARN: 'FINANCE',
   HOLDS: 'QUALITY',
   SHEET_KEPT_BACK: 'SALES',
@@ -116,6 +116,8 @@ export function checkHrefOf(rows: readonly { readonly waitsIn: readonly string[]
  */
 export function solverHrefOf(problem: { readonly code: string; readonly product?: { readonly id: string } | undefined; readonly params?: Readonly<Record<string, string | number>> | undefined }): string | null {
   if (problem.code === 'CUSTOMER_ASKS') return problem.params?.orderId === undefined ? null : `/sales/orders/${encodeURIComponent(String(problem.params.orderId))}?tab=changes&open=${encodeURIComponent(String(problem.params.requestId ?? ''))}`
+  // What a new version changes of its certificate is decided on the certificate's page, below its renewals.
+  if (problem.code === 'CERTIFICATE_CHECK' && problem.params?.certificateId !== undefined) return `/compliance/certificates/${encodeURIComponent(String(problem.params.certificateId))}?tab=renewals`
   const solver = solverOfProblem(problem)
   if (problem.product && (solver === 'COMPLIANCE' || solver === 'PRODUCTS')) return `/products/styles/${encodeURIComponent(problem.product.id)}?tab=${PRODUCT_TAB[problem.code] ?? (solver === 'COMPLIANCE' ? 'compliance' : 'overview')}`
   return SOLVER_HREF[solver]

@@ -45,6 +45,6 @@ export const isDraftKeeper = (reader: PortalReader): boolean => can(reader.actor
 /** The order of the party in the portal's company, read in the partner scope, or 404. */
 export async function partnerOrder(request: FastifyRequest, reader: PortalReader, orderId: string): Promise<PortalOrderRow> {
   const order = await request.withClient((client) => readOrder(client, reader.session.company.id, orderId))
-  if (!order) throw new NotFoundError('Order not found.')
+  if (!order) throw new NotFoundError('Order not found.', 'L’ordine non si trova.')
   return order
 }

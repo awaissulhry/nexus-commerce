@@ -68,6 +68,10 @@ export const dayView = output({
   note: z.string().nullable(),
   /** The public holiday list it was loaded from (`IT`); null: set by a person. */
   holidaySet: z.string().nullable(),
+  /** Loaded by the app each year (./keep-holidays.ts), not by a person. */
+  byItself: z.boolean(),
+  /** Else who loaded the list. */
+  loadedBy: z.string().nullable(),
   version: z.number().int(),
   createdAt: instant(),
   updatedAt: instant(),
@@ -147,6 +151,8 @@ export const getCalendarContract = defineContract({
       above: z.array(calendarView),
       from: businessDate(),
       to: businessDate(),
+      /** A company's calendar: its open orders (those the reader sees) promised for a day, from today, that is a holiday or a closure. */
+      promises: output({ count: z.number().int(), first: z.array(output({ id: id(), number: z.string(), day: businessDate() })) }),
       days: z.array(dayView),
     }),
   },

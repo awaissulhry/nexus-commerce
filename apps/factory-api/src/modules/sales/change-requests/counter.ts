@@ -75,7 +75,7 @@ export async function counterStateIn(db: Reader, row: Pick<OfficeRequestRow, 'co
 export async function answerableIn(tools: CommandTools, requestId: string, version: number, answer: OfficeAnswer): Promise<{ readonly row: OfficeRequestRow; readonly counter: CounterState | null }> {
   await lockRequest(tools.tx, requestId)
   const row = await tools.tx.orderChangeRequest.findUnique({ where: { id: requestId }, select: OFFICE_REQUEST_COLUMNS })
-  if (!row) throw new NotFoundError('Change request not found.')
+  if (!row) throw new NotFoundError('Change request not found.', 'Questa richiesta di modifica non si trova.')
   const counter = await counterStateIn(tools.tx, row)
   const problem = officeAnswerProblem(answer, { kind: row.kind as OrderRequestKind, status: row.status as RequestStatus }, counter)
   if (problem) throw new DomainError('invalid_state', problem.message, [problem])

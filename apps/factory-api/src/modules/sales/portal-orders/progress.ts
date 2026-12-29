@@ -173,7 +173,7 @@ export function officeProgressFor(db: Reader, tenantId: string, orderId: string,
 export async function orderProgressView(app: FastifyInstance, request: FastifyRequest, orderId: string, now: Date) {
   const reader = portalReader(app, request)
   const order = await partnerOrder(request, reader, orderId)
-  if (!shares(await reader.inTenant((client) => shareLevelOf(client, reader.session.partyId)), 'progress')) throw new NotFoundError('Production progress is not shared for this account.')
+  if (!shares(await reader.inTenant((client) => shareLevelOf(client, reader.session.partyId)), 'progress')) throw new NotFoundError('Production progress is not shared for this account.', 'Il vostro accesso non mostra a che punto è la produzione: chiedete al vostro amministratore.')
   const lines = await request.withClient((client) => readLines(client, [order.id]))
   const answer = await progressFor(reader, order.id, lines, now)
   const names = await reader.inTenant((client) => namesOf(client, [...new Set(lines.map((line) => line.styleId))], [...new Set(lines.map((line) => line.colourwayId))], reader.locale))

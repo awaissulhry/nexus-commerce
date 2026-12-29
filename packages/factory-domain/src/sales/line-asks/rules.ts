@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { orderVerdict, STATUS_NAMES, type Cutoffs, type Words } from '../change-requests/rules'
 import type { SalesOrderStatus } from '../orders/orders'
 import { GRID_ROW_CODES, gridRowWords, type GridLineCells, type GridRowCode } from '../portal-ordering/grid'
@@ -69,8 +69,8 @@ export const askStatusAfter = (status: LineAskStatus, move: LineAskMove): LineAs
 export const MAX_REFUSE_REASON = 2000
 export function refuseAskProblems(reason: string | null | undefined): Issue[] {
   const text = (reason ?? '').trim()
-  if (text === '') return [{ path: 'body/reason', message: 'Say why the line is refused: the customer reads it.' }]
-  return text.length > MAX_REFUSE_REASON ? [{ path: 'body/reason', message: `At most ${MAX_REFUSE_REASON} characters.` }] : []
+  if (text === '') return [{ path: 'body/reason', ...inWords('Say why the line is refused: the customer reads it.', 'Scrivi perché la riga è rifiutata: il cliente lo legge.') }]
+  return text.length > MAX_REFUSE_REASON ? [{ path: 'body/reason', ...inWords(`At most ${MAX_REFUSE_REASON} characters.`, `Al massimo ${MAX_REFUSE_REASON} caratteri.`) }] : []
 }
 
 // ---- may the customer ask for a new line now ---------------------------------------------------------------------------

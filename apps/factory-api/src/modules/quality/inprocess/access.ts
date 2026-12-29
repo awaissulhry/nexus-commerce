@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
@@ -83,9 +83,9 @@ export class InProcessRefusedError extends ConflictError {
   override name = 'InProcessRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: InProcessRefusal) {
-    super(refusal.message)
+    super(refusal.message, saidOf(refusal).words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: refusal.message },
+      { path: `refusal/${refusal.code}`, ...saidOf(refusal) },
       { path: 'fix', message: refusal.fix },
     ]
   }

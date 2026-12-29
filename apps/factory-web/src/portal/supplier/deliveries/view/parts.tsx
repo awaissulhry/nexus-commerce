@@ -177,17 +177,18 @@ export function LineChecks({ lines, received, label }: { lines: readonly LineChe
 }
 
 /** The delivery's terms as they stand (design step 3 "Transport and papers"). */
-export function TermsFacts({ notice, site, prefix, extra }: { notice: Notice; site: NoticePage['site']; prefix: string; extra?: readonly KeyValueItem[] }) {
+/** `typed`: the two days and the paper's number stand above as fields, so they are not said twice. */
+export function TermsFacts({ notice, site, prefix, extra, typed = false }: { notice: Notice; site: NoticePage['site']; prefix: string; extra?: readonly KeyValueItem[]; typed?: boolean }) {
   const { t, day, at } = useDeliveryWords()
   const dash = (value: ReactNode | null | undefined) => (value === null || value === undefined || value === '' ? '—' : value)
   const items: KeyValueItem[] = [
     { label: t('terms.order'), value: <a href={`${prefix}/orders/${encodeURIComponent(notice.purchaseOrder.id)}?tab=asn`}>{notice.purchaseOrder.number}</a> },
-    { label: t('terms.shipDate'), value: dash(notice.shipDate ? day(notice.shipDate) : null) },
-    { label: t('terms.expectedDate'), value: dash(notice.expectedDate ? (site ? t('terms.expectedAt', { date: day(notice.expectedDate), site: site.name }) : day(notice.expectedDate)) : null) },
+    ...(typed ? [] : [{ label: t('terms.shipDate'), value: dash(notice.shipDate ? day(notice.shipDate) : null) },
+    { label: t('terms.expectedDate'), value: dash(notice.expectedDate ? (site ? t('terms.expectedAt', { date: day(notice.expectedDate), site: site.name }) : day(notice.expectedDate)) : null) }]),
     { label: t('terms.parcels'), value: dash(notice.parcels !== null ? String(notice.parcels) : null) },
     { label: t('terms.carrier'), value: dash(notice.carrier) },
     { label: t('terms.trackingNumber'), value: dash(notice.trackingNumber) },
-    { label: t('terms.ddtNumber'), value: dash(notice.ddtNumber ? (notice.ddtDate ? t('terms.ddtOn', { number: notice.ddtNumber, date: day(notice.ddtDate) }) : notice.ddtNumber) : null) },
+    ...(typed ? [] : [{ label: t('terms.ddtNumber'), value: dash(notice.ddtNumber ? (notice.ddtDate ? t('terms.ddtOn', { number: notice.ddtNumber, date: day(notice.ddtDate) }) : notice.ddtNumber) : null) }]),
     { label: t('terms.supplierRef'), value: dash(notice.supplierRef) },
     ...(notice.note ? [{ label: t('terms.note'), value: notice.note }] : []),
     ...(notice.sentAt ? [{ label: t('terms.sentAt'), value: at(notice.sentAt) }] : []),

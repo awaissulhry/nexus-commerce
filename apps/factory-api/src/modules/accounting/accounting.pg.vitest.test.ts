@@ -490,3 +490,44 @@ describe('the year-end stock pack (FIN-046, c.c. art. 2217)', () => {
     expect(lines.filter((entry) => entry.includes('the supplier gave the money back (SEED-CLM-0001)'))).toHaveLength(1)
   })
 })
+
+describe('the month the VAT of an invoice belongs to (the new year)', () => {
+  it('is the month of its delivery notes; without one the month the goods left, when that is known', async () => {
+    const { readPeriodFacts } = await import('./facts')
+    const { COMPANY_SELECT } = await import('./store')
+    const monthsOf = async () => {
+      const facts = await database.withScope({ audience: 'office', tenantId: ids.tenant, actorId: ids.finance }, async (client) => {
+        const company = await client.company.findUniqueOrThrow({ where: { id: ids.companyA }, select: COMPANY_SELECT })
+        return readPeriodFacts(client, company, { month: '2026-10', start: '2026-10-01', end: '2026-10-31' }, ['VAT_REGISTERS'])
+      })
+      return facts.sales.find((sale) => sale.id === euInvoice.id)!.vatMonths
+    }
+    // Without a note: the month its goods left. Only the test's own shipment of them counts here; its day is written under the triggers.
+    const [line] = await admin<{ line: string; party: string }>(`SELECT "salesOrderLineId" AS line, "buyerPartyId" AS party FROM "InvoiceLine" WHERE "invoiceId" = $1`, [euInvoice.id])
+    const [{ template }] = (await admin<{ template: Json }>(`SELECT to_jsonb(l) AS template FROM "ShipmentLine" l LIMIT 1`)) as [{ template: Json }]
+    const shipped = async (at: string | null) => {
+      await admin('BEGIN')
+      await admin('SET LOCAL session_replication_role = replica')
+      await admin(`DELETE FROM "ShipmentLine" WHERE "salesOrderLineId" = $1`, [line!.line])
+      if (at) {
+        const shipment = newId()
+        await admin(`INSERT INTO "Shipment" SELECT r.* FROM "Shipment" s, jsonb_populate_record(NULL::"Shipment", to_jsonb(s) || jsonb_build_object('id', $1::text, 'number', $2::text, 'partyId', $3::text, 'shippedAt', $4::text)) r WHERE s."companyId" = $5 LIMIT 1`, [shipment, `T-${shipment.slice(-6)}`, line!.party, at, ids.companyA])
+        await admin(`INSERT INTO "ShipmentLine" SELECT r.* FROM jsonb_populate_record(NULL::"ShipmentLine", $5::jsonb || jsonb_build_object('id', $1::text, 'shipmentId', $2::text, 'salesOrderLineId', $3::text, 'partyId', $4::text)) r`, [newId(), shipment, line!.line, line!.party, JSON.stringify(template)])
+      }
+      await admin('COMMIT')
+      return monthsOf()
+    }
+    expect([await shipped('2026-09-30T20:00:00Z'), await shipped('2026-10-30T09:00:00Z')]).toEqual([['2026-09'], ['2026-10']])
+    // Invoiced on 30 October before the goods went: October's, however late they leave.
+    expect(await shipped('2026-11-20T09:00:00Z')).toEqual(['2026-10'])
+    expect(await shipped(null)).toEqual([])
+    // An issued line never changes: the test alone writes its note, dated the month before.
+    const [note] = await admin<{ id: string }>(`SELECT d.id FROM "Ddt" d JOIN "Invoice" i ON i."buyerPartyId" = d."partyId" WHERE i.id = $1 LIMIT 1`, [euInvoice.id])
+    await admin('BEGIN')
+    await admin('SET LOCAL session_replication_role = replica')
+    await admin(`UPDATE "Ddt" SET "documentDate" = '2026-09-30' WHERE id = $1`, [note!.id])
+    await admin(`UPDATE "InvoiceLine" SET "ddtId" = $2 WHERE "invoiceId" = $1`, [euInvoice.id, note!.id])
+    await admin('COMMIT')
+    expect(await monthsOf()).toEqual(['2026-09'])
+  })
+})

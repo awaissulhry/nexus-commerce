@@ -3,7 +3,7 @@ import { pointOffsets, RULE_CODE, type GradeFormat } from '@nexus/factory-domain
 import { measureOk, POM_CODE, POM_KINDS, POM_LIMITS, POM_UOMS, POM_ZONES, type PomKind, type PomUom, type PomZone } from '@nexus/factory-domain/product/measures/rules'
 import { GRADE_RULE_FILTERS, POM_FILTERS, TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { addressBar, termOfAddress, valuesIn } from '../../../../list-frame/filters/model'
-import { isApiError, issuePath } from '../../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid } from '../../../../lib/api/errors'
 import type { PomRow, PomView, RuleRow, RuleView, StepInput } from './api'
 import { sized } from '../../../../lib/size'
 
@@ -440,14 +440,14 @@ export interface DepthProblem {
 export function depthProblem(error: unknown): DepthProblem {
   if (!isApiError(error)) return { key: 'problem.write.internal', paths: [], messages: [], reload: false }
   const paths = error.issues.map((issue) => issuePath(issue).replace(/^body[./]/, '').replace(/\./g, '/')).filter((path) => path !== '')
-  const messages = error.issues.map((issue) => issue.message ?? '').filter((message) => message !== '')
+  const messages = error.issues.map(issueSaid).filter((message) => message !== '')
   if (error.kind === 'conflict') {
     if (error.code === 'version_conflict' || paths.some((path) => path.split('/').includes('version'))) return { key: 'problem.write.moved', paths, messages, reload: true }
     if (/in use/i.test(error.english)) return { key: 'problem.write.inUse', paths, messages: messages.length ? messages : [error.message], reload: false }
     if (/taken|already/i.test(error.english)) return { key: 'problem.write.codeTaken', paths, messages, reload: false }
     return { key: 'problem.write.state', paths, messages: messages.length ? messages : [error.message], reload: true }
   }
-  if (error.kind === 'invalid') return { key: paths.some((path) => path === 'code') && messages.some((message) => /taken/i.test(message)) ? 'problem.write.codeTaken' : 'problem.write.invalid', paths, messages, reload: false }
+  if (error.kind === 'invalid') return { key: paths.some((path) => path === 'code') && error.issues.some((issue) => /taken/i.test(issue.message ?? '')) ? 'problem.write.codeTaken' : 'problem.write.invalid', paths, messages, reload: false }
   if (error.kind === 'forbidden') return { key: 'held.noManage', paths, messages, reload: false }
   if (['signed_out', 'not_found', 'rate_limited', 'unavailable'].includes(error.kind)) return { key: `problem.write.${error.kind}`, paths, messages, reload: error.kind === 'not_found' }
   return { key: 'problem.write.internal', paths, messages, reload: false }

@@ -138,7 +138,7 @@
   },
   "pick": {
     "title": "Da quale ordine spedite?",
-    "hint": "Gli ordini confermati con righe ancora da consegnare. Un avviso di spedizione è un ordine.",
+    "hint": "Gli ordini confermati con righe ancora da consegnare. Ogni avviso vale per un solo ordine.",
     "lines_one": "{count} riga aperta",
     "lines_other": "{count} righe aperte",
     "firstDue": "la prima entro il {date}",
@@ -279,7 +279,11 @@
     "noteHint": "Cosa è diverso e perché.",
     "before": "Prima di inviare:",
     "fix": "Correggi",
-    "changing": "Ogni passo salva mentre procedete: il nostro magazzino vede subito le modifiche."
+    "changing": "Ogni passo salva mentre procedete: il nostro magazzino vede subito le modifiche.",
+    "days": "Quando parte e quando arriva? Guardate i due giorni: la nostra banchina si organizza su questi.",
+    "dayOver": "Questo giorno è passato: è giusto?",
+    "ddtHelps": "Con il numero riconosciamo subito la merce quando arriva.",
+    "arrivesAt": "A {site}."
   },
   "send": {
     "noLines": "Aggiungete almeno una riga da spedire.",

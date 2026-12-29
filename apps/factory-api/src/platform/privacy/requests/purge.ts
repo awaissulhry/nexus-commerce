@@ -6,7 +6,7 @@ import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
 import { processFiles, type FilesRuntime } from '../../files/service'
-import { activeTenants, systemContext } from '../../outbox/system'
+import { activeTenants, systemContext, tenantOf } from '../../outbox/system'
 
 /**
  * B-W2b-GF1 (G274; GDPR art. 5(1)(e)): a person's data package is deleted on its date. The package (requests/package.ts) is
@@ -89,7 +89,7 @@ export async function removeHurtCallFiles(caller: CommandCaller, files: FilesRun
         for (const key of [row.storageKey, row.thumbnailKey]) if (key) await files.storage.remove(caller, row.storeAccountId, { key, legalHold: false, retainUntil: null }, now)
         left.push(row)
       } catch (error) {
-        log?.error({ err: error, fileId: row.id }, 'a file of an erased call for a hurt person is still in the store; asked again next hour')
+        log?.error({ err: error, tenantId: tenantOf(caller), fileId: row.id }, 'a file of an erased call for a hurt person is still in the store; asked again next hour')
       }
     }
     if (left.length > 0) {

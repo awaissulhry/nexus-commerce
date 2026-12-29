@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { patternProblem } from './format'
-import { isFiscalKind } from './kinds'
-import { missingStartKinds, START_FISCAL_KINDS, START_KINDS, usualPattern, usualReset } from './start'
+import { DOCUMENT_KINDS, isFiscalKind } from './kinds'
+import { makesItself, missingStartKinds, START_FISCAL_KINDS, START_KINDS, usualPattern, usualReset } from './start'
 
 /** The series a factory starts with. */
 describe('the first number series', () => {
@@ -22,5 +22,11 @@ describe('the first number series', () => {
     expect(missingStartKinds([])).toEqual(START_KINDS)
     expect(missingStartKinds([{ kind: 'QUOTE' }, { kind: 'INVOICE' }, { kind: 'SUBCONTRACT' }])).toEqual(START_KINDS.filter((kind) => kind !== 'QUOTE' && kind !== 'INVOICE'))
     expect(missingStartKinds(START_KINDS.map((kind) => ({ kind })))).toEqual([])
+  })
+
+  it('every other paper makes its own at its first use, in a shape the window takes; never a paper of the law, the PPE register or a scan code', () => {
+    for (const kind of DOCUMENT_KINDS.filter(makesItself)) expect(patternProblem(usualPattern(kind), usualReset(kind), false), kind).toBeNull()
+    expect(DOCUMENT_KINDS.filter((kind) => !makesItself(kind)).sort()).toEqual(['CREDIT_NOTE', 'DDT', 'DEPOSIT_INVOICE', 'INVOICE', 'PPE_REGISTER', 'SELF_INVOICE'])
+    expect(makesItself('BUNDLE')).toBe(false)
   })
 })

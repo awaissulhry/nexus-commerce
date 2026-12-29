@@ -9,7 +9,7 @@ import { callerFor, type CommandCaller, type CommandTools } from '../../core/com
 import { defineCron, type CronJob } from '../../core/cron'
 import type { Log } from '../../core/queue'
 import { defineHandler, type EventHandler } from '../../platform/outbox/dispatch'
-import { activeTenants, systemContext } from '../../platform/outbox/system'
+import { activeTenants, systemContext, tenantOf } from '../../platform/outbox/system'
 import { applyTimerPlan, TIMER_COLUMNS, type TimerRow } from '../../platform/timers/service'
 import { groupToday, type GroupToday } from '../../core/today'
 import { companyZone } from '../../core/zones'
@@ -303,7 +303,7 @@ export async function runLadderForTenant(caller: CommandCaller, companyId: strin
       totals.cancelled += outcome.cancelled.length
     } catch (error) {
       totals.failed++
-      log?.error({ err: error, ...scope }, 'the reminder ladder of a customer could not run')
+      log?.error({ err: error, tenantId: tenantOf(caller), ...scope }, 'the reminder ladder of a customer could not run')
     }
   }
   return totals

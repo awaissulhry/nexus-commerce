@@ -129,7 +129,10 @@
     },
     "noSites": {
       "title": "No plant or warehouse to show",
-      "body": "There is none in this company that you may see. A plant is added under Admin › Companies & sites."
+      "body": "There is none in this company that you may see. A plant is added under Admin › Companies & sites.",
+      "yet": "No plant or warehouse yet",
+      "yetBody": "Places stand in a plant or a warehouse. First comes that one, then its places.",
+      "add": "New site…"
     },
     "keys": {
       "title": "Keyboard shortcuts",

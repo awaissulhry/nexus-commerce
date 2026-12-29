@@ -125,6 +125,8 @@
     },
     "howManyOf": "How many came of {thing}",
     "before": "{quantity} came before",
+    "about_one": "about {count} hide",
+    "about_other": "about {count} hides",
     "waitsTest": "Nobody can use it before its test is good.",
     "missing": "{quantity} {uom} missing",
     "notGood": "Not good…",

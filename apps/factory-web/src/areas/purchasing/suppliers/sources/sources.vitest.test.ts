@@ -24,12 +24,18 @@ import {
   cellChange,
   cellRefusal,
   leadTimeSay,
+  cellText,
   materialSources,
   newAddDraft,
+  priceOtherWay,
+  inUnit,
+  unitBack,
+  priceUnit,
   rowHeld,
   sourcesCan,
   sourcesCsv,
   unitsFor,
+  usualUnit,
   viewStatus,
 } from './model'
 
@@ -66,6 +72,41 @@ describe('approved sources: who may do what, the views', () => {
     expect(leadTimeSay({ leadTimeDays: 21, supplierLeadTimeDays: 14 })).toEqual({ key: 'lead.days', params: { count: 21 } })
     expect(leadTimeSay({ leadTimeDays: null, supplierLeadTimeDays: 14 })).toEqual({ key: 'lead.usual', params: { count: 14 } })
     expect(leadTimeSay({ leadTimeDays: null, supplierLeadTimeDays: null })).toEqual({ key: 'lead.none' })
+  })
+
+  it('a leather’s price is typed for its area, as each tannery quotes it; a price for a whole hide says what one foot costs then', () => {
+    const hide = { ...KANGAROO, purchaseUom: 'HIDE', units: { base: { uom: 'FT2', factor: '1', fixed: true }, purchase: { uom: 'HIDE', factor: '50', fixed: false }, consumption: { uom: 'DM2', factor: '0.107639', fixed: true } } } as typeof KANGAROO
+    expect([usualUnit(hide), usualUnit({ ...hide, purchaseUom: 'FT2' })]).toEqual(['FT2', ''])
+    const draft = { ...newAddDraft('EUR'), material: hide, unitPrice: '3,20' }
+    const feet = { ...draft, purchaseUom: 'FT2' }
+    expect([priceUnit(draft), priceOtherWay(draft)]).toEqual(['HIDE', { price: '0.0640', uom: 'FT2', size: null }])
+    expect([priceUnit(feet), priceOtherWay(feet)]).toEqual(['FT2', { price: '160.00', uom: 'HIDE', size: '50' }])
+    for (const unitPrice of ['', 'much', '0', '1.600']) expect(priceOtherWay({ ...draft, unitPrice })).toBeNull()
+    // The unit picked afterwards counts over what stands typed; a number that can be two stays as typed.
+    expect(inUnit({ ...draft, unitPrice: '160', minOrderQty: '2' }, 'FT2')).toMatchObject({ purchaseUom: 'FT2', unitPrice: '3.2', minOrderQty: '100', orderMultiple: '' })
+    expect(inUnit({ ...feet, unitPrice: '3,2' }, 'HIDE').unitPrice).toBe('160')
+    expect(inUnit({ ...draft, unitPrice: '1.600' }, 'FT2').unitPrice).toBe('1.600')
+    const metres = inUnit({ ...feet, unitPrice: '200' }, 'M2')
+    expect([metres.unitPrice, inUnit(metres, 'FT2').unitPrice]).toEqual(['2152.7821', '200'])
+    // A cone of 5000 m: one metre costs so little that four places would cut it, or say nothing at all.
+    const thread = { ...KANGAROO, purchaseUom: 'CONE', units: { base: { uom: 'M', factor: '1', fixed: true }, purchase: { uom: 'CONE', factor: '5000', fixed: false }, consumption: { uom: 'M', factor: '1', fixed: true } } } as unknown as typeof KANGAROO
+    for (const [cone, metre] of [['1.20', '0.00024'], ['0.20', '0.00004']]) expect(inUnit({ ...draft, material: thread, unitPrice: cone! }, 'M').unitPrice).toBe(metre)
+    expect(priceUnit(newAddDraft('EUR'))).toBeNull()
+  })
+
+  it('another unit of a line that stands has a way back to its old figures; without the cost right no price is sent', () => {
+    const before = { ...ROW, purchaseUom: 'HIDE' as const, unitPrice: '210.000000', minOrderQty: '2.0000', orderMultiple: null }
+    const after = { ...before, purchaseUom: 'FT2' as const, unitPrice: '4.000000', minOrderQty: '105.0000' }
+    expect(unitBack(before, after)).toEqual({ purchaseUom: 'HIDE', unitPrice: '210.000000', minOrderQty: '2.0000', orderMultiple: null })
+    expect(unitBack({ ...before, unitPrice: undefined }, after)).toEqual({ purchaseUom: 'HIDE', minOrderQty: '2.0000', orderMultiple: null })
+    expect(unitBack(before, before)).toBeNull()
+  })
+
+  it('a figure in a cell is written as the reader writes it, and the same figure is no change', () => {
+    const row = { ...ROW, unitPrice: '3.2', minOrderQty: '12.5' }
+    expect([cellText(row, 'unitPrice', 'it'), cellText(row, 'unitPrice'), cellText(row, 'minOrderQty', 'it')]).toEqual(['3,2', '3.2', '12,5'])
+    for (const typed of ['3,2', '3.2']) expect(cellChange(row, 'unitPrice', typed)).toEqual({ nothing: true })
+    expect(cellChange(row, 'unitPrice', '3,3')).toEqual({ fields: { unitPrice: '3.3' } })
   })
 
   it('a material’s suppliers: active ones, primary first', () => {
@@ -237,9 +278,9 @@ describe('every new design case draws in both languages with no key left on scre
     const html = (screen: DesignScreen<unknown>, id: string, locale: 'it' | 'en') => render(screen, screen.cases.find((item) => item.id === id)!.model, locale)
     const supplier = supplierScreen as unknown as DesignScreen<unknown>
     const material = materialScreen as unknown as DesignScreen<unknown>
-    expect(html(supplier, 'items', 'en')).toContain('Approved sources')
-    expect(html(supplier, 'items', 'it')).toContain('Fonti approvate')
-    expect(html(supplier, 'items-add-duplicate', 'en')).toContain('already has an approved source')
+    expect(html(supplier, 'items', 'en')).toContain('What they sell us')
+    expect(html(supplier, 'items', 'it')).toContain('Cosa ci vende')
+    expect(html(supplier, 'items-add-duplicate', 'en')).toContain('already sells you this material')
     expect(html(supplier, 'items-no-access', 'en')).toContain('the right to see purchase orders')
     expect(html(supplier, 'items-read-only', 'it')).toContain('Sola lettura')
     expect(html(supplier, 'items-demoted', 'en')).toContain('is now the backup')

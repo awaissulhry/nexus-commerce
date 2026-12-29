@@ -566,7 +566,7 @@ export async function portalRenameFile(runtime: FilesRuntime, app: FastifyInstan
 
 /** POST /portal/files/:fileId/versions — the office's new version (announced; its bytes go to the store), on the customer's own file. */
 export async function portalNewVersion(runtime: FilesRuntime, app: FastifyInstance, request: FastifyRequest, fileId: string, input: { readonly originalName: string; readonly contentType: string; readonly sizeBytes: number; readonly sha256: string }, idempotencyKey?: string) {
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   const own = await portalOwnFile(app, request, fileId, 'AVAILABLE')
   // The sharing stays the current version's (the customer chooses none); the answer: the partner's columns of the new version.
   const made = await requestNewVersion(runtime, own.uploader, fileId, { originalName: input.originalName, contentType: input.contentType, sizeBytes: input.sizeBytes, sha256: input.sha256 }, idempotencyKey, { commandName: 'files.requestVersionForCustomer' })
@@ -639,7 +639,7 @@ export async function portalCanChange(db: Reader, who: { readonly preview: boole
   if (files.length === 0 || isClosedOrder(orderStatus) || who.preview || !can(who.actor, PORTAL_UPLOAD, scope)) return out
   const made = await madePapersOf(db, files.map((file) => file.id))
   const owners = await ownersOf(db, files)
-  const replace = outsideUploadsWords() === null
+  const replace = (await outsideUploadsWords(db)) === null
   for (const file of files) {
     if (!isOrderFamily(file.recordType) || file.kind === 'FISCAL_ARCHIVE' || made.has(file.id) || portalChangeRefusal(file, orderStatus)) continue
     const owner = owners.get(file.id)

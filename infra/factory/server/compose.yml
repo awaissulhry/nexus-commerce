@@ -1,6 +1,6 @@
 # The factory on one machine of the Owner's own (GOLIVE step 3): PostgreSQL 17, Redis, the migrations, the API, the
-# worker, the scheduler and the web, from the images .github/workflows/factory-images.yml builds on GitHub. How to start,
-# stop and update it: README.md beside this file.
+# worker, the scheduler and the web, from the images .github/workflows/factory-images.yml builds on GitHub, and the virus
+# scanner where the machine has the memory for it. How to start, stop and update it: README.md beside this file.
 #
 # NOT the local stack. infra/factory/docker-compose.yml (project nexus-factory) holds every developer session's local
 # PostgreSQL and Redis; this file has its own project name and its own volumes and publishes no database port, so the
@@ -8,7 +8,8 @@
 #
 # Reachable from outside the containers: ONLY the web, and only on 127.0.0.1:3200 of this machine (the tunnel connects
 # there, GOLIVE step 5). Two networks: `data` (PostgreSQL, Redis and the three programs; internal, so no way out to the
-# internet) and `app` (the three programs and the web). The web cannot reach the database or Redis.
+# internet) and `app` (the three programs and the web). The web cannot reach the database or Redis. Two more for the
+# scanner: `scan` (with the three programs, no way out) and `signatures` (the one part of it that reaches the internet).
 #
 # Order at start: postgres and redis healthy -> migrate (the migrations, as the database owner login) -> app-login (the
 # runtime login factory_app gets its password) -> factory-api, factory-worker, factory-scheduler -> factory-web once the
@@ -19,6 +20,8 @@
 #   FACTORY_IMAGE_TAG        which build: sha-<commit> (one fixed build; use this) or main (the newest)
 #   FACTORY_SECRETS_FILE     absolute path of the programs' secrets file (outside the repository, mode 600)
 #   FACTORY_DB_SECRETS_FILE  absolute path of the database's secrets file (outside the repository, mode 600)
+#   FACTORY_SCANNER          optional. 1: the virus scanner runs. update.sh writes it when the machine has the memory and the
+#                            scanner finds the test virus. A person who writes 0 keeps it off (README.md § Files from outside)
 #
 # --- The programs' secrets file (FACTORY_SECRETS_FILE): the API, the worker and the scheduler read it -----------------
 # Made-up examples only, each too short or malformed on purpose so the API refuses it: make every value new on the
@@ -31,8 +34,8 @@
 #   FACTORY_DATABASE_URL=postgresql://factory_app:EXAMPLE@postgres:5432/factory
 #                                                             the runtime login; its password = FACTORY_APP_DB_PASSWORD
 # Optional: FACTORY_PIN_PEPPER_PREVIOUS (during a pepper change), FACTORY_VAPID_PUBLIC_KEY + FACTORY_VAPID_PRIVATE_KEY +
-# FACTORY_VAPID_SUBJECT (Web Push: all three or none), FACTORY_DATABASE_CLIENTS, FACTORY_VIRUS_SCAN=clamav +
-# FACTORY_CLAMAV_HOST (once a virus scanner runs; off by default). No AWS or KMS variable: own-server refuses them.
+# FACTORY_VAPID_SUBJECT (Web Push: all three or none), FACTORY_DATABASE_CLIENTS. No AWS or KMS variable: own-server
+# refuses them.
 #
 # --- The database's secrets file (FACTORY_DB_SECRETS_FILE): postgres, migrate and app-login read it -------------------
 #   POSTGRES_PASSWORD=EXAMPLE                                 the owner login `postgres`: openssl rand -hex 32
@@ -42,7 +45,8 @@
 #
 # --- Set here, not in a secrets file (they name this file's own services and folders) --------------------------------
 #   FACTORY_ENV=own-server, FACTORY_REDIS_URL, FACTORY_LOCAL_FILES_DIR=/data/files (the named volume factory_files),
-#   FACTORY_TRUSTED_PROXIES, FACTORY_HOST, FACTORY_PORT, and the web's FACTORY_API_URL and FACTORY_TRUSTED_PROXIES.
+#   FACTORY_TRUSTED_PROXIES, FACTORY_VIRUS_SCAN, FACTORY_CLAMAV_HOST, FACTORY_HOST, FACTORY_PORT, and the web's
+#   FACTORY_API_URL and FACTORY_TRUSTED_PROXIES.
 
 name: factory-server
 
@@ -69,9 +73,13 @@ x-program: &program
     FACTORY_LOCAL_FILES_DIR: /data/files
     # The web, on this file's own network, calls the API for every browser (apps/factory-api CLAUDE.md "Client address").
     FACTORY_TRUSTED_PROXIES: private
+    # Always said, whether the scanner below runs or not: the API asks it once a minute, and the doors for files from outside are
+    # open only while it works (apps/factory-api/src/platform/files/scan/watch.ts).
+    FACTORY_VIRUS_SCAN: clamav
+    FACTORY_CLAMAV_HOST: scanner
   volumes:
     - factory_files:/data/files
-  networks: [data, app]
+  networks: [data, app, scan]
   depends_on:
     postgres:
       condition: service_healthy
@@ -225,12 +233,99 @@ services:
       retries: 5
       start_period: 60s
 
+  # The virus scanner (ClamAV) for every file that people send. It needs 1 to 1.5 GB of memory, so it runs only where
+  # FACTORY_SCANNER=1 stands in the settings file (update.sh looks first). It reads files from strangers: it has no way to the
+  # internet, to the database or to the stored files, runs as an ordinary user, and gets each file from the programs over a
+  # network of its own. When the machine runs out of memory it is the first to go, never the database.
+  scanner:
+    image: &scanner-image clamav/clamav:1.4@sha256:e52e6f2993b54546561fc1f574e5ceba98c05f1b09fc74471f54297cabb3f89b
+    scale: ${FACTORY_SCANNER:-0}
+    init: true
+    restart: unless-stopped
+    logging: *logging
+    user: clamav
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 1600m
+    memswap_limit: 1600m
+    oom_score_adj: 800
+    cpu_shares: 256
+    pids_limit: 100
+    volumes:
+      - scanner_signatures:/var/lib/clamav:ro
+    networks: [scan]
+    entrypoint: ['/bin/sh', '-c']
+    # New signatures take the place of the old ones in memory (both at once would need twice the memory), so for some seconds a
+    # question waits. The largest file that the programs take is 200 MB. One that goes over a limit is never called clean.
+    # MaxFileSize stands above MaxScanSize, so that one that goes over a limit is always said.
+    # When it ended in the middle (no memory), it waits five minutes: else it would fill the memory again and again.
+    command:
+      - |
+        set -eu
+        if [ "$$(cat /tmp/state 2>/dev/null)" = running ]; then echo 'scanner: it ended in the middle; it starts again in five minutes'; sleep 300; fi
+        echo running >/tmp/state
+        printf '%s\n' 'Foreground yes' 'LogTime yes' 'TCPSocket 3310' 'TCPAddr 0.0.0.0' 'DatabaseDirectory /var/lib/clamav' \
+          'TemporaryDirectory /tmp' 'ConcurrentDatabaseReload no' 'SelfCheck 300' 'MaxThreads 4' 'StreamMaxLength 210M' \
+          'MaxFileSize 430M' 'MaxScanSize 420M' 'AlertExceedsMax yes' 'AlertEncryptedArchive yes' >/tmp/clamd.conf
+        clamd --config-file=/tmp/clamd.conf &
+        scanner=$$!
+        trap 'echo stopped >/tmp/state; kill "$$scanner"; wait "$$scanner"; exit 0' TERM INT
+        wait "$$scanner"
+    healthcheck:
+      test: ['CMD-SHELL', 'echo PING | nc 127.0.0.1 3310 | grep -q PONG']
+      interval: 30s
+      timeout: 25s
+      retries: 3
+      start_period: 10m
+
+  # Fetches the newest signatures (the list of viruses), four times a day; until the first time it goes well, every ten minutes. A new volume begins with
+  # those of the image, so the scanner works at once; but they are weeks old, and the doors for files from outside open only with a list of three days
+  # at most (scan/watch.ts).
+  scanner-signatures:
+    image: *scanner-image
+    scale: ${FACTORY_SCANNER:-0}
+    init: true
+    restart: unless-stopped
+    logging: *logging
+    user: clamav
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 512m
+    oom_score_adj: 800
+    cpu_shares: 256
+    pids_limit: 100
+    volumes:
+      - scanner_signatures:/var/lib/clamav
+    networks: [signatures]
+    entrypoint: ['/bin/sh', '-c']
+    # ClamAV signs the files and this program checks that. TestDatabases would load them all once more: 1 GB for nothing.
+    command:
+      - |
+        set -eu
+        printf '%s\n' 'DatabaseMirror database.clamav.net' 'DatabaseDirectory /var/lib/clamav' 'TestDatabases no' \
+          'ConnectTimeout 30' 'ReceiveTimeout 300' >/tmp/freshclam.conf
+        until freshclam --config-file=/tmp/freshclam.conf --stdout; do echo 'signatures: no new ones could be fetched; once more in ten minutes'; sleep 600; done
+        exec freshclam --config-file=/tmp/freshclam.conf --daemon --foreground --stdout --checks=4 --pid=/tmp/freshclam.pid
+    healthcheck:
+      # New ones come out every day: none for three days is not well.
+      test: ['CMD-SHELL', 'test -n "$$(find /var/lib/clamav -name "daily.c?d" -mtime -3)"']
+      interval: 5m
+      timeout: 10s
+      retries: 1
+      start_period: 15m
+
 networks:
   data:
     internal: true
   app: {}
+  # The programs and the scanner. No way out.
+  scan:
+    internal: true
+  # The signatures come in here, and nobody else is on it.
+  signatures: {}
 
 volumes:
   postgres_data:
   redis_data:
   factory_files:
+  scanner_signatures:

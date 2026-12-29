@@ -214,7 +214,7 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
     const current = await candidatesOf(tx, body.fileIds)
     const again = fileSetProblems(body.fileIds, current, body.companyId).map((issue) => ({ ...issue, path: `body/${issue.path}` }))
     if (again.length > 0) throw new ValidationError(again[0]!.message, again)
-    if (body.send && (await suppressedAmong(tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
+    if (body.send && (await suppressedAmong(tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.', [], 'Le e-mail a questo indirizzo non arrivano: prima correggilo.')
     const terms = linkTerms(purpose, body, now)
     await tx.oneOffLink.createMany({
       data: [

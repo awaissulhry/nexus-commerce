@@ -229,6 +229,9 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   (`openQueues`). `add` needs a deterministic `jobId`; a job that fails its last attempt is copied to `dead-letter`.
 - `cron.ts`: `defineCron({ name, schedule, run })` + `startCrons` (scheduler only): each tick claims
   `<prefix>:cron:<job>:<second>` in Redis (SET NX PX); fails closed when Redis is down.
+  A job that goes on past what it could not do says so with `log.error({ err, tenantId, … }, '<fixed words>')`: `cron-runs.ts heard` makes that business's run
+  FAILED (words and the error's name, never its message). `platform/admin/jobs/{health,watch}.ts`: the last good and failed run, and the rule JOB_FAILING (the
+  Owner: three failures in a row, late by twice its time, hanging), asked by the scheduler and by the worker.
 - `sse.ts`: live screens. One Redis subscriber per process (`LiveFeed`), `GET /live` (platform/outbox) streams what
   `liveViewFor` lets each office or floor viewer see; heartbeat 20 s.
 
@@ -906,13 +909,15 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   files.delete. Floor, portal and link sessions see files through their audience rule above, never an office template.
 - Virus scan on uploads (B-W2a-42; PLT-245; `platform/files/scan/`, `adapters/clamav/`): `FACTORY_VIRUS_SCAN` off
   (default: confirmed uploads AVAILABLE unscanned, NOT_SCANNED) | fake (local/test: EICAR infected) | clamav (clamd INSTREAM
-  over `node:net`, `FACTORY_CLAMAV_HOST`/`_PORT`/`_TIMEOUT_MS`; platform infrastructure, no IntegrationCall row; live use
-  needs the Owner's spend yes). With a scanner, `completeUpload` holds a matching upload QUARANTINED `scan_pending` (scan
+  over `node:net`, `FACTORY_CLAMAV_HOST`/`_PORT`/`_TIMEOUT_MS`; platform infrastructure, no IntegrationCall row). On the server
+  it is always `clamav`, whether the scanner runs or not: the API asks once a minute with the test virus (`scan/watch.ts`).
+  While it does not answer, a file from outside waits, held, and what our own people send goes in unscanned (`scannerForUpload`);
+  after half an hour the doors from outside shut, and they open again by themselves. With a scanner, `completeUpload` holds a matching upload QUARANTINED `scan_pending` (scan
   PENDING), then scans it inline (`scan.ts scanFile`: files.read → scanner → ONE command files.recordScan): CLEAN →
   AVAILABLE + `file.available`; INFECTED → `virus_found` + the signature (never served; the trigger refuses AVAILABLE);
-  FAILED → `scan_failed`; the scanner or the store not answering changes nothing (held, words on the file). Confirming a
+  FAILED → `scan_failed`; the scanner or the store not answering, or not in time, changes nothing (held, words on the file). Confirming a
   held file again is "Try again" (FAILED → PENDING via files.rescan). Clustered cron `files.scanPending` (5 min) scans
-  what is still PENDING after a minute. Modules that act on `status === 'AVAILABLE'` after completeUpload keep working:
+  what is still PENDING after a minute, with more time for each; it fails in words when files have waited for an hour. Modules that act on `status === 'AVAILABLE'` after completeUpload keep working:
   a clean file comes back AVAILABLE from the same call. Tests: `useScanner(fakeScanner())` (`scan/fake.ts`).
 - Files in depth (B-W2b-160; COL-046, COL-047, COL-052, COL-058, PLT-216; `platform/files/{versions,preview,thumbs,multipart}/`,
   factory-domain `files/{versions,preview,thumbs}`): a NEW VERSION is a new StoredFile (new key: nothing stored is overwritten),
@@ -928,8 +933,9 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   A DELETED file leaves the store with its stripped copy and small preview: call `gone.ts removeContent(files, caller, ids)` after the command that
   deleted the rows (never remove the keys one by one). It writes `files.contentRemoved` (a count) per file; cron `files.sweepDeleted` (nightly 03:35)
   takes what stayed behind: DELETED files without that row, and failed removals of the ledger that no file names. Held and REMOVED files are never touched.
-  Uploads from outside (portal, link) call `multipart/outside.ts assertOutsideUploadsOpen()` first: closed on staging/production
-  unless FACTORY_VIRUS_SCAN=clamav (FV1:02; GATE-SPEND).
+  Uploads from outside (portal, link) call `multipart/outside.ts assertOutsideUploadsOpen()` first: closed on every live
+  environment unless FACTORY_VIRUS_SCAN=clamav, that scanner works (FV1:02; `scan/watch.ts`) and the Owner allowed it (SecuritySettings.outsideFiles;
+  `PUT /admin/settings/outside-files`, Owner only, false until then).
 - Required documents, expiry and markup (B-W2b-177; COL-048, COL-049, COL-055; `platform/files/{required,expiry,markup}/`,
   factory-domain `files/{required,expiry,markup}`): a module's status command calls `required/check.ts assertRequiredDocuments(tools,
   { recordType, recordId, toStatus })` — BLOCK rules not met refuse the move (409 in words), WARN ones come back; satisfied by a
@@ -1669,6 +1675,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   variable. Every other `local || test` branch treats it as live (no fakes, no local mailbox, no placeholder texts, no
   made-up GTIN ranges, outside uploads closed without ClamAV): a new branch on the environment keeps it so.
 - A document number comes only from `allocateNumber(tools, { companyId, kind, code? }, { type, id, date? })` (`src/platform/numbering/allocate.ts`), called in the issuing command's work: it locks the series row, so numbers have no gap and never repeat. A floor command takes numbers of the floor's document kinds only (factory-domain `FLOOR_DOCUMENT_KINDS`: GOODS_RECEIPT, LOT, INSPECTION, RELEASE, and since W2b HOLD and NCR — the inspection bench numbers its hold and NCR in the tablet's own command, B-W2b-17), of its own site's company, from the same series (403 in words otherwise; the ledger's allocator is the tablet, never the worker); the database holds the same wall (the floor's policies see only those kinds' series and numbers, `onlyValues` in ownership/numbering.json; the …_numbering_floor_documents_guards triggers refuse a fiscal series, another company, a skipped number, a series change other than a new year). A number unique in the tenant (lot, inspection, release) also calls `assertNumberUniqueInTenant` (409 in words when another company's series printed it).
+- The first paper of a kind makes its series (`platform/numbering/first-use.ts`): only when the company has NONE of that kind (a closed one stays closed), never for the papers of the law and the PPE register (factory-domain `numbering/start` `makesItself`). A page that says before the press whether a number is there asks `canNumber` / `firstNumberShown`, never `numberSeries` itself.
 - A new year needs no new series (B-W2b-F16): `allocateNumber` makes a YEARLY series' row of the year from its newest one, from 1, on the first number dated in it (office, system and tablet alike); `platform/numbering/new-year.pg.vitest.test.ts` proves it 2026-12-31 → 2027-01-01 for every series the numbering seed makes. Approval requests (`platform/approvals-out`) send codes (kind, status, dueAt) and the record's label as `words` {it, en} (an adapter's `ApprovalRecord.label` is both languages); no kindName/stateWords/dueWords.
 - A scan id (BUNDLE `BN-…`, HIDE `HD-…`, GARMENT_SERIAL `SN-…`) comes only from the tenant's ONE counter per kind (`src/platform/numbering/scan-ids.ts`, NumberBlock ledger; never a company series; a GARMENT_SERIAL block starts at a RANDOM free place (`drawFreeRange`), so no brand counts from its serials what was made for the others): online `allocateScanIds(tools, kind, count)` (office, system and floor commands; gaps allowed); a tablet's offline labels from its own DEVICE blocks (`GET /numbering/floor/blocks`, `POST /numbering/floor/blocks/top-up`; office `/numbering/blocks…` reserve, close) recorded with `useScanIds(tools, kind, [{ code, record }])` inside the command that stores them (409 `scanIds/<i>/<CODE>` when outside the tablet's open blocks or used before).
 - `testAuthenticator()` is the only way to give a test a session; `buildApp` refuses it unless FACTORY_ENV=test.

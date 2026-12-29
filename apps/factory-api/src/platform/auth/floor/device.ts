@@ -49,7 +49,7 @@ export interface DeviceRequest {
   readonly token: SiteToken
 }
 
-const notEnrolled = () => new UnauthenticatedError('This device is not enrolled, or it was revoked. Ask an administrator for a new enrolment QR code.')
+const notEnrolled = () => new UnauthenticatedError('This device is not enrolled, or it was revoked. Ask an administrator for a new enrolment QR code.', 'Questo dispositivo non è registrato, o è stato disattivato. Chiedi a un amministratore un nuovo codice QR.')
 
 /** The live device of the request's device cookie, or a 401. */
 export async function requireDevice(auth: OfficeAuth, request: FastifyRequest): Promise<DeviceRequest> {
@@ -129,7 +129,7 @@ export async function deviceInfo(auth: OfficeAuth, request: FastifyRequest) {
 
 export async function enrolDevice(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply, body: { code: string; appVersion?: string | undefined }) {
   assertCsrf(request)
-  const refused = () => new UnauthenticatedError('This enrolment code is not valid, was used or has expired. Ask for a new QR code.')
+  const refused = () => new UnauthenticatedError('This enrolment code is not valid, was used or has expired. Ask for a new QR code.', 'Questo codice non è valido, è già stato usato o è scaduto. Chiedi un nuovo codice QR.')
   const code = admitted(request, parseSiteToken(body.code), 'enrolment')
   if (!code) throw refused()
   const now = auth.clock.now()
@@ -216,7 +216,7 @@ export const KIOSK_CHECKED = 'floor.deviceKioskChecked'
 export async function reportKioskCheck(auth: OfficeAuth, request: FastifyRequest, body: KioskReport) {
   assertCsrf(request)
   const { device, token } = await requireDevice(auth, request)
-  if (!kioskApplies(device.mode)) throw new ConflictError('A personal phone is never locked to the app: it is its person\'s own.')
+  if (!kioskApplies(device.mode)) throw new ConflictError('A personal phone is never locked to the app: it is its person\'s own.', 'Un telefono personale non si blocca mai sull’app: è della persona che lo usa.')
   const check = kioskCheck(body)
   const place = { tenantId: token.tenantId, siteId: token.siteId, id: device.id }
   const { result } = await floorCommand(auth, floorContext(request, place, device.id), { name: KIOSK_CHECKED, input: { deviceId: device.id, ...body } }, async ({ tx, now, audit }) => {

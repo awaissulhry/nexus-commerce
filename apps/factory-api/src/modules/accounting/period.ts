@@ -10,6 +10,7 @@ import { YEAR_END_WORDS } from '@nexus/factory-domain/accounting/year-end'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { previewNumber } from '@nexus/factory-domain/numbering/format'
+import { firstNumberShown } from '../../platform/numbering/first-use'
 import type { CommandCaller } from '../../core/command'
 import { periodState, periodView } from './exports'
 import { checksOf, documentsOf, readPeriodFacts, type PeriodFacts } from './facts'
@@ -72,7 +73,8 @@ export async function yearOfPeriods(caller: CommandCaller, query: { readonly com
 /** The number the next batch of the company gets (if nobody exports before), from its ACCOUNTING_EXPORT series. */
 async function nextNumber(db: Reader, companyId: string, today: string): Promise<string | null> {
   const series = await db.numberSeries.findMany({ where: { companyId, kind: 'ACCOUNTING_EXPORT', status: 'ACTIVE' }, select: { code: true, scopeKey: true, reset: true, pattern: true, nextValue: true }, orderBy: { scopeKey: 'desc' } })
-  if (series.length === 0 || new Set(series.map((row) => row.code)).size > 1) return null
+  if (series.length === 0) return firstNumberShown(db, companyId, 'ACCOUNTING_EXPORT', today)
+  if (new Set(series.map((row) => row.code)).size > 1) return null
   const year = Number(today.slice(0, 4))
   const newest = series[0]!
   if (newest.reset !== 'YEARLY') return previewNumber(newest.pattern, { value: newest.nextValue })

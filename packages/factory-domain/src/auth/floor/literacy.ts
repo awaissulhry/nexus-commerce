@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * The low-literacy rules of the floor screens (B-W2b-52; MES-188; design floor.home "icon + word", floor.mywork
@@ -51,17 +51,17 @@ export function choiceProblems(choices: readonly FloorChoice[]): Issue[] {
   choices.forEach((choice, index) => {
     const icon = choice.look?.icon
     const tone = choice.look?.tone
-    if (typeof icon !== 'string' || !ICON_ID.test(icon)) issues.push({ path: `${index}/look/icon`, message: `${choice.code} has no icon: a floor choice is an icon first.` })
-    if (typeof tone !== 'string' || !(FLOOR_TONES as readonly string[]).includes(tone)) issues.push({ path: `${index}/look/tone`, message: `${choice.code} has no tone: a floor choice has a colour before a word.` })
+    if (typeof icon !== 'string' || !ICON_ID.test(icon)) issues.push({ path: `${index}/look/icon`, ...inWords(`${choice.code} has no icon: a floor choice is an icon first.`, `${choice.code} non ha un’icona: in reparto una scelta è prima di tutto un’icona.`) })
+    if (typeof tone !== 'string' || !(FLOOR_TONES as readonly string[]).includes(tone)) issues.push({ path: `${index}/look/tone`, ...inWords(`${choice.code} has no tone: a floor choice has a colour before a word.`, `${choice.code} non ha un colore: in reparto una scelta ha un colore prima di una parola.`) })
     if (choice.label !== undefined) {
       const words = (choice.label ?? '').trim().split(/\s+/).filter((word) => word !== '')
-      if (words.length === 0) issues.push({ path: `${index}/label`, message: `${choice.code} has no word.` })
-      else if (words.length > LOW_LITERACY.maxLabelWords) issues.push({ path: `${index}/label`, message: `${choice.code}'s label has ${words.length} words; at most ${LOW_LITERACY.maxLabelWords}.` })
+      if (words.length === 0) issues.push({ path: `${index}/label`, ...inWords(`${choice.code} has no word.`, `${choice.code} non ha una parola.`) })
+      else if (words.length > LOW_LITERACY.maxLabelWords) issues.push({ path: `${index}/label`, ...inWords(`${choice.code}'s label has ${words.length} words; at most ${LOW_LITERACY.maxLabelWords}.`, `Il nome di ${choice.code} ha ${words.length} parole: al massimo ${LOW_LITERACY.maxLabelWords}.`) })
     }
     if (typeof icon === 'string' && typeof tone === 'string') {
       const key = `${icon}|${tone}`
       const first = seen.get(key)
-      if (first !== undefined) issues.push({ path: `${index}/look`, message: `${choice.code} looks the same as ${choices[first]!.code}: they could only be told apart by reading.` })
+      if (first !== undefined) issues.push({ path: `${index}/look`, ...inWords(`${choice.code} looks the same as ${choices[first]!.code}: they could only be told apart by reading.`, `${choice.code} è uguale a ${choices[first]!.code}: si distinguono solo leggendo. Cambia l’icona o il colore.`) })
       else seen.set(key, index)
     }
   })

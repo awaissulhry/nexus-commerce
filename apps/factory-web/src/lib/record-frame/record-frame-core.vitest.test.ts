@@ -55,7 +55,7 @@ describe('the core knows no page: it imports nothing from areas/ or portal/ (O2-
     }
     // The geometry is pure: a type from the dock's widths, nothing else.
     expect(importsOf(read('lib/record-frame/model.ts'))).toEqual(['../record-thread/head/model'])
-    expect(importsOf(read('lib/record-frame/RecordNotices.tsx')).sort()).toEqual(['../../record-panels/i18n', '../i18n/provider', './model', './record-notices.css', '@nexus/ui/primitives', 'lucide-react', 'react'].sort())
+    expect(importsOf(read('lib/record-frame/RecordNotices.tsx')).sort()).toEqual(['../../record-panels/i18n', '../i18n/provider', './model', './record-notices.css', '@nexus/ui/primitives', 'lucide-react', 'react', 'react-dom'].sort())
   })
 })
 
@@ -119,7 +119,7 @@ describe('the one notice moved with its stylesheet (B-TH-214; the same cascade o
   it('its rules live in record-notices.css alone, tokens only; RecordNotices loads them, and the office frame loads them right after its own', () => {
     const css = read('lib/record-frame/record-notices.css')
     const selectors = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].map((match) => match[1]!.trim())
-    expect(selectors).toEqual(['.fw-rcf-notices', '.fw-rcf-notices:not(:has(> .fw-rcf-notices-list > *))', '.fw-rcf-notices-list', '.fw-rcf-notices:not(.is-open) .fw-rcf-notices-list > :not(:first-child)', '.fw-rcf-notices-more'])
+    expect(selectors).toEqual(['.fw-rcf-notices', '.fw-rcf-notices:not(:has(> .fw-rcf-notices-list > *))', '.fw-rcf-notices:has(> .fw-rcf-notices-list > *):not(:has(> .fw-rcf-notices-list > :not([data-done], [data-done-only])))', '.fw-rcf-notices-list', '.fw-rcf-notices:not(.is-open) .fw-rcf-notices-list > :not([data-done], [data-done-only]) ~ :not([data-done], [data-done-only])', '.fw-rcf-notices-more'])
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|color-mix\(/)
     // The office frame's stylesheet keeps no notice rule (one place for each).
     expect(read('areas/_shared/record-frame/record-frame.css')).not.toMatch(/\.fw-rcf-notices[^{]*\{/)

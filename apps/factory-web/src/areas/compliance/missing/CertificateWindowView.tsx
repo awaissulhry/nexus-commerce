@@ -19,7 +19,8 @@ export function CertificateWindowView({ window: open, model, onAction }: { reado
   const change = (patch: Partial<CertificateWindow>) => onAction({ type: 'certificate', window: { ...open, ...patch } })
   const set = (patch: Partial<CertificateDraft>) => change({ draft: { ...draft, ...patch } })
   const problems = draftProblems(draft)
-  const left = (field: DraftField) => () => (open.touched.includes(field) ? undefined : change({ touched: [...open.touched, field] }))
+  // A field that is left empty says nothing (the button says what is missing): a red line under it would push the button away from the press that left it.
+  const left = (field: DraftField) => () => (open.touched.includes(field) || draft[field].trim() === '' ? undefined : change({ touched: [...open.touched, field] }))
   const error = (field: DraftField) => (problems[field] && open.touched.includes(field) ? words(problems[field]!) : undefined)
   const held = windowHeld(open)
   const why = model.dialogBusy ? t('busy') : held === 'file' ? t('certificate.heldFile') : held ? words(held) : undefined

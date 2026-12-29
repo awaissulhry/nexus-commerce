@@ -1,6 +1,6 @@
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -87,7 +87,7 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
   const card = await caller.withClient(async (db) => {
     const bundle = await readBundleByCode(db, code)
     const workOrder = bundle ? await readHeader(db, bundle.workOrderId) : null
-    if (!bundle || !workOrder || !mayScan(context, permission, workOrder)) throw new NotFoundError('Not a bundle ticket of this site: scan the bundle’s ticket.')
+    if (!bundle || !workOrder || !mayScan(context, permission, workOrder)) throw new NotFoundError('Not a bundle ticket of this site: scan the bundle’s ticket.', 'Non è un cartellino di questo stabilimento: scansiona il cartellino del cesto.')
     const workOrderOperations = await readOperations(db, workOrder.id)
     const scans = await readBundleScans(db, bundle.id)
     // W2a B-W2a-13 hook (bundles/flow.ts): a split bundle's live garments and a child's place in the flow.
@@ -176,7 +176,7 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
     card.workOrder.status === 'ON_HOLD' ? await caller.withClient((db) => db.$transaction(async (tx) => (await basketHoldsOnScan(tx, context, { bundleId: card.bundle.id, workOrderId: card.workOrder.id })).workOrderPassed)) : false
   return {
     scanned: code,
-    refusal: ticket ? { code: ticket.code, message: ticket.message } : !isOpenFor(card.workOrder.status, holdPassed) ? { code: 'WORK_ORDER_NOT_OPEN' as const, message: `Work order ${card.workOrder.number} is ${card.workOrder.status}; its bundles are scanned only while it is released or in progress.` } : null,
+    refusal: ticket ? { code: ticket.code, message: ticket.message } : !isOpenFor(card.workOrder.status, holdPassed) ? { code: 'WORK_ORDER_NOT_OPEN' as const, ...inWords(`Work order ${card.workOrder.number} is ${card.workOrder.status}; its bundles are scanned only while it is released or in progress.`, `L’ordine di lavoro ${card.workOrder.number} non è in lavorazione adesso: i suoi cesti si scansionano solo mentre è avviato.`) } : null,
     bundle: { id: card.bundle.id, code: card.bundle.code, status: card.bundle.status, quantity: card.bundle.quantity, part: card.bundle.part, workOrderSizeId: card.bundle.workOrderSizeId, colourwayCode: label?.colourwayCode ?? '', colourwayName: label?.colourwayName ?? '', size: label?.size ?? '' },
     workOrder: { id: card.workOrder.id, number: card.workOrder.number, batchNumber: card.workOrder.batchNumber, status: card.workOrder.status, rush: card.workOrder.rush, siteId: card.workOrder.siteId, style: card.style ?? { code: '', name: '' } },
     station: card.station ? { id: card.station.id, code: card.station.code, name: card.station.name, kind: card.station.kind } : null,
@@ -341,7 +341,7 @@ export async function refusalOf(caller: CommandCaller, refusalId: string) {
   const context = officeOf(caller)
   return caller.withClient(async (db) => {
     const row = await readRefusal(db, refusalId)
-    if (!row || !(await mayRefusal(db, context, row))) throw new NotFoundError('Refused scan not found.')
+    if (!row || !(await mayRefusal(db, context, row))) throw new NotFoundError('Refused scan not found.', 'Scansione rifiutata non trovata.')
     const who = await workerGateFor(db, row.siteId)
     const names = await workerNames(db, who.lookup([row.workerId]))
     const device = await db.device.findUnique({ where: { id: row.deviceId }, select: { id: true, name: true } })
@@ -355,11 +355,11 @@ export async function refusalOf(caller: CommandCaller, refusalId: string) {
 export async function discard(caller: CommandCaller, refusalId: string, idempotencyKey?: string) {
   const context = floorOrOffice(caller)
   const row = await caller.withClient((db) => readRefusal(db, refusalId))
-  if (!row) throw new NotFoundError('Refused scan not found.')
+  if (!row) throw new NotFoundError('Refused scan not found.', 'Scansione rifiutata non trovata.')
   if (context.audience === 'floor') {
-    if (row.deviceId !== context.deviceId) throw new NotFoundError('Refused scan not found.')
+    if (row.deviceId !== context.deviceId) throw new NotFoundError('Refused scan not found.', 'Scansione rifiutata non trovata.')
   } else if (!(await caller.withClient((db) => mayRefusal(db, context, row)))) {
-    throw new NotFoundError('Refused scan not found.')
+    throw new NotFoundError('Refused scan not found.', 'Scansione rifiutata non trovata.')
   }
   // Who discarded it: the office user; on the floor the worker, where the site names workers and they acknowledged the
   // notice in force (no floor record names a worker before that), else nobody (the station's tablet did).

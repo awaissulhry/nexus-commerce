@@ -8,6 +8,7 @@ import { onFileRefused } from '../file-refused/refused'
 import { useSaidAbove } from '../into-sight/said-above'
 import { formatTime } from '../i18n/format'
 import { useLocale } from '../i18n/provider'
+import { doneAtFoot } from './done-at-foot'
 import { keepClear } from './foot'
 import { watchReach } from './reach'
 import { useUndoWords } from './words'
@@ -36,6 +37,7 @@ export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceVa
   useEffect(() => keepClear(), [])
   useSaidAbove()
   useEffect(() => watchReach(), [])
+  useEffect(() => doneAtFoot(), [])
   const { toast } = useToast()
   useEffect(() => onFileRefused((words) => toast(words[pageLanguage()], 'danger', { duration: READ_MS })), [toast])
   const locale = useLocale()

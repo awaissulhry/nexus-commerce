@@ -61,13 +61,13 @@ export async function officeStartDraft(app: FastifyInstance, request: FastifyReq
   const context = officeContextOf(request)
   const { companyId, partyId, ...header } = body
   const company = isUuid(companyId) ? await request.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } })) : null
-  if (!company) throw new NotFoundError('Company not found.')
+  if (!company) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
   const party = isUuid(partyId) ? await request.withClient((client) => client.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true, roles: true } })) : null
-  if (!party || (party.companyId !== null && party.companyId !== companyId)) throw new NotFoundError('Customer not found.')
+  if (!party || (party.companyId !== null && party.companyId !== companyId)) throw new NotFoundError('Customer not found.', 'Il cliente non si trova.')
   // can() first: a customer out of reach is not found (the brand wall), as a wrong id; in reach without orders.manage: 403.
-  if (!mayOn(context, ORDERS_VIEW, { companyId, partyId })) throw new NotFoundError('Customer not found.')
+  if (!mayOn(context, ORDERS_VIEW, { companyId, partyId })) throw new NotFoundError('Customer not found.', 'Il cliente non si trova.')
   const writer = officeWriter(app, request, { companyId, partyId }, ORDERS_MANAGE)
-  if (!isCustomer(party.roles)) throw new InvalidStateError('Give the party the customer (or brand) role first.')
+  if (!isCustomer(party.roles)) throw new InvalidStateError('Give the party the customer (or brand) role first.', 'Prima da’ a questa azienda il ruolo di cliente (o di marchio).')
   return createDraft(writer, header, idempotencyKey)
 }
 

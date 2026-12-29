@@ -51,6 +51,11 @@ model SecuritySettings {
   stepUpMaxFailures  Int      @default(5)
   /// How long those failures count, and so how long step-up stays locked after the last of them: 5 minutes to 24 hours.
   stepUpLockMinutes  Int      @default(15)
+  /// The Owner allowed photos and files from outside (customers, suppliers, links). False until the Owner says so; the doors also need a virus
+  /// scanner that works.
+  outsideFiles       Boolean  @default(false)
+  /// Since when that is so.
+  outsideFilesAt     DateTime? @db.Timestamptz(3)
   version            Int      @default(1)
   createdAt          DateTime @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime @default(now()) @updatedAt @db.Timestamptz(3)

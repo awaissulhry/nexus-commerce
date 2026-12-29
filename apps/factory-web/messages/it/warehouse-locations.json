@@ -129,7 +129,10 @@
     },
     "noSites": {
       "title": "Nessuno stabilimento o magazzino da mostrare",
-      "body": "In questa società non ce n’è nessuno che puoi vedere. Uno stabilimento si aggiunge in Sistema › Società e stabilimenti."
+      "body": "In questa società non ce n’è nessuno che puoi vedere. Uno stabilimento si aggiunge in Sistema › Società e stabilimenti.",
+      "yet": "Ancora nessuno stabilimento o magazzino",
+      "yetBody": "I posti stanno in uno stabilimento o in un magazzino. Prima si crea quello, poi i suoi posti.",
+      "add": "Nuovo stabilimento…"
     },
     "keys": {
       "title": "Scorciatoie da tastiera",

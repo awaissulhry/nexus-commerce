@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import type { ClockRefusal } from '@nexus/factory-domain/people/clock/rules'
 import type { CommandCaller } from '../../../core/command'
 import type { FloorContext, RequestContext } from '../../../core/context'
@@ -17,9 +17,9 @@ export class ClockRefusedError extends ConflictError {
   override name = 'ClockRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: ClockRefusal) {
-    super(refusal.message)
+    super(refusal.message, saidOf(refusal).words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: refusal.message },
+      { path: `refusal/${refusal.code}`, ...saidOf(refusal) },
       { path: 'fix', message: refusal.fix },
     ]
   }

@@ -314,11 +314,16 @@ export async function uploadFile(api: ApiClient, inquiry: { id: string; companyI
 
 // ---- B-TH-216 (Sales › Incoming): the facts of the list's one notice (F-SA-212: the Picture cell is the one picture part's batch read)
 
-/** GET /numbering/series (numbering.view): the companies of these with no ACTIVE request (INQUIRY) series — their portal and mail doors are off. */
+/**
+ * GET /numbering/series (numbering.view): the companies of these whose request (INQUIRY) series was closed — their portal and mail doors are off. One that has
+ * none at all is ready: its first request makes the series.
+ */
 export async function companiesWithoutNumbering(api: ApiClient, companyIds: readonly string[], signal?: AbortSignal): Promise<string[]> {
   const answer = await api.get('/numbering/series', { schema: z.object({ series: z.array(z.object({ companyId: z.string(), kind: z.string(), status: z.string() })) }), signal })
-  const numbered = new Set(answer.series.filter((series) => series.kind === 'INQUIRY' && series.status === 'ACTIVE').map((series) => series.companyId))
-  return companyIds.filter((id) => !numbered.has(id))
+  const own = answer.series.filter((series) => series.kind === 'INQUIRY')
+  const numbered = new Set(own.filter((series) => series.status === 'ACTIVE').map((series) => series.companyId))
+  const any = new Set(own.map((series) => series.companyId))
+  return companyIds.filter((id) => any.has(id) && !numbered.has(id))
 }
 
 // ---- B-TH-234 (threads plan TH-3; pane-actions-F05/F08, on B-TH-042 and B-TH-051): answer a new customer, hand the customer a task ----

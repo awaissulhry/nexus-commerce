@@ -47,9 +47,11 @@ export class PeopleRefusedError extends ConflictError {
     message: string,
     field?: string,
     more: readonly Issue[] = [],
+    /** The same in Italian. */
+    it?: string,
   ) {
-    super(message)
-    this.issues = [{ path: `refusal/${refusal}`, message }, ...(field ? [{ path: `body/${field}`, message }] : []), ...more]
+    super(message, it)
+    this.issues = [{ path: `refusal/${refusal}`, message, ...(it ? { words: { en: message, it } } : {}) }, ...(field ? [{ path: `body/${field}`, message }] : []), ...more]
   }
 }
 

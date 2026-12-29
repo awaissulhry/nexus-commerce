@@ -17,6 +17,7 @@ import {
   type CasePriority,
   type CaseWish,
 } from '@nexus/factory-domain/sales/service/rules'
+import { canNumber } from '../../../platform/numbering/first-use'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -302,7 +303,7 @@ export async function previewCase(caller: CommandCaller, body: OpenBody) {
   return caller.withClient(async (client) => {
     const now = serverClock.now()
     const { plan, problems, warnings, garment, delivery, check, others } = await planOpen(client, context, body, now)
-    const numbering = body.companyId && isUuid(body.companyId) ? await client.numberSeries.findFirst({ where: { companyId: body.companyId, kind: SERVICE_NUMBER_KIND, status: 'ACTIVE' }, select: { id: true } }) : null
+    const numbering = body.companyId && isUuid(body.companyId) ? await canNumber(client, body.companyId, SERVICE_NUMBER_KIND) : false
     const all = [...problems, ...(body.companyId && !numbering ? [{ path: 'company/numbering', message: 'The company has no active SERVICE_CASE number series: an administrator adds one under Numbering.' }] : [])]
     // The customer the garment left for, offered when the case names none (the screen fills it on a yes).
     const shippedTo = !body.partyId && garment.garment?.shipment && mayOn(context, SALES_SERVICE_MANAGE, { companyId: garment.garment.shipment.companyId, partyId: garment.garment.shipment.partyId }) ? garment.garment.shipment.partyId : null

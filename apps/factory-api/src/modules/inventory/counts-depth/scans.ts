@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, ValidationError, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -51,7 +51,7 @@ const placeRef = (place: PlaceRef) => ({ id: place.id, code: place.code, name: p
 export class CountScanRefusedError extends DomainError {
   override name = 'CountScanRefusedError'
   constructor(readonly refusal: { readonly code: string; readonly message: string }, kind: 'conflict' | 'validation_failed' = 'conflict') {
-    super(kind, refusal.message, [{ path: `refusal/${refusal.code}`, message: refusal.message }])
+    super(kind, refusal.message, [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }])
   }
 }
 const refuse = (code: string, message: string, kind: 'conflict' | 'validation_failed' = 'conflict'): never => {

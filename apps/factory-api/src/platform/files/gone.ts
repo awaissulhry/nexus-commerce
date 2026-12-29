@@ -15,6 +15,8 @@ import { smallKeyOf } from './thumbs/small'
  *
  *   at once    `removeContent(ids)` after the command that deleted the rows: every delete calls it, or leaves it to the sweep
  *   the sweep  the scheduler's clustered cron `files.sweepDeleted`, once a night, per ACTIVE tenant in its system context:
+ *              0. uploads that were announced more than SWEEP.confirmedWithinMs ago and never confirmed are deleted (not those sent in parts, which
+ *                 have an end of their own: multipart/expiry.ts). Their bytes may have come: who only sends and never confirms would fill the store;
  *              1. DELETED files whose content was never said to be gone, whoever deleted them, oldest first;
  *              2. removals the store did not do in the last SWEEP.failedDays (the gateway's ledger keeps each one) of an object that no
  *                 file names: a copy made while its file was being deleted. (A copy that was put and never written down, because the
@@ -37,6 +39,7 @@ export const SWEEP = {
   /** A delete this fresh is still at work itself, and an upload address lives shorter than this. */
   restMs: 60 * 60_000,
   failedDays: 30,
+  confirmedWithinMs: 24 * 60 * 60_000,
 } as const
 
 interface Content {
@@ -114,6 +117,33 @@ export async function removeContent(runtime: FilesRuntime, caller: CommandCaller
   }
 }
 
+/** Announced long ago and never confirmed; the oldest first. Nobody waits for them, and what must be kept stays. */
+const neverConfirmed = (caller: CommandCaller, now: Date) =>
+  caller.withClient((client) =>
+    client.storedFile.findMany({
+      where: { status: 'PENDING_UPLOAD', createdAt: { lt: new Date(now.getTime() - SWEEP.confirmedWithinMs) }, legalHold: false, OR: [{ retainUntil: null }, { retainUntil: { lte: now } }], uploadSessions: { none: { status: 'OPEN' } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: SWEEP.part,
+      select: { id: true, companyId: true },
+    }),
+  )
+
+/** Deletes them in one command (each with its audit row); one that was confirmed at this very moment stays. */
+async function giveUp(caller: CommandCaller, rows: readonly { readonly id: string; readonly companyId: string | null }[]): Promise<string[]> {
+  const { result } = await command(caller, { name: 'files.neverConfirmed', input: { files: rows.length } }, async ({ tx, audit, now }) => {
+    const gone: string[] = []
+    for (const row of rows) {
+      const { count } = await tx.storedFile.updateMany({ where: { id: row.id, status: 'PENDING_UPLOAD', legalHold: false }, data: { status: 'DELETED', deletedAt: now, version: { increment: 1 } } })
+      if (count === 0) continue
+      gone.push(row.id)
+      audit({ action: 'files.delete', recordType: 'StoredFile', recordId: row.id, companyId: row.companyId, before: { status: 'PENDING_UPLOAD' }, after: { status: 'DELETED' }, reason: 'The upload was announced and never confirmed.' })
+    }
+    if (gone.length === 0) audit({ recordType: 'StoredFile', recordId: rows[0]!.id, companyId: rows[0]!.companyId, after: { files: 0 } })
+    return { gone }
+  })
+  return result.gone
+}
+
 /** DELETED files, not held, whose content was never said to be gone; the next ones after `after`. */
 const waiting = (caller: CommandCaller, now: Date, after: string): Promise<Content[]> =>
   caller.withClient(
@@ -157,14 +187,24 @@ export interface SweepOptions {
 }
 
 /** One night over every active tenant (the cron's; tests call it directly). */
-export async function sweepDeleted(options: SweepOptions): Promise<{ readonly files: number; readonly copies: number; readonly left: number; readonly failed: number }> {
+export async function sweepDeleted(options: SweepOptions): Promise<{ readonly unconfirmed: number; readonly files: number; readonly copies: number; readonly left: number; readonly failed: number }> {
   const now = (options.clock ?? serverClock).now()
   const requestId = `files-sweep-deleted-${newId()}`
-  const counts = { files: 0, copies: 0, left: 0, failed: 0 }
+  const counts = { unconfirmed: 0, files: 0, copies: 0, left: 0, failed: 0 }
   for (const tenantId of await activeTenants(options.database)) {
     try {
       const runtime = options.files ?? processFiles()
       const caller = callerFor(options.database, systemContext(tenantId, requestId))
+      for (let seen = 0; seen < SWEEP.most; ) {
+        const rows = await neverConfirmed(caller, now)
+        if (rows.length === 0) break
+        const ids = await giveUp(caller, rows)
+        // Their bytes go at once; that they are gone is said the next night, as for every upload that may still arrive.
+        await removeContent(runtime, caller, ids, now)
+        counts.unconfirmed += ids.length
+        seen += rows.length
+        if (ids.length === 0) break
+      }
       const run = newRun()
       for (let after = '00000000-0000-0000-0000-000000000000', seen = 0; seen < SWEEP.most; ) {
         const rows = await waiting(caller, now, after)
@@ -188,7 +228,7 @@ export async function sweepDeleted(options: SweepOptions): Promise<{ readonly fi
       options.log.error({ err: error, tenantId }, 'the content of deleted files of a tenant could not be swept; tried again the next night')
     }
   }
-  if (counts.files + counts.copies + counts.left > 0) options.log.info({ ...counts }, 'content of deleted files removed from the store; what is left is tried again the next night')
+  if (counts.unconfirmed + counts.files + counts.copies + counts.left > 0) options.log.info({ ...counts }, 'content of deleted files removed from the store; what is left is tried again the next night')
   return counts
 }
 

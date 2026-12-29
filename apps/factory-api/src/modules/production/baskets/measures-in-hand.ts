@@ -97,7 +97,7 @@ export const measuresContract = defineContract({
 
 export async function openMeasures(caller: CommandCaller, bundleId: string) {
   const floor = floorOf(caller)
-  if (!holds(actorOf(floor), 'floor.work')) throw new ForbiddenError('This is done on a floor device signed in to work.')
+  if (!holds(actorOf(floor), 'floor.work')) throw new ForbiddenError('This is done on a floor device signed in to work.', 'Questo si fa da un dispositivo di reparto, dopo l’accesso.')
   const card = await asUnknownBasket(NOT_A_BASKET_WORDS, async () => bundleCard(caller, { code: await codeOf(caller, bundleId, floor.siteId) }, readingRight(floor)))
   const workOrderSizeId = card.bundle.workOrderSizeId
   const system = systemView(caller)

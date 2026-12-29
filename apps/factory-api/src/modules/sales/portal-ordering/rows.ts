@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { choiceProblems, type DraftChoice } from '@nexus/factory-domain/sales/portal-ordering/choices'
@@ -220,13 +220,13 @@ async function planRow(writer: DraftWriter, facts: WriteFacts, plans: ReadonlyMa
     const colour = factsOf(facts.catalogue, styleId, colourwayId)
     return colour && colour.sold && colour.colourwayActive ? colour.offered : []
   })
-  if (!laid.ok) return refusal(asked.key, lineId, laid.refusal, laid.refusal === 'NAME_THE_SIZE' ? [{ path: `${at}/lineSize`, message: 'Name the size this row stands for.' }] : [], laid.size)
+  if (!laid.ok) return refusal(asked.key, lineId, laid.refusal, laid.refusal === 'NAME_THE_SIZE' ? [{ path: `${at}/lineSize`, ...inWords('Name the size this row stands for.', 'Scrivete per quale taglia è questa riga.') }] : [], laid.size)
   const cells = laid.line
   const { kind, styleId, colourwayId } = cells
   if (kind === 'MADE_TO_MEASURE' && now?.kind !== 'MADE_TO_MEASURE' && !facts.mtm.open) return refusal(asked.key, lineId, 'MTM_CLOSED')
   // A line that stops being by person loses the people nobody filled in; one somebody filled in holds it.
   const roster = (line && facts.people.get(line.id)) ?? []
-  if (line && now?.byPerson && !cells.byPerson && roster.some((person) => !isBlankPerson(person))) return refusal(asked.key, lineId, 'KIND_CHANGE', [{ path: `${at}/size`, message: `Line ${line.seq} has its people: take them off before it stops being by person.` }])
+  if (line && now?.byPerson && !cells.byPerson && roster.some((person) => !isBlankPerson(person))) return refusal(asked.key, lineId, 'KIND_CHANGE', [{ path: `${at}/size`, ...inWords(`Line ${line.seq} has its people: take them off before it stops being by person.`, `La riga ${line.seq} ha i nomi delle persone: prima toglieteli, poi la riga può tornare senza nomi.`) }])
   // The number typed on a made-to-measure row: how many people it is for.
   const peopleWanted = kind === 'MADE_TO_MEASURE' ? keep(laid.people, before?.peopleWanted) : undefined
   const counted = rosterChange(roster, cells.byPerson ? (peopleWanted ?? roster.length) : 0)
@@ -256,9 +256,9 @@ async function planRow(writer: DraftWriter, facts: WriteFacts, plans: ReadonlyMa
   // The line's own delivery address.
   let shipTo: LinePlan['shipTo']
   if (asked.shipToAddressId !== undefined && asked.shipToAddressId !== null) {
-    if (asked.shipTo !== undefined && asked.shipTo !== null) issues.push({ path: `${at}/shipTo`, message: 'Pick an address or type one, not both.' })
+    if (asked.shipTo !== undefined && asked.shipTo !== null) issues.push({ path: `${at}/shipTo`, ...inWords('Pick an address or type one, not both.', 'Scegliete un indirizzo oppure scrivetene uno: non tutti e due.') })
     const address = facts.addresses.get(asked.shipToAddressId)
-    if (!address) return refusal(asked.key, lineId, 'ADDRESS_NOT_FOUND', [{ path: `${at}/shipToAddressId`, message: 'Choose one of your active delivery addresses.' }])
+    if (!address) return refusal(asked.key, lineId, 'ADDRESS_NOT_FOUND', [{ path: `${at}/shipToAddressId`, ...inWords('Choose one of your active delivery addresses.', 'Scegliete uno dei vostri indirizzi di consegna in uso.') }])
     shipTo = { copy: lineShipToOf(address), addressId: address.id }
   } else if (asked.shipTo !== undefined && asked.shipTo !== null) shipTo = { copy: lineShipToOf(asked.shipTo), addressId: null }
   else if (asked.shipTo === null || asked.shipToAddressId === null) shipTo = null

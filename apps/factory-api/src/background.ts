@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
 import { setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'
 import { checkTestDatabaseUrl, readWorktree, worktreeDatabaseNames } from '@nexus/factory-db/test-database'
+import { keepHolidaysCron } from './platform/calendars/keep-holidays'
 import { startCrons, type CronJob } from './core/cron'
 import { redact } from './core/logger'
 import { openQueues, queueConnection, type Log } from './core/queue'
@@ -66,7 +67,9 @@ import { timersFireCron } from './platform/timers/fire'
 // B-W2a-38: the daily production report e-mailed to the people subscribed.
 import { dailyReportCron } from './modules/production/reports/mail'
 // B-W2a-42: uploads held for their virus scan are scanned again; this process's error reports say worker or scheduler.
+import { processScanner } from './platform/files/scan/service'
 import { scanSweepCron } from './platform/files/scan/sweep'
+import { watchScanner } from './platform/files/scan/watch'
 import { setReportSource } from './observability/tracker'
 // B-W2a-52: the daily purchase order confirmation reminders (sends nothing while a company's switch is off: the default).
 import { confirmationRemindersCron } from './modules/purchasing/reminders/daily'
@@ -250,7 +253,8 @@ import { closeDaysCron } from './modules/shipping/manifest/close-days'
 import { ownerDigestCron } from './modules/insights/digest/mail'
 import { reportMailCron } from './modules/insights/reports/subscriptions'
 // B-W2b-415: every cron writes its run (and Run now, once in the cluster, for one tenant); the error queue's collector.
-import { recordedCrons } from './core/cron-runs'
+import { heard, recordedCrons } from './core/cron-runs'
+import { jobsWatchClock } from './platform/admin/jobs/watch'
 import { errorCollectorCron } from './platform/admin/errors/collect'
 // B-PR-17: the customer's stage, health and waiting-on of each order kept (its events; nightly for lateness by date).
 import { brandKeeperCron, brandKeeperHandler } from './modules/production/brand/keeper'
@@ -433,7 +437,8 @@ function lineLog(name: Mode): Log {
     }
   return { info: write('info'), warn: write('warn'), error: write('error') }
 }
-const log = lineLog(mode)
+/** What a job says it could not do is also kept for its run (core/cron-runs.ts). */
+const log = heard(lineLog(mode))
 
 function refuse(reason: string): never {
   console.error(`factory-${mode}: refused to start: ${reason}`)
@@ -471,6 +476,9 @@ redis.on('error', (error) => log.warn({ err: error }, 'redis is unreachable'))
 const kit = openQueues({ connection: redis, prefix })
 // A phone turns its alarm on at the API; the worker and the scheduler ring it: all three need the same push keys.
 watchPushKeys({ redis, prefix, role: mode, log })
+// Whether the virus scanner works, as the API knows it (platform/files/scan/watch.ts).
+const scanner = processScanner()
+if (scanner?.kind === 'clamav') void watchScanner({ scanner, log }).look()
 
 const stops: Array<() => Promise<void>> = []
 if (mode === 'worker') {
@@ -484,10 +492,14 @@ if (mode === 'worker') {
   await writeStepsAll({ database, log }).catch((error) => log.error({ err: error }, 'the first-load steps could not be written at start'))
   const relay = startRelay({ database, publish: queuePublisher(kit), log })
   const workers = startEventWorkers({ kit, handlers: [...HANDLERS, ...W2A_20_HANDLERS, ...W2A_32_HANDLERS, ...W2A_33_HANDLERS, ...W2A_55_HANDLERS, ...MONEY_PRESS_HANDLERS, ...W2A_61_HANDLERS, ...W2A_62_HANDLERS, ...W2B_15_HANDLERS, ...W2B_40_HANDLERS, ...W2B_37_HANDLERS, ...W2B_42_HANDLERS, ...W2B_43_HANDLERS, ...W2B_101_HANDLERS, ...W2B_118_HANDLERS, ...W2B_125_HANDLERS, ...W2B_135_HANDLERS, ...W2B_160_HANDLERS, ...W2B_167_HANDLERS, ...W2B_185_HANDLERS, ...W2B_170_HANDLERS, ...W2B_200_HANDLERS, ...W2B_184_HANDLERS, ...W2B_225_HANDLERS, ...W2B_251_HANDLERS, ...W2B_260_HANDLERS, ...W2B_256_HANDLERS, ...W2B_263_HANDLERS, ...W2B_313_HANDLERS, ...W2B_292_HANDLERS, ...W2B_305_HANDLERS, ...W2B_304_HANDLERS, ...W2B_317_HANDLERS, ...W2B_294_HANDLERS, ...W2B_340_HANDLERS, ...W2B_377_HANDLERS, ...W2B_386_HANDLERS, ...W2B_393_HANDLERS, ...W2B_394_HANDLERS, ...W2B_398_HANDLERS, ...W2B_407_HANDLERS, ...W2B_428_HANDLERS, ...W2B_401_HANDLERS, ...W2B_402_HANDLERS, ...W2B_405_HANDLERS, ...W2B_395_HANDLERS, ...W2B_GB02_HANDLERS, ...W2B_PR17_HANDLERS, ...W2B_PR42B_HANDLERS, ...W2B_PR43B_HANDLERS, ...W2B_SA52_HANDLERS, ...W2B_OP30_HANDLERS, ...PACKAGE_HANDLERS, ...CALL_RING_HANDLERS], database, live: redis, log })
-  stops.push(() => relay.stop(), () => workers.close())
+  // The jobs are watched from here too: a scheduler that stands still cannot say so itself.
+  const watch = startCrons([jobsWatchClock({ database, log })], { redis, prefix, log })
+  stops.push(() => watch.stop(), () => relay.stop(), () => workers.close())
 } else {
   const crons: CronJob[] = [outboxLagCron({ database, kit, log }), rolesSyncCron({ database, log }), certificateExpiryCron({ database, log }), sdiPollCron({ database, log }), trackingPollCron({ database, log }), nightlyPlanCron({ database, log }), exportExpiryCron({ database, log })]
   crons.push(standardReasonsCron({ database, log }))
+  // The holidays of the year, before the year begins.
+  crons.push(keepHolidaysCron({ database, log }))
   // What commands answered goes after its thirty days.
   crons.push(keptAnswersCron({ database, log }))
   // B-W2a-20: the daily digests people turned on.
