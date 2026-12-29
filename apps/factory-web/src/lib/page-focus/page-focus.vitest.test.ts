@@ -4,13 +4,13 @@ import { describe, expect, it } from 'vitest'
 import { focusBack, isAnew, pressedNow } from './page-focus'
 
 const FIELD = /^(INPUT|SELECT|TEXTAREA)$/
-interface Look { name?: string; tag?: string; there?: boolean; off?: boolean }
-const part = ({ name = '', tag = 'BUTTON', there = true, off = false }: Look, parent: HTMLElement | null = null) =>
+interface Look { name?: string; tag?: string; there?: boolean; off?: boolean; row?: string; col?: string }
+const part = ({ name = '', tag = 'BUTTON', there = true, off = false, row, col }: Look, parent: HTMLElement | null = null) =>
   ({
     tagName: tag, isConnected: there, tabIndex: 0, textContent: name, parentElement: parent,
     getAttribute: () => null,
     matches: (asked: string) => (asked === ':disabled' ? off : FIELD.test(tag)),
-    closest: () => null,
+    closest: (css: string) => (row && css === '.ag-row' ? { getAttribute: () => row } : row && css === '.ag-cell' ? { getAttribute: () => col } : null),
     getClientRects: () => [1],
   }) as unknown as HTMLElement
 const place = (parts: () => HTMLElement[], there = true) =>
@@ -67,6 +67,21 @@ describe('the focus stays on the page', () => {
     Object.assign(lines[0]!, { isConnected: false })
     draw([lines[1]!])
     expect(focusBack(pressed, page, true)).toBeNull()
+  })
+  it('in a list the record and the column say which button it is, also when two of a row say the same', () => {
+    const line = (row: string, col: string) => part({ name: 'Add Italian', row, col })
+    const [old, last, other] = [line('st-1', 'lang-it'), line('st-1', 'actions'), line('st-2', 'lang-it')]
+    const { page, draw } = pageOf([old, last, other])
+    const pressed = pressedNow(old, page)
+    Object.assign(old, { isConnected: false })
+    const anew = line('st-1', 'lang-it')
+    draw([line('st-1', 'actions'), other, anew])
+    expect(focusBack(pressed, page, false)).toBe(anew)
+    draw([line('st-1', 'actions'), other])
+    expect(focusBack(pressed, page, false)).toBeNull()
+    // A list that only counts its rows: row 1 is another record once one is taken out.
+    const counted = [part({ name: 'Remove', row: '0', col: 'x' }), part({ name: 'Remove', row: '1', col: 'x' })]
+    expect(pressedNow(counted[0]!, pageOf(counted).page).only).toBe(false)
   })
   it('a button that becomes a field gives the focus to the field', () => {
     const add = part({ name: 'Add a customer' })

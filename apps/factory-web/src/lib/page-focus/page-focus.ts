@@ -31,7 +31,16 @@ export interface Pressed {
   readonly around: readonly HTMLElement[]
 }
 
-const nameOf = (part: Element): string => (part.getAttribute('aria-label') ?? (part as HTMLInputElement).labels?.[0]?.textContent ?? part.textContent ?? '').replace(/\s+/g, ' ').trim()
+/** In a list: which record and which column. A list that only counts its rows (0, 1, 2) does not say which record it is: nothing. */
+const placeOf = (part: Element): string => {
+  const row = part.closest('.ag-row')?.getAttribute('row-id')
+  return row && !/^\d+$/.test(row) ? `|${row}|${part.closest('.ag-cell')?.getAttribute('col-id') ?? ''}` : ''
+}
+/** What a part says, and where in a list it says it. */
+const nameOf = (part: Element): string => {
+  const words = (part.getAttribute('aria-label') ?? (part as HTMLInputElement).labels?.[0]?.textContent ?? part.textContent ?? '').replace(/\s+/g, ' ').trim()
+  return words && `${words}${placeOf(part)}`
+}
 const takesIt = (part: HTMLElement): boolean =>
   part.tabIndex >= 0 && !part.matches(':disabled') && !part.closest('[inert], [hidden]') && part.getClientRects().length > 0
 const sameIn = (page: HTMLElement, part: HTMLElement): HTMLElement[] => {
