@@ -53,7 +53,8 @@
     "line": {
       "waits_one": "A photo of a return is not sent yet",
       "waits_other": "{count} photos of returns are not sent yet",
-      "text": "They go by themselves when there is a network, as long as you stay signed in. Do not close the app before.",
+      "text_one": "It goes by itself when there is a network, as long as you stay signed in. Do not close the app before.",
+      "text_other": "They go by themselves when there is a network, as long as you stay signed in. Do not close the app before.",
       "no_one": "The office does not take a photo of a return",
       "no_other": "The office does not take {count} photos of returns",
       "noText": "Open the page: it says why.",

@@ -1,10 +1,8 @@
 import { z } from 'zod'
 import { INCIDENT_KINDS } from '@nexus/factory-domain/safety/incidents/rules'
 import type { ApiClient } from '../../../lib/api/client'
-import { presignedSchema } from '../../../record-panels/api'
-import { sha256Hex, StoreError } from '../../../record-panels/store'
 import { contentTypeOf } from '../machine/api'
-import { ANSWER_MS, putPhoto, whileHere } from '../shared/goes-later'
+import { ANSWER_MS, bringPhoto, whileHere, type PhotoWay } from '../shared/goes-later'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../shared/task-api'
 import type { ReportBody } from './model'
 
@@ -63,49 +61,6 @@ export async function readReport(api: ApiClient, incidentId: string): Promise<Ta
   return answer.ok ? { ok: true, value: answer.value.incident } : answer
 }
 
-const announced = z.object({ file: z.object({ id: z.string() }), upload: presignedSchema })
-const completed = z.object({ file: z.object({ id: z.string() }) })
-
-/** How far a photo got: tried again, it goes on from there. Announced twice under two keys it would count twice, and four are the most. */
-export interface PhotoWay {
-  readonly key: string
-  announced?: z.infer<typeof announced>
-  stored?: true
-}
-
-/**
- * A photo onto the report: announced, its bytes PUT straight to the store, then confirmed. Each step's failure stops it, and so
- * does the end of its person's session (`still`): the next one confirms nobody else's photo.
- */
-export async function uploadPhoto(client: ApiClient, incidentId: string, file: Blob, name: string, way: PhotoWay, still: () => boolean): Promise<TaskOutcome<{ readonly fileId: string }>> {
-  const api = whileHere(client, still)
-  const later = { ok: false, problem: { kind: 'unavailable' } } as const
-  const base = `/safety/floor/incidents/${seg(incidentId)}/photos`
-  if (!way.announced) {
-    const bytes = await file.arrayBuffer()
-    const first = await floorWrite(api, 'POST', base, {
-      body: { originalName: name, contentType: contentTypeOf(file, 'image/jpeg'), sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes) },
-      schema: announced,
-      idempotencyKey: way.key,
-      limitMs: ANSWER_MS,
-    })
-    if (!first.ok) return first
-    way.announced = first.value
-  }
-  const { file: known, upload } = way.announced
-  if (!still()) return later
-  if (!way.stored) {
-    try {
-      await putPhoto(upload, file)
-      way.stored = true
-    } catch (error) {
-      // The store said no: the address was too old. The next try asks for a new one, under the same key.
-      if (error instanceof StoreError) delete way.announced
-      return later
-    }
-  }
-  const done = await floorWrite(api, 'POST', `${base}/${seg(known.id)}/complete`, { schema: completed, limitMs: ANSWER_MS })
-  // The office did not find the bytes: they go again.
-  if (!done.ok && done.problem.kind === 'conflict') delete way.stored
-  return done.ok ? { ok: true, value: { fileId: done.value.file.id } } : done
-}
+/** A photo onto the report (its three steps: ../shared/goes-later.ts). */
+export const uploadPhoto = (api: ApiClient, incidentId: string, file: Blob, name: string, way: PhotoWay, still: () => boolean): Promise<TaskOutcome<{ readonly fileId: string }>> =>
+  bringPhoto(api, `/safety/floor/incidents/${seg(incidentId)}/photos`, { file, name, contentType: contentTypeOf(file, 'image/jpeg') }, way, still)

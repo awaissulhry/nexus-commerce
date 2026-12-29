@@ -1,4 +1,4 @@
-import { AGAIN_MS, HANGS_MS, KEEPS_VERSION_MS } from '../shared/goes-later'
+import { HANGS_MS, KEEPS_VERSION_MS, photoPauseMs, type PhotoWay } from '../shared/goes-later'
 import type { KeptPhoto, NotSent } from './model'
 
 /**
@@ -10,6 +10,8 @@ import type { KeptPhoto, NotSent } from './model'
 export interface WaitingPhoto extends Omit<KeptPhoto, 'why'> {
   readonly person: string
   readonly at: number
+  /** How far it got: tried again, it goes on from there. */
+  readonly way: PhotoWay
   /** null: on its way for the first time, and nobody is told of it yet. */
   readonly why: NotSent | null
 }
@@ -31,6 +33,8 @@ export class WaitingPhotos {
   /** One for each time that somebody signed in or out. */
   private turn = 0
   private rest: ReturnType<typeof setTimeout> | null = null
+  /** Rounds in a row that brought nothing there. */
+  private fails = 0
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly send: SendPhoto) {}
@@ -53,7 +57,7 @@ export class WaitingPhotos {
   readonly add = (person: string, photos: readonly Omit<KeptPhoto, 'why'>[]): void => {
     if (photos.length === 0) return
     const at = Date.now()
-    this.put({ photos: [...this.snapshot.photos, ...photos.map((photo) => ({ ...photo, person, at, why: null }))] })
+    this.put({ photos: [...this.snapshot.photos, ...photos.map((photo) => ({ ...photo, person, at, why: null, way: { key: photo.key } }))] })
     const keys = new Set(photos.map((photo) => photo.key))
     setTimeout(() => this.put({ photos: this.snapshot.photos.map((photo) => (keys.has(photo.key) && photo.why === null ? { ...photo, why: 'again' as const } : photo)) }), HANGS_MS)
     this.again()
@@ -61,6 +65,11 @@ export class WaitingPhotos {
 
   /** At once, without the pause: the person's own press, somebody signed in, the network is back. */
   readonly again = (): void => {
+    this.fails = 0
+    this.go()
+  }
+
+  private go(): void {
     if (this.rest !== null) clearTimeout(this.rest)
     this.rest = null
     void this.run()
@@ -78,6 +87,7 @@ export class WaitingPhotos {
     const { turn } = this
     const still = () => this.turn === turn
     const tried = new Set<string>()
+    let went = false
     this.put({ busy: true })
     // One that came meanwhile goes too; each once in a round.
     const next = () => (still() && this.online ? this.mine().find((one) => !tried.has(one.key)) : undefined)
@@ -85,11 +95,13 @@ export class WaitingPhotos {
       const { key } = photo
       tried.add(key)
       const why = await this.send(photo, still).catch((): NotSent => 'again')
+      went ||= why === null
       this.put({ photos: this.snapshot.photos.flatMap((one) => (one.key !== key ? [one] : why === null ? [] : [{ ...one, why }])) })
     }
     this.put({ busy: false })
     if (!still()) return this.run()
-    if (this.mine().length > 0) this.rest = setTimeout(this.again, AGAIN_MS)
+    this.fails = went ? 1 : this.fails + 1
+    if (this.mine().length > 0) this.rest = setTimeout(() => this.go(), photoPauseMs(this.fails))
   }
 
   private put(how: Partial<WaitingPhotosSnapshot>): void {

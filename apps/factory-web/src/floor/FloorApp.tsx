@@ -412,7 +412,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const returnPhotos = useMemo(
     () =>
       new WaitingPhotos(async (photo, still) => {
-        const answer = await uploadReturnPhoto(api, photo.returnId, photo.target, photo.blob, photo.name, photo.key, still)
+        const answer = await uploadReturnPhoto(api, photo.returnId, photo.target, photo.blob, photo.name, photo.way, still)
         if (answer.ok) return null
         if (answer.problem.kind === 'signedOut' && still()) void endedNow.current()
         return notSentOf(answer.problem)
