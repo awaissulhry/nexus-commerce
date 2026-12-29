@@ -255,7 +255,7 @@ async function copyFiles(runtime: EmailInRuntime, caller: CommandCaller, mail: M
   const rows = await caller.withClient((client) =>
     client.storedFile.findMany({
       where: { id: { in: kept.map((part) => part.fileId!) }, recordType: 'InboundEmail', recordId: mail.id, status: 'AVAILABLE' },
-      select: { id: true, originalName: true, contentType: true, sizeBytes: true, sha256: true, storeAccountId: true, storageKey: true },
+      select: { id: true, originalName: true, contentType: true, sizeBytes: true, sha256: true, storeAccountId: true, storageKey: true, scanStatus: true, scanEngine: true },
     }),
   )
   const files = runtime.files()
@@ -267,7 +267,7 @@ async function copyFiles(runtime: EmailInRuntime, caller: CommandCaller, mail: M
     if (!body) throw new ConflictError(`The attachment ${row.originalName} of this mail is missing from the file store.`)
     copies.push(
       await storeCall(() =>
-        putPart(files, caller, { tenantId: context.tenantId, companyId, storeAccountId: row.storeAccountId }, { name: row.originalName, contentType: row.contentType, body, sha256: row.sha256 }),
+        putPart(files, caller, { tenantId: context.tenantId, companyId, storeAccountId: row.storeAccountId }, { name: row.originalName, contentType: row.contentType, body, sha256: row.sha256, scannedBy: row.scanStatus === 'CLEAN' ? row.scanEngine : null }),
       ),
     )
   }

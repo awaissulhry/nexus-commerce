@@ -2,12 +2,16 @@ import { randomUUID } from 'node:crypto'
 import type { FactoryClient } from '@nexus/factory-db'
 import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { InboundAttachment } from '@nexus/factory-domain/email-in/rules'
+import type { InboundAttachment, SkipReason } from '@nexus/factory-domain/email-in/rules'
 import type { CommandCaller, CommandTools, CommandTx } from '../../core/command'
 import type { FilesRuntime } from '../files/service'
 import { storageKeyFor, type FileAudience } from '../files/rules'
 import { tenantOf } from '../files/files' // B-SA-002
 import { fileLivePartyId } from '../files/record-scope' // B-SA-002
+import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError } from '../files/scan/port'
+import { SCANNED_LATER } from '../files/scan/rules'
+import { processScanner } from '../files/scan/service'
+import { scannerWorks } from '../files/scan/watch'
 
 /**
  * The attachments of received mail as record files (COL-025: "Attachments are stored as files on the record
@@ -19,6 +23,10 @@ import { fileLivePartyId } from '../files/record-scope' // B-SA-002
  *   - a mail that waits (TRIAGE, HELD): files of the InboundEmail, office only, until a person assigns or releases it;
  *     then they are copied onto the record (StoredFile's record never changes: copy = read + put + a new row).
  * A file of the record with the same content (SHA-256) and name is reused, not stored twice.
+ *
+ * They come from outside, and nobody chose to let them in: the virus scanner looks at the bytes before they are stored (lookAt). One with a virus is not
+ * kept, and the mail comes in all the same, with the file's name and why it is missing. While no scanner works they are kept as before, and the sweep looks
+ * at them when it is back (files/scan/sweep.ts).
  */
 
 /** A kept attachment whose bytes are in the store. */
@@ -49,16 +57,38 @@ export async function storeAccountFor(client: FactoryClient | CommandTx, company
   return chosen[0]!.id
 }
 
+/** What the virus scanner says of an attachment that has just been read: why it is not kept, or who found nothing in it (null: nobody looked). */
+export async function lookAt(body: Buffer): Promise<{ readonly keep: false; readonly reason: SkipReason } | { readonly keep: true; readonly scannedBy: string | null }> {
+  const scanner = processScanner()
+  if (!scanner || !scannerWorks()) return { keep: true, scannedBy: null }
+  try {
+    const { verdict, engine } = await scanner.scan(body)
+    return verdict === 'CLEAN' ? { keep: true, scannedBy: engine } : { keep: false, reason: verdict === 'INFECTED' ? 'virus' : 'not_checked' }
+  } catch (error) {
+    // The scanner ended with this very file in its hands: a file that does that is not let in.
+    if (error instanceof ScannerBrokeError) return { keep: false, reason: 'not_checked' }
+    if (error instanceof ScannerUnavailableError || error instanceof ScanNotFinishedError) return { keep: true, scannedBy: null }
+    throw error
+  }
+}
+
 /** Puts bytes in the store under a new random key (one files.put gateway call); answers the stored part. */
 export async function putPart(
   files: FilesRuntime,
   caller: CommandCaller,
   where: { readonly tenantId: string; readonly companyId: string | null; readonly storeAccountId: string },
-  part: { readonly name: string; readonly contentType: string; readonly body: Buffer; readonly sha256: string },
+  part: { readonly name: string; readonly contentType: string; readonly body: Buffer; readonly sha256: string; readonly scannedBy?: string | null },
 ): Promise<StoredPart> {
   const storageKey = storageKeyFor({ tenantId: where.tenantId, companyId: where.companyId, kind: 'ATTACHMENT', now: files.clock.now(), random: randomUUID() })
   await files.storage.put(caller, where.storeAccountId, { key: storageKey, contentType: part.contentType, body: part.body, sha256: part.sha256 })
-  return { kept: true, name: part.name, contentType: part.contentType, sizeBytes: part.body.length, sha256: part.sha256, storeAccountId: where.storeAccountId, storageKey, fileId: null }
+  return { kept: true, name: part.name, contentType: part.contentType, sizeBytes: part.body.length, sha256: part.sha256, storeAccountId: where.storeAccountId, storageKey, fileId: null, scannedBy: part.scannedBy ?? null }
+}
+
+/** The new file says who looked at it, or that somebody still has to (files/scan/rules.ts SCANNED_LATER). */
+async function sayScanned(tx: CommandTx, id: string, scannedBy: string | null, now: Date): Promise<void> {
+  if (!scannedBy && !processScanner()) return
+  await tx.storedFile.update({ where: { id }, data: SCANNED_LATER, select: { id: true } })
+  if (scannedBy) await tx.storedFile.update({ where: { id }, data: { scanStatus: 'CLEAN', scannedAt: now, scanEngine: scannedBy }, select: { id: true } })
 }
 
 /**
@@ -103,6 +133,7 @@ export async function recordFiles(tools: Pick<CommandTools, 'tx' | 'context' | '
       },
       select: { id: true },
     })
+    await sayScanned(tx, id, part.scannedBy ?? null, now)
     tools.audit({
       action: 'emailIn.storeAttachment',
       recordType: 'StoredFile',

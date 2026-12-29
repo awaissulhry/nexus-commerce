@@ -7,7 +7,7 @@ import { eventFor } from '@nexus/factory-domain/events/define'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { GatewayCallFailed } from '../gateway/gateway'
 import { defineHandler, type EventHandler } from '../outbox/dispatch'
-import { putPart, storeAccountFor } from './files'
+import { lookAt, putPart, storeAccountFor } from './files'
 import { parseRawMail, type ParsedMail } from './parse'
 import { processEmailIn, type EmailInRuntime } from './service'
 
@@ -112,7 +112,13 @@ async function readMail(runtime: EmailInRuntime, caller: CommandCaller, row: Row
       attachments.push({ kept: false, ...entry.part })
       continue
     }
-    attachments.push(await putPart(files, caller, { tenantId: row.tenantId, companyId: row.companyId, storeAccountId: storeAccountId! }, entry.part))
+    const seen = await lookAt(entry.part.body)
+    if (!seen.keep) {
+      const { name, contentType, body } = entry.part
+      attachments.push({ kept: false, name, contentType, sizeBytes: body.length, reason: seen.reason })
+      continue
+    }
+    attachments.push(await putPart(files, caller, { tenantId: row.tenantId, companyId: row.companyId, storeAccountId: storeAccountId! }, { ...entry.part, scannedBy: seen.scannedBy }))
   }
   return { parsed, sizeBytes: raw.length, attachments }
 }

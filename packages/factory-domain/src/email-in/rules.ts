@@ -89,6 +89,8 @@ export type InboundAttachment =
       readonly storageKey: string
       /** The file that holds it (null until the mail is sorted). */
       readonly fileId: string | null
+      /** The virus scanner that found nothing in it (its name and version); null or absent: not scanned when the mail was read. */
+      readonly scannedBy?: string | null
     }
   | {
       readonly kept: false
@@ -101,9 +103,9 @@ export type InboundAttachment =
 /**
  * Why an attachment was not kept: a type files do not take (nothing a browser would run: HTML, SVG, scripts, archives
  * and executables), larger than a file may be, empty, an inline part of the HTML that is no pasted picture (a signature logo,
- * a repeated picture: B-TH-088 below), or past the most a message attaches.
+ * a repeated picture: B-TH-088 below), past the most a message attaches, or one that the virus scanner found a virus in, or could not read to its end.
  */
-export const SKIP_REASONS = ['type_not_allowed', 'too_large', 'empty', 'inline', 'too_many'] as const
+export const SKIP_REASONS = ['type_not_allowed', 'too_large', 'empty', 'inline', 'too_many', 'virus', 'not_checked'] as const
 export type SkipReason = (typeof SKIP_REASONS)[number]
 
 // ---- B-TH-088 (threads plan TH-8, G13): a picture PASTED in a mail (an inline part of its HTML, multipart/related: a photo of a
