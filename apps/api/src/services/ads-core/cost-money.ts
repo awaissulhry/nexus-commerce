@@ -60,13 +60,14 @@ export async function openCostMoney(): Promise<CostMoney> {
 /** A cost in the money of a sale; without a rate as it is. null: the cost is not known. */
 export const inSaleMoney = (costCents: number | null, rate: number | null): number | null => (costCents === null ? null : Math.round(costCents * (rate ?? 1)))
 
+const dayWords = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 /** For Ads settings: which currency of these markets has no rate, or an old one, and what counts meanwhile. Empty: all is well. */
 export async function ratesSay(markets: ReadonlyArray<{ shop: 'AMAZON' | 'EBAY'; market: string }>, day: string): Promise<string[]> {
   const money = await openCostMoney(), where = new Map<string, string[]>()
   for (const { shop, market } of markets) { const c = money.moneyOf(shop, market); if (c && c !== money.master) where.set(c, [...(where.get(c) ?? []), adsPlaceName(shop, market)]) }
   return [...where].sort(([a], [b]) => a.localeCompare(b)).flatMap(([currency, at]) => {
     const old = money.oldSince(currency, day), what = `${currency} (${at.join(', ')})`
-    if (money.rate(currency, day) === null) return [`Nexus has no exchange rate for ${what}. Until one comes it takes a cost in ${money.master} off as if it were ${currency}, as it always did. So what ads may cost is not right there.`]
-    return old ? [`The last exchange rate for ${what} is of ${old}: older than ${OLD_RATE_DAYS} days. Until a new one comes, Nexus takes that rate or 1 to 1, the one that leaves less for ads.`] : []
+    if (money.rate(currency, day) === null) return [`Nexus has no exchange rate for ${what}, so it cannot turn the cost of your products into that money. What ads may cost there stays as it always was, and it can be wrong. It gets right in the night after a rate comes.`]
+    return old ? [`The last exchange rate for ${what} is from ${dayWords(old)}. That is more than ${OLD_RATE_DAYS} days ago, so Nexus is careful: ads may never cost more there than with that rate. New sales count with the next rate as soon as it comes.`] : []
   })
 }

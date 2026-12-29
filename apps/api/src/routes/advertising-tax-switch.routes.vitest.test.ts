@@ -99,9 +99,9 @@ it('🔴 an exchange rate that is missing or old is named, with what counts mean
   expect(await rates()).toBeUndefined()
   await db().marketplace.create({ data: { channel: 'AMAZON', code: 'SE', name: 'SE', region: 'EU', currency: 'SEK', language: 'sv' } }); await db().amazonAdsConnection.create({ data: { profileId: 'P-SE', marketplace: 'SE', isActive: true, mode: 'sandbox' } })
   try {
-    expect(await rates()).toEqual(['Nexus has no exchange rate for SEK (Amazon Sweden). Until one comes it takes a cost in EUR off as if it were SEK, as it always did. So what ads may cost is not right there.'])
+    expect(await rates()).toEqual(['Nexus has no exchange rate for SEK (Amazon Sweden), so it cannot turn the cost of your products into that money. What ads may cost there stays as it always was, and it can be wrong. It gets right in the night after a rate comes.'])
     await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'SEK', rate: '11', asOf: day(31) } })
-    expect(await rates()).toEqual([`The last exchange rate for SEK (Amazon Sweden) is of ${day(31).toISOString().slice(0, 10)}: older than 30 days. Until a new one comes, Nexus takes that rate or 1 to 1, the one that leaves less for ads.`])
+    expect(await rates()).toEqual([expect.stringMatching(/^The last exchange rate for SEK \(Amazon Sweden\) is from \d{1,2} [A-Z][a-z]{2,3} \d{4}\. That is more than 30 days ago, so Nexus is careful: ads may never cost more there than with that rate\. New sales count with the next rate as soon as it comes\.$/)])
     await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'SEK', rate: '11', asOf: day(30) } }); expect(await rates()).toBeUndefined()
   } finally { await db().fxRate.deleteMany({}); await db().amazonAdsConnection.deleteMany({ where: { profileId: 'P-SE' } }); await db().marketplace.deleteMany({ where: { code: 'SE' } }) }
 })
