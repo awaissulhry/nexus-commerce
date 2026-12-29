@@ -301,7 +301,7 @@ export function fileLink(api: ApiClient, exportId: string, fileId: string): Prom
   return api.get(`/accounting/exports/${seg(exportId)}/files/${seg(fileId)}/download`, { schema: z.object({ download: presignedSchema }) }).then((answer) => answer.download)
 }
 
-const locksWaitingSchema = z.object({ month: z.string(), openBefore: z.array(z.object({ month: z.string(), handedOver: z.boolean() })), handedOver: z.boolean(), supplierInvoices: z.number().nullable(), creditNotes: z.number().nullable(), taxOfficePapers: z.number().nullable(), bankLines: z.number().nullable() })
+const locksWaitingSchema = z.object({ month: z.string(), openBefore: z.array(z.object({ month: z.string(), handedOver: z.boolean() })), handedOver: z.boolean(), supplierInvoices: z.number().nullable(), creditNotes: z.number().nullable(), taxOfficePapers: z.number().nullable(), bankLines: z.number().nullable(), goodsWithoutPrice: z.object({ count: z.number(), href: z.string().nullable() }).nullable().optional(), pricedAfter: z.array(z.object({ deliveries: z.number(), amount: z.number().nullable().optional(), currency: z.string() })).nullable().optional() })
 export type LocksWaiting = z.infer<typeof locksWaitingSchema>
 
 /** GET /accounting/locks/waiting: what still waits before the month is locked (it stops nothing). */

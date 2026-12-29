@@ -44,18 +44,19 @@ export async function goodsWithoutPrice(caller: CommandCaller, query: { readonly
 }
 
 export interface PricedAfter {
-  /** Deliveries of these days that got their value after the moment. 0 with an amount: something else got its first value (stock written in by hand). */
+  /** Deliveries up to that day that got their value after the moment. 0 with an amount: something else got its first value (stock written in by hand). */
   readonly deliveries: number
-  /** What that added to the value of the stock at the end of these days: what came in, less what had left again. */
+  /** What that added to the value of the stock at the end of that day: what came in, less what had left again. */
   readonly amountMinor: number
   readonly currency: string
 }
 
 /**
- * What the days `from` to `to` are worth more since a moment (a month's lock): the moves of these days whose value was written after it. The stock value
- * of a day counts its moves by when they happened, so this is exactly what the closed month's stock value grew by. Null: the reader sees no costs.
+ * What the stock at the end of the day `to` (a month's last) is worth more since a moment (the month's lock): the moves up to that day whose value was
+ * written after it. All of them, also those of the months before: goods of January that get their price in March make the end of February dearer too.
+ * Null: the reader sees no costs.
  */
-export async function pricedAfter(caller: CommandCaller, query: { readonly companyId: string; readonly from: BusinessDate; readonly to: BusinessDate; readonly after: Date }): Promise<readonly PricedAfter[] | null> {
+export async function pricedAfter(caller: CommandCaller, query: { readonly companyId: string; readonly to: BusinessDate; readonly after: Date }): Promise<readonly PricedAfter[] | null> {
   if (!seesCost(officeContextOf(caller))) return null
   return caller.withClient(async (db) => {
     const zone = await companyZone(db, query.companyId)
@@ -65,7 +66,7 @@ export async function pricedAfter(caller: CommandCaller, query: { readonly compa
         JOIN "StockMove" m ON m."tenantId" = v."tenantId" AND m.id = v."moveId"
         LEFT JOIN "GoodsReceiptLine" line ON line."tenantId" = m."tenantId" AND line.id = m."receiptLineId"
        WHERE v."companyId" = ${query.companyId}::uuid AND v."createdAt" > ${query.after}
-         AND m."occurredAt" >= ${businessDayRange(query.from, zone).start} AND m."occurredAt" < ${businessDayRange(query.to, zone).end}
+         AND m."occurredAt" < ${businessDayRange(query.to, zone).end}
        GROUP BY v.currency
        ORDER BY v.currency`
     return rows.map((row) => ({ deliveries: Number(row.deliveries), amountMinor: Number(row.amount), currency: row.currency }))
