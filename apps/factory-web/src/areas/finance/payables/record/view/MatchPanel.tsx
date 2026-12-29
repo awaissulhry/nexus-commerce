@@ -92,7 +92,7 @@ export function MatchPanel({
                     : t('match.nothingReceived')}
                 </span>
                 {(entry.notGood ?? []).map((part, index) => (
-                  <Pill key={`${part.receiptNumber}-${index}`} tone="warning">
+                  <Pill key={`${part.receiptNumber}-${index}`} tone="warning" className="fw-fin-wraps">
                     {t('match.notGood', { what: t(`match.fault.${part.kind}`), quantity: part.quantity === null ? '' : qty(part.quantity, part.uom ?? entry.unit), number: part.receiptNumber })}
                   </Pill>
                 ))}
