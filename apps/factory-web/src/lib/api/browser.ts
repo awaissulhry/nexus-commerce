@@ -19,7 +19,7 @@ export function browserApi(options: { company?: string | null; linkToken?: strin
     company: options.company ?? null,
     linkToken: options.linkToken ?? null,
     csrfToken: () => readCookie(CSRF_COOKIE),
-    ...(options.handedOn ? {} : { samePress: presses }),
+    ...(options.handedOn ? {} : { samePress: presses, readAgain: true }),
     rememberAddresses: true, // PR-14 (OFF-08 fix 1): a picture's expired address is asked again (lib/store-address)
   })
 }
