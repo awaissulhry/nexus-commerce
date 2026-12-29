@@ -1,4 +1,4 @@
-import type { Prisma } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { z } from 'zod'
@@ -186,6 +186,40 @@ export async function mailPaperNewsAfterAll(caller: CommandCaller, invoiceId: st
   return made.length
 }
 
+/**
+ * The one mail of a parcel (its page and its papers) failed or came back after the news stood back for it: who was to have that mail gets the news by
+ * mail now, unless they read it in the bell, another mail about the parcel reached them, or the goods are here again. How many.
+ */
+export async function mailParcelNewsAfterAll(caller: CommandCaller, outboundId: string, options: PartnerFanOutOptions): Promise<number> {
+  const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
+  if (!tenantId) return 0
+  const lost = await caller.withClient(async (client) => {
+    const mail = await client.emailOutbound.findUnique({ where: { id: outboundId }, select: { recordType: true, recordId: true, to: true, status: true, createdAt: true } })
+    if (mail?.recordType !== 'Shipment' || !mail.recordId || !TOLD_NOTHING.some((status) => status === mail.status)) return null
+    const shipment = await client.shipment.findUnique({ where: { id: mail.recordId }, select: { id: true, status: true, packageId: true } })
+    if (!shipment || shipment.status === 'DRAFT' || shipment.status === 'PACKED') return null
+    const others = await client.emailOutbound.findMany({ where: { recordId: shipment.id, status: { notIn: [...TOLD_NOTHING] }, to: { hasSome: mail.to }, createdAt: { gte: mail.createdAt } }, select: { to: true } })
+    return { shipment, to: mail.to.filter((address) => !others.some((other) => other.to.includes(address))) }
+  })
+  if (!lost || lost.to.length === 0) return 0
+  const { shipment } = lost
+  const made = await noticesToMail(
+    caller,
+    tenantId,
+    {
+      OR: [{ recordType: 'Shipment', recordId: shipment.id, messageKey: 'portal.shipment.shipped' }, ...(shipment.packageId ? [{ recordType: 'Package', recordId: shipment.packageId, messageKey: { in: [...LEAVING_PACKAGE_KEYS] } }] : [])],
+      partyId: { not: null },
+      readAt: null,
+      doneAt: null,
+      deliveries: { some: { channel: 'EMAIL', outcome: 'SKIPPED', detail: OWN_MAIL }, none: { OR: [{ channel: 'EMAIL', outcome: { not: 'SKIPPED' } }, { channel: 'EMAIL_DIGEST', outcome: 'SENT' }] } },
+    },
+    options,
+  )
+  const theirs = made.filter((row) => lost.to.includes(row.email.toLowerCase()))
+  await mailInstant(caller, theirs, options, true)
+  return theirs.length
+}
+
 /** Notices that still want a mail, each with its reader as they are now (one who may not come in any more gets none). */
 async function noticesToMail(caller: CommandCaller, tenantId: string, where: Prisma.NotificationWhereInput, options: PartnerFanOutOptions): Promise<Made[]> {
   const now = (options.clock ?? serverClock).now()
@@ -228,7 +262,7 @@ export function partnerInstantMailHandler(options: Omit<PartnerFanOutOptions, 'u
 
 const PAPER_KEYS: readonly string[] = ['portal.invoice.issued', 'portal.credit_note.issued']
 
-/** The worker's handler of a paper's mail that did not go (background.ts), in the mails' own queue. */
+/** The worker's handler of a mail with papers that did not go (background.ts): an invoice's, a parcel's; in the mails' own queue. */
 export function paperMailNotGoneHandler(options: Omit<PartnerFanOutOptions, 'unsubscribeKey' | 'bellOnly'> & { readonly cookieSecret: () => string }): EventHandler {
   const { cookieSecret, ...rest } = options
   return defineHandler({
@@ -236,14 +270,27 @@ export function paperMailNotGoneHandler(options: Omit<PartnerFanOutOptions, 'uns
     queue: 'mail-sends',
     events: ['money_press.moved', 'email.status_changed'],
     async handle(event, tools) {
-      const { recordId, recordType, kind, status } = event.payload as { recordId?: string | null; recordType?: string | null; kind?: string; status?: string }
+      const { recordId, recordType, kind, status, outboundId } = event.payload as { recordId?: string | null; recordType?: string | null; kind?: string; status?: string; outboundId?: string }
+      const mailOptions = { ...rest, unsubscribeKey: unsubscribeKeyFor(cookieSecret()) }
       const over = event.type === 'money_press.moved' ? kind === 'INVOICE_SEND' && status === 'DONE' : recordType === 'Invoice' && (status === 'FAILED' || status === 'BOUNCED')
-      if (over && recordId) await mailPaperNewsAfterAll(tools.caller, recordId, { ...rest, unsubscribeKey: unsubscribeKeyFor(cookieSecret()) })
+      if (over && recordId) await mailPaperNewsAfterAll(tools.caller, recordId, mailOptions)
+      if (recordType === 'Shipment' && outboundId && (status === 'FAILED' || status === 'BOUNCED')) await mailParcelNewsAfterAll(tools.caller, outboundId, mailOptions)
     },
   })
 }
+/** A mail that failed, came back or was taken back told nobody anything. */
+const TOLD_NOTHING = ['FAILED', 'BOUNCED', 'WITHDRAWN'] as const
+const OWN_MAIL = "the record's own mail reached this address a moment ago"
 const LEAVING_PACKAGE_KEYS: readonly string[] = ['portal.package.left', 'portal.package.box_left']
 const SEND_BACK_KEYS: readonly string[] = ['portal.return.authorised', 'portal.return.now_send', 'portal.return.new_day']
+
+/** The shipment whose leaving made this notice of a package. */
+async function shipmentToldBy(client: FactoryClient, noticeId: string): Promise<string[]> {
+  const notice = await client.notification.findUnique({ where: { id: noticeId }, select: { eventId: true } })
+  const event = notice ? await client.outboxEvent.findUnique({ where: { id: notice.eventId }, select: { payload: true } }) : null
+  const shipmentId = (event?.payload as { readonly shipmentId?: unknown } | null | undefined)?.shipmentId
+  return typeof shipmentId === 'string' ? [shipmentId] : []
+}
 
 /** The instant mails of what the fan-out made (see the module comment). A failure is logged as FAILED, never thrown. */
 async function mailInstant(caller: CommandCaller, made: readonly Made[], options: PartnerFanOutOptions, afterAll = false): Promise<void> {
@@ -257,9 +304,9 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
     const already = !afterAll && !saidByNoOtherMail({ messageKey: row.messageKey, recordLabel: row.record.label, params: row.params }) && (await caller.withClient(async (client) => {
       // The mail of an ask for approval is about the link it carries: it is the request's own mail all the same (see the status below).
       const links = row.record.type === 'ApprovalRequest' ? await client.oneOffLink.findMany({ where: { recordType: row.record.type, recordId: row.record.id, purpose: 'APPROVAL' }, select: { id: true } }) : []
-      // A package leaves as its shipments: each one's mail has the parcel's page and the papers.
-      const parcels = LEAVING_PACKAGE_KEYS.includes(row.messageKey) ? await client.shipment.findMany({ where: { packageId: row.record.id }, select: { id: true } }) : []
-      return client.emailOutbound.findFirst({ where: { recordId: { in: [row.record.id, ...[...links, ...parcels].map((other) => other.id)] }, status: { notIn: ['FAILED', 'BOUNCED', 'WITHDRAWN'] } /* one that failed, came back or was taken back told them nothing */, to: { has: row.email.toLowerCase() }, createdAt: { gte: since } }, select: { id: true } })
+      // A box of a package leaves as its own shipment: the mail with the page and the papers of that one, never of a box that left before.
+      const parcels = LEAVING_PACKAGE_KEYS.includes(row.messageKey) ? await shipmentToldBy(client, row.id) : []
+      return client.emailOutbound.findFirst({ where: { recordId: { in: [row.record.id, ...links.map((link) => link.id), ...parcels] }, status: { notIn: [...TOLD_NOTHING] }, to: { has: row.email.toLowerCase() }, createdAt: { gte: since } }, select: { id: true } })
     }))
     // "Invoice and send": the paper's own mail, with its PDF, is on its way to this very address.
     const ownPaper = !afterAll && PAPER_KEYS.includes(row.messageKey) && (await caller.withClient((client) => ownMailGoesTo(client, row.record.id))) === row.email.toLowerCase()
@@ -272,7 +319,7 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
     } else if (ownPaper) {
       outcome = { outcome: 'SKIPPED', outboundId: null, detail: OWN_PAPER }
     } else if (already) {
-      outcome = { outcome: 'SKIPPED', outboundId: null, detail: "the record's own mail reached this address a moment ago" }
+      outcome = { outcome: 'SKIPPED', outboundId: null, detail: OWN_MAIL }
     } else {
       const company = await caller.withClient((client) => client.party.findUnique({ where: { id: row.partyId }, select: { code: true } }))
       const companyName = await caller.withClient((client) => client.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true, timezone: true } }))
