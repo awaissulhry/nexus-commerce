@@ -63,10 +63,10 @@ const actingAs = (caller: CommandCaller, context: Inspector): CommandCaller => (
 
 const sampledOf = (subject: WorkshopSubject): SampledOf => ({ label: subject.label, companyId: subject.companyId, styleId: subject.styleId, customerIds: subject.customerIds })
 
-async function chosenFor(db: Reader, subject: WorkshopSubject, planId: string | null | undefined): Promise<Chosen | { readonly refusal: string; readonly it: string; readonly path: string | null }> {
+async function chosenFor(db: Reader, subject: WorkshopSubject, planId: string | null | undefined): Promise<Chosen | { readonly refusal: string; readonly path: string | null }> {
   if (planId) {
     const plan = isUuid(planId) ? await db.inspectionPlan.findFirst({ where: { id: planId, companyId: subject.companyId, stage: 'INCOMING' }, select: { id: true, code: true, name: true } }) : null
-    if (!plan) return { refusal: "Not an incoming inspection plan of the receipt's company.", it: 'Non è un piano di ispezione in arrivo dell’azienda di questo ricevimento.', path: 'body/planId' }
+    if (!plan) return { refusal: said("Not an incoming inspection plan of the receipt's company.", 'Non è un piano di ispezione in arrivo dell’azienda di questo ricevimento.'), path: 'body/planId' }
     const version = await db.inspectionPlanVersion.findFirst({ where: { planId: plan.id, status: 'APPROVED' }, select: { id: true, number: true, samplingMethod: true, fixedSampleSize: true } })
     if (!version) return { refusal: said(`Plan ${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`, `Il piano ${plan.code} non ha una versione approvata: prima una seconda persona deve approvarne una.`), path: 'body/planId' }
     return { plan, version, because: [] }
@@ -132,7 +132,7 @@ export async function openReceipt(caller: CommandCaller, body: { readonly subcon
       throw new InvalidStateError(chosen.refusal)
     }
     const sampling = await samplingOf(tx, sampledOf(subject), chosen, { lotSize: new Dec(subject.lotSize), uom: 'PCS', countable: true }, body.profileId)
-    if ('refusal' in sampling) throw new InvalidStateError(sampling.refusal, sampling.it)
+    if ('refusal' in sampling) throw new InvalidStateError(sampling.refusal)
     const problems: Issue[] = []
     if (sampling.named) {
       const issue = reasonProblem(body.reason)
