@@ -3,6 +3,7 @@ import { ApiError } from '../../../core/errors'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
+import { PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
 import { PACK_MAX_BYTES, PACK_MAX_PAGES } from '@nexus/factory-domain/shipping/shipment-pack/rules'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -32,7 +33,7 @@ import { finishRefused } from './boxes'
 
 export const PAPER_FILE = { id: true, contentType: true, storeAccountId: true, storageKey: true } as const
 const FILE = PAPER_FILE
-const PICTURES = ['image/png', 'image/jpeg']
+const PICTURES = ['image/png', 'image/jpeg', 'image/webp']
 
 /** The files somebody gave as the courier's label of this shipment: its package's, its warehouse leg's, the newest of its own. */
 export async function courierLabelFilesOf(caller: CommandCaller, shipment: { readonly id: string; readonly packageId: string | null }) {
@@ -67,13 +68,16 @@ async function pictureAsPdf(bytes: Buffer): Promise<Buffer | null> {
   return picture && labelPage((pdf) => pdf.image(picture, 8, 8, { fit: [pdf.page.width - 16, pdf.page.height - 16], align: 'center', valign: 'center' }))
 }
 
+async function asPages(contentType: string, bytes: Uint8Array): Promise<Uint8Array[]> {
+  if (contentType === 'application/pdf') return [bytes]
+  const page = PICTURES.includes(contentType) ? await pictureAsPdf(Buffer.from(bytes)) : null
+  return page ? [page] : []
+}
+
 /** A stored paper as pages of a PDF: a PDF as it is, a picture of a label as one page; nothing when it can not be read. */
 export async function fileAsPdf(files: FilesRuntime, caller: CommandCaller, file: { readonly contentType: string; readonly storeAccountId: string; readonly storageKey: string }): Promise<Uint8Array[]> {
   const bytes = await files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES)
-  if (!bytes) return []
-  if (file.contentType === 'application/pdf') return [bytes]
-  const page = PICTURES.includes(file.contentType) ? await pictureAsPdf(Buffer.from(bytes)) : null
-  return page ? [page] : []
+  return bytes ? asPages(file.contentType, bytes) : []
 }
 
 const opens = (pdf: Uint8Array): boolean => {
@@ -83,6 +87,14 @@ const opens = (pdf: Uint8Array): boolean => {
   } catch {
     return false
   }
+}
+
+/** Whether a label that came just now can be printed; one that did not come yet, or is confirmed already, is not asked. */
+export async function labelOpens(files: FilesRuntime, caller: CommandCaller, fileId: string): Promise<boolean> {
+  const file = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { ...FILE, status: true } }))
+  if (!file || file.status !== 'PENDING_UPLOAD') return true
+  const bytes = await files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES)
+  return !bytes || (await asPages(file.contentType, bytes)).some(opens)
 }
 
 /** On the paper in both languages: whoever stands at the printer reads it. */
@@ -209,6 +221,10 @@ export async function labelFileCame(files: FilesRuntime, caller: CommandCaller, 
   const shipment = await packedByOffice(caller, shipmentId)
   const file = isUuid(fileId) ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'Shipment', recordId: shipment.id, category: 'CUSTOMER_LABEL' }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
+  if (!(await labelOpens(files, caller, file.id))) {
+    const words = PACKAGE_REFUSALS.LABEL_UNREADABLE
+    throw new DomainError('conflict', words.en, [{ path: 'refusal/LABEL_UNREADABLE', message: words.en, words }])
+  }
   await completeUpload(files, caller, file.id, idempotencyKey)
   return { labelFiles: (await courierLabelFilesOf(caller, shipment)).map((label) => ({ id: label.id, name: label.originalName })) }
 }

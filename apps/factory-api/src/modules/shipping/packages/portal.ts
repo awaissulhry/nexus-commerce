@@ -10,6 +10,7 @@ import type { CustomerPick } from '@nexus/factory-domain/shipping-packages/answe
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { boxStage, customerMay, isPacked, isRunning, pieceKey, stillAhead, type PackageCourier, type PieceShare } from '@nexus/factory-domain/shipping-packages/rules'
 import { PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
+import { labelOpens } from '../finish/papers'
 import type { CommandTools } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { ifNothingChanged } from '../../../core/nothing-changed'
@@ -366,6 +367,7 @@ export async function portalLabelDone(files: FilesRuntime, app: FastifyInstance,
   const uploader = labelUploader(request, open)
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'Package', recordId: pack.id, partyId: open.place.partyId }, select: { id: true } })) : null
   if (!file) throw new NotFoundError(open.locale === 'it' ? 'File non trovato.' : 'File not found.')
+  if (!(await labelOpens(files, uploader, file.id))) refused('LABEL_UNREADABLE', open.locale)
   await completeUpload(files, uploader, file.id, idempotencyKey)
   if (pack.labelFileId === file.id) return oneView(request, open, pack.id)
   return act(app, request, pack.id, 'packages.label', { fileId: file.id }, undefined, idempotencyKey ? `${idempotencyKey}:label`.slice(0, 128) : undefined, async (tools) => {
