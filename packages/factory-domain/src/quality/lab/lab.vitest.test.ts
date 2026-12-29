@@ -151,6 +151,20 @@ describe('the release checklist (QHS-030; design W3: the quality role, not the r
     expect(releaseChecklist(facts({ leatherMissing: [] }, passed)).checks.some((check) => check.code === 'MATERIAL')).toBe(false)
   })
 
+  it('says every check in both languages, with a comma and a day as an Italian page writes them', () => {
+    const passed = { crViStatus: 'PASS' as const, crViMgKg: '1.200', crViEvidence: 'SUPPLIER_REPORT' as const }
+    const lists = [facts(), facts({}, passed), facts({ rule: 'LOT_REPORT_REQUIRED' }, passed), facts({ releaserId: 'receiver', receipt: null, leatherMissing: ['tannage'] }, { ...passed, crViMgKg: '1.250', holdNote: 'made up' }), facts({ ppeCertificate: { number: 'C-1', standard: 'EN 1621-1', validTo: '2027-03-09' } }, { isPpeComponent: true, requiresCrViTest: false })]
+    for (const list of lists.map((one) => releaseChecklist(one)))
+      for (const check of list.checks) {
+        expect(check.wordsIt, check.code).not.toBe(check.words)
+        expect(check.fixIt === null, check.code).toBe(check.fix === null)
+      }
+    const it = (list: ReleaseFacts, code: string) => releaseChecklist(list).checks.find((check) => check.code === code)!.wordsIt
+    expect(it(lists[3]!, 'CR_VI')).toContain('1,25 mg/kg')
+    expect(it(lists[4]!, 'PPE_CERTIFICATE')).toBe('Il certificato C-1 (EN 1621-1) copre il componente, valido fino al 09/03/2027.')
+    expect(it(lists[3]!, 'RELEASER')).toContain('Hai ricevuto tu questo lotto')
+  })
+
   it('the receiver never releases (four eyes); a FAIL and a reversed receipt are never released', () => {
     const passed = { crViStatus: 'PASS' as const, crViMgKg: '1.200', crViEvidence: 'LOT_REPORT' as const }
     expect(releaseChecklist(facts({ releaserId: 'receiver' }, passed)).open.map((check) => check.code)).toEqual(['RELEASER'])
@@ -204,7 +218,7 @@ describe('the release checklist (QHS-030; design W3: the quality role, not the r
     // Unblocking a lot asks the same; the refusal lists it with the others.
     expect(incoming({ step: 'REJECT', accepted: '0', rejected: '12' }, 'UNBLOCK').fix).toBe('Reject the lot.')
     const refused = releaseChecklist(facts({ incoming: decided({ ...split, unheldHides: ['H02'] }) }, passed))
-    expect(checklistRefusal(refused, 'LA-000101').issues).toMatchObject([{ path: 'checks/INCOMING', message: expect.stringContaining('H02') }])
+    expect(checklistRefusal(refused, 'LA-000101').issues).toMatchObject([{ path: 'checks/INCOMING', message: expect.stringContaining('H02'), words: { en: expect.stringContaining('H02'), it: expect.stringContaining('la pelle H02') } }])
   })
 
   // owr-ov-f2 (BLOCKS F25, the override kit): only the inspection still open is passed with a reason ("release under concession").
