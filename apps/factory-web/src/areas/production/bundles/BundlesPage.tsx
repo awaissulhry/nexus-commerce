@@ -17,6 +17,7 @@ import type { BundlesModel, FindingsDialog, ReprintRun } from './list-model'
 import { useProductionParty } from '../_shared/customer/use-customers'
 import { addressOf, addressText, BUNDLE_BAR, BUNDLES_NAMESPACE, BUNDLES_NAMESPACES, bundlesCanOf, csvCell, isBundleChange, oneHit, reviewProblem, viewQuery, whoProblem, type BundlesAddress, type FindingsAsk, type WhoPurpose } from './model'
 import { BundlesView } from './view/BundlesView'
+import { sizedCsv } from '../../../lib/size'
 
 /**
  * `/w/<company>/production/bundles?stuck=true|place=LINE|status=VOID|view=all&q=&check=&checkLine=&checkOp=` (SCR-259):
@@ -264,7 +265,7 @@ function Container() {
     (ids: readonly string[]) => {
       const picked: TrackedBundle[] = (rows.items ?? []).filter((row) => ids.includes(row.id))
       const header = [t('col.bundle'), t('col.workOrder'), t('col.style'), t('col.colour'), t('col.size'), t('col.part'), t('col.pieces'), t('col.status'), t('col.replaced')]
-      const lines = picked.map((row) => [row.code, row.workOrder.number, row.style.code, row.colourwayCode, row.size, row.part, row.quantity, t(`status.${row.status}`), row.replacedCodes.join(' ')])
+      const lines = picked.map((row) => [row.code, row.workOrder.number, row.style.code, row.colourwayCode, sizedCsv(row.size), row.part, row.quantity, t(`status.${row.status}`), row.replacedCodes.join(' ')])
       downloadText(`${t('list.fileName')}.csv`, [header, ...lines].map((line) => line.map(csvCell).join(';')).join('\n'))
     },
     [rows.items, t],

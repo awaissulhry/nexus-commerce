@@ -22,6 +22,7 @@ import { listFilter } from '../../../../../list-frame/filters/model'
 import { HideListImport, HideListTotals } from './HideList'
 import { ActLine } from '../../../../../lib/undo/ActLine'
 import { counted } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../../../../_shared/buying/buying.css'
 
 export type { ReceiptsListActions, ReceiptsListModel } from '../../model'
@@ -415,7 +416,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
           <ul className="fw-by-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

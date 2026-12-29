@@ -72,6 +72,7 @@ import { NoteDialog } from '../../_shared/notes/view/NoteDialog'
 import type { ReactNode } from 'react'
 import { RECORD_PICTURE_NS, RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { PictureViewer } from '../../../../lib/record-picture/view/PictureViewer'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export type { WorkOrdersListActions, WorkOrdersListModel } from '../list-model'
 
@@ -691,7 +692,7 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
           <ul className="fw-pr-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

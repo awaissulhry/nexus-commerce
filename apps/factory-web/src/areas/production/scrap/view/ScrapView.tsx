@@ -59,6 +59,7 @@ import { useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
 import { sized } from '../../../../lib/size'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export interface ScrapModel {
   readonly prefix: string
@@ -244,7 +245,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
                 <span>
-                  <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                  <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
                 </span>
               </li>
             ))}

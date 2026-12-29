@@ -13,6 +13,7 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import type { ValidityRead } from '../api'
 import { STATE_TONE } from '../model'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * View parts every SCR-215 view shares (B-W2b-264): the catalogues (`compliance-sourcing`, the list frame's `lists`, `quality`
@@ -161,7 +162,7 @@ export function KeysModal({ onClose }: { onClose: () => void }) {
       <ul className="fw-sc-list">
         {listKeys(PAGE_KEYS(t)).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

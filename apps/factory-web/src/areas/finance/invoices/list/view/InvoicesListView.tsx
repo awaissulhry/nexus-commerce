@@ -22,6 +22,7 @@ import type { InvoicesListActions, InvoicesListModel } from '../list-model'
 // N33: the filter bar.
 import { INVOICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { listFilter } from '../../../../../list-frame/filters/model'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../../../_shared/finance.css'
 
 /** owr-gh-s2-held-reads: the role's refusal (readProblem of a 403): no Retry. */
@@ -211,7 +212,7 @@ function InvoicesList({ model, actions }: { model: InvoicesListModel; actions?: 
           <ul className="fw-fin-list">
             {listKeys([], true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

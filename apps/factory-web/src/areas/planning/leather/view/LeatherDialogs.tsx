@@ -8,6 +8,7 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { useT } from '../../../../lib/i18n/provider'
 import { pct, reasonHeld, type Words } from '../model'
 import type { LeatherActions, LeatherModel } from '../view-model'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * The page's dialogs: Change cutting loss for style X (design pop:accept-loss, a confirm: from → to, the cuts it rests on, what
@@ -90,7 +91,7 @@ export function LeatherDialogs({ model, actions, words }: { model: LeatherModel;
       <ul className="fw-lp-list">
         {listKeys(keys, true).map((entry) => (
           <li key={entry.does}>
-            <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

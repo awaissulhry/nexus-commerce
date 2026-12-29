@@ -36,6 +36,7 @@ import {
   type SourceView,
 } from '../model'
 import { ActLine } from '../../../../../lib/undo/ActLine'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../sources.css'
 
 export type { ApprovedSourcesActions, ApprovedSourcesModel } from '../model'
@@ -338,7 +339,7 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
           <ul className="fw-sources-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

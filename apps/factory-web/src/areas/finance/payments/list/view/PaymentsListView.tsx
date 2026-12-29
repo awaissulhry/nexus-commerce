@@ -26,6 +26,7 @@ import { NotPlacedList } from '../../write-off/view/NotPlacedList'
 // N33: the filter bar.
 import { PAYMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { listFilter } from '../../../../../list-frame/filters/model'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../../../_shared/finance.css'
 
 export type { PaymentsListActions, PaymentsListModel } from '../list-model'
@@ -303,7 +304,7 @@ function PaymentsList({ model, actions, riba, top, windows }: { model: PaymentsL
           <ul className="fw-fin-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

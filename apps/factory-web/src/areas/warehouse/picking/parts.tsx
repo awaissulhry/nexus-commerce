@@ -18,6 +18,7 @@ import '../../_shared/stock/stock.css'
 import './picking.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
+import { KeyText } from '../../../lib/keys/keys'
 
 /**
  * View parts Warehouse › Picking & kits (SCR-237) shares between the page, the pick list dialog and the paper: the
@@ -172,7 +173,7 @@ export function KeysModal({ own, onClose }: { own: readonly ListKey[]; onClose: 
       <ul className="fw-pk-keys">
         {listKeys(own, true).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>
