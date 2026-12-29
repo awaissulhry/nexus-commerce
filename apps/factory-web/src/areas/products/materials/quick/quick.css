@@ -25,3 +25,10 @@
   align-content: start;
   gap: var(--nds-space-8);
 }
+
+/* The same form standing alone in a card: nothing above it to part it from. */
+.fw-mq-alone {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}

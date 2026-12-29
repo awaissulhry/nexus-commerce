@@ -15,6 +15,7 @@ import { receivingOrderWhere, type OrderForReceipt } from '../../purchasing/rece
 import { officeContextOf } from '../ledger/access'
 import { recordReceiptInCommand, type LineBody, type LotBody } from '../receipts/record'
 import { byId, DDT_PHOTO_WHERE, ids, readColours, readOrderLines, type Reader } from '../receipts/store'
+import { putOwnInStock } from '../deliveries/own'
 import { askBuyerInCommand, closeBuyerTaskInCommand } from './buyer'
 import { lineLabel, lockUnplanned, readUnplanned, readUnplannedLines, UNPLANNED_ITEM_COLUMNS, type UnplannedLineRow, type UnplannedRow } from './store'
 
@@ -32,6 +33,8 @@ import { lineLabel, lockUnplanned, readUnplanned, readUnplannedLines, UNPLANNED_
  *                                                recordReceiptInCommand: the order's lock, tolerances, lots and hides with our
  *                                                numbers, RECEIPT moves into the holding place valued at the order's price, POSTED,
  *                                                the order moved on, inventory.receipt_posted), the buyer's task done
+ *   POST /inventory/unplanned/:receiptId/keep    "it is ours", without an order: every line to its usual place, the leather in so many equal
+ *                                                hides as were counted, POSTED (deliveries/own.ts), the buyer's task done
  *   POST /inventory/unplanned/:receiptId/return  the goods go back to the supplier: CANCELLED with why, the buyer's task done
  *   POST /inventory/unplanned/:receiptId/buyer   ask the buyer again when the system could not (a task named once)
  */
@@ -97,7 +100,7 @@ export async function unplannedDetail(caller: CommandCaller, receiptId: string) 
       id: receipt.id,
       number: receipt.number,
       status: receipt.status,
-      state: unplannedStateOf(receipt.status),
+      state: unplannedStateOf(receipt.status, receipt.purchaseOrderId),
       version: receipt.version,
       companyId: receipt.companyId,
       site: read.site!,
@@ -230,6 +233,49 @@ export async function nameOrder(caller: CommandCaller, receiptId: string, body: 
     tools.audit({ action: 'inventory.nameUnplannedOrder', recordType: 'GoodsReceipt', recordId: receipt.id, ...scope, before: { status: 'OPEN', purchaseOrderId: null }, after: { status: 'POSTED', purchaseOrderId: order.id, purchaseOrderStatus: recorded.orderStatus, lines: body.lines.map((line) => ({ receiptLineId: line.receiptLineId, purchaseOrderLineId: line.purchaseOrderLineId })), moves: recorded.moves.length } })
     tools.emit({ type: 'inventory.unplanned_changed', subject: receipt.id, ...scope, payload: { receiptId: receipt.id, number: receipt.number, change: 'ORDER_NAMED', supplierId: receipt.supplierId, holdingLocationId: receipt.holdingLocationId!, purchaseOrderId: order.id, buyerTaskId: receipt.buyerTaskId, lines: lines.length } })
     return { receiptId: receipt.id, number: receipt.number, purchaseOrder: { id: order.id, number: order.number, status: recorded.orderStatus }, notes: recorded.notes, moves: recorded.moves.length }
+  })
+  return result
+}
+
+// ---- keep it, without an order ----------------------------------------------------------------------------------------------------
+
+export interface KeepBody {
+  readonly version: number
+  /** Leather whose hides nobody counted at the door: how many. */
+  readonly hides?: readonly { readonly receiptLineId: string; readonly count: number }[] | undefined
+}
+
+/** POST /inventory/unplanned/:receiptId/keep */
+export async function keep(caller: CommandCaller, receiptId: string, body: KeepBody, idempotencyKey?: string) {
+  const { context, receipt: seen } = await visibleUnplanned(caller, receiptId)
+  deciding(context, seen)
+  const { result } = await command(caller, { name: 'inventory.keepUnplanned', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
+    const receipt = await lockUnplanned(tools.tx, receiptId)
+    if (!receipt) throw new NotFoundError('Goods without a purchase order not found.')
+    if (receipt.status !== 'OPEN') throw new InvalidStateError(`${receipt.number} is ${receipt.status === 'CANCELLED' ? 'sent back' : 'posted'} already.`)
+    if (receipt.version !== body.version) throw new StaleVersionError('GoodsReceipt', receipt.id, receipt.version, body.version)
+    if ((await tools.tx.receiptDiscrepancy.count({ where: { receiptId: receipt.id } })) > 0) throw new ConflictError(`${receipt.number} has discrepancies recorded: settle them first, or send the goods back.`)
+    const lines = await readUnplannedLines(tools.tx, receipt.id)
+    const done = await putOwnInStock(
+      tools,
+      { id: receipt.id, number: receipt.number, companyId: receipt.companyId, siteId: receipt.siteId, supplierId: receipt.supplierId, receivedAt: receipt.receivedAt, paper: receipt.supplierDdtNumber },
+      lines.map((line) => ({
+        id: line.id,
+        itemId: line.itemId,
+        itemColourId: line.itemColourId,
+        quantity: quantityText(line.quantity.toString()),
+        uom: line.uom,
+        baseQuantity: quantityText(line.baseQuantity.toString()),
+        hideCount: line.hideCount ?? body.hides?.find((entry) => entry.receiptLineId === line.id)?.count ?? null,
+        path: `body/lines/${line.id}`,
+      })),
+      `inventory.keepUnplanned:${idempotencyKey ?? receipt.id}`,
+    )
+    await closeBuyerTaskInCommand(tools, receipt, context.actorId)
+    const scope = { companyId: receipt.companyId, siteId: receipt.siteId }
+    tools.audit({ action: 'inventory.keepUnplanned', recordType: 'GoodsReceipt', recordId: receipt.id, ...scope, before: { status: 'OPEN' }, after: { status: 'POSTED', purchaseOrderId: null, places: done.places, hides: done.hides } })
+    tools.emit({ type: 'inventory.unplanned_changed', subject: receipt.id, ...scope, payload: { receiptId: receipt.id, number: receipt.number, change: 'KEPT', supplierId: receipt.supplierId, holdingLocationId: receipt.holdingLocationId!, purchaseOrderId: null, buyerTaskId: receipt.buyerTaskId, lines: lines.length } })
+    return { receiptId: receipt.id, number: receipt.number, ...done }
   })
   return result
 }

@@ -175,3 +175,11 @@ export function mayBeUnplanned(receipt: { readonly id: string; readonly kind?: s
   if (known === receipt.id) return true
   return receipt.kind ? receipt.kind === 'UNPLANNED' : receipt.purchaseOrder === null
 }
+
+/** Leather nobody counted at the door: "it is ours" asks how many hides there are. */
+export const uncounted = (unplanned: Unplanned) => unplanned.lines.filter((line) => line.item.tracking === 'HIDE' && line.hideCount === null)
+/** What "it is ours" sends, or null while a count is missing (1 to 300 hides in a line). */
+export function keepBody(unplanned: Unplanned, counts: Readonly<Record<string, string>>): { version: number; hides: { receiptLineId: string; count: number }[] } | null {
+  const hides = uncounted(unplanned).map((line) => ({ receiptLineId: line.id, count: /^[1-9]\d{0,2}$/.test((counts[line.id] ?? '').trim()) ? Number(counts[line.id]) : 0 }))
+  return hides.some((line) => line.count === 0 || line.count > 300) ? null : { version: unplanned.receipt.version, hides }
+}

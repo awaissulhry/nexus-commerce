@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { DeliveryAsk, DeliveryTell, NotGoodFault } from '@nexus/factory-domain/inventory/deliveries/came'
+import { DOOR_KINDS, type DoorKind } from '@nexus/factory-domain/inventory/deliveries/own'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import type { ApiClient } from '../../../../lib/api/client'
@@ -54,6 +55,8 @@ const cameSchema = z.object({
   notGood: z.number(),
   badDelivery: z.object({ id: z.string(), number: z.string(), status: z.string() }).nullable(),
   mayTakeBack: z.boolean(),
+  /** Nobody said yet what these goods cost, and this person may know. */
+  asksWorth: z.boolean(),
 })
 export type Came = z.infer<typeof cameSchema>
 const listSchema = z.object({ asOf: z.string(), today: z.string(), coming: z.array(comingSchema), moreComing: z.boolean(), fromCustomers: z.array(customerSchema), came: z.array(cameSchema) })
@@ -142,7 +145,7 @@ const cameAnswer = z.object({
 export type CameAnswer = z.infer<typeof cameAnswer>
 export const putInStock = (api: ApiClient, body: CameBody, idempotencyKey: string): Promise<CameAnswer> => api.post('/inventory/deliveries', { body, schema: cameAnswer, idempotencyKey })
 
-const backAnswer = z.object({ receipt: z.object({ id: z.string(), number: z.string() }), told: z.object({ id: z.string(), number: z.string() }).nullable() })
+const backAnswer = z.object({ waitsAgain: z.string().nullable(), receipt: z.object({ id: z.string(), number: z.string() }), told: z.object({ id: z.string(), number: z.string() }).nullable() })
 export type BackAnswer = z.infer<typeof backAnswer>
 export const takeBack = (api: ApiClient, receiptId: string, reason: string | null, idempotencyKey: string): Promise<BackAnswer> => api.post(`/inventory/deliveries/${encodeURIComponent(receiptId)}/back`, { body: reason ? { reason } : {}, schema: backAnswer, idempotencyKey })
 
@@ -157,22 +160,46 @@ export const readUsed = (api: ApiClient, receiptId: string): Promise<Used> => ap
 
 // ---- goods without an order ----
 const looseSchema = z.object({
+  may: z.object({ keep: z.boolean(), newSupplier: z.boolean(), newMaterial: z.boolean(), photos: z.boolean(), takeBack: z.boolean() }),
+  places: z.array(place),
+  usual: z.array(z.object({ kind: z.enum(DOOR_KINDS), placeId: z.string() })),
   site: place,
   waitsAt: place.nullable(),
   suppliers: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })),
-  items: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string(), tracking: z.string(), baseUom: uom, uoms: z.array(uom), colours: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })) })),
+  items: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string(), tracking: z.string(), baseUom: uom, uoms: z.array(uom), placeId: z.string().nullable(), colours: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })) })),
 })
 export type LooseChoices = z.infer<typeof looseSchema>
 export type LooseItem = LooseChoices['items'][number]
 export const readLoose = (api: ApiClient, siteId: string, q: string): Promise<LooseChoices> => api.get('/inventory/deliveries/without-order', { query: { siteId, q: q.trim() || undefined }, schema: looseSchema })
 export interface LooseBody {
   readonly siteId: string
-  readonly supplierId: string
+  readonly supplierId?: string
+  readonly newSupplier?: { readonly name: string }
+  readonly keep: boolean
   readonly supplierDdtNumber?: string | null
   readonly note?: string | null
-  readonly lines: readonly { readonly itemId: string; readonly itemColourId?: string | null; readonly quantity: string; readonly uom?: Uom; readonly hideCount?: number | null }[]
+  readonly lines: readonly {
+    readonly itemId?: string
+    readonly newItem?: { readonly name: string; readonly kind: DoorKind; readonly uom: Uom }
+    readonly itemColourId?: string | null
+    readonly quantity: string
+    readonly uom?: Uom
+    readonly hideCount?: number | null
+    readonly hideAreas?: readonly string[]
+    readonly locationId?: string
+  }[]
 }
-const looseAnswer = z.object({ receipt: z.object({ id: z.string(), number: z.string() }), waitsAt: z.string(), buyer: z.string().nullable() })
+const looseAnswer = z.object({
+  receipt: z.object({ id: z.string(), number: z.string() }),
+  inStock: z.boolean(),
+  waitsAt: z.string().nullable(),
+  buyer: z.string().nullable(),
+  made: z.object({ supplier: z.boolean(), materials: z.array(z.string()) }),
+  places: z.array(z.string()),
+  hides: z.number(),
+  waitsCheck: z.array(z.string()),
+  tags: z.object({ printing: z.number(), printer: z.string().nullable() }),
+})
 export type LooseAnswer = z.infer<typeof looseAnswer>
 export const takeInLoose = (api: ApiClient, body: LooseBody, idempotencyKey: string): Promise<LooseAnswer> => api.post('/inventory/deliveries/without-order', { body, schema: looseAnswer, idempotencyKey })
 

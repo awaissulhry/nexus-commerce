@@ -184,7 +184,8 @@
       "location": "Ubicazione",
       "hide": "Pelle",
       "count": "Inventario",
-      "warehouseReportsPrintView": "Report di magazzino (vista di stampa)"
+      "warehouseReportsPrintView": "Report di magazzino (vista di stampa)",
+      "hideTags": "Etichette delle pelli"
     }
   },
   "portal": {

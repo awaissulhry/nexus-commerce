@@ -16,6 +16,7 @@ import { failedAgain, problemKey, qualityCan, reading, ready, refusalLines, type
 import { attachDocument, decideLot, downloadAddress, getLot, pickedFile, recordResult, type LotDecision, type LotDetail, type PickedFile, type RecordAnswer, type WorkOrderUse } from '../api'
 import { blankDocument, blankResult, decimalText, recordResultHeld, tabOf, type DocumentDraft, type RecordDialog, type ResultDraft } from '../model'
 import { LabMessages } from '../view/parts'
+import { WhatLeather } from '../../../products/materials/quick/WhatLeather'
 import { LotRecordView } from './view/LotRecordView'
 // B-W2b-288 (FU2:03): the lab's price of a result (the cost grain).
 import { holdsCostGrain, labCostBody } from '../lab-cost/lab-cost'
@@ -311,6 +312,7 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
           costGrain: holdsCostGrain(session.permissions),
         }}
         thread={thread}
+        asks={detail.value && (detail.value.leatherMissing ?? []).length > 0 ? <WhatLeather key={detail.value.leatherMissing!.join()} materialId={detail.value.lot.item.id} onSaved={() => void load()} /> : null}
         actions={{
           onDialog: openDialog,
           onResultDraft: setResultDraft,

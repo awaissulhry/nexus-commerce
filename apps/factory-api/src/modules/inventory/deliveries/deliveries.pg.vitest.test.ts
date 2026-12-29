@@ -218,7 +218,7 @@ describe('put in stock', () => {
     expect((await refused('warehouse', 'POST', '/inventory/deliveries', { purchaseOrderId: order.id, version: seen.order.version, lines }, 409)).code).toMatch(/conflict|invalid_state/)
 
     const back = await ok('warehouse', 'POST', `/inventory/deliveries/${done.receipt.id}/back`, {})
-    expect(back).toEqual({ receipt: { id: done.receipt.id, number: done.receipt.number, status: 'REVERSED' }, told: null })
+    expect(back).toEqual({ receipt: { id: done.receipt.id, number: done.receipt.number, status: 'REVERSED' }, told: null, waitsAgain: null })
     expect(await statusOf(order.id)).toBe('CONFIRMED')
     expect(await onHand(ZIP)).toEqual(before)
     // Last time it was put on the rack, and that move was taken back: the place is still the one people chose.

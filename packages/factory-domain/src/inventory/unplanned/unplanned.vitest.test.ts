@@ -43,9 +43,9 @@ describe('the floor takes goods without a PO in', () => {
   })
 
   it('says where the goods stand from the receipt', () => {
-    expect(unplannedStateOf('OPEN')).toBe('WAITING')
-    expect(unplannedStateOf('POSTED')).toBe('ORDER_NAMED')
-    expect(unplannedStateOf('CANCELLED')).toBe('SENT_BACK')
+    expect(unplannedStateOf('OPEN', 'PO')).toBe('WAITING')
+    expect(unplannedStateOf('POSTED', 'PO')).toBe('ORDER_NAMED')
+    expect(unplannedStateOf('CANCELLED', 'PO')).toBe('SENT_BACK')
   })
 })
 

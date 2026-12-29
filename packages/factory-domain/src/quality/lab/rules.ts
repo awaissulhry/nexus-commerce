@@ -1,3 +1,4 @@
+import type { LeatherFact } from '../../product/materials/rules'
 import type { Issue } from '../../core/errors'
 import type { CheckResult } from '../../core/overrides'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
@@ -348,7 +349,7 @@ export function documentProblems(input: DocumentInput, today: BusinessDate): Iss
 // ---- the release checklist ------------------------------------------------------------------------------------------------
 
 // B-W2b-GF5 (G369): INCOMING, the lot's incoming inspection, before who releases it.
-export const CHECK_CODES = ['STATE', 'RECEIPT', 'CR_VI', 'PPE_CERTIFICATE', 'SUPPLIER_DOCUMENTS', 'HOLD', 'INCOMING', 'RELEASER'] as const
+export const CHECK_CODES = ['STATE', 'RECEIPT', 'MATERIAL', 'CR_VI', 'PPE_CERTIFICATE', 'SUPPLIER_DOCUMENTS', 'HOLD', 'INCOMING', 'RELEASER'] as const
 export type CheckCode = (typeof CHECK_CODES)[number]
 export type CheckState = 'OK' | 'OPEN' | 'NOT_NEEDED'
 
@@ -381,6 +382,8 @@ export interface ReleaseFacts {
   readonly releaserId: string | null
   /** B-W2b-GF5 (G369): the lot's incoming inspection in force (its open one, else its newest decided); null: none recorded. */
   readonly incoming: IncomingReleaseFacts | null
+  /** Leather made where it arrived: what nobody wrote about it yet (product/materials/rules leatherFactsMissing); empty or left out: whole. */
+  readonly leatherMissing?: readonly LeatherFact[] | undefined
 }
 
 // ---- B-W2b-GF5 (G369): the incoming inspection in the release checklist ----------------------------------------------------
@@ -491,6 +494,14 @@ function receiptCheck(receipt: ReleaseFacts['receipt']): Check {
   }
 }
 
+const LEATHER_FACT_WORDS: Readonly<Record<LeatherFact, string>> = { animalSpecies: 'its animal', tannage: 'its tannage', grade: 'its selection', thicknessMinMm: 'its thickness', thicknessMaxMm: 'its thickness' }
+
+/** Leather taken in before anybody knew what it is goes to no work until its material says it. Said only then: every other lot is known. */
+function materialCheck(missing: readonly LeatherFact[]): Check[] {
+  if (missing.length === 0) return []
+  return [open('MATERIAL', `Nobody wrote yet what this leather is: ${[...new Set(missing.map((fact) => LEATHER_FACT_WORDS[fact]))].join(', ')}.`, 'Write it on its material (Products › Materials).')]
+}
+
 function crViCheck(lot: LotFacts, rule: EvidenceRule): Check {
   if (!lot.requiresCrViTest) return notNeeded('CR_VI', 'Needs no chromium VI test.')
   const limit = shown(lot.crViLimitMgKg ?? LEGAL_CR_VI_LIMIT)
@@ -556,6 +567,7 @@ export function releaseChecklist(facts: ReleaseFacts, mode: ChecklistMode = 'REL
   const checks = [
     stateCheck(facts.lot, mode),
     receiptCheck(facts.receipt),
+    ...materialCheck(facts.leatherMissing ?? []),
     crViCheck(facts.lot, facts.rule),
     certificateCheck(facts.lot, facts.ppeCertificate),
     documentsCheck(facts.lot, facts.documents, facts.today),

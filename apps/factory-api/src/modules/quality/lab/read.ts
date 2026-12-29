@@ -1,3 +1,4 @@
+import { leatherFactsMissing } from '@nexus/factory-domain/product/materials/rules'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { lotStateWords } from '@nexus/factory-domain/inventory/receipts/rules'
 import {
@@ -18,6 +19,8 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { notAcceptedHidesOf } from '../incoming/hold'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { liveAssignment } from '../../../platform/auth/roles/access'
+import { QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
 import { processLotDocuments, type LotDocumentRow } from './documents-store'
 import { processLabResults, type LabCost, type LabResultRow } from './results-store'
 import { asMoney, type Money } from '@nexus/factory-domain/money/marked'
@@ -129,7 +132,9 @@ export async function checklistFactsOf(client: Reader, tenantId: string, lot: Lo
   const documents = (await documentsOf(client, lot.id, day)).filter((document) => document.inForce).map((document) => ({ kind: document.kind, validTo: document.validTo }))
   // B-W2b-GF5 (G369): quality releases only what passed its incoming inspection.
   const incoming = await incomingFactsOf(client, lot)
-  return { lot: factsOf(lot), receipt: receipt && { number: receipt.number, status: receipt.status }, rule, ppeCertificate, documents, today: day, releaserId, incoming }
+  const material = lot.item.kind === 'LEATHER' ? await client.item.findUnique({ where: { id: lot.item.id }, select: { kind: true, animalSpecies: true, tannage: true, grade: true, thicknessMinMm: true, thicknessMaxMm: true } }) : null
+  const leatherMissing = material ? leatherFactsMissing({ ...material, kind: 'LEATHER', thicknessMinMm: material.thicknessMinMm?.toString() ?? null, thicknessMaxMm: material.thicknessMaxMm?.toString() ?? null }) : []
+  return { leatherMissing, lot: factsOf(lot), receipt: receipt && { number: receipt.number, status: receipt.status }, rule, ppeCertificate, documents, today: day, releaserId, incoming }
 }
 
 export async function checklistOf(client: Reader, tenantId: string, lot: LotRow, day: BusinessDate, releaserId: string | null, mode?: ChecklistMode): Promise<Checklist> {
@@ -184,14 +189,33 @@ export async function lotView(client: Reader, lot: LotRow) {
 export async function lotRecord(client: Reader, tenantId: string, lot: LotRow, viewerId: string | null) {
   const day = today()
   const { rule, source } = await ruleFor(client, tenantId, lot.companyId)
+  const facts = await checklistFactsOf(client, tenantId, lot, day, viewerId)
+  // Who took the lot in never releases it. When nobody else here may, the page says so instead of waiting for a person who is not there.
+  const mine = viewerId !== null && lot.createdById === viewerId && (lot.qualityStatus === 'QUARANTINE' || lot.qualityStatus === 'BLOCKED')
+  const onlyReleaser = mine && !(await othersMayRelease(client, lot, viewerId!))
   return {
+    leatherMissing: [...(facts.leatherMissing ?? [])],
+    onlyReleaser,
     lot: await lotView(client, lot),
     rule: { crViEvidenceRule: rule, source, words: EVIDENCE_RULE_WORDS[rule] },
     results: await resultsOf(client, lot.id),
     documents: await documentsOf(client, lot.id, day),
-    checklist: await checklistOf(client, tenantId, lot, day, viewerId),
+    checklist: releaseChecklist(facts, lot.qualityStatus === 'BLOCKED' ? 'UNBLOCK' : 'RELEASE'),
     supplier: await supplierOf(client, lot.supplierId), // TH-6 part B: the Lot thread's party
   }
+}
+
+/** Is there another active office person whose role may release this lot (over its company and its site)? */
+async function othersMayRelease(client: Reader, lot: LotRow, viewerId: string): Promise<boolean> {
+  const other = await client.roleAssignment.findFirst({
+    where: {
+      AND: [liveAssignment(serverClock.now()), { OR: [{ allCompanies: true }, { companyIds: { has: lot.companyId } }] }, { OR: [{ siteIds: { isEmpty: true } }, { siteIds: { has: lot.siteId } }] }],
+      role: { audience: 'OFFICE', permissions: { has: QUALITY_LOTS_RELEASE } },
+      user: { status: 'ACTIVE', audience: 'OFFICE', id: { not: viewerId } },
+    },
+    select: { id: true },
+  })
+  return other !== null
 }
 
 /** TH-6 part B (B-TH-267): the lot's supplier, its legal name; null when the lot names none. */

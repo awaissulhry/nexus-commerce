@@ -55,6 +55,7 @@ export const cameRow = (extra: Partial<Came> = {}): Came => ({
   notGood: 0,
   badDelivery: null,
   mayTakeBack: true,
+  asksWorth: false,
   ...extra,
 })
 export const deliveries = (extra: Partial<Deliveries> = {}): Deliveries => ({ asOf: '2026-12-22T10:00:00.000Z', today: '2026-12-22', coming: [comingRow()], moreComing: false, fromCustomers: [], came: [], ...extra })

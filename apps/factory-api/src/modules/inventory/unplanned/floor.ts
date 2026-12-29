@@ -159,14 +159,25 @@ export async function receiveUnplanned(caller: CommandCaller & Logger, body: Unp
   return { receipt: await floorUnplannedView(caller, context, result.receiptId) }
 }
 
+/** A line as written: what its posting needs. */
+export interface UnplannedWritten {
+  readonly id: string
+  readonly itemId: string
+  readonly itemColourId: string | null
+  readonly quantity: string
+  readonly uom: Uom
+  readonly baseQuantity: string
+  readonly hideCount: number | null
+}
+
 /**
  * The receipt's work inside the caller's command (the tablet's above, the office's in ../deliveries/without-order.ts), which checked who may
  * and that the supplier and the place are right: the receipt OPEN with its lines in the holding place, no order, no stock move.
  */
 export async function receiveUnplannedInCommand(
   tools: CommandTools,
-  input: { readonly site: { readonly id: string; readonly companyId: string }; readonly supplierId: string; readonly placeId: string; readonly body: Pick<UnplannedBody, 'supplierDdtNumber' | 'supplierDdtDate' | 'receivedAt' | 'note' | 'lines'> },
-): Promise<{ receiptId: string; number: string }> {
+  input: { readonly site: { readonly id: string; readonly companyId: string }; readonly supplierId: string; readonly placeId: string | null; readonly body: Pick<UnplannedBody, 'supplierDdtNumber' | 'supplierDdtDate' | 'receivedAt' | 'note' | 'lines'> },
+): Promise<{ receiptId: string; number: string; receivedAt: Date; lines: UnplannedWritten[] }> {
   const { tx, now } = tools
   const { site, supplierId, placeId, body } = input
   const by = postedBy(stockContextOf({ factoryContext: tools.context, withClient: () => Promise.reject(new Error('inside a command')) }))
@@ -208,7 +219,7 @@ export async function receiveUnplannedInCommand(
       number,
       supplierId,
       purchaseOrderId: null,
-      kind: 'UNPLANNED',
+      kind: placeId === null ? 'STANDARD' : 'UNPLANNED',
       holdingLocationId: placeId,
       supplierDdtNumber: blank(body.supplierDdtNumber),
       supplierDdtDate: body.supplierDdtDate ? new Date(`${body.supplierDdtDate}T00:00:00.000Z`) : null,
@@ -220,9 +231,12 @@ export async function receiveUnplannedInCommand(
     },
     select: { id: true },
   })
+  const lines: UnplannedWritten[] = []
   for (const line of planned) {
+    const id = newId()
+    lines.push({ id, itemId: line.item.id, itemColourId: line.colour?.id ?? null, quantity: line.quantity, uom: line.uom, baseQuantity: line.baseQuantity, hideCount: line.hideCount })
     await tx.goodsReceiptLine.create({
-      data: { id: newId(), siteId: site.id, receiptId, seq: line.seq, purchaseOrderLineId: null, itemId: line.item.id, itemColourId: line.colour?.id ?? null, quantity: line.quantity, uom: line.uom, baseQuantity: line.baseQuantity, hideCount: line.hideCount, note: line.note, createdAt: now, updatedAt: now, createdById: by.createdById },
+      data: { id, siteId: site.id, receiptId, seq: line.seq, purchaseOrderLineId: null, itemId: line.item.id, itemColourId: line.colour?.id ?? null, quantity: line.quantity, uom: line.uom, baseQuantity: line.baseQuantity, hideCount: line.hideCount, note: line.note, createdAt: now, updatedAt: now, createdById: by.createdById },
       select: { id: true },
     })
   }
@@ -232,10 +246,10 @@ export async function receiveUnplannedInCommand(
     recordType: 'GoodsReceipt',
     recordId: receiptId,
     ...scope,
-    after: { number, kind: 'UNPLANNED', status: 'OPEN', supplierId, holdingLocationId: placeId, supplierDdtNumber: blank(body.supplierDdtNumber), receivedAt: receivedAt.toISOString(), lines: planned.map((line) => ({ seq: line.seq, itemId: line.item.id, itemColourId: line.colour?.id ?? null, quantity: line.quantity, uom: line.uom, baseQuantity: line.baseQuantity, hideCount: line.hideCount })) },
+    after: { number, kind: placeId === null ? 'STANDARD' : 'UNPLANNED', status: 'OPEN', supplierId, holdingLocationId: placeId, supplierDdtNumber: blank(body.supplierDdtNumber), receivedAt: receivedAt.toISOString(), lines: planned.map((line) => ({ seq: line.seq, itemId: line.item.id, itemColourId: line.colour?.id ?? null, quantity: line.quantity, uom: line.uom, baseQuantity: line.baseQuantity, hideCount: line.hideCount })) },
   })
-  tools.emit({ type: 'inventory.unplanned_changed', subject: receiptId, ...scope, payload: { receiptId, number, change: 'RECEIVED', supplierId, holdingLocationId: placeId, purchaseOrderId: null, buyerTaskId: null, lines: planned.length } })
-  return { receiptId, number }
+  if (placeId !== null) tools.emit({ type: 'inventory.unplanned_changed', subject: receiptId, ...scope, payload: { receiptId, number, change: 'RECEIVED', supplierId, holdingLocationId: placeId, purchaseOrderId: null, buyerTaskId: null, lines: planned.length } })
+  return { receiptId, number, receivedAt, lines }
 }
 
 /** The receipt as the tablet shows it: never a value or a person; the supplier's name from the system scope. */
@@ -256,7 +270,7 @@ export async function floorUnplannedView(caller: CommandCaller, context: FloorCo
   return {
     id: receipt.id,
     number: receipt.number,
-    state: unplannedStateOf(receipt.status),
+    state: unplannedStateOf(receipt.status, receipt.purchaseOrderId),
     supplier: { id: receipt.supplierId, name: supplier?.tradeName ?? supplier?.legalName ?? '' },
     holding: placeView(read.place),
     supplierDdtNumber: receipt.supplierDdtNumber,

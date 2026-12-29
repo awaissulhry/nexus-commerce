@@ -5,8 +5,8 @@ import { Dec, parseDecimal } from '../../tax/decimal'
  * Goods without a purchase order (B-W2b-300; SCM-122; design floor.receive › "Goods without a PO", Rule 1: deliveries arrive
  * every day; an unplanned one waits on a desk today), the pure rules. The table is factory-db GoodsReceipt with kind UNPLANNED
  * (B-W2b-277, wave 36): made without a purchase order, its goods in a holding place of the site, OPEN with its lines and NO stock
- * move, so nothing of it is used until a buyer names the purchase order (then it posts as every receipt posts) or sends the goods
- * back (CANCELLED). The database refuses posting it earlier, whatever the path.
+ * move, so nothing of it is used until the office decides: the purchase order named (then it posts as every receipt posts), kept without
+ * one, or sent back (CANCELLED). The database refuses the floor's posting it without an order, whatever the path.
  *
  *   on the floor   the supplier, each material with its colour and quantity (a leather's hides counted), the supplier's
  *                  delivery note (number, date, photo), into the holding place: ONE receipt, OPEN.
@@ -14,21 +14,23 @@ import { Dec, parseDecimal } from '../../tax/decimal'
  *                  ordered from that supplier for the company, else the first buyer by name).
  *   named          each line of the receipt goes to one open line of that order, of the same material and colour; posted into
  *                  the holding place (its lots, hides and RECEIPT moves as W1 posts them), the buyer's task done.
+ *   kept           "it is ours": no order and none to come. Who may decide puts the goods in stock without one (deliveries/own.ts).
  *   sent back      the receipt CANCELLED with why; the buyer's task done.
  */
 
 export const UNPLANNED_LIMITS = Object.freeze({ lines: 20, text: 500, code: 60, hides: 999, suppliers: 50, items: 30 })
 
 /** Where goods without a PO stand, from their receipt's status. */
-export const UNPLANNED_STATES = ['WAITING', 'ORDER_NAMED', 'SENT_BACK'] as const
+export const UNPLANNED_STATES = ['WAITING', 'ORDER_NAMED', 'KEPT', 'SENT_BACK'] as const
 export type UnplannedState = (typeof UNPLANNED_STATES)[number]
 
-export function unplannedStateOf(status: 'OPEN' | 'POSTED' | 'REVERSED' | 'CANCELLED'): UnplannedState {
-  return status === 'OPEN' ? 'WAITING' : status === 'CANCELLED' ? 'SENT_BACK' : 'ORDER_NAMED'
+export function unplannedStateOf(status: 'OPEN' | 'POSTED' | 'REVERSED' | 'CANCELLED', purchaseOrderId: string | null): UnplannedState {
+  if (status === 'OPEN') return 'WAITING'
+  return status === 'CANCELLED' ? 'SENT_BACK' : purchaseOrderId === null ? 'KEPT' : 'ORDER_NAMED'
 }
 
 /** What happened to goods without a PO (the event's `change`). */
-export const UNPLANNED_CHANGES = ['RECEIVED', 'BUYER_ASKED', 'ORDER_NAMED', 'SENT_BACK'] as const
+export const UNPLANNED_CHANGES = ['RECEIVED', 'BUYER_ASKED', 'ORDER_NAMED', 'KEPT', 'SENT_BACK'] as const
 export type UnplannedChange = (typeof UNPLANNED_CHANGES)[number]
 
 /** Why the floor cannot take goods without a PO in now (the screen words each code). */

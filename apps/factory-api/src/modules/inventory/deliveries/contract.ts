@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { DELIVERY_ASKS, DELIVERY_LIMITS, DELIVERY_TELLS, NOT_GOOD_FAULTS } from '@nexus/factory-domain/inventory/deliveries/came'
+import { DOOR_KINDS } from '@nexus/factory-domain/inventory/deliveries/own'
 import { ITEM_TRACKINGS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { RECEIPT_LIMITS, RECEIPT_NOTE_CODES } from '@nexus/factory-domain/inventory/receipts/rules'
 import { UNPLANNED_LIMITS } from '@nexus/factory-domain/inventory/unplanned/rules'
@@ -80,6 +81,8 @@ export const listContract = defineContract({
           notGood: z.number().int(),
           badDelivery: output({ id: id(), number: z.string(), status: z.string() }).nullable(),
           mayTakeBack: z.boolean(),
+  /** Nobody said yet what these goods cost, and this person may. */
+  asksWorth: z.boolean(),
         }),
       ),
     }),
@@ -220,6 +223,8 @@ export const backContract = defineContract({
       receipt: output({ id: id(), number: z.string(), status: z.literal('REVERSED') }),
       /** A bad delivery the supplier heard of already: it stays, with its own page to close it. */
       told: output({ id: id(), number: z.string() }).nullable(),
+      /** Goods without an order that somebody had kept: they wait aside again, under this number. */
+      waitsAgain: z.string().nullable(),
     }),
   },
 })
@@ -246,10 +251,15 @@ export const withoutOrderWindowContract = defineContract({
   response: {
     200: output({
       site: place,
+      /** What this person may do here: say "it is ours" (in stock without an order), write down who and what is new, add a photo, take it back. */
+      may: output({ keep: z.boolean(), newSupplier: z.boolean(), newMaterial: z.boolean(), photos: z.boolean(), takeBack: z.boolean() }),
+      places: z.array(place),
+      /** Where a new material of each kind goes. */
+      usual: z.array(output({ kind: z.enum(DOOR_KINDS), placeId: id() })),
       /** Where they wait until the buyer says what they are. */
       waitsAt: place.nullable(),
       suppliers: z.array(output({ id: id(), code: z.string(), name: z.string() })),
-      items: z.array(output({ id: id(), code: z.string(), name: z.string(), kind: z.string(), tracking: z.enum(['NONE', 'LOT', 'HIDE']), baseUom: uom, uoms: z.array(uom), colours: z.array(output({ id: id(), code: z.string(), name: z.string() })) })),
+      items: z.array(output({ id: id(), code: z.string(), name: z.string(), kind: z.string(), tracking: z.enum(['NONE', 'LOT', 'HIDE']), baseUom: uom, uoms: z.array(uom), /** Its usual place. */ placeId: id().nullable(), colours: z.array(output({ id: id(), code: z.string(), name: z.string() })) })),
     }),
   },
 })
@@ -257,13 +267,45 @@ export const withoutOrderWindowContract = defineContract({
 export const withoutOrderContract = defineContract({
   body: input({
     siteId: id(),
-    supplierId: id(),
+    /** One of ours, or the name of one nobody wrote down yet. */
+    supplierId: id().optional(),
+    newSupplier: input({ name: z.string().trim().min(1).max(200) }).optional(),
+    /** "It is ours": in stock now, without an order. */
+    keep: z.boolean().optional(),
     supplierDdtNumber: z.string().trim().max(RECEIPT_LIMITS.code).nullish(),
     note: word(UNPLANNED_LIMITS.text),
     lines: z
-      .array(input({ itemId: id(), itemColourId: id().nullish(), quantity: z.string().trim().min(1).max(20), uom: uom.optional(), hideCount: z.number().int().min(1).max(UNPLANNED_LIMITS.hides).nullish(), note: word(UNPLANNED_LIMITS.text) }))
+      .array(
+        input({
+          itemId: id().optional(),
+          newItem: input({ name: z.string().trim().min(1).max(200), kind: z.enum(DOOR_KINDS), uom }).optional(),
+          itemColourId: id().nullish(),
+          quantity: z.string().trim().min(1).max(20),
+          uom: uom.optional(),
+          hideCount: z.number().int().min(1).max(UNPLANNED_LIMITS.hides).nullish(),
+          note: word(UNPLANNED_LIMITS.text),
+          hideAreas: z.array(quantity()).max(DELIVERY_LIMITS.hides).optional(),
+          locationId: id().nullish(),
+          theirLot: word(RECEIPT_LIMITS.code),
+        }),
+      )
       .min(1)
       .max(UNPLANNED_LIMITS.lines),
   }),
-  response: { 201: output({ receipt: output({ id: id(), number: z.string() }), waitsAt: z.string(), /** Who names the order or sends them back; null: nobody could be asked, it waits on the list. */ buyer: z.string().nullable() }) },
+  response: {
+    201: output({
+      receipt: output({ id: id(), number: z.string() }),
+      inStock: z.boolean(),
+      /** Aside: where. */
+      waitsAt: z.string().nullable(),
+      /** Aside: who names the order or sends them back; null: nobody could be asked, it waits on the list. */
+      buyer: z.string().nullable(),
+      made: output({ supplier: z.boolean(), materials: z.array(z.string()) }),
+      places: z.array(z.string()),
+      hides: z.number().int(),
+      /** What waits for a test or a certificate before anybody can use it. */
+      waitsCheck: z.array(z.string()),
+      tags: output({ printing: z.number().int(), printer: z.string().nullable() }),
+    }),
+  },
 })
