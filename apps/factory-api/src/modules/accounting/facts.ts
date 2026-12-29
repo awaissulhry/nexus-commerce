@@ -42,7 +42,7 @@ import type { Period } from '@nexus/factory-domain/accounting/periods'
 import { apartFromTotal, yearEndDocuments, type MoneyBackLot, type ValuationRowFacts, type YearEndCountFacts } from '@nexus/factory-domain/accounting/year-end'
 import { costRegisterDocument } from '@nexus/factory-domain/accounting/journals/cost-of-sales'
 import { purchasesRegisterDocument, salesRegisterDocument } from '@nexus/factory-domain/accounting/vat-registers/registers'
-import { businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { notInvoiced } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { endOfDay, stockAsOf } from '../costing/valuation/as-of'
 import { valueStockAsOf } from '../costing/valuation/valuation'
@@ -106,7 +106,7 @@ const inPeriod = (period: Period) => ({ gte: dateOf(period.start), lte: dateOf(p
  * The months the VAT of these invoices belongs to: when their goods left (the delivery notes they bill), or when the money of a deposit came.
  * The invoice's own day says nothing of it: goods of December are invoiced until 15 January.
  */
-async function vatMonthsOf(db: Reader, invoices: readonly { readonly id: string; readonly docType: string; readonly paymentTerms: unknown }[]): Promise<Map<string, string[]>> {
+async function vatMonthsOf(db: Reader, timeZone: string, invoices: readonly { readonly id: string; readonly docType: string; readonly paymentTerms: unknown }[]): Promise<Map<string, string[]>> {
   const months = new Map<string, Set<string>>()
   const add = (id: string, day: BusinessDate) => void months.set(id, (months.get(id) ?? new Set()).add(day.slice(0, 7)))
   const goods = invoices.filter((invoice) => invoice.docType === 'TD01' || invoice.docType === 'TD24').map((invoice) => invoice.id)
@@ -114,6 +114,17 @@ async function vatMonthsOf(db: Reader, invoices: readonly { readonly id: string;
     const lines = await db.invoiceLine.findMany({ where: { invoiceId: { in: goods }, ddtId: { not: null } }, select: { invoiceId: true, ddtId: true }, distinct: ['invoiceId', 'ddtId'] })
     const ddts = new Map((await db.ddt.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.ddtId!))] } }, select: { id: true, documentDate: true } })).map((ddt) => [ddt.id, dayOf(ddt.documentDate)]))
     for (const line of lines) if (ddts.has(line.ddtId!)) add(line.invoiceId, ddts.get(line.ddtId!)!)
+  }
+  // Goods that left without a delivery note: the day their shipment left, when all of them left in one month.
+  const bare = goods.filter((id) => !months.has(id))
+  if (bare.length > 0) {
+    const lines = await db.invoiceLine.findMany({ where: { invoiceId: { in: bare }, kind: 'GOODS', salesOrderLineId: { not: null } }, select: { invoiceId: true, salesOrderLineId: true } })
+    const left = await db.shipmentLine.findMany({ where: { salesOrderLineId: { in: [...new Set(lines.map((line) => line.salesOrderLineId!))] }, shipment: { shippedAt: { not: null }, ddts: { none: {} } } }, select: { salesOrderLineId: true, shipment: { select: { shippedAt: true } } } })
+    for (const id of bare) {
+      const mine = new Set(lines.filter((line) => line.invoiceId === id).map((line) => line.salesOrderLineId))
+      const found = new Set(left.filter((row) => mine.has(row.salesOrderLineId)).map((row) => businessDate(row.shipment.shippedAt!, timeZone).slice(0, 7)))
+      if (found.size === 1) add(id, `${[...found][0]!}-01`)
+    }
   }
   for (const invoice of invoices) {
     const source = invoice.docType === 'TD02' ? storedSourceOf(invoice.paymentTerms) : null
@@ -150,7 +161,7 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
     orderBy: [{ issueDate: 'asc' }, { number: 'asc' }],
   })
   const issued = invoices.filter((invoice) => invoice.status !== 'REJECTED')
-  const vatMonths = await vatMonthsOf(db, issued)
+  const vatMonths = await vatMonthsOf(db, company.timezone, issued)
   const sales: SalesInvoiceFacts[] = issued.map((invoice) => ({
     id: invoice.id,
     number: invoice.number ?? '',

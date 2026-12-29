@@ -490,3 +490,28 @@ describe('the year-end stock pack (FIN-046, c.c. art. 2217)', () => {
     expect(lines.filter((entry) => entry.includes('the supplier gave the money back (SEED-CLM-0001)'))).toHaveLength(1)
   })
 })
+
+describe('the month the VAT of an invoice belongs to (the new year)', () => {
+  it('is the month of its delivery notes; without one the month the goods left, when that is known', async () => {
+    const { readPeriodFacts } = await import('./facts')
+    const { COMPANY_SELECT } = await import('./store')
+    const monthsOf = async () => {
+      const facts = await database.withScope({ audience: 'office', tenantId: ids.tenant, actorId: ids.finance }, async (client) => {
+        const company = await client.company.findUniqueOrThrow({ where: { id: ids.companyA }, select: COMPANY_SELECT })
+        return readPeriodFacts(client, company, { month: '2026-10', start: '2026-10-01', end: '2026-10-31' }, ['VAT_REGISTERS'])
+      })
+      return facts.sales.find((sale) => sale.id === euInvoice.id)!.vatMonths
+    }
+    // Without a note: the month its goods left, when a shipment without a note says so.
+    const left = await admin<{ month: string }>(`SELECT DISTINCT to_char(s."shippedAt" AT TIME ZONE 'Europe/Rome', 'YYYY-MM') AS month FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" JOIN "InvoiceLine" l ON l."salesOrderLineId" = sl."salesOrderLineId" WHERE l."invoiceId" = $1 AND s."shippedAt" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "Ddt" d WHERE d."shipmentId" = s.id)`, [euInvoice.id])
+    expect(await monthsOf()).toEqual(left.length === 1 ? [left[0]!.month] : [])
+    // An issued line never changes: the test alone writes its note, dated the month before.
+    const [note] = await admin<{ id: string }>(`SELECT d.id FROM "Ddt" d JOIN "Invoice" i ON i."buyerPartyId" = d."partyId" WHERE i.id = $1 LIMIT 1`, [euInvoice.id])
+    await admin('BEGIN')
+    await admin('SET LOCAL session_replication_role = replica')
+    await admin(`UPDATE "Ddt" SET "documentDate" = '2026-09-30' WHERE id = $1`, [note!.id])
+    await admin(`UPDATE "InvoiceLine" SET "ddtId" = $2 WHERE "invoiceId" = $1`, [euInvoice.id, note!.id])
+    await admin('COMMIT')
+    expect(await monthsOf()).toEqual(['2026-09'])
+  })
+})
