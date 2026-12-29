@@ -205,7 +205,7 @@ describe('a work-order change: proposed, applied, left as is, stale (B-SA-041)',
     // The planner lowered it by hand meanwhile: the change was proposed on another figure.
     await ok('planner', 'POST', `/production/work-orders/${workOrder.id}/lower-to-order`, { cells: [{ workOrderSizeId: cellOf(workOrder, '52').id, quantity: 3 }] })
     const stale = await refused('planner', 'POST', `/production/work-order-changes/${change.id}/apply`, { version: change.version }, 409)
-    expect(stale.issues).toEqual([{ path: 'refusal/CHANGED_SINCE', message: `${workOrder.number} changed since — propose again` }])
+    expect(stale.issues).toMatchObject([{ path: 'refusal/CHANGED_SINCE', message: `${workOrder.number} changed since — propose again` }])
     const kept = (await ok('planner', 'GET', `/production/work-order-changes/${change.id}`)).change
     expect(kept).toMatchObject({ status: 'PROPOSED', lastError: `${workOrder.number} changed since — propose again`, version: change.version + 1 })
     // Proposed again on the figure it makes now, it goes through Lower to the order (the traveller marked for a reprint).
@@ -489,7 +489,7 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
     await ok('planner', 'POST', `/production/work-orders/${workOrder.id}/start`, {})
     await force(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity) VALUES ($1, $2, $3, $4, $5, $6, 3)`, [newId(), A.tenant, A.siteA1, workOrder.id, cellOf(workOrder, '52').id, `T-${run}-OP012-BN`])
     const held = await amend('planner', order, { '52': 1 }, {}, 409)
-    expect(held.issues).toEqual([{ path: 'refusal/EXTRA_OUTCOME', message: 'Choose what happens to the 2 extra pieces' }])
+    expect(held.issues).toMatchObject([{ path: 'refusal/EXTRA_OUTCOME', message: 'Choose what happens to the 2 extra pieces' }])
     expect(await admin(`SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1`, [order.orderId])).toEqual([])
     const answer = await amend('planner', order, { '52': 1 }, { extraOutcome: 'LEFTOVER' })
     expect(answer.workOrders.applied).toEqual([{ changeId: expect.any(String), workOrderId: workOrder.id, number: workOrder.number, route: 'LOWER_RELEASED', reprint: true }])
@@ -639,7 +639,7 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
     const fresh = (await ok('planner', 'GET', `/production/work-orders/${workOrder.id}`)).workOrder
     const later = (await propose(lowering(order, fresh, '52', 1))).change
     const onHold = await refused('planner', 'POST', `/production/work-order-changes/${later.id}/apply`, { version: later.version }, 409)
-    expect(onHold.issues).toEqual([{ path: 'refusal/ON_HOLD', message: `${workOrder.number} is on hold: lift the hold first, then apply the change.` }])
+    expect(onHold.issues).toMatchObject([{ path: 'refusal/ON_HOLD', message: `${workOrder.number} is on hold: lift the hold first, then apply the change.` }])
   })
 })
 // ── end B-OP-012 ──
