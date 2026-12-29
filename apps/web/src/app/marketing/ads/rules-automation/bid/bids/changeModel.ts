@@ -33,13 +33,13 @@ function planOf(rows: readonly BidGridRow[], d: ChangeDraft, ideaOf: (r: BidGrid
     const draft: AdjustDraft = { ...d, how: d.how }, p = adjustPlan(rows, draft)
     return { lines: p.lines, send: p.send, held: p.input.held, errors: readDraft(draft, currenciesOf(rows)).errors, nothing: adjustNothing(p) }
   }
-  const p = applyPlan(rows, ideaOf), lines = p.lines.map((l): AdjustLine => ({ row: l.row, now: l.now ?? normalBid(l.row), next: l.skip ? null : l.next, skip: l.skip, note: l.skip ?? ([waitsNow(l.row) ? LOW_NOW : null, l.note].filter(Boolean).join(' · ') || null), goesManual: l.goesManual })), send = lines.filter((l) => l.next !== null)
+  const p = applyPlan(rows, ideaOf), lines = p.lines.map((l): AdjustLine => ({ row: l.row, now: l.now ?? normalBid(l.row), next: l.skip ? null : l.next, skip: l.skip, note: l.skip ?? ([waitsNow(l.row, l.next) ? LOW_NOW : null, l.note].filter(Boolean).join(' · ') || null), goesManual: l.goesManual })), send = lines.filter((l) => l.next !== null)
   return { lines, send, held: null, errors: {}, nothing: send.length ? null : `Nothing to send: ${skipWords(lines) || 'no keyword is picked'}` }
 }
 
 /** Before the press: how many go to which shop, how many wait for the end of a stop, how long all of it can be stopped, and the way back. */
 export function goesSaid(send: readonly AdjustLine[]): string {
-  const low = send.filter((l) => waitsNow(l.row)).length, ebay = send.filter((l) => isEbayRow(l.row)).length, now = send.length - low - ebay
+  const low = send.filter((l) => waitsNow(l.row, l.next)).length, ebay = send.filter((l) => isEbayRow(l.row)).length, now = send.length - low - ebay
   if (!send.length) return 'Nothing goes to the shop before you press Send.'
   const bids = (n: number) => `${n} ${n === 1 ? 'bid' : 'bids'}`, parts = [now ? `${bids(now)} to Amazon` : '', ebay ? `${bids(ebay)} to eBay, at once` : ''].filter(Boolean), it = send.length === 1 ? 'it' : 'them'
   return [parts.length ? `${parts.join('; ')}.` : '', low ? `${bids(low)} ${low === 1 ? 'is' : 'are'} held low: yours ${low === 1 ? 'waits and goes' : 'wait and go'} when that ends.` : '',

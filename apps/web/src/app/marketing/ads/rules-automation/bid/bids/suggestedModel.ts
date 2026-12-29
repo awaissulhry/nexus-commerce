@@ -107,7 +107,7 @@ export function applyPlan(rows: readonly BidGridRow[], cellOf: (row: BidGridRow)
 
 /** When the bids go: at once, or — a bid held low for now — when it comes back. */
 export function sentWhen(rows: readonly Pick<BidGridRow, 'bidNormal'>[]): string {
-  const low = rows.filter(waitsNow).length
+  const low = rows.filter((r) => waitsNow(r)).length
   if (!low) return 'Sends to Amazon now.'
   if (low === rows.length) return `Kept now, sent to Amazon when the low bid${low === 1 ? ' comes' : 's come'} back.`
   return `Sends to Amazon now; ${low} held low for now ${low === 1 ? 'goes' : 'go'} when ${low === 1 ? 'its bid comes' : 'their bids come'} back.`

@@ -188,7 +188,7 @@ function lineOf(row: BidGridRow, input: AdjustInput): AdjustLine {
 
   if (next === now) return stay(limited ? `Already at your limit ${yours}` : how === 'set' ? 'Already at that bid' : 'Rounds to the same bid')
   const who = movesNext(row)
-  return { row, now, next, skip: null, note: [stop, waitsNow(row) ? LOW_NOW : null, who.note].filter(Boolean).join(' · ') || null, goesManual: who.goesManual }
+  return { row, now, next, skip: null, note: [stop, waitsNow(row, next) ? LOW_NOW : null, who.note].filter(Boolean).join(' · ') || null, goesManual: who.goesManual }
 }
 
 /** Every row's Now → New, or why it stays; the lines that go; how many go Manual. Nothing goes while the draft waits. */

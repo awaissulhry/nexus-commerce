@@ -392,8 +392,12 @@ export function normalBid(row: Pick<BidRow, 'bidNow' | 'bidNormal'>): number | n
 }
 /** A stop holds the bid low now: a change of it is sent when the bids come back. */
 export const isLowNow = (row: Pick<BidRow, 'bidNormal' | 'heldLow'>): boolean => row.heldLow ?? typeof row.bidNormal === 'number'
-/** Would a bid that a person sets now wait? Not when the stop is over, and not where the Brain holds it low itself. */
-export const waitsNow = (row: Pick<BidRow, 'bidNormal' | 'heldLow' | 'goingBack' | 'bidWaits'>): boolean => row.bidWaits ?? (isLowNow(row) && !row.goingBack)
+/**
+ * Would a bid that a person sets now wait? Not when the stop is over, and not where the Brain holds it low itself. A bid that is not held low waits too while a
+ * stop is on; only a lower one (`next`) goes at once.
+ */
+export const waitsNow = (row: Pick<BidRow, 'bidNow' | 'bidNormal' | 'heldLow' | 'goingBack' | 'bidWaits'>, next?: number | null): boolean =>
+  (row.bidWaits ?? (isLowNow(row) && !row.goingBack)) && (isLowNow(row) || next == null || row.bidNow == null || next > row.bidNow)
 
 /**
  * The bid the night floor gives back in the morning: the spark's last reading is the bid now with the floor left out

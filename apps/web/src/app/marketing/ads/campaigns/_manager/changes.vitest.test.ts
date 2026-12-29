@@ -10,7 +10,7 @@ import { setSendAnywayAsker, type SendAnywayAsk } from '../../_shared/sendAnyway
 import { bundlesOf, canStop, canTakeBack, readAnswer, sendSteps, stopWaiting, takeBack, type Outcome, type Post } from './send'
 import { isGoingBack, lowShort } from './levels'
 import { outsideShop } from './lowest'
-import { bidPlan, isProductNumber, nextBid, runPlan } from './small'
+import { bidPlan, bidsWait, isProductNumber, nextBid, runPlan } from './small'
 
 const line = (over: Partial<Line> = {}): Line => ({
   level: 'campaigns', key: 'amazon:c1', id: 'c1', channel: 'AMAZON', market: 'IT', place: 'amazon-IT', currency: 'EUR', name: 'Boots | IT | Exact', notRead: null, kind: 'sp_manual', status: 'on', shopId: '9', low: null, setBy: null,
@@ -268,6 +268,12 @@ describe('what lies under a campaign', () => {
   it('a bid that is held low: the normal one is changed, and it is said so', () => {
     const p = bidPlan(keyword({ bid: { bidCents: 35, lowNowCents: 2 } }), 40)
     expect(p.state === 'change' && [p.step.now, p.step.next, p.step.note]).toEqual(['€0.35', '€0.40', 'Held low now (€0.02). Your new bid waits, and comes when the stop ends'])
+  })
+  it('🔴 an own bid as low as a stop\'s, while the stop is on: a new one waits too, and it is said before the press; a lower one goes now', () => {
+    const at = (bid: AdsManagerKeywordLine['bid'], cents: number) => { const p = bidPlan(keyword({ bid }), cents); return p.state === 'change' ? p.step.note : p.state }
+    expect(at({ bidCents: 2, waits: true }, 45)).toBe('A stop is on. Your new bid waits, and comes when it ends'); expect(at({ bidCents: 40, waits: true }, 30)).toBe('−€0.10 for a click'); expect(at({ bidCents: 2 }, 45)).toBe('+€0.43 for a click')
+    expect([[{ bidCents: 35, lowNowCents: 2 }], [{ bidCents: 2, waits: true as const }, { bidCents: 35, lowNowCents: 2 }], [{ bidCents: 2 }]].map((bids) => bidsWait(bids.map((bid) => keyword({ bid }))))).toEqual([
+      '1 bid is held very low now', '2 new bids wait for the end of a stop', null])
   })
   it('up, down and set, never under what a shop takes', () => expect([nextBid(35, 'up', 10, 'EUR'), nextBid(35, 'down', 99, 'EUR'), nextBid(35, 'set', 0.47, 'EUR')]).toEqual([39, 2, 47]))
   it('a number under what the shop takes is said at its field, in the words of the server', () => {

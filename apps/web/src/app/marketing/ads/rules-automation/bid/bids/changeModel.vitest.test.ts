@@ -30,6 +30,11 @@ describe('change many bids in one window', () => {
     const hour = changePlan([row('h', { bidNow: 60, bidNormal: 40 })], { how: 'raisePct', amount: '10', limit: '' }, idea(null))
     expect([hour.send[0]?.now, hour.send[0]?.next, goesSaid(hour.send).startsWith('1 bid to Amazon. After Send you can stop it for 20 seconds')]).toEqual([40, 44, true])
   })
+  it('🔴 a stop is on, and the own bid is as low as the stop\'s: yours waits too; a lower one for a bid that the stop could not get down goes now', () => {
+    const own = row('own', { bidNow: 2, bidWaits: true }), high = row('high', { bidWaits: true }), at = (r: BidGridRow, amount: string) => changePlan([r], { how: 'set', amount, limit: '' }, idea(null)).send
+    expect(goesSaid(at(own, '0.45'))).toBe('1 bid is held low: yours waits and goes when that ends. You can take it back for 24 hours.'); expect(at(own, '0.45')[0]?.note).toContain('sent when the bids come back')
+    expect(goesSaid(at(high, '0.45'))).toMatch(/^1 bid is held low/); expect(goesSaid(at(high, '0.30'))).toMatch(/^1 bid to Amazon/); expect(at(high, '0.30')[0]?.note).toBeNull()
+  })
   it('names who may change it again after you', () => {
     const by = (kind: 'RULE' | 'ENGINE', name: string, amount = '10') => changePlan([row('x', { owner: { kind, name, id: 'i' } })], { how: 'lowerPct', amount, limit: '' }, idea(null)).lines[0]?.note
     expect([by('RULE', 'Cut losers'), by('RULE', 'Cut losers', '95'), by('ENGINE', 'Auto-bid')]).toEqual(['“Cut losers” may change it again', 'Stops at the €0.05 floor. “Cut losers” may change it again', 'The goal keeper may change it again'])
