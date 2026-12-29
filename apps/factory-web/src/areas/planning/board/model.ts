@@ -628,7 +628,7 @@ export function refusalOf(error: unknown): Refusal {
     if (paths.includes('refusal/GATE_NOT_PASSED')) return { code: 'GATE_NOT_PASSED', gates: paths.filter((path) => path.startsWith('gate/')).map((path) => path.slice('gate/'.length)) } // B-W2b-263
     const w2b = W2B_REFUSALS.find((code) => paths.includes(`refusal/${code}`)) // B-W2b-337
     if (w2b) return { code: w2b }
-    for (const [pattern, code] of CONFLICTS) if (pattern.test(error.message)) return { code } as Refusal
+    for (const [pattern, code] of CONFLICTS) if (pattern.test(error.english)) return { code } as Refusal
     return { code: 'CONFLICT' }
   }
   if (error.kind === 'forbidden' || error.kind === 'step_up') return { code: 'FORBIDDEN' }

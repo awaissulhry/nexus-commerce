@@ -337,7 +337,7 @@ export function writeProblem(error: unknown): Words {
     if (has('ddt')) return words('refused.ddt')
     return words('problem.invalid')
   }
-  if (error.kind === 'conflict') return error.code === 'stale_version' || /version|changed/i.test(error.message) ? words('problem.changed') : words('problem.state')
+  if (error.kind === 'conflict') return error.code === 'stale_version' || /version|changed/i.test(error.english) ? words('problem.changed') : words('problem.state')
   if (error.kind === 'forbidden' || error.kind === 'step_up') return words('problem.forbidden')
   if (error.kind === 'unavailable') return words('problem.offline')
   if (error.kind === 'rate_limited') return words('problem.slowDown')

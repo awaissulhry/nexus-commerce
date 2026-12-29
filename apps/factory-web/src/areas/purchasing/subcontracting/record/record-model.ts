@@ -138,7 +138,7 @@ export function readWords(error: unknown): string {
 
 const has = (paths: readonly string[], part: string) => paths.some((path) => path.includes(part))
 /** A 409 whose sentence says the state moved (never drawn: classified). */
-const sentence = (error: unknown): string => (isApiError(error) ? error.message.toLowerCase() : '')
+const sentence = (error: unknown): string => (isApiError(error) ? error.english.toLowerCase() : '')
 
 /** A cell's refusal: the path it names, else by kind. */
 export function cellProblem(error: unknown, field: CellField | 'sizes'): Words {

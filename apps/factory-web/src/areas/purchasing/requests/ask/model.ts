@@ -190,8 +190,8 @@ export function sendRefusal(error: unknown): Phrase {
   const paths = error.issues.map(issuePath).map((path) => path.replace(/\./g, '/'))
   for (const field of FIELD_PATHS) if (paths.some((path) => path === `body/${field}`)) return phrase(`refused.${field}`)
   if (error.kind === 'conflict') {
-    if (/not short of this material/.test(error.message)) return phrase('refused.shortageGone')
-    if (/asked already/.test(error.message)) return phrase('refused.shortageAsked')
+    if (/not short of this material/.test(error.english)) return phrase('refused.shortageGone')
+    if (/asked already/.test(error.english)) return phrase('refused.shortageAsked')
     if (paths.includes('approver')) return phrase('refused.approverSelf')
     return phrase('problem.changed')
   }

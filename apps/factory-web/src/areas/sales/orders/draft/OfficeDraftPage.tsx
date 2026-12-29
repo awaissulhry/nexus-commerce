@@ -793,7 +793,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         try {
           return await makeDraftStyle(api, current.request.id, { version: recordRef.current!.request.version, ...tried }, keyFor('style', tried))
         } catch (error) {
-          if (fromName && attempt < CODE_TRIES && isApiError(error) && error.kind === 'conflict' && /taken/i.test(error.message)) return make(attempt + 1)
+          if (fromName && attempt < CODE_TRIES && isApiError(error) && error.kind === 'conflict' && /taken/i.test(error.english)) return make(attempt + 1)
           throw error
         }
       }
