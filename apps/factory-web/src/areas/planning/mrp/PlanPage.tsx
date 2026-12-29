@@ -613,7 +613,7 @@ function PlanContainer() {
  * else by kind. The API answers these as plain 409s without a path, so its message is read to pick the words (never drawn).
  */
 function draftProblem(error: unknown) {
-  const message = isApiError(error) ? error.message : ''
+  const message = isApiError(error) ? error.english : ''
   return writeProblem(error, (paths, info) => {
     if (info.kind === 'conflict' && /blocked|archived/i.test(message)) return phrase('plan.notice.supplierBlocked')
     if (info.kind === 'conflict' && /newer plan|superseded/i.test(message)) return phrase('plan.notice.planChanged')
