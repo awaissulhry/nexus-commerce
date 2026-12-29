@@ -17,6 +17,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { addUser, startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
+import { readableText } from '../../../testing/readable'
 
 /**
  * "Somebody else says yes" to an invoice of a supplier: the page says who, they have a row on Today and one bell, and who took the difference
@@ -100,7 +101,7 @@ describe('an invoice that waits for somebody else’s yes', () => {
     expect(await onToday('sara')).toEqual([])
     const [row] = await onToday('lucia')
     expect(row).toMatchObject({ id: accounting.supplierInvoiceId, sentence: { key: 'SUPPLIER_INVOICE_YES.WAITING' } })
-    expect(JSON.stringify(row)).not.toMatch(/569|10[.,]50/)
+    expect(readableText(row)).not.toMatch(/569|10[.,]50/)
     await ring()
     expect(await bells('lucia')).toEqual([{ key: ASKED, by: null, done: false }])
     expect(await bells('olga')).toEqual([{ key: ASKED, by: null, done: false }])

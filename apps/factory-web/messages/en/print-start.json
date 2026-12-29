@@ -152,6 +152,7 @@
       "REST_WITHOUT_YES": "The customer did not say yes to the first piece yet.",
       "CERTIFICATE_CHECK": "Nobody checked yet if the certificate covers this version: the label will be refused until then.",
       "LABEL_NUMBER": "{style} has no garment label. Each garment of it carries its own number, and the label shows the number: without a label no piece can be released.",
+      "LABEL_ROOM": "{style}: its garment label is too narrow. The number of its garments has no room on it, so it could never print. Take a wider label.",
       "WAY_NO_PLACE": "Line {line}: its way goes through {department}, and this site has no work place for it. This stop is left out.",
       "WAY_TWICE": "Line {line}: its way goes to {department} twice. A basket stops there once.",
       "WAY_LAST_STAYS": "Line {line}: its way does not end at {department}. Every basket ends there all the same.",

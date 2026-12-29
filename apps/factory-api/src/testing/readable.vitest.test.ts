@@ -52,13 +52,17 @@ describe('readableText: what a person reads of rows — generated ids and times 
 
 describe('no test looks for a short figure in a text with generated ids', () => {
   const SRC = fileURLToPath(new URL('..', import.meta.url))
-  // Of a random id one in 256 pairs of signs is "50", and one id has thirty pairs: with two to four digits such a test is red by chance.
-  const BY_CHANCE = /expect\((?:JSON\.stringify\(.+\)|[\w.]+\.(?:body|text))(?:, [^)]+)?\)\.not\.to(?:Contain\(['"`]\d{2,4}['"`]\)|Match\(\/\d{2,4}(?:\|\d{2,4})*\/\))/
+  // Of a random id one in 256 pairs of signs is "50", and one id has thirty pairs: with two to four digits such a test is red by chance. Also
+  // where the figure stands beside words or other forms of it (`/480|48[.,]?000|four hundred/`, red for an id that ended "-4809c100d9aa").
+  const BY_CHANCE = /expect\((?:JSON\.stringify\(.+\)|[\w.]+\.(?:body|text))(?:, [^)]+)?\)\.not\.to(?:Contain\(['"`]\d{2,4}['"`]\)|Match\(\/(?:[^/]*\|)?\d{2,4}(?:\|[^/]*)?\/[a-z]*\))/
   const tests = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? tests(join(dir, entry.name)) : entry.name.endsWith('.test.ts') ? [join(dir, entry.name)] : []))
 
   it('each asks readableText instead', () => {
     expect(BY_CHANCE.test("expect(JSON.stringify(lines)).not.toContain('50')")).toBe(true)
     expect(BY_CHANCE.test("expect(readableText(lines)).not.toContain('50')")).toBe(false)
+    expect(BY_CHANCE.test('expect(JSON.stringify(refused.body) + JSON.stringify(cards)).not.toMatch(/480|48[.,]?000|four hundred/)')).toBe(true)
+    expect(BY_CHANCE.test('expect(JSON.stringify(row)).not.toMatch(/"amount"|569/i)')).toBe(true)
+    expect(BY_CHANCE.test('expect(JSON.stringify(row)).not.toMatch(/10[.,]50|SEED-SO-0001/)')).toBe(false)
     const found = tests(SRC).filter((file) => !file.endsWith('readable.vitest.test.ts')).flatMap((file) => readFileSync(file, 'utf8').split('\n').flatMap((line, index) => (BY_CHANCE.test(line) ? [`${relative(SRC, file)}:${index + 1}`] : [])))
     expect(found).toEqual([])
   })

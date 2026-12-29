@@ -64,7 +64,7 @@
     "PERSON_TO_CHECK": "It is made to measure. The office looks at the measures first.",
     "PERSON_CHANGED": "It is made to measure. The office says first which measures it is cut to.",
     "NO_LANGUAGE": "A language is missing on the label. The office adds it.",
-    "NO_ROOM": "The words do not fit on the label. The office makes room.",
+    "NO_ROOM": "Something does not fit on the label. The office makes room.",
     "RETIRED": "The label was put away. The office makes a new one.",
     "CERTIFICATE": "Its certificate waits for an answer. The office looks at it.",
     "RULE": "A rule stops it. The office sees which.",

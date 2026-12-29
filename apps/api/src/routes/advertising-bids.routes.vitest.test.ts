@@ -219,13 +219,25 @@ describe('GET /api/advertising/bids — one owner per bid', () => {
       adGroup: { id: 'g-c-brain', name: 'group c-brain', href: '/marketing/ads/campaigns/c-brain/ad-groups/g-c-brain' },
       market: 'IT', currency: 'EUR',
       owner: { kind: 'BRAIN', name: 'Brain', id: 'brain', contested: false, alsoWrites: [] },
-      bidNow: 15, bidNormal: null, heldLow: false, goingBack: false, bidWaits: false, nightFloor: false, maxCpc: 15, brainAim: 19, heldBy: { kind: 'in_band', label: 'In band' },
+      bidNow: 15, bidNormal: null, heldLow: false, goingBack: false, lowWhy: null, bidWaits: false, nightFloor: false, maxCpc: 15, brainAim: 19, heldBy: { kind: 'in_band', label: 'In band' },
       lastChange: { from: 18, to: 15, at: ago(22 * HOUR).toISOString(), by: { kind: 'BRAIN', name: 'Brain', id: 'brain' } },
       delivery: 'live',
       changes7d: 1, d7: { clicks: 0, orders: 0, spend: 0, acosPct: null }, spark: [18, 18, 18, 18, 18, 18, 15],
       // KAPI-B — no goal or max of its own; the bid brain runs it.
       goal: null, auto: 'AUTO', autoWhy: null, brainProductId: null,
     })
+  })
+
+  it('🔴 a low bid that no stop holds: the Brain brings it back, also while a person has stopped it, or nobody does', async () => {
+    const inside = <T,>(work: () => Promise<T>) => withWorkspace(business(A), work)
+    const low = (id: string, cents: number, before: number | null) => inside(() => (database.client as any).adTarget.update({ where: { id }, data: { bidCents: cents, suppressedFromBidCents: before } })), kills = await import('../services/advertising/brain/kill-switch.js')
+    const why = async () => { const rows = byTarget((await get()).json().rows); return ['t-brain', 't-seed'].map((id) => ({ now: rows.get(id).bidNow, normal: rows.get(id).bidNormal, lowWhy: rows.get(id).lowWhy })) }
+    await low('t-brain', 2, 15); await low('t-seed', 2, 34)
+    try {
+      expect(await why()).toEqual([{ now: 2, normal: 15, lowWhy: 'brain' }, { now: 2, normal: 34, lowWhy: 'left' }])
+      await inside(() => (database.client as any).adsBrainOverride.create({ data: { productId: '*', marketplace: '*', scope: 'KILL', kind: 'KILL', key: 'bids', value: { products: 'all' }, by: 'user:u1', reason: 'a test' } })); kills.forgetKills()
+      expect((await why()).map((x) => x.lowWhy)).toEqual(['brain_stopped', 'left'])
+    } finally { await inside(() => (database.client as any).adsBrainOverride.deleteMany({ where: { kind: 'KILL' } })); kills.forgetKills(); await low('t-brain', 15, null); await low('t-seed', 34, null) }
   })
 
   it('the audit case: an Ask-me rule\'s approved ask was the only writer in 7 days — it owns the bid, auto-bid is said', async () => {
@@ -274,15 +286,15 @@ describe('the normal bid', () => {
     try {
       await db((c) => c.adTarget.update({ where: { id: 't-rule' }, data: { bidCents: 2, suppressedFromBidCents: target.bidCents } }))
       await mark({ bidsSuppressedAt: new Date(NOW), bidsGiveBackAt: null })
-      expect(await row()).toMatchObject({ bidNow: 2, bidNormal: target.bidCents, heldLow: true, goingBack: false, bidWaits: true })
+      expect(await row()).toMatchObject({ bidNow: 2, bidNormal: target.bidCents, heldLow: true, goingBack: false, lowWhy: null, bidWaits: true })
       await mark({ bidsSuppressedAt: null, bidsGiveBackAt: new Date(NOW) })
-      expect(await row()).toMatchObject({ heldLow: true, goingBack: true, bidWaits: false })
+      expect(await row()).toMatchObject({ heldLow: true, goingBack: true, lowWhy: null, bidWaits: false })
       // Stopped again before every bid was back: the new stop counts.
       await mark({ bidsSuppressedAt: new Date(NOW), bidsGiveBackAt: new Date(NOW) })
-      expect(await row()).toMatchObject({ heldLow: true, goingBack: false, bidWaits: true })
+      expect(await row()).toMatchObject({ heldLow: true, goingBack: false, lowWhy: null, bidWaits: true })
       // 🔴 The keyword's own bid is as low as the stop's: nothing is held low, and a new bid waits all the same.
       await db((c) => c.adTarget.update({ where: { id: 't-rule' }, data: { bidCents: 2, suppressedFromBidCents: null } }))
-      expect(await row()).toMatchObject({ bidNow: 2, bidNormal: null, heldLow: false, goingBack: false, bidWaits: true })
+      expect(await row()).toMatchObject({ bidNow: 2, bidNormal: null, heldLow: false, goingBack: false, lowWhy: null, bidWaits: true })
     } finally {
       await mark({ bidsSuppressedAt: null, bidsGiveBackAt: null })
       await db((c) => c.adTarget.update({ where: { id: 't-rule' }, data: { bidCents: target.bidCents, suppressedFromBidCents: null } }))

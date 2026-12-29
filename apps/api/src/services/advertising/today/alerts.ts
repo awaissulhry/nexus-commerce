@@ -156,7 +156,9 @@ function choicesOf(g: Group, bids: ReadonlyMap<string, Bids>, keywords: readonly
 // ── the month of a market ───────────────────────────────────────────────────────────────────────
 
 async function monthAlerts(limits: Limits, now: Date): Promise<Alert[]> {
-  const months = isOn(limits, 'month_budget') || isOn(limits, 'month_goes_on') ? await amazonMonth(now) : [], goesOn = isOn(limits, 'month_goes_on') ? goesOnAlerts(months, adsMonthOf(now), now, (await budgetEnforceMode()).live) : []
+  const months = isOn(limits, 'month_budget') || isOn(limits, 'month_goes_on') ? await amazonMonth(now) : []
+  // Whether the budget guard works is asked only when there is something to say: that question makes the row of the ads switches when none is there yet.
+  const atLimit = isOn(limits, 'month_goes_on') ? goesOnAlerts(months, adsMonthOf(now), now, true) : [], goesOn = atLimit.length && (await budgetEnforceMode()).live ? atLimit : []
   if (!isOn(limits, 'month_budget')) return goesOn
   const bm = await analyzeBudgetManager({ now }), out: Alert[] = goesOn
   for (const r of bm.rows) {

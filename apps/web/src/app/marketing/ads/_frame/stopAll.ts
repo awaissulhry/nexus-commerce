@@ -11,7 +11,7 @@
  */
 import { claudeApi } from '@/app/settings/ai/claude/claudeApi'
 import { getBackendUrl } from '@/lib/backend-url'
-import { RAISE_FIRST } from '@nexus/shared/ads-ebay-stop'
+import { RAISE_FIRST, roseWords } from '@nexus/shared/ads-ebay-stop'
 import { spentMarkets, stillStopped, type MonthOf } from '../_shared/ebayMonth'
 import type { AutomationState } from './frameFacts'
 
@@ -60,7 +60,7 @@ export function switchesNow(read: { amazon: AutomationState | null; ebay: EbaySt
       : a.halted ? { id: 'amazon', stopped: true, starts: true, words: `${LEVEL[a.autonomy] ?? a.autonomy}, as before the stop.${why(a.haltReason)}` }
         : { id: 'amazon', stopped: false, starts: false, words: `Not stopped. It is on ${LEVEL[a.autonomy] ?? a.autonomy}` },
     !e ? unread('ebay')
-      : e.halted && (e.over || ceilingStop(e)) ? { id: 'ebay', stopped: true, starts: false, words: `Stays stopped: the money of the month${e.over ? ` for eBay ${e.over}` : ''} is used up. ${RAISE_FIRST}` }
+      : e.halted && (e.over || ceilingStop(e)) ? { id: 'ebay', stopped: true, starts: false, words: `Stays stopped: the money of the month${e.over ? ` for eBay ${e.over}` : ''} is used up.${roseWords(e.haltReason)} ${RAISE_FIRST}` }
         : e.halted ? { id: 'ebay', stopped: true, starts: true, words: `${LEVEL[e.globalMode] ?? e.globalMode}, as before the stop.${why(e.haltReason)}` }
           : { id: 'ebay', stopped: false, starts: false, words: `Not stopped. It is on ${LEVEL[e.globalMode] ?? e.globalMode}` },
     !c ? unread('claude')

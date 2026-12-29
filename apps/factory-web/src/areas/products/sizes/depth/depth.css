@@ -190,3 +190,12 @@
 .fw-szd-keys dd {
   margin: 0;
 }
+
+/* On a phone there is no hover: the whole of it stands there. */
+@media (max-width: 719px) {
+  .fw-szd-text {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

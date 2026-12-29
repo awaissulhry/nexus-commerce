@@ -3,10 +3,11 @@
 import { useId, useRef, type ReactElement, type ReactNode } from 'react'
 import { Globe2, Paperclip, PackageOpen, Printer, ScanLine } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, FilterChip, Input, NumberStepper, RadioCard } from '@nexus/ui/primitives'
+import { Button, Checkbox, FilterChip, Input, RadioCard } from '@nexus/ui/primitives'
 import { COLLECTION_LIMITS } from '@nexus/factory-domain/shipping/collection/rules'
 import type { TransportBy } from '@nexus/factory-domain/shipping/shipments'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../lib/number-field/NumberField'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { PartReading } from '../../../../lib/record-sections/Kit'
@@ -141,7 +142,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
                 ) : freeOf(row) === 0 ? null : freeOf(row) === 1 ? (
                   <Checkbox checked={quantity === 1} aria-label={name} onChange={(event) => put(event.target.checked ? 1 : 0)} />
                 ) : (
-                  <NumberStepper size="sm" min={0} max={freeOf(row)} value={quantity} onChange={put} aria-label={t('what.howMany', { piece: name })} decrementLabel={t('what.less')} incrementLabel={t('what.more')} />
+                  <NumberStepper emptied="zero" size="sm" min={0} max={freeOf(row)} value={quantity} onChange={put} aria-label={t('what.howMany', { piece: name })} decrementLabel={t('what.less')} incrementLabel={t('what.more')} />
                 )}
               </li>
             )

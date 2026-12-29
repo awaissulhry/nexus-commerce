@@ -2,8 +2,9 @@
 
 import { useId } from 'react'
 import { Banner, Card, Field } from '@nexus/ui/components'
-import { Button, Input, NumberStepper, Select } from '@nexus/ui/primitives'
+import { Button, Input, Select } from '@nexus/ui/primitives'
 import { EditModeBar, Modal } from '../../../../lib/i18n/ds-parts'
+import { NumberStepper } from '../../../../lib/number-field/NumberField'
 import type { PayrollSettings, ReviewRule } from '../api'
 import { codeFromName, consultantHeld, PAYROLL_CODE_MAX, payrollChanges, payrollDraftOf, payrollHeld, REVIEW_LIMITS, reviewChanges, reviewDraftOf, reviewHeld, type ConsultantDraft, type PayrollDraft, type ReviewDraft } from '../model'
 import { CardHead, SectionState, useSaid, useSettingsWords, type Section, type SettingsModel, type SettingsProblem } from './SettingsView'

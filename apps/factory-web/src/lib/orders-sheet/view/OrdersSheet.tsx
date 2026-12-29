@@ -27,6 +27,7 @@ import { formatNumber } from '../../i18n/format'
 import { shortWhenOf } from '../../change-log/model' // owr-s2-15: "last change 26/11 07:40" (the day and the time)
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
+import { letRowsStand } from '../../grid-fit/rows-stand'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import { ORDER_LIFE_NS } from '../../order-cells/words'
 import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
@@ -378,6 +379,13 @@ function Sheet(props: OrdersSheetProps) {
   }, [columns, kind])
   // More rows can bring a scroll bar, and the middle is then narrower by it: one look more, once it is drawn.
   const soon = useRef(0)
+  const onColumns = useCallback(
+    (event: { readonly api: Pick<GridApi<SheetRow>, 'getGridId'> }) => {
+      letRowsStand(event.api.getGridId())
+      fit()
+    },
+    [fit],
+  )
   const fitSoon = useCallback(() => {
     cancelAnimationFrame(soon.current)
     soon.current = requestAnimationFrame(fit)
@@ -534,7 +542,7 @@ function Sheet(props: OrdersSheetProps) {
             onGridReady={onGridReady}
             onGridSizeChanged={fit}
             onColumnResized={onColumnResized}
-            onDisplayedColumnsChanged={fit}
+            onDisplayedColumnsChanged={onColumns}
             onModelUpdated={fitSoon}
             onCellEditRequest={onCellEditRequest}
             onCellKeyDown={onCellKeyDown}

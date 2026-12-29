@@ -172,7 +172,8 @@ describe('the owner of the stop is gone', () => {
     await goLow(); await hoursPass()
     expect((await watch()).findings).toMatchObject([{ outcome: 'told', why: expect.stringContaining('no plan or schedule holds it any more') }])
     expect(atAmazon()).toEqual(FLOORED)
-    expect(notices).toMatchObject([{ type: 'ads_low_bids_stuck' }])
+    // It opens the list where these bids stand.
+    expect(notices).toMatchObject([{ type: 'ads_low_bids_stuck', href: '/marketing/ads/rules-automation/bid?view=keywords&show=low' }])
   })
 })
 
@@ -260,6 +261,11 @@ describe('a low bid whose campaign is not stopped', () => {
       await hoursPass()
       expect((await watch()).findings).toMatchObject([{ outcome: 'told', bids: 1, writes: 0, why: expect.stringContaining('"kw t1" (€0.02, before €0.35)') }])
     }
+    // In the money of the campaign.
+    const c = (await inside(() => db().campaign.findFirst({ where: { adGroups: { some: { targets: { some: { id: 't1' } } } } }, select: { id: true, dailyBudgetCurrency: true } })))!
+    await inside(() => db().campaign.update({ where: { id: c.id }, data: { dailyBudgetCurrency: 'GBP' } })); await hoursPass()
+    expect((await watch()).findings).toMatchObject([{ outcome: 'told', why: expect.stringContaining('"kw t1" (£0.02, before £0.35)') }])
+    await inside(() => db().campaign.update({ where: { id: c.id }, data: { dailyBudgetCurrency: c.dailyBudgetCurrency } }))
     expect(bids()).toEqual(before)
     expect((await nexus()).stop).toBe('none')
   })

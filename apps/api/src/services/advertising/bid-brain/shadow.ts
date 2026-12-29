@@ -54,7 +54,7 @@ import { logger } from '../../../utils/logger.js'
 import { publishEvent } from '../../../lib/events/publish.js'
 import { engineGuardNote, openEngineGuard, type EngineGuard, type EngineGuardReport } from '../ads-engine-guard.js'
 import { strategyMarket } from '../ads-strategy/bids.js'
-import { decide, giveBackKey, type Decision, type TargetFacts } from './decide.js'
+import { decide, giveBackKey, ownBidOf, type Decision, type TargetFacts } from './decide.js'
 import { applyLaneDirectives, laneWords, type LaneName } from './recipe.js'
 import { buildFacts, isPlanFloorMark, STRATEGY_HOLD_KIND, type CampaignRow, type MarketRows, type RunRows } from './facts.js'
 import { BRAIN_ACTOR, brainOwnedCampaignIds } from './live.js'
@@ -204,17 +204,17 @@ export async function shadowMarket(market: string, ctx: { runId: string; mode: B
     : []
   const guard = owned.size && ctx.guard ? await ctx.guard() : null
   // ONE BRAIN AB-15 — the Owner's kill switch: a lever he stopped gets no write from the bid brain (each decision deferred,
-  // the kill in its words); the gate refuses it as well. Nothing stopped in the business: one remembered query, no change.
+  // the kill in its words); the gate refuses it as well. But what the brain had lowered itself comes back (live-writer.ts endOfFloor): a stop left it at
+  // 2 cents until the brain was started again. Nothing stopped in the business: one remembered query, no change.
   const killed = guard ? await readBidBrainKills([...owned]) : NO_KILLS
-  const sent = toWrite.length && guard ? await writeOwnedDecisions(killed.size ? toWrite.filter((w) => !killed.get(w.campaignId)?.bids) : toWrite, { runId: ctx.runId, guard }) : null
-  if (sent && killed.size) deferKilled(sent, toWrite, killed)
+  const sent = toWrite.length && guard ? await writeOwnedDecisions(killed.size ? toWrite.map((w) => { const stopped = killed.get(w.campaignId)?.bids; return stopped ? { ...w, stopped } : w }) : toWrite, { runId: ctx.runId, guard }) : null
   // AB-2 — the stop recipe of each owned campaign: which stop holds it whole, and the Owner's locks on its lanes and strategy.
   const recipeOn = !!guard && !run.marketBrakes.length
   const states = recipeOn ? campaignStates(facts, decisions, owned, campaignOf, run.planHours) : new Map<string, CampaignState>()
   const locks = recipeOn ? await readLeverLocks([...states.keys()]) : new Map<string, LeverLocks>()
   // BB-7 — the plan's hour of each owned campaign: its placements (none while braked or paused; all at 0 % in a Min-bid hour
   // or a stop, AB-2; given back from the stop's memory when it ends) …
-  const placementList = recipeOn ? notKilled(placementWrites(rows, facts, decisions, owned, campaignOf, run.planHours, { locks, states }), killed, 'placements') : []
+  const placementList = recipeOn ? placesOfStopped(placementWrites(rows, facts, decisions, owned, campaignOf, run.planHours, { locks, states }), killed) : []
   const placed = recipeOn ? await writeOwnedPlacements(placementList, { runId: ctx.runId, guard: guard! }) : null
   // … AB-2: the bidding strategy, down only for the stop and back after it (the anti-flap counts today's switches) …
   const strategyList = recipeOn ? notKilled(strategyWrites(rows, states, locks, await strategySwitchesToday(restoreCandidates(rows, states), ctx.clockNow ?? ctx.now), strategyHolds(run.holds)), killed, 'biddingStrategy') : []
@@ -228,11 +228,11 @@ export async function shadowMarket(market: string, ctx: { runId: string; mode: B
   if (run.planHours?.size) await stampPlanReceipts(run.planHours, ctx.clockNow ?? ctx.now)
   // Lane 5 — each keyword's share facts, for its stored evidence (the run's UTC day is a share move's day).
   const shareOf = new Map<string, ShareFacts>(facts.flatMap((f) => (f.share ? [[f.targetId, f.share] as const] : [])))
-  const runDay = ctx.now.toISOString().slice(0, 10)
+  const runDay = ctx.now.toISOString().slice(0, 10), factsOf = new Map(killed.size ? facts.map((f) => [f.targetId, f] as const) : [])
   const data = decisions.flatMap((asked) => {
     // A light tick has no goal: its no_goal holds say nothing new and are not stored (the full run's decision stands).
     if (rows.light && asked.layer === 'no_goal') return []
-    const d = storedDecision(asked, sent?.byTarget.get(asked.targetId))
+    const d = whileStopped(storedDecision(asked, sent?.byTarget.get(asked.targetId)), killed.get(campaignOf(asked.targetId))?.bids ? factsOf.get(asked.targetId) : undefined)
     const prev = previous.get(d.targetId)
     const kind = rowKind(d, prev, ctx.now)
     if (!kind) return []
@@ -306,6 +306,18 @@ export function storedDecision(d: Decision, wrote: WriteOutcome | undefined): De
   if (wrote?.sent !== 'queued' || !wrote.heldAt) return d
   const at = wrote.heldAt.cents
   return { ...d, bidCents: at, beforeHour: null, step: { dataDay: d.dataDay, fromCents: at, toCents: at }, why: `${d.why} · only the bid before it went back: the raise to ${d.bidCents}¢ waits (${wrote.heldAt.why})` }
+}
+
+/**
+ * What a stopped brain remembers of its own bid while an hour of the plan holds it lower: the bid that it had (before its floor too), for that is the one the
+ * hour's end gives back (live-writer.ts endOfFloor). Never a higher one that it would like by now; and a low bid that it would set, but may not, does not
+ * forget it. Pure.
+ */
+export function whileStopped(d: Decision, f: TargetFacts | undefined): Decision {
+  if (!f) return d
+  const own = ownBidOf(f), had = Math.max(own, d.restoreBeforeCents ?? 0)
+  if (d.beforeHour != null) return d.beforeHour > had ? { ...d, beforeHour: had } : d
+  return own > f.currentCents && d.bidCents < own && d.layer !== 'plan_hour' ? { ...d, beforeHour: own } : d
 }
 
 /** BB-15 — a stored why with the nowcast's words after it (none: the why unchanged). */
@@ -504,15 +516,9 @@ export async function readBidBrainKills(campaignIds: readonly string[]): Promise
 export function notKilled<T extends { campaignId: string }>(list: T[], killed: BidBrainKills, lever: 'placements' | 'biddingStrategy'): T[] {
   return killed.size ? list.filter((w) => !killed.get(w.campaignId)?.[lever]) : list
 }
-
-/** AB-15 — each keyword write of a stopped campaign recorded as deferred, with the kill as its why. */
-export function deferKilled(sent: WriteReport, writes: ReadonlyArray<{ campaignId: string; decision: Decision }>, killed: BidBrainKills): void {
-  for (const w of writes) {
-    const why = killed.get(w.campaignId)?.bids
-    if (!why || w.decision.action !== 'write' || w.decision.bidCents === w.decision.currentCents) continue
-    sent.deferred++
-    sent.byTarget.set(w.decision.targetId, { sent: 'deferred', why })
-  }
+/** The same for the places, but a stop's saved places come back: those alone, without the hour's own (live-writer.ts endOfFloor does it for bids). Pure. */
+export function placesOfStopped(list: PlacementWrite[], killed: BidBrainKills): PlacementWrite[] {
+  return killed.size ? list.flatMap((w) => (!killed.get(w.campaignId)?.placements ? [w] : w.recipe === 'restore' && w.base ? [{ ...w, lanes: [], fixedLanes: undefined }] : [])) : list
 }
 
 export async function readLeverLocks(campaignIds: readonly string[]): Promise<Map<string, LeverLocks>> {
@@ -596,7 +602,8 @@ async function rememberFloors(rows: { campaigns: ReadonlyMap<string, CampaignRow
     for (const d of decisions) {
       if (sent.byTarget.get(d.targetId)?.sent !== 'queued') continue
       if (FLOORING_LAYERS.has(d.layer) && d.bidCents < d.currentCents) {
-        await prisma.adTarget.updateMany({ where: { id: d.targetId, suppressedFromBidCents: null }, data: { suppressedFromBidCents: d.currentCents } })
+        // A lower memory is one of a floor that Amazon never took: the bid went on since, and it is this one that comes back.
+        await prisma.adTarget.updateMany({ where: { id: d.targetId, OR: [{ suppressedFromBidCents: null }, { suppressedFromBidCents: { lt: d.currentCents } }] }, data: { suppressedFromBidCents: d.currentCents } })
         if (d.layer === 'min_bid_hour') flooredCampaigns.set(campaignOf(d.targetId), d.bidCents)
       } else if (d.layer === 'restore') {
         // Only while the bid is up: a write refused already has put it back at the floor, and its memory is needed again.

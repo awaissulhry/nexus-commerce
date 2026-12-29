@@ -53,7 +53,7 @@ import {
   viewRows,
   afterRead,
 } from './model'
-import { overTheSide, paperOf, paperScale } from './paper'
+import { paperOf, paperScale } from './paper'
 import { designScreen as recordScreen } from './record/fixtures'
 
 
@@ -196,16 +196,17 @@ describe('the label on its paper: what the print has, whole', () => {
     }
   })
 
-  it('what goes over the side of a narrow label is seen, and is not called whole', () => {
+  it('care symbols that have no room in one row stand in two; what is too wide is seen beside a line, never cut', () => {
     const { label } = previewOf(JACKET_R1, valuesFor('jacket'))
-    const signs = JACKET_R1.care.length
-    expect(signs).toBe(5)
-    const at = (widthMm: number) => paperOf(label, widthMm, 200, words)
-    for (const [widthMm, over] of [[50, false], [31, false], [30, true], [24, true]] as const) {
-      const drawn = at(widthMm)
-      expect([drawn.wide > drawn.width, overTheSide(label, widthMm)], String(widthMm)).toEqual([over, over])
-      for (const mark of drawn.marks) expect(mark.x + mark.side, String(widthMm)).toBeLessThanOrEqual(drawn.wide)
+    expect(JACKET_R1.care).toHaveLength(5)
+    for (const [widthMm, rows] of [[50, 1], [28, 2]] as const) {
+      const drawn = paperOf({ ...label }, widthMm, 200, words)
+      expect(new Set(drawn.marks.filter((mark) => mark.kind === 'care').map((mark) => mark.y)).size, String(widthMm)).toBe(rows)
+      expect([drawn.side, drawn.wide], String(widthMm)).toEqual([null, widthMm * 100])
     }
+    const narrow = paperOf(label, 17, 200, words)
+    expect(narrow.side).toBe(1450)
+    for (const mark of narrow.marks) expect(mark.x + mark.side).toBeLessThanOrEqual(narrow.wide)
   })
 
   it('the small print can be read: 11 px and more, where there is room', () => {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { gridGeometry, NexusGrid, type ColDef, type ColGroupDef, type GridApi, type NexusGridProps } from '@nexus/ui/grid'
 import { fitWidths } from './fit'
 import { measureColumns } from './measure'
+import { letRowsStand } from './rows-stand'
 import './grid-fit.css'
 
 type Def<T> = ColDef<T> | ColGroupDef<T>
@@ -45,6 +46,8 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
   /** How often it was fitted since the page last changed something: it rests after a few, whatever the cells do. */
   const turns = useRef(0)
   const lastWidth = useRef(0)
+  /** All columns stood in the card at the last fit. More rows may bring a scroll bar with room of its own: then they share what is left. */
+  const stood = useRef(false)
   const frame = useRef(0)
   const drawn = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const defs = useMemo(() => (tight && columnDefs ? loosened(columnDefs as Def<T>[]) : columnDefs), [tight, columnDefs])
@@ -86,8 +89,10 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       setTight(true)
       return
     }
-    if (onlyCut && middle.every((column, at) => column.getActualWidth() >= columns[at]!.least - 1)) return
+    const inRoom = middle.reduce((total, column) => total + column.getActualWidth(), 0) <= room
+    if (onlyCut && middle.every((column, at) => column.getActualWidth() >= columns[at]!.least - 1) && (inRoom || !stood.current)) return
     const { widths, fits } = fitWidths(columns, room)
+    stood.current = fits
     const frameOf = wrap.closest('.fw-fit')
     if (!fits && frameOf && !frameOf.hasAttribute('data-close')) {
       // Before a column goes beyond the edge the cells stand a little closer, and all is measured once more.
@@ -157,6 +162,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       },
       onDisplayedColumnsChanged: (event) => {
         given.current.onDisplayedColumnsChanged?.(event)
+        letRowsStand(event.api.getGridId())
         soon()
       },
       onColumnResized: (event) => {

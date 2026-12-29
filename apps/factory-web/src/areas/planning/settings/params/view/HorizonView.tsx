@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Banner, Card, Field } from '@nexus/ui/components'
-import { Input, NumberStepper, SegmentedControl } from '@nexus/ui/primitives'
+import { Input, SegmentedControl } from '@nexus/ui/primitives'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { PlanningSite, SiteSettings } from '../../api'
 import { manageHeld, type SettingsCan } from '../../model'

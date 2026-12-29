@@ -377,7 +377,7 @@ function AddForm({ model, form, actions }: { model: DeclarationsModel; form: Ext
       <p className="fw-fin-hint">{w('add.explain')}</p>
       <Field label={w('add.customer')} required error={draft.partyId === null && !form.fieldProblems.partyId ? undefined : shown('partyId')} hint={form.customers.problem ? w('add.customersFailed') : customers === null ? w('add.customersReading') : customers.length === 0 ? w('add.noCustomers') : undefined}>
         <div id={pickId}>
-          <Combobox options={(customers ?? []).map((row) => ({ value: row.id, label: `${row.code} · ${knownName(row)}` }))} value={draft.partyId ?? undefined} onChange={(value) => actions?.onDraft?.({ partyId: value || null })} placeholder={w('add.customerSearch')} labelledBy={pickId} />
+          <Combobox className="fw-fin-pick" options={(customers ?? []).map((row) => ({ value: row.id, label: `${row.code} · ${knownName(row)}` }))} value={draft.partyId ?? undefined} onChange={(value) => actions?.onDraft?.({ partyId: value || null })} placeholder={w('add.customerSearch')} labelledBy={pickId} />
         </div>
       </Field>
       <div className="fw-fin-two">

@@ -96,6 +96,8 @@ export interface LabelFacts {
   readonly code: string
   readonly revision: number
   readonly status: string
+  /** Why it can never print for these garments (compliance/labels labelRoomOf): too narrow for their number, in both languages; null or left out: it can. */
+  readonly noRoom?: NonNullable<Issue['words']> | null
 }
 
 /** What the label check knows of the product: whether each garment carries its own serial, and the label the product has of its own. */
@@ -106,9 +108,13 @@ export interface LabelProduct {
 }
 /** A garment with its own serial number carries it on its label: without a label it can never be released, so the work does not start. */
 export const LABEL_NUMBER_PATH = 'checks/LABEL_TEMPLATE/number'
+/** The label is there and can never print what these garments carry on it: the work does not start with it. */
+export const LABEL_ROOM_PATH = 'checks/LABEL_TEMPLATE/room'
+const withoutRoom = (words: NonNullable<Issue['words']>): ReleaseCheck => blocked('LABEL_TEMPLATE', words.en, [{ path: LABEL_ROOM_PATH, message: words.en, words }])
 
 export function labelCheck(revision: Pick<RevisionFacts, 'revision'> | null, label: LabelFacts | null, product: LabelProduct = { serial: false, own: null }): ReleaseCheck {
   if (!revision) return blocked('LABEL_TEMPLATE', 'No version is chosen, so no garment label template either.')
+  if (!label && product.own?.noRoom) return withoutRoom(product.own.noRoom)
   if (!label && product.own) return ok('LABEL_TEMPLATE', `Version ${revision.revision} names no garment label template: the product's own label ${product.own.code} v${product.own.revision} is used.`)
   if (!label && product.serial) {
     const message = `Each garment of this product carries its own serial number, and the number is on its garment label. Version ${revision.revision} names no label: make it before the work starts.`
@@ -124,6 +130,7 @@ export function labelCheck(revision: Pick<RevisionFacts, 'revision'> | null, lab
     // owr-ov-bmig (BLOCKS B10): a RETIRED one has its own path — passed with a reason (LABEL_RETIRED; the database lets it then).
     return label.status === 'RETIRED' ? blocked('LABEL_TEMPLATE', message, [{ path: 'checks/LABEL_TEMPLATE/retired', message }]) : blocked('LABEL_TEMPLATE', message)
   }
+  if (label.noRoom) return withoutRoom(label.noRoom)
   return ok('LABEL_TEMPLATE', `Garment label template ${label.code} v${label.revision} is active.`)
 }
 

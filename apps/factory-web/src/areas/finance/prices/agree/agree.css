@@ -211,3 +211,9 @@
     font-size: var(--nds-font-size-xs);
   }
 }
+
+/* A row grows with its names: the product and the customer stand there whole, also on a tablet. */
+.fw-pra-row .fw-fin-ellipsis {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

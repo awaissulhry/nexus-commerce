@@ -227,3 +227,15 @@
   padding-left: var(--nds-space-10);
   padding-right: var(--nds-space-2);
 }
+
+/* An order with something new since this person last opened it: a soft tint and bold words; one already read is quiet (as in the sheet, lib/orders-sheet). */
+.ag-row.fw-osl-row.is-unread {
+  background: var(--nds-primary-soft);
+}
+.ag-row.fw-osl-row.is-unread :is(.fw-osh-strong, .fw-osh-subject) {
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+.ag-row.fw-osl-row:not(.is-unread) .fw-osh-number {
+  font-weight: var(--nds-font-weight-medium);
+}

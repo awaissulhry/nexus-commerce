@@ -541,3 +541,8 @@ fieldset.fw-fin-choices {
 .fw-fin-card--wide {
   grid-column: 1 / -1;
 }
+
+/* A box to pick a name from is as wide as its field, so a long name has the whole width of the window. */
+.fw-fin-pick {
+  width: 100%;
+}
