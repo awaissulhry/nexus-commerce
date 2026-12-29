@@ -38,6 +38,7 @@ const A = {
   siteA1: id('site:A1'),
   P1: id('party:P1'),
   P2: id('party:P2'),
+  P3: id('party:P3'),
   wo1: id('production:work-order:WO-0001'),
   seedNcr2: id('holds:ncr:NCR-0002'),
   complaint: id('returns:CMP-0001'),
@@ -54,6 +55,8 @@ const ACTORS: Record<string, string> = {}
 const SESSIONS: Record<string, () => SessionContext> = {
   qa: () => ({ audience: 'office', tenantId: A.tenant, actorId: (ACTORS.qa ??= newId()), grants: [grant([...QUALITY, 'quality.capa.view', 'money.cost'])] }),
   qaNoCost: () => ({ audience: 'office', tenantId: A.tenant, actorId: (ACTORS.qaNoCost ??= newId()), grants: [grant(QUALITY)] }),
+  /** The same, for the second customer alone. */
+  second: () => ({ audience: 'office', tenantId: A.tenant, actorId: (ACTORS.second ??= newId()), grants: [{ ...grant([...QUALITY, 'quality.capa.view']), parties: [A.P3] }] }),
   viewer: () => ({ audience: 'office', tenantId: A.tenant, actorId: (ACTORS.viewer ??= newId()), grants: [grant(['quality.ncr.view', 'money.cost'])] }),
   complaints: () => ({ audience: 'office', tenantId: A.tenant, actorId: senderId, grants: [grant([...COMPLAINTS, 'quality.capa.view'])] }),
   complaintsViewer: () => ({ audience: 'office', tenantId: A.tenant, actorId: (ACTORS.complaintsViewer ??= newId()), grants: [grant(['quality.complaints.view'])] }),
@@ -192,6 +195,20 @@ describe('a concession asked of the customer, their written answer recorded (QHS
     const critical = (await ok('qa', 'POST', '/quality/ncr', { siteId: A.siteA1, title: 'Protector missing', quantityAffected: '1', severity: 'CRITICAL' }, 201)).record
     expect(critical.actions.concession).toMatch(/never accepted/)
     expect((await refused('qa', 'POST', `/quality/ncr/${critical.ncr.id}/concessions`, { partyId: A.P1, ask: 'x', proposal: 'y' }, 409)).message).toMatch(/never accepted/)
+  })
+
+  it('asked of two customers about goods of our own: each one’s people read, ask, change and answer theirs', async () => {
+    const id = (await ok('qa', 'POST', '/quality/ncr', { siteId: A.siteA1, title: 'Zip of our own stock', quantityAffected: '1', severity: 'MAJOR' }, 201)).record.ncr.id
+    const words = { ask: 'Accept the darker zip', proposal: 'As it is, 5 % off' }
+    const [first] = (await ok('qa', 'POST', `/quality/ncr/${id}/concessions`, { partyId: A.P1, ...words }, 201)).record.concessions
+    const read = async (session: string) => (await ok(session, 'GET', `/quality/ncr/${id}`)).record.concessions.map((entry: Json) => entry.party.id)
+    expect([await read('qa'), await read('second')]).toEqual([[A.P1], []])
+    expect(paths(await refused('second', 'POST', `/quality/ncr/${id}/concessions`, { partyId: A.P1, ...words }, 400))).toEqual(['body/partyId'])
+    await refused('second', 'PATCH', `/quality/ncr/${id}/concessions/${first.id}`, { version: first.version, ask: 'Something else' }, 404)
+    await refused('second', 'POST', `/quality/ncr/${id}/concessions/${first.id}/answer`, { version: first.version, status: 'ACCEPTED', answeredBy: 'Seed Buyer One', answeredAt: new Date().toISOString() }, 404)
+    const { record } = await ok('second', 'POST', `/quality/ncr/${id}/concessions`, { partyId: A.P3, ...words }, 201)
+    expect(record.concessions.map((entry: Json) => entry.party.id)).toEqual([A.P3])
+    expect(await read('qa')).toEqual([A.P1, A.P3])
   })
 
   it('records the answer once: refused needs their words, a file must be of the concession', async () => {

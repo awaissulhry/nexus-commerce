@@ -127,7 +127,7 @@ export function structureViewOf(loaded: LoadedStructure, tree: { nodes: TreeNode
 }
 
 /** Every line of another style's revision that takes a revision of this style (the caller sees the styles it may). */
-export async function usedInOf(db: Reader, style: { id: string; code: string; name: string; status: UsedInView['style']['status'] }, mayView: (companyId: string | null) => boolean): Promise<UsedInView> {
+export async function usedInOf(db: Reader, style: { id: string; code: string; name: string; status: UsedInView['style']['status'] }, mayView: (companyId: string | null, brandPartyId: string | null) => boolean): Promise<UsedInView> {
   const rows = await db.bomLine.findMany({
     where: { subAssemblyStyleId: style.id },
     select: { id: true, styleId: true, revisionId: true, seq: true, qty: true, uom: true, subAssemblyRevisionId: true },
@@ -136,12 +136,12 @@ export async function usedInOf(db: Reader, style: { id: string; code: string; na
   if (rows.length === 0) return { style, usedIn: [] }
   const revisionIds = [...new Set(rows.flatMap((row) => [row.revisionId, row.subAssemblyRevisionId!]))]
   const revisions = new Map((await db.styleRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, revision: true, status: true } })).map((row) => [row.id, row]))
-  const parents = new Map((await db.style.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.styleId))] } }, select: { id: true, code: true, name: true, status: true, companyId: true } })).map((row) => [row.id, row]))
+  const parents = new Map((await db.style.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.styleId))] } }, select: { id: true, code: true, name: true, status: true, companyId: true, brandPartyId: true } })).map((row) => [row.id, row]))
   const usedIn = rows.flatMap((row) => {
     const parent = parents.get(row.styleId)
     const revision = revisions.get(row.revisionId)
     const takes = revisions.get(row.subAssemblyRevisionId!)
-    if (!parent || !revision || !takes || !mayView(parent.companyId)) return []
+    if (!parent || !revision || !takes || !mayView(parent.companyId, parent.brandPartyId)) return []
     return [
       {
         style: { id: parent.id, code: parent.code, name: parent.name, status: parent.status },

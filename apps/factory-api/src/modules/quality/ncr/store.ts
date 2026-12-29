@@ -3,6 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permissions'
+import { QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
 import type { CapaStatus } from '@nexus/factory-domain/quality/capa/rules'
 import type { ConcessionStatus } from '@nexus/factory-domain/quality/ncr/concession'
 import { protects } from '@nexus/factory-domain/product/styles/rules'
@@ -404,9 +405,13 @@ export type ConcessionRow = Prisma.NcrConcessionGetPayload<{ select: typeof CONC
 
 export const readConcessions = (db: Reader, ncrId: string): Promise<ConcessionRow[]> => db.ncrConcession.findMany({ where: { ncrId }, select: CONCESSION_COLUMNS, orderBy: { seq: 'asc' } })
 
-/** The concessions of an NCR as the record shows them (QHS-085): the customer and contact by name, the answer's file. */
-export async function concessionViews(db: Reader, ncrId: string) {
-  const rows = await readConcessions(db, ncrId)
+/** Whether the person works for the customer a concession was asked of: an NCR of nobody's goods can ask several, each its own. */
+export const seesConcession = (context: OfficeContext, ncr: Pick<NcrRow, 'companyId' | 'siteId'>, partyId: string): boolean =>
+  can(actorOf(context), QUALITY_NCR_VIEW, { companyId: ncr.companyId, siteId: ncr.siteId, partyId })
+
+/** The concessions of an NCR as the record shows them (QHS-085), of the customers its reader works for: the customer and contact by name, the answer's file. */
+export async function concessionViews(db: Reader, context: OfficeContext, ncr: Pick<NcrRow, 'id' | 'companyId' | 'siteId'>) {
+  const rows = (await readConcessions(db, ncr.id)).filter((row) => seesConcession(context, ncr, row.partyId))
   if (rows.length === 0) return []
   const parties = await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })
   const contactIds = rows.flatMap((row) => (row.contactId ? [row.contactId] : []))
