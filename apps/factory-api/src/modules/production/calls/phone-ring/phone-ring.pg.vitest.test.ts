@@ -809,6 +809,12 @@ describe('the own phone of who called: nobody comes, and it lies there with a da
     const caller = callerFor(h.database, systemContext(A.tenant, `side-${run}`))
     await Promise.all([tendCaller(caller, id), tendCaller(caller, id), tendCaller(caller, id), tick(0)])
     expect(titles()).toEqual([TITLE])
+    // The second time its line is there already.
+    await send('caller', SAFETY_CODE)
+    await work()
+    await later(id, 125)
+    await Promise.all([tendCaller(caller, id), tendCaller(caller, id), tendCaller(caller, id), tick(0)])
+    expect(titles()).toEqual([TITLE])
   })
 
   it('no push service took it: tried again after 5, 10 and 20 seconds until one did, and then never again; closed meanwhile: not any more', async () => {
