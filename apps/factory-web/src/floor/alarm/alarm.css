@@ -20,3 +20,16 @@
   gap: var(--nds-space-8);
   margin-block-end: var(--nds-density-gap);
 }
+
+/* On Home, for who answers no call: the sentence beside its picture, and under it the two answers side by side. */
+.fw-floor-notice.fw-floor-notice-card.fw-alarm-ask {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.fw-alarm-ask-acts {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--nds-space-8);
+}

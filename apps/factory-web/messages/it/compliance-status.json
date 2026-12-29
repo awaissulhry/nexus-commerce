@@ -189,7 +189,8 @@
     "brand": "Marchio: {brand}",
     "ownName": "Venduto con il nostro nome",
     "cellLabel": "{style} per {market}: {state}. Apri la lista di controllo",
-    "search": "Cerca un modello, un ordine di lavoro o una spedizione",
+    "search": "Cerca modello, ordine di lavoro, spedizione",
+    "searchAll": "Cerca un modello, un ordine di lavoro o una spedizione",
     "statusAll": "Ogni riga",
     "status": {
       "ready": "Pronti in ogni mercato",

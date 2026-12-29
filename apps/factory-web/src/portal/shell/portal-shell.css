@@ -113,7 +113,7 @@
 }
 
 .fw-ptop-name {
-  max-width: 26ch;
+  max-width: min(30ch, 15vw);
   overflow: hidden;
   font-weight: var(--nds-font-weight-bold);
   font-size: var(--nds-font-size-md);
@@ -148,7 +148,7 @@
 .fw-ptop-party {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 32ch;
+  max-width: min(36ch, 17vw);
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-semibold);
   overflow: hidden;
@@ -170,12 +170,18 @@
 .fw-ptop-search {
   flex: 0 1 560px;
   max-width: 560px;
+  min-width: 228px;
   display: flex;
   align-items: center;
 }
 
 .fw-ptop-field {
   width: 100%;
+}
+
+.fw-ptop-field input {
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 /* The phone's search button: only where the field has no room. */
@@ -192,13 +198,60 @@
   gap: var(--nds-space-8);
 }
 
-@media (max-width: 899px) {
+/* A tablet: the bar never runs out of the screen, whatever the names are. The buttons at the right keep their size (the last one signs out), the
+   field keeps room for its words, and the names of the company and the customer give the rest. */
+@media (min-width: 720px) and (max-width: 1279px) {
   .fw-ptop-left {
     flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .fw-ptop-brand {
+    flex: 0 1 auto;
+    min-width: var(--nds-space-32);
+  }
+
+  .fw-ptop-search {
+    flex: 1 1 228px;
   }
 
   .fw-ptop-utility {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
+  }
+
+  /* Here the room says how long they are, not a share of the screen. */
+  .fw-ptop .fw-ptop-name {
+    min-width: 0;
+    max-width: 26ch;
+  }
+
+  .fw-ptop .fw-ptop-party {
+    max-width: 32ch;
+  }
+
+  .fw-ptop .fw-pmenu-name {
+    max-width: 11vw;
+  }
+}
+
+@media (max-width: 1439px) {
+  .fw-ptop-field .nds-kbd {
+    display: none;
+  }
+}
+
+/* A small tablet, or one held upright: the person is the letters, the chat its sign and its number, as on a phone. */
+@media (max-width: 1023px) {
+  .fw-ptop .fw-pmenu-name,
+  .fw-ptop .fw-ptop-chat-words {
+    display: none;
+  }
+}
+
+@media (min-width: 720px) and (max-width: 899px) {
+  .fw-ptop {
+    gap: var(--nds-space-8);
+    padding-inline: var(--nds-space-12);
   }
 }
 
@@ -248,7 +301,7 @@
 
 /* The bar has room for a name, not for every length of one: the rest is in its hover words and in the menu. */
 .fw-pmenu-name {
-  max-width: 22ch;
+  max-width: min(34ch, 17vw);
   overflow: hidden;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -314,7 +367,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 22ch;
+  max-width: min(34ch, 17vw);
 }
 
 /* ── the one notice ──────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -1105,13 +1158,6 @@ span.fw-pband-pic {
   align-items: center;
   justify-content: center;
   padding: var(--nds-space-24) var(--nds-space-16);
-}
-
-/* ── tablet ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
-@media (max-width: 1023px) {
-  .fw-ptop-party {
-    max-width: 24ch;
-  }
 }
 
 /* ── phone: no rail, the bottom bar and the action bar instead ───────────────────────────────────────────────────── */

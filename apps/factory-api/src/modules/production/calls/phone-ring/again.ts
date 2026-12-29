@@ -1,12 +1,15 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { RING } from '@nexus/factory-domain/production/calls/phone-ring'
+import { LIFE_MS } from '@nexus/factory-domain/production/calls/ring'
+import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { callerFor } from '../../../../core/command'
 import { defineCron, type CronJob } from '../../../../core/cron'
 import type { Log } from '../../../../core/queue'
 import { serverClock, type Clock } from '../../../../core/time'
 import { processPush, type PushRuntime } from '../../../../platform/notifications/push/service'
 import { activeTenants, systemContext } from '../../../../platform/outbox/system'
+import { tendCaller } from './caller'
 import { tendAlarm } from './engine'
 
 /**
@@ -14,6 +17,7 @@ import { tendAlarm } from './engine'
  *
  *   · the alarms whose next ring is due (nobody there two minutes after somebody said that they come: ../ring.ts rings, by its own clock)
  *   · a call for a person hurt that has no alarm yet: the worker, which rings the first time, may be down or behind
+ *   · the own phone of who called, when nobody answers, or somebody said that they come and nobody is there (./caller.ts)
  *
  * It asks one small question for each business and mostly finds nothing. Its ticks write no run of their own (core/cron-runs would write
  * thousands a day): what it did stands on the alarm itself. It claims the rings and does not wait until they are out: a push service that hangs
@@ -52,12 +56,23 @@ export async function ringAgain(options: RingAgainOptions): Promise<{ readonly r
          ORDER BY c."rungAt" LIMIT 50`
       return [...new Set([...due.map((row) => row.callId), ...anew.map((row) => row.callId), ...missed.map((row) => row.id)])]
     })
+    // Who called and may wait in vain: a call that is alive (whatever keeps it alive writes it), and nobody is there.
+    const waiting = await caller.withClient((db) =>
+      db.helpCall.findMany({
+        where: { perPerson: true, status: { in: [...OPEN_CALL_STATUSES] }, createdAt: { lte: new Date(now.getTime() - RING.unansweredMs) }, updatedAt: { gte: new Date(now.getTime() - LIFE_MS - 60_000) } },
+        orderBy: [{ sentAt: 'desc' }, { id: 'asc' }],
+        take: 100,
+        select: { id: true },
+      }),
+    )
+    const settings = { runtime, clock, log: options.log, ...(later ? { later } : {}) }
     // Side by side: one call with many phones never keeps another person waiting.
-    const done = await Promise.allSettled(callIds.map((callId) => tendAlarm(caller, callId, { runtime, clock, log: options.log, ...(later ? { later } : {}) })))
+    const asked = [...callIds.map((callId) => ({ callId, tend: tendAlarm(caller, callId, settings) })), ...waiting.map(({ id }) => ({ callId: id, tend: tendCaller(caller, id, settings) }))]
+    const done = await Promise.allSettled(asked.map((one) => one.tend))
     done.forEach((one, index) => {
       if (one.status === 'rejected') {
         failed++
-        options.log.error({ err: one.reason, tenantId, callId: callIds[index] }, 'the alarm of a help call could not ring again')
+        options.log.error({ err: one.reason, tenantId, callId: asked[index]!.callId }, 'the alarm of a help call could not ring again')
       } else if (one.value === 'rang') rang++
     })
   }

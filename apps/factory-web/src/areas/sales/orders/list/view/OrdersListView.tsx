@@ -388,7 +388,8 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       size="sm"
       type="search"
       leadingIcon={<Search size={13} aria-hidden />}
-      aria-label={model.searchLabel ?? t('list.search') /* F-CW-104: the host's own shorter words */}
+      aria-label={model.searchLabel ?? t('list.searchAll') /* F-CW-104: the host's own shorter words */}
+      title={model.searchLabel ?? t('list.searchAll')}
       // cw fx5 (walk W-23): in a room below 480 px the long words were cut ("Search number, PO or"): the short ones there; the
       // field's name stays whole.
       placeholder={barRoom !== null && barRoom < SEARCH_SHORT_BELOW ? s('searchShort') : (model.searchLabel ?? t('list.search'))}

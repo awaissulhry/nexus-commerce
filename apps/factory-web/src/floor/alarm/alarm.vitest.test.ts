@@ -13,10 +13,11 @@ import { CallsStrip } from '../calls/view/CallsStrip'
 import { HeardLine } from '../calls/view/HeardLine'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import type { PhoneAlarm } from './api'
-import { comesBySelf, isTheBigOne, standingOf, tellsOf, tileOf, type AlarmStanding, type PhoneFacts } from './model'
+import { ASKED_KEY, ASKED_OWN_KEY, asksOnHome, comesBySelf, isTheBigOne, ringsFor, standingOf, tellsOf, tileOf, type AlarmStanding, type PhoneFacts } from './model'
 import type { AloneNotice } from './use-alone'
 import { AlarmBody, type AlarmModel } from './view/AlarmView'
 import { AloneNoticeCard } from './view/AloneNoticeCard'
+import { AskCard } from './view/AskCard'
 import { OpenedLine } from './view/OpenedLine'
 
 /** "Ring this phone when somebody needs help": what a phone can do, what it tells the office, and the words of each moment. Every name is made up. */
@@ -29,11 +30,12 @@ const html = (node: ReturnType<typeof createElement>, locale: FloorLocale = 'en'
   renderToString(createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor-alarm', 'floor-calls']) }, createElement(FloorWordsProvider, { locale, children: node }))).replace(/<!-- -->/g, '')
 
 describe('what this phone can do', () => {
-  it('is offered only to who can be called, on their own phone, where the factory has it switched on', () => {
+  it('is offered on an own phone, where the factory has it switched on; also to who answers no call: it rings when they called and nobody comes', () => {
     const of = (over: Partial<PhoneAlarm>, facts = can) => standingOf(phone(over), facts)
     expect(of({})).toBe('offer')
     expect(of({ own: false })).toBe('none')
-    expect(of({ called: false })).toBe('none')
+    expect(of({ called: false })).toBe('offer')
+    expect([ringsFor(phone()), ringsFor(phone({ called: false })), ringsFor(phone({ called: false, own: false })), ringsFor(null)]).toEqual(['HELP', 'OWN', 'HELP', 'HELP'])
     expect(of({ ready: false })).toBe('notReady')
     expect(of({}, { browser: 'ios-install', permission: null })).toBe('home')
     expect(of({}, { browser: 'unsupported', permission: null })).toBe('cannot')
@@ -49,6 +51,14 @@ describe('what this phone can do', () => {
     expect(states.filter((state) => comesBySelf(state, null, '2026-12-22'))).toEqual(['offer', 'denied', 'home'])
     expect(states.some((state) => comesBySelf(state, '2026-12-22', '2026-12-22'))).toBe(false)
     expect(comesBySelf('offer', '2026-12-21', '2026-12-22')).toBe(true)
+  })
+
+  it('who answers no call is asked on Home, once and never again, and only what one tap can do; a helper never is', () => {
+    const states: AlarmStanding[] = ['none', 'notReady', 'on', 'offer', 'denied', 'home', 'cannot']
+    expect(states.filter((state) => asksOnHome('OWN', state, false, false))).toEqual(['offer', 'home'])
+    expect(states.some((state) => asksOnHome('HELP', state, false, false) || asksOnHome('OWN', state, false, true) || asksOnHome('OWN', state, true, false))).toBe(false)
+    // Asked for their own call today, they become a first aider next month: that card is another one.
+    expect(ASKED_OWN_KEY).not.toBe(ASKED_KEY)
   })
 
   it('tells the office why it cannot ring, once, and takes it back when it can', () => {
@@ -76,6 +86,36 @@ describe('the words of each moment', () => {
     expect(body({ standing: 'on', step: { kind: 'silent' } })).toContain('No ring came to this phone')
     expect(body({ standing: 'notReady', step: { kind: 'standing' } })).toContain('Alarms on sleeping phones are not switched on yet')
     expect(body({ standing: 'home', step: { kind: 'standing' } })).toContain('Add to Home Screen')
+  })
+
+  it('who answers no call reads what it rings for: their own call, when nobody comes; never that somebody calls them', () => {
+    const body = (standing: AlarmStanding, rings: AlarmModel['rings']) => html(createElement(AlarmBody, { model: { standing, step: { kind: 'standing' }, rings } }))
+    expect(body('offer', 'OWN')).toContain('Ring this phone when you called for help and nobody comes')
+    expect(body('on', 'OWN')).toContain('This phone rings when you called for help and nobody comes')
+    for (const standing of ['offer', 'on', 'cannot', 'notReady'] as const) {
+      expect(body(standing, 'OWN'), standing).not.toMatch(/when somebody needs help|the calls show here/)
+      expect(body(standing, 'HELP'), standing).toMatch(/when somebody needs help|the calls show here/)
+    }
+    // It could not be read: nothing is said about whom calls go to.
+    expect(body('none', 'HELP')).toContain('It did not work. Try again.')
+  })
+
+  it('the card on Home: one sentence and two answers, in the three languages', () => {
+    const card = (locale: FloorLocale) => html(createElement(AskCard, { onAnswer: () => undefined }), locale)
+    expect(card('en')).toMatch(/If you call for help and nobody comes, this phone can ring\.[^]*>Not now<[^]*>Yes, ring</)
+    expect(card('en').match(/<button/g)).toHaveLength(2)
+    expect(card('it')).toContain('Se chiami aiuto e non arriva nessuno, questo telefono può suonare.')
+    expect(card('ur')).toContain('کوئی نہ آئے تو یہ فون بج سکتا ہے')
+  })
+
+  it('it stands in the frame of Home, under everything about a call, and the next page takes it away', () => {
+    const app = readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')
+    expect(app).toMatch(/useAlarmAsk\(\{ api, sessionEnded \}, me !== null && pathname === HOME && online && !arriving && !me\.notice\.due && !redHere && hurtWaits === null && callsForMe\.calls\.length \+ callsForMe\.own\.length === 0/)
+    const view = readFileSync(new URL('../frame/view/FloorFrameView.tsx', import.meta.url), 'utf8')
+    expect(view.indexOf('<CallsHere')).toBeLessThan(view.indexOf('<AskCard'))
+    expect(view.indexOf('<OwnHurtLines')).toBeLessThan(view.indexOf('<AskCard'))
+    expect(view.indexOf('<AskCard')).toBeLessThan(view.indexOf('        {children}'))
+    expect(readFileSync(new URL('./use-ask.tsx', import.meta.url), 'utf8')).toContain('if (stood && !quiet) setAsks(false)')
   })
 
   it('a touched notice of a call that somebody else has: who comes, or that it is over', () => {

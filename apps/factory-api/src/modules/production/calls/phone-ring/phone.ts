@@ -3,6 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { endpointProblem, keysProblem, type PushOutcome } from '@nexus/factory-domain/notifications/preferences/push'
 import { isPerPersonCode, readerLocaleOf } from '@nexus/factory-domain/production/calls/place'
+import { callerTestWordsOf } from '@nexus/factory-domain/production/calls/caller-ring'
 import { testWordsOf, type PhoneTells } from '@nexus/factory-domain/production/calls/phone-ring'
 import { command, type CommandCaller } from '../../../../core/command'
 import type { FloorContext } from '../../../../core/context'
@@ -160,13 +161,14 @@ async function ringTest(caller: CommandCaller): Promise<PhoneTest> {
     const worker = await db.worker.findUnique({ where: { id: context.actorId }, select: { locale: true } })
     const site = await db.site.findUnique({ where: { id: context.siteId }, select: { companyId: true, floorLocales: true } })
     const company = site ? (await placeLocalesOf(db, [site.companyId]))(site.companyId) : ('en' as const)
-    return { alarm, locale: readerLocaleOf(worker?.locale === 'ur' && !site?.floorLocales.includes('ur') ? null : worker?.locale, company) }
+    const called = (await calledPeople(db, context.siteId, serverClock.now())).includes(context.actorId)
+    return { alarm, wordsOf: called ? testWordsOf : callerTestWordsOf, locale: readerLocaleOf(worker?.locale === 'ur' && !site?.floorLocales.includes('ur') ? null : worker?.locale, company) }
   })
   const { alarm } = facts
   if (!alarm || alarm.state !== 'ON' || !alarm.endpoint || !alarm.keysSecretId) throw new ConflictError('Turn the alarm on first.')
   const sentAt = serverClock.now()
   const { outcome } = await sendPush(system, runtime, { tenantId: context.tenantId, endpoint: alarm.endpoint, keysSecretId: alarm.keysSecretId }, {
-    message: { v: 1, ...testWordsOf(facts.locale), url: '/floor', tag: 'alarm-test', notificationId: null, again: true, shown: shownWordOf(vapid, { tenantId: context.tenantId, thing: 'PHONE', id: alarm.id }) },
+    message: { v: 1, ...facts.wordsOf(facts.locale), url: '/floor', tag: 'alarm-test', notificationId: null, again: true, shown: shownWordOf(vapid, { tenantId: context.tenantId, thing: 'PHONE', id: alarm.id }) },
     urgency: 'high',
     ttlSeconds: 60,
     road: 'ALARM',

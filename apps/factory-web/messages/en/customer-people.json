@@ -390,7 +390,7 @@
     "movePicked": "To {team}",
     "off": "Take off any team",
     "offLine": "{name} stays a customer of its own, with its orders and measurements.",
-    "find": "Find a team customer (two letters at least)",
+    "find": "Find a team (two letters at least)",
     "noneFound": "No team customer found.",
     "kept": "Orders already made keep their customer and their measurements: a team orders only with the measurements kept on the team.",
     "problem": {

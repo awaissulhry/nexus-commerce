@@ -25,6 +25,15 @@
   gap: var(--nds-space-4) var(--nds-space-6);
 }
 
+/* The buttons carry the customer's name: a long one goes on in a second line, never past the edge of a phone. */
+.fw-cov-part .nds-btn.sm {
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+  text-align: start;
+}
+
 .fw-cov-text,
 .fw-cov-hint,
 .fw-cov-error {
