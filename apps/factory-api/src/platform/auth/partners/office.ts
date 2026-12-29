@@ -14,6 +14,8 @@ import { askKindsProblems, LIMITS_ASK_KINDS, openAskKinds, PRODUCTION_ASK_KINDS,
 import { CUSTOMER_PRODUCTION_ROLE, PARTNERS_PRODUCTION_MANAGE } from '@nexus/factory-domain/production-brand/permissions'
 import { URGENT_MAX } from '@nexus/factory-domain/production-brand/urgency'
 import { dormantMarksWords, overQuotaWords, PRODUCTION_ROLE_NOT_OFFERED_WORDS } from '@nexus/factory-domain/production-brand/words'
+import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
+import { assertMayWrite } from '../../../modules/parties/store'
 import { StaleVersionError } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
 import { requireFreshStepUp, requireStepUp } from '../office/account'
@@ -28,6 +30,7 @@ import { emailOrThrow } from '../users/email'
 import type { ChangeBody, InviteBody, ProductionBody, SettingsBody, StatusBody } from './contract'
 import { partnerMailerOf } from './mail'
 import { HAND_LINK_PATH, handLinkToken, writeHandLink } from './hand-link' // glitch hunt C1
+import { getsOrdersInCommand } from './gets-orders'
 import { portalOnInCommand, settingsEventFields } from './portal-switch'
 import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand, STATUS_TARGET, type InvitedResult, type StatusChange } from './people'
 // B-CP-011 (follow-up 15): Portal access says before the click who gives a role only the Owner gives — the commands' own rules.
@@ -485,12 +488,16 @@ export async function invitePerson(auth: OfficeAuth, request: FastifyRequest, pa
     accessUntil: body.accessUntil ? new Date(body.accessUntil) : null,
   }
   const mayManage = mayChange(actorOf(context), party, 'partners.manage')
+  // Our orders to this person: only somebody we buy from, by who may write its contacts.
+  const getsOrders = body.getsOrders === true && (kind === 'SUPPLIER' || kind === 'SUBCONTRACTOR')
+  if (getsOrders) assertMayWrite(context, PARTIES_MANAGE, { id: party.id, companyId: party.companyId })
   const held: HeldToken = { token: null }
   const outcome = await auth.command(
     context,
-    { name: 'partners.invite', idempotencyKey, input: { partyId, email, displayName: body.displayName, locale: body.locale ?? 'it', companyId: company.id, ...choice, accessUntil: body.accessUntil ?? null, reopen: body.openPortal === true, ...(body.replace === true ? { replace: true } : {}) } },
+    { name: 'partners.invite', idempotencyKey, input: { partyId, email, displayName: body.displayName, locale: body.locale ?? 'it', companyId: company.id, ...choice, ...(getsOrders ? { getsOrders } : {}), accessUntil: body.accessUntil ?? null, reopen: body.openPortal === true, ...(body.replace === true ? { replace: true } : {}) } },
     async (tools) => {
       await portalOnInCommand(tools, party, { actorId: context.actorId, mayManage, reopen: body.openPortal === true, why: 'an invitation' })
+      if (getsOrders) await getsOrdersInCommand(tools, { id: party.id, companyId: party.companyId }, { name: body.displayName, email, language: body.locale ?? 'it' })
       return inviteInCommand(tools, { partyId: party.id, companyId: company.id, email, displayName: body.displayName, locale: body.locale ?? 'it', choice, onToken: (token) => (held.token = token), replaces: body.replace === true }, { actorId: context.actorId, byPartner: false })
     },
   )

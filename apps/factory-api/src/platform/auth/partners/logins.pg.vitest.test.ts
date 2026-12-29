@@ -194,6 +194,34 @@ describe('GET /partners/logins', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(JSON.stringify((await read(reader)).body)).not.toContain('+39 333 555 0199')
   })
 
+  it("a supplier's first login gets our orders too, in the same press; nobody is asked once somebody gets them", async () => {
+    const [mill, trims] = [newId(), newId()]
+    await inWorld(h, alpha, async (client) => {
+      await client.party.create({ data: { id: mill, code: 'MILL', kind: 'ORGANISATION', legalName: 'Mill Example', roles: ['SUPPLIER'] }, select: { id: true } })
+      await client.party.create({ data: { id: trims, code: 'TRIMS', kind: 'ORGANISATION', legalName: 'Trims Example', roles: ['SUPPLIER'] }, select: { id: true } })
+      // Somebody stands there already, for the quality papers only.
+      await client.partyContact.create({ data: { id: newId(), partyId: trims, name: 'Tea Esempio', email: 'Tea@people.example.com', roles: ['QUALITY'] }, select: { id: true } })
+    })
+    const nobody = async (partyId: string) => (await read(sales, partyId)).body.brands[0].nobodyGetsOrders as boolean
+    const contacts = (partyId: string) => admin('SELECT name, email, roles::text[] AS roles, language, version FROM "PartyContact" WHERE "partyId" = $1 ORDER BY "createdAt"', [partyId])
+    expect([await nobody(mill), await nobody(trims), await nobody(alpha.partyId)]).toEqual([true, true, false])
+
+    // Not asked for: a login only.
+    await invite(mill, 'quinn', 'supplier-quality')
+    expect(await contacts(mill)).toEqual([])
+    await invite(mill, 'milo', 'supplier-admin', { getsOrders: true, locale: 'en' })
+    expect(await contacts(mill)).toEqual([{ name: 'milo Esempio', email: 'milo@people.example.com', roles: ['ORDERS'], language: 'en', version: 1 }])
+    expect(await nobody(mill)).toBe(false)
+
+    // The contact with this address gets it beside what they have; nobody stands there twice.
+    await invite(trims, 'tea', 'supplier-orders', { getsOrders: true })
+    expect(await contacts(trims)).toMatchObject([{ name: 'Tea Esempio', roles: ['QUALITY', 'ORDERS'], version: 2 }])
+
+    // A customer's person: the word is without effect.
+    await invite(alpha.partyId, 'olga', 'customer-viewer', { getsOrders: true })
+    expect((await contacts(alpha.partyId)).filter((row) => row.email === 'olga@people.example.com')).toEqual([])
+  })
+
   it('is for who may see logins; another organisation asked by its id is not found; nothing secret stands in it', async () => {
     const { browser: floor } = await signedIn('warehouse')
     expect((await read(floor)).status).toBe(403)

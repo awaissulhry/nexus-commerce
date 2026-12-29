@@ -129,6 +129,8 @@ export interface InviteBody {
   openPortal?: boolean
   /** This address has an open invitation: this one takes its place, the old link stops (said in the window). */
   replace?: boolean
+  /** A supplier's person: our orders go to this address too. */
+  getsOrders?: boolean
 }
 const invited = z.object({
   invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string(), roleKeys: z.array(z.string()), accessUntil: z.string().nullable(), version: z.number().optional() }),
