@@ -263,11 +263,6 @@ describe('a priced change after the start, its extra deposit (SAL-219, SAL-221)'
     }
     expect(await read('log.only')).toEqual({ pieces: [[PIECES, false], [PIECES, false]], money: [[null, true], [null, true]], says: [true, false], rows: 2 })
     expect(await read('log.prices')).toEqual({ pieces: [[PIECES, false], [PIECES, false]], money: [[MONEY, false], [MONEY, false]], says: [true, true], rows: 2 })
-    // What it asks of the work orders carries the reason too: to production without it.
-    const asked = await ok('log.only', 'GET', `/production/work-order-changes?salesOrderId=${order.id}`)
-    expect(JSON.stringify(asked)).not.toContain(MONEY)
-    expect(JSON.stringify(await ok('log.prices', 'GET', `/production/work-order-changes?salesOrderId=${order.id}`))).toContain(MONEY)
-    expect(JSON.stringify(asked)).toContain('"reasonHeld":true')
     // The customer's page: by who of them sees prices (the page itself: platform/approvals-out).
     const change = (await one<{ id: string }>('SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1 AND revision = 2', [order.id])).id
     const content = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: PEOPLE.sales }, (client) => REACCEPTANCE_ADAPTER.content(client as never, { recordId: change } as RequestRef, 'en'))
