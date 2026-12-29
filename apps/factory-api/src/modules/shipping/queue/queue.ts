@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { reasonsInForce, type ShipmentHoldReason } from '@nexus/factory-domain/shipping/holds/holds'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { carrierKeyOf } from '@nexus/factory-domain/shipping/queue/cutoff'
@@ -11,6 +11,7 @@ import { withAsk, type Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { oneDay, sitesToday } from '../../../core/today'
 import { asksOf, choiceOf } from '../../../platform/list-filters/where'
 import { mayOn, officeContextOf } from '../access'
 import { notPlannedTest, queueTest, shipmentColumnsWhere } from '../shipments/filters' // N33
@@ -61,8 +62,9 @@ interface OpenAsk {
 /** The open shipments of the sites with their risk, as the queues read them: the first OPEN_LIMIT, `truncated` when there are more (`last`: where to go on). */
 async function openRows(caller: CommandCaller, siteIds: readonly string[], warnMinutes: number | undefined, now: Date, days: ReadonlyMap<string, SiteDay>, ask: OpenAsk = {}) {
   const context = officeContextOf(caller)
+  const clock = await caller.withClient((client) => sitesToday(client, now))
   const where: Prisma.ShipmentWhereInput = {
-    AND: [scopeWhere(actorOf(context), SHIPPING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.ShipmentWhereInput, { status: { in: ['DRAFT', 'PACKED'] }, siteId: { in: [...siteIds] } }, ask.asks ? shipmentColumnsWhere(ask.asks, businessDate(now)) : {}, ask.after ? { id: { gt: ask.after } } : {}],
+    AND: [scopeWhere(actorOf(context), SHIPPING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.ShipmentWhereInput, { status: { in: ['DRAFT', 'PACKED'] }, siteId: { in: [...siteIds] } }, ask.asks ? shipmentColumnsWhere(ask.asks, clock) : {}, ask.after ? { id: { gt: ask.after } } : {}],
   }
   return caller.withClient(async (client) => {
     const read = await client.shipment.findMany({
@@ -175,12 +177,12 @@ export async function shipToday(caller: CommandCaller, query: QueueQuery) {
   const days = new Map<string, SiteDay>([[day.siteId, day], ...others])
   const read = async (bar: ReadonlyMap<string, Ask>) => {
     const open = await openRows(caller, [...days.keys()], query.warnMinutes, now, days, { asks: bar })
-    const rows = open.rows.filter(queueTest(bar, day.today))
+    const rows = open.rows.filter(queueTest(bar, oneDay(day.today)))
     return { open: rows.length, due: rows.filter((row) => isDue(row, days.get(row.siteId)!.today)).sort(byUrgency), truncated: open.truncated }
   }
   const board = await read(new Map([...asks].filter(([key]) => key !== 'carrier')))
   // The bar's own carriers: read on their own when the board's read was cut, else they are among its rows.
-  const shown = asks.has('carrier') ? (board.truncated ? await read(asks) : { ...board, due: board.due.filter(queueTest(asks, day.today)) }) : board
+  const shown = asks.has('carrier') ? (board.truncated ? await read(asks) : { ...board, due: board.due.filter(queueTest(asks, oneDay(day.today))) }) : board
   return {
     site: dayView(day),
     now: toUtcIso(now),
@@ -210,14 +212,15 @@ export async function atRisk(caller: CommandCaller, query: AtRiskQuery) {
   const context = officeContextOf(caller)
   const now = serverClock.now()
   const asks = asksOf(actorOf(context), SHIPMENT_FILTERS, query.f)
-  const plannable = notPlannedTest(asks, businessDate(now))
+  const clock = await caller.withClient((client) => sitesToday(client, now))
+  const plannable = notPlannedTest(asks, clock)
   const siteIds = query.siteId
     ? [query.siteId]
     : (await caller.withClient((client) => client.site.findMany({ select: { id: true, companyId: true }, orderBy: { code: 'asc' } }))).filter((site) => mayOn(context, SHIPPING_VIEW, { companyId: site.companyId, siteId: site.id })).slice(0, MAX_SITES).map((site) => site.id)
   if (query.siteId) await siteDayFor(caller, query.siteId, now)
   const days = await caller.withClient((client) => siteDaysOf(client, siteIds, now))
   const open = await openRows(caller, [...days.keys()], query.warnMinutes, now, days, { asks })
-  const rows = open.rows.filter((row) => AT_RISK_QUEUE.includes(row.risk)).filter(queueTest(asks, businessDate(now))).sort(byUrgency)
+  const rows = open.rows.filter((row) => AT_RISK_QUEUE.includes(row.risk)).filter(queueTest(asks, clock)).sort(byUrgency)
   // N33: the orders' own read asks the bar's fields it has (its pages are cut after them); a state or a day left finds no order here (`plannable`).
   const readyTerm = withAsk(withAsk(query.f ?? '', 'status', null), 'shipped', null) || undefined
   const orders: Awaited<ReturnType<typeof readyToShip>>['orders'] = []
@@ -259,7 +262,7 @@ export async function queueShipmentIds(caller: CommandCaller, grid: 'today' | 'a
   const asks = asksOf(actorOf(context), SHIPMENT_FILTERS, f)
   const sites = (await caller.withClient((client) => client.site.findMany({ select: { id: true, companyId: true }, orderBy: { code: 'asc' } }))).filter((site) => mayOn(context, SHIPPING_VIEW, { companyId: site.companyId, siteId: site.id }))
   const days = await caller.withClient((client) => siteDaysOf(client, sites.map((site) => site.id), now))
-  const test = queueTest(asks, businessDate(now))
+  const test = queueTest(asks, await caller.withClient((client) => sitesToday(client, now)))
   const found: string[] = []
   let after: string | undefined
   for (;;) {

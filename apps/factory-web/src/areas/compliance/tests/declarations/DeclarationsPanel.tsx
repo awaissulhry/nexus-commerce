@@ -40,7 +40,7 @@ import {
   declarationsCsv,
   remindHeld,
   suggestedKinds,
-  todayInRome,
+  todayHere,
   withDeclarations,
   writeProblemKey,
   type AskMaterialOption,
@@ -77,7 +77,7 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
   const can = useMemo(() => declarationsCan(session.permissions), [session.permissions])
   const address = useMemo(() => declarationsAddressOf(params), [params])
   const prefix = pathname.replace(/\/compliance\/tests\/?$/, '')
-  const today = useMemo(() => todayInRome(), [])
+  const today = useMemo(() => todayHere(), [])
 
   const [list, setList] = useState<Read<DeclarationList>>(reading())
   const [asOf, setAsOf] = useState<string | null>(null)

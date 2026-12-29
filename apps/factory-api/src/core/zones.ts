@@ -36,6 +36,9 @@ export function taxDay(today: BusinessDate, now: Date): BusinessDate {
 export const siteZone = async (db: Pick<FactoryClient | CommandTx, 'site'>, siteId: string | null | undefined): Promise<string> =>
   readableZone((siteId ? await db.site.findUnique({ where: { id: siteId }, select: { timezone: true } }) : null)?.timezone)
 
+/** The day of a moment at a plant (now: its today): what its people work, are trained and are paid by. */
+export const siteDay = async (db: Pick<FactoryClient | CommandTx, 'site'>, siteId: string | null | undefined, at: Date): Promise<BusinessDate> => businessDate(at, await siteZone(db, siteId))
+
 /**
  * The last moment of a calendar day on a clock (its last millisecond): what is asked for that day is late the next one. The clock is the company's
  * that asks, never left out: the pages and the notices say the day of this moment on that clock, and the paper has to say the same.

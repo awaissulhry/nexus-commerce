@@ -7,7 +7,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-d
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { FibreShare } from '@nexus/factory-domain/product/materials/rules'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { MATERIAL_PROFILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { runCommand, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -15,7 +15,7 @@ import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { mayWrite } from '../../product/materials/store'
 import { companyReach, namesFor, officeOf } from '../register-of-rules/common'
 import { substancesClock, substancesGuarded, substancesSettings } from '../substances/common'
-import { declarationsOf, usesOf, type Reader } from '../substances/store'
+import { declarationsOf, usesOf, type Reader, substanceDay } from '../substances/store'
 import { profileFactsOf, PROFILE_RECORD_TYPE } from './facts'
 import { reevaluateInCommand } from './reevaluate'
 import { reachedUses } from '../wall'
@@ -92,7 +92,7 @@ async function declarationKinds(db: Reader, ids: readonly string[], today: Busin
 
 /** The list rows (design ts-profiles): material, kind, composition, tannage, origin, supplier, required tests, declarations present / missing, innocuousness, status. */
 async function rowsOf(db: Reader, actor: Actor, items: readonly ItemRow[], now: Date) {
-  const today = businessDate(now)
+  const today = await substanceDay(db, now)
   const ids = items.map((item) => item.id)
   const profiles = new Map((ids.length === 0 ? [] : await db.materialComplianceProfile.findMany({ where: { id: { in: ids } }, select: PROFILE_COLUMNS })).map((row) => [row.id, row]))
   const uses = reachedUses(await usesOf(db, ids), actor, SUBSTANCES_VIEW) // fix-pr-8: the styles of customers the person reaches
@@ -187,7 +187,7 @@ async function readItem(db: Reader, actor: Actor, itemId: string): Promise<ItemR
 
 /** The material record's Compliance tab: the profile with its confirmations, innocuousness evidence, declarations, lab results and evidence files. */
 async function profileRecord(db: Reader, actor: Actor, item: ItemRow, now: Date) {
-  const today = businessDate(now)
+  const today = await substanceDay(db, now)
   const [row] = await rowsOf(db, actor, [item], now)
   const profile = await db.materialComplianceProfile.findUnique({ where: { id: item.id }, select: PROFILE_COLUMNS })
   const facts = (await profileFactsOf(db, [item], reachedUses(await usesOf(db, [item.id]), actor, SUBSTANCES_VIEW), today)).get(item.id)! // fix-pr-8

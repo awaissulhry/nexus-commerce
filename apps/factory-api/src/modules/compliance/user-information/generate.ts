@@ -23,7 +23,7 @@ import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factor
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTools } from '../../../core/command'
-import { assertMayWriteDocument, declarationsCommand, officeOf, readVisibleStyle, refused, STYLE_SELECT, todayOf, type Reader, type StyleRow } from '../declarations/common'
+import { assertMayWriteDocument, declarationsCommand, officeOf, readVisibleStyle, refused, STYLE_SELECT, type Reader, type StyleRow, declarationDay } from '../declarations/common'
 import { chosenRevision, readRevision, type ReadFacts, type RevisionRow } from '../declarations/facts'
 import { lockStyleDeclarations } from '../declarations/generate'
 import { compositionRefusal, companyOf, KIND, LANGUAGES_MAX, languageProblems, LEAFLET_SELECT, leafletNumber, readMarket, writableLeaflet, type LeafletRow } from './common'
@@ -86,7 +86,7 @@ export async function previewLeaflet(caller: CommandCaller, query: PreviewQuery)
     const companyId = await companyOf(db, context, style, query.companyId, 'querystring/companyId')
     if (query.marketCode) await readMarket(db, query.marketCode, 'querystring/marketCode')
     const revision = await chosenRevision(db, style.id, query.revisionId)
-    const read = await readLeafletComposition(db, { style, revision, companyId, marketCode: query.marketCode ?? null, day: todayOf() }, [query.language])
+    const read = await readLeafletComposition(db, { style, revision, companyId, marketCode: query.marketCode ?? null, day: await declarationDay(db, companyId) }, [query.language])
     const composition = composeUserInformation(read.facts, query.language, read.book)
     const existing = revision ? await db.complianceDocument.findFirst({ where: { styleId: style.id, kind: KIND, revision: revision.revision, language: query.language, origin: 'GENERATED' }, select: { id: true, status: true } }) : null
     return {
@@ -223,7 +223,7 @@ export async function createLeaflet(caller: CommandCaller, body: CreateBody, ide
     assertMayWriteDocument(context, USER_INFORMATION_GENERATE, companyId)
     if (body.marketCode) await readMarket(db, body.marketCode, 'body/marketCode')
     const revision = await chosenRevision(db, style.id, body.revisionId)
-    const day = todayOf()
+    const day = await declarationDay(db, companyId)
     const fresh = await readLeafletComposition(db, { style, revision, companyId, marketCode: body.marketCode ?? null, day }, [originalLanguage])
     const original = composeUserInformation(fresh.facts, originalLanguage, fresh.book)
     if (original.blocking.length > 0) throw compositionRefusal(original.blocking)
@@ -326,7 +326,7 @@ export async function refreshLeaflet(caller: CommandCaller, documentId: string, 
   const prepared = await caller.withClient(async (db) => {
     const row = await writableLeaflet(db, context, documentId)
     if (row.translationStatus === 'CHECKED') throw refused('invalid_state', { code: 'CHECKED', message: 'This translation is checked: undo the check before its words change.' })
-    const fresh = await recompose(db, row, todayOf())
+    const fresh = await recompose(db, row, await declarationDay(db, row.companyId))
     if (fresh.composition.blocking.length > 0) throw compositionRefusal(fresh.composition.blocking)
     return { row, ...fresh }
   })

@@ -13,6 +13,9 @@
  */
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import { goalSets, MaterializeError } from './ai-goal-materialize.service.js'
+import { goalStartBands, type StartBand } from './ai-goal-start-band.js'
+import type { GoalProduct } from './ai-product-goal.service.js'
 
 export interface SuggestedKeyword {
   text: string
@@ -163,9 +166,21 @@ export async function suggestForGoal(opts: { asins: string[]; marketplace?: stri
  * The bid evidence planGoalScaffold consumes at BOTH preview and launch — one resolver, so the
  * preview's bids are the launch's bids. Keyed by lowercased keyword text.
  */
-export async function resolveGoalBids(seedKeywords: string[], marketplace?: string | null): Promise<{ bidCentsByKeyword: Record<string, number>; autoBaseCents: number }> {
-  const out: { bidCentsByKeyword: Record<string, number>; autoBaseCents: number } = { bidCentsByKeyword: {}, autoBaseCents: 75 }
+export async function resolveGoalBids(seedKeywords: string[], marketplace?: string | null, place?: { portfolioId?: string | null; budgetMode: string; products?: unknown }): Promise<{ bidCentsByKeyword: Record<string, number>; autoBaseCents: number; bands?: StartBand[] }> {
+  const out: { bidCentsByKeyword: Record<string, number>; autoBaseCents: number; bands?: StartBand[] } = { bidCentsByKeyword: {}, autoBaseCents: 75 }
   const seeds = (seedKeywords ?? []).filter(Boolean)
+  // The person's own limits, asked for each set of campaigns with exactly its products. When they cannot be read this fails,
+  // and no goal starts past a limit nobody saw.
+  if (place) {
+    const sets = goalSets({ budgetMode: place.budgetMode, products: (Array.isArray(place.products) ? place.products : []) as GoalProduct[] })
+    try {
+      out.bands = await goalStartBands({ marketplace, portfolioId: place.portfolioId, sets: sets.map((s) => s.products.map((p) => (typeof p?.productId === 'string' && p.productId ? p.productId : null))) })
+    } catch (e) {
+      // In words for a person, and the claim of the goal is let go: nothing was made, so the next press builds it.
+      logger.error('[AIAD] the own bid limits could not be read', { marketplace, error: (e as Error).message })
+      throw new MaterializeError('Nexus could not read your own bid limits, so it builds nothing yet. Try again in a minute.', 500, true)
+    }
+  }
   try {
     const { suggestBids } = await import('./ads-bid-suggest.service.js')
     const res = await suggestBids({ keywords: seeds, matchType: 'EXACT', marketplace: marketplace ?? undefined })

@@ -1,6 +1,7 @@
 import { inBoth, type CheckResult } from '../../core/overrides'
 import type { Issue } from '../../core/errors'
 import type { WorkOrderStatus } from '../../production/work-orders/machine'
+import type { BusinessDate } from '../../core/time'
 
 /**
  * Quality holds (B-W2a-26; QHS-074 place a hold, MES-008 hold and release a work order or a bundle; design quality.holds
@@ -154,9 +155,9 @@ export function workOrderHoldReason(reasonWords: string, note: string | null | u
 
 // ---- what a hold blocks, in words (the hooks of scans, issue and packing) ----------------------------------------------
 
-/** "since 21 Nov 2026" (the hold's day, UTC). */
-const dayOf = (iso: string): string => {
-  const date = new Date(iso)
+/** "since 21 Nov 2026". */
+const dayWords = (day: BusinessDate): string => {
+  const date = new Date(`${day}T00:00:00.000Z`)
   return `${date.getUTCDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][date.getUTCMonth()]} ${date.getUTCFullYear()}`
 }
 
@@ -170,13 +171,14 @@ export interface BlockingHold {
   readonly reason: string
   /** The reason in Italian, where its list has it. */
   readonly reasonIt?: string | null
-  readonly placedAt: string
+  /** The day it was placed, on the clock of its plant. */
+  readonly placedOn: BusinessDate
 }
 
 /** "Lot LEA-01 is on hold (Quality check, since 21 Nov 2026): it is not issued until quality releases the hold." */
 export function blockedWords(hold: BlockingHold, what: string): string {
   const noun = subjectNoun(hold.subjectType, 1)
-  return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${hold.label} is on hold (${hold.reason}, since ${dayOf(hold.placedAt)}): ${what} until quality releases the hold.`
+  return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${hold.label} is on hold (${hold.reason}, since ${dayWords(hold.placedOn)}): ${what} until quality releases the hold.`
 }
 
 const HELD_IT: Readonly<Record<HoldSubjectType, readonly [string, string]>> = Object.freeze({
@@ -191,7 +193,7 @@ const HELD_IT: Readonly<Record<HoldSubjectType, readonly [string, string]>> = Ob
 /** The same in Italian: "Il lotto LEA-01 è fermo (…, dal 21/11/2026): non si preleva finché la Qualità non lo rilascia." */
 export function blockedWordsIt(hold: BlockingHold, what: string): string {
   const [noun, held] = HELD_IT[hold.subjectType]
-  return `${noun} ${hold.label} è ${held} (${hold.reasonIt ?? hold.reason}, dal ${hold.placedAt.slice(0, 10).split('-').reverse().join('/')}): ${what} finché la Qualità non toglie il fermo.`
+  return `${noun} ${hold.label} è ${held} (${hold.reasonIt ?? hold.reason}, dal ${hold.placedOn.split('-').reverse().join('/')}): ${what} finché la Qualità non toglie il fermo.`
 }
 
 /** A work order ON_HOLD (wave 5's columns): "Work order WO-0142 is on hold (Quality check: …): …". */

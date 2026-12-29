@@ -1,11 +1,11 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { isDocumentLanguage, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { LUL_RETENTION_YEARS } from '@nexus/factory-domain/people/close/rules'
 import type { StatementSummary } from '@nexus/factory-domain/people/earnings/statement'
 import { workerStatementDocument } from '@nexus/factory-domain/people/earnings/statement-document'
 import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
 import { fullName } from '../attendance/store'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { renderDocumentPdf } from '../../../platform/documents/pdf'
@@ -43,7 +43,7 @@ export async function statementPdf(caller: CommandCaller, statementId: string): 
   const month = monthOfPeriod(period)
   const language = languageOf(person.locale)
   const status = row.status as 'DRAFT' | 'APPROVED' | 'SUPERSEDED'
-  const on = row.approvedAt ? businessDate(row.approvedAt) : businessDate(serverClock.now())
+  const on = await caller.withClient((db) => companyDay(db, row.companyId, row.approvedAt ?? serverClock.now()))
   const composed = workerStatementDocument({
     language,
     company: await companyLegalOf(caller, row.companyId),

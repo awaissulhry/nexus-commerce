@@ -14,9 +14,10 @@ import { openRegisterEntryFor } from '../register/hook'
 import { readEntry } from '../register/store'
 import { reachesRegisterAt, registerCompanies } from '../register/register' // FR-1k (review F-I1)
 import type { RequestView } from './contract'
-import { assertMay, dateOfDay, dayOf, guarded, mayOn, namesFor, officeOf, recallClock, settings, textOrNull, todayOf, uuidOr404, type Reader } from './common'
+import { assertMay, dateOfDay, dayOf, guarded, mayOn, namesFor, officeOf, recallClock, settings, textOrNull, uuidOr404, type Reader } from './common'
 import { marketNames } from './notices'
-import { companyDay } from '../../../core/zones'
+import { companyDay, companyZone } from '../../../core/zones'
+import { groupToday, onItsClock, onItsDay } from '../../../core/today'
 
 /**
  * The authority request log (B-W2b-260; PRD-390; Reg. (EU) 2019/1020 art. 4(3); PPE Reg. (EU) 2016/425 art. 8(9) "further
@@ -99,8 +100,9 @@ export async function requestViews(db: Reader, context: OfficeContext, rows: rea
   const packs = new Map((packIds.length ? await db.evidencePack.findMany({ where: { id: { in: packIds } }, select: { id: true, number: true, status: true, purpose: true, builtAt: true, fileId: true, zipFileId: true } }) : []).map((pack) => [pack.id, pack]))
   const packFiles = [...packs.values()].flatMap((pack) => [pack.fileId, pack.zipFileId]).filter((id): id is string => id !== null)
   const links = packFiles.length ? await db.linkFile.findMany({ where: { fileId: { in: packFiles } }, select: { linkId: true, fileId: true } }) : []
-  const today = todayOf()
+  const days = await groupToday(db, recallClock().now())
   return rows.map((row) => {
+    const today = days.of(row.companyId)
     const manage = mayOn(context, RECALL_MANAGE, { companyId: row.companyId })
     const open = row.status === 'OPEN'
     const pack = row.evidenceId ? packs.get(row.evidenceId) : undefined
@@ -175,16 +177,15 @@ const addDays = (day: BusinessDate, days: number): Date => new Date(dateOfDay(da
 export async function listRequests(caller: CommandCaller, query: RequestQuery) {
   const context = officeOf(caller)
   const reach = requestReach(context)
-  const today = todayOf()
-  const yearStart = businessDayStart(`${today.slice(0, 4)}-01-01`)
   return caller.withClient(async (db) => {
+    const days = await groupToday(db, recallClock().now())
     const rows = await db.authorityRequest.findMany({
       where: {
         AND: [
           reach,
           query.status ? { status: query.status } : {},
-          query.due === 'OVERDUE' ? { status: 'OPEN', dueOn: { lt: dateOfDay(today) } } : {},
-          query.due === 'DUE_SOON' ? { status: 'OPEN', dueOn: { gte: dateOfDay(today), lte: addDays(today, 7) } } : {},
+          query.due === 'OVERDUE' ? onItsDay<Prisma.AuthorityRequestWhereInput>(days, (today) => ({ status: 'OPEN', dueOn: { lt: dateOfDay(today) } })) : {},
+          query.due === 'DUE_SOON' ? onItsDay<Prisma.AuthorityRequestWhereInput>(days, (today) => ({ status: 'OPEN', dueOn: { gte: dateOfDay(today), lte: addDays(today, 7) } })) : {},
           query.entryId ? { registerEntryId: query.entryId } : {},
           query.styleId ? { styleId: query.styleId } : {},
           query.companyId ? { companyId: query.companyId } : {},
@@ -199,9 +200,9 @@ export async function listRequests(caller: CommandCaller, query: RequestQuery) {
     })
     const tiles = {
       open: await db.authorityRequest.count({ where: { AND: [reach, { status: 'OPEN' }] } }),
-      overdue: await db.authorityRequest.count({ where: { AND: [reach, { status: 'OPEN', dueOn: { lt: dateOfDay(today) } }] } }),
-      dueSoon: await db.authorityRequest.count({ where: { AND: [reach, { status: 'OPEN', dueOn: { gte: dateOfDay(today), lte: addDays(today, 7) } }] } }),
-      answeredThisYear: await db.authorityRequest.count({ where: { AND: [reach, { status: 'ANSWERED', answeredAt: { gte: yearStart } }] } }),
+      overdue: await db.authorityRequest.count({ where: { AND: [reach, onItsDay<Prisma.AuthorityRequestWhereInput>(days, (today) => ({ status: 'OPEN', dueOn: { lt: dateOfDay(today) } }))] } }),
+      dueSoon: await db.authorityRequest.count({ where: { AND: [reach, onItsDay<Prisma.AuthorityRequestWhereInput>(days, (today) => ({ status: 'OPEN', dueOn: { gte: dateOfDay(today), lte: addDays(today, 7) } }))] } }),
+      answeredThisYear: await db.authorityRequest.count({ where: { AND: [reach, { status: 'ANSWERED' }, onItsClock<Prisma.AuthorityRequestWhereInput>(days, (today, zone) => ({ answeredAt: { gte: businessDayStart(`${today.slice(0, 4)}-01-01`, zone) } }))] } }),
     }
     return { requests: await requestViews(db, context, rows), tiles }
   })
@@ -252,7 +253,7 @@ export async function logRequest(caller: CommandCaller, body: LogRequestBody, ke
   if (!reachesRegisterAt(actorOf(context), body.companyId)) throw new ForbiddenError('Logging a request here needs access to every customer of this company.')
   const receivedAt = new Date(body.receivedAt)
   const batchNumbers = cleanCodes(body.batchNumbers)
-  const problems = requestProblems({ receivedAt, dueOn: body.dueOn, batchNumbers, styleId: body.styleId ?? null }, recallClock().now())
+  const problems = requestProblems({ receivedAt, dueOn: body.dueOn, batchNumbers, styleId: body.styleId ?? null }, recallClock().now(), await caller.withClient((db) => companyZone(db, body.companyId)))
   if (problems.length > 0) throw new ValidationError('The request is not valid.', problems)
   await caller.withClient(async (db) => {
     if (!(await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new ValidationError('The request is not valid.', [{ path: 'body/companyId', message: 'Not a company of the tenant.' }])
@@ -329,7 +330,7 @@ export async function editRequest(caller: CommandCaller, requestId: string, body
   if (before.registerEntryId !== null && body.styleId !== undefined && body.styleId !== before.styleId) {
     throw new ConflictError(`Request ${before.number} names register entry ${before.registerEntry?.reference ?? ''}: its style stays the entry's.`)
   }
-  const problems = requestProblems(after, recallClock().now())
+  const problems = requestProblems(after, recallClock().now(), await caller.withClient((db) => companyZone(db, before.companyId)))
   if (problems.length > 0) throw new ValidationError('The request is not valid.', problems)
   await caller.withClient((db) => checkFacts(db, before.companyId, { marketCode: body.marketCode, styleId: body.styleId }))
   await guarded(() =>
@@ -499,7 +500,7 @@ export async function answerRequest(caller: CommandCaller, requestId: string, bo
       async (tools) => {
         const { tx, now, audit } = tools
         const answeredAt = body.answeredAt ? new Date(body.answeredAt) : now
-        const problems = metOnProblems(answeredAt, before.receivedAt, now, 'body/answeredAt')
+        const problems = metOnProblems(answeredAt, before.receivedAt, now, 'body/answeredAt', await companyZone(tx, before.companyId))
         if (problems.length > 0) throw new ValidationError('The date is not valid.', problems)
         if (answeredAt.getTime() < before.receivedAt.getTime()) throw new ValidationError('The date is not valid.', [{ path: 'body/answeredAt', message: 'The answer is after the request came.' }])
         const summary = body.answerSummary.trim()

@@ -12,6 +12,7 @@ import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companyZone } from '../../../core/zones'
 import { ratesOf } from '../../costing/actual/store'
 import { dateOf } from '../employees/access'
 import { minimumGroupSizeFor } from '../privacy/groups'
@@ -37,13 +38,15 @@ export async function labourCost(caller: CommandCaller, query: LabourCostQuery) 
   const actor = actorOf(context)
   if (!can(actor, COSTING_VIEW, { companyId: query.companyId })) throw new ForbiddenError()
   const now = serverClock.now()
-  const today = businessDate(now)
-  const from: BusinessDate = query.from ?? `${today.slice(0, 7)}-01`
-  const to: BusinessDate = query.to ?? today
   return caller.withClient(async (db) => {
+    // The books' own clock: the company's.
+    const zone = await companyZone(db, query.companyId)
+    const today = businessDate(now, zone)
+    const from: BusinessDate = query.from ?? `${today.slice(0, 7)}-01`
+    const to: BusinessDate = query.to ?? today
     const scope = scopeWhere(actor, COSTING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.WorkOrderCostEntryWhereInput
     const entries = await db.workOrderCostEntry.findMany({
-      where: { AND: [scope, { companyId: query.companyId, kind: 'LABOUR', occurredAt: { gte: businessDayStart(from), lt: businessDayRange(to).end } }, query.siteId ? { siteId: query.siteId } : {}] },
+      where: { AND: [scope, { companyId: query.companyId, kind: 'LABOUR', occurredAt: { gte: businessDayStart(from, zone), lt: businessDayRange(to, zone).end } }, query.siteId ? { siteId: query.siteId } : {}] },
       select: { id: true, amount: true, currency: true, workOrderId: true, operationScanId: true, reversalOfId: true },
     })
     const originals = new Map(entries.map((entry) => [entry.id, entry]))

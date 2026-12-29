@@ -6,9 +6,10 @@ import { limitWords, type LimitBound, type SubstanceTest, type SubstanceUnit } f
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { runCommand, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
 import { completeUpload, requestUpload, retainFilesInCommand } from '../../../platform/files/files'
 import { addYears } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
@@ -70,7 +71,7 @@ export async function lotDue(request: Caller, lotId: string) {
   const now = substancesClock().now()
   return request.withClient(async (db) => {
     const row = await db.lot.findUniqueOrThrow({ where: { id: lot.id }, select: LOT_FACTS_SELECT })
-    const due = (await dueOfLots(db, [row], businessDate(now))).get(row.id) ?? []
+    const due = (await dueOfLots(db, [row], now)).get(row.id) ?? []
     const supplier = row.supplierId ? await db.party.findUnique({ where: { id: row.supplierId }, select: { id: true, code: true, legalName: true } }) : null
     const context = request.factoryContext!
     return {
@@ -113,7 +114,7 @@ export async function dueLots(request: FastifyRequest, query: { readonly test?: 
     }
     const rows = await db.lot.findMany({ where, select: LOT_FACTS_SELECT, orderBy: [{ createdAt: 'desc' }], take: DUE_LOTS_LIMIT + 1 })
     const shown = rows.slice(0, DUE_LOTS_LIMIT)
-    const due = await dueOfLots(db, shown, businessDate(now), plans)
+    const due = await dueOfLots(db, shown, now, plans)
     const items = new Map((await db.item.findMany({ where: { id: { in: [...new Set(shown.map((row) => row.itemId))] } }, select: { id: true, code: true, name: true, kind: true } })).map((item) => [item.id, item]))
     const lots = shown
       .map((row) => ({ row, open: (due.get(row.id) ?? []).filter((test) => test.status !== 'MET' && (!query.test || test.test === query.test)) }))
@@ -157,7 +158,7 @@ async function ruleFor(db: Reader, lot: { readonly id: string; readonly companyI
     candidates = [rule]
   } else {
     const row = await db.lot.findUniqueOrThrow({ where: { id: lot.id }, select: LOT_FACTS_SELECT })
-    const due = (await dueOfLots(db, [row], businessDate(substancesClock().now()))).get(row.id) ?? []
+    const due = (await dueOfLots(db, [row], substancesClock().now())).get(row.id) ?? []
     const named = [...new Set(due.filter((entry) => entry.test === test && entry.substanceRuleId).map((entry) => entry.substanceRuleId!))]
     candidates =
       named.length > 0
@@ -183,7 +184,7 @@ export async function recordSubstanceResult(caller: Caller, lotId: string, body:
   if (lot.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${lot.code} is rejected: it takes no result.`)
   if (test === 'CR_VI') throw new ValidationError('The result is not valid.', [{ path: 'body/test', message: 'A chromium VI result is recorded on the lot: POST /quality/lots/:lotId/results.' }])
   const rule = await caller.withClient((db) => ruleFor(db, lot, test, body.ruleId))
-  const checked = resultProblems(body, { limitValue: rule.limit, limitBound: rule.bound }, businessDate(now))
+  const checked = resultProblems(body, { limitValue: rule.limit, limitBound: rule.bound }, await caller.withClient((db) => siteDay(db, lot.siteId, now)))
   if (checked.problems.length > 0) throw new ValidationError('The result is not valid.', checked.problems)
   const file = isUuid(body.fileId) ? await caller.withClient((db) => db.storedFile.findUnique({ where: { id: body.fileId }, select: { id: true, recordType: true, recordId: true, kind: true, status: true } })) : null
   if (!file || file.recordType !== 'Lot' || file.recordId !== lot.id || file.kind !== 'CERTIFICATE' || file.status === 'DELETED') {

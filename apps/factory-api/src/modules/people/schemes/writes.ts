@@ -123,7 +123,7 @@ export interface CreateSchemeBody extends TermsBody {
 export async function createScheme(caller: CommandCaller, body: CreateSchemeBody, idempotencyKey?: string): Promise<SchemeDetail & { replayed: boolean }> {
   const owner = await ownerOf(caller, body.companyId, body.lineId ?? null, PEOPLE_PIECERATES_MANAGE)
   const { terms, problems } = termsOf(body as SchemeTerms)
-  refuseProblems([...problems, ...firstDayProblems(body.validFrom, todayOf(serverClock.now()))], 'This scheme cannot be drafted yet.')
+  refuseProblems([...problems, ...firstDayProblems(body.validFrom, await caller.withClient((db) => todayOf(db, body.companyId, serverClock.now())))], 'This scheme cannot be drafted yet.')
   const { result, replayed } = await command(caller, { name: 'people.createIncentiveScheme', idempotencyKey, input: body }, async (tools) => {
     const id = newId()
     await payGuarded(() =>
@@ -164,7 +164,7 @@ export async function updateScheme(caller: CommandCaller, schemeId: string, body
   const { context, scheme } = await schemeOf(caller, schemeId, PEOPLE_PIECERATES_MANAGE)
   refuseScheme(editRefusal(schemeRowOf(scheme)))
   const { terms, problems } = termsOf(mergedTerms({ ...schemeRowOf(scheme), note: scheme.note }, body))
-  refuseProblems([...problems, ...(body.validFrom !== undefined ? firstDayProblems(body.validFrom, todayOf(serverClock.now())) : [])], 'This scheme cannot change this way.')
+  refuseProblems([...problems, ...(body.validFrom !== undefined ? firstDayProblems(body.validFrom, await caller.withClient((db) => todayOf(db, scheme.companyId, serverClock.now()))) : [])], 'This scheme cannot change this way.')
   const { result } = await command(caller, { name: 'people.updateIncentiveScheme', idempotencyKey, input: body, record: { type: 'IncentiveScheme', id: scheme.id, expectedVersion: body.version } }, async (tools) => {
     const before = (await tools.tx.incentiveScheme.findUnique({ where: { id: scheme.id }, select: SCHEME_SELECT }))!
     refuseScheme(editRefusal(schemeRowOf(before)))
@@ -186,7 +186,7 @@ export async function activateScheme(caller: CommandCaller, schemeId: string, bo
     const row = schemeRowOf(current)
     const periods = await periodsOf(tools.tx, scheme.companyId)
     const others = await neighboursOf(tools.tx, scheme)
-    const { plan, refusal } = activationPlan({ scheme: row, today: todayOf(tools.now), others: others.map(schemeRowOf), periods })
+    const { plan, refusal } = activationPlan({ scheme: row, today: await todayOf(tools.tx, scheme.companyId, tools.now), others: others.map(schemeRowOf), periods })
     refuseScheme(refusal)
     const words: string[] = []
     for (const retired of plan!.retires) {
@@ -211,12 +211,12 @@ export async function activateScheme(caller: CommandCaller, schemeId: string, bo
 export async function endScheme(caller: CommandCaller, schemeId: string, body: { readonly version: number; readonly lastDay: string; readonly reason: string }, idempotencyKey?: string): Promise<SchemeDetail & { words: string[] }> {
   const { context, scheme } = await schemeOf(caller, schemeId, PEOPLE_PIECERATES_MANAGE)
   refuseProblems(reasonProblems(body.reason), 'Say why the scheme ends.')
-  if (scheme.status !== 'ACTIVE') refuseScheme(endRefusal({ scheme: schemeRowOf(scheme), lastDay: body.lastDay, today: todayOf(serverClock.now()), onAt: [] }))
+  if (scheme.status !== 'ACTIVE') refuseScheme(endRefusal({ scheme: schemeRowOf(scheme), lastDay: body.lastDay, today: await caller.withClient((db) => todayOf(db, scheme.companyId, serverClock.now())), onAt: [] }))
   const { result } = await command(caller, { name: 'people.endIncentiveScheme', idempotencyKey, input: body, record: { type: 'IncentiveScheme', id: scheme.id, expectedVersion: body.version } }, async (tools) => {
     await lockSchemes(tools, context.tenantId, scheme.companyId)
     const current = schemeRowOf((await tools.tx.incentiveScheme.findUnique({ where: { id: scheme.id }, select: SCHEME_SELECT }))!)
     const onAt = (await switchesNaming(tools.tx, scheme.id)).filter((row) => row.state === 'ON').map((row) => row.site.name)
-    refuseScheme(endRefusal({ scheme: current, lastDay: body.lastDay, today: todayOf(tools.now), onAt }))
+    refuseScheme(endRefusal({ scheme: current, lastDay: body.lastDay, today: await todayOf(tools.tx, scheme.companyId, tools.now), onAt }))
     await payGuarded(() => tools.tx.incentiveScheme.update({ where: { id: scheme.id }, data: { validTo: dateOf(body.lastDay), status: 'RETIRED' }, select: { id: true } }))
     tools.audit({ action: 'people.endIncentiveScheme', recordType: 'IncentiveScheme', recordId: scheme.id, companyId: scheme.companyId, siteId: scheme.siteId, before: { status: 'ACTIVE', validTo: null }, after: { status: 'RETIRED', validTo: body.lastDay }, reason: body.reason.trim() })
     emitScheme(tools, scheme, 'ENDED', 'RETIRED')

@@ -1,11 +1,12 @@
-import type { FactoryDatabase } from '@nexus/factory-db'
+import type { FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { reminderDue, WAITING, type DeclarationStatus } from '@nexus/factory-domain/compliance/declarations-asked/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { callerFor, runCommand, type CommandCaller } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import type { Clock } from '../../../core/time'
+import { groupToday, onItsDay } from '../../../core/today'
+import { companyDay } from '../../../core/zones'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
 import { reopenInCommand, taskById } from '../../../platform/portal/tasks/store'
@@ -41,23 +42,23 @@ export async function declarationsTick(options: JobOptions): Promise<{ readonly 
   const clock = options.clock ?? substancesClock()
   const settings = { ...substancesSettings(), clock }
   const now = clock.now()
-  const today = businessDate(now)
   const requestId = `declarations-tick-${newId()}`
   let overdue = 0
   let reminded = 0
   for (const tenantId of await activeTenants(options.database)) {
     try {
       const caller = callerFor(options.database, systemContext(tenantId, requestId))
-      const late = await caller.withClient((client) => client.supplierDeclarationRequest.findMany({ where: { status: 'SENT', dueOn: { lt: dayValue(today) } }, select: { id: true }, orderBy: { dueOn: 'asc' }, take: BATCH }))
-      for (const { id } of late) {
+      const days = await caller.withClient((client) => groupToday(client, now))
+      const late = await caller.withClient((client) => client.supplierDeclarationRequest.findMany({ where: { AND: [{ status: 'SENT' }, onItsDay<Prisma.SupplierDeclarationRequestWhereInput>(days, (today) => ({ dueOn: { lt: dayValue(today) } }))] }, select: { id: true, companyId: true }, orderBy: { dueOn: 'asc' }, take: BATCH }))
+      for (const { id, companyId } of late) {
         try {
           const outcome = await substancesGuarded(() =>
             runCommand(
               caller,
-              { name: 'compliance.supplierDeclarations.overdue', idempotencyKey: `declaration-overdue:${id}`, input: { requestId: id, day: today } },
+              { name: 'compliance.supplierDeclarations.overdue', idempotencyKey: `declaration-overdue:${id}`, input: { requestId: id, day: days.of(companyId) } },
               async (tools) => {
                 const row = await tools.tx.supplierDeclarationRequest.findUnique({ where: { id }, select: REQUEST_SELECT })
-                if (!row || row.status !== 'SENT' || dayOf(row.dueOn) >= businessDate(tools.now)) {
+                if (!row || row.status !== 'SENT' || dayOf(row.dueOn) >= (await companyDay(tools.tx, row.companyId, tools.now))) {
                   tools.audit({ action: 'compliance.supplierDeclarations.overdue', recordType: 'SupplierDeclarationRequest', recordId: id, after: { skipped: true } })
                   return false
                 }
@@ -75,14 +76,14 @@ export async function declarationsTick(options: JobOptions): Promise<{ readonly 
         }
       }
       const waiting = await caller.withClient((client) =>
-        client.supplierDeclarationRequest.findMany({ where: { status: { in: ['SENT', 'OVERDUE'] }, channel: 'PORTAL', reminderEveryDays: { not: null } }, select: { id: true, status: true, reminderEveryDays: true, sentAt: true, lastRemindedAt: true }, take: BATCH }),
+        client.supplierDeclarationRequest.findMany({ where: { status: { in: ['SENT', 'OVERDUE'] }, channel: 'PORTAL', reminderEveryDays: { not: null } }, select: { id: true, companyId: true, status: true, reminderEveryDays: true, sentAt: true, lastRemindedAt: true }, take: BATCH }),
       )
       for (const candidate of waiting.filter((row) => reminderDue(row, now))) {
         try {
           const outcome = await substancesGuarded(() =>
             runCommand(
               caller,
-              { name: 'compliance.supplierDeclarations.remind', idempotencyKey: `declaration-remind:${candidate.id}:${today}`, input: { requestId: candidate.id, day: today } },
+              { name: 'compliance.supplierDeclarations.remind', idempotencyKey: `declaration-remind:${candidate.id}:${days.of(candidate.companyId)}`, input: { requestId: candidate.id, day: days.of(candidate.companyId) } },
               async (tools) => {
                 const row = await tools.tx.supplierDeclarationRequest.findUnique({ where: { id: candidate.id }, select: REQUEST_SELECT })
                 const task = row?.partnerTaskId ? await taskById(tools.tx, row.partnerTaskId) : null

@@ -1,5 +1,5 @@
 import { leatherFactsMissing } from '@nexus/factory-domain/product/materials/rules'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { lotStateWords } from '@nexus/factory-domain/inventory/receipts/rules'
 import {
   crViVerdict,
@@ -19,6 +19,7 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { notAcceptedHidesOf } from '../incoming/hold'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { actorOf } from '../../../core/context'
 import { liveAssignment } from '../../../platform/auth/roles/access'
@@ -36,7 +37,8 @@ import { certificateCovering, factsOf, holdNoteOf, lotFor, officeOf, receiptOf, 
  * lot's company and site. Every read runs one query after another on its client.
  */
 
-export const today = (): BusinessDate => businessDate(serverClock.now())
+/** Today at the lot's plant: its tests and its papers are read on that day. */
+export const lotDay = (client: Reader, lot: Pick<LotRow, 'siteId'>): Promise<BusinessDate> => siteDay(client, lot.siteId, serverClock.now())
 
 /** The rule in force for a company (its own, the tenant's, else the default) and where it comes from. */
 export async function ruleFor(client: Reader, tenantId: string, companyId: string | null): Promise<{ rule: EvidenceRule; source: SettingSource }> {
@@ -189,7 +191,7 @@ export async function lotView(client: Reader, lot: LotRow) {
 
 /** The whole quality record of a lot, for the viewer. */
 export async function lotRecord(client: Reader, tenantId: string, lot: LotRow, viewerId: string | null, mayRelease = false) {
-  const day = today()
+  const day = await lotDay(client, lot)
   const { rule, source } = await ruleFor(client, tenantId, lot.companyId)
   const facts = await checklistFactsOf(client, tenantId, lot, day, viewerId)
   // Who took the lot in never releases it. When nobody else here may, the page says so instead of waiting for a person who is not there.
@@ -238,7 +240,7 @@ export async function getLot(caller: CommandCaller, lotId: string) {
 export async function releaseCheck(caller: CommandCaller, lotId: string) {
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId)
-  return caller.withClient(async (client) => ({ lot: { id: lot.id, code: lot.code, qualityStatus: lot.qualityStatus, version: lot.version }, checklist: await checklistOf(client, context.tenantId, lot, today(), context.actorId) }))
+  return caller.withClient(async (client) => ({ lot: { id: lot.id, code: lot.code, qualityStatus: lot.qualityStatus, version: lot.version }, checklist: await checklistOf(client, context.tenantId, lot, await lotDay(client, lot), context.actorId) }))
 }
 
 /** GET /quality/lots/:lotId/results. */
@@ -250,5 +252,5 @@ export async function listResults(caller: CommandCaller, lotId: string) {
 /** GET /quality/lots/:lotId/documents. */
 export async function listDocuments(caller: CommandCaller, lotId: string) {
   const lot = await lotFor(caller, lotId)
-  return caller.withClient(async (client) => ({ documents: await documentsOf(client, lot.id, today()) }))
+  return caller.withClient(async (client) => ({ documents: await documentsOf(client, lot.id, await lotDay(client, lot)) }))
 }

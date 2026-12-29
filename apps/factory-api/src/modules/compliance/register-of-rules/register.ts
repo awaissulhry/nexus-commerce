@@ -10,7 +10,7 @@ import { actorOf } from '../../../core/context'
 import { mayWrite } from '../../product/materials/store'
 import { assertMayKeep, officeOf, rulesClock, rulesGuarded } from './common'
 import type { ChangeView, EntryView } from './contract'
-import { CERTIFICATE_REF, CHANGE_SELECT, changeViews, citing, ENTRY_SELECT, entryViews, stylesCovered, todayOf, visibleCertificates, type EntryRow } from './store'
+import { CERTIFICATE_REF, CHANGE_SELECT, changeViews, citing, ENTRY_SELECT, entryViews, stylesCovered, visibleCertificates, type EntryRow, ruleDay } from './store'
 import { raiseChangeInCommand } from './watch'
 
 /**
@@ -74,7 +74,7 @@ export async function getEntry(request: FastifyRequest, standardId: string) {
         styles: styles.get(certificate.id)?.length ?? 0,
       })),
       supersedes: supersedes.map((other) => ({ id: other.id, label: standardLabel(other.code, other.edition) })),
-      changes: await changeViews(db, changes, todayOf(now), actor), // fix-pr-8
+      changes: await changeViews(db, changes, await ruleDay(db, now), actor), // fix-pr-8
       asOf: toUtcIso(now),
     }
   })
@@ -236,7 +236,7 @@ export async function editEntry(caller: CommandCaller, standardId: string, body:
             newStandardId: supersededById,
             raisedBy: 'REGISTER',
           })
-          raised = (await changeViews(tx, [change], todayOf(now), actorOf(context)))[0]!
+          raised = (await changeViews(tx, [change], await ruleDay(tx, now), actorOf(context)))[0]!
         }
         return { entry: (await entryViews(tx, [row], actorOf(context)))[0]!, raised }
       },

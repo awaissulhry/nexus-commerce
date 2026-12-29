@@ -35,7 +35,14 @@ vi.mock('@nexus/ui/floor', async (original) => {
 vi.mock('../../FloorApp', async () => {
   const { signedInFrame } = await import('../../frame/fixtures')
   const frame = signedInFrame('tile.incident')
+  const { UnsentReports } = await import('./unsent')
+  const silent = async () => ({ ok: false as const, problem: { kind: 'unavailable' as const } })
+  const unsent = new UnsentReports({ send: silent, read: silent, photo: silent, signedOut: () => undefined })
   const store = {
+    unsent,
+    get unsentNow() {
+      return unsent.getSnapshot()
+    },
     api: { get: async (...input: unknown[]) => (world.asked.push(['GET', ...input]), String(input[0]).startsWith('/production/calls/station') ? (world.station ?? { station: null, tiles: [], open: [] }) : {}), request: async (...input: unknown[]) => (world.asked.push(input), {}) },
     me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { id: 'd-1', mode: 'PHONE', station: null }, site: { get emergencyNumber() { return world.site } }, permissions: ['floor.work'] },
     device: null,
@@ -335,5 +342,36 @@ describe('the red button and the place, pressed on the page', () => {
     // Opened by itself later, the help screen is the list again (its effects do not run here: the screen took the call).
     followTaken()
     expect(draw(FloorHelp)).not.toContain('Sent to Seed Red. Not seen yet.')
+  })
+})
+
+describe('a report without a name that waits, opened from the line of another page', () => {
+  const held = async () => {
+    const { useFloor } = await import('../../FloorApp')
+    const { EMPTY_DRAFT } = await import('./model')
+    const { unsent } = useFloor()
+    const draft = { ...EMPTY_DRAFT, kind: 'HAZARD' as const, where: { kind: 'elsewhere' as const }, place: 'Made-up corner', withoutName: true }
+    unsent.add({ id: 'key-1', person: 'w-1', draft, body: { kind: 'HAZARD', place: 'Made-up corner', anonymous: true } as never }, false)
+    unsent.ask('key-1')
+    return unsent
+  }
+
+  it('the page shows it, not an empty form, and says that every page is free now; "Do not send" takes it out of the book', async () => {
+    const unsent = await held()
+    const drawn = draw()
+    for (const words of ['Not sent yet', 'you can go on working on any page', 'If the app is closed, it is lost.', 'Send with my name instead']) expect(drawn, words).toContain(words)
+    await press('Do not send')
+    expect([unsent.getSnapshot().reports, world.pushed]).toEqual([[], ['/floor']])
+  })
+
+  it('with the name instead: it goes into the queue once, with what was written, and never without the name after that', async () => {
+    const unsent = await held()
+    draw()
+    await press('Send with my name instead')
+    expect(world.enqueued).toMatchObject([{ kind: 'safety.incident.report', payload: { kind: 'HAZARD', place: 'Made-up corner' } }])
+    expect(JSON.stringify(world.enqueued)).not.toContain('anonymous')
+    expect(unsent.of('key-1')).toBeNull()
+    await press('Send with my name instead')
+    expect(world.enqueued).toHaveLength(1)
   })
 })

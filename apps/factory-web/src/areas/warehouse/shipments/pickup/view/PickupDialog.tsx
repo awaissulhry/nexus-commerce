@@ -7,6 +7,7 @@ import { DateTimeField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { typedPlain, typedShown } from '../../../../../lib/i18n/typed-decimal'
 import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayInstant, type Words } from '../../queue/shared/depth'
@@ -38,6 +39,7 @@ export function PickupDialog({ model, actions }: { model: PickupDialogModel; act
 
 function Dialog({ model, actions }: { model: PickupDialogModel; actions?: PickupDialogActions }) {
   const t = useT(DISPATCH_NS)
+  const locale = useLocale()
   const say = (value: Words | null | undefined) => (value ? t(value.key, value.params) : null)
   const close = () => actions?.onClose?.()
   if (model.draft.state !== 'ready' || !model.form) {
@@ -82,7 +84,7 @@ function Dialog({ model, actions }: { model: PickupDialogModel; actions?: Pickup
         </Field>
         {form.via === 'SENDCLOUD' ? (
           <Field label={t('pickup.weight')} hint={draft.weightKg === null && draft.shipments.length > 0 ? t('pickup.weightUnknown') : t('pickup.weightHint')} error={shown('weightKg')}>
-            <Input value={form.weightKg} inputMode="decimal" maxLength={9} onChange={(event) => actions?.onForm?.({ weightKg: event.target.value.replace(',', '.') })} />
+            <Input value={typedShown(form.weightKg, locale)} inputMode="decimal" maxLength={9} onChange={(event) => actions?.onForm?.({ weightKg: typedPlain(event.target.value) })} />
           </Field>
         ) : (
           <Field label={t('pickup.reference')} hint={t('pickup.referenceHint')} error={shown('reference')}>

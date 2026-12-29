@@ -1,5 +1,5 @@
 import { boxesNamedFor, type ReaderLocale } from '../../../platform/portal/product-name'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { addressLine, afterPicks, waysOf } from '@nexus/factory-domain/shipping-packages/answers'
 import { differenceOf, type PictureHeader } from '@nexus/factory-domain/shipping-packages/picture'
@@ -22,6 +22,7 @@ import { customerPieces, pieceNames, type CustomerPieces, type PieceOf } from '.
 import { freeFor, orderAfter, outlookOf, type LineOutlook } from './propose'
 import { lastPayerOf, payerOpenOf, ruleOf } from './rule'
 import { agreedOf, boxesOfPackages, dayOf, inBoxes, lineFacts, standing, stageOfPackage, stepsOf, type BoxRow, type PackageRow, type Reader, type StepRow } from './store'
+import { groupToday, type GroupToday } from '../../../core/today'
 
 /**
  * The three faces of a package. Each is made from the same facts, read once for a list: the package, its shipments, its steps, the
@@ -46,8 +47,9 @@ export async function factsOf(db: Reader, packs: readonly PackageRow[], now: Dat
   const pieces = new Map<string, CustomerPieces>()
   const rules = new Map<string, PackageRule>()
   const out = new Map<string, PackageFacts>()
-  const today = businessDate(now)
+  const clock = await groupToday(db, now)
   for (const pack of packs) {
+    const today = clock.of(pack.companyId)
     const place = `${pack.companyId}|${pack.partyId}`
     if (!pieces.has(place)) {
       pieces.set(place, await customerPieces(db, { companyId: pack.companyId, partyId: pack.partyId }))
@@ -304,7 +306,7 @@ export interface OfficeFacts {
   readonly mayAnswer: (pack: PackageRow) => boolean
   /** The packages nobody said who pays the transport of, with what the office said last for that customer. */
   readonly payerAsk: ReadonlyMap<string, { readonly last: PayerChoice | null }>
-  readonly today: BusinessDate
+  readonly clock: GroupToday
 }
 
 export async function officeFacts(db: Reader, facts: ReadonlyMap<string, PackageFacts>, mayAnswer: (pack: PackageRow) => boolean, mayReceive: Extract<BoxReader, { door: 'office' }>['mayReceive'], me: string, now: Date, extraLines: readonly string[] = []): Promise<OfficeFacts> {
@@ -354,7 +356,7 @@ export async function officeFacts(db: Reader, facts: ReadonlyMap<string, Package
     packers: await packersOf(db, [...facts.values()].flatMap((fact) => fact.boxes), { userId: me, workerId: null }, now),
     mayAnswer,
     payerAsk: await payerAsks(db, [...facts.values()]),
-    today: businessDate(now),
+    clock: await groupToday(db, now),
   }
 }
 
@@ -541,7 +543,7 @@ function warningsOf(fact: PackageFacts, own: OfficeFacts, lines: readonly Packag
     if (!best?.instead) continue
     const from = pieces.byKey.get(pieceKey(best.instead))
     // Pieces that order was to have within days go somewhere else.
-    if (from?.readyOn && daysAfter(from.readyOn, own.today) <= SOON_DAYS) out.push({ code: 'ORDER_LATE', order: { id: from.orderId, number: from.orderNumber }, value: from.readyOn })
+    if (from?.readyOn && daysAfter(from.readyOn, own.clock.of(pack.companyId)) <= SOON_DAYS) out.push({ code: 'ORDER_LATE', order: { id: from.orderId, number: from.orderNumber }, value: from.readyOn })
   }
   const factory = lines.filter((line) => line.place === 'FACTORY')
   const sites = new Set(factory.flatMap((line) => (own.sites.get(line.salesOrderLineId) ?? []).slice(0, 1)))

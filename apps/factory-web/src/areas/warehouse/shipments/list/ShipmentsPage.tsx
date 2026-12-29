@@ -41,6 +41,7 @@ import { depthAbilitiesOf, DEPTH_NS } from '../queue/shared/depth'
 import { useShipmentsDepth } from '../queue/use-queue'
 // B-W2b-412
 import { useDispatch } from '../end-of-day/use-dispatch'
+import { plantTimeZone } from '../../../../lib/i18n/clock'
 
 /** The open shipments the ship-today queue reads at once (its cards, tiles and rows). */
 const QUEUE_LIMIT = 200
@@ -240,7 +241,7 @@ function ShipmentsContainer() {
   // ---- the model ---------------------------------------------------------------------------------------------------------
 
   const cutOffs = useMemo(() => cutOffsBySite(sites), [sites])
-  const cards = queue.items ? cutOffCards(queue.items, cutOffs, today) : null
+  const cards = queue.items ? cutOffCards(queue.items, cutOffs, today, plantTimeZone()) : null
   const shown = list.items
   const model: ShipmentsListModel = {
     prefix,

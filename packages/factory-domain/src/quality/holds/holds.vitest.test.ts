@@ -57,7 +57,7 @@ describe('placing a hold (QHS-074)', () => {
   it('previews and refuses in words', () => {
     expect(holdPreviewWords('Lot', 3, '412.0000 DM2')).toBe('Blocks issuing and cutting of 3 lots (412.0000 DM2).')
     expect(holdPreviewWords('WorkOrder', 1, '30 garments')).toBe('Blocks issuing, cutting, scanning, releasing, packing and shipping of 1 work order (30 garments).')
-    expect(blockedWords({ holdId: 'h', subjectType: 'Bundle', label: 'B-0001', reason: 'Quality check', placedAt: '2026-11-21T09:10:00.000Z' }, 'it is not scanned')).toBe(
+    expect(blockedWords({ holdId: 'h', subjectType: 'Bundle', label: 'B-0001', reason: 'Quality check', placedOn: '2026-11-21' }, 'it is not scanned')).toBe(
       'Bundle B-0001 is on hold (Quality check, since 21 Nov 2026): it is not scanned until quality releases the hold.',
     )
     expect(workOrderOnHoldWords('WO-0142', 'Quality check: wrong lot', 'its bundles are not scanned')).toBe('Work order WO-0142 is on hold (Quality check: wrong lot): its bundles are not scanned until the hold is lifted.')

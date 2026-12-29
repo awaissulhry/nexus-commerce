@@ -1,13 +1,12 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import type { DefectClass } from '@nexus/factory-domain/quality/defects/rules'
 import { QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
 import type { NcrStage } from '@nexus/factory-domain/quality/ncr/rules'
 import { NCR_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
-import { serverClock } from '../../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { NCR_FACTS, ncrCustomersOf, ncrListWhere } from '../wall'
+import { type GroupToday, onItsClock } from '../../../core/today'
 
 type Where = Prisma.NonconformanceWhereInput
 
@@ -15,9 +14,8 @@ type Where = Prisma.NonconformanceWhereInput
  * N33 — the filter bar of Nonconformances: the where its list, its board, its tiles and its file share. The customers asked go to the wall
  * (`ncrListWhere`), which reads whose work each NCR is about.
  */
-export function ncrBar(actor: Actor, term: string | undefined): { readonly where: Where; readonly customers: readonly string[] | undefined } {
+export function ncrBar(actor: Actor, term: string | undefined, /** Each report on the clock of its plant. */ clock: GroupToday): { readonly where: Where; readonly customers: readonly string[] | undefined } {
   const asks = asksOf(actor, NCR_FILTERS, term)
-  const today = businessDate(serverClock.now())
   return {
     customers: choiceOf(asks, 'customer'),
     where: filterWhere<typeof NCR_FILTERS, Where>(NCR_FILTERS, asks, {
@@ -28,8 +26,8 @@ export function ncrBar(actor: Actor, term: string | undefined): { readonly where
       product: ({ values }) => ({ styleId: { in: [...values] } }),
       defect: ({ values }) => ({ defectCodeId: { in: [...values] } }),
       owner: ({ values }) => ({ ownerId: { in: [...values] } }),
-      due: (ask) => dayWhere<Where>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (containmentDueAt) => ({ containmentDueAt }), open: { stage: 'OPEN' } }),
-      found: (ask) => dayWhere<Where>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (foundOn) => (foundOn ? { foundOn } : { id: { in: [] } }) }),
+      due: (ask) => onItsClock<Where>(clock, (today, zone) => dayWhere<Where>(ask, { today, zone, column: (containmentDueAt) => ({ containmentDueAt }), open: { stage: 'OPEN' } })),
+      found: (ask) => onItsClock<Where>(clock, (today, zone) => dayWhere<Where>(ask, { today, zone, column: (foundOn) => (foundOn ? { foundOn } : { id: { in: [] } }) })),
       site: ({ values }) => ({ siteId: { in: [...values] } }),
     }),
   }

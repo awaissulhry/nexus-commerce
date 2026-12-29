@@ -22,9 +22,10 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { ROSTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { dayToSay, type GroupToday, onItsDay, sitesToday } from '../../../core/today'
 import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { ownerKey, workingCalendarsFor } from '../../../platform/calendars/service'
-import { actorIdOf, dateOf, may, officeOf, refuse, scopeOf, todayOf, wallOf } from '../employees/access'
+import { actorIdOf, dateOf, may, officeOf, refuse, scopeOf, wallOf } from '../employees/access'
 import { absencesFor, ATTENDANCE_CLOSED_WORDS, type Absences } from './attendance'
 import { blocking, rosterCheck, type WarningOut } from './checks'
 import type { AssignBody, CopyBody, ShiftSet } from './contract'
@@ -70,10 +71,10 @@ function rangeIssue(from: BusinessDate, to: BusinessDate, where: 'querystring' |
 // ---- who may plan whom -------------------------------------------------------------------------------------------------
 
 /** The people of the teams the caller leads today (their account's employee record is the team's lead). */
-async function ledPeople(client: Client, context: OfficeContext, today: BusinessDate): Promise<Set<string>> {
+async function ledPeople(client: Client, context: OfficeContext, clock: GroupToday): Promise<Set<string>> {
   const me = await client.employee.findMany({ where: { userId: context.actorId, status: 'ACTIVE' }, select: { id: true } })
   if (me.length === 0) return new Set()
-  const current = { since: { lte: dateOf(today) }, OR: [{ until: null }, { until: { gte: dateOf(today) } }] }
+  const current = onItsDay<Prisma.TeamMemberWhereInput>(clock, (today) => ({ since: { lte: dateOf(today) }, OR: [{ until: null }, { until: { gte: dateOf(today) } }] }))
   const led = await client.teamMember.findMany({ where: { employeeId: { in: me.map((row) => row.id) }, isLead: true, ...current }, select: { teamId: true } })
   if (led.length === 0) return new Set()
   const members = await client.teamMember.findMany({ where: { teamId: { in: led.map((row) => row.teamId) }, ...current }, select: { employeeId: true } })
@@ -81,8 +82,8 @@ async function ledPeople(client: Client, context: OfficeContext, today: Business
 }
 
 /** Whether the caller may plan a person's roster: every roster in reach, or a team they lead. */
-async function editRights(client: Client, context: OfficeContext, today: BusinessDate): Promise<(person: PlannedPerson) => boolean> {
-  const led = await ledPeople(client, context, today)
+async function editRights(client: Client, context: OfficeContext, clock: GroupToday): Promise<(person: PlannedPerson) => boolean> {
+  const led = await ledPeople(client, context, clock)
   return (person) => may(context, PEOPLE_SHIFTS_MANAGE, person) || (may(context, PEOPLE_SHIFTS_TEAM, person) && led.has(person.id))
 }
 
@@ -103,8 +104,8 @@ interface Selection {
 export const rosterWall = (actor: Actor): Prisma.EmployeeWhereInput => wallOf(actor, PEOPLE_SHIFTS_VIEW) as Prisma.EmployeeWhereInput
 
 /** The people a roster shows: employed some day of the range, at the sites in reach, by site, line, team, ids or the filter bar. Copy and Publish mean the same people. */
-async function selectPeople(client: Client, context: OfficeContext, selection: Selection, today: BusinessDate): Promise<PlannedPerson[]> {
-  const current = { since: { lte: dateOf(today) }, OR: [{ until: null }, { until: { gte: dateOf(today) } }] }
+async function selectPeople(client: Client, context: OfficeContext, selection: Selection, clock: GroupToday): Promise<PlannedPerson[]> {
+  const current = onItsDay<Prisma.TeamMemberWhereInput>(clock, (today) => ({ since: { lte: dateOf(today) }, OR: [{ until: null }, { until: { gte: dateOf(today) } }] }))
   const actor = actorOf(context)
   const onLines = (lines: readonly string[]): Prisma.EmployeeWhereInput => ({ OR: [{ homeLineId: { in: [...lines] } }, { teamMemberships: { some: { ...current, team: { lineId: { in: [...lines] } } } } }] })
   const bar = filterWhere<typeof ROSTER_FILTERS, Prisma.EmployeeWhereInput>(ROSTER_FILTERS, asksOf(actor, ROSTER_FILTERS, selection.f), {
@@ -133,10 +134,10 @@ interface TeamOf {
   readonly isLead: boolean
 }
 
-async function teamsOf(client: Client, ids: readonly string[], today: BusinessDate): Promise<Map<string, TeamOf>> {
+async function teamsOf(client: Client, ids: readonly string[], clock: GroupToday): Promise<Map<string, TeamOf>> {
   if (ids.length === 0) return new Map()
   const rows = await client.teamMember.findMany({
-    where: { employeeId: { in: [...ids] }, since: { lte: dateOf(today) }, OR: [{ until: null }, { until: { gte: dateOf(today) } }] },
+    where: { AND: [{ employeeId: { in: [...ids] } }, onItsDay<Prisma.TeamMemberWhereInput>(clock, (today) => ({ since: { lte: dateOf(today) }, OR: [{ until: null }, { until: { gte: dateOf(today) } }] }))] },
     select: { employeeId: true, isLead: true, team: { select: { id: true, code: true, name: true, lineId: true } } },
     orderBy: [{ since: 'desc' }],
   })
@@ -205,19 +206,19 @@ export interface RosterQuery {
 export async function readRoster(caller: CommandCaller, query: RosterQuery, now: Date = new Date()) {
   const context = officeOf(caller)
   rangeIssue(query.from, query.to, 'querystring')
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
+    const clock = await sitesToday(client, now)
     if (query.siteId) {
       const site = await client.site.findUnique({ where: { id: query.siteId }, select: { companyId: true } })
       if (!site || !may(context, PEOPLE_SHIFTS_VIEW, { companyId: site.companyId, siteId: query.siteId })) throw new NotFoundError('Site not found.')
     }
-    const people = await selectPeople(client, context, query, today)
+    const people = await selectPeople(client, context, query, clock)
     const ids = people.map((person) => person.id)
-    const teams = await teamsOf(client, ids, today)
+    const teams = await teamsOf(client, ids, clock)
     const check = await rosterCheck(client, people, { from: query.from, to: query.to })
     const absences = await absencesFor(client, people, { from: query.from, to: query.to })
     const agreed = await agreedCounts(client, check.planning)
-    const canEdit = await editRights(client, context, today)
+    const canEdit = await editRights(client, context, clock)
     const siteIds = [...new Set([...(query.siteId ? [query.siteId] : []), ...people.map((person) => person.siteId)])]
     const sites = siteIds.length === 0 ? [] : await client.site.findMany({ where: { id: { in: siteIds } }, select: { id: true, code: true, name: true, companyId: true, timezone: true }, orderBy: { code: 'asc' } })
     const lineIds = [...new Set([...people.map((person) => person.homeLineId), ...[...teams.values()].map((entry) => entry.team.lineId)].filter((value): value is string => value !== null))]
@@ -270,7 +271,7 @@ export async function readRoster(caller: CommandCaller, query: RosterQuery, now:
     return {
       from: query.from,
       to: query.to,
-      today,
+      today: dayToSay(clock, query.siteId),
       sites: sites.map((site) => {
         const calendar = calendars.get(ownerKey({ scope: 'SITE', id: site.id }))?.calendar
         const shown = absences.shown.get(site.id) ?? false
@@ -471,11 +472,11 @@ export interface CellsBody {
 }
 
 /** The people a write names, each readable by the caller (else 404) and plannable (else 403 in words). */
-async function writablePeople(client: Client, context: OfficeContext, ids: readonly string[], today: BusinessDate): Promise<Map<string, PlannedPerson>> {
+async function writablePeople(client: Client, context: OfficeContext, ids: readonly string[], clock: GroupToday): Promise<Map<string, PlannedPerson>> {
   const unique = [...new Set(ids)]
   const people = await peopleFacts(client, { AND: [scopeOf(context, PEOPLE_SHIFTS_VIEW) as Prisma.EmployeeWhereInput, { id: { in: unique } }] })
   if (people.length !== unique.length) throw new NotFoundError('Employee not found.')
-  const canEdit = await editRights(client, context, today)
+  const canEdit = await editRights(client, context, clock)
   const refused = people.filter((person) => !canEdit(person))
   if (refused.length > 0) throw new ForbiddenError(`${VIEW_WORDS} (${refused.map(fullName).join(', ')})`)
   return new Map(people.map((person) => [person.id, person]))
@@ -490,10 +491,10 @@ export async function writeCells(caller: CommandCaller, body: CellsBody, idempot
     if (seen.has(key)) throw new ValidationError('A cell is named twice.', [{ path: `body/cells/${index}`, message: 'Each person and day once.' }])
     seen.add(key)
   })
-  const today = todayOf(now)
   const { result } = await command(caller, { name: 'people.setRosterCells', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
-    const people = await writablePeople(tx, context, body.cells.map((cell) => cell.employeeId), today)
+    const clock = await sitesToday(tx, now)
+    const people = await writablePeople(tx, context, body.cells.map((cell) => cell.employeeId), clock)
     const patterns = await usablePatterns(tx, body.cells.flatMap((cell) => (cell.set?.kind === 'WORK' && cell.set.patternId ? [cell.set.patternId] : [])), [...new Set([...people.values()].map((person) => person.companyId))])
     const changes: Change[] = body.cells.map((cell, index) => {
       const person = people.get(cell.employeeId)!
@@ -560,12 +561,12 @@ async function previewOf(client: Client, plan: Plan) {
   }
 }
 
-async function assignPlan(client: Client, context: OfficeContext, body: AssignBody, today: BusinessDate): Promise<Plan> {
+async function assignPlan(client: Client, context: OfficeContext, body: AssignBody, clock: GroupToday): Promise<Plan> {
   rangeIssue(body.from, body.to, 'body')
   const unique = [...new Set(body.employeeIds)]
   const people = await peopleFacts(client, { AND: [scopeOf(context, PEOPLE_SHIFTS_VIEW) as Prisma.EmployeeWhereInput, { id: { in: unique } }] })
   if (people.length !== unique.length) throw new NotFoundError('Employee not found.')
-  const canEdit = await editRights(client, context, today)
+  const canEdit = await editRights(client, context, clock)
   const patterns = await usablePatterns(client, body.set?.kind === 'WORK' && body.set.patternId ? [body.set.patternId] : [], [...new Set(people.map((person) => person.companyId))])
   const window = { from: body.from, to: body.to }
   const before = await planningFor(client, people, window)
@@ -607,14 +608,14 @@ async function assignPlan(client: Client, context: OfficeContext, body: AssignBo
 /** POST /people/shifts/roster/assign/preview: the cells that would change (ReviewChangesModal), the days left and the new warnings. */
 export async function previewAssign(caller: CommandCaller, body: AssignBody, now: Date = new Date()) {
   const context = officeOf(caller)
-  return caller.withClient(async (client) => previewOf(client, await assignPlan(client, context, body, todayOf(now))))
+  return caller.withClient(async (client) => previewOf(client, await assignPlan(client, context, body, await sitesToday(client, now))))
 }
 
 /** POST /people/shifts/roster/assign: the preview's changes, in one command. */
 export async function applyAssign(caller: CommandCaller, body: AssignBody, idempotencyKey?: string, now: Date = new Date()) {
   const context = officeOf(caller)
   const { result } = await command(caller, { name: 'people.assignShifts', idempotencyKey, input: body }, async (tools) => {
-    const plan = await assignPlan(tools.tx, context, body, todayOf(now))
+    const plan = await assignPlan(tools.tx, context, body, await sitesToday(tools.tx, now))
     const refused = plan.skipped.filter((entry) => entry.why === 'NO_EDIT')
     if (refused.length > 0) throw new ForbiddenError(`${VIEW_WORDS} (${[...new Set(refused.map((entry) => fullName(entry.person)))].join(', ')})`)
     const applied = await applyChanges(tools, plan.changes, 'ASSIGNED')
@@ -623,14 +624,14 @@ export async function applyAssign(caller: CommandCaller, body: AssignBody, idemp
   return result
 }
 
-async function copyPlan(client: Client, context: OfficeContext, body: CopyBody, today: BusinessDate): Promise<Plan> {
+async function copyPlan(client: Client, context: OfficeContext, body: CopyBody, clock: GroupToday): Promise<Plan> {
   if (isoWeekday(body.week) !== 1) throw new ValidationError('A week starts on a Monday.', [{ path: 'body/week', message: 'Pick the Monday of the week to fill.' }])
   const site = await client.site.findUnique({ where: { id: body.siteId }, select: { companyId: true } })
   if (!site || !may(context, PEOPLE_SHIFTS_VIEW, { companyId: site.companyId, siteId: body.siteId })) throw new NotFoundError('Site not found.')
   const source = { from: plusDays(body.week, -7), to: plusDays(body.week, -1) }
   const window = { from: source.from, to: plusDays(body.week, 6) }
-  const people = await selectPeople(client, context, { siteId: body.siteId, lineId: body.lineId, teamId: body.teamId, f: body.f, employeeIds: body.employeeIds, from: window.from, to: window.to }, today)
-  const canEdit = await editRights(client, context, today)
+  const people = await selectPeople(client, context, { siteId: body.siteId, lineId: body.lineId, teamId: body.teamId, f: body.f, employeeIds: body.employeeIds, from: window.from, to: window.to }, clock)
+  const canEdit = await editRights(client, context, clock)
   const before = await planningFor(client, people, window)
   const absences = await absencesFor(client, people, { from: body.week, to: window.to })
   // A copied shift keeps its pattern only while the pattern may still be used (an archived one: the window, typed).
@@ -676,14 +677,14 @@ async function copyPlan(client: Client, context: OfficeContext, body: CopyBody, 
 /** POST /people/shifts/roster/copy-week/preview. */
 export async function previewCopyWeek(caller: CommandCaller, body: CopyBody, now: Date = new Date()) {
   const context = officeOf(caller)
-  return caller.withClient(async (client) => previewOf(client, await copyPlan(client, context, body, todayOf(now))))
+  return caller.withClient(async (client) => previewOf(client, await copyPlan(client, context, body, await sitesToday(client, now))))
 }
 
 /** POST /people/shifts/roster/copy-week: last week's cells onto the week, in one command (the people the caller may plan). */
 export async function applyCopyWeek(caller: CommandCaller, body: CopyBody, idempotencyKey?: string, now: Date = new Date()) {
   const context = officeOf(caller)
   const { result } = await command(caller, { name: 'people.copyRosterWeek', idempotencyKey, input: body }, async (tools) => {
-    const plan = await copyPlan(tools.tx, context, body, todayOf(now))
+    const plan = await copyPlan(tools.tx, context, body, await sitesToday(tools.tx, now))
     if (plan.changes.length === 0 && plan.skipped.some((entry) => entry.why === 'NO_EDIT')) throw new ForbiddenError(VIEW_WORDS)
     const applied = await applyChanges(tools, plan.changes, 'COPIED')
     return { changed: applied.written, people: applied.people, skipped: plan.skipped.length, warnings: applied.warnings }
@@ -701,14 +702,14 @@ export interface PublishBody extends Selection {
 export async function publishRoster(caller: CommandCaller, body: PublishBody, idempotencyKey?: string, now: Date = new Date()) {
   const context = officeOf(caller)
   rangeIssue(body.from, body.to, 'body')
-  const today = todayOf(now)
   const { result } = await command(caller, { name: 'people.publishRoster', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
+    const clock = await sitesToday(tx, now)
     const tenantId = (tools.context as { readonly tenantId: string }).tenantId
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: { companyId: true } })
     if (!site || !may(context, PEOPLE_SHIFTS_VIEW, { companyId: site.companyId, siteId: body.siteId })) throw new NotFoundError('Site not found.')
-    const selected = await selectPeople(tx, context, body, today)
-    const canEdit = await editRights(tx, context, today)
+    const selected = await selectPeople(tx, context, body, clock)
+    const canEdit = await editRights(tx, context, clock)
     const people = selected.filter(canEdit)
     if (people.length === 0) throw new ForbiddenError(VIEW_WORDS)
     await lockPeople(tx, tenantId, people.map((person) => person.id))

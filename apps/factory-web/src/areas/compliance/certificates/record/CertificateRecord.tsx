@@ -40,7 +40,7 @@ import {
   lapseSummary,
   tabOf,
   threadPartyOf,
-  todayInRome,
+  todayHere,
   type CertificateDraft,
   type CheckModel,
   type CoverageDraft,
@@ -112,7 +112,7 @@ function CertificateRecordContainer({ certificateId }: { certificateId: string }
   const companies = useMemo(() => session.companies.map((company) => ({ id: company.id, name: company.name })), [session.companies])
   // B-TH-267: every old ?tab= lands on its merged tab (files → body, activity → coverage with the thread open).
   const tab = tabOf(params?.get('tab'))
-  const today = useMemo(() => todayInRome(), [])
+  const today = useMemo(() => todayHere(), [])
   const locale = useLocale()
   const t = useT('certificates')
   const [detail, setDetail] = useState<Read<CertificateDetail>>(reading())

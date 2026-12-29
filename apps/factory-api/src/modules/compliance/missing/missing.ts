@@ -2,13 +2,14 @@ import type { Prisma } from '@nexus/factory-db'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { isPaper, neededOn, PAPER_KEEPER, paperActs, urgencyOf, type MissingPaper } from '@nexus/factory-domain/compliance/missing/rules'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { ownDay } from '../../../core/today'
 import { styleCompliance } from '../../product/compliance/read'
 import { workOrderWhere } from '../../production/work-orders/scope'
 import { officeOf } from '../declarations/common'
@@ -40,7 +41,7 @@ export async function missingPapers(caller: CommandCaller, query: { readonly sty
   const context = officeOf(caller)
   const actor = actorOf(context)
   const now = new Date()
-  const today = businessDate(now)
+  const today = await caller.withClient((db) => ownDay(db, null, now))
   const demand = await caller.withClient(async (db) => {
     if (query.styleIds) return { lines: [], workOrders: [] }
     const reach = scopeWhere(actor, CERTIFICATES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput

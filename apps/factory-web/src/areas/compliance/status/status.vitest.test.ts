@@ -14,7 +14,7 @@ import {
   cellWalk,
   defaultOverrideDay,
   EMPTY_ADDRESS,
-  endOfRomeDay,
+  endOfDay,
   feedCsvRows,
   feedQueryOf,
   firstCellOf,
@@ -30,7 +30,7 @@ import {
   overrideRefusalKey,
   overrideSendHeld,
   printAddress,
-  romeDay,
+  dayHere,
   statusAddressOf,
   statusAddressText,
   statusCan,
@@ -176,9 +176,9 @@ describe('gate refusals and the override', () => {
   })
   it('the last day: the end of that day in Rome, never later than the requirement allows', () => {
     const now = new Date('2026-11-10T09:42:00.000Z')
-    expect(romeDay(now)).toBe('2026-11-10')
-    expect(endOfRomeDay('2026-11-11').toISOString()).toBe('2026-11-11T22:59:59.000Z')
-    expect(endOfRomeDay('2026-07-01').toISOString()).toBe('2026-07-01T21:59:59.000Z')
+    expect(dayHere(now)).toBe('2026-11-10')
+    expect(endOfDay('2026-11-11').toISOString()).toBe('2026-11-11T22:59:59.000Z')
+    expect(endOfDay('2026-07-01').toISOString()).toBe('2026-07-01T21:59:59.000Z')
     expect(untilOf('2026-11-11', now, 3).toISOString()).toBe('2026-11-11T22:59:59.000Z')
     expect(untilOf('2026-11-13', now, 3).toISOString()).toBe('2026-11-13T09:42:00.000Z')
     expect(defaultOverrideDay(now, 3)).toBe('2026-11-11')

@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { problemKey } from '../../../quality/_shared/model'
 import { getActions, getBoard, getExpiries, getFeed, type Actions, type Board, type Expiries, type Feed } from '../api'
-import { boardQueryOf, romeDay, statusAddressOf, statusAddressText, statusCan } from '../model'
+import { boardQueryOf, dayHere, statusAddressOf, statusAddressText, statusCan } from '../model'
 import { StatusPrintView } from './view/StatusPrintView'
 
 interface PrintRead {
@@ -64,7 +64,7 @@ export function StatusPrint() {
         company: session.company?.name ?? '',
         can: can.view,
         address,
-        today: romeDay(new Date(at)),
+        today: dayHere(new Date(at)),
         back: `${pathname.replace(/\/print\/?$/, '')}${statusAddressText(address)}`,
         ...read,
       }}

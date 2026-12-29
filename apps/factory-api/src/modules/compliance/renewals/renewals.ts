@@ -26,11 +26,12 @@ import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissi
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { dayToSay, groupToday, ownDay } from '../../../core/today'
 import { clearInCommand } from '../../../platform/alerts/raise'
 import { lockKind, placeNames, RULE_COLUMNS, tenantIdOf } from '../../../platform/alerts/store'
 import { accessOf, createTask, TASK_COLUMNS } from '../../../platform/tasks/tasks'
 import { cancelTimersOfRecord } from '../../../platform/timers/service'
-import { CERTIFICATE_SCOPE, certificateCommand, certificatesClock, coverageWall, dayOf, mayManage, officeOf, readCertificate, todayOf } from '../certificates/certificates'
+import { CERTIFICATE_SCOPE, certificateCommand, certificatesClock, coverageWall, dayOf, mayManage, officeOf, readCertificate } from '../certificates/certificates'
 import type { RenewalsView } from './contract'
 
 /**
@@ -160,9 +161,11 @@ async function namesOf(db: Reader, ids: Iterable<string | null | undefined>): Pr
 }
 
 /** The Renewals tab, read with this client as this person. */
-export async function renewalsView(db: Reader, actor: Actor, personId: string, certificateId: string, today: BusinessDate): Promise<RenewalsView> {
+export async function renewalsView(db: Reader, actor: Actor, personId: string, certificateId: string, now: Date): Promise<RenewalsView> {
   const row = await db.certificate.findUniqueOrThrow({ where: { id: certificateId }, select: { ...RENEWAL_SELECT, successor: { select: REF_SELECT }, renews: { select: REF_SELECT } } })
   const validTo = dayOf(row.validTo)
+  const days = await groupToday(db, now)
+  const today = dayToSay(days, row.companyId)
   const scope = { companyId: row.companyId, partyId: row.holderPartyId }
   const window = renewalWindowOf(validTo)
 
@@ -191,7 +194,7 @@ export async function renewalsView(db: Reader, actor: Actor, personId: string, c
       builtIn: rule.builtIn,
       severity: rule.severity,
       recipientRole: rule.recipientRoleId ? { id: rule.recipientRoleId, name: roles.get(rule.recipientRoleId) ?? '' } : null,
-      fireOn: timer && timer.status !== 'CANCELLED' ? businessDate(timer.fireAt) : stageDay(validTo, threshold.daysBefore),
+      fireOn: timer && timer.status !== 'CANCELLED' ? businessDate(timer.fireAt, days.zone(row.companyId)) : stageDay(validTo, threshold.daysBefore),
       timer: timer ? { id: timer.id, status: timer.status, fireAt: toUtcIso(timer.fireAt), firedAt: timer.firedAt ? toUtcIso(timer.firedAt) : null, cancelReason: timer.cancelReason } : null,
       alert: alert ? { id: alert.id, state: alert.state, raisedAt: toUtcIso(alert.raisedAt), resolvedAt: alert.resolvedAt ? toUtcIso(alert.resolvedAt) : null, occurrence: alert.occurrence, told } : null,
     })
@@ -302,7 +305,7 @@ export async function renewalsView(db: Reader, actor: Actor, personId: string, c
 export async function getRenewals(caller: CommandCaller, certificateId: string): Promise<RenewalsView> {
   const context = officeContextOf(caller)
   await readCertificate(caller, certificateId)
-  return caller.withClient((db) => renewalsView(db, actorOf(context), context.actorId, certificateId, todayOf()))
+  return caller.withClient((db) => renewalsView(db, actorOf(context), context.actorId, certificateId, certificatesClock().now()))
 }
 
 const answer = async (caller: CommandCaller, certificateId: string) => ({ renewals: await getRenewals(caller, certificateId) })
@@ -428,7 +431,7 @@ export async function recordApplication(caller: CommandCaller, certificateId: st
       const { tx, now } = tools
       const locked = await lockedRow(tx, certificateId)
       const facts = renewalFacts(locked)
-      refuse(appliedRefusal(facts, body.appliedOn, todayOf(certificatesClock())))
+      refuse(appliedRefusal(facts, body.appliedOn, await ownDay(tx, locked.companyId, certificatesClock().now())))
       const renewal = await openRenewalIn(tools, locked)
       refuse(alreadyAppliedRefusal(locked, renewal.appliedOn ? dayOf(renewal.appliedOn) : null))
       const window = { opens: dayOf(renewal.windowOpensOn), closes: dayOf(renewal.windowClosesOn) }

@@ -2,7 +2,7 @@ import { DECLARATIONS_CHECK } from '@nexus/factory-domain/compliance/declaration
 import { checkRefusal, contentOf, LANGUAGE, stateMoveRefusal, translationRefusal, type TranslationState } from '@nexus/factory-domain/compliance/declarations/rules'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
-import { assertMayWriteDocument, declarationsCommand, DOCUMENT_SELECT, officeOf, readVisibleDocument, refused, todayOf } from './common'
+import { assertMayWriteDocument, declarationsCommand, DOCUMENT_SELECT, officeOf, readVisibleDocument, refused, declarationDay } from './common'
 import { readPhraseBook } from './facts'
 import { insertTranslation, lockStyleDeclarations, planTranslations, recompose, writableDraft } from './generate'
 import { detailAfter } from './read'
@@ -32,7 +32,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
   const prepared = await caller.withClient(async (db) => {
     const row = await writableDraft(db, context, documentId)
     if (row.translationOfId !== null) throw refused('invalid_state', { code: 'TRANSLATION', message: 'This is a translation: translate the original.' })
-    const fresh = await recompose(db, row, todayOf())
+    const fresh = await recompose(db, row, await declarationDay(db, row.companyId))
     // The library of every language asked (recompose read only the original's).
     const book = await readPhraseBook(db, row.companyId, body.languages)
     return { row, fresh, plans: planTranslations({ facts: fresh.read.facts, book }, body.languages, contentOf(row.content).points) }

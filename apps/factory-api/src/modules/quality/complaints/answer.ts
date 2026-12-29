@@ -27,6 +27,7 @@ import { COMPLAINT_RECORD, type ChangedField, type ComplaintStatus, type HeldCod
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companyZone } from '../../../core/zones'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
@@ -179,15 +180,16 @@ async function letterInputOf(db: Reader, row: ComplaintRow, company: CompanyLega
   const contact = row.contactId ? await db.partyContact.findUnique({ where: { id: row.contactId }, select: { name: true } }) : null
   const files = row.answerFileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: row.answerFileIds } }, select: { id: true, originalName: true } })
   const names = new Map(files.map((file) => [file.id, file.originalName]))
+  const zone = await companyZone(db, row.companyId)
   return {
     language,
-    date: businessDate(serverClock.now()),
+    date: businessDate(serverClock.now(), zone),
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
     // The letter is the customer's: their own number of the complaint, never the office's series.
     number: customerRefOrDash('COMPLAINT', row.customerSeq),
     customer: { name: party.legalName, address: address ? addressLine(address, language) : null, contact: contact?.name ?? null },
     customerRef: row.customerRef,
-    receivedOn: businessDate(row.receivedAt),
+    receivedOn: businessDate(row.receivedAt, zone),
     text: row.answerText ?? '',
     attachments: row.answerFileIds.flatMap((id) => (names.get(id) ? [names.get(id)!] : [])),
     signedBy: options.signedBy,

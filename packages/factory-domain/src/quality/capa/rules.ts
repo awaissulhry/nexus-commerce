@@ -241,28 +241,28 @@ export interface RemindedAction {
   readonly lastRemindedAt: Date | null
 }
 
-/** The moments an action is reminded, earliest first. */
-export function reminderMoments(dueOn: BusinessDate): Date[] {
-  return [...REMINDER_DAYS_BEFORE].sort((a, b) => b - a).map((days) => new Date(businessDayStart(addDays(dueOn, -days)).getTime() + REMINDER_HOUR * 3_600_000))
+/** The moments an action is reminded, earliest first: in the morning of its company (`zone`). */
+export function reminderMoments(dueOn: BusinessDate, zone?: string): Date[] {
+  return [...REMINDER_DAYS_BEFORE].sort((a, b) => b - a).map((days) => new Date(businessDayStart(addDays(dueOn, -days), zone).getTime() + REMINDER_HOUR * 3_600_000))
 }
 
 /** The reminder moment due now (the latest one not yet covered by a reminder), or null. */
-export function reminderDue(action: RemindedAction, now: Date): Date | null {
+export function reminderDue(action: RemindedAction, now: Date, zone?: string): Date | null {
   if (action.status !== 'OPEN' || action.remindersSent >= MAX_REMINDERS) return null
-  const due = reminderMoments(action.dueOn).filter((moment) => moment.getTime() <= now.getTime() && (action.lastRemindedAt === null || action.lastRemindedAt.getTime() < moment.getTime()))
+  const due = reminderMoments(action.dueOn, zone).filter((moment) => moment.getTime() <= now.getTime() && (action.lastRemindedAt === null || action.lastRemindedAt.getTime() < moment.getTime()))
   return due.length === 0 ? null : due[due.length - 1]!
 }
 
-/** When an action becomes overdue: the start (Rome) of the day after its due day. */
-export const overdueFrom = (dueOn: BusinessDate): Date => businessDayStart(addDays(dueOn, 1))
+/** When an action becomes overdue: the start of the day after its due day, at its company (`zone`). */
+export const overdueFrom = (dueOn: BusinessDate, zone?: string): Date => businessDayStart(addDays(dueOn, 1), zone)
 
 /** Open and its due day is behind us. */
 export const isOverdue = (action: { readonly status: ActionStatus; readonly dueOn: BusinessDate }, today: BusinessDate): boolean => action.status === 'OPEN' && action.dueOn < today
 
 /** When an open, overdue action escalates (once): overdue plus the rule's waiting time; null: not (yet). */
-export function escalationDue(action: { readonly status: ActionStatus; readonly dueOn: BusinessDate; readonly escalatedAt: Date | null }, withinMinutes: number, now: Date): Date | null {
+export function escalationDue(action: { readonly status: ActionStatus; readonly dueOn: BusinessDate; readonly escalatedAt: Date | null }, withinMinutes: number, now: Date, zone?: string): Date | null {
   if (action.status !== 'OPEN' || action.escalatedAt !== null) return null
-  const at = new Date(overdueFrom(action.dueOn).getTime() + Math.max(0, withinMinutes) * 60_000)
+  const at = new Date(overdueFrom(action.dueOn, zone).getTime() + Math.max(0, withinMinutes) * 60_000)
   return now.getTime() >= at.getTime() ? at : null
 }
 

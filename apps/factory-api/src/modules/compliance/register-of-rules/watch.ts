@@ -21,7 +21,7 @@ import { createTask } from '../../../platform/tasks/tasks'
 import { assertEveryParty } from '../../production/work-orders/scope'
 import { assertMayKeep, officeOf, rulesClock, rulesGuarded } from './common'
 import type { ChangeView } from './contract'
-import { CHANGE_SELECT, changeViews, stylesCovered, todayOf, touchedCertificates, type ChangeRow } from './store'
+import { CHANGE_SELECT, changeViews, stylesCovered, touchedCertificates, type ChangeRow, ruleDay } from './store'
 
 /**
  * The harmonised-standard watch (B-W2b-249; PRD-274; PPE Reg. (EU) 2016/425 Annex V 7.1-7.3: the notified body keeps
@@ -106,7 +106,7 @@ export async function listChanges(request: FastifyRequest, query: { readonly sta
   if (query.open === 'false') filters.push({ status: 'CLOSED' })
   const changes = await request.withClient(async (db) => {
     const rows = await db.standardChange.findMany({ where: { AND: filters }, select: CHANGE_SELECT, orderBy: [{ noticedAt: 'desc' }, { id: 'desc' }], take: 500 })
-    return changeViews(db, rows, todayOf(now), actor) // fix-pr-8
+    return changeViews(db, rows, await ruleDay(db, now), actor) // fix-pr-8
   })
   // Open first, the transition ending soonest first; then the closed ones, newest first.
   const rank = (change: ChangeView) => (change.status === 'CLOSED' ? 1 : 0)
@@ -121,7 +121,7 @@ export async function getChange(request: FastifyRequest, changeId: string) {
   return request.withClient(async (db) => {
     const row = await db.standardChange.findUnique({ where: { id: changeId }, select: CHANGE_SELECT })
     if (!row) throw new NotFoundError('There is no such change in the watch.')
-    return { change: (await changeViews(db, [row], todayOf(now), actor))[0]!, asOf: toUtcIso(now) } // fix-pr-8
+    return { change: (await changeViews(db, [row], await ruleDay(db, now), actor))[0]!, asOf: toUtcIso(now) } // fix-pr-8
   })
 }
 
@@ -158,7 +158,7 @@ export async function recordChange(caller: CommandCaller, standardId: string, bo
           newStandardId: body.newStandardId ?? null,
           raisedBy: 'PERSON',
         })
-        return { change: (await changeViews(tools.tx, [row], todayOf(tools.now), actorOf(context)))[0]! }
+        return { change: (await changeViews(tools.tx, [row], await ruleDay(tools.tx, tools.now), actorOf(context)))[0]! }
       },
       settings(),
     ),
@@ -252,7 +252,7 @@ export async function assessChange(caller: CommandCaller, changeId: string, body
         })
         audit({ recordType: 'StandardChange', recordId: changeId, companyId: null, before: { status: row.status }, after: { status: 'ASSESSED', impact: body.impact, typeChangeReviewIds: next.typeChangeReviewIds }, reason: body.assessment })
         moved(tools, next, 'ASSESSED')
-        return { change: (await changeViews(tx, [next], todayOf(now), actorOf(context)))[0]! }
+        return { change: (await changeViews(tx, [next], await ruleDay(tx, now), actorOf(context)))[0]! }
       },
       settings(),
     ),
@@ -278,7 +278,7 @@ export async function addCertificates(caller: CommandCaller, changeId: string, b
         const next = await tx.standardChange.update({ where: { id: changeId }, data: { certificateIds: [...row.certificateIds, ...fresh], updatedAt: now }, select: CHANGE_SELECT })
         audit({ recordType: 'StandardChange', recordId: changeId, companyId: null, before: { certificateIds: row.certificateIds }, after: { certificateIds: next.certificateIds } })
         moved(tools, next, 'CERTIFICATES')
-        return { change: (await changeViews(tx, [next], todayOf(now), actorOf(context)))[0]! }
+        return { change: (await changeViews(tx, [next], await ruleDay(tx, now), actorOf(context)))[0]! }
       },
       settings(),
     ),
@@ -298,7 +298,7 @@ export async function openImpactTask(caller: CommandCaller, changeId: string, bo
     if (row.version !== body.version) throw new ConflictError(`This change changed since it was read (version ${body.version}); it is now at version ${row.version}. Reload it.`)
     if (row.status === 'CLOSED') throw refused({ code: 'CLOSED', message: 'This change is closed: it never changes.' })
     if (row.taskId) throw refused({ code: 'TASK_NAMED', message: 'This change has its impact task already.' })
-    const [view] = await changeViews(db, [row], todayOf(rulesClock().now()))
+    const [view] = await changeViews(db, [row], await ruleDay(db, rulesClock().now()))
     const certificateOf = new Map(view!.certificates.map((certificate) => [certificate.id, certificate.number]))
     return impactTask(
       {
@@ -333,7 +333,7 @@ export async function openImpactTask(caller: CommandCaller, changeId: string, bo
         const next = await tx.standardChange.update({ where: { id: changeId }, data: { taskId: task.id, updatedAt: now }, select: CHANGE_SELECT })
         audit({ recordType: 'StandardChange', recordId: changeId, companyId: null, after: { taskId: task.id } })
         moved(tools, next, 'TASK')
-        return { change: (await changeViews(tx, [next], todayOf(now), actorOf(context)))[0]! }
+        return { change: (await changeViews(tx, [next], await ruleDay(tx, now), actorOf(context)))[0]! }
       },
       settings(),
     ),
@@ -356,7 +356,7 @@ export async function closeChange(caller: CommandCaller, changeId: string, body:
         const next = await tx.standardChange.update({ where: { id: changeId }, data: { status: 'CLOSED', closedAt: now, closedById: context.actorId, updatedAt: now }, select: CHANGE_SELECT })
         audit({ recordType: 'StandardChange', recordId: changeId, companyId: null, before: { status: 'ASSESSED' }, after: { status: 'CLOSED' } })
         moved(tools, next, 'CLOSED')
-        return { change: (await changeViews(tx, [next], todayOf(now), actorOf(context)))[0]! }
+        return { change: (await changeViews(tx, [next], await ruleDay(tx, now), actorOf(context)))[0]! }
       },
       settings(),
     ),

@@ -4,7 +4,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { csvText } from '../ncr/model'
 import { DIMENSIONS, type Change, type CompareRow, type Dimension, type Incoming, type Kpis, type KpiKey, type Rate, type SupplierRow, type TrendWeek } from './api'
-import { serverDayOf } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { dayPlus } from '../../../lib/i18n/picker-day'
 
 /**
@@ -93,7 +93,7 @@ export { dateOfDay, dayOfDate } from '../../../lib/i18n/picker-day'
 
 /** The default period: the 30 days up to today (the API's own default). */
 export function defaultRange(now: Date = new Date()): { from: string; to: string } {
-  const to = serverDayOf(now)
+  const to = pageDayOf(now)
   return { from: dayPlus(to, -29), to }
 }
 

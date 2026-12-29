@@ -1,7 +1,7 @@
 import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
-import { businessDayStart, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { OPEN_REASON_WORDS, OPEN_REASONS, openReasonProblems, personFigureAccess, type FigureAccess, type FigureDecision, type OpenReason } from '@nexus/factory-domain/people/privacy/figures'
 import { gateClosedWords } from '@nexus/factory-domain/people/privacy/gate'
 import type { GatePurpose } from '@nexus/factory-domain/people/privacy/purposes'
@@ -9,7 +9,9 @@ import { PEOPLE_FIGURES_VIEW } from '@nexus/factory-domain/people/privacy/permis
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { heldRoles } from '../../../platform/auth/roles/access'
+import { dateOf } from '../employees/access'
 import { gateClosedError, legalGateFor, legalGateReader, type GateRecord } from './gate'
 import { privacySettingsFor } from './groups'
 
@@ -58,9 +60,6 @@ function viewerOf(caller: CommandCaller): Viewer {
   throw new ForbiddenError("One person's figures are opened by the office or on the floor only.")
 }
 
-/** "Today" for team memberships (a membership's since and until are days, Europe/Rome). */
-const todayStart = (now: Date): Date => businessDayStart(businessDate(now))
-
 /** The employee records whose teams the viewer leads today (team ids). */
 async function ledTeams(db: Pick<CommandTx, 'teamMember'>, leadEmployeeId: string, today: Date): Promise<string[]> {
   const rows = await db.teamMember.findMany({
@@ -100,10 +99,11 @@ export async function holdsFigureRole(db: Parameters<typeof heldRoles>[0], userI
 export async function personFiguresAccess(caller: CommandCaller, employeeId: string, purpose: GatePurpose): Promise<PersonFiguresAccess> {
   const viewer = viewerOf(caller)
   const now = serverClock.now()
-  const today = todayStart(now)
   const found = isUuid(employeeId) ? await caller.withClient((client) => client.employee.findUnique({ where: { id: employeeId }, select: EMPLOYEE_SELECT })) : null
   if (!found) throw new NotFoundError('Person not found.')
   const employee = { id: found.id, companyId: found.companyId, siteId: found.siteId }
+  // Who leads whom today: a membership's days are the ones of the plant.
+  const today = await caller.withClient(async (client) => dateOf(await siteDay(client, found.siteId, now)))
   const place = { companyId: employee.companyId, siteId: employee.siteId }
   const { gate } = await legalGateReader(caller, (db) => legalGateFor(db, employee.siteId, purpose))
   const facts = await caller.withClient(async (client) => {
