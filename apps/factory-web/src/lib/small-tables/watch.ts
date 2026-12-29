@@ -28,6 +28,8 @@ const widthOf = (box: Element): number => box.getBoundingClientRect().width
 const headsOf = (table: HTMLTableElement): HTMLTableCellElement[] => [...(table.tHead?.rows[0]?.cells ?? [])]
 /** The room inside a box, as the eye sees it: its padding is written as if nothing were zoomed. */
 function roomIn(box: HTMLElement): number {
+  // A place without a box of its own (`display: contents`) says nothing: the table's own width counts.
+  if (box.clientWidth === 0) return Number.POSITIVE_INFINITY
   const { paddingLeft, paddingRight } = getComputedStyle(box)
   const zoom = box.offsetWidth > 0 ? widthOf(box) / box.offsetWidth : 1
   return (box.clientWidth - (Number.parseFloat(paddingLeft) || 0) - (Number.parseFloat(paddingRight) || 0)) * zoom
@@ -412,6 +414,13 @@ export function watchSmallTables(): () => void {
       look()
     })
   }
+  /** Another choice changes no word of the page, only what its field must show; the hand stays in the field. */
+  const chosen = ({ target }: Event) => {
+    const table = target instanceof HTMLSelectElement ? target.closest<HTMLTableElement>(TABLES) : null
+    if (!table || !known.has(table)) return
+    due.add(table)
+    lookSoon()
+  }
   const letters = () => {
     for (const table of known) due.add(table)
     look()
@@ -428,6 +437,7 @@ export function watchSmallTables(): () => void {
   look()
   words.observe(document.body, { childList: true, characterData: true, subtree: true })
   document.addEventListener('focusout', left)
+  document.addEventListener('change', chosen)
   document.addEventListener('pointerdown', press, true)
   document.addEventListener('pointerup', up, true)
   document.addEventListener('pointercancel', clicked, true)
@@ -445,6 +455,7 @@ export function watchSmallTables(): () => void {
     clearTimeout(quiet)
     clearTimeout(released)
     document.removeEventListener('focusout', left)
+    document.removeEventListener('change', chosen)
     document.removeEventListener('pointerdown', press, true)
     document.removeEventListener('pointerup', up, true)
     document.removeEventListener('pointercancel', clicked, true)
