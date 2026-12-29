@@ -267,7 +267,11 @@
   "back": {
     "title": "Take back: {from}",
     "press": "Take back",
-    "what": "The goods leave the stock and order {number} waits for them again.",
+    "order": {
+      "WAITS": "The goods leave the stock and order {number} waits for them again.",
+      "GOES": "The goods leave the stock. Order {number} was written for them, so it goes too.",
+      "STAYS": "The goods leave the stock. Order {number} was written for them and stays: the office decides about it."
+    },
     "whatNoOrder": "The goods leave the stock.",
     "others": "What came for their other orders stays with those orders.",
     "badGoes": "The bad delivery nobody told them about goes too.",
@@ -277,6 +281,7 @@
     "whyExample": "for example: the wrong order",
     "held": "Say why in a word.",
     "after": "To put it in again, press “It came…” once more.",
+    "afterNoOrder": "To put it in again, press “Goods without an order…”.",
     "usedTitle": "Something of it was used, so it can not go back as a whole.",
     "usedHint": "Bring these back first, then take the delivery back.",
     "used": {

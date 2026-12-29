@@ -45,7 +45,7 @@ export const cameRow = (extra: Partial<Came> = {}): Came => ({
   site,
   from: { id: 'sup-arm', name: 'Seed Armour' },
   fromCustomer: false,
-  order: { id: 'po-27', number: 'SEED-PO-0027' },
+  order: { id: 'po-27', number: 'SEED-PO-0027', takenBack: 'WAITS' },
   things: 1,
   first: [{ name: 'Elbow protector', kind: 'PROTECTOR', colour: null, quantity: '64.0000', uom: 'PCS', hides: null }],
   at: '2026-12-21T10:20:00.000Z',

@@ -19,6 +19,7 @@ import { byId, ids, type Reader } from '../receipts/store'
 import { receivingOrderWhere } from '../../purchasing/receiving'
 import type { CAME_STATES } from './contract'
 import { dayToSay, groupToday } from '../../../core/today'
+import { ordersAfterwards } from '../../purchasing/price-after/goods'
 
 /**
  * The tab "Deliveries" (inventory.stock.view): what comes, what is late and who waits for it, and what came. Everything is read from what is
@@ -189,6 +190,7 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
   const places = byId(await client.location.findMany({ where: { id: { in: ids(moves.map((move) => move.toLocationId)) } }, select: { id: true, code: true } }))
   const parties = byId(await client.party.findMany({ where: { id: { in: ids(receipts.map((row) => row.supplierId)) } }, select: { id: true, legalName: true, tradeName: true } }))
   const orders = byId(await client.purchaseOrder.findMany({ where: { id: { in: ids(receipts.map((row) => row.purchaseOrderId)) } }, select: { id: true, number: true } }))
+  const afterwards = await ordersAfterwards(client, receipts)
   const faults = await client.receiptDiscrepancy.findMany({ where: { receiptId: { in: receiptIds }, kind: { in: [...NOT_GOOD_KINDS] } }, select: { receiptId: true, receiptLineId: true, status: true } })
   // A mark with no fault beside it: the office may have deleted the fault as a mistake (its history says so); then nothing is wrong any more.
   const alone = lines.filter((line) => moves.some((move) => move.receiptLineId === line.id && move.reasonCode === DELIVERY_NOT_GOOD) && !faults.some((fault) => fault.receiptLineId === line.id))
@@ -223,7 +225,7 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
       site: row.site,
       from: { id: row.supplierId, name: party?.tradeName ?? party?.legalName ?? '' },
       fromCustomer: row.kind === 'CUSTOMER_SUPPLIED',
-      order: row.purchaseOrderId && orders.has(row.purchaseOrderId) ? { id: row.purchaseOrderId, number: orders.get(row.purchaseOrderId)!.number } : null,
+      order: row.purchaseOrderId && orders.has(row.purchaseOrderId) ? { id: row.purchaseOrderId, number: orders.get(row.purchaseOrderId)!.number, takenBack: afterwards.get(row.id)! } : null,
       things: own.length,
       first: own.slice(0, FIRST).map((line) => ({ name: items.get(line.itemId)?.name ?? '', kind: items.get(line.itemId)?.kind ?? '', colour: line.itemColourId ? (colours.get(line.itemColourId)?.name ?? null) : null, quantity: quantityText(line.quantity.toString()), uom: line.uom, hides: line.hideCount })),
       at: toUtcIso(row.receivedAt),

@@ -52,6 +52,25 @@ export async function untieGoods(tools: CommandTools, order: Pick<OrderRow, 'id'
   }
 }
 
+/**
+ * What becomes of the order of a delivery that is taken back: an order that came first WAITS for its goods again; one that was written for these goods
+ * GOES with them, for nobody ever ordered anything, and STAYS once an invoice of it is here (the office decides then).
+ */
+export type OrderAfterwards = 'WAITS' | 'GOES' | 'STAYS'
+
+export async function ordersAfterwards(db: Reader, receipts: readonly { readonly id: string; readonly purchaseOrderId: string | null }[]): Promise<ReadonlyMap<string, OrderAfterwards>> {
+  const tied = receipts.flatMap((row) => (row.purchaseOrderId ? [{ id: row.id, orderId: row.purchaseOrderId }] : []))
+  if (tied.length === 0) return new Map()
+  const named = await db.auditLog.findMany({ where: { recordType: 'GoodsReceipt', recordId: { in: tied.map((row) => row.id) }, action: ORDER_NAMED }, select: { recordId: true, after: true } })
+  const writtenFor = tied.filter((row) => named.some((entry) => entry.recordId === row.id && (entry.after as { readonly purchaseOrderId?: unknown } | null)?.purchaseOrderId === row.orderId))
+  const invoiced = new Set(
+    writtenFor.length === 0
+      ? []
+      : (await db.supplierInvoiceLine.findMany({ where: { purchaseOrderLine: { is: { purchaseOrderId: { in: writtenFor.map((row) => row.orderId) } } }, invoice: { is: { status: { not: 'VOIDED' } } } }, select: { purchaseOrderLine: { select: { purchaseOrderId: true } } } })).map((line) => line.purchaseOrderLine?.purchaseOrderId),
+  )
+  return new Map(tied.map((row) => [row.id, writtenFor.includes(row) ? (invoiced.has(row.orderId) ? 'STAYS' : 'GOES') : 'WAITS'] as const))
+}
+
 const takenOff = async (tools: CommandTools, order: Pick<OrderRow, 'id' | 'number' | 'status' | 'companyId' | 'siteId'>, reason: string): Promise<void> => {
   await tools.tx.purchaseOrder.update({ where: { id: order.id }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: reason, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: 'purchasing.cancel', recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, reason, before: { status: order.status }, after: { status: 'CANCELLED' } })
@@ -78,9 +97,7 @@ export async function orderGoesWithGoods(tools: CommandTools, receipt: { readonl
     return true
   }
   if (order.status !== 'SENT' && order.status !== 'CONFIRMED') return false
-  const named = await tx.auditLog.findMany({ where: { recordType: 'GoodsReceipt', recordId: receipt.id, action: ORDER_NAMED }, select: { after: true } })
-  if (!named.some((row) => (row.after as { readonly purchaseOrderId?: unknown } | null)?.purchaseOrderId === order.id)) return false
-  if ((await tx.supplierInvoiceLine.count({ where: { purchaseOrderLine: { is: { purchaseOrderId: order.id } }, invoice: { is: { status: { not: 'VOIDED' } } } } })) > 0) return false
+  if ((await ordersAfterwards(tx, [receipt])).get(receipt.id) !== 'GOES') return false
   await takenOff(tools, order, reason)
   return true
 }
