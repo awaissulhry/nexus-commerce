@@ -16,6 +16,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { LinkFrameView } from '../../../shell/links/view/LinkFrameView'
 import type { LinkOrder, LinkOrderLine } from '../api'
 import { answeredKey, answerPreview, declineHeld, expectedSpan, nameAsked, quantityShown, sendHeld, type AnswerPreview, type LineDraft, type PoConfirmViewModel } from '../model'
+import { wordFor } from '@nexus/factory-domain/product/units/words'
 import '../po-confirm.css'
 
 export type { PoConfirmViewModel } from '../model'
@@ -243,7 +244,7 @@ function LinesCard({ page, model, actions, editable }: { page: LinkOrder; model:
                 <span className="fw-poc-qty">{qty(line.quantity, line.uom)}</span>
                 <span className="fw-poc-sub">{t('lines.needed', { date: day(line.needDate) })}</span>
                 {line.confirmedQuantity !== null && (
-                  <span className="fw-poc-sub fw-poc-strong">{t('lines.confirmed', { quantity: quantityShown(line.confirmedQuantity, locale), unit: t(`uom.${line.uom}`), date: line.confirmedDate ? day(line.confirmedDate) : '—' })}</span>
+                  <span className="fw-poc-sub fw-poc-strong">{t('lines.confirmed', { quantity: quantityShown(line.confirmedQuantity, locale), unit: wordFor(quantityShown(line.confirmedQuantity, locale), t(`uom.${line.uom}`)), date: line.confirmedDate ? day(line.confirmedDate) : '—' })}</span>
                 )}
               </div>
             </li>

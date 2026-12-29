@@ -1,12 +1,13 @@
 'use client'
 
 import { Banner, Field as DsField } from '@nexus/ui/components'
-import { Button, Input, Kbd, RadioCard, TagGlyph } from '@nexus/ui/primitives'
+import { Button, Input, RadioCard, TagGlyph } from '@nexus/ui/primitives'
 import { ColorSwatchPicker, IconPicker, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { ListKey } from '../../../../list-frame/model'
 import type { ListValue, Picklist } from '../api'
 import { codeFrom, FIELDS_NS, labelIn, listDraftHeld, typedCode, typedValueCode, valueCodeFrom, valueDraftHeld, type ListDraft, type Mark, type ValueDraft } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 const saveOnMetaEnter = (save: () => void) => (event: React.KeyboardEvent) => {
   if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {

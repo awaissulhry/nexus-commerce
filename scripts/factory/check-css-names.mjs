@@ -10,6 +10,7 @@
  * (`style={{ color: 'var(--nds-…)' }}`). With a second value (`var(--a, var(--b))`) the last one is asked.
  * Defined: `--name:` in a stylesheet, and a name that a part gives itself: `style={{ '--name': … }}`, `setProperty('--name', …)`, `variable: '--name'`.
  * Free: `--ag-…`, the names of the grid library.
+ * Not seen: a name that a part builds from pieces (`--fw-t-${kind}`: name it once in full), and one that is defined, but for another part only.
  *
  * To repair: take the name that exists (packages/ui/src/styles/tokens.css). A name of the design system that is missing THERE is said to its owner.
  *

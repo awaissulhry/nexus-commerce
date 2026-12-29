@@ -35,6 +35,7 @@ import { VariantsTab } from './VariantsTab'
 import { departmentToneClass } from '../../../../../lib/department/model'
 import { DepartmentFace } from '../../made/view/MadeView'
 import { sized } from '../../../../../lib/size'
+import { counted } from '@nexus/factory-domain/product/units/words'
 // ---- end owb-pd4
 
 const PRODUCT_TYPES: StyleView['productType'][] = ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER']
@@ -544,7 +545,7 @@ function MadeSection({ style, model }: { style: StyleView; model: StyleRecordVie
                   <th scope="row">{[line.item.name, line.itemColour?.name].filter(Boolean).join(', ')}</th>
                   <td data-label={t('overview.made.for')}>{line.placement ?? '—'}</td>
                   <td data-label={t('overview.made.amount')} className="is-num">
-                    {decimalText(line.qty, locale)} {tp(`uom.${line.uom}`)}
+                    {counted(decimalText(line.qty, locale), tp(`uom.${line.uom}`))}
                   </td>
                 </tr>
               ))}

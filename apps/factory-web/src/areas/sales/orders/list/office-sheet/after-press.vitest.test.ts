@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../../lib/api/errors'
 import type { SheetRowRead } from './api'
-import { OWN_MS, notRead, openAgain, ownWrites, withRowsOf, type Restricted } from './after-press'
+import { OWN_MS, notRead, openAgain, ownWrites, restrictAll, withRowsOf, type Restricted } from './after-press'
 import { onlyOf } from './new-order'
 import { DEPTH_GOES, goes, GOES } from '../../record/said-at-foot'
 
@@ -31,9 +31,24 @@ describe('the orders list after a press', () => {
     expect(hook).toContain('.catch(() => setUpdates((count) => count + 1))')
   })
 
-  it('an order that a colleague restricted before is not ours to open again: only what this press changed has the Undo', () => {
+  it('an order that a colleague restricted before is not ours to open again: only what this press changed has the Undo', async () => {
+    // A factory of three orders: B restricted 'b' a moment ago, and this page still shows it open; 'c' was changed by somebody and says no.
+    const factory = new Map([['a', { version: 4, restricted: false }], ['b', { version: 8, restricted: true }], ['c', { version: 3, restricted: false }]])
+    const conflict = Object.assign(Object.create(ApiError.prototype) as ApiError, { kind: 'conflict' })
+    const server = async (id: string, version: number, restricted: boolean) => {
+      const order = factory.get(id)!
+      if (order.restricted === restricted) return { version: order.version, changed: false }
+      if (order.version !== version) throw conflict
+      factory.set(id, { version: version + 1, restricted })
+      return { version: version + 1, changed: true }
+    }
+    const run = await restrictAll([row('a', 4), row('b', 7), row('c', 2)], (one) => server(one.id, one.version, true))
+    expect(run).toMatchObject({ already: 1, refused: 1, error: conflict })
+    expect(run.done.map((one) => [one.row.id, one.version])).toEqual([['a', 5]])
+    expect(await openAgain(run.done, (one) => server(one.row.id, one.version, false))).toEqual({ opened: 1, lost: false })
+    expect([...factory].map(([id, order]) => [id, order.restricted])).toEqual([['a', false], ['b', true], ['c', false]]) // what the colleague restricted stays so
     const hook = text('./use-office-sheet.ts')
-    expect(hook).toMatch(/if \(changed\) done\.push\(\{ row, version \}\)\s*else already\+\+/)
+    expect(hook).toContain('await restrictAll(plan.go, (row) => set(row, row.version, true))')
     expect(hook.match(/changed: changed === true/g)).toHaveLength(2) // an answer that does not say so is no "yes"
   })
 

@@ -2,12 +2,13 @@
 
 import { useEffect } from 'react'
 import { Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Kbd, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import type { RequestRow, StyleDetail } from '../api'
 import { CHANGE_EFFECTS, CHANGE_PRIORITIES, linkable, newOrderHeld, type ChangeEffect, type ChangePriority, type ChangesCan, type NewOrderDraft, type Notice, type Phrase } from '../model'
 import { NoticeLine, RequestPill, useWords } from '../parts'
 import { StylePicker, type StylePick } from './StylePicker'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /** New change order: the style, what and why, when it takes effect, the requests it carries. */
 export interface NewOrderModel {

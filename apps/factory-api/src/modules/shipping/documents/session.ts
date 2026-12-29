@@ -8,6 +8,7 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { linkSessionOf, linkUnavailable, type LinkSession } from '../../../platform/links/authenticator'
 import { useLink } from '../../../platform/links/use'
 import { readShipment } from '../store'
+import { firstOrderRefOf, liveNoteNumberOf } from '../shipments/orders-of'
 import { annulledNotesOf, documentsCommand, readDocuments, replacedPapersOf, sharedFilesOf } from './read'
 import { walledForOutside } from '../../../platform/files/content-wall' // fix-wall-1
 
@@ -52,14 +53,14 @@ export async function linkDocumentsOf(request: FastifyRequest) {
   const system = systemCallerOf(request)(link.tenantId)
   const documents = await system.withClient(async (client) => {
     const shipment = await readShipment(client, link.record.id)
-    return shipment ? { now: (await readDocuments(client, shipment)).documents.documents, annulled: await annulledNotesOf(client, shipment.id), replaced: await replacedPapersOf(client, shipment.id) } : { now: [], annulled: [], replaced: [] }
+    return shipment ? { name: { noteNumber: await liveNoteNumberOf(client, shipment.id), orderRef: await firstOrderRefOf(client, shipment) }, now: (await readDocuments(client, shipment)).documents.documents, annulled: await annulledNotesOf(client, shipment.id), replaced: await replacedPapersOf(client, shipment.id) } : { now: [], annulled: [], replaced: [] }
   })
   const papers = linkDocuments(seen.shared, documents.now, documents.annulled, documents.replaced)
   // Who opens the link signed in nowhere: a product by the name of the customer's language.
   const names = await system.withClient(async (client) => productNamesByCode(client, papers.flatMap((entry) => entry.style?.code ?? []), await languageOfParty(client, link.partyId)))
   return {
     shipment: {
-      number: seen.shipment.number,
+      name: documents.name ?? { noteNumber: null, orderRef: null },
       status: seen.shipment.status,
       shippedAt: seen.shipment.shippedAt ? toUtcIso(seen.shipment.shippedAt) : null,
       deliveredAt: seen.shipment.deliveredAt ? toUtcIso(seen.shipment.deliveredAt) : null,

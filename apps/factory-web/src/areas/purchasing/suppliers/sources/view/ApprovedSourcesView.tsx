@@ -35,6 +35,7 @@ import {
   type Say,
   type SourceView,
 } from '../model'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 import '../sources.css'
 
 export type { ApprovedSourcesActions, ApprovedSourcesModel } from '../model'
@@ -238,9 +239,11 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
       </div>
 
       {model.notice && (
-        <Banner
+        <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t.say(model.notice.words)}
+          onSaid={actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('common.dismiss')}
@@ -540,7 +543,7 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
             ) : (
               <div className="fw-sources-options" role="list" aria-label={t('add.material')}>
                 {draft.materials.slice(0, 10).map((option) => (
-                  <Button key={option.id} size="sm" variant="quiet" onClick={() => actions?.add?.onMaterial?.(option.id)}>
+                  <Button key={option.id} size="sm" variant="quiet" className="fw-sources-option" onClick={() => actions?.add?.onMaterial?.(option.id)}>
                     <span className="fw-sources-inline">
                       <b>{option.code}</b>
                       <span className="fw-sources-hint">{option.name}</span>

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ChartGantt, ChevronDown, ChevronUp, Grid3x3 } from 'lucide-react'
 import { EmptyState, SummaryTable } from '@nexus/ui/components'
 import { LoadBar } from '@nexus/ui/patterns/planning-board/index'
-import { Button, Kbd, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DetailModal } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
@@ -16,6 +16,7 @@ import type { WorkshopCellJobs, WorkshopLine } from '../depth/api'
 import { BAND_CLASS, heatCellAt, heatCellKey, heatCellWords, heatLaneKey, heatLaneWords, heatOrder, heatStep, heatText, heatWeekLabel, kindOfTag, legendOf, parseWorkshopKey, workshopCellAt, workshopCellOrder, workshopHowWords, type Words } from '../depth/model'
 import { boardHref, dayWords, minutesText, rangeWords, type Words as CapacityWords } from '../model'
 import type { CapacityActions, CapacityModel } from '../view-model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * The W2b parts of Capacity & load (SCR-123; B-W2b-338): the Load heatmap (design sec:heatmap: lanes down, weeks across,

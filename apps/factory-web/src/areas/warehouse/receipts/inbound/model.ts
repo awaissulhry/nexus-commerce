@@ -2,6 +2,7 @@ import type { BoardCard, BoardLane, BoardTone } from '@nexus/ui/grid/views/board
 import type { ExpectedLine } from '../api'
 import { blankHide, blankLot, draftKey, type HideDraft, type LotDraft, type ReceiveDraft } from '../model'
 import type { InboundBoardData, InboundCard, NoticePrefill } from './api'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The inbound board, pure (B-W2b-182; SCM-110; design warehouse.receipts sec:rc-inbound "7 day columns × site rows; a card
@@ -87,7 +88,7 @@ const VERDICT_TONE = { OK: 'success', CHECK: 'warning', NOT_AS_ORDERED: 'danger'
 /** A delivery as a card: the PO's number, the supplier, its lines, the ASN's tracking state, the dock note; the card opens the PO. */
 export function cardOf(card: InboundCard, prefix: string, t: Translate, quantity: (text: string) => string): BoardCard {
   const notice = card.shipNotice
-  const items = card.items.map((item) => `${item.code} · ${quantity(item.quantity)} ${t(`uom.${item.uom}`)}`)
+  const items = card.items.map((item) => `${item.code} · ${counted(quantity(item.quantity), t(`uom.${item.uom}`))}`)
   const more = card.lines - card.items.length
   return {
     id: card.id,

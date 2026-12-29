@@ -88,11 +88,11 @@ function withoutTyped(values: Prisma.JsonValue | null): Prisma.JsonValue | null 
 export const MONEY_REQUESTS = ['SALES_ORDER', 'SALES_ORDER_CHANGE', 'CREDIT_OVERRIDE', 'CREDIT_WITHOUT_RETURN'] as const
 const REQUEST = 'ApprovalTask'
 /** The request for a second person's yes to what the office does for a customer: about a question to that customer. */
-const FOR_CUSTOMER = 'BRAND_OVERRIDE'
+export const FOR_CUSTOMER = 'BRAND_OVERRIDE'
 /** A question to a customer: why it was answered for them, taken back or withdrawn can hold an amount where the question can (factory-domain sales/order-log/questions). */
 const QUESTION = 'ApprovalRequest'
-/** The second person's look at a price, beside the request's own row: a quote asked, approved, refused or taken back; a change of an order refused; its margin. */
-const PRICE_ACTS: ReadonlySet<string> = new Set(['quotes.askApproval', 'quotes.approve', 'quotes.reject', 'quotes.reopen', 'orders.changeTurnedDown', MARGIN_TARGET_ACTION])
+/** The second person's look at a price, beside the request's own row: a quote asked, approved, refused or taken back; a change of an order refused; its margin; our own offer to a change the customer asked. */
+const PRICE_ACTS: ReadonlySet<string> = new Set(['quotes.askApproval', 'quotes.approve', 'quotes.reject', 'quotes.reopen', 'orders.changeTurnedDown', MARGIN_TARGET_ACTION, 'orders.changeRequestCountered', 'orders.counterChangeRequest'])
 
 /** The note with which a quote's row was put away on Today, on the quote and on the row's own entry. */
 const PUT_AWAY = 'insights.resolveRow'

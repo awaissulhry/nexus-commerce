@@ -86,6 +86,7 @@
   "again": "Riprova",
   "cut": "Qui ci sono solo le {count} bozze e ordini inviati più nuovi e i {count} ordini confermati più nuovi. Usa i filtri per trovarne uno più vecchio.",
   "no": {
+    "order": "Il prezzo resta com’era: questo ordine chiede prima qualcosa. Apri l’ordine e cambialo lì.",
     "moved": "Qualcuno ha appena cambiato questa riga. Guardala di nuovo.",
     "frozen": "Questo ordine non prende più un prezzo nuovo. Correggilo in fattura.",
     "failed": "Non è andato. Riprova."

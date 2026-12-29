@@ -211,12 +211,14 @@ export async function planStandardLabel(caller: CommandCaller, question: LabelQu
     const size = own ? { widthMm: own.widthMm.toFixed(2), heightMm: own.heightMm.toFixed(2) } : STANDARD_LABEL_SIZE
     asks.push(...(await printerAsks(client, style, question, size)))
     let missing: string[] = []
+    let maker: { readonly kind: 'COMPANY' | 'PARTY'; readonly id: string } | null = null
     if (!own) {
       const { content, coloursDiffer } = await standardContent(client, style, question.companyId ?? null, languages)
       const facts = { id: style.id, code: style.code, revision: 1, status: 'DRAFT' as const, styleId: style.id, companyId: style.companyId, storedProblems: [], importerName: null, importerAddress: null, ...content, layout: DEFAULT_LAYOUT }
       missing = [...(coloursDiffer ? [COLOURS_DIFFER] : []), ...activationProblems(facts, labelStyleOf(style, await usualNumberOf(client, style, companyId)), todayOf()).map((problem) => problem.path)]
     }
-    return { style, inUse, plan, languages, asks, missing, others: await othersOf(client, context, question) }
+    if (missing.some((path) => path === 'makerName' || path === 'makerAddress')) maker = style.brandPartyId ? { kind: 'PARTY', id: style.brandPartyId } : companyId ? { kind: 'COMPANY', id: companyId } : null
+    return { style, inUse, plan, languages, asks, missing, maker, others: await othersOf(client, context, question) }
   })
   // One question of the compliance step, asked as its reader reads it; only whether a certificate is missing goes on.
   const { blockers } = await styleCompliance(caller, read.style.id, {})
@@ -225,8 +227,11 @@ export async function planStandardLabel(caller: CommandCaller, question: LabelQu
     label: read.inUse ? { id: read.inUse.id, code: read.inUse.code, revision: read.inUse.revision } : null,
     languages: { print: read.languages, from: read.plan.from, added: read.plan.added.map((one) => ({ ...one })), law: read.plan.law.filter((one) => !read.languages.includes(one.language)).map((one) => ({ ...one })) },
     missing: read.missing,
+    maker: read.maker,
     asks: read.asks,
     others: read.others,
   }
 }
 export type StandardLabelPlan = Awaited<ReturnType<typeof planStandardLabel>>
+/** What the press answers of it: the label is made, so its maker lacks nothing. */
+export type StandardLabelSaid = Omit<StandardLabelPlan, 'maker'>

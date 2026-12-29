@@ -351,9 +351,10 @@ export function amendmentProblems(check: AmendmentCheck): Issue[] {
       else if (existing.closedShort) issues.push({ path: `${at}/colourwayId`, message: 'This line is closed short: reopen it first.' })
     }
     const sizesChange = line.sizes !== undefined && JSON.stringify([...line.sizes].filter((size) => size.quantity > 0).map((size) => [size.size, size.quantity]).sort()) !== JSON.stringify(existing.sizes.map((size) => [size.size, size.quantity]).sort())
-    const otherChange = line.unitPrice !== undefined || (line.sizes ?? []).some((size) => size.unitPrice !== undefined)
-    if (existing.kind === 'MADE_TO_MEASURE' && (sizesChange || otherChange)) issues.push({ path: `${at}/sizes`, message: 'A made-to-measure unit does not change through an amendment.' })
-    if (existing.closedShort && (sizesChange || otherChange)) issues.push({ path: `${at}/sizes`, message: 'This line is closed short: reopen it first.' })
+    const sizePrice = (line.sizes ?? []).some((size) => size.unitPrice !== undefined)
+    // Made for one person: its body, size, cloth and one piece stay. Its price touches none of them, and changes like any other line's.
+    if (existing.kind === 'MADE_TO_MEASURE' && (sizesChange || sizePrice)) issues.push({ path: `${at}/sizes`, message: 'This line is made to measure for one person: its size and its piece stay. Its price may change.' })
+    if (existing.closedShort && (sizesChange || sizePrice || line.unitPrice !== undefined)) issues.push({ path: `${at}/sizes`, message: 'This line is closed short: reopen it first.' })
     // One garment to measure is one person's: more of them on this line would share one basket and one sheet. A put-back restores what was.
     const measured = (rows: readonly { readonly size: string; readonly quantity: number }[]): number => rows.find((size) => size.size === TO_MEASURE_SIZE)?.quantity ?? 0
     if (check.putBack !== true && line.sizes !== undefined && measured(line.sizes) > Math.max(1, measured(existing.sizes))) issues.push({ path: `${at}/sizes`, message: ONE_PERSON_WORDS.en })
@@ -364,7 +365,7 @@ export function amendmentProblems(check: AmendmentCheck): Issue[] {
     if (named.has(line.id)) continue
     // B-OP-014, R6: a line left out is closed in the same command (`leftOutOf`), never refused and never deleted.
     if (line.closedShort) issues.push({ path: 'body/lines', message: `Line ${line.seq} is closed short: reopen it before removing it.` })
-    if (line.kind === 'MADE_TO_MEASURE') issues.push({ path: 'body/lines', message: `Line ${line.seq} is a made-to-measure unit: it does not change through an amendment.` })
+    if (line.kind === 'MADE_TO_MEASURE') issues.push({ path: 'body/lines', message: `Line ${line.seq} is made to measure for one person: a change never leaves it out. Close the line instead.` })
   }
   return issues
 }

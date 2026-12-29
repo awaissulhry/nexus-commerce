@@ -29,8 +29,8 @@ const creditYesSchema = z.object({
   /** The pieces this answer shows: the press sends it back. */
   seen: z.string(),
   people: z.array(z.string()),
-  /** What is open and since when, in minor units; null for who may not see prices. */
-  money: z.object({ currency: z.string(), open: z.number(), limit: z.number().nullable(), overBy: z.number(), notPaid: z.number(), since: z.string().nullable(), late: z.boolean() }).nullable(),
+  /** What is open and since when, in minor units; null for who may not see prices, and a sum alone may be left out for them too. */
+  money: z.object({ currency: z.string(), open: z.number().optional(), limit: z.number().nullable().optional(), overBy: z.number().optional(), notPaid: z.number().optional(), since: z.string().nullable(), late: z.boolean() }).nullable(),
 })
 /** Who asked for the yes to goods held for credit, or who said no; whether the reader may say it now, and who may. */
 export type CreditYes = z.infer<typeof creditYesSchema>

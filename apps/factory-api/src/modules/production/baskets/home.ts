@@ -18,7 +18,7 @@ import { serverClock } from '../../../core/time'
 import { standingChecksOf, type StandingCheck } from '../../quality/final/basket-check'
 import { needSecondPerson, ownReleases } from './check-list-store'
 import { floorOf, systemView } from '../scans/access'
-import { deviceStationOf, SCAN_COLUMNS, siteTimeZone, workerNames, type Reader } from '../scans/store'
+import { workStationOf, SCAN_COLUMNS, siteTimeZone, workerNames, type Reader } from '../scans/store'
 import { customerCodesOf } from '../dispatch/world'
 import { scanSubjectFor } from '../settings/subject'
 import { readBundlesRows, readMembers } from '../terminal/store'
@@ -134,7 +134,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     // S5 N25 (G1): what was given to this worker TODAY (dispatch/gives.ts; a give of another day opens nothing and is on no list).
     const today = await givesToday(db, context.siteId, days)
     const gives = today.filter((row) => row.workerId === context.actorId)
-    const stationId = await deviceStationOf(db, context.deviceId)
+    const stationId = await workStationOf(db, context.deviceId)
     const scanSubject = await scanSubjectFor(db, context.siteId)
     // owr-s5-43 step 2: the reader's team today, as the basket read reads it (./read.ts: a site that names workers; the team leader sees
     // every team's basket, so theirs is not read).

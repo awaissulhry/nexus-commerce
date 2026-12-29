@@ -9,6 +9,7 @@ import { quantity } from '../../../../_shared/buying/model'
 import type { CustomerFacts } from '../api'
 import { comesAsLot, comesOver } from '../model'
 import { useStockWords } from '../../words'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 export interface CustomerState {
   readonly orderId: string
@@ -79,7 +80,7 @@ export function CustomerWindow({ state, held, short, asked, onCame, onNext, onPr
                         {comesAsLot(line.item.tracking) ? null : <span className="fw-bn-hint">{t('customer.noLot')}</span>}
                       </td>
                       <td className="fw-bn-num" data-label={t('came.col.due')}>
-                        {quantity(line.open, locale)} {t(`uom.${line.uom}`)}
+                        {counted(quantity(line.open, locale), t(`uom.${line.uom}`))}
                       </td>
                       <td className="fw-bn-num" data-label={t('came.col.came')}>
                         <Input size="sm" inputMode="decimal" className="fw-sn-number" disabled={!comesAsLot(line.item.tracking)} aria-label={t('came.howManyOf', { thing })} value={state.came[index] ?? ''} onChange={(event) => onCame(index, event.target.value)} />

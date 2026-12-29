@@ -12,6 +12,7 @@ import { lineWords } from '../../components/model'
 import type { CompareView, VersionRow } from '../api'
 import { CS_NS } from '../model'
 import type { CompareModel, VersionsActions } from '../screen'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * SCR-501 — Compare two versions (design products.styles style.cost.versions "Compare two versions", the DS VersionCompare):
@@ -75,7 +76,7 @@ function CompareBody({ view, grains }: { view: CompareView; grains: Grains }) {
     entry
       ? {
           fields: {
-            quantity: entry.uom ? `${decimalText(entry.quantity, locale)} ${tp(`uom.${entry.uom}`)}` : entry.pct ? `${decimalText(entry.pct, locale)} %` : decimalText(entry.quantity, locale),
+            quantity: entry.uom ? `${counted(decimalText(entry.quantity, locale), tp(`uom.${entry.uom}`))}` : entry.pct ? `${decimalText(entry.pct, locale)} %` : decimalText(entry.quantity, locale),
             ...(grains.cost ? { unitCost: money(entry.unitCost, currency), cost: money(entry.cost, currency) } : {}),
           },
         }

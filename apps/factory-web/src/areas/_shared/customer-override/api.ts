@@ -63,6 +63,8 @@ export const overrideRequestSchema = z.object({
   reversed: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   /** An override that waits for a second person: its task in Home › Approvals. */
   override: z.object({ taskId: z.string(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),
+  /** Its words can hold an amount and this person reads none: they are left out. `answers`: who answers it for the customer, by name, where this person else could. */
+  moneyHeld: z.object({ answers: z.array(z.string()).nullable() }).nullish(),
   askedBy: z.string().nullable(),
   /** What the reader may do (production.brand.override over the request's company and customer; never the person who asked). */
   may: z.object({ withdraw: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean(), /** The design of an order: the taking back can be undone (absent: an older answer of the API). */ undoReverse: z.boolean().optional() }),

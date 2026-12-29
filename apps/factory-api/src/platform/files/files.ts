@@ -65,7 +65,7 @@ import { opensSheetOf } from '../imports/jobs'
 import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import { opensPriceListVersion, shutListPdfs } from '../../modules/sales/pricelists/store'
 import { shutTechPackCopies, TECH_PACK_RECORD } from '../../modules/product/techpack/copies'
-import { fileRecordScope, reachesFileRecord } from './record-scope'
+import { fileRecordScope, reachesFileRecord, type FileRecordScope } from './record-scope'
 import { opensPackageFiles, PACKAGE_RECORD } from './package-files'
 import { fileLivePartyId } from './record-scope' // B-SA-002
 import { fileRecordParty } from './record-scope' // B-OF-014 (c): a line's file is shared through its order's customer
@@ -324,9 +324,7 @@ export async function officeReachesRecord(caller: CommandCaller, record: { reado
   const context = contextOf(caller)
   if (context.audience !== 'office') return true
   const found = await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
-  if (!reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
-  // The sheet of an import says what the import says: it opens to who sees that import.
-  if (record.recordType === 'ImportJob' && (await opensSheetOf(caller, record.recordId)) === false) return false
+  if (OWN_SHEETS.has(record.recordType) ? !(await opensOwnSheet(caller, context, record, found)) : !reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
   // The PDF of a price list: for who sees that list, as it prices now.
   if (record.recordType === PRICE_LIST_PDF_RECORD && !(await opensPriceListVersion(caller, record.recordId, record.id))) return false
   // The factory's own copy of a tech pack names suppliers and workshops: not for who does not read the library of materials.
@@ -340,6 +338,22 @@ export async function officeReachesRecord(caller: CommandCaller, record: { reado
   // A word of the customer the office passed on to this designer brings its own file.
   const { id: fileId } = record
   return fileId !== undefined && (await caller.withClient((client) => passedFile(client, context.actorId, fileId)))
+}
+/** A sheet one person sent in or asked for themselves: theirs, whoever's rows it holds. */
+const OWN_SHEETS: ReadonlySet<string> = new Set(['ImportJob', 'ExportJob'])
+async function opensOwnSheet(caller: CommandCaller, context: RequestContext, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null; readonly id?: string } & Partial<WordsFile>, found: FileRecordScope): Promise<boolean> {
+  const actor = actorOf(context)
+  const isMine = (userId: string | null | undefined) => actor.userId !== undefined && userId === actor.userId
+  const reaches = () => reachesFileRecord(actor, FILES_READ, found, record.companyId ?? null)
+  if (record.recordType === 'ExportJob') {
+    const job = isUuid(record.recordId) ? await caller.withClient((client) => client.exportJob.findUnique({ where: { id: record.recordId }, select: { requestedById: true } })) : null
+    return isMine(job?.requestedById) || reaches()
+  }
+  // The sheet of an import says what the import says: it opens to who sees that import (its own wall: platform/imports/who.ts).
+  const opens = await opensSheetOf(caller, record.recordId)
+  if (opens !== null) return opens
+  // No such import yet: its sheet is being announced (a file with no id), or lies there for the one who sent it.
+  return (record.id === undefined ? record.kind !== undefined : isMine(record.createdById)) || reaches()
 }
 /** The record a file stands on; a line's file is its order's. */
 async function orderOfFile(client: FactoryClient, record: { readonly recordType: string; readonly recordId: string }): Promise<{ readonly type: string; readonly id: string }> {

@@ -57,7 +57,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
-  max-width: 260px;
+  max-width: 340px;
   color: var(--nds-text-2);
 }
 
@@ -332,5 +332,11 @@
   .fw-sn-seek,
   .fw-sn-find {
     width: 100%;
+  }
+
+  /* Nothing to hover here: the place and why it is that one are read whole. */
+  .fw-sn-place {
+    display: flex;
+    max-width: none;
   }
 }

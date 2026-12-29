@@ -10,6 +10,7 @@ import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywa
 import { movesWarnings, quantity } from '../../../../_shared/stock/model'
 import type { PlaceView } from '../../../locations/depth/api'
 import { blockHolds, DEPTH_NAMESPACE, moveHeldKey, movesPart, placesById, type MoveActions, type MoveDialogModel } from '../model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Move… (design warehouse.stock st-grid "row ⋯ Move… (W2b)", "selection row 'Move…' (W2b)"): the rows picked to another
@@ -102,7 +103,7 @@ export function MoveDialog({ model, places, actions }: { model: MoveDialogModel;
         <ul className="fw-wd-list" aria-label={t('wd.move.what')}>
           {model.planned.slice(0, 8).map((entry) => (
             <li key={entry.key}>
-              {entry.label} · <span className="fw-stock-num">{`${quantity(entry.input.quantity, locale)} ${s(`uom.${entry.uom}`)}`}</span>
+              {entry.label} · <span className="fw-stock-num">{`${counted(quantity(entry.input.quantity, locale), s(`uom.${entry.uom}`))}`}</span>
             </li>
           ))}
           {model.planned.length > 8 && <li className="fw-wd-muted">{t('wd.move.andMore', { count: model.planned.length - 8 })}</li>}

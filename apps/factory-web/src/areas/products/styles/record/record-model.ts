@@ -289,7 +289,7 @@ export interface StyleRecordActions {
   onAddPapers?: () => void
   onAssignLabel?: (templateId: string | null) => Promise<boolean>
   /** W2a: the task for Compliance (resolves true when it was made). */
-  onTellCompliance?: (draft: TaskDraft) => Promise<boolean>
+  onTellCompliance?: (draft: TaskDraft, key: string) => Promise<boolean>
   // W2a
   onDuplicate?: () => void
   duplicate?: DuplicateActions

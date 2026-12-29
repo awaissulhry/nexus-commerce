@@ -26,6 +26,13 @@
   max-width: 760px;
 }
 
+/* A phone has no such keys. */
+@media (max-width: 759px) {
+  .fw-pty-keys {
+    display: none;
+  }
+}
+
 .fw-pty-intro,
 .fw-pty-hint,
 .fw-pty-loading,

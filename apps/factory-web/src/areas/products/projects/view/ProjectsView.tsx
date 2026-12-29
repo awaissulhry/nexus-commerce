@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { BellOff, Pause, Play, Plus, UserPlus, XCircle } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Kbd, SegmentedControl, Tag } from '@nexus/ui/primitives'
+import { Button, Input, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../lib/i18n/format'
 import { PROJECT_FILTERS } from '@nexus/factory-domain/views/filters/lists/products' // N33
 import { listFilter } from '../../../../list-frame/filters/model'
@@ -36,6 +36,7 @@ import { isPageKey, NO_MANAGE, OFFLINE, partyHref, type ProjectsCan } from '../m
 import { ProjectsMessages, StatusPill, TargetDate, useWords } from '../parts'
 import { BulkColleagueDialog, type BulkColleagueActions, type BulkColleagueModel } from './BulkColleagueDialog'
 import { NewProjectDialog, type NewProjectActions, type NewProjectModel } from './NewProjectDialog'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../projects.css'
 
 /**

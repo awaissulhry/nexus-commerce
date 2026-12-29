@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShieldCheck, TriangleAlert, WifiOff } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, FilterChip, Input, Kbd, Pill, Radio, Select } from '@nexus/ui/primitives'
+import { Button, Checkbox, FilterChip, Input, Pill, Radio, Select } from '@nexus/ui/primitives'
 import { PLACEMENT_LIMITS, POCKET_STANDARD, PROTECTOR_LEVELS, PROTECTOR_POCKETS, zonesOf, type ProtectorLevel, type ProtectorPocket } from '@nexus/factory-domain/product/protectors/rules'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../../lib/i18n/provider'
@@ -14,6 +14,7 @@ import type { StyleRecordViewModel } from '../../record-model'
 import type { PlacementView, ProtectorPlacementView } from '../api'
 import { choiceLabel, draftOf, draftProblems, findingWords, markKey, NO_PROTECTORS, protectorsHeld, shownValue, withProtector, type PlacementDraft, type ProtectorsActions, type ProtectorsModel } from '../protectors-model'
 import { sized } from '../../../../../../lib/size'
+import { Kbd } from '../../../../../../lib/keys/keys'
 import '../protectors.css'
 
 /**

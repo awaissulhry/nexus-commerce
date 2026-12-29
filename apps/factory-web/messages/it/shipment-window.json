@@ -146,7 +146,9 @@
   },
   "done": {
     "shipped": "{number} è partita.",
-    "split": "Spostati in una nuova spedizione.",
+    "split_one": "{count} capo è ora su {number}.",
+    "split_other": "{count} capi sono ora su {number}.",
+    "splitBack": "I capi sono di nuovo insieme.",
     "added_one": "{count} capo aggiunto.",
     "added_other": "{count} capi aggiunti.",
     "merged": "Due spedizioni sono diventate una.",

@@ -7,7 +7,7 @@ import type { Backorder, ShipmentLine, ShipmentOrder } from './api'
 // F-OP-130 (order page N6): the hold of several orders in one shipment, said in the screen's words (B-OP-047 deletes both).
 import type { JoinVerdict } from './api'
 // F-OP-121: New shipment's model (the orders it would carry) and the ready orders.
-import type { ReadyOrder } from './api'
+import type { ReadyCell, ReadyOrder } from './api'
 import type { NewShipmentModel } from './list/list-model'
 import { JOIN_PROBLEM_CODES } from '@nexus/factory-domain/shipping/shipments'
 import { SHIPMENT_STATUSES } from './api'
@@ -762,6 +762,27 @@ export function joinHeld(verdict: JoinVerdict): (Phrase & { detail: string | nul
 export function ordersOfNew(model: Pick<NewShipmentModel, 'orders' | 'salesOrderId' | 'others'>): ReadyOrder[] {
   const ids = [model.salesOrderId, ...(model.others ?? [])].filter((id): id is string => !!id)
   return ids.flatMap((id) => (model.orders ?? []).filter((order) => order.salesOrderId === id))
+}
+
+/**
+ * The garments that do not go with the rest of a shipment, with why: one shipment leaves one site, and goes to the order's address. The
+ * site is the one of the first garments that can leave. Those of another site, and those of a line with an address of its own, are not
+ * taken by themselves: a person who wants them types their number.
+ */
+export function apartOf(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'siteId' | 'shippable' | 'lineShipTo'>[]): ReadonlyMap<string, 'SITE' | 'ADDRESS'> {
+  const first = cells.find((cell) => cell.shippable > 0 && !cell.lineShipTo) ?? cells.find((cell) => cell.shippable > 0)
+  const why = (cell: (typeof cells)[number]): 'SITE' | 'ADDRESS' | null => (first && cell.siteId !== first.siteId ? 'SITE' : cell.lineShipTo ? 'ADDRESS' : null)
+  return new Map(
+    cells.flatMap((cell): [string, 'SITE' | 'ADDRESS'][] => {
+      const said = why(cell)
+      return said === null ? [] : [[cell.workOrderSizeId, said]]
+    }),
+  )
+}
+/** What a shipment takes by itself: everything that is released and goes with the rest. */
+export function takenByItself(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'siteId' | 'shippable' | 'lineShipTo'>[]): Record<string, number> {
+  const apart = apartOf(cells)
+  return Object.fromEntries(cells.map((cell) => [cell.workOrderSizeId, apart.has(cell.workOrderSizeId) ? 0 : cell.shippable]))
 }
 
 /** The other orders of the customer offered beside this one (ship together), each with why it is held (null: it may join). */

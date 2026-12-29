@@ -23,7 +23,8 @@ import type { PrintJobView } from '../../../platform/print/contract'
 import { queueModuleLabel } from '../../../platform/print/jobs'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { assertFloorReady, bundleWorkOrder, mayBundle, postedBy, refused, ticketBase, ticketPrinter, workerOf, type TicketPrinter } from './bundles'
-import { deviceStationOf, lockBundle, readBundle, readBundles, readCellLabels, readHeader, readOperations, readScans, type BundleHeader, type Reader } from './store'
+import { workStationOf } from '../scans/store'
+import { lockBundle, readBundle, readBundles, readCellLabels, readHeader, readOperations, readScans, type BundleHeader, type Reader } from './store'
 import { standingOf } from './track'
 
 /**
@@ -113,7 +114,7 @@ const operationMap = async (db: Reader, workOrderId: string) => new Map((await r
 async function createdByOf(tools: CommandTools, siteId: string): Promise<string | null> {
   const context = tools.context as ReturnType<typeof workerOf>
   if (context.audience !== 'floor') return context.actorId
-  const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId: await deviceStationOf(tools.tx, context.deviceId) })
+  const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId: await workStationOf(tools.tx, context.deviceId) })
   return subject.workerId ? context.actorId : null
 }
 

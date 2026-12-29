@@ -39,6 +39,10 @@ describe('the translator', () => {
   it('fills placeholders and leaves a missing one visible', () => {
     expect(t('hello', { name: 'Ada' })).toBe('Hello Ada')
     expect(interpolate('Hello {name}')).toBe('Hello {name}')
+    // One day is said as one, a number or a number in words; a name that speaks of days stays as it is.
+    expect(interpolate('{name}: {days} days late', { name: '1 days', days: 1 })).toBe('1 days: 1 day late')
+    expect(interpolate('mancano {days} giorni', { days: '1' })).toBe('manca 1 giorno')
+    expect(interpolate('{days} days late', { days: 11 })).toBe('11 days late')
   })
 
   it('picks the plural form of the language', () => {

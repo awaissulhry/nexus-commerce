@@ -125,7 +125,7 @@ function PaymentsList({ model, actions, riba, top, windows }: { model: PaymentsL
       ...(model.can.price ? [{ colId: 'amount', headerName: t('col.amount'), minWidth: 110, flex: 0.8, type: 'rightAligned', cellRenderer: AmountCell }] : []),
       { colId: 'placed', headerName: t('col.placedOn'), minWidth: 200, flex: 1.6, cellRenderer: PlacedCell },
       ...(model.can.price ? [{ colId: 'left', headerName: t('col.notPlaced'), minWidth: 110, flex: 0.8, type: 'rightAligned', cellRenderer: LeftCell }] : []),
-      { colId: 'state', headerName: t('col.state'), minWidth: 130, flex: 0.8, cellRenderer: StateCell },
+      { colId: 'state', headerName: t('col.state'), minWidth: 156, flex: 0.8, cellRenderer: StateCell },
       actionsColumn<PaymentRow>({
         items: (data) => [
           { id: 'open', label: t('list.open'), href: href(data) },

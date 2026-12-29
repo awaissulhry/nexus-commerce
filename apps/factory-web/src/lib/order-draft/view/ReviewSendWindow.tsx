@@ -101,6 +101,12 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
       </div>
     )
   }
+  /** A point in words: one line and one piece are said as one. */
+  const sayPoint = (point: ReturnType<typeof reviewPointsOf>[number]): string => {
+    const { params } = point
+    if (point.key === 'review.lines' && params) return t(point.key, { lines: t('window.lineCount', { count: Number(params.lines) }), pieces: t('window.pieceCount', { count: Number(params.pieces), n: String(params.pieces) }) })
+    return t(point.key, point.key === 'review.wanted' && params ? { ...params, day: words.day(String(params.day)) } : params)
+  }
   if (model.results) {
     return (
       <div className="fw-odw">
@@ -154,7 +160,7 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
             <ul className="fw-od-still">
               {reviewPointsOf(draft).map((point) => (
                 <li key={point.key} className={point.ok ? 'fw-od-quiet' : 'fw-od-held'}>
-                  {point.ok ? <CircleCheck size={14} aria-hidden /> : <Hourglass size={14} aria-hidden />} {t(point.key, point.key === 'review.wanted' && point.params ? { ...point.params, day: words.day(String(point.params.day)) } : point.params)}
+                  {point.ok ? <CircleCheck size={14} aria-hidden /> : <Hourglass size={14} aria-hidden />} {sayPoint(point)}
                 </li>
               ))}
             </ul>

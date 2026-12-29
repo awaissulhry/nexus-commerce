@@ -3,7 +3,7 @@
 import { readOnGarment } from '@nexus/factory-domain/quality/release/numbers'
 import { useEffect, useState } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Kbd, RadioCard } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, RadioCard } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { CheckList, Facts } from '../../../_shared/parts'
@@ -26,6 +26,7 @@ import {
   type SignDraft,
 } from '../../model'
 import { sized } from '../../../../../lib/size'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 /** Open checks first (what blocks the release), then the done ones, then the ones not needed. */
 const GATE_ORDER: Record<'OK' | 'OPEN' | 'NOT_NEEDED', number> = { OPEN: 0, OK: 1, NOT_NEEDED: 2 }
@@ -125,7 +126,7 @@ export function SignModal({
       size="lg"
       footer={
         <>
-          <span className="fw-q-hint">
+          <span className="fw-q-hint fw-keyhint">
             <Kbd>⌘</Kbd>
             <Kbd>↵</Kbd> {t('sign.keyHint')}
           </span>

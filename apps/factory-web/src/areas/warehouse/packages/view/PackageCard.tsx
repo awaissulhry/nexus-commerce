@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowLeftRight, Calendar, Check, Clock, Hand, Hourglass, Info, MapPin, MessageSquare, MoreHorizontal, Package, PackageOpen, Pencil, RotateCcw, Send, Shirt, Truck, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, Calendar, Check, Clock, Hand, Hourglass, Info, MapPin, MessageSquare, MoreHorizontal, Package, PackageOpen, Pause, Pencil, RotateCcw, Send, Shirt, Truck, X } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, Pill, RadioCard } from '@nexus/ui/primitives'
 import { PAYER_CHOICES, type PayerChoice } from '@nexus/factory-domain/shipping-packages/rules'
@@ -46,6 +46,8 @@ export interface CardProps {
   readonly mayPack: boolean
   readonly late: boolean
   readonly marked?: boolean
+  /** A shipment of it is on hold: "Pack…" says why. */
+  readonly onHold?: boolean
   readonly actions: CardActions
   /** "Pack…" as a window of the page; without it the button opens the shipment. */
   readonly onPack?: (shipmentId: string, name: string) => void
@@ -55,7 +57,7 @@ export interface CardProps {
 
 const TONE = { STOP: 'is-stop', BENCH: 'is-bench', ASKED: '', WAITS: 'is-waits', PACK: 'is-pack', OVER: '' } as const
 
-export function PackageCard({ words, prefix, pack, choices, payer, busy, mayAnswer, mayPack, late, marked, actions, onPack, onPieces }: CardProps) {
+export function PackageCard({ words, prefix, pack, choices, payer, busy, mayAnswer, mayPack, late, marked, onHold = false, actions, onPack, onPieces }: CardProps) {
   const { t, day, at, isToday } = words
   const kind = kindOf(pack)
   const missing = missingLines(pack)
@@ -91,7 +93,7 @@ export function PackageCard({ words, prefix, pack, choices, payer, busy, mayAnsw
               {t('card.late')}
             </Pill>
           ) : null}
-          <StateChip {...{ words, pack, kind, allReady }} />
+          <StateChip {...{ words, pack, kind, allReady, onHold }} />
         </span>
       </header>
       <ul className="fw-opk-facts">
@@ -159,8 +161,14 @@ function Pictures({ pack }: { readonly pack: OfficePackage }) {
   )
 }
 
-function StateChip({ words, pack, kind, allReady }: { readonly words: OfficeWords; readonly pack: OfficePackage; readonly kind: ReturnType<typeof kindOf>; readonly allReady: boolean }) {
+function StateChip({ words, pack, kind, allReady, onHold }: { readonly words: OfficeWords; readonly pack: OfficePackage; readonly kind: ReturnType<typeof kindOf>; readonly allReady: boolean; readonly onHold: boolean }) {
   const { t } = words
+  if (onHold && kind === 'PACK')
+    return (
+      <Pill tone="danger" icon={<Pause size={13} aria-hidden />}>
+        {t('card.onHold')}
+      </Pill>
+    )
   if (kind === 'WAITS')
     return (
       <Pill tone="warning" icon={<Hourglass size={13} aria-hidden />}>

@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { Field } from '@nexus/ui/components'
 import { PhotoCapture, type CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
-import { Button, FilterChip, Input, Kbd, RadioCard, Select, Toggle } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, RadioCard, Select, Toggle } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { DEFECT_CLASSES, QUALITY_STAGES, type DispositionOutcome } from '@nexus/factory-domain/quality/defects/rules'
 import { usePhotoWords } from '../../../../lib/ds-words/photo-capture'
@@ -12,6 +12,7 @@ import type { ListKey } from '../../../../list-frame/model'
 import { GarmentZoneMap } from '../zones/GarmentZoneMap'
 import type { DefectCode, Library, OutcomeOption } from '../api'
 import { OUTCOMES, optionsOf, typedCode, withOutcome, wordsOf, type NewDefectDraft, type NewDispositionDraft } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /** The first problem of a draft, said on the primary button before the click (a `defects` key). */
 const firstProblem = (problems: Readonly<Record<string, string>>, order: readonly string[]): string | null => {
@@ -33,7 +34,7 @@ function ProblemLine({ text }: { text: string | null }) {
 function DialogKeys() {
   const t = useT('defects')
   return (
-    <span className="fw-df-sub fw-df-dialog-keys">
+    <span className="fw-df-sub fw-df-dialog-keys fw-keyhint">
       <Kbd>⌘</Kbd>
       <Kbd>↵</Kbd> {t('dialog.saveKey')}
     </span>

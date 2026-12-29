@@ -2,7 +2,7 @@
 
 import { Fragment, useRef, type ReactNode } from 'react'
 import { Paperclip } from 'lucide-react'
-import { Button, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { StepUpState } from '../../../quality/_shared/hooks'
@@ -10,6 +10,7 @@ import { LOT_TONE, type Lot } from '../../../quality/_shared/lots'
 import { QualityMessages } from '../../../quality/_shared/parts'
 import { CR_VI_WORD_TONE, crViWord, LEGAL_LIMIT, mgKg } from '../model'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../lab.css'
 
 /**

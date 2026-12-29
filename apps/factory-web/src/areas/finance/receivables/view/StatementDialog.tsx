@@ -138,7 +138,7 @@ export function StatementDialog({
           ) : undefined
         }
       >
-        {statement && statement.recipients.length === 0 && why}
+        {statement && statement.recipients.length === 0 && why && <div className="fw-frv-why">{why}</div>}
         {statement && <StatementBody statement={statement} can={can} prefix={prefix} onPeriod={onPeriod} onCurrency={onCurrency} />}
       </DetailModal>
       {sending && statement && (

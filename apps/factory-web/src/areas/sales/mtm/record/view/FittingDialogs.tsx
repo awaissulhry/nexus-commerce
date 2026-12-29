@@ -3,7 +3,7 @@
 import { useId, useState } from 'react'
 import { CalendarCheck, CalendarClock, CalendarPlus, CalendarX2, ClipboardPen, Mail } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Kbd, Pill, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Pill, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { DateTimeField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useDsLabels } from '../../../../../lib/i18n/ds-labels'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
@@ -11,6 +11,7 @@ import type { ProfileRecord } from '../../api'
 import { appointmentHeld, appointmentTone, bookHeld, changeAsk, changeProblem, FITTING_MINUTES, formPoints, PLACE_PICKS, resultHeld, VERDICTS, type Measurer } from '../../model'
 import { NoticeLine, useSubmitKey, useWords } from '../../parts'
 import type { AppointmentPanel, ProfileRecordActions, ProfileRecordModel } from '../view-model'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 /**
  * Book a fitting (design pop:mtm.fitting: date and time, place — showroom, track, dealer —, the fitter, the invite (.ics) to the

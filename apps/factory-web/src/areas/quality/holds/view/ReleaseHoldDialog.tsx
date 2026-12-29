@@ -3,13 +3,14 @@
 import { useEffect } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Kbd, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { CheckList } from '../../_shared/parts'
 import type { Hold, HoldDetail } from '../api'
 import { firstOpenCheck, needsStatement, kindKey, nounKey, releaseProblems, type ReleaseDraft } from '../model'
 import { checkLines } from './HoldDetailModal'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * Release hold (design quality.holds/pop:qh-release): what must be true, each check in our words with the API's sentence

@@ -269,11 +269,34 @@ describe('an amendment takes the made-to-measure unit (XF1:01)', { timeout: SLOW
     expect(preview.diff.lines.map((line: Json) => [line.lineId, line.change, line.piecesBefore, line.piecesAfter])).toEqual([[gridLine, 'CHANGED', 2, 3]])
     const left = await ok('sales', 'POST', `/sales/orders/${orderId}/amendments/preview`, { ...body, lines: [body.lines[1]] })
     expect(left.ok).toBe(false)
-    expect(left.problems.map((problem: Json) => problem.message)).toContain('Line 10 is a made-to-measure unit: it does not change through an amendment.')
+    expect(left.problems.map((problem: Json) => problem.message)).toContain('Line 10 is made to measure for one person: a change never leaves it out. Close the line instead.')
     await ok('sales', 'POST', `/sales/orders/${orderId}/amendments`, { ...body, version: await orderVersion(orderId) }, 201)
     expect(await one(`SELECT quantity, "netAmount" FROM "SalesOrderLine" WHERE id = $1`, [unitLine])).toEqual(before)
     expect((await one(`SELECT count(*)::int AS n FROM "SalesOrderLineSize" WHERE "lineId" = $1`, [unitLine])).n).toBe(0)
     expect((await one(`SELECT quantity FROM "SalesOrderLine" WHERE id = $1`, [gridLine])).quantity).toBe(3)
+  })
+
+  it('its price changes while a work order makes it, and comes back: the garment stays in its work order, also when its product names no base size', async () => {
+    const unit = () => one<Json>(`SELECT kind::text, quantity, "unitPrice"::float8 AS price, "netAmount", "baseSize", "measurementProfileId" FROM "SalesOrderLine" WHERE id = $1`, [unitLine])
+    const inWork = () => admin<Json>(`SELECT s.size, s.quantity, w.status::text AS status FROM "WorkOrderSize" s JOIN "WorkOrder" w ON w.id = s."workOrderId" WHERE s."salesOrderLineId" = $1 AND w.status <> 'CANCELLED' ORDER BY s.id`, [unitLine])
+    const asked = async () => (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "WorkOrderChange" WHERE "salesOrderId" = $1 AND status = 'PROPOSED'`, [orderId])).n
+    const [before, made, waiting] = [await unit(), await inWork(), await asked()]
+    expect(made).toHaveLength(1)
+    for (const size of [before.baseSize, null]) {
+      await force(`UPDATE "SalesOrderLine" SET "baseSize" = $2 WHERE id = $1`, [unitLine, size])
+      const body = { reason: 'Made-up: another price.', lines: [{ id: unitLine, unitPrice: '650' }, { id: gridLine }] }
+      await no('sales', 'POST', `/sales/orders/${orderId}/amendments`, { ...body, version: await orderVersion(orderId) }, 403)
+      await ok('owner', 'POST', `/sales/orders/${orderId}/amendments`, { ...body, askCustomer: false, version: await orderVersion(orderId) }, 201)
+      expect(await unit()).toEqual({ ...before, baseSize: size, price: 650, netAmount: Math.round((before.netAmount * 650) / before.price) })
+      expect([await inWork(), await asked()]).toEqual([made, waiting])
+      await ok('owner', 'POST', `/sales/orders/${orderId}/amendments`, { ...body, askCustomer: false, lines: [{ id: unitLine, unitPrice: String(before.price) }, { id: gridLine }], version: await orderVersion(orderId) }, 201)
+      expect(await unit()).toEqual({ ...before, baseSize: size })
+      expect([await inWork(), await asked()]).toEqual([made, waiting])
+    }
+    await force(`UPDATE "SalesOrderLine" SET "baseSize" = $2 WHERE id = $1`, [unitLine, before.baseSize])
+    const other = await no('owner', 'POST', `/sales/orders/${orderId}/amendments`, { reason: 'Made-up.', version: await orderVersion(orderId), lines: [{ id: unitLine, unitPrice: '650', sizes: [{ size: '54', quantity: 1 }] }, { id: gridLine }] }, 400)
+    expect(messages(other)).toEqual(['This line is made to measure for one person: its size and its piece stay. Its price may change.'])
+    expect(await unit()).toEqual(before)
   })
 })
 

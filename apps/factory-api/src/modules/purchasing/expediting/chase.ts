@@ -2,7 +2,7 @@ import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/e
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { chaseMail, chaseProblem, MAX_CHASE_MESSAGE, type ChaseLine } from '@nexus/factory-domain/purchasing/expediting/worklist'
-import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
+import { supplierLanguageOf, supplierLineWord } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -34,15 +34,16 @@ export async function chaseFacts(db: Reader, order: OrderRow, now: Date) {
   const names = await namesOf(db, chased, [order.partyId])
   const contact = order.contactId ? await db.partyContact.findUnique({ where: { id: order.contactId }, select: { id: true, name: true, email: true, language: true, status: true } }) : null
   const party = await db.party.findUniqueOrThrow({ where: { id: order.partyId }, select: { language: true } })
+  // What the line is, without its number: the window and the mail say the number in their own language.
   const labelOf = (line: WorkLine): string => {
     const item = names.items.get(line.itemId)
     const colour = line.itemColourId ? names.colours.get(line.itemColourId) : undefined
-    return `Line ${line.seq} · ${[codes.get(line.lineId) ?? item?.code, item?.name, colour?.name].filter(Boolean).join(' ')}`
+    return [codes.get(line.lineId) ?? item?.code, item?.name, colour?.name].filter(Boolean).join(' ')
   }
   return { chased, contact, language: supplierLanguageOf(contact?.language, party.language), labelOf }
 }
 
-const chaseLineOf = (line: WorkLine, label: string): ChaseLine => ({ label, needDate: line.nextDelivery?.needDate ?? line.needDate, confirmedDate: line.nextDelivery?.confirmedDate ?? line.confirmedDate, reasons: line.reasons })
+const chaseLineOf = (line: WorkLine, label: string, language: 'it' | 'en'): ChaseLine => ({ label: `${supplierLineWord(language, line.seq)} · ${label}`, needDate: line.nextDelivery?.needDate ?? line.needDate, confirmedDate: line.nextDelivery?.confirmedDate ?? line.confirmedDate, reasons: line.reasons })
 
 /** GET …/chase: the lines it would chase and the mail as it would go. */
 export async function chasePreview(caller: CommandCaller, orderId: string, language?: 'it' | 'en') {
@@ -53,7 +54,7 @@ export async function chasePreview(caller: CommandCaller, orderId: string, langu
     const mailLanguage = language ?? facts.language
     const lines = facts.chased.map((line) => ({ lineId: line.lineId, seq: line.seq, label: facts.labelOf(line), needDate: line.needDate, confirmedDate: line.confirmedDate, expectedDate: line.expectedDate, daysLate: line.daysLate, confirmedLaterBy: line.confirmedLaterBy, reasons: line.reasons }))
     const problem = chaseProblem(order.status, lines.length) ?? (!facts.contact?.email || facts.contact.status !== 'ACTIVE' ? 'Choose an active contact with an e-mail: the chase goes to them.' : null)
-    const mail = chaseMail({ language: mailLanguage, number: purchaseOrderDocumentNumber(order.number, order.revision), recipientName: facts.contact?.name ?? null, lines: facts.chased.map((line) => chaseLineOf(line, facts.labelOf(line))), message: null })
+    const mail = chaseMail({ language: mailLanguage, number: purchaseOrderDocumentNumber(order.number, order.revision), recipientName: facts.contact?.name ?? null, lines: facts.chased.map((line) => chaseLineOf(line, facts.labelOf(line), mailLanguage)), message: null })
     return {
       chase: {
         orderId: order.id,
@@ -92,7 +93,7 @@ export async function chaseInCommand(tools: CommandTools, current: OrderRow, inp
   const problem = chaseProblem(current.status, chosen.length)
   if (problem) throw new InvalidStateError(problem)
   if (!facts.contact?.email || facts.contact.status !== 'ACTIVE') throw new InvalidStateError('Choose an active contact with an e-mail: the chase goes to them.')
-  const mail = chaseMail({ language: facts.language, number: purchaseOrderDocumentNumber(current.number, current.revision), recipientName: facts.contact.name, lines: chosen.map((line) => chaseLineOf(line, facts.labelOf(line))), message: input.message })
+  const mail = chaseMail({ language: facts.language, number: purchaseOrderDocumentNumber(current.number, current.revision), recipientName: facts.contact.name, lines: chosen.map((line) => chaseLineOf(line, facts.labelOf(line), facts.language)), message: input.message })
   const sent = await sendEmail(tools, { record: { type: 'PurchaseOrder', id: current.id }, sender: input.sender, to: [facts.contact.email], subject: mail.subject, body: mail.body, locale: facts.language })
   const lineIds = chosen.map((line) => line.lineId)
   // B-W2b-377: every chase is a reminder of the order's current revision (record › Sends "Reminders sent").

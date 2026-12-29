@@ -7,7 +7,7 @@ import { HIDE_AREA_UNITS } from '@nexus/factory-domain/inventory/receipts/rules'
 import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { DetailHeader } from '@nexus/ui/patterns'
-import { Button, Checkbox, Input, Kbd, Pill, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Pill, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -36,6 +36,8 @@ import {
 } from '../../model'
 import '../../../../_shared/buying/buying.css'
 import { HeldResult } from '../../held/view/HeldResult'
+import { Kbd } from '../../../../../lib/keys/keys'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 export type { ReceiveActions, ReceiveModel } from '../../model'
 
@@ -250,7 +252,7 @@ function Form({ draft, model, actions }: { draft: ReceiveDraft; model: ReceiveMo
               dense
               labelCase="sentence"
               items={[
-                { label: t('rc.receive.totalQuantity'), value: [...totals].map(([uom, total]) => `${quantity(total, locale)} ${t(`uom.${uom}`)}`).join(' · ') || '—' },
+                { label: t('rc.receive.totalQuantity'), value: [...totals].map(([uom, total]) => `${counted(quantity(total, locale), t(`uom.${uom}`))}`).join(' · ') || '—' },
                 { label: t('rc.receive.totalLots'), value: String(lots) },
                 { label: t('rc.receive.totalHides'), value: String(hides) },
               ]}
@@ -516,7 +518,7 @@ function Result({ model, actions }: { model: ReceiveModel; actions?: ReceiveActi
     <div className="fw-by-stack" role="status">
       <Banner tone="success" title={t('rc.result.title', { number: receipt.number })}>
         {/* owr-gh-s2-walk2-receipt (E22, S5's walk 2): "1 lines · 1 lots" — each count in its own words (one / other). */}
-        {t('rc.result.body', { lines: t('rc.result.linesCount', { count: receipt.summary.lines }), lots: t('rc.result.lotsCount', { count: receipt.summary.lots }), hides: t('rc.result.hidesCount', { count: receipt.summary.hides }), quantity: receipt.summary.quantities.map((entry) => `${quantity(entry.baseQuantity, locale)} ${t(`uom.${entry.uom}`)}`).join(' · ') })}
+        {t('rc.result.body', { lines: t('rc.result.linesCount', { count: receipt.summary.lines }), lots: t('rc.result.lotsCount', { count: receipt.summary.lots }), hides: t('rc.result.hidesCount', { count: receipt.summary.hides }), quantity: receipt.summary.quantities.map((entry) => `${counted(quantity(entry.baseQuantity, locale), t(`uom.${entry.uom}`))}`).join(' · ') })}
       </Banner>
       <div className="fw-by-cards">
         <Card padded>

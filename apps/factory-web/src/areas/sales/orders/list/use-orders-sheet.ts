@@ -668,12 +668,12 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
     readTaskPeople(many ? { type: 'Party', id: rows[0]!.partyId } : { type: 'SalesOrder', id: rows[0]!.id })
   }
   const taskActions: NonNullable<OrdersListActions['task']> = {
-    onCreate: async (draft: TaskDraft) => {
+    onCreate: async (draft: TaskDraft, key: string) => {
       const record = task?.records[0]
       if (!record) return false
       setTask((now) => (now ? { ...now, busy: true } : now))
       try {
-        await createTask(api, createBody(draft, record))
+        await createTask(api, createBody(draft, record), key)
         setTask(null)
         return true
       } catch {

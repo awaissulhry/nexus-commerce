@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FileX, Gavel, Rocket, Send, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Kbd, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import type { OrderView, RequestView } from '../../api'
 import { actionHeld, isLiveOrderStatus, KIND_TABS, listHref, moveHeld, recordHref, styleHref, urgent, type RecordTab } from '../../model'
@@ -17,6 +17,7 @@ import { RequestAffectedTab, RequestApprovalsTab, RequestChangeTab, RequestImpac
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
+import { Kbd } from '../../../../../lib/keys/keys'
 
 export type { ChangeRecordActions, ChangeRecordModel } from '../view-model'
 

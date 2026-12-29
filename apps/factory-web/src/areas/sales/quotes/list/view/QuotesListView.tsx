@@ -45,6 +45,7 @@ import { unreadValue } from '../../../../../lib/last-message-cell/model'
 // F-SA-212: the ONE picture part (the cell and the picture large).
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { PictureViewer } from '../../../../../lib/record-picture/view/PictureViewer'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export type { QuotesListViewModel, QuotesListActions } from '../list-model'
 
@@ -357,9 +358,11 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
       )}
 
       {model.notice && (
-        <Banner
+        <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
+          onSaid={actions?.onDismissNotice}
           action={
             actions?.onDismissNotice ? (
               <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>

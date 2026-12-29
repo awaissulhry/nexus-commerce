@@ -6,7 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { ArrowLeft, ChevronLeft, MessageSquare, MoreHorizontal } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
-import { Button, Kbd, Spinner } from '@nexus/ui/primitives'
+import { Button, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -37,6 +37,7 @@ import { bandChatOf, chatTargetOf, designDoorsOf, sameRecord } from './model'
 import { BandPeopleFaces } from './BandPeopleFaces'
 // ---- end owr-b-3
 import { keepCodes } from '../../../lib/words/keep-codes' // PR-5 E3: a code in a string title never breaks at its hyphens
+import { Kbd } from '../../../lib/keys/keys'
 import './record-frame.css'
 // pp-k1 k1.2: the one notice's rules moved with RecordNotices to the lib; loaded right after the frame's, where they stood in
 // record-frame.css (the same cascade on every office record page; RecordNotices loads them itself where no office frame is).

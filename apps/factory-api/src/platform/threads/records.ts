@@ -400,12 +400,12 @@ export const PAPER_THREAD_GATES = Object.freeze({
   Shipment: 'shipping.view',
 } as const satisfies Readonly<Record<string, Permission>>)
 
-/** Session 6 (N22): the money a portal person sees on top of threads.read, per record type of the thread: its own quotes and invoices need the price. */
-export const PORTAL_THREAD_GRAINS: Readonly<Record<string, Grain>> = Object.freeze({ Quote: 'price', Invoice: 'price' })
+/** Session 6 (N22): the money a portal person sees on top of threads.read, per record type of the thread: its own quotes, invoices and reminders name sums. */
+export const PORTAL_THREAD_GRAINS: Readonly<Record<string, Grain>> = Object.freeze({ Quote: 'price', Invoice: 'price', PaymentReminder: 'price' })
 
 /**
  * Session 6 (N22): whether a portal person holds the money its party's thread on this record type asks (a Buyer, Finance, the Admin on a
- * quote or an invoice; every reader on any other record). Asked wherever the portal opens, lists, counts or tells of a thread: the
+ * quote, an invoice or a reminder; every reader on any other record). Asked wherever the portal opens, lists, counts or tells of a thread: the
  * portal search keeps its own rule (platform/search/partner, a view's `grain`). Any other audience: yes, its own rules decide.
  */
 export function portalReadsThread(actor: Actor, recordType: string | null | undefined, scope: ScopedRecord): boolean {

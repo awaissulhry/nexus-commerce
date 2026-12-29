@@ -11,6 +11,10 @@ export interface Measured {
   readonly stiff: boolean
   /** The least width of its head: its words whole, on two lines where the head has room for two. */
   readonly head: number
+  /** Its longest chip, whole. A chip whose words go on in a second line is not cut, and does not count. */
+  readonly state: number
+  /** Its longest number, date or code. */
+  readonly number: number
 }
 
 /** The least width of words, and of the first column: it says which row this is. */
@@ -95,11 +99,16 @@ function edges(from: Element, twin: Element): number {
   return room
 }
 
-/** How wide the parts of a copied cell stand that never give: its chips, numbers, dates, codes and short words. */
-function solid(twin: HTMLElement): number {
+/** How wide the parts of a copied cell stand that never give: `all` of them (its chips, numbers, dates, codes and short words), its chips alone
+ * (`state`: not one whose words go on in a second line, for that is not cut), and its `number`s, dates and codes alone. */
+function solid(twin: HTMLElement): { readonly all: number; readonly state: number; readonly number: number } {
   const from = twin.getBoundingClientRect().left
   const style = getComputedStyle(twin)
-  let edge = 0
+  const edge = { all: 0, state: 0, number: 0 }
+  const reach = (kind: 'state' | 'number' | null, to: number): void => {
+    edge.all = Math.max(edge.all, to)
+    if (kind) edge[kind] = Math.max(edge[kind], to)
+  }
   const walk = document.createTreeWalker(twin, NodeFilter.SHOW_TEXT)
   const range = document.createRange()
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
@@ -110,13 +119,14 @@ function solid(twin: HTMLElement): number {
     if (chip && twin.contains(chip)) {
       const own = chip.getBoundingClientRect()
       const longer = own.width > CHIP_MAX && dots(parent, chip) ? own.width - CHIP_MAX : 0
-      edge = Math.max(edge, chipBox(chip, twin).getBoundingClientRect().right - longer)
+      reach(/nowrap|pre$/.test(getComputedStyle(parent).whiteSpace) ? 'state' : null, chipBox(chip, twin).getBoundingClientRect().right - longer)
     } else if (!mayGive(words)) {
       range.selectNodeContents(node)
-      edge = Math.max(edge, range.getBoundingClientRect().right + edges(parent, twin))
+      reach('number', range.getBoundingClientRect().right + edges(parent, twin))
     }
   }
-  return edge === 0 ? 0 : Math.ceil(edge - from + (Number.parseFloat(style.paddingRight) || 0) + (Number.parseFloat(style.borderRightWidth) || 0))
+  const wide = (to: number): number => (to === 0 ? 0 : Math.ceil(to - from + (Number.parseFloat(style.paddingRight) || 0) + (Number.parseFloat(style.borderRightWidth) || 0)))
+  return { all: wide(edge.all), state: wide(edge.state), number: wide(edge.number) }
 }
 
 /** The narrowest that a head's words can stand in on two lines; `one`: only one line has room. */
@@ -172,14 +182,18 @@ export function measureColumns(grid: HTMLElement, ids: readonly string[]): Map<s
     const high = new Set(parts.filter(({ id, cells, twins }) => wraps.has(id) && twins.some((twin, at) => !cells[at]!.classList.contains('ag-cell-auto-height') && (twin.querySelector('.ag-cell-value') ?? twin).getBoundingClientRect().height > heightFor(cells[at]!) + 1)).map(({ id }) => id))
     for (const id of high) for (const unstack of back.get(id) ?? []) unstack()
     const wide = (element: Element | null): number => (element ? Math.ceil(element.getBoundingClientRect().width) : 0)
-    const whole = parts.map(({ head: headTwin, twins }) => ({ head: headWidth(headTwin, one), longest: Math.max(0, ...twins.map(wide)), solid: Math.max(0, ...twins.map(solid)) }))
+    const whole = parts.map(({ head: headTwin, twins }) => {
+      const cells = twins.map(solid)
+      const most = (kind: 'all' | 'state' | 'number'): number => Math.max(0, ...cells.map((cell) => cell[kind]))
+      return { head: headWidth(headTwin, one), longest: Math.max(0, ...twins.map(wide)), hard: most('all'), state: most('state'), number: most('number') }
+    })
     // Then all copies are set to the least width of words at once, and each says what becomes of its words there.
     const narrow = parts.map(({ twins }) => twins.slice(0, LOOKED_AT))
     for (const twin of narrow.flat()) twin.style.width = `${LEAST.words}px`
     let first = true
     return new Map<string, Measured>(
       parts.map(({ id, twins }, at) => {
-        const { head, longest, solid: hard } = whole[at]!
+        const { head, longest, hard, state, number } = whole[at]!
         const need = Math.max(head, longest)
         const kinds = new Set(narrow[at]!.map(holds))
         const stiff = kinds.has('stiff')
@@ -187,7 +201,7 @@ export function measureColumns(grid: HTMLElement, ids: readonly string[]): Map<s
         if (kinds.has('words') || stiff) first = false
         // No words that give: the pictures, boxes and bars of the cell stand whole too.
         const rest = words > 0 || stiff || (longest > CHIP_MAX && twins.some((twin) => twin.querySelector(CHIP) !== null)) ? 0 : longest
-        return [id, { need, least: Math.min(need, Math.max(words, head, hard, rest)), stiff: stiff || high.has(id), head }] as const
+        return [id, { need, least: Math.min(need, Math.max(words, head, hard, rest)), stiff: stiff || high.has(id), head, state, number }] as const
       }),
     )
   } finally {

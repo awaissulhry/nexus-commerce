@@ -1,7 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
 import { isAnswered, KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { APPROVAL_MAIL_TEMPLATES, receiptMail } from '@nexus/factory-domain/approvals-out/mail'
-import { decidedForPartyPageWords, decidedWords } from '@nexus/factory-domain/approvals-out/rules'
+import { decidedForPartyPageWords, decidedWords, WORDS_AT_QUESTION } from '@nexus/factory-domain/approvals-out/rules'
+import { tellsOfMoney } from '@nexus/factory-domain/sales/order-log/questions'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { shownNamesIn } from '../files/shown-names'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
@@ -93,10 +94,12 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
   const refs = record ? await refsOf(tx, row) : null
   const theirs = record && refs ? partnerRecordWords(refs, { type: row.recordType, id: row.recordId }, record.label) : null
   // ---- end fix-pr-10
+  // The chat of an order is read by people who read no prices: of a question that can hold an amount it says what became of it, never what was typed.
+  const money = tellsOfMoney(kind)
   const text = [
     `${KIND_RULES[kind].name[locale]} · ${(shared ? theirs?.[locale] : record?.label[locale]) ?? ''}`, // fix-pr-10
-    forParty !== null ? decidedForPartyPageWords(kind, status, forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale, await companyZone(tx, row.companyId)),
-    ...(row.answer ? ['', row.answer] : []),
+    forParty !== null ? decidedForPartyPageWords(kind, status, money ? null : forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale, await companyZone(tx, row.companyId)),
+    ...(money ? (row.answer || forParty !== null ? ['', WORDS_AT_QUESTION[locale]] : []) : row.answer ? ['', row.answer] : []),
     ...(file ? ['', locale === 'it' ? `Segni sulla foto: ${file.originalName}` : `Marked on the photo: ${file.originalName}`] : []),
   ].join('\n')
   let answerId: string | null = null

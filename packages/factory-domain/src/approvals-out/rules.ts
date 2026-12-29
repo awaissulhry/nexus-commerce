@@ -364,7 +364,25 @@ export const decidedForPartyWords = (reason: string, locale: ApprovalLocale): st
 export const reversedWords = (reason: string, locale: ApprovalLocale): string => `${PUT_BACK[locale]}: ${inQuotes(reason, locale)}`
 
 /** The same with what it did, each on a line of its own: our words first, what was typed last. */
-export const reversalLines = (reason: string, effect: string, locale: ApprovalLocale): string[] => [`${PUT_BACK[locale]}. ${effect}`, inQuotes(reason, locale)]
+export const reversalLines = (reason: string | null, effect: string, locale: ApprovalLocale): string[] => [`${PUT_BACK[locale]}. ${effect}`, reason === null ? WORDS_AT_QUESTION[locale] : inQuotes(reason, locale)]
+
+/** In a chat, in place of what was typed at a question that can hold an amount: a chat is read by people who read no prices, the question by who does. */
+export const WORDS_AT_QUESTION: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'Le parole sono nella domanda.', en: 'The words are at the question.' })
+/** Said to a person of the customer who reads no prices, in place of such a question. */
+export const MONEY_QUESTION_WORDS: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'Questa domanda parla di soldi: la legge chi da voi vede i prezzi.', en: 'This question speaks of money: a colleague of yours who sees prices can read it.' })
+/** The same for what we did with it, without why. */
+export const decidedForPartyOnly = (locale: ApprovalLocale): string => `${DECIDED_FOR[locale]}.`
+export const reversedOnly = (locale: ApprovalLocale): string => `${PUT_BACK[locale]}.`
+
+const NAMES_SHOWN = 5
+/** Why a person who reads no prices does not answer such a question in the customer's name, and who does. */
+export function moneyAnswerWords(names: readonly string[]): { readonly it: string; readonly en: string } {
+  const some = names.slice(0, NAMES_SHOWN).join(', ')
+  const more = names.length - NAMES_SHOWN
+  return names.length === 0
+    ? { it: 'Questa domanda parla di soldi. Risponde chi legge i prezzi e può decidere per un cliente: oggi nessun altro. Un amministratore dà il diritto (Amministrazione › Ruoli).', en: 'This question speaks of money. Who reads prices and may decide for a customer answers it: nobody else does today. An administrator gives the right (Admin › Roles).' }
+    : { it: `Questa domanda parla di soldi. Risponde chi legge i prezzi: ${some}${more > 0 ? ` e altri ${more}` : ''}.`, en: `This question speaks of money. Who reads prices answers it: ${some}${more > 0 ? ` and ${more} more` : ''}.` }
+}
 
 /** What the party reads when an answer of theirs that we had put back counts again. */
 export const COUNTS_AGAIN_WORDS: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'La vostra risposta vale di nuovo.', en: 'Your answer counts again.' })
@@ -384,8 +402,9 @@ export const COUNTS_AGAIN_WORDS: Readonly<Record<ApprovalLocale, string>> = Obje
  *   OWN_ASK       the office person asked for it: someone else decides it for the customer (Owner answer 11-10 Q3)
  *   NOT_ANSWERED  nothing answered yet: nothing to put back
  *   REVERSED      put back already (once)
+ *   MONEY         its words can hold an amount and this person reads none: who reads prices answers it (moneyAnswerWords)
  */
-export const OVERRIDE_REFUSALS = ['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED'] as const
+export const OVERRIDE_REFUSALS = ['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED', 'MONEY'] as const
 export type OverrideRefusalCode = (typeof OVERRIDE_REFUSALS)[number]
 
 export interface OverrideRefusal {
@@ -417,9 +436,9 @@ export function reverseRefusal(request: { readonly kind: ApprovalKind; readonly 
  * The answer as the party reads it when we decided it for them: "Approved — Decided by us for you. We go ahead with what
  * you approved. “<why>”" — never who of us (no typed name, no time of a person).
  */
-export function decidedForPartyPageWords(kind: ApprovalKind, status: ApprovalStatus, reason: string, locale: ApprovalLocale): string {
+export function decidedForPartyPageWords(kind: ApprovalKind, status: ApprovalStatus, /** Null: not for this reader. */ reason: string | null, locale: ApprovalLocale): string {
   if (!isAnswered(status)) return stateWords(status, locale)
-  return `${stateWords(status, locale)} — ${DECIDED_FOR[locale]}. ${nextWords(kind, status !== 'REFUSED', locale)} ${inQuotes(reason, locale)}`
+  return `${stateWords(status, locale)} — ${DECIDED_FOR[locale]}. ${nextWords(kind, status !== 'REFUSED', locale)}${reason === null ? '' : ` ${inQuotes(reason, locale)}`}`
 }
 
 /** The decided words with a reversal after them: "… Put back by us: “<why>”" (the answer itself is kept, as the party gave it; `answeredWords`: without "We go ahead"). */

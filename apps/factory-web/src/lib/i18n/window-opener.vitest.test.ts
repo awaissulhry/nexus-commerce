@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openerAgain, openerNow, type Opener } from './window-opener'
+import { doorHere, openerAgain, openerNow, WINDOW_DOOR, type Opener } from './window-opener'
 
 type Fake = { textContent: string; isConnected: boolean; label?: string; getAttribute: (name: string) => string | null; matches: () => boolean }
 const button = (textContent: string, isConnected = true, label?: string): Fake => ({ textContent, isConnected, getAttribute: (name) => (name === 'aria-label' ? (label ?? null) : null), matches: () => true })
@@ -26,5 +26,13 @@ describe('the way back from a window', () => {
     expect(openerNow(page([], null))).toBeNull()
     expect(openerAgain(null, page([button('Open')]))).toBeNull()
     expect(openerAgain({ element: button('Gone', false), words: 'Gone', place: 0 } as unknown as Opener, page([button('Open')]))).toBeNull()
+  })
+  it('a window that opened by itself: at the button that opens it, else at the page, never at nothing', () => {
+    const [door, main] = [button('Confirm the order…'), button('main')]
+    const at = (found: Record<string, Fake>) => doorHere({ querySelector: (selector: string) => found[selector] ?? null } as unknown as Document)
+    const selector = `[${Object.keys(WINDOW_DOOR)[0]}]:not(:disabled)`
+    expect(at({ [selector]: door, '#main-content[tabindex]': main })).toBe(door)
+    expect(at({ '#main-content[tabindex]': main })).toBe(main)
+    expect(at({})).toBeNull()
   })
 })

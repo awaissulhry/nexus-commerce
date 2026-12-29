@@ -12,6 +12,7 @@ import { dayAt, decimalValue, quantity } from '../../../_shared/buying/model'
 import type { Explain, PegDemand, PlanLine, StockLine } from '../api'
 import { draftHeld, MRP_NAMESPACE, type PlanActions, type PlanModel } from '../model'
 import { sized } from '../../../../lib/size'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 import '../mrp.css'
 
 /**
@@ -100,11 +101,11 @@ function WhyBody({ explain, unit, q, model, actions }: { explain: Explain; unit:
     ...(short && line.action === 'BUY'
       ? [
           line.estimatedHides !== null && line.suggestedUom !== 'HIDE'
-            ? t('why.s.buyHides', { quantity: q(line.suggestedQuantity), unit: t(`uom.${line.suggestedUom}`), count: line.estimatedHides })
-            : t('why.s.buy', { quantity: q(line.suggestedQuantity), unit: t(`uom.${line.suggestedUom}`) }),
+            ? t('why.s.buyHides', { quantity: q(line.suggestedQuantity), unit: wordFor(q(line.suggestedQuantity), t(`uom.${line.suggestedUom}`)), count: line.estimatedHides })
+            : t('why.s.buy', { quantity: q(line.suggestedQuantity), unit: wordFor(q(line.suggestedQuantity), t(`uom.${line.suggestedUom}`)) }),
         ]
       : short
-        ? [t('why.s.make', { quantity: q(line.suggestedQuantity), unit: t(`uom.${line.suggestedUom}`) })]
+        ? [t('why.s.make', { quantity: q(line.suggestedQuantity), unit: wordFor(q(line.suggestedQuantity), t(`uom.${line.suggestedUom}`)) })]
         : []),
     ...(line.orderBy
       ? [
@@ -147,7 +148,7 @@ function WhyBody({ explain, unit, q, model, actions }: { explain: Explain; unit:
               <span className="fw-by-rung-label">{t(`why.step.${rung.step}.${line.action}`)}</span>
               <span className="fw-by-rung-value">
                 {(decimalValue(rung.quantity) ?? 0) < 0 ? '− ' : rung.step === 'ROUNDING' ? '+ ' : rung.step === 'SHORT' || rung.step === 'BUY' ? '= ' : ''}
-                {quantity(Math.abs(decimalValue(rung.quantity) ?? 0), locale)} {t(`uom.${rung.uom}`)}
+                {counted(quantity(Math.abs(decimalValue(rung.quantity) ?? 0), locale), t(`uom.${rung.uom}`))}
               </span>
             </li>
           ))}
@@ -155,7 +156,7 @@ function WhyBody({ explain, unit, q, model, actions }: { explain: Explain; unit:
         {explain.rounding.length > 0 && (
           <ul className="fw-by-list">
             {explain.rounding.map((step) => (
-              <li key={step.rule}>{t(`why.rounding.${step.rule}`, { quantity: q(step.quantity), unit: t(`uom.${line.suggestedUom}`) })}</li>
+              <li key={step.rule}>{t(`why.rounding.${step.rule}`, { quantity: q(step.quantity), unit: wordFor(q(step.quantity), t(`uom.${line.suggestedUom}`)) })}</li>
             ))}
           </ul>
         )}
@@ -214,7 +215,7 @@ function WhyBody({ explain, unit, q, model, actions }: { explain: Explain; unit:
                   ) : (
                     t('why.noLot')
                   ),
-                  `${q(entry.quantity)} ${t(`uom.${entry.item.baseUom}`)}${entry.hides > 0 ? ` · ${t('why.hideCount', { count: entry.hides })}` : ''}`,
+                  `${counted(q(entry.quantity), t(`uom.${entry.item.baseUom}`))}${entry.hides > 0 ? ` · ${t('why.hideCount', { count: entry.hides })}` : ''}`,
                   <HeldWords key="held" entry={entry} />,
                 ],
               }))}
@@ -252,7 +253,7 @@ function WhyBody({ explain, unit, q, model, actions }: { explain: Explain; unit:
       </div>
 
       {line.firm && (
-        <Banner tone="info" title={w(line.firm.carried ? 'why.firmCarried' : 'why.firm', { quantity: q(line.firm.quantity), unit: t(`uom.${line.firm.uom}`), date: formatDate(dayAt(line.firm.date), place) })} />
+        <Banner tone="info" title={w(line.firm.carried ? 'why.firmCarried' : 'why.firm', { quantity: q(line.firm.quantity), unit: wordFor(q(line.firm.quantity), t(`uom.${line.firm.uom}`)), date: formatDate(dayAt(line.firm.date), place) })} />
       )}
 
       <section className="fw-by-card" aria-labelledby="fw-why-pegging">

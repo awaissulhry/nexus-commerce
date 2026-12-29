@@ -340,7 +340,16 @@
 .fw-office-subheader {
   position: sticky;
   top: 0;
-  z-index: var(--nds-z-sticky);
+  /* Above a card's own save bar: that one stays with its card and passed over the page's name. */
+  z-index: calc(var(--nds-z-actionbar) + 1);
+}
+
+/* A page outside the person's areas has no band of the area under its head: the head brings its own ground, or the page would shine through it. */
+.fw-office-band {
+  background: var(--nds-surface);
+}
+.fw-office-band > .fw-band-slot {
+  border-bottom: 1px solid var(--nds-border-subtle);
 }
 
 /* The button of the area's pages: its sign alone said nothing, so the area's name stands beside it (its accessible name is the button's own). */
@@ -414,6 +423,9 @@
   flex: 1 0 auto;
   padding: var(--nds-space-24) var(--nds-space-30) var(--nds-space-26);
   outline: none;
+  /* When the page itself takes the focus (a window nobody opened is closed), the band over it hides none of its lines and nothing moves: the part that
+     scrolls keeps the room for its head (lib/head-room). */
+  scroll-margin-block-start: var(--nds-space-8);
 }
 
 /* ── B-W2b-05 → owr-b-3 W12: the tab's live state — nothing while live; ONE short notice while updates are lost ("Updates paused —

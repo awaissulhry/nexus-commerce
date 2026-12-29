@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Ban, Download, FilePlus2, Search, Send, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { Card, EmptyState, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
@@ -43,8 +43,13 @@ import {
 } from '../model'
 import { RequestDetailView } from './RequestDetail'
 import { DraftPosDialog, RejectDialog } from './RequestDialogs'
+import { ActLine } from '../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../lib/undo/stays'
 import '../../../_shared/buying/buying.css'
 import '../requests.css'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['notice.rejected']
 
 export type { RequestsActions, RequestsModel } from '../model'
 
@@ -314,9 +319,11 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       </div>
 
       {model.notice && (
-        <Banner
+        <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={say(t, model.notice.words)}
+          onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('common.dismiss')}
@@ -332,7 +339,7 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
               ))}
             </span>
           )}
-        </Banner>
+        </ActLine>
       )}
 
       {model.counts.problem ? (

@@ -89,7 +89,7 @@ describe('owr-s5-17 C: the floor shows the name, never the card code', () => {
 
   it('the basket page\'s head: the name, not cut on a phone (8 letters: no "long" look)', () => {
     const html = draw(createElement(BasketPageView, { model: pageModel(read()), onAction: () => undefined }))
-    expect(html).toMatch(/<h1 class="fw-bk-id"><bdi>B-0001J1<\/bdi><\/h1>/)
+    expect(html).toMatch(/<h2 class="fw-bk-id"><bdi>B-0001J1<\/bdi><\/h2>/)
     expect(html).not.toContain(`>${CODE}<`)
   })
 

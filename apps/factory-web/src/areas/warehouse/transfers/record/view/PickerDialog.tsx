@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { PackagePlus } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Kbd, Select, Skeleton } from '@nexus/ui/primitives'
+import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { Qty, QualityPill } from '../../../../_shared/stock/parts'
@@ -12,6 +12,7 @@ import type { QualityStatus } from '../../../../_shared/stock/api'
 import { actionHeld, decimalText, type StockRow, type TransferView } from '../../model'
 import { NoticeLine, useWords } from '../../parts'
 import type { PickerState, TransferRecordActions, TransferRecordModel } from '../view-model'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 /**
  * Add from stock (design tr-lines "add from a stock picker"; "picked from stock with availability"): what the sending site

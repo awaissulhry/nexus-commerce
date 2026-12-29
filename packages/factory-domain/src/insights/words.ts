@@ -1,4 +1,5 @@
 import type { RepairTurn } from '../sales/repairs/turn'
+import { oneDay } from '../alerts/one-day'
 import type { BusinessDate } from '../core/time'
 import type { FloorAskCode } from '../production/baskets/signals'
 
@@ -507,7 +508,7 @@ export function render(key: string, params: WordParams): string {
   const count = params.count
   const template = EN_TEMPLATES[key] ?? (typeof count === 'number' ? EN_TEMPLATES[`${key}_${count === 1 ? 'one' : 'other'}`] : undefined)
   if (template === undefined) throw new Error(`insights words: no template for ${key}`)
-  return template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? word(name, params[name]!) : whole))
+  return oneDay(template, params.days).replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? word(name, params[name]!) : whole))
 }
 
 export function phrase(key: string, params: WordParams = {}): Phrase {

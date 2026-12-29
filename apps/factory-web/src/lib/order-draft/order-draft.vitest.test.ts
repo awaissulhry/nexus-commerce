@@ -603,6 +603,12 @@ describe('owb-po3.4: Review and send', () => {
     expect(reviewPointsOf(one).map((point) => [point.ok, point.key])).toEqual([[true, 'review.lines'], [false, 'review.noWanted'], [false, 'review.open']])
     const html = review()
     expect(html).toContain('No wanted date. You can give it later.')
+    // One is said as one, in both languages; and the list of points has a look of its own (it had none).
+    const single = { drafts: [{ ...one, lines: 1, pieces: 1 }] }
+    expect(review(single)).toContain('1 line · 1 piece')
+    expect(review(single, 'it')).toContain('1 riga · 1 pezzo')
+    expect(review({ drafts: [{ ...one, lines: 1, pieces: 20 }] }, 'it')).toContain('1 riga · 20 pezzi')
+    expect(readFileSync(new URL('./order-draft.css', import.meta.url), 'utf8')).toMatch(/\.fw-od-still \{[^}]*list-style: none;/)
     expect(html).toContain('2 details still open. They can come later.')
     expect(html).toContain('Nothing here stops you.')
     expect(html).toContain('A note to the factory (if you want)')

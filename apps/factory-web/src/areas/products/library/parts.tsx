@@ -3,13 +3,14 @@
 import type { ReactNode } from 'react'
 import { ShieldOff } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
-import { Button, Kbd, Spinner } from '@nexus/ui/primitives'
+import { Button, Spinner } from '@nexus/ui/primitives'
 import { EditModeBar, Modal } from '../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { WaitingLook } from '../../_shared/record-frame/pattern-m'
 import type { Notice } from './model'
+import { Kbd } from '../../../lib/keys/keys'
 import './library.css'
 
 /**

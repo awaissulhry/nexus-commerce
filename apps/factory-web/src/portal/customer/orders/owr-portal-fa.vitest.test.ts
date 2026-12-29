@@ -230,7 +230,7 @@ describe('L6 — Review and send as the design’s window', () => {
     const html = render(createElement(ReviewSendBody, { model: { open: true, drafts: [{ ...one, forCustomer: 'Rossi Racing' }], currency: 'EUR', note: '', noteDoor: true, held: null, busy: false, results: null }, actions: { onClose: () => undefined } }))
     const text = textOf(html)
     expect(text).toContain('Your order 9')
-    expect(html).toContain('placeholder="Give it a subject (one word is enough)"')
+    expect(html).toContain('placeholder="Subject: one word is enough"')
     expect(html).toContain('aria-label="Subject of Your order 9"')
     expect(text).toContain('For your customer: Rossi Racing')
     const named = reviewDraftOf(kindsRecord({ request: { subject: 'Race team kit' } }), 'Race team kit')

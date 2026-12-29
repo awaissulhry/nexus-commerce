@@ -11,6 +11,8 @@ export const PRICES_WRITE_WORDS = Object.freeze({
   notOpen: { en: 'This order is no longer a draft or sent: type our price on its lines now.', it: 'Questo ordine non è più una bozza né inviato: scrivi ora il nostro prezzo sulle sue righe.' },
   noAgreed: { en: 'This line has no agreed price now.', it: 'Questa riga ora non ha un prezzo concordato.' },
   frozenLine: { en: 'This order keeps its prices now: it is past ready.', it: 'Questo ordine ora tiene i suoi prezzi: è oltre pronto.' },
+  /** The amendment's own reason (sales/amendments). */
+  closedShort: { en: 'This line is closed short: reopen it first.', it: 'Questa riga è chiusa in difetto: prima riaprila.' },
   /** A price of 0 is somebody's decision, at every door that takes one. */
   free: { en: 'A price of 0 is invoiced at 0: write why it is free.', it: 'Un prezzo di 0 va in fattura a 0: scrivi perché è gratis.' },
   ...PRICE_REASONS,

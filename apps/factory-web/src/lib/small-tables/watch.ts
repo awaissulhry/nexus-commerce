@@ -1,4 +1,4 @@
-import { goesInCircles, isOneThing, isStrip, nameShare, paperOf, shapeOf, stillCrowded, type Shape, type Turn } from './small-tables'
+import { goesInCircles, isOneThing, isStrip, longWords, nameShare, paperOf, shapeOf, stillCrowded, type Shape, type Turn } from './small-tables'
 
 /**
  * Gives every small table on the page its shape (./small-tables.ts), before the eye sees it: a table that a page has just written is measured in the
@@ -13,6 +13,7 @@ const WHOLE = 'data-fits-whole'
 const NAMES = 'data-fits-names'
 const PARTS = 'data-fits-parts'
 const WRAP = 'data-fits-wrap'
+const WIDE = 'data-fits-wide'
 /** On which paper its words fit side by side (./small-tables.css). */
 const PAPER = 'data-fits-paper'
 const SHARE = '--fits-name'
@@ -129,11 +130,11 @@ const kindOf = (table: HTMLTableElement): string => `${Math.round(widthOf(table.
 /** What a part of a table is for a screen reader. */
 const roleOf = (part: Element): string => (part.tagName === 'TR' ? 'row' : part.tagName === 'TH' ? 'columnheader' : part.tagName === 'TD' ? 'cell' : 'rowgroup')
 
-/** A long word (an account's number, a web address up to its next stroke) that stands in two pieces in a room of this width. */
-function hasBrokenWord(table: HTMLTableElement, room: number): boolean {
-  const long = new RegExp(`[^\\s/\u2010-\u2014-]{${Math.max(5, Math.floor(room / 12))},}`, 'gu')
+/** A long word (an account's number, a piece of a web address) that stands in two pieces in a room of this width. */
+function hasBrokenWord(table: HTMLTableElement, room: number, within: HTMLElement = table): boolean {
+  const long = longWords(room)
   const range = document.createRange()
-  const texts = document.createTreeWalker(table, NodeFilter.SHOW_TEXT)
+  const texts = document.createTreeWalker(within, NodeFilter.SHOW_TEXT)
   while (texts.nextNode()) {
     const text = texts.currentNode
     if (text.parentElement?.closest(TABLES) !== table || text.parentElement.closest('thead')) continue
@@ -158,7 +159,7 @@ function draw(table: HTMLTableElement, shape: Shape): void {
   if (table.hasAttribute(NAMES)) table.removeAttribute(NAMES)
   if (table.style.getPropertyValue(SHARE)) table.style.removeProperty(SHARE)
   for (const head of headsOf(table)) if (head.style.minWidth) head.style.minWidth = ''
-  for (const cell of cellsOf(table)) if (cell.hasAttribute(WRAP)) cell.removeAttribute(WRAP)
+  for (const cell of cellsOf(table)) for (const mark of [WRAP, WIDE]) if (cell.hasAttribute(mark)) cell.removeAttribute(mark)
   if (shape === 'plain') table.removeAttribute(SHAPE)
   else table.setAttribute(SHAPE, shape)
   const parts = (): Element[] => [...[table.tHead, ...table.tBodies].filter((part) => part !== null), ...rowsOf(table), ...cellsOf(table)]
@@ -187,7 +188,11 @@ function drawNames(cards: readonly HTMLTableElement[], kindOfEach: ReadonlyMap<H
   for (const { table, line, share, columns } of lines) if (share !== null && (share !== 40 || columns)) table.style.setProperty(SHARE, `${Math.round((line * share) / 100)}px`)
   letWrap(cards)
   const thin = new Set(lines.filter(({ table, line, share }) => share === null || hasCutField(table) || hasBrokenWord(table, line * (1 - share / 100))).map(({ table }) => kindOfEach.get(table)))
-  for (const table of cards) if (thin.has(kindOfEach.get(table))) table.setAttribute(NAMES, 'above')
+  const above = cards.filter((table) => thin.has(kindOfEach.get(table)))
+  for (const table of above) table.setAttribute(NAMES, 'above')
+  // A word still too long for one of two columns has the whole row.
+  const wide = above.flatMap((table) => cellsOf(table).filter((cell) => cell.tagName === 'TD' && hasBrokenWord(table, widthOf(cell), cell)))
+  for (const cell of wide) cell.setAttribute(WIDE, '')
 }
 
 /** Measures these tables together (every change first, then every read, so the page is laid out a few times however many they are) and draws them. */

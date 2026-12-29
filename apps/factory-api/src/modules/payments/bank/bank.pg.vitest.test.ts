@@ -67,6 +67,8 @@ const SESSIONS: Record<string, SessionContext> = {
   watcher: office(['payments.view', 'payables.view', 'payments.bank.view', 'payments.bank.match', 'money.cost', 'money.price']),
   /** gh-c WS-PA-1: the finance rights over the customer P1 only (never every customer). */
   kept: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: FINANCE, companies: 'all', sites: 'all', parties: [A.P1] }] },
+  /** The same, of one other customer. */
+  elsewhere: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: FINANCE, companies: 'all', sites: 'all', parties: [newId()] }] },
 }
 
 type Json = Record<string, any>
@@ -384,6 +386,9 @@ describe('matching with how sure and why, the unapplied queue, write-offs (FIN-1
     const after = await month()
     const sum = (answer: Json) => answer.people.flatMap((row: Json) => row.sums).reduce((total: Json, row: Json) => ({ short: total.short + row.short, over: total.over + row.over }), { short: 0, over: 0 })
     expect(sum(after)).toEqual({ short: sum(before).short, over: sum(before).over + 4200 })
+    // Of the customers a reader works for: these are one customer's, nobody else's.
+    expect(sum(await month('kept'))).toEqual(sum(after))
+    expect((await month('elsewhere')).people).toEqual([])
     // The write-off of the bank's line above is there too: 0.30 too little, given up.
     expect(sum(after).short).toBeGreaterThanOrEqual(30)
     expect(after.people.every((row: Json) => row.person.id && row.count > 0)).toBe(true)

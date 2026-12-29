@@ -13,6 +13,12 @@ import type { StockRights } from '../../model'
 import { KindTile } from '../../view/KindTile'
 import { StockTabs } from '../../view/StockTabs'
 import { useStockWords } from '../../words'
+import { counted } from '@nexus/factory-domain/product/units/words'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['deliveries.asked']
 
 export interface DeliveriesModel {
   readonly prefix: string
@@ -58,9 +64,11 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
   return (
     <div className="fw-bn">
       {model.notice ? (
-        <Banner
+        <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
+          onSaid={model.notice.href || staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
           action={
             <>
               {model.notice.href ? (
@@ -180,7 +188,7 @@ function useThings(): (first: readonly Thing[], things: number) => string {
   const locale = useLocale()
   return (first, things) => {
     const one = first[0]
-    if (things === 1 && one) return `${[one.name, one.colour].filter(Boolean).join(', ')}, ${one.hides ? t('hides', { count: one.hides }) : `${quantity(one.quantity, locale)} ${t(`uom.${one.uom}`)}`}`
+    if (things === 1 && one) return `${[one.name, one.colour].filter(Boolean).join(', ')}, ${one.hides ? t('hides', { count: one.hides }) : `${counted(quantity(one.quantity, locale), t(`uom.${one.uom}`))}`}`
     return `${[...new Set(first.map((thing) => thing.name))].join(', ')} · ${t('things', { count: things })}`
   }
 }

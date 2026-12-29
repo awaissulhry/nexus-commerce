@@ -146,8 +146,16 @@
 }
 .fw-flow-lifeline > li.is-hand .fw-flow-lifeline-dot { border: 2px dashed var(--nds-text-link); background: var(--nds-surface); color: var(--nds-text-link); box-shadow: 0 0 0 4px var(--nds-primary-soft); }
 .fw-flow-lifeline > li.is-hand .fw-flow-lifeline-sub { color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); }
-.fw-flow-lifeline.has-hand > li.has-facts { min-width: max-content; }
 .fw-flow-lifeline-facts { position: relative; z-index: 1; display: block; width: max-content; box-sizing: border-box; height: 20px; margin: -33px 0 13px 42px; padding: 0 var(--nds-space-7); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-full); background: var(--nds-surface); color: var(--nds-text-2); font-size: 11px; font-weight: var(--nds-font-weight-semibold); line-height: 18px; white-space: nowrap; }
+/* The pill stands only where the steps have the room for it and for every step's own word: beside the picture they have half the card. Where it does
+   not stand, the sentence over the steps says the same ("The facts say: …"). */
+.fw-flow-lifeline.has-hand { container: fw-flow-steps / inline-size; }
+@container fw-flow-steps (max-width: 579px) {
+  .fw-flow-lifeline-facts { display: none; }
+}
+@container fw-flow-steps (min-width: 580px) {
+  .fw-flow-lifeline.has-hand > li.has-facts { min-width: min-content; }
+}
 .fw-flow-narrow { display: none; }
 @container fw-so-ov-card (max-width: 599px) {
   .fw-flow-wide { display: none; }

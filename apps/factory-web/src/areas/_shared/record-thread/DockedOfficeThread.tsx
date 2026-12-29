@@ -53,7 +53,7 @@ import { SHARES_NS, takesShares } from '../../../record-panels/share/model'
 import { useShares } from '../../../record-panels/share/use-shares'
 import { InviteDialog } from '../../../record-panels/share/view/InviteDialog'
 import { readFromStore, storeUrl } from '../../../record-panels/store'
-import { addFollower, createTask, listAssignees, listTasks, readFollowers, setMyFollow, taskReadProblem, taskWriteProblem } from '../../../record-panels/tasks/api'
+import { addFollower, createTask, listAssignees, listTasks, readFollowers, setMyFollow, taskMakeProblem, taskReadProblem, taskWriteProblem } from '../../../record-panels/tasks/api'
 import { addTaskHeld, createBody, followersChangeFor, followReasonKey, taskChangeFor, type Assignable, type Followers, type TaskDraft, type TaskItem } from '../../../record-panels/tasks/model'
 import type { PanelRead } from '../../../record-panels/model'
 import { FollowersControl, type FollowersControlActions, type FollowersControlModel } from '../../../record-panels/tasks/view/FollowersControl'
@@ -1066,18 +1066,18 @@ function Docked({ host, model, actions, base, reminder, wall, talk }: { host: Do
           held={offline ? tr('tasks.held.offline') : null}
           {...(taskDialog.initial ? { initial: taskDialog.initial } : {})}
           onRetryPeople={() => void loadAssignees()}
-          onCreate={async (draft) => {
+          onCreate={async (draft, windowKey) => {
             setTaskBusy(true)
             try {
               const fromMessage = taskDialog.messageId
-              await createTask(api, { ...createBody(draft, key), ...(fromMessage ? { messageId: fromMessage } : {}) })
+              await createTask(api, { ...createBody(draft, key), ...(fromMessage ? { messageId: fromMessage } : {}) }, windowKey)
               base.notify(fromMessage ? { ns: 'record-thread', key: 'notice.taskFromMessage', tone: 'success' } : { ns: 'records', key: 'tasks.notice.created', tone: 'success' })
               setTaskDialog(null)
               void loadTasks()
               void loadFollowers()
               return true
             } catch (error) {
-              base.notify({ ns: 'records', key: taskWriteProblem(error).key, tone: 'danger' })
+              base.notify({ ns: 'records', key: taskMakeProblem(error).key, tone: 'danger' })
               return false
             } finally {
               setTaskBusy(false)

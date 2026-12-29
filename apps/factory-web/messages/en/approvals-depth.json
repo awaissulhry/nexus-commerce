@@ -306,6 +306,8 @@
     "changes_one": "1 change",
     "changes_other": "{count} changes",
     "noChanges": "The request approves the record as it is now: nothing in it changes field by field.",
+    "askedCustomer": "The customer was asked: “{question}”",
+    "askedMoney": "This question speaks of money: who reads prices can read its words.",
     "valueNotShown": "A detail not shown here",
     "changeUnnamed": "Another detail of the record",
     "rules": "Why it needs a yes",

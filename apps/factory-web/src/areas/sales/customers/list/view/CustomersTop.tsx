@@ -8,6 +8,7 @@ import { Section } from '../../../../../lib/record-sections/Kit'
 import { OfficeTiles } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import type { PartyWorkBand, PartyWorkGroup } from '../../../../parties/_shared/api'
 import { leanAnswerOf, leanTilesOf } from '../lean'
+import '../list.css'
 
 /**
  * owr-s2-10b step 1 (O8; prototype rec.js custList `sec({ title:'All customers' … groupTiles })`) — the "All customers" card on top of
@@ -33,11 +34,14 @@ export function CustomersTop({ band, problem, total, work, onWork, c, p, more = 
       onClick: () => onWork(on ? null : tile.group),
     }
   })
-  const showAll = work ? (
-    <Button key="all" size="sm" onClick={() => onWork(null)}>
-      <X size={13} aria-hidden /> {c('lean.showAll')}
-    </Button>
-  ) : null
+  // On a phone it stands under the tiles: in the head it would take a line of its own there, and every tile would move down under the finger.
+  const showAllAt = (place: 'head' | 'below') =>
+    work ? (
+      <Button key="all" size="sm" className={`fw-cl-all is-${place}`} onClick={() => onWork(null)}>
+        <X size={13} aria-hidden /> {c('lean.showAll')}
+      </Button>
+    ) : null
+  const showAll = showAllAt('head')
   return (
     <Section
       id="customers-all"
@@ -60,6 +64,7 @@ export function CustomersTop({ band, problem, total, work, onWork, c, p, more = 
       }
     >
       <OfficeTiles tiles={tiles} label={c('lean.tiles')} />
+      {showAllAt('below')}
     </Section>
   )
 }

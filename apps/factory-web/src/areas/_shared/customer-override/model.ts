@@ -83,8 +83,18 @@ export interface HeldContext {
   readonly locale: Locale
 }
 
+const NAMES_SHOWN = 5
+/** A question that speaks of money is answered for the customer by who reads prices, said by name; null: nothing is held for this person. */
+function moneyHeldOf(request: Pick<OverrideRequest, 'moneyHeld'>): Phrase | null {
+  const names = request.moneyHeld?.answers
+  if (!names) return null // not held, or this person would not answer it anyway: the next reason says why
+  if (names.length === 0) return { key: 'held.moneyNobody' }
+  const more = names.length - NAMES_SHOWN
+  return more > 0 ? { key: 'held.moneyMore', params: { names: names.slice(0, NAMES_SHOWN).join(', '), count: more } } : { key: 'held.money', params: { names: names.join(', ') } }
+}
+
 /** Why the act is held, in our words (null: it may go): the right first, then the request's own state, then the reader's scope. */
-export function overrideHeld(request: Pick<OverrideRequest, 'kind' | 'status' | 'reversed' | 'override' | 'may'>, act: OverrideAct, context: HeldContext): Phrase | null {
+export function overrideHeld(request: Pick<OverrideRequest, 'kind' | 'status' | 'reversed' | 'override' | 'may' | 'moneyHeld'>, act: OverrideAct, context: HeldContext): Phrase | null {
   if (!context.can) return { key: 'held.noRight' }
   // owr-ov-a39a48 (BLOCKS A48): a concession or a signature is never decided for them; no own-word answer is reversed.
   if (isNeverDecided(request.kind)) return { key: 'held.ownWord', params: { kind: KIND_RULES[request.kind].name[context.locale] } }
@@ -92,11 +102,15 @@ export function overrideHeld(request: Pick<OverrideRequest, 'kind' | 'status' | 
   if (request.override !== null) return { key: 'held.pending' }
   if (act === 'decide') {
     if (request.status !== 'OPEN') return { key: isAnswered(request.status) ? 'held.answered' : 'held.notOpen' }
+    const money = moneyHeldOf(request)
+    if (money) return money
     // Never the person who asked the customer (Owner answer 11-10 Q3), or a right that does not reach this customer.
     if (!request.may.decideForParty) return { key: 'held.notYours' }
   } else {
     if (request.reversed !== null) return { key: 'held.reversed' }
     if (!isAnswered(request.status)) return { key: 'held.notAnswered' }
+    const money = moneyHeldOf(request)
+    if (money) return money
     if (!request.may.reverse) return { key: 'held.noReach' }
   }
   if (context.busy) return { key: 'held.busy' }

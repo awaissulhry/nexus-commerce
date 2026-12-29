@@ -202,7 +202,7 @@ function Body({ model, actions, thread }: { model: SampleRecordModel; actions?: 
         <Tabs ariaLabel={t('record.tabs')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
         {/* B-TH-262: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
         <RecordNotices>
-          <NoticeLine notice={model.notice} lines={model.lines} onDismiss={actions?.onDismissNotice} />
+          <NoticeLine after notice={model.notice} lines={model.lines} onDismiss={actions?.onDismissNotice} />
           {r.stage === 'CANCELLED' && <Banner tone="info" title={t('record.cancelledBanner', { reason: r.cancelReason ?? '—' })} />}
           {offline && <Banner tone="warning" title={t('record.offline')} />}
           {model.stale && (
