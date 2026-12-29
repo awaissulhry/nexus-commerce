@@ -408,18 +408,21 @@ rendered (a column that could only ever print "—" is the decorative class this
 
 | file | what it is | candidate home |
 |---|---|---|
-| `budget-schedules/BudgetSchedulesClient.tsx` (444) | the page shell: filter bar + weeks window · pinned pacing band · six collapsible cards (Binding now · Hour of day · Schedules · Events · Ceilings & precedence · Change log — four never built) | **Budget Manager** |
-| `budget-schedules/PacingBand.tsx` (199) | month cap · MTD spend · pace · month stepper | **Budget Manager** |
-| `budget-schedules/BindingSection.tsx` (261) | "Binding now" — campaigns at/over the budget in force | Budget Manager / Analytics |
-| `budget-schedules/CampaignBindingRail.tsx` (177) · `InspectorRail.tsx` (93) | the rail and its binding body | travel with their sections |
-| `budget-schedules/PlanEditor.tsx` (316) · `CalendarEditor.tsx` (121) · `EnforcementPreview.tsx` (148) | the month-plan editor, its calendar and its preview | **Budget Manager** |
-| `budget-schedules/CampaignLimitsModal.tsx` (185) | per-campaign min/max limits | **Control Room › Guardrails** |
-| `budget-schedules/SectionShell.tsx` (174) · `planMath.ts` · `usePlanWrites.ts` · `scopeReach.ts` · `urlState.ts` | the section shell and the page's own helpers | travel with the shell |
+| `budget-schedules/BudgetSchedulesClient.tsx` (444) | the page shell: filter bar + weeks window · pinned pacing band · six collapsible cards (Binding now · Hour of day · Schedules · Events · Ceilings & precedence · Change log — four never built) | **Budget Manager**. **Retired 2026-12-29** (operator decision): now the page Budgets (rules, schedules, what runs out, the hours) and Budget Manager |
+| `budget-schedules/PacingBand.tsx` (199) | month cap · MTD spend · pace · month stepper | **Budget Manager**. **Retired 2026-12-29** (operator decision): now Budget Manager, tab "This month" |
+| `budget-schedules/BindingSection.tsx` (261) | "Binding now" — campaigns at/over the budget in force | Budget Manager / Analytics. **Retired 2026-12-29** (operator decision): now Budgets, card "Campaigns that run out of money" (14 days; this one could look back 8 weeks) |
+| `budget-schedules/CampaignBindingRail.tsx` (177) · `InspectorRail.tsx` (93) | the rail and its binding body | travel with their sections. **Retired 2026-12-29** (operator decision): now the window of a campaign in Budget Manager, tab "Who moved it" |
+| `budget-schedules/PlanEditor.tsx` (316) · `CalendarEditor.tsx` (121) · `EnforcementPreview.tsx` (148) | the month-plan editor, its calendar and its preview | **Budget Manager**. **Retired 2026-12-29** (operator decision): now Budget Manager: "Money for each day" in the window of a month budget, and "What the helpers would do" on the page |
+| `budget-schedules/CampaignLimitsModal.tsx` (185) | per-campaign min/max limits | **Control Room › Guardrails**. **Retired 2026-12-29** (operator decision): now the window of a month budget in Budget Manager, tab Campaigns |
+| `budget-schedules/SectionShell.tsx` (174) · `planMath.ts` · `usePlanWrites.ts` · `scopeReach.ts` · `urlState.ts` | the section shell and the page's own helpers | travel with the shell. **Retired 2026-12-29** (operator decision): gone with the shell; `planMath.ts` and `urlState.ts` stay with their tests |
 
 **Kept and improved, not parked:** `SchedulesSection.tsx` — it already rendered H10's grid
 (Budget Schedule Name · Type · Days · Start · End · Exclude Start · Exclude End, with delete and
 "+ Schedule"); U8 replaced its fake chart with the real card. 0 schedules exist, so it shows
 "No budget schedules yet".
+
+**Retired 2026-12-29** with the rows above: `SchedulesSection.tsx`, `ScheduleContextStrip.tsx` and `HourlyPerformanceCard.tsx`. Nothing loaded them since the page
+Budgets has its own list of schedules, its line of facts and its card of the hours.
 
 **Endpoints that lost their only UI in U8** (still served): `/budget-manager*`, `/budget-binding`,
 `/budget-manager/plans*`, `/budget-manager/campaign-limit`.
@@ -768,3 +771,18 @@ now offers with the write's actual fate attached.
 
 **Removed 2026-12-26** (Control room rebuild): `automations/QueueView.tsx`, and every file of `apply-rules/` but its `page.tsx`.
 Nothing rendered them any more. Questions stand on the Suggestions page; `/apply-rules` leads to the Control room, tab Campaigns.
+
+## Clean-up of the ads pages (2026-12-29, operator decision)
+
+53 files that no page, script or test loaded were removed. Those of this register carry the remark in their row. The others: the old
+map of the account (now Control room, tab Map), the old list of ideas (now Suggestions), `_shared/RulesGrid.tsx` and
+`_shared/TabRules.tsx` (now the rule pages and the Control room), the old panel of rules, the editors in the columns and the head of
+a campaign (now the Ad Manager and the page of a campaign).
+
+**Still parked, because their function has no other place yet:**
+
+| Parked | Path | What only it can do |
+|---|---|---|
+| `AutopilotControlRoom` with `AutopilotCanvas` | `autopilot/` | for one AI goal: a trial run now, a backtest of 30 days, a switch for each part |
+| `AccountPlanPanel` with `recommendations.css` | `recommendations/` | one plan for all ads that also moves the top of search, and for one market alone |
+| `RuleImpactStrip` | `rules-automation/` | what all rules did together in 7, 30 or 90 days, with the actions that failed |
