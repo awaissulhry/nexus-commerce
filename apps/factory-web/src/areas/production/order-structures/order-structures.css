@@ -267,6 +267,12 @@ button.fw-ostr-use:focus-visible {
   background: var(--nds-warning-soft);
   color: var(--nds-text);
 }
+/* Try an order: two picks, the answer, every rule and why. */
+.fw-ostr-try {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+}
 /* A narrow room (a phone, the chat open): the chips, the structure, the mark and the buttons one under the other. */
 @media (max-width: 719px) {
   .fw-ostr-rule {
@@ -322,22 +328,6 @@ button.fw-ostr-use:focus-visible {
   .fw-ostr-note {
     grid-column: 1 / -1;
   }
-  .fw-ostr-try {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-/* Try an order: two picks, the answer, every rule and why. */
-.fw-ostr-try {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--nds-space-10);
-}
-@media (max-width: 719px) {
-  .fw-ostr-try {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@container fwroom (max-width: 520px) {
   .fw-ostr-try {
     grid-template-columns: minmax(0, 1fr);
   }

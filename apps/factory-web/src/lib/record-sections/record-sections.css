@@ -17,7 +17,7 @@
 .fw-pt-sec { container: sec / inline-size; min-width: 0; scroll-margin-top: var(--nds-space-4); }
 /* A section on a page with no `pt` around it (a list, a window) is that room itself: else its head asks nobody, and its narrow form never comes.
    The list is every box that is a `pt`; the test keeps it whole. */
-.fw-pt-sec:not(:is(.fw-pt, .fw-lt, .fw-ct-room, .fw-ostr-page, .fw-fs-page) *) { container-name: sec pt; }
+.fw-pt-sec:not(:is(.fw-pt, .fw-lt, .fw-ct-room, .fw-ostr-page, .fw-fs-page, .fw-book-tabbody) *) { container-name: sec pt; }
 .fw-pt-body { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
 .fw-pt-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--nds-space-6) var(--nds-space-14); min-width: 0; }
 .fw-pt-head-t { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-2); }
