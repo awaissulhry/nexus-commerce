@@ -49,7 +49,7 @@ export function recordRefusal(facts: RecordFacts): { code: string; message: stri
   if (document.status === 'SUPERSEDED' && !madeWhileInForce(facts)) {
     return {
       code: 'NOT_IN_FORCE',
-      ...inWords(`This document was superseded: only a batch made while it was in force ships with it (a work order made to its version ${document.revision}, or a batch recorded with it before). Record this batch with the declaration in force.`, `Questo documento è stato sostituito: vale solo per i lotti fatti quando era in vigore (versione ${document.revision}). Registra questo lotto con la dichiarazione in vigore.`),
+      ...inWords(`This document was superseded: only a batch made while it was in force ships with it (a work order made to its version ${document.revision}, or a batch recorded with it before). Record this batch with the declaration in force.`, `Questo documento è stato sostituito: vale solo per i lotti fatti quando era in vigore (un ordine di lavoro fatto con la sua versione ${document.revision}, o un lotto già registrato con questo documento). Registra questo lotto con la dichiarazione in vigore.`),
     }
   }
   if (document.status !== 'ISSUED' && document.status !== 'SUPERSEDED') {

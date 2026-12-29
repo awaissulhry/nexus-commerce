@@ -18,7 +18,7 @@ import {
 } from '@nexus/factory-domain/compliance/declarations-asked/rules'
 import { SUPPLIER_DECLARATIONS_VIEW } from '@nexus/factory-domain/compliance/declarations-asked/permissions'
 import type { DeclarationKind } from '@nexus/factory-domain/compliance/substances/rules'
-import { inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { bothOf, inWords, InvalidStateError, said, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -122,11 +122,11 @@ async function planOf(db: Reader, actor: Actor, context: OfficeContext, body: As
   for (const party of partyRows) {
     const refusal =
       party.companyId !== null && party.companyId !== companyId
-        ? `${party.code} is another company's party.`
+        ? said(`${party.code} is another company's party.`, `${party.code} è di un’altra società.`)
         : !party.roles.some((role) => role === 'SUPPLIER' || role === 'SUBCONTRACTOR')
-          ? `${party.code} is not a supplier.`
+          ? said(`${party.code} is not a supplier.`, `${party.code} non è un fornitore.`)
           : party.status !== 'ACTIVE'
-            ? `${party.code} is ${party.status.toLowerCase()}: only an active supplier is asked.`
+            ? said(`${party.code} is ${party.status.toLowerCase()}: only an active supplier is asked.`, `${party.code} non è attivo: si chiede solo a un fornitore attivo.`)
             : null
     parties.set(party.id, { id: party.id, code: party.code, name: party.legalName, portalOn: portals.get(party.id) === true, refusal })
   }
@@ -269,7 +269,8 @@ export async function askDeclarations(caller: CommandCaller & Pick<FastifyReques
       async (tools) => {
         const plan = await planOf(tools.tx, actor, context, body)
         if (!plan.groups.some((group) => group.outcome !== 'SKIP')) {
-          throw new InvalidStateError(`Nothing to ask: ${plan.groups.map((group) => group.why).filter(Boolean).join(' ') || 'no supplier to ask.'}`, 'Non c’è niente da chiedere: le richieste sono già in corso, o manca un fornitore.')
+          const whys = plan.groups.flatMap((group) => (group.why ? [group.why] : []))
+          throw new InvalidStateError(`Nothing to ask: ${whys.join(' ') || 'no supplier to ask.'}`, `Non c’è niente da chiedere: ${whys.map((why) => bothOf(why)?.it ?? why).join(' ') || 'manca un fornitore.'}`)
         }
         const asker = { id: context.actorId, name: await personName(tools.tx, context.actorId) }
         const done = new Map<AskGroup, { requestId: string; number: string }>()

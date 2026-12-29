@@ -249,20 +249,20 @@ export function closeProblems(facts: CloseFacts): RegisterProblem[] {
   if (entry.status !== 'OPEN') return [{ code: 'CLOSED', ...inWords('This register entry is already closed.', 'Questa voce è già chiusa.') }]
   const problems: RegisterProblem[] = []
   if (blank(facts.reason)) problems.push({ code: 'NO_REASON', ...inWords('Say why the entry is closed.', 'Scrivi perché chiudi la voce.') })
-  if (entry.risk === 'ASSESSING') problems.push({ code: 'RISK_NOT_ASSESSED', ...inWords('Decide whether the PPE may present a risk (yes or no) before closing.', 'Prima di chiudere decidi se il DPI può essere un rischio (sì o no).') })
-  if (blank(entry.actionTaken)) problems.push({ code: 'NO_CORRECTIVE_ACTION', ...inWords(`Record the corrective action taken, or why none is needed (${REGISTER_LAW.correctiveAction}).`, 'Scrivi l’azione correttiva fatta, o perché non serve.') })
+  if (entry.risk === 'ASSESSING') problems.push({ code: 'RISK_NOT_ASSESSED', ...inWords('Decide whether the PPE may present a risk (yes or no) before closing.', 'Prima di chiudere decidi se il DPI può presentare un rischio (sì o no).') })
+  if (blank(entry.actionTaken)) problems.push({ code: 'NO_CORRECTIVE_ACTION', ...inWords(`Record the corrective action taken, or why none is needed (${REGISTER_LAW.correctiveAction}).`, `Scrivi l’azione correttiva fatta, o perché non serve (${REGISTER_LAW.correctiveAction}).`) })
   else if (entry.actionCompletedAt === null) problems.push({ code: 'CORRECTIVE_ACTION_NOT_DONE', ...inWords('Mark the corrective action as done before closing.', 'Prima di chiudere segna l’azione correttiva come fatta.') })
   if (facts.shippedGoods && entry.distributorsInformedAt === null) {
     problems.push({
       code: 'DISTRIBUTORS_NOT_INFORMED',
-      ...inWords(`Garments this entry concerns have left for customers${listed(facts.shipmentNumbers)}: keep the distributors informed first (${REGISTER_LAW.distributors}).`, `Dei capi di questa voce sono già partiti${listed(facts.shipmentNumbers)}: prima avvisa i distributori.`),
+      ...inWords(`Garments this entry concerns have left for customers${listed(facts.shipmentNumbers)}: keep the distributors informed first (${REGISTER_LAW.distributors}).`, `Dei capi di questa voce sono già partiti${listed(facts.shipmentNumbers)}: prima avvisa i distributori (${REGISTER_LAW.distributors}).`),
     })
   }
   if (entry.risk === 'YES') {
     if (entry.authorityNotifiedAt === null) {
       problems.push({
         code: 'AUTHORITY_NOT_NOTIFIED',
-        ...inWords(`The PPE may present a risk: tell the market surveillance authorities where it was made available, and record the date and their reference (${REGISTER_LAW.authority}).`, 'Il DPI può essere un rischio: avvisa le autorità dei Paesi dove è stato venduto, e scrivi la data e il loro riferimento.'),
+        ...inWords(`The PPE may present a risk: tell the market surveillance authorities where it was made available, and record the date and their reference (${REGISTER_LAW.authority}).`, `Il DPI può presentare un rischio: avvisa le autorità dei Paesi dove è stato messo a disposizione (venduto, prestato o regalato), e scrivi la data e il loro riferimento (${REGISTER_LAW.authority}).`),
       })
     } else if (blank(entry.authorityReference)) {
       problems.push({ code: 'AUTHORITY_REFERENCE_MISSING', ...inWords("Record the authority's reference of the notice.", 'Scrivi il riferimento dell’autorità.') })

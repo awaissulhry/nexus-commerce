@@ -389,7 +389,7 @@ export function metOnProblems(at: Date, notBefore: Date, now: Date, path: string
 export function noticeSendProblems(notice: { readonly status: NoticeStatus; readonly decision: NoticeDecision }, entry: { readonly status: string; readonly risk: string }): Issue[] {
   if (notice.status !== 'DRAFT') return [{ path: 'problem/NOT_DRAFT', ...inWords(notice.status === 'SENT' ? 'This notice was sent already.' : 'This notice was cancelled; draft a new one.', notice.status === 'SENT' ? 'Questo avviso è già stato mandato.' : 'Questo avviso è annullato: preparane uno nuovo.') }]
   if (entry.status !== 'OPEN') return [{ path: 'problem/ENTRY_CLOSED', ...inWords('The register entry is closed: a notice is sent while it is open.', 'La voce del registro è chiusa: un avviso si manda finché è aperta.') }]
-  if (notice.decision === 'RISK' && entry.risk !== 'YES') return [{ path: 'problem/RISK_NOT_DECIDED', ...inWords('A notice of a risk is sent once the register entry says the PPE may present a risk (risk YES).', 'L’avviso di un rischio si manda dopo che la voce dice che il DPI può essere un rischio.') }]
+  if (notice.decision === 'RISK' && entry.risk !== 'YES') return [{ path: 'problem/RISK_NOT_DECIDED', ...inWords('A notice of a risk is sent once the register entry says the PPE may present a risk (risk YES).', 'L’avviso di un rischio si manda dopo che la voce dice che il DPI può presentare un rischio.') }]
   return []
 }
 
