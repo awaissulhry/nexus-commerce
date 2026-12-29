@@ -5,7 +5,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../record/flow-words'
 import type { ConfirmLook, Question, SizeAsked } from './look-api'
-import { answered, answersBody, linesElsewhereOf, NO_ANSWERS, openCount, PO_NUMBER, priceSaidOf, questionSaid, questionsShown, saidOnly, sizeKey, sizesShown, whoSaid, withLate } from './questions'
+import { answered, answersBody, linesElsewhereOf, NO_ANSWERS, offerAnswers, openCount, PO_NUMBER, priceSaidOf, questionSaid, questionsShown, saidOnly, sizeKey, sizesShown, whoSaid, withLate } from './questions'
 
 const size: SizeAsked = { lineId: 'line-1', seq: 1, words: 'large boy', sizes: ['48', '50'] }
 const ask = (code: string, answer: Question['answer'], words = 'Line 1: made-up words.'): Question => ({ code, answer, words })
@@ -31,6 +31,13 @@ describe('the questions of the Confirm window', () => {
     const later = { ...NO_ANSWERS, picks: { [sizeKey(size)]: 'LATER' as const } }
     expect(questionsShown(look({ sizes: [size], questions: [ask('SIZES_TO_FOLLOW', 'TICK')] }), later, [size])).toEqual([])
     expect(answersBody(look(), [size], later).override).toEqual({ reason: '', codes: ['SIZES_TO_FOLLOW'], ticked: ['SIZES_TO_FOLLOW'] })
+  })
+  it('an offer goes with what the window only said, and with the sizes picked; an order number and "the price comes later" are the order\'s', () => {
+    const shown = look({ questions: [ask('STYLE_NOT_SOLD', 'TICK'), ask(PO_NUMBER, 'TICK')], notes: [{ code: 'PRICE_LATER', who: [] }] as never })
+    const typed = { ...NO_ANSWERS, number: 'PO-7', picks: { [sizeKey(size)]: { size: '50' } } }
+    expect(answersBody(shown, [size], typed)).toMatchObject({ priceLater: true, customerRef: 'PO-7' })
+    expect(offerAnswers(answersBody(shown, [size], typed))).toEqual({ sizePicks: [{ lineId: 'line-1', words: 'large boy', pick: { size: '50' } }], override: { reason: '', codes: ['STYLE_NOT_SOLD'], ticked: ['STYLE_NOT_SOLD'] } })
+    expect(readFileSync(new URL('./use-confirm-order.ts', import.meta.url), 'utf8')).toContain("...(as === 'QUOTE' ? offerAnswers(answers) : answers),")
   })
   it('a normal stop needs its tick and no words; a decision needs words; what this person may not pass stays open', () => {
     const tick = ask('ADDRESS_LATER', 'TICK')
