@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { decimalOf, QUANTITY_SCALE } from '../../product/units/units'
 import { withUnit } from '../../product/units/words'
@@ -117,11 +117,11 @@ const words = (value: string | null | undefined): boolean => value !== null && v
 
 function reasonProblems(at: string, reasonCode: string | null | undefined, reason: string | null | undefined, required: boolean): Issue[] {
   const problems: Issue[] = []
-  if (required && !words(reason)) problems.push({ path: `${at}/reason`, message: `Say why (1 to ${REASON_MAX} characters).` })
-  if (!required && reason !== null && reason !== undefined && !words(reason)) problems.push({ path: `${at}/reason`, message: `The reason is 1 to ${REASON_MAX} characters.` })
+  if (required && !words(reason)) problems.push({ path: `${at}/reason`, ...inWords(`Say why (1 to ${REASON_MAX} characters).`, `Scrivi perché (da 1 a ${REASON_MAX} caratteri).`) })
+  if (!required && reason !== null && reason !== undefined && !words(reason)) problems.push({ path: `${at}/reason`, ...inWords(`The reason is 1 to ${REASON_MAX} characters.`, `Il motivo ha da 1 a ${REASON_MAX} caratteri.`) })
   if (reasonCode !== null && reasonCode !== undefined) {
-    if (!REASON_CODE.test(reasonCode)) problems.push({ path: `${at}/reasonCode`, message: 'A reason code is a code of the list: capitals, digits, - and _, at most 40.' })
-    else if (!words(reason)) problems.push({ path: `${at}/reason`, message: 'A reason code goes with the reason in words.' })
+    if (!REASON_CODE.test(reasonCode)) problems.push({ path: `${at}/reasonCode`, ...inWords('A reason code is a code of the list: capitals, digits, - and _, at most 40.', 'Scegli un motivo dell’elenco.') })
+    else if (!words(reason)) problems.push({ path: `${at}/reason`, ...inWords('A reason code goes with the reason in words.', 'Con il motivo dell’elenco scrivi anche due parole.') })
   }
   return problems
 }
@@ -133,14 +133,14 @@ export function declarationProblems(at: string, line: LineFacts, input: Quantiti
   const scrapped = decimalOf(input.scrapped, `${at}/scrapped`)
   const problems: Issue[] = []
   for (const [field, value] of [['used', used], ['returned', returned], ['scrapped', scrapped]] as const) {
-    if (value.lessThan(0)) problems.push({ path: `${at}/${field}`, message: 'A declaration holds 0 or more: a correction later is an adjustment with its reason.' })
-    if (value.decimalPlaces() > QUANTITY_SCALE) problems.push({ path: `${at}/${field}`, message: `At most ${QUANTITY_SCALE} decimals.` })
+    if (value.lessThan(0)) problems.push({ path: `${at}/${field}`, ...inWords('A declaration holds 0 or more: a correction later is an adjustment with its reason.', 'Qui va un numero da 0 in su: per correggere dopo fai una rettifica con il suo motivo.') })
+    if (value.decimalPlaces() > QUANTITY_SCALE) problems.push({ path: `${at}/${field}`, ...inWords(`At most ${QUANTITY_SCALE} decimals.`, `Al massimo ${QUANTITY_SCALE} decimali.`) })
   }
-  if (used.isZero() && returned.isZero() && scrapped.isZero()) problems.push({ path: `${at}/used`, message: 'Declare at least one quantity above 0.' })
+  if (used.isZero() && returned.isZero() && scrapped.isZero()) problems.push({ path: `${at}/used`, ...inWords('Declare at least one quantity above 0.', 'Scrivi almeno una quantità sopra 0.') })
   const open = openOf(decimalOf(line.sent), sumsOf(line.rows))
   const asked = used.plus(returned).plus(scrapped)
   if (problems.length === 0 && asked.greaterThan(open)) {
-    problems.push({ path: `${at}/used`, message: `Only ${withUnit(q(open), line.uom, 'en')} of the ${q(decimalOf(line.sent))} sent is still open; the declaration says ${q(asked)}.` })
+    problems.push({ path: `${at}/used`, ...inWords(`Only ${withUnit(q(open), line.uom, 'en')} of the ${q(decimalOf(line.sent))} sent is still open; the declaration says ${q(asked)}.`, `Dei ${q(decimalOf(line.sent))} mandati restano da contare solo ${withUnit(q(open), line.uom, 'it')}; qui ne scrivi ${q(asked)}.`) })
   }
   return [...problems, ...reasonProblems(at, input.reasonCode, input.reason, false)]
 }
@@ -155,18 +155,18 @@ export function adjustmentProblems(at: string, line: LineFacts, change: Quantiti
   const scrapped = decimalOf(change.scrapped, `${at}/scrapped`)
   const problems: Issue[] = []
   for (const [field, value] of [['used', used], ['returned', returned], ['scrapped', scrapped]] as const) {
-    if (value.decimalPlaces() > QUANTITY_SCALE) problems.push({ path: `${at}/${field}`, message: `At most ${QUANTITY_SCALE} decimals.` })
+    if (value.decimalPlaces() > QUANTITY_SCALE) problems.push({ path: `${at}/${field}`, ...inWords(`At most ${QUANTITY_SCALE} decimals.`, `Al massimo ${QUANTITY_SCALE} decimali.`) })
   }
-  if (used.isZero() && returned.isZero() && scrapped.isZero()) problems.push({ path: `${at}/used`, message: 'Change at least one quantity (up or down).' })
-  if (!line.rows.some((row) => row.kind === 'DECLARED')) problems.push({ path: `${at}/kitLineId`, message: 'The workshop has not declared this material yet: book its declaration first, then adjust it.' })
+  if (used.isZero() && returned.isZero() && scrapped.isZero()) problems.push({ path: `${at}/used`, ...inWords('Change at least one quantity (up or down).', 'Cambia almeno una quantità (in più o in meno).') })
+  if (!line.rows.some((row) => row.kind === 'DECLARED')) problems.push({ path: `${at}/kitLineId`, ...inWords('The workshop has not declared this material yet: book its declaration first, then adjust it.', 'Il laboratorio non ha ancora detto niente di questo materiale: prima segna ciò che dice, poi correggi.') })
   const sums = sumsOf(line.rows)
   const after = { used: sums.used.plus(used), returned: sums.returned.plus(returned), scrapped: sums.scrapped.plus(scrapped) }
   for (const [field, value] of Object.entries(after)) {
-    if (value.lessThan(0)) problems.push({ path: `${at}/${field}`, message: `The ${field} quantity would go below 0 (it is ${withUnit(q(sums[field as keyof Sums]), line.uom, 'en')}).` })
+    if (value.lessThan(0)) problems.push({ path: `${at}/${field}`, ...inWords(`The ${field} quantity would go below 0 (it is ${withUnit(q(sums[field as keyof Sums]), line.uom, 'en')}).`, `Questa quantità andrebbe sotto 0 (ora è ${withUnit(q(sums[field as keyof Sums]), line.uom, 'it')}).`) })
   }
   const sent = decimalOf(line.sent)
   if (after.used.plus(after.returned).plus(after.scrapped).greaterThan(sent)) {
-    problems.push({ path: `${at}/used`, message: `Used, returned and scrapped would pass the ${withUnit(q(sent), line.uom, 'en')} sent.` })
+    problems.push({ path: `${at}/used`, ...inWords(`Used, returned and scrapped would pass the ${withUnit(q(sent), line.uom, 'en')} sent.`, `Usato, reso e scartato insieme sono più dei ${withUnit(q(sent), line.uom, 'it')} mandati.`) })
   }
   return [...problems, ...reasonProblems(at, change.reasonCode, change.reason, true)]
 }

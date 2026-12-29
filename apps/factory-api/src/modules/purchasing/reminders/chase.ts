@@ -1,5 +1,5 @@
 import type { FactoryDatabase, Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { type Clock } from '@nexus/factory-domain/core/time'
@@ -230,20 +230,20 @@ const mayAt = (context: OfficeContext, companyId: string | null): boolean =>
 /** PUT /purchasing/reminders/settings/timing (purchasing.reminders.switch over the company; every company for the tenant row). */
 export async function putReminderTiming(caller: CommandCaller, body: TimingBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  if (!mayAt(context, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'The reminders of every company are timed only by a role over every company.' : 'Only the owner sets how often suppliers are reminded.')
+  if (!mayAt(context, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'The reminders of every company are timed only by a role over every company.' : 'Only the owner sets how often suppliers are reminded.', body.companyId === null ? 'I tempi dei solleciti di tutte le società li cambia solo chi lavora per tutte.' : 'Ogni quanto si ricorda ai fornitori lo decide solo il titolare.')
   const problems = [
-    ...(body.confirmByHours !== null && (body.confirmByHours < TIMING_LIMITS.confirmByHours.min || body.confirmByHours > TIMING_LIMITS.confirmByHours.max) ? [{ path: 'body/confirmByHours', message: 'Between 1 and 720 hours.' }] : []),
-    ...(body.reminderCadenceDays !== null && (body.reminderCadenceDays < TIMING_LIMITS.cadenceDays.min || body.reminderCadenceDays > TIMING_LIMITS.cadenceDays.max) ? [{ path: 'body/reminderCadenceDays', message: 'Between 1 and 30 days.' }] : []),
+    ...(body.confirmByHours !== null && (body.confirmByHours < TIMING_LIMITS.confirmByHours.min || body.confirmByHours > TIMING_LIMITS.confirmByHours.max) ? [{ path: 'body/confirmByHours', ...inWords('Between 1 and 720 hours.', 'Tra 1 e 720 ore.') }] : []),
+    ...(body.reminderCadenceDays !== null && (body.reminderCadenceDays < TIMING_LIMITS.cadenceDays.min || body.reminderCadenceDays > TIMING_LIMITS.cadenceDays.max) ? [{ path: 'body/reminderCadenceDays', ...inWords('Between 1 and 30 days.', 'Tra 1 e 30 giorni.') }] : []),
   ]
-  if (problems.length > 0) throw new ValidationError('Ask for an answer within 1 to 720 hours and remind every 1 to 30 days.', problems)
+  if (problems.length > 0) throw new ValidationError('Ask for an answer within 1 to 720 hours and remind every 1 to 30 days.', problems, 'Chiedi una risposta entro 1-720 ore, e un sollecito ogni 1-30 giorni.')
   await command(caller, { name: 'purchasing.reminderTiming', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const id = body.companyId ?? context.tenantId
-    if (body.companyId !== null && !(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
+    if (body.companyId !== null && !(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
     await tx.$queryRaw`SELECT id FROM "PurchasingSettings" WHERE id = ${id}::uuid FOR UPDATE`
     const existing = await tx.purchasingSettings.findUnique({ where: { id }, select: { id: true, companyId: true, version: true, confirmByHours: true, reminderCadenceDays: true, confirmationRemindersEnabled: true } })
-    if (existing && (body.version === undefined || body.version !== existing.version)) throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and save again.`, [{ path: 'body/version', message: `The current version is ${existing.version}.` }])
-    if (!existing && body.version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', message: 'Leave it out for new settings.' }])
+    if (existing && (body.version === undefined || body.version !== existing.version)) throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and save again.`, [{ path: 'body/version', ...inWords(`The current version is ${existing.version}.`, 'È cambiato nel frattempo: rileggi la pagina.') }], { en: `These settings changed since they were read; they are now at version ${existing.version}. Reload them and save again.`, it: 'Queste impostazioni sono cambiate nel frattempo: rileggile e salva di nuovo.' })
+    if (!existing && body.version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', ...inWords('Leave it out for new settings.', 'Con impostazioni nuove lascialo vuoto.') }], { en: 'These settings do not exist yet: send no version to make them.', it: 'Queste impostazioni non ci sono ancora: rileggi la pagina e salva di nuovo.' })
     const before = existing ? { confirmByHours: existing.confirmByHours, reminderCadenceDays: existing.reminderCadenceDays } : null
     const after = { confirmByHours: body.confirmByHours, reminderCadenceDays: body.reminderCadenceDays }
     if (existing && before!.confirmByHours === after.confirmByHours && before!.reminderCadenceDays === after.reminderCadenceDays) return { id }

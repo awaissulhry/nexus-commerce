@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { isBusinessDate, parseInstant } from '@nexus/factory-domain/core/time'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
@@ -82,13 +82,13 @@ export async function recordSupplierDate(caller: CommandCaller, orderId: string,
     const { tx, now } = tools
     const status = current.status as PurchaseOrderStatus
     const line = isUuid(lineId) ? await tx.purchaseOrderLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS }) : null
-    if (!line || line.purchaseOrderId !== current.id) throw new NotFoundError('Line not found.')
-    if (line.cancelledAt !== null || line.closedShortAt !== null) throw new ConflictError(`Line ${line.seq} is ${line.cancelledAt ? 'cancelled' : 'closed short'}: its days move no more.`)
-    if (!isBusinessDate(body.date)) throw new ValidationError('A day (YYYY-MM-DD).', [{ path: 'body/date', message: 'A day (YYYY-MM-DD).' }])
+    if (!line || line.purchaseOrderId !== current.id) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (line.cancelledAt !== null || line.closedShortAt !== null) throw new ConflictError(`Line ${line.seq} is ${line.cancelledAt ? 'cancelled' : 'closed short'}: its days move no more.`, `La riga ${line.seq} è ${line.cancelledAt ? 'annullata' : 'chiusa prima della fine'}: i suoi giorni non cambiano più.`)
+    if (!isBusinessDate(body.date)) throw new ValidationError('A day (YYYY-MM-DD).', [{ path: 'body/date', ...inWords('A day (YYYY-MM-DD).', 'Qui va un giorno.') }])
     const deliveries = await tx.purchaseOrderLineDelivery.findMany({ where: { purchaseOrderLineId: line.id }, select: DELIVERY_COLUMNS, orderBy: { seq: 'asc' } })
     const delivery = body.deliveryId ? (deliveries.find((row) => row.id === body.deliveryId) ?? null) : null
-    if (body.deliveryId && !delivery) throw new NotFoundError('Delivery not found.')
-    if (!delivery && deliveries.length > 0) throw new ConflictError(`Line ${line.seq} is split into ${deliveries.length} deliveries: its confirmed day is its earliest delivery's. Name the delivery whose day the supplier gave.`)
+    if (body.deliveryId && !delivery) throw new NotFoundError('Delivery not found.', 'La consegna non si trova.')
+    if (!delivery && deliveries.length > 0) throw new ConflictError(`Line ${line.seq} is split into ${deliveries.length} deliveries: its confirmed day is its earliest delivery's. Name the delivery whose day the supplier gave.`, `La riga ${line.seq} arriva in ${deliveries.length} consegne: scegli la consegna di cui il fornitore ha detto il giorno.`)
     const changedAt = body.changedAt ? parseInstant(body.changedAt)! : now
     const ids: string[] = []
     let recorded: 'FIRST' | 'MOVED'
@@ -106,7 +106,7 @@ export async function recordSupplierDate(caller: CommandCaller, orderId: string,
       const problem = moveDateProblem(status)
       if (problem) throw new InvalidStateError(problem)
       const from = delivery ? dayOf(delivery.confirmedDate) : dayOf(line.confirmedDate)
-      if (from === null) throw new InvalidStateError(`Line ${line.seq} has no confirmed day yet: the supplier confirms the order first (its link, the portal, or "Record the supplier's confirmation" on the order).`)
+      if (from === null) throw new InvalidStateError(`Line ${line.seq} has no confirmed day yet: the supplier confirms the order first (its link, the portal, or "Record the supplier's confirmation" on the order).`, `La riga ${line.seq} non ha ancora un giorno confermato: prima il fornitore conferma l’ordine (con il link, nel portale, o con «Segna la conferma del fornitore» nell’ordine).`)
       const problems = dateChangeProblems(from, { toDate: body.date, source: body.source, reason: body.reason, supplierContactName: body.supplierContactName, changedAt }, now)
       if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
       ids.push(await recordMove(tools, current, { line, delivery, fromDate: from, toDate: body.date }, body, changedAt, blank(body.reason)!))

@@ -43,7 +43,7 @@ export async function putShipTo(caller: CommandCaller, orderId: string, body: Sh
     let data: { shipToPartyId: string | null; shipToAddressId: string | null; shipToLocationId: string | null } = { shipToPartyId: null, shipToAddressId: null, shipToLocationId: null }
     if (body.partyId !== null) {
       const party = isUuid(body.partyId) ? await tx.party.findUnique({ where: { id: body.partyId }, select: { id: true, legalName: true, roles: true, status: true } }) : null
-      if (!party || !reaches(party)) throw new NotFoundError('Party not found.')
+      if (!party || !reaches(party)) throw new NotFoundError('Party not found.', 'Il cliente o fornitore non si trova.')
       const facts = { id: party.id, name: party.legalName, roles: party.roles as PartyRole[], status: party.status as PartyStatus }
       const partyProblem = shipToPartyProblem(facts, current.partyId)
       if (partyProblem) throw new ValidationError(partyProblem, [{ path: 'body/partyId', message: partyProblem }])

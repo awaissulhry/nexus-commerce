@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../core/errors'
+import { type BothWords, inWords, type Issue } from '../core/errors'
 import { fitsDecimal, QUANTITY, toMinorUnits, UNIT_PRICE, type CurrencyCode, type MinorUnits } from '../core/money'
 import { isBusinessDate, type BusinessDate } from '../core/time'
 import { addDays, hidesFor } from '../planning/buy'
@@ -155,32 +155,32 @@ const LEATHER_FIELDS = ['grade', 'thicknessMinMm', 'thicknessMaxMm', 'oneDyeBatc
  */
 export function lineProblems(line: Required<Pick<LineFields, 'quantity' | 'uom' | 'needDate'>> & LineFields, item: LineItemFacts): Issue[] {
   const problems: Issue[] = []
-  if (!fitsDecimal(line.quantity, QUANTITY.precision, QUANTITY.scale) || !decimalOf(line.quantity).gt(0)) problems.push({ path: 'body/quantity', message: 'A quantity above 0, at most four decimals.' })
-  if (baseFactor(line.uom, item.units) === null) problems.push({ path: 'body/uom', message: `This material is bought in ${unitList(convertibleUnits(item.units), 'en')}.` })
+  if (!fitsDecimal(line.quantity, QUANTITY.precision, QUANTITY.scale) || !decimalOf(line.quantity).gt(0)) problems.push({ path: 'body/quantity', ...inWords('A quantity above 0, at most four decimals.', 'Una quantità sopra 0, con al massimo quattro decimali.') })
+  if (baseFactor(line.uom, item.units) === null) problems.push({ path: 'body/uom', ...inWords(`This material is bought in ${unitList(convertibleUnits(item.units), 'en')}.`, `Questo materiale si compra in ${unitList(convertibleUnits(item.units), 'it')}.`) })
   if (line.unitPrice !== null && line.unitPrice !== undefined && (!fitsDecimal(line.unitPrice, UNIT_PRICE.precision, UNIT_PRICE.scale) || decimalOf(line.unitPrice, 'unitPrice').lt(0))) {
-    problems.push({ path: 'body/unitPrice', message: 'A price of 0 or more, at most six decimals.' })
+    problems.push({ path: 'body/unitPrice', ...inWords('A price of 0 or more, at most six decimals.', 'Un prezzo da 0 in su, con al massimo sei decimali.') })
   }
-  if (!isBusinessDate(line.needDate)) problems.push({ path: 'body/needDate', message: 'Expected the day it is needed, YYYY-MM-DD.' })
-  if (item.status !== 'ACTIVE') problems.push({ path: 'body/itemId', message: 'The material is archived: it is not bought any more.' })
+  if (!isBusinessDate(line.needDate)) problems.push({ path: 'body/needDate', ...inWords('Expected the day it is needed, YYYY-MM-DD.', 'Scrivi il giorno in cui serve.') })
+  if (item.status !== 'ACTIVE') problems.push({ path: 'body/itemId', ...inWords('The material is archived: it is not bought any more.', 'Il materiale è archiviato: non si compra più.') })
   if (item.kind !== LEATHER_KIND) {
     for (const field of LEATHER_FIELDS) {
       const value = line[field]
-      if (value !== undefined && value !== null && value !== false) problems.push({ path: `body/${field}`, message: 'Only a leather line has a grade, thickness, dye batch or area tolerance.' })
+      if (value !== undefined && value !== null && value !== false) problems.push({ path: `body/${field}`, ...inWords('Only a leather line has a grade, thickness, dye batch or area tolerance.', 'Solo una riga di pelle ha scelta, spessore, bagno di tintura o tolleranza sull’area.') })
     }
     return problems
   }
   for (const field of ['thicknessMinMm', 'thicknessMaxMm'] as const) {
     const value = line[field]
-    if (value !== null && value !== undefined && (!fitsDecimal(value, 6, 2) || !decimalOf(value, field).gt(0))) problems.push({ path: `body/${field}`, message: 'A thickness in millimetres above 0, at most two decimals.' })
+    if (value !== null && value !== undefined && (!fitsDecimal(value, 6, 2) || !decimalOf(value, field).gt(0))) problems.push({ path: `body/${field}`, ...inWords('A thickness in millimetres above 0, at most two decimals.', 'Uno spessore in millimetri sopra 0, con al massimo due decimali.') })
   }
   const low = line.thicknessMinMm
   const high = line.thicknessMaxMm
-  if (low && high && fitsDecimal(low, 6, 2) && fitsDecimal(high, 6, 2) && decimalOf(low).gt(decimalOf(high))) problems.push({ path: 'body/thicknessMaxMm', message: 'The thickness range goes from low to high.' })
+  if (low && high && fitsDecimal(low, 6, 2) && fitsDecimal(high, 6, 2) && decimalOf(low).gt(decimalOf(high))) problems.push({ path: 'body/thicknessMaxMm', ...inWords('The thickness range goes from low to high.', 'Lo spessore va dal più basso al più alto.') })
   const tolerance = line.areaTolerancePct
   if (tolerance !== null && tolerance !== undefined && (!fitsDecimal(tolerance, 7, 4) || decimalOf(tolerance, 'areaTolerancePct').lt(0) || decimalOf(tolerance).gt(100))) {
-    problems.push({ path: 'body/areaTolerancePct', message: 'An area tolerance from 0 to 100 percent.' })
+    problems.push({ path: 'body/areaTolerancePct', ...inWords('An area tolerance from 0 to 100 percent.', 'Una tolleranza sull’area da 0 a 100 per cento.') })
   }
-  if (line.grade !== null && line.grade !== undefined && line.grade.length > MAX_TEXT.grade) problems.push({ path: 'body/grade', message: `At most ${MAX_TEXT.grade} characters.` })
+  if (line.grade !== null && line.grade !== undefined && line.grade.length > MAX_TEXT.grade) problems.push({ path: 'body/grade', ...inWords(`At most ${MAX_TEXT.grade} characters.`, `Al massimo ${MAX_TEXT.grade} caratteri.`) })
   return problems
 }
 
@@ -217,8 +217,8 @@ export interface SendCheck {
   readonly severity: CheckSeverity
   readonly path: string
   readonly message: string
-  /** The same in Italian, of a stop somebody may pass: the window that asks says the reader's own. */
-  readonly it?: string
+  /** The same in both languages: the window that asks says the reader's own. */
+  readonly words?: BothWords | undefined
   /**
    * owr-ov-f1 (the override kit; ./send-overrides.ts): a stop (BLOCKS) this person may pass with "Do it anyway…" and a reason;
    * set only by sendOverrides (left out: not asked).
@@ -276,12 +276,12 @@ const plain = (value: string): string => decimalOf(value).toString()
 /** Every check of a send, in order; `ready` when none BLOCKS. Warnings never stop a send. */
 export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonly checks: SendCheck[] } {
   const checks: SendCheck[] = []
-  const block = (code: SendCheckCode, path: string, message: string, it?: string) => checks.push({ code, severity: 'BLOCKS', path, message, ...(it ? { it } : {}) })
+  const block = (code: SendCheckCode, path: string, message: string, it?: string) => checks.push({ code, severity: 'BLOCKS', path, ...(it === undefined ? { message } : inWords(message, it)) })
   const day = (date: string): string => date.split('-').reverse().join('/')
-  const warn = (code: SendCheckCode, path: string, message: string) => checks.push({ code, severity: 'WARNING', path, message })
+  const warn = (code: SendCheckCode, path: string, message: string, it: string) => checks.push({ code, severity: 'WARNING', path, ...inWords(message, it) })
 
-  if (facts.status !== 'DRAFT') block('NOT_DRAFT', 'status', `The order is ${STATUS_WORDS[facts.status]}: only a draft is sent.`)
-  if (!isPurchaseParty(facts.supplier.roles)) block('NOT_A_SUPPLIER', 'partyId', `${facts.supplier.name} is not a supplier: give it the supplier role first.`)
+  if (facts.status !== 'DRAFT') block('NOT_DRAFT', 'status', `The order is ${STATUS_WORDS[facts.status]}: only a draft is sent.`, 'L’ordine non è una bozza: si manda solo una bozza.')
+  if (!isPurchaseParty(facts.supplier.roles)) block('NOT_A_SUPPLIER', 'partyId', `${facts.supplier.name} is not a supplier: give it the supplier role first.`, `${facts.supplier.name} non è un fornitore: prima dagli quel ruolo.`)
   if (facts.supplier.status !== 'ACTIVE') {
     const why = facts.supplier.status === 'PROSPECT' ? 'still a prospect: approve it as a supplier first' : `${facts.supplier.status.toLowerCase()}: pick another approved source`
     block('SUPPLIER_NOT_ACTIVE', 'partyId', `${facts.supplier.name} is ${why}.`, `${facts.supplier.name} è ${facts.supplier.status === 'PROSPECT' ? 'ancora un potenziale fornitore: prima approvalo come fornitore' : `${facts.supplier.status === 'BLOCKED' ? 'bloccato' : 'archiviato'}: scegli un’altra fonte approvata`}.`)
@@ -291,16 +291,16 @@ export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonl
     const standing = sendProblem(stands, facts.orderKind)
     if (standing) block('SUPPLIER_NOT_ACTIVE', 'partyId', standing, sendProblemIt(stands, facts.orderKind) ?? undefined)
   }
-  if (facts.contact === null || !facts.contact.active) block('NO_CONTACT', 'contactId', 'Choose the contact at the supplier who receives purchase orders.')
+  if (facts.contact === null || !facts.contact.active) block('NO_CONTACT', 'contactId', 'Choose the contact at the supplier who receives purchase orders.', 'Scegli il contatto del fornitore che riceve gli ordini d’acquisto.')
   else {
     // W2b (B-W2b-311, SCM-004): a contact who receives POs by routing, or (W1) one with the orders role.
-    if (!takesOrders(facts.contact)) block('CONTACT_NOT_ORDERS', 'contactId', `${facts.contact.name} does not receive purchase orders: choose a contact who receives them (or has the orders role).`)
-    if (!facts.contact.email) block('NO_CONTACT_EMAIL', 'contactId', `${facts.contact.name} has no e-mail: the order and its confirm link go by e-mail.`)
+    if (!takesOrders(facts.contact)) block('CONTACT_NOT_ORDERS', 'contactId', `${facts.contact.name} does not receive purchase orders: choose a contact who receives them (or has the orders role).`, `${facts.contact.name} non riceve gli ordini d’acquisto: scegli un contatto che li riceve.`)
+    if (!facts.contact.email) block('NO_CONTACT_EMAIL', 'contactId', `${facts.contact.name} has no e-mail: the order and its confirm link go by e-mail.`, `${facts.contact.name} non ha una e-mail: l’ordine e il suo link vanno per e-mail.`)
   }
-  if (facts.companyLegal.length > 0) block('COMPANY_LEGAL', 'companyId', `The company's letterhead is incomplete: ${facts.companyLegal.map((issue) => issue.message).join(' ')}`)
-  if (!facts.deliveryAddress) block('NO_DELIVERY_ADDRESS', 'siteId', 'The delivery site has no address to print on the order.')
+  if (facts.companyLegal.length > 0) block('COMPANY_LEGAL', 'companyId', `The company's letterhead is incomplete: ${facts.companyLegal.map((issue) => issue.message).join(' ')}`, 'I dati della società per la carta intestata non sono completi: aggiungili in Amministrazione.')
+  if (!facts.deliveryAddress) block('NO_DELIVERY_ADDRESS', 'siteId', 'The delivery site has no address to print on the order.', 'La sede di consegna non ha un indirizzo da stampare nell’ordine.')
   if (facts.requestedDate !== null && facts.requestedDate < facts.today) block('REQUESTED_DATE_PAST', 'requestedDate', `The delivery date asked for the order (${facts.requestedDate}) is past: move it to today or later.`, `Il giorno di consegna chiesto per l’ordine (${day(facts.requestedDate)}) è passato: spostalo a oggi o dopo.`)
-  if (facts.lines.length === 0) block('NO_LINES', 'lines', 'Add a line: an order without lines is not sent.')
+  if (facts.lines.length === 0) block('NO_LINES', 'lines', 'Add a line: an order without lines is not sent.', 'Aggiungi una riga: un ordine vuoto non parte.')
 
   for (const line of facts.lines) {
     const path = `lines/${line.seq}`
@@ -309,18 +309,18 @@ export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonl
     if (line.purchaseQuantity !== null) {
       const quantity = decimalOf(line.purchaseQuantity)
       if (line.minOrderQuantity !== null && quantity.lt(decimalOf(line.minOrderQuantity))) {
-        warn('BELOW_MINIMUM', `${path}/quantity`, `Line ${line.seq} (${line.itemCode}) asks ${withUnit(plain(text4(quantity)), line.purchaseUom, 'en')}; the supplier sells at least ${withUnit(plain(line.minOrderQuantity), line.purchaseUom, 'en')}.`)
+        warn('BELOW_MINIMUM', `${path}/quantity`, `Line ${line.seq} (${line.itemCode}) asks ${withUnit(plain(text4(quantity)), line.purchaseUom, 'en')}; the supplier sells at least ${withUnit(plain(line.minOrderQuantity), line.purchaseUom, 'en')}.`, `La riga ${line.seq} (${line.itemCode}) chiede ${withUnit(plain(text4(quantity)), line.purchaseUom, 'it')}; il fornitore ne vende almeno ${withUnit(plain(line.minOrderQuantity), line.purchaseUom, 'it')}.`)
       }
       if (line.orderMultiple !== null) {
         const multiple = decimalOf(line.orderMultiple)
         if (multiple.gt(0) && !quantity.mod(multiple).isZero()) {
-          warn('NOT_A_MULTIPLE', `${path}/quantity`, `Line ${line.seq} (${line.itemCode}) asks ${withUnit(plain(text4(quantity)), line.purchaseUom, 'en')}; the supplier sells in steps of ${withUnit(plain(line.orderMultiple), line.purchaseUom, 'en')}.`)
+          warn('NOT_A_MULTIPLE', `${path}/quantity`, `Line ${line.seq} (${line.itemCode}) asks ${withUnit(plain(text4(quantity)), line.purchaseUom, 'en')}; the supplier sells in steps of ${withUnit(plain(line.orderMultiple), line.purchaseUom, 'en')}.`, `La riga ${line.seq} (${line.itemCode}) chiede ${withUnit(plain(text4(quantity)), line.purchaseUom, 'it')}; il fornitore vende a passi di ${withUnit(plain(line.orderMultiple), line.purchaseUom, 'it')}.`)
         }
       }
     }
     if (line.leadTimeDays !== null && line.needDate >= facts.today) {
       const earliest = line.earliestArrival ?? addDays(facts.today, line.leadTimeDays)
-      if (earliest > line.needDate) warn('LATE_FOR_LEAD_TIME', `${path}/needDate`, `Line ${line.seq} (${line.itemCode}) is needed on ${line.needDate}; with ${line.leadTimeDays} days' lead time it arrives on ${earliest} at the earliest.`)
+      if (earliest > line.needDate) warn('LATE_FOR_LEAD_TIME', `${path}/needDate`, `Line ${line.seq} (${line.itemCode}) is needed on ${line.needDate}; with ${line.leadTimeDays} days' lead time it arrives on ${earliest} at the earliest.`, `La riga ${line.seq} (${line.itemCode}) serve il ${day(line.needDate)}; con ${line.leadTimeDays} giorni di consegna arriva non prima del ${day(earliest)}.`)
     }
   }
   return { ready: !checks.some((check) => check.severity === 'BLOCKS'), checks }

@@ -104,8 +104,8 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       client.party.findUnique({ where: { id: body.supplierId }, select: SUPPLIER }),
       client.company.findUnique({ where: { id: body.companyId }, select: { legalName: true, tradeName: true } }),
     ])
-    if (!site || site.companyId !== body.companyId || !company) throw new NotFoundError('Site not found.')
-    if (!party || (party.companyId !== null && party.companyId !== body.companyId) || !isPurchaseParty(party.roles)) throw new NotFoundError('Supplier not found.')
+    if (!site || site.companyId !== body.companyId || !company) throw new NotFoundError('Site not found.', 'La sede non si trova.')
+    if (!party || (party.companyId !== null && party.companyId !== body.companyId) || !isPurchaseParty(party.roles)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
     const contacts = await client.partyContact.findMany({ where: { partyId: party.id, status: 'ACTIVE' }, select: PERSON, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     const picked = ordersContactOf(contacts)
     // Nobody gets our orders by mail: WhatsApp and the phone still know whom to ask for.
@@ -159,12 +159,12 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
 export async function orderThings(caller: CommandCaller, query: { readonly companyId: string; readonly supplierId: string; readonly q?: string | undefined; readonly itemId?: string | undefined; readonly limit: number }) {
   const context = officeContextOf(caller)
   const place = { companyId: query.companyId, partyId: query.supplierId }
-  if (!can(actorOf(context), PURCHASING_VIEW, place)) throw new NotFoundError('Supplier not found.')
+  if (!can(actorOf(context), PURCHASING_VIEW, place)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
   if (!can(actorOf(context), PURCHASING_MANAGE, place)) throw new ForbiddenError()
   const withCost = seesCost(context)
   return caller.withClient(async (client) => {
     const party = await client.party.findUnique({ where: { id: query.supplierId }, select: PARTY_COLUMNS })
-    if (!party || (party.companyId !== null && party.companyId !== query.companyId)) throw new NotFoundError('Supplier not found.')
+    if (!party || (party.companyId !== null && party.companyId !== query.companyId)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
     const own: Prisma.ItemWhereInput = { OR: [{ companyId: null }, { companyId: query.companyId }] }
     const words: Prisma.ItemWhereInput = query.itemId ? { id: query.itemId } : query.q ? { OR: [{ code: { contains: query.q, mode: 'insensitive' } }, { name: { contains: query.q, mode: 'insensitive' } }] } : {}
     const base: Prisma.ItemWhereInput = { AND: [own, words, { status: 'ACTIVE', sourcing: { in: ['BUY', 'MAKE_OR_BUY'] }, kind: { not: 'FINISHED' } }] }

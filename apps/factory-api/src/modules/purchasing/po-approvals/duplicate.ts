@@ -1,5 +1,5 @@
 import { arrivalDate, leadTimeWindow } from '@nexus/factory-domain/calendars/suppliers'
-import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { supplyRulesFor } from '@nexus/factory-domain/planning/buy'
 import { copiedNeedDate, copiedRequestedDate, copyLinesOf, givenNeedDateProblem } from '@nexus/factory-domain/purchasing/po-approvals/duplicate'
 import { PURCHASING_MANAGE } from '@nexus/factory-domain/purchasing/permissions'
@@ -49,9 +49,9 @@ export async function duplicateOrder(caller: CommandCaller, orderId: string, bod
     )
     if (chosen.problems.length > 0) throw new ValidationError(chosen.problems[0]!.message, chosen.problems)
     const site = await tx.site.findUniqueOrThrow({ where: { id: order.siteId }, select: SITE_COLUMNS })
-    if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.')
+    if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.', 'La sede è archiviata: lì non si consegna niente.')
     const party = await tx.party.findUnique({ where: { id: order.partyId }, select: PARTY_COLUMNS })
-    if (!party) throw new NotFoundError('Supplier not found.')
+    if (!party) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
     assertBuyable(party, await companyZone(tx, order.companyId), 'partyId')
     const copied = lines.filter((line) => chosen.ids.includes(line.id))
     const items = new Map<string, Awaited<ReturnType<typeof itemFor>>>()
@@ -61,8 +61,8 @@ export async function duplicateOrder(caller: CommandCaller, orderId: string, bod
     copied.forEach((line) => {
       const index = (body.lineIds ?? chosen.ids).indexOf(line.id)
       const path = body.lineIds ? `body/lineIds/${index}` : 'body'
-      if (items.get(line.itemId)!.status !== 'ACTIVE') issues.push({ path, message: `Line ${line.seq}: its material is archived since; it is not ordered again.` })
-      else if (line.itemColourId && colours.get(line.itemColourId) !== 'ACTIVE') issues.push({ path, message: `Line ${line.seq}: its colour is archived since; it is not ordered again.` })
+      if (items.get(line.itemId)!.status !== 'ACTIVE') issues.push({ path, ...inWords(`Line ${line.seq}: its material is archived since; it is not ordered again.`, `Riga ${line.seq}: nel frattempo il suo materiale è stato archiviato; non si ordina di nuovo.`) })
+      else if (line.itemColourId && colours.get(line.itemColourId) !== 'ACTIVE') issues.push({ path, ...inWords(`Line ${line.seq}: its colour is archived since; it is not ordered again.`, `Riga ${line.seq}: nel frattempo il suo colore è stato archiviato; non si ordina di nuovo.`) })
     })
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
 

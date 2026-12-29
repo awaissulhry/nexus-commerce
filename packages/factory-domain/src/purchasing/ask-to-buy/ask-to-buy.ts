@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { addDays } from '../../planning/buy'
 import { decimalOf, QUANTITY_SCALE } from '../../product/units/units'
@@ -92,14 +93,14 @@ export interface AskFields {
 /** What is wrong with what is asked, field by field (the API's 400 paths; the dialog's own words come from the paths). */
 export function askProblems(fields: AskFields, today: BusinessDate): Problem[] {
   const problems: Problem[] = []
-  if (quantityOf(fields.quantity) === null) problems.push({ path: 'body/quantity', message: 'A quantity above 0, with at most four decimals.' })
-  if (!isBusinessDate(fields.needDate)) problems.push({ path: 'body/needDate', message: 'A calendar day.' })
-  else if (fields.needDate < today) problems.push({ path: 'body/needDate', message: 'Today or later: the day it is needed at the site.' })
-  else if (fields.needDate > addDays(today, ASK_LIMITS.horizonDays)) problems.push({ path: 'body/needDate', message: 'At most two years ahead.' })
+  if (quantityOf(fields.quantity) === null) problems.push({ path: 'body/quantity', ...inWords('A quantity above 0, with at most four decimals.', 'Una quantità sopra 0, con al massimo quattro decimali.') })
+  if (!isBusinessDate(fields.needDate)) problems.push({ path: 'body/needDate', ...inWords('A calendar day.', 'Qui va un giorno.') })
+  else if (fields.needDate < today) problems.push({ path: 'body/needDate', ...inWords('Today or later: the day it is needed at the site.', 'Oggi o un giorno dopo: il giorno in cui serve in sede.') })
+  else if (fields.needDate > addDays(today, ASK_LIMITS.horizonDays)) problems.push({ path: 'body/needDate', ...inWords('At most two years ahead.', 'Al massimo tra due anni.') })
   const reason = trimmed(fields.reason)
-  if (reason === '') problems.push({ path: 'body/reason', message: 'Say why it is needed.' })
-  else if (reason.length > ASK_LIMITS.words) problems.push({ path: 'body/reason', message: `At most ${ASK_LIMITS.words} characters.` })
-  if (trimmed(fields.description).length > ASK_LIMITS.description) problems.push({ path: 'body/description', message: `At most ${ASK_LIMITS.description} characters.` })
+  if (reason === '') problems.push({ path: 'body/reason', ...inWords('Say why it is needed.', 'Scrivi perché serve.') })
+  else if (reason.length > ASK_LIMITS.words) problems.push({ path: 'body/reason', ...inWords(`At most ${ASK_LIMITS.words} characters.`, `Al massimo ${ASK_LIMITS.words} caratteri.`) })
+  if (trimmed(fields.description).length > ASK_LIMITS.description) problems.push({ path: 'body/description', ...inWords(`At most ${ASK_LIMITS.description} characters.`, `Al massimo ${ASK_LIMITS.description} caratteri.`) })
   return problems
 }
 

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { cleanNote } from '../../parties/rules'
 import type { SupplierKind } from '../suppliers-depth/rules'
@@ -215,11 +215,11 @@ export function gateOf(facts: GateFacts, override: OverrideState | null): GateAn
   const overridden = fingerprint !== null && override !== null && override.state === 'APPROVED' && override.fingerprint === fingerprint
   const checks: GateCheck[] = []
   if (overridden) {
-    checks.push({ code: 'COMPLIANCE_OVERRIDDEN', severity: 'WARNING', path: 'compliance/override', message: `Sent without a valid document on ${override.decidedByName ?? 'a second person'}'s yes${override.decidedAt ? ` of ${dayWords(override.decidedAt.slice(0, 10))}` : ''}: ${override.reason}` })
+    checks.push({ code: 'COMPLIANCE_OVERRIDDEN', severity: 'WARNING', path: 'compliance/override', ...inWords(`Sent without a valid document on ${override.decidedByName ?? 'a second person'}'s yes${override.decidedAt ? ` of ${dayWords(override.decidedAt.slice(0, 10))}` : ''}: ${override.reason}`, `Inviato senza un documento valido, con il sì di ${override.decidedByName ?? 'una seconda persona'}${override.decidedAt ? ` del ${override.decidedAt.slice(0, 10).split('-').reverse().join('/')}` : ''}: ${override.reason}`) })
   } else {
     for (const entry of blocks) checks.push({ code: CODE_OF[entry.kind].blocks, severity: 'BLOCKS', path: pathOf(entry), message: entry.words })
     if (fingerprint !== null && override?.state === 'WAITING' && override.fingerprint === fingerprint) {
-      checks.push({ code: 'COMPLIANCE_OVERRIDE_WAITING', severity: 'BLOCKS', path: 'compliance/override', message: `A request to send it without the document waits for a second person's yes (asked by ${override.askedByName ?? 'a colleague'} on ${dayWords(override.askedAt.slice(0, 10))}).` })
+      checks.push({ code: 'COMPLIANCE_OVERRIDE_WAITING', severity: 'BLOCKS', path: 'compliance/override', ...inWords(`A request to send it without the document waits for a second person's yes (asked by ${override.askedByName ?? 'a colleague'} on ${dayWords(override.askedAt.slice(0, 10))}).`, `La richiesta di mandarlo senza il documento aspetta il sì di una seconda persona (l’ha chiesto ${override.askedByName ?? 'un collega'} il ${override.askedAt.slice(0, 10).split('-').reverse().join('/')}).`) })
     }
   }
   for (const entry of warnings) checks.push({ code: CODE_OF[entry.kind].warns, severity: 'WARNING', path: pathOf(entry), message: entry.words })
@@ -250,14 +250,14 @@ export const OVERRIDE_REFUSALS = Object.freeze({
 /** The override's reason: 3 to 2000 characters (lines kept). */
 export function overrideReasonOf(value: string | null | undefined): { readonly reason: string } | { readonly issue: Issue } {
   const reason = cleanNote(value ?? null)
-  if (reason === null || reason.length < OVERRIDE_LIMITS.reasonMin || reason.length > OVERRIDE_LIMITS.reason) return { issue: { path: 'body/reason', message: `Why it goes without the document, in ${OVERRIDE_LIMITS.reasonMin} to ${OVERRIDE_LIMITS.reason} characters.` } }
+  if (reason === null || reason.length < OVERRIDE_LIMITS.reasonMin || reason.length > OVERRIDE_LIMITS.reason) return { issue: { path: 'body/reason', ...inWords(`Why it goes without the document, in ${OVERRIDE_LIMITS.reasonMin} to ${OVERRIDE_LIMITS.reason} characters.`, `Scrivi perché parte senza il documento, da ${OVERRIDE_LIMITS.reasonMin} a ${OVERRIDE_LIMITS.reason} caratteri.`) } }
   return { reason }
 }
 
 /** The decision's words: required for a no (1 to 2000), optional for a yes. */
 export function decisionWordsOf(decision: 'APPROVED' | 'REJECTED', value: string | null | undefined): { readonly words: string | null } | { readonly issue: Issue } {
   const words = cleanNote(value ?? null)
-  if (words !== null && words.length > OVERRIDE_LIMITS.words) return { issue: { path: 'body/words', message: `At most ${OVERRIDE_LIMITS.words} characters.` } }
-  if (decision === 'REJECTED' && words === null) return { issue: { path: 'body/words', message: 'Say why not: the person who asked reads it.' } }
+  if (words !== null && words.length > OVERRIDE_LIMITS.words) return { issue: { path: 'body/words', ...inWords(`At most ${OVERRIDE_LIMITS.words} characters.`, `Al massimo ${OVERRIDE_LIMITS.words} caratteri.`) } }
+  if (decision === 'REJECTED' && words === null) return { issue: { path: 'body/words', ...inWords('Say why not: the person who asked reads it.', 'Scrivi perché no: chi l’ha chiesto lo legge.') } }
   return { words }
 }

@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_MANAGE, FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Balance } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -76,7 +76,7 @@ async function floorOrder(caller: CommandCaller, orderId: string, permissions: r
   const context = floorOf(caller)
   const system = asTenantSystem(caller, context)
   const order = await system.withClient((client) => readOrder(client, orderId))
-  if (!order || order.siteId !== context.siteId || !permissions.some((permission) => can(actorOf(context), permission, scopeOf(order)))) throw new NotFoundError('Subcontract order not found at this site.')
+  if (!order || order.siteId !== context.siteId || !permissions.some((permission) => can(actorOf(context), permission, scopeOf(order)))) throw new NotFoundError('Subcontract order not found at this site.', 'L’ordine al terzista non si trova in questa sede.')
   return { context, system, order }
 }
 
@@ -105,7 +105,7 @@ export async function floorKits(caller: CommandCaller, query: KitsQuery) {
   const permission = query.mode === 'send' ? PURCHASING_SUBCONTRACT_KIT : PURCHASING_SUBCONTRACT_RECEIVE
   if (!mayAtSite(context, [permission])) throw new ForbiddenError()
   const code = query.code?.trim() ?? ''
-  if (code.length > 60) throw new ValidationError('Scan or type the subcontract order number.', [{ path: 'querystring/code', message: 'At most 60 characters.' }])
+  if (code.length > 60) throw new ValidationError('Scan or type the subcontract order number.', [{ path: 'querystring/code', ...inWords('At most 60 characters.', 'Al massimo 60 caratteri.') }], 'Scansiona o scrivi il numero dell’ordine al terzista.')
   const statuses = query.mode === 'send' ? SEND_STATUSES : RECEIVE_STATUSES
   return asTenantSystem(caller, context).withClient(async (client) => {
     const where: Prisma.SubcontractOrderWhereInput = code ? { siteId: context.siteId, number: { equals: code, mode: 'insensitive' } } : { siteId: context.siteId, status: { in: [...statuses] } }
@@ -317,7 +317,7 @@ export interface FloorSendBody {
 }
 
 function requireKey(idempotencyKey: string | undefined): string {
-  if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }])
+  if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Qualcosa non è andato: riprova.')
   return idempotencyKey
 }
 
@@ -384,6 +384,6 @@ export async function floorKitDdtPdf(request: FastifyRequest, orderId: string, d
     // it or mark it priced later). Otherwise the floor reads the same words as a DDT with no PDF: nothing new is told.
     return pdf && (await client.storedFile.findFirst({ where: { id: pdf, priced: false, ...sharedWithFloorAt(order.siteId) }, select: { id: true } })) ? pdf : null
   })
-  if (!fileId) throw new NotFoundError("This DDT's PDF is not stored yet: the office prints it again.")
+  if (!fileId) throw new NotFoundError("This DDT's PDF is not stored yet: the office prints it again.", 'Il PDF di questo DDT non c’è ancora: l’ufficio lo stampa di nuovo.')
   return { download: await downloadFile(processFiles(), { caller: siteFiles(request, context, order), system: systemCallerOf(request) }, fileId) }
 }

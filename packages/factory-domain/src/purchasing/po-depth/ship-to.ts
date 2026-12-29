@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { PartyRole, PartyStatus } from '../../parties/rules'
 import type { DepthCheck } from './codes'
 
@@ -69,11 +69,11 @@ export function shipToProblems(input: { readonly party: ShipToParty; readonly ad
   const problems: Issue[] = []
   const { party, address, place } = input
   if (address === null) {
-    problems.push({ path: 'body/addressId', message: input.addressNamed ? `Not an address of ${party.name}.` : `${party.name} has no single address to deliver to: choose one (a delivery address of the party).` })
-  } else if (address.partyId !== party.id) problems.push({ path: 'body/addressId', message: `Not an address of ${party.name}.` })
-  else if (!usableAddress(address)) problems.push({ path: 'body/addressId', message: 'Choose an active delivery address (one the office checked).' })
+    problems.push({ path: 'body/addressId', ...inWords(input.addressNamed ? `Not an address of ${party.name}.` : `${party.name} has no single address to deliver to: choose one (a delivery address of the party).`, input.addressNamed ? `Questo indirizzo non è di ${party.name}.` : `${party.name} non ha un solo indirizzo di consegna: scegline uno.`) })
+  } else if (address.partyId !== party.id) problems.push({ path: 'body/addressId', ...inWords(`Not an address of ${party.name}.`, `Questo indirizzo non è di ${party.name}.`) })
+  else if (!usableAddress(address)) problems.push({ path: 'body/addressId', ...inWords('Choose an active delivery address (one the office checked).', 'Scegli un indirizzo di consegna attivo (uno che l’ufficio ha controllato).') })
   if (input.placeNamed && (place === null || !workshopPlaceOf(place, party.id, input.siteId))) {
-    problems.push({ path: 'body/locationId', message: `Choose the workshop place of ${party.name} on the order’s site (an active subcontractor location).` })
+    problems.push({ path: 'body/locationId', ...inWords(`Choose the workshop place of ${party.name} on the order’s site (an active subcontractor location).`, `Scegli il posto del laboratorio ${party.name} nella sede dell’ordine.`) })
   }
   return problems
 }
@@ -84,9 +84,9 @@ export function shipToChecks(shipTo: { readonly party: ShipToParty; readonly add
   const checks: DepthCheck[] = []
   const partyProblem = shipToPartyProblem(shipTo.party, supplierId)
   if (partyProblem) checks.push({ code: 'SHIP_TO_NOT_USABLE', severity: 'BLOCKS', path: 'shipToPartyId', message: partyProblem })
-  if (shipTo.address === null || !usableAddress(shipTo.address)) checks.push({ code: 'SHIP_TO_NOT_USABLE', severity: 'BLOCKS', path: 'shipToAddressId', message: `The delivery address of ${shipTo.party.name} cannot take goods any more: choose another one.` })
+  if (shipTo.address === null || !usableAddress(shipTo.address)) checks.push({ code: 'SHIP_TO_NOT_USABLE', severity: 'BLOCKS', path: 'shipToAddressId', ...inWords(`The delivery address of ${shipTo.party.name} cannot take goods any more: choose another one.`, `L’indirizzo di consegna di ${shipTo.party.name} non può più ricevere merce: scegline un altro.`) })
   if (!shipTo.hasPlace && shipTo.party.roles.includes('SUBCONTRACTOR')) {
-    checks.push({ code: 'SHIP_TO_NO_WORKSHOP_PLACE', severity: 'WARNING', path: 'shipToLocationId', message: `${shipTo.party.name} has no workshop place of ours on the order’s site: the receipt will not land on its stock (add the place, or pick where the receipt goes).` })
+    checks.push({ code: 'SHIP_TO_NO_WORKSHOP_PLACE', severity: 'WARNING', path: 'shipToLocationId', ...inWords(`${shipTo.party.name} has no workshop place of ours on the order’s site: the receipt will not land on its stock (add the place, or pick where the receipt goes).`, `${shipTo.party.name} non ha un posto nella sede dell’ordine: la merce non andrà nel suo magazzino (aggiungi il posto, o scegli dove va la merce).`) })
   }
   return checks
 }

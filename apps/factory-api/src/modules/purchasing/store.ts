@@ -33,9 +33,20 @@ export interface OrderScope {
 export const mayOn = (context: OfficeContext, permission: Permission, scope: OrderScope): boolean =>
   can(actorOf(context), permission, { companyId: scope.companyId, siteId: scope.siteId, partyId: scope.partyId })
 
+/** What a record is called in Italian, with its word for "not found". */
+const NOT_FOUND_IT: Readonly<Record<string, string>> = {
+  'Purchase order': 'L’ordine d’acquisto non si trova.',
+  Supplier: 'Il fornitore non si trova.',
+  'Subcontract order': 'L’ordine al terzista non si trova.',
+  'Work order': 'L’ordine di lavoro non si trova.',
+  'Supplier claim': 'La contestazione non si trova.',
+  'Plan line': 'La riga del piano non si trova.',
+  Line: 'La riga non si trova.',
+}
+
 /** The caller may see the order (purchasing.view, else 404) and do `permission` on it (else 403). */
 export function assertMay(context: OfficeContext, permission: Permission, scope: OrderScope | null, what = 'Purchase order'): asserts scope is OrderScope {
-  if (!scope || !mayOn(context, PURCHASING_VIEW, scope)) throw new NotFoundError(`${what} not found.`)
+  if (!scope || !mayOn(context, PURCHASING_VIEW, scope)) throw new NotFoundError(`${what} not found.`, NOT_FOUND_IT[what])
   if (!mayOn(context, permission, scope)) throw new ForbiddenError()
 }
 
@@ -230,7 +241,7 @@ export async function officeOrder(caller: CommandCaller, orderId: string, permis
   const context = officeContextOf(caller)
   const order = await caller.withClient((client) => readOrder(client, orderId))
   assertMay(context, permission, order)
-  if (!(await caller.withClient((client) => orderReached(client, actorOf(context), order!)))) throw new NotFoundError('Purchase order not found.') // gh-c WS-PU-4, WS-PU-6
+  if (!(await caller.withClient((client) => orderReached(client, actorOf(context), order!)))) throw new NotFoundError('Purchase order not found.', 'L’ordine d’acquisto non si trova.') // gh-c WS-PU-4, WS-PU-6
   return order!
 }
 

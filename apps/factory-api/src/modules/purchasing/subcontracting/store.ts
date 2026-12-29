@@ -222,4 +222,4 @@ export const workshopLocations = (db: Reader, siteId: string, partyIds: readonly
 export const readLocationRow = (db: Reader, id: string): Promise<LocationRow | null> => (isUuid(id) ? db.location.findUnique({ where: { id }, select: LOCATION_COLUMNS }) : Promise.resolve(null))
 
 /** Not found, in the order's words. */
-export const orderNotFound = () => new NotFoundError('Subcontract order not found.')
+export const orderNotFound = () => new NotFoundError('Subcontract order not found.', 'L’ordine al terzista non si trova.')

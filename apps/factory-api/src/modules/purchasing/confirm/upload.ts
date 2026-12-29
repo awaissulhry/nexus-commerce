@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { answerProblem } from '@nexus/factory-domain/purchasing/confirm/answer'
@@ -72,7 +72,7 @@ const roomOf = (order: { readonly id: string; readonly partyId: string }): Room 
   where: { recordType: 'PurchaseOrder', recordId: order.id, kind: 'DOCUMENT', partyId: order.partyId, createdById: null },
   most: MAX_SUPPLIER_FILES,
   byLink: true,
-  full: () => new InvalidStateError(`This order holds ${MAX_SUPPLIER_FILES} of your documents already: send your answer, or reply to our e-mail.`),
+  full: () => new InvalidStateError(`This order holds ${MAX_SUPPLIER_FILES} of your documents already: send your answer, or reply to our e-mail.`, `Questo ordine ha già ${MAX_SUPPLIER_FILES} vostri documenti: mandate la risposta, o rispondete alla nostra e-mail.`),
 })
 
 /** POST /link/purchase-order/confirmation. */
@@ -81,10 +81,10 @@ export async function announceConfirmation(request: FastifyRequest, body: Confir
   await assertOutsideUploadsOpen(request)
   const { link, order } = await answerableOrder(request)
   const problems = [
-    ...(normaliseContentType(body.contentType) === PDF ? [] : [{ path: 'body/contentType', message: 'Your confirmation is a PDF (application/pdf).' }]),
-    ...(body.sizeBytes <= MAX_BYTES ? [] : [{ path: 'body/sizeBytes', message: 'At most 20 MB.' }]),
+    ...(normaliseContentType(body.contentType) === PDF ? [] : [{ path: 'body/contentType', ...inWords('Your confirmation is a PDF (application/pdf).', 'La vostra conferma è un PDF.') }]),
+    ...(body.sizeBytes <= MAX_BYTES ? [] : [{ path: 'body/sizeBytes', ...inWords('At most 20 MB.', 'Al massimo 20 MB.') }]),
   ]
-  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems, 'Il file così non va bene.')
   const answer = await requestUpload(
     processFiles(),
     supplierUploader(request, link.tenantId, order.companyId, order.partyId),
@@ -101,7 +101,7 @@ export async function completeConfirmation(request: FastifyRequest, fileId: stri
   const file = isUuid(fileId)
     ? await request.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'PurchaseOrder', recordId: order.id, kind: 'DOCUMENT' }, select: { id: true } }))
     : null
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const view = await completeUpload(processFiles(), supplierUploader(request, link.tenantId, order.companyId, order.partyId), fileId, idempotencyKeyFrom(request), { room: roomOf(order) })
   return { file: fileOf(view) }
 }
@@ -113,7 +113,7 @@ export async function confirmationFileOf(tx: CommandTx, orderId: string, fileId:
     ? await tx.storedFile.findFirst({ where: { id: fileId, recordType: 'PurchaseOrder', recordId: orderId, kind: 'DOCUMENT', status: 'AVAILABLE', contentType: PDF }, select: { id: true, originalName: true, sizeBytes: true, status: true } })
     : null
   if (!file) {
-    throw new ValidationError('Your confirmation PDF is not ready: upload it again, or send your answer without it.', [{ path: 'body/confirmationFileId', message: 'An uploaded PDF of this order.' }])
+    throw new ValidationError('Your confirmation PDF is not ready: upload it again, or send your answer without it.', [{ path: 'body/confirmationFileId', ...inWords('An uploaded PDF of this order.', 'Un PDF caricato per questo ordine.') }], 'Il PDF della vostra conferma non è ancora pronto: caricatelo di nuovo, o mandate la risposta senza.')
   }
   return fileOf(file)
 }

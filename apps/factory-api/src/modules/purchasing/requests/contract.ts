@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { SET_ASIDE_REASONS } from '@nexus/factory-domain/planning/decisions'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -62,8 +62,8 @@ const requestView = output({
   /** quantity × unit price, minor units. */
   expectedAmount: money.cost(z.number().int().nullable()),
   /** Why it cannot be drafted now; null: it can. */
-  hold: output({ code: z.enum(REQUEST_HOLDS), message: z.string() }).nullable(),
-  warnings: z.array(output({ code: z.enum(REQUEST_WARNINGS), message: z.string() })),
+  hold: output({ code: z.enum(REQUEST_HOLDS), message: z.string(), words: bothWords().optional() }).nullable(),
+  warnings: z.array(output({ code: z.enum(REQUEST_WARNINGS), message: z.string(), words: bothWords().optional() })),
   /** What stands behind the same thing for the orders of the site now (planning/readiness/cover); null: they miss none, the row is decided, or the reader does not reach every customer. */
   cover: output(coverFields).nullable(),
   /** New ones were asked from a supplier for bad goods of it, and it is not settled; `supplier`: which, for a reader who reaches every customer. */
@@ -236,7 +236,7 @@ const cardLine = output({
   needDate: z.string(),
   unitPrice: money.cost(z.string().nullable()),
   expectedAmount: money.cost(z.number().int().nullable()),
-  warnings: z.array(output({ code: z.enum(REQUEST_WARNINGS), message: z.string() })),
+  warnings: z.array(output({ code: z.enum(REQUEST_WARNINGS), message: z.string(), words: bothWords().optional() })),
 })
 
 /** What "Draft POs for n" would make: one card per supplier and delivery site. Nothing is written. */
@@ -263,7 +263,7 @@ export const previewConversionContract = defineContract({
         }),
       ),
       /** The requests that cannot be drafted now, and why. */
-      held: z.array(output({ requestId: z.string(), code: z.enum(REQUEST_HOLDS), message: z.string() })),
+      held: z.array(output({ requestId: z.string(), code: z.enum(REQUEST_HOLDS), message: z.string(), words: bothWords().optional() })),
     }),
   },
 })

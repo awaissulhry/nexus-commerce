@@ -1,4 +1,4 @@
-import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { MAX_TEXT, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
 import { counterProblem } from '@nexus/factory-domain/purchasing/revisions/revisions'
@@ -30,7 +30,7 @@ export async function counterPropose(caller: CommandCaller, orderId: string, bod
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, PURCHASING_SEND)
   const note = body.note?.trim() ? body.note.trim() : null
-  if (note !== null && note.length > MAX_TEXT.reason) throw new ValidationError('The note is too long.', [{ path: 'body/note', message: `At most ${MAX_TEXT.reason} characters.` }])
+  if (note !== null && note.length > MAX_TEXT.reason) throw new ValidationError('The note is too long.', [{ path: 'body/note', ...inWords(`At most ${MAX_TEXT.reason} characters.`, `Al massimo ${MAX_TEXT.reason} caratteri.`) }], 'La nota è troppo lunga.')
   return onOrder(caller, order, { name: 'purchasing.counterPropose', idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {
     const problem = counterProblem(current.status as PurchaseOrderStatus)
     if (problem) throw new InvalidStateError(problem)

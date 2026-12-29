@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -57,7 +57,7 @@ export async function complianceChecksOf(db: Reader, order: Pick<OrderRow, 'id' 
 
 const heldRefusal = (gate: GateAnswer): DomainError => {
   const blocking = gate.checks.filter((check) => check.severity === 'BLOCKS')
-  return new DomainError('conflict', `The order cannot be sent yet. ${blocking.map((check) => check.message).join(' ')}`, blocking.map((check): Issue => ({ path: check.path, message: check.message })))
+  return new DomainError('conflict', `The order cannot be sent yet. ${blocking.map((check) => check.message).join(' ')}`, blocking.map((check): Issue => ({ path: check.path, ...saidOf(check) })), { en: `The order cannot be sent yet. ${blocking.map((check) => check.message).join(' ')}`, it: `L’ordine non può ancora partire. ${blocking.map((check) => saidOf(check).words?.it ?? check.message).join(' ')}` })
 }
 
 /** Refuses a send the gate holds (409 in words, each held line named); answers the gate's warnings. */
@@ -118,9 +118,9 @@ async function complianceView(caller: CommandCaller, order: OrderRow) {
 async function decidableOrder(caller: CommandCaller, orderId: string): Promise<OrderRow> {
   const context = officeContextOf(caller)
   const order = await caller.withClient((client) => readOrder(client, orderId))
-  if (!order) throw new NotFoundError('Purchase order not found.')
+  if (!order) throw new NotFoundError('Purchase order not found.', 'L’ordine d’acquisto non si trova.')
   const place = { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId }
-  if (!can(actorOf(context), PURCHASING_VIEW, place) && !can(actorOf(context), PURCHASING_COMPLIANCE_OVERRIDE, place)) throw new NotFoundError('Purchase order not found.')
+  if (!can(actorOf(context), PURCHASING_VIEW, place) && !can(actorOf(context), PURCHASING_COMPLIANCE_OVERRIDE, place)) throw new NotFoundError('Purchase order not found.', 'L’ordine d’acquisto non si trova.')
   return order
 }
 
@@ -140,7 +140,7 @@ export async function askOverride(caller: CommandCaller, orderId: string, body: 
   await command(caller, { name: 'purchasing.compliance.overrideAsk', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     await lockOrder(tools.tx, seen.id)
     const order = (await readOrder(tools.tx, seen.id))!
-    if (order.version !== body.version) throw new DomainError('conflict', 'The order changed since you read it: reload it.', [{ path: 'body/version', message: `The order is at version ${order.version}.` }])
+    if (order.version !== body.version) throw new DomainError('conflict', 'The order changed since you read it: reload it.', [{ path: 'body/version', ...inWords(`The order is at version ${order.version}.`, 'L’ordine è cambiato nel frattempo.') }], { en: 'The order changed since you read it: reload it.', it: 'L’ordine è cambiato nel frattempo: rileggilo.' })
     if (!OVERRIDABLE.includes(order.status)) throw new DomainError('conflict', OVERRIDE_REFUSALS.notDraft, [{ path: 'status', message: OVERRIDE_REFUSALS.notDraft }])
     const { answer, requests } = await gateAnswerOf(tools.tx, order, await todayOf(tools.tx, order, tools.now))
     if (answer.blocks.length === 0 || answer.overridden) throw new DomainError('conflict', OVERRIDE_REFUSALS.nothingHeld, [{ path: 'compliance', message: OVERRIDE_REFUSALS.nothingHeld }])
@@ -169,7 +169,7 @@ export async function askOverride(caller: CommandCaller, orderId: string, body: 
 export async function decideOverride(caller: CommandCaller, orderId: string, body: { readonly decision: 'APPROVED' | 'REJECTED'; readonly words?: string | null | undefined; readonly reasonCode?: string | undefined }, stepUp: () => void, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const seen = await decidableOrder(caller, orderId)
-  if (!can(actorOf(context), PURCHASING_COMPLIANCE_OVERRIDE, { companyId: seen.companyId, siteId: seen.siteId, partyId: seen.partyId })) throw new ForbiddenError('Deciding a send without a valid document needs the right to decide such requests.')
+  if (!can(actorOf(context), PURCHASING_COMPLIANCE_OVERRIDE, { companyId: seen.companyId, siteId: seen.siteId, partyId: seen.partyId })) throw new ForbiddenError('Deciding a send without a valid document needs the right to decide such requests.', 'Per decidere un invio senza un documento valido ti serve il diritto di decidere queste richieste.')
   const words = decisionWordsOf(body.decision, body.words)
   if ('issue' in words) throw new ValidationError(words.issue.message, [words.issue])
   // B-W2b-377: the engine decides it (never the asker, only its approver, re-read first: what holds the order changed → STALE).

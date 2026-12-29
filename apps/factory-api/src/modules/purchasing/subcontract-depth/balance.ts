@@ -258,7 +258,7 @@ export async function orderBalance(caller: CommandCaller, orderId: string) {
 
 // ---- booking -------------------------------------------------------------------------------------------------------------
 
-const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The material balance is not valid as it stands.', problems)
+const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The material balance is not valid as it stands.', problems, problems.length === 1 ? undefined : 'Il conto dei materiali così non va bene.')
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
 interface RowDraft {
@@ -292,7 +292,7 @@ async function movesFor(tools: CommandTools, order: OrderRow, drafts: readonly R
       // The line's scrap moves standing (not reversed), oldest first; the newest are taken back whole.
       const standing = await standingScrapOf(tools, order, draft.line.id)
       const taken = unscrapPlan(standing, plan.unscrap)
-      if (!taken) throw new ConflictError(`Kit line ${draft.line.seq}: the scrap booked at the workshop's place holds less than ${withUnit(plan.unscrap, draft.line.uom, 'en')} to take back.`)
+      if (!taken) throw new ConflictError(`Kit line ${draft.line.seq}: the scrap booked at the workshop's place holds less than ${withUnit(plan.unscrap, draft.line.uom, 'en')} to take back.`, `Riga ${draft.line.seq} del kit: lo scarto segnato dal laboratorio è meno di ${withUnit(plan.unscrap, draft.line.uom, 'it')}, non si può riprendere.`)
       for (const moveId of taken.reverse) {
         // The scrap move taken back as it was: its locations swapped, its quantity, unit and base quantity.
         const original = standing.find((move) => move.id === moveId)!
@@ -383,25 +383,25 @@ export interface DeclareInput {
 
 /** Checks the receipt (of this order) and the day it was reported (not in the future, not before the order went out). */
 function whenProblems(order: OrderRow, reportedAt: Date, now: Date): Issue[] {
-  if (reportedAt.getTime() > now.getTime() + 10 * 60_000) return [{ path: 'body/reportedAt', message: 'The workshop reported it now or before, not later.' }]
-  if (order.issuedAt && reportedAt.getTime() < order.issuedAt.getTime()) return [{ path: 'body/reportedAt', message: 'The workshop reported it after the order was issued.' }]
+  if (reportedAt.getTime() > now.getTime() + 10 * 60_000) return [{ path: 'body/reportedAt', ...inWords('The workshop reported it now or before, not later.', 'Il laboratorio l’ha detto oggi o prima, non dopo.') }]
+  if (order.issuedAt && reportedAt.getTime() < order.issuedAt.getTime()) return [{ path: 'body/reportedAt', ...inWords('The workshop reported it after the order was issued.', 'Il laboratorio l’ha detto dopo la partenza dell’ordine.') }]
   return []
 }
 
 async function receiptOf(tools: CommandTools, orderId: string, receiptId: string | null | undefined): Promise<Issue[]> {
   if (!receiptId) return []
   const receipt = isUuid(receiptId) ? await tools.tx.subcontractReceipt.findUnique({ where: { id: receiptId }, select: { subcontractOrderId: true } }) : null
-  return receipt?.subcontractOrderId === orderId ? [] : [{ path: 'body/receiptId', message: 'Not a receipt of this order.' }]
+  return receipt?.subcontractOrderId === orderId ? [] : [{ path: 'body/receiptId', ...inWords('Not a receipt of this order.', 'Questo ricevimento non è di questo ordine.') }]
 }
 
 /** POST /purchasing/subcontracting/orders/:subcontractOrderId/balance/declare */
 export async function declareBalance(caller: CommandCaller, orderId: string, input: DeclareInput, idempotencyKey?: string) {
   const { context } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_BALANCE)
-  if (input.lines.length === 0) throw refuse([{ path: 'body/lines', message: 'Declare at least one kit line.' }])
+  if (input.lines.length === 0) throw refuse([{ path: 'body/lines', ...inWords('Declare at least one kit line.', 'Scrivi almeno una riga del kit.') }])
   const { result } = await inWords(() =>
     command(caller, { name: 'purchasing.subcontract.balance.declare', idempotencyKey, input: { orderId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } }, async (tools) => {
       const order = (await readOrder(tools.tx, orderId))!
-      if (order.status === 'DRAFT' || order.status === 'CANCELLED') throw new InvalidStateError(`The order is ${order.status === 'DRAFT' ? 'a draft' : 'cancelled'}: nothing of it went out.`)
+      if (order.status === 'DRAFT' || order.status === 'CANCELLED') throw new InvalidStateError(`The order is ${order.status === 'DRAFT' ? 'a draft' : 'cancelled'}: nothing of it went out.`, `L’ordine è ${order.status === 'DRAFT' ? 'una bozza' : 'annullato'}: non è uscito niente.`)
       const facts = await balanceFacts(tools.tx, order)
       const reportedAt = input.reportedAt ? parseInstant(input.reportedAt)! : tools.now
       const problems = [...whenProblems(order, reportedAt, tools.now), ...(await receiptOf(tools, orderId, input.receiptId))]
@@ -410,11 +410,11 @@ export async function declareBalance(caller: CommandCaller, orderId: string, inp
         const at = `body/lines/${index}`
         const line = facts.lines.find((row) => row.id === entry.kitLineId)
         if (!line) {
-          problems.push({ path: `${at}/kitLineId`, message: 'Not a kit line of this order that went out.' })
+          problems.push({ path: `${at}/kitLineId`, ...inWords('Not a kit line of this order that went out.', 'Questa riga del kit non è di questo ordine, o non è uscita.') })
           continue
         }
         if (drafts.some((draft) => draft.line.id === line.id)) {
-          problems.push({ path: `${at}/kitLineId`, message: `Kit line ${line.seq} is named twice: one declaration per line.` })
+          problems.push({ path: `${at}/kitLineId`, ...inWords(`Kit line ${line.seq} is named twice: one declaration per line.`, `La riga ${line.seq} del kit c’è due volte: una volta sola per riga.`) })
           continue
         }
         const change = { used: entry.used, returned: entry.returned, scrapped: entry.scrapped }
@@ -450,7 +450,7 @@ export async function adjustBalance(caller: CommandCaller, orderId: string, inpu
       const reportedAt = input.reportedAt ? parseInstant(input.reportedAt)! : tools.now
       const problems = whenProblems(order, reportedAt, tools.now)
       const line = facts.lines.find((row) => row.id === input.kitLineId)
-      if (!line) throw refuse([{ path: 'body/kitLineId', message: 'Not a kit line of this order that went out.' }])
+      if (!line) throw refuse([{ path: 'body/kitLineId', ...inWords('Not a kit line of this order that went out.', 'Questa riga del kit non è di questo ordine, o non è uscita.') }])
       const change = { used: input.used ?? '0', returned: input.returned ?? '0', scrapped: input.scrapped ?? '0' }
       problems.push(...adjustmentProblems('body', lineFactsOf(facts, line), { ...change, reasonCode: input.reasonCode, reason: input.reason }))
       if (problems.length > 0) throw refuse(problems)

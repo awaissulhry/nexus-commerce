@@ -1,4 +1,4 @@
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { MAX_TEXT, supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { acceptedConfirmationOf, decisionProblem, proposalAcceptedMail, proposedLineOf, type StoredProposalLine } from '@nexus/factory-domain/purchasing/confirm/proposal'
@@ -105,7 +105,7 @@ export async function acceptProposal(caller: CommandCaller, orderId: string, bod
   return onOrder(caller, order, { name: 'purchasing.acceptProposal', idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {
     assertDecidable(current.status)
     const message = body.message?.trim() ? body.message.trim() : null
-    if (message !== null && message.length > MAX_TEXT.message) throw new ValidationError('The message is too long.', [{ path: 'body/message', message: `At most ${MAX_TEXT.message} characters.` }])
+    if (message !== null && message.length > MAX_TEXT.message) throw new ValidationError('The message is too long.', [{ path: 'body/message', ...inWords(`At most ${MAX_TEXT.message} characters.`, `Al massimo ${MAX_TEXT.message} caratteri.`) }], 'Il messaggio è troppo lungo.')
     const { tx, now } = tools
     const proposal = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: current.id }, select: PROPOSAL_ORDER_COLUMNS })
     const lines = await proposalLinesOf(tx, current.id)
@@ -115,7 +115,7 @@ export async function acceptProposal(caller: CommandCaller, orderId: string, bod
     if (substituteProblem) throw new InvalidStateError(substituteProblem)
     const accepted = lines.map((line) => {
       const proposed = proposedLineOf(line)
-      if (!proposed) throw new InvalidStateError(`Line ${line.seq} holds no proposal: refuse the proposal and send a new link.`)
+      if (!proposed) throw new InvalidStateError(`Line ${line.seq} holds no proposal: refuse the proposal and send a new link.`, `La riga ${line.seq} non ha una proposta: rifiuta la proposta e manda un link nuovo.`)
       return { line, proposed, confirmation: acceptedConfirmationOf(proposed) }
     })
     for (const { line, confirmation } of accepted) {
@@ -190,7 +190,7 @@ export async function refuseProposal(caller: CommandCaller, orderId: string, bod
   return onOrder(caller, order, { name: 'purchasing.refuseProposal', idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {
     assertDecidable(current.status)
     const note = body.note?.trim() ? body.note.trim() : null
-    if (note !== null && note.length > MAX_TEXT.reason) throw new ValidationError('The note is too long.', [{ path: 'body/note', message: `At most ${MAX_TEXT.reason} characters.` }])
+    if (note !== null && note.length > MAX_TEXT.reason) throw new ValidationError('The note is too long.', [{ path: 'body/note', ...inWords(`At most ${MAX_TEXT.reason} characters.`, `Al massimo ${MAX_TEXT.reason} caratteri.`) }], 'La nota è troppo lunga.')
     const { tx, now } = tools
     const proposal = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: current.id }, select: PROPOSAL_ORDER_COLUMNS })
     await tx.purchaseOrder.update({

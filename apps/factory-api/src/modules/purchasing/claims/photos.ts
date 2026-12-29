@@ -34,7 +34,7 @@ const facts = (claim: ClaimRow) => ({ number: claim.number, status: claim.status
 
 async function writableClaim(caller: CommandCaller, claimId: string, permission: typeof FILES_UPLOAD | typeof FILES_DELETE) {
   const { context, claim } = await officeClaim(caller, claimId, PURCHASING_CLAIMS_MANAGE)
-  if (!can(actorOf(context), permission, { companyId: claim.companyId, siteId: claim.siteId })) throw new ForbiddenError(permission === FILES_UPLOAD ? 'Adding a photo needs the right to upload files over the company.' : 'Removing a photo needs the right to delete files over the company.')
+  if (!can(actorOf(context), permission, { companyId: claim.companyId, siteId: claim.siteId })) throw new ForbiddenError(permission === FILES_UPLOAD ? 'Adding a photo needs the right to upload files over the company.' : 'Removing a photo needs the right to delete files over the company.', permission === FILES_UPLOAD ? 'Per aggiungere una foto ti serve il diritto di caricare file per questa società.' : 'Per togliere una foto ti serve il diritto di eliminare i file di questa società.')
   return claim
 }
 
@@ -54,7 +54,7 @@ export async function announceClaimPhoto(files: FilesRuntime, caller: CommandCal
 
 async function photoOf(caller: CommandCaller, claim: ClaimRow, fileId: string) {
   const file = isUuid(fileId) ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO' }, select: { id: true, status: true } })) : null
-  if (!file || file.status === 'DELETED') throw new NotFoundError('Photo not found.')
+  if (!file || file.status === 'DELETED') throw new NotFoundError('Photo not found.', 'La foto non si trova.')
   return file
 }
 

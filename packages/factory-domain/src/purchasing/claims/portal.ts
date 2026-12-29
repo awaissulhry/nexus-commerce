@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { can, type Actor, type Permission } from '../../core/permissions'
 import type { BusinessDate } from '../../core/time'
 import { PORTAL_PURCHASE_ORDERS_VIEW } from '../portal-orders/permissions'
@@ -44,14 +44,14 @@ export const outcomeOf = (answer: PortalClaimAnswer): { readonly outcome: ClaimO
 export const saidOf = (outcome: string | null, remedy: string | null): PortalClaimAnswer | null => (outcome === 'REJECTED' ? 'NO' : outcome === 'ACCEPTED' ? (remedy === 'REPLACEMENT' ? 'REPLACEMENT' : 'CREDIT') : null)
 
 type Language = 'it' | 'en'
-/** Why an answer cannot be taken as it is, in the reader's language. New goods come by a day; no says why. */
-export function portalAnswerProblems(input: { readonly answer: PortalClaimAnswer; readonly words?: string | null | undefined; readonly by?: BusinessDate | null | undefined }, today: BusinessDate, language: Language): Issue[] {
+/** Why an answer cannot be taken as it is. New goods come by a day; no says why. */
+export function portalAnswerProblems(input: { readonly answer: PortalClaimAnswer; readonly words?: string | null | undefined; readonly by?: BusinessDate | null | undefined }, today: BusinessDate): Issue[] {
   const { answer, by } = input
   const said = input.words?.trim() ?? ''
-  if (answer === 'REPLACEMENT' && !by) return [{ path: 'body/by', message: language === 'it' ? 'Diteci entro quando arriva la merce nuova.' : 'Say by when the new goods come.' }]
-  if (answer === 'REPLACEMENT' && by! < today) return [{ path: 'body/by', message: language === 'it' ? 'Quel giorno è già passato.' : 'That day is over already.' }]
-  if (answer === 'NO' && said === '') return [{ path: 'body/words', message: language === 'it' ? 'Diteci perché no: bastano poche parole.' : 'Say why not: a few words are enough.' }]
-  if (said.length > CLAIM_LIMITS.answer) return [{ path: 'body/words', message: language === 'it' ? `Al massimo ${CLAIM_LIMITS.answer} caratteri.` : `At most ${CLAIM_LIMITS.answer} characters.` }]
+  if (answer === 'REPLACEMENT' && !by) return [{ path: 'body/by', ...inWords('Say by when the new goods come.', 'Diteci entro quando arriva la merce nuova.') }]
+  if (answer === 'REPLACEMENT' && by! < today) return [{ path: 'body/by', ...inWords('That day is over already.', 'Quel giorno è già passato.') }]
+  if (answer === 'NO' && said === '') return [{ path: 'body/words', ...inWords('Say why not: a few words are enough.', 'Diteci perché no: bastano poche parole.') }]
+  if (said.length > CLAIM_LIMITS.answer) return [{ path: 'body/words', ...inWords(`At most ${CLAIM_LIMITS.answer} characters.`, `Al massimo ${CLAIM_LIMITS.answer} caratteri.`) }]
   return []
 }
 

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -234,7 +234,7 @@ export async function qualificationsFor(db: Reader, input: { readonly companyId:
 const refusal = (issues: readonly Issue[]): DomainError => new ValidationError(issues[0]!.message, [...issues])
 
 function assertManage(caller: CommandCaller, supplier: SupplierRow, companyId: string): void {
-  if (!can(actorOf(officeContextOf(caller)), PURCHASING_QUALIFICATION_MANAGE, { companyId, partyId: supplier.id })) throw new ForbiddenError('Qualifying a supplier needs the right to qualify suppliers over its company.')
+  if (!can(actorOf(officeContextOf(caller)), PURCHASING_QUALIFICATION_MANAGE, { companyId, partyId: supplier.id })) throw new ForbiddenError('Qualifying a supplier needs the right to qualify suppliers over its company.', 'Per qualificare un fornitore ti serve quel diritto nella sua società.')
 }
 
 /** Every evidence entry is the party's and in force: an ACCEPTED questionnaire or upload, an AVAILABLE file of it (or of the qualification). */
@@ -251,7 +251,7 @@ async function checkEvidence(db: Reader, partyId: string, evidence: readonly Evi
           : await db.storedFile.count({ where: { id: entry.recordId, status: 'AVAILABLE', OR: [{ recordType: 'Party', recordId: partyId }, ...(qualificationId ? [{ recordType: 'SupplierQualification', recordId: qualificationId }] : [])] } })
     if (found === 0) missing.push(`${entry.recordType} ${entry.recordId}`)
   }
-  if (missing.length > 0) throw new ValidationError('Evidence is an accepted questionnaire or document of this supplier, or one of its files in force.', [{ path: 'body/evidence', message: `Not evidence of this supplier: ${missing.join(', ')}.` }])
+  if (missing.length > 0) throw new ValidationError('Evidence is an accepted questionnaire or document of this supplier, or one of its files in force.', [{ path: 'body/evidence', ...inWords(`Not evidence of this supplier: ${missing.join(', ')}.`, 'Queste prove non sono di questo fornitore: rileggi la pagina.') }], 'Una prova è un questionario o un documento accettato di questo fornitore, o un suo file in vigore.')
 }
 
 /** VN2:02: with no evidence named, the newest accepted questionnaire of the company and the documents it put in force. */
@@ -265,7 +265,7 @@ async function defaultEvidence(db: Reader, partyId: string, companyId: string): 
 
 async function assertOperations(db: Reader, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return
-  if ((await db.operation.count({ where: { id: { in: [...ids] } } })) !== ids.length) throw new ValidationError('An operation is not one of the library.', [{ path: 'body/operationIds', message: 'Operations of the library.' }])
+  if ((await db.operation.count({ where: { id: { in: [...ids] } } })) !== ids.length) throw new ValidationError('An operation is not one of the library.', [{ path: 'body/operationIds', ...inWords('Operations of the library.', 'Operazioni della libreria.') }], 'Un’operazione non è nella libreria.')
 }
 
 const emitChanged = (tools: CommandTools, row: { readonly id: string; readonly companyId: string; readonly partyId: string }, status: QualificationStatus, change: 'CREATED' | 'UPDATED' | 'DECIDED' | 'SUSPENDED' | 'LIFTED' | 'WITHDRAWN') =>
@@ -285,7 +285,7 @@ export interface CreateBody {
 export async function createQualification(caller: CommandCaller, partyId: string, body: CreateBody, idempotencyKey?: string) {
   const supplier = await readSupplier(caller, partyId)
   assertManage(caller, supplier, body.companyId)
-  if (supplier.companyId !== null && supplier.companyId !== body.companyId) throw new ValidationError("The supplier is another company's: qualify it in its own company.", [{ path: 'body/companyId', message: "The supplier's company." }])
+  if (supplier.companyId !== null && supplier.companyId !== body.companyId) throw new ValidationError("The supplier is another company's: qualify it in its own company.", [{ path: 'body/companyId', ...inWords("The supplier's company.", 'La società del fornitore.') }], 'Il fornitore è di un’altra società: qualificalo lì.')
   const scope = planScope({ workCentreKinds: body.workCentreKinds ?? [], operationIds: body.operationIds ?? [], materialKinds: body.materialKinds ?? [] }, supplier.roles)
   if (!scope.ok) throw refusal(scope.issues)
   const days = daysProblem(body.validFrom ?? null, body.validUntil ?? null)
@@ -322,10 +322,10 @@ export async function createQualification(caller: CommandCaller, partyId: string
 
 /** The qualification of this supplier as the caller read it (404 otherwise), with the manage permission over its company. */
 async function seenQualification(caller: CommandCaller, partyId: string, qualificationId: string): Promise<{ supplier: SupplierRow; row: QualificationRow }> {
-  if (!isUuid(qualificationId)) throw new NotFoundError('Qualification not found.')
+  if (!isUuid(qualificationId)) throw new NotFoundError('Qualification not found.', 'La qualifica non si trova.')
   const supplier = await readSupplier(caller, partyId)
   const row = await caller.withClient((client) => client.supplierQualification.findUnique({ where: { id: qualificationId }, select: QUALIFICATION_COLUMNS }))
-  if (!row || row.partyId !== supplier.id || !can(actorOf(officeContextOf(caller)), PARTIES_VIEW, { companyId: row.companyId, partyId: supplier.id })) throw new NotFoundError('Qualification not found.')
+  if (!row || row.partyId !== supplier.id || !can(actorOf(officeContextOf(caller)), PARTIES_VIEW, { companyId: row.companyId, partyId: supplier.id })) throw new NotFoundError('Qualification not found.', 'La qualifica non si trova.')
   assertManage(caller, supplier, row.companyId)
   return { supplier, row }
 }

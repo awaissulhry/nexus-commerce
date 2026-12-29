@@ -66,7 +66,7 @@ export function sendOverrides(checks: readonly SendCheck[], facts: SendOverrideF
   const stops = new Map<string, CheckResult>()
   for (const check of marked) {
     if (!check.overridable) continue
-    const stop: CheckResult = { code: check.code, ...inBoth(check.message, check.it ?? check.message), overridable: true }
+    const stop: CheckResult = { code: check.code, ...inBoth(check.message, check.words?.it ?? check.message), overridable: true }
     const seen = stops.get(check.code)
     stops.set(check.code, seen ? joinedCheck(seen, stop) : stop)
   }

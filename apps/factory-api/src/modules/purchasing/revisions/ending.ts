@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
@@ -72,9 +72,9 @@ async function endLines(caller: CommandCaller, orderId: string, body: EndBody, k
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, PURCHASING_MANAGE)
   const reason = body.reason.trim()
-  if (reason === '') throw new ValidationError(kind === 'CANCELLED' ? 'Say why the lines are cancelled.' : 'Say why the rest will not come.', [{ path: 'body/reason', message: 'Required.' }])
+  if (reason === '') throw new ValidationError(kind === 'CANCELLED' ? 'Say why the lines are cancelled.' : 'Say why the rest will not come.', [{ path: 'body/reason', message: 'Required.' }], kind === 'CANCELLED' ? 'Scrivi perché le righe sono annullate.' : 'Scrivi perché il resto non arriva.')
   const message = body.message?.trim() ? body.message.trim() : null
-  if (message !== null && message.length > MAX_TEXT.message) throw new ValidationError('The message is too long.', [{ path: 'body/message', message: `At most ${MAX_TEXT.message} characters.` }])
+  if (message !== null && message.length > MAX_TEXT.message) throw new ValidationError('The message is too long.', [{ path: 'body/message', ...inWords(`At most ${MAX_TEXT.message} characters.`, `Al massimo ${MAX_TEXT.message} caratteri.`) }], 'Il messaggio è troppo lungo.')
   const wanted = [...new Set(body.lineIds)]
   const name = kind === 'CANCELLED' ? 'purchasing.cancelLines' : 'purchasing.closeShort'
   return onOrder(caller, order, { name, idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {
@@ -83,13 +83,13 @@ async function endLines(caller: CommandCaller, orderId: string, body: EndBody, k
     await lockOrderReceiving(tx, context.tenantId, current.id)
     const facts = await endLineFactsOf(tx, current)
     const selected = wanted.map((id) => facts.find((line) => line.id === id))
-    if (selected.some((line) => !line)) throw new NotFoundError('Line not found.')
+    if (selected.some((line) => !line)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
     const lines = selected as LineFacts[]
     const others = facts.filter((line) => !wanted.includes(line.id))
     const problems = kind === 'CANCELLED' ? cancelLinesProblems({ status: from, revision: current.revision }, lines, others) : closeShortProblems({ status: from }, lines)
     if (problems.length > 0) throw refusal(problems, 'body/lineIds')
     const tells = mailsSupplier(from)
-    if (tells && !mayOn(context, PURCHASING_SEND, current)) throw new ForbiddenError('The supplier holds this order: telling it of the change needs the right to send purchase orders.')
+    if (tells && !mayOn(context, PURCHASING_SEND, current)) throw new ForbiddenError('The supplier holds this order: telling it of the change needs the right to send purchase orders.', 'Il fornitore ha già questo ordine e saprà della modifica: ti serve il diritto di mandare ordini d’acquisto.')
     const reach = await reachOf(tx, current, lines)
     assertPeggingReached(actorOf(context), PURCHASING_MANAGE, current, reach) // gh-c WS-PU-3: an act on what the plan pegs needs every party
     const reopened = await reopenPlanLines(tools, current.id, wanted)
@@ -148,7 +148,7 @@ export async function reachOfAction(caller: CommandCaller, orderId: string, quer
     const status = order.status as PurchaseOrderStatus
     const ids = query.action === 'CANCEL_ORDER' ? facts.filter((line) => !line.cancelled && !line.closedShort).map((line) => line.id) : [...new Set(query.lineIds ?? [])]
     const lines = ids.map((id) => facts.find((line) => line.id === id))
-    if (lines.some((line) => !line)) throw new NotFoundError('Line not found.')
+    if (lines.some((line) => !line)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
     const chosen = lines as LineFacts[]
     const others = facts.filter((line) => !ids.includes(line.id))
     const problems =

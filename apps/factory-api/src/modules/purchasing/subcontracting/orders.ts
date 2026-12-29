@@ -1,5 +1,5 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -107,19 +107,19 @@ import { groupToday, onItsDay, type GroupToday } from '../../../core/today'
 const todayAt = (db: Reader, companyId: string): Promise<BusinessDate> => companyDay(db, companyId, serverClock.now())
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue
-const atBody = (issues: readonly Issue[], prefix = 'body'): Issue[] => issues.map((issue) => ({ path: `${prefix}/${issue.path}`, message: issue.message }))
-const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The subcontract order is not valid as it stands.', problems)
+const atBody = (issues: readonly Issue[], prefix = 'body'): Issue[] => issues.map((issue) => ({ path: `${prefix}/${issue.path}`, ...saidOf(issue) }))
+const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The subcontract order is not valid as it stands.', problems, problems.length === 1 ? undefined : 'L’ordine al terzista così non va bene.')
 
 /** The order as the answers show it, read again in the command. */
 export async function detailInCommand(tools: Pick<CommandTools, 'tx'> & { readonly context?: CommandTools['context'] }, orderId: string): Promise<OrderDetailView> {
   const order = await readOrder(tools.tx, orderId)
-  if (!order) throw new NotFoundError('Subcontract order not found.')
+  if (!order) throw new NotFoundError('Subcontract order not found.', 'L’ordine al terzista non si trova.')
   return orderDetailOf(tools.tx, order, await todayAt(tools.tx, order.companyId), mayPassStanding(tools.context, order))
 }
 
 /** Only while the order is DRAFT (409 in words otherwise). */
 function assertDraft(order: Pick<OrderRow, 'status' | 'number'>, what: string): void {
-  if (order.status !== 'DRAFT') throw new InvalidStateError(`Subcontract order ${order.number} is ${order.status.toLowerCase().replace('_', ' ')}; ${what} only while it is a draft (take an issued one back to draft first).`)
+  if (order.status !== 'DRAFT') throw new InvalidStateError(`Subcontract order ${order.number} is ${order.status.toLowerCase().replace('_', ' ')}; ${what} only while it is a draft (take an issued one back to draft first).`, `L’ordine al terzista ${order.number} non è una bozza: cambia solo in bozza (se è già emesso, prima riportalo in bozza).`)
 }
 
 /** The order's amount kept as the sum of its operations' (in the command, after any change to them). */
@@ -308,7 +308,7 @@ export async function outsideOperations(caller: CommandCaller, workOrderId: stri
   const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
     const workOrder = await readWorkOrderFacts(client, workOrderId)
-    if (!workOrder || !actorReaches(context, workOrder)) throw new NotFoundError('Work order not found.')
+    if (!workOrder || !actorReaches(context, workOrder)) throw new NotFoundError('Work order not found.', 'L’ordine di lavoro non si trova.')
     const steps = await outsideStepsOf(client, workOrder.operations)
     const partyIds = [...new Set([...steps.values()].map((step) => step.supplierId))]
     const parties = await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })
@@ -397,7 +397,7 @@ function piecesAndSizes(input: Pick<OperationInput, 'pieces' | 'sizes'>, workOrd
     pieces = input.pieces
     sizes = pieces === garments ? defaultSizes(workOrder.cells) : []
     if (pieces !== garments && before && before.sizes.length > 0) {
-      throw refuse([{ path: `${prefix}/sizes`, message: `Say the pieces per size too: they add up to ${piecesOf(before.sizes)}, not ${pieces}.` }])
+      throw refuse([{ path: `${prefix}/sizes`, ...inWords(`Say the pieces per size too: they add up to ${piecesOf(before.sizes)}, not ${pieces}.`, `Scrivi anche i pezzi per taglia: insieme fanno ${piecesOf(before.sizes)}, non ${pieces}.`) }])
     }
   } else if (before) {
     return before
@@ -431,16 +431,16 @@ async function operationDrafts(
   for (const [index, input] of inputs.entries()) {
     const at = prefix(index)
     const operation = workOrder.operations.find((row) => row.id === input.workOrderOperationId)
-    if (!operation) throw refuse([{ path: `${at}/workOrderOperationId`, message: 'Not an operation of the work order.' }])
-    if (seen.has(operation.id)) throw refuse([{ path: `${at}/workOrderOperationId`, message: `Operation ${operation.seq} ${operation.code} is listed twice.` }])
+    if (!operation) throw refuse([{ path: `${at}/workOrderOperationId`, ...inWords('Not an operation of the work order.', 'Questa operazione non è dell’ordine di lavoro.') }])
+    if (seen.has(operation.id)) throw refuse([{ path: `${at}/workOrderOperationId`, ...inWords(`Operation ${operation.seq} ${operation.code} is listed twice.`, `L’operazione ${operation.seq} ${operation.code} c’è due volte.`) }])
     seen.add(operation.id)
     const { pieces, sizes } = piecesAndSizes(input, workOrder, null, at)
     if (ordered) checkOrdered(ordered, operation, pieces, workOrder, at)
     const step = steps.get(operation.id)
     const fee = input.pricePerPiece ?? (step && step.supplierId === order.partyId ? step.pricePerPiece : null) ?? '0'
-    if (!isFee(fee)) throw refuse([{ path: `${at}/pricePerPiece`, message: 'Expected a fee of 0 or more with at most six decimals.' }])
+    if (!isFee(fee)) throw refuse([{ path: `${at}/pricePerPiece`, ...inWords('Expected a fee of 0 or more with at most six decimals.', 'Qui va un prezzo da 0 in su, con al massimo sei decimali.') }])
     const expectedBackDate = input.expectedBackDate !== undefined ? input.expectedBackDate : await stepReturnDate(db, order.partyId, order.orderDate, step)
-    if (expectedBackDate !== null && expectedBackDate < order.orderDate) throw refuse([{ path: `${at}/expectedBackDate`, message: 'Due back on or after the order date.' }])
+    if (expectedBackDate !== null && expectedBackDate < order.orderDate) throw refuse([{ path: `${at}/expectedBackDate`, ...inWords('Due back on or after the order date.', 'Torna il giorno dell’ordine o dopo.') }])
     drafts.push({ workOrderOperationId: operation.id, pieces, sizes, pricePerPiece: fee, netAmount: operationAmount(pieces, fee, order.currency), expectedBackDate, note: blankToNull(input.note) })
   }
   return drafts
@@ -459,7 +459,7 @@ function checkOrdered(ordered: Map<string, number>, operation: WorkOrderFacts['o
   const garments = workOrder.cells.reduce((sum, cell) => sum + cell.quantity, 0)
   const already = ordered.get(operation.id) ?? 0
   if (already + pieces > garments) {
-    throw refuse([{ path: `${at}/pieces`, message: `${already} piece(s) of operation ${operation.seq} ${operation.code} are on other subcontract orders already; at most ${Math.max(0, garments - already)} more of the work order's ${garments}.` }])
+    throw refuse([{ path: `${at}/pieces`, ...inWords(`${already} piece(s) of operation ${operation.seq} ${operation.code} are on other subcontract orders already; at most ${Math.max(0, garments - already)} more of the work order's ${garments}.`, `${already} pezzi dell’operazione ${operation.seq} ${operation.code} sono già in altri ordini a terzisti: dei ${garments} dell’ordine di lavoro ne restano ${Math.max(0, garments - already)}.`) }])
   }
 }
 
@@ -468,14 +468,14 @@ async function locationFor(db: Reader, siteId: string, partyId: string, location
   if (locationId !== undefined) {
     const location = await readLocationRow(db, locationId)
     if (!location || location.siteId !== siteId || location.kind !== 'SUBCONTRACTOR' || location.partyId !== partyId) {
-      throw refuse([{ path, message: "Not a stock location of this workshop on the work order's site (a SUBCONTRACTOR location it owns)." }])
+      throw refuse([{ path, ...inWords("Not a stock location of this workshop on the work order's site (a SUBCONTRACTOR location it owns).", 'Questo posto non è di questo laboratorio nella sede dell’ordine di lavoro.') }])
     }
-    if (location.status !== 'ACTIVE') throw refuse([{ path, message: `Location ${location.code} is archived.` }])
+    if (location.status !== 'ACTIVE') throw refuse([{ path, ...inWords(`Location ${location.code} is archived.`, `Il posto ${location.code} è archiviato.`) }])
     return location
   }
   const found = await workshopLocations(db, siteId, [partyId])
-  if (found.length === 0) throw new InvalidStateError("The workshop has no stock location on the work order's site yet: create one first (a location of kind SUBCONTRACTOR, owned by the workshop).")
-  if (found.length > 1) throw refuse([{ path, message: `The workshop has ${found.length} locations on the site: name the one to use.` }])
+  if (found.length === 0) throw new InvalidStateError("The workshop has no stock location on the work order's site yet: create one first (a location of kind SUBCONTRACTOR, owned by the workshop).", 'Il laboratorio non ha ancora un posto nella sede dell’ordine di lavoro: prima creane uno (un posto di terzista, di quel laboratorio).')
+  if (found.length > 1) throw refuse([{ path, ...inWords(`The workshop has ${found.length} locations on the site: name the one to use.`, `Il laboratorio ha ${found.length} posti in questa sede: scegli quale usare.`) }])
   return found[0]!
 }
 
@@ -542,26 +542,26 @@ export async function createOrder(caller: CommandCaller, input: CreateInput, ide
   const context = officeContextOf(caller)
   const facts = await caller.withClient(async (client) => {
     const workOrder = await readWorkOrderFacts(client, input.workOrderId)
-    if (!workOrder || !actorReaches(context, workOrder)) throw new NotFoundError('Work order not found.') // B-PR-10: its customer too
+    if (!workOrder || !actorReaches(context, workOrder)) throw new NotFoundError('Work order not found.', 'L’ordine di lavoro non si trova.') // B-PR-10: its customer too
     const steps = await outsideStepsOf(client, workOrder.operations)
     const firstStep = input.operations.map((operation) => steps.get(operation.workOrderOperationId)).find((step) => step !== undefined)
     const partyId = input.partyId ?? firstStep?.supplierId
-    if (!partyId) throw refuse([{ path: 'body/partyId', message: 'Name the workshop: no operation sent names one in its routing step.' }])
+    if (!partyId) throw refuse([{ path: 'body/partyId', ...inWords('Name the workshop: no operation sent names one in its routing step.', 'Scegli il laboratorio: nessuna di queste operazioni ne dice uno nel ciclo.') }])
     const party = await readWorkshop(client, partyId)
     assertWorkshop(party, workOrder.companyId)
     assertMay(context, PURCHASING_SUBCONTRACT_MANAGE, { companyId: workOrder.companyId, siteId: workOrder.siteId, partyId }, 'Work order')
     if (!(WORK_ORDER_STATES as readonly string[]).includes(workOrder.status)) {
-      throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; work is sent out only for a released or running one.`)
+      throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; work is sent out only for a released or running one.`, `L’ordine di lavoro ${workOrder.number} non è rilasciato né in corso: fuori si manda solo il lavoro di un ordine rilasciato o in corso.`)
     }
     const location = await locationFor(client, workOrder.siteId, partyId, input.locationId, 'body/locationId')
     const company = await client.company.findUnique({ where: { id: workOrder.companyId }, select: { currency: true } })
     const currency = input.currency ?? company?.currency ?? 'EUR'
-    if (!isCurrencyCode(currency)) throw refuse([{ path: 'body/currency', message: 'Expected an ISO 4217 currency code.' }])
+    if (!isCurrencyCode(currency)) throw refuse([{ path: 'body/currency', ...inWords('Expected an ISO 4217 currency code.', 'Qui va il codice di una valuta, come EUR.') }])
     const orderDate = input.orderDate ?? (await todayAt(client, workOrder.companyId))
     const operations = await operationDrafts(client, input.operations, workOrder, steps, { partyId, orderDate, currency, except: null }, (index) => `body/operations/${index}`, null)
     const latest = operations.map((operation) => operation.expectedBackDate).filter((date): date is string => date !== null).sort().pop() ?? null
     const expectedBackDate = input.expectedBackDate !== undefined ? input.expectedBackDate : latest
-    if (expectedBackDate !== null && expectedBackDate < orderDate) throw refuse([{ path: 'body/expectedBackDate', message: 'Due back on or after the order date.' }])
+    if (expectedBackDate !== null && expectedBackDate < orderDate) throw refuse([{ path: 'body/expectedBackDate', ...inWords('Due back on or after the order date.', 'Torna il giorno dell’ordine o dopo.') }])
     if (hook) await hook.check(client, { workOrder, partyId: party!.id, operationIds: operations.map((operation) => operation.workOrderOperationId) }) // B-W2b-365
     return { workOrder, party: party!, location, currency, orderDate, operations, expectedBackDate }
   })
@@ -653,7 +653,7 @@ export async function createOrder(caller: CommandCaller, input: CreateInput, ide
 /** The order the caller may change, read again under the command's lock (its version bump). */
 async function lockedOrder(tools: CommandTools, orderId: string): Promise<OrderRow> {
   const order = await readOrder(tools.tx, orderId)
-  if (!order) throw new NotFoundError('Subcontract order not found.')
+  if (!order) throw new NotFoundError('Subcontract order not found.', 'L’ordine al terzista non si trova.')
   return order
 }
 
@@ -677,7 +677,7 @@ export async function updateOrder(caller: CommandCaller, orderId: string, input:
   const terms = (['partyId', 'locationId', 'orderDate', 'currency'] as const).filter((field) => input[field] !== undefined)
   if (terms.length > 0) assertDraft(seen, 'its workshop, location, date and currency change')
   if (seen.status === 'CLOSED' || seen.status === 'CANCELLED') {
-    if (input.expectedBackDate !== undefined || input.note !== undefined) throw new InvalidStateError(`Subcontract order ${seen.number} is ${seen.status.toLowerCase()}; only its internal note changes.`)
+    if (input.expectedBackDate !== undefined || input.note !== undefined) throw new InvalidStateError(`Subcontract order ${seen.number} is ${seen.status.toLowerCase()}; only its internal note changes.`, `L’ordine al terzista ${seen.number} è chiuso: cambia solo la sua nota interna.`)
   }
   // A new workshop: checked, and its location (named, else its only one) on the order's site.
   let partyId = seen.partyId
@@ -690,7 +690,7 @@ export async function updateOrder(caller: CommandCaller, orderId: string, input:
     locationId = (await caller.withClient((client) => locationFor(client, seen.siteId, partyId, input.locationId ?? (partyId === seen.partyId ? seen.locationId : undefined), 'body/locationId'))).id
   }
   const currency = input.currency ?? seen.currency
-  if (!isCurrencyCode(currency)) throw refuse([{ path: 'body/currency', message: 'Expected an ISO 4217 currency code.' }])
+  if (!isCurrencyCode(currency)) throw refuse([{ path: 'body/currency', ...inWords('Expected an ISO 4217 currency code.', 'Qui va il codice di una valuta, come EUR.') }])
   const { result } = await command(
     caller,
     { name: 'purchasing.subcontract.update', idempotencyKey, input: { orderId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } },
@@ -699,7 +699,7 @@ export async function updateOrder(caller: CommandCaller, orderId: string, input:
       if (terms.length > 0) assertDraft(before, 'its workshop, location, date and currency change')
       const orderDate = input.orderDate ?? dayOf(before.orderDate)!
       const expectedBackDate = input.expectedBackDate !== undefined ? input.expectedBackDate : dayOf(before.expectedBackDate)
-      if (expectedBackDate !== null && expectedBackDate < orderDate) throw refuse([{ path: 'body/expectedBackDate', message: 'Due back on or after the order date.' }])
+      if (expectedBackDate !== null && expectedBackDate < orderDate) throw refuse([{ path: 'body/expectedBackDate', ...inWords('Due back on or after the order date.', 'Torna il giorno dell’ordine o dopo.') }])
       const data: Prisma.SubcontractOrderUncheckedUpdateInput = {
         ...(input.partyId !== undefined || input.locationId !== undefined ? { partyId, locationId } : {}),
         ...(input.orderDate !== undefined ? { orderDate: dayValue(input.orderDate) } : {}),
@@ -777,7 +777,7 @@ async function operationContext(tools: CommandTools, orderId: string) {
   const order = await lockedOrder(tools, orderId)
   assertDraft(order, 'its operations change')
   const workOrder = await readWorkOrderFacts(tools.tx, order.workOrderId)
-  if (!workOrder) throw new NotFoundError('Work order not found.')
+  if (!workOrder) throw new NotFoundError('Work order not found.', 'L’ordine di lavoro non si trova.')
   return { order, workOrder, steps: await outsideStepsOf(tools.tx, workOrder.operations) }
 }
 
@@ -790,8 +790,8 @@ export async function addOperation(caller: CommandCaller, orderId: string, input
     async (tools) => {
       const { order, workOrder, steps } = await operationContext(tools, orderId)
       const existing = await readOperations(tools.tx, orderId)
-      if (existing.length >= MAX_OPERATIONS) throw refuse([{ path: 'body', message: `An order has at most ${MAX_OPERATIONS} operations.` }])
-      if (existing.some((row) => row.workOrderOperationId === input.workOrderOperationId)) throw new ConflictError('This operation is on the order already: change its pieces instead.')
+      if (existing.length >= MAX_OPERATIONS) throw refuse([{ path: 'body', ...inWords(`An order has at most ${MAX_OPERATIONS} operations.`, `Un ordine ha al massimo ${MAX_OPERATIONS} operazioni.`) }])
+      if (existing.some((row) => row.workOrderOperationId === input.workOrderOperationId)) throw new ConflictError('This operation is on the order already: change its pieces instead.', 'Questa operazione è già nell’ordine: cambia i suoi pezzi.')
       await lockPieces(tools, order.workOrderId)
       const [draft] = await operationDrafts(tools.tx, [input], workOrder, steps, { partyId: order.partyId, orderDate: dayOf(order.orderDate)!, currency: order.currency, except: order.id }, () => 'body', await orderedPieces(tools.tx, order.workOrderId, order.id))
       const seq = existing.reduce((max, row) => Math.max(max, row.seq), 0) + SEQ_STEP
@@ -818,15 +818,15 @@ export async function editOperation(caller: CommandCaller, orderId: string, oper
     async (tools) => {
       const { order, workOrder } = await operationContext(tools, orderId)
       const before = isUuid(operationId) ? await tools.tx.subcontractOperation.findUnique({ where: { id: operationId }, select: OPERATION_COLUMNS }) : null
-      if (!before || before.subcontractOrderId !== orderId) throw new NotFoundError('Operation not found on this order.')
+      if (!before || before.subcontractOrderId !== orderId) throw new NotFoundError('Operation not found on this order.', 'In questo ordine questa operazione non c’è.')
       const { pieces, sizes } = piecesAndSizes(input, workOrder, { pieces: before.pieces, sizes: sizesOf(before.sizes) }, 'body')
       const operation = workOrder.operations.find((row) => row.id === before.workOrderOperationId)!
       await lockPieces(tools, order.workOrderId)
       checkOrdered(await orderedPieces(tools.tx, workOrder.id, order.id), operation, pieces, workOrder, 'body')
       const fee = input.pricePerPiece ?? before.pricePerPiece.toString()
-      if (!isFee(fee)) throw refuse([{ path: 'body/pricePerPiece', message: 'Expected a fee of 0 or more with at most six decimals.' }])
+      if (!isFee(fee)) throw refuse([{ path: 'body/pricePerPiece', ...inWords('Expected a fee of 0 or more with at most six decimals.', 'Qui va un prezzo da 0 in su, con al massimo sei decimali.') }])
       const expectedBackDate = input.expectedBackDate !== undefined ? input.expectedBackDate : dayOf(before.expectedBackDate)
-      if (expectedBackDate !== null && expectedBackDate < dayOf(order.orderDate)!) throw refuse([{ path: 'body/expectedBackDate', message: 'Due back on or after the order date.' }])
+      if (expectedBackDate !== null && expectedBackDate < dayOf(order.orderDate)!) throw refuse([{ path: 'body/expectedBackDate', ...inWords('Due back on or after the order date.', 'Torna il giorno dell’ordine o dopo.') }])
       const row = await tools.tx.subcontractOperation.update({
         where: { id: operationId },
         data: { pieces, sizes: json(sizes), pricePerPiece: fee, netAmount: operationAmount(pieces, fee, order.currency), expectedBackDate: expectedBackDate ? dayValue(expectedBackDate) : null, ...(input.note !== undefined ? { note: blankToNull(input.note) } : {}), version: { increment: 1 } },
@@ -851,7 +851,7 @@ export async function removeOperation(caller: CommandCaller, orderId: string, op
       const order = await lockedOrder(tools, orderId)
       assertDraft(order, 'its operations change')
       const before = isUuid(operationId) ? await tools.tx.subcontractOperation.findUnique({ where: { id: operationId }, select: OPERATION_COLUMNS }) : null
-      if (!before || before.subcontractOrderId !== orderId) throw new NotFoundError('Operation not found on this order.')
+      if (!before || before.subcontractOrderId !== orderId) throw new NotFoundError('Operation not found on this order.', 'In questo ordine questa operazione non c’è.')
       await tools.tx.subcontractOperation.delete({ where: { id: operationId }, select: { id: true } })
       const netAmount = await refreshAmount(tools.tx, orderId)
       tools.audit({ action: 'purchasing.subcontract.removeOperation', recordType: 'SubcontractOperation', recordId: operationId, companyId: order.companyId, siteId: order.siteId, before: auditOperation(before), after: { removed: true, orderNetAmount: markMoney('cost', netAmount) } })
@@ -879,34 +879,34 @@ const KIT_OPEN = new Set<string>(['DRAFT', 'ISSUED', 'AT_WORKSHOP', 'PARTLY_RECE
 /** The goods of a kit line, checked: the item (the company's or every company's), its colour, a lot and hide of the site. */
 export async function kitGoods(tx: CommandTx, order: Pick<OrderRow, 'companyId' | 'siteId'>, line: { itemId: string; itemColourId?: string | null | undefined; lotId?: string | null | undefined; hideId?: string | null | undefined; quantity: string; uom?: Uom | undefined; baseQuantity?: string | undefined }, at: string) {
   const item = isUuid(line.itemId) ? await tx.item.findUnique({ where: { id: line.itemId }, select: { ...ITEM_COLUMNS, tracking: true } }) : null
-  if (!item || (item.companyId !== null && item.companyId !== order.companyId)) throw refuse([{ path: `${at}/itemId`, message: 'Not a material of the order’s company.' }])
+  if (!item || (item.companyId !== null && item.companyId !== order.companyId)) throw refuse([{ path: `${at}/itemId`, ...inWords('Not a material of the order’s company.', 'Questo materiale non è della società dell’ordine.') }])
   let itemColourId = line.itemColourId ?? null
   if (itemColourId) {
     const colour = isUuid(itemColourId) ? await tx.itemColour.findUnique({ where: { id: itemColourId }, select: { itemId: true } }) : null
-    if (!colour || colour.itemId !== item.id) throw refuse([{ path: `${at}/itemColourId`, message: 'Not a colour of this material.' }])
+    if (!colour || colour.itemId !== item.id) throw refuse([{ path: `${at}/itemColourId`, ...inWords('Not a colour of this material.', 'Questo materiale non ha questo colore.') }])
   }
   const lotId = line.lotId ?? null
   if (lotId) {
     const lot = isUuid(lotId) ? await tx.lot.findUnique({ where: { id: lotId }, select: { itemId: true, itemColourId: true, siteId: true } }) : null
-    if (!lot || lot.itemId !== item.id || lot.siteId !== order.siteId) throw refuse([{ path: `${at}/lotId`, message: 'Not a lot of this material on the order’s site.' }])
-    if (itemColourId && lot.itemColourId !== itemColourId) throw refuse([{ path: `${at}/lotId`, message: 'The lot is of another colour.' }])
+    if (!lot || lot.itemId !== item.id || lot.siteId !== order.siteId) throw refuse([{ path: `${at}/lotId`, ...inWords('Not a lot of this material on the order’s site.', 'Questo lotto non è di questo materiale, o non è nella sede dell’ordine.') }])
+    if (itemColourId && lot.itemColourId !== itemColourId) throw refuse([{ path: `${at}/lotId`, ...inWords('The lot is of another colour.', 'Il lotto è di un altro colore.') }])
     itemColourId = lot.itemColourId
   }
   const hideId = line.hideId ?? null
   if (hideId) {
     const hide = isUuid(hideId) ? await tx.hide.findUnique({ where: { id: hideId }, select: { lotId: true } }) : null
-    if (!hide || !lotId || hide.lotId !== lotId) throw refuse([{ path: `${at}/hideId`, message: 'Not a hide of the line’s lot (name the lot too).' }])
+    if (!hide || !lotId || hide.lotId !== lotId) throw refuse([{ path: `${at}/hideId`, ...inWords('Not a hide of the line’s lot (name the lot too).', 'Questa pelle non è del lotto della riga (scegli anche il lotto).') }])
   }
   const uom = line.uom ?? item.baseUom
   const base = baseQuantityOf({ quantity: line.quantity, uom, baseQuantity: line.baseQuantity ?? null }, unitsOf(item))
   if (base.problem || base.baseQuantity === undefined) throw refuse([{ path: `${at}/${base.problem?.path ?? 'quantity'}`, message: base.problem?.message ?? 'Expected a quantity above 0.' }])
-  if (!(Number(line.quantity) > 0) || !(Number(base.baseQuantity) > 0)) throw refuse([{ path: `${at}/quantity`, message: 'Expected a quantity above 0.' }])
+  if (!(Number(line.quantity) > 0) || !(Number(base.baseQuantity) > 0)) throw refuse([{ path: `${at}/quantity`, ...inWords('Expected a quantity above 0.', 'Qui va una quantità sopra 0.') }])
   return { item, itemColourId, lotId, hideId, quantity: line.quantity, uom, baseQuantity: Number(base.baseQuantity).toFixed(4) }
 }
 
 /** The brand wall: another customer's own goods are nothing this work can take, and the answer is the one of a lot that is not there. */
 export async function assertOwnGoods(tx: CommandTx, order: Pick<OrderRow, 'workOrderId'>, lotId: string | null, at: string): Promise<void> {
-  if (lotId && (await otherCustomersLotIds(tx, { id: order.workOrderId }, [lotId])).size > 0) throw refuse([{ path: `${at}/lotId`, message: 'Not a lot of this material on the order’s site.' }])
+  if (lotId && (await otherCustomersLotIds(tx, { id: order.workOrderId }, [lotId])).size > 0) throw refuse([{ path: `${at}/lotId`, ...inWords('Not a lot of this material on the order’s site.', 'Questo lotto non è di questo materiale, o non è nella sede dell’ordine.') }])
 }
 
 /** purchasing.subcontract.manage: kit lines to send (PLANNED), typed. */
@@ -917,9 +917,9 @@ export async function addKitLines(caller: CommandCaller, orderId: string, input:
     { name: 'purchasing.subcontract.addKitLines', idempotencyKey, input: { orderId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } },
     async (tools) => {
       const order = await lockedOrder(tools, orderId)
-      if (!KIT_OPEN.has(order.status)) throw new InvalidStateError(`Subcontract order ${order.number} is ${order.status.toLowerCase().replace('_', ' ')}; no kit line is added to it.`)
+      if (!KIT_OPEN.has(order.status)) throw new InvalidStateError(`Subcontract order ${order.number} is ${order.status.toLowerCase().replace('_', ' ')}; no kit line is added to it.`, `L’ordine al terzista ${order.number} è chiuso: non si aggiungono righe al kit.`)
       const existing = await readKitLines(tools.tx, orderId)
-      if (existing.length + input.lines.length > MAX_KIT_LINES) throw refuse([{ path: 'body/lines', message: `A kit has at most ${MAX_KIT_LINES} lines.` }])
+      if (existing.length + input.lines.length > MAX_KIT_LINES) throw refuse([{ path: 'body/lines', ...inWords(`A kit has at most ${MAX_KIT_LINES} lines.`, `Un kit ha al massimo ${MAX_KIT_LINES} righe.`) }])
       let seq = existing.reduce((max, line) => Math.max(max, line.seq), 0)
       for (const [index, line] of input.lines.entries()) {
         const goods = await kitGoods(tools.tx, order, line, `body/lines/${index}`)
@@ -947,9 +947,9 @@ export async function planKit(caller: CommandCaller, orderId: string, input: { r
     { name: 'purchasing.subcontract.planKit', idempotencyKey, input: { orderId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } },
     async (tools) => {
       const order = await lockedOrder(tools, orderId)
-      if (!KIT_OPEN.has(order.status)) throw new InvalidStateError(`Subcontract order ${order.number} is ${order.status.toLowerCase().replace('_', ' ')}; no kit line is added to it.`)
+      if (!KIT_OPEN.has(order.status)) throw new InvalidStateError(`Subcontract order ${order.number} is ${order.status.toLowerCase().replace('_', ' ')}; no kit line is added to it.`, `L’ordine al terzista ${order.number} è chiuso: non si aggiungono righe al kit.`)
       const workOrder = await readWorkOrderFacts(tools.tx, order.workOrderId)
-      if (!workOrder) throw new NotFoundError('Work order not found.')
+      if (!workOrder) throw new NotFoundError('Work order not found.', 'L’ordine di lavoro non si trova.')
       const operations = (await readOperations(tools.tx, orderId)).map((row) => ({ pieces: row.pieces, sizes: sizesOf(row.sizes), workOrderOperationId: row.workOrderOperationId }))
       const added = await insertKitPlan(tools, order, workOrder, operations)
       tools.audit({ action: 'purchasing.subcontract.planKit', recordType: 'SubcontractOrder', recordId: orderId, companyId: order.companyId, siteId: order.siteId, after: { added } })
@@ -962,8 +962,8 @@ export async function planKit(caller: CommandCaller, orderId: string, input: { r
 
 async function plannedLine(tools: CommandTools, orderId: string, lineId: string): Promise<KitRow> {
   const line = isUuid(lineId) ? await tools.tx.subcontractKitLine.findUnique({ where: { id: lineId }, select: KIT_COLUMNS }) : null
-  if (!line || line.subcontractOrderId !== orderId) throw new NotFoundError('Kit line not found on this order.')
-  if (line.status !== 'PLANNED') throw new InvalidStateError(`Kit line ${line.seq} is ${line.status.toLowerCase()}; only a planned line changes.`)
+  if (!line || line.subcontractOrderId !== orderId) throw new NotFoundError('Kit line not found on this order.', 'In questo ordine questa riga del kit non c’è.')
+  if (line.status !== 'PLANNED') throw new InvalidStateError(`Kit line ${line.seq} is ${line.status.toLowerCase()}; only a planned line changes.`, `La riga ${line.seq} del kit è già uscita o annullata: cambia solo una riga ancora da mandare.`)
   return line
 }
 
@@ -1146,7 +1146,7 @@ export async function closeOrder(caller: CommandCaller, orderId: string, input: 
       if (problems.length > 0) throw inWords(problems)
       // B-W2b-111 (held.ts): goods back still waiting for their incoming inspection keep the order open.
       const waiting = await openInspectionsOfOrder(tools.tx, orderId)
-      if (waiting.length > 0) throw new InvalidStateError(`Goods back on this order wait for incoming inspection ${waiting.join(', ')}: decide or cancel it before the order is closed.`)
+      if (waiting.length > 0) throw new InvalidStateError(`Goods back on this order wait for incoming inspection ${waiting.join(', ')}: decide or cancel it before the order is closed.`, `La merce tornata con questo ordine aspetta il controllo ${waiting.join(', ')}: prima decidilo o annullalo, poi chiudi l’ordine.`)
       // What the workshop used and nobody booked: asked before the job is gone from every list; a person may go on with a reason.
       const open = await unbookedOf(tools.tx, order)
       if (open.length > 0) {

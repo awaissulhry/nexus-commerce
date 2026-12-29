@@ -114,7 +114,7 @@ export async function renewConfirmLink(email: EmailRuntime, request: FastifyRequ
         const problem = newLinkProblem(current.status as PurchaseOrderStatus)
         if (problem) throw new InvalidStateError(problem)
         const live = await tools.tx.oneOffLink.findMany({ where: { recordType: 'PurchaseOrder', recordId: current.id, purpose: 'PO_CONFIRM', revokedAt: null }, select: { expiresAt: true, revokedAt: true, uses: true, maxUses: true } })
-        if (live.some((row) => linkState(row, tools.now) === 'LIVE')) throw new InvalidStateError('The order has a live link already.')
+        if (live.some((row) => linkState(row, tools.now) === 'LIVE')) throw new InvalidStateError('The order has a live link already.', 'L’ordine ha già un link attivo.')
         const made = await insertConfirmLink(tools, minted, current, { email: to, terms, actorId: SYSTEM_ACTOR_ID })
         const queued = await queueLinkMail(tools, { orderId: current.id, sender: SYSTEM_SENDER, to, cc: [], subject: mail.subject, storedText: mail.stored, attachments: [fileId], locale: language })
         await writeBuyerNote(tools, current.id, `The supplier asked for a new link: the old one had expired before it was answered. A new one went to ${to} (valid until ${businessDate(made.expiresAt, prepared.zone)}).`)

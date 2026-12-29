@@ -67,7 +67,7 @@ const ENTRY_COLUMNS = {
   createdById: true,
 } as const
 
-const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The charge is not valid as it stands.', problems)
+const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The charge is not valid as it stands.', problems, problems.length === 1 ? undefined : 'Il costo così non va bene.')
 const factsOfEntry = (row: { id: string; kind: string; subcontractOperationId: string | null; quantity: { toString(): string }; amount: number; reversalOfId: string | null }): EntryFacts => ({
   id: row.id,
   kind: row.kind as CostKind,
@@ -206,7 +206,7 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
 /** POST /purchasing/subcontracting/orders/:subcontractOrderId/costs — a workshop charge, onto the work order's cost. */
 export async function bookCost(caller: CommandCaller, orderId: string, input: BookCostInput, idempotencyKey?: string) {
   const { context, order: seen } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_COST)
-  if (!seesCost(context)) throw new ForbiddenError('Booking a workshop charge needs the right to see costs.')
+  if (!seesCost(context)) throw new ForbiddenError('Booking a workshop charge needs the right to see costs.', 'Per segnare un costo del laboratorio ti serve il diritto di vedere i costi.')
   const entryId = newId()
   const { result } = await inWords(() =>
     command(caller, { name: 'purchasing.subcontract.cost.book', idempotencyKey, input: { orderId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } }, async (tools) => {
@@ -214,7 +214,7 @@ export async function bookCost(caller: CommandCaller, orderId: string, input: Bo
       const { operations } = await operationFacts(tools.tx, order)
       const operation = input.subcontractOperationId ? operations.find((row) => row.id === input.subcontractOperationId) : undefined
       const unitPrice = input.unitPrice ?? (input.kind === 'FEE' && operation ? operation.pricePerPiece : undefined)
-      if (unitPrice === undefined) throw refuse([{ path: 'body/unitPrice', message: `Say the ${costKindWords(input.kind)}'s price.` }])
+      if (unitPrice === undefined) throw refuse([{ path: 'body/unitPrice', ...inWords(`Say the ${costKindWords(input.kind)}'s price.`, 'Scrivi il prezzo di questo costo.') }])
       const quantity = input.quantity ?? '1'
       const occurredAt = input.occurredAt ? parseInstant(input.occurredAt)! : tools.now
       const problems = bookProblems(
@@ -223,7 +223,7 @@ export async function bookCost(caller: CommandCaller, orderId: string, input: Bo
       )
       if (input.receiptId) {
         const receipt = isUuid(input.receiptId) ? await tools.tx.subcontractReceipt.findUnique({ where: { id: input.receiptId }, select: { subcontractOrderId: true } }) : null
-        if (receipt?.subcontractOrderId !== orderId) problems.push({ path: 'body/receiptId', message: 'Not a receipt of this order.' })
+        if (receipt?.subcontractOrderId !== orderId) problems.push({ path: 'body/receiptId', ...inWords('Not a receipt of this order.', 'Questo ricevimento non è di questo ordine.') })
       }
       if (problems.length > 0) throw refuse(problems)
       const amount = entryAmount(quantity, unitPrice, order.currency as CurrencyCode)
@@ -278,7 +278,7 @@ export interface ReverseCostInput {
 /** POST /purchasing/subcontracting/orders/:subcontractOrderId/costs/:entryId/reverse — taken back whole, with why. */
 export async function reverseCost(caller: CommandCaller, orderId: string, entryId: string, input: ReverseCostInput, idempotencyKey?: string) {
   const { context, order: seen } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_COST)
-  if (!seesCost(context)) throw new ForbiddenError('Taking back a workshop charge needs the right to see costs.')
+  if (!seesCost(context)) throw new ForbiddenError('Taking back a workshop charge needs the right to see costs.', 'Per riprendere un costo del laboratorio ti serve il diritto di vedere i costi.')
   const reversalId = newId()
   const { result } = await inWords(() =>
     command(caller, { name: 'purchasing.subcontract.cost.reverse', idempotencyKey, input: { orderId, entryId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } }, async (tools) => {

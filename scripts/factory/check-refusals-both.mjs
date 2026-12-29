@@ -213,7 +213,7 @@ const written = (text, edits) => edits.sort((a, b) => b[0] - a[0]).reduce((done,
 /** The file with the import of a name of the domain's core/errors. */
 function asksFor(name, file, text) {
   let done = text
-  if (!new RegExp(`import [^\\n]*\\b${name}\\b[^\\n]*core/errors'`).test(done)) {
+  if (!new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from '[^']*core/errors'`).test(done)) {
     // The server has a core/errors of its own: the name comes from the domain's.
     const line = (file.startsWith('packages/factory-domain/') ? /import (type )?\{([^}]*)\} from '([^']*core\/errors)'/ : /import (type )?\{([^}]*)\} from '(@nexus\/factory-domain\/core\/errors)'/).exec(done)
     if (line) done = done.replace(line[0], `import { ${name}, ${line[1] ? line[2].split(',').filter((other) => other.trim()).map((other) => `type ${other.trim()}`).join(', ') : line[2].trim().replace(/,$/, '')} } from '${line[3]}'`)

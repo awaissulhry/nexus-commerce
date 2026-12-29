@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { MAX_LINES } from '../orders'
 
@@ -22,17 +22,17 @@ export const MAX_COPY_LINES = MAX_LINES
 export function copyLinesOf(lines: readonly { readonly id: string; readonly seq: number; readonly cancelled: boolean }[], chosen: readonly string[] | null): { ids: string[]; problems: Issue[] } {
   if (chosen === null) {
     const ids = lines.filter((line) => !line.cancelled).map((line) => line.id)
-    return ids.length === 0 ? { ids, problems: [{ path: 'body/lineIds', message: 'Every line of this order was cancelled: there is nothing to copy.' }] } : { ids, problems: [] }
+    return ids.length === 0 ? { ids, problems: [{ path: 'body/lineIds', ...inWords('Every line of this order was cancelled: there is nothing to copy.', 'Tutte le righe di questo ordine sono annullate: non c’è niente da copiare.') }] } : { ids, problems: [] }
   }
   const problems: Issue[] = []
   const byId = new Map(lines.map((line) => [line.id, line]))
-  if (new Set(chosen).size !== chosen.length) problems.push({ path: 'body/lineIds', message: 'A line is named twice.' })
+  if (new Set(chosen).size !== chosen.length) problems.push({ path: 'body/lineIds', ...inWords('A line is named twice.', 'Una riga c’è due volte.') })
   chosen.forEach((id, index) => {
     const line = byId.get(id)
-    if (!line) problems.push({ path: `body/lineIds/${index}`, message: 'Not a line of this order.' })
-    else if (line.cancelled) problems.push({ path: `body/lineIds/${index}`, message: `Line ${line.seq} was cancelled: it is not copied.` })
+    if (!line) problems.push({ path: `body/lineIds/${index}`, ...inWords('Not a line of this order.', 'Questa riga non è di questo ordine.') })
+    else if (line.cancelled) problems.push({ path: `body/lineIds/${index}`, ...inWords(`Line ${line.seq} was cancelled: it is not copied.`, `La riga ${line.seq} è annullata: non si copia.`) })
   })
-  if (chosen.length === 0) problems.push({ path: 'body/lineIds', message: 'Choose at least one line.' })
+  if (chosen.length === 0) problems.push({ path: 'body/lineIds', ...inWords('Choose at least one line.', 'Scegli almeno una riga.') })
   // In the order's own order (by line number), whatever order they were named in.
   const ids = lines.filter((line) => chosen.includes(line.id)).map((line) => line.id)
   return { ids, problems }

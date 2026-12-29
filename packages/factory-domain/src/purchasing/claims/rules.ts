@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isCurrencyCode, toMinorUnits, type CurrencyCode, type MinorUnits } from '../../core/money'
 import { Dec } from '../../tax/decimal'
 
@@ -115,10 +115,10 @@ export function claimReasonOf(row: { readonly reasonCode: string | null; readonl
 
 /** The CLAIM reason code a person chose, checked against the tenant's list (paths under `prefix`). */
 export function reasonProblems(row: { readonly active: boolean; readonly needsDetail: boolean } | null, code: string, note: string | null | undefined, prefix = 'body'): Issue[] {
-  if (!row) return [{ path: `${prefix}/reasonCode`, message: `${code} is not a reason of the claim list.` }]
-  if (!row.active) return [{ path: `${prefix}/reasonCode`, message: `${code} is no longer in use: choose another reason.` }]
-  if (row.needsDetail && !(note?.trim())) return [{ path: `${prefix}/reasonNote`, message: 'This reason needs a few words: say what is wrong.' }]
-  if ((note?.trim().length ?? 0) > CLAIM_LIMITS.reasonNote) return [{ path: `${prefix}/reasonNote`, message: `At most ${CLAIM_LIMITS.reasonNote} characters.` }]
+  if (!row) return [{ path: `${prefix}/reasonCode`, ...inWords(`${code} is not a reason of the claim list.`, `${code} non è un motivo dell’elenco.`) }]
+  if (!row.active) return [{ path: `${prefix}/reasonCode`, ...inWords(`${code} is no longer in use: choose another reason.`, `${code} non si usa più: scegli un altro motivo.`) }]
+  if (row.needsDetail && !(note?.trim())) return [{ path: `${prefix}/reasonNote`, ...inWords('This reason needs a few words: say what is wrong.', 'Questo motivo ha bisogno di due parole: scrivi che cosa non va.') }]
+  if ((note?.trim().length ?? 0) > CLAIM_LIMITS.reasonNote) return [{ path: `${prefix}/reasonNote`, ...inWords(`At most ${CLAIM_LIMITS.reasonNote} characters.`, `Al massimo ${CLAIM_LIMITS.reasonNote} caratteri.`) }]
   return []
 }
 

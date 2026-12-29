@@ -34,7 +34,7 @@ export async function refuseAsNewOrder(db: Reader, order: Pick<OrderRow, 'id' | 
 export async function tieGoods(tools: CommandTools, receipt: { readonly id: string; readonly companyId: string; readonly siteId: string; readonly number: string }, order: { readonly id: string; readonly number: string }, pairs: readonly { readonly receiptLineId: string; readonly orderLineId: string }[]): Promise<void> {
   const { tx } = tools
   const { count } = await tx.goodsReceipt.updateMany({ where: { id: receipt.id, status: 'POSTED', purchaseOrderId: null }, data: { purchaseOrderId: order.id, version: { increment: 1 } } })
-  if (count !== 1) throw new InvalidStateError(`Receipt ${receipt.number} has its order already: read it again.`)
+  if (count !== 1) throw new InvalidStateError(`Receipt ${receipt.number} has its order already: read it again.`, `Il ricevimento ${receipt.number} ha già il suo ordine: rileggilo.`)
   for (const pair of pairs) await tx.goodsReceiptLine.update({ where: { id: pair.receiptLineId }, data: { purchaseOrderLineId: pair.orderLineId, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: ORDER_NAMED, recordType: 'GoodsReceipt', recordId: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, before: { purchaseOrderId: null }, after: { purchaseOrderId: order.id, number: order.number, lines: pairs.length } })
 }

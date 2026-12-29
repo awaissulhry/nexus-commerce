@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { DocumentLanguage } from '../../documents/model'
 import type { Uom } from '../../product/units/units'
@@ -45,7 +46,7 @@ export function lineKindChecks(lines: readonly KindCheckLine[], sample: boolean)
           code: 'ROLLS_NOT_THE_QUANTITY',
           severity: 'BLOCKS',
           path: `${at}/rolls`,
-          message: `Line ${line.seq} (${line.itemCode}) is ${rollsWords(line.rolls)} = ${withUnit(new Dec(made).toString(), line.uom, 'en')}, but asks for ${withUnit(new Dec(line.quantity).toString(), line.uom, 'en')}: change its rolls or clear them.`,
+          ...inWords(`Line ${line.seq} (${line.itemCode}) is ${rollsWords(line.rolls)} = ${withUnit(new Dec(made).toString(), line.uom, 'en')}, but asks for ${withUnit(new Dec(line.quantity).toString(), line.uom, 'en')}: change its rolls or clear them.`, `La riga ${line.seq} (${line.itemCode}) è ${rollsWords(line.rolls)} = ${withUnit(new Dec(made).toString(), line.uom, 'it')}, ma chiede ${withUnit(new Dec(line.quantity).toString(), line.uom, 'it')}: cambia i rotoli o toglili.`),
         })
       }
     }
@@ -66,17 +67,17 @@ export function lineKindChecks(lines: readonly KindCheckLine[], sample: boolean)
     if (line.certificate) {
       const { check, facts } = line.certificate
       if (check.state !== 'HOLDS') {
-        checks.push({ code: 'PPE_CERTIFICATE_NOT_VALID', severity: 'BLOCKS', path: `${at}/certificateId`, message: `Line ${line.seq}: ${certificateWords(check, facts, line.itemCode)} Name a certificate that holds.` })
+        checks.push({ code: 'PPE_CERTIFICATE_NOT_VALID', severity: 'BLOCKS', path: `${at}/certificateId`, ...inWords(`Line ${line.seq}: ${certificateWords(check, facts, line.itemCode)} Name a certificate that holds.`, `Riga ${line.seq}: il certificato di ${line.itemCode} non vale. Scegli un certificato valido.`) })
       } else if (facts && endsBefore(facts, line.needDate)) {
         checks.push({
           code: 'PPE_CERTIFICATE_ENDS_EARLY',
           severity: 'WARNING',
           path: `${at}/certificateId`,
-          message: `Line ${line.seq}: certificate ${facts.number} ends on ${facts.validTo}, before the line is needed (${line.needDate}): the goods may come after it.`,
+          ...inWords(`Line ${line.seq}: certificate ${facts.number} ends on ${facts.validTo}, before the line is needed (${line.needDate}): the goods may come after it.`, `Riga ${line.seq}: il certificato ${facts.number} finisce il ${String(facts.validTo).split('-').reverse().join('/')}, prima del giorno in cui la riga serve (${String(line.needDate).split('-').reverse().join('/')}): la merce può arrivare dopo.`),
         })
       }
     }
-    if (line.variant?.problem) checks.push({ code: 'VARIANT_NOT_USABLE', severity: 'BLOCKS', path: `${at}/variantCode`, message: `Line ${line.seq}: ${line.variant.problem}` })
+    if (line.variant?.problem) checks.push({ code: 'VARIANT_NOT_USABLE', severity: 'BLOCKS', path: `${at}/variantCode`, ...inWords(`Line ${line.seq}: ${line.variant.problem}`, `Riga ${line.seq}: la sua variante non va più bene. Scegline un’altra.`) })
   }
   return checks
 }

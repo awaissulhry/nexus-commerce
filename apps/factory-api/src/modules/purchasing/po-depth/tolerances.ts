@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -89,7 +89,7 @@ const visible = (context: OfficeContext, row: Pick<Row, 'companyId' | 'supplierI
 
 export async function listTolerances(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly supplierId?: string | undefined; readonly itemId?: string | undefined; readonly status?: 'ACTIVE' | 'ARCHIVED' | undefined }) {
   const context = officeContextOf(caller)
-  if (query.companyId && !can(actorOf(context), PURCHASING_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.')
+  if (query.companyId && !can(actorOf(context), PURCHASING_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
   const where: Prisma.DeliveryToleranceWhereInput = {
     ...(query.companyId ? { OR: [{ companyId: null }, { companyId: query.companyId }] } : {}),
     ...(query.supplierId ? { supplierId: query.supplierId } : {}),
@@ -116,31 +116,31 @@ const blank = (value: string | null | undefined): string | null => (value === un
 /** Another ACTIVE rule of the same scope: a 409 in words. */
 async function assertOnlyOne(tx: Reader, scope: { readonly companyId: string | null; readonly supplierId: string | null; readonly itemId: string | null; readonly itemKind: string | null }, except: string | null): Promise<void> {
   const others = await tx.deliveryTolerance.findMany({ where: { status: 'ACTIVE', companyId: scope.companyId, supplierId: scope.supplierId, itemId: scope.itemId, itemKind: scope.itemKind as ItemKind | null, ...(except ? { id: { not: except } } : {}) }, select: { id: true, companyId: true, supplierId: true, itemId: true, itemKind: true } })
-  if (others.some((other) => sameScope(other, scope))) throw new ConflictError('An active delivery tolerance of this company, supplier and material already exists: change that one, or archive it first.')
+  if (others.some((other) => sameScope(other, scope))) throw new ConflictError('An active delivery tolerance of this company, supplier and material already exists: change that one, or archive it first.', 'Per questa società, questo fornitore e questo materiale c’è già una tolleranza attiva: cambia quella, o prima archiviala.')
 }
 
 /** The scope's parts exist and fit: the company, a supplier, a material (never a finished garment). */
 async function assertScope(tools: CommandTools, body: Pick<ToleranceBody, 'companyId' | 'supplierId' | 'itemId'>): Promise<void> {
   const { tx } = tools
-  if (body.companyId !== null && !(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
+  if (body.companyId !== null && !(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
   if (body.supplierId !== null) {
     const party = await tx.party.findUnique({ where: { id: body.supplierId }, select: { legalName: true, roles: true } })
-    if (!party) throw new NotFoundError('Supplier not found.')
-    if (!party.roles.some((role) => role === 'SUPPLIER' || role === 'SUBCONTRACTOR')) throw new ValidationError(`${party.legalName} is not a supplier.`, [{ path: 'body/supplierId', message: 'A supplier or a workshop that sells us material.' }])
+    if (!party) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
+    if (!party.roles.some((role) => role === 'SUPPLIER' || role === 'SUBCONTRACTOR')) throw new ValidationError(`${party.legalName} is not a supplier.`, [{ path: 'body/supplierId', ...inWords('A supplier or a workshop that sells us material.', 'Un fornitore, o un laboratorio che ci vende materiale.') }], `${party.legalName} non è un fornitore.`)
   }
   if (body.itemId !== null) {
     const item = await tx.item.findUnique({ where: { id: body.itemId }, select: { kind: true, companyId: true, code: true } })
-    if (!item || (item.companyId !== null && body.companyId !== null && item.companyId !== body.companyId)) throw new NotFoundError('Material not found.')
-    if (item.kind === 'FINISHED') throw new ValidationError(`${item.code} is a finished garment: it takes no delivery tolerance.`, [{ path: 'body/itemId', message: 'A material.' }])
+    if (!item || (item.companyId !== null && body.companyId !== null && item.companyId !== body.companyId)) throw new NotFoundError('Material not found.', 'Il materiale non si trova.')
+    if (item.kind === 'FINISHED') throw new ValidationError(`${item.code} is a finished garment: it takes no delivery tolerance.`, [{ path: 'body/itemId', message: 'A material.' }], `${item.code} è un capo finito: non ha una tolleranza di consegna.`)
   }
 }
 
 export async function createTolerance(caller: CommandCaller, body: ToleranceBody, idempotencyKey?: string): Promise<{ tolerance: ToleranceView }> {
   const context = officeContextOf(caller)
-  if (body.companyId !== null && !can(actorOf(context), PURCHASING_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.')
+  if (body.companyId !== null && !can(actorOf(context), PURCHASING_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
   // gh-c WS-PU-11: a rule for a supplier the person does not reach names it: not found, as an unknown supplier.
-  if (body.supplierId !== null && !can(actorOf(context), PURCHASING_TOLERANCES_MANAGE, { ...(body.companyId ? { companyId: body.companyId } : {}), partyId: body.supplierId })) throw new NotFoundError('Supplier not found.')
-  if (!mayAt(context, PURCHASING_TOLERANCES_MANAGE, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'A tolerance of every company is kept only by a role over every company.' : 'Keeping delivery tolerances needs the right to keep delivery tolerances.')
+  if (body.supplierId !== null && !can(actorOf(context), PURCHASING_TOLERANCES_MANAGE, { ...(body.companyId ? { companyId: body.companyId } : {}), partyId: body.supplierId })) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
+  if (!mayAt(context, PURCHASING_TOLERANCES_MANAGE, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'A tolerance of every company is kept only by a role over every company.' : 'Keeping delivery tolerances needs the right to keep delivery tolerances.', body.companyId === null ? 'Una tolleranza di tutte le società la tiene solo chi lavora per tutte.' : 'Per tenere le tolleranze di consegna ti serve quel diritto.')
   const note = blank(body.note)
   const problems = toleranceProblems({ itemId: body.itemId, itemKind: body.itemKind, overPct: body.overPct, underPct: body.underPct, note })
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -164,18 +164,18 @@ export async function createTolerance(caller: CommandCaller, body: ToleranceBody
 /** The rule the caller may change, read under the command (404 when it may not see it, 403 when it may not change it). */
 async function ruleFor(tools: CommandTools, context: OfficeContext, toleranceId: string): Promise<Row> {
   const row = isUuid(toleranceId) ? await tools.tx.deliveryTolerance.findUnique({ where: { id: toleranceId }, select: COLUMNS }) : null
-  if (!row || !visible(context, row)) throw new NotFoundError('Delivery tolerance not found.')
-  if (!mayAt(context, PURCHASING_TOLERANCES_MANAGE, row.companyId)) throw new ForbiddenError(row.companyId === null ? 'A tolerance of every company is kept only by a role over every company.' : 'Keeping delivery tolerances needs the right to keep delivery tolerances.')
+  if (!row || !visible(context, row)) throw new NotFoundError('Delivery tolerance not found.', 'La tolleranza di consegna non si trova.')
+  if (!mayAt(context, PURCHASING_TOLERANCES_MANAGE, row.companyId)) throw new ForbiddenError(row.companyId === null ? 'A tolerance of every company is kept only by a role over every company.' : 'Keeping delivery tolerances needs the right to keep delivery tolerances.', row.companyId === null ? 'Una tolleranza di tutte le società la tiene solo chi lavora per tutte.' : 'Per tenere le tolleranze di consegna ti serve quel diritto.')
   return row
 }
 
 export async function updateTolerance(caller: CommandCaller, toleranceId: string, body: { readonly version: number; readonly overPct?: string | undefined; readonly underPct?: string | undefined; readonly whenBeyond?: ToleranceAction | undefined; readonly note?: string | null | undefined }, idempotencyKey?: string): Promise<{ tolerance: ToleranceView }> {
   const context = officeContextOf(caller)
   const { version, ...fields } = body
-  if (Object.values(fields).every((value) => value === undefined)) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
+  if (Object.values(fields).every((value) => value === undefined)) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one field.', 'Non cambia niente.') }], 'Non cambia niente.')
   const { result } = await command(caller, { name: 'purchasing.tolerances.update', idempotencyKey, input: { toleranceId, ...body }, record: { type: 'DeliveryTolerance', id: toleranceId, expectedVersion: version } }, async (tools) => {
     const row = await ruleFor(tools, context, toleranceId)
-    if (row.status !== 'ACTIVE') throw new ConflictError('The tolerance is archived: reactivate it to change it.')
+    if (row.status !== 'ACTIVE') throw new ConflictError('The tolerance is archived: reactivate it to change it.', 'La tolleranza è archiviata: per cambiarla riattivala.')
     const merged = { overPct: fields.overPct ?? percentText(row.overPct), underPct: fields.underPct ?? percentText(row.underPct), note: fields.note === undefined ? row.note : blank(fields.note) }
     const problems = toleranceProblems({ itemId: row.itemId, itemKind: row.itemKind, ...merged })
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -195,7 +195,7 @@ export async function moveTolerance(caller: CommandCaller, toleranceId: string, 
   const { result } = await command(caller, { name: `purchasing.tolerances.${to}`, idempotencyKey, input: { toleranceId, ...body }, record: { type: 'DeliveryTolerance', id: toleranceId, expectedVersion: body.version } }, async (tools) => {
     const row = await ruleFor(tools, context, toleranceId)
     const status = to === 'archive' ? 'ARCHIVED' : 'ACTIVE'
-    if (row.status === status) throw new ConflictError(to === 'archive' ? 'The tolerance is archived already.' : 'The tolerance is active already.')
+    if (row.status === status) throw new ConflictError(to === 'archive' ? 'The tolerance is archived already.' : 'The tolerance is active already.', to === 'archive' ? 'La tolleranza è già archiviata.' : 'La tolleranza è già attiva.')
     if (status === 'ACTIVE') await assertOnlyOne(tools.tx, row, row.id)
     await tools.tx.deliveryTolerance.update({ where: { id: row.id }, data: { status, updatedById: context.actorId }, select: { id: true } })
     const view = viewOf(context, await tools.tx.deliveryTolerance.findUniqueOrThrow({ where: { id: row.id }, select: COLUMNS }))

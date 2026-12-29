@@ -1,5 +1,5 @@
 import { inBoth, type CheckResult } from '../../core/overrides'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, toMinorUnits, UNIT_PRICE, type CurrencyCode, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { decimalOf } from '../../product/units/units'
@@ -127,18 +127,18 @@ export const piecesOf = (sizes: readonly SizePieces[]): number => sizes.reduce((
 export function piecesProblems(pieces: number, sizes: readonly SizePieces[], cells: readonly Cell[]): Issue[] {
   const problems: Issue[] = []
   const garments = cells.reduce((sum, cell) => sum + cell.quantity, 0)
-  if (!Number.isInteger(pieces) || pieces < 1) problems.push({ path: 'pieces', message: 'Expected whole pieces, at least 1.' })
-  else if (pieces > garments) problems.push({ path: 'pieces', message: `The work order makes ${garments} garment(s); an operation sends out at most that many.` })
+  if (!Number.isInteger(pieces) || pieces < 1) problems.push({ path: 'pieces', ...inWords('Expected whole pieces, at least 1.', 'Qui vanno pezzi interi, almeno 1.') })
+  else if (pieces > garments) problems.push({ path: 'pieces', ...inWords(`The work order makes ${garments} garment(s); an operation sends out at most that many.`, `L’ordine di lavoro fa ${garments} capi: un’operazione non ne manda fuori di più.`) })
   const byId = new Map(cells.map((cell) => [cell.id, cell]))
   const seen = new Set<string>()
   sizes.forEach((size, index) => {
     const cell = byId.get(size.workOrderSizeId)
-    if (!cell) problems.push({ path: `sizes/${index}/workOrderSizeId`, message: 'Not a cell of the work order’s size grid.' })
-    else if (seen.has(cell.id)) problems.push({ path: `sizes/${index}/workOrderSizeId`, message: 'This cell is listed twice.' })
-    else if (!Number.isInteger(size.pieces) || size.pieces < 1 || size.pieces > cell.quantity) problems.push({ path: `sizes/${index}/pieces`, message: `Expected 1 to ${cell.quantity} piece(s) for this cell.` })
+    if (!cell) problems.push({ path: `sizes/${index}/workOrderSizeId`, ...inWords('Not a cell of the work order’s size grid.', 'Questa cella non è tra le taglie dell’ordine di lavoro.') })
+    else if (seen.has(cell.id)) problems.push({ path: `sizes/${index}/workOrderSizeId`, ...inWords('This cell is listed twice.', 'Questa cella c’è due volte.') })
+    else if (!Number.isInteger(size.pieces) || size.pieces < 1 || size.pieces > cell.quantity) problems.push({ path: `sizes/${index}/pieces`, ...inWords(`Expected 1 to ${cell.quantity} piece(s) for this cell.`, `In questa cella vanno da 1 a ${cell.quantity} pezzi.`) })
     seen.add(size.workOrderSizeId)
   })
-  if (sizes.length > 0 && problems.length === 0 && piecesOf(sizes) !== pieces) problems.push({ path: 'pieces', message: `The sizes add up to ${piecesOf(sizes)} piece(s), not ${pieces}.` })
+  if (sizes.length > 0 && problems.length === 0 && piecesOf(sizes) !== pieces) problems.push({ path: 'pieces', ...inWords(`The sizes add up to ${piecesOf(sizes)} piece(s), not ${pieces}.`, `Le taglie insieme fanno ${piecesOf(sizes)} pezzi, non ${pieces}.`) })
   return problems
 }
 
@@ -270,20 +270,20 @@ export interface BackCounts {
 
 /** The problems of pieces going out for an operation (path `pieces`): from 1 up to what is still to send. */
 export function sentProblems(counts: OperationCounts, pieces: number): Issue[] {
-  if (!Number.isInteger(pieces) || pieces < 1) return [{ path: 'pieces', message: 'Expected whole pieces, at least 1.' }]
+  if (!Number.isInteger(pieces) || pieces < 1) return [{ path: 'pieces', ...inWords('Expected whole pieces, at least 1.', 'Qui vanno pezzi interi, almeno 1.') }]
   const left = counts.pieces - counts.piecesSent
-  if (pieces > left) return [{ path: 'pieces', message: left === 0 ? 'Every piece of this operation went out already.' : `Only ${left} piece(s) of this operation are still to send.` }]
+  if (pieces > left) return [{ path: 'pieces', ...inWords(left === 0 ? 'Every piece of this operation went out already.' : `Only ${left} piece(s) of this operation are still to send.`, left === 0 ? 'Tutti i pezzi di questa operazione sono già usciti.' : `Di questa operazione restano da mandare solo ${left} pezzi.`) }]
   return []
 }
 
 /** The problems of pieces coming back for an operation (path `good`): at least one, at most what is at the workshop. */
 export function backProblems(counts: OperationCounts, back: BackCounts): Issue[] {
   const all = [back.good, back.defective, back.scrapped]
-  if (all.some((value) => !Number.isInteger(value) || value < 0)) return [{ path: 'good', message: 'Expected whole pieces, 0 or more.' }]
+  if (all.some((value) => !Number.isInteger(value) || value < 0)) return [{ path: 'good', ...inWords('Expected whole pieces, 0 or more.', 'Qui vanno pezzi interi, da 0 in su.') }]
   const total = back.good + back.defective + back.scrapped
-  if (total < 1) return [{ path: 'good', message: 'Report at least one piece back (good, defective or scrapped).' }]
+  if (total < 1) return [{ path: 'good', ...inWords('Report at least one piece back (good, defective or scrapped).', 'Scrivi almeno un pezzo tornato (buono, difettoso o scartato).') }]
   const out = atWorkshopOf(counts)
-  if (total > out) return [{ path: 'good', message: out === 0 ? 'No piece of this operation is at the workshop.' : `Only ${out} piece(s) of this operation are at the workshop.` }]
+  if (total > out) return [{ path: 'good', ...inWords(out === 0 ? 'No piece of this operation is at the workshop.' : `Only ${out} piece(s) of this operation are at the workshop.`, out === 0 ? 'Al laboratorio non c’è nessun pezzo di questa operazione.' : `Al laboratorio ci sono solo ${out} pezzi di questa operazione.`) }]
   return []
 }
 
@@ -324,17 +324,17 @@ export interface WorkshopParty {
  * holds kind ⇔ party and that the party never changes.
  */
 export function workshopLocationProblems(kind: string, partyId: string | null, party: WorkshopParty | null, siteCompanyId: string): Issue[] {
-  if (kind !== 'SUBCONTRACTOR') return partyId === null ? [] : [{ path: 'partyId', message: 'Only a SUBCONTRACTOR location names a workshop.' }]
-  if (partyId === null) return [{ path: 'partyId', message: 'A SUBCONTRACTOR location is the stock of one workshop: name it.' }]
-  if (!party) return [{ path: 'partyId', message: 'Not a workshop of this company.' }]
-  if (!party.roles.includes('SUBCONTRACTOR')) return [{ path: 'partyId', message: 'The party is no subcontractor: give it the SUBCONTRACTOR role first.' }]
-  if (party.status === 'ARCHIVED') return [{ path: 'partyId', message: 'The workshop is archived.' }]
-  if (party.companyId !== null && party.companyId !== siteCompanyId) return [{ path: 'partyId', message: 'The workshop belongs to another company.' }]
+  if (kind !== 'SUBCONTRACTOR') return partyId === null ? [] : [{ path: 'partyId', ...inWords('Only a SUBCONTRACTOR location names a workshop.', 'Solo un posto di terzista dice un laboratorio.') }]
+  if (partyId === null) return [{ path: 'partyId', ...inWords('A SUBCONTRACTOR location is the stock of one workshop: name it.', 'Un posto di terzista è il magazzino di un laboratorio: scegli quale.') }]
+  if (!party) return [{ path: 'partyId', ...inWords('Not a workshop of this company.', 'Questo laboratorio non è di questa società.') }]
+  if (!party.roles.includes('SUBCONTRACTOR')) return [{ path: 'partyId', ...inWords('The party is no subcontractor: give it the SUBCONTRACTOR role first.', 'Questa azienda non è un terzista: prima dalle quel ruolo.') }]
+  if (party.status === 'ARCHIVED') return [{ path: 'partyId', ...inWords('The workshop is archived.', 'Il laboratorio è archiviato.') }]
+  if (party.companyId !== null && party.companyId !== siteCompanyId) return [{ path: 'partyId', ...inWords('The workshop belongs to another company.', 'Il laboratorio è di un’altra società.') }]
   return []
 }
 
 /** A location's kind may change only between kinds that name no workshop (the workshop is fixed: a new location instead). */
 export const kindChangeProblems = (from: string, to: string): Issue[] =>
   from !== to && (from === 'SUBCONTRACTOR' || to === 'SUBCONTRACTOR')
-    ? [{ path: 'kind', message: 'A workshop location stays one (its workshop never changes); make a new location instead.' }]
+    ? [{ path: 'kind', ...inWords('A workshop location stays one (its workshop never changes); make a new location instead.', 'Il posto di un laboratorio resta suo: fai invece un posto nuovo.') }]
     : []

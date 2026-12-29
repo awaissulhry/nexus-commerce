@@ -1,4 +1,4 @@
-import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { chaseMail, chaseProblem, MAX_CHASE_MESSAGE, type ChaseLine } from '@nexus/factory-domain/purchasing/expediting/worklist'
@@ -87,12 +87,12 @@ export async function chaseInCommand(tools: CommandTools, current: OrderRow, inp
   const named = input.lineIds ? [...input.lineIds] : null
   if (named) {
     const unknown = named.findIndex((id) => !facts.chased.some((line) => line.lineId === id))
-    if (unknown >= 0) throw new ValidationError('Not a line of this order to chase: it is not late, unconfirmed or confirmed later than needed.', [{ path: `body/lineIds/${unknown}`, message: 'Not a line to chase.' }])
+    if (unknown >= 0) throw new ValidationError('Not a line of this order to chase: it is not late, unconfirmed or confirmed later than needed.', [{ path: `body/lineIds/${unknown}`, ...inWords('Not a line to chase.', 'Questa riga non ha bisogno di un sollecito.') }], 'Questa riga non ha bisogno di un sollecito: non è in ritardo, è confermata e arriva in tempo.')
   }
   const chosen = named ? facts.chased.filter((line) => named.includes(line.lineId)) : facts.chased
   const problem = chaseProblem(current.status, chosen.length)
   if (problem) throw new InvalidStateError(problem)
-  if (!facts.contact?.email || facts.contact.status !== 'ACTIVE') throw new InvalidStateError('Choose an active contact with an e-mail: the chase goes to them.')
+  if (!facts.contact?.email || facts.contact.status !== 'ACTIVE') throw new InvalidStateError('Choose an active contact with an e-mail: the chase goes to them.', 'Scegli un contatto attivo con una e-mail: il sollecito va a lui.')
   const mail = chaseMail({ language: facts.language, number: purchaseOrderDocumentNumber(current.number, current.revision), recipientName: facts.contact.name, lines: chosen.map((line) => chaseLineOf(line, facts.labelOf(line), facts.language)), message: input.message })
   const sent = await sendEmail(tools, { record: { type: 'PurchaseOrder', id: current.id }, sender: input.sender, to: [facts.contact.email], subject: mail.subject, body: mail.body, locale: facts.language })
   const lineIds = chosen.map((line) => line.lineId)
@@ -108,7 +108,7 @@ export async function chaseSupplier(caller: CommandCaller, orderId: string, body
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, PURCHASING_SEND)
   const message = body.message?.trim() ? body.message.trim() : null
-  if (message !== null && message.length > MAX_CHASE_MESSAGE) throw new ValidationError('The message is too long.', [{ path: 'body/message', message: `At most ${MAX_CHASE_MESSAGE} characters.` }])
+  if (message !== null && message.length > MAX_CHASE_MESSAGE) throw new ValidationError('The message is too long.', [{ path: 'body/message', ...inWords(`At most ${MAX_CHASE_MESSAGE} characters.`, `Al massimo ${MAX_CHASE_MESSAGE} caratteri.`) }], 'Il messaggio è troppo lungo.')
   return onOrder(caller, order, { name: 'purchasing.chase', idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {
     const sent = await chaseInCommand(tools, (await readOrder(tools.tx, current.id))!, { sender: await senderOf(tools.tx, context), sentById: context.actorId, lineIds: body.lineIds ?? null, message })
     return { ...(await detailInCommand(tools, current.id)), chase: { lineIds: sent.lineIds, to: sent.to, emailId: sent.emailId, sentAt: sent.sentAt, language: sent.language } }

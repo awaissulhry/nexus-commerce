@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, QUANTITY, UNIT_PRICE, type CurrencyCode } from '../../core/money'
 import { comesWhole, suggestionFor, type SupplyRules, type Suggestion } from '../../planning/buy'
 import { baseFactor, convertibleUnits, COST_SCALE, decimalOf, roundTo, type DecimalInput, type ItemUnits, type Uom } from '../../product/units/units'
@@ -91,24 +91,24 @@ const positive = (value: string): boolean => fitsDecimal(value, QUANTITY.precisi
 export function sourceProblems(fields: SourceFields, material: { readonly units: ItemUnits }): Issue[] {
   const problems: Issue[] = []
   if (baseFactor(fields.purchaseUom, material.units) === null) {
-    problems.push({ path: 'body/purchaseUom', message: `The material converts ${unitList(convertibleUnits(material.units), 'en')}: the supplier's unit must be one of them.` })
+    problems.push({ path: 'body/purchaseUom', ...inWords(`The material converts ${unitList(convertibleUnits(material.units), 'en')}: the supplier's unit must be one of them.`, `Il materiale si conta in ${unitList(convertibleUnits(material.units), 'it')}: l’unità del fornitore è una di queste.`) })
   }
   if (fields.unitPrice !== null && (!fitsDecimal(fields.unitPrice, UNIT_PRICE.precision, UNIT_PRICE.scale) || decimalOf(fields.unitPrice, 'unitPrice').lt(0))) {
-    problems.push({ path: 'body/unitPrice', message: 'A price of 0 or more, at most six decimals.' })
+    problems.push({ path: 'body/unitPrice', ...inWords('A price of 0 or more, at most six decimals.', 'Un prezzo da 0 in su, con al massimo sei decimali.') })
   }
-  if (!isCurrencyCode(fields.currency)) problems.push({ path: 'body/currency', message: 'Expected an ISO 4217 currency code.' })
+  if (!isCurrencyCode(fields.currency)) problems.push({ path: 'body/currency', ...inWords('Expected an ISO 4217 currency code.', 'Qui va il codice di una valuta, come EUR.') })
   for (const key of ['minOrderQty', 'orderMultiple'] as const) {
     const value = fields[key]
-    if (value !== null && !positive(value)) problems.push({ path: `body/${key}`, message: 'Above 0, at most four decimals, in the supplier’s unit.' })
+    if (value !== null && !positive(value)) problems.push({ path: `body/${key}`, ...inWords('Above 0, at most four decimals, in the supplier’s unit.', 'Sopra 0, con al massimo quattro decimali, nell’unità del fornitore.') })
   }
   if (fields.leadTimeDays !== null && (!Number.isSafeInteger(fields.leadTimeDays) || fields.leadTimeDays < 0 || fields.leadTimeDays > MAX_LEAD_TIME_DAYS)) {
-    problems.push({ path: 'body/leadTimeDays', message: `Whole days, 0 to ${MAX_LEAD_TIME_DAYS}.` })
+    problems.push({ path: 'body/leadTimeDays', ...inWords(`Whole days, 0 to ${MAX_LEAD_TIME_DAYS}.`, `Giorni interi, da 0 a ${MAX_LEAD_TIME_DAYS}.`) })
   }
   for (const key of ['supplierArticleCode', 'supplierColourCode'] as const) {
-    if ((fields[key]?.length ?? 0) > SOURCE_TEXT.code) problems.push({ path: `body/${key}`, message: `At most ${SOURCE_TEXT.code} characters.` })
+    if ((fields[key]?.length ?? 0) > SOURCE_TEXT.code) problems.push({ path: `body/${key}`, ...inWords(`At most ${SOURCE_TEXT.code} characters.`, `Al massimo ${SOURCE_TEXT.code} caratteri.`) })
   }
-  if ((fields.description?.length ?? 0) > SOURCE_TEXT.description) problems.push({ path: 'body/description', message: `At most ${SOURCE_TEXT.description} characters.` })
-  if ((fields.note?.length ?? 0) > SOURCE_TEXT.note) problems.push({ path: 'body/note', message: `At most ${SOURCE_TEXT.note} characters.` })
+  if ((fields.description?.length ?? 0) > SOURCE_TEXT.description) problems.push({ path: 'body/description', ...inWords(`At most ${SOURCE_TEXT.description} characters.`, `Al massimo ${SOURCE_TEXT.description} caratteri.`) })
+  if ((fields.note?.length ?? 0) > SOURCE_TEXT.note) problems.push({ path: 'body/note', ...inWords(`At most ${SOURCE_TEXT.note} characters.`, `Al massimo ${SOURCE_TEXT.note} caratteri.`) })
   return problems
 }
 

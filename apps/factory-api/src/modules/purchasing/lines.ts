@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { baseQuantityOf, defaultUnitPrice, estimatedHidesOf, inUnit, LEATHER_KIND, LINE_SEQ_STEP, lineAmount, lineProblems, MAX_LINES, type LineFields } from '@nexus/factory-domain/purchasing/orders'
@@ -53,15 +53,15 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
 /** The material, if the order's company may buy it (its own or a tenant-wide one). */
 export async function itemFor(tools: CommandTools, order: Pick<OrderRow, 'companyId'>, itemId: string): Promise<ItemRow> {
   const item = isUuid(itemId) ? await tools.tx.item.findUnique({ where: { id: itemId }, select: ITEM_COLUMNS }) : null
-  if (!item || (item.companyId !== null && item.companyId !== order.companyId)) throw new NotFoundError('Material not found.')
+  if (!item || (item.companyId !== null && item.companyId !== order.companyId)) throw new NotFoundError('Material not found.', 'Il materiale non si trova.')
   return item
 }
 
 async function colourFor(tools: CommandTools, item: ItemRow, colourId: string | null | undefined) {
   if (!colourId) return null
   const colour = isUuid(colourId) ? await tools.tx.itemColour.findUnique({ where: { id: colourId }, select: { id: true, itemId: true, status: true, supplierColourCode: true } }) : null
-  if (!colour || colour.itemId !== item.id) throw new ValidationError('Not a colour of this material.', [{ path: 'body/itemColourId', message: 'Choose one of the material’s colours.' }])
-  if (colour.status !== 'ACTIVE') throw new ValidationError('The colour is archived.', [{ path: 'body/itemColourId', message: 'Choose an active colour.' }])
+  if (!colour || colour.itemId !== item.id) throw new ValidationError('Not a colour of this material.', [{ path: 'body/itemColourId', ...inWords('Choose one of the material’s colours.', 'Scegli uno dei colori del materiale.') }], 'Questo materiale non ha questo colore.')
+  if (colour.status !== 'ACTIVE') throw new ValidationError('The colour is archived.', [{ path: 'body/itemColourId', ...inWords('Choose an active colour.', 'Scegli un colore attivo.') }], 'Il colore è archiviato.')
   return colour
 }
 
@@ -80,7 +80,7 @@ export function computed(order: Pick<OrderRow, 'currency'>, item: ItemRow, line:
   try {
     netAmount = lineAmount(line.quantity, line.unitPrice, order.currency)
   } catch {
-    throw new ValidationError('The line is worth more than one order line can hold: split it.', [{ path: 'body/quantity', message: 'Quantity × price is too large.' }])
+    throw new ValidationError('The line is worth more than one order line can hold: split it.', [{ path: 'body/quantity', ...inWords('Quantity × price is too large.', 'Quantità × prezzo è troppo grande.') }], 'Il valore della riga è troppo grande per una riga sola: dividila.')
   }
   return { baseQuantity, netAmount, estimatedHides: estimatedHidesOf(item.kind, baseQuantity, unitsOf(item)) }
 }
@@ -94,7 +94,7 @@ export function computed(order: Pick<OrderRow, 'currency'>, item: ItemRow, line:
 export async function insertLine(tools: CommandTools, order: OrderRow, item: ItemRow, input: LineInput & { readonly quantity: string; readonly needDate: string }): Promise<LineRow> {
   const { tx } = tools
   const count = await tx.purchaseOrderLine.count({ where: { purchaseOrderId: order.id } })
-  if (count >= MAX_LINES) throw new ConflictError(`An order holds at most ${MAX_LINES} lines: start another one.`)
+  if (count >= MAX_LINES) throw new ConflictError(`An order holds at most ${MAX_LINES} lines: start another one.`, `Un ordine ha al massimo ${MAX_LINES} righe: cominciane un altro.`)
   const colour = await colourFor(tools, item, input.itemColourId)
   const source = sourceFor(await activeSourcesOf(tx, [item.id]), { companyId: order.companyId, itemId: item.id, itemColourId: colour?.id ?? null }, order.partyId)
   const own = source && source.partyId === order.partyId ? source : null
@@ -204,8 +204,8 @@ export async function editLine(caller: CommandCaller, orderId: string, lineId: s
     assertDraft(current)
     const { tx } = tools
     const line = isUuid(lineId) ? await tx.purchaseOrderLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS }) : null
-    if (!line || line.purchaseOrderId !== current.id) throw new NotFoundError('Line not found.')
-    if (Object.values(input).every((value) => value === undefined)) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
+    if (!line || line.purchaseOrderId !== current.id) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (Object.values(input).every((value) => value === undefined)) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one field.', 'Non cambia niente.') }], 'Non cambia niente.')
     const item = await itemFor(tools, current, line.itemId)
     await assertScheduledEdit(tx, line, {
       quantity: input.quantity !== undefined && !sameQuantity(line.quantity, input.quantity),
@@ -219,7 +219,7 @@ export async function editLine(caller: CommandCaller, orderId: string, lineId: s
       itemColourId: input.itemColourId !== undefined && input.itemColourId !== line.itemColourId ? input.itemColourId : undefined,
     })
     if (input.itemColourId !== undefined && input.itemColourId !== line.itemColourId && (await tx.materialRequirement.count({ where: { purchaseOrderLineId: line.id } })) > 0) {
-      throw new ConflictError('The line buys a line of the plan in its colour: remove it and add the other colour instead.')
+      throw new ConflictError('The line buys a line of the plan in its colour: remove it and add the other colour instead.', 'La riga compra una riga del piano nel suo colore: toglila e aggiungi quella dell’altro colore.')
     }
     const colour = input.itemColourId === undefined ? undefined : await colourFor(tools, item, input.itemColourId)
     // Another unit without a new quantity or price: the same goods at the same price per base unit, in that unit.
@@ -282,19 +282,19 @@ export const OLDER_PLAN_CANCEL_REASON = 'Removed from the draft: a newer plan re
 export async function removeLines(tools: CommandTools, order: OrderRow, lineIds: readonly string[], options: { readonly cancelOlder?: { readonly actorId: string } } = {}): Promise<{ removed: LineRow[]; cancelled: LineRow[]; reopened: string[] }> {
   const { tx } = tools
   const lines = await tx.purchaseOrderLine.findMany({ where: { id: { in: [...lineIds] }, purchaseOrderId: order.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
-  if (lines.length !== new Set(lineIds).size) throw new NotFoundError('Line not found.')
+  if (lines.length !== new Set(lineIds).size) throw new NotFoundError('Line not found.', 'La riga non si trova.')
   const older = await tx.materialRequirement.findMany({ where: { purchaseOrderLineId: { in: lines.map((line) => line.id) }, run: { status: { not: 'DONE' } } }, select: { purchaseOrderLineId: true } })
   const olderIds = new Set(older.map((row) => row.purchaseOrderLineId))
   if (older.length > 0 && !options.cancelOlder) {
     const seqs = [...new Set(older.map((row) => lines.find((line) => line.id === row.purchaseOrderLineId)!.seq))].sort((a, b) => a - b)
     throw new ConflictError(
-      `A newer plan replaced the plan line ${seqs.join(', ')} was drafted from; an older plan never changes, so the line stays on the order. Change its quantity, or cancel the order.`,
+      `A newer plan replaced the plan line ${seqs.join(', ')} was drafted from; an older plan never changes, so the line stays on the order. Change its quantity, or cancel the order.`, `La riga ${seqs.join(', ')} viene da un piano che non è più l’ultimo, e un piano vecchio non cambia: la riga resta nell’ordine. Cambia la quantità, o annulla l’ordine.`,
     )
   }
   const cancelled = lines.filter((line) => olderIds.has(line.id))
   const removed = lines.filter((line) => !olderIds.has(line.id))
   for (const line of cancelled) {
-    if (line.cancelledAt !== null) throw new InvalidStateError(`Line ${line.seq} is cancelled on this draft already: it is not sent.`)
+    if (line.cancelledAt !== null) throw new InvalidStateError(`Line ${line.seq} is cancelled on this draft already: it is not sent.`, `La riga ${line.seq} è già annullata in questa bozza: non parte.`)
     await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { cancelledAt: tools.now, cancelledById: options.cancelOlder!.actorId, cancelReason: OLDER_PLAN_CANCEL_REASON, version: { increment: 1 } }, select: { id: true } })
   }
   // Goods that are here already, on the order that was written for them: they wait for their price again.
@@ -315,7 +315,7 @@ export async function removeLine(caller: CommandCaller, orderId: string, lineId:
   const order = await officeOrder(caller, orderId, PURCHASING_MANAGE)
   return onOrder(caller, order, { name: 'purchasing.lines.remove', idempotencyKey, input: { orderId, lineId, ...query }, version: query.version }, async (tools, current) => {
     assertDraft(current)
-    if (!isUuid(lineId)) throw new NotFoundError('Line not found.')
+    if (!isUuid(lineId)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
     const { removed, cancelled, reopened } = await removeLines(tools, current, [lineId], { cancelOlder: { actorId: officeContextOf(caller).actorId } })
     const line = removed[0] ?? cancelled[0]!
     await linesChanged(tools, current, { removed: 1 }, { action: 'purchasing.lines.remove', before: { lineId, line: lineAudit(line) }, after: { reopenedRequirementIds: reopened, ...(cancelled.length > 0 ? { cancelled: true, cancelReason: OLDER_PLAN_CANCEL_REASON } : {}) } })

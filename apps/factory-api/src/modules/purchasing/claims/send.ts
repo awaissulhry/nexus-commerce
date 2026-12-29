@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
@@ -131,7 +131,7 @@ async function mailOf(db: Reader, claim: ClaimRow, language: DocumentLanguage, r
  */
 async function letterProblemsOf(caller: CommandCaller, context: OfficeContext, claim: ClaimRow): Promise<Issue[]> {
   const problems = legalProblems(await companyLegalOf(caller, claim.companyId))
-  if (!can(actorOf(context), FILES_READ, { companyId: claim.companyId })) problems.push({ path: 'letter/filesRead', message: 'The claim letter goes with the mail only for a sender who may read files: the mail goes as text.' })
+  if (!can(actorOf(context), FILES_READ, { companyId: claim.companyId })) problems.push({ path: 'letter/filesRead', ...inWords('The claim letter goes with the mail only for a sender who may read files: the mail goes as text.', 'La lettera va con la mail solo se chi la manda può leggere i file: ora parte solo il testo.') })
   return problems
 }
 
@@ -147,7 +147,7 @@ export async function sendCheck(caller: CommandCaller, claimId: string) {
     const lines = await readLines(client, claim.id)
     const problems: Issue[] = [
       ...sendProblems(factsOf(claim, lines)).map((message) => ({ path: 'claim', message })),
-      ...(contacts.length === 0 ? [{ path: 'contactIds', message: `${party.legalName} has no active contact with an e-mail: add one to the supplier first, or send without a mail.` }] : []),
+      ...(contacts.length === 0 ? [{ path: 'contactIds', ...inWords(`${party.legalName} has no active contact with an e-mail: add one to the supplier first, or send without a mail.`, `${party.legalName} non ha un contatto attivo con una e-mail: prima aggiungine uno al fornitore, o segna inviata senza mail.`) }] : []),
     ]
     return {
       ready: problems.length === 0,
@@ -183,11 +183,11 @@ export async function sendInCommand(tools: CommandTools, context: OfficeContext,
     const issues: Issue[] = []
     const chosen = [...new Set(input.mail.contactIds)].flatMap((contactId, index) => {
       const contact = isUuid(contactId) ? contacts.find((entry) => entry.id === contactId) : undefined
-      if (!contact) issues.push({ path: `body/mail/contactIds/${index}`, message: `Not an active contact of ${party.legalName} with an e-mail.` })
+      if (!contact) issues.push({ path: `body/mail/contactIds/${index}`, ...inWords(`Not an active contact of ${party.legalName} with an e-mail.`, `Questo non è un contatto attivo di ${party.legalName} con una e-mail.`) })
       return contact ? [contact] : []
     })
-    if (input.mail.contactIds.length === 0) issues.push({ path: 'body/mail/contactIds', message: 'Choose who gets the claim.' })
-    if (chosen.length > CLAIM_LIMITS.recipients) issues.push({ path: 'body/mail/contactIds', message: `At most ${CLAIM_LIMITS.recipients} recipients.` })
+    if (input.mail.contactIds.length === 0) issues.push({ path: 'body/mail/contactIds', ...inWords('Choose who gets the claim.', 'Scegli chi riceve la contestazione.') })
+    if (chosen.length > CLAIM_LIMITS.recipients) issues.push({ path: 'body/mail/contactIds', ...inWords(`At most ${CLAIM_LIMITS.recipients} recipients.`, `Al massimo ${CLAIM_LIMITS.recipients} destinatari.`) })
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
     to = chosen.map((contact) => contact.email!)
     language = input.mail.language ?? supplierLanguageOf(chosen[0]!.language, party.language)
@@ -264,7 +264,7 @@ type PhotoForSupplier = PreparedGeneratedFile & { readonly madeFromFileId: strin
  */
 async function photosToSend(files: FilesRuntime, caller: CommandCaller, claim: ClaimRow, chosen: readonly string[] | null = null): Promise<PhotoForSupplier[]> {
   const refuse = (id: string, why: PhotoRefusal) => new ValidationError(PHOTO_REFUSALS[why], [{ path: `body/photoIds/${chosen!.indexOf(id)}/${why}`, message: PHOTO_REFUSALS[why] }])
-  if (chosen && chosen.length > PHOTOS_AT_MOST) throw new ValidationError(`At most ${PHOTOS_AT_MOST} photos go to the supplier.`, [{ path: 'body/photoIds', message: `At most ${PHOTOS_AT_MOST} photos go to the supplier.` }])
+  if (chosen && chosen.length > PHOTOS_AT_MOST) throw new ValidationError(`At most ${PHOTOS_AT_MOST} photos go to the supplier.`, [{ path: 'body/photoIds', ...inWords(`At most ${PHOTOS_AT_MOST} photos go to the supplier.`, `Al fornitore vanno al massimo ${PHOTOS_AT_MOST} foto.`) }])
   const { rows, walled } = await caller.withClient(async (client) => {
     const found = await client.storedFile.findMany({
       where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO', category: 'CLAIM_PHOTO', status: 'AVAILABLE', ...(chosen ? { id: { in: chosen.filter(isUuid) } } : { priced: false }) },
@@ -284,7 +284,7 @@ async function photosToSend(files: FilesRuntime, caller: CommandCaller, claim: C
   for (const row of rows) {
     if (walled.has(row.id) || photos.length >= PHOTOS_AT_MOST) continue
     const ours = await readStoredFile(files, caller, row, row.sizeBytes)
-    if (createHash('sha256').update(ours).digest('hex') !== row.sha256) throw new ConflictError('A photo in the file store is not the one that was added; nothing was sent.')
+    if (createHash('sha256').update(ours).digest('hex') !== row.sha256) throw new ConflictError('A photo in the file store is not the one that was added; nothing was sent.', 'Una foto non è più quella che era stata aggiunta: non è partito niente. Toglila e aggiungila di nuovo.')
     const body = await plainPhoto(ours)
     if (chosen && !body) throw refuse(row.id, 'NOT_OPEN')
     if (chosen && bytes + body!.length > PHOTO_BYTES) throw refuse(row.id, 'TOO_BIG')
@@ -305,7 +305,7 @@ export async function sendClaim(files: FilesRuntime, caller: CommandCaller, clai
   // The letter in the mail's language: the one asked, else the first chosen contact's (as sendInCommand decides it).
   const language = input.mail ? (input.mail.language ?? (await caller.withClient((client) => mailLanguage(client, claim.partyId, input.mail!.contactIds[0])))) : undefined
   const prepared = input.mail && (await letterProblemsOf(caller, context, claim)).length === 0 ? (await prepareLetter(files, caller, claim, { language, remedy: input.remedy ?? (claim.remedy as ClaimRemedy | null) })).letter : null
-  if (input.photoIds?.length && !can(actorOf(context), FILES_READ, { companyId: claim.companyId })) throw new ForbiddenError('Sending photos needs the right to read files over the company.')
+  if (input.photoIds?.length && !can(actorOf(context), FILES_READ, { companyId: claim.companyId })) throw new ForbiddenError('Sending photos needs the right to read files over the company.', 'Per mandare le foto ti serve il diritto di leggere i file di questa società.')
   // They go with the mail, and stand on the claim in the supplier's portal: also when the supplier was told another way.
   const photos = options.withPhotos ? await photosToSend(files, caller, claim) : input.photoIds?.length ? await photosToSend(files, caller, claim, [...new Set(input.photoIds)]) : []
   const { result } = await command(

@@ -21,7 +21,7 @@ export class SampleOrderRefusedError extends ConflictError {
     path?: string,
   ) {
     super(refusal.message, saidOf(refusal).words?.it)
-    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }, ...(path ? [{ path, message: refusal.message }] : [])]
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }, ...(path ? [{ path, ...saidOf(refusal) }] : [])]
   }
 }
 

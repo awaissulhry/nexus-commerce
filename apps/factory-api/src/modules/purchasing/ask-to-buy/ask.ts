@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -152,7 +152,7 @@ const approvalOf = (outcome: AskOutcome | null) =>
 
 async function siteToAsk(tools: Tools, context: OfficeContext, siteId: string) {
   const site = await tools.tx.site.findUnique({ where: { id: siteId }, select: PLAN_SITE_COLUMNS })
-  if (!site || site.status !== 'ACTIVE' || !can(actorOf(context), PURCHASING_REQUESTS_ASK, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
+  if (!site || site.status !== 'ACTIVE' || !can(actorOf(context), PURCHASING_REQUESTS_ASK, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.', 'La sede non si trova.')
   return site
 }
 
@@ -226,7 +226,7 @@ async function writeRequest(
 
 const readOne = async (db: Reader, id: string): Promise<AskedRow> => {
   const row = await db.purchaseRequest.findUnique({ where: { id }, select: ASKED_COLUMNS })
-  if (!row) throw new NotFoundError('Request not found.')
+  if (!row) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
   return row
 }
 
@@ -274,8 +274,8 @@ export async function askFromShortage(caller: CommandCaller, body: FromShortageI
   const { result } = await command(caller, { name: 'purchasing.askToBuyFromShortage', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     const site = await siteToAsk(tools, context, body.siteId)
-    if (!can(actor, PLANNING_VIEW, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError('Reading the shortage list needs the right to see planning at this site.')
-    if (body.then === 'DRAFT' && !can(actor, PURCHASING_MANAGE, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError('Drafting a purchase order needs the right to make purchase orders: send it to the buyers instead.')
+    if (!can(actor, PLANNING_VIEW, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError('Reading the shortage list needs the right to see planning at this site.', 'Per vedere che cosa manca ti serve il diritto di vedere la pianificazione di questa sede.')
+    if (body.then === 'DRAFT' && !can(actor, PURCHASING_MANAGE, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError('Drafting a purchase order needs the right to make purchase orders: send it to the buyers instead.', 'Per preparare un ordine d’acquisto ti serve il diritto di fare ordini d’acquisto: manda invece la richiesta all’ufficio acquisti.')
     const colourId = body.itemColourId ?? null
     // One open request per work order and material: the second asker waits for the first one's lock and finds it.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.ask-shortage', ${context.tenantId}::uuid, ${body.workOrderId}::text, ${body.itemId}::text, ${colourId ?? '-'}::text), 0))`
@@ -299,7 +299,7 @@ export async function askFromShortage(caller: CommandCaller, body: FromShortageI
     let draft: { purchaseOrderId: string; number: string; created: boolean; purchaseOrderLineId: string } | null = null
     if (body.then === 'DRAFT') {
       const [built] = await buildRequests(tx, await askedRaws(tx, { id }), { today: oneDay(live.today), choices: body.supplierId ? new Map([[requestIdOf('ASKED', id), { supplierId: body.supplierId }]]) : undefined, triggeredOnly: false })
-      if (!built) throw new NotFoundError('Request not found.')
+      if (!built) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
       if (built.supplier) assertMay(context, PURCHASING_MANAGE, { companyId: built.companyId, siteId: built.siteId, partyId: built.supplier.id }, 'Request')
       const line = draftLineOf(built, 'body', { requestId: built.id, kind: 'ASKED', refId: id, quantityFrom: built.quantityFrom, sourceId: built.source?.id ?? null, fromShortage: true })
       const into = body.supplierId && body.purchaseOrderId !== undefined ? [{ supplierId: built.supplier!.id, siteId: built.siteId, purchaseOrderId: body.purchaseOrderId }] : []
@@ -322,7 +322,7 @@ export interface ManyInput {
 
 const idsOf = (body: ManyInput): string[] => {
   const ids = body.requests.map((request) => request.id)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('A request is listed twice.', [{ path: 'body/requests', message: 'Each request once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('A request is listed twice.', [{ path: 'body/requests', ...inWords('Each request once.', 'Ogni richiesta una volta sola.') }], 'Una richiesta c’è due volte.')
   return ids
 }
 
@@ -330,7 +330,7 @@ const idsOf = (body: ManyInput): string[] => {
 export async function cancelRequests(caller: CommandCaller, body: ManyInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const reason = wordsOf(body.reason)
-  if (!reason) throw new ValidationError('Say why it is taken back.', [{ path: 'body/reason', message: 'Say why it is taken back.' }])
+  if (!reason) throw new ValidationError('Say why it is taken back.', [{ path: 'body/reason', ...inWords('Say why it is taken back.', 'Scrivi perché la ritiri.') }])
   idsOf(body)
   const { result } = await command(caller, { name: 'purchasing.askToBuyCancel', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
@@ -338,10 +338,10 @@ export async function cancelRequests(caller: CommandCaller, body: ManyInput, ide
     for (const [index, asked] of [...body.requests].map((entry, at) => [at, entry] as const).sort((a, b) => (a[1].id < b[1].id ? -1 : 1))) {
       await tx.$queryRaw`SELECT 1 FROM "PurchaseRequest" WHERE id = ${asked.id}::uuid FOR UPDATE`
       const row = await tx.purchaseRequest.findUnique({ where: { id: asked.id }, select: ASKED_COLUMNS })
-      if (!row || !sees(context, row)) throw new NotFoundError('Request not found.')
+      if (!row || !sees(context, row)) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
       const why = cancelProblem({ status: row.status as PurchaseRequestStatus, requestedById: row.requestedById }, context.actorId, isBuyer(context, row))
       if (why) throw new ConflictError(why)
-      if (row.version !== asked.version) throw new ConflictError(`This request changed since it was read (body/requests/${index}): read it again.`)
+      if (row.version !== asked.version) throw new ConflictError(`This request changed since it was read (body/requests/${index}): read it again.`, 'Una di queste richieste è cambiata nel frattempo: rileggile.')
       await tx.purchaseRequest.update({ where: { id: row.id }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: reason, version: { increment: 1 }, updatedAt: tools.now } })
       // Its request for a yes goes with it (the kind's hook finds the request taken back and does nothing more).
       if (row.status === 'PENDING_APPROVAL') await withdrawPending(tools, { kind: 'PURCHASE_REQUEST', recordId: row.id, byId: row.requestedById === context.actorId ? context.actorId : null, words: reason })
@@ -359,7 +359,7 @@ export async function cancelRequests(caller: CommandCaller, body: ManyInput, ide
 export async function rejectRequests(caller: CommandCaller, body: ManyInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const reason = wordsOf(body.reason)
-  if (!reason) throw new ValidationError('Say why it is refused.', [{ path: 'body/reason', message: 'Say why it is refused.' }])
+  if (!reason) throw new ValidationError('Say why it is refused.', [{ path: 'body/reason', ...inWords('Say why it is refused.', 'Scrivi perché la rifiuti.') }])
   idsOf(body)
   const { result } = await command(caller, { name: 'purchasing.askToBuyReject', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
@@ -367,11 +367,11 @@ export async function rejectRequests(caller: CommandCaller, body: ManyInput, ide
     for (const [index, asked] of [...body.requests].map((entry, at) => [at, entry] as const).sort((a, b) => (a[1].id < b[1].id ? -1 : 1))) {
       await tx.$queryRaw`SELECT 1 FROM "PurchaseRequest" WHERE id = ${asked.id}::uuid FOR UPDATE`
       const row = await tx.purchaseRequest.findUnique({ where: { id: asked.id }, select: ASKED_COLUMNS })
-      if (!row || !sees(context, row)) throw new NotFoundError('Request not found.')
-      if (!isBuyer(context, row)) throw new ForbiddenError('Refusing a request is the buyer’s.')
+      if (!row || !sees(context, row)) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
+      if (!isBuyer(context, row)) throw new ForbiddenError('Refusing a request is the buyer’s.', 'Una richiesta la rifiuta solo l’ufficio acquisti.')
       const why = rejectProblem(row.status as PurchaseRequestStatus)
       if (why) throw new ConflictError(why)
-      if (row.version !== asked.version) throw new ConflictError(`This request changed since it was read (body/requests/${index}): read it again.`)
+      if (row.version !== asked.version) throw new ConflictError(`This request changed since it was read (body/requests/${index}): read it again.`, 'Una di queste richieste è cambiata nel frattempo: rileggile.')
       await tx.purchaseRequest.update({ where: { id: row.id }, data: { status: 'REJECTED', rejectedAt: tools.now, rejectedById: context.actorId, rejectReason: reason, version: { increment: 1 }, updatedAt: tools.now } })
       tools.audit({ action: 'purchasing.askToBuy.rejected', recordType: 'PurchaseRequest', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: row.status }, after: { status: 'REJECTED' }, reason })
       tools.emit({ type: 'purchase_requests.status_changed', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { purchaseRequestId: row.id, siteId: row.siteId, from: 'OPEN', to: 'REJECTED', purchaseOrderId: null, requestedById: row.requestedById } })
@@ -420,7 +420,7 @@ export async function getAsked(caller: CommandCaller, requestId: string) {
   const context = officeContextOf(caller)
   return caller.withClient(async (db) => {
     const row = isUuid(requestId) ? await db.purchaseRequest.findUnique({ where: { id: requestId }, select: ASKED_COLUMNS }) : null
-    if (!row || !sees(context, row)) throw new NotFoundError('Request not found.')
+    if (!row || !sees(context, row)) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
     const [view] = await viewsOf(db, [row], context)
     const task = row.approvalTaskId
       ? await db.approvalTask.findUnique({ where: { id: row.approvalTaskId }, select: { id: true, status: true, approverRoleId: true, approverUserId: true, requestedAt: true, dueAt: true, decidedAt: true, decidedById: true } })
@@ -452,7 +452,7 @@ export async function askOptions(caller: CommandCaller, query: { readonly siteId
       can(actor, PURCHASING_REQUESTS_ASK, { companyId: site.companyId, siteId: site.id }),
     )
     const site = (query.siteId ? sites.find((entry) => entry.id === query.siteId) : sites[0]) ?? null
-    if (query.siteId && !site) throw new NotFoundError('Site not found.')
+    if (query.siteId && !site) throw new NotFoundError('Site not found.', 'La sede non si trova.')
     const q = query.q?.toLowerCase()
     const materials = site
       ? await db.item.findMany({
@@ -493,15 +493,15 @@ export async function nameMaterial(caller: CommandCaller, requestId: string, bod
   const context = officeContextOf(caller)
   const { result } = await command(caller, { name: 'purchasing.askToBuyName', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const { tx } = tools
-    if (!isUuid(requestId)) throw new NotFoundError('Request not found.')
+    if (!isUuid(requestId)) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
     await tx.$queryRaw`SELECT 1 FROM "PurchaseRequest" WHERE id = ${requestId}::uuid FOR UPDATE`
     const row = await tx.purchaseRequest.findUnique({ where: { id: requestId }, select: ASKED_COLUMNS })
-    if (!row || !sees(context, row)) throw new NotFoundError('Request not found.')
-    if (!isBuyer(context, row)) throw new ForbiddenError('Naming the material is the buyer’s.')
-    if (row.status !== 'OPEN' || row.version !== body.version) throw new ConflictError('This request changed since it was read: read it again.')
-    if (row.itemId !== null) throw new ConflictError('This request names its material already.')
+    if (!row || !sees(context, row)) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
+    if (!isBuyer(context, row)) throw new ForbiddenError('Naming the material is the buyer’s.', 'Il materiale lo sceglie l’ufficio acquisti.')
+    if (row.status !== 'OPEN' || row.version !== body.version) throw new ConflictError('This request changed since it was read: read it again.', 'Questa richiesta è cambiata nel frattempo: rileggila.')
+    if (row.itemId !== null) throw new ConflictError('This request names its material already.', 'Questa richiesta ha già il suo materiale.')
     const quantity = body.quantity === undefined ? row.quantity.toFixed(QUANTITY_SCALE) : quantityOf(body.quantity)
-    if (quantity === null) throw new ValidationError('A quantity above 0, with at most four decimals.', [{ path: 'body/quantity', message: 'Above 0.' }])
+    if (quantity === null) throw new ValidationError('A quantity above 0, with at most four decimals.', [{ path: 'body/quantity', ...inWords('Above 0.', 'Sopra 0.') }], 'Una quantità sopra 0, con al massimo quattro decimali.')
     await checkMaterial(tools, row, body)
     await tx.purchaseRequest.update({ where: { id: row.id }, data: { itemId: body.itemId, itemColourId: body.itemColourId ?? null, quantity, uom: body.uom, version: { increment: 1 }, updatedAt: tools.now } })
     tools.audit({ action: 'purchasing.askToBuy.named', recordType: 'PurchaseRequest', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { itemId: null, quantity: row.quantity.toFixed(QUANTITY_SCALE), uom: row.uom }, after: { itemId: body.itemId, itemColourId: body.itemColourId ?? null, quantity, uom: body.uom } })

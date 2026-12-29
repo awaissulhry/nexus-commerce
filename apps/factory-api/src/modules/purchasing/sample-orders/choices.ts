@@ -25,7 +25,7 @@ const LIMIT = { suppliers: 500, styles: 500, materials: 1000 } as const
 export async function sampleChoices(caller: CommandCaller, query: { readonly companyId: string }) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
-  if (!can(actor, PURCHASING_MANAGE, { companyId: query.companyId })) throw new ForbiddenError('Drafting a sample order needs the right to manage purchase orders of this company.')
+  if (!can(actor, PURCHASING_MANAGE, { companyId: query.companyId })) throw new ForbiddenError('Drafting a sample order needs the right to manage purchase orders of this company.', 'Per preparare un ordine di campioni ti serve il diritto di gestire gli ordini d’acquisto di questa società.')
   const partyScope = scopeWhere(actor, PURCHASING_MANAGE, { company: { field: 'companyId', nullable: true }, party: 'id' }) as Prisma.PartyWhereInput
   return caller.withClient(async (client) => {
     const sites = (await client.site.findMany({ where: { companyId: query.companyId, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, code: true, name: true } })).filter((site) =>

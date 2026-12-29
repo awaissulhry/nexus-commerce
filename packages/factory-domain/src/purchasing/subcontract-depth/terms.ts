@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { businessDate, type BusinessDate } from '../../core/time'
 
 /**
@@ -110,9 +110,9 @@ const oneLine = (value: string): boolean => !/[\r\n]/.test(value)
 /** A draft's title and days (path `body/…`). */
 export function draftProblems(input: { readonly title?: string | undefined; readonly validFrom?: BusinessDate | undefined; readonly validUntil?: BusinessDate | null | undefined }): Issue[] {
   const problems: Issue[] = []
-  if (input.title !== undefined && (!words(input.title, TITLE_MAX) || !oneLine(input.title))) problems.push({ path: 'body/title', message: `The title is one line of 1 to ${TITLE_MAX} characters.` })
+  if (input.title !== undefined && (!words(input.title, TITLE_MAX) || !oneLine(input.title))) problems.push({ path: 'body/title', ...inWords(`The title is one line of 1 to ${TITLE_MAX} characters.`, `Il titolo è una riga da 1 a ${TITLE_MAX} caratteri.`) })
   if (input.validFrom !== undefined && input.validUntil !== undefined && input.validUntil !== null && input.validUntil < input.validFrom) {
-    problems.push({ path: 'body/validUntil', message: 'The terms cover until a day not before their first day.' })
+    problems.push({ path: 'body/validUntil', ...inWords('The terms cover until a day not before their first day.', 'Le condizioni non finiscono prima di cominciare.') })
   }
   return problems
 }
@@ -134,24 +134,24 @@ export function signProblems(agreement: AgreementFacts, signedAt: Date, facts: S
   const held = draftHeld(agreement)
   if (held) return [{ path: 'body/version', message: held }]
   const problems: Issue[] = []
-  if (signedAt.getTime() > now.getTime()) problems.push({ path: 'body/signedAt', message: 'The terms were signed now or before, not later.' })
+  if (signedAt.getTime() > now.getTime()) problems.push({ path: 'body/signedAt', ...inWords('The terms were signed now or before, not later.', 'Le condizioni sono firmate oggi o prima, non dopo.') })
   const file = facts.file
-  if (!file) problems.push({ path: 'body/termsFileId', message: 'Attach the signed terms (a file of this revision or of the workshop) first.' })
-  else if (file.status !== 'AVAILABLE') problems.push({ path: 'body/termsFileId', message: 'The signed file is not available yet: finish its upload first.' })
-  else if (file.companyId !== null && file.companyId !== facts.companyId) problems.push({ path: 'body/termsFileId', message: 'The signed file belongs to another company.' })
+  if (!file) problems.push({ path: 'body/termsFileId', ...inWords('Attach the signed terms (a file of this revision or of the workshop) first.', 'Prima allega le condizioni firmate.') })
+  else if (file.status !== 'AVAILABLE') problems.push({ path: 'body/termsFileId', ...inWords('The signed file is not available yet: finish its upload first.', 'Il file firmato non è ancora pronto: prima finisci di caricarlo.') })
+  else if (file.companyId !== null && file.companyId !== facts.companyId) problems.push({ path: 'body/termsFileId', ...inWords('The signed file belongs to another company.', 'Il file firmato è di un’altra società.') })
   else if (!((file.recordType === 'SubcontractAgreement' && file.recordId === agreement.id) || (file.recordType === 'Party' && file.recordId === facts.partyId))) {
-    problems.push({ path: 'body/termsFileId', message: 'The signed file is a file of this revision or of its workshop.' })
+    problems.push({ path: 'body/termsFileId', ...inWords('The signed file is a file of this revision or of its workshop.', 'Il file firmato è di queste condizioni o del loro laboratorio.') })
   }
   return problems
 }
 
 /** Why the signed revision may not end at `endedAt` with `reason` (now `now`). */
 export function terminateProblems(agreement: AgreementFacts, endedAt: Date, reason: string, now: Date): Issue[] {
-  if (agreement.status !== 'SIGNED') return [{ path: 'body/version', message: `Revision ${agreement.revision} is ${agreement.status.toLowerCase()}: only the signed revision in force is ended.` }]
+  if (agreement.status !== 'SIGNED') return [{ path: 'body/version', ...inWords(`Revision ${agreement.revision} is ${agreement.status.toLowerCase()}: only the signed revision in force is ended.`, `Queste condizioni (${agreement.revision}) non sono in vigore: finiscono solo quelle firmate e in vigore.`) }]
   const problems: Issue[] = []
-  if (!words(reason, REASON_MAX)) problems.push({ path: 'body/reason', message: `Say why the terms end (1 to ${REASON_MAX} characters).` })
-  if (endedAt.getTime() > now.getTime()) problems.push({ path: 'body/endedAt', message: 'The terms ended now or before, not later.' })
-  if (agreement.signedAt && endedAt.getTime() < agreement.signedAt.getTime()) problems.push({ path: 'body/endedAt', message: 'The terms end after they were signed.' })
+  if (!words(reason, REASON_MAX)) problems.push({ path: 'body/reason', ...inWords(`Say why the terms end (1 to ${REASON_MAX} characters).`, `Scrivi perché le condizioni finiscono (da 1 a ${REASON_MAX} caratteri).`) })
+  if (endedAt.getTime() > now.getTime()) problems.push({ path: 'body/endedAt', ...inWords('The terms ended now or before, not later.', 'Le condizioni sono finite oggi o prima, non dopo.') })
+  if (agreement.signedAt && endedAt.getTime() < agreement.signedAt.getTime()) problems.push({ path: 'body/endedAt', ...inWords('The terms end after they were signed.', 'Le condizioni finiscono dopo la firma.') })
   return problems
 }
 

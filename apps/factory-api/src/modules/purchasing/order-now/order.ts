@@ -1,4 +1,4 @@
-import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { refuseWhatStands } from '@nexus/factory-domain/core/take-back'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -154,7 +154,7 @@ export async function sentByChat(db: Reader, orderIds: readonly string[]): Promi
 export async function orderChat(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId, PURCHASING_SEND)
   return caller.withClient(async (db) => {
-    if (order.status !== 'SENT' || !(await sentByChat(db, [order.id])).has(order.id)) throw new InvalidStateError(`Order ${order.number} does not wait in a chat.`)
+    if (order.status !== 'SENT' || !(await sentByChat(db, [order.id])).has(order.id)) throw new InvalidStateError(`Order ${order.number} does not wait in a chat.`, `L’ordine ${order.number} non aspetta in una chat.`)
     return chatOf(db, order)
   })
 }
@@ -201,22 +201,22 @@ export async function orderNow(caller: CommandCaller, body: OrderNowBody, idempo
   const { result } = await command(caller, { name: 'purchasing.orderNow', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     const today = await companyDay(tx, body.companyId, tools.now)
-    if (body.needDate < today) throw new ValidationError('The day it is needed is past: pick today or later.', [{ path: 'body/needDate', message: 'Today or later.' }])
+    if (body.needDate < today) throw new ValidationError('The day it is needed is past: pick today or later.', [{ path: 'body/needDate', ...inWords('Today or later.', 'Oggi o un giorno dopo.') }], 'Il giorno in cui serve è passato: scegli oggi o un giorno dopo.')
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: SITE_COLUMNS })
-    if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.')
-    if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.')
+    if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.', 'La sede non si trova.')
+    if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.', 'La sede è archiviata: lì non si consegna niente.')
     const wrongContact = await contactProblems(tools, body.supplierId, body.contactId)
     if (wrongContact.length > 0) throw new ValidationError(wrongContact[0]!.message, wrongContact)
 
     // ---- the things of the list, at the versions the person read ----
     const listed = body.lines.flatMap((line, index) => (line.request ? [{ ...line.request, supplierId: body.supplierId, index }] : []))
     body.lines.forEach((line, index) => {
-      if (!line.request && !line.itemId) throw new ValidationError('Name the thing to order.', [{ path: `body/lines/${index}/itemId`, message: 'Required.' }])
+      if (!line.request && !line.itemId) throw new ValidationError('Name the thing to order.', [{ path: `body/lines/${index}/itemId`, message: 'Required.' }], 'Scegli la cosa da ordinare.')
     })
     const byHand = body.lines.flatMap((line) => (line.request ? [] : [{ siteId: body.siteId, itemId: line.itemId!, itemColourId: line.itemColourId ?? null }]))
     await lockRequests(tools, context.tenantId, listed, byHand)
     const built = listed.length === 0 ? [] : await resolveRequests(tx, actorOf(context), { requests: listed }, oneDay(today))
-    if (built.some((entry) => entry.companyId !== body.companyId || entry.siteId !== body.siteId)) throw new ValidationError('One order goes to one site: order the things of the other site from there.', [{ path: 'body/siteId', message: 'Not the site of every thing.' }])
+    if (built.some((entry) => entry.companyId !== body.companyId || entry.siteId !== body.siteId)) throw new ValidationError('One order goes to one site: order the things of the other site from there.', [{ path: 'body/siteId', ...inWords('Not the site of every thing.', 'Non è la sede di tutte le cose.') }], 'Un ordine va a una sola sede: ordina dall’altra sede le cose che servono lì.')
     assertMayBuy(context, listed, built)
     const passed = await passDraftHolds(tools, context, built.map((entry, at) => ({ built: entry, path: `body/lines/${listed[at]!.index}` })), body.override, [], await justOrdered(tools, context, byHand))
 
@@ -268,10 +268,10 @@ export async function goNow(caller: CommandCaller, orderId: string, body: { read
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, PURCHASING_SEND)
   return onOrder(caller, order, { name: 'purchasing.goNow', idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {
-    if (current.status !== 'DRAFT') throw new InvalidStateError(`${current.number} is no draft any more: read it again.`)
+    if (current.status !== 'DRAFT') throw new InvalidStateError(`${current.number} is no draft any more: read it again.`, `${current.number} non è più una bozza: rileggilo.`)
     // An order written for goods that are here goes as that and as nothing else; no other order does.
     if (body.how !== GOODS_ARE_HERE) await refuseAsNewOrder(tools.tx, current)
-    else if ((await goodsHereOf(tools.tx, current.id)).length === 0) throw new InvalidStateError(`The goods of ${current.number} are not here: send it to the supplier.`)
+    else if ((await goodsHereOf(tools.tx, current.id)).length === 0) throw new InvalidStateError(`The goods of ${current.number} are not here: send it to the supplier.`, `La merce di ${current.number} non è qui: manda l’ordine al fornitore.`)
     return letItGo(tools, context, current.id, body.how, body.override)
   })
 }

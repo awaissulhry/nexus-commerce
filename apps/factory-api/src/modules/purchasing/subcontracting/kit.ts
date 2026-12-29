@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PURCHASING_SUBCONTRACT_KIT } from '@nexus/factory-domain/purchasing/subcontracting/permissions'
@@ -47,7 +47,7 @@ import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
  *            PLANNED again; the order goes back to ISSUED when nothing else is out.
  */
 
-const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The kit cannot go out as it stands.', problems)
+const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The kit cannot go out as it stands.', problems, problems.length === 1 ? undefined : 'Il kit così non può uscire.')
 
 export interface SendLine {
   readonly lineId: string
@@ -77,9 +77,9 @@ export interface SendAnswer {
 /** A location of the order's site the kit leaves from (not a workshop's: that is a move between workshops). */
 async function fromLocation(tools: CommandTools, order: OrderRow, locationId: string, path: string) {
   const location = await readLocationRow(tools.tx, locationId)
-  if (!location || location.siteId !== order.siteId) throw refuse([{ path, message: 'Not a location of the order’s site.' }])
-  if (location.status !== 'ACTIVE') throw refuse([{ path, message: `Location ${location.code} is archived.` }])
-  if (location.kind === 'SUBCONTRACTOR') throw refuse([{ path, message: `Location ${location.code} is a workshop's: the kit leaves from one of our places.` }])
+  if (!location || location.siteId !== order.siteId) throw refuse([{ path, ...inWords('Not a location of the order’s site.', 'Questo posto non è della sede dell’ordine.') }])
+  if (location.status !== 'ACTIVE') throw refuse([{ path, ...inWords(`Location ${location.code} is archived.`, `Il posto ${location.code} è archiviato.`) }])
+  if (location.kind === 'SUBCONTRACTOR') throw refuse([{ path, ...inWords(`Location ${location.code} is a workshop's: the kit leaves from one of our places.`, `Il posto ${location.code} è di un laboratorio: il kit parte da un posto nostro.`) }])
   return location
 }
 
@@ -87,7 +87,7 @@ async function fromLocation(tools: CommandTools, order: OrderRow, locationId: st
 export async function sendKit(files: FilesRuntime, caller: CommandCaller, orderId: string, input: SendInput, idempotencyKey?: string, onPdfError?: (error: unknown) => void): Promise<SendAnswer> {
   const { context, order: seen } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_KIT)
   if (input.ddt && !can(actorOf(context), SHIPPING_DDT_ISSUE, { companyId: seen.companyId, siteId: seen.siteId })) {
-    throw new ForbiddenError("Issuing the kit's DDT needs the permission to issue DDTs; send without one, or ask the warehouse.")
+    throw new ForbiddenError("Issuing the kit's DDT needs the permission to issue DDTs; send without one, or ask the warehouse.", 'Per il DDT del kit ti serve il diritto di fare DDT: manda senza, o chiedi al magazzino.')
   }
   return sendKitAs(files, { caller, printer: caller }, seen, input, idempotencyKey, onPdfError)
 }
@@ -108,7 +108,7 @@ export async function sendKitAs(
 ): Promise<SendAnswer> {
   const { caller } = callers
   const orderId = seen.id
-  if (input.lines.length === 0 && input.pieces.length === 0 && input.bundles.length === 0) throw refuse([{ path: 'body/lines', message: 'Name the kit lines, pieces or bundles that go out.' }])
+  if (input.lines.length === 0 && input.pieces.length === 0 && input.bundles.length === 0) throw refuse([{ path: 'body/lines', ...inWords('Name the kit lines, pieces or bundles that go out.', 'Scegli le righe del kit, i pezzi o i fasci che escono.') }])
   const company = input.ddt ? await companyLegalOf(caller, seen.companyId) : null
   const { result } = await command(
     caller,
@@ -125,10 +125,10 @@ export async function sendKitAs(
       for (const [index, line] of input.lines.entries()) {
         const at = `body/lines/${index}`
         const row = kit.find((entry) => entry.id === line.lineId)
-        if (!row) throw refuse([{ path: `${at}/lineId`, message: 'Not a kit line of this order.' }])
-        if (seenLines.has(row.id)) throw refuse([{ path: `${at}/lineId`, message: `Kit line ${row.seq} is named twice.` }])
+        if (!row) throw refuse([{ path: `${at}/lineId`, ...inWords('Not a kit line of this order.', 'Questa riga del kit non è di questo ordine.') }])
+        if (seenLines.has(row.id)) throw refuse([{ path: `${at}/lineId`, ...inWords(`Kit line ${row.seq} is named twice.`, `La riga ${row.seq} del kit c’è due volte.`) }])
         seenLines.add(row.id)
-        if (row.status !== 'PLANNED') throw new InvalidStateError(`Kit line ${row.seq} is ${row.status.toLowerCase()}; only a planned line goes out.`)
+        if (row.status !== 'PLANNED') throw new InvalidStateError(`Kit line ${row.seq} is ${row.status.toLowerCase()}; only a planned line goes out.`, `La riga ${row.seq} del kit è già uscita o annullata: esce solo una riga ancora da mandare.`)
         const from = await fromLocation(tools, order, line.fromLocationId, `${at}/fromLocationId`)
         const lotId = line.lotId !== undefined ? line.lotId : row.lotId
         const goods = await kitGoods(
@@ -137,15 +137,15 @@ export async function sendKitAs(
           { itemId: row.itemId, itemColourId: row.itemColourId, lotId, hideId: line.hideId !== undefined ? line.hideId : lotId === row.lotId ? row.hideId : null, quantity: line.quantity ?? quantityText(row.quantity), uom: line.uom ?? row.uom },
           at,
         )
-        if (goods.item.tracking !== 'NONE' && goods.lotId === null) throw refuse([{ path: `${at}/lotId`, message: `${goods.item.code} is tracked by ${goods.item.tracking.toLowerCase()}: name the lot that goes out.` }])
-        if (goods.item.tracking === 'HIDE' && goods.hideId === null) throw refuse([{ path: `${at}/hideId`, message: `${goods.item.code} is tracked by the hide: name the hide that goes out.` }])
+        if (goods.item.tracking !== 'NONE' && goods.lotId === null) throw refuse([{ path: `${at}/lotId`, ...inWords(`${goods.item.code} is tracked by ${goods.item.tracking.toLowerCase()}: name the lot that goes out.`, `${goods.item.code} si segue per ${goods.item.tracking === 'HIDE' ? 'pelle' : 'lotto'}: scegli il lotto che esce.`) }])
+        if (goods.item.tracking === 'HIDE' && goods.hideId === null) throw refuse([{ path: `${at}/hideId`, ...inWords(`${goods.item.code} is tracked by the hide: name the hide that goes out.`, `${goods.item.code} si segue pelle per pelle: scegli la pelle che esce.`) }])
         await assertOwnGoods(tools.tx, order, goods.lotId, at)
         // Held by Quality now, also when the list was read before the hold: the lot, the hide, or a hold place for goods without a lot.
         const held = await heldByQualityHolds(tools.tx, { lotIds: [goods.lotId], hideIds: [goods.hideId], placeIds: goods.lotId ? [] : [from.id] })
-        if (held.holds({ lotId: goods.lotId, hideId: goods.hideId, locationId: from.id })) throw refuse([{ path: `${at}/${goods.lotId ? 'lotId' : 'fromLocationId'}`, message: `${goods.item.code} is on hold there: Quality releases it before it goes to a workshop.` }])
+        if (held.holds({ lotId: goods.lotId, hideId: goods.hideId, locationId: from.id })) throw refuse([{ path: `${at}/${goods.lotId ? 'lotId' : 'fromLocationId'}`, ...inWords(`${goods.item.code} is on hold there: Quality releases it before it goes to a workshop.`, `${goods.item.code} lì è fermo: prima di andare a un laboratorio lo libera la Qualità.`) }])
         if (goods.lotId) {
           const lot = await tools.tx.lot.findUnique({ where: { id: goods.lotId }, select: { code: true, qualityStatus: true } })
-          if (lot && lot.qualityStatus !== 'RELEASED') throw refuse([{ path: `${at}/lotId`, message: `Lot ${lot.code} is ${lot.qualityStatus.toLowerCase()}; only a released lot goes to a workshop.` }])
+          if (lot && lot.qualityStatus !== 'RELEASED') throw refuse([{ path: `${at}/lotId`, ...inWords(`Lot ${lot.code} is ${lot.qualityStatus.toLowerCase()}; only a released lot goes to a workshop.`, `Il lotto ${lot.code} non è ancora liberato dalla Qualità: a un laboratorio va solo un lotto liberato.`) }])
         }
         await tools.tx.subcontractKitLine.update({
           where: { id: row.id },
@@ -189,9 +189,9 @@ export async function sendKitAs(
       const bundles = []
       for (const [index, entry] of input.bundles.entries()) {
         const bundle = isUuid(entry.bundleId) ? await tools.tx.bundle.findUnique({ where: { id: entry.bundleId }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, quantity: true, part: true, status: true } }) : null
-        if (!bundle || bundle.workOrderId !== order.workOrderId) throw refuse([{ path: `body/bundles/${index}/bundleId`, message: 'Not a bundle of the order’s work order.' }])
-        if (bundle.status !== 'ACTIVE') throw refuse([{ path: `body/bundles/${index}/bundleId`, message: `Bundle ${bundle.code} is void.` }])
-        if (seenBundles.has(bundle.id)) throw refuse([{ path: `body/bundles/${index}/bundleId`, message: `Bundle ${bundle.code} is named twice.` }])
+        if (!bundle || bundle.workOrderId !== order.workOrderId) throw refuse([{ path: `body/bundles/${index}/bundleId`, ...inWords('Not a bundle of the order’s work order.', 'Questo fascio non è dell’ordine di lavoro di questo ordine.') }])
+        if (bundle.status !== 'ACTIVE') throw refuse([{ path: `body/bundles/${index}/bundleId`, ...inWords(`Bundle ${bundle.code} is void.`, `Il fascio ${bundle.code} non vale più.`) }])
+        if (seenBundles.has(bundle.id)) throw refuse([{ path: `body/bundles/${index}/bundleId`, ...inWords(`Bundle ${bundle.code} is named twice.`, `Il fascio ${bundle.code} c’è due volte.`) }])
         seenBundles.add(bundle.id)
         bundles.push(bundle)
       }
@@ -202,8 +202,8 @@ export async function sendKitAs(
       const out = new Map<string, number>()
       if (input.pieces.length > 0) {
         for (const [index, entry] of input.pieces.entries()) {
-          if (!operations.some((row) => row.id === entry.operationId)) throw refuse([{ path: `body/pieces/${index}/operationId`, message: 'Not an operation of this order.' }])
-          if (out.has(entry.operationId)) throw refuse([{ path: `body/pieces/${index}/operationId`, message: 'This operation is named twice.' }])
+          if (!operations.some((row) => row.id === entry.operationId)) throw refuse([{ path: `body/pieces/${index}/operationId`, ...inWords('Not an operation of this order.', 'Questa operazione non è di questo ordine.') }])
+          if (out.has(entry.operationId)) throw refuse([{ path: `body/pieces/${index}/operationId`, ...inWords('This operation is named twice.', 'Questa operazione c’è due volte.') }])
           out.set(entry.operationId, entry.pieces)
         }
       } else {
@@ -217,7 +217,7 @@ export async function sendKitAs(
         const pieces = out.get(operation.id)
         if (pieces === undefined) continue
         const problems = sentProblems(operation, pieces)
-        if (problems.length > 0) throw refuse(problems.map((problem) => ({ path: input.pieces.length > 0 ? `body/pieces/${input.pieces.findIndex((entry) => entry.operationId === operation.id)}/pieces` : 'body/bundles', message: `Line ${operation.seq}: ${problem.message}` })))
+        if (problems.length > 0) throw refuse(problems.map((problem) => ({ path: input.pieces.length > 0 ? `body/pieces/${input.pieces.findIndex((entry) => entry.operationId === operation.id)}/pieces` : 'body/bundles', ...inWords(`Line ${operation.seq}: ${problem.message}`, `Riga ${operation.seq}: ${problem.words?.it ?? problem.message}`) })))
         await tools.tx.subcontractOperation.update({ where: { id: operation.id }, data: { piecesSent: operation.piecesSent + pieces, version: { increment: 1 } }, select: { id: true } })
       }
 
@@ -256,7 +256,7 @@ export async function sendKitAs(
           }
         })
         const otherGoods = [...bundleGoods, ...(input.ddt.otherGoods ?? [])]
-        if (otherGoods.length > MAX_OTHER_GOODS) throw refuse([{ path: 'body/bundles', message: `A DDT lists at most ${MAX_OTHER_GOODS} typed lines; send the bundles in more than one DDT.` }])
+        if (otherGoods.length > MAX_OTHER_GOODS) throw refuse([{ path: 'body/bundles', ...inWords(`A DDT lists at most ${MAX_OTHER_GOODS} typed lines; send the bundles in more than one DDT.`, `Un DDT ha al massimo ${MAX_OTHER_GOODS} righe scritte a mano: manda i fasci con più DDT.`) }])
         const issued = await issueSourceDdtInCommand(tools, company, { type: 'SubcontractOrder', id: orderId }, { ...input.ddt, lineIds: lines.map(({ row }) => row.id), otherGoods })
         ddt = { id: issued.ddtId, number: issued.number }
       }
@@ -286,16 +286,16 @@ export async function returnKitLine(caller: CommandCaller, orderId: string, line
     async (tools) => {
       const order = (await readOrder(tools.tx, orderId))!
       const line = isUuid(lineId) ? await tools.tx.subcontractKitLine.findUnique({ where: { id: lineId }, select: KIT_COLUMNS }) : null
-      if (!line || line.subcontractOrderId !== orderId) throw new NotFoundError('Kit line not found on this order.')
-      if (line.status !== 'SENT' || !line.moveId) throw new InvalidStateError(`Kit line ${line.seq} is ${line.status.toLowerCase()}; only a sent line comes back unsent.`)
+      if (!line || line.subcontractOrderId !== orderId) throw new NotFoundError('Kit line not found on this order.', 'In questo ordine questa riga del kit non c’è.')
+      if (line.status !== 'SENT' || !line.moveId) throw new InvalidStateError(`Kit line ${line.seq} is ${line.status.toLowerCase()}; only a sent line comes back unsent.`, `La riga ${line.seq} del kit non è uscita: si annulla solo l’invio di una riga uscita.`)
       // B-W2b-176 hook (../portal-jobs/acts.ts): a line the workshop confirmed it received has left.
       await assertNotReceivedInCommand(tools, line)
       if (line.ddtId) {
         const ddt = await tools.tx.ddt.findUnique({ where: { id: line.ddtId }, select: { number: true, cancellations: { select: { id: true }, take: 1 } } })
-        if (ddt && ddt.cancellations.length === 0) throw new InvalidStateError(`DDT ${ddt.number} is live for kit line ${line.seq}: the goods travelled with it. Cancel the DDT first when they never left.`)
+        if (ddt && ddt.cancellations.length === 0) throw new InvalidStateError(`DDT ${ddt.number} is live for kit line ${line.seq}: the goods travelled with it. Cancel the DDT first when they never left.`, `Per la riga ${line.seq} del kit vale il DDT ${ddt.number}: la merce ha viaggiato con lui. Se non è mai partita, prima annulla il DDT.`)
       }
       const move = await tools.tx.stockMove.findUnique({ where: { id: line.moveId }, select: { reason: true, itemId: true, itemColourId: true, lotId: true, hideId: true, fromLocationId: true, toLocationId: true, baseQuantity: true, quantity: true, uom: true } })
-      if (!move) throw new NotFoundError('The kit line’s move was not found.')
+      if (!move) throw new NotFoundError('The kit line’s move was not found.', 'Il movimento della riga del kit non si trova.')
       const [reversal] = await postMoves(
         tools,
         [

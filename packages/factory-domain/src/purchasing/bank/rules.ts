@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { cleanNote, cleanText } from '../../parties/rules'
 
 /**
@@ -108,13 +108,13 @@ export function planProposal(input: ProposalInput): { readonly ok: true; readonl
   const ibanWrong = ibanProblem(iban)
   if (ibanWrong) issues.push({ path: 'body/iban', message: ibanWrong })
   const holder = cleanText(input.holder)
-  if (holder === null || holder.length > BANK_LIMITS.holder) issues.push({ path: 'body/holder', message: `The account holder as the bank knows it, in one line of 1 to ${BANK_LIMITS.holder} characters.` })
+  if (holder === null || holder.length > BANK_LIMITS.holder) issues.push({ path: 'body/holder', ...inWords(`The account holder as the bank knows it, in one line of 1 to ${BANK_LIMITS.holder} characters.`, `L’intestatario del conto come lo conosce la banca, in una riga da 1 a ${BANK_LIMITS.holder} caratteri.`) })
   const bankName = cleanText(input.bankName ?? null)
-  if (bankName !== null && bankName.length > BANK_LIMITS.bankName) issues.push({ path: 'body/bankName', message: `The bank's name in at most ${BANK_LIMITS.bankName} characters.` })
+  if (bankName !== null && bankName.length > BANK_LIMITS.bankName) issues.push({ path: 'body/bankName', ...inWords(`The bank's name in at most ${BANK_LIMITS.bankName} characters.`, `Il nome della banca, in al massimo ${BANK_LIMITS.bankName} caratteri.`) })
   const bic = input.bic ? input.bic.replace(/\s/g, '').toUpperCase() : null
-  if (bic !== null && !BIC.test(bic)) issues.push({ path: 'body/bic', message: 'A BIC is 8 or 11 letters and digits (bank, country, place, branch).' })
+  if (bic !== null && !BIC.test(bic)) issues.push({ path: 'body/bic', ...inWords('A BIC is 8 or 11 letters and digits (bank, country, place, branch).', 'Un BIC ha 8 o 11 lettere e cifre.') })
   const currency = (input.currency ?? 'EUR').trim().toUpperCase()
-  if (!CURRENCY.test(currency)) issues.push({ path: 'body/currency', message: 'The currency as its ISO 4217 code (EUR).' })
+  if (!CURRENCY.test(currency)) issues.push({ path: 'body/currency', ...inWords('The currency as its ISO 4217 code (EUR).', 'La valuta con il suo codice (EUR).') })
   if (issues.length > 0) return { ok: false, issues }
   return { ok: true, proposal: { iban, holder: holder!, bankName, bic, currency } }
 }
@@ -256,14 +256,14 @@ export function checkProblems(account: AccountFacts, byId: string): Issue[] {
 /** Why it is refused: 1 to 2000 characters, kept as written (lines included). */
 export function refuseReasonOf(value: string | null | undefined): { readonly reason: string } | { readonly issue: Issue } {
   const reason = cleanNote(value ?? null)
-  if (reason === null || reason.length > BANK_LIMITS.refuseReason) return { issue: { path: 'body/reason', message: `Why it is refused, in 1 to ${BANK_LIMITS.refuseReason} characters.` } }
+  if (reason === null || reason.length > BANK_LIMITS.refuseReason) return { issue: { path: 'body/reason', ...inWords(`Why it is refused, in 1 to ${BANK_LIMITS.refuseReason} characters.`, `Scrivi perché lo rifiuti, da 1 a ${BANK_LIMITS.refuseReason} caratteri.`) } }
   return { reason }
 }
 
 /** Why an ACTIVE account is retired: one line of at most 500 characters ("account closed"). */
 export function retireReasonOf(value: string | null | undefined): { readonly reason: string } | { readonly issue: Issue } {
   const reason = cleanText(value ?? null)
-  if (reason === null || reason.length > BANK_LIMITS.retireReason) return { issue: { path: 'body/reason', message: `Why it is retired, in one line of 1 to ${BANK_LIMITS.retireReason} characters.` } }
+  if (reason === null || reason.length > BANK_LIMITS.retireReason) return { issue: { path: 'body/reason', ...inWords(`Why it is retired, in one line of 1 to ${BANK_LIMITS.retireReason} characters.`, `Scrivi perché non si usa più, in una riga da 1 a ${BANK_LIMITS.retireReason} caratteri.`) } }
   return { reason }
 }
 
