@@ -1,10 +1,13 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { use } from 'react'
 import { usePortalFrame } from '../../../../../../portal/shell/frame'
 import { NotInAccessHere } from '../../../../../../portal/supplier/orders/parts'
-import { SupplierOrderPage } from '../../../../../../portal/supplier/orders/OrderPage'
-import { CustomerOrderPage } from '../../../../../../portal/customer/orders/OrderPage'
+
+// One address for two kinds of people: each gets the program of their own page (the server draws it, and names its files in the page).
+const SupplierOrderPage = dynamic(() => import('../../../../../../portal/supplier/orders/OrderPage').then((module) => module.SupplierOrderPage))
+const CustomerOrderPage = dynamic(() => import('../../../../../../portal/customer/orders/OrderPage').then((module) => module.CustomerOrderPage))
 
 /**
  * `/p/<party code>/orders/<id>?tab=…` — one order: a supplier's purchase order (B-W2b-179); a customer's order is B-W2b-191's

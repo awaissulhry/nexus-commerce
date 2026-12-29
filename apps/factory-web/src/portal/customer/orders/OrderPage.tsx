@@ -3,6 +3,7 @@
 import { hrefOf as packagesHrefOf, readsPackages } from '../packages/model'
 import { createElement, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchRequestsOpen } from '../requests/api' // gh-s1-words (E11): the outside uploads' gate
+import dynamic from 'next/dynamic'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { failureWords } from '@nexus/factory-domain/payments/online/rules'
@@ -101,7 +102,7 @@ import {
   type CancelDraft,
   type ReconfirmDecision,
 } from './model'
-import { Closed } from './OrdersPage'
+import { Closed } from './Closed'
 import { OrderRecordView, type OrderDialog, type OrderRecordViewModel } from './view/OrderRecordView'
 // ---- F-PR-12a: the order's production (B-PR-18) on the Overview (was Status & progress), part 1
 import { fetchProductionOrder } from '../production/api'
@@ -145,7 +146,8 @@ import { OwnColumnsWindow } from '../../../lib/order-lines/own-columns/OwnColumn
 import type { OwnColumn, OwnColumnKind } from '../../../lib/order-lines/schema'
 // Session 2 PR 4: the Lines tab on THE grid; what is typed there is the page's, so another tab does not lose it.
 import type { Typed } from '../../../lib/lines-grid/order/typed'
-import { PortalLines } from './lines/PortalLines'
+import { useLater } from '../../../lib/ahead/use-later'
+import { Loading } from './view/parts'
 // ---- end owb-po6.1
 // ---- owr-s2-19 step 2 ("Open big"): a line's design file in the ONE file viewer (S1's: called, never copied)
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
@@ -194,6 +196,10 @@ import { useReportProblem } from '../production/problem/useReportProblem'
 import { useProductionPageWords } from '../production/words'
 import { pageDayOf } from '../../../lib/i18n/clock'
 // ---- end F-PR-24
+
+/** The Lines tab's table is the largest program of this page; whoever opens an order from a mail begins on its Overview. */
+const bringLines = () => import('./lines/PortalLines').then((module) => module.PortalLines)
+const PortalLines = dynamic(bringLines, { loading: () => createElement(Loading, { rows: 4 }) })
 
 /**
  * `/p/<party>/orders/<id>?tab=overview|lines|shipments|files&line=` for a customer (B-W2b-191; design portal.customer.orders rec
@@ -1053,6 +1059,7 @@ function OrderContainer({ id }: { id: string }) {
       .catch((error: unknown) => setNotice({ tone: 'danger', key: isApiError(error) && error.kind === 'conflict' ? 'shipments.copyLinkTooMany' : isApiError(error) && error.kind === 'forbidden' ? 'shipments.copyLinkHidden' : 'shipments.copyLinkFailed' }))
   }
 
+  useLater(bringLines)
   // ── the Lines tab's own (Session 2 PR 4): lines/PortalLines.tsx ────────────────────────────────────────────────────────
   const claimT = useClaimWords() // owr-s2-33 (W-14f): the ONE claim window's words
   // owr-s2-31 (look M-40; P/rec.js waitingOf): the frame's open tasks of THIS order (its own link, or its own number in the label) — one row
