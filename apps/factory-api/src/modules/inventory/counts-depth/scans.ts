@@ -313,7 +313,7 @@ export async function scanUnit(caller: CommandCaller, countId: string, body: Sca
     const typed = body.quantity !== undefined ? new Dec(body.quantity) : null
     const holds = typed ?? unit.holds ?? (unit.kind === 'HIDE' ? await hideHolds(tx, line, unit) : null)
     const problem = scanQuantityProblem(holds, unit.hideArea)
-    if (problem) refuse('QUANTITY', problem, 'validation_failed')
+    if (problem) throw new CountScanRefusedError({ code: 'QUANTITY', message: problem }, 'validation_failed')
     const scanId = newId()
     await tx.stockCountScan.create({
       data: {
