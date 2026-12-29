@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { pricedRatioOf } from '@nexus/factory-domain/inventory/receipts/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
@@ -11,6 +12,7 @@ import type { CommandTools } from '../../../core/command'
 import { dayRate } from '../../../platform/currency/service'
 import { frozenStandards, standardFor, unique, type Reader } from '../actual/store'
 import { companyDay } from '../../../core/zones'
+import { broughtHidesOf } from '../../inventory/receipts/store'
 
 /**
  * Taking a purchase price variance (B-W2b-407; FIN-031): ONE planner per document, read only (planReceipt, planInvoice),
@@ -81,12 +83,12 @@ export async function planReceipt(db: Reader, receiptId: string, ids: () => stri
   const receipt = await db.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, companyId: true, siteId: true, number: true, supplierId: true, kind: true, status: true, receivedAt: true } })
   if (!receipt) return null
   const day = await companyDay(db, receipt.companyId, receipt.receivedAt)
-  const lines = await db.goodsReceiptLine.findMany({ where: { receiptId }, select: { id: true, seq: true, itemId: true, baseQuantity: true, purchaseOrderLineId: true }, orderBy: { seq: 'asc' } })
+  const lines = await db.goodsReceiptLine.findMany({ where: { receiptId }, select: { id: true, seq: true, itemId: true, baseQuantity: true, hideCount: true, purchaseOrderLineId: true }, orderBy: { seq: 'asc' } })
   const plan = { at: 'RECEIPT' as const, companyId: receipt.companyId, documentId: receipt.id, number: receipt.number, ready: receipt.status === 'POSTED', status: receipt.status, day }
   if (receipt.kind === 'CUSTOMER_SUPPLIED') return { ...plan, drafts: [], skipped: lines.map((line) => skip(line.id, line.seq, 'CUSTOMER_OWNED')) }
   const taken = await takenOf(db, { receiptLineId: { in: lines.map((line) => line.id) } }, (row) => row.receiptLineId)
   const orderLines = new Map(
-    (await db.purchaseOrderLine.findMany({ where: { id: { in: unique(lines.map((line) => line.purchaseOrderLineId)) } }, select: { id: true, unitPrice: true, noInvoice: true, quantity: true, baseQuantity: true, purchaseOrderId: true } })).map((row) => [row.id, row]),
+    (await db.purchaseOrderLine.findMany({ where: { id: { in: unique(lines.map((line) => line.purchaseOrderLineId)) } }, select: { id: true, unitPrice: true, noInvoice: true, uom: true, quantity: true, baseQuantity: true, purchaseOrderId: true } })).map((row) => [row.id, row]),
   )
   const orders = new Map((await db.purchaseOrder.findMany({ where: { id: { in: unique([...orderLines.values()].map((row) => row.purchaseOrderId)) } }, select: { id: true, currency: true } })).map((row) => [row.id, row.currency]))
   const currency = costingCurrency((await db.company.findUnique({ where: { id: receipt.companyId }, select: { currency: true } }))?.currency ?? null)
@@ -117,7 +119,9 @@ export async function planReceipt(db: Reader, receiptId: string, ids: () => stri
       skipped.push(skip(line.id, line.seq, 'NO_STANDARD'))
       continue
     }
-    const ordered = orderPaidPerBase(orderLine.unitPrice.toString(), orderLine.quantity.toString(), orderLine.baseQuantity.toString())
+    // The worth the stock took it with: hides an order counts are paid by the hide.
+    const ratio = pricedRatioOf(orderLine, line)
+    const ordered = orderPaidPerBase(orderLine.unitPrice.toString(), ratio.quantity, ratio.baseQuantity)
     const paid = ordered === null ? null : await inCurrency(db, ordered, orders.get(orderLine.purchaseOrderId) ?? currency, standard.currency, day)
     if (paid === null) {
       skipped.push(skip(line.id, line.seq, ordered === null ? 'NO_QUANTITY' : 'NO_RATE'))
@@ -155,9 +159,10 @@ export async function planInvoice(db: Reader, supplierInvoiceId: string, ids: ()
   const plan = { at: 'INVOICE' as const, companyId: invoice.companyId, documentId: invoice.id, number: invoice.number, ready, status: invoice.kind === 'CREDIT_NOTE' ? 'CREDIT_NOTE' : invoice.status, day }
   const taken = await takenOf(db, { supplierInvoiceLineId: { in: lines.map((line) => line.id) } }, (row) => row.supplierInvoiceLineId)
   const orderLines = new Map(
-    (await db.purchaseOrderLine.findMany({ where: { id: { in: unique(lines.map((line) => line.purchaseOrderLineId)) } }, select: { id: true, itemId: true, quantity: true, baseQuantity: true } })).map((row) => [row.id, row]),
+    (await db.purchaseOrderLine.findMany({ where: { id: { in: unique(lines.map((line) => line.purchaseOrderLineId)) } }, select: { id: true, itemId: true, uom: true, quantity: true, baseQuantity: true } })).map((row) => [row.id, row]),
   )
   const currency = costingCurrency((await db.company.findUnique({ where: { id: invoice.companyId }, select: { currency: true } }))?.currency ?? null)
+  const brought = await broughtHidesOf(db, [...orderLines.values()])
   const standards = await frozenStandards(db, [invoice.companyId], unique([...orderLines.values()].map((row) => row.itemId)))
   const drafts: PpvDraft[] = []
   const skipped: PpvSkipView[] = []
@@ -176,7 +181,9 @@ export async function planInvoice(db: Reader, supplierInvoiceId: string, ids: ()
       skipped.push(skip(line.id, line.seq, 'NO_ORDER_LINE'))
       continue
     }
-    const base = line.quantity ? invoicedBaseQuantity(line.quantity.toString(), orderLine.quantity.toString(), orderLine.baseQuantity.toString()) : null
+    // Hides that are billed by the hide measure what the hides that came did, as the stock was given its worth.
+    const ratio = pricedRatioOf(orderLine, brought.get(orderLine.id) ?? null)
+    const base = line.quantity ? invoicedBaseQuantity(line.quantity.toString(), ratio.quantity, ratio.baseQuantity) : null
     const invoiced = base === null ? null : paidPerBase(line.netAmount, invoice.currency, base)
     if (base === null || invoiced === null || line.netAmount < 0) {
       skipped.push(skip(line.id, line.seq, 'NO_QUANTITY'))

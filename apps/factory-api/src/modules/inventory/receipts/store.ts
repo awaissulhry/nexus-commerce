@@ -175,6 +175,14 @@ export async function cameHidesOf(db: Pick<Reader, 'goodsReceiptLine'>, lines: r
   return out
 }
 
+/** Of the lines that count hides: the hides that came with all their area (posted receipts); a line of which nothing came, or not every hide was counted, is left out. */
+export async function broughtHidesOf(db: Pick<Reader, 'goodsReceiptLine'>, lines: readonly { readonly id: string; readonly uom: Uom }[]): Promise<Map<string, { hideCount: number; baseQuantity: Decimal }>> {
+  const hides = await cameHidesOf(db, lines)
+  if (hides.size === 0) return new Map()
+  const sums = await db.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: [...hides.keys()] }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
+  return new Map(sums.map((row) => [row.purchaseOrderLineId!, { hideCount: hides.get(row.purchaseOrderLineId!)!, baseQuantity: dec(row._sum.baseQuantity) }]))
+}
+
 /** The line counts hides, and of all that came the number is known: its area alone is all there is to go by where it is not. */
 export const countsHides = (line: { readonly uom: Uom; readonly cameHides: number | null }, came: Decimal): boolean => line.uom === 'HIDE' && (came.isZero() || line.cameHides !== null)
 
