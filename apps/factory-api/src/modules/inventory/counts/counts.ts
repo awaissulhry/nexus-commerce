@@ -935,7 +935,7 @@ export async function previewValuedList(caller: CommandCaller, countId: string, 
   if (!seesCost(context)) throw new ForbiddenError('The valued list shows costs: it needs the cost grain.', 'L’elenco con i valori mostra i costi: serve vedere i costi.')
   if (row.kind !== 'YEAR_END') throw refuse(`Count ${row.number} is a cycle count.`, `${row.number} è una conta ciclica.`, 'NOT_YEAR_END', 'Only a year-end inventory has a valued list.', 'Solo un inventario di fine anno ha un elenco con i valori.')
   if (row.status === 'SIGNED_OFF') throw refuse(`Inventory ${row.number} is signed off.`, `L’inventario ${row.number} è firmato.`, 'SIGNED_OFF', 'Its valued list is frozen: download its files from the count.', 'Il suo elenco con i valori non cambia più: scarica i file dalla conta.')
-  if (!['SUBMITTED', 'APPROVED', 'APPLIED'].includes(row.status)) throw refuse(`Inventory ${row.number} is ${row.status}.`, `L’inventario ${row.number} non è ancora consegnato.`, 'NOT_SUBMITTED', 'The valued list is made once every line is counted and the count is submitted.', 'L’elenco con i valori si fa quando ogni riga è contata e la conta è consegnata.')
+  if (!['SUBMITTED', 'APPROVED', 'APPLIED'].includes(row.status)) throw refuse(`Inventory ${row.number} is ${row.status}.`, row.status === 'CANCELLED' ? `L’inventario ${row.number} è annullato.` : `L’inventario ${row.number} non è ancora consegnato.`, 'NOT_SUBMITTED', 'The valued list is made once every line is counted and the count is submitted.', 'L’elenco con i valori si fa quando ogni riga è contata e la conta è consegnata.')
   const at = clock.now()
   const files = await valuedListFiles(caller, row, { language: language ?? 'it', preview: true, signedOff: null, at })
   return format === 'pdf'

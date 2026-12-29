@@ -50,7 +50,7 @@ export async function reverseReceipt(caller: CommandCaller, receiptId: string, b
   // owr-s5-gh-walls (S5-01, the brand wall): the receipt's supplier is its party, as visibleReceipt reads it.
   const may = (permission: Permission) => found !== null && mayAt(context, permission, found) && reachesSupplier(context, permission, found)
   if (!found || !(may(INVENTORY_STOCK_VIEW) || may(INVENTORY_REVERSE))) throw new NotFoundError('Goods receipt not found.')
-  if (!may(INVENTORY_REVERSE)) throw new ForbiddenError('Reversing a receipt needs the right to reverse stock moves.', 'Per annullare un ricevimento serve il permesso di annullare i movimenti di magazzino.')
+  if (!may(INVENTORY_REVERSE)) throw new ForbiddenError('Reversing a receipt needs the right to reverse stock moves.', 'Per stornare un ricevimento serve il permesso di stornare i movimenti di magazzino.')
   const reason = body.reason.trim()
   const key = `inventory.reverseReceipt:${idempotencyKey ?? `g-${newId()}`}`
   const { result } = await command(

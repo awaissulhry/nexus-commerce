@@ -76,8 +76,8 @@ export interface FamilyLotFacts {
 /** Why the lots of this family are not split or regrouped now (null: they may be). */
 export function familyRefusal(lot: FamilyLotFacts): string | null {
   if (lot.tracking !== 'HIDE') return said(`Lot ${lot.code} is not counted by the hide: only a lot of hides is split into shade groups.`, `Il lotto ${lot.code} non si conta a pelli: solo un lotto di pelli si divide in gruppi di tonalità.`)
-  if (lot.qualityStatus === 'BLOCKED') return said(`Lot ${lot.code} is blocked: release or reject it before its hides are sorted into other lots.`, `Il lotto ${lot.code} è bloccato: prima rilascialo o scartalo, poi dividi le sue pelli.`)
-  if (lot.qualityStatus === 'REJECTED') return said(`Lot ${lot.code} is rejected: its hides go back or are scrapped, never into another lot.`, `Il lotto ${lot.code} è scartato: le sue pelli tornano indietro o si buttano, mai in un altro lotto.`)
+  if (lot.qualityStatus === 'BLOCKED') return said(`Lot ${lot.code} is blocked: release or reject it before its hides are sorted into other lots.`, `Il lotto ${lot.code} è bloccato: prima rilascialo o respingilo, poi dividi le sue pelli.`)
+  if (lot.qualityStatus === 'REJECTED') return said(`Lot ${lot.code} is rejected: its hides go back or are scrapped, never into another lot.`, `Il lotto ${lot.code} è respinto: le sue pelli tornano indietro o si scartano, mai in un altro lotto.`)
   return null
 }
 

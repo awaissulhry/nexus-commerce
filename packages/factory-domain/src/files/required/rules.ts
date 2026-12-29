@@ -241,7 +241,7 @@ export function requirementSentence(state: RequirementState): string {
   const it = CATEGORY_WORDS_IT[state.category] ?? 'documento'
   return said(
     `${article} ${what} is needed before ${statusWords(state.beforeStatus)}: ${why}.`,
-    `Prima serve: ${it} (${state.reason === 'EXPIRED' ? `quello che c’è è scaduto il ${state.expiresOn}` : 'non c’è ancora'}).`,
+    `Prima serve: ${it} (${state.reason === 'EXPIRED' ? `quello che c’è è scaduto il ${state.expiresOn?.split('-').reverse().join('/')}` : 'non c’è ancora'}).`,
   )
 }
 

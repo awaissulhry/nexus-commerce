@@ -23,7 +23,7 @@ export async function changeAttributes(
   const { lot } = await lotFor(caller, lotId, INVENTORY_LOTS_MANAGE)
   await command(caller, { name: 'inventory.lotAttributes', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
-    if (current.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${current.code} is rejected: it changes no more.`, `Il lotto ${current.code} è scartato: non cambia più.`)
+    if (current.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${current.code} is rejected: it changes no more.`, `Il lotto ${current.code} è respinto: non cambia più.`)
     const before = (current.attributes ?? {}) as Record<string, unknown>
     const after = mergeAttributes(before, body.attributes)
     const problems = attributesProblems(current.item.kind, after, 'body/attributes')

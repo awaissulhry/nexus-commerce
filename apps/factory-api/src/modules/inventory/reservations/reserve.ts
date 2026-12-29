@@ -251,9 +251,9 @@ export async function reserve(caller: CommandCaller, body: ReserveInput, idempot
  */
 export async function reserveAt(caller: CommandCaller, context: OfficeContext, site: { readonly id: string; readonly companyId: string }, body: ReserveInput, idempotencyKey?: string): Promise<{ reservations: ReservationView[] }> {
   if (Boolean(body.workOrderId) === Boolean(body.salesOrderLineId)) {
-    throw new ValidationError('Reserve for one work order or one order line.', [{ path: 'body/workOrderId', ...inWords('Exactly one of workOrderId and salesOrderLineId.', 'Uno solo dei due: l’ordine di lavoro o la riga d’ordine.') }], 'Impegna per un ordine di lavoro oppure per una riga d’ordine.')
+    throw new ValidationError('Reserve for one work order or one order line.', [{ path: 'body/workOrderId', ...inWords('Exactly one of workOrderId and salesOrderLineId.', 'Uno solo dei due: l’ordine di lavoro o la riga d’ordine.') }], 'Riserva per un ordine di lavoro oppure per una riga d’ordine.')
   }
-  if (body.lines.length === 0 || body.lines.length > MAX_RESERVATION_LINES) throw new ValidationError(`Reserve 1 to ${MAX_RESERVATION_LINES} lines at once.`, [{ path: 'body/lines', ...inWords(`1 to ${MAX_RESERVATION_LINES} lines.`, `Da 1 a ${MAX_RESERVATION_LINES} righe.`) }], `Impegna da 1 a ${MAX_RESERVATION_LINES} righe in una volta.`)
+  if (body.lines.length === 0 || body.lines.length > MAX_RESERVATION_LINES) throw new ValidationError(`Reserve 1 to ${MAX_RESERVATION_LINES} lines at once.`, [{ path: 'body/lines', ...inWords(`1 to ${MAX_RESERVATION_LINES} lines.`, `Da 1 a ${MAX_RESERVATION_LINES} righe.`) }], `Riserva da 1 a ${MAX_RESERVATION_LINES} righe in una volta.`)
   try {
     const { result } = await command(caller, { name: 'inventory.reserve', idempotencyKey, input: body }, (tools) => reserveInCommand(tools, context, site, body, { offersHeld: true }))
     return result
@@ -469,7 +469,7 @@ export async function release(caller: CommandCaller, body: ReleaseInput, idempot
   const visible = new Map(seen.map((row) => [row.id, row]))
   for (const [index, entry] of body.reservations.entries()) {
     const row = visible.get(entry.id)
-    if (!row) throw new NotFoundError(`Reservation not found (body/reservations/${index}).`, `Impegno non trovato (riga ${index + 1}).`)
+    if (!row) throw new NotFoundError(`Reservation not found (body/reservations/${index}).`, `Riserva non trovata (riga ${index + 1}).`)
     if (!can(actor, INVENTORY_RESERVE, { companyId: row.companyId, siteId: row.siteId })) throw new ForbiddenError()
     assertWholeWarehouse(context, INVENTORY_RESERVE, row) // FR-1f: at the reservation's site
   }
@@ -483,7 +483,7 @@ export async function release(caller: CommandCaller, body: ReleaseInput, idempot
       const row = rows.get(entry.id)!
       const refusal = releaseRefusal(row, `Reservation ${row.id.slice(-8)}`)
       if (refusal) issues.push({ path: `body/reservations/${index}`, message: refusal })
-      else if (row.version !== entry.version) issues.push({ path: `body/reservations/${index}/version`, ...inWords('It changed since you read it (an issue counted against it): read it again.', 'È cambiato nel frattempo (un prelievo l’ha usato): rileggilo.') })
+      else if (row.version !== entry.version) issues.push({ path: `body/reservations/${index}/version`, ...inWords('It changed since you read it (an issue counted against it): read it again.', 'È cambiata nel frattempo (un prelievo l’ha usata): rileggila.') })
     }
     if (issues.length > 0) throw new ReservationRefusedError(
         issues.length === 1 ? issues[0]!.message : `${issues.length} reservations cannot be released: ${issues[0]!.message}`,

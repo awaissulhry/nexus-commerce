@@ -316,7 +316,7 @@ export function lotStateWords(lot: { readonly qualityStatus: string; readonly re
     case 'RELEASED':
       return said('Released: usable stock.', 'Rilasciato: si può usare.')
     case 'REJECTED':
-      return said('Rejected: never used.', 'Scartato: non si usa mai.')
+      return said('Rejected: never used.', 'Respinto: non si usa mai.')
     case 'BLOCKED':
       return said('Blocked after its release: not usable until the quality step releases it again.', 'Bloccato dopo il rilascio: non si usa finché la Qualità non lo rilascia di nuovo.')
     default: {
