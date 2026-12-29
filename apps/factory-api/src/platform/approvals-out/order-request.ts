@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { FactoryClient } from '@nexus/factory-db'
 import { ORDER_REQUEST_RECORD, type ApprovalLocale, type Words } from '@nexus/factory-domain/approvals-out/kinds'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -46,7 +47,7 @@ export const ORDER_REQUEST_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>
     const row = await requestOf(client, recordId)
     if (!row) return null
     const label = labelOf(row.number)
-    const held = OPEN_STATES.includes(row.status) ? null : `${label.en} was confirmed, refused or withdrawn: ask for the design approval on the confirmed order.`
+    const held = OPEN_STATES.includes(row.status) ? null : said(`${label.en} was confirmed, refused or withdrawn: ask for the design approval on the confirmed order.`, 'Questo ordine è già stato confermato, rifiutato o ritirato: chiedi il sì alla grafica sull’ordine confermato.')
     // owr-s1-r5-2: confirmed into an order, the answer lands on the order's thread (where its design is talked about from then on).
     const thread = row.salesOrderId ? { type: 'SalesOrder', id: row.salesOrderId } : { type: ORDER_REQUEST_RECORD, id: recordId }
     return { companyId: row.companyId, siteId: null, partyId: row.partyId, label, held, thread }

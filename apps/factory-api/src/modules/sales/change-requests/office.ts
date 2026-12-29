@@ -1,6 +1,6 @@
 import { countedPrices, linesAsCounted } from '../order-price/counted'
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions' // B-SA-042
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -327,8 +327,8 @@ export type ShipToAsker = 'REQUEST' | 'OFFICE'
 
 /** B-OP-015: the office's words (the same for an unknown id and another customer's address: the wall). */
 const OFFICE_SHIP_TO_WORDS = {
-  notOurs: 'Not an active delivery address of this customer.',
-  prepared: (number: string) => `Shipment ${number} is being prepared for the order's address: change it on the shipment first.`,
+  notOurs: saidAlways('Not an active delivery address of this customer.', 'Questo non è un indirizzo di consegna attivo di questo cliente.'),
+  prepared: (number: string) => said(`Shipment ${number} is being prepared for the order's address: change it on the shipment first.`, `La spedizione ${number} si prepara già per l’indirizzo dell’ordine: prima cambialo sulla spedizione.`),
 } as const
 
 /**

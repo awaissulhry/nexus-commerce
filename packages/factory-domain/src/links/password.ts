@@ -1,4 +1,4 @@
-import type { BothWords } from '../core/errors'
+import { said, type BothWords } from '../core/errors'
 
 /**
  * The password of a link (COL-051, MES-274; design links.document and links.file "Password": "optional password sent
@@ -29,11 +29,11 @@ export const LINK_PASSWORD = Object.freeze({
 
 /** What is wrong with a password the office gives a link, or null (as typed: never trimmed, never changed). */
 export function linkPasswordProblem(password: unknown): string | null {
-  if (typeof password !== 'string') return 'Type a password.'
+  if (typeof password !== 'string') return said('Type a password.', 'Serve una password.')
   const length = [...password].length
-  if (length < LINK_PASSWORD.minLength || length > LINK_PASSWORD.maxLength) return `A link password has ${LINK_PASSWORD.minLength} to ${LINK_PASSWORD.maxLength} characters.`
-  if (password.trim() === '') return 'A link password is more than spaces.'
-  if (/[\u0000-\u001f\u007f]/u.test(password)) return 'The password holds a character that cannot be typed.'
+  if (length < LINK_PASSWORD.minLength || length > LINK_PASSWORD.maxLength) return said(`A link password has ${LINK_PASSWORD.minLength} to ${LINK_PASSWORD.maxLength} characters.`, `La password di un link ha da ${LINK_PASSWORD.minLength} a ${LINK_PASSWORD.maxLength} caratteri.`)
+  if (password.trim() === '') return said('A link password is more than spaces.', 'La password di un link non può essere fatta solo di spazi.')
+  if (/[\u0000-\u001f\u007f]/u.test(password)) return said('The password holds a character that cannot be typed.', 'Nella password c’è un segno che non va bene.')
   return null
 }
 

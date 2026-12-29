@@ -1,5 +1,5 @@
 import type { ApprovalDecision, ApprovalLocale } from '../../approvals-out/kinds'
-import { inWords, type Issue } from '../../core/errors'
+import { saidAlways, said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { ASK_RULES, dayWords, ORDER_REQUEST_KIND_WORDS, type OrderRequestKind, type RequestStatus, type Words } from './rules'
 
@@ -231,19 +231,19 @@ export function officeAnswerProblem(answer: OfficeAnswer, request: { readonly ki
   const state = counter ?? 'LAPSED'
   const message =
     state === 'WAITING'
-      ? 'Our counter-offer waits for the customer’s answer: they answer it first.'
+      ? said('Our counter-offer waits for the customer’s answer: they answer it first.', 'La nostra controproposta aspetta la risposta del cliente: prima risponde il cliente.')
       : state === 'AGREED'
-        ? 'We countered this request already: the customer said yes, accept it to carry it out, or refuse it with words.'
+        ? said('We countered this request already: the customer said yes, accept it to carry it out, or refuse it with words.', 'Abbiamo già fatto una controproposta e il cliente ha detto sì: accetta la richiesta per farla, oppure rifiutala con due parole.')
         : state === 'REFUSED'
-          ? 'The customer said no to our counter-offer: the request is withdrawn.'
+          ? said('The customer said no to our counter-offer: the request is withdrawn.', 'Il cliente ha detto no alla nostra controproposta: la richiesta è ritirata.')
           : answer === 'COUNTERED'
-            ? 'A request is countered once: our counter-offer lapsed, refuse the request with words.'
-            : 'Our counter-offer no longer stands (it lapsed, or its yes was put back): refuse the request with words; it cannot be accepted without the customer’s yes.' // B-PR-40
+            ? said('A request is countered once: our counter-offer lapsed, refuse the request with words.', 'Si fa una controproposta sola: la nostra è scaduta. Rifiuta la richiesta con due parole.')
+            : said('Our counter-offer no longer stands (it lapsed, or its yes was put back): refuse the request with words; it cannot be accepted without the customer’s yes.', 'La nostra controproposta non vale più: rifiuta la richiesta con due parole. Senza il sì del cliente non si può accettare.') // B-PR-40
   return { path: `request/COUNTER_${state}`, message }
 }
 
 /** The generic "Ask for approval" never asks a counter-offer: only our answer to a customer's request does. */
-export const ASKED_ONLY_FROM_COUNTER = 'A counter-offer is made from the customer’s request in Home › Approvals, not asked here.'
+export const ASKED_ONLY_FROM_COUNTER = saidAlways('A counter-offer is made from the customer’s request in Home › Approvals, not asked here.', 'Una controproposta si fa dalla richiesta del cliente in Home › Approvazioni, non qui.')
 
 /** Why a counter-offer takes no answer now: the request no longer waits for it (answered, withdrawn), in the reader's words. */
 export function counterGoneWords(locale: ApprovalLocale): string {

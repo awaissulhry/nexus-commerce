@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -163,7 +163,7 @@ export async function resolveLine(db: Reader, input: LineInput, at: string): Pro
   const unit = uom ?? item.baseUom
   if (!(Number(quantity) > 0)) throw refuse([{ path: `${at}/quantity`, message: 'Expected a quantity above 0.' }])
   const base = baseQuantityOf({ quantity, uom: unit, baseQuantity: input.baseQuantity ?? null }, unitsOf(item))
-  if (base.problem || base.baseQuantity === undefined) throw refuse([{ path: `${at}/${base.problem?.path ?? 'quantity'}`, message: base.problem?.message ?? 'Expected a quantity above 0.' }])
+  if (base.problem || base.baseQuantity === undefined) throw refuse([{ path: `${at}/${base.problem?.path ?? 'quantity'}`, message: base.problem?.message ?? said('Expected a quantity above 0.', 'Serve una quantità sopra lo zero.') }])
   if (!new Dec(base.baseQuantity).gt(0)) throw refuse([{ path: `${at}/quantity`, message: 'Expected a quantity above 0.' }])
 
   // The cost: typed (cost grain), else the lot's.

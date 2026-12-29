@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { productNamesIn } from '../portal/product-name'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { ApprovalLocale, Words } from '@nexus/factory-domain/approvals-out/kinds'
@@ -50,9 +51,9 @@ function sampleAdapter(recordType: string, view: Permission, ask: Permission, ba
       const label = typeof row.label === 'string' ? sameWords(row.label) : row.label
       const held =
         row.companyId === null
-          ? `${label.en} is shared by every company: ask on a quote or an order of the customer.`
+          ? said(`${label.en} is shared by every company: ask on a quote or an order of the customer.`, 'Questo campione è di tutte le società: chiedi su un’offerta o un ordine del cliente.')
           : row.partyId === null
-            ? `${label.en} is made for no customer or supplier: ask on its quote or order.`
+            ? said(`${label.en} is made for no customer or supplier: ask on its quote or order.`, 'Questo campione non è di un cliente o fornitore: chiedi sulla sua offerta o sul suo ordine.')
             : row.closed
       return { companyId: row.companyId ?? '', siteId: row.siteId, partyId: row.partyId, label, held, thread: { type: recordType, id: recordId } }
     },

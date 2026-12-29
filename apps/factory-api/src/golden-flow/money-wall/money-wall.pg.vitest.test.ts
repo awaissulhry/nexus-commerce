@@ -798,7 +798,7 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
     const row10 = (current.lines as Json[]).find((entry) => entry.lineId === LINE10())!.row
     const refused = await as(P.owner, 'PUT', `/sales/orders/${SO2()}/brand-prices`, { rows: [{ lineId: LINE10(), netAmount: row10.netAmount, source: 'CUSTOMER_PO', sourceFileId: G.betaPo, version: row10.version }] })
     expect(refused.status, JSON.stringify(refused.body)).toBe(400)
-    expect(refused.body.error.issues).toMatchObject([{ path: 'body/rows/0/sourceFileId', message: WORDS.notAFileOfThisOrder }])
+    expect(refused.body.error.issues).toEqual([{ path: 'body/rows/0/sourceFileId', message: WORDS.notAFileOfThisOrder, words: { en: 'Not a file of this order.', it: 'Questo file non è di questo ordine.' } }])
     expect(JSON.stringify(refused.body)).not.toContain(MONEY.betaPo)
     expect((await admin<{ priced: boolean }>(w, 'SELECT priced FROM "StoredFile" WHERE id = $1', [G.betaPo]))[0]!.priced).toBe(false)
     // The factory sees both (the control): the Owner reads Beta's order beside Alpha's.

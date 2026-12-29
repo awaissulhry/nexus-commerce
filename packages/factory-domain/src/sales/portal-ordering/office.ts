@@ -1,7 +1,7 @@
 import { ORDERING_LIMITS, type RequestStatus } from './rules'
 import type { Problem } from './rules' // B-CP-075: each problem's part of the checklist
 // B-CP-077: the accept's line map (a size run's shape, the order line's text limits).
-import { inWords, type Issue } from '../../core/errors'
+import { saidAlways, said, inWords, type Issue } from '../../core/errors'
 import { MAX_QUOTE_LINES, MAX_TEXT } from '../quotes/quotes'
 import { forItsPeople, sheetsForTheRest, type LinePerson } from './whose-line'
 import { lineShapeProblems } from './rules'
@@ -41,24 +41,24 @@ export type AcceptAs = (typeof ACCEPT_AS)[number]
 /** Why a request cannot be decided now, in words (null: it can). */
 export function decisionProblem(status: RequestStatus): string | null {
   if (status === 'SENT') return null
-  if (status === 'DRAFT') return "This is still the customer's draft: it is decided once they send it." // B-CP-071
-  if (status === 'WITHDRAWN') return 'The customer withdrew this request.'
-  return `This request was already ${status === 'ACCEPTED' ? 'accepted' : 'refused'}.`
+  if (status === 'DRAFT') return said("This is still the customer's draft: it is decided once they send it.", 'Questa è ancora la bozza del cliente: si decide quando la manda.') // B-CP-071
+  if (status === 'WITHDRAWN') return said('The customer withdrew this request.', 'Il cliente ha ritirato questa richiesta.')
+  return said(`This request was already ${status === 'ACCEPTED' ? 'accepted' : 'refused'}.`, `Questa richiesta è già stata ${status === 'ACCEPTED' ? 'accettata' : 'rifiutata'}.`)
 }
 
 /** Why the customer cannot withdraw it now (null: they can). */
 export function withdrawProblem(status: RequestStatus): string | null {
   if (status === 'SENT') return null
-  if (status === 'DRAFT') return 'A draft is discarded, not withdrawn.'
-  if (status === 'WITHDRAWN') return 'You already withdrew this request.'
-  return 'The factory already decided this request: ask us if something should change.'
+  if (status === 'DRAFT') return said('A draft is discarded, not withdrawn.', 'Una bozza si elimina, non si ritira.')
+  if (status === 'WITHDRAWN') return said('You already withdrew this request.', 'Avete già ritirato questa richiesta.')
+  return said('The factory already decided this request: ask us if something should change.', 'La fabbrica ha già risposto a questa richiesta: se qualcosa deve cambiare, scriveteci.')
 }
 
 /** The refusal's words: 1 to 1000 characters after trimming. */
 export function refuseReasonProblem(reason: string): string | null {
   const text = reason.trim()
-  if (text.length === 0) return 'Say why the request is refused: the customer reads it.'
-  if (text.length > ORDERING_LIMITS.reason) return `At most ${ORDERING_LIMITS.reason} characters.`
+  if (text.length === 0) return said('Say why the request is refused: the customer reads it.', 'Scrivi perché la richiesta è rifiutata: il cliente lo legge.')
+  if (text.length > ORDERING_LIMITS.reason) return said(`At most ${ORDERING_LIMITS.reason} characters.`, `Al massimo ${ORDERING_LIMITS.reason} caratteri.`)
   return null
 }
 
@@ -112,23 +112,23 @@ export const ACCEPT_MAP_LIMITS = Object.freeze({ into: 20, note: 1000 })
 /** The refusals and warnings of an accept, in the office's words (it names places, never another customer). */
 export const ACCEPT_WORDS = Object.freeze({
   /** Each garment made to measure is a line of its own. */
-  orderFull: (lines: number) => `An order holds ${MAX_QUOTE_LINES} lines, and each garment made to measure is its own line: this one would have ${lines}. Make two orders.`,
+  orderFull: (lines: number) => said(`An order holds ${MAX_QUOTE_LINES} lines, and each garment made to measure is its own line: this one would have ${lines}. Make two orders.`, `Un ordine ha al massimo ${MAX_QUOTE_LINES} righe, e ogni capo su misura è una riga: questo ne avrebbe ${lines}. Fai due ordini.`),
   unmapped: (seqs: readonly number[]) =>
-    `${seqs.length === 1 ? `Line ${seqs[0]} is` : `Lines ${seqs.join(', ')} are`} described or made to measure, not from the catalogue: map ${seqs.length === 1 ? 'it' : 'them'} to a style before making an order or a quote.`,
+    said(`${seqs.length === 1 ? `Line ${seqs[0]} is` : `Lines ${seqs.join(', ')} are`} described or made to measure, not from the catalogue: map ${seqs.length === 1 ? 'it' : 'them'} to a style before making an order or a quote.`, `${seqs.length === 1 ? `La riga ${seqs[0]} è descritta o su misura, non è del catalogo: scegli il suo modello` : `Le righe ${seqs.join(', ')} sono descritte o su misura, non sono del catalogo: scegli il loro modello`} prima di fare un ordine o un’offerta.`),
   madeToMeasureOrder: (seqs: readonly number[]) =>
-    `${seqs.length === 1 ? `Line ${seqs[0]} is` : `Lines ${seqs.join(', ')} are`} made to measure: accept the request as a quote. While made-to-measure has not started (GATE-MTM), a made-to-measure request becomes a quote first; its people stay on the request.`,
-  notALine: 'Not a line of this request.',
-  fromCatalogue: (seq: number) => `Line ${seq} is from the catalogue: it becomes a line as it is (map only described or made-to-measure lines).`,
+    said(`${seqs.length === 1 ? `Line ${seqs[0]} is` : `Lines ${seqs.join(', ')} are`} made to measure: accept the request as a quote. While made-to-measure has not started (GATE-MTM), a made-to-measure request becomes a quote first; its people stay on the request.`, `${seqs.length === 1 ? `La riga ${seqs[0]} è` : `Le righe ${seqs.join(', ')} sono`} su misura: accetta la richiesta come offerta. Le persone restano sulla richiesta.`),
+  notALine: saidAlways('Not a line of this request.', 'Questa riga non è di questa richiesta.'),
+  fromCatalogue: (seq: number) => said(`Line ${seq} is from the catalogue: it becomes a line as it is (map only described or made-to-measure lines).`, `La riga ${seq} è del catalogo: diventa una riga così com’è.`),
   /** od-s s.4 (addendum R3): a catalogue row whose colour or pieces by size are not decided yet: the Confirm window types them. */
-  incomplete: (seqs: readonly number[]) => `${seqs.length === 1 ? `Line ${seqs[0]} has` : `Lines ${seqs.join(', ')} have`} no colour or no pieces by size yet: type ${seqs.length === 1 ? 'them' : 'them for each'} in the Confirm window.`,
-  mappedTwice: (seq: number) => `Line ${seq} is mapped twice: send it once.`,
-  priceOnMap: (seq: number) => `Line ${seq} is described or made to measure: type its price on the style line it is made into.`,
-  noInto: (seq: number) => `Name the style line ${seq} is made into.`,
-  tooMany: (seq: number) => `Line ${seq} is made into at most ${ACCEPT_MAP_LIMITS.into} style lines.`,
-  sizesOfEach: (seq: number) => `Name the sizes of each style line ${seq} is made into.`,
-  sizesOfPeople: (seq: number, without: number, people: number) => `Name the sizes for line ${seq}: ${without} of its ${people} people have no size yet (a measurement sheet, or sending later).`,
-  sizesInSheet: (seq: number) => `Name the sizes for line ${seq}: its people are in the measurement sheet on the request.`,
-  sizesOfTotal: (seq: number, total: number) => `Name the sizes for line ${seq}: it asks ${total} pieces in all, not yet by size.`,
+  incomplete: (seqs: readonly number[]) => said(`${seqs.length === 1 ? `Line ${seqs[0]} has` : `Lines ${seqs.join(', ')} have`} no colour or no pieces by size yet: type ${seqs.length === 1 ? 'them' : 'them for each'} in the Confirm window.`, `${seqs.length === 1 ? `Alla riga ${seqs[0]} manca` : `Alle righe ${seqs.join(', ')} manca`} ancora il colore o il numero di pezzi per taglia: scrivili nella finestra Conferma.`),
+  mappedTwice: (seq: number) => said(`Line ${seq} is mapped twice: send it once.`, `La riga ${seq} c’è due volte: ne basta una.`),
+  priceOnMap: (seq: number) => said(`Line ${seq} is described or made to measure: type its price on the style line it is made into.`, `La riga ${seq} è descritta o su misura: il prezzo si scrive sul modello che diventa.`),
+  noInto: (seq: number) => said(`Name the style line ${seq} is made into.`, `Scegli il modello che diventa la riga ${seq}.`),
+  tooMany: (seq: number) => said(`Line ${seq} is made into at most ${ACCEPT_MAP_LIMITS.into} style lines.`, `La riga ${seq} diventa al massimo ${ACCEPT_MAP_LIMITS.into} modelli.`),
+  sizesOfEach: (seq: number) => said(`Name the sizes of each style line ${seq} is made into.`, `Scrivi le taglie di ogni modello che diventa la riga ${seq}.`),
+  sizesOfPeople: (seq: number, without: number, people: number) => said(`Name the sizes for line ${seq}: ${without} of its ${people} people have no size yet (a measurement sheet, or sending later).`, `Scrivi le taglie della riga ${seq}: ${without} delle sue ${people} persone non hanno ancora una taglia.`),
+  sizesInSheet: (seq: number) => said(`Name the sizes for line ${seq}: its people are in the measurement sheet on the request.`, `Scrivi le taglie della riga ${seq}: le sue persone sono nel foglio delle misure della richiesta.`),
+  sizesOfTotal: (seq: number, total: number) => said(`Name the sizes for line ${seq}: it asks ${total} pieces in all, not yet by size.`, `Scrivi le taglie della riga ${seq}: chiede ${total} pezzi in tutto, senza le taglie.`),
   pieces: (seq: number, asked: number, made: number, as: AcceptAs): Words => ({
     it: `La riga ${seq} chiedeva ${asked} pezzi; ${as === 'ORDER' ? 'l’ordine' : 'l’offerta'} ne fa ${made}.`,
     en: `Line ${seq} asked ${asked} pieces; the ${as === 'ORDER' ? 'order' : 'quote'} makes ${made}.`,

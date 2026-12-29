@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_UPLOAD, THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -59,8 +59,8 @@ import { companyDay } from '../../../core/zones'
 
 export const ASK_NOT_FOUND = 'File ask not found.'
 const CLOSED_ORDERS: ReadonlySet<string> = new Set(['CLOSED', 'CANCELLED'])
-const PRICES_WORDS = 'Shown to people who see prices.'
-const MEASUREMENTS_WORDS = 'Shown to people who may see measurements.'
+const PRICES_WORDS = saidAlways('Shown to people who see prices.', 'Lo vede chi vede i prezzi.')
+const MEASUREMENTS_WORDS = saidAlways('Shown to people who may see measurements.', 'Le vede chi può vedere le misure.')
 
 export const ASK_COLUMNS = {
   id: true,
@@ -117,7 +117,7 @@ export function mayKeepAsks(actor: Actor, order: Pick<OrderRow, 'companyId' | 'p
   const scope = scopeOf(order)
   return can(actor, TASKS_MANAGE, scope) && (!post || mayOnThread(actor, THREADS_POST, 'SalesOrder', scope))
 }
-export const NOT_YOURS = 'You may not ask for files on this order.'
+export const NOT_YOURS = saidAlways('You may not ask for files on this order.', 'Non puoi chiedere file su questo ordine.')
 
 /** A priced ask only with the price grain; a body-data ask only with the measurements right (403 in words). */
 export function assertMarks(actor: Actor, order: Pick<OrderRow, 'companyId' | 'partyId'>, ask: { readonly priced: boolean; readonly bodyData: boolean }): void {
@@ -199,7 +199,7 @@ export function reasonOf(text: string, path = 'reason'): string {
 
 /** A due day: today (the company's day) or later. */
 async function dueOf(caller: CommandCaller, companyId: string, day: BusinessDate): Promise<BusinessDate> {
-  if (day < (await caller.withClient((db) => companyDay(db, companyId, serverClock.now())))) throw badField('dueOn', 'A due day is today or later.')
+  if (day < (await caller.withClient((db) => companyDay(db, companyId, serverClock.now())))) throw badField('dueOn', said('A due day is today or later.', 'Il giorno è oggi o un giorno dopo.'))
   return day
 }
 
@@ -223,18 +223,18 @@ interface Landed {
 async function landingOf(db: Reader, actor: Actor, order: OrderRow, target: MakeAskBody['target']): Promise<Landed> {
   const ids = { lineId: target.lineId, workOrderId: target.workOrderId, operationId: target.operationId }
   if (target.type === 'SALES_ORDER') {
-    if (ids.lineId || ids.workOrderId || ids.operationId) throw badField('target', 'An ask on the order itself names no line, work order or step.')
+    if (ids.lineId || ids.workOrderId || ids.operationId) throw badField('target', said('An ask on the order itself names no line, work order or step.', 'Una richiesta su tutto l’ordine non ha una riga, un ordine di lavoro o un passo.'))
     return { target: 'SALES_ORDER' as FileAskTarget, salesOrderLineId: null, workOrderId: null, siteId: null, operationId: null, workOrder: null }
   }
   if (target.type === 'SALES_ORDER_LINE') {
-    if (!ids.lineId) throw badField('target/lineId', 'Say which line the file lands on.')
-    if (ids.workOrderId || ids.operationId) throw badField('target', 'An ask on a line names no work order or step.')
+    if (!ids.lineId) throw badField('target/lineId', said('Say which line the file lands on.', 'Scegli la riga del file.'))
+    if (ids.workOrderId || ids.operationId) throw badField('target', said('An ask on a line names no work order or step.', 'Una richiesta su una riga non ha un ordine di lavoro o un passo.'))
     const line = await db.salesOrderLine.findFirst({ where: { id: ids.lineId, orderId: order.id }, select: { id: true } })
-    if (!line) throw badField('target/lineId', 'Not a line of this order.')
+    if (!line) throw badField('target/lineId', said('Not a line of this order.', 'Questa riga non è di questo ordine.'))
     return { target: 'SALES_ORDER_LINE' as FileAskTarget, salesOrderLineId: line.id, workOrderId: null, siteId: null, operationId: null, workOrder: null }
   }
-  if (!ids.workOrderId) throw badField('target/workOrderId', 'Say which work order the file lands on.')
-  if (ids.lineId) throw badField('target/lineId', 'An ask on a work order names no line.')
+  if (!ids.workOrderId) throw badField('target/workOrderId', said('Say which work order the file lands on.', 'Scegli l’ordine di lavoro del file.'))
+  if (ids.lineId) throw badField('target/lineId', said('An ask on a work order names no line.', 'Una richiesta su un ordine di lavoro non ha una riga.'))
   const lineIds = (await db.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true } })).map((line) => line.id)
   const workOrder = lineIds.length === 0
     ? null
@@ -243,11 +243,11 @@ async function landingOf(db: Reader, actor: Actor, order: OrderRow, target: Make
         select: { id: true, companyId: true, siteId: true, partyId: true, status: true, heldFromStatus: true /* of-fx5s (W-04) */ },
       })
   // One not of this order and one the reader does not reach read the same (never a word that it exists).
-  if (!workOrder || !reachesWorkOrder(actor, WORKORDERS_VIEW, workOrder)) throw badField('target/workOrderId', 'Not a work order of this order.')
+  if (!workOrder || !reachesWorkOrder(actor, WORKORDERS_VIEW, workOrder)) throw badField('target/workOrderId', said('Not a work order of this order.', 'Questo ordine di lavoro non è di questo ordine.'))
   let operationId: string | null = null
   if (ids.operationId) {
     const step = await db.workOrderOperation.findFirst({ where: { id: ids.operationId, workOrderId: workOrder.id }, select: { id: true } })
-    if (!step) throw badField('target/operationId', 'Not a step of this work order.')
+    if (!step) throw badField('target/operationId', said('Not a step of this work order.', 'Questo passo non è di questo ordine di lavoro.'))
     operationId = step.id
   }
   return { target: 'WORK_ORDER' as FileAskTarget, salesOrderLineId: null, workOrderId: workOrder.id, siteId: workOrder.siteId, operationId, workOrder: { status: workOrder.status, heldFromStatus: workOrder.heldFromStatus } }
@@ -328,7 +328,7 @@ export async function askForCommand(caller: CommandCaller, orderId: string, askI
 
 /** PATCH /sales/orders/:orderId/file-asks/:askId */
 export async function changeAsk(caller: CommandCaller, orderId: string, askId: string, body: ChangeAskBody, idempotencyKey?: string): Promise<AskAnswer> {
-  if (body.words === undefined && body.dueOn === undefined) throw badField('words', 'Send the new words or the new due day.')
+  if (body.words === undefined && body.dueOn === undefined) throw badField('words', said('Send the new words or the new due day.', 'Servono le nuove parole o il nuovo giorno.'))
   const words = body.words === undefined ? undefined : wordsOf(body.words)
   const { ask, order } = await askForCommand(caller, orderId, askId)
   const due = body.dueOn === undefined ? undefined : await dueOf(caller, order.companyId, body.dueOn)
@@ -342,7 +342,7 @@ export async function changeAsk(caller: CommandCaller, orderId: string, askId: s
     if (offFloor) throw refused(offFloor)
     const next = { words: words ?? row.words, dueOn: due ?? dayOf(row.dueOn) }
     const changed = { words: next.words !== row.words, due: next.dueOn !== dayOf(row.dueOn) }
-    if (!changed.words && !changed.due) throw badField('words', 'Nothing changes: the words and the due day are as they are.')
+    if (!changed.words && !changed.due) throw badField('words', said('Nothing changes: the words and the due day are as they are.', 'Non cambia niente: le parole e il giorno sono già così.'))
     const after = await tx.fileAsk.update({ where: { id: row.id }, data: { words: next.words, dueOn: asDay(next.dueOn), version: row.version + 1, updatedAt: now }, select: ASK_COLUMNS })
     await followAskTasks(tools, row.taskIds, { titleOf: (locale) => uploadTaskTitle(next.words, row.priced, askLocaleOf(locale)), dueOn: next.dueOn })
     tools.audit({ action: 'files.fileAsk.change', recordType: 'FileAsk', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: auditViewOf(row), after: auditViewOf(after) })
@@ -368,7 +368,7 @@ export async function reassignAsk(caller: CommandCaller, orderId: string, askId:
     const workOrder = await workOrderStateOf(tx, row.workOrderId) // of-fx5s (W-04)
     const who = await resolveWho(tx, context.tenantId, askOrder, body.who, { target: row.target, siteId: row.siteId, operationId: row.workOrderOperationId, workOrder }, { priced: row.priced, bodyData: row.bodyData }, now)
     if (who.addressee === row.addressee && who.addresseeUserId === row.addresseeUserId && who.addresseeRoleId === row.addresseeRoleId && who.addresseeTeamId === row.addresseeTeamId) {
-      throw badField('who', 'This ask is already to them.')
+      throw badField('who', said('This ask is already to them.', 'Questa richiesta è già per loro.'))
     }
     await moveAskTasks(tools, row.taskIds, 'CANCELLED', context.actorId)
     const dueOn = dayOf(row.dueOn)
