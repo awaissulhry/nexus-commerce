@@ -7,7 +7,7 @@ import { CATALOGUE, createTranslator, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
 import { draftRecord, kindsRecord, describedLine, mtmLine, TODAY } from '../../portal/customer/neworder/design-data'
 import { draftSendHeld } from '../../portal/customer/neworder/model'
-import { choiceWords, draftSavedWords, draftViewOf, headerChanges, headerDraftOf, headerOnDraft, personWhat, productRowsOf, rowProductOf, sendHoldOf } from './model'
+import { choiceWords, draftSavedWords, draftViewOf, headerChanges, headerDraftOf, headerOnDraft, waitedForDraft, personWhat, productRowsOf, rowProductOf, sendHoldOf } from './model'
 import { DRAFT_NS, DraftDoorProvider, draftWordsFor, type DraftDoor } from './words'
 import { CELL_OF_FIELD, shownGridOf } from '../lines-grid/draft/model'
 import { FootLine } from './view/FootLine'
@@ -315,8 +315,20 @@ describe('owb-po3: the New order window', () => {
     expect(headerOnDraft(typed, answer, 'opened').subject).toBe('Made-up: team jac')
     const page = source('../../portal/customer/neworder/NewOrderPage.tsx')
     expect(page).toContain("if (existing) startFrom(next)\n        else {\n          setHeader((typed) => headerOnDraft(typed, next.request, 'made'))\n          headerRef.current = headerOnDraft(headerRef.current, next.request, 'made')")
-    // A day or an address chosen before the first word waits for the draft, and is saved as soon as it is there.
-    expect(page).toContain('return saveHeaderNow.current()')
+    expect(page).toContain("if (Object.keys(waitedForDraft(headerRef.current, next.request, 'made')).length > 0) void saveHeaderNow.current()")
+    expect(page.match(/saveHeaderNow\.current\(\)/g)).toHaveLength(1)
+  })
+
+  it('what was chosen before the first word is saved when the draft is made; a draft that was there already is never written over', () => {
+    const typed = { ...headerDraftOf(null), subject: 'Team', requestedDate: '2027-02-10', customerRef: 'PO 77' }
+    const made = { ...record.request, subject: 'Team', note: null, customerRef: null, requestedDate: null, shipToAddressId: 'address-default' }
+    expect(waitedForDraft(typed, made, 'made')).toEqual({ requestedDate: '2027-02-10', customerRef: 'PO 77' })
+    expect(waitedForDraft({ ...typed, shipToAddressId: 'address-2' }, made, 'made')).toMatchObject({ shipToAddressId: 'address-2' })
+    // Only the subject: nothing waited, and the address the server chose stays.
+    expect(waitedForDraft({ ...headerDraftOf(null), subject: 'Team' }, made, 'made')).toEqual({})
+    // "Order it…" opens the newest draft, a colleague's perhaps, with all it holds.
+    const theirs = { ...record.request, subject: 'Race suits', note: 'Dear factory', customerRef: 'PO 77', requestedDate: '2027-02-10', shipToAddressId: 'address-2' }
+    expect(waitedForDraft({ ...headerDraftOf(null), subject: 'Team' }, theirs, 'opened')).toEqual({})
   })
 
   it('owr-s1-r5-fix: a MADE draft shows the Ship to the server chose (none picked) — nothing to save, no "changed elsewhere"; a picked one stays', () => {

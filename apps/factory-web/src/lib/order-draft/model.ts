@@ -65,6 +65,13 @@ export function headerOnDraft(typed: HeaderDraft, request: Parameters<typeof hea
   return typed.shipToAddressId === '' ? { ...typed, shipToAddressId: headerDraftOf(request).shipToAddressId } : typed
 }
 
+/**
+ * What was chosen before the first word and waited for the draft (a day, a reference, an address): saved when the draft is MADE. A draft that was
+ * there already is OPENED: it keeps what it holds, and nothing of the empty page is written over it (it can be a colleague's).
+ */
+export const waitedForDraft = (typed: HeaderDraft, request: Parameters<typeof headerDraftOf>[0], how: 'opened' | 'made'): HeaderBody =>
+  how === 'opened' ? {} : headerChanges(headerDraftOf(request), headerOnDraft(typed, request, how))
+
 const blank = (value: string): string | null => (value.trim() === '' ? null : value.trim())
 
 /** The fields typed differently from what the draft holds (what the autosave sends; blank = null). */

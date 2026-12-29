@@ -89,7 +89,7 @@ import type { UploadRow } from '../../../lib/order-draft/view/files'
 import type { CustomLineFields } from './api'
 import { customLinesOf, draftFilesOf, personBody, personChanges, personDraftOf, personProblems, type PersonDraft } from './model'
 // ---- od-w1.2 (THE SIMPLE ORDER START R1): the mail and the products table — the shared part's rows, windows and words.
-import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, draftMailName, draftViewOf, filesAddHeld, filesClosedWords, holdsNothing, HEADER_FIELDS, personCalled, productRowsOf, savedWhenOf, uploadsOpenOf } from '../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, waitedForDraft, draftMailName, draftViewOf, filesAddHeld, filesClosedWords, holdsNothing, HEADER_FIELDS, personCalled, productRowsOf, savedWhenOf, uploadsOpenOf } from '../../../lib/order-draft/model'
 import type { RowVerdict, SavedBy } from '../../../lib/order-draft/schema'
 import type { SaveGridRows } from '../../../lib/lines-grid/draft/model'
 import { NotSavedWindow } from '../../../lib/lines-grid/draft/NotSavedWindow'
@@ -369,6 +369,7 @@ function NewOrderContainer() {
   /** What the draft holds becomes what the page shows (typed work is dropped only by a read the person asked for). */
   const startFrom = useCallback((next: DraftRecord) => {
     setHeader(headerDraftOf(next.request))
+    headerRef.current = headerDraftOf(next.request) // at once: a save before the next drawing never compares with the empty page
     setHeaderErrors({})
     setStale(false)
     setStaleBy(null) // F-CP-150
@@ -470,6 +471,7 @@ function NewOrderContainer() {
   // from the catalogue ("Add to order") or an order ("Reorder this line"), the newest draft takes the Add, else a new one.
   const arrived = stylesParam.length > 0 || reorderParam !== null
   const making = useRef<Promise<DraftRecord> | null>(null)
+  const saveHeaderNow = useRef<(field?: HeaderField) => Promise<boolean>>(() => Promise.resolve(true))
   const ensureDraft = useCallback(
     (first: { subject?: string | null; note?: string | null } = {}): Promise<DraftRecord> => {
       const current = recordRef.current
@@ -484,6 +486,7 @@ function NewOrderContainer() {
         else {
           setHeader((typed) => headerOnDraft(typed, next.request, 'made'))
           headerRef.current = headerOnDraft(headerRef.current, next.request, 'made')
+          if (Object.keys(waitedForDraft(headerRef.current, next.request, 'made')).length > 0) void saveHeaderNow.current()
         }
         setLoad('ready')
         router.replace(newOrderHref(frame.prefix, { draft: next.request.id, way }), { scroll: false })
@@ -516,7 +519,6 @@ function NewOrderContainer() {
   })
 
   // ── the header ──────────────────────────────────────────────────────────────────────────────────────────────────────
-  const saveHeaderNow = useRef<(field?: HeaderField) => Promise<boolean>>(() => Promise.resolve(true))
   const saveHeader = useCallback(
     (field?: HeaderField): Promise<boolean> => {
       const current = recordRef.current
@@ -530,8 +532,7 @@ function NewOrderContainer() {
         return ensureDraft({ ...(subject !== '' ? { subject } : {}), ...(note !== '' ? { note } : {}) })
           .then((next) => {
             setSave({ kind: 'saved', at: next.request.updatedAt })
-            // A day, a reference or an address chosen before the first word waited for the draft: it is saved now.
-            return saveHeaderNow.current()
+            return true
           })
           .catch((error: unknown) => {
             setSave({ kind: 'failed', reason: t(refusalKeyOf(error), { max: ORDERING_LIMITS.drafts }) })
