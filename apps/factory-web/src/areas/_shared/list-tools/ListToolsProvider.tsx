@@ -84,7 +84,7 @@ export function ListToolsProvider({ children }: { children?: ReactNode }) {
       },
       copy: async (text) => {
         try {
-          await navigator.clipboard.writeText(text)
+          await navigator.clipboard.writeText(text.replaceAll('\u00a0', ' '))
           return true
         } catch {
           return false

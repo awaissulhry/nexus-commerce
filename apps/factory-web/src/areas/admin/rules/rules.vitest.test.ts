@@ -19,6 +19,7 @@ import { RULES_OPENED_BY } from '../nav'
 import { cardOf, changedBySetting, RULE_PAGES } from './cards'
 import { demoFacts, designScreen } from './fixtures'
 import { ALWAYS, answersOf, answerWords, asksWords, changedRows, historyOf, NOTHING, rowsOf, shownOf, tabsOf, ZERO } from './model'
+import { sums } from '../../../lib/testing/sums'
 
 const words = (locale: 'en' | 'it') => ({ t: createTranslator(locale, CATALOGUE[locale]['rules-list']!), f: createTranslator(locale, CATALOGUE[locale]['find']!) })
 /** Every answer a rule with words of its own can have, from the code that keeps it. */
@@ -53,7 +54,7 @@ describe('each rule', () => {
   it('says figures with their unit, an amount as money, nothing set in words', () => {
     const { t } = words('en')
     expect([answerWords('scrapLimit', 3, t, 'en'), answerWords('scrapLimit', null, t, 'en'), answerWords('quoteDiscount', '15.0000', t, 'en'), answerWords('backDays', 0, t, 'en'), answerWords('basketsAtPrint', false, t, 'en'), answerWords('smallestRest', '10 DM2', t, 'en')]).toEqual(['3 pieces', 'No limit', '15 %', 'None', 'No', '10 dm²'])
-    expect(answersOf(demoFacts().find((fact) => fact.id === 'adjustYes')!, t, 'en')).toEqual({ now: 'Above € 500', usual: 'None' })
+    expect(answersOf(demoFacts().find((fact) => fact.id === 'adjustYes')!, t, 'en')).toEqual({ now: sums('Above € 500'), usual: 'None' })
   })
 
   it('is changed on a card its settings page really marks, with a right that exists', () => {

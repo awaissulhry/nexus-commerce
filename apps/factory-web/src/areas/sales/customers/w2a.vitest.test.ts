@@ -12,6 +12,7 @@ import { importHeldOf } from './import/CustomersImport'
 import { CustomersImportView } from './import/view/CustomersImportView'
 import { chainText, listChoices, minorOf, termsAbilitiesOf, termsChoices, termsDraftOf, termsHeld, termsPatch, termsProblems } from './terms/model'
 import { designScreen as recordScreen } from './record/fixtures'
+import { sums } from '../../../lib/testing/sums'
 
 /**
  * B-W2a-49 on the W1 customer screens: Customer › Tax & terms › Commercial terms (SAL-012; the library's payment terms,
@@ -102,8 +103,8 @@ describe('every W2a design case of SCR-032 and SCR-033 draws in both languages w
     expect(en).toContain('Commercial terms')
     expect(en).toContain('30 % with the order (at once)')
     expect(en).toContain('MODA-DEMO → BASE-EUR')
-    expect(en).toContain('€ 500')
-    expect(render(recordScreen.view as ComponentType<{ model: unknown }>, noPrice.model, 'en')).not.toContain('€ 500')
+    expect(en).toContain(sums('€ 500'))
+    expect(render(recordScreen.view as ComponentType<{ model: unknown }>, noPrice.model, 'en')).not.toContain(sums('€ 500'))
     expect(render(recordScreen.view as ComponentType<{ model: unknown }>, terms.model, 'it')).toContain('Condizioni commerciali')
   })
 })

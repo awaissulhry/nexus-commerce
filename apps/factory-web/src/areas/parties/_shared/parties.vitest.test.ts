@@ -244,7 +244,7 @@ describe('money only with its grain; a bulk action says its reach before the cli
     expect(spaced(money(1_845_000, 'EUR', 'it'))).toBe('18.450 €')
     expect(spaced(money(1_845_050, 'EUR', 'it'))).toBe('18.450,50 €')
     expect(money(undefined, 'EUR', 'en')).toBeNull()
-    expect(money(150, 'JPY', 'en')).toBe('JP¥ 150')
+    expect(money(150, 'JPY', 'en')).toBe(sums('JP¥ 150'))
   })
 
   it('the key numbers count without amounts when the price grain is missing, and never sum mixed currencies', () => {
@@ -637,6 +637,7 @@ describe('Z23: the shared contacts and addresses cards are the supplier\'s (F-CA
 // (imported here, below the pinned lines above, so those lines stay where they were)
 import { ARCHIVED_CUSTOMER } from './fixtures'
 import { emptyWordsOf, listCanOf, rowActsOf, viewsOf } from './model'
+import { sums } from '../../../lib/testing/sums'
 
 describe('F-CL-101: one Views ▾, an empty view says its own words, an act without its right is not drawn', () => {
   const ROLES: Readonly<Record<string, readonly string[]>> = {

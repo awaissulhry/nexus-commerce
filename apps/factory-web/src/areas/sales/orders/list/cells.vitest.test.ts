@@ -14,6 +14,7 @@ import { heldCell, orderEditOf } from './view/OrdersListView'
 import { I18nProvider } from '../../../../lib/i18n/provider' // F-CP-107 (cp-fx16)
 import type { BusinessDate } from '@nexus/factory-domain/core/time' // F-MS-104
 import { productionWordsFor } from '../../../../lib/production/words' // F-MS-104
+import { sums } from '../../../../lib/testing/sums'
 
 /**
  * B-TH-245 (threads plan TH-4, picture 27; features SHEET.brand-fields-F03 edit a custom value in a cell, -F08 Edit N,
@@ -324,9 +325,9 @@ describe('F-CP-140: the Price check cell and the Difference', () => {
     expect(priceDiffOf({ priceDiff: -1000 })).toEqual({ sign: 'less', minor: 1000, words: { key: 'priceCheck.less' } })
     expect(priceDiffOf({ priceDiff: 0 })).toEqual({ sign: 'same', minor: 0, words: null })
     expect(priceDiffOf({ priceDiff: null })).toBeNull()
-    expect(signedMoney(priceDiffOf({ priceDiff: 6000 }), 'EUR', 'en')).toBe('+€ 60')
-    expect(signedMoney(priceDiffOf({ priceDiff: -1000 }), 'EUR', 'en')).toBe('−€ 10')
-    expect(signedMoney(priceDiffOf({ priceDiff: 0 }), 'EUR', 'en')).toBe('€ 0')
+    expect(signedMoney(priceDiffOf({ priceDiff: 6000 }), 'EUR', 'en')).toBe(sums('+€ 60'))
+    expect(signedMoney(priceDiffOf({ priceDiff: -1000 }), 'EUR', 'en')).toBe(sums('−€ 10'))
+    expect(signedMoney(priceDiffOf({ priceDiff: 0 }), 'EUR', 'en')).toBe(sums('€ 0'))
     expect(signedMoney(priceDiffOf({ priceDiff: null }), 'EUR', 'en')).toBe('—')
     expect(textOfHtml(draw(createElement(PriceDiffCell, { row: { priceDiff: 6000, currency: 'EUR' }, t: en, locale: 'en' })))).toBe('+€ 60 we ask more')
     expect(textOfHtml(draw(createElement(PriceDiffCell, { row: { priceDiff: -1000, currency: 'EUR' }, t: en, locale: 'en' })))).toBe('−€ 10 we ask less')
