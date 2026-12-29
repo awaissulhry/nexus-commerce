@@ -17,7 +17,7 @@ import { allInTest, isInTest, testModeOf } from '../_today/testMode'
 import { euro0, many } from '../_parts/money/format'
 import { useRead, type Read } from '../rules-automation/dayparting/_data/api'
 import { nameOf } from '../rules-automation/negative-targeting/waste/rows'
-import { needsOf, planHead, type Need, type NeedIcon } from './_model/needs'
+import { needsOf, planHead, saysIt, type Need, type NeedIcon } from './_model/needs'
 import { costWords, profitOf } from './_model/numbers'
 import { asked, shopsOf, type PartProps } from './parts'
 import { Helped, Today } from './Today'
@@ -43,8 +43,8 @@ export function Plan(p: PartProps & { reads: PlanReads; waste: WasteNow; held: s
   const parts: Array<[string, unknown]> = s.amazon || s.ebay ? [['the month budgets', val(reads.month, () => 1)], ['what is not set up', val(reads.gaps, () => 1)], ['the campaigns without money', val(empty, () => 1)], ...(w.asked ? [['the searches without a sale', w.rows ? 1 : w.read.error ? null : undefined] as [string, unknown]] : []), ...(alerts.read.data ? alerts.read.data.unread.map((x): [string, unknown] => [`alerts of ${x}`, null]) : [['the alerts', alerts.read.error ? null : undefined] as [string, unknown]])] : []
   const unread = parts.filter(([, v]) => v === null).map(([n]) => n), reading = parts.some(([, v]) => v === undefined), profit = sum ? profitOf(sum) : null, earns = profit ? profit.every((x) => x.cents > 0) : null
   // First what stops the money, then the most serious alerts, then what could be better. A row that was pressed keeps its place.
-  const first = needs.filter((n) => n.tone === 'danger'), rest = needs.filter((n) => n.tone !== 'danger'), top = alerts.listed.slice(0, Math.max(ALERTS, MOST - needs.length)), shown: Array<{ need: Need } | { a: AdsTodayAlert }> = [...first.map((need) => ({ need })), ...top.map((a) => ({ a })), ...rest.map((need) => ({ need }))].slice(0, MOST)
-  const here = shown.flatMap((x) => ('a' in x ? [x.a] : [])), behind = needs.filter((n) => !shown.some((x) => 'need' in x && x.need.id === n.id)), others = alerts.fresh.filter((a) => !here.some((x) => x.id === a.id)).length, isDone = (a: AdsTodayAlert) => a.mark?.state === 'fixed', repairs = here.filter((a) => !isDone(a) && inAll(a)), allDone = shown.length > 0 && here.length === shown.length && here.every(isDone)
+  const first = needs.filter((n) => n.tone === 'danger'), rest = needs.filter((n) => n.tone !== 'danger'), top = alerts.listed.filter((a) => !saysIt(first, a)).slice(0, Math.max(ALERTS, MOST - needs.length)), shown: Array<{ need: Need } | { a: AdsTodayAlert }> = [...first.map((need) => ({ need })), ...top.map((a) => ({ a })), ...rest.map((need) => ({ need }))].slice(0, MOST)
+  const here = shown.flatMap((x) => ('a' in x ? [x.a] : [])), behind = needs.filter((n) => !shown.some((x) => 'need' in x && x.need.id === n.id)), others = alerts.fresh.filter((a) => !here.some((x) => x.id === a.id) && !saysIt(first, a)).length, isDone = (a: AdsTodayAlert) => a.mark?.state === 'fixed', repairs = here.filter((a) => !isDone(a) && inAll(a)), allDone = shown.length > 0 && here.length === shown.length && here.every(isDone)
   const [open, setOpen] = useState<{ id: string; pick: string | null } | null>(null), [doAll, setDoAll] = useState<AdsTodayAlert[] | null>(null), one = open ? alerts.all.find((a) => a.id === open.id) ?? null : null, testing = testModeOf(reads.bar.data), test = (x: { channel: string }) => isInTest(testing, x.channel), off = reads.bar.data?.channels.ebay?.nexus === 'stopped' ? 'Nexus is stopped for eBay: nothing can change there' : null, heldFor = (a: AdsTodayAlert) => held ?? (a.channel === 'ebay' ? off : null)
   const busy = needs.length > 0 || top.length > 0
   const waiting = all ? reads.bar.data?.questions : undefined, questions = waiting?.pending, press = (n: Need) => (n.yes.win ? put({ win: n.yes.win }) : router.push(n.yes.href!)), writes = (n: Need) => !!n.yes.win
