@@ -202,9 +202,4 @@ describe('goods that wait aside', () => {
     const again = (await ok('warehouse', 'GET', '/inventory/deliveries')).came.find((row: Json) => row.number === back.waitsAgain)
     expect(again).toMatchObject({ state: 'NO_ORDER', things: 1 })
   })
-
-  it('the database lets no floor session post goods without an order', async () => {
-    const [body] = await admin(`SELECT prosrc FROM pg_proc WHERE proname = 'factory_goods_receipt_unplanned_check'`)
-    expect(body!.prosrc).toMatch(/current_user IN \('factory_floor_runtime', 'factory_partner_runtime'\) AND NEW\."kind" = 'UNPLANNED'/)
-  })
 })

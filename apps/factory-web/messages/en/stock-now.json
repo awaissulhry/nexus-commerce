@@ -344,8 +344,8 @@
     "asideHint": "It waits aside until somebody says what it is.",
     "full": "{count} things are the most in one delivery. Take these in, then the rest.",
     "noSite": "Your company has no plant yet. Make it first under Admin.",
-    "noPrinter_one": "{count} label for the hide waits: there is no label printer yet. Print it on paper from this delivery.",
-    "noPrinter_other": "{count} labels for the hides wait: there is no label printer yet. Print them on paper from this delivery.",
+    "noPrinter_one": "{count} label for the hide waits: there is no label printer yet.",
+    "noPrinter_other": "{count} labels for the hides wait: there is no label printer yet.",
     "undone": "Nothing of it is in stock any more.",
     "undoneNames": "Nothing of it is in stock any more. The new names stay in the lists.",
     "refused": {
@@ -367,7 +367,8 @@
       "PADDING": "Padding",
       "MEMBRANE": "Membrane",
       "PACKAGING": "Boxes, bags"
-    }
+    },
+    "onPaper": "Print them on paper"
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",

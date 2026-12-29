@@ -147,7 +147,8 @@ export async function receiveUnplanned(caller: CommandCaller & Logger, body: Unp
     const place = body.holdingLocationId ? (isUuid(body.holdingLocationId) ? await tx.location.findUnique({ where: { id: body.holdingLocationId }, select: PLACE_COLUMNS }) : null) : await placeOfScan(tx, site.id, body.placeCode!)
     const placeProblem = holdingProblem(place && place.siteId === site.id ? place : null)
     if (placeProblem) throw new ValidationError(placeProblem, [{ path: body.placeCode ? 'body/placeCode' : 'body/holdingLocationId', message: placeProblem }])
-    return receiveUnplannedInCommand(tools, { site, supplierId: supplier.id, placeId: place!.id, body })
+    const { receiptId, number } = await receiveUnplannedInCommand(tools, { site, supplierId: supplier.id, placeId: place!.id, body })
+    return { receiptId, number }
   })
 
   // The buyer's task: a system command of its own (a failure leaves the receipt waiting; a resend of the request mends it).

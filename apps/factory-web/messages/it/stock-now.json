@@ -344,8 +344,8 @@
     "asideHint": "Resta da parte finché qualcuno dice che cos’è.",
     "full": "In una consegna stanno al massimo {count} cose. Prendi queste, poi il resto.",
     "noSite": "La tua azienda non ha ancora uno stabilimento. Prima crealo in Amministrazione.",
-    "noPrinter_one": "{count} etichetta per la pelle aspetta: non c’è ancora una stampante di etichette. Stampala su carta da questa consegna.",
-    "noPrinter_other": "{count} etichette per le pelli aspettano: non c’è ancora una stampante di etichette. Stampale su carta da questa consegna.",
+    "noPrinter_one": "{count} etichetta per la pelle aspetta: non c’è ancora una stampante di etichette.",
+    "noPrinter_other": "{count} etichette per le pelli aspettano: non c’è ancora una stampante di etichette.",
     "undone": "Non è più a magazzino.",
     "undoneNames": "Non è più a magazzino. I nomi nuovi restano negli elenchi.",
     "refused": {
@@ -367,7 +367,8 @@
       "PADDING": "Imbottitura",
       "MEMBRANE": "Membrana",
       "PACKAGING": "Scatole, buste"
-    }
+    },
+    "onPaper": "Stampa su carta"
   },
   "customer": {
     "hint": "Appartiene a {customer} ed è tenuto per questo ordine. Cambia solo ciò che è diverso.",

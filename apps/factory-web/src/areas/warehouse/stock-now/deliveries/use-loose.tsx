@@ -1,9 +1,12 @@
 'use client'
 
 import { useCallback, useRef, useState, type ReactNode } from 'react'
+import Link from 'next/link'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
+import { useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { listSites } from '../../../_shared/buying/api'
 import { uploadDdtPhoto } from '../../receipts/daily-api'
@@ -23,6 +26,7 @@ export function useLooseWindow({ api, companyId, onChanged }: { readonly api: Ap
   const t = useStockWords()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
+  const prefix = companyPrefix(useOfficeSession().company?.code ?? '')
   const [state, setState] = useState<LooseState | null>(null)
   const key = useRef(newIdempotencyKey())
   const read = useRef(0)
@@ -61,10 +65,16 @@ export function useLooseWindow({ api, companyId, onChanged }: { readonly api: Ap
   const change = (next: Partial<LooseState>) => setState((current) => (current ? { ...current, problem: null, ...next } : current))
   const said = (done: LooseAnswer, mayTakeBack: boolean, things: number) => {
     if (!done.inStock) return toast(done.buyer ? t('loose.done', { place: done.waitsAt ?? '', name: done.buyer }) : t('loose.doneNobody', { place: done.waitsAt ?? '' }), 'success')
-    const message = [
-      t('done.inStock', { count: things }),
-      ...(done.tags.printing > 0 ? [t('done.tags', { count: done.tags.printing })] : done.hides > 0 ? [t('loose.noPrinter', { count: done.hides })] : []),
-    ].join(' ')
+    const message = (
+      <>
+        {t('done.inStock', { count: things })} {done.tags.printing > 0 ? t('done.tags', { count: done.tags.printing }) : null}
+        {done.tags.printing === 0 && done.hides > 0 ? (
+          <>
+            {t('loose.noPrinter', { count: done.hides })} <Link href={`${prefix}/warehouse/receipts/${done.receipt.id}/tags`}>{t('loose.onPaper')}</Link>
+          </>
+        ) : null}
+      </>
+    )
     if (!mayTakeBack) return toast(message, 'success')
     doneWithUndo({
       message,

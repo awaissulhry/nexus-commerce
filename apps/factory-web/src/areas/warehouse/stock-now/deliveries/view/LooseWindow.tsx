@@ -6,6 +6,7 @@ import { SuggestField } from '../../../../../lib/suggest-field/SuggestField'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { Button, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DOOR_KINDS, doorUnits, sameName, type DoorKind } from '@nexus/factory-domain/inventory/deliveries/own'
+import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { quantity } from '../../../../_shared/buying/model'
@@ -49,6 +50,7 @@ export interface LooseActions {
  */
 export function LooseWindow({ state, actions }: { readonly state: LooseState; readonly actions: LooseActions }) {
   const t = useStockWords()
+  const { selectableCard } = useDsWords()
   const { choices } = state
   const held = choices ? looseHeld(state) : { key: 'reading' }
   return (
@@ -99,10 +101,10 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
         </div>
         {choices?.may.keep ? (
           <div className="fw-bn-two" role="radiogroup" aria-label={t('loose.whose')}>
-            <SelectableCard role="radio" title={t('loose.ours')} selected={state.keep} onSelect={() => actions.onDraft({ keep: true })}>
+            <SelectableCard labels={selectableCard} role="radio" title={t('loose.ours')} selected={state.keep} onSelect={() => actions.onDraft({ keep: true })}>
               {t('loose.oursHint')}
             </SelectableCard>
-            <SelectableCard role="radio" title={t('loose.aside')} selected={!state.keep} onSelect={() => actions.onDraft({ keep: false })}>
+            <SelectableCard labels={selectableCard} role="radio" title={t('loose.aside')} selected={!state.keep} onSelect={() => actions.onDraft({ keep: false })}>
               {t('loose.asideHint')}
             </SelectableCard>
           </div>
