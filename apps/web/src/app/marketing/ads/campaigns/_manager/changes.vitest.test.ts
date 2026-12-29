@@ -76,6 +76,11 @@ describe('on, sleep, pause, archive', () => {
     expect(JSON.stringify(s.req.body)).not.toMatch(/PAUSED/)
     expect(s).toMatchObject({ stops: true, many: 'suppress', req: { path: '/api/advertising/budget-manager/scenario/commit', body: { changes: [{ entityType: 'campaign', entityId: 'c1', kind: 'suppress' }] } } })
   })
+  it('a Brands campaign that Nexus paused at the month limit: it can be turned on here, for the rest of the month; nothing else of it can be changed', () => {
+    const l = line({ kind: 'sb', status: 'paused', limitPause: { since: '2026-12-29T09:00:00Z', backOn: '2027-01-01' } }), on = step(l, 'onoff', { onoff: 'on' })
+    expect([on.now, on.next, on.to, on.req]).toEqual(['Paused by Nexus until 1 Jan', 'On for the rest of the month', 'shop', { method: 'POST', path: '/api/advertising/money-pages/month/bring-back', body: { campaignIds: ['c1'] } }])
+    expect([planOf(l, 'onoff', { onoff: 'archive' }).state, planOf(l, 'budget', { budget: { mode: 'set', value: 5 } as never }).state, planOf(line({ kind: 'sb', status: 'paused' }), 'onoff', { onoff: 'on' }).state]).toEqual(['out', 'out', 'out'])
+  })
   it('waking up gives the old bids back; turning on a paused one turns it on', () => {
     expect(step(line({ status: 'sleeping' }), 'onoff', { onoff: 'on' }).many).toBe('restore')
     expect(step(line({ status: 'paused' }), 'onoff', { onoff: 'on' }).req.body).toMatchObject({ status: 'ENABLED', stopWindow: 'person' })

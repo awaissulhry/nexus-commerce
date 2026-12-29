@@ -32,7 +32,7 @@ import { WithoutMoney } from './_month/WithoutMoney'
 // The month stands first; the other parts, and the windows, come when they are asked for.
 const later = <P extends object>(load: () => Promise<React.ComponentType<P>>, rows = 8) => dynamic(load, { ssr: false, loading: () => <ReadingLines rows={rows} label="the page" /> }), quiet = <P extends object>(load: () => Promise<React.ComponentType<P>>) => dynamic(load, { ssr: false })
 const OtherMonth = later(() => import('./_month/OtherMonth').then((m) => m.OtherMonth)), CampaignsTab = later(() => import('./_camps/CampaignsTab').then((m) => m.CampaignsTab)), PoolsTab = later(() => import('./_pools/PoolsTab').then((m) => m.PoolsTab)), MovesTab = later(() => import('./_moves/MovesTab').then((m) => m.MovesTab))
-const MonthWindow = quiet(() => import('./_month/MonthWindow').then((m) => m.MonthWindow)), HelpWindow = quiet(() => import('./_month/Engine').then((m) => m.HelpWindow)), EarlyWindow = quiet(() => import('./_month/Engine').then((m) => m.EarlyWindow)), GiveBack = quiet(() => import('./_camps/GiveBack').then((m) => m.GiveBack))
+const MonthWindow = quiet(() => import('./_month/MonthWindow').then((m) => m.MonthWindow)), HelpWindow = quiet(() => import('./_month/Engine').then((m) => m.HelpWindow)), EarlyWindow = quiet(() => import('./_month/Engine').then((m) => m.EarlyWindow)), GiveBack = quiet(() => import('./_camps/GiveBack').then((m) => m.GiveBack)), PausedWindow = quiet(() => import('./_month/PausedWindow').then((m) => m.PausedWindow))
 
 const PATH = '/marketing/ads/budget-manager', PARTS = ['month', 'campaigns', 'pools', 'moves'] as const, AHEAD = 12, LOOK_ONLY = 'You may look, not change'
 /** Words of the address that belong to one part or one month: they go when a person opens another. */
@@ -73,10 +73,11 @@ export function BudgetManager() {
         : read.error && !m ? <NotRead what="The budgets of the month" onRetry={again}>They are as before, and the two helpers go on.</NotRead> : !m ? <ReadingLines rows={8} label="the budgets" />
         : m.kind === 'now' ? <MonthTab answer={m} read={read} {...props} say={setSaid} /> : <OtherMonth key={m.month} answer={m} read={read} now={now} {...props} />}
       {read.error && m && tab === 'month' && <p className="ads-small ads-sub" role="status">The newest numbers could not be read. These are from {hourWords(readAt)}.</p>}
-      {row && m && <MonthWindow key={`${m.month}|${row.id}`} m={m} row={row} ids={near.map((r) => r.id)} tab={q.get('t')} held={held} onGo={(id) => put({ open: id })} onTab={(t) => put({ t })} onClose={() => put({ open: null, t: null })} onSaved={(s) => { setSaid(s); put({ open: null, t: null }); again() }} />}
+      {row && m && <MonthWindow key={`${m.month}|${row.id}`} m={m} row={row} ids={near.map((r) => r.id)} tab={q.get('t')} held={held} onGo={(id) => put({ open: id })} onTab={(t) => put({ t })} onClose={() => put({ open: null, t: null })} onSaved={(s) => { setSaid(s); put({ open: null, t: null }); again() }} onPaused={() => put({ open: null, t: null, win: 'paused', market: row.id })} />}
       {q.get('win') === 'help' && <HelpWindow onClose={() => put({ win: null })} />}
       {q.get('win') === 'msg' && <EarlyWindow onClose={() => put({ win: null })} />}
       {q.get('win') === 'give' && m && !blind && <GiveBack rows={near.filter((r) => (q.get('market') ?? '').split(',').includes(r.id))} held={heldCamps} onChanged={again} onClose={() => put({ win: null, market: null })} />}
+      {q.get('win') === 'paused' && m && !blind && <PausedWindow rows={near.filter((r) => r.brands?.paused && (!q.get('market') || (q.get('market') ?? '').split(',').some((x) => x === r.id || x === r.market)))} held={campaigns ? null : LOOK_ONLY} onChanged={again} onClose={() => put({ win: null, market: null })} />}
       {leave.window}
     </AdsPage>
   )

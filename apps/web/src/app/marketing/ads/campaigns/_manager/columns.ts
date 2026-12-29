@@ -15,7 +15,7 @@ import { goalWords, heldWhy, isEbay, isTest, placesWords, rateWords, shopHeldWhy
 import { DASH, count, dayWords, money, ordersWords, percent, ratio, whenWords } from './format'
 import { act, attrs, button, domCell, h, icon, link, losesCell, mark, muted, nameButton, nameWords, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
 import { NO_RATE } from './ebayListings'
-import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, lowShort, matchOf, shopTone } from './levels'
+import { KIND_WORDS, MATCH_WORDS, LIMIT_PAUSE_WHY, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, limitPauseWords, lowShort, matchOf, shopTone } from './levels'
 import { insideName, isLine, type Row } from './rows'
 import { searchUse } from './searchUse'
 import { stamp } from './stamps'
@@ -149,11 +149,12 @@ export function campaignName(l: AdsManagerCampaignLine, w: CellWorld, o: { insid
   const warn = l.delivery && !SHOWS.has(l.delivery.shop) ? SHOP_WORDS[l.delivery.shop] : null
   const kind = `${kindWords(l)}${l.status === 'archived' || l.status === 'ended' || l.status === 'draft' ? ` · ${STATUS_WORDS[l.status]}` : ''}`
   // What needs a look keeps its place; what kind it is gives way, in whole words (they are ours: they never end in dots).
-  const beside = (warn ? warn.length + 4 : 0) + (l.low ? lowShort(l.low).length + 4 : 0), parts = kind.split(' · ')
+  const beside = (warn ? warn.length + 4 : 0) + (l.low ? lowShort(l.low).length + 4 : 0) + (l.limitPause ? limitPauseWords(l.limitPause).length + 4 : 0), parts = kind.split(' · ')
   while (parts.length > 1 && parts.join(' · ').length + beside > (w.inside === 'portfolio' ? FEW_LETTERS : LETTERS)) parts.shift()
   const sub = h('em', 'am-subwords', attrs(h('span', 'am-dots', parts.join(' · ')), { title: kind }))
   if (warn) sub.append(h('span', 'am-warnword', '· ', icon('warn'), ` ${warn}`))
   if (l.low) sub.append('· ', attrs(h('span', 'am-low', icon(isGoingBack(l.low) ? 'clock' : 'moon'), ` ${lowShort(l.low)}`), { title: lowWords(l.low) }))
+  if (l.limitPause) sub.append('· ', attrs(h('span', 'am-low', icon(l.limitPause.coming ? 'clock' : 'moon'), ` ${limitPauseWords(l.limitPause)}`), { title: LIMIT_PAUSE_WHY }))
   return h('span', 'am-rn', o.inside == null ? mark(l.channel) : null, h('span', '', link(w.campaignHref(l), o.inside ?? l.name), sub))
 }
 
@@ -173,8 +174,8 @@ export function campaignColumns(set: SetId | 'own', own: readonly string[] | nul
   }
   const m = (v: number, c: string | null) => money(v, c), whole = (v: number, c: string | null) => money(v, c, true)
   const look: Record<string, Partial<ColumnIn> & Pick<ColumnIn, 'value' | 'draw'>> = {
-    name: { value: (r) => (r.kind === 'total' ? `${r.name}${r.lines}` : campValue((l) => `${l.name}|${l.status}|${l.delivery?.shop ?? ''}|${l.low ? lowShort(l.low) : ''}`)(r)), draw: (r) => total(r) ?? (isLine(r) && r.line.level === 'campaigns' ? campaignName(r.line, world.current) : r.name) },
-    on: { value: campValue((l) => l.status), draw: camp((l) => runs({ on: l.status === 'on' || l.status === 'sleeping', held: l.status === 'archived' || l.status === 'ended' ? `${STATUS_WORDS[l.status]} for ever` : shopHeldWhy(l), name: l.name, word: l.status === 'sleeping' ? 'Sleeps' : l.status === 'archived' || l.status === 'ended' ? STATUS_WORDS[l.status] : undefined })) },
+    name: { value: (r) => (r.kind === 'total' ? `${r.name}${r.lines}` : campValue((l) => `${l.name}|${l.status}|${l.delivery?.shop ?? ''}|${l.low ? lowShort(l.low) : ''}|${l.limitPause ? limitPauseWords(l.limitPause) : ''}`)(r)), draw: (r) => total(r) ?? (isLine(r) && r.line.level === 'campaigns' ? campaignName(r.line, world.current) : r.name) },
+    on: { value: campValue((l) => `${l.status}|${l.limitPause ? 1 : ''}`), draw: camp((l) => runs({ on: l.status === 'on' || l.status === 'sleeping', held: l.status === 'archived' || l.status === 'ended' ? `${STATUS_WORDS[l.status]} for ever` : l.limitPause ? heldWhy(l) : shopHeldWhy(l), name: l.name, word: l.status === 'sleeping' ? 'Sleeps' : l.status === 'archived' || l.status === 'ended' ? STATUS_WORDS[l.status] : undefined })) },
     budget: {
       right: true, value: (r) => (r.kind === 'total' ? r.total.budgetsCents ?? null : campValue((l) => `${l.settings?.budgetCents ?? ''}|${l.settings?.ratePct ?? ''}|${world.current.draft[l.key]?.budget ?? ''}|${l.delivery?.budgetUsed?.pct ?? ''}`)(r)),
       draw: (r) => {

@@ -28,6 +28,12 @@ describe('the things to do', () => {
     expect(of({ stopped: { since: '2026-03-20T09:00:00Z', campaigns: 9 }, goesOn })).toBe('9 campaigns have very low bids until 1 April. Nothing is paused. Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day. To stop them too, pause them at Amazon.')
     expect([of({ goesOn }), of({})]).toEqual(['Then Nexus puts its bids very low until 1 April. Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day.', 'Then Nexus puts its bids very low until 1 April.'])
   })
+  it('a market whose Brands are paused at the limit says so, also when nothing else of it is stopped', () => {
+    const paused = { since: '2026-03-20T09:00:00Z', backOn: '2026-04-01', campaigns: ['a', 'b'].map((id) => ({ id, name: id, since: '2026-03-20T09:00:00Z', arrived: true, coming: false, late: false })) }, stop = plan({ stop: true }), of = (x: Partial<AdsMonthRow>) => needsOf({ month: month(row({ plan: stop, ...x })) }, all)[0]!
+    expect(of({ stopped: { since: '2026-03-20T09:00:00Z', campaigns: 9 }, brands: { on: true, campaigns: 0, paused } }).text).toBe('9 campaigns have very low bids, and 2 are paused until 1 April.')
+    expect(of({ brands: { on: true, campaigns: 0, paused } })).toMatchObject({ id: 'stopped-amazon-IT', text: '2 campaigns are paused until 1 April.' })
+    expect(of({ brands: { on: true, campaigns: 1, paused: null } }).text).toBe('Then Nexus puts its bids very low until 1 April, and 1 campaign of Sponsored Brands and Display is paused.')
+  })
   it('the alert about the same campaigns is left out while the market itself says it', () => {
     const a = (trouble: string, market: string) => ({ trouble, market, channel: 'amazon' }) as AdsTodayAlert, said = needsOf({ month: month(row({ stopped: { since: '2026-03-20T09:00:00Z', campaigns: 9 }, goesOn: { campaigns: 3, dayCents: 420 } })) }, all)
     expect([a('month_goes_on', 'IT'), a('month_goes_on', 'DE'), a('no_sale', 'IT')].map((x) => saysIt(said, x))).toEqual([true, false, false]); expect(saysIt([], a('month_goes_on', 'IT'))).toBe(false)

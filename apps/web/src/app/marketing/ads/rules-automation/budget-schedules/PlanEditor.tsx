@@ -129,7 +129,7 @@ export function PlanEditor({
   // is not invented.
   const armSentence = (what: 'pacing' | 'stop') => what === 'pacing'
     ? `Saving this arms auto-pacing for ${marketplace}. The pacing engine runs every 30 minutes and will change campaign daily budgets on Amazon when the month is projected over its cap.`
-    : `At the cap, bids drop to about €0.02. Campaigns keep their place; they stop winning. Nothing is paused.`
+    : `At the cap, bids drop to about €0.02. Campaigns keep their place; they stop winning. Only what very low bids do not stop (Sponsored Brands, and Display that pays for views) is paused, until the 1st.`
 
   const save = (patch: Parameters<typeof onSavePlan>[0]) => { onResetOutcome(); onSavePlan(patch) }
 

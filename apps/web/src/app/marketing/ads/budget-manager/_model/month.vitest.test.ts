@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
-import { curveOf, endAt, firstFault, goesOnWords, guardWords, lineOf, monthName, oldLimits, placeWords, reviewOf, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
+import type { AdsMonthBrands, AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
+import { curveOf, endAt, firstFault, goesOnWords, guardWords, haltOf, haltWords, lineOf, monthName, oldLimits, pausedWords, placeWords, reviewOf, saveBrands, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
 
 const plan = (x: Partial<AdsMonthPlan> = {}): AdsMonthPlan => ({ id: 'p1', budgetCents: 100_000, pace: false, stop: false, calendar: [], ...x })
 const row = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({
@@ -34,6 +34,25 @@ describe('a line with its changes', () => {
     expect(line(on)).toMatchObject({ stops: true, look: { emptyDay: 25, endsCents: 100_000 + 6 * 420 } })
     expect(reviewOf([line(on)], { 'amazon-IT:stop': true }, '2026-12')[0]!.note).toBe('Its ads get very low bids from about 25 December. Sponsored Brands and Display do not stop')
     expect([troubleWords(line(on), '2026-12'), troubleWords(line(row({ plan: plan({ stop: true }) })), '2026-12')]).toEqual(['Amazon Italy: no money left from about 25 December, then very low bids until 1 January. Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day', 'Amazon Italy: no money left from about 25 December, then very low bids until 1 January'])
+  })
+  it('with “Pause Brands at the limit”: they are paused and cost nothing more; what goes on all the same says why; off, it says how to stop them', () => {
+    const c = (id: string, x: object = {}) => ({ id, name: id, since: '2026-12-29T09:00:00Z', arrived: true, coming: false, late: false, ...x }), brands = (x: Partial<AdsMonthBrands> = {}): AdsMonthBrands => ({ on: true, campaigns: 2, paused: null, ...x })
+    const will = row({ plan: plan({ stop: true }), brands: brands() }), off = row({ plan: plan({ stop: true }), brands: brands({ on: false, campaigns: 0 }), goesOn: { campaigns: 3, dayCents: 420 } })
+    expect([goesOnWords([will]), line(will).look.endsCents, troubleWords(line(will), '2026-12')]).toEqual(['', 100_000, 'Amazon Italy: no money left from about 25 December, then very low bids until 1 January, and 2 campaigns of Sponsored Brands and Display are paused'])
+    expect(reviewOf([line(will)], { 'amazon-IT:stop': true }, '2026-12')[0]!.note).toBe('Its ads get very low bids from about 25 December, and 2 campaigns of Sponsored Brands and Display are paused')
+    expect(goesOnWords([off], true)).toBe('Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day. To stop them too, switch on “Pause Brands at the limit”.')
+    const some = (x: object) => goesOnWords([row({ brands: brands(), goesOn: { campaigns: 1, dayCents: 120, ...x } })], true)
+    expect([some({ kept: 1 }), some({ closed: 1 }), some({}), some({ campaigns: 4, kept: 1, closed: 2 })]).toEqual([
+      '1 campaign of Sponsored Brands or Display goes on, about €1.20 a day: one that somebody switched on again. To stop it too, pause it at Amazon.', '1 campaign of Sponsored Brands or Display goes on, about €1.20 a day: one that Nexus may not change. To stop it too, pause it at Amazon.',
+      '1 campaign of Sponsored Brands or Display goes on, about €1.20 a day: one that Nexus cannot stop. To stop it too, pause it at Amazon.', '4 campaigns of Sponsored Brands or Display go on, about €1.20 a day: 1 that somebody switched on again, 2 that Nexus may not change and 1 that Nexus cannot stop. To stop them too, pause them at Amazon.',
+    ])
+    const at = row({ stopped: { since: '2026-12-29T10:00:00Z', campaigns: 9 }, brands: brands({ campaigns: 0, paused: { since: '2026-12-29T09:00:00Z', backOn: '2027-01-01', campaigns: [c('a'), c('b', { arrived: false }), c('d', { coming: true })] } }) }), only = row({ brands: at.brands })
+    expect([haltOf(at), haltOf(only), haltOf(row())]).toEqual([{ since: '2026-12-29T09:00:00Z', low: 9, paused: 2 }, { since: '2026-12-29T09:00:00Z', low: 0, paused: 2 }, null])
+    expect([haltWords([at]), haltWords([only]), haltWords([row({ stopped: { since: 'x', campaigns: 1 } })], '1 January'), haltWords([at], '1 January')]).toEqual(['9 campaigns have very low bids, and 2 are paused', '2 campaigns are paused', '1 campaign has very low bids until 1 January. Nothing is paused', '9 campaigns have very low bids, and 2 are paused until 1 January'])
+    expect([pausedWords([at]), pausedWords([row()])]).toEqual(['Nexus paused 2 campaigns of Sponsored Brands and Display, because very low bids do not stop them. 1 campaign is on the way back.', ''])
+    // What is on its way back does not hold the market any more.
+    expect(haltOf(row({ brands: brands({ paused: { since: 'x', backOn: '2027-01-01', campaigns: [c('d', { coming: true })] } }) }))).toBeNull()
+    const save = saveBrands(at, false); expect([save.send, save.back(null)]).toEqual([{ method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: false } }, { method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: true } }])
   })
   it('a text that is no number is held with whose it is, and does not break the curve', () => {
     const d = { 'amazon-IT:budget': NaN }; expect(firstFault([row()], d)).toBe('Amazon Italy: Type the budget as a number, for example 1500')

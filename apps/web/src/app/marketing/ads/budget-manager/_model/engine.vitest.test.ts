@@ -27,7 +27,10 @@ describe('what the helpers may do now', () => {
 describe('the next look', () => {
   it('counts only the markets that are looked at', () => {
     const look: AdsNextLook = { markets: [market({ lines: [line('down'), line('down', 'b'), line('up'), line('refused')] as never }), market({ place: 'amazon-DE', stops: 3, lines: [line('down')] as never })] }
-    expect(countLook(look, new Set(['amazon-IT']))).toEqual({ down: 2, up: 1, refused: 1, stops: 0, back: 0 }); expect(countLook(look, new Set(['amazon-IT', 'amazon-DE'])).stops).toBe(1); expect(nothingToDo(countLook(look, new Set()))).toBe(true)
+    expect(countLook(look, new Set(['amazon-IT']))).toEqual({ down: 2, up: 1, refused: 1, stops: 0, back: 0, pauses: 0 }); expect(countLook(look, new Set(['amazon-IT', 'amazon-DE'])).stops).toBe(1); expect(nothingToDo(countLook(look, new Set()))).toBe(true)
+  })
+  it('campaigns that are paused at the limit are counted, and are something to do', () => {
+    const c = countLook({ markets: [market({ pauses: 2, lines: [] }), market({ place: 'amazon-DE', pauses: 1, lines: [] })] }, new Set(['amazon-IT', 'amazon-DE'])); expect([c.pauses, nothingToDo(c)]).toEqual([3, false])
   })
   it('one sentence for a market', () => {
     expect(marketSays(market(), 'Italy', 'AMAZON', 24_000)).toBe('Amazon Italy would go €240 over. €200 are left for 5 days: €40 a day for all campaigns.')

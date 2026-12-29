@@ -29,7 +29,7 @@ import type { ScopeOptionsAnswer } from '../../_shared/scopeFilter/scopeFilterMo
 import '../../_rules/rules.css'
 import { asksHref } from './Helpers'
 import { helperLines, LIMIT, limitTyped, saidLimit, whereSaid } from './helperLines'
-import { ADS_ROOM_STEPS, closedWords, ENGINE, heldWords, LIMITS, logOf, mayPick, nameOf, NOT_TAKEN, runSays, SAYS, SHOP, told, TROUBLE, underName, WORD } from './model'
+import { ADS_ROOM_STEPS, closedWords, ENGINE, heldWords, limitHeldWords, LIMITS, logOf, mayPick, nameOf, NOT_TAKEN, runSays, SAYS, SHOP, told, TROUBLE, underName, WORD } from './model'
 import { LookAndSave, type LookLine } from './LookAndSave'
 import { archiveHeld, lookNowEbay, runNow } from './saves'
 import { NEEDS_MONEY } from '../../../_shared/whole'
@@ -132,6 +132,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
         <div className="ads-col ads-gap">
           {ran && <Banner tone="success" title="Started" onDismiss={() => setRan(false)}>It stands in “Last looks” in a moment.</Banner>}
           {holds && <Banner tone="warning" icon={<ShieldAlert size={16} aria-hidden />} title={`It is set to ${WORD[step]}. ${holds}`} action={now.held !== 'server' ? <Button size="sm" onClick={onClose}>To the switches</Button> : undefined}>{roomRank(now.step) < roomRank(step) ? 'Your step stays. It works again as soon as nothing holds it.' : null}</Banner>}
+          {h.holds && <Banner tone="warning" title={limitHeldWords(h.holds)} action={<Button size="sm" asChild><AdsLink href="/marketing/ads/budget-manager?win=paused">See them, or bring them back…</AdsLink></Button>}>Very low bids do not stop Sponsored Brands, and Display that pays for views. “Pause Brands at the limit” is a switch of each market in the Budget Manager.</Banner>}
           {h.trouble && <Banner tone="danger" title={TROUBLE[h.trouble].word} action={h.trouble === 'failed' || h.trouble === 'late' ? <Button size="sm" onClick={() => onTab('runs')}>See its last looks</Button> : undefined}>{TROUBLE[h.trouble].says}</Banner>}
           {tab === 'what' ? what : tab === 'runs' ? runs : tab === 'did' ? didTab : limitsTab}
         </div>
