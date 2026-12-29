@@ -30,6 +30,9 @@ import { lineAskFor } from '../../brand-privacy/mask' // N22
 import { officeContextOf } from '../orders/access'
 import { amendInCommand } from '../orders/amend'
 import { askRevisedInCommand, deliverRevisedAsk, prepareRevisedAsk, type AskMailer, type RevisedAsked } from '../orders/ask-revised'
+import { companyLanguageOf } from '../../product/style-texts/texts'
+import { agreedOnBasis } from '../../pricing/on-basis'
+import { quotePartyOf } from '../quotes/store'
 import { officeOrder } from '../orders/moves'
 import { readLines, readOrder, type OrderRow } from '../orders/store'
 import { writeOwnValueInCommand } from '../own-columns/commands'
@@ -224,10 +227,16 @@ const madeToMeasureSize = (said: string | null, baseSize: string | null): SizeOn
 }
 
 /** The line's note for the floor: where it comes from and what its cells cannot say (never the customer's note: that is customerNote). */
-function floorNoteOf(plan: PlannedAsk): string | null {
+function floorNoteOf(plan: PlannedAsk, language: 'it' | 'en'): string | null {
   if (plan.typed.note !== undefined) return plan.typed.note
-  const parts = ['New line the customer asked for', ...(plan.ask.colourText ? [`Colours: ${plan.ask.colourText}`] : []), ...(plan.size.words !== null ? [`Size asked: ${plan.size.words}`] : []), ...(plan.line.madeToMeasure ? ['Made to measure'] : [])]
-  return withChoicesWords(parts.join(' · '), choicesOfAsk(plan.ask.choices), MAX_TEXT.note)
+  const it = language === 'it'
+  const parts = [
+    it ? 'Riga nuova chiesta dal cliente' : 'New line the customer asked for',
+    ...(plan.ask.colourText ? [`${it ? 'Colore' : 'Colour'}: ${plan.ask.colourText}`] : []),
+    ...(plan.size.words !== null ? [`${it ? 'Taglia chiesta' : 'Size asked'}: ${plan.size.words}`] : []),
+    ...(plan.line.madeToMeasure ? [it ? 'Su misura' : 'Made to measure'] : []),
+  ]
+  return withChoicesWords(parts.join(' · '), choicesOfAsk(plan.ask.choices), MAX_TEXT.note, language)
 }
 
 /** Every ask with its product and colour: what the body makes new is made first (other-products/make.ts), then read as typed. */
@@ -282,6 +291,10 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
         const sizes = sizeNotNamedCheck(plans.flatMap(({ ask, size }, index) => (size.guessed === undefined ? [] : [{ line: nameOf(ask, index), words: size.words!, size: size.size, guessed: size.guessed }])))
         const fresh = (await readOrder(tx, order.id))!
         const kept = (await readLines(tx, order.id)).filter(isGoodsLine).map((line) => ({ id: line.id }))
+        const house = (await companyLanguageOf(tx, order)) === 'it' ? 'it' : 'en'
+        // A price is typed without VAT, as in every window of a new line: the order of a private customer takes it with theirs.
+        const buyer = plans.some((plan) => plan.typed.unitPrice) ? await quotePartyOf(tx, order.partyId, now, order.companyId) : null
+        const onBasis = (price: string): string => (buyer ? agreedOnBasis(price, fresh.taxMode, buyer) : price)
         // The order's own amendment writes the lines: their price, VAT, options, work orders. The customer's yes to the new total is never the
         // office's tick here: a total that goes up asks for it, one that does not asks nothing (its rule when no tick is given).
         const amend = () => amendInCommand(
@@ -301,9 +314,9 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
                 sizes: [{ size: plan.size.size, quantity: plan.line.pieces }],
                 // FR-2 (R2 #14): a made-to-measure ask asks no size and no SKU of its product; the line keeps its base-size row.
                 ...(plan.line.madeToMeasure ? { madeToMeasure: true } : {}),
-                ...(plan.typed.unitPrice !== undefined && plan.typed.unitPrice !== null ? { unitPrice: priceText(plan.typed.unitPrice) } : {}),
+                ...(plan.typed.unitPrice !== undefined && plan.typed.unitPrice !== null ? { unitPrice: priceText(onBasis(plan.typed.unitPrice)) } : {}),
                 description: plan.typed.description !== undefined ? plan.typed.description : askLineWords(cellsOfAsk(plan.ask)),
-                note: floorNoteOf(plan),
+                note: floorNoteOf(plan, house),
                 options: plan.typed.options ?? (plan.leather !== null ? [{ valueId: plan.leather }] : undefined),
               })),
             ],

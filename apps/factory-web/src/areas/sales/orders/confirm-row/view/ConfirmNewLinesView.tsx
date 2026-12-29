@@ -29,7 +29,7 @@ export interface NewLinesModel {
   readonly ready: boolean
   /** They could not be read. */
   readonly unread: boolean
-  readonly order: Pick<Order, 'number' | 'currency' | 'netAmount' | 'vatAmount' | 'priceBasis'> | null
+  readonly order: Pick<Order, 'number' | 'currency' | 'netAmount' | 'vatAmount' | 'priceBasis' | 'lines'> | null
   readonly customer: string | null
   /** The lines that still wait for an answer, and as the window asks them. */
   readonly asked: readonly NewLine[]
@@ -122,7 +122,7 @@ export function ConfirmNewLinesView({ model, actions, onClose }: { readonly mode
           {acts && order ? (
             <>
               <ConfirmLines
-                model={{ lines: said, entries: model.entries, facts: model.facts, unread: model.coloursUnread, styles: model.styles, customer: model.customer, seesPrices: model.seesPrices, currency: order.currency, why: model.why }}
+                model={{ lines: said, entries: model.entries, facts: model.facts, unread: model.coloursUnread, styles: model.styles, customer: model.customer, seesPrices: model.seesPrices, currency: order.currency, vatOnTop: order.priceBasis === 'GROSS' ? (order.lines.find((line) => line.vatRatePct !== null)?.vatRatePct ?? null) : null, why: model.why }}
                 actions={actions?.lines}
               />
               <p className="fw-cr-quiet">{sumOf(model, order, customer, f, locale)}</p>

@@ -412,6 +412,8 @@
     "price": "Factory price",
     "priceHint": "Empty: the agreed price, else the list’s.",
     "priceHintNew": "Empty: the price follows.",
+    "priceVat": "Without VAT: the customer pays {price}.",
+    "priceNoVat": "Without VAT: the customer pays it on top.",
     "priceNow": "Empty: {price} stays.",
     "files_one": "{count} file: {names}",
     "files_other": "{count} files: {names}",

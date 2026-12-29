@@ -54,6 +54,8 @@ const look = output({
   held: z.string().nullable(),
   /** The same in Italian, where the server knows it. */
   heldIt: z.string().nullable().optional(),
+  /** A private customer pays this VAT (percent) on top of each price of the window; null: a business, or no price is read. */
+  vatOnTop: notMoney(z.string().nullable()).optional(),
   /** Every stop at once, and what would stop the Print after the Confirm, each with the record where it is solved (./ahead). */
   ahead: z.array(output({ code: z.enum(AHEAD_CODES), stops: z.enum(AHEAD_STOPS), words: z.string(), leather: output({ ordered: z.string(), listed: z.string() }).optional(), on: output({ type: z.enum(['Party', 'Style']), id: id(), label: z.string() }).nullable() })),
 })

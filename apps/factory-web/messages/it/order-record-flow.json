@@ -412,6 +412,8 @@
     "price": "Prezzo fabbrica",
     "priceHint": "Vuoto: il prezzo concordato, altrimenti quello di listino.",
     "priceHintNew": "Vuoto: il prezzo segue.",
+    "priceVat": "Senza IVA: il cliente paga {price}.",
+    "priceNoVat": "Senza IVA: il cliente la paga in più.",
     "priceNow": "Vuoto: resta {price}.",
     "files_one": "{count} file: {names}",
     "files_other": "{count} file: {names}",

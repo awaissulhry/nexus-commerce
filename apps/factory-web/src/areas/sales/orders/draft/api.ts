@@ -56,6 +56,8 @@ const officeReadSchema = z.object({
     restricted: z.object({ by: z.string(), at: z.string() }).nullable().optional(),
   }),
   may: z.object({ order: z.boolean(), quote: z.boolean(), refuse: z.boolean().optional(), confirm: z.boolean().optional(), styleDraft: z.boolean().optional() }),
+  /** A private customer: the VAT (percent) they pay on top of each price here. */
+  vatOnTop: z.string().nullable().optional(),
 })
 export type OfficeRead = z.infer<typeof officeReadSchema>
 
