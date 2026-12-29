@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { messagesFor } from '../../../../lib/i18n/messages'
@@ -18,7 +18,7 @@ const GAVE: GaveAll = {
   given: [{ ...LEATHER, quantity: '63.5000', hides: 2 }, { itemId: 'i-2', itemColourId: null, name: 'Mesh lining', colour: null, uom: 'M', quantity: '5.0000', hides: 0 }],
   leftOut: [],
 }
-const html = (locale: 'en' | 'it', element: React.ReactElement) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['stock-now']) } as never, element)).replace(/<!-- -->/g, '')
+const html = (locale: 'en' | 'it', element: ReactElement) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['stock-now']) } as never, element)).replace(/<!-- -->/g, '')
 const words = (text: string) => text.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ')
 const answer = (locale: 'en' | 'it', over: Partial<GiveAllModel>) => html(locale, createElement(GiveAllAnswer, { model: model(over), siteId: 's-1', prefix: '/w/A' }))
 
