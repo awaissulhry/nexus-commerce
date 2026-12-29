@@ -22,26 +22,20 @@ const TRUE_HERE: Readonly<Record<string, string>> = {
   'home-mywork push.unavailableBody': 'the server says so: the service is not connected',
   'link-claim problem.readBody': 'the page could not be read, so nothing could be sent from it',
   'link-invite problem.readBody': 'the page could not be read, so nothing could be changed from it',
-  'link-measure problem.unavailableBody': 'not twice',
   'link-tracking state.error.body': 'the page only reads',
   'orders problem.write.sdiPaused': 'the server says so: the way out is switched off',
-  'pack-window problem.lost': 'not twice',
   'parties vies.refused': 'the server says so: nobody was asked',
   'plant-chemicals problem.read': 'the page could not be read',
   'portal-ordering refusal.unavailable': 'what was typed is still there',
-  'portal-production bulk.failed.unavailable': 'not twice',
   'products-bom-depth hold.offline': 'the button waits while the browser has no network',
   'products-cost problem.unavailable': 'the server says so: it went wrong there, and it took all back',
   'products-route problem.unavailable': 'the server says so: it went wrong there, and it took all back',
-  'quality-check pressFailed': 'not twice',
-  'say-protection problem.lost': 'not twice',
   'shell mailNow.not.NO_ANSWER': 'the server says so: the post did not take the mail, which waits',
   'shipping-delivery rl.offline': 'the button waits while the browser has no network',
-  'warehouse-lots-counts ld.split.refused.offline': 'not twice',
 }
 const DENIES = /(nothing (?:was|has been|is) (?:saved|changed|recorded|sent|done|lost|written|booked|made)|(?:was|were) not (?:saved|sent|recorded|changed)|not saved|not sent\b|no change was)/i
-/** "Perhaps", and what waits in the tablet until the network is back. */
-const OPEN = /(perhaps|\b(?:sent yet|yet sent)\b)/i
+/** "Perhaps", what waits in the tablet until the network is back, and "not twice": the same press again counts once. */
+const OPEN = /(perhaps|\btwice\b|\b(?:sent yet|yet sent)\b)/i
 const SILENCE = /(did not answer|no answer|not answer|not reach|cannot be reached|could not be reached|can't be reached|connection|offline|network)/i
 const NAMED = /(unavailable|offline|network|unreachable)/i
 
