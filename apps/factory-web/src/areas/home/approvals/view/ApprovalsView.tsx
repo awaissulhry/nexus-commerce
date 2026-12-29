@@ -94,7 +94,7 @@ function Approvals({ model, actions, mailSwitch }: { model: ApprovalsViewModel; 
         </Link>
       ) : null
     return [
-      { colId: 'request', headerName: t('col.request'), field: 'number', flex: 3, minWidth: 280, cellRenderer: RequestCell },
+      { colId: 'request', headerName: t('col.request'), field: 'number', flex: 3, minWidth: 280, context: { says: true }, cellRenderer: RequestCell },
       { colId: 'askedBy', headerName: t('col.askedBy'), flex: 1, minWidth: 140, valueGetter: (params) => (params.data ? who(params.data.askedBy) : '') },
       ...(model.grains.price ? ([{ colId: 'amount', headerName: t('col.amount'), field: 'netAmount', flex: 1, minWidth: 120, type: 'rightAligned', valueFormatter: (params) => (params.data ? money(params.data.netAmount, params.data.currency, locale) : '') }] satisfies ColDef<ApprovalRow>[]) : []),
       { colId: 'since', headerName: t('col.since'), field: 'askedAt', flex: 1, minWidth: 150, valueFormatter: (params) => (params.value ? formatDateTime(params.value as string, { locale }) : '') },

@@ -8,6 +8,8 @@
  *   2. else the longest texts give first, down to their least width: they end in dots, and the whole text shows under the pointer. Numbers,
  *      dates, codes and buttons never give;
  *   3. else the list scrolls sideways, and what is seen first are whole columns: the edge falls between two of them.
+ *
+ * Where the page's widths do stand in the card, one may still cut a state ("Import stopp…") while its neighbours stand half empty: `evened`.
  */
 export interface FitColumn {
   readonly id: string
@@ -18,9 +20,27 @@ export interface FitColumn {
   readonly need: number
   /** The least it can be read in: `need` where it holds a number, a date or a button. */
   readonly least: number
-  /** The page says that it may not be wider. */
+  /** The page says that it may not be wider: that is for long texts and rows of numbers, and gives way to `state`. */
   readonly most?: number
+  /** Its longest state, whole; 0: it has none, or its states go on in a second line. */
+  readonly state?: number
+  /** Its longest number, date or code, whole. */
+  readonly number?: number
+  /** It says what the row is about ("Price change: …"): the others give first. A page says so of one column, `context: { says: true }`. */
+  readonly says?: boolean
 }
+
+const mostOf = (column: Pick<FitColumn, 'most' | 'state'>): number => Math.max(column.most ?? Number.POSITIVE_INFINITY, column.state ?? 0)
+/** The longest state and number that a column has shown. A long list draws only the rows in view: read again farther down it would forget the long
+ * ones of its first rows, its columns would move under the eye, and the states above would be cut again. */
+export const longestOf = (was: Longest | undefined, seen: Longest | undefined): Longest => ({ state: Math.max(was?.state ?? 0, seen?.state ?? 0), number: Math.max(was?.number ?? 0, seen?.number ?? 0) })
+export interface Longest {
+  readonly state: number
+  readonly number: number
+}
+
+/** What may not be cut in it, as far as its page lets it be wide. */
+const wholeOf = (column: FitColumn): number => Math.min(Math.max(column.state ?? 0, column.number ?? 0), column.need, mostOf(column))
 
 const sum = (widths: readonly number[]): number => widths.reduce((total, width) => total + width, 0)
 /** A long text never takes more than this while others give. */
@@ -46,8 +66,15 @@ function filled(widths: readonly number[], room: number, open: readonly boolean[
 }
 
 export function fitWidths(columns: readonly FitColumn[], room: number): { readonly widths: ReadonlyMap<string, number>; /** All stand in the room. */ readonly fits: boolean } {
-  const least = columns.map((column) => (column.fixed ? column.asked : Math.min(column.least, column.need, column.most ?? column.need)))
-  const most = columns.map((column) => column.most ?? Number.POSITIVE_INFINITY)
+  const most = columns.map(mostOf)
+  const least = columns.map((column, at) => (column.fixed ? column.asked : Math.min(column.least, column.need, most[at]!)))
+  // The one that says what the row is about keeps what its page asks for it, while the others have their least; a list that scrolls anyway gives it that.
+  const says = columns.findIndex((column) => column.says && !column.fixed)
+  if (says !== -1) {
+    const asked = Math.max(least[says]!, Math.min(columns[says]!.need, columns[says]!.asked, most[says]!))
+    const others = sum(least) - least[says]!
+    least[says] = others + least[says]! > room ? asked : Math.min(asked, room - others)
+  }
   const want = columns.map((column, at) => (column.fixed ? column.asked : Math.max(least[at]!, Math.min(column.need, most[at]!, Math.max(TEXT_MAX, column.asked)))))
   const open = columns.map((column) => !column.fixed)
   const answer = (widths: readonly number[], fits: boolean) => ({ widths: new Map(columns.map((column, at) => [column.id, widths[at]!])), fits })
@@ -86,13 +113,13 @@ export interface PageColumn {
 }
 
 /**
- * Whether the page's own widths are good in this room: all stand in it, and no head is cut. The columns that stretch share what is left, each at
- * least its own width. It asks nothing but the page's words and the room, never how wide a column is now: a list opens and rests in one way,
- * whatever it went through before (a card that was narrow for a moment, letters that came later).
+ * The page's own widths in this room; null: they do not all stand in it. The columns that stretch share what is left, each at least its own width.
+ * It asks nothing but the page's words and the room, never how wide a column is now: a list opens and rests in one way, whatever it went through
+ * before (a card that was narrow for a moment, letters that came later).
  */
-export function pageIsRight(columns: readonly PageColumn[], room: number): boolean {
+export function pageWidths(columns: readonly PageColumn[], room: number): readonly number[] | null {
   const widths = columns.map((column) => column.width)
-  if (sum(widths) > room) return false
+  if (sum(widths) > room) return null
   const open = new Set(columns.flatMap((column, at) => (column.flex > 0 ? [at] : [])))
   while (open.size > 0) {
     const left = room - sum(widths.filter((_, at) => !open.has(at)))
@@ -108,7 +135,53 @@ export function pageIsRight(columns: readonly PageColumn[], room: number): boole
     const held = over.filter(({ by }) => (all > 0 ? by > 0 : all < 0 ? by < 0 : true))
     for (const { at } of held) open.delete(at)
   }
-  return columns.every((column, at) => widths[at]! >= column.head - 1)
+  return widths
+}
+
+/** Whether they are good: all stand in the room, and no head is cut. */
+export function pageIsRight(columns: readonly PageColumn[], room: number): boolean {
+  const widths = pageWidths(columns, room)
+  return widths !== null && columns.every((column, at) => widths[at]! >= column.head - 1)
+}
+
+/** Whether they cut a state, a number, a date or a code. */
+export const cutsAState = (columns: readonly (FitColumn & PageColumn)[], room: number): boolean => {
+  const widths = pageWidths(columns, room)
+  return widths !== null && columns.some((column, at) => !column.fixed && widths[at]! < wholeOf(column) - 1)
+}
+
+/**
+ * The page's widths are good but for a state that one of them cuts. What stands empty in the others goes there first, the smallest want first, so that
+ * as many as possible are whole; then to the words that end in dots. No column gives what it needs itself.
+ */
+export function evened(columns: readonly (FitColumn & PageColumn)[], room: number): ReadonlyMap<string, number> {
+  const out = (pageWidths(columns, room) ?? columns.map((column) => column.width)).map(Math.floor)
+  const most = columns.map(mostOf)
+  const spare = columns.map((column, at) => (column.fixed ? 0 : Math.max(0, out[at]! - Math.max(column.need, column.head))))
+  const all = sum(spare)
+  let left = all + Math.max(0, room - sum(out))
+  const give = (wanted: (column: FitColumn) => number): void => {
+    const wants = columns.map((column, at) => ({ at, more: column.fixed ? 0 : Math.ceil(Math.min(wanted(column), most[at]!) - out[at]!) }))
+    for (const { at, more } of wants.filter((want) => want.more > 0).sort((a, b) => a.more - b.more)) {
+      const part = Math.min(more, Math.floor(left))
+      out[at]! += part
+      left -= part
+    }
+  }
+  give(wholeOf)
+  give((column) => Math.min(column.need, TEXT_MAX))
+  // What was given comes from the room beside the columns first, then from each that has too much, by how much that is.
+  const taken = Math.max(0, all - left)
+  let owed = taken
+  spare.forEach((has, at) => {
+    const part = Math.min(owed, Math.ceil((taken * has) / (all || 1)))
+    out[at]! -= part
+    owed -= part
+  })
+  // To the pixel, where the page's columns stretch to the edge.
+  const last = columns.map((_, at) => at).filter((at) => columns[at]!.flex > 0 && out[at]! < most[at]!).sort((a, b) => out[b]! - out[a]!)[0]
+  if (last !== undefined) out[last]! += Math.max(0, room - sum(out))
+  return new Map(columns.map((column, at) => [column.id, out[at]!]))
 }
 
 /** Less room than this is no room to share: the columns are as wide as their words, and the list slides. */
