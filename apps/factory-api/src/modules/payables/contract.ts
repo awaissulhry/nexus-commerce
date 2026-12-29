@@ -1,3 +1,4 @@
+import { SAYS_OTHER } from '@nexus/factory-domain/payables/from-file/same'
 import { keptBackRow } from './to-pay/contract'
 import { z } from 'zod'
 import { NOT_GOOD } from './not-good'
@@ -511,6 +512,8 @@ const inboxItem = output({
   receivedAt: instant(),
   problem: z.enum(SDI_INBOX_PROBLEMS),
   problemText: z.string(),
+  /** The same number and day are here from a file and say something else: which invoice it is, and both sums. */
+  beside: output({ why: z.enum(SAYS_OTHER), invoiceId: id(), number: z.string(), hereAmount: money.cost(z.number().int()), hereCurrency: z.string(), nowAmount: money.cost(z.number().int()), nowCurrency: z.string() }).nullable(),
   attempts: z.number().int(),
   firstSeenAt: instant(),
   lastTriedAt: instant(),

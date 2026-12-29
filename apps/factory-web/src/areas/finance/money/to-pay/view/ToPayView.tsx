@@ -2,7 +2,7 @@
 
 import { useState, type HTMLAttributes, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, Copy, FilePlus2, Landmark, MoreHorizontal, PackageX, UserPlus, X } from 'lucide-react'
+import { Check, Copy, FilePlus2, Landmark, MoreHorizontal, PackageX, TriangleAlert, UserPlus, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Pill, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -363,6 +363,7 @@ function Row({ row, model, actions }: { readonly row: ToPayRow; readonly model: 
             )}
           </span>
         ))}
+        {row.taxOffice && <TaxOfficeSays row={row} says={row.taxOffice} prefix={model.prefix} />}
         {row.bankSays && <BankSays row={row} says={row.bankSays} model={model} actions={actions} />}
       </span>
       {row.transfer !== undefined && <b className="fw-mtp-amount">{money(row.transfer, row.currency, locale)}</b>}
@@ -380,6 +381,22 @@ function Row({ row, model, actions }: { readonly row: ToPayRow; readonly model: 
         <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('row.menu', { number: row.number }) }} items={[...(act ? [] : [{ id: 'look', label: t('act.LOOK'), onSelect: () => actions?.onPick?.(row.id) }]), { id: 'open', label: t('row.open'), onSelect: () => actions?.onOpen?.(row.id) }]} />
       </span>
     </li>
+  )
+}
+
+/** It came from a file, and the tax office's own copy says something else: which one counts, and what to do. */
+function TaxOfficeSays({ row, says, prefix }: { readonly row: ToPayRow; readonly says: NonNullable<ToPayRow['taxOffice']>; readonly prefix: string }) {
+  const t = useT('finance-money')
+  const locale = useLocale()
+  return (
+    <span className="fw-mtp-bank fw-mtp-other" role="alert">
+      <span className="fw-mtp-bank-line">
+        <TriangleAlert size={14} aria-hidden /> {says.why === 'OTHER_SUM' && says.amount !== undefined ? t('other.OTHER_SUM', { amount: money(says.amount, says.currency, locale) }) : t(says.why === 'OTHER_SUM' ? 'other.OTHER_SUM_NO_SUM' : 'other.OTHER_ACCOUNT')} {t('other.what')}
+      </span>
+      <Link className="fw-fin-link" href={`${prefix}/finance/payables/${row.id}`}>
+        {t('other.open')}
+      </Link>
+    </span>
   )
 }
 

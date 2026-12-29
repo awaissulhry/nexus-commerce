@@ -91,6 +91,8 @@ export const FOREIGN_ACTIONS: Readonly<Record<string, string>> = Object.freeze({
   'production.clearBrandStage': 'clearedStageByHand',
   'production.brandKeeper.handCleared': 'stageByHandEnded',
   // ── end F-MS-107
+  // An invoice that came from a file, and the tax office handed over the same one later (the API's payables/sdi SAME_ACTION).
+  'payables.sdiSame': 'sameFromTaxOffice',
 })
 /** The other modules' verbs that have plural words ("added 5 tasks"). */
 const FOREIGN_VERBS: readonly string[] = Object.values(FOREIGN_ACTIONS)

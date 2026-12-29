@@ -32,6 +32,10 @@ describe('the lines of an invoice that came first', () => {
     const text = (colour: string) => `${lining.names.find((name) => name)} ${colour}`
     expect([...pairedLines([line('1', text('bruno')), line('2', text('NERO'))], [black, brown])]).toEqual([['black', '2'], ['brown', '1']])
     expect(pairedLines([line('1', text('')), line('2', text('nero e bruno'))], [black, brown]).size).toBe(0)
+    // A colour is a word by itself: smoke black is not black, and a colour of signs is read as it is written.
+    const smoke = { ...lining, id: 'smoke', colour: 'Nerofumo' }
+    expect([...pairedLines([line('1', text('nerofumo')), line('2', text('nero, lucido'))], [black, smoke])]).toEqual([['black', '2'], ['smoke', '1']])
+    expect([...pairedLines([line('1', text('Blu (C+)'))], [{ ...lining, id: 'blue', colour: 'Blu (C+)' }, black])]).toEqual([['blue', '1']])
   })
   it('the last line and the last thing are each other only when they are as many', () => {
     expect([...pairedLines([line('1', 'Zip black'), line('2', 'Tessuto', '40.00')], [zip, lining])]).toEqual([['zip', '1'], ['lining', '2']])

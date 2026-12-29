@@ -1,4 +1,11 @@
 {
+  "other": {
+    "OTHER_SUM": "Do not pay it: this one is from a file, and the tax office says another sum, {amount}.",
+    "OTHER_SUM_NO_SUM": "Do not pay it: this one is from a file, and the tax office says another sum.",
+    "OTHER_ACCOUNT": "Do not pay it: this one is from a file, and the tax office says another bank account.",
+    "what": "The one of the tax office counts: cancel this one, then press “Bring in the new ones”.",
+    "open": "Open this one"
+  },
   "act": {
     "LOOK": "Look…",
     "SAY_YES": "Say yes…"
@@ -138,6 +145,8 @@
       "TOO_MANY_LINES": "It has more than 200 lines: too many.",
       "FUTURE": "Its date is still to come: ask the supplier.",
       "SAME_TWICE": "The same number is in it twice: ask the supplier for a right file.",
+      "OTHER_SUM": "This number is here already, but with another sum. A file can be changed: ask the supplier which one is right.",
+      "OTHER_ACCOUNT": "This invoice is here already, but with another bank account. Call the supplier before you pay.",
       "NOT_YOURS": "A colleague looks after this supplier: give it to them.",
       "TWO_SUPPLIERS": "{who} is twice among the suppliers: keep one, then try again.",
       "KNOWN_CLOSED": "{who} is blocked or closed by us: open them first.",

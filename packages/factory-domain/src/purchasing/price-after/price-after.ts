@@ -129,6 +129,8 @@ export interface GoodsLine {
 }
 
 const tidy = (value: string): string => value.toLowerCase().replace(/\s+/g, ' ').trim()
+/** As a word by itself: "nerofumo" does not say "nero". */
+const saysWord = (text: string, word: string): boolean => new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(text)
 
 /**
  * Which line of the invoice is which thing, by the thing's id: the invoice names the thing by our code or name, or by the supplier's own number, and no
@@ -144,7 +146,7 @@ export function pairedLines(invoiced: readonly InvoicedLine[], goods: readonly G
     invoiced.map((line) => {
       const all = goods.filter((thing) => named(line, thing))
       const text = tidy(line.description)
-      const coloured = all.filter((thing) => thing.colour && text.includes(tidy(thing.colour)))
+      const coloured = all.filter((thing) => thing.colour && saysWord(text, tidy(thing.colour)))
       return [line.id, all.length > 1 && coloured.length === 1 ? coloured : all] as const
     }),
   )

@@ -21,5 +21,7 @@ export type NotRead = (typeof NOT_READ)[number]
 /** Why an invoice stays out. A reason that is none of these is said in general words. */
 export const STAYS_OUT = [
   'OURS', 'OTHER_ADDRESSEE', 'SELF_INVOICE', 'NEGATIVE', 'TOO_MANY_LINES', 'FUTURE', 'SAME_TWICE', 'NOT_YOURS', 'TWO_SUPPLIERS', 'KNOWN_CLOSED', 'NO_NAME', 'TAX_NUMBERS', 'NEW_NOT_YOU', 'SOFT_LOCKED', 'PERIOD_LOCKED',
+  // The same number and day are here already, and say something else (./same).
+  'OTHER_SUM', 'OTHER_ACCOUNT',
 ] as const
 export type StaysOut = (typeof STAYS_OUT)[number]
