@@ -12,6 +12,7 @@ import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { callWall, siteScopeOf } from '../../production/calls/access'
 import { CALL_COLUMNS, type CallRow } from '../../production/calls/store'
 import { may, officeOf, scopeOf } from '../access'
+import { machineWordsFor } from '../said'
 import { JOB_COLUMNS, locksOf, namesOf, REQUEST_COLUMNS, workerNamesOf } from '../store'
 import { MACHINE_CALLS, rightsOn } from './access'
 import { machinesAtBench } from './acts'
@@ -96,6 +97,8 @@ export async function listRepairs(caller: CommandCaller, query: { readonly siteI
         ? []
         : (await client.purchaseRequest.findMany({ where: { id: { in: asked } }, select: { id: true, status: true, needDate: true, purchaseOrderLine: { select: { confirmedDate: true, needDate: true } } } })).map((row) => [row.id, row] as const),
     )
+    const inWords = await machineWordsFor(client, context)
+    const wordsSaid = (words: string | null) => (words === null ? null : inWords(words))
     const benches = await machinesAtBench(client, calls.filter((call) => !call.standsElsewhere).map((call) => call.stationId))
 
     const rightsAt = new Map<string, ReturnType<typeof rightsOn>>()
@@ -134,7 +137,7 @@ export async function listRepairs(caller: CommandCaller, query: { readonly siteI
         notSafe,
         standsSince: stands ? iso(machine.statusSince) : null,
         symptom: first?.symptom ? { code: first.symptom.code, labelIt: first.symptom.labelIt, labelEn: first.symptom.labelEn } : null,
-        words: first ? first.description : (job?.problem ?? null),
+        words: wordsSaid(first ? first.description : (job?.problem ?? null)),
         reportedAt: toUtcIso(first?.reportedAt ?? job!.createdAt),
         reportedBy: reporter ?? (first?.station ? `${first.station.code} ${first.station.name}` : null),
         workerHidden: first ? gates.at(row.siteId).hidden(first.reportedByWorkerId) : false,

@@ -21,6 +21,7 @@ import {
   type MachineStatus,
   type Priority,
 } from '@nexus/factory-domain/plant/rules'
+import { cancelledJobReason, retiredByJobReason } from '@nexus/factory-domain/plant/said'
 import { closeFacts, handBackProblems, minutesSpentOf, workDoneOf, type HandBackAction } from '@nexus/factory-domain/plant/jobs/close'
 import { depthRefusal } from '@nexus/factory-domain/plant/requests/refusals'
 import { REPAIR_JOB_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
@@ -31,6 +32,7 @@ import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/wh
 import { assertMay, assertMayWrite, assertVersion, bodyIssue, byOf, contextOf, may, officeOf, problemsError, refused, scopeOf, type PlantContext } from '../access'
 import { assignedEvent, checkAssignee, makeJobInCommand, type Assignee } from '../making'
 import { mediaOf } from '../requests/files'
+import { machineWordsFor } from '../said'
 import { JOB_COLUMNS, jobViews, lockJob, lockMachine, locksOf, machineCard, machineViews, moveMachine, ownershipOf, readJob, readMachine, readRequest, REQUEST_COLUMNS, requestViews, type JobRow, type MachineRow } from '../store'
 
 /**
@@ -166,7 +168,7 @@ export async function jobRecord(caller: CommandCaller, jobId: string) {
       canManage: context.audience === 'office' && isOpenJob(row.status) && may(context, PLANT_JOBS_MANAGE, row),
       canWork: isOpenJob(row.status) && may(context, PLANT_JOBS_WORK, row) && (context.audience === 'office' || ownershipOf(row, context) !== 'OTHER'),
       lock: lockRow
-        ? { request: (await requestViews(client, [lockRow], context, now, { record: true }))[0]!, since: lockRow.reportedAt.toISOString(), reason: machine?.statusReason ?? null, canSignSafe: may(context, PLANT_SIGN_SAFE, row) }
+        ? { request: (await requestViews(client, [lockRow], context, now, { record: true }))[0]!, since: lockRow.reportedAt.toISOString(), reason: machine?.statusReason ? (await machineWordsFor(client, context))(machine.statusReason) : null, canSignSafe: may(context, PLANT_SIGN_SAFE, row) }
         : null,
       files: await mediaOf(client, 'MaintenanceJob', row.id),
       requestFiles,
@@ -417,7 +419,7 @@ export async function moveJobInCommand(tools: CommandTools, context: PlantContex
   const otherStarted = move === 'cancel' ? await tx.maintenanceJob.count({ where: { machineId: machine.id, id: { not: job.id }, status: { in: [...STARTED_JOB_STATUSES] } } }) : 0
   const to = statusAfterJobMove({ move, status: machine.status as MachineStatus, machineAfter, floor: context.audience === 'floor', otherStartedJob: otherStarted > 0 })
   if (to) {
-    const reason = to === 'DO_NOT_USE' ? handBackReason(job.number, machineAfter ?? 'DO_NOT_USE', workDone ?? job.workDone ?? '') : to === 'RETIRED' ? `Retired: handed back as retired (job ${job.number}).` : to === 'DOWN' ? `Down: job ${job.number} was cancelled before the machine was handed back.` : null
+    const reason = to === 'DO_NOT_USE' ? handBackReason(job.number, machineAfter ?? 'DO_NOT_USE', workDone ?? job.workDone ?? '') : to === 'RETIRED' ? retiredByJobReason(job.number) : to === 'DOWN' ? cancelledJobReason(job.number) : null
     await moveMachine(tools, machine, to, { reason, cause: 'JOB', recordType: 'MaintenanceJob', recordId: job.id, by: byOf(context) })
   }
   const scope = { companyId: job.companyId, siteId: job.siteId }

@@ -35,6 +35,7 @@ import {
   type RequestTile,
   type SafeAfter,
 } from '@nexus/factory-domain/plant/rules'
+import { downReason } from '@nexus/factory-domain/plant/said'
 import { lockRefusal } from '@nexus/factory-domain/plant/requests/lock'
 import { pickRule, routingOf } from '@nexus/factory-domain/plant/requests/routing'
 import { BREAKDOWN_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
@@ -218,7 +219,7 @@ export async function reportInCommand(tools: CommandTools, context: PlantContext
     const words = symptom?.labelEn ?? description
     const reported = localTime(reportedAt, await siteZone(tx, machine.siteId))
     await moveMachine(tools, machine, to, {
-      reason: to === 'DO_NOT_USE' ? unsafeReason(words, reported) : `Down: ${words ?? 'a problem was reported'} (reported ${reported}).`.slice(0, 500),
+      reason: to === 'DO_NOT_USE' ? unsafeReason(words, reported) : downReason(words, reported),
       cause: 'REPORT',
       recordType: 'MaintenanceRequest',
       recordId: id,

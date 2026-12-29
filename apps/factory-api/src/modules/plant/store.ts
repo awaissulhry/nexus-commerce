@@ -17,6 +17,7 @@ import { progressOf } from '@nexus/factory-domain/plant/requests/progress'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTools, CommandTx } from '../../core/command'
 import type { PlantContext } from './access'
+import { machineWordsFor } from './said'
 
 /**
  * The plant's rows as the API reads them (B-W2a-35), the views it answers with, and the one way a machine's status moves
@@ -27,7 +28,7 @@ import type { PlantContext } from './access'
  * only inside the one record, at a site that records workers.
  */
 
-export type Reader = Pick<CommandTx, 'machine' | 'machineClass' | 'machineSymptom' | 'maintenanceRequest' | 'maintenanceJob' | 'user' | 'worker' | 'storedFile' | 'station' | '$queryRaw'>
+export type Reader = Pick<CommandTx, 'machine' | 'machineClass' | 'machineSymptom' | 'maintenanceRequest' | 'maintenanceJob' | 'user' | 'worker' | 'storedFile' | 'station' | 'site' | '$queryRaw'>
 /** B-W2b-96: the office also reads the teams and technicians a request was routed to (the floor never reads them). */
 type OfficeReader = Reader & Partial<Pick<CommandTx, 'team' | 'employee'>>
 
@@ -179,7 +180,8 @@ export async function machineViews(db: Reader, rows: readonly MachineRow[], cont
   const ids = rows.map((row) => row.id)
   const locks = await locksOf(db, ids)
   const work = await openWorkOf(db, ids)
-  return rows.map((row) => machineView(row, { locked: locks.has(row.id), openRequests: work.requests.get(row.id) ?? 0, openJobs: work.jobs.get(row.id) ?? 0 }, context))
+  const said = await machineWordsFor(db, context)
+  return rows.map((row) => machineView(row.statusReason === null ? row : { ...row, statusReason: said(row.statusReason) }, { locked: locks.has(row.id), openRequests: work.requests.get(row.id) ?? 0, openJobs: work.jobs.get(row.id) ?? 0 }, context))
 }
 
 /** What the audit rows keep of a machine (the cost with its grain). */
@@ -348,6 +350,7 @@ export async function requestViews(db: Reader, rows: readonly RequestRow[], cont
   const workers = office && options.record ? await workerNamesOf(db, rows.flatMap((row) => [row.reportedByWorkerId, row.signedSafeByWorkerId, row.acknowledgedByWorkerId, row.onTheWayByWorkerId, row.confirmedWorksByWorkerId])) : new Map<string, string>()
   const routed = office ? await routedNamesOf(db as OfficeReader, rows, options.record) : { teams: new Map<string, string>(), employees: new Map<string, string>() }
   const duplicates = await duplicatesOf(db, rows)
+  const said = await machineWordsFor(db, context)
   // B-W2b-96: the photos and the voice notes (QHS-189), each counted on its own.
   const photos = new Map<string, number>()
   const voiceNotes = new Map<string, number>()
@@ -368,7 +371,7 @@ export async function requestViews(db: Reader, rows: readonly RequestRow[], cont
     siteId: row.siteId,
     machine: { id: row.machine.id, assetNumber: row.machine.assetNumber, status: row.machine.status as MachineStatus, class: classBrief(row.machine.machineClass) },
     symptom: row.symptom ? symptomBrief(row.symptom) : null,
-    description: row.description,
+    description: row.description === null ? null : said(row.description),
     unsafe: row.unsafe,
     reportedAt: toUtcIso(row.reportedAt),
     ageMinutes: minutesSince(row.reportedAt, now),
@@ -503,6 +506,7 @@ export async function jobViews(db: Reader, rows: readonly JobRow[], context: Pla
   const users = office ? await namesOf(db, rows.flatMap((row) => [row.assigneeId, row.handedBackById, row.closedById, row.createdById, row.leadConfirmedById])) : new Map<string, string>()
   const workers = office && options.record ? await workerNamesOf(db, rows.flatMap((row) => [row.assigneeWorkerId, row.handedBackByWorkerId, row.leadConfirmedByWorkerId])) : new Map<string, string>()
   const locks = await locksOf(db, [...new Set(rows.map((row) => row.machineId))])
+  const said = await machineWordsFor(db, context)
   const person = (userId: string | null, workerId: string | null): Person | null => {
     if (userId) return { kind: 'USER', id: office ? userId : null, name: office ? (users.get(userId) ?? null) : null }
     if (workerId) return { kind: 'WORKER', id: office && options.record ? workerId : null, name: workers.get(workerId) ?? null }
@@ -524,7 +528,7 @@ export async function jobViews(db: Reader, rows: readonly JobRow[], context: Pla
     },
     type: row.type,
     source: row.source,
-    problem: row.problem,
+    problem: said(row.problem),
     symptom: row.symptom ? symptomBrief(row.symptom) : null,
     priority: row.priority,
     assignee: person(row.assigneeId, row.assigneeWorkerId),
@@ -559,6 +563,7 @@ export async function machineCard(db: Reader, context: PlantContext, machineId: 
   const machine = await readMachine(db, context, machineId)
   if (!machine) return null
   const [view] = await machineViews(db, [machine], context)
+  const said = await machineWordsFor(db, context)
   const since = new Date(now.getTime() - REPEAT_FAILURE.days * 24 * 60 * 60_000)
   const recent = await db.maintenanceRequest.count({ where: { machineId, reportedAt: { gte: since }, status: { not: 'MERGED' } } })
   const jobs = await db.maintenanceJob.findMany({ where: { machineId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: options.lastJobs + 1, select: { id: true, number: true, type: true, status: true, problem: true, createdAt: true, closedAt: true } })
@@ -566,7 +571,7 @@ export async function machineCard(db: Reader, context: PlantContext, machineId: 
   return {
     machine: view!,
     openJob,
-    lastJobs: jobs.slice(0, options.lastJobs).map((job) => ({ id: job.id, number: job.number, type: job.type, status: job.status, problem: job.problem, createdAt: toUtcIso(job.createdAt), closedAt: job.closedAt ? toUtcIso(job.closedAt) : null })),
+    lastJobs: jobs.slice(0, options.lastJobs).map((job) => ({ id: job.id, number: job.number, type: job.type, status: job.status, problem: said(job.problem), createdAt: toUtcIso(job.createdAt), closedAt: job.closedAt ? toUtcIso(job.closedAt) : null })),
     requestsIn30Days: recent,
     repeatFailure: isRepeatFailure(recent),
   }

@@ -14,7 +14,7 @@ const namedPlaces = (db: Pick<Reader, 'department'>, companyIds: readonly string
   db.department.findMany({ where: { OR: [{ companyId: null }, { companyId: { in: [...companyIds] } }] }, select: { name: true, shortName: true, nameI18n: true } })
 
 /** The language of who reads; null: not known, or one the screen does not speak there. */
-async function ownLocaleOf(db: Reader, context: CallContext): Promise<string | null> {
+export async function ownLocaleOf(db: Pick<Reader, 'user' | 'worker' | 'site'>, context: CallContext): Promise<string | null> {
   if (context.audience === 'office') return (await db.user.findUnique({ where: { id: context.actorId }, select: { locale: true } }))?.locale ?? null
   const locale = (await db.worker.findUnique({ where: { id: context.actorId }, select: { locale: true } }))?.locale ?? null
   if (locale !== 'ur') return locale
