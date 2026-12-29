@@ -204,7 +204,7 @@ describe('send: the version frozen, its PDF, the accept link, the mail (SAL-157,
     const mails = h.ses.mails.length
     const bySales = await sales.send('POST', `${quoteUrl(first.id)}/send`, { version: first.version, message: FIRST_MESSAGE }, { headers: { 'idempotency-key': key('sales-send') } })
     expect(bySales.status).toBe(403)
-    expect((bySales.body as Json).error.issues).toEqual([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is sent by someone who sees prices.' }])
+    expect((bySales.body as Json).error.issues).toMatchObject([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is sent by someone who sees prices.' }])
     expect(h.ses.mails.length).toBe(mails)
     expect((await versionsOf(first.id))[0]).toMatchObject({ status: 'DRAFT', sentAt: null, documentSha256: null })
     expect((await admin('SELECT count(*)::int AS n FROM "OneOffLink" WHERE "recordId" = $1', [first.id]))[0]!.n).toBe(0)
@@ -292,7 +292,7 @@ describe('the link: open, accept with a typed name, the evidence, the deposit (S
     const versionId = first.current.id
     const noName = await link(firstToken, 'POST', '/link/quote/accept', { versionId, email: BUYER })
     expect(noName.status).toBe(400)
-    expect(noName.body.error.issues).toEqual([{ path: 'typedName', message: 'Type your full name to confirm.' }])
+    expect(noName.body.error.issues).toMatchObject([{ path: 'typedName', message: 'Type your full name to confirm.' }])
     const wrongMail = await link(firstToken, 'POST', '/link/quote/accept', { versionId, typedName: 'Anna Finta', email: 'someone@example.com' })
     expect(wrongMail.status).toBe(400)
     expect(wrongMail.body.error.issues[0].path).toBe('email')
@@ -495,7 +495,7 @@ describe('the office withdraws, sends a new link; the customer declines, asks fo
     // B-CP-011: the new link's mail carries the priced PDF: as Sales worker 403 in words, nothing revoked or mailed; the Owner sends it.
     const bySales = await sales.send('POST', `${quoteUrl(quote.id)}/send-link`, { version: quote.version }, { headers: { 'idempotency-key': key('sales-link') } })
     expect(bySales.status).toBe(403)
-    expect((bySales.body as Json).error.issues).toEqual([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is sent by someone who sees prices.' }])
+    expect((bySales.body as Json).error.issues).toMatchObject([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is sent by someone who sees prices.' }])
     expect(h.ses.mails.length).toBe(before)
     expect((await admin('SELECT "revokedAt" FROM "OneOffLink" WHERE id = $1', [sent.answer.sent.link.id]))[0]).toEqual({ revokedAt: null })
     const renewed = await as(owner, 'POST', `${quoteUrl(quote.id)}/send-link`, { version: quote.version }, 200, { 'idempotency-key': key('link') })

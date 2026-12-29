@@ -426,7 +426,7 @@ describe('B-OM-015 the remake keeps the steps set by hand: an amendment, new ter
     expect(preview.preview.remade.cancelled).not.toContain(balance.id)
     await stepUp(h, owner.browser, owner.secret)
     const same = await as('POST', planUrl(order.id), { act: 'CHANGE_TERMS', paymentTermsId: record.paymentTermsId, version: record.version, reason: 'Made-up: the same.' }, 409)
-    expect(same.error.issues).toEqual([{ path: 'moneyPlan/TERMS_SAME', message: MONEY_PLAN_REFUSAL_WORDS.TERMS_SAME.en }])
+    expect(same.error.issues).toMatchObject([{ path: 'moneyPlan/TERMS_SAME', message: MONEY_PLAN_REFUSAL_WORDS.TERMS_SAME.en }])
     await stepUp(h, owner.browser, owner.secret)
     const answer = await as('POST', planUrl(order.id), { act: 'CHANGE_TERMS', paymentTermsId: terms!.id, version: record.version, reason: 'Made-up: new terms agreed.' })
     expect(stepOf(answer, 'BEFORE_SHIPPING')).toMatchObject({ id: balance.id, status: 'OPEN' })

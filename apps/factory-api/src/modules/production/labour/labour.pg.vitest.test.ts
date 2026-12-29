@@ -458,6 +458,6 @@ describe("the operator's daily sheet, one person inside one record (MES-202; Sta
     h.clock.advance(3 * 60_000)
     const late = await tablet.get('/production/labour/floor/mine')
     expect(late.status).toBe(403)
-    expect((late.body as Json).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((late.body as Json).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
   })
 })

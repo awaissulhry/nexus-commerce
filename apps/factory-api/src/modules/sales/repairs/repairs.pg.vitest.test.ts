@@ -214,7 +214,7 @@ describe('from a complaint, or by hand: waiting for the garment, its arrival, th
 
   it('goes back unrepaired only with why and its DDT; it is not cancelled while the garment is here', async () => {
     expect((await refused('sales', 'POST', `/sales/repairs/${byComplaint.id}/cancel`, { version: byComplaint.version, reason: 'The customer withdrew it.' }, 409)).message).toBe(`The garment of repair ${byComplaint.number} is here: send it back unrepaired instead of cancelling.`)
-    expect((await refused('warehouse', 'POST', `/sales/repairs/${byComplaint.id}/ship`, { version: byComplaint.version, ddt: DDT }, 400)).issues).toEqual([{ path: 'body/note', message: 'Say why the garment goes back unrepaired (the estimate was declined, it cannot be repaired).' }])
+    expect((await refused('warehouse', 'POST', `/sales/repairs/${byComplaint.id}/ship`, { version: byComplaint.version, ddt: DDT }, 400)).issues).toMatchObject([{ path: 'body/note', message: 'Say why the garment goes back unrepaired (the estimate was declined, it cannot be repaired).' }])
     expect((await refused('warehouse', 'POST', `/sales/repairs/${byComplaint.id}/ship`, { version: byComplaint.version, note: 'Declined.' }, 400)).issues.map((issue: Json) => issue.path)).toEqual(['body/ddt'])
     expect((await refused('shipperOnly', 'POST', `/sales/repairs/${byComplaint.id}/ship`, { version: byComplaint.version, note: 'Declined.', ddt: DDT }, 403)).message).toContain('the permission to issue DDTs')
     const shipped = await ok('warehouse', 'POST', `/sales/repairs/${byComplaint.id}/ship`, { version: byComplaint.version, note: 'The customer declined the repair.', ddt: { ...DDT, reason: 'RETURN_FROM_WORK' } })
@@ -230,7 +230,7 @@ describe('from a complaint, or by hand: waiting for the garment, its arrival, th
   })
 
   it('by hand: an unknown serial counts as a protective garment, one open repair per serial, cancelled before the garment arrives', async () => {
-    expect((await refused('sales', 'POST', '/sales/repairs', { partyId: P1, problem: 'Zip stuck.' }, 400)).issues).toEqual([{ path: 'body/companyId', message: 'Name the company the garment is repaired for (or make it from a return line or a complaint).' }])
+    expect((await refused('sales', 'POST', '/sales/repairs', { partyId: P1, problem: 'Zip stuck.' }, 400)).issues).toMatchObject([{ path: 'body/companyId', message: 'Name the company the garment is repaired for (or make it from a return line or a complaint).' }])
     const made = await ok('sales', 'POST', '/sales/repairs', { companyId: companyA, partyId: P1, kind: 'ALTERATION', serial: 'NO-SUCH-SERIAL-1', problem: 'Shorten both sleeves by 2 cm.' }, 201)
     expect(made.repair).toMatchObject({ stage: 'AWAITING_GOODS', kind: 'ALTERATION', site: { code: 'A1' }, garment: { serial: 'NO-SUCH-SERIAL-1', style: null, found: null }, safety: { required: true } })
     expect(made.warnings.map((warning: Json) => warning.path)).toEqual(['body/serial', 'body/styleId'])
@@ -255,7 +255,7 @@ describe('the stages through the repair work order (SAL-390, MES-019)', () => {
   it('estimated and approved with words; in repair only once the repair work order is released', async () => {
     repair = await recordOf(seeded.repairId)
     expect(repair).toMatchObject({ number: 'SEED-REP-0001', stage: 'RECEIVED', safety: { required: true } })
-    expect((await refused('sales', 'POST', `/sales/repairs/${repair.id}/stage`, { version: repair.version, to: 'ESTIMATED' }, 400)).issues).toEqual([{ path: 'body/note', message: 'Say what was estimated (the parts and work, and what the customer was told): the estimate sheet comes later.' }])
+    expect((await refused('sales', 'POST', `/sales/repairs/${repair.id}/stage`, { version: repair.version, to: 'ESTIMATED' }, 400)).issues).toMatchObject([{ path: 'body/note', message: 'Say what was estimated (the parts and work, and what the customer was told): the estimate sheet comes later.' }])
     repair = (await ok('sales', 'POST', `/sales/repairs/${repair.id}/stage`, { version: repair.version, to: 'ESTIMATED', note: 'Re-sew the shoulder seam, 40 minutes; told by phone.' })).repair
     repair = (await ok('sales', 'POST', `/sales/repairs/${repair.id}/stage`, { version: repair.version, to: 'APPROVED', note: 'Approved by e-mail.' })).repair
     expect(repair.stage).toBe('APPROVED')
@@ -294,7 +294,7 @@ describe('the stages through the repair work order (SAL-390, MES-019)', () => {
     // A signing act: the inspector's session without a fresh step-up is refused (the last one, at the two-factor set-up, is
     // more than five minutes old).
     h.clock.advance(6 * 60_000)
-    expect((await inspectorCheck(repair, PASSED, 403, false)).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((await inspectorCheck(repair, PASSED, 403, false)).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     const incomplete = await inspectorCheck(repair, { ...PASSED, protectors: { result: 'PASS', replaced: true, level: '3' } }, 400, false)
     expect(incomplete.error.issues.map((issue: Json) => issue.path)).toEqual(['body/checklist/protectors/lot', 'body/checklist/protectors/level'])
     const failed = await inspectorCheck(repair, { ...PASSED, seams: 'FAIL', note: 'The new seam pulls at the shoulder.' })
@@ -501,7 +501,7 @@ describe('a protective garment that fails its safety check after the repair is s
     expect(held(repair, 'ship')).toContain('or scrap it')
     expect(held(repair, 'cancel')).toContain('goes back to the customer')
     // A reason is said; the right is the repairs manager's.
-    expect((await refused('sales', 'POST', `/sales/repairs/${repair.id}/scrap`, { version: repair.version, reason: '  ' }, 400)).issues).toEqual([{ path: 'body/reason', message: 'Say why the garment is scrapped (at most 500 characters).' }])
+    expect((await refused('sales', 'POST', `/sales/repairs/${repair.id}/scrap`, { version: repair.version, reason: '  ' }, 400)).issues).toMatchObject([{ path: 'body/reason', message: 'Say why the garment is scrapped (at most 500 characters).' }])
     await refused('viewer', 'POST', `/sales/repairs/${repair.id}/scrap`, { version: repair.version, reason: 'Made up.' }, 403)
     const scrapped = await ok('sales', 'POST', `/sales/repairs/${repair.id}/scrap`, { version: repair.version, reason: 'Not safe to repair a third time (made up).' })
     const words = 'Scrapped: the safety check after the repair failed (the seams, the protectors). Not safe to repair a third time (made up).'

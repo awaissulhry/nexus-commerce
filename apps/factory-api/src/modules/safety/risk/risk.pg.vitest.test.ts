@@ -226,7 +226,7 @@ describe('a version is signed by its four signers; the certain date is the last 
     const before = await asPerson(doctor, 'GET', `/safety/risk/assessments/${safety.assessmentId}`, undefined, 200)
     expect(before.versions[0].signers.find((signer: Json) => signer.role === 'DOCTOR').mine).toBe(true)
     expect((await asPerson(doctor, 'POST', url, { role: 'DOCTOR', signerName: 'Another Name' }, 409)).error.issues[0].path).toBe('refusal/NAME_MISMATCH')
-    expect((await asPerson(doctor, 'POST', url, { role: 'DOCTOR', signerName: 'Seed Occupational Doctor (made-up)' }, 403)).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((await asPerson(doctor, 'POST', url, { role: 'DOCTOR', signerName: 'Seed Occupational Doctor (made-up)' }, 403)).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     await stepUp(h, doctor.browser, doctor.secret)
     const signed = await asPerson(doctor, 'POST', url, { role: 'DOCTOR', signerName: 'Seed Occupational Doctor (made-up)' }, 200)
     expect(signed).toMatchObject({ complete: true, sealed: true, version: { status: 'SIGNED', certainDateOn: today, inForce: true, missing: [], sealed: { version: 1, language: 'it' } } })

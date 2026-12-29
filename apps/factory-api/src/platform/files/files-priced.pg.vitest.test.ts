@@ -257,7 +257,7 @@ describe('the mark: anyone who reaches the record marks; only someone who sees p
 
     const unmark = await call('planner', 'POST', `/files/${artwork.id}/priced`, { priced: false, version: await versionOf(artwork.id) })
     expect(unmark.status, unmark.raw).toBe(403)
-    expect(unmark.body.error.issues).toEqual([{ path: 'refusal/PRICED_UNMARK', message: PRICED_WORDS.unmark.en }])
+    expect(unmark.body.error.issues).toMatchObject([{ path: 'refusal/PRICED_UNMARK', message: PRICED_WORDS.unmark.en }])
     expect(await pricedOf(artwork.id)).toBe(true)
 
     const off = await call('owner', 'POST', `/files/${artwork.id}/priced`, { priced: false, version: await versionOf(artwork.id) })

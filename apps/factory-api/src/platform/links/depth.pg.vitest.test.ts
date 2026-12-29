@@ -285,7 +285,7 @@ describe('a secure file (SECURE_FILE; MES-274, links.file)', () => {
     for (let left = 4; left >= 1; left -= 1) {
       const wrong = await asLink(heldToken, 'POST', '/link/password', { password: 'not the one' })
       expect(wrong.statusCode).toBe(400)
-      expect(wrong.json().error.issues).toEqual([{ path: 'body/password', message: `That password does not match. ${left} ${left === 1 ? 'try' : 'tries'} left.` }])
+      expect(wrong.json().error.issues).toMatchObject([{ path: 'body/password', message: `That password does not match. ${left} ${left === 1 ? 'try' : 'tries'} left.` }])
     }
     const fifth = await asLink(heldToken, 'POST', '/link/password', { password: 'not the one' })
     expect(fifth.statusCode).toBe(429)

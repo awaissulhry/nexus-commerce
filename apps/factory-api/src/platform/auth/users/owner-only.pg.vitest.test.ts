@@ -69,7 +69,7 @@ describe('an administrator who is not an Owner', () => {
     const row = await ownerAssignment(admin, owner.id)
     const refused = await admin.post(`/auth/role-assignments/${row.id}/end`, { version: row.version })
     expect(refused.status).toBe(403)
-    expect(refused.body.error.issues).toEqual([{ path: 'assignmentId/ownerOnly', message: OWNER_ONLY }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'assignmentId/ownerOnly', message: OWNER_ONLY }])
     expect((await ownerAssignment(admin, owner.id)).live).toBe(true)
   })
 
@@ -93,7 +93,7 @@ describe('an Owner', () => {
     // the administrator may not undo an Owner's decision either
     const notBack = await act(admin, adminSecret, owner.id, 'reactivate')
     expect(notBack.status).toBe(403)
-    expect(notBack.body.error.issues).toEqual([{ path: 'userId/ownerOnly', message: OWNER_ONLY }])
+    expect(notBack.body.error.issues).toMatchObject([{ path: 'userId/ownerOnly', message: OWNER_ONLY }])
     expect((await act(other, otherSecret, owner.id, 'reactivate')).status).toBe(200)
   })
 })

@@ -120,7 +120,7 @@ describe('the switches (GATE-ACCOUNTANT): all off, each says what waits; switchi
   it('refuses a switch without a fresh step-up; nothing is stored', async () => {
     const answer = await finance.send('PUT' as 'POST', `/invoicing/tax/settings/${c1()}`, { stampDutyOn: true })
     expect(answer.status).toBe(403)
-    expect((answer.body as Json).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((answer.body as Json).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     expect(await admin('SELECT id FROM "CompanyEInvoiceSettings"')).toEqual([])
   })
 

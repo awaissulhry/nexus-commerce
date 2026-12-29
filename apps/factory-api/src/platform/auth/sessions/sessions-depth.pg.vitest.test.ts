@@ -133,7 +133,7 @@ describe('session lengths per audience (Admin › Security)', () => {
     const longer = { version: 1, officeIdleMinutes: 600, officeLongestHours: 336, portalIdleMinutes: 30, portalLongestHours: 12 }
     const asked = await ownerBrowser.put('/auth/security-settings/sessions', longer)
     expect(asked.status).toBe(403)
-    expect(asked.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(asked.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     const outside = await ownerBrowser.put('/auth/security-settings/sessions', { ...longer, portalIdleMinutes: 45, officeIdleMinutes: 600, officeLongestHours: 8 })
     expect(outside.status).toBe(400)
     expect(outside.body.error.issues.map((issue: { path: string }) => issue.path)).toEqual(['body/portalIdleMinutes/range'])

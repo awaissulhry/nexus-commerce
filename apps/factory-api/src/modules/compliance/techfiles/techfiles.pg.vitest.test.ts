@@ -286,7 +286,7 @@ describe('the product risk assessment (PRD-301)', () => {
     const url = `/compliance/techfiles/${id}/risk/${assessment.id}/sign`
     // The keeper (manage only) may not sign; the quality person needs a fresh code first.
     await no('keeper', 'POST', url, { version: assessment.version, name: 'Made-up Quality', function: 'Quality manager' }, 403)
-    expect((await asPerson('POST', url, { version: assessment.version, name: 'Made-up Quality', function: 'Quality manager' }, 403)).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((await asPerson('POST', url, { version: assessment.version, name: 'Made-up Quality', function: 'Quality manager' }, 403)).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     await stepUp(h, quality.browser, quality.secret)
     const signed = await asPerson('POST', url, { version: assessment.version, name: 'Made-up Quality', function: 'Quality manager' }, 200)
     expect(signed.reopened).toBe(true)

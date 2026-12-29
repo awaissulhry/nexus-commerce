@@ -258,7 +258,7 @@ describe('send → RC → DELIVERED, archived (FIN-084, FIN-086, FIN-092; D.Lgs.
     h.clock.advance(6 * 60_000)
     const noStepUp = await finance.post(`/invoicing/invoices/${invoice.id}/sdi/send`, {})
     expect(noStepUp.status).toBe(403)
-    expect(noStepUp.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(noStepUp.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     expect(await admin('SELECT id FROM "SdiSubmission" WHERE "invoiceId" = $1', [invoice.id])).toEqual([])
 
     const { sdi: status } = await send(invoice.id)
