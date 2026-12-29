@@ -401,7 +401,7 @@ describe('a batch-tracked style (Q31 (a)): the batch number on N labels, never m
     const error = await refused('pack', 'POST', printUrl(WO.batch.id), { cells: [{ workOrderSizeId: cellOf(WO.batch), count: 3 }] }, 409)
     expect(refusalOf(error)).toBe('refusal/MORE_THAN_FINISHED')
     expect(error.message).toBe('BLK 50 has 5 garments finished and 3 of them labelled: 2 still need a label, not 3.')
-    expect(error.issues[1]).toEqual({ path: 'fix', message: 'Print 2, or report more garments at Op 30 SEED-FIN-QC first.' })
+    expect(error.issues[1]).toMatchObject({ path: 'fix', message: 'Print 2, or report more garments at Op 30 SEED-FIN-QC first.' })
     expect(await logRows([cellOf(WO.batch)])).toHaveLength(1)
     expect(await garmentJobs([cellOf(WO.batch)])).toHaveLength(1)
   })

@@ -226,6 +226,9 @@ describe('the address of a question', () => {
     // Over the open window of another rule: that one closes first, and says what is not saved.
     expect(readFileSync(new URL('./RulesListPage.tsx', import.meta.url), 'utf8')).toContain('leaving={next !== null}')
     expect(readFileSync(new URL('./RuleWindow.tsx', import.meta.url), 'utf8')).toMatch(/if \(!leaving\) return\s+if \(unsaved\(\)\) setWarned\(true\)/)
+    // The size of a basket has its own Save button and no bar: it says itself that it is not saved.
+    expect(readFileSync(new URL('../../production/settings/view/FloorRulesView.tsx', import.meta.url), 'utf8')).toContain('aria-labelledby="fr-bundle" data-unsaved={value !== saved || undefined}')
+    expect(readFileSync(new URL('./RuleWindow.tsx', import.meta.url), 'utf8')).toContain("querySelector('.nds-actionbar, [data-unsaved]')")
     // The bell's "what was changed", with the page open already.
     expect(readFileSync(new URL('./RulesListPage.tsx', import.meta.url), 'utf8')).toMatch(/if \(open\) return after\(changed\)\s+showChanged\(changed\)/)
   })

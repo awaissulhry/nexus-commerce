@@ -254,7 +254,7 @@ describe('owr-s2-4 step 4 (O15): "Taking out… · Undo" — the take-out is sen
 describe('owr-s2-4 step 5 (O13, M-2): the Confirm window (prototype office.js officeModal confirm)', () => {
   const view = read('../../../draft/view/ConfirmOrderWindowView.tsx')
   it('the order card shows the order\'s picture through the ONE batch read (pin moved: the shirt stays only for a design case)', () => {
-    expect(view).toContain('<ConfirmHead recordId={record.request.id} read={model.picture?.read ?? null}')
+    expect(view).toContain('<ConfirmHead quote={quote} recordId={record.request.id} read={model.picture?.read ?? null}')
     expect(view).toContain('{read ? <RecordPicture source={source} recordId={recordId} number={subtitle} size="board" read={read} /> : <Shirt size={26} />}')
     expect(read('../../../draft/ConfirmOrderWindow.tsx')).toContain('picture: { read: pictures }')
     expect(read('../../../draft/view/OfficeDraftView.tsx')).toContain('picture: model.picture ? { read: model.picture.read } : null')

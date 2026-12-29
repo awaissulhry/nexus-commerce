@@ -170,7 +170,7 @@ export async function linkMany(caller: CommandCaller, projectId: string, body: {
       } catch (error) {
         // A record the person may not open is skipped as missing (named by its id only: never what it is).
         if (error instanceof NotFoundError) {
-          skipped.push({ recordId, code: 'MISSING', words: { it: 'Record non trovato.', en: 'Record not found.' } })
+          skipped.push({ recordId, code: 'MISSING', words: { it: 'Non si trova.', en: 'Record not found.' } })
           continue
         }
         throw error
@@ -198,7 +198,7 @@ export async function unlinkRecord(caller: CommandCaller, projectId: string, lin
     const row = await projectOr404(tools.tx, projectId)
     assertOpen(row.status)
     const link = isUuid(linkId) ? await tools.tx.projectLink.findFirst({ where: { id: linkId, projectId }, select: { id: true, recordType: true, recordId: true } }) : null
-    if (!link) throw new NotFoundError('Link not found.', 'Il collegamento non si trova.')
+    if (!link) throw new NotFoundError('Link not found.')
     await tools.tx.projectLink.delete({ where: { id: link.id } })
     const label = (await recordLabelOf(tools.tx, link.recordType, link.recordId)) ?? link.recordType
     tools.audit({ action: 'projects.unlink', recordType: 'Project', recordId: row.id, companyId: row.companyId, before: { linkId: link.id, recordType: link.recordType, recordId: link.recordId, label } })

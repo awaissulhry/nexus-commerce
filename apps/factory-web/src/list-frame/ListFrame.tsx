@@ -9,7 +9,6 @@ import {
   GridSelectionActions,
   GridToolbar,
   gridGeometry,
-  LoadedRowsSelectionHeader,
   groupToneClasses,
   type ColDef,
   type ColGroupDef,
@@ -18,6 +17,7 @@ import {
   type GridRowKind,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader } from '../lib/i18n/grid-parts'
 import { CheckCheck, MessageSquare, X } from 'lucide-react'
 import { Banner, useToast } from '@nexus/ui/components'
 import { SaveStatus } from '@nexus/ui/components/SaveStatus/index'

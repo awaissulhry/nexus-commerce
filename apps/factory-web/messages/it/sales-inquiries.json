@@ -224,7 +224,7 @@
     "declined_one": "{count} richiesta rifiutata ({reason})",
     "declined_other": "{count} richieste rifiutate ({reason})",
     "reachOthers": "{open} richieste aperte · {others} di altri tipi lasciate fuori (ognuna si risponde a sé)",
-    "noneRequests": "Assegna e Rifiuta agiscono sulle richieste: un ordine dal portale si decide nel suo riquadro, una richiesta di modifica in Home › Approvazioni",
+    "noneRequests": "Assegna e Rifiuta agiscono sulle richieste: un ordine dal portale si decide nel suo riquadro, una richiesta di modifica in Oggi › Approvazioni",
     "plan_one": "Vale per {count} richiesta",
     "plan_other": "Vale per {count} richieste",
     "planOthers_one": "Non per {count}: un ordine dal portale o una richiesta di modifica si decide a sé",
@@ -721,7 +721,7 @@
     "quote": "Apri l'offerta {number}",
     "parties": "Serve il permesso sui clienti",
     "quotes": "Serve il permesso sulle offerte",
-    "approvals": "Rispondi a {number} in Home › Approvazioni",
+    "approvals": "Rispondi a {number} in Oggi › Approvazioni",
     "order": "Apri l'ordine {number}",
     "orders": "Serve il permesso sugli ordini",
     "orderChanges": "Apri le modifiche dell'ordine {number}"
@@ -931,7 +931,7 @@
     "hint": {
       "REQUEST": "Una richiesta da portale, e-mail, telefono, fiera o visita",
       "CATALOGUE_ORDER": "Quello che il cliente chiede nel suo portale (modelli del suo catalogo, a parole sue, su misura): accettalo come ordine o come offerta, oppure rifiutalo",
-      "CHANGE_REQUEST": "Il cliente chiede di modificare o annullare un ordine confermato: si risponde in Home › Approvazioni"
+      "CHANGE_REQUEST": "Il cliente chiede di modificare o annullare un ordine confermato: si risponde in Oggi › Approvazioni"
     }
   },
   "kindFacts": {

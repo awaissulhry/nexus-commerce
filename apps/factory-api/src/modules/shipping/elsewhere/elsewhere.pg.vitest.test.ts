@@ -192,7 +192,7 @@ describe('B-OP-032: the wall, the rights, several orders', () => {
 
   it("Beta's order with Alpha's cell is refused as an unknown cell (the cell's customer is the order's)", async () => {
     const error = await refused('warehouse', '/shipping/shipments/elsewhere/preview', body({ salesOrderId: ids.beta1 }), 400)
-    expect(error.issues).toContainEqual({ path: 'body/lines/0/workOrderSizeId', message: 'Not a work order cell.' })
+    expect(error.issues).toContainEqual(expect.objectContaining({ path: 'body/lines/0/workOrderSizeId', message: 'Not a work order cell.' }))
   })
 
   it('recording needs shipping.manage and shipping.ddt.issue; a second order is no longer held off (B-OP-047)', async () => {

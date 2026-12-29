@@ -57,7 +57,7 @@ describe('an administrator who is not an Owner', () => {
     for (const action of ['suspend', 'deactivate', 'require-password-reset', 'sign-in-link']) {
       const refused = await act(admin, adminSecret, owner.id, action)
       expect(refused.status, action).toBe(403)
-      expect(refused.body.error.issues, action).toEqual([{ path: 'userId/ownerOnly', message: OWNER_ONLY }])
+      expect(refused.body.error.issues, action).toMatchObject([{ path: 'userId/ownerOnly', message: OWNER_ONLY }])
     }
     const rows = (await h.db.admin.query(`SELECT status, "passwordHash" IS NOT NULL AS "hasPassword", "mustChangePassword" FROM "User" WHERE id = $1`, [owner.id])).rows
     expect(rows).toEqual([{ status: 'ACTIVE', hasPassword: true, mustChangePassword: false }])

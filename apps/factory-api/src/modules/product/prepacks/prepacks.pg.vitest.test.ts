@@ -118,7 +118,7 @@ describe("a style's prepacks (PRD-055)", () => {
     const outside = await refused('sales', 'POST', sectionUrl(), { code: 'PP-X', name: 'X', lines: [{ size: '56', quantity: 1 }] }, 400)
     expect(outside.issues).toMatchObject([{ path: 'body/lines/0/size', message: 'Size 56 is not one of the sizes of style SEED-JKT-01 (50, 52, 54).' }])
     const both = await refused('sales', 'POST', sectionUrl(), { code: 'PP-X', name: 'X', lines: [{ size: '52', quantity: 1 }, { size: '52', colourwayId: seed.jacket.colourwayIds[RED], quantity: 1 }] }, 400)
-    expect(both.issues[0]).toEqual({ path: 'body/lines/1/colourwayId', message: 'Size 52 is given both for any colourway and per colourway: give it one way.' })
+    expect(both.issues[0]).toMatchObject({ path: 'body/lines/1/colourwayId', message: 'Size 52 is given both for any colourway and per colourway: give it one way.' })
     const scaleColour = await refused('sales', 'POST', sectionUrl(), { scope: 'SCALE', code: 'PP-X', name: 'X', lines: [{ size: '52', colourwayId: seed.jacket.colourwayIds[RED], quantity: 1 }] }, 400)
     expect(scaleColour.issues[0].path).toBe('body/lines/0/colourwayId')
     await refused('viewer', 'POST', sectionUrl(), { code: 'PP-X', name: 'X', lines: [{ size: '52', quantity: 1 }] }, 403)

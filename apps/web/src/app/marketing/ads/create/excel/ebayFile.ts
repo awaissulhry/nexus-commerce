@@ -4,8 +4,10 @@
  */
 import { count, money, percent } from '../../campaigns/_manager/format'
 import type { Change } from './look'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
+import { leavesWords, limitsFrom } from '../../_shared/leaves'
 
-export interface EbayDiff { row: number; kind: string; target: string; from: string; to: string; note: string | null; error: string | null; campaign?: string | null; name?: string | null; currency?: string; was?: number | null; will?: number | null; earnsPct?: number | null }
+export interface EbayDiff { row: number; kind: string; target: string; from: string; to: string; note: string | null; error: string | null; campaign?: string | null; name?: string | null; currency?: string; was?: number | null; will?: number | null; earnsPct?: number | null; earnsPctTax?: AdsTaxPair }
 export interface EbayLook { diff: EbayDiff[]; parseErrors: Array<{ row: number; error: string }> }
 export interface EbayApplied { row: number; ok: boolean; mode: string; detail: string }
 
@@ -39,9 +41,11 @@ function lineOf(d: EbayDiff): EbayLine {
   // No sign before an amount whose market is not known.
   const cur = d.currency ?? null, amount = (v: number | null | undefined, unit: 'pct' | 'money') => (v == null ? '–' : unit === 'pct' ? percent(v, 1) : cur ? money(Math.round(v * 100), cur) : v.toFixed(2))
   const rate = d.kind === 'AD_RATE' || d.kind === 'AD_ADD', cash = d.kind === 'KEYWORD_BID' || d.kind === 'CAMPAIGN_BUDGET', now = rate ? amount(d.was, 'pct') : cash ? amount(d.was, 'money') : d.kind === 'AD_REMOVE' ? 'In' : stateWords(d.from || '–'), next = rate ? amount(d.will, 'pct') : cash ? amount(d.will, 'money') : d.kind === 'AD_REMOVE' ? 'Out' : stateWords(d.to)
-  const over = !d.error && rate && d.will != null && d.earnsPct != null && d.will > d.earnsPct, ratio = d.was && d.will ? d.will / d.was : 1, end = !d.error && d.kind === 'CAMPAIGN_ACTION' && d.to.toUpperCase() === 'END', says: string[] = []
+  const over = !d.error && rate && d.will != null && d.earnsPct != null && d.will > d.earnsPct && !(d.was != null && d.will < d.was), leaves = limitsFrom(d.earnsPct, d.earnsPctTax), ratio = d.was && d.will ? d.will / d.was : 1, end = !d.error && d.kind === 'CAMPAIGN_ACTION' && d.to.toUpperCase() === 'END', says: string[] = []
   if (d.error) says.push(errorWords(d.error))
-  else if (over) says.push(`It earns only ${percent(d.earnsPct!)} before ads`)
+  else if (over) says.push(leavesWords(leaves!).replace(/\.$/, ''))
+  // The server lets a rate through that goes down, also while it is still over.
+  else if (rate && d.will != null && d.earnsPct != null && d.will > d.earnsPct) says.push(`Lower than now, and still over: ${leavesWords(leaves!).replace(/^A/, 'a').replace(/\.$/, '')}`)
   else if (rate && d.earnsPct == null) says.push('Nexus does not know what it earns')
   if (!d.error && end) says.push('For ever: eBay cannot start it again')
   if (!d.error && d.kind === 'CAMPAIGN_BUDGET') says.push(/not a CPC/.test(d.note ?? '') ? 'This campaign has no budget at eBay: eBay will refuse it' : 'eBay takes 15 budget changes a day')

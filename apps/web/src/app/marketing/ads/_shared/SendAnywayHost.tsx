@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '@/design-system/components'
 import { Button, Checkbox } from '@/design-system/primitives'
-import { stopAll } from '../_parts/press'
+import { stopAll, tookBackIn } from '../_parts/press'
 import { partSays, STOPPING, Underway } from '../_parts/Underway'
 import { wasBefore } from './askedBack'
 import type { Queued } from '../_parts/stopTime'
@@ -25,7 +25,8 @@ import { setSendAnywayAsker, type Gone, type SendAnywayAsk } from './sendAnyway'
 /** Stops what went already, and tells each page which of its lines were stopped: they can be of two presses, and one of them may have left. Null when all of it was stopped. */
 async function stopGone(gone: readonly Gone[]): Promise<string | null> {
   const all = gone.flatMap((g) => g.queued), said = await stopAll(all), was = (q: Queued) => said.get(q.queueId)?.ok === true, n = all.filter(was).length
-  if (n) for (const g of gone) g.stopped(was)
+  const back = tookBackIn(said.values())
+  if (n) for (const g of gone) g.stopped(was, back)
   return n === all.length ? null : n ? partSays(n, gone.reduce((k, g) => k + g.n, 0) - n) : [...said.values()].find((s) => !s.ok)?.words ?? null
 }
 

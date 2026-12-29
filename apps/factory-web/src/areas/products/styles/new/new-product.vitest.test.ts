@@ -6,7 +6,7 @@ import { createTranslator } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { offerSchema, openSchema } from './api'
 import { BORA, HOODIE, MADE, OFFER, OPEN, RACE, TEAM } from './fixtures'
-import { answerOf, declarationStopOf, coloursOf, asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, partRows, shownWider, withPart, withProduct, withWay, sizingOf, TO_MEASURE, protectionOf } from './model'
+import { offeredTo, answerOf, declarationStopOf, coloursOf, asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, ownCustomerOf, partRows, shownWider, withPart, withProduct, withWay, sizingOf, TO_MEASURE, protectionOf } from './model'
 import { placeOf } from './use-still-open'
 import { NewProductWindow, type NewProductModel } from './view/NewProductWindow'
 import { StillOpenCard } from './view/StillOpenCard'
@@ -34,6 +34,21 @@ describe('like one we make', () => {
     expect(form.way).toBe('LIKE')
     expect([...form.parts].sort()).toEqual(['BOM', 'COLOURS', 'LABELS', 'MEASUREMENTS', 'ROUTING'])
     expect(withProduct(form, TEAM)).toMatchObject({ fromId: 'ts04', brandPartyId: 'p2', kindId: TEAM.kindId })
+  })
+
+  it('opened from an order or a quote: with the name that was typed there, for their customer, also when it is like another one’s', () => {
+    const club = { id: 'club', name: 'Made-up club' }
+    const form = newForm({ name: 'Race jacket', customer: club })
+    expect(form).toMatchObject({ name: 'Race jacket', brandPartyId: 'club', way: 'LIKE' })
+    const picked = withProduct(form, TEAM)
+    expect(picked).toMatchObject({ fromId: 'ts04', brandPartyId: 'club' })
+    // A plain customer is nobody's brand: the server is told that their order asks for it.
+    expect(ownCustomerOf(picked)).toEqual({ ownCustomer: true })
+    expect(likeBodyOf(picked, OFFER, t)).toMatchObject({ brandPartyId: 'club', ownCustomer: true })
+    // The person makes it for everybody after all.
+    expect(ownCustomerOf({ ...picked, brandPartyId: null })).toEqual({})
+    expect(ownCustomerOf(withProduct(newForm(), TEAM))).toEqual({})
+    expect(drawn({ form: picked })).toContain('Made-up club')
   })
 
   it('says first which product, then which name; nothing else is asked', () => {
@@ -120,6 +135,11 @@ describe('from a customer’s design', () => {
     expect(footOf(form, OFFER, t)).toBe('Only Demo Riders sees and orders it. There is no Undo: change it later on its page.')
     expect(heldOf({ ...form, fromId: null }, OFFER, NONE)).toBe('held.like')
     expect(drawn({ form: { ...form, designId: null }, offer: { ...OFFER, designs: [] } })).toContain('No design of a customer waits.')
+    // Opened from an order or a quote: only that customer's; opened from Products: everybody's.
+    const theirs = OFFER.designs[0]!.customer!.id
+    expect(offeredTo(OFFER, theirs).designs.every((design) => design.customer?.id === theirs)).toBe(true)
+    expect(offeredTo(OFFER, 'somebody-else').designs).toEqual([])
+    expect(offeredTo(OFFER, null)).toBe(OFFER)
   })
 })
 

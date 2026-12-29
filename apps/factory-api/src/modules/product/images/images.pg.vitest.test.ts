@@ -290,7 +290,7 @@ describe('Sketches and pictures (PRD-016)', () => {
     ])
     // A bad pin is refused in words; the caption beside a pin change and the designer's caption stay frozen.
     frozen = await current()
-    expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: frozen.version, callouts: [{ n: 1, x: '0.5', y: '0.2', text: 'Zip', out: true }] }, 400)).issues).toEqual([
+    expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: frozen.version, callouts: [{ n: 1, x: '0.5', y: '0.2', text: 'Zip', out: true }] }, 400)).issues).toMatchObject([
       { path: 'body/callouts/0/outAt', message: 'Pin 1: a pin taken out has the time it was taken out, and only then.' },
     ])
     expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: frozen.version, caption: 'New words', callouts: [] }, 409)).message).toMatch(/version 1, which is released: it keeps what it shows/)
@@ -556,7 +556,7 @@ describe('owr-s4-32 — the side a picture shows (21A)', () => {
     await admin('UPDATE "StoredFile" SET priced = true WHERE id = $1', [target.file.id])
     for (const view of ['FRONT', 'BACK']) {
       const error = await refused('maker', 'PATCH', `${pictures(jkt01)}/${target.id}`, { version: target.version, view }, 400)
-      expect(error.issues, view).toEqual([{ path: 'body/view', message: 'The file side listino.png carries prices: it is never the front or the back (the floor reads those). Mark it a detail, or pick another picture.' }])
+      expect(error.issues, view).toMatchObject([{ path: 'body/view', message: 'The file side listino.png carries prices: it is never the front or the back (the floor reads those). Mark it a detail, or pick another picture.' }])
       expect(await read(jkt01, target.id), view).toMatchObject({ view: null, version: target.version })
     }
     const detail = pictureIn(await patch(jkt01, target, { view: 'DETAIL' }), target.id)

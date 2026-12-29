@@ -297,7 +297,7 @@ export async function undoContact(caller: CommandCaller, actId: string, idempote
     const ended = await tx.designerContact.findMany({ where: { endActId: actId }, select: ROW })
     const touched = [...made, ...ended]
     const parties = new Map((await tx.party.findMany({ where: { id: { in: [...new Set(touched.map((row) => row.partyId))] } }, select: { id: true, companyId: true } })).map((party) => [party.id, party.companyId]))
-    if (touched.length === 0 || touched.some((row) => !mayContact(actor, { companyId: parties.get(row.partyId) ?? null, partyId: row.partyId }))) throw new NotFoundError('Not found.', 'Non si trova.')
+    if (touched.length === 0 || touched.some((row) => !mayContact(actor, { companyId: parties.get(row.partyId) ?? null, partyId: row.partyId }))) throw new NotFoundError('Not found.')
     if (made.some((row) => row.endedAt !== null)) throw new ConflictError(PASS_WORDS.CHANGED.en)
     const undoId = newId()
     for (const row of made) await endRow(tools, row, 'UNDONE', context.actorId, undoId)

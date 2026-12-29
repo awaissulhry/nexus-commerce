@@ -33,10 +33,10 @@
     "open": "Accredita la riga {seq}",
     "openRequest": "Apri Approvazioni",
     "waitsFor": "Attende un sì da {name}",
-    "waitsInbox": "Attende un sì in Home › Approvazioni",
+    "waitsInbox": "Attende un sì in Oggi › Approvazioni",
     "limit": "Entro il limite di approvazione l'accredito è scritto subito; oltre, attende il sì di un'altra persona. Nessuno approva una propria richiesta.",
     "done": "La riga {seq} è accreditata senza il rientro della merce.",
-    "asked": "L'accredito della riga {seq} attende un sì (Home › Approvazioni).",
+    "asked": "L'accredito della riga {seq} attende un sì (Oggi › Approvazioni).",
     "dialog": {
       "title": "Accredita la riga {seq} senza la merce",
       "body": "Il cliente tiene la merce: nulla di questa riga è rientrato. La nota di credito si fa poi in Amministrazione.",

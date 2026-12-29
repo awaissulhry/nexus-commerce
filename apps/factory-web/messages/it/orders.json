@@ -536,7 +536,8 @@
       "charges": "Costi aggiuntivi",
       "total": "Totale"
     },
-    "asksUnread": "Non siamo riusciti a leggere le righe nuove chieste da questo cliente."
+    "asksUnread": "Non siamo riusciti a leggere le righe nuove chieste da questo cliente.",
+    "ownDay": "per il {day}"
   },
   "orderFacts": {
     "ref": {
@@ -647,7 +648,7 @@
   },
   "lineMenu": {
     "options": "Opzioni e grafica…",
-    "readyBy": "Data di pronto…",
+    "readyBy": "Data promessa…",
     "close": "Chiudi con meno capi…",
     "reopen": "Riapri questa riga…",
     "split": "Sposta in un nuovo ordine…",
@@ -989,7 +990,8 @@
     "healthRaised": "Portato a A rischio: il cliente lo legge con il motivo.",
     "healthCleared": "Segnalazione tolta: parlano di nuovo le date.",
     "amendedNotTold": "Modifica {revision} applicata; le parole non sono state scritte nella conversazione dell'ordine: scrivile lì.",
-    "amendedNotReached": "Modifica {revision} applicata; nessun modo di raggiungere {customer}: aggiungi un contatto."
+    "amendedNotReached": "Modifica {revision} applicata; nessun modo di raggiungere {customer}: aggiungi un contatto.",
+    "promiseLines": "La data promessa delle righe scelte è cambiata: le altre restano."
   },
   "stepUp": {
     "title": "Conferma che sei tu",

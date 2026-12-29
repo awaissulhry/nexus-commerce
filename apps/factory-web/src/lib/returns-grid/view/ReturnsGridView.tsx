@@ -10,7 +10,6 @@ import {
   GridSearchSlot,
   GridSheet,
   GridToolbar,
-  LoadedRowsSelectionHeader,
   SHEET_GRID_OPTIONS,
   gridGeometry,
   groupToneClasses,
@@ -22,6 +21,7 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader } from '../../i18n/grid-parts'
 import { FitGrid } from '../../grid-fit/FitGrid'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
@@ -69,7 +69,7 @@ import { useReturnsWords } from '../words'
 import { AmountsWindow, WordsWindow, whyHeld } from './AmountsWindow'
 import { PhotosWindow } from './PhotosWindow'
 import { EditRowWindow, ReturnsCards, reasonOptionsOf } from './ReturnsCards'
-import { CaseCell, NOTE_MAX, ValueCell, actColumnOf, caseNameOf, cellSaysOf, cellTipOf, columnChangesOf, columnChoicesOf, cellSays, draftOf, draftWords, reasonSays, editKindOf, headWords, lineWords, mayType, preferencesOf, takeWords, typedOf, wishWordsOf, type OpenPhotos, type CellContext, type RowHands, type Typed } from './ReturnsGridCells'
+import { CaseCell, NOTE_MAX, ValueCell, actColumnOf, caseNameOf, cellSaysOf, cellTipOf, columnChangesOf, columnChoicesOf, cellSays, draftSeen, draftWords, reasonSays, editKindOf, headWords, lineWords, mayType, preferencesOf, takeWords, typedOf, wishWordsOf, type OpenPhotos, type CellContext, type RowHands, type Typed } from './ReturnsGridCells'
 import '../returns-grid.css'
 
 /**
@@ -512,7 +512,7 @@ function Sheet(props: ReturnsGridViewProps) {
       if (kind === null) return ''
       const typed = typedRef.current.get(`${row.key}|${id}`)
       if (typed !== undefined) return typed
-      return draftOf(kind, row.line, door)
+      return draftSeen(kind, row.line, door, locale)
     }
     const bands = bandsOf(door, seesPrices).map(
       (band): ColGroupDef<SheetRow> => ({

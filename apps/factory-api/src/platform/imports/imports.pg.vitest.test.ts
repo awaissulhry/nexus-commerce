@@ -312,7 +312,7 @@ describe('upload → dry run → review → apply (PLT-176)', () => {
     expect((await call('runner', 'POST', `/imports/${job.id}/apply`, { version: plannedJob.version })).statusCode).toBe(403)
     const noGrain = await call('nocost', 'POST', `/imports/${job.id}/apply`, { version: plannedJob.version })
     expect(noGrain.statusCode).toBe(403)
-    expect(noGrain.json().error.issues).toEqual([{ path: 'column/shareCapital', message: 'The column "Capitale sociale" holds cost values (the cost money grain), which may not be imported without that grain.' }])
+    expect(noGrain.json().error.issues).toMatchObject([{ path: 'column/shareCapital', message: 'The column "Capitale sociale" holds cost values (the cost money grain), which may not be imported without that grain.' }])
     const done = await applied(plannedJob)
     expect(done).toMatchObject({ status: 'APPLIED', appliedCount: 2, skippedCount: 0 })
     expect(await eventsOf(job.id)).toEqual(['import.planned', 'import.apply_requested', 'import.applied'])
@@ -379,7 +379,7 @@ describe('what the engine refuses', () => {
   it('a money column the creator\'s grains do not cover: the sheet is refused, and nothing is planned', async () => {
     const job = await planned('nocost', csv(SHEET))
     expect(job).toMatchObject({ status: 'FAILED', error: 'The sheet cannot be imported as it is: see the issues.' })
-    expect(job.issues).toEqual([{ path: 'column/shareCapital', message: 'The column "Capitale sociale" holds cost values (the cost money grain), which may not be imported without that grain.' }])
+    expect(job.issues).toMatchObject([{ path: 'column/shareCapital', message: 'The column "Capitale sociale" holds cost values (the cost money grain), which may not be imported without that grain.' }])
     expect(job.layout.headers).toEqual(['Codice', 'Ragione sociale', 'Insegna', 'Mese inizio esercizio', 'Capitale sociale', 'Note'])
     expect(await rowsOf(job.id)).toEqual([])
     expect(await eventsOf(job.id)).toEqual(['import.failed'])

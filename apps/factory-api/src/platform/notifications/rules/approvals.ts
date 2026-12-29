@@ -7,12 +7,13 @@ import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { events as salesEvents } from '@nexus/factory-domain/sales/events'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
+import { costHeldFor } from '../../../modules/sales/quotes/asked-cost'
 import type { Draft, FanOutRule, Reader, RuleContext } from '../fan-out'
 
 /**
  * Approvals (design home.notifications "Approval waiting · Approval decided"; home.today waiting-on "Nudge"):
  *   quote.approval_requested   APPROVAL to each person who may decide it (Today's rule: quotes.approve over the quote,
- *                              never the asker, the margin grain for a margin-floor request), with the quote's value
+ *                              never the asker nor who wrote the cost it asks about, the margin grain for a margin-floor request), with the quote's value
  *                              (price grain) and margin % (margin grain) ONLY for a reader holding that grain
  *   quote.approval_decided     APPROVAL to the person who asked (not when they decided it themselves)
  *   attention.nudged           APPROVAL to the same deciders: the asker reminds them (Waiting on others › Nudge)
@@ -24,13 +25,13 @@ const nudgedPayload = insightsEvents.find((event) => event.type === 'attention.n
 interface Pending {
   readonly quote: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }
   readonly version: { readonly currency: string; readonly netAmount: number; readonly marginPct: Prisma.Decimal | null }
-  readonly approval: { readonly id: string; readonly reasons: readonly string[]; readonly createdById: string | null; readonly status: string; readonly decidedById: string | null }
+  readonly approval: { readonly id: string; readonly reasons: readonly string[]; readonly details: unknown; readonly createdById: string | null; readonly status: string; readonly decidedById: string | null }
 }
 
 async function approvalOf(context: RuleContext, approvalId: string): Promise<Pending | null> {
   const approval = await context.tx.quoteApproval.findUnique({
     where: { id: approvalId },
-    select: { id: true, reasons: true, createdById: true, status: true, decidedById: true, quoteVersion: { select: { currency: true, netAmount: true, marginPct: true, quote: { select: { id: true, number: true, companyId: true, partyId: true } } } } },
+    select: { id: true, reasons: true, details: true, createdById: true, status: true, decidedById: true, quoteVersion: { select: { currency: true, netAmount: true, marginPct: true, quote: { select: { id: true, number: true, companyId: true, partyId: true } } } } },
   })
   if (!approval) return null
   const { quote, ...version } = approval.quoteVersion
@@ -52,7 +53,7 @@ async function decidersOf(context: RuleContext, pending: Pending): Promise<Reade
   const question = {
     kind: 'QUOTE_APPROVAL' as const,
     scope,
-    notBy: pending.approval.createdById ? [pending.approval.createdById] : [],
+    notBy: [...(pending.approval.createdById ? [pending.approval.createdById] : []), ...(await costHeldFor(context.tx, pending.approval, pending.quote, context.now))],
     ...(pending.approval.reasons.includes('MARGIN_FLOOR') ? { needsGrain: 'margin' as const } : {}),
   }
   const deciders: Reader[] = []

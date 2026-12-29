@@ -24,7 +24,7 @@ describe('a rule\'s refusal keeps both languages on its way out', () => {
 
   it('one that says only English says no Italian', () => {
     const plain = new CallRefusedError({ code: 'X', message: 'No.', fix: 'Ask.' })
-    expect(plain.issues[0]).toEqual({ path: 'refusal/X', message: 'No.' })
+    expect(plain.issues[0]).toMatchObject({ path: 'refusal/X', message: 'No.' })
     expect(wordsOfRefusal(plain.message, plain.words, plain.issues)).toBeUndefined()
   })
 })

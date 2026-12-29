@@ -206,7 +206,7 @@ describe('"When inspections are created": the ordered rules (QHS-010)', () => {
     // A plan with no approved version: refused active (409), kept switched off.
     const draftOnly = await ok('keeper', 'POST', '/quality/plans', { companyId: A.companyA, code: 'EOL-TRIGGER', stage: 'END_OF_LINE', name: 'End of line, made up' }, 201)
     const noVersion = await refused('keeper', 'POST', '/quality/inspection-triggers', { ...base, planId: draftOnly.plan.id, event: 'OPERATION_FINISHED' }, 409)
-    expect(noVersion.issues[0]).toEqual({ path: 'refusal/NO_APPROVED_VERSION', message: 'Plan EOL-TRIGGER has no approved version: a rule opens inspections on the approved version. Approve one first, or save the rule switched off.' })
+    expect(noVersion.issues[0]).toMatchObject({ path: 'refusal/NO_APPROVED_VERSION', message: 'Plan EOL-TRIGGER has no approved version: a rule opens inspections on the approved version. Approve one first, or save the rule switched off.' })
     const off = await ok('keeper', 'POST', '/quality/inspection-triggers', { ...base, planId: draftOnly.plan.id, event: 'OPERATION_FINISHED', active: false }, 201)
     expect(off.rule).toMatchObject({ active: false, position: 4, recordKind: 'END_OF_LINE', plan: { code: 'EOL-TRIGGER', approved: null } })
     expect(paths(await refused('keeper', 'PATCH', `/quality/inspection-triggers/${off.rule.id}`, { version: off.rule.version, active: true }, 409))).toEqual(['refusal/NO_APPROVED_VERSION'])

@@ -11,8 +11,6 @@ import {
   GridSelectionActions,
   GridSheet,
   GridToolbar,
-  LoadedRowsSelectionHeader,
-  NexusGrid,
   SelectionLabel,
   SHEET_GRID_OPTIONS,
   gridGeometry,
@@ -24,6 +22,7 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader, NexusGrid } from '../../i18n/grid-parts'
 import { priceRefusalWords } from '@nexus/factory-domain/pricing/write-words'
 import { WithMessages } from '../../../record-panels/i18n'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
@@ -376,7 +375,7 @@ function Sheet(props: PricesSheetProps) {
       const refused = typedRefusalOf(typed)
       if (refused || typed.kind === 'unclear') {
         typedRef.current.set(cell, raw)
-        if (typed.kind === 'unclear') toast(unclearIn(numberWords, typed), 'warning')
+        if (typed.kind === 'unclear') toast(unclearIn(numberWords, typed, locale), 'warning')
         else if (refused) say(refusalToastOf(refused, propsRef.current.door))
         reopen(row.key, column)
         return

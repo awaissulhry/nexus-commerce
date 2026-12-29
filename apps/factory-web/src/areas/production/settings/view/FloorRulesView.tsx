@@ -569,7 +569,7 @@ function BundleCard({ model, actions, detail }: { model: FloorRulesModel; action
   const held = bundleHeld(value, saved)
   return (
     <Card padded>
-      <section className="fw-fr-section" aria-labelledby="fr-bundle">
+      <section className="fw-fr-section" aria-labelledby="fr-bundle" data-unsaved={value !== saved || undefined}>
         <h2 id="fr-bundle" className="fw-fr-title">
           {t('fr.bundle.title')}
         </h2>

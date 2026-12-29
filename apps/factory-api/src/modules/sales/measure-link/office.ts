@@ -184,7 +184,7 @@ export interface MeasureLinkBody {
   readonly expiresInDays?: number | undefined
 }
 
-const notFound = () => new NotFoundError('Measurement profile not found.', 'Il profilo delle misure non si trova.')
+const notFound = () => new NotFoundError('Measurement profile not found.')
 
 /** The profile, company and order a body names (an order line: its profile, the order's company and number). */
 async function targetOf(db: Reader, body: MeasureLinkBody) {

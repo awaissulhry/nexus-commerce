@@ -15,7 +15,6 @@ import {
   WITHDRAW_OUTCOMES,
   WITHDRAW_WORDS,
   withdrawOutcomeOf,
-  wordsOfMessage,
 } from './bulk'
 import { URGENCY_BATCH_MAX } from './urgency'
 
@@ -66,8 +65,6 @@ describe('B-PR-46a the codes of a refusal and Undo', () => {
     expect(refusalCodeOf([{ path: 'body/cells/0/LEATHER_CUT', message: 'x' }])).toBe('LEATHER_CUT')
     expect(refusalCodeOf([{ path: 'body/requestedDate', message: 'x' }])).toBeNull()
     expect(refusalCodeOf(undefined)).toBeNull()
-    expect(wordsOfMessage('The order moved on.')).toEqual({ it: 'The order moved on.', en: 'The order moved on.' })
-    expect(wordsOfMessage('  ').en).toBe('This could not be asked for this order.')
   })
 
   it("Undo withdraws only what waits for our answer; the rest stays, in words", () => {

@@ -8,8 +8,6 @@ import {
   GridFooterStrip,
   GridSheet,
   GridToolbar,
-  LoadedRowsSelectionHeader,
-  NexusGrid,
   SHEET_GRID_OPTIONS,
   gridGeometry,
   groupToneClasses,
@@ -21,6 +19,7 @@ import {
   type IRowNode,
   type ICellRendererParams,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader, NexusGrid } from '../../i18n/grid-parts'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLocale, useT } from '../../i18n/provider'
 import { formatNumber } from '../../i18n/format'

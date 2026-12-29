@@ -58,8 +58,8 @@ export function RuleWindow({ row, siteId, currency, leaving = false, onClose }: 
   }, [here])
   const body = useRef<HTMLDivElement>(null)
   const [warned, setWarned] = useState(false)
-  // The bar with "Save" stands in the card while something is changed and not saved.
-  const unsaved = () => !!body.current?.querySelector('.nds-actionbar')
+  // The bar with "Save" stands in the card while something is changed and not saved; a card with a Save button of its own says it itself.
+  const unsaved = () => !!body.current?.querySelector('.nds-actionbar, [data-unsaved]')
   const close = () => {
     if (!warned && unsaved()) setWarned(true)
     else onClose()
@@ -75,7 +75,7 @@ export function RuleWindow({ row, siteId, currency, leaving = false, onClose }: 
   useEffect(() => {
     if (!warned || !body.current) return
     const watch = new MutationObserver(() => !unsaved() && setWarned(false))
-    watch.observe(body.current, { childList: true, subtree: true })
+    watch.observe(body.current, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-unsaved'] })
     return () => watch.disconnect()
   }, [warned])
   const Page = PAGES[name]

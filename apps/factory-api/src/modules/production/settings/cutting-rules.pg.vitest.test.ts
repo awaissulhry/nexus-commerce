@@ -145,7 +145,7 @@ describe("a site's cutting rules (FC4:01, FC4:02): the Cutting card of Floor rul
   it('refuses in words: a minimum above 10 m² or with no unit, a rule it does not know, a stale version', async () => {
     const now = await ok('manager', 'GET', rulesUrl)
     const large = await no('manager', 'POST', rulesUrl, { minimumRemnantArea: '11', minimumRemnantUom: 'M2', version: now.version }, 400)
-    expect(large.issues).toEqual([expect.objectContaining({ path: 'body/minimumRemnantArea', message: expect.stringContaining('at most 10 m²') })])
+    expect(large.issues).toMatchObject([expect.objectContaining({ path: 'body/minimumRemnantArea', message: expect.stringContaining('at most 10 m²') })])
     expect((await no('manager', 'POST', rulesUrl, { minimumRemnantArea: '0', minimumRemnantUom: 'DM2', version: now.version }, 400)).issues[0].path).toBe('body/minimumRemnantArea')
     expect((await no('manager', 'POST', rulesUrl, { minimumRemnantArea: '5', version: now.version }, 400)).issues[0].path).toBe('body/minimumRemnantUom')
     await no('manager', 'POST', rulesUrl, { shadeRule: 'LOT', version: now.version }, 400)

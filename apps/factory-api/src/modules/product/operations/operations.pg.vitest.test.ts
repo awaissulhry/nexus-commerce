@@ -167,7 +167,7 @@ describe('the operation library (PRD-109, PRD-111)', () => {
     const routing = (await ok('developer', 'GET', `/product/styles/${jacket}/revisions/${revision1}/routing`)).routing
     expect(routing.steps[1]).toMatchObject({ code: 'SEED-SEW-ASM', standardMinutes: '96.5', differsFromLibrary: true, operation: { standardMinutes: '90', skill: null } })
 
-    expect((await refused('engineer', 'PATCH', `/product/operations/${SEW}`, { version: sew.version, code: 'SEED-SEW-2' }, 400)).issues).toEqual([
+    expect((await refused('engineer', 'PATCH', `/product/operations/${SEW}`, { version: sew.version, code: 'SEED-SEW-2' }, 400)).issues).toMatchObject([
       { path: 'body/code', message: 'Routings copied the code SEED-SEW-ASM: it no longer changes. Make a new operation instead.' },
     ])
     expect(await refused('engineer', 'PATCH', `/product/operations/${SEW}`, { version: 1, skill: 'x' }, 409)).toMatchObject({ code: 'conflict', issues: [{ path: 'version', message: 'The current version is 2.' }] })
@@ -186,7 +186,7 @@ describe('the operation library (PRD-109, PRD-111)', () => {
     const version = (await ok('developer', 'GET', `/product/styles/${jacket}/revisions/${revision1}/routing`)).routing.revision.version
     expect(
       (await refused('developer', 'POST', `/product/styles/${jacket}/revisions/${revision1}/routing/steps`, { version, operations: [{ operationId: press.id }] }, 400)).issues,
-    ).toEqual([{ path: 'body/operations/0/operationId', message: 'Operation OP-PRESS-2 is archived: reactivate it, or choose another.' }])
+    ).toMatchObject([{ path: 'body/operations/0/operationId', message: 'Operation OP-PRESS-2 is archived: reactivate it, or choose another.' }])
     expect((await list('')).count).toBe(14)
     expect(codesOf(await list('?status=ARCHIVED'))).toEqual(['OP-PRESS-2'])
     press = (await ok('engineer', 'POST', `/product/operations/${press.id}/reactivate`, { version: 3 })).operation

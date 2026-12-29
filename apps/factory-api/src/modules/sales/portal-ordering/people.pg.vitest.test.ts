@@ -309,7 +309,7 @@ describe('B-CP-075: every kind of draft line and the people on it', { timeout: S
       expect(made.request.madeToMeasure).toMatchObject({ open: false, words: MTM_CLOSED_WORDS, garmentTypes: [] })
       const refused = await call('aBuyer', 'POST', `${base(made.request.id)}/custom-lines`, { version: made.request.version, line: { kind: 'MADE_TO_MEASURE', garmentType: 'JACKET' } })
       expect(refused.status).toBe(409)
-      expect(issuesOf(refused)).toEqual([{ path: 'refusal/MTM_CLOSED', message: MTM_CLOSED_WORDS.en }])
+      expect(issuesOf(refused)).toMatchObject([{ path: 'refusal/MTM_CLOSED', message: MTM_CLOSED_WORDS.en }])
       // A described line is still made (drafts only: the switch is about made to measure).
       expect((await ok('aBuyer', 'POST', `${base(made.request.id)}/custom-lines`, { version: made.request.version, line: { kind: 'DESCRIBED', description: 'Made-up caps', quantity: 20 } })).request.customLines).toHaveLength(1)
       const mixed = await ok('aBuyer', 'GET', base(G.mixed))

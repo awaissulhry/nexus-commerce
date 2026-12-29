@@ -49,7 +49,7 @@ describe('FR-10 DN — the office draft read answers like the order page', () =>
   it('DN-2 the designer not on it: 403 order/notOnIt, existence only', async () => {
     const answer = await draft('designer', w.ids.rq3)
     expect(answer.statusCode, answer.body.slice(0, 300)).toBe(403)
-    expect(answer.json().error.issues).toEqual([{ path: 'order/notOnIt', message: 'This order is with sales.' }])
+    expect(answer.json().error.issues).toMatchObject([{ path: 'order/notOnIt', message: 'This order is with sales.' }])
     noFieldOf(answer.body)
   })
 

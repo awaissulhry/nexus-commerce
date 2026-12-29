@@ -28,9 +28,10 @@ export const readChanges = (market: string, word: string, days: number) => getJs
 export const readLook = (market: string, word: string, cents: number, sleeping: boolean) => getJson<BidLook>(`${ADS}/keyword-actions/preview?${query({ market, term: word, bidCents: cents, includeSuppressed: sleeping ? 1 : null, lines: 1 })}`)
 
 /** What became of a press: each line by its id, one thing to stop, and the handle that takes all of it back later. */
-export interface BidsSent { said: RowSaid; lines: Record<string, RowSaid>; stop: Omit<Stop, 'rows'> | null; proposalId: string | null; undo: string | null; sent: number; known?: true }
+export interface BidsSent { said: RowSaid; lines: Record<string, RowSaid>; stop: Omit<Stop, 'rows'> | null; proposalId: string | null; undo: string | null; sent: number; known?: true; /** The lines whose hour had this number in force already: nothing was sent for them, it is their normal bid now. */ normal?: string[] }
 const nothing = (words: string, proposalId: string | null = null, lines: Record<string, RowSaid> = {}): BidsSent => ({ said: { ok: false, words }, lines, stop: null, proposalId, undo: null, sent: 0 })
-const lineSaid = (r: Applied['rows'][number]): RowSaid => (r.outcome === 'APPLIED' ? { ok: true, words: 'On its way' } : { ok: false, words: r.code === 'campaign_suppressed' ? 'This campaign is held low now. When that ends, its old bid comes back, over yours' : r.reason ?? 'Refused' })
+const NORMAL_NOW = 'It is your normal bid now'
+const lineSaid = (r: Applied['rows'][number]): RowSaid => (r.outcome === 'APPLIED' ? { ok: true, words: r.becameNormal ? NORMAL_NOW : 'On its way' } : { ok: false, words: r.code === 'campaign_suppressed' ? 'This campaign is held low now. When that ends, its old bid comes back, over yours' : r.reason ?? 'Refused' })
 
 /** Carries out a bid that waits, as one press: it can be stopped for some seconds, all lines together. */
 export async function applyAsk(proposalId: string, sleeping = false): Promise<BidsSent> {
@@ -41,8 +42,8 @@ export async function applyAsk(proposalId: string, sleeping = false): Promise<Bi
     if (a.status >= 400 || !b?.applied) return nothing(noOf(a.status, a.body), proposalId, lines)
     const press: PressIn | null = pressIn(a.body)
     if (press?.stopped) return nothing(press.why ?? 'Stopped. Nothing was sent', proposalId, lines)
-    const queued = b.rows.flatMap((r) => queuedIn(press, r) ?? [])
-    return { said: { ok: true, words: 'On its way' }, lines, stop: queued.length ? { queueId: press ? `press:${press.pressId}` : queued[0]!.queueId, stopAt: Math.max(...queued.map((q) => q.stopAt)), ...(press ? { pressId: press.pressId } : {}) } : null, proposalId, undo: b.undoHandleActionLogId, sent: b.applied }
+    const queued = b.rows.flatMap((r) => queuedIn(press, r) ?? []), normal = b.rows.flatMap((x) => (x.becameNormal ? [x.adTargetId] : []))
+    return { said: { ok: true, words: normal.length && normal.length === b.applied ? NORMAL_NOW : 'On its way' }, lines, stop: queued.length ? { queueId: press ? `press:${press.pressId}` : queued[0]!.queueId, stopAt: Math.max(...queued.map((q) => q.stopAt)), ...(press ? { pressId: press.pressId } : {}) } : null, proposalId, undo: b.undoHandleActionLogId, sent: b.applied, ...(normal.length ? { normal } : {}) }
   } catch { return nothing(lostWords(), proposalId) }
 }
 /** Writes down one bid for all lines of a search. Nothing is sent: it waits for a yes. */

@@ -9,7 +9,10 @@
  * A yes from before this was kept goes back to the value of its question, under the same check. The lists say the same number as the
  * button sends (`stoodAt`).
  */
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
 import prisma from '../../db.js'
+import { LIMIT_COLUMNS, limitFields } from '../ads-core/ebay-margin.js'
+import { openTax } from '../ads-core/market-tax.js'
 import { changedSinceSaid } from '../advertising/yes-shown.js'
 import { whoSet } from '../advertising/who-set.js'
 import * as writes from './ebay-ads-write.service.js'
@@ -108,6 +111,22 @@ const rateHeld = (id: string, now: Rate | undefined) => (after: Record<string, a
 /** "2 changed since and were not put back", behind what did go back. */
 const left = (n: number) => (n ? `; ${n} changed since and ${n === 1 ? 'was' : 'were'} not put back` : '')
 const refusedBy = (r: { error?: string | null; blocked?: string | null } | undefined) => new NotTakenBack(r?.blocked ?? r?.error ?? 'failed')
+
+/** Rates that "Take back" puts over what a sale leaves for ads now: how many of how many, and the one that is most over. */
+export interface OverAfter { over: number; of: number; ratePct: number; breakEvenAdRatePct: number; breakEvenTax?: AdsTaxPair }
+/**
+ * Before "Take back": a limit can have come down since the yes (another cost, or the tax went out of it), and a rate that goes back stands
+ * over it. It goes back all the same, for a person asks for it, but the window says so first. Null: nothing is over, or no limit is known.
+ */
+export async function overAfter(p: Question): Promise<OverAfter | null> {
+  const did = didOf(p), rates = Object.entries(did?.rates ?? did?.stopped ?? {}).flatMap(([id, r]) => { const was = r !== null && typeof r === 'object' ? r.was : r; return was == null ? [] : [{ id, was }] })
+  const campaign = rates.length ? await prisma.ebayCampaign.findUnique({ where: { id: (p.entityRef as Ref).campaignId }, select: { marketplace: true } }) : null
+  if (!campaign) return null
+  const [rows, tax] = await Promise.all([prisma.ebayListingEconomics.findMany({ where: { marketplace: writes.shortMarket(campaign.marketplace), itemId: { in: rates.map((r) => r.id) } }, select: { itemId: true, ...LIMIT_COLUMNS } }), openTax('EBAY')])
+  const by = new Map(rows.map((r) => [r.itemId, limitFields(r, tax)]))
+  const over = rates.flatMap(({ id, was }) => { const l = by.get(id); return l?.breakEvenAdRatePct != null && was > l.breakEvenAdRatePct ? [{ was, l: { ...l, breakEvenAdRatePct: l.breakEvenAdRatePct } }] : [] }).sort((a, b) => b.was - b.l.breakEvenAdRatePct - (a.was - a.l.breakEvenAdRatePct))
+  return over.length ? { over: over.length, of: rates.length, ratePct: over[0]!.was, ...over[0]!.l } : null
+}
 
 /** Takes back what the yes did, as far as it still stands. Throws when nothing went back. The answer says what did. */
 export async function takeBack(ctx: Ctx, p: Question & { id: string }, did: Did): Promise<string> {

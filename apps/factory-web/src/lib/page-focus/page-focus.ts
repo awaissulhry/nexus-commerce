@@ -41,21 +41,23 @@ const flat = (text: string | null | undefined): string => (text ?? '').replace(/
 const nameOf = (part: Element): string => flat(part.getAttribute('aria-label') ?? (part as HTMLInputElement).labels?.[0]?.textContent ?? part.textContent)
 /** One of many that look alike: a line, a card, a row. */
 const ITEM = 'li, article, tr, .ag-row'
-const START = 60
-const AROUND = 4
 /**
- * What it stands in: "Approve" of the next card is not the "Approve" that was pressed. In a list with records: the record and the column. In a line or a
- * card: its heading or its first words. Anywhere else: how the parts around it begin.
+ * What it stands in: "Approve" of the next card is not the "Approve" that was pressed. In a list with records: the record and the column. In a line, a card or
+ * a row that is only counted: all it says, and all that the card around a line says. Anywhere else: all that the nearest box says that says more than the button, and the box around that one. Two
+ * cards can have one heading, or begin alike, so nothing is cut short. A figure that has changed there means "not sure": the safe side.
  */
 const placeOf = (part: Element): string => {
   const row = part.closest('.ag-row')?.getAttribute('row-id')
   // A list that only counts its rows (0, 1, 2) does not say which record it is.
   if (row && !/^\d+$/.test(row)) return `${row}|${part.closest('.ag-cell')?.getAttribute('col-id') ?? ''}`
-  const item = part.closest(ITEM)
-  if (item) return flat(item.querySelector('h1, h2, h3, h4, h5, h6')?.textContent || item.textContent).slice(0, START)
-  const begins: string[] = []
-  for (let up = part.parentElement; up && begins.length < AROUND; up = up.parentElement) begins.push(flat(up.textContent).slice(0, START))
-  return begins.join('|')
+  const own = flat(part.textContent)
+  // A line in a card: the line and the card. A line that says only the button says nothing.
+  const items: string[] = []
+  for (let item = part.closest(ITEM); item; item = item.parentElement?.closest(ITEM) ?? null) items.push(flat(item.textContent))
+  if (items.some((words) => words !== own)) return items.join('|')
+  let box = part.parentElement
+  while (box?.parentElement && flat(box.textContent) === own) box = box.parentElement
+  return `${flat(box?.textContent)}|${flat(box?.parentElement?.textContent)}`
 }
 const takesIt = (part: HTMLElement): boolean =>
   part.tabIndex >= 0 && !part.matches(':disabled') && !part.closest('[inert], [hidden]') && part.getClientRects().length > 0

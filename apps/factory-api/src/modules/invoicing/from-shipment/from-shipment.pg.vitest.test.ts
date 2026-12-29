@@ -301,7 +301,7 @@ describe('stage 15-invoice: deposit TD02 → 2 parcels shipped with a DDT → TD
     ).invoice
     const before = await invoiceSeriesNext()
     const issueRefused = (await issue(typed.id, 409)).error
-    expect(issueRefused.issues).toEqual([expect.objectContaining({ path: 'lines/0/quantity', message: expect.stringContaining(`are invoiced already (${S.td24.number})`) })])
+    expect(issueRefused.issues).toMatchObject([expect.objectContaining({ path: 'lines/0/quantity', message: expect.stringContaining(`are invoiced already (${S.td24.number})`) })])
     expect(await invoiceSeriesNext()).toBe(before)
     await as('DELETE', `/invoicing/invoices/${typed.id}`, {})
   })
@@ -477,7 +477,7 @@ describe('TD01: one DDT within its 12 days, its deposit deducted within the TD02
     await issue(credit.invoice.id)
     const before = await invoiceSeriesNext()
     const refusal = (await issue(draft.invoice.id, 409)).error
-    expect(refusal.issues).toEqual([expect.objectContaining({ path: 'lines/1', message: expect.stringContaining(`Deposit invoice ${S.td02b.number} has a net of 163.93 EUR; 50.00 EUR of it is credited`) })])
+    expect(refusal.issues).toMatchObject([expect.objectContaining({ path: 'lines/1', message: expect.stringContaining(`Deposit invoice ${S.td02b.number} has a net of 163.93 EUR; 50.00 EUR of it is credited`) })])
     expect(await invoiceSeriesNext()).toBe(before)
     // The deduction is removed only by its own route (the totals follow), then the draft is deleted and made again.
     const removed = await as('DELETE', `/invoicing/invoices/${draft.invoice.id}/deductions/${draft.invoice.lines[1].id}`, {})

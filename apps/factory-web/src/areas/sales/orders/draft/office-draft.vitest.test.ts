@@ -104,7 +104,7 @@ describe('the start and the draft, drawn (it, en)', () => {
     expect(src('./view/OfficeDraftView.tsx')).toContain("keys: [{ keys: ['⌘', '↵'], words: t('cf.go') }],")
     // The window has one head and one main button, "Confirm the order"; a made-to-measure order as a quote is the button beside it.
     const window = src('./view/ConfirmOrderWindowView.tsx')
-    expect(window).toContain("<span>{f('lm.confirm.title')}</span>")
+    expect(window).toContain("<span>{f(quote ? 'lm.confirm.quoteTitle' : 'lm.confirm.title')}</span>")
     expect(window).toContain("hasMadeToMeasure(lines.asks) && model.mayQuote !== false ? (")
     expect(window).toContain("{f('cf.asQuote')}")
   })

@@ -321,7 +321,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
   const context = officeOf(caller)
   const actor = actorOf(context)
   const order = await reachedOrder(caller, actor, query.salesOrderId)
-  if (!order) throw new NotFoundError('Order not found.', 'Ordine non trovato.')
+  if (!order) throw new NotFoundError('Order not found.')
   // owr-s5-32 step 4: whether THIS reader may decide on the floor photos of THIS order (Share with the customer, Keep inside) — the
   // commands' own rule (mayDecideOnFloorPhoto), so the card never guesses from the session's permissions.
   const mayDecide = mayDecideOnFloorPhoto(actor, order)

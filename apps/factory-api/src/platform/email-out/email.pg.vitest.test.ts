@@ -323,7 +323,7 @@ describe('sending from a record thread (COL-024)', () => {
   it('refuses a mail it cannot send, and then writes nothing at all (not even the thread)', async () => {
     const refused = await send(sales, quoteNew, { to: ['ok@example.com', 'not an address'], subject: 'X', body: 'Text', attachments: [officeFile] })
     expect(refused.status).toBe(400)
-    expect(refused.body.error.issues).toEqual([
+    expect(refused.body.error.issues).toMatchObject([
       { path: 'body/to/1', message: 'Not an email address.' },
       { path: 'body/attachments/0', message: 'Only a file of this record can be attached.' },
     ])
@@ -676,7 +676,7 @@ describe('a photo that leaves with a mail', () => {
     const check = await sales.post(`/threads/Quote/${quote}/emails/check`, { to: ['buyer@example.com'], subject: 'La foto', body: 'Ecco la foto.', attachments: [heic] })
     expect(check.body.warnings, JSON.stringify(check.body)).toContainEqual({ code: 'PHOTO_PLACE', items: ['collo.heic'] })
     const refused = await send(sales, quote, { to: ['buyer@example.com'], subject: 'La foto', body: 'Ecco la foto.', attachments: [heic] })
-    expect([refused.status, refused.body.error.issues]).toEqual([400, [{ path: 'body/attachments/0', message: expect.stringContaining('keeps where it was taken') }]])
+    expect([refused.status, refused.body.error.issues]).toMatchObject([400, [{ path: 'body/attachments/0', message: expect.stringContaining('keeps where it was taken') }]])
     const film = await file(quote, partyOne, undefined, 100, { name: 'cucitura.mp4', contentType: 'video/mp4' })
     expect((await send(sales, quote, { to: ['buyer@example.com'], subject: 'Il video', body: 'Ecco.', attachments: [film] })).body.error.issues[0].message).toContain('photo or film')
     // A damaged one is found when it leaves: its mail does not go, and says why.

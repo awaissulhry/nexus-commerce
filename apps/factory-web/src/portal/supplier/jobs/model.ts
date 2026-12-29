@@ -184,6 +184,12 @@ export const ACCEPT_DRAFT: AcceptDraft = { mode: 'asked', proposedDate: '', reas
 const blank = (text: string): boolean => text.trim() === ''
 const isDay = (text: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(text)
 
+/** Why nobody needs to answer this job any more (its window then says only that), or null while it waits for the answer. */
+export function overOf(job: Pick<Job, 'state' | 'nextStep'> | null): Words | null {
+  if (!job || job.nextStep === 'ACCEPT') return null
+  return words(job.state === 'CANCELLED' ? 'over.cancelled' : 'over.answered')
+}
+
 /** Why "Accept job" waits (the draft's own rule; the person's comes first in the view). */
 export function acceptHeld(draft: AcceptDraft, job: Pick<Job, 'orderDate' | 'expectedBackDate'>, today: string): Words | null {
   if (draft.mode === 'asked') return null

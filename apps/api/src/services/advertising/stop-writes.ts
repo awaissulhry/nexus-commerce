@@ -15,9 +15,9 @@
  */
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
-import { IN_FLIGHT_STATES } from '../ads-core/ad-mutation-state.js'
+import { IN_FLIGHT_STATES, SAVED_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { MEMORIES, dedupeFieldChanges, neverBegan, putBackRefusedWrite, TRIES_TO_BEGIN, WAITING_ACTS, type AdEntityType, type FieldChange, type MemoryMoves, type Tx } from './ads-mutation.service.js'
-import type { Yes } from './person-window.js'
+import { PRESS_OPEN_MS, type Yes } from './person-window.js'
 import { isPressId, recordStopFirst } from './press-record.js'
 import { PERSON_STOP_WINDOW_MS } from './stop-window.js'
 import { holdAgain } from './waste/hold.js'
@@ -36,6 +36,8 @@ export interface StopAnswer {
   message?: string
   stopped: string[]
   count: number
+  /** What the press had only saved in Nexus, and what went back with it: the rows of the action log. */
+  tookBack?: string[]
   tooLate?: TooLate[]
 }
 type Put = { restored: string[]; kept: string[] }
@@ -60,7 +62,36 @@ export async function cancelTogether(ids: readonly string[], who?: Stopper): Pro
 }
 /** Every line of a press that still waits. One that was stopped alone, or replaced by a newer change, does not hold the others back. */
 export async function stopPress(pressId: string, who?: Stopper): Promise<StopAnswer> {
-  return answerOf(await stop({ pressId }, who))
+  const out = answerOf(await stop({ pressId }, who))
+  return out.ok && who ? { ...out, ...(await savedGoesBack([pressId], who)) } : out
+}
+/** The same for the lines of a file that wait (bulksheet/look.ts waitingOf). Only of their press: what an earlier sending of the same file had saved stands. */
+export async function stopFile(waiting: readonly string[], who: Stopper): Promise<StopAnswer> {
+  const presses = await prisma.adMutation.findMany({ where: { outboundQueueId: { in: [...waiting] } }, select: { changeSetId: true }, distinct: ['changeSetId'] }), out = await cancelTogether(waiting, who)
+  return out.ok ? { ...out, ...(await savedGoesBack(presses.flatMap((p) => p.changeSetId ?? []), who)) } : out
+}
+/**
+ * A bid that was in force already, or that a stop keeps for its end, was never queued, so there was nothing to stop: it stays saved in Nexus. But a person who
+ * presses "Stop" wants nothing of that press, and does not think about which of their bids was one of these. Never throws: the stop itself is done.
+ */
+async function savedGoesBack(presses: readonly string[], who: Stopper): Promise<Pick<StopAnswer, 'tookBack'>> {
+  if (!presses.length) return {}
+  try {
+    const logs = await prisma.advertisingActionLog.findMany({
+      where: { OR: presses.map((press) => ({ evidence: { path: ['press'], equals: press } })), actionType: 'AD_BID_UPDATE', outboundQueueId: null, rolledBackAt: null, createdAt: { gte: new Date(Date.now() - PRESS_OPEN_MS) } }, orderBy: { createdAt: 'desc' }, select: { id: true, executionId: true },
+    })
+    if (!logs.length) return {}
+    const { rollbackByActionLogId, rollbackByChangeSetId } = await import('./rollback.service.js'), how = { actor: `user:${who.id ?? 'anonymous'}` as const, reason: SAVED_STOPPED, manual: true, onlyIfStillStands: true, ownLimits: 'yes' as const }
+    const sets = new Map<string, string[]>(), back: string[] = []
+    for (const l of logs) if (l.executionId) sets.set(l.executionId, [...(sets.get(l.executionId) ?? []), l.id])
+    const answers = await Promise.all([...sets].map(([changeSetId, actionLogIds]) => rollbackByChangeSetId({ changeSetId, actionLogIds, ...how })))
+    for (const l of logs) if (!l.executionId) answers.push(await rollbackByActionLogId({ actionLogId: l.id, ...how }))
+    for (const a of answers) back.push(...a.details.flatMap((d) => (d.outcome === 'REVERSED' ? [d.actionLogId] : [])))
+    return back.length ? { tookBack: back } : {}
+  } catch (err) {
+    logger.warn('[stop-writes] the press is stopped, but a bid that it had saved in Nexus could not be put back', { presses, error: err instanceof Error ? err.message : String(err) })
+    return {}
+  }
 }
 const answerOf = ({ put: _put, stands: _stands, ...answer }: Outcome): StopAnswer => answer
 
@@ -73,6 +104,11 @@ interface Left { why: string; silentSince: Date }
  */
 export async function stopLeft(pressId: string, left: Left): Promise<StopAnswer & { stands: string[] }> {
   const { stands, ...out } = await stop({ pressId }, undefined, left)
+  // They hear "send it again": then what Nexus had only saved of it does not stand either, in the name of who pressed.
+  if (out.ok) {
+    const by = (await prisma.adPress.findUnique({ where: { id: pressId }, select: { pressedBy: true } }))?.pressedBy
+    await savedGoesBack([pressId], { id: by?.startsWith('user:') ? by.slice('user:'.length) : null, may: () => true })
+  }
   return { ...answerOf(out), stands: stands ?? [] }
 }
 

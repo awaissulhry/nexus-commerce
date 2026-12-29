@@ -454,7 +454,7 @@ describe('the office documents at the packing station (SCR-098 "Documents"): the
 
   it('says in words when the site has no document printer, and prints nothing', async () => {
     const error = await refused('packerA1', 'POST', docsUrl(sh2()), {}, 400)
-    expect(error.issues).toEqual([expect.objectContaining({ path: 'body/printerId', message: expect.stringContaining("site's document printer") })])
+    expect(error.issues).toMatchObject([expect.objectContaining({ path: 'body/printerId', message: expect.stringContaining("site's document printer") })])
     expect(await admin(`SELECT count(*)::int AS n FROM "PrintJob" WHERE "payloadKind" = 'PDF'`)).toEqual([{ n: 0 }])
   })
 

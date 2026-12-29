@@ -30,6 +30,8 @@ export interface BidLine {
   what: 'wish' | 'back' | 'stop' | 'other'
   cents: number
   before: number | null
+  /** No stop had lowered the bid from before: it was the person's own, however low it is. */
+  own?: true
   /** `waits` nobody said anything about it. `taken` by Amazon. `refused` by Amazon for good. `limited` a limit in Nexus said no.
    *  `over` this line ended, and nothing was said about its number. `stopped` by the person. */
   end: 'waits' | 'taken' | 'refused' | 'limited' | 'over' | 'stopped'

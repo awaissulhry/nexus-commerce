@@ -545,7 +545,7 @@
     "woButton": "Sostituto…",
     "title": "Usa un sostituto · {number}",
     "subtitle": "Riga {seq} · {code} {name}",
-    "foot": "Un’altra persona dice sì in Home › Approvazioni; nessuno approva la propria richiesta.",
+    "foot": "Un’altra persona dice sì in Oggi › Approvazioni; nessuno approva la propria richiesta.",
     "cancel": "Annulla",
     "close": "Chiudi",
     "retry": "Riprova",
@@ -647,7 +647,7 @@
       "atOnce": "Approvato subito: la distinta lo consente",
       "atOnceBody": "Il reparto ora lo preleva dalla lista di prelievo.",
       "saved": "Il sostituto è registrato",
-      "openApprovals": "Apri la richiesta in Home › Approvazioni"
+      "openApprovals": "Apri la richiesta in Oggi › Approvazioni"
     },
     "held": {
       "noRight": "Chiedere un sostituto richiede il permesso di prelevare merce per gli ordini di lavoro (magazzino, responsabile produzione).",

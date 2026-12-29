@@ -33,6 +33,7 @@ export interface LikeBody {
   readonly fromStyleId: string
   readonly name: string
   readonly brandPartyId: string | null
+  readonly ownCustomer?: true | undefined
   /** The factory's own kind; absent: the source's. */
   readonly kindId?: string | undefined
   readonly parts: readonly NewProductPart[]
@@ -59,7 +60,7 @@ export async function makeLike(caller: CommandCaller, body: LikeBody, idempotenc
     const offers = from ? await partOffers(tools.tx, actorOf(context), from, chosenRevision(await revisionsOf(tools.tx, source.id), undefined), true) : []
     const parts = wanted.filter((part) => offers.find((offer) => offer.part === part)?.available === true)
     const code = await freeCode(() => productCode(body.name, randomInt(10 ** PRODUCT_CODE_DIGITS)), (drawn) => codeTaken(tools.tx, drawn))
-    const made = await duplicateInCommand(tools, context, source.id, { code, name: body.name, brandPartyId: body.brandPartyId, parts, generateSkus: true }, { asDraft: true, colours: body.parts.includes('COLOURS'), ...(kind ? { kind: { id: kind.id, name: kind.name, productType: kind.productType as ProductType } } : {}) })
+    const made = await duplicateInCommand(tools, context, source.id, { code, name: body.name, brandPartyId: body.brandPartyId, parts, generateSkus: true }, { asDraft: true, ...(body.ownCustomer ? { ownCustomer: true } : {}), colours: body.parts.includes('COLOURS'), ...(kind ? { kind: { id: kind.id, name: kind.name, productType: kind.productType as ProductType } } : {}) })
     // No part that needs one was ticked: it still gets its first draft, so it can go into use.
     const revisionId = made.revision?.id ?? (await createRevisionInCommand(tools, made.style.id, { changeNote: otherCustomers(source, body.brandPartyId) ? 'Made like another product.' : `Made like ${source.code}.` })).id
     const use = mayReleaseOpen(context, source.companyId) ? await releaseOpenInCommand(tools, made.style.id, revisionId) : { released: false, stops: [] }

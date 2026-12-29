@@ -12,7 +12,8 @@ import { DRAFT_21, EMPTY_PRICES, OFFICE_PRICES, ORDER_14, ORDER_15, PORTAL_PRICE
 // owr-s4-35 (full list row 1): each door's own addresses, the "+" (`add`) among them.
 import { officeOrderHref } from '../../areas/finance/prices-by-customer/model'
 import { portalActsOf, portalOrderHref } from '../../portal/customer/prices/sheet/model'
-import { euroWords } from './decimal-sum'
+import { begunCells } from '../typed-cell/model'
+import { euroWords, plainAmount, sameAmount } from './decimal-sum'
 import {
   ADD_PIECE_STATUS,
   ADD_PIECE_TERMS,
@@ -1712,5 +1713,32 @@ describe('the mark of a price that is typed', () => {
     expect(sheet).toContain('const says = saysOf(row, column)')
     expect(sheet).toContain('begun.began(cell, saysOf(event.data, id))')
     expect(sheet.match(/typedShown\(/g)).toHaveLength(1)
+  })
+
+  // The sheet's own steps with a typed price (`commit`): the cell begins, somebody or this person writes, Enter.
+  const plainOf = (typed: string) => {
+    const read = priceTyped(typed)
+    return read.kind === 'value' ? plainAmount(read.value) : null
+  }
+  it('somebody else writes 1300 while an Italian types 1260,75: held and said, never a comma taken for a change', () => {
+    const begun = begunCells(() => 0)
+    begun.began('l1|ownPrice', '1250.5')
+    expect(begun.ended('l1|ownPrice', '1300').changed).toBe(true)
+    expect(sameAmount(plainOf('1260,75')!, '1300')).toBe(false)
+    expect(euroWords('1300', 'it').replace(/\s/, ' ')).toBe('1300 €')
+    // Told of the 1300: the same words with Enter again go.
+    begun.knows('l1|ownPrice', '1300')
+    begun.began('l1|ownPrice', '1300')
+    expect(begun.ended('l1|ownPrice', '1300').changed).toBe(false)
+  })
+  it('1260,75 and at once 1270,25: two acts, the second is not stopped by one\'s own first', () => {
+    const begun = begunCells(() => 0)
+    begun.began('l1|ownPrice', '1250.5')
+    expect(begun.ended('l1|ownPrice', '1250.5').changed).toBe(false)
+    begun.knows('l1|ownPrice', plainOf('1260,75')!)
+    begun.began('l1|ownPrice', '1250.5')
+    // The first came home as the server writes it, while the second was typed.
+    expect(begun.ended('l1|ownPrice', '1260.75').changed).toBe(false)
+    expect([sameAmount(plainOf('1270,25')!, plainOf('1260,75')!), plainOf('1270,25')]).toEqual([false, '1270.25'])
   })
 })

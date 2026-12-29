@@ -426,7 +426,7 @@ describe('returned goods sent back unchanged (RETURN; SAL-341)', () => {
       { kind: 'CUSTOMER_ORDER', number: own!.ref ?? `#${own!.orderSeq}`, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
       { kind: 'DDT', number: 'SEED-C1-R-7', date: seedHappenedDay('2026-11-28') },
     ])
-    expect((await refused('warehouse', 'POST', sourceUrl('ReturnAuthorisation', returnsA.inspectedReturnId), TYPED, 400)).issues).toEqual([
+    expect((await refused('warehouse', 'POST', sourceUrl('ReturnAuthorisation', returnsA.inspectedReturnId), TYPED, 400)).issues).toMatchObject([
       { path: 'source/lines', message: 'Nothing of return SEED-RMA-0002 may travel now: Line 10 is not sent back as it came (REPAIR).' },
     ])
     expect((await refused('warehouse', 'POST', sourceUrl('ReturnAuthorisation', returnsA.waitingReturnId), TYPED, 409)).message).toBe(

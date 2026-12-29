@@ -291,9 +291,9 @@ export async function linkBranding(caller: CommandCaller): Promise<{ branding: P
   if (context.audience !== 'link') throw new ForbiddenError()
   const link = context as LinkContext
   const companyId = await caller.withClient(async (client) => (await client.oneOffLink.findUnique({ where: { id: link.linkId }, select: { companyId: true } }))?.companyId ?? null)
-  if (!companyId) throw new NotFoundError('Not found.', 'Non si trova.')
+  if (!companyId) throw new NotFoundError('Not found.')
   const request = caller as FastifyRequest
   const branding = await asContext(request, systemContext(link.tenantId, String(request.id))).withClient((client) => publicBrandingOf(client, companyId))
-  if (!branding) throw new NotFoundError('Not found.', 'Non si trova.')
+  if (!branding) throw new NotFoundError('Not found.')
   return { branding }
 }

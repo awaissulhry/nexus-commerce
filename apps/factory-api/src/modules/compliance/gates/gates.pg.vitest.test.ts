@@ -152,7 +152,7 @@ describe('requirements as data (PRD-271)', () => {
     expect(tightened).toMatchObject({ requirement: { blocks: ['WORK_ORDER_RELEASE', 'LABEL_PRINT', 'SHIPMENT'] }, loosened: [] })
     // Loosening without a fresh step-up: 403 `stepUp` (the owner, signed in for real, holds requirements.manage).
     const loosen = await asOwner('/compliance/requirements/DOC-IT', { version: tightened.requirement.version, blocks: ['WORK_ORDER_RELEASE', 'SHIPMENT'] }, 'PATCH')
-    expect([loosen.status, loosen.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect([loosen.status, loosen.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
     const w1 = (await ok(call('quality', 'GET', '/compliance/requirements/CERT-COVERAGE'))).requirement
     const locked = await refused(call('quality', 'PATCH', '/compliance/requirements/CERT-COVERAGE', { version: w1.version, lockedBlocks: ['LABEL_PRINT'] }), 409)
     expect(locked.message).toBe('The law locks it at the final release and shipment: that lock never opens.')
@@ -306,7 +306,7 @@ describe('overrides (cs-override)', () => {
     const until = new Date(h.clock.now().getTime() + 2 * 24 * 60 * 60 * 1000).toISOString()
     const body = { reason: 'The Italian DoC is with the signatory; cutting may start (made up).', until }
     const noStepUp = await asOwner(`/compliance/gates/events/${refusal.id}/override`, body)
-    expect([noStepUp.status, noStepUp.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect([noStepUp.status, noStepUp.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
     await stepUp(h, owner.browser, owner.secret)
     const tooLong = await asOwner(`/compliance/gates/events/${refusal.id}/override`, { ...body, until: new Date(h.clock.now().getTime() + 4 * 24 * 60 * 60 * 1000).toISOString() })
     expect([tooLong.status, tooLong.body.error.issues[0].path]).toEqual([400, 'body/until'])
