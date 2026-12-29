@@ -277,6 +277,15 @@ try {
     const count = (status) => tests.filter(({ entry }) => (entry.results.at(-1)?.status ?? 'not run') === status).length
     say(`${tests.length} stage(s): ${count('passed')} passed, ${count('failed') + count('timedOut')} failed, ${count('skipped')} skipped`)
     console.log(lines.join('\n'))
+    // A part says what it walked. One that walked nothing is no green part, whatever the spec said.
+    if (part) {
+      const walked = tests.filter(({ title, entry }) => title !== 'end checks' && entry.results.at(-1)?.status === 'passed').length
+      say(`part ${part}: ${walked} stage(s) walked to their end, then the end checks`)
+      if (walked === 0 || count('skipped') > 0) {
+        say(`part ${part} FAILED: ${walked === 0 ? 'it walked no stage' : `${count('skipped')} of it did not run`}`)
+        failed = true
+      }
+    }
   }
 
   // PLAN §4.7: a separate test proves production refuses to start with a FAKE adapter (A1 §4; platform/gateway/boot.ts).
