@@ -144,8 +144,9 @@ export async function press(button: Locator, timeout = 30_000): Promise<void> {
   await clickHere(button)
 }
 
-/** The click itself; where and when is remembered for the next one. */
+/** The click itself; where and when is remembered for the next one. The click brings the button into sight first: so its place is asked after that. */
 async function clickHere(button: Locator, options?: { readonly timeout: number }): Promise<void> {
+  await button.scrollIntoViewIfNeeded(options)
   const box = await button.boundingBox()
   await button.click(options)
   if (box) lastPress.set(button.page(), { x: box.x + box.width / 2, y: box.y + box.height / 2, at: Date.now() })
