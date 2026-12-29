@@ -84,6 +84,7 @@ export const designScreen = defineDesignScreen<HomeViewModel>({
       model: { ...home('cutting'), notice: { due: true, blocksScans: false } },
       note: 'A site that records stations only: the notice is shown, nothing is held.',
     },
+    { id: 'no-job', label: 'The office has not chosen the person\'s job', model: { ...home('cutting', {}, []), noJob: true }, note: 'Nothing else is said, no letter either (the server shows this person nothing). It opens by itself once the job is chosen.' },
     // B-W2b-73: nothing falls off a full Home.
     { id: 'more-first', label: 'A lead\'s full Home: More', model: home('cutting', {}, LEAD), note: 'More than six: five tiles and More, the Line view and Scan anything on this page.' },
     { id: 'more-second', label: 'A lead\'s full Home: the second page', model: home('cutting', {}, LEAD, false, 1), note: 'Machine, Clock, Help; Back to the first page.' },

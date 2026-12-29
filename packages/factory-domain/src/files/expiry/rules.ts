@@ -1,3 +1,4 @@
+import type { BothWords } from '../../core/errors'
 import { businessDate, type BusinessDate } from '../../core/time'
 
 /**
@@ -70,9 +71,9 @@ export function reminderWindowOf(file: { readonly expiresOn: BusinessDate | null
 }
 
 /** What is wrong with a typed expiry date, in words; null: it may be kept. A past date is kept (a document may have expired). */
-export function expiryDateProblem(value: string, today: BusinessDate): string | null {
-  if (!DATE.test(value) || Number.isNaN(utcOf(value)) || dayOf(new Date(utcOf(value))) !== value) return 'The expiry date is not a date (YYYY-MM-DD).'
-  if (value < EXPIRY_FIRST_DAY) return 'The expiry date is too far in the past.'
-  if (value > addDays(today, EXPIRY_MAX_YEARS * 366)) return `The expiry date is more than ${EXPIRY_MAX_YEARS} years away.`
+export function expiryDateProblem(value: string, today: BusinessDate): BothWords | null {
+  if (!DATE.test(value) || Number.isNaN(utcOf(value)) || dayOf(new Date(utcOf(value))) !== value) return { en: 'The expiry date is not a date (YYYY-MM-DD).', it: 'La scadenza non è un giorno del calendario.' }
+  if (value < EXPIRY_FIRST_DAY) return { en: 'The expiry date is too far in the past.', it: 'La scadenza è troppo indietro nel tempo.' }
+  if (value > addDays(today, EXPIRY_MAX_YEARS * 366)) return { en: `The expiry date is more than ${EXPIRY_MAX_YEARS} years away.`, it: `La scadenza è tra più di ${EXPIRY_MAX_YEARS} anni.` }
   return null
 }

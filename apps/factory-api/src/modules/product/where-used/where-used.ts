@@ -6,10 +6,13 @@ import { byOpenThenNewest, isOpen, priceListOpen, WHERE_USED_KINDS, WHERE_USED_P
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { companyZones } from '../../../core/zones'
+import { dayToSay, groupToday, sitesToday } from '../../../core/today'
 import { CERTIFICATE_SCOPE } from '../../compliance/certificates/certificates'
 import { priceListWall } from '../../sales/pricelists/store'
 import { contextOf, readStyle } from '../styles/store'
 import { workOrderWhere } from '../../production/work-orders/scope' // B-PR-37
+import { serverClock } from '../../../core/time'
 import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
@@ -30,7 +33,6 @@ import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 type Reader = FactoryClient
 
-const day = (value: Date | null | undefined): string | null => (value ? businessDate(value) : null)
 const dateOnly = (value: Date | null | undefined): string | null => (value ? value.toISOString().slice(0, 10) : null)
 
 interface PartyRow {
@@ -61,6 +63,7 @@ async function quotes(db: Reader, actor: Actor, styleId: string): Promise<WhereU
     where: { AND: [{ id: { in: [...new Set(versions.map((row) => row.quoteId))] } }, scopeWhere(actor, WHERE_USED_PERMISSION.QUOTES, { company: 'companyId', party: 'partyId' /* B-PR-37 */ }) as Prisma.QuoteWhereInput] },
     select: { id: true, number: true, status: true, partyId: true, companyId: true, currentRevision: true, createdAt: true },
   })
+  const zoneOf = await companyZones(db)
   const parties = await partiesOf(
     db,
     rows.map((row) => row.partyId),
@@ -71,7 +74,7 @@ async function quotes(db: Reader, actor: Actor, styleId: string): Promise<WhereU
       const current = versions.find((version) => version.quoteId === row.id && version.revision === row.currentRevision)
       if (!current) return []
       const pieces = lines.filter((line) => line.versionId === current.id).reduce((sum, line) => sum + line.quantity, 0)
-      return [{ id: row.id, number: row.number, state: row.status, open: isOpen('QUOTES', row.status), at: day(row.createdAt), party: parties.get(row.partyId) ?? null, companyId: row.companyId, siteId: null, detail: `version ${row.currentRevision}`, pieces }]
+      return [{ id: row.id, number: row.number, state: row.status, open: isOpen('QUOTES', row.status), at: businessDate(row.createdAt, zoneOf(row.companyId)), party: parties.get(row.partyId) ?? null, companyId: row.companyId, siteId: null, detail: `version ${row.currentRevision}`, pieces }]
     }),
   )
 }
@@ -112,6 +115,8 @@ async function workOrders(db: Reader, actor: Actor, styleId: string): Promise<Wh
     select: { id: true, number: true, status: true, kind: true, companyId: true, siteId: true, dueDate: true, createdAt: true },
   })
   const sizes = rows.length === 0 ? [] : await db.workOrderSize.findMany({ where: { workOrderId: { in: rows.map((row) => row.id) } }, select: { workOrderId: true, quantity: true } })
+  // Work counts on the clock of the plant where it is made.
+  const sites = await sitesToday(db, serverClock.now())
   return groupOf(
     'WORK_ORDERS',
     rows.map((row) => ({
@@ -119,7 +124,7 @@ async function workOrders(db: Reader, actor: Actor, styleId: string): Promise<Wh
       number: row.number,
       state: row.status,
       open: isOpen('WORK_ORDERS', row.status),
-      at: dateOnly(row.dueDate) ?? day(row.createdAt),
+      at: dateOnly(row.dueDate) ?? businessDate(row.createdAt, sites.zone(row.siteId)),
       party: null,
       companyId: row.companyId,
       siteId: row.siteId,
@@ -153,7 +158,7 @@ async function stock(db: Reader, actor: Actor, styleId: string): Promise<WhereUs
   )
 }
 
-async function priceLists(db: Reader, actor: Actor, styleId: string, today: string): Promise<WhereUsedGroup> {
+async function priceLists(db: Reader, actor: Actor, styleId: string, now: Date): Promise<WhereUsedGroup> {
   const entries = await db.priceListEntry.findMany({ where: { styleId }, select: { versionId: true }, distinct: ['versionId'] })
   if (entries.length === 0) return groupOf('PRICE_LISTS', [])
   const versions = await db.priceListVersion.findMany({ where: { id: { in: entries.map((entry) => entry.versionId) } }, select: { id: true, listId: true, revision: true, status: true, validFrom: true, validTo: true } })
@@ -162,13 +167,14 @@ async function priceLists(db: Reader, actor: Actor, styleId: string, today: stri
     select: { id: true, code: true, name: true, companyId: true },
   })
   const listOf = new Map(lists.map((row) => [row.id, row]))
+  const today = await groupToday(db, now)
   return groupOf(
     'PRICE_LISTS',
     versions.flatMap((version) => {
       const list = listOf.get(version.listId)
       if (!list) return []
       const validTo = dateOnly(version.validTo)
-      return [{ id: version.id, number: list.code, state: version.status, open: priceListOpen(version.status, validTo, today), at: dateOnly(version.validFrom), party: null, companyId: list.companyId, siteId: null, detail: `${list.name} · version ${version.revision}`, pieces: null }]
+      return [{ id: version.id, number: list.code, state: version.status, open: priceListOpen(version.status, validTo, dayToSay(today, list.companyId)), at: dateOnly(version.validFrom), party: null, companyId: list.companyId, siteId: null, detail: `${list.name} · version ${version.revision}`, pieces: null }]
     }),
   )
 }
@@ -178,6 +184,7 @@ async function sampleRounds(db: Reader, actor: Actor, styleId: string): Promise<
     where: { AND: [{ styleId }, scopeWhere(actor, WHERE_USED_PERMISSION.SAMPLE_ROUNDS, { company: 'companyId', party: { field: 'partyId', nullable: true } /* B-PR-37: a round of no customer is our own */ }) as Prisma.SampleRoundWhereInput] },
     select: { id: true, number: true, kind: true, roundNo: true, stage: true, partyId: true, companyId: true, dueDate: true, createdAt: true },
   })
+  const zoneOf = await companyZones(db)
   const parties = await partiesOf(
     db,
     rows.map((row) => row.partyId),
@@ -189,7 +196,7 @@ async function sampleRounds(db: Reader, actor: Actor, styleId: string): Promise<
       number: row.number,
       state: row.stage,
       open: isOpen('SAMPLE_ROUNDS', row.stage),
-      at: dateOnly(row.dueDate) ?? day(row.createdAt),
+      at: dateOnly(row.dueDate) ?? businessDate(row.createdAt, zoneOf(row.companyId)),
       party: row.partyId ? (parties.get(row.partyId) ?? null) : null,
       companyId: row.companyId,
       siteId: null,
@@ -232,13 +239,12 @@ async function certificates(db: Reader, actor: Actor, styleId: string): Promise<
 export async function whereUsed(caller: CommandCaller, styleId: string, now: Date = new Date()): Promise<WhereUsedView> {
   const style = await readStyle(caller, styleId)
   const actor = actorOf(contextOf(caller))
-  const today = businessDate(now)
   const readers: Record<WhereUsedKind, (db: Reader) => Promise<WhereUsedGroup>> = {
     QUOTES: (db) => quotes(db, actor, styleId),
     SALES_ORDERS: (db) => salesOrders(db, actor, styleId),
     WORK_ORDERS: (db) => workOrders(db, actor, styleId),
     STOCK: (db) => stock(db, actor, styleId),
-    PRICE_LISTS: (db) => priceLists(db, actor, styleId, today),
+    PRICE_LISTS: (db) => priceLists(db, actor, styleId, now),
     SAMPLE_ROUNDS: (db) => sampleRounds(db, actor, styleId),
     CERTIFICATES: (db) => certificates(db, actor, styleId),
   }

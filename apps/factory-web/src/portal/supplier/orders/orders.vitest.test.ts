@@ -38,6 +38,7 @@ import {
   stateTone,
   tabOf,
   wasOf,
+  windowAfter,
 } from './model'
 import { designScreen as recordScreen } from './record/fixtures'
 
@@ -110,6 +111,20 @@ describe('the answer', () => {
     const list = readFileSync(new URL('./OrdersPage.tsx', import.meta.url), 'utf8')
     expect(list).toMatch(/fetchOrder\(api, one\.id\)/)
     expect(list).toMatch(/confirmAllBody\(versionRead\.current \?\? row\.version, dialog\?\.supplierRef\)/)
+  })
+
+  it('a yes that came too late: the lines as they are now stand in the window, or one sentence says that nobody waits for it', () => {
+    expect(windowAfter('changed', { canAnswer: true, state: 'TO_CONFIRM' })).toEqual({ again: true, over: null, problem: null })
+    expect(windowAfter('changed', { canAnswer: false, state: 'CANCELLED' })).toEqual({ again: false, over: 'over.cancelled', problem: null })
+    expect(windowAfter('changed', { canAnswer: false, state: 'BEING_CHANGED' })).toEqual({ again: false, over: 'over.changing', problem: null })
+    expect(windowAfter('changed', { canAnswer: false, state: 'CONFIRMED' })).toEqual({ again: false, over: 'over.answered', problem: null })
+    // It could not be read again: the refusal stays. Nothing was refused: nothing is said.
+    expect(windowAfter('changed', null)).toEqual({ again: false, over: null, problem: 'changed' })
+    expect(windowAfter(null, { canAnswer: true, state: 'TO_CONFIRM' })).toEqual({ again: false, over: null, problem: null })
+    expect(windowAfter('forbidden', { canAnswer: true, state: 'TO_CONFIRM' }).problem).toBe('forbidden')
+    for (const file of ['./OrdersPage.tsx', './OrderPage.tsx', '../home/SupplierHome.tsx']) expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).toMatch(/windowAfter\(/)
+    // Home keeps the page it has when the second reading fails: those lines are old, so nobody is asked to say yes to them as new ones.
+    expect(readFileSync(new URL('../home/SupplierHome.tsx', import.meta.url), 'utf8')).toMatch(/windowAfter\(dialog\.problem, dialog\.old \? null :/)
   })
 
   it('comes to what the API says: a decline only when no line was confirmed before', () => {

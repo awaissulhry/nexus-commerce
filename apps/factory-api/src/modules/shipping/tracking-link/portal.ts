@@ -35,7 +35,7 @@ function asCaller(request: FastifyRequest, context: NonNullable<FastifyRequest['
 export async function copyFromPortal(app: FastifyInstance, request: FastifyRequest, orderId: string, shipmentId: string, idempotencyKey: string | undefined) {
   const reader = portalReader(app, request)
   const { session } = reader
-  if (session.preview) throw new ForbiddenError('A preview of the portal changes nothing.')
+  if (session.preview) throw new ForbiddenError('A preview of the portal changes nothing.', 'Questa è solo un’anteprima del portale: qui non si cambia niente.')
   const order = await partnerOrder(request, reader, orderId)
   // N22 (session 6): the link's page names the place and its papers the address: a designer who does not see them passes no link on.
   const { sees } = await orderPrivacy(request, reader, { salesOrderId: order.id })
@@ -45,7 +45,7 @@ export async function copyFromPortal(app: FastifyInstance, request: FastifyReque
   // R-18 (lead decision): the link's page still names the shipment's first order, plus "and N pieces of other orders".
   const carries = shipment ? (await reader.inTenant((client) => ordersOfShipment(client, shipment))).includes(order.id) : false
   if (!shipment || !carries || shipment.partyId !== session.partyId || shipment.companyId !== session.company.id || !SHOWN_SHIPMENT_STATUSES.includes(shipment.status)) {
-    throw new NotFoundError('Shipment not found.')
+    throw new NotFoundError('Shipment not found.', 'La spedizione non si trova.')
   }
   const auth = officeAuthOf(app)
   const held = makeHeld(shipment, auth.clock.now())
@@ -65,6 +65,6 @@ export async function copyFromPortal(app: FastifyInstance, request: FastifyReque
     idempotencyKey,
   })
   const link = made.links[0]
-  if (!link) throw new InvalidStateError('No tracking link was made: try again.')
+  if (!link) throw new InvalidStateError('No tracking link was made: try again.', 'Il link di tracking non è stato fatto: riprovate.')
   return { link: { id: link.id, expiresAt: link.expiresAt }, url: made.url }
 }

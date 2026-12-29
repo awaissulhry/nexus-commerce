@@ -108,7 +108,7 @@ describe('MES-019: a repair work order from a repair order', () => {
   it('refuses in words: no right, no step, a step the routing has not', async () => {
     expect((await refused('viewer', 'POST', '/production/work-orders/repairs', { repairOrderId: repairId(), routingSeqs: [20] }, 403)).code).toBe('forbidden')
     const unknown = await refused('planner', 'POST', '/production/work-orders/repairs', { repairOrderId: repairId(), routingSeqs: [20, 99] }, 400)
-    expect(unknown.issues).toEqual([{ path: 'body/routingSeqs/1', message: "Version 1's routing has no step 99." }])
+    expect(unknown.issues).toMatchObject([{ path: 'body/routingSeqs/1', message: "Version 1's routing has no step 99." }])
     expect(await admin(`SELECT 1 FROM "WorkOrder" WHERE kind = 'REPAIR'`)).toEqual([])
   })
 
@@ -186,7 +186,7 @@ describe('MES-019: a repair work order from a repair order', () => {
     const none = await refused('planner', 'POST', '/production/work-orders/repairs', { repairOrderId: handMade, routingSeqs: [20] }, 400)
     expect(none.message).toBe('The repair names no RMA line and no serial of one of our garments: name the sales order line (and size) the garment was sold on.')
     const size = await refused('planner', 'POST', '/production/work-orders/repairs', { repairOrderId: handMade, routingSeqs: [20], salesOrderLineId: await blkLine(), size: '58' }, 400)
-    expect(size.issues).toEqual([{ path: 'body/salesOrderLineId/size', message: expect.stringMatching(/ sold no size 58\.$/) }])
+    expect(size.issues).toMatchObject([{ path: 'body/salesOrderLineId/size', message: expect.stringMatching(/ sold no size 58\.$/) }])
     const { workOrder } = await ok('planner', 'POST', '/production/work-orders/repairs', { repairOrderId: handMade, routingSeqs: [20], salesOrderLineId: await blkLine(), size: '52' }, 201)
     expect(workOrder).toMatchObject({ kind: 'REPAIR', repairOrder: { number: 'T-REP-HAND' } })
   })

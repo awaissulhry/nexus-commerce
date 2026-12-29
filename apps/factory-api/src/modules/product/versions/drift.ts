@@ -9,6 +9,7 @@ import { driftOf, driftWords, newerSpecOf, type Decision, type DocumentKind } fr
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companyZone } from '../../../core/zones'
 import { scanWorkOrder, systemView } from '../../production/scans/access'
 import { officeWorkOrder } from '../../production/work-orders/work-orders'
 import { costingCompanyOf, costLine, type SheetCache } from '../../sales/quotes/pricing'
@@ -314,9 +315,9 @@ export async function decisionFor(db: Db, workOrderId: string): Promise<Decision
 const waitsForDecision = async (db: Db, workOrderId: string): Promise<boolean> =>
   (await db.changeOrderItem.count({ where: { workOrderId, kind: 'WORK_IN_PROGRESS', changeOrder: { status: { in: ['DRAFT', 'SUBMITTED'] } } } })) > 0
 
-const newerOf = (pinned: RevisionRow | null, released: RevisionRow | null, decision: Decision | null, asked?: boolean) => {
+const newerOf = (pinned: RevisionRow | null, released: RevisionRow | null, decision: Decision | null, asked: boolean | undefined, zone: string) => {
   const spec = newerSpecOf({ pinned: pinned ? refOf(pinned) : null, released: released ? refOf(released) : null, decision, asked })
-  const newer = spec.state === 'NEWER_RELEASED' && released ? { id: released.id, revision: released.revision, releasedOn: released.releasedAt ? businessDate(released.releasedAt) : null } : null
+  const newer = spec.state === 'NEWER_RELEASED' && released ? { id: released.id, revision: released.revision, releasedOn: released.releasedAt ? businessDate(released.releasedAt, zone) : null } : null
   return { ...spec, newer, decision: spec.state === 'NEWER_RELEASED' ? decision : null }
 }
 
@@ -341,7 +342,7 @@ export async function workOrderSpec(caller: CommandCaller, workOrderId: string):
       workOrder: { id: workOrder.id, number: workOrder.number, status: workOrder.status, styleId: style.id, styleCode: style.code },
       revision: pinned ? refOf(pinned) : null,
       released: released ? refOf(released) : null,
-      newer: newerOf(pinned, released, decision),
+      newer: newerOf(pinned, released, decision, undefined, await companyZone(client, workOrder.companyId)),
       differs,
       words: differsWords(differs),
       orders,
@@ -361,9 +362,10 @@ export async function floorNewerSpec(caller: CommandCaller, workOrderId: string)
   // The floor reads no change order: its decision is read in the tenant's system scope (the disposition and number only).
   // A version that went into use without one decided it with that press: what was printed before stays as it is, and nobody has to wait.
   const { decision, asked } = found.pinned && found.released && found.pinned.id !== found.released.id ? await systemView(caller).withClient(async (client) => ({ decision: await decisionFor(client, header.id), asked: await waitsForDecision(client, header.id) })) : { decision: null, asked: false }
+  const zone = await systemView(caller).withClient((client) => companyZone(client, header.companyId))
   return {
     workOrder: { id: header.id, number: header.number },
     revision: found.pinned ? { revision: found.pinned.revision, status: found.pinned.status } : null,
-    newer: newerOf(found.pinned, found.released, decision, asked),
+    newer: newerOf(found.pinned, found.released, decision, asked, zone),
   }
 }

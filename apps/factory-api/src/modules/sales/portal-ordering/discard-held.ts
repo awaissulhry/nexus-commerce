@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HOLD_CAP_MS, holdWaitMs } from '@nexus/factory-domain/approvals-out/hold'
 import { events } from '@nexus/factory-domain/portal-ordering/events'
-import { ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { DISCARD_WORDS, discardAtOf } from '@nexus/factory-domain/sales/portal-ordering/discard'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
@@ -12,7 +12,7 @@ import { defineHandler, type EventHandler } from '../../../platform/outbox/dispa
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { eachItem, type BulkItem } from './bulk'
 import { filesOfDraft, removeFilesOfDraft } from './draft-files'
-import { deleteDraftInCommand, DISCARD_HELD, draftChanged, mayOn, ownRequestAsKept } from './requests'
+import { deleteDraftInCommand, draftChanged, mayNotDiscard, mayOn, ownRequestAsKept } from './requests'
 import { lockRequest } from './store'
 import { portalWriter } from './writer'
 
@@ -32,7 +32,7 @@ export async function holdDiscards(app: FastifyInstance, request: FastifyRequest
   return eachItem(items, idempotencyKey, async (item, key) => {
     const row = await ownRequestAsKept(writer, item.id)
     if (row.discardAt !== null) return // deleted a moment ago (a second press, another tab): it is gone already
-    if (!(await mayOn(writer, row)).discard) throw new ForbiddenError(DISCARD_HELD)
+    if (!(await mayOn(writer, row)).discard) throw mayNotDiscard('portal')
     await commandOn(app, request, { name: 'portalOrdering.holdDiscard', idempotencyKey: key, input: item }, async (tools) => {
       const current = await lockRequest(tools.tx, row.id, item.version)
       if (current.status !== 'DRAFT') throw new InvalidStateError(DISCARD_WORDS.NOT_A_DRAFT[writer.locale])
@@ -51,7 +51,7 @@ export async function bringBack(app: FastifyInstance, request: FastifyRequest, i
   return eachItem(ids.map((id) => ({ id })), idempotencyKey, async ({ id }, key) => {
     const row = await ownRequestAsKept(writer, id)
     if (row.discardAt === null && row.status === 'DRAFT') return // brought back already
-    if (!(await mayOn(writer, row)).discard) throw new ForbiddenError(DISCARD_HELD)
+    if (!(await mayOn(writer, row)).discard) throw mayNotDiscard('portal')
     await commandOn(app, request, { name: 'portalOrdering.bringBack', idempotencyKey: key, input: { id } }, async (tools) => {
       const current = await lockRequest(tools.tx, row.id, row.version)
       if (current.status !== 'DRAFT' || current.discardAt === null) throw new InvalidStateError(DISCARD_WORDS.GONE[writer.locale])

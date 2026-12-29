@@ -440,7 +440,7 @@ describe('a stranger who only knows the address', { timeout: SLOW_TEST_TIMEOUT_M
 describe('"Confirm it\'s you" by password', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('opens the sensitive acts for 5 minutes, without any mail; a wrong one counts; then a new password ends the other sessions', async () => {
     const elena = await person(alpha, 'elena')
-    expect((await elena.browser.post('/portal/me/password', { password: OTHER })).body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((await elena.browser.post('/portal/me/password', { password: OTHER })).body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     const wrong = await elena.browser.post('/portal/step-up/password', { password: 'not the right words' })
     expect([wrong.status, wrong.body.error.issues[0].path]).toEqual([401, 'password'])
     expect((await elena.browser.get('/portal/me')).status).toBe(200)

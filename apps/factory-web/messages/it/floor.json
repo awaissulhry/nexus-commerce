@@ -276,8 +276,8 @@
       "crew": "Questa persona non può unirsi: la squadra è al completo (un capo squadra ne aggiunge un'altra), oppure è nella squadra di un altro tablet."
     },
     "signedOut": {
-      "idle": "Sei uscito dopo un periodo senza uso.",
-      "self": "Uscito.",
+      "idle": "Accesso chiuso: nessuno ha usato il tablet per un po’.",
+      "self": "Accesso chiuso.",
       "ended": "Il tuo accesso è finito (fine turno, o l'ufficio). Entra di nuovo."
     },
     "switch": {
@@ -390,6 +390,10 @@
     "empty": {
       "title": "Niente da fare qui",
       "body": "Con il tuo ruolo non c'è niente da fare a questa postazione. Chiedi al tuo capo squadra."
+    },
+    "noJob": {
+      "title": "L’ufficio non ha ancora scelto il tuo compito",
+      "body": "Dillo in ufficio: scelgono che cosa fai qui. Poi questa pagina si apre da sola."
     },
     "notice": {
       "title": "Nuova informativa ai lavoratori",

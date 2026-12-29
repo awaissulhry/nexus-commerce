@@ -72,6 +72,7 @@ export const dueLine = (extra: Partial<DueLine> = {}): DueLine => ({
   cameBefore: '0.0000',
   hides: null,
   countsHides: false,
+  toleranceFrom: 'NONE',
   overPct: null,
   underPct: null,
   waitsTest: false,

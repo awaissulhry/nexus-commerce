@@ -57,7 +57,7 @@ describe('a note', () => {
   it('needs text or a file, and stays within the limits', () => {
     expect(noteProblems({ bodyText: 'Hello', mentions: [], attachments: [] })).toEqual([])
     expect(noteProblems({ bodyText: '', mentions: [], attachments: ['x'] })).toEqual([])
-    expect(noteProblems({ bodyText: '', mentions: [], attachments: [] })).toEqual([{ path: 'body/body', message: 'Write something, or attach a file.' }])
+    expect(noteProblems({ bodyText: '', mentions: [], attachments: [] })).toMatchObject([{ path: 'body/body', message: 'Write something, or attach a file.' }])
     const many = (n: number) => Array.from({ length: n }, (_, index) => String(index))
     const problems = noteProblems({ bodyText: 'x'.repeat(MAX_BODY_LENGTH + 1), mentions: many(MAX_MENTIONS + 1), attachments: many(MAX_ATTACHMENTS + 1) })
     expect(problems.map((problem) => problem.path)).toEqual(['body/body', 'body/mentions', 'body/attachments'])

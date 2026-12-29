@@ -88,7 +88,7 @@ describe('a product with no active colourway (owr-s4-15c, SP-16)', () => {
     const error = response.json().error
     expect(error.code).toBe('not_found')
     expect(error.message).toBe(NO_COLOURWAY_WORDS)
-    expect(error.issues).toEqual([{ path: 'refusal/NO_COLOURWAY', message: NO_COLOURWAY_WORDS }])
+    expect(error.issues).toMatchObject([{ path: 'refusal/NO_COLOURWAY', message: NO_COLOURWAY_WORDS }])
   })
 
   it('price against cost does not fail: 200, no cost now, its agreed prices as they are (none here)', async () => {
@@ -104,7 +104,7 @@ describe('a product with no active colourway (owr-s4-15c, SP-16)', () => {
   it('the cost in each leather: the same 404 with the same refusal code (the screen words it, never a server fault)', async () => {
     const response = await get(`/costing/styles/${slider}/leather-costs?revisionId=${sliderRevision}&companyId=${companyA}`)
     expect(response.statusCode, response.body).toBe(404)
-    expect(response.json().error.issues).toEqual([{ path: 'refusal/NO_COLOURWAY', message: NO_COLOURWAY_WORDS }])
+    expect(response.json().error.issues).toMatchObject([{ path: 'refusal/NO_COLOURWAY', message: NO_COLOURWAY_WORDS }])
   })
 
   it('the refusal helper: a not-found DomainError at refusal/NO_COLOURWAY; another not-found or another code is not it', () => {

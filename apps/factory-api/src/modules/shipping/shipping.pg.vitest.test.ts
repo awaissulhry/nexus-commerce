@@ -413,7 +413,7 @@ describe('parcels, splits and serials, then the packing list (LOG-039)', () => {
     const s6 = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: orders().so3, siteId: A.siteA1, lines: [{ workOrderSizeId: cells().jacket, quantity: 2 }] }, 201)).shipment
     shipmentIds.s6 = s6.id
     const url = `/shipping/packing/${s6.id}`
-    expect((await refused('packerA1', 'POST', `${url}/parcels`, { grossWeightKg: '0' }, 400)).issues).toEqual([{ path: 'body/grossWeightKg', message: 'Expected a weight in kilograms above 0, with at most 4 decimals.' }])
+    expect((await refused('packerA1', 'POST', `${url}/parcels`, { grossWeightKg: '0' }, 400)).issues).toMatchObject([{ path: 'body/grossWeightKg', message: 'Expected a weight in kilograms above 0, with at most 4 decimals.' }])
     const p1 = (await ok('packerA1', 'POST', `${url}/parcels`, {}, 201)).parcelId
     const p2 = (await ok('packerA1', 'POST', `${url}/parcels`, { lengthCm: '50' }, 201)).parcelId
     const lineId = s6.lines[0].id
@@ -499,7 +499,7 @@ describe('shipping settings per site (LOG-117; SCR-068)', () => {
     const printer = newId()
     await admin(`INSERT INTO "Printer" (id, "tenantId", "companyId", "siteId", code, name, kind, relay, "relayTarget", dpi, "labelWidthMm", "labelHeightMm") VALUES ($1, $2, $3, $4, 'LBL-A1', 'Label A1', 'LABEL_ZPL', 'FAKE', 'fake://a1', 203, 100, 150)`, [printer, A.tenant, A.companyA, A.siteA1])
     const elsewhere = await refused('warehouse', 'PUT', `/shipping/settings/${siteB2}`, { senderAddress: sender, labelPrinterId: printer }, 400)
-    expect(elsewhere.issues).toEqual([{ path: 'body/labelPrinterId', message: 'Not a printer of this site.' }])
+    expect(elsewhere.issues).toMatchObject([{ path: 'body/labelPrinterId', message: 'Not a printer of this site.' }])
     const types = await admin<{ type: string; payload: Json }>(`SELECT type, payload FROM "OutboxEvent" WHERE subject = $1`, [siteB2])
     expect(types).toEqual([{ type: 'shipping.settings_saved', payload: { siteId: siteB2, created: true } }])
   })

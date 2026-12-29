@@ -118,7 +118,7 @@ describe('the preferences matrix (PLT-141)', () => {
     // REFUSED: a daily digest by push, in words.
     const refused = await call('sales', 'PUT', '/notifications/preferences', { event: 'MENTIONED', channel: 'PUSH', cadence: 'DAILY_DIGEST' })
     expect(refused.status).toBe(400)
-    expect(refused.body.error.issues).toEqual([{ path: 'body/cadence', message: 'Only e-mail has a daily digest: choose as it happens or off here.' }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'body/cadence', message: 'Only e-mail has a daily digest: choose as it happens or off here.' }])
     // Reset to my roles' defaults: my rows go.
     const reset = await ok('sales', 'DELETE', '/notifications/preferences')
     expect(cell(reset, 'ASSIGNED', 'EMAIL')).toMatchObject({ source: 'QUIET', cadence: 'DAILY_DIGEST' })

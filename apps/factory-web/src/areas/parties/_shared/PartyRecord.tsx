@@ -445,6 +445,12 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
         const address = party?.addresses.find((item) => item.id === addressId)
         if (party && address) void write(() => updateAddress(api, party.id, addressId, { version: address.version, status }), status === 'ARCHIVED' ? 'done.addressArchived' : 'done.addressRestored')
       },
+      onRegistered: (addressId) => {
+        const address = party?.addresses.find((item) => item.id === addressId)
+        if (!party || !address) return
+        setSaving(`registered:${addressId}`)
+        void write(() => updateAddress(api, party.id, addressId, { version: address.version, kinds: [...new Set(['REGISTERED' as const, ...address.kinds])] }), 'done.registered', true).finally(() => setSaving(null))
+      },
       onDefault: (which, addressId) => {
         if (!party) return
         const current = party.addresses.find((address) => (which === 'billTo' ? address.isDefaultBillTo : address.isDefaultShipTo))

@@ -41,6 +41,8 @@ export interface PeopleFacts {
   readonly privacyIn: boolean
   /** Riders of this organisation (null: a riders read still out or failed — never a partial count; or withheld). */
   readonly riders: number | null
+  /** The reader's company is outside Italy: its invoices ask for no registered office. */
+  readonly abroad?: boolean | undefined
   /** The team of a rider (a person customer), by its display name (trade name, else legal name), else null. */
   readonly team: string | null
 }
@@ -136,8 +138,8 @@ export function peopleAnswer(facts: PeopleFacts): PeopleAnswer {
   if (contacts.length > 0 && !contacts.some(getsInvoices)) chips.push({ id: 'noInvoices', tone: 'danger', label: said('chip.noInvoices'), section: 'people', filters: true })
   const offices = registeredOffices(facts.addresses.map((row) => row.address))
   if (offices.length > 1) chips.push({ id: 'registered', tone: 'info', label: said('chip.registered', { params: { count: offices.length } }), section: 'addresses', filters: true })
-  // "Can't invoice yet" only when it is true: no active registered office AND no default invoice address (the invoicing rule).
-  if (invoiceAddressOf(facts.addresses.map((row) => row.address)) === null) chips.push({ id: 'noRegistered', tone: 'danger', label: said('chip.noRegistered'), section: 'addresses', filters: false })
+  // "Can't invoice yet" only when it is true: no active registered office (the invoicing rule; from outside Italy the default invoice address does).
+  if (invoiceAddressOf(facts.addresses.map((row) => row.address), facts.abroad) === null) chips.push({ id: 'noRegistered', tone: 'danger', label: said('chip.noRegistered'), section: 'addresses', filters: false })
   return { words, chips, tone: chips.some((chip) => chip.tone !== 'info') ? 'warning' : 'info' }
 }
 

@@ -153,7 +153,7 @@ describe('the colour library (PRD-041)', () => {
     expect(audit).toMatchObject({ action: 'product.colours.create', after: { code: 'NX-NAVY', system: 'PANTONE', reference: '19-4052 TCX' } })
 
     const noReference = await refused('maker', 'POST', '/product/colours', { companyId: companyA, code: 'NX-X', name: 'X', system: 'RAL' }, 400)
-    expect(noReference.issues).toEqual([{ path: 'body/reference', message: 'A RAL colour needs its RAL reference (for example RAL 9005).' }])
+    expect(noReference.issues).toMatchObject([{ path: 'body/reference', message: 'A RAL colour needs its RAL reference (for example RAL 9005).' }])
     const badHex = await refused('maker', 'POST', '/product/colours', { companyId: companyA, code: 'NX-X', name: 'X', hex: 'blue' }, 400)
     expect(badHex.issues.map((issue: Json) => issue.path)).toEqual(['body/hex'])
     expect((await refused('maker', 'POST', '/product/colours', { companyId: companyA, code: 'NX-NAVY', name: 'Again' }, 409)).message).toBe('The colour code NX-NAVY is taken: pick another.')
@@ -175,7 +175,7 @@ describe('the colour library (PRD-041)', () => {
     const cleared = (await ok('maker', 'PATCH', `/product/colours/${navy.id}`, { version: changed.version, system: null })).colour
     expect(cleared).toMatchObject({ system: null, reference: null })
     const alone = await refused('maker', 'PATCH', `/product/colours/${navy.id}`, { version: cleared.version, reference: 'X-1' }, 400)
-    expect(alone.issues).toEqual([{ path: 'body/reference', message: 'Say which colour system the reference is in.' }])
+    expect(alone.issues).toMatchObject([{ path: 'body/reference', message: 'Say which colour system the reference is in.' }])
 
     // Unused: a colour nothing names; archived it leaves the view, a change of it is refused, restore brings it back.
     expect((await library('viewer', 'view=unused')).colours.map((colour: Json) => colour.code)).toContain('NX-NAVY')
@@ -289,7 +289,7 @@ describe('the branding sets of private-label customers (PRD-045)', () => {
     const pdf = await upload('sales', 'BrandingSet', created.id, 'C2 main label.pdf', 'application/pdf', Buffer.from('%PDF-1.4 made-up'), 'DOCUMENT')
     // A PDF is no logo; it is label artwork.
     const notLogo = await refused('sales', 'POST', `/product/branding-sets/${created.id}/files`, { version: withLogo.version, fileId: pdf, role: 'LOGO' }, 400)
-    expect(notLogo.issues).toEqual([{ path: 'body/fileId', message: 'A logo is a picture: JPEG, PNG or WebP.' }])
+    expect(notLogo.issues).toMatchObject([{ path: 'body/fileId', message: 'A logo is a picture: JPEG, PNG or WebP.' }])
     const both = (await ok('sales', 'POST', `/product/branding-sets/${created.id}/files`, { version: withLogo.version, fileId: pdf, role: 'ARTWORK' })).set
     expect(both.files.map((file: Json) => [file.role, file.name])).toEqual([
       ['LOGO', 'C2 logo.png'],
@@ -317,7 +317,7 @@ describe('the branding sets of private-label customers (PRD-045)', () => {
     const archivedColour = (await ok('maker', 'POST', '/product/colours', { companyId: companyA, code: 'NX-OLD', name: 'Old' }, 201)).colour
     await ok('maker', 'POST', `/product/colours/${archivedColour.id}/archive`, { version: 1 })
     const colourRefused = await refused('maker', 'PATCH', `/product/branding-sets/${set.id}`, { version: set.version, brandColourIds: [archivedColour.id] }, 400)
-    expect(colourRefused.issues).toEqual([{ path: 'body/brandColourIds/0', message: 'Colour NX-OLD is archived: restore it first.' }])
+    expect(colourRefused.issues).toMatchObject([{ path: 'body/brandColourIds/0', message: 'Colour NX-OLD is archived: restore it first.' }])
     const unknown = await refused('maker', 'PATCH', `/product/branding-sets/${set.id}`, { version: set.version, logoFileIds: [newId()] }, 400)
     expect(unknown.issues[0].path).toBe('body/logoFileIds')
     const changed = (await ok('maker', 'PATCH', `/product/branding-sets/${set.id}`, { version: set.version, name: 'Seed C2, 2027', note: 'Artwork each season (made-up).', logoFileIds: [], packagingRules: [] })).set

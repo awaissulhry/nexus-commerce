@@ -170,12 +170,12 @@ describe('a subcontracted routing step (PRD-120)', () => {
     version = routing.revision.version
     // A workshop must be one: a party with the SUBCONTRACTOR role, not blocked; a fee or days need a workshop.
     const notWorkshop = await refused('engineer', 'PATCH', `${routingUrl(jacket, revision1)}/steps/${SEW}`, { version, subcontract: { supplierId: supplierOnly } }, 400)
-    expect(notWorkshop.issues).toEqual([{ path: 'body/subcontract/supplierId', message: 'FORN-ONLY is not a workshop: give the party the SUBCONTRACTOR role first.' }])
+    expect(notWorkshop.issues).toMatchObject([{ path: 'body/subcontract/supplierId', message: 'FORN-ONLY is not a workshop: give the party the SUBCONTRACTOR role first.' }])
     const blocked = await refused('engineer', 'PATCH', `${routingUrl(jacket, revision1)}/steps/${SEW}`, { version, subcontract: { supplierId: blockedWorkshop } }, 400)
-    expect(blocked.issues).toEqual([{ path: 'body/subcontract/supplierId', message: 'Workshop TERZ-OLD is blocked.' }])
+    expect(blocked.issues).toMatchObject([{ path: 'body/subcontract/supplierId', message: 'Workshop TERZ-OLD is blocked.' }])
     const cut = stepOf(await getRouting(jacket, revision1), 'SEED-CUT-LEA')
     const orphan = await refused('engineer', 'PATCH', `${routingUrl(jacket, revision1)}/steps/${cut.id}`, { version, subcontract: { transitDays: 3 } }, 400)
-    expect(orphan.issues).toEqual([{ path: 'body/subcontract/supplierId', message: 'Name the workshop that does the step before its fee or transit days.' }])
+    expect(orphan.issues).toMatchObject([{ path: 'body/subcontract/supplierId', message: 'Name the workshop that does the step before its fee or transit days.' }])
     // The floor reads no routing route at all.
     expect((await call('floor', 'GET', routingUrl(jacket, revision1))).statusCode).toBe(403)
   })
@@ -347,7 +347,7 @@ describe('copying a style (PRD-011)', () => {
     const label = await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', parts: ['LABELS'] }, 409)
     expect(label).toMatchObject({ code: 'invalid_state', issues: [{ path: 'body/parts/0', message: 'Version 1 has no garment label.' }] })
     // B-W2b-236: PICTURES is a part now; a style without pictures refuses it at its place, as a BOM without lines.
-    expect((await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', parts: ['PICTURES'] }, 409)).issues).toEqual([{ path: 'body/parts/0', message: 'SEED-JKT-01 has no pictures.' }])
+    expect((await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', parts: ['PICTURES'] }, 409)).issues).toMatchObject([{ path: 'body/parts/0', message: 'SEED-JKT-01 has no pictures.' }])
     expect((await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', parts: ['OPTIONS'] }, 400)).code).toBe('validation_failed')
     expect((await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', fromRevisionId: newId() }, 404)).message).toBe('Version not found.')
     // A tenant-wide style is copied only by a role over every company; another tenant does not see it.

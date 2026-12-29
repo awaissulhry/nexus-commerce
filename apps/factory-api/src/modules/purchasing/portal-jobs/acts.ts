@@ -1,4 +1,4 @@
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import {
@@ -53,11 +53,13 @@ export interface Who {
   readonly name: string | null
 }
 
-const refuse = (problems: readonly Issue[], what: string) => new ValidationError(problems.length === 1 ? problems[0]!.message : what, problems.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+/** One problem says itself; several stand under one sentence, in both languages. */
+const refuse = (problems: readonly Issue[], what: string, it: string) =>
+  new ValidationError(problems.length === 1 ? problems[0]!.message : what, problems.map((issue) => ({ ...issue, path: `body/${issue.path}` })), problems.length === 1 ? undefined : it)
 
 function held(acts: JobActs, act: keyof JobActs): void {
   const reason: Words | null = acts[act]
-  if (reason) throw new InvalidStateError(reason.en)
+  if (reason) throw new InvalidStateError(reason.en, reason.it)
 }
 
 /** The job's rows again, in the command's own scope (the version guard ran first: nothing moved since the page). */
@@ -91,7 +93,7 @@ export async function rowsInCommand(tools: Pick<CommandTools, 'tx'>, orderId: st
       updatedAt: true,
     },
   })
-  if (!order) throw new InvalidStateError('This job is no longer available.')
+  if (!order) throw new InvalidStateError('This job is no longer available.', 'Questa lavorazione non è più disponibile.')
   return readJobRows(tools.tx, order)
 }
 
@@ -105,7 +107,7 @@ export async function acceptInCommand(tools: CommandTools, rows: JobRows, contex
   const { order } = rows
   held(jobActsOf(jobFactsOf(rows, context.operations)), 'accept')
   const problems = acceptProblems({ orderDate: dayOf(order.orderDate)!, expectedBackDate: dayOf(order.expectedBackDate) }, input, businessDate(tools.now, context.timeZone))
-  if (problems.length > 0) throw refuse(problems, 'The answer is not valid as it stands.')
+  if (problems.length > 0) throw refuse(problems, 'The answer is not valid as it stands.', 'La risposta così non si può mandare.')
   const plan = acceptPlanOf(input)
   const name = plan.name ?? who.name
   await tools.tx.subcontractOrder.update({
@@ -130,7 +132,7 @@ export async function declineInCommand(tools: CommandTools, rows: JobRows, conte
   const { order } = rows
   held(jobActsOf(jobFactsOf(rows, context.operations)), 'decline')
   const problems = declineProblems(input)
-  if (problems.length > 0) throw refuse(problems, 'The answer is not valid as it stands.')
+  if (problems.length > 0) throw refuse(problems, 'The answer is not valid as it stands.', 'La risposta così non si può mandare.')
   const reason = declineText(input)
   const name = input.name?.trim() || who.name
   await tools.tx.subcontractOrder.update({ where: { id: order.id }, data: { declinedAt: tools.now, declinedByName: name, declineReason: reason }, select: { id: true } })
@@ -182,13 +184,13 @@ export async function checkKitInCommand(tools: CommandTools, rows: JobRows, cont
     rows.kit.map((line) => ({ id: line.id, seq: line.seq, status: line.status, quantity: line.quantity.toFixed(4), checked: line.receivedByWorkshopAt !== null })),
     input,
   )
-  if (plan.problems.length > 0) throw refuse(plan.problems, 'The kit check is not valid as it stands.')
+  if (plan.problems.length > 0) throw refuse(plan.problems, 'The kit check is not valid as it stands.', 'Il controllo del kit così non si può mandare.')
   for (const line of plan.lines) {
     const { count } = await tools.tx.subcontractKitLine.updateMany({
       where: { id: line.kitLineId, subcontractOrderId: order.id, status: 'SENT', receivedByWorkshopAt: null },
       data: { receivedByWorkshopAt: tools.now, receivedByWorkshopQuantity: line.quantity, receivedByWorkshopNote: line.note, version: { increment: 1 } },
     })
-    if (count !== 1) throw new InvalidStateError(`Kit line ${line.seq} was confirmed already.`)
+    if (count !== 1) throw new InvalidStateError(`Kit line ${line.seq} was confirmed already.`, `La riga ${line.seq} del kit è già confermata.`)
   }
   tools.audit({
     action: 'purchasing.subcontract.kitReceived',
@@ -225,7 +227,7 @@ export async function reportInCommand(tools: CommandTools, rows: JobRows, contex
     },
     input,
   )
-  if (plan.problems.length > 0) throw refuse(plan.problems, 'The report is not valid as it stands.')
+  if (plan.problems.length > 0) throw refuse(plan.problems, 'The report is not valid as it stands.', 'Il lavoro finito così non si può mandare.')
   const name = plan.name ?? who.name ?? 'Workshop'
   const ids = plan.rows.map(() => newId())
   await tools.tx.subcontractProgressReport.createMany({
@@ -279,7 +281,7 @@ export async function announceInCommand(tools: CommandTools, rows: JobRows, cont
     input,
     businessDate(tools.now, context.timeZone),
   )
-  if (plan.problems.length > 0) throw refuse(plan.problems, 'The send-back is not valid as it stands.')
+  if (plan.problems.length > 0) throw refuse(plan.problems, 'The send-back is not valid as it stands.', 'La riconsegna così non si può mandare.')
   const id = newId()
   const seq = rows.notices.reduce((max, notice) => Math.max(max, notice.seq), 0) + 1
   const name = plan.name ?? who.name ?? 'Workshop'
@@ -323,10 +325,10 @@ export async function announceInCommand(tools: CommandTools, rows: JobRows, cont
 /** The office cancels an ANNOUNCED notice with its reason (the goods will not come as announced). */
 export async function cancelNoticeInCommand(tools: CommandTools, order: Pick<JobOrderRow, 'id' | 'number' | 'partyId' | 'companyId' | 'siteId' | 'status'>, noticeId: string, reason: string) {
   const notice = await tools.tx.subcontractReturnNotice.findUnique({ where: { id: noticeId }, select: { id: true, subcontractOrderId: true, seq: true, status: true } })
-  if (!notice || notice.subcontractOrderId !== order.id) throw new ValidationError('Not a send-back of this order.', [{ path: 'params/returnNoticeId', message: 'Not a send-back of this order.' }])
-  if (notice.status !== 'ANNOUNCED') throw new InvalidStateError(`Send-back ${notice.seq} is ${notice.status.toLowerCase()}; only an announced one is cancelled.`)
+  if (!notice || notice.subcontractOrderId !== order.id) throw new ValidationError('Not a send-back of this order.', [{ path: 'params/returnNoticeId', ...inWords('Not a send-back of this order.', 'Non è una riconsegna di questo ordine.') }])
+  if (notice.status !== 'ANNOUNCED') throw new InvalidStateError(`Send-back ${notice.seq} is ${notice.status.toLowerCase()}; only an announced one is cancelled.`, `La riconsegna ${notice.seq} non aspetta più: si annulla solo una annunciata.`)
   const words = reason.trim()
-  if (words === '' || words.length > 2000) throw new ValidationError('Say why, in at most 2000 characters.', [{ path: 'body/reason', message: 'Say why, in at most 2000 characters.' }])
+  if (words === '' || words.length > 2000) throw new ValidationError('Say why, in at most 2000 characters.', [{ path: 'body/reason', ...inWords('Say why, in at most 2000 characters.', 'Scrivi perché, con al massimo 2000 caratteri.') }])
   await tools.tx.subcontractReturnNotice.update({ where: { id: notice.id }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: words, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: 'purchasing.subcontract.returnCancelled', recordType: 'SubcontractOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, reason: words, before: { returnNoticeId: notice.id, status: 'ANNOUNCED' }, after: { status: 'CANCELLED' } })
   tools.emit({ type: 'subcontract_order.return_cancelled', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { ...base(order, order.status), returnNoticeId: notice.id, seq: notice.seq } })
@@ -342,8 +344,8 @@ export async function receiveNoticeInCommand(tools: CommandTools, order: { reado
   if (!noticeId) return
   const orderId = order.id
   const notice = await tools.tx.subcontractReturnNotice.findUnique({ where: { id: noticeId }, select: { id: true, subcontractOrderId: true, seq: true, status: true } })
-  if (!notice || notice.subcontractOrderId !== orderId) throw new ValidationError('Not a send-back of this order.', [{ path: 'body/returnNoticeId', message: 'Not a send-back of this order.' }])
-  if (notice.status !== 'ANNOUNCED') throw new InvalidStateError(`Send-back ${notice.seq} is ${notice.status.toLowerCase()} already.`)
+  if (!notice || notice.subcontractOrderId !== orderId) throw new ValidationError('Not a send-back of this order.', [{ path: 'body/returnNoticeId', ...inWords('Not a send-back of this order.', 'Non è una riconsegna di questo ordine.') }])
+  if (notice.status !== 'ANNOUNCED') throw new InvalidStateError(`Send-back ${notice.seq} is ${notice.status.toLowerCase()} already.`, `La riconsegna ${notice.seq} è già chiusa.`)
   await tools.tx.subcontractReturnNotice.update({ where: { id: notice.id }, data: { status: 'RECEIVED', receiptId, receivedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: 'purchasing.subcontract.returnReceived', recordType: 'SubcontractOrder', recordId: orderId, companyId: order.companyId, siteId: order.siteId, after: { returnNoticeId: notice.id, seq: notice.seq, receiptId, at: toUtcIso(tools.now) } })
 }
@@ -351,5 +353,5 @@ export async function receiveNoticeInCommand(tools: CommandTools, order: { reado
 /** Kit lines the workshop confirmed it received have left: they never come back "unsent" (../subcontracting/kit.ts). */
 export async function assertNotReceivedInCommand(tools: Pick<CommandTools, 'tx'>, line: { readonly id: string; readonly seq: number }): Promise<void> {
   const row = await tools.tx.subcontractKitLine.findUnique({ where: { id: line.id }, select: { receivedByWorkshopAt: true } })
-  if (row?.receivedByWorkshopAt) throw new InvalidStateError(`The workshop confirmed it received kit line ${line.seq}: it left. Agree a return of the material instead.`)
+  if (row?.receivedByWorkshopAt) throw new InvalidStateError(`The workshop confirmed it received kit line ${line.seq}: it left. Agree a return of the material instead.`, `Il laboratorio ha confermato di avere ricevuto la riga ${line.seq} del kit: è partita. Accorda un reso del materiale.`)
 }

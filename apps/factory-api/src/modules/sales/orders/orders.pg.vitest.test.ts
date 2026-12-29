@@ -593,7 +593,7 @@ describe('dates (SAL-206): a new promise keeps its reason (B-OL-004: none needed
     const past = await refused('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: order.version, promiseDate: addDays(TODAY, -1), reason: 'Leather late.' }, 409)
     expect(past.issues).toEqual([{ path: 'override/PROMISE_DAY_PAST', message: `${addDays(TODAY, -1)} is in the past: the order says "Late" at once, and the customer sees this date.`, words: { en: expect.stringContaining('is in the past'), it: expect.stringContaining('è già passato') } }])
     const stale = await refused('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: order.version + 5, promiseDate: later, reason: 'Leather late.' }, 409)
-    expect(stale.issues).toEqual([{ path: 'version', message: `The current version is ${order.version}.` }])
+    expect(stale.issues).toMatchObject([{ path: 'version', message: `The current version is ${order.version}.` }])
 
     const changed = (await ok('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: order.version, promiseDate: later, reason: 'The red leather arrives two weeks late.' })).order
     expect(changed).toMatchObject({ promiseDate: later, originalPromiseDate: PROMISE, version: order.version + 1 })

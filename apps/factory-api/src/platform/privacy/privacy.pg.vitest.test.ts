@@ -277,7 +277,7 @@ describe('worker notice versions and the scan gate (PLT-208, SCR-025)', () => {
     h.clock.advance(6 * 60_000)
     const noCode = await asAdmin('POST', `/privacy/notices/${made.body.notice.id}/publish`, { version: 3 })
     expect(noCode.status).toBe(403)
-    expect(noCode.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(noCode.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     await stepped()
     const done = await asAdmin('POST', `/privacy/notices/${made.body.notice.id}/publish`, { version: 3 })
     expect(done.status, JSON.stringify(done.body)).toBe(200)

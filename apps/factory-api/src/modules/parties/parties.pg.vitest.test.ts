@@ -342,7 +342,7 @@ describe('customers and suppliers through the API (SAL-001, SAL-003, SAL-004, SA
     expect(twice.statusCode).toBe(409)
     const noEmail = await call('sales', 'POST', `/parties/${italianId}/contacts`, { name: 'Dario Esempio', roles: ['QUALITY'] })
     expect(noEmail.statusCode).toBe(400)
-    expect(noEmail.json().error.issues).toEqual([{ path: 'body/email', message: 'A contact for quality has an email: the documents go to it.' }])
+    expect(noEmail.json().error.issues).toMatchObject([{ path: 'body/email', message: 'A contact for quality has an email: the documents go to it.' }])
     const added = await call('sales', 'POST', `/parties/${italianId}/contacts`, { name: 'Dario Esempio', email: 'qualita@example.com', phone: '+39 055 000 0000', roles: ['QUALITY'] })
     expect(added.statusCode, added.body).toBe(201)
     const dario = added.json().party.contacts.find((contact: Json) => contact.email === 'qualita@example.com')
@@ -689,7 +689,7 @@ describe('the customers and suppliers import (SCM-289, PLT-176)', () => {
     const sheet = csv([HEADER, 'IMP-C1;Uno Importato S.r.l.;fornitore;IT;;;;;;;;;'])
     const everyCompany = await start('companyOne', sheet)
     expect(everyCompany.statusCode).toBe(403)
-    expect(everyCompany.json().error.issues).toEqual([{ path: 'companyId', message: 'A parties import for every company needs the right to keep customers and suppliers over every company; import for one company instead.' }])
+    expect(everyCompany.json().error.issues).toMatchObject([{ path: 'companyId', message: 'A parties import for every company needs the right to keep customers and suppliers over every company; import for one company instead.' }])
     limitedTo.push(italianId)
     try {
       const limited = await start('oneCustomer', sheet, { companyId: companyA1 })

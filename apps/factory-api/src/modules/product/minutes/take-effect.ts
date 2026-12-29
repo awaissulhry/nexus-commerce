@@ -5,8 +5,9 @@ import { callerFor, COMMAND_SETTINGS, runCommand, type CommandSettings } from '.
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { dayToSay, groupToday, lastDayOf } from '../../../core/today'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
-import { dateOf, lockOperation, readVersions, settleOperation, storedMinutesOf, todayOf, MINUTES_OPERATION_COLUMNS, type Settled } from './store'
+import { dateOf, lockOperation, readVersions, settleOperation, storedMinutesOf, MINUTES_OPERATION_COLUMNS, type Settled } from './store'
 
 /**
  * An approved SMV version takes effect on its day (B-W2b-215; PRD-113): the clustered cron `product.smvTakeEffect` (hourly,
@@ -21,6 +22,8 @@ export interface SmvTakeEffectOptions {
   readonly database: FactoryDatabase
   readonly log: Log
   readonly clock?: Clock
+  /** How many operations are read at a time (a test: few). */
+  readonly page?: number
 }
 
 export const TAKE_EFFECT_LIMIT = 500
@@ -29,34 +32,42 @@ export async function runSmvTakeEffect(options: SmvTakeEffectOptions): Promise<{
   const settings: CommandSettings = { ...COMMAND_SETTINGS, clock: options.clock ?? serverClock }
   const requestId = `smv-take-effect-${newId()}`
   const now = settings.clock.now()
-  const today = todayOf(now)
+  const page = options.page ?? TAKE_EFFECT_LIMIT
   const hour = now.toISOString().slice(0, 13)
   let settled = 0
   let failed = 0
   const tenants = await activeTenants(options.database)
   for (const tenantId of tenants) {
     const caller = callerFor(options.database, systemContext(tenantId, requestId))
-    const due = await caller.withClient((client) =>
-      client.operationTimeVersion.findMany({ where: { status: 'APPROVED', effectiveFrom: { lte: dateOf(today) } }, select: { operationId: true }, distinct: ['operationId'], orderBy: { operationId: 'asc' }, take: TAKE_EFFECT_LIMIT }),
-    )
-    for (const { operationId } of due) {
-      try {
-        const needed = await caller.withClient(async (client) => {
-          const operation = await client.operation.findUnique({ where: { id: operationId }, select: MINUTES_OPERATION_COLUMNS })
-          return operation !== null && settles(await readVersions(client, operationId), today, storedMinutesOf(operation))
-        })
-        if (!needed) continue
-        await runCommand(
-          caller,
-          { name: 'product.smv.takeEffect', idempotencyKey: `smv-take-effect:${operationId}:${hour}`, input: { operationId, day: today } },
-          async (tools): Promise<Settled> => settleOperation(tools, await lockOperation(tools.tx, operationId), 'SCHEDULE'),
-          settings,
-        )
-        settled++
-      } catch (error) {
-        failed++
-        options.log.error({ err: error, tenantId, operationId }, 'an approved SMV version could not take effect')
+    // The first day of a version is a day of its operation's company: those of the last day there is, and each is asked on its own.
+    const today = await caller.withClient((client) => groupToday(client, now))
+    // A version in force stays approved, so they are many: read on by their operation until none is left.
+    for (let after: string | null = null; ; ) {
+      const due = await caller.withClient((client) =>
+        client.operationTimeVersion.findMany({ where: { status: 'APPROVED', effectiveFrom: { lte: dateOf(lastDayOf(today)) }, ...(after ? { operationId: { gt: after } } : {}) }, select: { operationId: true, operation: { select: { companyId: true } } }, distinct: ['operationId'], orderBy: { operationId: 'asc' }, take: page }),
+      )
+      for (const { operationId, operation: owner } of due) {
+        const day = dayToSay(today, owner.companyId)
+        try {
+          const needed = await caller.withClient(async (client) => {
+            const operation = await client.operation.findUnique({ where: { id: operationId }, select: MINUTES_OPERATION_COLUMNS })
+            return operation !== null && settles(await readVersions(client, operationId), day, storedMinutesOf(operation))
+          })
+          if (!needed) continue
+          await runCommand(
+            caller,
+            { name: 'product.smv.takeEffect', idempotencyKey: `smv-take-effect:${operationId}:${hour}`, input: { operationId, day } },
+            async (tools): Promise<Settled> => settleOperation(tools, await lockOperation(tools.tx, operationId), 'SCHEDULE'),
+            settings,
+          )
+          settled++
+        } catch (error) {
+          failed++
+          options.log.error({ err: error, tenantId, operationId }, 'an approved SMV version could not take effect')
+        }
       }
+      if (due.length < page) break
+      after = due.at(-1)!.operationId
     }
   }
   if (settled + failed > 0) options.log.info({ tenants: tenants.length, settled, failed }, 'SMV versions took effect')

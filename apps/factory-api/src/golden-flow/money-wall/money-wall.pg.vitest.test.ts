@@ -702,7 +702,7 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
       await stepped(w, P.admin)
       const refused = await as(P.admin, 'POST', `/auth/users/${target.id}/roles`, { roleId, allCompanies: true })
       expect(refused.status, JSON.stringify(refused.body)).toBe(403)
-      expect(refused.body.error.issues).toEqual([{ path: 'roleId/onlyOwnerGivesPrices', message: WORDS.onlyOwner }])
+      expect(refused.body.error.issues).toMatchObject([{ path: 'roleId/onlyOwnerGivesPrices', message: WORDS.onlyOwner }])
       await stepped(w, P.admin)
       const invited = await as(P.admin, 'POST', '/auth/invitations', { email: `mw.invite.${roleId.slice(-12)}@golden.example.com`, displayName: 'Made-up invite', roles: [{ roleId, allCompanies: true }] })
       expect(invited.status, JSON.stringify(invited.body)).toBe(403)
@@ -721,7 +721,7 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
     await stepped(w, P.finance)
     const guest = await as(P.finance, 'POST', '/accounting/accountants', { companyId: companyA(), partyId: consultant, email, displayName: 'Made-up Accountant', locale: 'it', accessUntil: new Date(Date.now() + 200 * 86_400_000).toISOString() })
     expect(guest.status, JSON.stringify(guest.body)).toBe(403)
-    expect(guest.body.error.issues).toEqual([{ path: 'roleKey/onlyOwnerGivesPrices', message: WORDS.onlyOwner }])
+    expect(guest.body.error.issues).toMatchObject([{ path: 'roleKey/onlyOwnerGivesPrices', message: WORDS.onlyOwner }])
     expect((await admin<{ n: number }>(w, 'SELECT count(*)::int AS n FROM "User" WHERE email = $1', [email]))[0]!.n).toBe(0)
   })
 

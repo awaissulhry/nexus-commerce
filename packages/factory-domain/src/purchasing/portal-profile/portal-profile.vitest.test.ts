@@ -132,7 +132,7 @@ describe('a supplier profile change (SCM-097)', () => {
     if (!plan.ok) throw new Error('planned')
     expect(staleProblems(plan.changes, PROFILE)).toEqual([])
     const moved: CurrentProfile = { ...PROFILE, contacts: PROFILE.contacts.map((row) => (row.id === C1 ? { ...row, version: 3 } : row)) }
-    expect(staleProblems(plan.changes, moved)).toEqual(['the contact Anna Rossi changed after the supplier sent this'])
+    expect(staleProblems(plan.changes, moved)).toEqual([{ en: 'the contact Anna Rossi changed after the supplier sent this', it: 'il contatto Anna Rossi è cambiato' }])
   })
 
   it('W2b wave 23: changes the company website, checked against the website the supplier saw', () => {
@@ -146,7 +146,7 @@ describe('a supplier profile change (SCM-097)', () => {
     expect(changeSummary(plan.changes)).toBe('the website and 1 contact')
     expect(changeSentence(plan.changes[1]!)).toBe('Website https://old.tannery.example → https://www.tannery.example.')
     expect(staleProblems(plan.changes, withCompany)).toEqual([])
-    expect(staleProblems(plan.changes, { ...withCompany, company: { id: P, website: null } })).toEqual(['the website changed after the supplier sent this'])
+    expect(staleProblems(plan.changes, { ...withCompany, company: { id: P, website: null } })).toEqual([{ en: 'the website changed after the supplier sent this', it: 'il sito web è cambiato' }])
     const paths = (input: Parameters<typeof planProfileChange>[0], current: CurrentProfile = withCompany) => {
       const outcome = planProfileChange(input, current)
       return outcome.ok ? [] : outcome.issues.map((issue) => issue.path)

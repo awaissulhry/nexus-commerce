@@ -148,7 +148,7 @@ describe('the return policy (design ssettings.returns)', () => {
     expect(saved.policy).toMatchObject({ goodsDueDays: 20, version: tenant.version + 1 })
     expect((await events('return_policy.changed', saved.policy.id)).at(-1)?.payload).toEqual({ companyId: null, fields: ['goodsDueDays'] })
     // A company that follows the tenant's sales settings is changed there; a stale version and a bad range are refused.
-    expect((await refused('settings', 'PUT', '/sales/returns/policy', { companyId: companyA, windowDays: 14, goodsDueDays: 10, freightPaidBy: null, restockingFeePct: null, conditions: null }, 400)).issues).toEqual([{ path: 'body/companyId', message: 'No sales settings of its own.' }])
+    expect((await refused('settings', 'PUT', '/sales/returns/policy', { companyId: companyA, windowDays: 14, goodsDueDays: 10, freightPaidBy: null, restockingFeePct: null, conditions: null }, 400)).issues).toMatchObject([{ path: 'body/companyId', message: 'No sales settings of its own.' }])
     expect((await refused('settings', 'PUT', '/sales/returns/policy', { version: tenant.version, windowDays: 30, goodsDueDays: 20, freightPaidBy: null, restockingFeePct: null, conditions: null }, 409)).code).toBe('conflict')
     expect((await refused('viewer', 'PUT', '/sales/returns/policy', { windowDays: 30, goodsDueDays: 20, freightPaidBy: null, restockingFeePct: null, conditions: null }, 403)).code).toBe('forbidden')
   })
@@ -178,11 +178,11 @@ describe('an RMA from what the customer was invoiced or shipped (SAL-333, SAL-33
     const body = { companyId: companyA, partyId: P1, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 2, reasonCode: 'DEFECT' }] }
     const preview = await ok('sales', 'POST', '/sales/returns/preview', body)
     expect(preview).toMatchObject({ ok: false, problems: [{ path: 'body/lines/0/quantity', message: 'At most 1 can come back: 1 sold.' }] })
-    expect((await refused('sales', 'POST', '/sales/returns', body, 409)).issues).toEqual([{ path: 'body/lines/0/quantity', message: 'At most 1 can come back: 1 sold.' }])
+    expect((await refused('sales', 'POST', '/sales/returns', body, 409)).issues).toMatchObject([{ path: 'body/lines/0/quantity', message: 'At most 1 can come back: 1 sold.' }])
     const taken = await refused('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ salesOrderLineId: BLK_LINE, size: '50', quantity: 1, reasonCode: 'DEFECT' }] }, 409)
     expect(taken.message).toBe('Nothing of it can come back: 1 sold, 1 already on other returns.')
-    expect((await refused('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'NOT_A_REASON' }] }, 400)).issues).toEqual([{ path: 'body/lines/0/reasonCode', message: 'Pick an active reason of the return list.' }])
-    expect((await refused('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'OTHER' }] }, 400)).issues).toEqual([{ path: 'body/lines/0/reasonNote', message: 'Other needs a note: say what is wrong.' }])
+    expect((await refused('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'NOT_A_REASON' }] }, 400)).issues).toMatchObject([{ path: 'body/lines/0/reasonCode', message: 'Pick an active reason of the return list.' }])
+    expect((await refused('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'OTHER' }] }, 400)).issues).toMatchObject([{ path: 'body/lines/0/reasonNote', message: 'Other needs a note: say what is wrong.' }])
     expect((await refused('viewer', 'POST', '/sales/returns', body, 403)).code).toBe('forbidden')
   })
 
@@ -218,7 +218,7 @@ describe('an RMA from what the customer was invoiced or shipped (SAL-333, SAL-33
     // B-CP-011: the value is a price: the Owner reads it; Sales' answer holds none.
     expect(line).not.toHaveProperty('receivedValue')
     expect((await recordOf(rma2.id, 'owner')).lines[0].receivedValue).toBe(0)
-    expect((await refused('sales', 'PATCH', `/sales/returns/${rma2.id}/lines/${line.id}`, { version: rma2.version, quantity: 2 }, 409)).issues).toEqual([{ path: 'body/quantity', message: 'At most 1 can come back: 2 sold, 1 already on other returns.' }])
+    expect((await refused('sales', 'PATCH', `/sales/returns/${rma2.id}/lines/${line.id}`, { version: rma2.version, quantity: 2 }, 409)).issues).toMatchObject([{ path: 'body/quantity', message: 'At most 1 can come back: 2 sold, 1 already on other returns.' }])
     const changed = await ok('sales', 'PATCH', `/sales/returns/${rma2.id}/lines/${line.id}`, { version: rma2.version, reasonCode: 'WRONG_SIZE', serial: 'S-0042' })
     expect(changed.return.lines[0]).toMatchObject({ reasonCode: 'WRONG_SIZE', serial: 'S-0042' })
     expect(changed.return.version).toBe(rma2.version + 1)
@@ -412,15 +412,15 @@ describe('the decision: money, stock and work in one step (SAL-341), the replace
     const received = await ok('sales', 'POST', `/sales/returns/${rma2.id}/receipts`, { version: rma2.version, parcels: 1, parcelCondition: 'INTACT', lines: [{ lineId: rma2.lines[0].id, quantity: 1 }] }, 201)
     const graded = await ok('sales', 'POST', `/sales/returns/${rma2.id}/grades`, { version: received.return.version, lines: [{ lineId: rma2.lines[0].id, grade: 'NEW', cause: 'NO_FAULT' }] })
     const stock = await refused('sales', 'POST', `/sales/returns/${rma2.id}/decisions`, { version: graded.return.version, lines: [{ lineId: rma2.lines[0].id, disposition: 'CREDIT_ONLY', goodsOutcome: 'RESTOCK' }] }, 400)
-    expect(stock.issues).toEqual([{ path: 'body/lines/0/goodsOutcome', message: 'Line 10 names no style, colour and size, so it cannot go into stock: repair, scrap or send it back.' }])
+    expect(stock.issues).toMatchObject([{ path: 'body/lines/0/goodsOutcome', message: 'Line 10 names no style, colour and size, so it cannot go into stock: repair, scrap or send it back.' }])
     // B-CP-011: a credit value sent is the Owner's (was Sales').
-    expect((await refused('owner', 'POST', `/sales/returns/${rma2.id}/decisions`, { version: graded.return.version, lines: [{ lineId: rma2.lines[0].id, disposition: 'CREDIT_ONLY', goodsOutcome: 'SCRAP', creditAmount: 25_001 }] }, 400)).issues).toEqual([{ path: 'body/lines/0/creditAmount', message: 'Never more than what came back is worth.' }])
+    expect((await refused('owner', 'POST', `/sales/returns/${rma2.id}/decisions`, { version: graded.return.version, lines: [{ lineId: rma2.lines[0].id, disposition: 'CREDIT_ONLY', goodsOutcome: 'SCRAP', creditAmount: 25_001 }] }, 400)).issues).toMatchObject([{ path: 'body/lines/0/creditAmount', message: 'Never more than what came back is worth.' }])
     // A caller without the price grain cannot send a credit value (B-CP-011: Sales neither).
     for (const who of ['noPrice', 'sales']) await refused(who, 'POST', `/sales/returns/${rma2.id}/decisions`, { version: graded.return.version, lines: [{ lineId: rma2.lines[0].id, disposition: 'CREDIT_ONLY', goodsOutcome: 'SCRAP', creditAmount: 100 }] }, 403)
     // B-CP-026 (Owner answer A): the credit is an amount Sales cannot see — Sales is held in words, nothing decided; the Owner
     // decides it (was Sales, B-CP-011), and Sales reads the decision without the amount.
     const blindDecision = await refused('sales', 'POST', `/sales/returns/${rma2.id}/decisions`, { version: graded.return.version, lines: [{ lineId: rma2.lines[0].id, disposition: 'CREDIT_ONLY', goodsOutcome: 'SCRAP' }] }, 403)
-    expect(blindDecision.issues).toEqual([{ path: 'refusal/BLIND_PRICE', message: 'It changes a price you cannot see: someone who sees prices does it.' }, { path: 'body/lines/0/disposition', message: 'It changes a price you cannot see: someone who sees prices does it.' }])
+    expect(blindDecision.issues).toMatchObject([{ path: 'refusal/BLIND_PRICE', message: 'It changes a price you cannot see: someone who sees prices does it.' }, { path: 'body/lines/0/disposition', message: 'It changes a price you cannot see: someone who sees prices does it.' }])
     const decided = await ok('owner', 'POST', `/sales/returns/${rma2.id}/decisions`, { version: graded.return.version, lines: [{ lineId: rma2.lines[0].id, disposition: 'CREDIT_ONLY', goodsOutcome: 'SCRAP' }] })
     expect(decided.return).toMatchObject({ status: 'INSPECTED', lines: [{ followUp: 'CREDIT_NOTE', stock: [] }] })
     expect(await recordOf(rma2.id, 'sales')).not.toHaveProperty('creditTotal')

@@ -40,7 +40,8 @@
       "files": "File",
       "space": "Spazio per i file",
       "backups": "Backup",
-      "drill": "Prova di ripristino"
+      "drill": "Prova di ripristino",
+      "version": "Versione di Nexus"
     },
     "status": {
       "title": "Funziona tutto?",
@@ -63,7 +64,13 @@
       },
       "backups": {
         "unknown": "I backup li tiene il fornitore del database; Nexus non può ancora leggerli. La seconda copia presso un altro fornitore UE aspetta il sì del titolare.",
-        "own": "Qui non c'è un fornitore del database: le copie si fanno sulla macchina di questo server, e Nexus non può vederle né sapere se l'ultima è andata a buon fine. Una prova di ripristino dimostra che una copia torna."
+        "own": "Nessuna nota di una copia su questo server. Lo script di backup ne lascia una ogni notte; uno più vecchio no.",
+        "ownOk": "Ultima copia {at}; è anche fuori da questa macchina.",
+        "ownHereOnly": "Ultima copia {at}, solo su questa macchina: se si perde la macchina, si perde la copia.",
+        "ownCopyLate": "Ultima copia {at}, ma non esce più da questa macchina.",
+        "ownLate": "Nessuna copia nuova dal {at}.",
+        "ownNever": "Impostata, ma nessuna copia è mai stata fatta.",
+        "ownDamaged": "Ultima copia {at}, ma il controllo ha trovato danni: forse non torna. Deve guardarci chi conosce il server."
       },
       "jobs": {
         "ok_one": "1 evento in attesa di essere gestito; nessuno fallito.",
@@ -94,6 +101,16 @@
         "ok": "{free} GB liberi su {total}.",
         "filling": "Solo {free} GB liberi su {total}: il disco del server si sta riempiendo. Chiedi più spazio a chi segue il server.",
         "full": "Il disco del server è quasi pieno: {free} GB liberi su {total}. Clienti e fornitori non possono mandare file finché non c’è più spazio."
+      },
+      "version": {
+        "ok": "{build}, dal {at}.",
+        "off": "Le nuove versioni non entrano da sole: sul server è spento.",
+        "STOPPED": "Funziona {build}. {wanted} non è entrata; niente è cambiato.",
+        "DISK": "Funziona {build}. {wanted} non è entrata: il disco del server è troppo pieno ({free} GB liberi, ne servono {need}).",
+        "BACK": "{wanted} non si è aperta. È tornata {build}, con i suoi dati.",
+        "HELP": "Dopo l'aggiornamento non tutte le parti funzionano. Deve guardarci chi conosce il server.",
+        "CUT": "Un aggiornamento si è interrotto a metà, o aspetta una risposta sul server. Deve guardarci chi conosce il server.",
+        "SILENT": "Funziona {build}. Da un giorno il server non sa se ce n'è una nuova."
       }
     },
     "protection": {
@@ -251,12 +268,16 @@
       "lastDrill": "Ultima prova di ripristino",
       "own": {
         "copies": "Copie dei dati",
-        "copiesValue": "La copia notturna, fatta sulla macchina di questo server",
-        "copiesHint": "Qui nessun fornitore del database tiene copie. Nexus non può vedere la copia né sapere se quella di stanotte è andata: una prova di ripristino dimostra che una copia torna.",
+        "copiesValue": "Nessuna nota di una copia",
+        "copiesHint": "Lo script di backup del server lascia una nota ogni notte; uno più vecchio no. Una prova di ripristino dimostra che una copia torna.",
         "away": "Una copia fuori da questa macchina",
-        "awayValue": "Non visibile a Nexus",
-        "awayHint": "Se questa macchina o il suo disco vanno persi, solo una copia tenuta altrove riporta i dati. Nexus non può vedere se viene fatta.",
-        "filesHint": "Sono conservati in una cartella sul disco di questo server; le loro copie sono quelle della macchina, che Nexus non può vedere."
+        "awayHint": "Se questa macchina o il suo disco vanno persi, solo una copia tenuta altrove riporta i dati.",
+        "filesHint": "Sono conservati in una cartella sul disco di questo server ed entrano nella copia notturna.",
+        "lastHint": "Fatta ogni notte sulla macchina di questo server: database, file e chiavi, chiusi con la password dei backup.",
+        "never": "Ancora nessuna",
+        "awayNone": "Nessuna impostata",
+        "awayOut": "{done} su {all}, l'ultima completa {at}",
+        "awayNever": "{done} su {all}, mai completa finora"
       }
     },
     "drill": {

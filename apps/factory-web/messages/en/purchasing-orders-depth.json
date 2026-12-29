@@ -44,7 +44,8 @@
     "sales_one": "{count} customer order",
     "sales_other": "{count} customer orders",
     "work_one": "{count} work order",
-    "work_other": "{count} work orders"
+    "work_other": "{count} work orders",
+    "notCounted": "Seen after the next count of what your orders need"
   },
   "schedule": {
     "hintDraft": "Split a line into deliveries, each with its day and quantity (the Actions menu on its row). The supplier sees them on the order.",
@@ -92,7 +93,7 @@
       "note": "Delivery {n}: the note is too long.",
       "sum": "The deliveries add up to {total}; the line is {quantity}.",
       "ended": "The line is cancelled or closed short: its deliveries change no more.",
-      "sent": "The order was sent: the days asked change only with a new version (Change)."
+      "sent": "The order is no draft any more: the days asked change only with a new version (Change)."
     },
     "refused": {
       "day": "A delivery’s day was refused: it is past or on the same day as another.",
@@ -199,7 +200,7 @@
       "empty": "Type the rate.",
       "bad": "A rate is a plain number above 0 with at most eight decimals.",
       "sameCurrency": "The order is in the company’s currency: it takes no rate.",
-      "sent": "The order was sent: its rate is frozen."
+      "sent": "The order is no draft any more: its rate is frozen."
     }
   },
   "totals": {
@@ -243,7 +244,7 @@
       "count": "Rolls: a whole number from 1 to 9999.",
       "length": "Length: a number of metres above 0 (two decimals).",
       "width": "Width: a number of centimetres above 0 (two decimals).",
-      "sent": "The order was sent: its lines change only with a new version."
+      "sent": "The order is no draft any more: its lines change only with a new version."
     },
     "refused": {
       "rolls": "The rolls were refused: check the count, length and width.",
@@ -543,7 +544,8 @@
     "source": {
       "LINE": "The line’s own",
       "RULE": "A delivery tolerance",
-      "NONE": "No tolerance"
+      "NONE": "No tolerance",
+      "LEATHER": "The company's leather tolerance"
     },
     "kind": {
       "EXACT": "As expected",

@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hashPin } from '@nexus/factory-domain/auth/floor/pin'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { requestOf } from '../../../core/only-tell'
+import { ASKED_AGAIN_HEADER } from '../../../core/only-tell-hook'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 import { DEVICE_COOKIE, FLOOR_COOKIE } from './cookies'
 
@@ -738,6 +740,21 @@ describe('revocation ends sessions', () => {
     expect((await signIn(device, ned)).status).toBe(200)
   })
 
+  it('a request that only asks what was done tries no PIN (core/prove.ts): the same answer to each', async () => {
+    const device = await tablet(p1)
+    const uma = await worker(p1, 'Uma Test')
+    expect((await signIn(device, uma)).status).toBe(200)
+    const key = newId()
+    await admin(
+      `INSERT INTO "IdempotencyReceipt" (id, "tenantId", "siteId", scope, key, "requestHash", response, "actorId", "requestId", "expiresAt") VALUES (gen_random_uuid(), $1, $5, 'test.any', $2, $3, $6::jsonb, $4, 'test', now() + interval '40 days')`,
+      [alpha.id, key, 'a'.repeat(64), uma.id, p1.id, JSON.stringify({ result: null, of: requestOf('POST', '/floor/pin') })],
+    )
+    for (const pin of ['100001', uma.pin]) {
+      const answer = await device.browser.post('/floor/pin', { currentPin: pin, newPin: pin }, { headers: { 'idempotency-key': key, [ASKED_AGAIN_HEADER]: '1' } })
+      expect([answer.status, answer.body.error.code]).toEqual([425, 'not_ready'])
+    }
+  })
+
   it('a PIN reset: sessions end; the worker holds nothing until they chose their own PIN', async () => {
     const device = await tablet(p1)
     const ola = await worker(p1, 'Ola Test')
@@ -751,7 +768,8 @@ describe('revocation ends sessions', () => {
     expect((await signIn(device, ola)).status).toBe(401)
     const temporary = await signIn(device, ola, reset.body.pin)
     expect(temporary.body).toMatchObject({ status: 'signed_in', pinMustChange: true })
-    expect((await me(device)).body).toMatchObject({ pinMustChange: true, permissions: [] })
+    // What a record of work names at this site (the default: the person who is signed in).
+    expect((await me(device)).body).toMatchObject({ pinMustChange: true, permissions: [], workNames: 'WORKER' })
     expect((await device.browser.post('/floor/pin', { currentPin: reset.body.pin, newPin: '123456' })).status).toBe(400)
     // Fix round 21 Dec (FR-5, R3 #13): /floor/me names the worker's own employee number (the new-PIN pad checks it at the first typing);
     // the API still refuses a PIN that is it.
@@ -885,7 +903,7 @@ describe('credentials and floor roles need a fresh office step-up', () => {
     ]
     for (const answer of refusals) {
       expect(answer.status).toBe(403)
-      expect(answer.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+      expect(answer.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     }
     expect((await office.post('/auth/floor/workers', { siteId: p1.id, displayName: 'Plain Test' })).status).toBe(200)
     await stepped(office)

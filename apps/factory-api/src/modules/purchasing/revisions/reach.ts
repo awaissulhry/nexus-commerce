@@ -1,7 +1,7 @@
 import { Decimal } from 'decimal.js'
 import { outstandingBase, type EndLineFacts } from '@nexus/factory-domain/purchasing/orders/changes'
 import { dayOf, quantityText, type Reader } from '../store'
-import { cameHidesOf, expectedOf } from '../../inventory/receipts/store'
+import { cameHidesOf, expectedOf, withoutAreaTolerance } from '../../inventory/receipts/store'
 
 /**
  * What a cancel or a close short of a purchase order (or of some of its lines) reaches (B-W2a-52; SCM-059 "releasing
@@ -49,7 +49,7 @@ export async function endLineFactsOf(db: Reader, order: { readonly id: string; r
       orderedBase: quantityText(line.baseQuantity),
       expectedBase: quantityText(expectedOf({ ...line, cameHides: hides.get(line.id) ?? null }, received.get(line.id) ?? ZERO)),
       receivedBase: (received.get(line.id) ?? ZERO).toFixed(4),
-      tolerancePct: line.areaTolerancePct?.toString() ?? null,
+      tolerancePct: withoutAreaTolerance({ ...line, cameHides: hides.get(line.id) ?? null }, received.get(line.id) ?? ZERO).areaTolerancePct?.toString() ?? null,
       atDock: atDock.has(line.id),
       // Without the previous revision's row (an order sent before revisions were kept), a draft of revision 2+ trusts the line.
       sentBefore: sentIds === null ? order.revision > 1 : sentIds.has(line.id),

@@ -359,7 +359,7 @@ describe('lots and the order line\'s tolerance', () => {
       'body/lines/2/purchaseOrderLineId',
     ])
     const future = await refused('manager', 'POST', '/inventory/receipts', { purchaseOrderId: order.id, receivedAt: new Date(Date.now() + 3_600_000).toISOString(), lines: [{ purchaseOrderLineId: order.lines[1], lots: [{ quantity: '5' }] }] }, 400)
-    expect(future.issues).toEqual([{ path: 'body/receivedAt', message: 'Now or earlier.' }])
+    expect(future.issues).toMatchObject([{ path: 'body/receivedAt', message: 'Now or earlier.' }])
     expect(await receiptsOf(order.id)).toBe(0)
     expect((await orderOf(order.id)).status).toBe('SENT')
   })
@@ -478,7 +478,7 @@ describe('reversing a receipt', () => {
     const moved = await call('warehouse', 'POST', '/inventory/transfers', { siteId: A.siteA1, itemId: A.leather, hideId: hides[1]!.id, quantity: '98', fromLocationId: A.dock, toLocationId: A.store }, freshKey())
     expect(moved.statusCode, moved.body).toBe(201)
     const error = await refused('manager', 'POST', `/inventory/receipts/${receipt.id}/reverse`, { version: receipt.version, reason: 'Wrong supplier' }, 409)
-    expect(error.issues).toEqual([{ path: 'blockers/MOVED', message: `hide ${hides[1]!.code} lies at A1-STORE: move it back to A1-RCV first, then reverse the receipt.` }])
+    expect(error.issues).toMatchObject([{ path: 'blockers/MOVED', message: `hide ${hides[1]!.code} lies at A1-STORE: move it back to A1-RCV first, then reverse the receipt.` }])
   })
 })
 

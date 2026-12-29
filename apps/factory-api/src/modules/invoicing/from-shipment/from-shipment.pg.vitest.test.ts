@@ -444,7 +444,7 @@ describe('credit notes (TD04; DPR 633/1972 art. 26; FIN-069)', () => {
 
   it('a draft, a credit note and an unknown line are not credited', async () => {
     expect((await refused('POST', `/invoicing/invoices/${S.firstCredit.id}/credit-note`, { reason: 'OTHER', full: true }, 409)).message).toContain('A credit note is not credited')
-    expect((await refused('POST', `/invoicing/invoices/${S.td24.id}/credit-note`, { reason: 'OTHER', lines: [{ lineId: newId() }] }, 400)).issues).toEqual([{ path: 'body/lines/0/lineId', message: 'Not a line of this invoice.' }])
+    expect((await refused('POST', `/invoicing/invoices/${S.td24.id}/credit-note`, { reason: 'OTHER', lines: [{ lineId: newId() }] }, 400)).issues).toMatchObject([{ path: 'body/lines/0/lineId', message: 'Not a line of this invoice.' }])
     expect((await refused('POST', `/invoicing/invoices/${S.td24.id}/credit-note`, { reason: 'OTHER', full: true, amount: 100 }, 400)).issues[0].path).toBe('body')
   })
 })

@@ -13,6 +13,7 @@ import type { FactoryEnv } from '../env'
 import type { OfficeAuth } from '../platform/auth/sessions/office-auth'
 import { routesFiles } from './autoload'
 import { installClientAddress } from './client-address'
+import { idempotencyKeyFrom, senderOf, wasDoneSince } from './command'
 import { isTestAuthenticator, noSessions, withContextClient, type Authenticator } from './context'
 import { installErrorHandling } from './errors'
 import { requestIdFor } from './ids'
@@ -23,6 +24,7 @@ import { installReadLog } from '../platform/audit/reads/hooks'
 import { installTokenGate, noSession, settleTokens } from '../platform/auth/token-gate'
 import { installSecurityEvents } from '../platform/audit/security-events/hooks'
 import { CORE_MANIFEST, defineRoutes, installRouteManifest, isRoutesPlugin, manifestOfRoutes, RouteManifestError, undeclaredPermissions } from './manifest'
+import { installOnlyTell } from './only-tell-hook'
 import { requestLimitsOf } from './rate-limit'
 import { BODY_LIMIT_BYTES, registerSecurity } from './security'
 import { serverClock, type Clock } from './time'
@@ -196,6 +198,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
     settleTokens(request, reply)
     await limiter.budget(request, reply)
   })
+  installOnlyTell(app, clock, senderOf, (request, of, since) => wasDoneSince(request, idempotencyKeyFrom(request), of, since))
   installGrainFilter(app)
   // Outside the office no answer carries the name a file of ours was uploaded with.
   installShownNames(app)

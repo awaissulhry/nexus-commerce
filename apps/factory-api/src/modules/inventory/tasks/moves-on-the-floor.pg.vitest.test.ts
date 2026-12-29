@@ -161,7 +161,7 @@ describe('move between bins by two scans (SCM-218)', () => {
     expect(paths(frozen)).toContain('warehouse/COUNT_FROZEN')
     expect(frozen.message).toMatch(/^Count \S+ is counting this material at A1-CNT-01/)
     const elsewhere = await refused(call('tablet', 'POST', '/inventory/bin-moves', { ...body, fromLocationId: P.bulk, placeCode: P.b1Label }), 400)
-    expect(elsewhere.issues).toEqual([{ path: 'body/placeCode', message: 'No place of this site carries label BIN-B1-ELSEWHERE.' }])
+    expect(elsewhere.issues).toMatchObject([{ path: 'body/placeCode', message: 'No place of this site carries label BIN-B1-ELSEWHERE.' }])
     // The office reads every site, but the place must be of the stock's site all the same.
     expect(paths(await refused(call('warehouse', 'POST', '/inventory/bin-moves', { ...body, fromLocationId: P.bulk, placeCode: P.b1Label }), 400))).toEqual(['body/placeCode'])
     // A tablet's write needs its Idempotency-Key.
@@ -286,7 +286,7 @@ describe('the quarantine move a hold asks (WT1:01, QHS-078)', () => {
 
   it('a scan of another place is refused; the quarantine place confirms the hold’s move and closes the task', async () => {
     const wrong = await refused(call('tablet', 'POST', `/inventory/tasks/${task.id}/done`, { placeCode: 'BIN-A1-BULK-01' }), 400)
-    expect(wrong.issues).toEqual([{ path: 'body/placeCode', message: 'A1-BULK-01 is not a quarantine place: scan the label of the quarantine place (A1-QUA).' }])
+    expect(wrong.issues).toMatchObject([{ path: 'body/placeCode', message: 'A1-BULK-01 is not a quarantine place: scan the label of the quarantine place (A1-QUA).' }])
     const answer = await ok(call('tablet', 'POST', `/inventory/tasks/${task.id}/done`, { placeCode: 'a1-qua', version: task.version }))
     expect(answer.task).toMatchObject({ id: task.id, status: 'DONE' })
     expect(answer.moved.length).toBeGreaterThan(0)

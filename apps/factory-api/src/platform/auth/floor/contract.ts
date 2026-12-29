@@ -4,6 +4,7 @@ import { FLOOR_TONES } from '@nexus/factory-domain/auth/floor/literacy'
 import { DEVICE_MODES } from '@nexus/factory-domain/auth/floor/modes'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { LANGUAGE_STATES } from '@nexus/factory-domain/privacy/floor-languages'
+import { SCAN_SUBJECTS } from '@nexus/factory-domain/production/settings/monitoring'
 import { workerNoticeGateView } from '../../privacy/contract'
 
 /**
@@ -185,6 +186,8 @@ export const floorMeContract = defineContract({
       phone: output({ staySignedIn: z.boolean() }).nullable(),
       notice: workerNoticeGateView,
       permissions: z.array(z.string()),
+      /** What a record of work names at this site: the person who is signed in, or only the station (a device without one then records nothing). */
+      workNames: z.enum(SCAN_SUBJECTS),
     }),
   },
 })

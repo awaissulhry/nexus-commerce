@@ -15,7 +15,7 @@ describe('taxRefusal', () => {
   })
 
   it('turns the partial uniques into their words, and leaves anything else alone', () => {
-    expect(taxRefusal(prismaError('P2002', { originalCode: '23505', originalMessage: 'duplicate key value violates unique constraint "DeclarationOfIntent_one_live"' }))?.issues).toEqual([{ path: 'refusal/PROTOCOL_LIVE', message: expect.stringContaining('recorded already') }])
+    expect(taxRefusal(prismaError('P2002', { originalCode: '23505', originalMessage: 'duplicate key value violates unique constraint "DeclarationOfIntent_one_live"' }))?.issues).toMatchObject([{ path: 'refusal/PROTOCOL_LIVE', message: expect.stringContaining('recorded already') }])
     expect(taxRefusal(prismaError('P2010', { originalCode: '23514', originalMessage: 'inventory: location A is blocked' }))).toBeNull()
     expect(taxRefusal(new Error('other'))).toBeNull()
   })

@@ -288,7 +288,7 @@ const rowPictureSchema = z.preprocess((value) => (value && typeof value === 'obj
  * answers it on the line), a SOLVED or ANSWER line's (its code: the reason's words in the page's language, never the code). `by`: who
  * asked, only where the site names workers. Optional (no default): an older server sends none, and a fixture of another screen need not.
  */
-const forYouCallSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), by: z.string().nullable().optional() })
+const forYouCallSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), /** The call names who called; absent: an older server. */ named: z.boolean().optional(), by: z.string().nullable().optional() })
 export type ForYouCall = z.infer<typeof forYouCallSchema>
 
 /** A line of "For you": a HANDOVER note names no basket. owb-fl-lm8 (look row 1): `picture` — its basket's picture, when it has one. */

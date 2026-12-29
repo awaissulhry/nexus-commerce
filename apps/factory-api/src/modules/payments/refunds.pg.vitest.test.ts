@@ -325,7 +325,7 @@ describe('refunds (FIN-127)', () => {
     expect((await refused('PATCH', `/payments/refunds/${S.refund.id}`, { version: lower.version, amount: 30501 }, 409)).message).toContain('has 305.00 EUR left to refund')
     const back = (await as('PATCH', `/payments/refunds/${S.refund.id}`, { version: lower.version, amount: 30500 })).refund
     await refused('PATCH', `/payments/refunds/${S.refund.id}`, { version: lower.version, amount: 30000 }, 409)
-    expect((await refused('POST', `/payments/refunds/${S.refund.id}/paid`, { version: back.version, paidOn: addDays(TODAY(), 1), externalRef: 'CRO-W2A61-0002' }, 400)).issues).toEqual([{ path: 'body/paidOn', message: 'The transfer left the bank on a day that has not come yet: check the value date.' }])
+    expect((await refused('POST', `/payments/refunds/${S.refund.id}/paid`, { version: back.version, paidOn: addDays(TODAY(), 1), externalRef: 'CRO-W2A61-0002' }, 400)).issues).toMatchObject([{ path: 'body/paidOn', message: 'The transfer left the bank on a day that has not come yet: check the value date.' }])
     expect((await refused('POST', `/payments/refunds/${S.refund.id}/paid`, { version: back.version, paidOn: TODAY(), externalRef: 'RFDW2A610001' }, 409)).message).toMatch(/^This bank reference is recorded already on the refund paid on /)
     const paid = (await as('POST', `/payments/refunds/${S.refund.id}/paid`, { version: back.version, paidOn: TODAY(), externalRef: 'CRO-W2A61-0002' })).refund
     expect(paid).toMatchObject({ status: 'PAID', paidOn: TODAY(), externalRef: 'CRO-W2A61-0002', amount: 30500 })

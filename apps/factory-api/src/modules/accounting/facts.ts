@@ -121,7 +121,10 @@ async function vatMonthsOf(db: Reader, timeZone: string, invoices: readonly { re
   if (bare.length > 0) {
     const lines = await db.invoiceLine.findMany({ where: { invoiceId: { in: bare }, kind: 'GOODS', salesOrderLineId: { not: null } }, select: { invoiceId: true, salesOrderLineId: true } })
     const left = await db.shipmentLine.findMany({ where: { salesOrderLineId: { in: [...new Set(lines.map((line) => line.salesOrderLineId!))] }, shipment: { shippedAt: { not: null }, ddts: { none: {} } } }, select: { salesOrderLineId: true, shipment: { select: { shippedAt: true } } } })
+    // An order line that another issued invoice bills too: which of its goods this one means is not known.
+    const shared = new Set((await db.invoiceLine.findMany({ where: { salesOrderLineId: { in: [...new Set(lines.map((line) => line.salesOrderLineId!))] }, kind: 'GOODS', invoice: { status: { notIn: ['DRAFT', 'REJECTED'] }, docType: { in: ['TD01', 'TD24'] } } }, select: { invoiceId: true, salesOrderLineId: true }, distinct: ['invoiceId', 'salesOrderLineId'] })).map((line) => line.salesOrderLineId!).filter((line, index, all) => all.indexOf(line) !== index))
     for (const id of bare) {
+      if (lines.some((line) => line.invoiceId === id && shared.has(line.salesOrderLineId!))) continue
       const mine = new Set(lines.filter((line) => line.invoiceId === id).map((line) => line.salesOrderLineId))
       const issued = dayOf(invoices.find((invoice) => invoice.id === id)!.issueDate!)
       const days = left.filter((row) => mine.has(row.salesOrderLineId)).map((row) => businessDate(row.shipment.shippedAt!, timeZone))

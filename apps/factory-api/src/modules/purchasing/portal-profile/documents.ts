@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -73,8 +73,8 @@ export function mayUpload(request: FastifyRequest, session: PortalSession): bool
 }
 
 function assertMayUpload(request: FastifyRequest, session: PortalSession): void {
-  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never sends documents for the supplier.')
-  if (!mayUpload(request, session)) throw new ForbiddenError('Your access lets you read our requests, not send documents: ask your admin for the right to upload.')
+  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never sends documents for the supplier.', 'Questa è solo un’anteprima del portale: non manda documenti per il fornitore.')
+  if (!mayUpload(request, session)) throw new ForbiddenError('Your access lets you read our requests, not send documents: ask your admin for the right to upload.', 'Il vostro accesso vi permette di leggere le nostre richieste, non di mandare documenti: chiedete al vostro amministratore il permesso di caricare.')
 }
 
 // ---- the supplier's records -------------------------------------------------------------------------------------------------
@@ -451,25 +451,25 @@ async function targetOf(request: FastifyRequest, session: PortalSession, body: U
         )
       : null
     if (!replaced || !isSupplierDocumentRecordType(replaced.recordType) || (replaced.companyId !== null && replaced.companyId !== session.company.id)) {
-      throw new ValidationError('The document it replaces is not one of your accepted documents.', [{ path: 'body/replacesFileId', message: 'One of your accepted documents.' }])
+      throw new ValidationError('The document it replaces is not one of your accepted documents.', [{ path: 'body/replacesFileId', ...inWords('One of your accepted documents.', 'Scegliete uno dei vostri documenti accettati.') }], 'Il documento da sostituire non è uno dei vostri documenti accettati.')
     }
     const record = await sys.withClient((client) => supplierRecord(client, session, replaced.recordType as SupplierDocumentRecordType, replaced.recordId))
-    if (!record) throw new ValidationError('The document it replaces is not one of your accepted documents.', [{ path: 'body/replacesFileId', message: 'One of your accepted documents.' }])
+    if (!record) throw new ValidationError('The document it replaces is not one of your accepted documents.', [{ path: 'body/replacesFileId', ...inWords('One of your accepted documents.', 'Scegliete uno dei vostri documenti accettati.') }], 'Il documento da sostituire non è uno dei vostri documenti accettati.')
     return { ...record, taskId: null, replacesFileId: replaced.id }
   }
   if (body.taskId) {
     const task = isUuid(body.taskId) ? await request.withClient((client) => client.partnerTask.findFirst({ where: { id: body.taskId!, companyId: session.company.id, kind: 'UPLOAD_DOCUMENT' }, select: TASK_COLUMNS })) : null
-    if (!task) throw new ValidationError('This request is not one of yours.', [{ path: 'body/taskId', message: 'An open request of yours to upload a document.' }])
-    if (task.status !== 'OPEN') throw new InvalidStateError(task.status === 'DONE' ? 'This request is answered already.' : 'We withdrew this request.')
+    if (!task) throw new ValidationError('This request is not one of yours.', [{ path: 'body/taskId', ...inWords('An open request of yours to upload a document.', 'Scegliete una vostra richiesta aperta di un documento.') }], 'Questa richiesta non è vostra.')
+    if (task.status !== 'OPEN') throw new InvalidStateError(task.status === 'DONE' ? 'This request is answered already.' : 'We withdrew this request.', task.status === 'DONE' ? 'Questa richiesta ha già la vostra risposta.' : 'Abbiamo ritirato questa richiesta.')
     const type = isSupplierDocumentRecordType(task.recordType) ? task.recordType : 'Party'
     const record = await sys.withClient((client) => supplierRecord(client, session, type, type === 'Party' ? session.partyId : task.recordId))
-    if (!record) throw new NotFoundError('The record this request is about is not there any more.')
+    if (!record) throw new NotFoundError('The record this request is about is not there any more.', 'Ciò di cui parla questa richiesta non c’è più.')
     return { ...record, taskId: task.id, replacesFileId: null }
   }
   const type = body.recordType ?? 'Party'
-  if (!isSupplierDocumentRecordType(type)) throw new ValidationError('A document is for your company, or one of your orders, ship notices or jobs.', [{ path: 'body/recordType', message: 'Party, PurchaseOrder, ShipNotice or SubcontractOrder.' }])
+  if (!isSupplierDocumentRecordType(type)) throw new ValidationError('A document is for your company, or one of your orders, ship notices or jobs.', [{ path: 'body/recordType', ...inWords('Party, PurchaseOrder, ShipNotice or SubcontractOrder.', 'Scegliete la vostra azienda, un ordine, un avviso di spedizione o una lavorazione.') }], 'Un documento vale per la vostra azienda, o per un vostro ordine, avviso di spedizione o lavorazione.')
   const record = await sys.withClient((client) => supplierRecord(client, session, type, type === 'Party' ? (body.recordId ?? session.partyId) : (body.recordId ?? '')))
-  if (!record) throw new NotFoundError('Record not found.')
+  if (!record) throw new NotFoundError('Record not found.', 'Non si trova.')
   return { ...record, taskId: null, replacesFileId: null }
 }
 
@@ -486,7 +486,7 @@ export async function announceDocument(app: FastifyInstance, request: FastifyReq
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
   await assertOutsideUploadsOpen(request)
   const checked = checkUploadDetails(body, await portalDay(request, now))
-  if (!checked.ok) throw new ValidationError('The document is not valid.', [...checked.issues])
+  if (!checked.ok) throw new ValidationError('The document is not valid.', [...checked.issues], 'Il documento così non si può mandare.')
   const target = await targetOf(request, session, body)
   const answer = await requestUpload(
     processFiles(),
@@ -583,7 +583,7 @@ export async function completeDocument(app: FastifyInstance, request: FastifyReq
   const session = portalSessionOf(request)
   assertMayUpload(request, session)
   const upload = isUuid(fileId) ? (await system(request, session).withClient((client) => partyUploads(client, session.partyId))).find((entry) => entry.fileId === fileId && entry.companyId === session.company.id) : undefined
-  if (!upload) throw new NotFoundError('File not found.')
+  if (!upload) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const view = await completeUpload(processFiles(), supplierUploader(request, session.tenantId, session.company.id, session.partyId), fileId, idempotencyKey)
   const state = documentStateOf({ status: view.status, quarantineReason: view.quarantineReason, decision: upload.decision ? (upload.decision.kind === 'ACCEPTED' ? 'ACCEPTED' : 'REJECTED') : null, expiresOn: upload.expiresOn, today: await portalDay(request, now) })
   if (state === 'WAITING' || state === 'CHECKING') {

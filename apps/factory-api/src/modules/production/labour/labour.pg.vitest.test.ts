@@ -413,7 +413,8 @@ describe("the operator's daily sheet, one person inside one record (MES-202; Sta
     expect(first.statusCode, first.body).toBe(200)
     expect(first.json().sheet).toMatchObject({ pieces: { good: 2 }, productionMinutes: '193.000' })
     const receipts = await admin<{ response: unknown }>(`SELECT response FROM "IdempotencyReceipt" WHERE scope = 'production.labourSheetOpen' AND key = $1`, [sameKey])
-    expect(receipts).toEqual([{ response: { result: { recorded: true } } }])
+    // `of`: which request it was, a hash (core/only-tell.ts).
+    expect(receipts).toEqual([{ response: { result: { recorded: true }, of: expect.stringMatching(/^[0-9a-f]{32}$/) } }])
     expect(await openings()).toBe(1)
     // A repeat (a lost answer) reads the day anew and records no second opening.
     const again = await open()
@@ -429,7 +430,7 @@ describe("the operator's daily sheet, one person inside one record (MES-202; Sta
     // A dispute's answer names the worker and the record's counts: its receipt keeps neither.
     const answers = await admin<{ response: unknown }>(`SELECT response FROM "IdempotencyReceipt" WHERE scope = 'production.labourDisputeAnswer'`)
     expect(answers.length).toBeGreaterThan(0)
-    for (const row of answers) expect(row.response).toEqual({ result: { answered: true } })
+    for (const row of answers) expect(row.response).toEqual({ result: { answered: true }, of: expect.stringMatching(/^[0-9a-f]{32}$/) })
   })
 
   it('names the worker on one record and shows the minutes on My day once the gate is on', async () => {
@@ -458,6 +459,6 @@ describe("the operator's daily sheet, one person inside one record (MES-202; Sta
     h.clock.advance(3 * 60_000)
     const late = await tablet.get('/production/labour/floor/mine')
     expect(late.status).toBe(403)
-    expect((late.body as Json).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((late.body as Json).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
   })
 })

@@ -457,7 +457,7 @@ describe('B-OM-021: an order’s margin set by hand — a cost line added and re
     expect(after.waterfall.some((step: Json) => step.reason === 'BY_HAND')).toBe(false)
     const again = await call('finance', 'POST', `${await linesUrl()}/${lineId}/remove`, { reason: 'Again.' })
     expect(again.statusCode, again.body).toBe(409)
-    expect(again.json().error.issues).toEqual([{ path: 'handMargin/REMOVED_ALREADY', message: 'This cost line is removed already.' }])
+    expect(again.json().error.issues).toMatchObject([{ path: 'handMargin/REMOVED_ALREADY', message: 'This cost line is removed already.' }])
     expect(await admin(`SELECT "removeReason" FROM "OrderCostLine" WHERE id = $1`, [lineId])).toEqual([{ removeReason: 'The agent waived it.' }])
   })
 

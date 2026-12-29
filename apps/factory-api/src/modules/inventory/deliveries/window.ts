@@ -77,6 +77,7 @@ export async function deliveryWindow(caller: CommandCaller, query: { readonly pu
           cameBefore: inUnit(before),
           hides: item.tracking !== 'HIDE' || number === null ? null : Math.max(0, number - (earlier.get(line.id)?.hides ?? 0)),
           countsHides: countsHides(line, before),
+          toleranceFrom: tolerances.get(line.id)?.source ?? ('NONE' as const),
           overPct: toleranceShown(tolerances.get(line.id), line.areaTolerancePct),
           underPct: underShown(tolerances.get(line.id), line.areaTolerancePct),
           waitsTest: line.requiresCrViTest || item.requiresCrViTest || item.isPpeComponent,
@@ -91,13 +92,15 @@ export async function deliveryWindow(caller: CommandCaller, query: { readonly pu
     const contact = contacts[0] ?? null
     const mailbox = await companyMailReady(client, order.companyId)
     const hold = await holdPlaceOf(client, order.siteId)
+    // By its name, as people call it, with the code that stands on its label.
+    const holdName = hold ? (await client.location.findUnique({ where: { id: hold.id }, select: { name: true } }))?.name.trim() : undefined
     return {
       order: { id: order.id, number: order.number, version: order.version, companyId: order.companyId, site: order.site },
       supplier: { id: order.partyId, name: order.party.tradeName ?? order.party.legalName },
       notice: notice ? { id: notice.id, parcels: notice.parcels, note: notice.note, ddtNumber: notice.ddtNumber, ddtDate: notice.ddtDate ? businessDate(notice.ddtDate, 'UTC') : null } : null,
       lines: open,
       places: await client.location.findMany({ where: { siteId: order.siteId, status: 'ACTIVE', blockedAt: null, kind: { in: [...STORING_KINDS, 'RECEIVING'] } }, orderBy: { code: 'asc' }, take: 1000, select: { id: true, code: true, name: true } }),
-      holdPlace: hold?.code ?? null,
+      holdPlace: hold ? (holdName && holdName !== hold.code ? `${holdName} (${hold.code})` : hold.code) : null,
       grades: (await gradesOf(client)).filter((grade) => grade.active).sort((a, b) => a.sortOrder - b.sortOrder).map((grade) => grade.code),
       contact: contact ? { id: contact.id, name: contact.name, email: contact.email! } : null,
       language: supplierLanguageOf(contact?.language ?? null, order.party.language),

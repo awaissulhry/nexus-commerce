@@ -251,7 +251,7 @@ describe('B-OP-045: a shipment of two orders of one customer, in money', () => {
     const post = (payload: Json) => app.inject({ method: 'POST', url: '/invoicing/invoices/from-shipment', headers: { 'x-test-session': 'finance' }, payload })
     const unasked = await post({ shipmentId: X.withoutDdt })
     expect(unasked.statusCode, unasked.body).toBe(400)
-    expect(unasked.json().error.issues).toEqual([{ path: 'body/salesOrderId', message: 'Required: the shipment carries several orders.' }])
+    expect(unasked.json().error.issues).toMatchObject([{ path: 'body/salesOrderId', message: 'Required: the shipment carries several orders.' }])
     expect((await post({ shipmentId: X.withoutDdt, salesOrderId: newId() })).statusCode).toBe(404)
     const second = await post({ shipmentId: X.withoutDdt, salesOrderId: X.second })
     expect(second.statusCode, second.body).toBe(201)

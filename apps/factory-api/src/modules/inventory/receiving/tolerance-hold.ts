@@ -117,7 +117,7 @@ async function heldBodyOf(tx: Pick<CommandTx, 'auditLog'>, receiptId: string): P
 }
 
 /** Posts a waiting receipt whose lines are all approved, exactly as it was sent, inside the caller's command. */
-async function postInCommand(tools: CommandTools, receiptId: string, key: string) {
+async function postInCommand(tools: CommandTools, receiptId: string, key: string, byPerson = false) {
   const receipt = await tools.tx.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, number: true, status: true, purchaseOrderId: true, receivedAt: true, createdAt: true } })
   if (!receipt) throw new NotFoundError('Goods receipt not found.')
   if (receipt.status !== 'OPEN') throw new InvalidStateError(HOLD_WORDS.notOpen)
@@ -127,7 +127,7 @@ async function postInCommand(tools: CommandTools, receiptId: string, key: string
   const body = await heldBodyOf(tools.tx, receiptId)
   if (!body) throw new InvalidStateError(HOLD_WORDS.noBody)
   // The goods came on the day they were recorded, however long the yes took: that is their day in the stock and in the month.
-  return recordReceiptInCommand(tools, { ...body, receivedAt: body.receivedAt ?? receipt.receivedAt.toISOString() }, key, { held: { receiptId: receipt.id, number: receipt.number, recordedAt: receipt.createdAt } })
+  return recordReceiptInCommand(tools, { ...body, receivedAt: body.receivedAt ?? receipt.receivedAt.toISOString() }, key, { held: { receiptId: receipt.id, number: receipt.number, recordedAt: receipt.createdAt, lookedAfterCount: byPerson && (await refusalsOf(tools.tx, receiptId))[0]?.stop === 'COUNT' } })
 }
 
 /** POST /inventory/receipts/:receiptId/post (inventory.receive): a waiting receipt posted once its lines have their yes. */
@@ -137,7 +137,7 @@ export async function postHeldReceipt(caller: CommandCaller, receiptId: string, 
   if (!receipt || !can(actorOf(context), INVENTORY_STOCK_VIEW, receipt)) throw new NotFoundError('Goods receipt not found.')
   if (!can(actorOf(context), INVENTORY_RECEIVE, receipt)) throw new ForbiddenError('Receiving goods at this site needs the right to receive goods.')
   const { result } = await command(caller, { name: 'inventory.postHeldReceipt', idempotencyKey, input: { receiptId } }, async (tools) => {
-    const recorded = await postInCommand(tools, receiptId, `inventory.postHeldReceipt:${idempotencyKey ?? receiptId}`)
+    const recorded = await postInCommand(tools, receiptId, `inventory.postHeldReceipt:${idempotencyKey ?? receiptId}`, true)
     const row = (await tools.tx.goodsReceipt.findUnique({ where: { id: recorded.receiptId }, select: RECEIPT_COLUMNS }))!
     return { receipt: await receiptDetail(tools.tx, tools.context, row), notes: recorded.notes, moves: recorded.moves, held: [] as HeldLine[] }
   })

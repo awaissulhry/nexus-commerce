@@ -259,7 +259,7 @@ describe('the plan checks and the decision (QHS-034)', () => {
     expect(paths(await refused('keeper', 'POST', url, { version: main.inspection.version, accepted: '12', rejected: '0', toSort: '0' }, 400))).toEqual(expect.arrayContaining(['body/rejected']))
     const noCode = await inspector.browser.post(url, { version: main.inspection.version, accepted: '4', rejected: '1', toSort: '7' })
     expect(noCode.status).toBe(403)
-    expect(noCode.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(noCode.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
   })
 
   it('signs the split: the hides take their grade and shade, the marks stay with the hide, the lot waits for the quality role', async () => {
@@ -411,6 +411,9 @@ describe('owr-ov-f2: a lot released under concession while its incoming inspecti
     const opened = await ok('keeper', 'POST', '/quality/incoming', { lotId: lot.lotId }, 201)
     const check = await incomingCheckOf(lot.lotId)
     expect(check).toMatchObject({ state: 'OPEN', overridable: true })
+    // The page opens the very inspection it waits for.
+    expect(check.inspection).toEqual({ id: expect.any(String), number: expect.any(String) })
+    expect(check.words).toContain(check.inspection.number)
     const current = async () => (await admin<{ code: string; version: number }>(`SELECT code, version FROM "Lot" WHERE id = $1`, [lot.lotId]))[0]!
     const override = { reason: 'Urgent cut for the sample run, inspected at the bench', codes: ['LOT_INCOMING_OPEN'] }
 

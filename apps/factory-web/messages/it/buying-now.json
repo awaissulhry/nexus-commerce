@@ -199,6 +199,13 @@
       "rea": "il numero del Registro Imprese (REA)",
       "shareCapital": "il capitale sociale",
       "currency": "la valuta"
+    },
+    "noSites": {
+      "title": "Nessuno stabilimento per cui ordinare",
+      "body": "Questa azienda non ha uno stabilimento che puoi vedere.",
+      "yet": "La tua fabbrica non ha ancora un indirizzo",
+      "yetBody": "La merce arriva in uno stabilimento. Aggiungi il primo, poi ordina.",
+      "add": "Aggiungi l’indirizzo della fabbrica…"
     }
   },
   "how": {

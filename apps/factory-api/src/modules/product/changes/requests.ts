@@ -9,11 +9,13 @@ import { REQUEST_TILE_STATUSES, REQUEST_TILES, requestEditRefusal, requestMoveRe
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { groupToday, type GroupToday } from '../../../core/today'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
 import { databaseRefusal, madeOf, may, NOTHING_MADE, officeOf, readRequestFor, refuse, REQUEST_COLUMNS, requestRowsOf, requestWall, type RequestData } from './store'
 import { changeAsks, requestBar, requestsSeen } from './bar' // N33
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
+import { serverClock } from '../../../core/time'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions' // B-SA-047
 
 /**
@@ -234,13 +236,13 @@ export async function moveRequest(caller: CommandCaller, changeRequestId: string
 }
 
 /** The where of a tile (and the other filters) over what the caller may see. */
-function requestWhere(caller: CommandCaller, query: RequestListQuery, tile: RequestTile, state = true): Prisma.ChangeRequestWhereInput {
+function requestWhere(caller: CommandCaller, query: RequestListQuery, tile: RequestTile, today: GroupToday, state = true): Prisma.ChangeRequestWhereInput {
   const context = officeOf(caller)
   const statuses: readonly ChangeRequestStatus[] = query.status ? REQUEST_TILE_STATUSES[tile].filter((status) => status === query.status) : REQUEST_TILE_STATUSES[tile]
   return {
     AND: [
       requestsSeen(actorOf(context)),
-      requestBar(changeAsks(actorOf(context), query.f, state)), // N33
+      requestBar(changeAsks(actorOf(context), query.f, state), today), // N33
       { status: { in: [...statuses] } },
       tile === 'ACCEPTED_FREE' ? { changeOrderId: null } : {},
       tile === 'MINE' ? { createdById: context.actorId } : {},
@@ -262,10 +264,11 @@ export async function listRequests(caller: CommandCaller, query: RequestListQuer
   const tile = query.tile ?? 'ALL'
   const limit = query.limit ?? LIST_LIMIT
   return caller.withClient(async (db) => {
-    const found = await db.changeRequest.findMany({ where: requestWhere(caller, query, tile), select: REQUEST_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
+    const today = await groupToday(db, serverClock.now())
+    const found = await db.changeRequest.findMany({ where: requestWhere(caller, query, tile, today), select: REQUEST_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const page = found.slice(0, limit)
     const rows = await requestRowsOf(db, tile === 'TO_TRIAGE' ? [...page].sort((a, b) => (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9)) : page)
-    const counts = Object.fromEntries(await Promise.all(REQUEST_TILES.map(async (each) => [each, await db.changeRequest.count({ where: requestWhere(caller, { ...query, status: undefined }, each, false) })] as const)))
+    const counts = Object.fromEntries(await Promise.all(REQUEST_TILES.map(async (each) => [each, await db.changeRequest.count({ where: requestWhere(caller, { ...query, status: undefined }, each, today, false) })] as const)))
     return { rows, counts: counts as Record<RequestTile, number>, complete: found.length <= limit }
   })
 }

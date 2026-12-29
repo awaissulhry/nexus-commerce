@@ -14,6 +14,7 @@
       "reorder": "Reorder {item}; use arrow keys"
     },
     "stepUp": {
+      "code": "Code from the e-mail",
       "codeHint": "The 6-digit code we sent you by e-mail."
     },
     "codeInput": {

@@ -63,5 +63,5 @@ export async function assertReadPrices(client: Client, at: CustomerAt, emails: r
   if (held.size === 0) return
   const contacts = await client.partyContact.findMany({ where: { partyId: at.partyId, status: 'ACTIVE', email: { in: [...held], mode: 'insensitive' } }, select: { name: true, email: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
   const who = [...held].map((email) => contacts.find((contact) => addressOf(contact.email!) === email)?.name ?? email).join(', ')
-  throw new DomainError('conflict', `The login of ${who} shows no prices, and this shows prices. Choose another person.`, [{ path: NO_PRICES_PATH, message: who }])
+  throw new DomainError('conflict', `The login of ${who} shows no prices, and this shows prices. Choose another person.`, [{ path: NO_PRICES_PATH, message: who }], { en: `The login of ${who} shows no prices, and this shows prices. Choose another person.`, it: `L’accesso di ${who} non mostra prezzi, e qui ci sono prezzi. Serve un’altra persona.` })
 }

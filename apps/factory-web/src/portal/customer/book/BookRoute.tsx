@@ -7,6 +7,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import { ORDER_LIFE_NS } from '../../../lib/order-cells/words'
 import { usePortalBand, usePortalFrame } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { AccountClosedView } from '../account/view/AccountClosedView'
 import { BOOK_NS } from './model'
 import { CustomerPage } from './CustomerPage'
@@ -46,7 +47,7 @@ function Closed() {
   const t = useT(BOOK_NS)
   const frame = usePortalFrame()
   usePortalBand({ title: t('title.customers'), back: { href: frame.prefix, label: t('state2.home') } })
-  return <AccountClosedView model={{ homeHref: frame.prefix, admins: (frame.access?.admins ?? []).map((admin) => admin.displayName), title: t('state2.closed') }} />
+  return <AccountClosedView model={{ ...closedHere(frame), title: t('state2.closed') }} />
 }
 
 function Waiting() {

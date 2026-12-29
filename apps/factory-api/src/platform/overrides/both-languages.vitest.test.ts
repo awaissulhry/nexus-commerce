@@ -16,7 +16,6 @@ const TREES = ['packages/factory-domain/src', 'apps/factory-api/src']
 const PAGE = 'the page says it in its own words, by the code'
 const PRESS = 'the press names the code itself: nobody reads a question here'
 const QUIET: Readonly<Record<string, string>> = {
-  'packages/factory-domain/src/invoicing/checks.ts': PAGE,
   'packages/factory-domain/src/receivables/reminders.ts': PAGE,
   'packages/factory-domain/src/sales/orders/order-stops.ts': PAGE,
   'apps/factory-api/src/modules/production/baskets/check-once.ts': PAGE,

@@ -1,7 +1,7 @@
 import { GUEST_ZIP, zipSafeName } from '../accounting/guest/files'
 import type { ApprovalKind } from '../approvals-out/kinds'
 import { APPROVAL_LIMITS } from '../approvals-out/rules'
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import type { BusinessDate } from '../core/time'
 import type { Words } from '../portal/tasks/kinds'
 import { customerNumberOf } from '../sales/customer-numbers' // fix-pr-5
@@ -67,11 +67,11 @@ export function approveRowCodeOf(errorCode: string): ApproveRowCode {
 export function approveManyProblems(body: { readonly typedName?: string | null | undefined; readonly items: readonly { readonly requestId: string }[] }): Issue[] {
   const issues: Issue[] = []
   const name = (body.typedName ?? '').trim()
-  if (name.length < APPROVAL_LIMITS.typedNameMin) issues.push({ path: 'body/typedName', message: 'Type your full name to sign the approvals.' })
-  else if (name.length > APPROVAL_LIMITS.typedName) issues.push({ path: 'body/typedName', message: `At most ${APPROVAL_LIMITS.typedName} characters.` })
+  if (name.length < APPROVAL_LIMITS.typedNameMin) issues.push({ path: 'body/typedName', ...inWords('Type your full name to sign the approvals.', 'Scrivete il vostro nome e cognome per firmare le approvazioni.') })
+  else if (name.length > APPROVAL_LIMITS.typedName) issues.push({ path: 'body/typedName', ...inWords(`At most ${APPROVAL_LIMITS.typedName} characters.`, `Al massimo ${APPROVAL_LIMITS.typedName} caratteri.`) })
   const seen = new Set<string>()
   body.items.forEach((item, index) => {
-    if (seen.has(item.requestId)) issues.push({ path: `body/items/${index}/requestId`, message: 'This request is named twice.' })
+    if (seen.has(item.requestId)) issues.push({ path: `body/items/${index}/requestId`, ...inWords('This request is named twice.', 'Questa richiesta c’è due volte.') })
     seen.add(item.requestId)
   })
   return issues

@@ -127,7 +127,7 @@ describe('report finished to stock (GAP-003, MES-011)', () => {
     const shipped = await refused('warehouse', 'POST', `/production/work-orders/${wo1()}/finished`, { cells: [{ cellId: cells().blk50, quantity: 1 }] }, 409)
     expect(shipped.message).toBe('BLK 50: 1 garment released, 0 in stock, 1 on shipments, so none is left to report. 1 asked.')
     const other = await refused('warehouse', 'POST', `/production/work-orders/${wo1()}/finished`, { cells: [{ cellId: cells().jacket, quantity: 1 }] }, 400)
-    expect(other.issues).toEqual([{ path: 'body/cells/0/cellId', message: 'Not a cell of this work order.' }])
+    expect(other.issues).toMatchObject([{ path: 'body/cells/0/cellId', message: 'Not a cell of this work order.' }])
     const place = await refused('warehouse', 'POST', `/production/work-orders/${wo1()}/finished`, { toLocationId: A.storeBin }, 400)
     expect(place).toMatchObject({ message: 'Not a finished-goods place of site A1.', issues: [{ path: 'body/toLocationId', message: expect.any(String) }] })
     expect(await admin(`SELECT 1 FROM "StockMove" WHERE reason = 'PRODUCTION_RECEIPT'`)).toEqual([])

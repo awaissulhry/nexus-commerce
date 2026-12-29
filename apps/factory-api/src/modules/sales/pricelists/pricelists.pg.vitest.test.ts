@@ -172,7 +172,7 @@ describe('the payment terms library (FIN-075)', () => {
   it('refuses a taken code, shares that do not total 100, and a person who may not keep the library', async () => {
     expect((await refused('finance', 'POST', '/sales/payment-terms', DEP10, 409)).message).toBe('The payment terms code DEP10 is taken.')
     const wrong = await refused('finance', 'POST', '/sales/payment-terms', { ...DEP10, code: 'X1', instalments: [{ sharePct: '30', from: 'ORDER', days: 0 }, { sharePct: '60', from: 'INVOICE', days: 30 }] }, 400)
-    expect(wrong.issues).toEqual([{ path: 'body/instalments', message: 'The shares total 90%: they must total 100%.' }])
+    expect(wrong.issues).toMatchObject([{ path: 'body/instalments', message: 'The shares total 90%: they must total 100%.' }])
     await refused('sales', 'POST', '/sales/payment-terms', { ...DEP10, code: 'X2' }, 403)
     // Terms of every company are kept only by a grant over every company.
     await refused('salesB', 'GET', `/sales/payment-terms/${terms.BB30FM.id}`, undefined, 404)
@@ -221,7 +221,7 @@ describe('price lists (SAL-165): a base list, a customer list over it, dated ver
     expect((await refused('owner', 'POST', `/sales/price-lists/${group.id}/versions/${draft.id}/activate`, { version: draft.version }, 409)).message).toBe('Version 1 has no prices yet: add styles before activating it.')
     const priced = await ok('owner', 'PUT', `/sales/price-lists/${group.id}/versions/${draft.id}/entries`, { version: draft.version, entries: [{ styleId: jacket, colourwayId: BLK, unitPrice: '400' }] })
     const past = await refused('owner', 'POST', `/sales/price-lists/${group.id}/versions/${draft.id}/activate`, { version: priced.version.version, validFrom: YESTERDAY }, 400)
-    expect(past.issues).toEqual([{ path: 'body/validFrom', message: `A version is activated from today (${TODAY}) or a later day, never back in time: quotes already priced keep their version.` }])
+    expect(past.issues).toMatchObject([{ path: 'body/validFrom', message: `A version is activated from today (${TODAY}) or a later day, never back in time: quotes already priced keep their version.` }])
     // A row without its price is refused, never taken as a removal; a stale version is a conflict.
     await refused('owner', 'PUT', `/sales/price-lists/${group.id}/versions/${draft.id}/entries`, { version: priced.version.version, entries: [{ styleId: jacket, colourwayId: BLK }] }, 400)
     await refused('owner', 'PUT', `/sales/price-lists/${group.id}/versions/${draft.id}/entries`, { version: 1, entries: [{ styleId: jacket, colourwayId: BLK, unitPrice: '1' }] }, 409)
@@ -254,7 +254,7 @@ describe("the customer's commercial terms (SAL-012)", () => {
     const before = (await ok('owner', 'GET', `/parties/${P1}/commercial-terms`)).terms
     expect(before).toMatchObject({ paymentTermsId: null, priceListId: null, invoiceTiming: 'PER_SHIPMENT', invoiceTypePreset: 'TD01', priceChain: [] })
     const notSales = await refused('sales', 'PATCH', `/parties/${P1}/commercial-terms`, { version: before.version, priceListId: lists.P1.id }, 400)
-    expect(notSales.issues).toEqual([{ path: 'body/priceListId', message: 'You may not give customers PL-P1: that needs the right to keep price lists.' }])
+    expect(notSales.issues).toMatchObject([{ path: 'body/priceListId', message: 'You may not give customers PL-P1: that needs the right to keep price lists.' }])
     await refused('sales', 'PATCH', `/parties/${P1}/commercial-terms`, { version: before.version, minimumOrderAmount: 100_000 }, 403)
     const after = (await ok('owner', 'PATCH', `/parties/${P1}/commercial-terms`, { version: before.version, paymentTermsId: terms.DEP10.id, priceListId: lists.P1.id, invoiceTiming: 'MONTHLY', incoterm: 'DAP', preferredCarrierCode: 'brt', minimumOrderAmount: 100_000 })).terms
     expect(after).toMatchObject({
@@ -647,7 +647,7 @@ describe('a customer\'s list with its "From" day (B-W2b-16: PartyPriceListAssign
     // B-CP-011: giving a list to customers is the Owner's (pricelists.manage); a Sales worker is refused.
     await refused('sales', 'POST', `/sales/price-lists/${lists.BASE.id}/customers`, { partyIds: [P1] }, 403)
     const again = await refused('owner', 'POST', `/sales/price-lists/${lists.BASE.id}/customers`, { partyIds: [P1] }, 409)
-    expect(again.issues).toEqual([{ path: 'body/validFrom', message: `SEED-C1 has had PL-P1 since ${TODAY}: a customer's list changes at most once a day (its history keeps one list per day). Give the new list from ${addDays(TODAY, 1)}.` }])
+    expect(again.issues).toMatchObject([{ path: 'body/validFrom', message: `SEED-C1 has had PL-P1 since ${TODAY}: a customer's list changes at most once a day (its history keeps one list per day). Give the new list from ${addDays(TODAY, 1)}.` }])
     expect((await refused('owner', 'POST', `/sales/price-lists/${lists.BASE.id}/customers`, { partyIds: [P1], validFrom: addDays(TODAY, 3) }, 400)).issues[0].path).toBe('body/validFrom')
   })
 

@@ -13,6 +13,7 @@ import type { PurchaseOrder } from '../../api'
 import { confirmableLines, confirmationHeld, type ConfirmationDraft, type DetailsDraft, type LineDraft, type OrderRecordActions, type OrderRecordModel } from '../../model'
 import { useSay } from './DailyDialogs'
 import { useDoubt } from '../../../../../lib/use-doubt'
+import { Doubt } from '../../../../../lib/doubt/Doubt'
 import { counted } from '@nexus/factory-domain/product/units/words'
 
 const dateLocale = (locale: string) => (locale === 'it' ? 'it-IT' : 'en-GB')
@@ -427,10 +428,13 @@ function Confirmation({ order, model, actions, draft }: { order: PurchaseOrder; 
               cells: [
                 String(line.seq),
                 `${line.item.code} ${line.item.name}${line.colour ? ` · ${line.colour.name}` : ''}`,
-                <span key="q" className="fw-by-qty">
-                  <Input size="sm" inputMode="decimal" value={given.quantity} onChange={(event) => setLine(line.id, { quantity: event.target.value })} aria-label={t('po.confirmOffice.quantityOf', { line: label })} />
-                  {t(`uom.${line.uom}`)}
-                </span>,
+                <div key="q">
+                  <span className="fw-by-qty">
+                    <Input size="sm" inputMode="decimal" value={given.quantity} onChange={(event) => setLine(line.id, { quantity: event.target.value })} aria-label={t('po.confirmOffice.quantityOf', { line: label })} />
+                    {t(`uom.${line.uom}`)}
+                  </span>
+                  <Doubt text={given.quantity} />
+                </div>,
                 <DateField key="d" value={given.date} onChange={(value) => setLine(line.id, { date: value })} locale={dateLocale(locale)} min={model.today} ariaLabel={t('po.confirmOffice.dateOf', { line: label })} />,
               ],
             }

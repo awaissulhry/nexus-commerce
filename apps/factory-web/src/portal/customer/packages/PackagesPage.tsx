@@ -10,6 +10,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalBand, usePortalFrame, usePortalUnsaved } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { AccountClosedView } from '../account/view/AccountClosedView'
 import { changePackage, fetchPackage, fetchPackages, fetchPieces, fetchPrice, sendPackage, type Pack, type PiecesRead, type Transport } from './api'
 import { addressOf, askOf, customersByOrder, draftFrom, EMPTY, hrefOf, isHidden, knownPlaces, NS, orderName, packageHref, packagesOpen, packName, pickedOf, pickRow, pickShare, readsPackages, refusalSaid, sendHeld, shownList, tickBox, type Draft, type ListAsk, type PageAddress, type Tab } from './model'
@@ -48,7 +49,7 @@ export function PackagesClosed() {
   usePortalBand({ title: t('title') })
   // Not opened by the factory: the customer's own Admin can not help, so nobody is sent to them.
   const open = packagesOpen(frame)
-  return <AccountClosedView model={{ homeHref: frame.prefix, admins: open ? (frame.access?.admins ?? []).map((admin) => admin.displayName) : [], title: t(open ? 'closed' : 'notOpen') }} />
+  return <AccountClosedView model={{ homeHref: frame.prefix, admins: open ? closedHere(frame).admins : [], title: t(open ? 'closed' : 'notOpen') }} />
 }
 
 function PackagesPage() {

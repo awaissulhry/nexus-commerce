@@ -8,6 +8,7 @@ import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { groupToday, zoneToSay } from '../../../core/today'
 import { smallAddresses } from '../images/small-pictures'
 import { systemView } from '../../production/scans/access'
 import { mayWrite } from '../materials/store'
@@ -15,6 +16,7 @@ import { mainPictures } from '../images/main-picture'
 import { contextOf, STYLE_SCOPE } from '../styles/store'
 import { mayReleaseOpen } from './release'
 import { WAITING_DESIGN } from './waiting'
+import { serverClock } from '../../../core/time'
 
 /**
  * GET /product/new-product?designId=&find= — what "A new product" shows, in one read: the products made already (the ones ordered last first,
@@ -30,14 +32,13 @@ const DESIGNS_MAX = 40
 /** Products weighed for the list and the guess. */
 const WEIGHED_MAX = 2000
 
-const dayOf = (date: Date): string => businessDate(date)
-
 export async function newProductOffer(caller: CommandCaller, query: { readonly designId?: string | undefined; readonly find?: string | undefined }) {
   const context = contextOf(caller)
   const actor = actorOf(context)
   const reach = scopeWhere(actor, PRODUCT_STYLES_VIEW, STYLE_SCOPE) as Prisma.StyleWhereInput
   const words = query.find?.trim() ?? ''
   return caller.withClient(async (db) => {
+    const today = await groupToday(db, serverClock.now())
     const columns = { id: true, code: true, name: true, companyId: true, productType: true, productTypeProfileId: true, productTypeProfile: { select: { name: true } }, brandPartyId: true, brandParty: { select: { legalName: true, tradeName: true } }, sizes: true, mtmAllowed: true, ppeCategory: true, createdAt: true } as const satisfies Prisma.StyleSelect
     const active = await db.style.findMany({ where: { AND: [reach, { status: 'ACTIVE' }] }, select: columns, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take: WEIGHED_MAX })
     // When each was ordered last, by anybody and by each customer: the newest order that names it.
@@ -103,7 +104,7 @@ export async function newProductOffer(caller: CommandCaller, query: { readonly d
     return {
       products: products.map((style) => ({
         ...face(style),
-        ordered: ordered.has(style.id) ? dayOf(ordered.get(style.id)!) : null,
+        ordered: ordered.has(style.id) ? businessDate(ordered.get(style.id)!, zoneToSay(today, style.companyId)) : null,
         sizes: [...style.sizes],
         madeToMeasure: style.mtmAllowed,
         colours: colours.filter((colour) => colour.styleId === style.id).map((colour) => colour.name),
@@ -111,7 +112,7 @@ export async function newProductOffer(caller: CommandCaller, query: { readonly d
         certificates: [...new Set(coverage.filter((row) => row.styleId === style.id).map((row) => row.certificate.number))],
         needsCertificate: style.ppeCategory === 'CATEGORY_II' || style.ppeCategory === 'CATEGORY_III',
       })),
-      designs: designs.map((style) => ({ ...face(style), order: style.salesOrderLines[0]?.order ?? null, madeOn: dayOf(style.createdAt), files: pictures.get(style.id) ?? 0 })),
+      designs: designs.map((style) => ({ ...face(style), order: style.salesOrderLines[0]?.order ?? null, madeOn: businessDate(style.createdAt, zoneToSay(today, style.companyId)), files: pictures.get(style.id) ?? 0 })),
       guess,
       may: { release: mayReleaseOpen(context, null) || active.some((style) => mayReleaseOpen(context, style.companyId)), certificate: active.some((style) => mayWrite(actor, CERTIFICATES_MANAGE, style.companyId)) },
     }

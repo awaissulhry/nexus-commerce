@@ -1,4 +1,4 @@
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { planAnswer, type AnswerMode, type LineAnswerInput } from '@nexus/factory-domain/purchasing/confirm/answer'
 import { STATUS_WORDS, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
@@ -64,10 +64,10 @@ export async function recordConfirmation(caller: CommandCaller, orderId: string,
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, PURCHASING_SEND)
   const byName = body.byName?.trim() ? body.byName.trim() : null
-  if (byName !== null && byName.length > MAX_NAME) throw new ValidationError('The name is too long.', [{ path: 'body/byName', message: `At most ${MAX_NAME} characters.` }])
+  if (byName !== null && byName.length > MAX_NAME) throw new ValidationError('The name is too long.', [{ path: 'body/byName', ...inWords(`At most ${MAX_NAME} characters.`, `Al massimo ${MAX_NAME} caratteri.`) }], 'Il nome è troppo lungo.')
   // The office records what the supplier said: as asked, or its own quantity or date (a cancel or a schedule comes first).
   const issues: Issue[] = (body.lines ?? []).flatMap((line, index) =>
-    line.answer === 'AS_ASKED' || line.answer === 'OTHER' ? [] : [{ path: `body/lines/${index}/answer`, message: 'The office records a line as asked, or with its own quantity or date: cancel a line the supplier cannot deliver, or give it its delivery schedule, first.' }],
+    line.answer === 'AS_ASKED' || line.answer === 'OTHER' ? [] : [{ path: `body/lines/${index}/answer`, ...inWords('The office records a line as asked, or with its own quantity or date: cancel a line the supplier cannot deliver, or give it its delivery schedule, first.', 'Qui una riga si registra come richiesta, o con la sua quantità o data. Se il fornitore non può consegnarla, annullala; se consegna in più volte, scrivi prima le sue consegne.') }],
   )
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   return onOrder(caller, order, { name: 'purchasing.confirmByOffice', idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {

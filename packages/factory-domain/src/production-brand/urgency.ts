@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import type { BusinessDate } from '../core/time'
 import type { Words } from '../portal/tasks/kinds'
 import type { CutStart } from '../sales/change-requests/rules'
@@ -46,7 +46,7 @@ export const URGENCY_BATCH_MAX = 50
 /** What an urgent quota as asked would break (paths under `at`). */
 export function urgentMaxProblems(value: unknown, at = 'body/productionUrgentMax'): Issue[] {
   if (typeof value === 'number' && Number.isInteger(value) && value >= URGENT_MAX.min && value <= URGENT_MAX.max) return []
-  return [{ path: at, message: `The urgent quota is a whole number from ${URGENT_MAX.min} to ${URGENT_MAX.max}.` }]
+  return [{ path: at, ...inWords(`The urgent quota is a whole number from ${URGENT_MAX.min} to ${URGENT_MAX.max}.`, `Gli ordini urgenti sono un numero intero da ${URGENT_MAX.min} a ${URGENT_MAX.max}.`) }]
 }
 
 /** One order of the customer's list, as the urgency rules read it (BrandOrderProduction beside its SalesOrder). */
@@ -177,18 +177,18 @@ export function markDecision(wanted: BrandUrgency, facts: MarkFacts): MarkDecisi
  */
 export function urgentOrderProblems(rows: readonly UrgencyRow[], input: { readonly partyId: string; readonly urgencyOn: boolean; readonly orderIds: readonly string[] }, at = 'body/orderIds'): Issue[] {
   const own = new Map(ownRows(rows, input.partyId).filter((row) => row.open).map((row) => [row.orderId, row]))
-  if (!input.urgencyOn) return [{ path: at, message: URGENCY_NOT_OPEN_WORDS.en }]
+  if (!input.urgencyOn) return [{ path: at, ...inWords(URGENCY_NOT_OPEN_WORDS.en, URGENCY_NOT_OPEN_WORDS.it) }]
   const issues: Issue[] = []
   const seen = new Set<string>()
   input.orderIds.forEach((orderId, index) => {
     const row = own.get(orderId)
-    if (seen.has(orderId)) issues.push({ path: `${at}/${index}`, message: 'This order is named twice.' })
-    else if (!row) issues.push({ path: `${at}/${index}`, message: 'Order not found.' })
-    else if (row.urgency !== 'URGENT') issues.push({ path: `${at}/${index}`, message: MARK_URGENT_FIRST_WORDS.en })
+    if (seen.has(orderId)) issues.push({ path: `${at}/${index}`, ...inWords('This order is named twice.', 'Questo ordine c’è due volte.') })
+    else if (!row) issues.push({ path: `${at}/${index}`, ...inWords('Order not found.', 'L’ordine non si trova.') })
+    else if (row.urgency !== 'URGENT') issues.push({ path: `${at}/${index}`, ...inWords(MARK_URGENT_FIRST_WORDS.en, MARK_URGENT_FIRST_WORDS.it) })
     seen.add(orderId)
   })
   const missing = [...own.values()].filter((row) => row.urgency === 'URGENT' && !seen.has(row.orderId))
-  if (missing.length > 0) issues.push({ path: at, message: 'Name every urgent order, in the order you want them.' })
+  if (missing.length > 0) issues.push({ path: at, ...inWords('Name every urgent order, in the order you want them.', 'Servono tutti gli ordini urgenti, nell’ordine in cui li volete.') })
   return issues
 }
 
@@ -302,8 +302,8 @@ export const URGENCY_LOCK_REASON_MAX = 500
 
 /** What a set-back's reason as written would break (the customer reads it beside "Set to Regular by us"). */
 export function lockReasonProblems(reason: unknown, at = 'body/reason'): Issue[] {
-  if (typeof reason !== 'string' || reason.trim() === '') return [{ path: at, message: 'Give the reason the customer reads.' }]
-  if (/[\r\n]/.test(reason)) return [{ path: at, message: 'The reason is one line.' }]
-  if (reason.trim().length > URGENCY_LOCK_REASON_MAX) return [{ path: at, message: `The reason is at most ${URGENCY_LOCK_REASON_MAX} characters.` }]
+  if (typeof reason !== 'string' || reason.trim() === '') return [{ path: at, ...inWords('Give the reason the customer reads.', 'Scrivi il motivo che il cliente legge.') }]
+  if (/[\r\n]/.test(reason)) return [{ path: at, ...inWords('The reason is one line.', 'Il motivo è una sola riga.') }]
+  if (reason.trim().length > URGENCY_LOCK_REASON_MAX) return [{ path: at, ...inWords(`The reason is at most ${URGENCY_LOCK_REASON_MAX} characters.`, `Il motivo ha al massimo ${URGENCY_LOCK_REASON_MAX} caratteri.`) }]
   return []
 }

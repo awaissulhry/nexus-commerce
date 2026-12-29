@@ -25,7 +25,7 @@ const toleranceOfLine = output({
   /** REASON: more than ordered only with the receiver's reason (W1); BLOCK: refused; APPROVAL: needs a yes (refused while no yes exists for a receipt). */
   whenBeyond: z.enum(['REASON', ...TOLERANCE_ACTIONS]),
   /** LINE: the line's own (a leather line's area tolerance); RULE: a delivery tolerance; NONE: exactly as ordered. */
-  source: z.enum(['LINE', 'RULE', 'NONE']),
+  source: z.enum(['LINE', 'RULE', 'LEATHER', 'NONE']),
   toleranceId: id().nullable(),
 })
 

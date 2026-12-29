@@ -1,14 +1,14 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { requirementSentence } from '@nexus/factory-domain/files/required/rules'
 import { NUMBER_FORMATS, type NumberFormat } from '@nexus/factory-domain/imports/cells'
 import { mapHeaders } from '@nexus/factory-domain/imports/headers'
-import { SHEET_TYPES, sheetTypeProblem } from '@nexus/factory-domain/imports/job'
+import { SHEET_TYPES, sheetWhyNot } from '@nexus/factory-domain/imports/job'
 import { parseRow } from '@nexus/factory-domain/imports/plan'
 import { importTemplate } from '@nexus/factory-domain/imports/templates'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
@@ -83,14 +83,14 @@ export function mayWrite(request: FastifyRequest, session: PortalSession): boole
 }
 
 function assertMayWrite(request: FastifyRequest, session: PortalSession): void {
-  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never announces a delivery for the supplier.')
-  if (!mayWrite(request, session)) throw new ForbiddenError('Your access lets you read your deliveries, not announce them: ask your admin for the right to upload.')
+  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never announces a delivery for the supplier.', 'Questa è solo un’anteprima del portale: non annuncia consegne per il fornitore.')
+  if (!mayWrite(request, session)) throw new ForbiddenError('Your access lets you read your deliveries, not announce them: ask your admin for the right to upload.', 'Il vostro accesso vi permette di leggere le vostre consegne, non di annunciarle: chiedete al vostro amministratore il permesso di caricare.')
 }
 
 /** The notice in the session's own scope (another party's is as unknown as a wrong id), of the portal's company. */
 async function heldNotice(db: Reader, session: PortalSession, noticeId: string): Promise<NoticeRow> {
   const notice = isUuid(noticeId) ? await readNotice(db, noticeId) : null
-  if (!notice || notice.companyId !== session.company.id) throw new NotFoundError('Ship notice not found.')
+  if (!notice || notice.companyId !== session.company.id) throw new NotFoundError('Ship notice not found.', 'L’avviso di spedizione non si trova.')
   return notice
 }
 
@@ -99,13 +99,15 @@ type HeldOrder = Prisma.PurchaseOrderGetPayload<{ select: typeof ORDER_SELECT }>
 
 async function heldOrder(db: Reader, session: PortalSession, orderId: string): Promise<HeldOrder> {
   const order = isUuid(orderId) ? await db.purchaseOrder.findFirst({ where: { id: orderId, companyId: session.company.id }, select: ORDER_SELECT }) : null
-  if (!order) throw new NotFoundError('Purchase order not found.')
+  if (!order) throw new NotFoundError('Purchase order not found.', 'L’ordine d’acquisto non si trova.')
   return order
 }
 
 function assertEditable(notice: Pick<NoticeRow, 'status' | 'number'>): void {
   if (!isEditableNotice(notice.status)) {
-    throw new InvalidStateError(notice.status === 'RECEIVED' ? `Ship notice ${notice.number} was received by our warehouse: it changes no more.` : `Ship notice ${notice.number ?? ''} was cancelled: announce the delivery again.`.replace('  ', ' '))
+    throw notice.status === 'RECEIVED'
+      ? new InvalidStateError(`Ship notice ${notice.number} was received by our warehouse: it changes no more.`, `Il nostro magazzino ha già ricevuto l’avviso ${notice.number}: non si cambia più.`)
+      : new InvalidStateError(`Ship notice ${notice.number ?? ''} was cancelled: announce the delivery again.`.replace('  ', ' '), `L’avviso ${notice.number ?? ''} è annullato: annunciate di nuovo la consegna.`.replace('  ', ' '))
   }
 }
 
@@ -355,7 +357,7 @@ export interface UpdateBody extends NoticeTerms {
 
 function linesIssues(lines: readonly LineInput[] | undefined, order: readonly OrderLineView[]): Issue[] {
   if (lines === undefined) return []
-  if (lines.length === 0) return [{ path: 'body/lines', message: 'Pick at least one line to ship.' }]
+  if (lines.length === 0) return [{ path: 'body/lines', ...inWords('Pick at least one line to ship.', 'Scegliete almeno una riga da spedire.') }]
   const open = new Set(order.filter((line) => !line.ended).map((line) => line.id))
   return lineProblems(lines, open)
 }
@@ -391,14 +393,14 @@ export async function createNotice(app: FastifyInstance, request: FastifyRequest
   const session = portalSessionOf(request)
   assertMayWrite(request, session)
   const order = await request.withClient((client) => heldOrder(client, session, body.purchaseOrderId))
-  if (!isShippableOrder(order.status)) throw new InvalidStateError(`Purchase order ${order.number} is not confirmed: confirm it first, then announce what you ship.`)
+  if (!isShippableOrder(order.status)) throw new InvalidStateError(`Purchase order ${order.number} is not confirmed: confirm it first, then announce what you ship.`, `L’ordine ${order.number} non è confermato: prima confermatelo, poi annunciate che cosa spedite.`)
   const lines = await system(request, session).withClient((client) => orderLinesOf(client, order.id, null))
   const issues = [...linesIssues(body.lines, lines), ...termsProblems(mergedTerms(termsOf({ supplierRef: null, ddtNumber: null, ddtDate: null, shipDate: null, expectedDate: null, carrier: null, trackingNumber: null, parcels: null, note: null } as NoticeRow), body))]
-  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some fields need a fix.', issues)
+  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some fields need a fix.', issues, issues.length === 1 ? undefined : 'Alcuni campi sono da correggere.')
   const person = personOf(session)
   const { result } = await commandOn(app, request, { name: 'purchasing.shipNoticeDraft', idempotencyKey, input: body }, async (tools) => {
     const current = await heldOrder(tools.tx, session, order.id)
-    if (!isShippableOrder(current.status)) throw new InvalidStateError(`Purchase order ${current.number} is not confirmed: confirm it first, then announce what you ship.`)
+    if (!isShippableOrder(current.status)) throw new InvalidStateError(`Purchase order ${current.number} is not confirmed: confirm it first, then announce what you ship.`, `L’ordine ${current.number} non è confermato: prima confermatelo, poi annunciate che cosa spedite.`)
     const id = newId()
     await tools.tx.shipNotice.create({
       data: { id, companyId: current.companyId, siteId: current.siteId, partyId: current.partyId, purchaseOrderId: current.id, ...(termColumns(body) as object), createdAt: tools.now, updatedAt: tools.now } as Prisma.ShipNoticeUncheckedCreateInput,
@@ -430,7 +432,7 @@ export async function updateNotice(app: FastifyInstance, request: FastifyRequest
     const merged = mergedTerms(termsOf(notice), body)
     issues.push(...sendProblems({ lines: body.lines?.length ?? 1, shipDate: merged.shipDate ?? null, expectedDate: merged.expectedDate ?? null }).filter((issue) => issue.path !== 'body/lines' || body.lines !== undefined))
   }
-  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some fields need a fix.', issues)
+  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some fields need a fix.', issues, issues.length === 1 ? undefined : 'Alcuni campi sono da correggere.')
   const person = personOf(session)
   await commandOn(app, request, { name: 'purchasing.shipNoticeChange', idempotencyKey, input: { noticeId, ...body }, record: { type: 'ShipNotice', id: notice.id, expectedVersion: body.version } }, async (tools) => {
     const current = await heldNotice(tools.tx, session, notice.id)
@@ -535,7 +537,7 @@ export async function setPackingList(app: FastifyInstance, request: FastifyReque
   assertMayWrite(request, session)
   const context = await packingContext(request, session, noticeId, now)
   const placed = placeHides(body.rows, context.leather)
-  if (placed.issues.length > 0) throw new ValidationError(placed.issues.length === 1 ? placed.issues[0]!.message : `${placed.issues.length} problems in the packing list: each is named at its row.`, placed.issues)
+  if (placed.issues.length > 0) throw new ValidationError(placed.issues.length === 1 ? placed.issues[0]!.message : `${placed.issues.length} problems in the packing list: each is named at its row.`, placed.issues, placed.issues.length === 1 ? undefined : `Nella distinta ci sono ${placed.issues.length} problemi: ognuno è scritto alla sua riga.`)
   await savePackingList(app, request, session, context.notice, body.version, placed.hides, 'HAND', idempotencyKey, { noticeId, ...body })
   return pageOf(request, session, noticeId, now)
 }
@@ -577,11 +579,11 @@ const contentTypeOf = (fileName: string): string => (/\.xlsx$/i.test(fileName) ?
 export async function readPackingSheet(app: FastifyInstance, request: FastifyRequest, noticeId: string, body: SheetBody, idempotencyKey: string | undefined, now: Date) {
   const session = portalSessionOf(request)
   assertMayWrite(request, session)
-  const typeProblem = sheetTypeProblem(contentTypeOf(body.fileName), body.fileName)
-  if (typeProblem) throw new ValidationError(typeProblem, [{ path: 'body/fileName', message: typeProblem }])
+  const typeProblem = sheetWhyNot(contentTypeOf(body.fileName), body.fileName)
+  if (typeProblem) throw new ValidationError(typeProblem.en, [{ path: 'body/fileName', ...inWords(typeProblem.en, typeProblem.it) }], typeProblem.it)
   const bytes = Buffer.from(body.content, 'base64')
-  if (bytes.length === 0) throw new ValidationError('The file is empty.', [{ path: 'body/content', message: 'The file is empty.' }])
-  if (bytes.length > SHEET_MAX_BYTES) throw new ValidationError(`The sheet is larger than ${Math.floor(SHEET_MAX_BYTES / 1024)} KB: split the delivery's list.`, [{ path: 'body/content', message: 'Too large.' }])
+  if (bytes.length === 0) throw new ValidationError('The file is empty.', [{ path: 'body/content', ...inWords('The file is empty.', 'Il file è vuoto.') }])
+  if (bytes.length > SHEET_MAX_BYTES) throw new ValidationError(`The sheet is larger than ${Math.floor(SHEET_MAX_BYTES / 1024)} KB: split the delivery's list.`, [{ path: 'body/content', ...inWords('Too large.', 'Troppo grande.') }], `Il file è più grande di ${Math.floor(SHEET_MAX_BYTES / 1024)} KB: dividete la distinta della consegna.`)
   const context = await packingContext(request, session, noticeId, now)
   let sheet
   try {
@@ -669,26 +671,26 @@ export async function sendNotice(app: FastifyInstance, request: FastifyRequest, 
   const session = portalSessionOf(request)
   assertMayWrite(request, session)
   const notice = await request.withClient((client) => heldNotice(client, session, noticeId))
-  if (notice.status !== 'DRAFT') throw new InvalidStateError(notice.status === 'SENT' ? `Ship notice ${notice.number} was sent already.` : 'Only a draft is sent.')
+  if (notice.status !== 'DRAFT') throw new InvalidStateError(notice.status === 'SENT' ? `Ship notice ${notice.number} was sent already.` : 'Only a draft is sent.', notice.status === 'SENT' ? `L’avviso ${notice.number} è già stato inviato.` : 'Si invia solo una bozza.')
   const person = personOf(session)
   const note = body.note === undefined ? notice.note : blankText(body.note)
-  if (note !== null && note.length > SHIP_NOTICE_LIMITS.note) throw new ValidationError(`At most ${SHIP_NOTICE_LIMITS.note} characters.`, [{ path: 'body/note', message: `At most ${SHIP_NOTICE_LIMITS.note} characters.` }])
+  if (note !== null && note.length > SHIP_NOTICE_LIMITS.note) throw new ValidationError(`At most ${SHIP_NOTICE_LIMITS.note} characters.`, [{ path: 'body/note', ...inWords(`At most ${SHIP_NOTICE_LIMITS.note} characters.`, `Al massimo ${SHIP_NOTICE_LIMITS.note} caratteri.`) }])
   const { result } = await commandOn(app, system(request, session), { name: 'purchasing.shipNoticeSend', idempotencyKey, input: { noticeId, ...body, by: person.id }, record: { type: 'ShipNotice', id: notice.id, expectedVersion: body.version } }, async (tools) => {
     const current = await readNotice(tools.tx, notice.id)
-    if (!current || current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Ship notice not found.')
-    if (current.status !== 'DRAFT') throw new InvalidStateError('Only a draft is sent.')
+    if (!current || current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Ship notice not found.', 'L’avviso di spedizione non si trova.')
+    if (current.status !== 'DRAFT') throw new InvalidStateError('Only a draft is sent.', 'Si invia solo una bozza.')
     const { lines, hides } = await readNoticeLines(tools.tx, current.id)
     const issues = sendProblems({ lines: lines.length, shipDate: dayOf(current.shipDate), expectedDate: dayOf(current.expectedDate) })
     const order = await orderLinesOf(tools.tx, current.purchaseOrderId, current.id)
     const orderRow = await tools.tx.purchaseOrder.findUnique({ where: { id: current.purchaseOrderId }, select: { number: true, status: true } })
-    if (!orderRow || !isShippableOrder(orderRow.status)) throw new InvalidStateError(`Purchase order ${orderRow?.number ?? ''} no longer takes goods: ask the buyer.`)
+    if (!orderRow || !isShippableOrder(orderRow.status)) throw new InvalidStateError(`Purchase order ${orderRow?.number ?? ''} no longer takes goods: ask the buyer.`, `L’ordine ${orderRow?.number ?? ''} non prende più merce: chiedete al nostro ufficio acquisti.`)
     const ended = lines.filter((line) => order.find((entry) => entry.id === line.purchaseOrderLineId)?.ended)
-    for (const line of ended) issues.push({ path: `body/lines/${line.seq}`, message: `Line ${line.seq}: the buyer ended this order line; take it off the notice.` })
+    for (const line of ended) issues.push({ path: `body/lines/${line.seq}`, ...inWords(`Line ${line.seq}: the buyer ended this order line; take it off the notice.`, `Riga ${line.seq}: abbiamo chiuso questa riga dell’ordine. Toglietela dall’avviso.`) })
     const today = await companyDay(tools.tx, current.companyId, tools.now)
     const check = checkOf(order, lines, hides, await crViEvidenceOf(tools.tx, current.id, current.partyId, today))
     const needNote = differencesNeedNote(check, note)
     if (needNote) issues.push(needNote)
-    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The notice cannot be sent yet: each problem is named.', issues)
+    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The notice cannot be sent yet: each problem is named.', issues, issues.length === 1 ? undefined : 'L’avviso non si può ancora inviare: ogni problema è scritto.')
     // The documents the move needs (B-W2b-177): a BLOCK refuses it in words, a WARN goes with the answer.
     const documents = await assertRequiredDocuments(tools, { recordType: 'ShipNotice', recordId: current.id, toStatus: 'SENT', companyId: current.companyId })
     const issued = await allocateNumber(tools, { companyId: current.companyId, kind: 'ASN' }, { type: 'ShipNotice', id: current.id, date: today })
@@ -733,12 +735,12 @@ export async function cancelNotice(app: FastifyInstance, request: FastifyRequest
   const notice = await request.withClient((client) => heldNotice(client, session, noticeId))
   assertEditable(notice)
   const reason = blankText(body.reason)
-  if (notice.status === 'SENT' && !reason) throw new ValidationError('Say why the delivery is cancelled: our dock reads it.', [{ path: 'body/reason', message: 'Required.' }])
-  if (reason && reason.length > SHIP_NOTICE_LIMITS.note) throw new ValidationError(`At most ${SHIP_NOTICE_LIMITS.note} characters.`, [{ path: 'body/reason', message: 'Too long.' }])
+  if (notice.status === 'SENT' && !reason) throw new ValidationError('Say why the delivery is cancelled: our dock reads it.', [{ path: 'body/reason', message: 'Required.' }], 'Scrivete perché annullate la consegna: la nostra banchina lo legge.')
+  if (reason && reason.length > SHIP_NOTICE_LIMITS.note) throw new ValidationError(`At most ${SHIP_NOTICE_LIMITS.note} characters.`, [{ path: 'body/reason', ...inWords('Too long.', 'Troppo lungo.') }], `Al massimo ${SHIP_NOTICE_LIMITS.note} caratteri.`)
   const person = personOf(session)
   const { result } = await commandOn(app, request, { name: 'purchasing.shipNoticeCancel', idempotencyKey, input: { noticeId, ...body }, ...(notice.status === 'SENT' ? { record: { type: 'ShipNotice', id: notice.id, expectedVersion: body.version } } : {}) }, async (tools) => {
     const current = await heldNotice(tools.tx, session, notice.id)
-    if (current.version !== body.version && current.status === 'DRAFT') throw new InvalidStateError('The draft changed since it was read: read it again.')
+    if (current.version !== body.version && current.status === 'DRAFT') throw new InvalidStateError('The draft changed since it was read: read it again.', 'La bozza è cambiata nel frattempo: rileggetela.')
     assertEditable(current)
     const audit = { recordType: 'ShipNotice', recordId: current.id, companyId: current.companyId, siteId: current.siteId }
     if (current.status === 'DRAFT') {

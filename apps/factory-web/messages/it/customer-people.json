@@ -202,7 +202,7 @@
   },
   "addresses": {
     "more": "Altro per Indirizzi",
-    "info": "Predefiniti: una nuova offerta e un nuovo ordine partono dall'indirizzo predefinito per le fatture e per le consegne. Le fatture elettroniche indicano la sede legale attiva più vecchia (altrimenti l'indirizzo predefinito per le fatture).",
+    "info": "Predefiniti: una nuova offerta e un nuovo ordine partono dall’indirizzo predefinito per le fatture e per le consegne. Una fattura dice la sede legale, la più vecchia attiva, e aspetta finché non c’è.",
     "infoCheck": "Un indirizzo che il cliente aggiunge nel portale attende il nostro controllo: non si usa per le consegne finché un collega che gestisce gli ordini non lo approva. Rifiutalo con le parole che il cliente legge.",
     "answer": {
       "none": "Ancora nessun indirizzo: le fatture indicano la sede legale; le consegne vanno all'indirizzo di consegna predefinito.",
@@ -222,6 +222,8 @@
     "defaultBillTo": "Predefinito per le fatture",
     "defaultShipTo": "Predefinito per le consegne",
     "einvoice": "Le fatture elettroniche usano questo indirizzo",
+    "askRegistered": "Manca ancora la sede legale: una fattura deve dirla, e aspetta fino ad allora.",
+    "isRegistered": "Questa è la sede legale",
     "otherRegistered": "Anche questa è una sede legale, ma le fatture elettroniche usano la più vecchia ({city}). Archivia quella non più giusta.",
     "nobodyAt": "Nessun referente sul posto",
     "showArchived": "Mostra gli indirizzi archiviati ({count})",

@@ -264,7 +264,7 @@ describe('a routing built through the API: cut, sew, finish, inspect (PRD-109, P
     ])
     expect((await refused('companyA', 'POST', url, { version, operations: [{ operationId: CUT, standardMinutes: '1.1234567' }] }, 400)).code).toBe('validation_failed')
     const steps = (await getRouting(jacket2, draft2)).steps.map((step: Json) => step.id)
-    expect((await refused('companyA', 'PUT', `${routingUrl(jacket2, draft2)}/order`, { version, stepIds: [steps[1], steps[0], steps[2]] }, 400)).issues).toEqual([{ path: 'body/stepIds', message: 'Name every step of the routing once: 1 missing.' }])
+    expect((await refused('companyA', 'PUT', `${routingUrl(jacket2, draft2)}/order`, { version, stepIds: [steps[1], steps[0], steps[2]] }, 400)).issues).toMatchObject([{ path: 'body/stepIds', message: 'Name every step of the routing once: 1 missing.' }])
     expect(await refused('companyA', 'PATCH', `${url}/${steps[0]}`, { version: version - 1, standardMinutes: '15' }, 409)).toMatchObject({ code: 'conflict', issues: [{ path: 'version', message: `The current version is ${version}.` }] })
     expect((await refused('companyA', 'PATCH', `${url}/${newId()}`, { version, standardMinutes: '15' }, 404)).message).toBe('Routing step not found.')
     // Nothing of it was written.
@@ -613,7 +613,7 @@ describe('B-W2b-88: steps side by side and the operation a BOM line names', () =
     expect(line.routingStep).toEqual({ seq: 30, code: 'RT-FIN-EDGE', name: 'Edge paint and finish' })
     expect((await historyOf('BomLine', line.id))[0]).toMatchObject({ after: { routingSeq: 30 } })
     const wrong = await refused('companyA', 'PATCH', `${bomUrl()}/lines/${line.id}`, { version: bom.revision.version, routingSeq: 35 }, 400)
-    expect(wrong.issues).toEqual([{ path: 'body/routingSeq', message: "Step 35 is not in this version's routing: choose one of its steps (10, 20, 30, 40)." }])
+    expect(wrong.issues).toMatchObject([{ path: 'body/routingSeq', message: "Step 35 is not in this version's routing: choose one of its steps (10, 20, 30, 40)." }])
     // The finishing step moves to 20: its line goes with it (the key's ON UPDATE CASCADE); then back.
     await reorder([ids.cut, ids.fin, ids.sew, ids.qc])
     expect((await ok('companyA', 'GET', bomUrl())).bom.lines[0].routingStep).toMatchObject({ seq: 20, code: 'RT-FIN-EDGE' })

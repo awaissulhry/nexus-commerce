@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -28,10 +28,10 @@ export async function showFiles(caller: CommandCaller, context: OfficeContext, i
   const show: { readonly file: OfficeRow; readonly visibility: string[] }[] = []
   for (const [index, fileId] of input.fileIds.entries()) {
     const file = await readOfficeReached(caller, fileId)
-    if (file.recordType !== record.type || file.recordId !== record.id || file.status !== 'AVAILABLE') throw new ValidationError('A picture is no longer a file of this order.', [{ path: `body/attachments/${index}`, message: 'This picture is no longer a file of this order.' }])
+    if (file.recordType !== record.type || file.recordId !== record.id || file.status !== 'AVAILABLE') throw new ValidationError('A picture is no longer a file of this order.', [{ path: `body/attachments/${index}`, ...inWords('This picture is no longer a file of this order.', 'Questa immagine non è più tra i file di questo ordine.') }], 'Un’immagine non è più tra i file di questo ordine.')
     if ((file.visibility.includes('PARTNER') && file.partyId === partyId) || !only(file)) continue
     const sharing = await withRecordParty(caller, file, { visibility: normaliseVisibility([...file.visibility, 'PARTNER']), companyId: file.companyId, floorSiteId: file.floorSiteId, partyId }, 'body')
-    if (sharing.partyId !== partyId) throw new ValidationError('A picture is not this customer’s.', [{ path: `body/attachments/${index}`, message: 'This picture is not of this customer.' }])
+    if (sharing.partyId !== partyId) throw new ValidationError('A picture is not this customer’s.', [{ path: `body/attachments/${index}`, ...inWords('This picture is not of this customer.', 'Questa immagine non è di questo cliente.') }], 'Un’immagine non è di questo cliente.')
     show.push({ file, visibility: [...sharing.visibility] })
   }
   if (show.length === 0) return
@@ -47,7 +47,7 @@ export async function showFiles(caller: CommandCaller, context: OfficeContext, i
   await command(caller, { name: 'threads.designerPass.show', input: { shownFor: input.shownFor, fileIds: show.map(({ file }) => file.id) } }, async (tools) => {
     for (const { file, visibility } of show) {
       const moved = await tools.tx.storedFile.updateMany({ where: { id: file.id, version: file.version, status: 'AVAILABLE' }, data: { visibility: visibility as OfficeRow['visibility'], partyId, version: { increment: 1 }, updatedAt: tools.now } })
-      if (moved.count === 0) throw new ConflictError('A picture changed meanwhile. Read it again.')
+      if (moved.count === 0) throw new ConflictError('A picture changed meanwhile. Read it again.', 'Un’immagine è cambiata nel frattempo: va riletta.')
       tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, partyId: file.partyId }, after: { visibility, partyId, shownFor: input.shownFor, ...(input.sameFileOk ? { sameFileOk: true } : {}) } })
       tools.emit({ type: 'file.visibility_changed', subject: file.id, companyId: file.companyId, payload: { fileId: file.id, recordType: file.recordType, recordId: file.recordId, audiences: visibility, partyId: await fileLivePartyId(tools.tx, context.tenantId, file) } })
     }

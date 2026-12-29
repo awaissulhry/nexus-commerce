@@ -366,7 +366,7 @@ describe('one customer per work order (B-PR-01)', () => {
     const theirs = await salesOrder({ '54': 1 }, seedDay('2026-12-10'), A.other)
     const both = await refused('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: mine.lineId }, { salesOrderLineId: theirs.lineId }], siteId: A.site }, 400)
     expect(both.message).toBe(ONE_CUSTOMER_WORDS.en)
-    expect(both.issues).toEqual([{ path: 'body/lines/1', message: ONE_CUSTOMER_WORDS.en }])
+    expect(both.issues).toMatchObject([{ path: 'body/lines/1', message: ONE_CUSTOMER_WORDS.en }])
     expect(JSON.stringify(both)).not.toMatch(new RegExp(`${A.brand}|${A.other}|SEED-C`))
     expect(await admin(`SELECT count(*)::int AS n FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1`, [theirs.lineId])).toEqual([{ n: 0 }])
     const made = (await ok('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: mine.lineId }], siteId: A.site }, 201)).workOrder

@@ -15,6 +15,9 @@ import { drillsOf } from './drills'
 import { scanningOn } from '../../files/scan/service'
 import { storeSpace, type StoreSpace } from '../../files/space'
 import { isOwnServer } from '../../local/own-server'
+import { readBackupNote, readUpdateNote } from '../../local/server-notes'
+import { updateStateOf } from '@nexus/factory-domain/integration-health/server-update'
+import { backupStateOf, type BackupState } from '@nexus/factory-domain/integration-health/backup'
 import { scheduledStatus } from '../jobs/jobs'
 
 /**
@@ -22,7 +25,7 @@ import { scheduledStatus } from '../jobs/jobs'
  * see for itself, never assumed:
  *
  *   status      api and database (this answer reached both), background jobs (the tenant's outbox: waiting, the oldest
- *               one's age, failed for good), scheduled jobs and backups (not watched by Nexus yet: said so, never "ok"),
+ *               one's age, failed for good), scheduled jobs (their runs), backups (the note of an own server's script; none: said so, never "ok"),
  *               files (the tenant's file store and its mode; quarantined files of the last 30 days), the room on the server's own disk, the restore drill
  *   signIn      the fixed rules (passwords, lockout, sessions, the step-up's life) and, for a reader with roles.view, how
  *               many office roles ask for two-factor and how many of their holders have none yet
@@ -46,6 +49,9 @@ const line = (part: StatusLine['part'], state: StatusLine['state'], facts: Parti
   of: facts.of ?? null,
   mode: facts.mode ?? null,
 })
+
+/** A copy on this machine alone wants a second place; it is no failure. */
+const BACKUP_LINE: Readonly<Record<BackupState, StatusLine['state']>> = { ok: 'ok', here_only: 'warning', copy_late: 'failing', late: 'failing', damaged: 'failing' }
 
 export function drillLine(status: DrillStatus): StatusLine {
   const state: StatusLine['state'] = status.state === 'ok' ? 'ok' : status.state === 'due_soon' ? 'warning' : status.state === 'none' ? 'needs' : 'failing'
@@ -84,6 +90,9 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
   return request.withClient(async (client) => {
     const { drills, status: drill } = await drillsOf(client, now, 10)
     const jobs = await jobsLine(client, now)
+    const note = await readBackupNote()
+    const auto = await readUpdateNote()
+    const update = auto ? { state: updateStateOf(auto, now), build: auto.build, runsSince: auto.runsSince ? toUtcIso(auto.runsSince) : null, wanted: auto.trouble?.build ?? null, free: auto.trouble?.free ?? null, need: auto.trouble?.need ?? null } : null
     const scheduled = await scheduledStatus(client, now)
     const stores = await client.integrationAccount.findMany({ where: { provider: 'R2', status: { not: 'DISABLED' } }, select: { mode: true, status: true } })
     const quarantined = await quarantinedSince(client, now)
@@ -107,6 +116,8 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
       asOf: toUtcIso(now),
       server: isOwnServer() ? ('own' as const) : null,
       status: [
+        // Nexus runs, only not its newest version: a look, no failure. HELP and CUT want a person.
+        ...(update ? [line('version', update.state === 'ok' || update.state === 'off' ? 'ok' : update.state === 'HELP' || update.state === 'CUT' ? 'failing' : 'warning', { at: update.runsSince })] : []),
         line('api', 'ok', { at: toUtcIso(now) }),
         line('database', 'ok', { at: toUtcIso(now) }),
         jobs,
@@ -114,8 +125,8 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
         line('scheduled', scheduled.state, { count: scheduled.count }),
         files,
         ...spaceLine(await storeSpace()),
-        // The database provider's point-in-time recovery and the second EU copy (B-W0-32, GATE-SPEND) are not readable here.
-        line('backups', 'unknown'),
+        // On an own server the script's note (platform/local/server-notes.ts); a database provider's recovery is not readable here.
+        note ? line('backups', BACKUP_LINE[backupStateOf(note, now)], { at: note.finishedAt ? toUtcIso(note.finishedAt) : null, count: note.copies }) : line('backups', 'unknown'),
         drillLine(drill),
       ],
       signIn: {
@@ -125,7 +136,13 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
         sessions: { idleHours: rules.officeIdleMinutes / 60, absoluteDays: rules.officeLongestHours / 24, stepUpMinutes: STEP_UP_VALID_MS / 60_000 },
         twoFactor,
       },
-      backups: { drill, drills, canRecord: holds(actor, 'security.drills.record') },
+      update,
+      backups: {
+        drill,
+        drills,
+        canRecord: holds(actor, 'security.drills.record'),
+        last: note ? { state: backupStateOf(note, now), finishedAt: note.finishedAt ? toUtcIso(note.finishedAt) : null, bytes: note.bytes, copies: note.copies, copiesDone: note.copiesDone, copiedAt: note.copiedAt ? toUtcIso(note.copiedAt) : null } : null,
+      },
       protection: [
         { fact: 'inTransit' as const, state: 'on' as const, count: null },
         { fact: 'atRest' as const, state: 'provider' as const, count: null },

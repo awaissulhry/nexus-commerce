@@ -1107,6 +1107,8 @@ button.fw-bk-stepbar:focus-visible {
   min-width: 0;
 }
 .fw-bk-undo-what > .fw-bk-code {
+  /* Beside its picture in a right-to-left page too: the number runs from the left, its box does not. */
+  justify-self: start;
   font-size: var(--nds-density-font-label);
 }
 .fw-bk-undo-way {

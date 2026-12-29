@@ -56,8 +56,8 @@ export async function portalBank(request: FastifyRequest) {
 /** POST /portal/supplier-bank (portal.supplierBank.propose + a fresh step-up). */
 export async function portalProposeBank(app: FastifyInstance, request: FastifyRequest, body: ProposeBody, idempotencyKey: string | undefined) {
   const session = portalSessionOf(request)
-  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never proposes bank details for the supplier.')
-  if (!mayPropose(request, session)) throw new ForbiddenError('Your access lets you see your bank details, not change them: ask your admin.')
+  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never proposes bank details for the supplier.', 'Questa è solo un’anteprima del portale: non propone coordinate bancarie per il fornitore.')
+  if (!mayPropose(request, session)) throw new ForbiddenError('Your access lets you see your bank details, not change them: ask your admin.', 'Il vostro accesso vi permette di vedere le vostre coordinate bancarie, non di cambiarle: chiedete al vostro amministratore.')
   const plan = planProposal(body)
   if (!plan.ok) throw new ValidationError(plan.issues[0]!.message, plan.issues)
   requirePortalStepUp(app, request)

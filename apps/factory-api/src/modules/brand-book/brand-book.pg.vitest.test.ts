@@ -158,7 +158,7 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
     ] as const) {
       const closed = await call(browsers.buyer, method, url, method === 'POST' ? { name: 'Nobody yet' } : undefined)
       expect(closed.status, url).toBe(409)
-      expect(closed.body.error.issues).toEqual([{ path: 'refusal/BOOK_NOT_ACCEPTED', message: BOOK_WORDS.agreementNeeded.en }])
+      expect(closed.body.error.issues).toMatchObject([{ path: 'refusal/BOOK_NOT_ACCEPTED', message: BOOK_WORDS.agreementNeeded.en }])
     }
     // owr-b-84: the order page's read answers the STATE on every load, never 409 — shut, nothing of the book read (any order id).
     const shut = await ok(browsers.buyer, 'GET', `/portal/brand-book/for-order?salesOrderId=${newId()}`)
@@ -388,7 +388,7 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
       expect(await ok(browsers.other, 'GET', '/portal/brand-book/agreement')).toMatchObject({ accepted: false, ready: false, mayAccept: false })
       const refused = await call(browsers.other, 'POST', '/portal/brand-book/agreement', { textVersion: BOOK_AGREEMENT.textVersion })
       expect(refused.status).toBe(409)
-      expect(refused.body.error.issues).toEqual([{ path: 'refusal/TEXT_NOT_READY', message: BOOK_WORDS.agreementNotReady.en }])
+      expect(refused.body.error.issues).toMatchObject([{ path: 'refusal/TEXT_NOT_READY', message: BOOK_WORDS.agreementNotReady.en }])
       expect((await call(browsers.other, 'GET', '/portal/brand-book')).body.error.issues[0].path).toBe('refusal/BOOK_NOT_ACCEPTED')
     } finally {
       process.env.FACTORY_ENV = was

@@ -12,12 +12,14 @@ import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { dayAt, money } from '../../../_shared/buying/model'
+import { noSiteYet } from '../../../_shared/no-site-yet'
 import { companyNeedHref } from '../../../warehouse/pack-window/company-needs'
 import type { OrderThing } from '../api'
 import type { OrderWindowState } from '../order/use-order-window'
 import { badPrice, lineSum, orderHeld, orderSum, pricesFrom, supplierReads, typedQuantity, withoutPrice, type OrderDraft, type WindowLine } from '../model'
 import { useBuyingWords } from '../words'
 import { NewSupplier } from './NewSupplier'
+import { Doubt } from '../../../../lib/doubt/Doubt'
 import '../buying-now.css'
 
 export interface OrderWindowModel extends OrderWindowState {
@@ -28,6 +30,9 @@ export interface OrderWindowModel extends OrderWindowState {
   readonly maySend: boolean
   /** The person writes down new suppliers. */
   readonly mayAddSupplier: boolean
+  /** May make the first plant, where the company has none. */
+  readonly mayAddSite?: boolean
+  readonly companyId?: string | null
   /** The person types our own company's data. */
   readonly mayWriteCompany: boolean
 }
@@ -171,11 +176,13 @@ function Lines({ model, currency, actions }: { readonly model: OrderWindowModel;
                     <Input size="sm" inputMode="decimal" disabled={locked} aria-label={t('window.howManyOf', { thing: line.item.name })} aria-invalid={typedQuantity(line.quantity) === null} value={line.quantity} onChange={(event) => set(line.key, { quantity: event.target.value })} />
                     <span className="fw-bn-hint">{t(`uom.${line.uom}`)}</span>
                   </span>
+                  <Doubt text={line.quantity} />
                 </td>
                 {seesCost ? (
                   <>
                     <td className="fw-bn-num" data-label={t('col.price')}>
                       <Input size="sm" inputMode="decimal" disabled={locked} suffix={currency === 'EUR' ? '€' : currency} aria-label={t('window.priceOf', { thing: line.item.name })} aria-invalid={badPrice(line)} placeholder={t('window.asAgreed')} value={line.price} onChange={(event) => set(line.key, { price: event.target.value })} />
+                      <Doubt text={line.price} />
                     </td>
                     <td className="fw-bn-num" data-label={t('col.sum')}>
                       {sum === null ? '–' : money(sum, currency, locale)}
@@ -276,6 +283,8 @@ function Ways({ model, actions }: { readonly model: OrderWindowModel; readonly a
 function PickSupplier({ model, actions }: { readonly model: OrderWindowModel; readonly actions: OrderWindowActions }) {
   const t = useBuyingWords()
   const pick = model.pick!
+  // Goods come to a plant: without one there is nothing to order for, and the window leads to the first.
+  const noSite = pick.read && pick.sites.length === 0 ? noSiteYet(model.prefix, model.mayAddSite, t, 'window', model.companyId) : null
   return (
     <WindowShell
       open
@@ -294,6 +303,14 @@ function PickSupplier({ model, actions }: { readonly model: OrderWindowModel; re
     >
       <div className="fw-bn-stack">
         {model.facts.status === 'error' ? <Banner tone="danger" title={t('window.readFailed')} /> : null}
+        {noSite ? (
+          <Banner tone="warning" title={noSite.title}>
+            <div className="fw-bn-stack">
+              {noSite.description}
+              {noSite.action ? <span>{noSite.action}</span> : null}
+            </div>
+          </Banner>
+        ) : null}
         {pick.sites.length > 1 ? (
           <Field label={t('window.site')}>
             <Select value={pick.siteId} onChange={(event) => actions.onSite(event.target.value)}>
@@ -311,7 +328,7 @@ function PickSupplier({ model, actions }: { readonly model: OrderWindowModel; re
         <ul className="fw-bn-picks">
           {pick.found.map((supplier) => (
             <li key={supplier.id}>
-              <Button block heldReason={pick.siteId === '' ? t('window.reading') : null} onClick={() => actions.onSupplier(supplier.id)}>
+              <Button block heldReason={pick.siteId !== '' ? null : noSite ? noSite.title : t('window.reading')} onClick={() => actions.onSupplier(supplier.id)}>
                 {supplier.tradeName ?? supplier.legalName}
               </Button>
             </li>

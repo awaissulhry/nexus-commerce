@@ -379,3 +379,18 @@ describe('owr-s5-ov-c4 — Ready to ship anyway (C42)', () => {
     for (const row of logged) expect(row.after.overridden).toEqual({ codes: ['PACK_FIRST'], reason: OVERRIDE.reason })
   })
 })
+
+describe('a site that writes only the station on a record of work', () => {
+  it('a person\'s own phone, which has none, records nothing and is told why by its code, in both languages', async () => {
+    const rows = await moveRows()
+    await admin('UPDATE "ProductionSettings" SET "scanSubject" = \'STATION\' WHERE id = $1', [A.siteA1])
+    try {
+      const refused = await call('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle1], toOperationId: A.sew, kind: 'TAKEN_HERE', clientEventId: clientId() })
+      expect(refused.statusCode, refused.body).toBe(409)
+      expect(refused.json().error).toMatchObject({ code: 'invalid_state', issues: [{ path: 'refusal/DEVICE_NO_STATION', words: { en: expect.stringMatching(/no station/), it: expect.stringMatching(/postazione/) } }] })
+      expect(await moveRows()).toBe(rows)
+    } finally {
+      await admin('UPDATE "ProductionSettings" SET "scanSubject" = \'WORKER\' WHERE id = $1', [A.siteA1])
+    }
+  })
+})

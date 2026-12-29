@@ -29,6 +29,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
 import { useLocale, useT } from '../../i18n/provider'
+import { typedShown } from '../../i18n/typed-decimal'
 import { formatNumber, formatTime } from '../../i18n/format'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import { useOneStop } from '../../one-stop/one-stop'
@@ -553,7 +554,8 @@ function Sheet(props: PricesSheetProps) {
           if (!row || row.kind !== 'C' || !row.line) return ''
           const typed = typedRef.current.get(`${row.key}|${id}`)
           if (typed !== undefined) return typed
-          return saysOf(row, id)
+          // As it is typed in: with the reader's own mark ("540,5" in Italian), as the page writes the price in this very cell.
+          return typedShown(saysOf(row, id), locale)
         },
         editable: (params) => editableOf(params.data),
         cellEditor: 'agTextCellEditor',
@@ -594,7 +596,7 @@ function Sheet(props: PricesSheetProps) {
     // door's rights and in-place acts when a row draws (the context's change redraws the cells), so they do not rebuild the columns.
     return [...bands, actColumnOf(() => ({ t, door, acts: propsRef.current.acts, hrefOf: propsRef.current.hrefOf, onRowAct: propsRef.current.onRowAct }))]
     // `hiddenKey` stands for `hidden` (a new Set when a box changes).
-  }, [columns, door, t, hiddenKey])
+  }, [columns, door, t, locale, hiddenKey])
 
   const rowSelection = useMemo(
     () =>
