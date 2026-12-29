@@ -42,7 +42,7 @@ describe('a record thread as the partner sees it (B-W2b-168; COL-059, COL-060)',
   it('needs text or a file, within the limits', () => {
     expect(postProblems({ bodyText: 'When does it ship?', attachments: [] })).toEqual([])
     expect(postProblems({ bodyText: '', attachments: ['f'] })).toEqual([])
-    expect(postProblems({ bodyText: '', attachments: [] })).toEqual([{ path: 'body/body', message: 'Write something, or attach a file.' }])
+    expect(postProblems({ bodyText: '', attachments: [] })).toMatchObject([{ path: 'body/body', message: 'Write something, or attach a file.' }])
     expect(postProblems({ bodyText: 'x'.repeat(MAX_BODY_LENGTH + 1), attachments: [] })[0]?.path).toBe('body/body')
     expect(postProblems({ bodyText: 'x', attachments: Array.from({ length: MAX_ATTACHMENTS + 1 }, (_, i) => `f${i}`) })[0]?.path).toBe('body/attachments')
   })

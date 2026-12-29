@@ -1,3 +1,4 @@
+import type { BothWords } from '../core/errors'
 /**
  * A long form's draft kept with us (design links.frame "Finish later": "Long forms (measurements, questionnaire, claim)
  * keep a draft with the sender, never on the device"; links-depth.prisma LinkDraft). Only a MEASUREMENTS, CLAIM or
@@ -36,6 +37,11 @@ export function draftData(linkId: string, opened: string): Record<string, unknow
 }
 
 /** The envelope's size problem, or null. */
-export function draftSizeProblem(envelope: string): string | null {
-  return Buffer.byteLength(envelope, 'utf8') > DRAFT_MAX_BYTES ? `The draft is too large to keep (at most ${Math.floor(DRAFT_MAX_BYTES / 1024)} KiB). Send the form, or leave out the photos.` : null
+export function draftWhyNot(envelope: string): BothWords | null {
+  if (Buffer.byteLength(envelope, 'utf8') <= DRAFT_MAX_BYTES) return null
+  const most = Math.floor(DRAFT_MAX_BYTES / 1024)
+  return { en: `The draft is too large to keep (at most ${most} KiB). Send the form, or leave out the photos.`, it: `La bozza è troppo grande da conservare (al massimo ${most} KB). Mandate il modulo, oppure togliete le foto.` }
 }
+
+/** The same in English, for the record. */
+export const draftSizeProblem = (envelope: string): string | null => draftWhyNot(envelope)?.en ?? null

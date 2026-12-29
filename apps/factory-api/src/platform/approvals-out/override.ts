@@ -124,7 +124,7 @@ async function readsItsMoney(request: FastifyRequest, actor: Actor, row: OfficeR
 
 /** Before anything: a request already waiting for a second person, or changed since the page read it. */
 async function notWaiting(request: FastifyRequest, row: OfficeRow, version: number): Promise<void> {
-  if (row.version !== version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`)
+  if (row.version !== version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: va riletta.')
   if (await request.withClient((client) => pendingOverrideOf(client, row.id))) refuse({ code: 'PENDING', message: PENDING_WORDS })
 }
 
@@ -186,7 +186,7 @@ export async function decideForParty(request: FastifyRequest, requestId: string,
   // owr-buildc-ns9f: the customer's mail or PDF, when one is picked.
   const evidenceWords = await request.withClient((client) => evidenceProblem(client, actor, row.id, body.evidenceFileId))
   if (evidenceWords) problems.push({ path: 'body/evidenceFileId', message: evidenceWords })
-  if (problems.length > 0) throw fail(problems, 'The decision is not complete.')
+  if (problems.length > 0) throw fail(problems, 'The decision is not complete.', 'La decisione non è completa.')
   await notWaiting(request, row, body.version)
   // The record moved on (a newer revision, decided meanwhile): said in words before anything is asked or written.
   const held = await request.withClient((client) => officeHeldOf(client, row))
@@ -226,7 +226,7 @@ export async function reverseAnswer(request: FastifyRequest, requestId: string, 
   if (refusal) refuse(refusal)
   await readsItsMoney(request, actor, row)
   const problems = reverseProblems({ kind, status, reversedAt: row.reversedAt }, body.reason)
-  if (problems.length > 0) throw fail(problems, 'Say why the answer is put back.')
+  if (problems.length > 0) throw fail(problems, 'Say why the answer is put back.', 'Di’ perché la risposta torna indietro.')
   await notWaiting(request, row, body.version)
   // What it would do to the record, or why it cannot be put back any more (a cut, a counter carried out, the record keeps it).
   const check = await request.withClient((client) => reverseCheckOf(client, adapter, row))

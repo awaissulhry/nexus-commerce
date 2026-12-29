@@ -109,6 +109,8 @@ export interface PersonDraft {
   readonly language: 'it' | 'en'
   /** The last day (YYYY-MM-DD); '': no end. */
   readonly until: string
+  /** Our orders go to this address too (asked only while nobody of a supplier gets them). */
+  readonly getsOrders?: boolean
 }
 
 /** Which window is open, and for whom. */
@@ -132,6 +134,11 @@ export function rolesFor(brand: Pick<LoginBrand, 'kinds'>): string[] {
 }
 export const kindOfRole = (roleKey: string): PartnerKind | null => partnerTemplateOf(roleKey)?.kind ?? null
 export const capabilitiesOf = (roleKey: string): { readonly allowed: readonly Capability[]; readonly byDefault: readonly Capability[] } => partnerTemplateOf(roleKey)?.capabilities ?? { allowed: [], byDefault: [] }
+/** Who answers our orders at a supplier or a workshop: its admin, and who has the role for orders or jobs. */
+const ANSWERS_ORDERS = ['supplier-admin', 'supplier-orders', 'subcontractor-admin', 'subcontractor-jobs']
+/** The window asks whether our orders go to this person too: nobody of theirs gets them yet, and this role answers them. */
+export const asksOrders = (open: LoginWindow, roleKey: string): boolean => open.kind === 'invite' && open.brand.nobodyGetsOrders && ANSWERS_ORDERS.includes(roleKey)
+
 /** An adviser's login always ends on a day. */
 export const needsEnd = (roleKey: string): boolean => kindOfRole(roleKey) === 'GUEST'
 
@@ -152,7 +159,7 @@ export function draftFor(open: LoginWindow, today: string): PersonDraft {
   const roles = rolesFor(open.brand)
   // The first person of an organisation is its admin; a colleague after that is not made one without a word.
   const roleKey = (open.brand.people.length === 0 ? roles[0] : (roles.find((key) => partnerTemplateOf(key)?.admin !== true) ?? roles[0])) ?? ''
-  return { name: contact?.name ?? '', email: contact?.email ?? '', roleKey, capabilities: capabilitiesOf(roleKey).byDefault, language: contact?.language ?? languageOfCountry(party.country), until: needsEnd(roleKey) ? addDays(today, 91) : '' }
+  return { name: contact?.name ?? '', email: contact?.email ?? '', roleKey, capabilities: capabilitiesOf(roleKey).byDefault, language: contact?.language ?? languageOfCountry(party.country), until: needsEnd(roleKey) ? addDays(today, 91) : '', ...(open.brand.nobodyGetsOrders ? { getsOrders: true } : {}) }
 }
 
 export type DraftProblems = Partial<Record<'name' | 'email' | 'roleKey' | 'until', string>>

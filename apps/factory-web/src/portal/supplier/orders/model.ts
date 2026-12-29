@@ -213,6 +213,19 @@ export function confirmBodyOf(page: Pick<OrderPage, 'order' | 'lines'>, draft: A
 /** Nobody says yes to lines that do not stand in the window yet: one order without its lines waits (a key), or null. Several orders are named, not read. */
 export const unreadHeld = (orders: readonly { readonly lines: readonly unknown[] | null }[]): string | null => (orders.length === 1 && orders[0]!.lines === null ? 'held.reading' : null)
 
+/** What an order says that takes no answer any more (a key under `over`). */
+const OVER: Readonly<Partial<Record<SupplierState, string>>> = { CANCELLED: 'over.cancelled', BEING_CHANGED: 'over.changing' }
+
+/**
+ * The confirm window once its order was read again after a yes that came too late: its lines as they are now stand in the window (`again`), or, when
+ * nothing waits for an answer any more, the one sentence that says why (`over`). Until it could be read, the refusal stays.
+ */
+export function windowAfter(problem: AnswerProblem | null, read: { readonly canAnswer: boolean; readonly state: SupplierState } | null): { again: boolean; over: string | null; problem: AnswerProblem | null } {
+  if (read && !read.canAnswer) return { again: false, over: OVER[read.state] ?? 'over.answered', problem: null }
+  if (read && problem === 'changed') return { again: true, over: null, problem: null }
+  return { again: false, over: null, problem }
+}
+
 /** "Confirm all as asked" from Home or the list: the order's version, nothing else (the API confirms the open lines). */
 export const confirmAllBody = (version: number, supplierRef = '', note = ''): PortalConfirmBody => ({ version, mode: 'ALL_AS_ASKED', supplierRef: clean(supplierRef), note: clean(note) })
 

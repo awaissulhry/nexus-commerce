@@ -15,6 +15,7 @@ import { caseNameOf } from '../../../lib/returns-grid/view/ReturnsGridCells'
 import { useReturnsWords } from '../../../lib/returns-grid/words'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { fetchComplaints } from './api'
 import { listBandOf } from './band'
 import { isPageKey, saveText, useHiddenColumns, useOffline } from './hooks'
@@ -59,7 +60,7 @@ function ReturnsRoute() {
 export function Closed({ title }: { title: string }) {
   const frame = usePortalFrame()
   usePortalBand({ title })
-  return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
+  return <NotInAccess {...closedHere(frame)} />
 }
 
 const SEARCH_ADDRESS_MS = 400

@@ -12,7 +12,7 @@ import {
 } from '@nexus/factory-domain/auth/portal/codes'
 import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { matchesPortalToken, mintPortalToken, parsePortalToken, portalTokenHash, type PortalToken } from '@nexus/factory-domain/auth/portal/token'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { matchesPortalCode } from '../../../core/prove'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { isAddress } from '@nexus/factory-domain/email/rules'
@@ -109,7 +109,7 @@ export const subjectOf = (tenant: string, email: string): string => `${tenant.tr
 
 export function emailOf(value: string): string {
   const email = normalizeEmail(value)
-  if (!isAddress(email)) throw new ValidationError('Type an e-mail like name@company.com.', [{ path: 'body/email', message: 'Type an e-mail like name@company.com.' }])
+  if (!isAddress(email)) throw new ValidationError('Type an e-mail like name@company.com.', [{ path: 'body/email', ...inWords('Type an e-mail like name@company.com.', 'Scrivete un’e-mail come nome@azienda.it.') }])
   return email
 }
 
@@ -341,7 +341,7 @@ export async function signInWithCode(app: FastifyInstance, request: FastifyReque
   const own = mark ? `known|${mark.device}` : subject
   await p.guard.check(request, reply, 'portal.signin.code', { subject: own, proof: body.proof })
   const code = normalizePortalCode(body.code)
-  if (code === null) throw new ValidationError('Type the 6 digits of the code from the e-mail.', [{ path: 'body/code', message: 'Type the 6 digits of the code from the e-mail.' }])
+  if (code === null) throw new ValidationError('Type the 6 digits of the code from the e-mail.', [{ path: 'body/code', ...inWords('Type the 6 digits of the code from the e-mail.', 'Scrivete le 6 cifre del codice che avete ricevuto per e-mail.') }])
   // What a new password lacks by itself is said before anything is looked up (it tells nothing of the address); the person's own name in
   // it only after the code was right (proveCode).
   if (body.password !== undefined) refuseWeakPassword(body.password, { email })

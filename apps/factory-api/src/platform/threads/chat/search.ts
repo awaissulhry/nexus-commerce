@@ -5,7 +5,7 @@ import { fileKindWordOf } from '@nexus/factory-domain/threads/chat/conversations
 import type { Face } from '@nexus/factory-domain/threads/chat/faces'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { decodeCursor, encodeCursor, type TimelineCursor } from '@nexus/factory-domain/threads/timeline'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { walledForOutside } from '../../files/content-wall'
 import { shownNamesFor } from '../../files/shown-names'
@@ -80,7 +80,7 @@ const searchEmpty = (reader: ChatReader): ValidationError => {
 function cursorOf(value: string | undefined): TimelineCursor | null {
   if (value === undefined || value === '') return null
   const cursor = decodeCursor(value)
-  if (!cursor) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  if (!cursor) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica la pagina.') }], 'La lista è cambiata nel frattempo: ricarica la pagina.')
   return cursor
 }
 

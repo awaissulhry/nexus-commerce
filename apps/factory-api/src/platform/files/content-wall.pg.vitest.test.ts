@@ -300,7 +300,7 @@ describe('W1 — Brand Beta’s portal never sees, lists, counts or opens an old
     const posted = await browsers.beta.post(`/portal/threads/SalesOrder/${w.b.salesOrderId}/messages`, { body: 'Made-up: about this photo', attachments: [files.oldCopy.id] }, { headers: { 'idempotency-key': `fxl1-post-${newId()}` } })
     seenByB.push({ url: 'POST /portal/threads/…/messages', body: posted.body })
     expect(posted.status, JSON.stringify(posted.body)).toBe(400)
-    expect(posted.body.error.issues).toEqual([{ path: 'body/attachments/0', message: 'File not found.' }])
+    expect(posted.body.error.issues).toEqual([{ path: 'body/attachments/0', message: 'File not found.', words: { en: 'File not found.', it: 'Il file non si trova.' } }])
   })
 })
 

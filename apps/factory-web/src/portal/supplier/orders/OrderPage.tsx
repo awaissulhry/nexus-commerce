@@ -16,7 +16,7 @@ import { PortalRecordFrame } from '../../shell/record/PortalRecordFrame'
 import { orderBandOf } from './band'
 import { confirmOrder, declineOrder, fetchNotices, fetchOrder, fetchRevisions, type AnswerEnd, type NoticeRow, type OrderPage, type PortalDeclineReason } from './api'
 import { answerLines, lineRequestOf } from '../../../lib/po-answer/lines'
-import { confirmAllBody, confirmBodyOf, declineHeld, NS, problemOf, recordHref, requestsAbout, reviewOf, seenKey, tabOf, type AnswerDraft, type AnswerProblem, type DeclineDraft, type RecordTab } from './model'
+import { confirmAllBody, confirmBodyOf, declineHeld, NS, problemOf, recordHref, requestsAbout, reviewOf, seenKey, tabOf, windowAfter, type AnswerDraft, type AnswerProblem, type DeclineDraft, type RecordTab } from './model'
 import { mayApprove, NotInAccessHere, useOffline } from './parts'
 import { OrderRecordView, type AnswerDone, type OrderRecordViewModel } from './view/OrderRecordView'
 import type { VersionModel } from './view/Dialogs'
@@ -138,11 +138,12 @@ function OrderContainer({ id }: { id: string }) {
     setDialog(null)
     frame.refreshTasks()
   }
-  const refused = (error: unknown) => {
-    setBusy(false)
+  const refused = async (error: unknown) => {
     const next = problemOf(isApiError(error) ? error.kind : null)
+    // Too late: the order as it is now stands on the page before it says so.
+    if (next === 'changed') await load()
+    setBusy(false)
     setProblem(next)
-    if (next === 'changed') void load()
   }
 
   const send = () => {
@@ -236,7 +237,7 @@ function OrderContainer({ id }: { id: string }) {
   const dialogModel: OrderRecordViewModel['dialog'] = !page || !dialog
     ? null
     : dialog.kind === 'confirmAll'
-      ? { kind: 'confirmAll', model: { orders: [{ id: page.order.id, documentNumber: page.order.documentNumber, lines: page.lines, lineCount: page.lines.length }], supplierRef: dialog.supplierRef, person: frame.me.user.displayName, busy, heldReason: confirmHeld && !busy ? confirmHeld : busy ? t('held.busy') : null, problem } }
+      ? { kind: 'confirmAll', model: { orders: [{ id: page.order.id, documentNumber: page.order.documentNumber, lines: page.lines, lineCount: page.lines.length }], supplierRef: dialog.supplierRef, person: frame.me.user.displayName, busy, heldReason: confirmHeld && !busy ? confirmHeld : busy ? t('held.busy') : null, ...windowAfter(problem, { canAnswer: page.answer.canAnswer, state: page.order.state }) } }
       : dialog.kind === 'decline'
         ? { kind: 'decline', model: { documentNumber: page.order.documentNumber, reasons: page.answer.declineReasons, draft: dialog.draft, busy, heldReason: declineHeld(dialog.draft, facts), problem } }
         : { kind: 'version', model: dialog.model }

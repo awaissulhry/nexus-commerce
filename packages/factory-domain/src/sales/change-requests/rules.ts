@@ -475,7 +475,7 @@ export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
     } else if (!Number.isInteger(cell.quantity) || cell.quantity < 0 || cell.quantity > MAX_SIZE_QUANTITY) {
       issues.push({ path: `${at}/quantity`, ...inWords(`Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.`, `Pezzi interi, da 0 a ${MAX_SIZE_QUANTITY}.`) })
     } else if (cell.size === TO_MEASURE_SIZE && cell.quantity > Math.max(1, before)) {
-      issues.push({ path: `${at}/quantity`, message: ONE_PERSON_WORDS.en })
+      issues.push({ path: `${at}/quantity`, ...inWords(ONE_PERSON_WORDS.en, ONE_PERSON_WORDS.it) })
     } else if (cell.quantity === before && !waiting?.cells.some((entry) => entry.lineId === cell.lineId && entry.size === cell.size) /* s2-lines-tabs: asked back */) {
       issues.push({ path: `${at}/quantity`, ...inWords(`Size ${sizeShown(cell.size)} of line ${line.seq} already has ${before} piece(s).`, `La taglia ${sizeShown(cell.size)} della riga ${line.seq} ha già ${before} pezzi.`) })
     }
@@ -992,8 +992,11 @@ export function askLineVerdict(kind: 'SPLIT_SHIPMENT' | 'SAMPLE_ROUND', line: Ru
   return whole
 }
 
-/** A production ask's refusal at the click: its English words, its code in the path. */
-export const askRefusalOf = (at: string, found: AskVerdict): Issue => ({ path: `${at}/${found.code}`, message: found.words.en.endsWith('.') ? found.words.en /* whole sentences already (ASK_NOT_OPEN_WORDS) */ : `${found.words.en}.` })
+/** Some are whole sentences already (ASK_NOT_OPEN_WORDS). */
+const wholeSentence = (text: string): string => (text.endsWith('.') ? text : `${text}.`)
+
+/** A production ask's refusal at the click: its words, its code in the path. */
+export const askRefusalOf = (at: string, found: AskVerdict): Issue => ({ path: `${at}/${found.code}`, ...inWords(wholeSentence(found.words.en), wholeSentence(found.words.it)) })
 
 // ---- what a production ask names, and its problems ------------------------------------------------------------------------
 

@@ -5,6 +5,7 @@ import type { PortalThreadMessage } from '../../../lib/record-thread/partner/mod
 import { isApiError } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { PortalThread } from '../../shell/thread/PortalThread'
 import { useOffline } from '../orders/hooks'
 import { NotInAccess } from '../orders/view/parts'
@@ -117,7 +118,7 @@ function RequestContainer({ id }: { id: string }) {
         },
   )
 
-  if (!allowed) return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
+  if (!allowed) return <NotInAccess {...closedHere(frame)} />
 
   const question = request ? questionOf(request.state.code, messages) : null
 

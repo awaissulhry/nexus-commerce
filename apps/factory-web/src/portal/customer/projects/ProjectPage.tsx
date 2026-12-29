@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { PortalThread } from '../../shell/thread/PortalThread'
 import { useOffline } from '../orders/hooks'
 import { NotInAccess } from '../orders/view/parts'
@@ -115,7 +116,7 @@ function ProjectContainer({ id }: { id: string }) {
     [news, frame.prefix],
   )
 
-  if (!allowed) return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
+  if (!allowed) return <NotInAccess {...closedHere(frame)} />
 
   return (
     <ProjectPageView

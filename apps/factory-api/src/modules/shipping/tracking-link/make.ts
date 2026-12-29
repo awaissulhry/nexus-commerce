@@ -172,7 +172,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
       async (tools) => {
         const { tx, now } = tools
         const current = await readShipment(tx, shipment.id)
-        if (!current) throw new InvalidStateError('The shipment is gone.')
+        if (!current) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
         const held = makeHeld(current, now)
         if (held) throw new InvalidStateError(MAKE_HELD_WORDS[held])
         await assertNoPayByLink(tx, { recordType: 'Shipment', recordId: current.id })
@@ -184,7 +184,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
         if (via === 'PORTAL') {
           const live = await tx.oneOffLink.count({ where: { recordType: 'Shipment', recordId: current.id, purpose: 'SHIPMENT_TRACK', note: TRACKING_NOTES.PORTAL, revokedAt: null, expiresAt: { gt: now } } })
           if (live >= TRACKING_LINK.portalLinksPerShipment) {
-            throw new LinkRefusedError('TOO_MANY', `${TRACKING_LINK.portalLinksPerShipment} tracking links of this shipment were copied already: pass on one of them.`)
+            throw new LinkRefusedError('TOO_MANY', `${TRACKING_LINK.portalLinksPerShipment} tracking links of this shipment were copied already: pass on one of them.`, [], `Di questa spedizione sono già stati copiati ${TRACKING_LINK.portalLinksPerShipment} link di tracking: usatene uno.`)
           }
         }
         const takenBackAt = via === 'SHIPPED' ? await lastTakenBack(tx, current.id) : null

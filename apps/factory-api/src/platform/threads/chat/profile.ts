@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN, PORTAL_CHAT_GROUPS_MANAGE, PORTAL_ORDER_PEOPLE_MANAGE } from '@nexus/factory-domain/threads/chat/permissions'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -205,7 +205,7 @@ export async function chatMedia(request: CommandCaller, record: { readonly type:
   const reader = chatReaderOf(request)
   const opened = await openChat(reader, chatKeyOf(record.type, record.id))
   const cursor = query.cursor ? decodeCursor(query.cursor) : null
-  if (query.cursor && !cursor) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  if (query.cursor && !cursor) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica la pagina.') }], 'La lista è cambiata nel frattempo: ricarica la pagina.')
   const { items } = await chatFiles(reader, opened.threadId)
   // The cursor is (time, file id) of the last item: a message with several files pages through them one by one.
   const ofKind = items.filter((item) => fileKindWordOf(item.file.kind) === query.kind)

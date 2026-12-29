@@ -266,7 +266,7 @@ export async function shipToOfOrder(tenant: Reader, orderId: string): Promise<Sh
 /** One order the supplier holds, in the session's scope, or 404 (another party's, another company's, or a draft never sent). */
 export async function heldOrder(client: Reader, session: PortalSession, orderId: string): Promise<PortalOrderRow> {
   const order = isUuid(orderId) ? await client.purchaseOrder.findFirst({ where: { AND: [{ id: orderId }, heldWhere(session)] }, select: ORDER_COLUMNS }) : null
-  if (!order) throw new NotFoundError('Purchase order not found.')
+  if (!order) throw new NotFoundError('Purchase order not found.', 'L’ordine d’acquisto non si trova.')
   return order
 }
 

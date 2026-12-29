@@ -1,5 +1,5 @@
 import { heldGrains } from '../../auth/grains/grains'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { can, type Actor } from '../../core/permissions'
 import { businessDate } from '../../core/time'
 import { KIND_RULES, taskAboutOf, taskArea, type PartnerTaskKind, type PartnerTaskStatus, type PortalArea } from './kinds'
@@ -86,7 +86,7 @@ export const ASK_MAX_DAYS = 180
 export function askProblems(input: { readonly kind: string; readonly dueAt: Date | null }, now: Date): Issue[] {
   const problems: Issue[] = []
   if (!(ASKABLE_KINDS as readonly string[]).includes(input.kind)) {
-    problems.push({ path: 'body/kind', message: 'Ask by hand for a document, an answer, measurements or progress; the other requests open with their own documents.' })
+    problems.push({ path: 'body/kind', ...inWords('Ask by hand for a document, an answer, measurements or progress; the other requests open with their own documents.', 'A mano si chiede un documento, una risposta, le misure o a che punto è il lavoro; le altre richieste si aprono con i loro documenti.') })
   }
   problems.push(...dueProblems(input.dueAt, now))
   return problems
@@ -127,8 +127,8 @@ export function requestTaskRefusal(request: { readonly partyId: string | null; r
 /** A due time: in the future, at most 180 days away (null: no date). */
 export function dueProblems(dueAt: Date | null, now: Date): Issue[] {
   if (dueAt === null) return []
-  if (dueAt.getTime() <= now.getTime()) return [{ path: 'body/dueAt', message: 'Give a due date in the future.' }]
-  if (dueAt.getTime() - now.getTime() > ASK_MAX_DAYS * DAY_MS) return [{ path: 'body/dueAt', message: `Give a due date within ${ASK_MAX_DAYS} days.` }]
+  if (dueAt.getTime() <= now.getTime()) return [{ path: 'body/dueAt', ...inWords('Give a due date in the future.', 'Scegli un momento che deve ancora venire.') }]
+  if (dueAt.getTime() - now.getTime() > ASK_MAX_DAYS * DAY_MS) return [{ path: 'body/dueAt', ...inWords(`Give a due date within ${ASK_MAX_DAYS} days.`, `La scadenza è entro ${ASK_MAX_DAYS} giorni.`) }]
   return []
 }
 

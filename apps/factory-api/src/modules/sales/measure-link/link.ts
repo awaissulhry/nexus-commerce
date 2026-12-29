@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -111,17 +111,17 @@ export async function measurePage(app: FastifyInstance, request: FastifyRequest,
   }
 }
 
-export const NOTICE_FIRST = 'Read how your measurements are used and tick it first: no measurement or photo before that.'
-export const NOTICE_CHANGED = 'The privacy notice changed since you read it: read the new one and tick it again.'
-export const NO_NOTICE_YET = 'The sender has not published its privacy notice yet: ask them, the form opens once it is.'
+export const NOTICE_FIRST = { en: 'Read how your measurements are used and tick it first: no measurement or photo before that.', it: 'Prima leggete come usiamo le vostre misure e mettete la spunta: prima di questo niente misure e niente foto.' }
+export const NOTICE_CHANGED = { en: 'The privacy notice changed since you read it: read the new one and tick it again.', it: 'L’informativa privacy è cambiata nel frattempo: leggete quella nuova e rimettete la spunta.' }
+export const NO_NOTICE_YET = { en: 'The sender has not published its privacy notice yet: ask them, the form opens once it is.', it: 'Chi vi ha mandato il link non ha ancora pubblicato l’informativa privacy: chiedetela, poi il modulo si apre.' }
 
 /** POST /link/measure/notice: the tick of the notice in force, kept with its time (no use, no evidence row). */
 export async function readNotice(request: FastifyRequest, body: { readonly noticeId: string }) {
   const link = measureLinkOf(request)
   const system = systemOf(request, link)
   const notice = await system.withClient((db) => measureNotice(db, link.companyId))
-  if (!notice) throw new LinkRefusedError('NO_NOTICE', NO_NOTICE_YET)
-  if (notice.id !== body.noticeId) throw new LinkRefusedError('NOTICE_CHANGED', NOTICE_CHANGED)
+  if (!notice) throw new LinkRefusedError('NO_NOTICE', NO_NOTICE_YET.en, [], NO_NOTICE_YET.it)
+  if (notice.id !== body.noticeId) throw new LinkRefusedError('NOTICE_CHANGED', NOTICE_CHANGED.en, [], NOTICE_CHANGED.it)
   const already = await system.withClient((db) => noticeReadOf(db, link.id, notice.id))
   if (already) return { noticeRead: { noticeId: notice.id, at: toUtcIso(already) } }
   const { result } = await linkCommand(request, { name: 'measureLink.notice', idempotencyKey: idempotencyKeyFrom(request), input: { noticeId: notice.id } }, async ({ audit, now }) => {
@@ -139,9 +139,9 @@ async function assertNoticeRead(request: FastifyRequest, link: LinkSession, noti
     const notice = await measureNotice(db, link.companyId)
     return notice ? { notice, at: await noticeReadOf(db, link.id, notice.id) } : null
   })
-  if (!found) throw new LinkRefusedError('NO_NOTICE', NO_NOTICE_YET)
-  if (noticeId !== undefined && noticeId !== found.notice.id) throw new LinkRefusedError('NOTICE_CHANGED', NOTICE_CHANGED)
-  if (!found.at) throw new LinkRefusedError('NOTICE_FIRST', NOTICE_FIRST)
+  if (!found) throw new LinkRefusedError('NO_NOTICE', NO_NOTICE_YET.en, [], NO_NOTICE_YET.it)
+  if (noticeId !== undefined && noticeId !== found.notice.id) throw new LinkRefusedError('NOTICE_CHANGED', NOTICE_CHANGED.en, [], NOTICE_CHANGED.it)
+  if (!found.at) throw new LinkRefusedError('NOTICE_FIRST', NOTICE_FIRST.en, [], NOTICE_FIRST.it)
   return { id: found.notice.id, label: found.notice.label, at: found.at }
 }
 
@@ -165,7 +165,7 @@ const roomOf = (link: LinkSession): Room => ({
   at: revisionIdFor(link.id),
   where: { recordType: PROFILE_RECORD, recordId: revisionIdFor(link.id), partyId: link.partyId, category: 'BODY_PHOTO' },
   most: LINK_PHOTOS_MAX,
-  full: () => new LinkRefusedError('PHOTOS_FULL', `This link took ${LINK_PHOTOS_MAX} photos already: send the form with the ones you have, or ask the sender for a new link.`),
+  full: () => new LinkRefusedError('PHOTOS_FULL', `This link took ${LINK_PHOTOS_MAX} photos already: send the form with the ones you have, or ask the sender for a new link.`, [], `Con questo link sono già arrivate ${LINK_PHOTOS_MAX} foto: mandate il modulo con quelle che avete, oppure chiedete un nuovo link a chi ve lo ha mandato.`),
   forGood: true,
 })
 
@@ -177,10 +177,10 @@ export async function announceMeasurePhoto(files: FilesRuntime, request: Fastify
   await assertNoticeRead(request, link)
   const contentType = normaliseContentType(body.contentType)
   const problems = [
-    ...((PHOTO_TYPES as readonly string[]).includes(contentType) ? [] : [{ path: 'body/contentType', message: 'A photo as JPEG or PNG (a HEIC keeps your location: choose "Most compatible" or take it from this page).' }]),
-    ...(body.sizeBytes <= PHOTO_MAX_BYTES ? [] : [{ path: 'body/sizeBytes', message: 'At most 15 MB.' }]),
+    ...((PHOTO_TYPES as readonly string[]).includes(contentType) ? [] : [{ path: 'body/contentType', ...inWords('A photo as JPEG or PNG (a HEIC keeps your location: choose "Most compatible" or take it from this page).', 'Serve una foto JPEG o PNG (una HEIC tiene il posto in cui siete: scegliete «Più compatibile», oppure scattatela da questa pagina).') }]),
+    ...(body.sizeBytes <= PHOTO_MAX_BYTES ? [] : [{ path: 'body/sizeBytes', ...inWords('At most 15 MB.', 'Al massimo 15 MB.') }]),
   ]
-  if (problems.length > 0) throw new ValidationError('The photo cannot be sent as it stands.', problems)
+  if (problems.length > 0) throw new ValidationError('The photo cannot be sent as it stands.', problems, 'Questa foto così non si può mandare.')
   const uploader = photoUploader(request, link)
   const revisionId = revisionIdFor(link.id)
   const extension = contentType === 'image/png' ? 'png' : 'jpg'
@@ -220,7 +220,7 @@ async function linkPhoto(request: FastifyRequest, link: LinkSession, fileId: str
 export async function completeMeasurePhoto(files: FilesRuntime, request: FastifyRequest, fileId: string, idempotencyKey?: string) {
   const link = measureLinkOf(request)
   const row = await linkPhoto(request, link, fileId)
-  if (!row) throw new NotFoundError('File not found.')
+  if (!row) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const view = await completeUpload(files, photoUploader(request, link), fileId, idempotencyKey, { viaModule: true, room: roomOf(link) })
   return { file: fileAnswer(view) }
 }
@@ -229,12 +229,12 @@ export async function completeMeasurePhoto(files: FilesRuntime, request: Fastify
 export async function previewMeasurePhoto(files: FilesRuntime, request: FastifyRequest, fileId: string) {
   const link = measureLinkOf(request)
   const row = await linkPhoto(request, link, fileId)
-  if (!row || row.status !== 'AVAILABLE') throw new NotFoundError('File not found.')
+  if (!row || row.status !== 'AVAILABLE') throw new NotFoundError('File not found.', 'Il file non si trova.')
   const system = systemOf(request, link)
   const made = await makeStrippedCopy(files, system, fileId)
   // B-W2b-F56: the photo's bytes are missing from the store: 404 in words, never "being prepared".
   if (made.outcome === 'missing') throw new MissingFileError()
-  if (!made.key) throw new ConflictError('This photo is being prepared to be shown; try again in a minute.')
+  if (!made.key) throw new ConflictError('This photo is being prepared to be shown; try again in a minute.', 'Questa foto si sta preparando: riprovate tra un minuto.')
   const preview = await storeCall(() =>
     files.storage.presignDownload(system, row.storeAccountId, { key: made.key!, contentType: row.contentType, disposition: attachmentDisposition(row.originalName), expiresInSeconds: DOWNLOAD_URL_SECONDS, now: files.clock.now() }),
   )
@@ -265,17 +265,17 @@ export async function sendMeasurements(files: FilesRuntime, app: FastifyInstance
     const id = body.photos[view]
     if (!id) continue
     const file = facts.photos.find((row) => row.id === id)
-    if (!file || file.recordType !== PROFILE_RECORD || file.recordId !== revisionId || file.partyId !== link.partyId || file.kind !== 'PHOTO' || file.category !== 'BODY_PHOTO') problems.push({ path: `body/photos/${view}`, code: 'PHOTO_REQUIRED', message: 'Not a photo you took with this link.' })
-    else if (file.status !== 'AVAILABLE') problems.push({ path: `body/photos/${view}`, code: 'PHOTO_REQUIRED', message: 'This photo has not arrived yet (or could not be checked): take it again.' })
+    if (!file || file.recordType !== PROFILE_RECORD || file.recordId !== revisionId || file.partyId !== link.partyId || file.kind !== 'PHOTO' || file.category !== 'BODY_PHOTO') problems.push({ path: `body/photos/${view}`, code: 'PHOTO_REQUIRED', ...inWords('Not a photo you took with this link.', 'Questa foto non è stata scattata con questo link.') })
+    else if (file.status !== 'AVAILABLE') problems.push({ path: `body/photos/${view}`, code: 'PHOTO_REQUIRED', ...inWords('This photo has not arrived yet (or could not be checked): take it again.', 'Questa foto non è ancora arrivata, o non si è potuta controllare: scattatela di nuovo.') })
   }
-  if (problems.length > 0) throw new ValidationError('The measurements cannot be sent like this.', problems.map(({ path, message }) => ({ path, message })))
+  if (problems.length > 0) throw new ValidationError('The measurements cannot be sent like this.', problems.map(({ path, message }) => ({ path, message })), 'Le misure così non si possono mandare.')
   const values = profileValuesOf(body, facts.template.points)
   // B-W2b-248: the template's made-to-measure rules, only while they are on (a broken BLOCK rule refuses the send, using nothing).
   const checks = await system.withClient((db) => linkRuleChecks(db, facts.profile.garmentType, values.measurements, localeOf(facts.party?.language)))
   // owr-s4-ov6b (BLOCKS A34; lead d3): a broken BLOCK rule no longer refuses the rider — they read its own words first (409) and save
   // with one more press (`saveAnyway`, no reason box); the revision is born WAITING (for the office review), its audit row lists the
   // broken rules and the review shows them first.
-  if (checks.blocks.length > 0 && body.saveAnyway !== true) throw new DomainError('conflict', 'Some measures look unusual: check them, or save them anyway.', checks.blocks)
+  if (checks.blocks.length > 0 && body.saveAnyway !== true) throw new DomainError('conflict', 'Some measures look unusual: check them, or save them anyway.', checks.blocks, { en: 'Some measures look unusual: check them, or save them anyway.', it: 'Alcune misure sembrano strane: controllatele, oppure salvatele così.' })
 
   const { result } = await linkCommand(request, { name: 'measureLink.send', idempotencyKey: idempotencyKeyFrom(request), input: { linkId: link.id, ...body } }, async (tools) => {
     const used = await useLink(tools, request, { action: 'submit', typedName: body.typedName ?? null })

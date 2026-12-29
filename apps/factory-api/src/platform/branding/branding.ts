@@ -15,7 +15,7 @@ import {
   type BrandingValues,
   type LogoContentType,
 } from '@nexus/factory-domain/branding/rules'
-import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -85,7 +85,7 @@ const mayOn = (context: OfficeContext, permission: Permission, companyId: string
 
 /** 404 when the caller may not see the company's documents, 403 when it may not do `permission` there. */
 function assertMay(context: OfficeContext, companyId: string, ...permissions: Permission[]): void {
-  if (!isUuid(companyId) || !mayOn(context, DOCUMENTS_VIEW, companyId)) throw new NotFoundError('Company not found.')
+  if (!isUuid(companyId) || !mayOn(context, DOCUMENTS_VIEW, companyId)) throw new NotFoundError('Company not found.', 'La società non si trova.')
   for (const permission of permissions) if (!mayOn(context, permission, companyId)) throw new ForbiddenError()
 }
 
@@ -105,7 +105,7 @@ async function logoView(client: Reader, companyId: string, fileId: string | null
 /** The office's view of a company's branding (the fallbacks applied in `shown`). */
 async function brandingViewOf(client: Reader, companyId: string, mayChange: boolean): Promise<BrandingView> {
   const company = await client.company.findUnique({ where: { id: companyId }, select: { id: true, legalName: true, tradeName: true } })
-  if (!company) throw new NotFoundError('Company not found.')
+  if (!company) throw new NotFoundError('Company not found.', 'La società non si trova.')
   const row = await brandingRowOf(client, companyId)
   const values = valuesOf(row)
   return {
@@ -158,9 +158,9 @@ export async function publicBrandingOf(client: Reader, companyId: string): Promi
 async function checkNewLogo(caller: CommandCaller, companyId: string, fileId: string, path: string, current: BrandingValues): Promise<Issue | null> {
   if (fileId === current.logoFileId || fileId === current.logoDarkFileId) return null
   const file = await caller.withClient((client) => usableLogoFile(client, companyId, fileId))
-  if (!file) return { path, message: 'Not a logo uploaded for this company (upload it with POST /branding/:companyId/logo), or not available yet.' }
+  if (!file) return { path, ...inWords('Not a logo uploaded for this company (upload it with POST /branding/:companyId/logo), or not available yet.', 'Questo logo non è stato caricato per questa società, o non è ancora pronto: caricalo di nuovo.') }
   // Read now, outside the command: a store call never runs inside its transaction. The bytes are kept for the PDFs.
-  return (await logoBytes(caller, file)) ? null : { path, message: 'This file is not a PNG or JPEG picture, or the file store did not answer.' }
+  return (await logoBytes(caller, file)) ? null : { path, ...inWords('This file is not a PNG or JPEG picture, or the file store did not answer.', 'Questo file non è un’immagine PNG o JPEG, oppure ora non si riesce a leggerlo.') }
 }
 
 /** PUT /branding/:companyId (documents.branding.manage + a fresh step-up when something changes). */
@@ -168,15 +168,15 @@ export async function saveBranding(caller: CommandCaller, companyId: string, bod
   const context = officeOf(caller)
   assertMay(context, companyId, BRANDING_MANAGE)
   const { values, problems } = brandingOf(body)
-  if (problems.length > 0) throw new ValidationError('The branding is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The branding is not valid.', problems, 'L’aspetto così non si può salvare.')
   const current = await caller.withClient(async (client) => {
-    if (!(await client.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
+    if (!(await client.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'La società non si trova.')
     return brandingRowOf(client, companyId)
   })
   if (current && body.version === undefined) {
-    throw new DomainError('conflict', `This company's branding is at version ${current.version}: send the version you read.`, [{ path: 'body/version', message: `The current version is ${current.version}.` }])
+    throw new DomainError('conflict', `This company's branding is at version ${current.version}: send the version you read.`, [{ path: 'body/version', ...inWords(`The current version is ${current.version}.`, 'È cambiato nel frattempo.') }], { en: `This company's branding is at version ${current.version}: send the version you read.`, it: 'L’aspetto di questa società è cambiato nel frattempo: rileggilo.' })
   }
-  if (!current && body.version !== undefined) throw new DomainError('conflict', 'This company has no branding yet: send no version to make it.', [{ path: 'body/version', message: 'Leave it out for a first save.' }])
+  if (!current && body.version !== undefined) throw new DomainError('conflict', 'This company has no branding yet: send no version to make it.', [{ path: 'body/version', ...inWords('Leave it out for a first save.', 'Alla prima volta non serve.') }], { en: 'This company has no branding yet: send no version to make it.', it: 'Questa società non ha ancora un aspetto: ricarica la pagina.' })
   const changed = changedFields(valuesOf(current), values)
   // Nothing to change: nothing is written (and no code is asked for).
   if (changed.length === 0 && (!current || current.version === body.version)) {
@@ -189,7 +189,7 @@ export async function saveBranding(caller: CommandCaller, companyId: string, bod
       values.logoDarkFileId ? checkNewLogo(caller, companyId, values.logoDarkFileId, 'body/logoDarkFileId', valuesOf(current)) : null,
     ])
   ).filter((issue): issue is Issue => issue !== null)
-  if (logoProblems.length > 0) throw new ValidationError('A logo cannot be used.', logoProblems)
+  if (logoProblems.length > 0) throw new ValidationError('A logo cannot be used.', logoProblems, 'Un logo non si può usare.')
 
   await command(
     caller,
@@ -264,7 +264,7 @@ async function findPublic(request: FastifyRequest, companyId: string): Promise<{
   return null
 }
 
-const MISSING = () => new NotFoundError('No company is known at this address.')
+const MISSING = () => new NotFoundError('No company is known at this address.', 'A questo indirizzo non c’è nessuna società.')
 
 /** GET /branding/public/:companyId (anyone). */
 export async function publicBranding(request: FastifyRequest, companyId: string): Promise<{ branding: PublicBranding }> {
@@ -276,11 +276,11 @@ export async function publicBranding(request: FastifyRequest, companyId: string)
 /** GET /branding/public/:companyId/logo/:fileId (anyone): the picture's bytes, only while it is the company's logo. */
 export async function publicLogo(request: FastifyRequest, companyId: string, fileId: string): Promise<LogoBytes> {
   const found = isUuid(fileId) ? await findPublic(request, companyId) : null
-  if (!found?.row || (found.row.logoFileId !== fileId && found.row.logoDarkFileId !== fileId)) throw new NotFoundError('No logo at this address.')
+  if (!found?.row || (found.row.logoFileId !== fileId && found.row.logoDarkFileId !== fileId)) throw new NotFoundError('No logo at this address.', 'A questo indirizzo non c’è nessun logo.')
   const system = systemCallerOf(request)(found.tenantId)
   const file = await system.withClient((client) => usableLogoFile(client, companyId, fileId))
   const bytes = file ? await logoBytes(system, file) : null
-  if (!bytes) throw new NotFoundError('No logo at this address.')
+  if (!bytes) throw new NotFoundError('No logo at this address.', 'A questo indirizzo non c’è nessun logo.')
   return bytes
 }
 
@@ -291,9 +291,9 @@ export async function linkBranding(caller: CommandCaller): Promise<{ branding: P
   if (context.audience !== 'link') throw new ForbiddenError()
   const link = context as LinkContext
   const companyId = await caller.withClient(async (client) => (await client.oneOffLink.findUnique({ where: { id: link.linkId }, select: { companyId: true } }))?.companyId ?? null)
-  if (!companyId) throw new NotFoundError('Not found.')
+  if (!companyId) throw new NotFoundError('Not found.', 'Non si trova.')
   const request = caller as FastifyRequest
   const branding = await asContext(request, systemContext(link.tenantId, String(request.id))).withClient((client) => publicBrandingOf(client, companyId))
-  if (!branding) throw new NotFoundError('Not found.')
+  if (!branding) throw new NotFoundError('Not found.', 'Non si trova.')
   return { branding }
 }

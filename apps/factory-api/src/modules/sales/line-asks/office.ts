@@ -175,7 +175,7 @@ async function lockedAsks(tools: CommandTools, orderId: string, named: readonly 
     const row = all.get(entry.askId)
     if (!row) throw new NotFoundError('Line not found.', 'La riga non si trova.')
     const words = askMoveProblem(row.status, 'CONFIRM')
-    if (words) throw new DomainError('invalid_state', words.en, [{ path: `body/asks/${index}/${row.status}`, message: words.en }])
+    if (words) throw new DomainError('invalid_state', words.en, [{ path: `body/asks/${index}/${row.status}`, ...inWords(words.en, words.it) }], words)
     if (row.version !== entry.version) throw new StaleVersionError('OrderLineAsk', row.id, row.version, entry.version)
     return row
   })
