@@ -6,6 +6,7 @@ import { useFloor, useFloorRouter } from '../FloorApp'
 import { queuedView } from '../tasks/shared/queued'
 import type { TickState } from '../tasks/shared/view/TaskParts'
 import { fetchTeam, type BasketTeam, type ForYouItem } from '../basket/api'
+import { BasketHome } from '../basket/home/BasketHome'
 import { onBasketDevice, useDepartmentPick, useSeen } from '../basket/home/home-kit'
 import { basketPath } from '../basket/model'
 import { BASKET_NS } from '../basket/parts'
@@ -22,7 +23,7 @@ import { useLiveChanges } from '../../record-panels/live'
 import { leaderReadsAgainOn } from '../basket/home/live'
 import { readFloorChain, readPhoneChain, type FloorChain } from '../chains/api'
 import { homeChainOf } from '../chains/model'
-import { headDepartmentOf, usePhoneHead } from '../frame/phone-head'
+import { headDepartmentOf, phoneHead, usePhoneHead } from '../frame/phone-head'
 import { handPeopleOf } from '../../lib/team-hand/model'
 import { useFreeBaskets } from './free-baskets'
 import { useCountsWait } from './day/counts-wait'
@@ -201,6 +202,10 @@ export function LeaderHome() {
   // The team read names no department: the pick shows the one this phone stands in once it is chosen here (null until then).
   const pick = useDepartmentPick(null, () => void read())
   const team = load.state === 'ready' ? load.team : null
+  const leads = team ? team.team != null : null
+  useEffect(() => {
+    if (leads !== null && person) phoneHead.noteLeads(person, leads)
+  }, [leads, person])
   // Whoever left with baskets on their name: said here, as a leader need not have an office login with a bell.
   const freeBaskets = useFreeBaskets(api, online, load.state === 'ready' && !load.kept ? load.at : null)
   const countsWait = useCountsWait(api, online, load.state === 'ready' && !load.kept ? load.at : null)
@@ -388,6 +393,9 @@ export function LeaderHome() {
         return pick.act(action)
     }
   }
+
+  // They lead no team (yet): the baskets of their department, as anybody who works there. Where one person does it all, that is everybody.
+  if (leads === false) return <BasketHome />
 
   return (
     <>

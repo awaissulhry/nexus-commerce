@@ -40,7 +40,7 @@ import '../check/check.css'
  * word where the row is narrow.
  */
 
-export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override' | 'pass' | 'release' | 'notGood' | 'notAllGood' | 'nextBasket' | 'inspect'
+export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'workThere' | 'changeStep' | 'askLeader' | 'operation' | 'override' | 'pass' | 'release' | 'notGood' | 'notAllGood' | 'nextBasket' | 'inspect'
 
 export interface BasketDockModel {
   readonly dock: Dock
@@ -202,6 +202,14 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
         <FloorButton size="lg" variant="primary" className={`fw-bk-dock-main ${fill}`} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction('takeHere')}>
           {fw('dock.takeHere')}
           {model.here ? <DockChip dept={model.here} /> : null}
+        </FloorButton>
+      )
+      break
+    case 'workThere':
+      row = (
+        <FloorButton size="lg" variant="primary" className={`fw-bk-dock-main ${model.now ? `fw-bk-dept-fill ${departmentToneClass(model.now.tone)}` : fill}`} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction('workThere')}>
+          {fw('dock.workThere')}
+          {model.now ? <DockChip dept={model.now} /> : null}
         </FloorButton>
       )
       break

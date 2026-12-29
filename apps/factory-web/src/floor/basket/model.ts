@@ -183,6 +183,8 @@ export type Dock =
   | { readonly kind: 'onHold'; readonly hold: NonNullable<BasketRead['hold']>['kind']; readonly main: 'start' | 'done' | 'passed' | 'packed' | null; readonly pause: boolean }
   /** Scanned in another department, on its route: Take it here (a TAKEN_HERE move, logged with the warning). */
   | { readonly kind: 'takeHere'; readonly operationId: string }
+  /** All departments is picked: the person goes to the basket, never the basket to the department that was picked before. */
+  | { readonly kind: 'workThere' }
   /** Scanned in a department that is not on its route (settle 8): its next step, and "Ask your team leader". */
   | { readonly kind: 'offRoute' }
   /** A team leader who opened it from a list, in another department: Change the step (fl6's window). */
@@ -224,6 +226,8 @@ export interface DockInput {
   /** The code came from a scan (the basket is in front of the person), not a tap in a list. */
   readonly scanned: boolean
   readonly leader: boolean
+  /** The leader picked All departments: no department is "here". */
+  readonly all?: boolean
   /** A changed design this device has not marked seen (the order-change gate's note). */
   readonly designPending: boolean
   /** fl6's Steps window is built (until then Change the step is not offered: never a dead button). */
@@ -243,7 +247,7 @@ export const elsewhereOf = (view: Pick<BasketView, 'here'>): boolean => view.her
  */
 export const atQualityOf = (view: Pick<BasketView, 'quality'>): boolean => view.quality !== null && view.quality.atQuality !== false
 
-export function dockOf({ view, scanned, leader, designPending, stepsReady, quality, labelReason = null }: DockInput): Dock {
+export function dockOf({ view, scanned, leader, all = false, designPending, stepsReady, quality, labelReason = null }: DockInput): Dock {
   if (view.restricted === 'RESTRICTED') return { kind: 'none' }
   // Who checks opens a basket whose signed check still waits, wherever it stands: what it waits for, and the next basket.
   // On a phone with no department picked too, for who signed it: the step after the check is not theirs to start.
@@ -256,6 +260,7 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
   if (elsewhereOf(view)) {
     // A tap in a list only looks; a scan says the basket is in front of the person (design § 5zg C).
     if (leader && !scanned) return stepsReady ? { kind: 'changeStep' } : { kind: 'none' }
+    if (all) return { kind: 'workThere' }
     if (!view.here.onRoute) return { kind: 'offRoute' }
     return view.here.takeHereOperationId && view.can.moveForward ? { kind: 'takeHere', operationId: view.here.takeHereOperationId } : { kind: 'none' }
   }

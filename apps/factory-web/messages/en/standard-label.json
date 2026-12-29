@@ -3,6 +3,10 @@
   "busy": "Wait: the label is being made.",
   "who": "Who keeps the labels makes it, in Compliance › Labels & marking.",
   "open": "Open Labels & marking",
+  "maker": {
+    "company": "Write the company’s address…",
+    "party": "Write the customer’s registered office…"
+  },
   "problem": {
     "intro": "The label cannot be made yet.",
     "makerName": "The maker's name and address are missing: write them in the company, or in the customer whose brand it is.",

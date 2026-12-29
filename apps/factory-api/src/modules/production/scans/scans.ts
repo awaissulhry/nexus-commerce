@@ -75,6 +75,7 @@ import {
   readStations,
   scanWorkOrderLock,
   siteTimeZone,
+  workStationOf,
   type OperationRow,
   type ScanHeader,
   type ScanRow,
@@ -335,7 +336,7 @@ function sessionOf(caller: CommandCaller, mode: Mode): Session {
 
 async function stationOf(caller: CommandCaller, session: ReportSession): Promise<string | null> {
   const deviceId = session.sender.deviceId
-  if (session.stationId === undefined) session.stationId = deviceId ? await caller.withClient((client) => deviceStationOf(client, deviceId)) : null
+  if (session.stationId === undefined) session.stationId = deviceId ? await caller.withClient((client) => workStationOf(client, deviceId)) : null
   return session.stationId
 }
 
@@ -560,7 +561,7 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
   await lockBundleScans(tx, context.tenantId, locked.bundle.siteId, locked.bundle.id)
   const { holdPassed } = await refuseIfHeld(tools, locked.bundle.id, locked.bundle.workOrderId)
   // W2a B-W2a-35b hook (plant/checks.ts, Owner answer H1): a station whose machines are all do-not-use takes no report; not final: it passes once one of them may be used again (a technician signed it safe).
-  const unsafe = await stationBlock(tx, work.stationId)
+  const unsafe = await stationBlock(tx, work.stationId, context.deviceId ? await deviceStationOf(tx, context.deviceId) : null)
   if (unsafe) refuse({ code: 'MACHINE_UNSAFE', message: unsafe.message, fix: unsafe.fix, final: false })
   const workOrder = (await readHeader(tx, locked.bundle.workOrderId))!
   const operations = await readOperations(tx, workOrder.id)
