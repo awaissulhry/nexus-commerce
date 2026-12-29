@@ -37,9 +37,8 @@
 
 .fw-rtp-file > span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-block: 3px;
+  overflow-wrap: anywhere;
 }
 
 /* The designer's words stay whole on a narrow column (a third of 1280, the phone): the chip wraps, the row never scrolls sideways. */

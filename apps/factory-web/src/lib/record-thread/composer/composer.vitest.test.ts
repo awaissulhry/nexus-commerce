@@ -55,21 +55,21 @@ describe('starts on Office note, safe by default (P3)', () => {
     expect(scanText(beta, BRAND_ALPHA)).toEqual([])
   })
 
-  it('who reads it is always whole words: only the customer’s name may get shorter, whole in the hint and for a screen reader', () => {
+  it('who reads it is always read whole: a customer’s long name goes on below in its tab, the other tabs keep their one line', () => {
     const LONG = 'Seed Brand Golden Eagle Racing Associates' // 41 letters
     for (const locale of ['en', 'it'] as const) {
       const html = composer({ ...ORDER, party: { name: LONG } }, draft({ mode: 'reply' }), locale)
       const tabs = [...html.matchAll(/<button[^>]*class="(fw-rt-cx-tab[^"]*)"[^>]*>(.*?)<\/button>/g)].map((match) => ({ look: match[1]!, inside: match[2]!, whole: match[0]! }))
       expect(tabs).toHaveLength(3)
       expect(tabs.map((tab) => tab.look.includes('is-name'))).toEqual([true, false, false])
-      expect(tabs[0]!.inside).toContain(`<span class="fw-rt-cx-tab-name">${LONG}</span>`)
+      expect(tabs[0]!.inside).toContain(`<span class="fw-rt-cx-tab-w">${LONG}</span>`)
       expect(tabs[0]!.whole).toContain(`title="${LONG}"`)
       expect(tabs[1]!.inside).toContain(`<span class="fw-rt-cx-tab-w">${locale === 'it' ? 'Solo ufficio' : 'Office only'}</span>`)
       expect(tabs[2]!.inside).toContain(`<span class="fw-rt-cx-tab-w">${locale === 'it' ? 'Reparto' : 'Floor'}</span>`)
     }
     // What stands behind the name says who reads it too: it never goes with the name.
     const tab = { id: 'customer', tone: 'emerald' as const, icon: null, pressed: true, onPick: () => undefined, label: `${LONG} and the floor`, name: LONG }
-    expect(render(createElement(ReaderTabs, { label: 'Who reads it', tabs: [tab, { ...tab, id: 'office', label: 'Office only', name: undefined }] }))).toContain(`<span class="fw-rt-cx-tab-name">${LONG}</span><span> and the floor</span>`)
+    expect(render(createElement(ReaderTabs, { label: 'Who reads it', tabs: [tab, { ...tab, id: 'office', label: 'Office only', name: undefined }] }))).toContain(`<span class="fw-rt-cx-tab-w">${LONG} and the floor</span>`)
     const css = readFileSync(new URL('./composer.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-rt-cx-tab \{\s*flex: none;/)
     expect(css).toMatch(/\.fw-rt-cx-tab\.is-name \{\s*flex: 0 1 auto;/)
@@ -732,9 +732,10 @@ describe('tw- fx2 — the composer after the walk', () => {
     expect(drafted).toBeNull()
   })
 
-  it('a narrow column: the tabs keep one line and cut a long name, never a scroll sideways; the amount is a chip in the box', () => {
+  it('a narrow column: a long name goes on below in its tab, never dots and never a scroll sideways; the amount is a chip in the box', () => {
     const css = readFileSync(new URL('./composer.css', import.meta.url), 'utf8')
-    expect(css).toMatch(/\.fw-rt-cx-tab-w > \.fw-rt-cx-tab-name \{\s*flex: 0 1 auto;\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/)
+    expect(css).toMatch(/\.fw-rt-cx-tab\.is-name > \.fw-rt-cx-tab-w \{\s*min-width: 0;\s*white-space: normal;\s*overflow-wrap: anywhere;/)
+    expect(css.slice(css.indexOf('.fw-rt-cx-tab {'), css.indexOf('.fw-rt-cx-shape {'))).not.toMatch(/ellipsis|[^-]height: \d/)
     const amounted = render(createElement(Composer, { context: { ...ORDER, can: { ...ORDER.can, price: true } }, draft: draft({ mode: 'note', amount: '180.00', currency: 'EUR' }), onDraft: () => undefined, onSend: () => undefined }))
     const row = amounted.slice(amounted.indexOf('<div class="fw-rt-cx-chips">'), amounted.indexOf('class="fw-rt-cx-row"'))
     expect(row).toContain('fw-rtm-amount')

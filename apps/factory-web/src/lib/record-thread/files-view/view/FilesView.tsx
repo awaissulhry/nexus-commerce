@@ -338,7 +338,7 @@ function View({ model, actions, slots }: { model: FilesViewModel; actions?: File
                     />
                   </div>
                   {chosen.length > 0 && (
-                    <BulkActionBar count={chosen.length} noun={t('bulk.noun', { count: chosen.length }) /* F-OF-102 (P0-B4): "1 file" */} onClear={() => actions?.onSelect?.([])}>
+                    <BulkActionBar count={chosen.length} noun={t('bulk.noun', { count: chosen.length }) /* F-OF-102 (P0-B4): "1 file" */}>
                       <Button size="sm" heldReason={reach.download.length === 0 ? t('bulk.noneDownload') : null} onClick={() => actions?.onBulk?.('download', reach.download)}>
                         <Download size={14} aria-hidden /> {t('bulk.download', { count: reach.download.length })}
                       </Button>
@@ -364,6 +364,10 @@ function View({ model, actions, slots }: { model: FilesViewModel; actions?: File
                         </Button>
                       )}
                       {reach.onHold > 0 && <span className="fw-rtv-muted">{t('bulk.onHold', { count: reach.onHold })}</span>}
+                      {/* In the reader's language: the design system's own Clear says it in English. */}
+                      <Button size="sm" variant="quiet" onClick={() => actions?.onSelect?.([])}>
+                        {t('bulk.clear')}
+                      </Button>
                     </BulkActionBar>
                   )}
                   <div ref={listRef} className="fw-rtv-groups" onKeyDown={keys}>

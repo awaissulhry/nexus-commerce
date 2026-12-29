@@ -94,9 +94,13 @@ function readSoon(port: ThreadMediaPort, fileId: string): Promise<void> {
 }
 
 /** A photo's small preview URL, or null (no port, not read yet, locked, not a picture: the tile stays). */
-export function useThumbnail(fileId: string | null): string | null {
+export const useThumbnail = (fileId: string | null): string | null => useThumbnailRead(fileId).url
+
+/** … and whether the answer came: while it is being read, "no preview" is not known yet. */
+export function useThumbnailRead(fileId: string | null): { readonly url: string | null; readonly reading: boolean } {
   const port = useContext(ThreadMediaContext)
   const [url, setUrl] = useState<string | null>(() => (port && fileId ? (kept.get(port)?.get(fileId)?.url ?? null) : null))
+  const [readFor, setReadFor] = useState<string | null>(() => (port && fileId && kept.get(port)?.has(fileId) ? fileId : null))
   const [turn, setTurn] = useState(0)
   useEffect(() => {
     if (!port || !fileId) return
@@ -105,12 +109,14 @@ export function useThumbnail(fileId: string | null): string | null {
     const entry = kept.get(port)?.get(fileId)
     if (stillGood(entry, Date.now())) {
       setUrl(entry!.url)
+      setReadFor(fileId)
       return
     }
     void readSoon(port, fileId).then(() => {
       if (!live) return
       const read = kept.get(port)?.get(fileId)
       setUrl(read?.url ?? null)
+      setReadFor(fileId)
       if (read?.failed) dropAsk = askAgainLater(() => setTurn((now) => now + 1))
     })
     return () => {
@@ -118,7 +124,7 @@ export function useThumbnail(fileId: string | null): string | null {
       dropAsk?.()
     }
   }, [port, fileId, turn])
-  return url
+  return { url, reading: port !== null && fileId !== null && readFor !== fileId && url === null }
 }
 
 /** A file's link (a voice note's `<audio src>`), read once the part shows; null until then or when it cannot be read. */
