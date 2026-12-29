@@ -44,7 +44,7 @@ export const VAT_TOTALS_HEADINGS = {
 /** A sales invoice's sign in the register (a credit note reduces). */
 const salesSign = (docType: string): number => (docType === 'TD04' ? -1 : 1)
 
-export function salesRegisterDocument(invoice: SalesInvoiceFacts): DocumentRows {
+export function salesRegisterDocument(invoice: SalesInvoiceFacts, language: 'en' | 'it' = 'en'): DocumentRows {
   const sign = salesSign(invoice.docType)
   const rows = entriesOf(invoice.summary, invoice.netTotal, invoice.vatTotal).map((entry): Row => [
     invoice.number,
@@ -62,8 +62,11 @@ export function salesRegisterDocument(invoice: SalesInvoiceFacts): DocumentRows 
   ])
   // The month comes last, and outside the document's fingerprint: a month exported before it was written has not changed.
   const kept = documentOf('VAT_REGISTERS', { recordType: 'Invoice', recordId: invoice.id, number: invoice.number, version: invoice.version }, rows)
-  return { ...kept, rows: kept.rows.map((row): Row => [...row, monthsOf(invoice)]) }
+  return { ...kept, rows: kept.rows.map((row): Row => [...row, monthsOf(invoice) ?? (invoice.docType === 'TD04' ? null : NOT_KNOWN[language])]) }
 }
+
+/** An empty cell would read as the invoice's own month. */
+const NOT_KNOWN = { en: 'not known', it: 'non noto' } as const
 
 const monthsOf = (invoice: SalesInvoiceFacts): string | null => (invoice.vatMonths && invoice.vatMonths.length > 0 ? invoice.vatMonths.join(', ') : null)
 
@@ -85,6 +88,7 @@ export function vatOfOtherMonths(sales: readonly SalesInvoiceFacts[]): { readonl
   }
   return [...sums.values()].sort((a, b) => a.currency.localeCompare(b.currency) || a.months.localeCompare(b.months))
 }
+/** Under the totals, with an empty row between: they are part of them, and a sum over the column must not count them twice. */
 export const otherMonthCells = (row: ReturnType<typeof vatOfOtherMonths>[number], language: 'en' | 'it'): Row => [`${language === 'it' ? 'di cui IVA di competenza di' : 'of which VAT belongs to'} ${row.months}`, null, null, row.currency, money(row.taxable, row.currency), money(row.vat, row.currency)]
 
 export function purchasesRegisterDocument(invoice: SupplierInvoiceFacts): DocumentRows {
