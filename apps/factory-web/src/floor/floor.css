@@ -838,6 +838,10 @@
   .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn.nds-floor-btn.is-main {
     min-inline-size: 15rem;
   }
+  /* "Back" stands at the start of the bar, always at the same place: beside the other buttons it moved with the length of their words. */
+  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn:first-child:not(:last-child, .is-main):has(.lucide-arrow-left) {
+    margin-inline-end: auto;
+  }
 }
 /* VS23 — the PIN keys' focus ring sat 2 px off the keys and read as a frame touching them. */
 html[data-density='floor'] .nds-floor-pin-keys:focus-visible {

@@ -1,5 +1,5 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
-import { floorRecordSubject, scanSubjectOf, type ScanSubject } from '@nexus/factory-domain/production/settings/monitoring'
+import { InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { floorRecordSubject, scanSubjectOf, type FloorRecordSubject, type ScanSubject } from '@nexus/factory-domain/production/settings/monitoring'
 import type { CommandTx } from '../../../core/command'
 import { acknowledgedInForce } from '../../../platform/privacy/read'
 
@@ -26,6 +26,15 @@ export async function hasAcknowledgedNotice(tx: Pick<CommandTx, 'workerNoticeAck
   return acknowledgedInForce(tx, siteId, workerId)
 }
 
+/** A record of work cannot name who or where: an invalid state, with its code, so that the floor says the reason in its own words. */
+export class RecordNamesNobodyError extends InvalidStateError {
+  override readonly issues: readonly Issue[]
+  constructor(refusal: Extract<FloorRecordSubject, { readonly ok: false }>) {
+    super(refusal.message, refusal.words.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message, words: refusal.words }]
+  }
+}
+
 /**
  * The worker and station a new floor record at the site names: at a STATION site the station and no worker; at a WORKER
  * site the signed-in worker once they acknowledged the notice (and the station, when given, as where it happened).
@@ -38,6 +47,6 @@ export async function floorRecordSubjectFor(
   const scanSubject = await scanSubjectFor(tx, input.siteId)
   const workerAcknowledged = scanSubject === 'WORKER' && input.workerId ? await hasAcknowledgedNotice(tx, input.siteId, input.workerId) : false
   const subject = floorRecordSubject({ scanSubject, workerId: input.workerId, workerAcknowledged, stationId: input.stationId })
-  if (!subject.ok) throw new DomainError('invalid_state', subject.message, [{ path: `refusal/${subject.code}`, message: subject.message, words: subject.words }])
+  if (!subject.ok) throw new RecordNamesNobodyError(subject)
   return { workerId: subject.workerId, stationId: subject.stationId }
 }
