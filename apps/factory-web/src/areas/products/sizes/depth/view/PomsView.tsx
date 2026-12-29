@@ -1,7 +1,7 @@
 'use client'
 
 import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Archive, Download, Image as ImageIcon, Plus, RotateCcw, Search, Trash2, Upload, WifiOff } from 'lucide-react'
 import { Banner, DetailPopover, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
@@ -158,9 +158,9 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
         <span className="fw-szd-edit">
           {data.hasPicture && <PictureCard point={data} look={latest.current.model.looks[data.id]} onLook={() => latest.current.actions?.onLook?.(data.id)} />}
           {editableRow(data) ? (
-            <TextCell value={shown(data, 'howTo')} label={t('poms.cell.howTo', { code: data.code })} maxLength={2000} placeholder={t('poms.howToPlaceholder')} mark={mark(data.id, 'howTo')} onCommit={(text) => latest.current.actions?.onCell?.(data, 'howTo', text)} />
+            <TextCell lines value={shown(data, 'howTo')} label={t('poms.cell.howTo', { code: data.code })} maxLength={2000} placeholder={t('poms.howToPlaceholder')} mark={mark(data.id, 'howTo')} onCommit={(text) => latest.current.actions?.onCell?.(data, 'howTo', text)} />
           ) : (
-            <span className="fw-szd-text" title={data.howTo ?? undefined}>
+            <span className="fw-szd-lines">
               {data.howTo ?? <span className="fw-szd-sub">{t('poms.noHowTo')}</span>}
             </span>
           )}
@@ -202,7 +202,7 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
       { colId: 'code', headerName: t('poms.col.code'), field: 'code', minWidth: 170, flex: 1, pinned: 'left', cellRenderer: CodeCell, ...plain, sortable: true },
       { colId: 'name', headerName: t('poms.col.name'), field: 'name', minWidth: 200, flex: 1.4, cellRenderer: NameCell, ...plain },
       // The value names the picture too: a picture added to a row redraws its cell.
-      { colId: 'howTo', headerName: t('poms.col.howTo'), minWidth: 260, flex: 2, valueGetter: (params) => `${params.data?.howTo ?? ''}${params.data?.hasPicture ? ' ·' : ''}`, cellRenderer: HowToCell, ...plain },
+      { colId: 'howTo', headerName: t('poms.col.howTo'), minWidth: 260, flex: 2, autoHeight: true, valueGetter: (params) => `${params.data?.howTo ?? ''}${params.data?.hasPicture ? ' ·' : ''}`, cellRenderer: HowToCell, ...plain },
       { colId: 'uom', headerName: t('poms.col.uom'), field: 'uom', minWidth: 96, maxWidth: 120, cellRenderer: UnitCell, ...plain },
       { colId: 'tolerance', headerName: t('poms.col.tolerance'), field: 'defaultTolerance', minWidth: 180, flex: 0.9, cellRenderer: ToleranceCell, ...plain },
       { colId: 'body', headerName: t('poms.col.body'), minWidth: 130, flex: 0.8, valueGetter: (params) => params.data?.bodyPoint?.code ?? '', cellRenderer: BodyCell, ...plain },
@@ -403,30 +403,30 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
   )
 }
 
-/** A text cell: typed freely, saved when it is left or on Enter (Esc puts the stored value back). */
-function TextCell({ value, label, maxLength, placeholder, mark, inputMode, onCommit }: { value: string; label: string; maxLength: number; placeholder?: string; mark?: CellMark; inputMode?: 'decimal'; onCommit: (next: string) => void }) {
-  return (
-    <Input
-      size="xs"
-      key={`${value}|${mark?.state ?? ''}`}
-      defaultValue={value}
-      aria-label={label}
-      maxLength={maxLength}
-      placeholder={placeholder}
-      inputMode={inputMode}
-      onBlur={(event) => {
-        if (event.target.value !== value) onCommit(event.target.value)
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter' && event.key !== 'Escape') return
-        event.preventDefault()
-        event.stopPropagation()
-        const input = event.currentTarget
-        if (event.key === 'Escape') input.value = value
-        setTimeout(() => input.blur(), 0)
-      }}
-    />
-  )
+/**
+ * A text cell: typed freely, saved when it is left or on Enter (Esc puts the stored value back). `lines`: a sentence, read whole; the field takes the lines it
+ * needs and its row grows with it.
+ */
+function TextCell({ lines = false, value, label, maxLength, placeholder, mark, inputMode, onCommit }: { lines?: boolean; value: string; label: string; maxLength: number; placeholder?: string; mark?: CellMark; inputMode?: 'decimal'; onCommit: (next: string) => void }) {
+  const key = `${value}|${mark?.state ?? ''}`
+  const said = {
+    defaultValue: value,
+    'aria-label': label,
+    maxLength,
+    placeholder,
+    onBlur: (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (event.target.value !== value) onCommit(event.target.value)
+    },
+    onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if ((event.key !== 'Enter' || event.shiftKey) && event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      const input = event.currentTarget
+      if (event.key === 'Escape') input.value = value
+      setTimeout(() => input.blur(), 0)
+    },
+  }
+  return lines ? <Textarea key={key} honourRows rows={1} className="fw-szd-lines" {...said} /> : <Input key={key} size="xs" inputMode={inputMode} {...said} />
 }
 
 /** A cell's save mark: saving or waiting (the DS CellSaveMark), refused ("!" with our words); nothing once saved. */
