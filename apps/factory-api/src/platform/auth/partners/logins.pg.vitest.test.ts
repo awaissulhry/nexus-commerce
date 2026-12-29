@@ -217,6 +217,20 @@ describe('GET /partners/logins', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await invite(trims, 'tea', 'supplier-orders', { getsOrders: true })
     expect(await contacts(trims)).toMatchObject([{ name: 'Tea Esempio', roles: ['QUALITY', 'ORDERS'], version: 2 }])
 
+    // The organisation also buys from us: our purchase orders alone, never the role that gets our quotes and confirmations. And who receives them by
+    // Purchasing's own mark counts as somebody.
+    const both = newId()
+    await inWorld(h, alpha, (client) => client.party.create({ data: { id: both, code: 'BOTH', kind: 'ORGANISATION', legalName: 'Both Example', roles: ['SUPPLIER', 'CUSTOMER'] }, select: { id: true } }))
+    expect(await nobody(both)).toBe(true)
+    await invite(both, 'bea', 'supplier-orders', { getsOrders: true, kind: 'SUPPLIER' })
+    expect(await admin('SELECT roles::text[] AS roles, receives::text[] AS receives FROM "PartyContact" WHERE "partyId" = $1', [both])).toEqual([{ roles: [], receives: ['PO'] }])
+    expect(await nobody(both)).toBe(false)
+    expect((await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'party.contacts_changed' AND subject = ANY ($1)`, [[mill, trims, both]]))[0]!.n).toBe(3)
+    // An invitation that is refused leaves no contact.
+    await stepUp(h, sales, secret)
+    const again = await sales.post(`/partners/${both}/people`, { email: 'milo@people.example.com', displayName: 'Milo Esempio', roleKey: 'supplier-orders', kind: 'SUPPLIER', getsOrders: true })
+    expect([again.status, (await contacts(both)).length]).toEqual([409, 1])
+
     // A customer's person: the word is without effect.
     await invite(alpha.partyId, 'olga', 'customer-viewer', { getsOrders: true })
     expect((await contacts(alpha.partyId)).filter((row) => row.email === 'olga@people.example.com')).toEqual([])

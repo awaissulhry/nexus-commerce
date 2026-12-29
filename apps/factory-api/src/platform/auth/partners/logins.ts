@@ -15,7 +15,7 @@ import { officeSessionOf } from '../sessions/authenticator'
 import { stepUpUntil } from '../office/account'
 import { suppressedAmong } from '../../email-out/outbound'
 import type { OfficeAuth } from '../sessions/office-auth'
-import { buysFrom } from './gets-orders'
+import { buysFrom, somebodyGetsOrders } from './gets-orders'
 import { mayChange, officeContextOf } from './office'
 import { heldByOf, PARTY_SELECT, partyView, PERSON_SELECT, withAccess, type PartnerPerson } from './store'
 
@@ -84,7 +84,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
     const held = await heldByOf(client, persons)
     const ids = [...reach]
     const settings = await client.portalSettings.findMany({ where: { partyId: { in: ids } }, select: { partyId: true, portalOn: true, version: true } })
-    const contacts = await client.partyContact.findMany({ where: { partyId: { in: ids }, status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { partyId: true, name: true, email: true, roles: true, phone: true, language: true } })
+    const contacts = await client.partyContact.findMany({ where: { partyId: { in: ids }, status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { partyId: true, name: true, email: true, roles: true, receives: true, phone: true, language: true } })
 
     // Whose portal an organisation signs in to: its own company's, else the one on the screen, else the only one there is.
     const active = await client.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true, legalName: true, tradeName: true }, orderBy: { code: 'asc' } })
@@ -164,7 +164,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
           may,
           rulesMissingAt: may.invite ? (rulesMissing.find((entry) => entry.company.id === (party.companyId ?? here))?.company.id ?? null) : null,
           contact: contact ? { name: contact.name, email: contact.email!, phone: caresFor ? contact.phone : null, language: contact.language === null ? languageOfCountry(party.country) : contact.language === 'it' ? ('it' as const) : ('en' as const) } : null,
-          nobodyGetsOrders: buysFrom(party.kinds) && mayWrite(actor, PARTIES_MANAGE, { id: party.id, companyId: party.companyId }) && !theirs.some((row) => row.email !== null && row.roles.includes('ORDERS')),
+          nobodyGetsOrders: buysFrom(party.kinds) && mayWrite(actor, PARTIES_MANAGE, { id: party.id, companyId: party.companyId }) && !somebodyGetsOrders(theirs),
           people: list,
         }
       })
