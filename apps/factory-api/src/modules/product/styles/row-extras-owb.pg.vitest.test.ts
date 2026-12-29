@@ -212,7 +212,7 @@ describe('"How it is made" on the record (owb-pd1 1.2)', () => {
     const { style } = await ok('plain', `/product/styles/${jacket}`)
     // The product seed's route: cut, sew, final inspection, pack → 2 Cutting, 4 Stitching, 5 Quality, 6 Packing.
     expect(style.routeSummary.map((step: Json) => step.number)).toEqual([2, 4, 5, 6])
-    for (const step of style.routeSummary) expect(Object.keys(step).sort()).toEqual(['departmentId', 'icon', 'number', 'shortName', 'tone'])
+    for (const step of style.routeSummary) expect(Object.keys(step).sort()).toEqual(['departmentId', 'icon', 'name', 'nameI18n', 'number', 'shortName', 'tone'])
     expect(JSON.stringify(style.routeSummary)).not.toMatch(/minute/i)
   })
 })

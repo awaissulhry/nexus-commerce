@@ -32,7 +32,7 @@
     "exportNothing": "Niente da esportare in questa vista",
     "bulkExport_one": "Esporta {count} (CSV)",
     "bulkExport_other": "Esporta {count} (CSV)",
-    "showMore_one": "Mostra altri {count}",
+    "showMore_one": "Mostra {count} altro",
     "showMore_other": "Mostra altri {count}",
     "failedTitle": "Non è stato possibile leggere i lotti",
     "noMatch": "Nessun lotto corrisponde a questi filtri",

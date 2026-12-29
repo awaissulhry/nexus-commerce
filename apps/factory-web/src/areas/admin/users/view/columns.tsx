@@ -136,11 +136,12 @@ export function floorColumns(ctx: UsersColumnsContext): ColDef<Worker>[] {
       valueGetter: ({ data }) => (data ? data.roles.map((role) => ctx.roleName(role)).join(', ') : ''),
       flex: 1.3,
       minWidth: 170,
+      autoHeight: true,
       cellRenderer: cell<Worker>((worker) =>
         worker.roles.length === 0 ? (
           <span className="fw-adm-hint">{t('users.noFloorRole')}</span>
         ) : (
-          <span className="fw-adm-celltags">
+          <span className="fw-adm-marks">
             {worker.roles.map((role) => (
               <Tag key={role.workerRoleId}>{ctx.roleName(role)}</Tag>
             ))}

@@ -286,7 +286,8 @@
     "pickOne": "Pick at least one garment.",
     "pickFewer": "{count} can be released now: leave the others here.",
     "quantity": "Garments to release",
-    "expected": "{count} can be released",
+    "expected_one": "{count} can be released",
+    "expected_other": "{count} can be released",
     "confirm_one": "Release {count} garment",
     "confirm_other": "Release {count} garments"
   },

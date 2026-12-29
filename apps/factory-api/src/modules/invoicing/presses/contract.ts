@@ -106,6 +106,8 @@ export const checkInvoiceContract = defineContract({
       /** `paused`, `several`: a link that is there and does not work now (paused by an admin; two of them). */
       /** `accountant`: the company's accountant gives the invoices in; nothing is asked for one invoice. */
       taxOffice: z.enum(['accountant', 'none', 'paused', 'several', 'practice', 'linked']).nullable(),
+      /** It does not say where to pay: the company has no bank account yet. Said before the press; it stops nobody. */
+      noAccount: z.boolean(),
       /** The numbers of the deposit invoices it takes off that nobody gave to the tax office yet: they go with it. */
       depositsUnsent: z.array(z.string()),
       /** Those the tax office refused: a person repairs them first, and this invoice waits. */

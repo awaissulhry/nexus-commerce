@@ -40,7 +40,7 @@
     "more": "Altre azioni",
     "failedTitle": "Non è stato possibile leggere l'elenco",
     "noMatch": "Nessuna riga per questi filtri",
-    "showMore_one": "Mostra altre {count}",
+    "showMore_one": "Mostra {count} altra",
     "showMore_other": "Mostra altre {count}",
     "REACH_ANNEX_XVII": "REACH Allegato XVII",
     "SVHC": "Candidate List SVHC",
@@ -94,7 +94,7 @@
       "file": "File",
       "actions": "Azioni"
     },
-    "more_one": "e altri {count}",
+    "more_one": "e {count} altro",
     "more_other": "e altri {count}",
     "listOf": "Candidate List del {day}",
     "late_one": "{count} giorno di ritardo",

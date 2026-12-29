@@ -48,7 +48,7 @@ const CLOSED: NewShipmentModel = { step: 1, orders: null, problem: null, salesOr
 /** Step 2 starts with everything that is released and goes with the rest (../model apartOf): who sends less takes it off. A number a person typed stays, a 0 too. */
 export const withReleased = (model: NewShipmentModel): NewShipmentModel => ({
   ...model,
-  quantities: { ...takenByItself(ordersOfNew(model).flatMap((order) => order.cells)), ...model.quantities },
+  quantities: { ...takenByItself(ordersOfNew(model).flatMap((order) => order.cells), model.join?.siteId), ...model.quantities },
 })
 
 /** What the write made: a new DRAFT, or this order's garments added to a DRAFT already there (F-OP-122). */
@@ -140,9 +140,9 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
    * DRAFT only, and several orders in one shipment refused in words until the switch).
    */
   const openJoin = useCallback(
-    (salesOrderId: string, shipment: { readonly id: string; readonly number: string }) => {
+    (salesOrderId: string, shipment: { readonly id: string; readonly number: string; readonly siteId?: string | undefined }) => {
       key.current = newIdempotencyKey()
-      setModel({ ...CLOSED, salesOrderId, step: 2, join: { shipmentId: shipment.id, number: shipment.number } })
+      setModel({ ...CLOSED, salesOrderId, step: 2, join: { shipmentId: shipment.id, number: shipment.number, siteId: shipment.siteId } })
       readyToShip(api, { salesOrderId, unreleased })
         .then((orders) => setModel((current) => (current ? withReleased({ ...current, orders: orders.filter((order) => order.salesOrderId === salesOrderId) }) : current)))
         .catch((error: unknown) => setModel((current) => (current ? { ...current, problem: readProblem(error) } : current)))
@@ -214,7 +214,7 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
         setModel((current) => {
           if (!current) return current
           const cells = ordersOfNew(current).flatMap((order) => order.cells)
-          return cells.length > 0 ? { ...current, quantities: takenByItself(cells) } : current
+          return cells.length > 0 ? { ...current, quantities: takenByItself(cells, current.join?.siteId) } : current
         }),
       onNewDelivery: (next) => setModel((current) => (current ? { ...current, ...next } : current)),
       onNewCreate: () => void submit(),

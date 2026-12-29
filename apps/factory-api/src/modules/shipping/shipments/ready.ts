@@ -66,6 +66,16 @@ interface ReadyBar {
 
 export const READY_PAGE = 100
 
+/** The name and the town of an order's delivery address (SalesOrder.shipTo, as it was accepted); null: it says neither. */
+function placeOfOrder(shipTo: unknown): { name: string | null; city: string | null } | null {
+  const said = (key: 'name' | 'city'): string | null => {
+    const value = typeof shipTo === 'object' && shipTo !== null ? (shipTo as Record<string, unknown>)[key] : null
+    return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
+  }
+  const [name, city] = [said('name'), said('city')]
+  return name === null && city === null ? null : { name, city }
+}
+
 /**
  * N33: the filter bar first. The customer, the order and the site go into the page's own SQL; the day promised is worked out from the
  * cells, so pages are read until this one is full (or the orders end): a filter never leaves a short page while more orders match. An
@@ -168,7 +178,7 @@ async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar
         salesOrderLineId: true,
         colourway: { select: { code: true, name: true } },
         workOrder: { select: { id: true, number: true, batchNumber: true, companyId: true, styleId: true, style: { select: { code: true, name: true, garmentTracking: true } } } },
-        salesOrderLine: { select: { seq: true, shipTo: true /* s2-lines-tabs (D8) */, order: { select: { id: true, number: true, customerRef: true, status: true, companyId: true, partyId: true, party: { select: { code: true, legalName: true, tradeName: true } } } } } },
+        salesOrderLine: { select: { seq: true, shipTo: true /* s2-lines-tabs (D8) */, order: { select: { id: true, number: true, customerRef: true, status: true, shipTo: true, companyId: true, partyId: true, party: { select: { code: true, legalName: true, tradeName: true } } } } } },
       },
     })
     // B-W2b-275: the cells of these orders' lines, as the query asks (a SAMPLE cell may name no line and never ships here).
@@ -238,6 +248,7 @@ async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar
           partyId: order.partyId,
           party: { ...order.party, tradeName: twins.get(order.partyId) ?? order.party.tradeName },
           ordered: orderedOf.get(order.id) ?? 0,
+          goesTo: placeOfOrder(order.shipTo),
           cells: group.cells.map((cell) => ({
             workOrderSizeId: cell.id,
             workOrderId: cell.workOrder.id,

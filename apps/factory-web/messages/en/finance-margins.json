@@ -181,8 +181,10 @@
     "actual": "Cost actual",
     "quotedPct": "Quoted %",
     "marginPct": "Margin % now",
-    "pieces": "{count} pieces · {closed} closed short",
-    "piecesOnly": "{count} pieces"
+    "pieces_one": "{count} piece · {closed} closed short",
+    "pieces_other": "{count} pieces · {closed} closed short",
+    "piecesOnly_one": "{count} piece",
+    "piecesOnly_other": "{count} pieces"
   },
   "orderLines": {
     "title": "Margin by line",
@@ -192,7 +194,8 @@
     "cost": "Cost",
     "margin": "Margin",
     "noCost": "no cost",
-    "closed": "{count} closed short"
+    "closed_one": "{count} closed short",
+    "closed_other": "{count} closed short"
   },
   "shares": {
     "title": "Work orders behind the cost",

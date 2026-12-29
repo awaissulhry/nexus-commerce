@@ -55,14 +55,19 @@
   },
   "bar": {
     "yours": "Your agreed prices",
-    "agreed": "{count} agreed",
+    "agreed_one": "{count} agreed",
+    "agreed_other": "{count} agreed",
     "offers": {
-      "office": "{count} wait for the customer’s yes",
-      "portal": "{count} new — your yes?"
+      "office_one": "{count} waits for the customer’s yes",
+      "office_other": "{count} wait for the customer’s yes",
+      "portal_one": "{count} new — your yes?",
+      "portal_other": "{count} new — your yes?"
     },
     "asks": {
-      "office": "{count} asked — your answer?",
-      "portal": "{count} asked — the factory answers"
+      "office_one": "{count} asked — your answer?",
+      "office_other": "{count} asked — your answer?",
+      "portal_one": "{count} asked — the factory answers",
+      "portal_other": "{count} asked — the factory answers"
     },
     "yesAll_one": "Yes to the new price",
     "yesAll_other": "Yes to all {count} new prices",

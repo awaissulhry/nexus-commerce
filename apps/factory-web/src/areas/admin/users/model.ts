@@ -92,6 +92,8 @@ export interface UsersViewModel {
   asOf: string | null
   /** The signed-in person (nobody suspends or deactivates themselves). */
   me: string
+  /** Their own name: "I work here too". */
+  meName?: string
   can: UsersAbilities
   /** Rows ticked at first (design fixtures); the view keeps the ticks. */
   selected?: readonly string[]
@@ -303,6 +305,11 @@ export function workerProblems(draft: WorkerDraft): Record<string, string> {
   if (draft.employeeCode.trim().length > 32) out.employeeCode = 'form.tooLong'
   return out
 }
+
+/** The badge is made with the press that adds the worker: who may give codes, and nothing of the new worker has to be read first. */
+export const badgeAtOnce = (made: Pick<SavedWorker, 'sameName' | 'language' | 'badge'>, can: Pick<UsersAbilities, 'credentials'>): boolean => can.credentials === true && !made.badge && !made.sameName && made.language?.state !== 'WAITS'
+/** "I work here too": while no worker has this person's name. */
+export const mayBeMe = (model: Pick<UsersViewModel, 'meName' | 'workers'>): boolean => !!model.meName?.trim() && !(model.workers.items ?? []).some((worker) => worker.displayName.trim().toLowerCase() === model.meName!.trim().toLowerCase())
 
 /** The floor languages a worker may speak on a tablet (PLT-062): the office two and the floor's common ones. */
 export const FLOOR_LOCALES = ['it', 'en', 'ro', 'sq', 'ar', 'zh', 'ur', 'bn'] as const

@@ -286,7 +286,8 @@
     "pickOne": "Scegli almeno un capo.",
     "pickFewer": "Ora se ne possono rilasciare {count}: lascia qui gli altri.",
     "quantity": "Capi da rilasciare",
-    "expected": "{count} rilasciabili",
+    "expected_one": "{count} rilasciabile",
+    "expected_other": "{count} rilasciabili",
     "confirm_one": "Rilascia {count} capo",
     "confirm_other": "Rilascia {count} capi"
   },

@@ -139,6 +139,8 @@ export function PrivacyPage() {
   const [origin, setOrigin] = useState('')
   useEffect(() => setOrigin(window.location.origin), [])
   const waiting = useRef<{ resolve: () => void; reject: (error: unknown) => void } | null>(null)
+  /** This page was opened by a link for one paper (`?write=`), and that was done. */
+  const wrote = useRef(false)
   const keys = useRef<Record<string, string>>({})
   const keyFor = (name: string) => (keys.current[name] ??= newIdempotencyKey())
   const forget = (name: string) => delete keys.current[name]
@@ -380,7 +382,14 @@ export function PrivacyPage() {
       const answer = await withStepUp('pv.stepUp.publish', () => publishNotice(api, current.id, { version: current.version, ...(sample ? { sample } : {}) }, key))
       forget(`publish:${current.id}:${sample ?? ''}`)
       patchNotice({ askSample: false })
-      afterNotice(answer.notice, publishedWords(answer.notice, answer.languagesOn))
+      if (wrote.current) {
+        // Somebody came here for this one paper: it is in force, and the page says so and what is next.
+        setDialog(null)
+        go({ open: null })
+        const words = publishedWords(answer.notice, answer.languagesOn)
+        if (words) setNotice({ tone: 'success', words })
+        void loadCompany()
+      } else afterNotice(answer.notice, publishedWords(answer.notice, answer.languagesOn))
       void loadOverview()
     } catch (error) {
       if (error instanceof StepUpClosed) return patchNotice({ busy: false, problem: { key: 'pv.problem.stepUpClosed' } })
@@ -422,27 +431,29 @@ export function PrivacyPage() {
   }
 
   // ---- new notice version ----
+  const newDraftOf = (kind: NoticeKind) => ({ kind, label: suggestedLabel((notices.value ?? []).filter((row) => row.kind === kind).map((row) => row.label), today), copyTexts: true })
   const openNewNotice = (kind: NoticeKind = 'WORKER_FLOOR') => {
-    const taken = (notices.value ?? []).filter((row) => row.kind === kind).map((row) => row.label)
     go({ open: null })
-    setDialog({ kind: 'newNotice', draft: { kind, label: suggestedLabel(taken, today), copyTexts: true }, busy: false, problem: null })
+    setDialog({ kind: 'newNotice', draft: newDraftOf(kind), busy: false, problem: null })
   }
   // A link from a page that misses this notice: its window opens once, when the company's notices are read.
-  const wrote = useRef(false)
   useEffect(() => {
     if (!asksToWrite || wrote.current || !can.manage || notices.value === null) return
     wrote.current = true
     const target = writeTarget(notices.value, asksToWrite)
-    if ('open' in target) go({ view: 'notices', open: target.open })
-    else openNewNotice(target.fresh)
+    if ('open' in target) return go({ view: 'notices', open: target.open })
+    // The press that led here asked for this very paper: its draft is made at once, with our sample, and opens. Nobody sees a draft.
+    void createNoticeNow(newDraftOf(target.fresh))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asksToWrite, can.manage, notices.value])
-  const createNoticeNow = async () => {
-    if (dialog?.kind !== 'newNotice' || !companyId) return
-    if (newNoticeHeld(dialog.draft, notices.value ?? [], can)) return
-    setDialog({ ...dialog, busy: true, problem: null })
+  const createNoticeNow = async (asked?: ReturnType<typeof newDraftOf>) => {
+    const draft = asked ?? (dialog?.kind === 'newNotice' ? dialog.draft : null)
+    if (!draft || !companyId) return
+    if (newNoticeHeld(draft, notices.value ?? [], can)) return
+    // Its window stands while it is made: what goes wrong is said there.
+    setDialog({ kind: 'newNotice', draft, busy: true, problem: null })
     try {
-      const created = await createNotice(api, { companyId, kind: dialog.draft.kind, label: dialog.draft.label.trim(), copyTexts: dialog.draft.copyTexts, sample: dialog.draft.copyTexts && inForceOf(notices.value ?? [], dialog.draft.kind) === null }, keyFor('newNotice'))
+      const created = await createNotice(api, { companyId, kind: draft.kind, label: draft.label.trim(), copyTexts: draft.copyTexts, sample: draft.copyTexts && inForceOf(notices.value ?? [], draft.kind) === null }, keyFor('newNotice'))
       forget('newNotice')
       setDialog(null)
       await loadCompany()
@@ -641,6 +652,7 @@ export function PrivacyPage() {
             return next
           }),
         onStoreDpia: () => void storeDpiaNow(),
+        onSignedByMe: () => setDpiaForm((current) => ({ signedByName: session.user.displayName, signedOn: today, reviewDueOn: current.reviewDueOn || reviewDefault(today) })),
         onOpenFile: (fileId) => void openFile(fileId),
         onRegisterFilter: setRegisterFilter,
         onSelectActivities: setSelectedActivities,

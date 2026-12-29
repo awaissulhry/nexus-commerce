@@ -52,6 +52,7 @@
   "site": {
     "unsaid": "{site} does not say its country",
     "taken": "The app takes the company’s: {country}. Customs ask where the box really leaves from.",
+    "takenHome": "The app takes the company’s: {country}. If the box leaves from another country, say so first.",
     "say": "Say it…",
     "other": "{site} says {from}, the company stands in {other}",
     "otherTaken": "The app takes {from}. If the box leaves from somewhere else, change the address of the site first."

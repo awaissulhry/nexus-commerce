@@ -1,7 +1,8 @@
 {
   "head": {
     "none": "Not shipped yet",
-    "partly": "Partly shipped · {shipped} of {ordered} garments have left",
+    "partly_one": "Partly shipped · {count} of {ordered} garments has left",
+    "partly_other": "Partly shipped · {count} of {ordered} garments have left",
     "inFull": "Every piece left the factory",
     "delivered": "Delivered on {day}: every garment has shipped and every shipment has arrived",
     "ready_one": "{count} garment is ready now",
@@ -30,7 +31,8 @@
       "ready_one": "{count} can go today",
       "ready_other": "{count} can go today",
       "nothingReady": "nothing can go today",
-      "back": "{count} came back and wait to be received",
+      "back_one": "{count} came back and waits to be received",
+      "back_other": "{count} came back and wait to be received",
       "onShip": "{count} on shipments not left"
     },
     "allOut": "Everything shipped: {garments} on {shipments}",
@@ -40,7 +42,8 @@
     "shipments_other": "{count} shipments",
     "units_one": "{count} unit",
     "units_other": "{count} units",
-    "closedPart": "{count} closed short",
+    "closedPart_one": "{count} closed short",
+    "closedPart_other": "{count} closed short",
     "showBySize": "Show by size",
     "fold": "Fold it",
     "eq": "{sum} = {ordered} ordered",

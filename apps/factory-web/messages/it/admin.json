@@ -196,7 +196,7 @@
     "tooLong": "È troppo lungo per un codice QR.",
     "badge": {
       "title": "Nuovo badge per {name}",
-      "body": "Stampalo ora (stampante per tessere o carta normale). Sostituisce il badge precedente, che smette subito di funzionare. Viene mostrato solo questa volta.",
+      "body": "Stampalo ora (stampante per tessere o carta normale). Se prima c’era un altro badge, quello smette subito di funzionare. Viene mostrato solo questa volta.",
       "qr": "Codice badge di {name}",
       "stored": "Ho stampato o salvato il badge",
       "printHint": "La stampa usa il browser; il badge riporta il codice QR e il codice a gruppi, mai il PIN."
@@ -441,9 +441,9 @@
     "abroad": {
       "identityHint": "Quello che ogni fattura e bolla di questa azienda stampa.",
       "register": "Numero nel registro delle società",
-      "registerHint": "Come lo dà il vostro registro; vuoto se non c’è.",
+      "registerHint": "Come lo dà il tuo registro; vuoto se non c’è.",
       "homeRate": "Aliquota per una vendita dentro {country} (%)",
-      "homeRateHint": "Chiedete al vostro consulente. La merce che lascia il paese porta lo 0 %.",
+      "homeRateHint": "Chiedi al tuo consulente. La merce che lascia il paese porta lo 0 %.",
       "homeRateNone": "Non ancora scritta",
       "invoices": "Fatture",
       "invoicesHint": "Il PDF è la fattura. Niente va a un ufficio delle imposte.",
@@ -784,6 +784,8 @@
       "noRolesRight": "Puoi aggiungere operatori, non dare ruoli di reparto: li darà un amministratore.",
       "rolesStepUp": "Dare ruoli di reparto chiede un codice nuovo.",
       "go": "Aggiungi l'operatore",
+      "goBadge": "Aggiungi e fai il badge",
+      "me": "Lavoro qui anch’io: {name}",
       "made": "Accesso dal tablet creato per {name}",
       "madeBody": "Due cose prima del primo accesso dal tablet:",
       "step": "Passo",
