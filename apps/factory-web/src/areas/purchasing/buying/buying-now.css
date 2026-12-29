@@ -273,6 +273,17 @@
   }
 }
 
+/* just wide enough for a table: with large numbers the buttons of a row may take a second line, they never leave the box */
+@container fw-bn-list (width > 780px) and (width <= 900px) {
+  .fw-bn-table .fw-bn-end {
+    white-space: normal;
+  }
+
+  .fw-bn-table .fw-bn-end > * {
+    margin-block: var(--nds-space-2);
+  }
+}
+
 @container fw-bn-list (max-width: 780px) {
   .fw-bn-table thead {
     display: none;

@@ -68,7 +68,13 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
   const came = useRef<string | null>(null)
   const openKey = open ? rowId(open) : null
   useEffect(() => {
-    if (!narrow) return
+    if (!narrow) {
+      // Beside the pane the list is narrower and its rows are higher (or low again, once it is closed): the row of the thing stays in sight.
+      const row = openKey ?? came.current
+      if (row) document.getElementById(row)?.scrollIntoView({ block: 'nearest' })
+      came.current = openKey
+      return
+    }
     if (openKey) {
       came.current = openKey
       paneRef.current?.scrollIntoView({ block: 'start' })
