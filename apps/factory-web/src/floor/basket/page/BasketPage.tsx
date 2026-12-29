@@ -73,6 +73,7 @@ import { helpDoor } from '../../frame/help-door'
 import { phoneHead, usePhoneHead, workingPersonOf } from '../../frame/phone-head'
 import { watchTopWindow } from '../../frame/calls-over'
 import type { Translate } from '../../../lib/i18n/messages'
+import { scrollWay } from '../../../lib/less-motion/scroll-way'
 
 /**
  * owb-fl5 steps 2–4 — the basket page's container (`/floor/basket/<code>`). It reads `GET /production/baskets/:code` (with `via=scan`
@@ -736,7 +737,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   const showOpenPoint = () => {
     sayShort(tb('check.lookFirst'))
     const open = document.querySelector<HTMLElement>('.fw-bk-qc-tile:not([data-done])')
-    open?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    open?.scrollIntoView({ block: 'center', behavior: scrollWay() })
     open?.focus({ preventScroll: true })
   }
   const sayShort = (words: string) => {

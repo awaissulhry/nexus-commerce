@@ -258,7 +258,7 @@ export function EffectsTab({ group, model, actions }: { group: GroupRecord; mode
         />
       ) : (
         <div className="fw-opt-grid" role="region" aria-label={t('effects.title')}>
-          <FitGrid<OptionEffect> {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={columns} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
+          <FitGrid<OptionEffect> cellsPress {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={columns} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
         </div>
       )}
       <p className="fw-lib-hint">{t('effects.hint')}</p>

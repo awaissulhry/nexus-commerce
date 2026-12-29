@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
-import { SuggestField } from '@nexus/ui/components'
+import { SuggestField } from '../../../../lib/suggest-field/SuggestField'
 import { useT } from '../../../../lib/i18n/provider'
 import { findAmong, type Findable } from '../../../../shell/palette/find-list'
 import { findTexts, placeWords } from '../../../../shell/palette/find-words'
