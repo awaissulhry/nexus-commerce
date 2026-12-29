@@ -1,6 +1,6 @@
 /**
  * What is said of a file that arrived whole and is still of no use: a picture that no program opens, a PDF that is none (a page saved with a
- * wrong ending, a photo of an iPhone that calls itself a JPEG). Said at the upload, by the server, wherever a file is sent; whoever sent it
+ * wrong ending). Said at the upload, by the server, wherever a file is sent; whoever sent it
  * stands there and can send another one. Pure.
  */
 export const DOES_NOT_OPEN_PATH = 'refusal/FILE_DOES_NOT_OPEN'

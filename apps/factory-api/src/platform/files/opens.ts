@@ -12,7 +12,7 @@ import { DOES_NOT_OPEN_PATH, doesNotOpenWords } from '@nexus/factory-domain/file
  *               does not is missing on every paper. A larger one than MOST_POINTS is judged by its first bytes.
  *   a PDF       it begins as one. Whether a program can read all of it is not asked: a certificate with a password is a certificate.
  *
- * A HEIC is what an iPhone sends: it is kept when it says so; under another name nobody sees it.
+ * A HEIC is what an iPhone makes: whatever name it comes under, it is somebody's photo and can be opened where it was made, so it is kept.
  */
 
 /** Points of a PNG or a WebP that are opened: as many as a paper takes (../branding/pictures.ts). */
@@ -47,7 +47,7 @@ export async function fileOpens(contentType: string, bytes: Buffer, sizeBytes: n
   if (contentType === 'application/pdf') return bytes.subarray(0, PDF_HEAD).includes('%PDF-')
   const type = pictureTypeOf(bytes)
   if (!type) return false
-  if (type === 'image/heic') return contentType === 'image/heic'
+  if (type === 'image/heic') return true
   const whole = bytes.length >= sizeBytes
   // Its head may stand behind a long list of the camera's own words.
   if (type === 'image/jpeg') return imageSizeOf(bytes) !== null || !whole || hasSize(bytes)

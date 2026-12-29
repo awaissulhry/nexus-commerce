@@ -16,7 +16,20 @@ describe('a file that arrived is what it says', () => {
   it('a picture that opens is taken, under whichever name of a picture it came', async () => {
     const [jpeg, progressive, png, webp] = [await picture().jpeg().toBuffer(), await picture().jpeg({ progressive: true }).toBuffer(), await picture().png().toBuffer(), await picture().webp().toBuffer()]
     for (const file of [jpeg, progressive, png, webp]) for (const type of ['image/jpeg', 'image/png', 'image/webp', 'image/heic']) expect(await asked(type, file), type).toBe(true)
-    expect(await asked('image/heic', heic)).toBe(true)
+  })
+
+  it('an iPhone’s HEIC is taken under every name of a picture: a photo that somebody took is never lost to its name', async () => {
+    for (const brand of ['heic', 'heix', 'hevc', 'mif1', 'msf1']) {
+      const photo = Buffer.concat([heic.subarray(0, 8), Buffer.from(brand, 'latin1'), heic.subarray(12)])
+      for (const type of ['image/heic', 'image/jpeg', 'image/png', 'image/webp']) expect(await asked(type, photo), `${brand} as ${type}`).toBe(true)
+    }
+  })
+
+  it('what a tablet’s bad camera gives is taken: a photo all black, one of a single point, one of a dark hall', async () => {
+    const black = await sharp({ create: { width: 1280, height: 960, channels: 3, background: '#000' } }).jpeg({ quality: 60 }).toBuffer()
+    const point = await picture(1, 1).jpeg().toBuffer()
+    const dark = await sharp({ create: { width: 640, height: 480, channels: 3, background: '#000', noise: { type: 'gaussian', mean: 4, sigma: 3 } } }).jpeg({ quality: 30 }).toBuffer()
+    for (const photo of [black, point, dark]) expect(await asked('image/jpeg', photo)).toBe(true)
   })
 
   it('a photo with the words of a camera before, between and behind its parts is taken, and one that was cut: it still shows what is there', async () => {
@@ -30,12 +43,11 @@ describe('a file that arrived is what it says', () => {
     expect(await asked('image/jpeg', jpeg.subarray(0, Math.floor(jpeg.length * 0.8)))).toBe(true)
   })
 
-  it('a picture that nobody sees is not: another kind of file, an iPhone’s HEIC under another name, a head alone, a PNG or a WebP that was cut', async () => {
+  it('a picture that nobody sees is not: another kind of file, a head alone, a PNG or a WebP that was cut', async () => {
     const noise = sharp({ create: { width: 300, height: 200, channels: 3, background: '#888', noise: { type: 'gaussian', mean: 128, sigma: 40 } } })
     const [png, webp] = [await noise.clone().png().toBuffer(), await noise.clone().webp().toBuffer()]
     for (const type of ['image/jpeg', 'image/png', 'image/webp']) {
       expect(await asked(type, words), type).toBe(false)
-      expect(await asked(type, heic), type).toBe(false)
       expect(await asked(type, Buffer.from('%PDF-1.4')), type).toBe(false)
     }
     expect(await asked('image/heic', words)).toBe(false)
