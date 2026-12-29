@@ -484,7 +484,11 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
       <div className="fw-lg-quickrow" data-col="who">
         <span className="fw-lg-quicklabel">{label}</span>
         {one && actions?.onPersonName ? (
-          <QuickField value={one.name} label={label} placeholder={t('quick.whoHint')} maxLength={PEOPLE_LIMITS.name} onSave={(name) => (name.trim() === '' ? undefined : now.current.actions?.onPersonName?.(lineId, one.id, name.trim()))} />
+          <QuickField value={one.name} label={label} placeholder={t('quick.whoHint')} maxLength={PEOPLE_LIMITS.name} onSave={(name, over) => {
+            // A colleague wrote another name meanwhile: said once; typed again, this one goes.
+            if (over !== null) return gridDoor.current?.say(t(over.trim() === '' ? 'save.meanwhile.emptied.again' : 'save.meanwhile.written.again', { now: over.trim() }))
+            if (name.trim() !== '') now.current.actions?.onPersonName?.(lineId, one.id, name.trim())
+          }} />
         ) : one ? (
           <span>{one.name.trim() || personPlaceWords(one.place)[locale]}</span>
         ) : null}
