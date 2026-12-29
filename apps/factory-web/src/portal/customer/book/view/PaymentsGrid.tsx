@@ -9,7 +9,6 @@ import {
   GridFooterSpacer,
   GridFooterStrip,
   GridToolbar,
-  LoadedRowsSelectionHeader,
   gridGeometry,
   groupToneClasses,
   type ColDef,
@@ -19,6 +18,7 @@ import {
   type ICellRendererParams,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader } from '../../../../lib/i18n/grid-parts'
 import { FitGrid } from '../../../../lib/grid-fit/FitGrid'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'

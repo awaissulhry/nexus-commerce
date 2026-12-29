@@ -10,7 +10,6 @@ import {
   GridSearchSlot,
   GridSheet,
   GridToolbar,
-  LoadedRowsSelectionHeader,
   SHEET_GRID_OPTIONS,
   gridGeometry,
   groupToneClasses,
@@ -22,6 +21,7 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader } from '../../i18n/grid-parts'
 import { FitGrid } from '../../grid-fit/FitGrid'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'

@@ -11,8 +11,6 @@ import {
   GridFooterStrip,
   GridSelectionActions,
   GridToolbar,
-  LoadedRowsSelectionHeader,
-  NexusGrid,
   SelectionLabel,
   gridGeometry,
   groupToneClasses,
@@ -24,6 +22,7 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader, NexusGrid } from '../../i18n/grid-parts'
 import { WithMessages } from '../../../record-panels/i18n'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
