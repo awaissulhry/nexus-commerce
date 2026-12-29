@@ -212,13 +212,14 @@ export type RevisionDayRow = Prisma.StyleRevisionGetPayload<{ select: typeof REV
 export const dayOf = (value: Date | null): BusinessDate | null => (value === null ? null : value.toISOString().slice(0, 10))
 export const asDate = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
 
-export const revisionDaysOf = (row: RevisionDayRow): RevisionDays => ({
+/** `zone`: the clock of the product (its company's), for a version that was released before versions kept their first day. */
+export const revisionDaysOf = (row: RevisionDayRow, zone: string): RevisionDays => ({
   id: row.id,
   revision: row.revision,
   status: row.status,
   effectiveFrom: dayOf(row.effectiveFrom),
   effectiveTo: dayOf(row.effectiveTo),
-  releasedOn: row.releasedAt === null ? null : businessDate(row.releasedAt),
+  releasedOn: row.releasedAt === null ? null : businessDate(row.releasedAt, zone),
 })
 
 // ---- the last net -----------------------------------------------------------------------------------------------------------

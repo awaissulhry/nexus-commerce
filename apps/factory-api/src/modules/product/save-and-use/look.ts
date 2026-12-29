@@ -2,8 +2,8 @@ import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificat
 import { mayTick } from '@nexus/factory-domain/product/save-and-use/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { ownDay } from '../../../core/today'
 import { holderNamed } from '../../../platform/tasks/ask-holder'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { emptyParts, type OpenCode } from '@nexus/factory-domain/product/new-product/open'
 import { mayStayEmpty } from '@nexus/factory-domain/product/new-product/rules'
 import { releaseGate, RELEASE_OVERRIDABLE } from '@nexus/factory-domain/product/release/gate'
@@ -63,7 +63,7 @@ async function tried(caller: CommandCaller, styleId: string, body: SaveBody): Pr
       const { orders } = await planOrders(tx, styleId, to, body.orders)
       const touched = await certificatesTouched(tx, { styleId, revisionId: target, previousRevisionId: was && was.id !== target ? was.id : null })
       const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_COLUMNS })
-      const gate = releaseGate((await loadGate(tx as Reader, style, await findRevision(tx, styleId, target), { today: businessDate(tools.now), actor: null })).facts)
+      const gate = releaseGate((await loadGate(tx as Reader, style, await findRevision(tx, styleId, target), { today: await ownDay(tx, style.companyId, tools.now), actor: null })).facts)
       const stops = [
         ...(rule ? [{ code: rule.code, words: rule.words, said: stopSaid(rule.code) ?? null, asks: true }] : []),
         ...gate.blockers.filter((blocker) => !mayStayEmpty(blocker.code)).map((blocker) => ({ code: blocker.code, words: blocker.message, said: stopSaid(blocker.code) ?? null, asks: RELEASE_OVERRIDABLE.has(blocker.code) })),

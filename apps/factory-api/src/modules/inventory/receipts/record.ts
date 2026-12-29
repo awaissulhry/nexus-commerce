@@ -196,6 +196,9 @@ interface PlannedLine {
   readonly substitute: boolean
 }
 
+/** How many hides of it came. */
+const hidesOf = (line: Pick<PlannedLine, 'lots'>): number => line.lots.reduce((sum, lot) => sum + lot.hides.length, 0)
+
 export interface RecordResult {
   readonly receipt: Awaited<ReturnType<typeof receiptDetail>>
   readonly notes: ReceiptNote[]
@@ -311,7 +314,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   const { lines: orderLines, received } = await readOrderLines(tx, order.id)
   // The office values its moves at the order's price in the command; the floor never reads a price (its column grants
   // hide it): the worker values its moves after their event, at the same price (ledger/valuation.ts).
-  const prices = floor ? new Map<string, never>() : new Map((await tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id }, select: { id: true, unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true } })).map((row) => [row.id, row]))
+  const prices = floor ? new Map<string, never>() : new Map((await tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id }, select: { id: true, uom: true, unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true } })).map((row) => [row.id, row]))
   // owr-ov-fmig (F20): the articles and colours a line names when they are not the order line's (office only).
   const named = floor ? [] : body.lines.flatMap((line) => (line.itemId !== undefined && isUuid(line.itemId) ? [line.itemId] : []))
   const items = await readItems(tx, [...orderLines.map((line) => line.itemId), ...named])
@@ -367,7 +370,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   const tolerances = await receiptTolerancesOf(tx, order, orderLines)
   for (const line of planned) {
     const cameBefore = received.get(line.orderLine.id) ?? ZERO
-    const expected = expectedOf(line.orderLine, cameBefore, { area: line.baseQuantity, hides: line.lots.reduce((sum, lot) => sum + lot.hides.length, 0) })
+    const expected = expectedOf(line.orderLine, cameBefore, { area: line.baseQuantity, hides: hidesOf(line) })
     const tolerance = tolerances.get(line.orderLine.id)
     const difference = lineDifference({ expected, receivedBefore: cameBefore, receiving: line.baseQuantity, ...differenceTolerance(tolerance, line.orderLine.areaTolerancePct) })
     const words = differenceWords(line.label, difference, line.item.baseUom)
@@ -513,7 +516,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
     const lineId = lineIds.get(line.index)!
     // "Price as agreed" (0) is no price: such goods are counted and wait for their value (purchasing/price-after), they are never worth 0.
     const priced = prices.get(line.orderLine.id)
-    const unitCost = priced ? worthPerBaseOf(priced, order.currency, line.item.currency) : null
+    const unitCost = priced ? worthPerBaseOf(priced, order.currency, line.item.currency, { hideCount: hidesOf(line), baseQuantity: line.baseQuantity }) : null
     const move = (fields: Pick<MoveDraft, 'lotId' | 'hideId' | 'quantity' | 'uom' | 'baseQuantity'>, to: { readonly id: string } = location): MoveDraft => ({
       siteId: order.siteId,
       reason: 'RECEIPT',

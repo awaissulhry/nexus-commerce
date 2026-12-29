@@ -1,4 +1,4 @@
-import { unitCostPerBase } from '../../inventory/receipts/rules'
+import { pricedRatioOf, unitCostPerBase, type Brought } from '../../inventory/receipts/rules'
 import { decimalOf, type ItemUnits, type Uom } from '../../product/units/units'
 import { baseQuantityOf } from '../orders'
 
@@ -34,6 +34,7 @@ export type NoInvoice = (typeof NO_INVOICE)[number]
 
 type Text = { toString(): string }
 export interface PricedLine {
+  readonly uom: Uom
   readonly unitPrice: Text
   readonly quantity: Text
   readonly baseQuantity: Text
@@ -44,11 +45,11 @@ export interface PricedLine {
 /** Nothing about the price of this line is still to come: it has one, or no invoice comes for it. */
 export const priceIsSaid = (line: Pick<PricedLine, 'unitPrice' | 'noInvoice'>): boolean => line.noInvoice !== null || priceIsKnown(line.unitPrice)
 
-/** What a base unit of the line's goods is worth in the stock, in the material's currency; null: not known, or its price is in another currency. */
-export function worthPerBaseOf(line: PricedLine, orderCurrency: string, itemCurrency: string): string | null {
+/** What a base unit of the line's goods is worth in the stock, as this delivery `brought` them (null: as they were ordered), in the material's currency; null: not known, or its price is in another currency. */
+export function worthPerBaseOf(line: PricedLine, orderCurrency: string, itemCurrency: string, brought: Brought | null): string | null {
   if (line.noInvoice !== null) return line.worthPerBase === null ? null : line.worthPerBase.toString()
   if (orderCurrency !== itemCurrency || !priceIsKnown(line.unitPrice) || !decimalOf(line.baseQuantity.toString()).gt(0)) return null
-  return unitCostPerBase({ unitPrice: line.unitPrice.toString(), quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString() })
+  return unitCostPerBase({ unitPrice: line.unitPrice.toString(), ...pricedRatioOf(line, brought) })
 }
 
 // ---- new goods for bad ones ------------------------------------------------------------------------------------------------------------------

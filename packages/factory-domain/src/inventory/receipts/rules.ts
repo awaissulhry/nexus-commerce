@@ -214,6 +214,24 @@ export function orderStatusAfter(
   return complete ? 'RECEIVED' : 'PARTLY_RECEIVED'
 }
 
+/** What a receipt's line brought, for its worth: the hides that were counted (null: nobody did) and all of it in the base unit. */
+export interface Brought {
+  readonly hideCount: number | null
+  readonly baseQuantity: { toString(): string }
+}
+
+/**
+ * The ratio a price is spread by. Where the order counts hides, so many hides are paid whatever they measure: the hides that came over their own
+ * area, delivery by delivery. So the stock holds what is paid. Else, or where nobody counted them, the order's own ratio.
+ */
+export function pricedRatioOf(
+  order: { readonly uom: Uom; readonly quantity: { toString(): string }; readonly baseQuantity: { toString(): string } },
+  brought: Brought | null,
+): { readonly quantity: string; readonly baseQuantity: string } {
+  const counted = order.uom === 'HIDE' && brought !== null && (brought.hideCount ?? 0) > 0 && new Dec(brought.baseQuantity.toString()).greaterThan(0)
+  return counted ? { quantity: String(brought.hideCount), baseQuantity: brought.baseQuantity.toString() } : { quantity: order.quantity.toString(), baseQuantity: order.baseQuantity.toString() }
+}
+
 /** The cost of one base unit at the order line's price: unit price × quantity ÷ base quantity (six decimals, half up). */
 export function unitCostPerBase(line: { readonly unitPrice: DecimalInput; readonly quantity: DecimalInput; readonly baseQuantity: DecimalInput }): string {
   const base = new Dec(line.baseQuantity)

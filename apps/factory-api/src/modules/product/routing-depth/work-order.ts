@@ -1,12 +1,12 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { FloorSettingsView, WorkOrderRoutingView } from '@nexus/factory-domain/product/routing-depth/contracts'
 import { checkpointWords, effectiveDays, effectivityWords, minutesInSize, revisionOn, stepIsFor, variantWords, type StepVariants } from '@nexus/factory-domain/product/routing-depth/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { ownClock } from '../../../core/today'
 import { scanWorkOrder } from '../../production/scans/access'
 import { planSpec, readBasics, readSpecParts, repairSpecOf } from '../../production/work-orders/facts'
 import { stepsForWorkOrder } from '../../production/work-orders/routing-copy'
@@ -56,7 +56,6 @@ async function sizeTimesOf(db: Db, stepIds: readonly string[]): Promise<Map<stri
 
 export async function getWorkOrderRouting(caller: CommandCaller, workOrderId: string): Promise<WorkOrderRoutingView> {
   const header = await officeWorkOrder(caller, workOrderId)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (db) => {
     const basics = await readBasics(db, header)
     const { style, cells, revision } = basics
@@ -126,9 +125,10 @@ export async function getWorkOrderRouting(caller: CommandCaller, workOrderId: st
 
     let revisionView: WorkOrderRoutingView['revision'] = null
     if (revision && revision.styleId === style.id) {
-      const days = effectiveDays((await db.styleRevision.findMany({ where: { styleId: style.id }, select: REVISION_DAY_COLUMNS })).map(revisionDaysOf))
+      const clock = await ownClock(db, style.companyId, serverClock.now())
+      const days = effectiveDays((await db.styleRevision.findMany({ where: { styleId: style.id }, select: REVISION_DAY_COLUMNS })).map((row) => revisionDaysOf(row, clock.zone)))
       const mine = days.find((entry) => entry.revision.id === revision.id)!
-      const current = revisionOn(days, today) ?? days.find((entry) => entry.revision.status === 'RELEASED') ?? null
+      const current = revisionOn(days, clock.day) ?? days.find((entry) => entry.revision.status === 'RELEASED') ?? null
       const other = current && current.revision.id !== revision.id ? current : null
       const words = other
         ? frozen
