@@ -334,7 +334,8 @@ describe('the health in a call for a person who is hurt', () => {
         await before(id, time)
         await ok('helper', 'POST', `/production/calls/${id}/on-the-way`, {})
         await ok('helper', 'POST', `/production/calls/${id}/not-coming`, {})
-        await past(`UPDATE "HelpCall" SET "seenAt" = "sentAt", "rungAt" = "sentAt" WHERE id = '${id}'; UPDATE "HelpCallComer" SET "comingAt" = now() - interval '6 minutes', "endedAt" = now() - interval '5 minutes' WHERE "callId" = '${id}'`)
+        // Nobody had seen it before: that press wrote so, and it stays when it is taken back.
+        await past(`UPDATE "HelpCall" SET "seenAt" = now() - interval '6 minutes', "rungAt" = "sentAt" WHERE id = '${id}'; UPDATE "HelpCallComer" SET "comingAt" = now() - interval '6 minutes', "endedAt" = now() - interval '5 minutes' WHERE "callId" = '${id}'`)
         await cron()
         const [row] = await admin<{ rung: boolean }>('SELECT "rungAt" > "sentAt" AS rung FROM "HelpCall" WHERE id = $1', [id])
         await solve(id)

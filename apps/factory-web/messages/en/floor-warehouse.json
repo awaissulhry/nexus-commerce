@@ -408,6 +408,7 @@
       "customer": "Goods of the customer",
       "return": "Return",
       "pallet": "Pallet"
-    }
+    },
+    "opens": "Open it: then it goes."
   }
 }

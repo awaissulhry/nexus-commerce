@@ -228,7 +228,7 @@ function WhereItIs({ page, model, actions }: { page: TrackingPage; model: Tracki
         ? { label: t('fact.returned'), value: when(shipment.returnedAt) }
         : { label: t('fact.expected'), value: shipment.expectedDeliveryAt ? day(shipment.expectedDeliveryAt) : t('fact.expectedUnknown') },
     { label: t('fact.carrier'), value: shipment.carrierName ?? t(`by.${shipment.transportBy}`) },
-    { label: t('fact.shipment'), value: shipment.number },
+    ...(shipment.noteNumber ? [{ label: t('fact.note'), value: shipment.noteNumber }] : []),
     ...(page.order.customerRef && page.order.number ? [{ label: t('fact.ourOrder'), value: page.order.number }] : []),
   ]
   const several = page.parcels.length > 1
@@ -237,7 +237,7 @@ function WhereItIs({ page, model, actions }: { page: TrackingPage; model: Tracki
   return (
     <Card header={t('where.title')} headingLevel={2} description={t('where.sub')}>
       <div className="fw-trk-card">
-        <MilestoneTracker steps={trackerSteps(page, (code) => t(`step.${code}`), when)} label={t('where.steps', { number: shipment.number })} labels={ds.milestoneTracker} />
+        <MilestoneTracker steps={trackerSteps(page, (code) => t(`step.${code}`), when)} label={t('where.steps')} labels={ds.milestoneTracker} />
         <KeyValue columns={2} phoneColumns={1} labelCase="sentence" items={facts} />
         {/* F-OP-133 (order page N6, R-5 + R-18): this order, and only HOW MANY pieces of other orders travel with it. */}
         {shared ? <p className="fw-trk-hint">{t('where.shared', { order: shared.order, count: shared.count })}</p> : null}
@@ -255,7 +255,7 @@ function WhereItIs({ page, model, actions }: { page: TrackingPage; model: Tracki
                 <Copy size={13} aria-hidden /> {model.copied === typed.number ? t('parcels.copied') : t('parcels.copy')}
               </Button>
               {typed.link ? (
-                <a className="fw-trk-link" href={typed.link} target="_blank" rel="noopener noreferrer" aria-label={t('typed.trackOf', { number: shipment.number })}>
+                <a className="fw-trk-link" href={typed.link} target="_blank" rel="noopener noreferrer" aria-label={t('typed.trackOf', { number: typed.number })}>
                   <ExternalLink size={13} aria-hidden /> {t('typed.track')}
                 </a>
               ) : null}
@@ -356,7 +356,7 @@ function Delivery({ page }: { page: TrackingPage }) {
 
 function paperTitle(t: Translate, paper: Paper): string {
   const line = paperLine(paper)
-  if (line.kind === 'PACKING_LIST') return line.number ? t('paper.packingListOf', { number: line.number }) : t('paper.PACKING_LIST')
+  if (line.kind === 'PACKING_LIST') return t('paper.PACKING_LIST')
   return line.style ? t('paper.styled', { kind: t(`paper.${line.kind}`), style: line.style }) : t(`paper.${line.kind}`)
 }
 
@@ -478,7 +478,7 @@ function SearchCard({ search, actions }: { search: SearchModel; actions?: Tracki
               {search.found.map((hit) => (
                 <li key={hit.token}>
                   <Button variant="secondary" onClick={() => actions?.onPick?.(hit.token)}>
-                    <Truck size={16} aria-hidden /> {hit.shippedAt ? t('search.pickLeft', { number: hit.number, date: formatDate(hit.shippedAt, { locale }) }) : t('search.pickPacked', { number: hit.number })}
+                    <Truck size={16} aria-hidden /> {hit.shippedAt ? t('search.pickLeft', { name: hit.name ?? '', date: formatDate(hit.shippedAt, { locale }) }) : t('search.pickPacked', { name: hit.name ?? '' })}
                   </Button>
                 </li>
               ))}

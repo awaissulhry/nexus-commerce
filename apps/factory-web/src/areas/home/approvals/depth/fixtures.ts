@@ -169,6 +169,28 @@ export function depthModel(overrides: Partial<InboxViewModel> = {}): InboxViewMo
   }
 }
 
+/** The second yes to an answer in the name of a customer, about a changed order: for a person who reads no prices, and for one who does. */
+const FOR_CUSTOMER = task(7, {
+  kind: 'BRAND_OVERRIDE',
+  kindLabel: words('Decision for a customer', 'Decisione per conto di un cliente'),
+  summary: 'Revised order · SO-DEMO-0170: decide it for the customer',
+  record: { type: 'ApprovalRequest', id: id(170), label: 'Revised order · SO-DEMO-0170 · version 2' },
+  changeSize: words('2 fields', '2 campi'),
+  facts: [],
+  approve: { allowed: false, why: 'This question speaks of money. Who reads prices answers it: Lucia Conti.' },
+})
+const forCustomer = (reads: boolean): TaskDetail => ({
+  ...PO_DETAIL,
+  ...FOR_CUSTOMER,
+  approve: reads ? { allowed: true, why: null } : FOR_CUSTOMER.approve,
+  changes: [{ field: 'status', label: null, from: 'OPEN', to: 'APPROVED', grain: null, fromWords: words('Waiting', 'In attesa'), toWords: words('Approved', 'Approvato') }],
+  rules: [],
+  history: [],
+  deciders: [{ id: id(903), name: 'Lucia Conti' }],
+  asked: { question: reads ? 'Two jackets more: the order is 12,400.00 € now. Is that right?' : null },
+  approveHeld: reads ? null : words('This question speaks of money. Who reads prices answers it: Lucia Conti.', 'Questa domanda parla di soldi. Risponde chi legge i prezzi: Lucia Conti.'),
+})
+
 const review = (tab: ReviewTab = 'change', detail: TaskDetail = PO_DETAIL): InboxViewModel['taskReview'] => ({
   id: detail.id,
   detail: { status: 'ready', value: detail },
@@ -203,6 +225,8 @@ export const DEPTH_CASES: readonly { id: string; label: string; model: InboxView
   { id: 'w2b-307-bulk', label: 'B-W2b-307 · Approve 3 price changes: each re-read, one left out', model: depthModel({ selected: PRICE_KEYS, dialog: { kind: 'bulk', keys: PRICE_KEYS, lines: BULK_LINES, state: { phase: 'ready' } } }), note: 'Two still current are approved together; the third changed since it was asked and is left out with the reason.' },
   { id: 'w2b-307-bulk-done', label: 'B-W2b-307 · Approve 2: what became of each', model: depthModel({ dialog: { kind: 'bulk', keys: PRICE_KEYS, lines: BULK_LINES, state: { phase: 'done', results: { [PRICE_KEYS[0]!]: { ok: true, words: 'approved' }, [PRICE_KEYS[1]!]: { ok: false, words: 'refusal.STALE' } } } } }) },
   { id: 'w2b-307-review', label: 'B-W2b-307 · the review of a purchase order (Change)', model: depthModel({ controls: { view: 'waiting', f: '', q: '', changed: false, open: PO.id }, taskReview: review('change') }), note: "Still current · checked 10:42; status DRAFT → SENT and a quantity; the rule that asked; who can decide; Approve as 'Released' (A) and Reject (R)." },
+  { id: 'for-customer-money', label: 'A second yes about money, for a person who reads no prices: who says it stands there; the no is theirs', model: depthModel({ controls: { view: 'waiting', f: '', q: '', changed: false, open: FOR_CUSTOMER.id }, taskReview: review('change', forCustomer(false)) }) },
+  { id: 'for-customer-reads', label: 'The same for a person who reads prices: what the customer was asked', model: depthModel({ controls: { view: 'waiting', f: '', q: '', changed: false, open: FOR_CUSTOMER.id }, taskReview: review('change', forCustomer(true)) }) },
   // ---- B-TH-270 (PL6, picture 40): the window's tabs 4 → 2 (Change · Context & history), the request's thread docked in its right column.
   {
     id: 'w2b-307-review-context',

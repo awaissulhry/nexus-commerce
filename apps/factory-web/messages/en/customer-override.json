@@ -9,6 +9,7 @@
     "decide": "Decide for {customer}…",
     "reverse": "Reverse…"
   },
+  "moneyHeld": "This question speaks of money: who reads prices can read its words.",
   "held": {
     "noRight": "Needs the right to override for customers (a production manager’s or an admin’s).",
     "ownWord": "A {kind} is the customer’s own word: nobody decides it for them or reverses their answer.",
@@ -17,6 +18,9 @@
     "answered": "Answered already: reverse the answer instead.",
     "notOpen": "Withdrawn or expired: there is nothing to decide. Ask them again first.",
     "notYours": "Someone else decides it for the customer: you asked them for it, or your right does not reach this customer.",
+    "money": "This question speaks of money. Who reads prices answers it: {names}.",
+    "moneyMore": "This question speaks of money. Who reads prices answers it: {names} and {count} more.",
+    "moneyNobody": "This question speaks of money. Who reads prices and may decide for a customer answers it: nobody else does today. An administrator gives the right (Admin › Roles).",
     "reversed": "Reversed already: an answer is reversed once.",
     "notAnswered": "There is no answer to reverse yet.",
     "noReach": "Your right to override does not reach this customer.",
@@ -166,6 +170,7 @@
     "NOT_OPEN": "It is withdrawn or expired: there is nothing to decide.",
     "ANSWERED": "The customer answered meanwhile: reverse the answer instead.",
     "OWN_ASK": "You asked the customer for this approval: someone else decides it for them.",
+    "MONEY": "This question speaks of money: who reads prices answers it for the customer.",
     "NOT_ANSWERED": "There is no answer to reverse.",
     "REVERSED": "The answer was reversed already.",
     "PENDING": "What we do for the customer here waits for a second person already: see it in Home › Approvals.",

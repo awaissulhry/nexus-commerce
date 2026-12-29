@@ -896,7 +896,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
-        leftHere: leftHere > 0 ? { count: leftHere, own: device?.device.mode === 'PHONE' } : null,
+        leftHere: leftHere > 0 ? { count: leftHere, own: device?.device.mode === 'PHONE', opens: pressesNow.waiting.some((press) => press.refused === undefined) } : null,
         presses: me ? { waiting: pressesNow.waiting.filter((press) => press.person === me.worker.id && !isHere(press.path, pathname)), arrived: pressesNow.arrived?.person === me.worker.id ? pressesNow.arrived : null } : null,
         aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? siteNumber } : null,

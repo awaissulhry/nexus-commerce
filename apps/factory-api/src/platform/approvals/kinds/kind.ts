@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { ApprovalField, ApprovalMeaning, ApprovalTaskKind, Facts, PreviewChange, Words } from '@nexus/factory-domain/approvals/rules'
-import type { Permission } from '@nexus/factory-domain/core/permissions'
+import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import type { CommandTools, CommandTx } from '../../../core/command'
 
 /**
@@ -84,4 +84,10 @@ export interface ApprovalKindDefinition {
    * check → its order, a bank account → its supplier, a return line → its return, a receipt line → its receipt).
    */
   parent?(client: Reader, recordId: string): Promise<{ readonly type: string; readonly id: string } | null>
+  /** Why this person may not say yes to it although it waits for them, in words; null: they may. A no stays possible. */
+  approveHeld?(client: Reader, recordId: string, actor: Actor, now: Date): Promise<Words | null>
+  /** Of the people it waits for, only these say yes to it; null: every one of them. */
+  yesOf?(client: Reader, recordId: string, tenantId: string, now: Date): Promise<ReadonlySet<string> | null>
+  /** A request about a question to a customer: what the customer was asked, for who decides on it; `question` null: not for this person. */
+  asked?(client: Reader, recordId: string, actor: Actor, me: string): Promise<{ readonly question: string | null } | null>
 }

@@ -1,5 +1,5 @@
 {
-  "title": "Documenti della spedizione {number}",
+  "title": "Documenti della vostra consegna{named}",
   "status": {
     "works": "Valido fino al {date}",
     "opensLeft_one": "{count} apertura rimasta",
@@ -8,7 +8,7 @@
   "list": {
     "title_one": "{count} documento per questa spedizione",
     "title_other": "{count} documenti per questa spedizione",
-    "for": "Spedizione {number} · {sent}. Scegliete un documento per leggerlo qui."
+    "for": "La vostra consegna{named} · {sent}. Scegliete un documento per leggerlo qui."
   },
   "shipment": {
     "shipped": "spedita il {date}",
@@ -29,7 +29,7 @@
   },
   "fact": {
     "file": "File",
-    "shipment": "Spedizione",
+    "shipment": "Consegna",
     "style": "Prodotto",
     "styleRevision": "{code} · {name} · versione {revision}",
     "number": "Numero",
@@ -52,7 +52,7 @@
   },
   "empty": {
     "title": "Nessun documento condiviso",
-    "body": "Il mittente non ha ancora condiviso documenti della spedizione {number} su questo link."
+    "body": "Il mittente non ha ancora condiviso documenti della vostra consegna{named} su questo link."
   },
   "loading": {
     "label": "Lettura dei documenti…",

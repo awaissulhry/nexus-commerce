@@ -68,7 +68,8 @@ export const revokeLinkContract = defineContract({ params: input({ shipmentId: i
 
 export const trackingPageView = output({
   shipment: output({
-    number: z.string(),
+    /** The delivery note that travels with it; null: none. Never the office's number of the shipment. */
+    noteNumber: z.string().nullable(),
     status: z.enum(SHIPMENT_STATUSES),
     transportBy: z.enum(['SENDER', 'RECIPIENT', 'CARRIER']),
     carrierName: z.string().nullable(),
@@ -139,7 +140,7 @@ export const searchContract = defineContract({
     proof: proofBody.optional(),
   }),
   /** One answer for a miss (no shipment), whatever was wrong; a hit: a one-day link per shipment, its token once. */
-  response: { 200: output({ shipments: z.array(output({ token: z.string(), number: z.string(), status: z.enum(SHIPMENT_STATUSES), shippedAt: instant().nullable() })) }) },
+  response: { 200: output({ shipments: z.array(output({ token: z.string(), /** Its note, else the order as the customer names it. */ name: z.string().nullable(), status: z.enum(SHIPMENT_STATUSES), shippedAt: instant().nullable() })) }) },
 })
 
 // ---- the portal ("Copy tracking link") --------------------------------------------------------------------------------

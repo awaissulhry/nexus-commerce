@@ -50,6 +50,7 @@ const NS = 'pr3h-decide-for'
 type Json = Record<string, any>
 type Office = Awaited<ReturnType<UrgencyWorld['officePerson']>>
 let owner: Office
+let boss: Office // reads prices and may decide for a customer; asked nothing
 let manager: Office
 let managerB: Office
 let manager2: Office
@@ -121,6 +122,7 @@ beforeAll(async () => {
   await seedCalendar({ db: world.h.database, namespace: NS })
   today = businessDate(new Date(), 'Europe/Rome')
   owner = await world.officePerson('olga.owner@pr3h-office.example.com', 'owner')
+  boss = await world.officePerson('olivia.owner@pr3h-office.example.com', 'owner')
   manager = await world.officePerson('marco.manager@pr3h-office.example.com', 'production_manager')
   managerB = await world.officePerson('bruno.manager@pr3h-office.example.com', 'production_manager', [world.ids.b])
   manager2 = await world.officePerson('mara.manager@pr3h-office.example.com', 'production_manager')
@@ -564,30 +566,49 @@ describe("owr-ov-a39a48 (BLOCKS A48): the customer's own word recorded past OWN_
     const amended = await as(owner.browser, 'POST', `/sales/orders/${order.orderId}/amendments`, { version: before.version, reason: 'Made-up: one jacket less, as the buyer wrote.', askCustomer: true, lines: [{ id: line.id, sizes }] }, 201)
     const asked = (await as(owner.browser, 'POST', '/approvals-out', { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: amended.amendment.id, question: 'Made-up: please confirm the order as revised.', send: false }, 201)).request
     expect(asked.may).toMatchObject({ decideForParty: false }) // the owner asked it (A49)
-    expect((await as(manager.browser, 'GET', `/approvals-out/${asked.id}`)).request.may).toMatchObject({ decideForParty: true, reverse: false })
+    expect((await as(boss.browser, 'GET', `/approvals-out/${asked.id}`)).request).toMatchObject({ question: 'Made-up: please confirm the order as revised.', moneyHeld: null, may: { decideForParty: true, reverse: false } })
+    // It speaks of money: who reads no prices reads that it was asked, no words of it, and who answers it; and answers nothing, whatever they send.
+    const seen = (await as(manager.browser, 'GET', `/approvals-out/${asked.id}`)).request
+    expect(seen).toMatchObject({ status: 'OPEN', question: null, moneyHeld: { answers: ['olivia owner'] }, may: { decideForParty: false, reverse: false } })
     const url = `/approvals-out/${asked.id}/decide-for-party`
     const body = { version: asked.version, decision: 'APPROVED', typedName: 'Marco Manager', reason: REASON }
 
+    const blind = await stepped(manager, url, { ...body, override: OWN }, 403)
+    expect(pathOf(blind)).toBe('refusal/MONEY')
+    expect(blind.error.message).toBe('This question speaks of money. Who reads prices answers it: olivia owner.')
+
     // The warning (after the fresh code and the request's own refusals): nothing written.
-    const warned = await stepped(manager, url, body, 409)
+    const warned = await stepped(boss, url, body, 409)
     expect(warned.error.issues).toEqual([{ path: 'override/OWN_WORD', message: "A revised order is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why." }])
-    expect(pathOf(await stepped(manager, url, { ...body, override: { reason: OWN.reason, codes: ['REPLACES_WAITING'] } }, 409))).toBe('override/OWN_WORD')
+    expect(pathOf(await stepped(boss, url, { ...body, override: { reason: OWN.reason, codes: ['REPLACES_WAITING'] } }, 409))).toBe('override/OWN_WORD')
     expect(await requestRow(asked.id)).toMatchObject({ status: 'OPEN', decidedBy: null })
     // A49 (four eyes) stays hard: the owner asked it, the override passes nothing for them.
     expect(pathOf(await stepped(owner, url, { ...body, override: OWN }, 403))).toBe('refusal/OWN_ASK')
 
-    const done = await stepped(manager, url, { ...body, override: OWN })
+    const done = await stepped(boss, url, { ...body, override: OWN })
     expect(done.override).toEqual({ outcome: 'DONE', taskId: null, words: null })
-    expect(await requestRow(asked.id)).toMatchObject({ status: 'APPROVED', decidedBy: manager.id, reason: REASON, portalPerson: null, link: null })
-    expect((await audits(asked.id)).map((row) => row.after)).toEqual([expect.objectContaining({ decidedForPartyById: manager.id, overridden: { codes: ['OWN_WORD'], reason: OWN.reason } })])
+    expect(await requestRow(asked.id)).toMatchObject({ status: 'APPROVED', decidedBy: boss.id, reason: REASON, portalPerson: null, link: null })
+    expect((await audits(asked.id)).map((row) => row.after)).toEqual([expect.objectContaining({ decidedForPartyById: boss.id, overridden: { codes: ['OWN_WORD'], reason: OWN.reason } })])
     // The revised order's wait is cleared, as the customer's own yes clears it (the record's settle).
     expect(await one('SELECT "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1', [order.orderId])).toEqual({ reapprovalNeededAt: null })
     // Never put back (the customer's own word), with or without a reason.
     const row = await requestRow(asked.id)
-    const back = await stepped(manager, `/approvals-out/${asked.id}/reverse`, { version: row.version, reason: PUT_BACK }, 409)
+    const back = await stepped(boss, `/approvals-out/${asked.id}/reverse`, { version: row.version, reason: PUT_BACK }, 409)
     expect(pathOf(back)).toBe('refusal/OWN_WORD')
     expect(back.error.message).toBe("A revised order is the customer's own word: nobody puts their answer back.")
     expect((await requestRow(asked.id)).reversedAt).toBeNull()
+    // The order's chat says what became of it, never why; the customer's own person without prices reads the same on their page; ours who read prices read all.
+    const said = await admin<{ text: string }>(`SELECT m."bodyText" AS text FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1`, [order.orderId])
+    const answer = said.find((message) => /Decided by us for you|Deciso da noi per voi/.test(message.text))!
+    expect(answer.text).toMatch(/The words are at the question\.|Le parole sono nella domanda\./)
+    expect(said.map((message) => message.text).join()).not.toContain(REASON)
+    const theirs = await as(alpha.browser, 'GET', `/portal/approvals/${asked.id}?language=en`)
+    expect(JSON.stringify(theirs)).not.toContain(REASON)
+    expect(theirs.request.question).toMatch(/^(This question speaks of money|Questa domanda parla di soldi)/)
+    expect(theirs.request.decidedForYou).toMatch(/^(Decided by us for you|Deciso da noi per voi)\.$/)
+    const changes = async (person: Office) => (await as(person.browser, 'GET', `/sales/orders/${order.orderId}/changes`)).changes[0].customer
+    expect(await changes(boss)).toMatchObject({ ourReason: REASON, wordsHeld: false })
+    expect(await changes(manager)).toMatchObject({ decision: 'ACCEPTED', answer: null, ourReason: null, wordsHeld: true })
   })
 
   it('a signature and a concession stay refused (OWN_WORD), with the reason too', async () => {

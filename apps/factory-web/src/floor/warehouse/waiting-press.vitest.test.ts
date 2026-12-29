@@ -43,10 +43,15 @@ describe('a press that nobody answered', () => {
     const { storage } = store()
     new WaitingPresses(storage).keep(press(), () => undefined)
     const anew = new WaitingPresses(storage)
-    expect(anew.of('w1', 'delivery', 'o1')).toEqual(press())
+    expect(anew.of('w1', 'delivery', 'o1')).toEqual(press({ needsPage: true }))
     expect([anew.of('w2', 'delivery', 'o1'), anew.of('w1', 'customer', 'o1'), anew.of('w1', 'delivery', 'o2')]).toEqual([null, null, null])
     // It waits for its page: nothing here knows how to send it.
     expect(() => anew.beat('w1')).not.toThrow()
+    // Its page was opened: from then on it goes by itself again.
+    const again = vi.fn()
+    anew.keep(press(), again)
+    anew.beat('w1')
+    expect([anew.of('w1', 'delivery', 'o1'), again.mock.calls.length]).toEqual([press(), 1])
     anew.done('k1', true)
     expect(new WaitingPresses(storage).getSnapshot().waiting).toEqual([])
   })
@@ -90,6 +95,9 @@ describe('what the pages say', () => {
 
   it('which paper, that it was not sent, and one tap to open it', () => {
     expect(lines([press()])).toMatch(/Delivery PO-1: not sent yet[^]*It goes by itself when the network is back\.[^]*<button[^]*Open/)
+    const readBack = lines([press({ needsPage: true })])
+    expect(readBack).toContain('Open it: then it goes.')
+    expect(readBack).not.toContain('by itself')
     expect(lines([press({ refused: 'The order changed.' })])).toMatch(/data-tone="danger"[^]*the office did not take it[^]*The order changed\./)
     expect(lines([press({ what: 'return', name: 'RMA-4' })], 'it')).toContain('Reso RMA-4: non ancora inviato')
     expect(html(createElement(WaitingLines, { waiting: [], arrived: { key: 'k', person: 'w1', what: 'pallet', name: 'T-1' }, onOpen: () => undefined }))).toContain('Pallet T-1: the office has it now.')

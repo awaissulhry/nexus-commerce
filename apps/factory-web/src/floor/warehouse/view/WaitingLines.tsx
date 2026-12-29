@@ -28,7 +28,7 @@ export function WaitingLines({ waiting, arrived, onOpen }: { readonly waiting: r
           </span>
           <span className="fw-floor-notice-card-text">
             <strong>{t(press.refused === undefined ? 'waiting.title' : 'waiting.refused', { what: t(`waiting.what.${press.what}`), name: own(press.name, locale) })}</strong>
-            <span>{press.refused ?? t('waiting.text')}</span>
+            <span>{press.refused ?? t(press.needsPage ? 'waiting.opens' : 'waiting.text')}</span>
           </span>
           <FloorButton size="md" variant="secondary" onClick={() => onOpen(press.path)}>
             {t('waiting.open')}

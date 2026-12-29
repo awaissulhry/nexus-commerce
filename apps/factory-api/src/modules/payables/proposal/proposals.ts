@@ -107,15 +107,19 @@ export async function lockProposals(tools: Pick<CommandTools, 'tx' | 'context'>,
   await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.money.payment-proposal'::text, ${tenantId}::uuid, ${companyId}::uuid), 0))`
 }
 
+/** A list of payments is read by who reads every supplier it pays. */
+const readsAll = (context: OfficeContext, companyId: string, lines: readonly { readonly partyId: string }[]): boolean => lines.every((line) => mayAt(context, PAYABLES_VIEW, companyId, line.partyId))
+
 async function readProposal(db: Reader, proposalId: string): Promise<ProposalRow | null> {
   return isUuid(proposalId) ? db.paymentProposal.findUnique({ where: { id: proposalId }, select: PROPOSAL_COLUMNS }) : null
 }
 
-/** The proposal the caller may see (payables.view over its company, else 404) and act on (`permission`, else 403). */
+/** The proposal the caller may see (payables.view over its company and every supplier on it, else 404) and act on (`permission`, else 403). */
 async function officeProposal(caller: CommandCaller, proposalId: string, permission: Parameters<typeof can>[1] = PAYABLES_VIEW): Promise<{ context: OfficeContext; proposal: ProposalRow }> {
   const context = officeOf(caller)
   const proposal = await caller.withClient((client) => readProposal(client, proposalId))
-  if (!proposal || !mayAt(context, PAYABLES_VIEW, proposal.companyId)) throw new NotFoundError('Payment proposal not found.')
+  const lines = proposal ? await caller.withClient((client) => client.paymentProposalLine.findMany({ where: { proposalId: proposal.id }, select: { partyId: true }, distinct: ['partyId'] })) : []
+  if (!proposal || !mayAt(context, PAYABLES_VIEW, proposal.companyId) || !readsAll(context, proposal.companyId, lines)) throw new NotFoundError('Payment proposal not found.')
   if (!mayAt(context, permission, proposal.companyId)) throw new ForbiddenError()
   return { context, proposal }
 }
@@ -273,11 +277,11 @@ export async function listProposals(caller: CommandCaller, query: { readonly com
   return caller.withClient(async (client) => {
     const rows = await client.paymentProposal.findMany({
       where: { ...(query.companyId ? { companyId: query.companyId } : {}), ...(query.status ? { status: query.status } : {}) },
-      select: { ...PROPOSAL_COLUMNS, lines: { select: { amount: true, supplierBankAccountId: true } } },
+      select: { ...PROPOSAL_COLUMNS, lines: { select: { partyId: true, amount: true, supplierBankAccountId: true } } },
       orderBy: [{ weekStart: 'desc' }, { createdAt: 'desc' }],
       take: 200,
     })
-    const visible = rows.filter((row) => mayAt(context, PAYABLES_VIEW, row.companyId))
+    const visible = rows.filter((row) => mayAt(context, PAYABLES_VIEW, row.companyId) && readsAll(context, row.companyId, row.lines))
     return {
       items: visible.map((row) => ({
         id: row.id,

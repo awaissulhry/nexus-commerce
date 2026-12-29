@@ -191,6 +191,7 @@
       "priced": "a price applies",
       "notPriced": "no price",
       "theirWords": "Their words: “{words}”",
+      "wordsHeld": "They wrote words with it: who reads prices can read them.",
       "held": {
         "empty": "Give a date, a fee or words first.",
         "past": "The date is in the past: from today on.",

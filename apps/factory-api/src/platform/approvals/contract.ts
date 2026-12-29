@@ -273,6 +273,10 @@ export const taskDetail = taskRow.extend({
   history: z.array(historyLineView),
   reject: decision,
   withdraw: decision,
+  /** What the customer was asked, of a request for the second yes to an answer in their name; `question` null: its words can hold an amount, and this person reads none. Null: no such request. */
+  asked: output({ question: z.string().nullable() }).nullable(),
+  /** Why this person may not say yes though it waits for them (who reads prices does), in words. */
+  approveHeld: words.nullable(),
 })
 
 const taskParams = input({ id: id() })

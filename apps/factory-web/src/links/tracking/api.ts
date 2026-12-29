@@ -20,7 +20,7 @@ const instant = z.string()
 
 export const trackingPageSchema = z.object({
   shipment: z.object({
-    number: z.string(),
+    noteNumber: z.string().nullable(),
     status: z.enum(SHIPMENT_STATUSES),
     transportBy: z.enum(['SENDER', 'RECIPIENT', 'CARRIER']),
     carrierName: z.string().nullable(),
@@ -113,7 +113,7 @@ export function readSearchHead(api: ApiClient, address: { readonly tenant: strin
   return api.get('/branding/portal-sign-in', { query: { tenant: address.tenant, company: address.company ?? undefined }, schema: headAnswer }).then((answer) => answer.head)
 }
 
-export const searchAnswerSchema = z.object({ shipments: z.array(z.object({ token: z.string(), number: z.string(), status: z.enum(SHIPMENT_STATUSES), shippedAt: z.string().nullable() })) })
+export const searchAnswerSchema = z.object({ shipments: z.array(z.object({ token: z.string(), name: z.string().nullable(), status: z.enum(SHIPMENT_STATUSES), shippedAt: z.string().nullable() })) })
 export type SearchAnswer = z.infer<typeof searchAnswerSchema>
 
 export interface SearchBody {

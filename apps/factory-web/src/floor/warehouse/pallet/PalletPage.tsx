@@ -43,7 +43,7 @@ export function PalletPage() {
   const [done, setDone] = useState<PalletViewModel['done']>(null)
   const [told, setTold] = useState<PalletViewModel['told']>(null)
   const [toldId, setToldId] = useState<string | null>(null)
-  useWhenGone(store.queueSnapshot.items, toldId === null ? [] : [toldId], () => setTold((now) => (now === 'saved' ? 'told' : now)))
+  useWhenGone(store.queueSnapshot.items, toldId === null ? [] : [toldId], () => setTold((now) => (now === 'saved' ? 'told' : now)), () => setTold((now) => (now === 'saved' ? 'failed' : now)))
   const [now, setNow] = useState(() => Date.now())
   /** The press sent last; `open`: nobody answered it, so nobody knows if it counted: the very same one goes again before anything is read. */
   const press = useRef<{ readonly side: Pallet['transfer']['side']; readonly body: Parameters<typeof itCame>[2]; readonly key: string; open: boolean } | null>(null)

@@ -56,7 +56,7 @@ function OneReturn() {
   const [done, setDone] = useState<Here | null>(null)
   const [told, setTold] = useState<ReturnViewModel['told']>(null)
   const [toldId, setToldId] = useState<string | null>(null)
-  useWhenGone(store.queueSnapshot.items, toldId === null ? [] : [toldId], () => setTold((now) => (now === 'saved' ? 'told' : now)))
+  useWhenGone(store.queueSnapshot.items, toldId === null ? [] : [toldId], () => setTold((now) => (now === 'saved' ? 'told' : now)), () => setTold((now) => (now === 'saved' ? 'failed' : now)))
   const [now, setNow] = useState(() => Date.now())
   const undoKey = useRef<string | null>(null)
 

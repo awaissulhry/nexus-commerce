@@ -90,26 +90,20 @@ const WORDS_AT_MOST = 10_000
  * Whether the parts of a PNG stand in the plain order that the PDF maker knows. Any other PNG that opens is written again, the same picture.
  */
 function plainlyLaidOut(png: Buffer): boolean {
-  const depth = png[24]!
-  const colour = png[25]!
+  const listOfColours = png[25] === 3
   if (png.toString('latin1', 12, 16) !== 'IHDR' || png.readUInt32BE(8) !== 13 || png[28] !== 0) return false
-  let palette = 0
-  let clear = false
+  let colours = false
   let points = false
   for (let at = 33; at + 12 <= png.length; ) {
     const length = png.readUInt32BE(at)
     const type = png.toString('latin1', at + 4, at + 8)
     if (at + 12 + length > png.length) return false
-    if (type === 'IEND') return points && (colour !== 3 || palette > 0)
-    if (type === 'IHDR' || (type === 'tEXt' && length > WORDS_AT_MOST)) return false
+    if (type === 'IEND') return points && colours === listOfColours
+    // One colour, or some of a list, that is see-through: written again, each point says it for itself.
+    if (type === 'IHDR' || type === 'tRNS' || (type === 'tEXt' && length > WORDS_AT_MOST)) return false
     if (type === 'PLTE') {
-      if (palette > 0 || points || length === 0 || length % 3 !== 0 || length > 768 || (colour !== 3 && colour !== 2 && colour !== 6)) return false
-      palette = length / 3
-    }
-    if (type === 'tRNS') {
-      const right = colour === 0 ? length === 2 : colour === 2 ? length === 6 : colour === 3 && length > 0 && length <= palette
-      if (clear || points || !right || depth !== 8) return false
-      clear = true
+      if (colours || points || !listOfColours || length === 0 || length % 3 !== 0 || length > 768) return false
+      colours = true
     }
     if (type === 'IDAT') points = true
     at += 12 + length

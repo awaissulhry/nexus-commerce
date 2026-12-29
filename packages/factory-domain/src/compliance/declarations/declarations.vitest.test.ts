@@ -242,9 +242,10 @@ describe('versions by batch (PRD-295)', () => {
 
 describe('the shipment compliance pack (PRD-300)', () => {
   const pack = (over: Partial<PackFacts> = {}): PackFacts => ({
-    shipment: { id: 's', number: 'DEMO-SH-1', status: 'PACKED', shippedOn: null },
+    shipment: { id: 's', number: 'SH-00041', status: 'PACKED', shippedOn: null },
     customer: { name: 'Demo Customer' },
-    order: { number: 'DEMO-SO-1', customerRef: 'PO 7' },
+    order: { number: 'SO-00041', customerRef: null, customerSeq: 7 },
+    noteNumber: '148/2026',
     wantedLanguage: 'de',
     day: '2026-11-10',
     sender: 'Demo Factory S.r.l.',
@@ -273,8 +274,13 @@ describe('the shipment compliance pack (PRD-300)', () => {
     expect(packWarnings(pack()).map((warning) => warning.code)).toEqual(['FALLBACK_LANGUAGE'])
     expect(packRefusals(pack(), [])).toEqual([])
     expect(packRefusals(pack({ styles: [] }), ['DoC missing']).map((problem) => problem.code)).toEqual(['NO_PPE', 'DOCUMENT_MISSING'])
-    expect(packFingerprintText(pack(), 'en')).toBe(packFingerprintText(pack(), 'en'))
-    expect(packFingerprintText(pack(), 'en')).not.toBe(packFingerprintText(pack({ customer: { name: 'Other' } }), 'en'))
+    const [now, before] = ['compliance-pack.2', 'compliance-pack.1'] as const
+    expect(packFingerprintText(pack(), 'en', now)).toBe(packFingerprintText(pack(), 'en', now))
+    expect(packFingerprintText(pack(), 'en', now)).not.toBe(packFingerprintText(pack({ customer: { name: 'Other' } }), 'en', now))
+    // Its paper names the delivery note: another note is another pack. One made before that says what it always said.
+    expect(packFingerprintText(pack(), 'en', now)).not.toBe(packFingerprintText(pack({ noteNumber: '151/2026' }), 'en', now))
+    expect(packFingerprintText(pack(), 'en', before)).toBe(packFingerprintText(pack({ noteNumber: '151/2026' }), 'en', before))
+    expect(packFingerprintText(pack(), 'en', before)).toMatch(/^\{"pack":"compliance-pack\.1","locale":"en","shipment":"SH-00041",/)
     expect(sumsText([{ sha256: 'c'.repeat(64), path: 'pack.pdf' }])).toBe(`${'c'.repeat(64)}  pack.pdf\n`)
     expect(safeName('DEMO SH/1 è')).toBe('DEMO-SH-1-e')
   })
@@ -284,7 +290,7 @@ describe('the shipment compliance pack (PRD-300)', () => {
     expect(packLocaleOf('de')).toBe('en')
     const paper = packPaper(pack(), 'it', packContents(pack(), 'it'), 'f'.repeat(64), 3)
     expect(paper.title).toBe('Pacchetto di conformità della spedizione')
-    expect(paper.facts[0]).toEqual({ label: 'Spedizione', value: 'DEMO-SH-1 · v3' })
+    expect(paper.facts[0]).toEqual({ label: 'Consegna', value: 'DDT 148/2026 · v3' })
     expect(paper.styles[0]!.certificate[1]).toContain('valido il 10/11/2026')
     expect(paper.styles[0]!.batches[0]).toEqual({ line: 'Lotto DEMO-BT-1 · 12 capi', address: 'https://factory.example/doc/7K3QM2XA', code: '7K3Q-M2XA' })
     expect(JSON.stringify({ facts: paper.facts, contents: paper.contents, styles: paper.styles })).not.toMatch(/price|prezz|cost|€/i)

@@ -32,6 +32,8 @@ describe('signed out with something that waits here', () => {
     expect(frame({ count: 2, own: false })).not.toContain('you did')
     expect(frame({ count: 2, own: false })).toMatch(/2 [^<]*wait here/)
     expect(frame({ count: 1, own: true }, 'it')).toContain('1 cosa che hai fatto aspetta ancora qui')
+    expect(frame({ count: 1, own: true })).not.toContain('open what the page shows')
+    expect(frame({ count: 1, own: true, opens: true })).toContain('After that, open what the page shows: then it goes.')
     expect(frame(null)).not.toMatch(/still waits? here/)
   })
 })
@@ -47,6 +49,12 @@ describe('"saved here" goes when it went', () => {
     store.finish('doneLate')
     store.went()
     expect(store.getSnapshot().said).toBe('doneLate')
+  })
+
+  it('a message to the office that the office refused is never "the office has it"', () => {
+    for (const path of ['./warehouse/delivery/DeliveryPage.tsx', './warehouse/pallet/PalletPage.tsx', './warehouse/return/ReturnPage.tsx']) expect(source(path), path).toMatch(/useWhenGone\([^\n]*'saved' \? 'told' : now\)\), \(\) => setTold\([^\n]*'saved' \? 'failed' : now\)\)\)/)
+    expect(source('./warehouse/give/GivePage.tsx')).toContain("settled('told'), settled('failed'))")
+    expect(source('./queue/when-gone.ts')).toContain("now.current[no ? 'refused' : 'gone']()")
   })
 
   it('every page that says so of its own act asks when it went', () => {

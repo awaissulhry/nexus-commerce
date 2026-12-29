@@ -33,6 +33,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 320 px: half a phone is narrower than "Tutto il reparto": its words take two lines */
+@media (max-width: 339.98px) {
+  .nds-floor-btn.fw-fb-scope-btn {
+    padding-inline: var(--nds-space-8);
+  }
+  .fw-fb-scope-btn .nds-floor-btn-label {
+    white-space: normal;
+  }
+}
 .nds-floor-btn.fw-fb-scope-btn[aria-pressed='true'] {
   border-color: var(--nds-primary);
   background: var(--nds-primary-soft);

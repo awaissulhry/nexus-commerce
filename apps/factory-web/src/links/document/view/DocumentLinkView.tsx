@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { Clock3, Download, FileCheck2, FileText, Info, Link2Off, ShieldAlert, Truck } from 'lucide-react'
+import { deliveryInBrackets, deliveryNumber } from '@nexus/factory-domain/shipping/delivery-name'
 import { Banner, Card, EmptyState, KeyValue, PressableRow } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
@@ -38,9 +39,10 @@ export function DocumentLinkView({ model, actions }: { model: DocumentLinkViewMo
 
 function DocumentLinkPage({ model, actions }: { model: DocumentLinkViewModel; actions?: DocumentLinkActions }) {
   const t = useT('document-link')
+  const locale = useLocale()
   const documents = model.documents
   return (
-    <LinkFrameView model={{ sender: null, title: documents ? t('title', { number: documents.shipment.number }) : null, body: { kind: 'task' }, timeZone: model.timeZone }}>
+    <LinkFrameView model={{ sender: null, title: documents ? t('title', { named: deliveryInBrackets(documents.shipment.name, locale) }) : null, body: { kind: 'task' }, timeZone: model.timeZone }}>
       {model.link === 'loading' ? (
         <LoadingBody slow={model.slow} />
       ) : model.link === 'error' ? (
@@ -170,13 +172,13 @@ function ValidBody({ documents, model, actions }: { documents: LinkDocuments; mo
 
       {documents.documents.length === 0 ? (
         <Card padded className="fw-link-state tone-info">
-          <EmptyState icon={<FileText size={28} aria-hidden />} title={t('empty.title')} description={t('empty.body', { number: shipment.number })} />
+          <EmptyState icon={<FileText size={28} aria-hidden />} title={t('empty.title')} description={t('empty.body', { named: deliveryInBrackets(shipment.name, locale) })} />
         </Card>
       ) : (
         <>
           <Card padded className="fw-dl-card">
             <h2 className="fw-dl-h2">{t('list.title', { count: rows.length })}</h2>
-            <p className="fw-dl-hint">{t('list.for', { number: shipment.number, sent })}</p>
+            <p className="fw-dl-hint">{t('list.for', { named: deliveryInBrackets(shipment.name, locale), sent })}</p>
             <div className="fw-dl-rows" role="list" aria-label={t('list.title', { count: rows.length })}>
               {rows.map((entry) => {
                 const current = !!shown && entry.versions.some((version) => version.fileId === shown.fileId)
@@ -231,7 +233,7 @@ function ValidBody({ documents, model, actions }: { documents: LinkDocuments; mo
                 labelCase="sentence"
                 items={[
                   ...(shown.kind === 'OTHER' ? [{ label: t('fact.file'), value: shown.originalName }] : []),
-                  { label: t('fact.shipment'), value: `${shipment.number} · ${sent}` },
+                  { label: t('fact.shipment'), value: [deliveryNumber(shipment.name), sent].filter(Boolean).join(' · ') },
                   ...(shown.style ? [{ label: t('fact.style'), value: shown.style.revision === null ? `${shown.style.code} · ${shown.style.name}` : t('fact.styleRevision', { code: shown.style.code, name: shown.style.name, revision: shown.style.revision }) }] : []),
                   ...(shown.number ? [{ label: t('fact.number'), value: shown.number }] : []),
                   ...(shown.date ? [{ label: t('fact.date'), value: day(shown.date) }] : []),

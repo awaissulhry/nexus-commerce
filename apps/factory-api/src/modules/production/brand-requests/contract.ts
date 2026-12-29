@@ -86,7 +86,7 @@ export const recordContract = defineContract({
       asOf: instant(),
       request: brandRequest,
       /** Our counter-offer's approval request: its state, due time, and the customer's answer (their words, the name they signed). */
-      counterApproval: output({ id: id(), status: z.string(), dueAt: instant(), answeredAt: instant().nullable(), typedName: z.string().nullable(), answer: z.string().nullable() }).nullable(),
+      counterApproval: output({ id: id(), status: z.string(), dueAt: instant(), answeredAt: instant().nullable(), typedName: z.string().nullable(), answer: z.string().nullable(), /** They wrote words, and those are for who reads prices. */ wordsHeld: z.boolean() }).nullable(),
       /** The other requests of its batch the reader reaches (one customer, one kind), oldest first. */
       batch: z.array(output({ id: id(), orderId: id(), orderNumber: z.string(), status: z.enum(REQUEST_STATUSES), version: z.number().int() })),
       live,

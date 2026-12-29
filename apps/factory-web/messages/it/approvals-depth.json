@@ -306,6 +306,8 @@
     "changes_one": "1 modifica",
     "changes_other": "{count} modifiche",
     "noChanges": "La richiesta approva il record così com’è ora: nessun campo cambia.",
+    "askedCustomer": "Al cliente abbiamo chiesto: «{question}»",
+    "askedMoney": "Questa domanda parla di soldi: le sue parole le legge chi vede i prezzi.",
     "valueNotShown": "Un dato non mostrato qui",
     "changeUnnamed": "Un altro dato del documento",
     "rules": "Perché serve un sì",

@@ -98,6 +98,7 @@
   min-height: 2.4em;
   line-height: 1.2;
   overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .fw-bb-n {
   margin-inline-start: auto;

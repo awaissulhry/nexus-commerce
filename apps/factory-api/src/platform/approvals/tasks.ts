@@ -153,7 +153,7 @@ async function detail(db: Reader, context: OfficeContext, taskId: string): Promi
   const history = (await historyOf(db, historySourceOf(task.recordType) ?? { recordType: task.recordType, place: async () => null, may: () => false }, task.recordId)).filter((line) => line.taskId === task.id)
   const read = await requestLinesFor(db, context, view.roles, task, history)
   const held = read.held.has(task.id)
-  return taskDetailOf(db, held ? { ...task, rejectReason: null, comment: null, preview: withoutTypedChanges(task.preview) } : task, view, read.lines)
+  return taskDetailOf(db, held ? { ...task, ...(task.decidedById === context.actorId ? {} : { rejectReason: null, comment: null }), preview: withoutTypedChanges(task.preview) } : task, view, read.lines)
 }
 
 /** GET /approvals/tasks/:id: one request as the review popup reads it. */
@@ -214,6 +214,8 @@ export async function approveTask(caller: CommandCaller, taskId: string, body: {
       const kind = kindOf(task.kind)
       if (!kind || kind.recordType !== task.recordType) throw new DomainError('conflict', APPROVAL_REFUSALS.NO_KIND, [{ path: 'refusal/NO_KIND', message: APPROVAL_REFUSALS.NO_KIND }])
       await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.approvals', ${context.tenantId}::text, ${task.recordType}::text, ${task.recordId}::text), 0))`
+      const notTheirs = (await kind.approveHeld?.(tools.tx, task.recordId, actorOf(context), tools.now)) ?? null
+      if (notTheirs) throw new DomainError('forbidden', notTheirs.en, [{ path: 'refusal/MONEY', message: notTheirs.en }])
       await kind.lock?.(tools.tx, task.recordId)
       const state = await recheck(tools.tx, task)
       if (state.state === 'GONE') {

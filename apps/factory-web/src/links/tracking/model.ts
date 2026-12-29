@@ -87,7 +87,7 @@ export const initialTracking = (search: SearchModel | null): TrackingViewModel =
 // ---- the tracking part --------------------------------------------------------------------------------------------
 
 /** The page's title: the customer's own order reference first, then its own order number ("#12", fix-portal-numbers-1), then the shipment. */
-export const orderLabel = (page: TrackingPage): string => page.order.customerRef ?? page.order.number ?? page.shipment.number
+export const orderLabel = (page: TrackingPage): string => page.order.customerRef ?? page.order.number ?? page.shipment.noteNumber ?? '—'
 
 /**
  * F-OP-133 (order page N6, R-5 + R-18): a shipment that also carries garments of the customer's other orders names the order

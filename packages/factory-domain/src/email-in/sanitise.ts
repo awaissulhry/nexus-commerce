@@ -113,43 +113,53 @@ const OPTIONS: sanitizeHtml.IOptions = {
   },
 }
 
-/** Elements of a mail that stand open at once, at most. */
-const MOST_OPEN = 2_000
-/** Ends of elements that were never opened, at most. */
-const MOST_STRAY = 10_000
-const NEVER_CLOSED = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'])
+/** The letters of a mail's HTML that are read, the pictures written into it aside: many times what is kept of it. */
+const MOST_LETTERS = 2_000_000
+/** Elements that stand open at once, at most: a mail that a program writes has some dozens. */
+const MOST_OPEN = 1_000
+/** Where a mail was cut, whoever reads it is told so. */
+const REST = 'The rest of this mail could not be shown. · Il resto di questa mail non si può mostrare.'
 
-/** The HTML up to the place where too many elements stand open, or too many ends have no start (a mail that a program writes closes what it opens). */
-function asFarAsItReads(html: string): string {
-  const open = new Map<string, number>()
-  let all = 0
-  let stray = 0
-  for (const tag of html.matchAll(/<(\/?)([a-z][a-z0-9]*)/gi)) {
-    const name = tag[2]!.toLowerCase()
-    if (NEVER_CLOSED.has(name)) continue
-    const count = open.get(name) ?? 0
-    if (tag[1] === '/') {
-      if (count === 0) {
-        stray += 1
-        if (stray > MOST_STRAY) return html.slice(0, tag.index)
-        continue
-      }
-      open.set(name, count - 1)
-      all -= 1
-    } else {
-      open.set(name, count + 1)
-      all += 1
-      if (all > MOST_OPEN) return html.slice(0, tag.index)
-    }
-  }
-  return html
+/** The HTML as far as it is read. Its own pictures (`data:`) are never shown, so they do not count. */
+function asFarAsItIsRead(html: string): { readonly html: string; readonly cut: boolean } {
+  if (html.length <= MOST_LETTERS) return { html, cut: false }
+  const bare = html.replace(/data:[^"'<>\s]{0,200};base64,[a-z0-9+/=\r\n]*/gi, '')
+  return { html: bare.slice(0, MOST_LETTERS), cut: bare.length > MOST_LETTERS }
 }
 
-/** The mail's HTML as it may be stored and shown (see above); null when nothing is left, or more than MAX_INBOUND_HTML. */
+class TooDeep extends Error {}
+
+/** sanitizeHtml, with its own reader counting what stands open; null: more than MOST_OPEN. */
+function cleaned(html: string, options: sanitizeHtml.IOptions): string | null {
+  let open = 0
+  try {
+    return sanitizeHtml(html, {
+      ...options,
+      onOpenTag: () => {
+        open += 1
+        if (open > MOST_OPEN) throw new TooDeep()
+      },
+      onCloseTag: () => {
+        open -= 1
+      },
+    })
+  } catch (error) {
+    if (error instanceof TooDeep) return null
+    throw error
+  }
+}
+
+/**
+ * The mail's HTML as it may be stored and shown (see above); null when nothing is left, more than MAX_INBOUND_HTML, or its elements stand too deep
+ * in each other: then its text is shown.
+ */
 export function sanitiseMailHtml(html: string | null | undefined): string | null {
   if (typeof html !== 'string' || html.trim() === '') return null
-  const clean = sanitizeHtml(asFarAsItReads(html), OPTIONS).trim()
-  if (clean === '' || clean.length > MAX_INBOUND_HTML) return null
+  const read = asFarAsItIsRead(html)
+  const inner = cleaned(read.html, OPTIONS)?.trim() ?? ''
+  if (inner === '') return null
+  const clean = read.cut ? `${inner}<p>${REST}</p>` : inner
+  if (clean.length > MAX_INBOUND_HTML) return null
   return clean
 }
 
@@ -173,9 +183,14 @@ const SPACES_AT_END = /(?<![ \t])[ \t]+$/gm
 /** The text of an HTML mail (no part of plain text came with it): block ends become line breaks, tags go. */
 export function textOfHtml(html: string | null | undefined): string {
   if (typeof html !== 'string') return ''
-  const marked = asFarAsItReads(html).replace(/<\s*br\s*\/?>/gi, '\n').replace(/<\/\s*(?:p|div|tr|li|h[1-6]|blockquote|table)\s*>/gi, '\n')
-  const text = sanitizeHtml(marked, { allowedTags: [], allowedAttributes: {}, nonTextTags: OPTIONS.nonTextTags ?? [] })
-  return decodeEntities(text).replace(/\u00a0/g, ' ').replace(SPACES_BEFORE_BREAK, '\n').replace(/\n{3,}/g, '\n\n')
+  const read = asFarAsItIsRead(html)
+  // The break comes before the end, which stays: without it the next line would stand inside this one.
+  const marked = read.html.replace(/<\s*br\s*\/?>/gi, '\n').replace(/<\/\s*(?:p|div|tr|li|h[1-6]|blockquote|table)\s*>/gi, '\n$&')
+  // Piece by piece, so that what was read stays when the rest is not.
+  const pieces: string[] = []
+  const whole = cleaned(marked, { allowedTags: [], allowedAttributes: {}, nonTextTags: OPTIONS.nonTextTags ?? [], textFilter: (piece) => (pieces.push(piece), '') })
+  const words = decodeEntities(pieces.join('')).replace(/\u00a0/g, ' ').replace(SPACES_BEFORE_BREAK, '\n').replace(/\n{3,}/g, '\n\n')
+  return read.cut || whole === null ? `${words.trimEnd()}\n\n${REST}\n` : words
 }
 
 /**
