@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { cutsAState, evened, fitBeside, fitWidths, mayGive, pageIsRight, type FitColumn, type PageColumn } from './fit'
+import { cutsAState, evened, fitBeside, fitWidths, longestOf, mayGive, pageIsRight, type FitColumn, type PageColumn } from './fit'
 
 /** The columns of a list share the room of its card (Owner 2026-12-24: no text leaves its place). Every name is made up. */
 const column = (id: string, asked: number, need: number, least = need, extra: Partial<FitColumn> = {}): FitColumn => ({ id, asked, need, least, fixed: false, ...extra })
 const words = (id: string, asked: number, need: number) => column(id, asked, need, 96)
+/** A column as its page writes it: what the page asks, what it needs, its longest state. */
+const page = (id: string, width: number, need: number, state: number, extra: Partial<FitColumn & PageColumn> = {}): FitColumn & PageColumn => ({ id, asked: width, width, need, least: Math.min(need, 96), fixed: false, state, flex: 0, head: 0, ...extra })
 const of = (columns: readonly FitColumn[], room: number) => {
   const { widths, fits } = fitWidths(columns, room)
   return { fits, widths: columns.map((each) => widths.get(each.id)!), all: columns.reduce((total, each) => total + widths.get(each.id)!, 0) }
@@ -131,7 +133,6 @@ describe('the widths of a list', () => {
 })
 
 describe("the page's widths stand in the card, but one cuts a state", () => {
-  const page = (id: string, width: number, need: number, state: number, extra: Partial<FitColumn & PageColumn> = {}): FitColumn & PageColumn => ({ id, asked: width, width, need, least: Math.min(need, 96), fixed: false, state, flex: 0, head: 0, ...extra })
   const all = (columns: readonly (FitColumn & PageColumn)[], room: number) => {
     const widths = evened(columns, room)
     return columns.map((each) => widths.get(each.id)!)
@@ -169,6 +170,28 @@ describe("the page's widths stand in the card, but one cuts a state", () => {
     expect([widths[1], total(widths)]).toEqual([150, 701])
     expect(widths[0]).toBeGreaterThan(355)
     expect(widths[2]).toBeGreaterThan(180)
+  })
+})
+
+describe('a long list draws only the rows in view', () => {
+  const list = (seen: { state: number; number: number }) => [page('state', 110, Math.max(100, seen.state), seen.state), page('name', 300, 200)]
+  const top = { state: 180, number: 0 }
+  const below = { state: 90, number: 40 }
+  it('its first rows hold a long state: read again farther down, it keeps the same widths', () => {
+    const first = longestOf(undefined, top)
+    const again = longestOf(first, below)
+    expect([first, again, longestOf(again, undefined)]).toEqual([top, { state: 180, number: 40 }, { state: 180, number: 40 }])
+    expect([cutsAState(list(first), 410), cutsAState(list(again), 410), cutsAState(list(below), 410)]).toEqual([true, true, false])
+    expect(evened(list(again), 410)).toEqual(evened(list(first), 410))
+  })
+  it('a longer state than before is asked for at once', () => {
+    expect(longestOf({ state: 90, number: 40 }, { state: 180, number: 30 })).toEqual({ state: 180, number: 40 })
+  })
+  it('only the longest is kept, and it is forgotten for other letters and for closer cells', () => {
+    const grid = readFileSync(new URL('./FitGrid.tsx', import.meta.url), 'utf8')
+    expect(grid.match(/longest\.current\.clear\(\)/g)).toHaveLength(2)
+    expect(grid).toMatch(/'data-close', ''\)\s+longest\.current\.clear\(\)/)
+    expect(grid).toMatch(/fonts\?\.ready\.then\(\(\) => \{\s+longest\.current\.clear\(\)/)
   })
 })
 

@@ -31,6 +31,14 @@ export interface FitColumn {
 }
 
 const mostOf = (column: Pick<FitColumn, 'most' | 'state'>): number => Math.max(column.most ?? Number.POSITIVE_INFINITY, column.state ?? 0)
+/** The longest state and number that a column has shown. A long list draws only the rows in view: read again farther down it would forget the long
+ * ones of its first rows, its columns would move under the eye, and the states above would be cut again. */
+export const longestOf = (was: Longest | undefined, seen: Longest | undefined): Longest => ({ state: Math.max(was?.state ?? 0, seen?.state ?? 0), number: Math.max(was?.number ?? 0, seen?.number ?? 0) })
+export interface Longest {
+  readonly state: number
+  readonly number: number
+}
+
 /** What may not be cut in it, as far as its page lets it be wide. */
 const wholeOf = (column: FitColumn): number => Math.min(Math.max(column.state ?? 0, column.number ?? 0), column.need, mostOf(column))
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { gridGeometry, NexusGrid, type ColDef, type ColGroupDef, type GridApi, type NexusGridProps } from '@nexus/ui/grid'
-import { cutsAState, evened, fitBeside, LEAST_ROOM, pageIsRight } from './fit'
+import { cutsAState, evened, fitBeside, LEAST_ROOM, longestOf, pageIsRight, type Longest } from './fit'
 import { measureColumns } from './measure'
 import { letRowsStand } from './rows-stand'
 import './grid-fit.css'
@@ -58,6 +58,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
   const stood = useRef(false)
   const frame = useRef(0)
   const drawn = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const longest = useRef(new Map<string, Longest>())
   const defs = useMemo(() => (tight && columnDefs ? loosened(columnDefs as Def<T>[]) : columnDefs), [tight, columnDefs])
   const now = useRef({ tight, columnDefs })
   now.current = { tight, columnDefs }
@@ -93,6 +94,8 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       const id = column.getColId()
       const def = own.get(id)
       const seen = measured.get(id)
+      const long = longestOf(longest.current.get(id), seen)
+      longest.current.set(id, long)
       const head = seen?.head ?? 0
       const fixed = isFixed(def)
       const most = fixed ? Number.POSITIVE_INFINITY : (def?.maxWidth ?? Number.POSITIVE_INFINITY)
@@ -102,7 +105,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       // A column that nobody can size keeps the page's width, unless its own head does not fit in it ("Picture").
       const width = id === SELECTION_COLUMN ? column.getActualWidth() : fixed ? (def?.width ?? def?.initialWidth ?? def?.maxWidth ?? def?.minWidth ?? first) : askedOf(def!, first)
       const asked = id === SELECTION_COLUMN ? width : Math.max(width, Math.min(head, most))
-      return { id, asked, width, state: seen?.state ?? 0, number: seen?.number ?? 0, says: (def?.context as { readonly says?: boolean } | undefined)?.says === true, flex: fixed ? 0 : (def?.flex ?? 0), head: id === SELECTION_COLUMN ? 0 : Math.min(head, most), fixed, need: seen?.need || asked, most, least: seen ? Math.max(seen.least, seen.stiff ? Math.min(asked, seen.need) : 0) : asked }
+      return { id, asked, width, ...long, says: (def?.context as { readonly says?: boolean } | undefined)?.says === true, flex: fixed ? 0 : (def?.flex ?? 0), head: id === SELECTION_COLUMN ? 0 : Math.min(head, most), fixed, need: Math.max(seen?.need || asked, long.state, long.number), most, least: seen ? Math.max(seen.least, seen.stiff ? Math.min(asked, seen.need) : 0) : asked }
     })
     const frameOf = wrap.closest('.fw-fit')
     // Asked of the page's words and the room alone, in both directions: a card that was narrow for a moment leaves nothing behind.
@@ -133,6 +136,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
     if (!fits && frameOf && !frameOf.hasAttribute('data-close')) {
       // Before a column goes beyond the edge the cells stand a little closer, and all is measured once more.
       frameOf.setAttribute('data-close', '')
+      longest.current.clear()
       soonRef.current()
       return
     }
@@ -168,10 +172,16 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
     turns.current = 0
     if (api.current && !api.current.isDestroyed()) letRowsStand(api.current.getGridId())
     soon(true)
+    // And once more when the new cells are drawn: a state may have become longer in its place.
+    clearTimeout(drawn.current)
+    drawn.current = setTimeout(() => soon(true), DRAWN_MS)
   }, [rows, soon])
   useEffect(() => {
     // The words are wider in the real letters than in the ones that stood in for them.
-    void document.fonts?.ready.then(() => soon())
+    void document.fonts?.ready.then(() => {
+      longest.current.clear()
+      soon()
+    })
     return () => {
       cancelAnimationFrame(frame.current)
       // A list that is put away and shown again looks once more: a look that was called off never comes.
