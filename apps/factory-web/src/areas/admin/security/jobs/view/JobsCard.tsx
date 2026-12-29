@@ -94,7 +94,7 @@ export function jobColumns(words: Pick<Words, 't' | 'time' | 'name'>): ColDef<Jo
       colId: 'state',
       headerName: t('aih.jobs.col.state'),
       valueGetter: ({ data }) => (data ? t(`aih.jobState.${data.state}`) : ''),
-      width: 140,
+      width: 170,
       cellRenderer: cellOf<Job>((job) => <Pill tone={JOB_STATE_TONE[job.state]}>{t(`aih.jobState.${job.state}`)}</Pill>),
     },
   ]

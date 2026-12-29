@@ -46,8 +46,19 @@ export function roleColumns(ctx: RolesColumnsContext): ColDef<Role>[] {
       valueGetter: ({ data }) => (data ? words.name(data) : ''),
       flex: 1.6,
       minWidth: 220,
+      autoHeight: true,
       cellRenderer: cell<Role>((role) => (
-        <IdentityCell noImage title={words.name(role)} titleAttr={words.name(role)} href={adminHref(ctx.prefix, `/roles/${role.id}`)} sub={<RoleMarks role={role} t={t} />} />
+        <IdentityCell
+          noImage
+          title={words.name(role)}
+          titleAttr={words.name(role)}
+          href={adminHref(ctx.prefix, `/roles/${role.id}`)}
+          sub={
+            <span className="fw-adm-marks">
+              <RoleMarks role={role} t={t} />
+            </span>
+          }
+        />
       )),
     },
     {
@@ -75,8 +86,9 @@ export function roleColumns(ctx: RolesColumnsContext): ColDef<Role>[] {
       valueGetter: ({ data }) => data?.grains.join(' ') ?? '',
       width: 300,
       minWidth: 300,
+      autoHeight: true,
       cellRenderer: cell<Role>((role) => (
-        <span className="fw-adm-celltags">
+        <span className="fw-adm-marks">
           <GrainChips grains={role.grains} label={t('grains.labelOf', { name: words.name(role) })} />
         </span>
       )),

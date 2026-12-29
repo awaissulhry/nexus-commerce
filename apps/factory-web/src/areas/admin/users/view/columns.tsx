@@ -43,11 +43,12 @@ export function officeColumns(ctx: UsersColumnsContext): ColDef<User>[] {
       valueGetter: ({ data }) => (data ? data.roles.map((role) => ctx.roleName({ key: role.roleKey, name: role.roleName })).join(', ') : ''),
       flex: 1.4,
       minWidth: 160,
+      autoHeight: true,
       cellRenderer: cell<User>((user) =>
         user.roles.length === 0 ? (
           <span className="fw-adm-hint">{t('users.noRole')}</span>
         ) : (
-          <span className="fw-adm-celltags">
+          <span className="fw-adm-marks">
             {user.roles.map((role) => (
               <Tag key={role.assignmentId}>{ctx.roleName({ key: role.roleKey, name: role.roleName })}</Tag>
             ))}
@@ -62,10 +63,11 @@ export function officeColumns(ctx: UsersColumnsContext): ColDef<User>[] {
       valueGetter: ({ data }) => (data ? (userGrains(data, ctx.roles) ?? []).join(' ') : ''),
       width: 300,
       minWidth: 300,
+      autoHeight: true,
       cellRenderer: cell<User>((user) => {
         const grains = userGrains(user, ctx.roles)
         return grains ? (
-          <span className="fw-adm-celltags">
+          <span className="fw-adm-marks">
             <GrainChips grains={grains} label={t('grains.labelOf', { name: user.displayName })} />
           </span>
         ) : (

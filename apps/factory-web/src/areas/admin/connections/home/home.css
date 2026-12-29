@@ -49,6 +49,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A state is one or two words: it breaks between them, never inside one. */
+.fw-cnx-cell > .nds-pill {
+  overflow-wrap: normal;
+}
+
 .fw-cnx-sub {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
