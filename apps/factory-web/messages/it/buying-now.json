@@ -206,6 +206,16 @@
       "yet": "La tua fabbrica non ha ancora un indirizzo",
       "yetBody": "La merce arriva in uno stabilimento. Aggiungi il primo, poi ordina.",
       "add": "Aggiungi l’indirizzo della fabbrica…"
+    },
+    "making_one": "I tuoi capi sono promessi per il {day}; per farli serve {count} giorno di lavoro.",
+    "making_other": "I tuoi capi sono promessi per il {day}; per farli servono {count} giorni di lavoro.",
+    "potential": {
+      "title": "{supplier} è ancora un fornitore potenziale",
+      "once": "Ogni ordine chiede perché, finché qualcuno non lo approva. Basta una volta.",
+      "asks": "L’ordine chiederà perché. Chi approva i fornitori lo fa nella pagina del fornitore.",
+      "approve": "Approva come fornitore",
+      "done": "{supplier} è approvato. Si cambia nella pagina del fornitore.",
+      "failed": "Non è stato possibile approvarlo. Riprova, o apri la pagina del fornitore."
     }
   },
   "how": {
