@@ -594,6 +594,30 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* The window where the office says yes or no: its title keeps its room. The buttons stand beside it where there is room for both, else
+   below it (the title gave way to them and stood letter under letter on a tablet); the close button stays in its corner. */
+@media (min-width: 761px) {
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h {
+    position: relative;
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-8);
+    padding-inline-end: calc(24px + var(--nds-control-h-sm) + 12px);
+  }
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h > .nds-modal-hl {
+    flex: 1 1 15rem;
+    min-width: min(15rem, 100%);
+  }
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h > .nds-modal-h-actions {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h > .nds-modal-x {
+    position: absolute;
+    inset-block-start: 18px;
+    inset-inline-end: 24px;
+  }
+}
+
 /* The name over a document that is read here is there whole: the buttons beside it leave it little room, and it is the document's own name. */
 .nds-pdf-title.nds-pdf-title {
   overflow: visible;
