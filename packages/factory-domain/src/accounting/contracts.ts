@@ -254,11 +254,12 @@ export const locksWaitingAnswer = output({
   /** Deliveries that came in up to the month's last day and have no price yet; `href`: the page that lists them, for who writes prices (without the company's prefix). */
   goodsWithoutPrice: notMoney(output({ count: z.number().int(), href: z.string().nullable() })),
   /**
-   * The month is locked, and goods that came up to its end (also in a month before) got their value after that moment, by currency: how many deliveries
+   * The month is locked, or its files are made for the accountant (`since`: which of the two came first, for a lock made again hides nothing of
+   * before), and goods that came up to its end (also in a month before) got their value after that moment, by currency: how many deliveries
    * (0: something else got its first value) and what they changed in the stock value at its end. The value stays true, so it is no longer the one of the day of the lock. Empty: nothing did, or the
    * month is not locked. Null: the person sees no costs.
    */
-  pricedAfter: notMoney(z.array(output({ deliveries: z.number().int(), amount: money.cost(z.number().int()), currency: z.string() }))).nullable(),
+  pricedAfter: notMoney(z.array(output({ since: z.enum(['LOCK', 'FILES']), deliveries: z.number().int(), amount: money.cost(z.number().int()), currency: z.string() }))).nullable(),
 })
 export type LocksWaiting = z.infer<typeof locksWaitingAnswer>
 export const lockAnswer = output({ lock: lockView, warnings: z.array(output({ code: z.string(), message: z.string() })) })

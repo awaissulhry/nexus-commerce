@@ -198,6 +198,11 @@ describe('a locked month whose goods got their price later', () => {
     expect(said([[1, -550]], 'en')).toEqual([['lock.pricedAfter.less', 1, '€ 5.50']])
     expect(said([[2, 100], [1, 200, 'USD']], 'en').map((line) => line[0])).toEqual(['lock.pricedAfter.more', 'lock.pricedAfter.more'])
   })
+  it('counts from the files of the accountant when they were made first, and says so', () => {
+    const files = (deliveries: number, amount: number) => pricedAfterLock({ ...month, pricedAfter: [{ since: 'FILES', deliveries, amount, currency: 'EUR' }] }, 'it')[0]!.key
+    expect([files(2, 100), files(1, -100), files(0, 100), files(0, -100)]).toEqual(['lock.pricedAfterFiles.more', 'lock.pricedAfterFiles.less', 'lock.pricedAfterFiles.other.more', 'lock.pricedAfterFiles.other.less'])
+    expect(pricedAfterLock({ ...month, pricedAfter: [{ since: 'LOCK', deliveries: 2, amount: 100, currency: 'EUR' }] }, 'it')[0]!.key).toBe('lock.pricedAfter.more')
+  })
   it('stock written in by hand that got its first value is no delivery', () => {
     expect(said([[0, 124_000]], 'en')).toEqual([['lock.pricedAfter.other.more', undefined, '€ 1,240.00']])
     expect(said([[0, -100]], 'en')[0]![0]).toBe('lock.pricedAfter.other.less')
