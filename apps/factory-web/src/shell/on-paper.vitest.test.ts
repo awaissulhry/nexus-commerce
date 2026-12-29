@@ -21,8 +21,11 @@ const onPaper = (text: string): string => {
 
 describe('on paper', () => {
   it('no grey ground of the screen, and no Copy button under a code', () => {
-    const paper = onPaper(css('./base.css'))
-    expect(paper).toContain('body { background: none; }')
+    const base = css('./base.css')
+    const paper = onPaper(base)
+    // The ground is a rule of the screen alone, so no sheet of any page gets it.
+    expect(base.replace(/\s+/g, ' ')).toContain('@media screen { body { background-color: var(--nds-bg); } }')
+    expect(base.match(/--nds-bg\)/g)).toHaveLength(1)
     expect(onPaper(css('./office/office-shell.css'))).toMatch(/\.fw-office, [^{]*\{[^}]*background: none;/)
     expect(paper).toContain('.nds-qr button { display: none; }')
   })
