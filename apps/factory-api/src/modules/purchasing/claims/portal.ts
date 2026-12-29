@@ -42,7 +42,7 @@ const own = (session: PortalSession, statuses: readonly ClaimStatus[] = PORTAL_C
 const tenant = (request: FastifyRequest, session: PortalSession) => systemCallerOf(request)(session.tenantId)
 const byId = <Row extends { id: string }>(rows: readonly Row[]): Map<string, Row> => new Map(rows.map((row) => [row.id, row]))
 const unique = (values: readonly (string | null)[]): string[] => [...new Set(values.filter((value): value is string => value !== null))]
-const notFound = () => new NotFoundError('Claim not found.', 'La contestazione non si trova.')
+const notFound = () => new NotFoundError('Claim not found.')
 
 /** The session of a person who may open our claims (403 otherwise). */
 function readerOf(request: FastifyRequest): PortalSession {
