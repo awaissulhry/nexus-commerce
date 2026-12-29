@@ -27,8 +27,10 @@ describe('the conversations of a customer’s papers', () => {
     expect(mayOnThread(office(), 'threads.read', 'SalesOrder', scope)).toBe(true)
   })
 
-  it('in the portal: a quote and an invoice with the price right, the other three as before', () => {
-    expect(Object.keys(PORTAL_THREAD_GRAINS)).toEqual(['Quote', 'Invoice'])
+  it('in the portal: a quote, an invoice and a reminder with the price right, the other three papers as before', () => {
+    expect(Object.keys(PORTAL_THREAD_GRAINS)).toEqual(['Quote', 'Invoice', 'PaymentReminder'])
+    expect(portalReadsThread(outside('partner'), 'PaymentReminder', scope)).toBe(false)
+    expect(portalReadsThread(outside('partner', 'money.price'), 'PaymentReminder', scope)).toBe(true)
     for (const [type] of PAPERS) {
       const priced = Object.hasOwn(PORTAL_THREAD_GRAINS, type)
       expect(mayOnThread(outside('partner'), 'threads.read', type, scope), type).toBe(!priced)

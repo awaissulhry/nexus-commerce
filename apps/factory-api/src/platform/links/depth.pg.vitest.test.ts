@@ -636,6 +636,17 @@ describe('a file with prices and who reads it', () => {
     expect(await admin(`SELECT id FROM "OneOffLink" WHERE "renewalOfId" = $1`, [made.link.id])).toEqual([])
     expect(mailsTo(BUYER)).toHaveLength(before)
     expect((await admin(`SELECT payload->>'makerId' AS maker FROM "OutboxEvent" WHERE type = 'link.renewal_asked' AND subject = $1`, [made.link.id])).map((row) => row.maker)).toEqual([maker])
+    // Renewed by itself while they saw prices, and dead again: the renewal has no maker of its own, the first one's is told.
+    freshGuard()
+    await app.inject({ method: 'POST', url: '/link/renew', headers: { [LINK_HEADER]: token }, payload: {} })
+    await auth.settled()
+    const [renewed] = await admin<{ id: string }>(`UPDATE "OneOffLink" SET uses = "maxUses" WHERE "renewalOfId" = $1 RETURNING id`, [made.link.id])
+    const second = tokenOf(mailsTo(BUYER).at(-1)!)
+    await withLoginWithoutPrices(database, { tenantId: T.tenant, partyId: T.P1, email: BUYER }, async () => {
+      await app.inject({ method: 'POST', url: '/link/renew', headers: { [LINK_HEADER]: second }, payload: {} })
+      await auth.settled()
+    })
+    expect((await admin(`SELECT payload->>'makerId' AS maker FROM "OutboxEvent" WHERE type = 'link.renewal_asked' AND subject = $1`, [renewed!.id])).map((row) => row.maker)).toEqual([maker])
   })
 })
 
