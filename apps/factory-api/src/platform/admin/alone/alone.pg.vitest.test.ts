@@ -393,16 +393,33 @@ describe('the one person who also works on the floor', () => {
     expect((await row(sewer.id)).userId).toBe(third.id)
     expect(await othersMay(CHECK, third.id)).toBe(await othersMay(CHECK, sewer.id))
     // Their own: another person does it; the Owner who is alone does it themselves, and the history says so.
-    const twin = await make(boss, 'Boss Twin')
-    const own = async (status: number) => as(boss, 'PUT', `/people/employees/${(await record(twin.id)).id}/user`, { version: (await record(twin.id)).version, userId: boss.id }, status)
+    // The boss's own worker and record stand there already; nobody joined them yet.
+    const [twin, anna] = [await make(boss, 'Prima Persona'), await make(boss, 'Anna Vera')]
+    await force(`UPDATE "User" SET "displayName" = 'Prima  persona' WHERE id = $1`, [boss.id])
+    const own = async (status: number, worker = twin) => as(boss, 'PUT', `/people/employees/${(await record(worker.id)).id}/user`, { version: (await record(worker.id)).version, userId: boss.id }, status)
     expect((await own(409)).error.message).toMatch(/You cannot link your own office account/)
     expect((await row(twin.id)).userId).toBeNull()
     await world.othersGone()
     await force(`UPDATE "WorkerRole" SET "endedAt" = '2001-01-01T00:00:00Z' WHERE "endedAt" IS NULL AND "tenantId" = $1`, [A.tenant])
+    // Never the record or the worker of another name: the work of two people would count as one person's.
+    expect((await own(409, anna)).error.message).toMatch(/You cannot link your own office account/)
     await own(200)
+    const [mine, hersToo] = [await record(twin.id), await record(anna.id)]
+    await force(`UPDATE "Worker" SET "employeeId" = NULL WHERE id = $1`, [anna.id])
+    await force(`UPDATE "Worker" SET status = 'INACTIVE' WHERE id = $1`, [twin.id])
+    expect((await as(boss, 'POST', `/people/employees/${mine.id}/workers`, { version: mine.version, workerId: anna.id }, 403)).error.message).toMatch(yourself)
+    expect([(await row(anna.id)).userId, (await record(twin.id)).userId]).toEqual([null, boss.id])
+    await force(`UPDATE "Worker" SET "employeeId" = $2 WHERE id = $1`, [anna.id, hersToo.id])
+    // Who keeps the staff records and may not change the workers of the floor joins nobody with a login there.
+    const hr = await signedIn('keeps', 'hr')
+    const herRecord = await record(anna.id)
+    const joins = (person: Person, status: number) => as(person, 'PUT', `/people/employees/${herRecord.id}/user`, { version: herRecord.version, userId: second.id }, status)
+    expect((await joins(hr, 403)).error.message).toMatch(/who may change the workers of the floor joins them/)
+    expect((await record(anna.id)).userId).toBeNull()
     expect((await row(twin.id)).userId).toBe(boss.id)
     expect((await audits('workers.joinSelf', twin.id)).at(-1)!.after).toMatchObject({ alone: true })
-    await force(`UPDATE "Worker" SET "userId" = NULL, status = 'INACTIVE' WHERE id = $1`, [twin.id])
+    await force(`UPDATE "Worker" SET "userId" = NULL, status = 'INACTIVE' WHERE id = ANY($1::uuid[])`, [[twin.id, anna.id]])
+    await force(`UPDATE "User" SET "displayName" = $2 WHERE id = $1`, [boss.id, name])
   })
 
   it('their own floor roles are a right of its own: who else could give them ends that, also while nobody else may make a worker', async () => {
@@ -426,7 +443,7 @@ describe('what protects its rider keeps its second person', () => {
     const kept = await keptStyle(admin, order!.styleId)
     const items = await admin<{ id: string; kind: string; part: boolean }>(`SELECT DISTINCT i.id, i.kind::text AS kind, i."isPpeComponent" AS part FROM "BomLine" b JOIN "Item" i ON i.id = b."itemId" WHERE b."revisionId" = $1`, [order!.revisionId])
     const protects = () => asked('"factory_order_protects"($1, $2)', [A.tenant, order!.id])
-    const [line] = await admin<{ id: string }>(`SELECT id FROM "BomLine" WHERE "revisionId" = $1 AND "subAssemblyRevisionId" IS NULL ORDER BY seq LIMIT 1`, [order!.revisionId])
+    const [line] = await admin<{ id: string; itemId: string }>(`SELECT id, "itemId" FROM "BomLine" WHERE "revisionId" = $1 AND "subAssemblyRevisionId" IS NULL ORDER BY seq LIMIT 1`, [order!.revisionId])
     // Two made-up parts, each a copy of the garment's product, its version and one line, with a material of its own.
     const insert: { id: string; styleId: string; revisionId: string; itemId: string }[] = []
     for (const code of ['MADE-UP-INSERT', 'MADE-UP-CASE']) {
@@ -434,7 +451,7 @@ describe('what protects its rider keeps its second person', () => {
       const copy = (table: string, from: string, change: Record<string, unknown>) =>
         force(`INSERT INTO "${table}" SELECT (jsonb_populate_record(x, $2::jsonb)).* FROM "${table}" x WHERE x.id = $1`, [from, JSON.stringify(change)])
       await copy('Item', items[0]!.id, { id: made.itemId, code, kind: 'TRIM', isPpeComponent: false })
-      await copy('Style', order!.styleId, { id: made.styleId, code, protectionSaid: false, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null })
+      await copy('Style', order!.styleId, { id: made.styleId, code, protectionSaid: true, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null })
       await copy('StyleRevision', order!.revisionId, { id: made.revisionId, styleId: made.styleId })
       await copy('BomLine', line!.id, { id: made.id, styleId: made.styleId, revisionId: made.revisionId, itemId: made.itemId })
       insert.push(made)
@@ -458,6 +475,41 @@ describe('what protects its rider keeps its second person', () => {
       await force(`UPDATE "BomLine" SET "subAssemblyStyleId" = $2, "subAssemblyRevisionId" = $3 WHERE id = $1`, [line!.id, insert[1]!.styleId, insert[1]!.revisionId])
       await force(`UPDATE "BomLine" SET "subAssemblyStyleId" = $2, "subAssemblyRevisionId" = $3 WHERE id = $1`, [insert[1]!.id, insert[0]!.styleId, insert[0]!.revisionId])
       expect([await deep(false), await deep(true), await deep(false)]).toEqual([false, true, false])
+      // Nobody said yet of the insert that it does not protect: as for the garment, it does.
+      for (const said of [false, true]) {
+        await force(`UPDATE "Style" SET "protectionSaid" = $2 WHERE id = $1`, [insert[0]!.styleId, said])
+        expect(await protects()).toBe(!said)
+      }
+      // What stands on the garments though the version does not name it: by its lot, instead of a material, or given out and not brought back.
+      const extra = newId()
+      const site = `(SELECT "siteId" FROM "WorkOrder" WHERE id = $2::uuid)`
+      await force(`INSERT INTO "Item" SELECT (jsonb_populate_record(x, $2::jsonb)).* FROM "Item" x WHERE x.id = $1`, [items[0]!.id, JSON.stringify({ id: extra, code: 'MADE-UP-ARMOUR', kind: 'PROTECTOR', isPpeComponent: true })])
+      const rows = [newId(), newId(), newId(), newId()]
+      try {
+        expect(await protects()).toBe(false)
+        await force(`INSERT INTO "GarmentProtectorLot" (id, "tenantId", "siteId", "workOrderId", "itemId", "lotId", "updatedAt") VALUES ($1, $3, ${site}, $2, $4, $5, now())`, [rows[0], order!.id, A.tenant, extra, newId()])
+        expect(await protects()).toBe(true)
+        await force(`UPDATE "GarmentProtectorLot" SET "voidedAt" = now(), "voidedById" = $2, "voidReason" = 'Another lot (made up).' WHERE id = $1`, [rows[0], boss.id])
+        expect(await protects()).toBe(false)
+        await force(
+          `INSERT INTO "MaterialSubstitution" (id, "tenantId", "siteId", "workOrderId", "styleRevisionId", "bomLineId", "fromItemId", "toItemId", quantity, uom, "baseQuantity", reason, "ruleAnswer", "requestedById", "updatedAt")
+           VALUES ($1, $3, ${site}, $2, $5, $6, $7, $4, 1, 'PCS', 1, 'Made up.', '{"may": true, "held": [], "message": "Made up."}', $8, now())`, [rows[1], order!.id, A.tenant, extra, order!.revisionId, line!.id, line!.itemId, boss.id])
+        expect(await protects()).toBe(true)
+        await force(`DELETE FROM "MaterialSubstitution" WHERE id = $1`, [rows[1]])
+        const move = (id: string, reason: string) =>
+          force(`INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'idempotencyKey', $1::text, 'itemId', $4::text, 'workOrderId', $2::uuid, 'siteId', ${site}, 'reason', $5::text, 'baseQuantity', 2, 'lotId', NULL, 'hideId', NULL)
+                     || CASE WHEN $5 = 'RETURN' THEN jsonb_build_object('fromLocationId', NULL, 'toLocationId', m."fromLocationId") ELSE '{}' END)).*
+                   FROM (SELECT * FROM "StockMove" WHERE "tenantId" = $3 AND reason = 'ISSUE' AND "fromLocationId" IS NOT NULL ORDER BY id LIMIT 1) m`, [id, order!.id, A.tenant, extra, reason])
+        await move(rows[2]!, 'ISSUE')
+        expect(await protects()).toBe(true)
+        await move(rows[3]!, 'RETURN')
+        expect(await protects()).toBe(false)
+      } finally {
+        await force(`DELETE FROM "GarmentProtectorLot" WHERE id = $1`, [rows[0]])
+        await force(`DELETE FROM "MaterialSubstitution" WHERE id = $1`, [rows[1]])
+        await force(`DELETE FROM "StockMove" WHERE id = ANY($1::uuid[])`, [rows])
+        await force(`DELETE FROM "Item" WHERE id = $1`, [extra])
+      }
       // An order that names no version yet asks every version of its product.
       await force(`UPDATE "WorkOrder" SET "styleRevisionId" = NULL WHERE id = $1`, [order!.id])
       expect([await deep(true), await deep(false)]).toEqual([true, false])
@@ -478,10 +530,12 @@ describe('what protects its rider keeps its second person', () => {
   it('a hold on a lot or a hide that is such a part; on a shipment, a parcel, or nothing that is found: always', async () => {
     const [lot] = await admin<{ id: string; itemId: string; kind: string; part: boolean; hide: string | null }>(
       `SELECT l.id, l."itemId", i.kind::text AS kind, i."isPpeComponent" AS part, (SELECT h.id FROM "Hide" h WHERE h."lotId" = l.id LIMIT 1) AS hide FROM "Lot" l JOIN "Item" i ON i.id = l."itemId" WHERE l."tenantId" = $1 AND EXISTS (SELECT 1 FROM "Hide" h WHERE h."lotId" = l.id) ORDER BY l.id LIMIT 1`, [A.tenant])
-    const held = (type: string, id: string) => asked('"factory_held_protects"($1, $2, ARRAY[$3]::uuid[])', [A.tenant, type, id])
+    const held = (type: string, ...ids: string[]) => asked('"factory_held_protects"($1, $2, $3::uuid[])', [A.tenant, type, ids])
     const set = (part: boolean) => force(`UPDATE "Item" SET "isPpeComponent" = $2 WHERE id = $1`, [lot!.itemId, part])
     await set(false)
     expect([await held('Lot', lot!.id), await held('Hide', lot!.hide!), await held('Shipment', lot!.id), await held('Parcel', lot!.id), await held('Lot', newId())]).toEqual([false, false, true, true, true])
+    // One of them is not found: nobody can say that it does not.
+    expect([await held('Lot', lot!.id, newId()), await held('Hide', lot!.hide!, newId()), await held('Lot', lot!.id, lot!.id)]).toEqual([true, true, false])
     await set(true)
     expect([await held('Lot', lot!.id), await held('Hide', lot!.hide!)]).toEqual([true, true])
     await set(lot!.part)

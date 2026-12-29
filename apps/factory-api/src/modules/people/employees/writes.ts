@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { sameName } from '@nexus/factory-domain/approvals/alone'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -97,10 +98,19 @@ async function activeSite(tx: Tx, siteId: string) {
   return site
 }
 
-/** An office account that may be linked: a current user, not the caller, without a record of its own. */
-/** Nobody gives a record their own login, but for the Owner who is alone (platform/approvals/alone). */
+/** Their own record: an Owner who is alone in its company (platform/approvals/alone), and it carries their very name. */
+async function ownRecord(tx: Tx, context: OfficeContext, employeeId: string | null, companyId: string | null): Promise<boolean> {
+  if (employeeId === null || companyId === null || !(await ownerAlone(tx, context, companyId, WORKERS_MANAGE))) return false
+  const [record, me] = await Promise.all([
+    tx.employee.findUnique({ where: { id: employeeId }, select: { firstName: true, lastName: true } }),
+    tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } }),
+  ])
+  return record !== null && me !== null && sameName(`${record.firstName} ${record.lastName}`, me.displayName)
+}
+
+/** An office account that may be linked: a current user without a record of its own; the caller's only on their own record (ownRecord). */
 async function checkAccount(tx: Tx, context: OfficeContext, userId: string, employeeId: string | null, /** Null: never their own. */ companyId: string | null = null): Promise<void> {
-  if (userId === context.actorId && !(companyId !== null && (await ownerAlone(tx, context, companyId, WORKERS_MANAGE)))) refuse('SELF_LINK', 'You cannot link your own office account: ask another administrator.', 'userId')
+  if (userId === context.actorId && !(await ownRecord(tx, context, employeeId, companyId))) refuse('SELF_LINK', 'You cannot link your own office account: ask another administrator.', 'userId')
   const user = await tx.user.findUnique({ where: { id: userId }, select: { status: true, audience: true } })
   // fix-pr-8 (the brand wall): a portal person (a customer's or a supplier's) is no office account: as an unknown id.
   if (!user || user.status === 'DEACTIVATED' || user.audience !== 'OFFICE') refuse('ACCOUNT_INACTIVE', 'No current office account of the tenant has this id.', 'userId')

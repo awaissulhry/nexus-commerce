@@ -13,7 +13,7 @@
 --   factory_inspection_guard, factory_quality_release_check, factory_quality_hold_guard, factory_in_process_check_guard, factory_cut_log_cutting_rules
 
 -- A version of a product has a part that protects among its materials, or in a part made separately that goes into it (a removable insert with its
--- own materials), however deep; or such a part is itself said to protect.
+-- own materials), however deep; or such a part is itself said to protect, or nobody said yet that it does not (as for the garment).
 CREATE FUNCTION "factory_version_protects"(tenant uuid, revision uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   WITH RECURSIVE made("id") AS (
@@ -25,7 +25,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     SELECT 1 FROM made m JOIN public."BomLine" b ON b."tenantId" = tenant AND b."revisionId" = m."id"
       LEFT JOIN public."Item" i ON i."tenantId" = tenant AND i."id" = b."itemId"
       LEFT JOIN public."Style" part ON part."tenantId" = tenant AND part."id" = b."subAssemblyStyleId"
-     WHERE i."isPpeComponent" OR i."kind" = 'PROTECTOR' OR part."ppeCategory" <> 'NOT_PPE')
+     WHERE i."isPpeComponent" OR i."kind" = 'PROTECTOR' OR part."ppeCategory" <> 'NOT_PPE' OR NOT part."protectionSaid")
 $$;
 
 -- Unseen in this session's tenant: it protects (the strict side).
@@ -36,6 +36,15 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
            -- An order that names no version yet: every version of its product counts.
            OR EXISTS (SELECT 1 FROM public."StyleRevision" r WHERE r."tenantId" = tenant AND r."styleId" = w."styleId" AND r."id" = coalesce(w."styleRevisionId", r."id")
                                                                AND public."factory_version_protects"(tenant, r."id"))
+           -- What stands on these garments though their version does not name it: a protector recorded by its lot, one used instead of a material, or one
+           -- given out to them and not brought back.
+           OR EXISTS (SELECT 1 FROM public."GarmentProtectorLot" g JOIN public."Item" i ON i."tenantId" = tenant AND i."id" = g."itemId"
+                       WHERE g."tenantId" = tenant AND g."workOrderId" = w."id" AND g."voidedAt" IS NULL AND (i."isPpeComponent" OR i."kind" = 'PROTECTOR'))
+           OR EXISTS (SELECT 1 FROM public."MaterialSubstitution" m JOIN public."Item" i ON i."tenantId" = tenant AND i."id" = m."toItemId"
+                       WHERE m."tenantId" = tenant AND m."workOrderId" = w."id" AND m."status" NOT IN ('REFUSED', 'WITHDRAWN') AND (i."isPpeComponent" OR i."kind" = 'PROTECTOR'))
+           OR EXISTS (SELECT 1 FROM public."Item" i JOIN public."StockMove" m ON m."tenantId" = tenant AND m."siteId" = w."siteId" AND m."itemId" = i."id" AND m."workOrderId" = w."id"
+                       WHERE i."tenantId" = tenant AND (i."isPpeComponent" OR i."kind" = 'PROTECTOR') AND m."reason" IN ('ISSUE', 'RETURN', 'REMNANT')
+                       GROUP BY i."id" HAVING sum(CASE WHEN m."reason" = 'ISSUE' THEN m."baseQuantity" ELSE -m."baseQuantity" END) > 0)
       FROM public."WorkOrder" w JOIN public."Style" s ON s."tenantId" = w."tenantId" AND s."id" = w."styleId"
      WHERE w."tenantId" = tenant AND w."id" = work_order), true)
 $$;
@@ -46,11 +55,15 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
      AND coalesce((SELECT public."factory_alone_may"(tenant, w."companyId", asked_right, person) FROM public."WorkOrder" w WHERE w."tenantId" = tenant AND w."id" = work_order), false)
 $$;
 
--- What a hold on no garment holds protects its rider: a lot, or a hide of it, that is a part that protects. Anything else, or nothing found: yes, the
--- strict side.
+-- What a hold on no garment holds protects its rider: a lot, or a hide of it, that is a part that protects. Anything else, or one of them not found:
+-- yes, the strict side.
 CREATE FUNCTION "factory_held_protects"(tenant uuid, subject_type text, subjects uuid[]) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  SELECT coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid <> tenant, false) OR subject_type NOT IN ('Lot', 'Hide') OR coalesce((
+  SELECT coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid <> tenant, false) OR subject_type NOT IN ('Lot', 'Hide')
+      OR (SELECT count(DISTINCT asked) FROM unnest(subjects) asked) > (SELECT count(*) FROM (
+            SELECT l."id" FROM public."Lot" l WHERE subject_type = 'Lot' AND l."tenantId" = tenant AND l."id" = ANY (subjects)
+            UNION ALL SELECT h."id" FROM public."Hide" h WHERE subject_type = 'Hide' AND h."tenantId" = tenant AND h."id" = ANY (subjects)) found)
+      OR coalesce((
     SELECT bool_or(i."isPpeComponent" OR i."kind" = 'PROTECTOR')
       FROM public."Lot" l JOIN public."Item" i ON i."tenantId" = l."tenantId" AND i."id" = l."itemId"
      WHERE l."tenantId" = tenant AND l."id" IN (

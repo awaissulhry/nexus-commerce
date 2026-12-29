@@ -905,7 +905,8 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
   `factory_same_name` and `factory_others_if_joined` only say what a page may OFFER, never what is allowed. `factory_alone_said` (called by
   the `*_said_alone_*` triggers and by commands without such a row) sets `Company.aloneSaidAt/ById` and `aloneUntold`: who said one that no
   other person looked at yet (`factory_alone_untold`: what a viewer has not seen, never their own). `factory_order_protects` also says yes while a
-  part that protects stands in the order's version, or in a part made separately that goes into it (`factory_version_protects`); `factory_held_protects` asks it for a hold on a lot or a hide (a shipment, a parcel: always yes).
+  part that protects stands in the order's version, or in a part made separately that goes into it (`factory_version_protects`), or was put on these
+  garments (by its lot, instead of a material, given out); `factory_held_protects` asks it for a hold on a lot or a hide (a shipment, a parcel: always yes).
   They redefine the guards of ApprovalTask, SupplierInvoice, PaymentProposal, CostSheet,
    Inspection, QualityRelease, QualityHold, InProcessCheck and the cut's rules: the flag is looked at when the yes is given, and stands later.
    Protective clothing keeps its four eyes with the switch on; so does a second person promised to a customer,

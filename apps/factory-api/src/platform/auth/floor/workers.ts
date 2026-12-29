@@ -137,6 +137,10 @@ export async function floorRoles(tx: CommandTx, roleIds: readonly string[]) {
 
 const APART_YOURSELF = ['This worker is you: ask another administrator to take them apart from your own sign-in.', 'Questa persona sei tu: chiedi a un altro amministratore di separarla dal tuo accesso.'] as const
 const LINK_YOURSELF = ['You cannot link a floor worker to yourself: ask another administrator.', 'Non puoi collegare una persona di reparto a te: chiedi a un altro amministratore.'] as const
+const JOIN_ASKS_WORKERS = [
+  'This login and this worker of the floor would be one person from now on: who may change the workers of the floor joins them.',
+  'Da ora questo accesso e questo operatore sarebbero la stessa persona: li unisce chi può modificare gli operatori di reparto.',
+] as const
 /** `companyId`: of a worker being made; an Owner who is alone makes the one who is themselves (platform/approvals/alone). Left out: never. */
 async function checkUser(client: FactoryClient | CommandTx, context: OfficeContext, userId: string, companyId: string | null = null): Promise<void> {
   if (userId === context.actorId && !(companyId !== null && (await ownerAlone(client, context, companyId, WORKERS_MANAGE)))) throw new ForbiddenError(...LINK_YOURSELF)
@@ -475,15 +479,20 @@ export async function joinSelfInCommand({ tx, now, audit }: WriteTools, context:
 
 /**
  * A staff record that names a login, and the floor workers of it, are one person: whoever joins them on the record (people/employees) joins the
- * workers to the login here too, or the four eyes would still count two. The rule is the one of this page: nobody joins themselves, but for the
- * Owner who is alone. Taking them apart stays here (editWorker): a record that lets go of a worker or of a login leaves the join as it is.
+ * workers to the login here too, or the four eyes would still count two. The rule is the one of this page: who may change these workers, and nobody
+ * themselves, but for the Owner who is alone and the worker of their own name. Taking them apart stays here (editWorker): a record that lets go of a worker or of a login leaves the join as it is.
  */
 export async function joinRecordInCommand({ tx, now, audit }: WriteTools, context: OfficeContext, record: { readonly id: string; readonly companyId: string; readonly userId: string | null }): Promise<void> {
   if (record.userId === null) return
-  const apart = await tx.worker.findMany({ where: { employeeId: record.id, userId: null }, select: { id: true, siteId: true }, orderBy: { id: 'asc' } })
+  const apart = await tx.worker.findMany({ where: { employeeId: record.id, userId: null }, select: { id: true, siteId: true, displayName: true }, orderBy: { id: 'asc' } })
   if (apart.length === 0) return
+  if (apart.some((worker) => !can(actorOf(context), WORKERS_MANAGE, { companyId: record.companyId, siteId: worker.siteId }))) throw new ForbiddenError(...JOIN_ASKS_WORKERS)
   const self = record.userId === context.actorId
-  if (self && !(await ownerAlone(tx, context, record.companyId, WORKERS_MANAGE))) throw new ForbiddenError(...LINK_YOURSELF)
+  if (self) {
+    // Only the worker of their very name: joined to somebody else's, the work of two people would count as one person's.
+    const me = await tx.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { displayName: true } })
+    if (!apart.every((worker) => sameName(worker.displayName, me.displayName)) || !(await ownerAlone(tx, context, record.companyId, WORKERS_MANAGE))) throw new ForbiddenError(...LINK_YOURSELF)
+  }
   for (const worker of apart) {
     await tx.worker.updateMany({ where: { id: worker.id, userId: null }, data: { userId: record.userId, version: { increment: 1 }, updatedAt: now } })
     audit({ action: self ? 'workers.joinSelf' : 'workers.join', recordType: 'Worker', recordId: worker.id, companyId: record.companyId, siteId: worker.siteId, before: { userId: null }, after: { userId: record.userId, ...(self ? { alone: true } : {}) } })
