@@ -123,7 +123,9 @@ describe('the wiring', () => {
   const portal = source('../../portal/shell/thread/PortalThread.tsx')
   it('nothing goes by itself: the "+", the camera, a drop and a paste put files into the box, at both doors', () => {
     for (const text of [hook, source('./RecordThread.tsx'), source('./composer/view/Composer.tsx'), source('./attachments/model.ts')]) expect(text).not.toMatch(/sendAtOnce|onFilesNow/)
-    expect(source('./RecordThread.tsx')).toMatch(/<ClipMenu [^\n]*onFiles=\{actions\.onFiles\}/)
+    expect(source('./RecordThread.tsx')).toMatch(/<ClipMenu [^\n]*onFiles=\{takeFiles\}/)
+    // A dropped mail opens its own window; every other file goes into the box.
+    expect(source('./RecordThread.tsx')).toMatch(/const takeFiles = [\s\S]{0,220}if \(rest\.length > 0\) actions\.onFiles\(rest\)\n    if \(mail\) actions\.onTheirMail\?\.\(mail\)\n  \}/)
     expect(source('./composer/view/Composer.tsx')).toMatch(/<CameraButton canUpload onFiles=\{props\.onFiles\}/)
     expect(portal).toContain('onFiles={addFiles}')
     expect(portal).not.toMatch(/onFiles=\{\(files\) => void sendUploads/)

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDayStart } from '@nexus/factory-domain/core/time'
@@ -489,7 +489,7 @@ export async function updateClaim(caller: CommandCaller, claimId: string, input:
       const given = Object.entries(input).filter(([key, value]) => key !== 'version' && value !== undefined).map(([key]) => key)
       if (status === 'CLOSED' || status === 'CANCELLED') {
         const others = given.filter((key) => key !== 'internalNote')
-        if (others.length > 0) throw conflict([`Claim ${claim.number} is ${status.toLowerCase()}; only its internal note changes.`])
+        if (others.length > 0) throw conflict([said(`Claim ${claim.number} is ${status.toLowerCase()}; only its internal note changes.`, `Il reclamo ${claim.number} non si cambia più in questo stato: solo la sua nota interna.`)])
       } else if (status !== 'DRAFT') {
         const draftOnly = given.filter((key) => (DRAFT_ONLY as readonly string[]).includes(key))
         if (draftOnly.length > 0) throw conflict(editProblems({ number: claim.number, status }, 'what it is about changes'))

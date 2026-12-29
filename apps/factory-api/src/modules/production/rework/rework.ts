@@ -116,7 +116,8 @@ async function openTarget(caller: CommandCaller, body: OpenInput): Promise<Order
     throw bodyIssue('workOrderId', 'Name the scan whose rework count sends the garments back, or the work order and cell.')
   }
   const order = await caller.withClient((client) => readOrder(client, workOrderId))
-  if (!order || !mayRework(context, order)) throw new NotFoundError('Work order not found.')
+  // Named by a scan or a bundle: another customer's is said as one that is not there.
+  if (!order || !mayRework(context, order)) throw new NotFoundError(body.sourceScanId ? 'Scan not found.' : body.bundleId ? 'Bundle not found.' : 'Work order not found.')
   if (body.workOrderId && body.workOrderId !== order.id) throw bodyIssue('workOrderId', 'The scan or bundle named is of another work order.')
   return order
 }

@@ -11,6 +11,10 @@ export const MOVE_COMMAND = 'inventory.moveStock'
 export const ACT_BACK_COMMAND = 'inventory.takeActBack'
 /** An approved substitute given to its work: one part for each hide. */
 export const SUBSTITUTE_COMMAND = 'inventory.issueSubstitute'
+/** All that a work still needs, in one press: one part for each lot or hide. */
+export const GIVE_ALL_COMMAND = 'inventory.giveAll'
+/** What a basket used, said where it was cut: `inventory.usedAtCutting:<basket>~<key>:<part>:<n>`. */
+export const USED_COMMAND = 'inventory.usedAtCutting'
 
 /** The person who did it takes it back themselves this long, with the right of the act; later it needs the right to reverse moves. */
 export const OWN_UNDO_MINUTES = 5
@@ -21,7 +25,7 @@ export const undoSecondsLeft = (until: string | Date, now: Date): number => Math
 export const ACT_MOVES = 500
 
 /** These are written in parts, each with its own moves: `<command>:<key>:<part>:<n>`. */
-const PARTED = new RegExp(`^((?:${[GIVE_COMMAND, ACT_BACK_COMMAND, SUBSTITUTE_COMMAND].map((name) => name.replaceAll('.', '\\.')).join('|')}):.+):\\d+:\\d+$`)
+const PARTED = new RegExp(`^((?:${[GIVE_COMMAND, ACT_BACK_COMMAND, SUBSTITUTE_COMMAND, GIVE_ALL_COMMAND, USED_COMMAND].map((name) => name.replaceAll('.', '\\.')).join('|')}):.+):\\d+:\\d+$`)
 
 /** The front of the keys an act's moves share; null: a move alone. */
 export function actPrefixOf(idempotencyKey: string): string | null {

@@ -5,6 +5,8 @@
  * stack trace or SQL.
  */
 
+import { notFoundInItalian } from './not-found'
+
 /** Every code the API answers with. Codes are part of the contract: add new ones, never rename or reuse one. */
 export const ERROR_CODES = [
   'bad_request',
@@ -39,8 +41,51 @@ export interface BothWords {
   readonly en: string
   readonly it: string
 }
+
+/** How many of the last sentences stay known. An answer follows its sentence at once, so far fewer would do. */
+const LATELY = 5_000
+const always = new Map<string, string>()
+const lately = new Map<string, string>()
+/** Where a sentence is kept. The server gives each request a place of its own (factory-api core/said-in.ts): what is said to one person is never found for another. */
+let place: () => Map<string, string> | undefined = () => undefined
+export function saidIn(where: () => Map<string, string> | undefined): void {
+  place = where
+}
+/**
+ * An English sentence that is known in Italian too, for a function that gives a plain sentence: `return said(en, it)`. It stays the English one; the
+ * answer of a refusal finds the Italian by it (`bothOf`), however it came there: as an error's message, or copied into an issue. A sentence that is
+ * changed on its way (a customer reads a neutral one) finds nothing, and so tells nothing. It is found by the request that said it; one that was
+ * said outside of every request (when a file loads, in a job) by everybody. So the Italian never says more than the English, no name, no number, no day
+ * (scripts/factory/check-refusals-both.mjs asks it).
+ */
+export function said(en: string, it: string): string {
+  const kept = place() ?? lately
+  kept.delete(en)
+  kept.set(en, it)
+  if (kept.size > LATELY) kept.delete(kept.keys().next().value!)
+  return en
+}
+/** The same for a constant, which is written once when its file loads: it stays known. */
+export function saidAlways(en: string, it: string): string {
+  always.set(en, it)
+  return en
+}
+/** A sentence in both languages, if it was said with `said`, `saidAlways` or `inWords`. The ones for a code ("Not found.") are never somebody's own. */
+export function bothOf(en: string): BothWords | undefined {
+  if (Object.values(SAID_BY_CODE).some((words) => words.en === en)) return undefined
+  const it = notFoundInItalian(en) ?? place()?.get(en) ?? lately.get(en) ?? always.get(en)
+  return it === undefined ? undefined : { en, it }
+}
+
+/** Several sentences as one, a sentence after the other; known in Italian when one of them is. */
+export function saidInOne(sentences: readonly string[]): string {
+  const pairs = sentences.map((sentence) => bothOf(sentence))
+  const en = sentences.join(' ')
+  return sentences.length > 1 && pairs.some(Boolean) ? said(en, pairs.map((pair, index) => pair?.it ?? sentences[index]).join(' ')) : en
+}
+
 /** The words of an issue in both languages: `{ path, ...inWords(en, it) }`. */
-export const inWords = (en: string, it: string): { readonly message: string; readonly words: BothWords } => ({ message: en, words: { en, it } })
+export const inWords = (en: string, it: string): { readonly message: string; readonly words: BothWords } => ({ message: said(en, it), words: { en, it } })
 /** What a refusal of a module says (`{ code, message, … }`), with its second language if it was written with `inWords`. */
 export const saidOf = (refusal: { readonly message: string; readonly words?: BothWords | undefined }): { readonly message: string; readonly words?: BothWords } =>
   refusal.words ? { message: refusal.message, words: refusal.words } : { message: refusal.message }
@@ -55,7 +100,7 @@ export const saidTogether = (refusals: readonly Parameters<typeof saidOf>[0][]):
   const message = refusals.map((refusal) => refusal.message).join(' ')
   return refusals.some((refusal) => refusal.words) ? inWords(message, refusals.map((refusal) => refusal.words?.it ?? refusal.message).join(' ')) : { message }
 }
-const both = (en: string, it: string | undefined): BothWords | undefined => (it === undefined ? undefined : { en, it })
+const both = (en: string, it: string | undefined): BothWords | undefined => (it === undefined ? undefined : { en: said(en, it), it })
 
 /**
  * A refusal's `message` is the English sentence: the log and the record keep it. Give the Italian one beside it (`it`, or `words`) wherever a
@@ -73,11 +118,11 @@ export class DomainError extends Error {
   }
 }
 
-/** The record does not exist, or the caller may not know that it exists. */
+/** The record does not exist, or the caller may not know that it exists: both say the same, in both languages (not-found.ts, where the Italian stands). */
 export class NotFoundError extends DomainError {
   override name = 'NotFoundError'
   constructor(message = 'Not found.', it?: string) {
-    super('not_found', message, undefined, both(message, it))
+    super('not_found', message, undefined, both(message, notFoundInItalian(message) ?? it))
   }
 }
 
@@ -132,7 +177,7 @@ export const SAID_BY_CODE: Readonly<Record<ErrorCode, BothWords>> = Object.freez
   unauthenticated: { en: 'Sign in first.', it: 'Prima accedi.' },
   forbidden: { en: 'You may not do this.', it: 'Non puoi farlo.' },
   origin_not_allowed: { en: 'Requests from this origin are not allowed.', it: 'Da questo indirizzo non si può entrare.' },
-  not_found: { en: 'Not found.', it: 'Non c’è.' },
+  not_found: { en: 'Not found.', it: 'Non si trova.' },
   route_not_found: { en: 'There is no such route.', it: 'Questa pagina non esiste.' },
   conflict: { en: 'This clashes with what is stored.', it: 'Nel frattempo qualcosa è cambiato: ricarica la pagina.' },
   invalid_state: { en: 'This is not possible in the current state.', it: 'Ora non si può: ricarica la pagina e guarda a che punto è.' },
@@ -155,5 +200,19 @@ export const ARRIVED_WORDS: BothWords = Object.freeze({
   it: 'Il tuo clic è arrivato. Si è persa solo la risposta: riapri la pagina e guarda a che punto è.',
 })
 
-/** The sentence of an answer in both languages: its own, else that of the issue which says the same; undefined: English only. */
-export const wordsOfRefusal = (message: string, words: BothWords | undefined, issues: readonly Issue[] | undefined): BothWords | undefined => words ?? issues?.find((issue) => issue.words?.en === message)?.words
+/** A sentence that may hide a record has one Italian, whatever the place that refused gave: that of the list; "Not found." alone has none of its own. */
+const oneAnswer = (message: string, words: BothWords | undefined): BothWords | undefined => {
+  const it = notFoundInItalian(message)
+  if (it !== undefined) return { en: message, it }
+  return message === SAID_BY_CODE.not_found.en ? undefined : words
+}
+/** The sentence of an answer in both languages: its own, else that of the issue which says the same, else as it is known; undefined: English only. */
+export const wordsOfRefusal = (message: string, words: BothWords | undefined, issues: readonly Issue[] | undefined): BothWords | undefined => oneAnswer(message, words ?? issues?.find((issue) => issue.words?.en === message)?.words ?? bothOf(message))
+/** The issues of an answer, each in both languages where its sentence is known in both. */
+export const issuesInBoth = (issues: readonly Issue[]): Issue[] =>
+  issues.map((issue) => {
+    const words = oneAnswer(issue.message, issue.words ?? bothOf(issue.message))
+    if (words) return { ...issue, words }
+    const { words: _none, ...plain } = issue
+    return plain
+  })

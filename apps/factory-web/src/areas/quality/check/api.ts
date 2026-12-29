@@ -1,3 +1,4 @@
+import { readersOwnFix } from '../../../lib/api/readers-own'
 import { basketNameOf } from '../../../lib/production/basket-name'
 import { printGarmentLabels } from '../../../lib/garment-labels-pdf'
 import { z } from 'zod'
@@ -171,7 +172,7 @@ const answerSchema = z.object({
   labels: z.object({ printed: z.number(), problem: z.string().nullable(), pdf: z.array(z.string()).optional() }),
 })
 const resultsSchema = z.object({
-  results: z.array(z.object({ bundleId: z.string(), answer: answerSchema.nullable(), problem: z.object({ code: z.string(), message: z.string(), fix: z.string().nullable() }).nullable() })),
+  results: z.array(z.object({ bundleId: z.string(), answer: answerSchema.nullable(), problem: z.object({ code: z.string(), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable(), fixIt: z.string().optional() }).transform(readersOwnFix).nullable() })),
 })
 export type PassResult = z.infer<typeof resultsSchema>['results'][number]
 

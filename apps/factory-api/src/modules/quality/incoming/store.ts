@@ -124,7 +124,7 @@ export async function lotFor(caller: CommandCaller, lotId: string, permission: P
   const lot = await caller.withClient((client) => readLot(client, lotId))
   const reaches = (right: Permission, row: LotRow): boolean => mayOn(context, right, row) && !lotWalled(actorOf(context), right, row)
   if (!lot || !(reaches(QUALITY_INCOMING_VIEW, lot) || reaches(permission, lot))) throw new NotFoundError('Lot not found.')
-  if (!reaches(permission, lot)) throw new ForbiddenError("This needs a right your role does not hold over the lot's company and site.")
+  if (!reaches(permission, lot)) throw new ForbiddenError("This needs a right your role does not hold over the lot's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questo lotto.')
   return { lot, context }
 }
 
@@ -163,14 +163,14 @@ export async function incomingFor(caller: CommandCaller, inspectionId: string, p
     const lot = (await caller.withClient((client) => readLot(client, row.lotId!)))!
     const reaches = (right: Permission): boolean => mayOn(context, right, row) && !lotWalled(actorOf(context), right, lot)
     if (!(reaches(QUALITY_INCOMING_VIEW) || reaches(permission))) throw new NotFoundError('Incoming inspection not found.')
-    if (!reaches(permission)) throw new ForbiddenError("This needs a right your role does not hold over the inspection's company and site.")
+    if (!reaches(permission)) throw new ForbiddenError("This needs a right your role does not hold over the inspection's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questa ispezione.')
     return { row, lot, receipt: null, context }
   }
   // FR-1g: goods back from a workshop follow their work order's customer (receiptWorkOrderAs).
   const work = row.workOrderId ? await receiptWorkOrderAs(caller, context, row.workOrderId) : null
   const reachesWork = (right: Permission): boolean => work !== null && mayOn(context, right, row) && mayOnWorkOrder(context, right, work)
   if (!(reachesWork(QUALITY_INCOMING_VIEW) || reachesWork(permission))) throw new NotFoundError('Incoming inspection not found.')
-  if (!reachesWork(permission)) throw new ForbiddenError("This needs a right your role does not hold over the inspection's company and site.")
+  if (!reachesWork(permission)) throw new ForbiddenError("This needs a right your role does not hold over the inspection's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questa ispezione.')
   const receipt = await receiptAs(caller, context, row.subcontractReceiptId!)
   if (!receipt) throw new NotFoundError('Incoming inspection not found.')
   return { row, lot: null, receipt, context }
@@ -178,13 +178,13 @@ export async function incomingFor(caller: CommandCaller, inspectionId: string, p
 
 /** The lot of an inspection that must have one (hides, rolls): 409 in words for goods back from a workshop. */
 export function lotOf(row: Pick<IncomingRow, 'number'>, subject: Subject, what: string): LotRow {
-  if (!subject.lot) throw new InvalidStateError(`Incoming inspection ${row.number} is of goods back from a workshop: it has no ${what}.`)
+  if (!subject.lot) throw new InvalidStateError(`Incoming inspection ${row.number} is of goods back from a workshop: it has no ${what}.`, `Il controllo in entrata ${row.number} è di merce tornata da un terzista: questa parte qui non c’è.`)
   return subject.lot
 }
 
 /** A decided or cancelled inspection never changes (409 before the trigger). */
 export function assertOpen(row: Pick<IncomingRow, 'status' | 'number'>): void {
-  if (row.status !== 'OPEN') throw new InvalidStateError(`Incoming inspection ${row.number} is ${row.status}; a signed or cancelled inspection never changes (a correction is an amendment).`)
+  if (row.status !== 'OPEN') throw new InvalidStateError(`Incoming inspection ${row.number} is ${row.status}; a signed or cancelled inspection never changes (a correction is an amendment).`, `Il controllo in entrata ${row.number} è firmato o annullato e non cambia più: per correggerlo chiedi una correzione.`)
 }
 
 /** The inspection's row FOR UPDATE inside a command, then its version (409 when stale) and its state (an OPEN one only). */
@@ -208,7 +208,7 @@ export function isOwn(context: Inspector, row: Pick<IncomingRow, 'inspectorWorke
 }
 
 export function assertOwn(context: Inspector, row: Pick<IncomingRow, 'inspectorWorkerId' | 'inspectorUserId'>): void {
-  if (!isOwn(context, row)) throw new ForbiddenError('This incoming inspection is recorded and signed by the inspector who took it.')
+  if (!isOwn(context, row)) throw new ForbiddenError('This incoming inspection is recorded and signed by the inspector who took it.', 'Questo controllo in entrata lo registra e lo firma chi l’ha preso.')
 }
 
 /** The inspector columns a write sets: the caller takes an inspection nobody took; nothing changes when it is theirs. */

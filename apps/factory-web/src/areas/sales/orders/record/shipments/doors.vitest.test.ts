@@ -29,11 +29,11 @@ describe('Create shipment…: hidden without shipping.manage; open when somethin
     expect(createDoorOf(ready, canOf('owner'), where(), '/f', false).kind).toBe('open')
   })
 
-  it('owr-s2-ov3 (BLOCKS A18): garments ready, the delivery address still to follow — held in words; the band\'s Ship… too', () => {
+  it('owr-s2-ov3 (BLOCKS A18): garments ready, the delivery address still to follow: Create shipment… waits in words; the band\'s Ship… opens, its window asks where it goes', () => {
     const follows = { ...ready, shipTo: null }
     const words = { key: 'ship.create.held.shipToFollows' }
     expect(createDoorOf(follows, canOf('owner'), where(), '/f', true)).toEqual({ kind: 'held', words: { ns: 'orders', ...words } })
-    expect(bandStepOf(follows, canOf('owner'), false)).toEqual({ kind: 'ship', held: words })
+    expect(bandStepOf(follows, canOf('owner'), false)).toEqual({ kind: 'ship', held: null })
     // Without the right it stays hidden (D2); an older read that sends no address: open as before.
     expect(createDoorOf(follows, canOf('sales'), where(), '/f', true)).toEqual({ kind: 'hidden' })
     expect(createDoorOf({ ...ready, shipTo: undefined }, canOf('owner'), where(), '/f', true).kind).toBe('open')

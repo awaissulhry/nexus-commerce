@@ -364,6 +364,11 @@
   color: var(--nds-text-strong);
 }
 
+/* The tax office says something else than the file: read before anything is paid. */
+.fw-mtp-bank.fw-mtp-other {
+  color: var(--nds-danger-text);
+}
+
 .fw-mtp-bank-line svg {
   vertical-align: -2px;
 }

@@ -25,6 +25,7 @@ import { logger } from '../../utils/logger.js'
 import { fetchSpApiReport } from '../sp-api-reports.service.js'
 import { getRealFbaPerUnitResolver } from '../amazon-real-fees.service.js'
 import { coverageWithCost, marginOrUnknown, profitOrUnknown } from './profit-coverage.js'
+import { countInto } from './profit-row.js'
 
 // SP-API marketplace ID for Amazon IT (Xavia primary). For a multi-
 // marketplace setup, loop over all active ChannelConnection marketplaceIds.
@@ -211,48 +212,38 @@ export async function runFbaFeesIngest(opts: {
         marketplace: marketplaceCode,
         date: { gte: since },
       },
-      select: {
-        id: true,
-        unitsSold: true,
-        grossRevenueCents: true,
-        cogsCents: true,
-        referralFeesCents: true,
-        advertisingSpendCents: true,
-        returnsRefundsCents: true,
-        coverage: true,
-      },
+      select: { id: true },
     })
 
-    for (const row of rows) {
+    for (const { id } of rows) {
       const realPerUnitCents = fbaResolver?.resolve(
         productId,
         marketplaceCode,
       ).perUnitCents
       const effectivePerUnitCents = realPerUnitCents ?? feePerUnitCents
-      const fbaFulfillmentFeesCents = effectivePerUnitCents * row.unitsSold
-      // ACR.0.5 — a cost of zero against real revenue is a missing cost, not a free
-      // product, and this writer would otherwise overwrite the roll-up's honest null
-      // with a confident revenue-minus-fees figure the next time fees land.
-      const trueProfit = profitOrUnknown(
-        row,
-        row.grossRevenueCents
-          - row.cogsCents
-          - row.referralFeesCents
-          - fbaFulfillmentFeesCents
-          - row.advertisingSpendCents
-          - row.returnsRefundsCents,
-      )
-      const marginPct = marginOrUnknown(trueProfit, row.grossRevenueCents)
-      const coverage = coverageWithCost(row.coverage, row, { hasFbaFee: true })
-
       try {
-        await prisma.productProfitDaily.update({
-          where: { id: row.id },
-          data: { fbaFulfillmentFeesCents, trueProfitCents: trueProfit, trueProfitMarginPct: marginPct, coverage },
+        const written = await countInto({ id }, (row) => {
+          const fbaFulfillmentFeesCents = effectivePerUnitCents * row.unitsSold
+          // ACR.0.5 — a cost of zero against real revenue is a missing cost, not a free
+          // product, and this writer would otherwise overwrite the roll-up's honest null
+          // with a confident revenue-minus-fees figure the next time fees land.
+          const trueProfitCents = profitOrUnknown(
+            row,
+            row.grossRevenueCents
+              - row.cogsCents
+              - row.referralFeesCents
+              - fbaFulfillmentFeesCents
+              - row.advertisingSpendCents
+              - row.returnsRefundsCents,
+          )
+          return {
+            fbaFulfillmentFeesCents, trueProfitCents, trueProfitMarginPct: marginOrUnknown(trueProfitCents, row.grossRevenueCents),
+            coverage: coverageWithCost(row.coverage, row, { hasFbaFee: true }),
+          }
         })
-        result.profitRowsUpdated++
+        if (written) result.profitRowsUpdated++
       } catch (err) {
-        result.errors.push(`profit_update:${sku}:${row.id}: ${err instanceof Error ? err.message : String(err)}`)
+        result.errors.push(`profit_update:${sku}:${id}: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
   }

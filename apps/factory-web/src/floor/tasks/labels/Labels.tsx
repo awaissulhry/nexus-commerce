@@ -282,7 +282,7 @@ export function FloorLabels() {
     setProblems(problemsOf(answer.value.printed))
     setPrintedAt((known) => ({ ...known, ...Object.fromEntries(answer.value.printed.map((line) => [line.workOrderSizeId, now])) }))
     if (!answer.value.replayed) setPrintedTotal((total) => total + count)
-    setNote({ kind: 'printed', count, sizes: [...new Set(answer.value.printed.map((line) => `${line.colourwayCode} ${line.size}`))].join(', ') })
+    setNote({ kind: 'printed', count, sizes: [...new Set(answer.value.printed.map((line) => `${line.colourwayCode} ${line.size}`))].join(', '), saysOnce: answer.value.printed.some((line) => line.saysOnce) })
     void reconcileAgain(value.view.workOrder.id)
     feedback(count > 0 ? 'success' : 'warning')
   }
@@ -306,7 +306,7 @@ export function FloorLabels() {
     if (!serialHere) keep(withCells(value, (answer.value as ReprintCellAnswer).cells))
     setJobs((known) => [...made, ...known.filter((job) => !made.some((entry) => entry.id === job.id))])
     setProblems(problemsOf([answer.value.reprinted]))
-    setNote({ kind: 'reprinted', count: answer.value.reprinted.count, what: serialHere ? serialHere.serial : `${cell.colourwayCode} ${sized(cell.size)}` })
+    setNote({ kind: 'reprinted', count: answer.value.reprinted.count, what: serialHere ? serialHere.serial : `${cell.colourwayCode} ${sized(cell.size)}`, saysOnce: answer.value.reprinted.saysOnce })
     void reconcileAgain(value.view.workOrder.id)
     setStage({ kind: 'labels' })
     feedback('success')

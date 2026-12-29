@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTools, CommandTx } from '../../../core/command'
@@ -11,7 +11,7 @@ import { portalTermsInForce } from './terms'
  * terms in force.
  */
 
-export const INVITATION_GONE = 'Your invitation is no longer valid. Ask for a new one.'
+export const INVITATION_GONE = saidAlways('Your invitation is no longer valid. Ask for a new one.', 'Il vostro invito non vale più. Chiedetene uno nuovo.')
 
 export interface AcceptedInvitation {
   readonly invitationId: string

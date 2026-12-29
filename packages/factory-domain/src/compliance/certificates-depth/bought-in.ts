@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { daysBetween, type CertificateStatus } from '../certificates/rules'
 
@@ -26,12 +26,12 @@ export interface SupplierDraft {
 /** Why the coverage may not name this supplier and article code (paths `supplierPartyId`, `supplierArticleCode`). */
 export function supplierProblems(draft: SupplierDraft): Issue[] {
   const problems: Issue[] = []
-  if (!draft.isItem) problems.push({ path: 'supplierPartyId', message: 'A supplier is named only on the coverage of a bought-in part (an item), not of a style.' })
-  if (draft.current !== null && draft.supplierPartyId !== draft.current) problems.push({ path: 'supplierPartyId', message: 'The coverage names its supplier once: it never changes. A part bought from another supplier is another coverage (its own certificate).' })
-  if (draft.supplierPartyId === null && draft.supplierArticleCode) problems.push({ path: 'supplierArticleCode', message: "The supplier's article code comes with its supplier." })
-  if (draft.supplierPartyId !== null && !draft.isSupplier) problems.push({ path: 'supplierPartyId', message: 'The party is not one of our suppliers (it has no supplier role).' })
+  if (!draft.isItem) problems.push({ path: 'supplierPartyId', ...inWords('A supplier is named only on the coverage of a bought-in part (an item), not of a style.', 'Il fornitore si indica solo per una parte comprata (un articolo), non per un modello.') })
+  if (draft.current !== null && draft.supplierPartyId !== draft.current) problems.push({ path: 'supplierPartyId', ...inWords('The coverage names its supplier once: it never changes. A part bought from another supplier is another coverage (its own certificate).', 'Il fornitore di una copertura si indica una volta sola. Una parte di un altro fornitore è un’altra copertura (con il suo certificato).') })
+  if (draft.supplierPartyId === null && draft.supplierArticleCode) problems.push({ path: 'supplierArticleCode', ...inWords("The supplier's article code comes with its supplier.", 'Il codice articolo del fornitore va insieme al fornitore.') })
+  if (draft.supplierPartyId !== null && !draft.isSupplier) problems.push({ path: 'supplierPartyId', ...inWords('The party is not one of our suppliers (it has no supplier role).', 'Non è un nostro fornitore (non ha quel ruolo).') })
   const code = draft.supplierArticleCode
-  if (code !== null && (code.trim() === '' || code.length > ARTICLE_CODE_MAX || /\p{Cc}/u.test(code))) problems.push({ path: 'supplierArticleCode', message: `The supplier's article code as the certificate names it, at most ${ARTICLE_CODE_MAX} characters.` })
+  if (code !== null && (code.trim() === '' || code.length > ARTICLE_CODE_MAX || /\p{Cc}/u.test(code))) problems.push({ path: 'supplierArticleCode', ...inWords(`The supplier's article code as the certificate names it, at most ${ARTICLE_CODE_MAX} characters.`, `Il codice articolo del fornitore come nel certificato, al massimo ${ARTICLE_CODE_MAX} caratteri.`) })
   return problems
 }
 

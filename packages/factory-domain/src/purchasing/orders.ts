@@ -280,8 +280,8 @@ export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonl
   const day = (date: string): string => date.split('-').reverse().join('/')
   const warn = (code: SendCheckCode, path: string, message: string) => checks.push({ code, severity: 'WARNING', path, message })
 
-  if (facts.status !== 'DRAFT') block('NOT_DRAFT', 'status', `The order is ${STATUS_WORDS[facts.status]}: only a draft is sent.`)
-  if (!isPurchaseParty(facts.supplier.roles)) block('NOT_A_SUPPLIER', 'partyId', `${facts.supplier.name} is not a supplier: give it the supplier role first.`)
+  if (facts.status !== 'DRAFT') block('NOT_DRAFT', 'status', `The order is ${STATUS_WORDS[facts.status]}: only a draft is sent.`, 'L’ordine non è più una bozza: si invia solo una bozza.')
+  if (!isPurchaseParty(facts.supplier.roles)) block('NOT_A_SUPPLIER', 'partyId', `${facts.supplier.name} is not a supplier: give it the supplier role first.`, `${facts.supplier.name} non è un fornitore: prima dagli il ruolo di fornitore.`)
   if (facts.supplier.status !== 'ACTIVE') {
     const why = facts.supplier.status === 'PROSPECT' ? 'still a prospect: approve it as a supplier first' : `${facts.supplier.status.toLowerCase()}: pick another approved source`
     block('SUPPLIER_NOT_ACTIVE', 'partyId', `${facts.supplier.name} is ${why}.`, `${facts.supplier.name} è ${facts.supplier.status === 'PROSPECT' ? 'ancora un potenziale fornitore: prima approvalo come fornitore' : `${facts.supplier.status === 'BLOCKED' ? 'bloccato' : 'archiviato'}: scegli un’altra fonte approvata`}.`)
@@ -291,16 +291,16 @@ export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonl
     const standing = sendProblem(stands, facts.orderKind)
     if (standing) block('SUPPLIER_NOT_ACTIVE', 'partyId', standing, sendProblemIt(stands, facts.orderKind) ?? undefined)
   }
-  if (facts.contact === null || !facts.contact.active) block('NO_CONTACT', 'contactId', 'Choose the contact at the supplier who receives purchase orders.')
+  if (facts.contact === null || !facts.contact.active) block('NO_CONTACT', 'contactId', 'Choose the contact at the supplier who receives purchase orders.', 'Scegli la persona del fornitore che riceve gli ordini.')
   else {
     // W2b (B-W2b-311, SCM-004): a contact who receives POs by routing, or (W1) one with the orders role.
-    if (!takesOrders(facts.contact)) block('CONTACT_NOT_ORDERS', 'contactId', `${facts.contact.name} does not receive purchase orders: choose a contact who receives them (or has the orders role).`)
-    if (!facts.contact.email) block('NO_CONTACT_EMAIL', 'contactId', `${facts.contact.name} has no e-mail: the order and its confirm link go by e-mail.`)
+    if (!takesOrders(facts.contact)) block('CONTACT_NOT_ORDERS', 'contactId', `${facts.contact.name} does not receive purchase orders: choose a contact who receives them (or has the orders role).`, `${facts.contact.name} non riceve gli ordini: scegli una persona che li riceve.`)
+    if (!facts.contact.email) block('NO_CONTACT_EMAIL', 'contactId', `${facts.contact.name} has no e-mail: the order and its confirm link go by e-mail.`, `${facts.contact.name} non ha un’e-mail: l’ordine e il link di conferma vanno per e-mail.`)
   }
-  if (facts.companyLegal.length > 0) block('COMPANY_LEGAL', 'companyId', `The company's letterhead is incomplete: ${facts.companyLegal.map((issue) => issue.message).join(' ')}`)
-  if (!facts.deliveryAddress) block('NO_DELIVERY_ADDRESS', 'siteId', 'The delivery site has no address to print on the order.')
+  if (facts.companyLegal.length > 0) block('COMPANY_LEGAL', 'companyId', `The company's letterhead is incomplete: ${facts.companyLegal.map((issue) => issue.message).join(' ')}`, 'I dati della società non sono completi: scrivili nella sua pagina (Sistema › Società e stabilimenti).')
+  if (!facts.deliveryAddress) block('NO_DELIVERY_ADDRESS', 'siteId', 'The delivery site has no address to print on the order: write it on its page (Admin › Companies & sites).', 'Lo stabilimento di consegna non ha un indirizzo da stampare sull’ordine: scrivilo nella sua pagina (Sistema › Società e stabilimenti).')
   if (facts.requestedDate !== null && facts.requestedDate < facts.today) block('REQUESTED_DATE_PAST', 'requestedDate', `The delivery date asked for the order (${facts.requestedDate}) is past: move it to today or later.`, `Il giorno di consegna chiesto per l’ordine (${day(facts.requestedDate)}) è passato: spostalo a oggi o dopo.`)
-  if (facts.lines.length === 0) block('NO_LINES', 'lines', 'Add a line: an order without lines is not sent.')
+  if (facts.lines.length === 0) block('NO_LINES', 'lines', 'Add a line: an order without lines is not sent.', 'Aggiungi una riga: un ordine senza righe non parte.')
 
   for (const line of facts.lines) {
     const path = `lines/${line.seq}`

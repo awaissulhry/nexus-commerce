@@ -309,7 +309,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     view: PURCHASING_VIEW,
     act: [PURCHASING_SEND],
     decide: 'REVIEW',
-    live: ['purchase_order.changes_proposed', 'purchase_order.confirmed', 'purchase_order.proposal_refused', 'purchase_order.cancelled'],
+    live: ['purchase_order.changes_proposed', 'purchase_order.declined', 'purchase_order.confirmed', 'purchase_order.proposal_refused', 'purchase_order.revision_started', 'purchase_order.cancelled'],
   }),
   PO_NOT_CONFIRMED: rule({
     kind: 'PO_NOT_CONFIRMED',
@@ -943,6 +943,8 @@ export interface AttentionCandidate {
    * entry's open duties): a resolved row comes back when they change (conditionOf).
    */
   readonly condition?: readonly string[]
+  /** Where the row opens on its record, as a notification says it (`message:<id>`): the web's link goes there. */
+  readonly anchor?: string | null
 }
 
 /** The row's key: `<kind>:<record id>[:<sub key>]`, stable while the row needs a person. */
@@ -1013,6 +1015,8 @@ export interface AttentionItem {
   readonly severityWord: string
   readonly group: Group
   readonly record: AttentionRecord
+  /** Where it opens on its record (`message:<id>`); absent: the record itself. */
+  readonly anchor?: string
   readonly companyId: string | null
   readonly siteId: string | null
   readonly partyId: string | null

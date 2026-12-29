@@ -649,7 +649,7 @@ describe('the tenant wall', () => {
     await stepUp(h, betaOwner, betaSecret)
     const foreignRole = await betaOwner.post(`/auth/users/${betaMember.id}/roles`, { roleId: alphaRoles[0], allCompanies: true })
     expect(foreignRole.status).toBe(400)
-    expect(foreignRole.body.error.issues).toEqual([{ path: 'roleId', message: 'No role of the tenant has this id.' }])
+    expect(foreignRole.body.error.issues).toMatchObject([{ path: 'roleId', message: 'No role of the tenant has this id.' }])
     const alphaAssignment = ((await owner.get(`/auth/users/${ownerUser.id}/roles`)).body.assignments as { id: string }[])[0]!
     await stepUp(h, betaOwner, betaSecret)
     expect((await betaOwner.post(`/auth/role-assignments/${alphaAssignment.id}/end`, { version: 1 })).status).toBe(404)

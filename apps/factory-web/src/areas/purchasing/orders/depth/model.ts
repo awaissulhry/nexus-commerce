@@ -567,6 +567,9 @@ export function withdrawHeld(approval: OrderApproval | null, can: Pick<DepthCan,
 
 // ---- receipts against the tolerance (SCM-061) ------------------------------------------------------------------------------
 
+/** How much less than ordered is all of a line, in percent, as its receipt decides it; null: not read. */
+export const underPctOf = (model: OrderDepthModel | null | undefined, lineId: string): string | null => model?.depth.value?.lines.find((line) => line.id === lineId)?.tolerance.underPct ?? null
+
 export interface ReceiptLine {
   id: string
   seq: number
@@ -580,8 +583,6 @@ export interface ReceiptLine {
   ended: boolean
 }
 
-/** The plan was counted after this order was made: only then its silence says that nobody waits for a line. */
-export const countedSince = (finishedAt: string | null, since: string): boolean => finishedAt !== null && finishedAt >= since
 
 /** Each line received so far against what it expects, with its tolerance either way (the receipt command's own rule). */
 export function receiptLines(order: Pick<PurchaseOrder, 'lines'>, depth: OrderDepth | null): ReceiptLine[] {

@@ -6,7 +6,7 @@ import { renderLabel, type CellCertificate, type Identification, type LabelValue
 import type { PersonMeasures } from '@nexus/factory-domain/compliance/labels/person'
 import { hundredthsOf, mmText, type LabelQrTarget } from '@nexus/factory-domain/compliance/labels/rules'
 import { garmentLabelZpl } from '@nexus/factory-domain/compliance/labels/zpl'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -62,7 +62,7 @@ interface Cell {
   readonly date: BusinessDate
 }
 
-const invalid = (path: string, message: string) => new ValidationError('The label cannot be rendered for this cell.', [{ path, message }])
+const invalid = (path: string, message: string, it?: string) => new ValidationError('The label cannot be rendered for this cell.', [{ path, ...(it === undefined ? { message } : inWords(message, it)) }], 'L’etichetta non si può disegnare per questo colore e taglia.')
 
 /** The style revision asked for, or the newest one naming the template, else the released one, else the newest. */
 async function revisionFor(client: Reader, styleId: string, templateId: string, askedId: string | null): Promise<{ id: string; revision: number } | null> {
@@ -79,7 +79,7 @@ async function readCell(client: Reader, style: StyleRow, templateId: string, ask
     ? await client.colourway.findFirst({ where: { id: ask.colourwayId, styleId: style.id }, select: { id: true, code: true, name: true } })
     : ((await client.colourway.findFirst({ where: { styleId: style.id, status: 'ACTIVE' }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })) ??
       (await client.colourway.findFirst({ where: { styleId: style.id }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })))
-  if (ask.colourwayId && !colourway) throw invalid('querystring/colourwayId', `Not a colourway of style ${style.code}.`)
+  if (ask.colourwayId && !colourway) throw invalid('querystring/colourwayId', `Not a colourway of style ${style.code}.`, `Non è un colore del modello ${style.code}.`)
   const sizeCode = ask.size ?? style.baseSize ?? sizesToMake(style)[0] ?? null
   let size: LabelValues['size'] = null
   if (sizeCode !== null && (ask.person !== undefined || (sizeCode === TO_MEASURE_SIZE && !style.sizes.includes(sizeCode)))) {
@@ -88,10 +88,10 @@ async function readCell(client: Reader, style: StyleRow, templateId: string, ask
     const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true } })
     size = { code: sizeCode, label: null, scaleId: style.sizeScaleId, scaleCode: scale?.code ?? '', bodyMeasures: null, toMeasure: true, person: ask.person ?? [] }
   } else if (sizeCode !== null) {
-    if (!ask.made && !style.sizes.includes(sizeCode)) throw invalid('querystring/size', `Size ${sizeShown(sizeCode)} is not in the size range of style ${style.code} (${sizeShown(style.sizes.join(', ')) || 'none'}).`)
+    if (!ask.made && !style.sizes.includes(sizeCode)) throw invalid('querystring/size', `Size ${sizeShown(sizeCode)} is not in the size range of style ${style.code} (${sizeShown(style.sizes.join(', ')) || 'none'}).`, `La taglia ${sizeShown(sizeCode)} non è tra quelle del modello ${style.code} (${sizeShown(style.sizes.join(', ')) || 'nessuna'}).`)
     const row = await client.size.findFirst({ where: { scaleId: style.sizeScaleId, code: sizeCode }, select: { code: true, label: true, bodyMeasures: true } })
     const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true, usualMeasures: true } })
-    if (!scale || (!row && !ask.made)) throw invalid('querystring/size', `Size ${sizeShown(sizeCode)} is not in the size scale of style ${style.code}.`)
+    if (!scale || (!row && !ask.made)) throw invalid('querystring/size', `Size ${sizeShown(sizeCode)} is not in the size scale of style ${style.code}.`, `La taglia ${sizeShown(sizeCode)} non è nella scala taglie del modello ${style.code}.`)
     // A garment that is made and whose size is on no list any more: the label waits for the size's body measures, in words, and no page breaks.
     if (!row) size = { code: sizeCode, label: null, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: null }
     else size = { code: row.code, label: row.label, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures), waitsForALook: waitsForALook(scale, { code: row.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures) as BodyMeasures | null }) }
@@ -150,13 +150,13 @@ async function styleFor(client: Reader, context: RequestContext, template: Templ
   let revisionId: string | null = null
   if (query.styleRevisionId) {
     const revision = isUuid(query.styleRevisionId) ? await client.styleRevision.findUnique({ where: { id: query.styleRevisionId }, select: { id: true, styleId: true } }) : null
-    if (!revision) throw invalid('querystring/styleRevisionId', 'No such style version.')
-    if (styleId !== null && styleId !== revision.styleId) throw invalid('querystring/styleId', "The style version is another style's.")
+    if (!revision) throw invalid('querystring/styleRevisionId', 'No such style version.', 'Questa versione del modello non esiste.')
+    if (styleId !== null && styleId !== revision.styleId) throw invalid('querystring/styleId', "The style version is another style's.", 'La versione è di un altro modello.')
     styleId = revision.styleId
     revisionId = revision.id
   }
   styleId ??= template.styleId
-  if (styleId === null) throw invalid('querystring/styleId', 'A shared label is previewed on a style: name the style or one of its versions.')
+  if (styleId === null) throw invalid('querystring/styleId', 'A shared label is previewed on a style: name the style or one of its versions.', 'Un’etichetta comune si guarda su un modello: indica il modello o una sua versione.')
   return { style: await readVisibleStyle(client, context, styleId), revisionId }
 }
 
@@ -247,7 +247,7 @@ export async function previewLabel(caller: CommandCaller, templateId: string, qu
 /** GET /compliance/labels/:templateId/preview/pdf: the same SAMPLE label as a PDF of its size, stored nowhere. */
 export async function previewPdf(caller: CommandCaller, templateId: string, query: CellQuery): Promise<{ pdf: Buffer; fileName: string }> {
   const { label, row } = await render(caller, templateId, query)
-  if (!label.fit) throw invalid('querystring', `Label ${row.code} r${row.revision} has no readable size: fix its width and height first.`)
+  if (!label.fit) throw invalid('querystring', `Label ${row.code} r${row.revision} has no readable size: fix its width and height first.`, `L’etichetta ${row.code} r${row.revision} non ha una misura leggibile: prima correggi larghezza e altezza.`)
   return { pdf: await renderGarmentLabelPdf(label), fileName: `${row.code}-r${row.revision}-sample.pdf` }
 }
 
@@ -262,7 +262,7 @@ export async function testPrint(caller: CommandCaller, templateId: string, body:
   if (!can(actorOf(context), LABELS_MANAGE, { companyId: row.companyId })) throw new ForbiddenError()
   const width = label.fit ? hundredthsOf(label.fit.widthMm) : null
   const height = label.fit ? hundredthsOf(label.fit.heightMm) : null
-  if (width === null || height === null) throw invalid('body', `Label ${row.code} r${row.revision} has no readable size: fix its width and height first.`)
+  if (width === null || height === null) throw invalid('body', `Label ${row.code} r${row.revision} has no readable size: fix its width and height first.`, `L’etichetta ${row.code} r${row.revision} non ha una misura leggibile: prima correggi larghezza e altezza.`)
   const job = await queueModuleLabel(
     caller,
     {
@@ -274,7 +274,7 @@ export async function testPrint(caller: CommandCaller, templateId: string, body:
       scanId: 'SAMPLE',
       zplFor: (stock) => {
         if (stock.widthMm * 100 < width || stock.heightMm * 100 < height) {
-          throw invalid('body/printerId', `This printer holds ${stock.widthMm} × ${stock.heightMm} mm labels; label ${row.code} is ${mmText(width)} × ${mmText(height)} mm.`)
+          throw invalid('body/printerId', `This printer holds ${stock.widthMm} × ${stock.heightMm} mm labels; label ${row.code} is ${mmText(width)} × ${mmText(height)} mm.`, `Questa stampante ha etichette ${stock.widthMm} × ${stock.heightMm} mm; l’etichetta ${row.code} è ${mmText(width)} × ${mmText(height)} mm.`)
         }
         return garmentLabelZpl(label, stock.dpi, body.copies)
       },

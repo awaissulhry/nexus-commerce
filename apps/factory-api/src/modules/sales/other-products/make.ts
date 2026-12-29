@@ -101,16 +101,33 @@ export const mayMakeProducts = (caller: CommandCaller, companyId: string): boole
 export const makesOther = (targets: readonly Pick<WantedTarget, 'newProductKey' | 'newColour'>[]): boolean => targets.some((target) => target.newProductKey !== undefined || target.newColour !== undefined)
 
 /** The customer's own products that may be ordered (made for it, not archived), for "Did you mean …?" and for equal words. */
-export async function ownProductsOf(db: Reader, customer: Pick<MadeFor, 'companyId' | 'partyId'>): Promise<OwnProduct[]> {
+export const ownProductsOf = (db: Reader, customer: Pick<MadeFor, 'companyId' | 'partyId'>): Promise<OwnProduct[]> => productsFor(db, customer.companyId, customer.partyId)
+
+/** What "Did you mean …?" looks through: the customer's own products, then those the factory sells to everybody (never another customer's). */
+export interface OfferedProducts {
+  readonly own: readonly OwnProduct[]
+  readonly everybody: readonly OwnProduct[]
+}
+export const NO_PRODUCTS: OfferedProducts = Object.freeze({ own: [], everybody: [] })
+export async function offeredProductsOf(db: Reader, customer: Pick<MadeFor, 'companyId' | 'partyId'>): Promise<OfferedProducts> {
+  return { own: await ownProductsOf(db, customer), everybody: await productsFor(db, customer.companyId, null) }
+}
+
+async function productsFor(db: Reader, companyId: string, brandPartyId: string | null): Promise<OwnProduct[]> {
   const rows = await db.style.findMany({
-    where: { brandPartyId: customer.partyId, status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId: customer.companyId }] },
+    where: { brandPartyId, status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId }] },
     select: { id: true, code: true, name: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: 5000,
   })
   return rows.map((row) => ({ styleId: row.id, code: row.code, name: row.name }))
 }
-export const didYouMean = (words: string | null, own: readonly OwnProduct[]): CloseProduct[] => (words === null || words.trim() === '' ? [] : closeProducts(words, own))
+/** The same words first, the customer's own before one of everybody's; then the close ones in the same order. */
+export function didYouMean(words: string | null, products: OfferedProducts): CloseProduct[] {
+  if (words === null || words.trim() === '') return []
+  const found = [...closeProducts(words, products.own), ...closeProducts(words, products.everybody)]
+  return [...found.filter((product) => product.same), ...found.filter((product) => !product.same)].slice(0, 3)
+}
 
 /** The products and colours of these lines, none of them another customer's (the brand wall; 400 in words that name no customer). */
 export async function assertBrandWall(db: Reader, partyId: string, lines: readonly { readonly at: string; readonly styleId: string | null; readonly colourwayId: string | null }[]): Promise<void> {

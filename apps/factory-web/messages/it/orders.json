@@ -539,7 +539,8 @@
       "charges": "Costi aggiuntivi",
       "total": "Totale"
     },
-    "asksUnread": "Non siamo riusciti a leggere le righe nuove chieste da questo cliente."
+    "asksUnread": "Non siamo riusciti a leggere le righe nuove chieste da questo cliente.",
+    "ownDay": "per il {day}"
   },
   "orderFacts": {
     "ref": {
@@ -555,7 +556,8 @@
       "go": "Spedisci qui",
       "pick": "Scegli un indirizzo",
       "same": "L'ordine si spedisce già lì",
-      "none": "Nessun altro indirizzo di consegna di {customer}: aggiungilo sul cliente.",
+      "none": "{customer} non ha un altro indirizzo di consegna.",
+      "add": "Aggiungilo sul cliente",
       "only": "Solo gli indirizzi di consegna di {customer}"
     }
   },
@@ -650,7 +652,7 @@
   },
   "lineMenu": {
     "options": "Opzioni e grafica…",
-    "readyBy": "Data di pronto…",
+    "readyBy": "Data promessa…",
     "close": "Chiudi con meno capi…",
     "reopen": "Riapri questa riga…",
     "split": "Sposta in un nuovo ordine…",
@@ -793,7 +795,7 @@
       "held": {
         "noRight": "Creare una spedizione richiede il diritto di spedizione del magazzino",
         "nothing": "Nessun capo rilasciato attende la spedizione: prima la qualità rilascia i capi",
-        "shipToFollows": "L'indirizzo di consegna è ancora da comunicare: indicalo prima in Dati dell'ordine › Spedire a, poi la spedizione lo prende"
+        "shipToFollows": "L'indirizzo di consegna è ancora da dire: premi Spedisci… e scrivilo lì."
       }
     },
     "alsoCarries": "Porta anche {number}",
@@ -992,7 +994,8 @@
     "healthRaised": "Portato a A rischio: il cliente lo legge con il motivo.",
     "healthCleared": "Segnalazione tolta: parlano di nuovo le date.",
     "amendedNotTold": "Modifica {revision} applicata; le parole non sono state scritte nella conversazione dell'ordine: scrivile lì.",
-    "amendedNotReached": "Modifica {revision} applicata; nessun modo di raggiungere {customer}: aggiungi un contatto."
+    "amendedNotReached": "Modifica {revision} applicata; nessun modo di raggiungere {customer}: aggiungi un contatto.",
+    "promiseLines": "La data promessa delle righe scelte è cambiata: le altre restano."
   },
   "stepUp": {
     "title": "Conferma che sei tu",
@@ -1154,7 +1157,7 @@
     "requestedDate": "La data richiesta è oggi o dopo.",
     "customerRef": "Il numero d'ordine del cliente è troppo lungo.",
     "deposit": "L'acconto è sopra 0 e al massimo 100 per cento, oppure nessuno.",
-    "number": "L'azienda non ha una numerazione per gli ordini: un amministratore la aggiunge in Numerazione.",
+    "number": "I numeri per gli ordini dell'azienda sono chiusi: un amministratore aggiunge una nuova serie in Numerazione.",
     "terms": "I termini di pagamento non sono validi.",
     "text": "Un testo è troppo lungo.",
     "other": "Qualcosa non è accettato: controlla l'ordine.",
@@ -2094,7 +2097,7 @@
     "ddtNumber": "Numero DDT esterno",
     "ddtDate": "Data DDT",
     "invoiceInstead": "Al posto del DDT ha viaggiato una fattura immediata",
-    "noNexusDdt": "Non si emette nessun numero DDT di Nexus: il documento è il DDT cartaceo partito con la merce",
+    "noNexusDdt": "Non si emette nessun nostro numero di DDT: il documento è il DDT cartaceo partito con la merce",
     "notCitable": "La fattura elettronica cita un numero DDT di al massimo 20 caratteri semplici: questa spedizione si fattura a mano.",
     "leftOn": "Partita il",
     "beforeRelease": "Non prima del rilascio dei capi ({date})",
@@ -2217,7 +2220,8 @@
         "check": "Verifica",
         "diff": "Differenza"
       },
-      "missing": "{missing} righe su {lines} senza prezzo del cliente",
+      "missing_one": "{count} riga su {lines} senza prezzo del cliente",
+      "missing_other": "{count} righe su {lines} senza prezzo del cliente",
       "notChecked": "Non verificata: una riga senza pezzi o senza prezzo",
       "linesOf_one": "riga {list}",
       "linesOf_other": "righe {list}",

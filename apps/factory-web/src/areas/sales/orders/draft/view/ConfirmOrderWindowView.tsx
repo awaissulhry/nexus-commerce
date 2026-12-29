@@ -57,6 +57,7 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
   const { t, locale } = useDraftWords()
   const f = useFlowWords()
   const { record, confirm, lines } = model
+  const quote = confirm.as === 'QUOTE'
   const textOrder = textOrderOf(record.request)
   const rows = productRowsOf(record.request, locale)
   // PR-3 (B8): a day problem is said at the field and on the act once the person typed a day or pressed the act; the window opens without red.
@@ -71,6 +72,7 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
   const said = lines.ready ? confirmLinesSaidOf(record, lines.asks, false, t, locale) : []
   // A whole line asks nothing: only the lines that still ask something, or were refused, or whose price this reader types, are drawn.
   const asking = said.filter((line) => lines.entries.lines[line.ask.id]?.open || record.seesPrices || why.some((entry) => entry.lineId === line.ask.id))
+  const lookHeld = (locale === 'it' ? confirm.look?.heldIt : null) ?? confirm.look?.held ?? null
   // The act's held words, the first that holds: who may not write, a send running, the lines not read yet, the promised day, a line's need, a question.
   const actHeld =
     model.writeHeld ??
@@ -80,7 +82,7 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
     (held ? (held.seq === 0 ? t('cf.noRows') : f('cr.held', { line: t('row.label', { seq: held.seq }), need: held.needs.map((need) => f(`cr.need.${need}`)).join(', ') }) + (held.count > 1 ? ` ${f('cr.heldMore', { count: held.count - 1 })}` : '')) : null) ??
     (confirm.look === null || confirm.reading ? f('cr.reading') : null) ??
     (open > 0 ? f('cf.toAnswer', { count: open }) : null) ??
-    ((model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? f('ahead.held') : confirm.look?.held) ??
+    ((model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? f('ahead.held') : lookHeld) ??
     null
   return (
     <WindowShell
@@ -89,13 +91,24 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
       icon={null}
       returnFocusTo={door}
       onClose={() => actions?.onClose?.()}
-      title={<ConfirmHead recordId={record.request.id} read={model.picture?.read ?? null} subtitle={[requestTitleOf(record.request, { draft: f('owr.band.draft') }), model.customer || null, f('lm.confirm.pieces', { count: record.request.summary.pieces })].filter(Boolean).join(' · ')} />}
+      title={<ConfirmHead quote={quote} recordId={record.request.id} read={model.picture?.read ?? null} subtitle={[requestTitleOf(record.request, { draft: f('owr.band.draft') }), model.customer || null, f('lm.confirm.pieces', { count: record.request.summary.pieces })].filter(Boolean).join(' · ')} />}
       closeHeld={confirm.busy ? t('save.saving') : null}
       above={confirm.addresses.length > 0 ? <NewAddresses addresses={confirm.addresses} asked={confirm.readAddress === true} /> : undefined}
-      more={<span className="fw-cf-back">{f('cf.backLater')}</span>}
-      act={{ words: f('lm.confirm.act'), icon: <Check aria-hidden />, held: actHeld, onAct: () => actions?.onSend?.() }}
+      // While the button waits, the foot says why, and with a question open the words lead to it: it may stand under the edge of the window.
+      more={
+        !actHeld || confirm.busy || confirm.reading || !lines.ready ? (
+          <span className="fw-cf-back">{f(quote ? 'cf.quoteStays' : 'cf.backLater')}</span>
+        ) : held === null && open > 0 ? (
+          <Button size="sm" variant="link" onClick={(event) => toFirstOpen(event.currentTarget)}>
+            {actHeld}
+          </Button>
+        ) : (
+          <span className="fw-cf-back">{actHeld}</span>
+        )
+      }
+      act={{ words: f(quote ? 'lm.confirm.quoteAct' : 'lm.confirm.act'), icon: <Check aria-hidden />, held: actHeld, onAct: () => (quote ? actions?.onSendAsQuote?.() : actions?.onSend?.()) }}
       beside={
-        hasMadeToMeasure(lines.asks) && model.mayQuote !== false ? (
+        !quote && hasMadeToMeasure(lines.asks) && model.mayQuote !== false ? (
           <Button variant="secondary" heldReason={model.writeHeld ?? (confirm.busy ? t('save.saving') : held ? actHeld : null)} onClick={() => actions?.onSendAsQuote?.()}>
             {f('cf.asQuote')}
           </Button>
@@ -118,7 +131,7 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
             ) : null}
           </Banner>
         ) : null}
-        <AheadList ahead={model.ahead ?? []} prefix={model.prefix ?? ''} />
+        <AheadList ahead={model.ahead ?? []} prefix={model.prefix ?? ''} offer={quote} />
         {/* The promised day, beside the day the customer wants: the customer sees it; a past or empty day is refused in words. */}
         <ConfirmDays promise={confirm.promise} noDate={confirm.noDate} wanted={wanted} usual={confirm.look?.usualDay ?? null} problem={promiseSaid ? f(promiseSaid) : null} today={model.today} onPromise={actions?.onPromise} onNoDate={actions?.onNoDate} />
         {textOrder?.text ? <p className="fw-od-cftext">{textOrder.text}</p> : null}
@@ -141,9 +154,9 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
           </Banner>
         ) : null}
         {lines.ready && held === null ? (
-          <ConfirmQuestions model={{ look: confirm.look, sizes: confirm.sizes, questions, answers: confirm.answers, customer: model.customer ?? null, stillOpen: stillOpen.map((entry) => `${entry.label}${entry.what ? `: ${entry.what}` : ''}`) }} actions={{ onPick: actions?.onPick, onTick: actions?.onTick, onWords: actions?.onWords, onNumber: actions?.onNumber }} />
+          <ConfirmQuestions model={{ look: confirm.look, sizes: confirm.sizes, questions, answers: confirm.answers, customer: model.customer ?? null, offer: quote, stillOpen: stillOpen.map((entry) => `${entry.label}${entry.what ? `: ${entry.what}` : ''}`) }} actions={{ onPick: actions?.onPick, onTick: actions?.onTick, onWords: actions?.onWords, onNumber: actions?.onNumber, onSizesMade: actions?.onSizesMade }} />
         ) : null}
-        {confirm.look?.held && held === null && !(model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? <Banner tone="warning" title={confirm.look.held} /> : null}
+        {confirm.look?.held && held === null && !(model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? <Banner tone="warning" title={lookHeld!} /> : null}
       </div>
     </WindowShell>
   )
@@ -151,14 +164,21 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
 
 const NEEDS_SHOWN = 6
 
+/** The first question that has no answer yet: into sight, and the cursor on its answer. */
+function toFirstOpen(from: HTMLElement): void {
+  const open = from.closest('[role="dialog"]')?.querySelector<HTMLElement>('.fw-stop.is-open')
+  open?.scrollIntoView({ block: 'center' })
+  open?.querySelector<HTMLElement>('input:not([disabled]), button')?.focus({ preventScroll: true })
+}
+
 /** The window's head: the garment, "Confirm the order", and which order it is. */
-export function ConfirmHead({ recordId, source = 'portalOrder', read, subtitle }: { readonly recordId: string; readonly source?: 'portalOrder' | 'order'; readonly read: ReadPictures | null; readonly subtitle: string }) {
+export function ConfirmHead({ recordId, source = 'portalOrder', read, subtitle, quote = false }: { readonly quote?: boolean; readonly recordId: string; readonly source?: 'portalOrder' | 'order'; readonly read: ReadPictures | null; readonly subtitle: string }) {
   const f = useFlowWords()
   return (
     <span className="fw-cf-head">
       <span aria-hidden="true">{read ? <RecordPicture source={source} recordId={recordId} number={subtitle} size="board" read={read} /> : <Shirt size={26} />}</span>
       <span className="fw-cf-head-said">
-        <span>{f('lm.confirm.title')}</span>
+        <span>{f(quote ? 'lm.confirm.quoteTitle' : 'lm.confirm.title')}</span>
         <small>{subtitle}</small>
       </span>
     </span>

@@ -9,6 +9,7 @@ import { destinationClassOf, homeCountryOf, isEuState, type DestinationClass } f
 import { specialTerritoryOf, type SpecialTerritory } from '@nexus/factory-domain/tax/special-territories'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
+import { buyerOnPaper } from '../buyer-on-paper'
 import { wayOf } from '../warehouse-leg/way'
 import { partsStand, type PieceOnItsWay } from '../warehouse-parts/store'
 import type { ShipmentHeader } from '../store'
@@ -135,7 +136,7 @@ export async function customsFactsOf(db: CommandTx, shipment: ShipmentHeader, pi
   const { from, by } = await leavingFrom(db, way.siteId)
   const order = await db.salesOrder.findUnique({
     where: { id: shipment.salesOrderId },
-    select: { billTo: true, language: true, currency: true, paymentTerms: true, incoterm: true, incotermPlace: true },
+    select: { companyId: true, partyId: true, billTo: true, language: true, currency: true, paymentTerms: true, incoterm: true, incotermPlace: true },
   })
   // B-OP-042 (order page N6): every order it carries, the first first (references, payment terms, the lines' order).
   const allOrders = await paperOrdersOf(db, shipment)
@@ -227,7 +228,7 @@ export async function customsFactsOf(db: CommandTx, shipment: ShipmentHeader, pi
     eori: isEuState(from) ? (company?.eori ?? null) : null,
     language,
     currency: order?.currency ?? 'EUR',
-    party: partyOfSnapshot(order?.billTo, party?.legalName ?? ''),
+    party: partyOfSnapshot(order ? await buyerOnPaper(db, order) : null, party?.legalName ?? ''),
     deliverTo: postalOf(way.shipTo),
     references,
     deliveryTerms: order ? incotermWords(order.incoterm, order.incotermPlace, language) : null,

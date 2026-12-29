@@ -1,4 +1,5 @@
 import type { BusinessDate } from '../core/time'
+import { isSystemSays, SAYS_ON_TODAY } from '../threads/system-says'
 import type { Phrase, WordParams } from './words'
 
 /**
@@ -15,6 +16,11 @@ export const PERSONAL_TEMPLATES: Readonly<Record<string, string>> = Object.freez
   'TASK_DUE.OVERDUE_other': 'Your task "{title}" is {count} days overdue: it was due on {dueDate}.',
   'TASK_DUE.on': 'It is on {record}.',
   'MENTION.NOTE': '{actor} mentioned you in a note on {record}.',
+  // A note of the system that names me (threads/system-says.ts).
+  'MENTION.ORDER_NOT_GONE': '{record} did not go to {supplier}: read why, and send it again.',
+  'MENTION.ORDER_MAIL_NOT_GONE': '{record} is written down, but its mail did not reach {supplier}: send the mail again.',
+  'MENTION.ORDER_APPROVED_NOT_GONE': '{record} has its yes, but it could not go to {supplier}: read why.',
+  'MENTION.DELIVERY_NOT_TOLD': '{supplier} does not know about the bad delivery {record} yet: read why, and tell them.',
   'why.TASK_DUE.assigned': 'It is assigned to you.',
   'why.MENTION.mentioned': 'You were mentioned.',
   // B-W2b-388: a reminder that came back (its time came, or its record changed), with or without the person's note.
@@ -59,6 +65,7 @@ export function taskDueWords(task: { readonly title: string; readonly dueDate: B
 }
 
 /** A mention's row words: who mentioned me, on which record (the name is the author's, read for the row). */
-export function mentionWords(mention: { readonly actor: string; readonly recordLabel: string }): Phrase {
+export function mentionWords(mention: { readonly actor: string; readonly recordLabel: string; /** What a note of the system says (threads/system-says.ts). */ readonly says?: { readonly key: string; readonly supplier: string } | null }): Phrase {
+  if (mention.says && isSystemSays(mention.says.key)) return personalPhrase(SAYS_ON_TODAY[mention.says.key], { supplier: mention.says.supplier, record: mention.recordLabel })
   return personalPhrase('MENTION.NOTE', { actor: mention.actor, record: mention.recordLabel })
 }

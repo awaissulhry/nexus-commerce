@@ -189,7 +189,7 @@ describe('moves into the shared working plan (PLN-131, Owner answer P3)', () => 
     const refused = await call('planner', 'PATCH', `/planning/schedule/slots/${slot.id}`, { version: slot.version, startAt: '2026-11-18T07:00:00.000Z', endAt: '2026-11-18T15:00:00.000Z' })
     expect(refused.statusCode).toBe(409)
     expect(refused.json().error.message).toMatch(/would be at \d+\.\d% on 18 Nov 2026 \(\+\d+\.\d min over\)\. Keep it there with a reason, or choose another place\.$/)
-    expect(refused.json().error.issues[0]).toEqual({ path: 'body/overloadReason', message: 'Say why it stays on the overbooked lane.' })
+    expect(refused.json().error.issues[0]).toMatchObject({ path: 'body/overloadReason', message: 'Say why it stays on the overbooked lane.' })
     const kept = await ok('planner', 'PATCH', `/planning/schedule/slots/${slot.id}`, { version: slot.version, startAt: '2026-11-18T07:00:00.000Z', endAt: '2026-11-18T15:00:00.000Z', overloadReason: 'Rush for the fair; two people from line 2 help.' })
     expect(kept.slot.overloadReason).toBe('Rush for the fair; two people from line 2 help.')
     expect(kept.over.length).toBeGreaterThan(0)

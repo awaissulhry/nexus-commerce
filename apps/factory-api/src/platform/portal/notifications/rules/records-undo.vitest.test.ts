@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { customerNoticeHandler } from '../../../../modules/shipping/notices/handler'
 import { takenBackNoticeHandler } from '../../../../modules/shipping/notices/taken-back'
 import { shipDocumentsHandler } from '../../../../modules/shipping/documents/handler'
-import { trackingLinkHandler } from '../../../../modules/shipping/tracking-link/handler'
 import { paymentNoticeHandler } from '../../../../modules/receivables/notices/customer'
 import { partnerNotificationsHandler } from '../fan-out'
 import { RECORD_RULES } from './records'
@@ -152,11 +150,11 @@ describe('a shipment taken back later', () => {
 
 describe('every handler that tells somebody outside waits the Undo\'s seconds', () => {
   const event = (type: string) => ({ type, occurredAt: at, payload: {} }) as never
-  it('the portal\'s notices, the shipping notice, the tracking link, the shipping papers, the payment received', () => {
+  it('the portal\'s notices, the mail that the goods left with their papers, the payment received', () => {
     const portal = partnerNotificationsHandler({ cookieSecret: () => 'unused: no event is handled here' })
     for (const type of ['sales_order.created', 'sales_order.status_changed', 'shipment.status_changed', 'portal_order_request.refused']) expect(portal.delayMs!(event(type), new Date(at)), type).toBe(12_000)
     expect(portal.delayMs!(event('thread.message_posted'), new Date(at))).toBe(0)
-    for (const handler of [customerNoticeHandler(), takenBackNoticeHandler(), trackingLinkHandler(), shipDocumentsHandler()]) expect(handler.delayMs!(event('shipment.status_changed'), new Date(later(2_000))), handler.name).toBe(10_000)
+    for (const handler of [takenBackNoticeHandler(), shipDocumentsHandler()]) expect(handler.delayMs!(event('shipment.status_changed'), new Date(later(2_000))), handler.name).toBe(10_000)
     // The DDT replaced later is no leaving: its papers go at once.
     expect(shipDocumentsHandler().delayMs!(event('ddt.issued'), new Date(at))).toBe(0)
     expect(paymentNoticeHandler().delayMs!(event('payment.recorded'), new Date(at))).toBe(12_000)

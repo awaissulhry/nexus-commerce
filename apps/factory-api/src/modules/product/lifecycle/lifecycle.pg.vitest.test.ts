@@ -275,10 +275,10 @@ describe('product types (PRD-008)', () => {
     const made = await ok('manager', 'POST', '/product/types', { code: 'TEST-PT-GLV', name: 'Test gloves', productType: 'GLOVES', requiredAttributes: ['gender'], defaultPpeCategory: 'CATEGORY_II', defaultPpeStandard: 'EN 13594:2015', defaultPpeClass: '1KP' }, 201)
     expect(made.type).toMatchObject({ code: 'TEST-PT-GLV', companyId: null, status: 'ACTIVE', styles: 0 })
     const child = await refused('manager', 'POST', '/product/types', { code: 'TEST-PT-X', name: 'Wrong child', productType: 'TROUSERS', parentId: seeded.profileIds.jacket }, 400)
-    expect(child.issues[0]).toEqual({ path: 'body/parentId', message: 'SEED-PT-JKT is a type of jacket, not trousers.' })
+    expect(child.issues[0]).toMatchObject({ path: 'body/parentId', message: 'SEED-PT-JKT is a type of jacket, not trousers.' })
     const jacket = (await ok('viewer', 'GET', `/product/types/${seeded.profileIds.jacket}`)).type
     const circle = await refused('manager', 'PATCH', `/product/types/${seeded.profileIds.jacket}`, { version: jacket.version, parentId: seeded.profileIds.touring }, 400)
-    expect(circle.issues[0]).toEqual({ path: 'body/parentId', message: 'SEED-PT-JKT-TOUR is this type or one of its children: no circle of types.' })
+    expect(circle.issues[0]).toMatchObject({ path: 'body/parentId', message: 'SEED-PT-JKT-TOUR is this type or one of its children: no circle of types.' })
     const kind = await refused('manager', 'PATCH', `/product/types/${seeded.profileIds.jacket}`, { version: jacket.version, productType: 'VEST' }, 409)
     expect(kind.message).toMatch(/^Product type SEED-PT-JKT has \d+ style\(s\) and 1 child type\(s\) of jacket: its kind of garment stays/)
     const renamed = (await ok('manager', 'PATCH', `/product/types/${made.type.id}`, { version: made.type.version, name: 'Test rider gloves', requiredAttributes: ['gender', 'hsCode'] })).type

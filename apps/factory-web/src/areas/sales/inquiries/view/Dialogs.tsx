@@ -5,6 +5,7 @@ import { FilePlus2, Shirt, XCircle } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, Skeleton } from '@nexus/ui/primitives'
 import { FileRow, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { UsualSizes } from '../../../../lib/usual-sizes/UsualSizes'
 import type { Assignees, InquiryFile, ScaleOption } from '../api'
 // B-TH-228: Make style draft (owr-s2-ov1c, BLOCKS A3: Make order opens no window — it lands on the draft order).
 import type { StyleDraftDraft } from '../model'
@@ -374,6 +375,8 @@ export interface StyleDraftModel {
 
 export interface StyleDraftActions {
   onDraft?: (patch: Partial<StyleDraftDraft>) => void
+  /** The factory's first size lists were made from here: read them. */
+  onScales?: () => void
   onSubmit?: () => void
   onClose?: () => void
 }
@@ -435,6 +438,7 @@ export function StyleDraftDialog({ model, actions }: { model: StyleDraftModel; a
                 ))}
             </Select>
           </Field>
+          {actions?.onScales ? <UsualSizes onMade={actions.onScales} /> : null}
           <Field label={t('styleDraft.season')} hint={t('styleDraft.seasonHint')}>
             <Input size="sm" value={model.draft.season} maxLength={20} onChange={(event) => actions?.onDraft?.({ season: event.target.value })} />
           </Field>

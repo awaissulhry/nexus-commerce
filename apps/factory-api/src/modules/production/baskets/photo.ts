@@ -101,7 +101,7 @@ export async function completePhoto(request: FastifyRequest, params: { readonly 
   // owr-f1-wall2: only a file shared with this site's floor (the mark announcePhoto gives every step photo): an office-only file of
   // the work order — available or still pending — is the same "File not found." as an unknown id: never confirmed, never a tick.
   const owned = isUuid(params.fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: params.fileId, recordType: 'WorkOrder', recordId: workOrder.id, kind: 'PHOTO', ...sharedWithFloorAt(workOrder.siteId) }, select: { id: true } })) : null
-  if (!owned) throw new NotFoundError('File not found.', 'File non trovato.')
+  if (!owned) throw new NotFoundError('File not found.')
   // owr-f1-wall2: the floor's view of the file (the system uploader answers with the office's columns).
   const file = asFloorFile(await completeUpload(processFiles(), uploader, params.fileId, idempotencyKeyFrom(request) ?? `${keyOf(context, body.clientEventId)}.file`))
   // A resend under the same client event id: the tick recorded first (same step, basket and photo), else CLIENT_ID_REUSED.

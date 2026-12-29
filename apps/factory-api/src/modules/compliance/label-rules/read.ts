@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { LABEL_RULES_VIEW } from '@nexus/factory-domain/compliance/label-rules/permissions'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -36,7 +36,7 @@ export interface ChecksQuery {
   readonly size?: string | undefined
 }
 
-const invalid = (path: string, message: string) => new ValidationError('The label cannot be checked for this.', [{ path, message }])
+const invalid = (path: string, message: string, it?: string) => new ValidationError('The label cannot be checked for this.', [{ path, ...(it === undefined ? { message } : inWords(message, it)) }], 'L’etichetta non si può controllare per questo.')
 
 /** GET /compliance/label-rules/templates/:templateId */
 export async function templateChecks(request: FastifyRequest, templateId: string, query: ChecksQuery) {
@@ -58,29 +58,29 @@ export async function templateChecks(request: FastifyRequest, templateId: string
     let revisionId: string | null = null
     if (query.styleRevisionId !== undefined) {
       const revision = isUuid(query.styleRevisionId) ? await db.styleRevision.findUnique({ where: { id: query.styleRevisionId }, select: { id: true, styleId: true } }) : null
-      if (!revision) throw invalid('querystring/styleRevisionId', 'No such style version.')
-      if (styleId !== null && styleId !== revision.styleId) throw invalid('querystring/styleId', "The style version is another style's.")
+      if (!revision) throw invalid('querystring/styleRevisionId', 'No such style version.', 'Questa versione del modello non esiste.')
+      if (styleId !== null && styleId !== revision.styleId) throw invalid('querystring/styleId', "The style version is another style's.", 'La versione è di un altro modello.')
       styleId = revision.styleId
       revisionId = revision.id
     }
     if (workOrder) {
-      if (styleId !== null && styleId !== workOrder.styleId) throw invalid('querystring/workOrderId', "The work order makes another style.")
+      if (styleId !== null && styleId !== workOrder.styleId) throw invalid('querystring/workOrderId', "The work order makes another style.", 'L’ordine di lavoro è di un altro modello.')
       styleId = workOrder.styleId
       revisionId ??= workOrder.styleRevisionId
     }
     styleId ??= template.styleId
-    if (styleId === null) throw invalid('querystring/styleId', 'A shared label is checked on a style: name the style, one of its versions or a work order.')
+    if (styleId === null) throw invalid('querystring/styleId', 'A shared label is checked on a style: name the style, one of its versions or a work order.', 'Un’etichetta comune si controlla su un modello: indica il modello, una versione o un ordine di lavoro.')
     const style = isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: RULE_STYLE_SELECT }) : null
     if (!style || !can(actor, LABEL_RULES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, LABEL_RULES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.')
-    if (template.styleId !== null && template.styleId !== style.id) throw invalid('querystring/styleId', `Label ${template.code} r${template.revision} is another style's label, not style ${style.code}'s.`)
+    if (template.styleId !== null && template.styleId !== style.id) throw invalid('querystring/styleId', `Label ${template.code} r${template.revision} is another style's label, not style ${style.code}'s.`, `L’etichetta ${template.code} r${template.revision} è di un altro modello, non di ${style.code}.`)
     if (revisionId === null) {
       const revisions = await db.styleRevision.findMany({ where: { styleId: style.id }, select: { id: true, status: true, labelTemplateId: true }, orderBy: { revision: 'desc' } })
       revisionId = (revisions.find((entry) => entry.labelTemplateId === template.id) ?? revisions.find((entry) => entry.status === 'RELEASED') ?? revisions[0])?.id ?? null
     }
-    if (query.size !== undefined && !style.sizes.includes(query.size)) throw invalid('querystring/size', `Size ${sizeShown(query.size)} is not in the size range of style ${style.code} (${sizeShown(style.sizes.join(', ')) || 'none'}).`)
+    if (query.size !== undefined && !style.sizes.includes(query.size)) throw invalid('querystring/size', `Size ${sizeShown(query.size)} is not in the size range of style ${style.code} (${sizeShown(style.sizes.join(', ')) || 'none'}).`, `La taglia ${sizeShown(query.size)} non è tra quelle del modello ${style.code} (${sizeShown(style.sizes.join(', ')) || 'nessuna'}).`)
     if (query.colourwayId !== undefined) {
       const colourway = isUuid(query.colourwayId) ? await db.colourway.findFirst({ where: { id: query.colourwayId, styleId: style.id }, select: { id: true } }) : null
-      if (!colourway) throw invalid('querystring/colourwayId', `Not a colourway of style ${style.code}.`)
+      if (!colourway) throw invalid('querystring/colourwayId', `Not a colourway of style ${style.code}.`, `Non è un colore del modello ${style.code}.`)
     }
 
     const markets = await db.marketProfile.findMany({
@@ -88,7 +88,7 @@ export async function templateChecks(request: FastifyRequest, templateId: string
       select: MARKET_SELECT,
       orderBy: [{ seq: 'asc' }, { code: 'asc' }],
     })
-    if (query.marketCode !== undefined && markets.length === 0) throw new NotFoundError(`There is no market ${query.marketCode}.`)
+    if (query.marketCode !== undefined && markets.length === 0) throw new NotFoundError(`There is no market ${query.marketCode}.`, `Il mercato ${query.marketCode} non esiste.`)
 
     const evaluated = await evaluateLabel(db, { template, style, revisionId, colourwayId: query.colourwayId, size: query.size, workOrder, markets, day, office: true })
     return {

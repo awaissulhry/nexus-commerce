@@ -124,18 +124,19 @@ export function stillOpenOf(facts: StillOpenFacts, typed?: ReadonlyMap<string, C
   return { items, openCount: items.filter((entry) => entry.state !== 'DECIDED').length, confirmHeld: items.some((entry) => entry.confirmNeeds && !entry.confirmReady) }
 }
 
-/** The Confirm's 409 in words: what the order still needs after its body (the office types it in the Confirm window), or null. */
-export function confirmHeldWords(open: StillOpen, lineCount: number): Words | null {
+/** The Confirm's 409 in words: what the order (or the offer) still needs after its body (the office types it in the Confirm window), or null. */
+export function confirmHeldWords(open: StillOpen, lineCount: number, as: 'ORDER' | 'QUOTE' = 'ORDER'): Words | null {
   if (lineCount === 0) return { it: 'Aggiungi almeno un prodotto prima di confermare.', en: 'Add at least one product before it is confirmed.' }
   const missing = open.items.filter((item) => item.state === 'MISSING')
   if (missing.length === 0) return null
   const rows = new Map<number, StillOpenKind[]>()
   for (const item of missing) if (item.seq !== null) rows.set(item.seq, [...(rows.get(item.seq) ?? []), item.kind])
-  const en: Record<string, string> = { PRODUCT: 'its style', COLOUR: 'its colour', PIECES: 'its pieces by size' }
-  const it: Record<string, string> = { PRODUCT: 'il modello', COLOUR: 'il colore', PIECES: 'i pezzi per taglia' }
+  const en: Record<string, string> = { PRODUCT: 'its product', COLOUR: 'its colour', PIECES: 'its pieces by size' }
+  const it: Record<string, string> = { PRODUCT: 'il prodotto', COLOUR: 'il colore', PIECES: 'i pezzi per taglia' }
   const parts = (words: Record<string, string>, line: string, and: string) => [...rows.entries()].sort(([a], [b]) => a - b).map(([seq, kinds]) => `${line} ${seq} ${kinds.map((kind) => words[kind]).join(` ${and} `)}`)
   const address = missing.some((item) => item.kind === 'SHIP_TO')
   const enParts = [...parts(en, 'line', 'and'), ...(address ? ['a delivery address (on the draft, or the customer\'s default)'] : [])]
   const itParts = [...parts(it, 'riga', 'e'), ...(address ? ['un indirizzo di consegna (sulla bozza, o quello predefinito del cliente)'] : [])]
+  if (as === 'QUOTE') return { it: `Per l’offerta serve ancora: ${itParts.join('; ')}.`, en: `The offer still needs: ${enParts.join('; ')}.` }
   return { it: `Prima di confermare serve ancora: ${itParts.join('; ')}.`, en: `Before it is confirmed, the order still needs: ${enParts.join('; ')}.` }
 }

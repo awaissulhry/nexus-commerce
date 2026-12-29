@@ -418,7 +418,7 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
 
   it('a code answers its style, whatever customer that is of: a person kept to some customers starts no such import', async () => {
     const refused = await start('oneCustomer', csv(['Any;Column', 'x;y']))
-    expect([refused.statusCode, refused.json().error.issues]).toEqual([403, [{ path: 'importerKey', message: EVERY_PARTY_WORDS.en }]])
+    expect([refused.statusCode, refused.json().error.issues]).toMatchObject([403, [{ path: 'importerKey', message: EVERY_PARTY_WORDS.en }]])
   })
 
   it('refuses in words: past development, a SKU on another cell, a size no scale holds, a tenant-wide job by a one-company person', async () => {

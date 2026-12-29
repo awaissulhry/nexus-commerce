@@ -13,7 +13,7 @@ import { keywordWords } from '../levels'
 import { money, readNumber, whenWords } from '../format'
 import { Go, GoesTo } from '../parts'
 import { getJson } from '../read'
-import { SMALL_WORDS, bidOf, bidPlan, modePlan, namePlan, nextBid, runPlan, type BidHow, type RunTo, type SmallLine } from '../small'
+import { SMALL_WORDS, bidOf, bidPlan, bidsWait, modePlan, namePlan, nextBid, runPlan, type BidHow, type RunTo, type SmallLine } from '../small'
 import { Ask, DoneFoot, Leave, LeftOut, OnTheWay, PastLimits, Results, outcomeWords, useFlow } from './flow'
 import type { WindowProps } from './Windows'
 import { plainWords } from '../../../_shared/serverWords'
@@ -77,7 +77,7 @@ export function BidsWindow({ lines, how: h0, onClose, onChanged }: WindowProps &
     if (how === 'idea') { const idea = ideas.ideas?.get(l.id)?.mid; return idea == null ? { state: 'out', now: money(now, l.currency), why: l.channel === 'EBAY' ? 'eBay gives its ideas on the page of the campaign' : ideas.ideas ? 'Amazon has no idea for it now' : 'Asking Amazon…' } : bidPlan(l, idea) }
     return n == null || n <= 0 || tooLow ? { state: 'same', now: money(now, l.currency) } : bidPlan(l, nextBid(now, how, n, l.currency))
   }
-  const { steps, out } = split(lines, plan), past = steps.filter((s) => s.past).length, done = flow.phase === 'done', noun = words ? 'Keyword' : 'Ad group', test = lines.some(isTest), low = lines.filter((l) => bidOf(l)?.lowNowCents != null).length
+  const { steps, out } = split(lines, plan), past = steps.filter((s) => s.past).length, done = flow.phase === 'done', noun = words ? 'Keyword' : 'Ad group', test = lines.some(isTest), low = bidsWait(lines)
   return (
     <>
       <Modal className="am-win" open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : one ? `${words ? 'Bid of' : 'Start bid of'} “${nameOf(lines[0]!)}”` : words ? `Change bid of ${lines.length} keywords` : `Start bid of ${lines.length} ad groups`} subtitle={done ? undefined : `The normal bid of each one. ${goesSays(lines.map((line) => ({ to: 'shop', kind: 'bid', line })))}`}
@@ -86,7 +86,7 @@ export function BidsWindow({ lines, how: h0, onClose, onChanged }: WindowProps &
           <div className="am-col am-gap">
             {!hidden && <div className="am-setbox"><Field label="Change it"><SegmentedControl size="sm" wrap ariaLabel="How" value={how} onChange={(v) => { setHow(v as How); if (v === 'set') setText(((bidOf(lines[0]!)?.bidCents ?? 50) / 100).toFixed(2)); else if (how === 'set') setText('10') }} options={[{ value: 'up', label: 'Up by %' }, { value: 'down', label: 'Down by %' }, { value: 'set', label: `Set to ${sign}` }, ...(words ? [{ value: 'idea', label: 'Amazon’s idea' }] : [])]} /></Field>{how !== 'idea' && <Field label={how === 'set' ? 'New bid' : 'How much'}><span className="am-w136"><Input data-autofocus size="sm" prefix={how === 'set' ? sign : undefined} suffix={how === 'set' ? undefined : '%'} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} aria-label="How much" /></span></Field>}<span className="am-sub">Past your own limits you get a question first.</span></div>}
             {how === 'idea' && ideas.why && <Banner tone="info" title="Amazon gave no ideas">{plainWords(ideas.why) || 'Try again later'}</Banner>}
-            {low > 0 && <Banner tone="info" title={low === 1 ? '1 bid is held very low now' : `${low} bids are held very low now`}>You change the normal bid. It waits, and comes when the stop ends.</Banner>}
+            {low && <Banner tone="info" title={low}>You change the normal bid. It waits, and comes when the stop ends.</Banner>}
             {past > 0 && <Banner tone="warning" title={one ? 'This goes past a limit you set yourself' : `${past} of ${steps.length} ${past === 1 ? 'goes' : 'go'} past a limit you set yourself`}>You are asked before {past === 1 ? 'it is' : 'they are'} sent.</Banner>}
             {out.length > 0 && <LeftOut out={out} all={out.length === lines.length} />}
             <SummaryTable label="Bids" density="roomy" stackOnPhone columns={[noun, 'Where', 'Now', 'New', 'Good to know']} widths={['26%', '26%', '12%', '17%', '19%']} align={[undefined, undefined, 'right', 'right', 'left']} rows={lines.slice(0, 40).map((l) => { const p = plan(l); return { id: l.key, cells: [<b key="n">{nameOf(l)}</b>, <span key="w" className="am-sub">{l.campaign.name}</span>, money(bidOf(l)?.bidCents, l.currency), p.state === 'change' ? <b key="x" className="am-new">{p.step.next}</b> : <span key="x" className="am-muted">{p.state === 'same' ? 'Stays' : 'Left out'}</span>, <span key="g" className={p.state === 'change' && p.step.past ? 'am-warnword' : 'am-sub'}>{p.state === 'change' ? p.step.past ?? p.step.note : p.state === 'out' ? p.why : '–'}</span>] } })} />

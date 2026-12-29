@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -165,8 +165,8 @@ async function ownOrderToFile(app: FastifyInstance, request: FastifyRequest, ord
 }
 
 /** owr-s1-p3 (FINISH PORTAL H6): a mockup's own rules, in words. */
-const MOCKUP_ON_A_LINE = 'A mockup is for one line of the order: choose the line.'
-const MOCKUP_TYPE = 'A mockup is a PDF, a JPG or a PNG.'
+const MOCKUP_ON_A_LINE = saidAlways('A mockup is for one line of the order: choose the line.', 'Un mockup è per una riga dell’ordine: scegliete la riga.')
+const MOCKUP_TYPE = saidAlways('A mockup is a PDF, a JPG or a PNG.', 'Un mockup è un PDF, un JPG o un PNG.')
 const MOCKUP_TYPES: readonly string[] = ['application/pdf', 'image/jpeg', 'image/png']
 
 /** POST /portal/sales-orders/:orderId/files */
@@ -176,7 +176,7 @@ export async function announceOrderFile(files: FilesRuntime, app: FastifyInstanc
   const lineId = body.group === 'LINES' ? (body.lineId ?? null) : null
   if (body.group === 'LINES' && lineId === null) throw new ValidationError('Choose the line the file is for.', [{ path: 'body/lineId', ...inWords('Choose the line the file is for.', 'Scegliete la riga a cui serve il file.') }])
   // A line of THIS order only (another order's, another customer's: not found, as a wrong id).
-  if (lineId !== null && !lineIds.includes(lineId)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+  if (lineId !== null && !lineIds.includes(lineId)) throw new NotFoundError('Line not found.')
   const contentType = normaliseContentType(body.contentType)
   // owr-s1-p3 (FINISH PORTAL H6; P/files.js:31 "Attach a mockup", P/rec.js "An A4 PDF, a JPG or a PNG"): a line's mockup is ARTWORK.
   const mockup = body.mockup === true && lineId !== null

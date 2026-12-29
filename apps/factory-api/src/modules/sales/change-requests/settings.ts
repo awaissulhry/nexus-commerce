@@ -32,7 +32,7 @@ const rowView = (row: CutoffRow | null) => (row ? { id: row.id, version: row.ver
 async function assertCompany(caller: CommandCaller, companyId: string): Promise<void> {
   const context = officeContextOf(caller)
   const row = await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } }))
-  if (!row || !can(actorOf(context), ORDERS_VIEW, { companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+  if (!row || !can(actorOf(context), ORDERS_VIEW, { companyId })) throw new NotFoundError('Company not found.')
 }
 
 export async function getCutoffs(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {

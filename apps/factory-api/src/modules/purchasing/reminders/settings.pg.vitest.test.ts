@@ -107,14 +107,14 @@ describe("the Owner's switch for automatic PO confirmation reminders (Z1:09)", (
 
   it('the owner turns it ON for the company only with a fresh step-up; OFF needs none; every change audited, with the event', async () => {
     const noStepUp = await asOwner('PUT', '/purchasing/reminders/settings/switch', { companyId: orderCompany, on: true })
-    expect([noStepUp.status, noStepUp.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect([noStepUp.status, noStepUp.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
     await stepUp(h, owner.browser, owner.secret)
     const on = await asOwner('PUT', '/purchasing/reminders/settings/switch', { companyId: orderCompany, on: true })
     expect(on.status, JSON.stringify(on.body)).toBe(200)
     expect(on.body).toMatchObject({ companyId: orderCompany, source: 'COMPANY', on: true, mayChange: true, company: { confirmationRemindersEnabled: true, version: 2 }, tenant: null })
     // A stale version is refused in words; nothing changes.
     const stale = await asOwner('PUT', '/purchasing/reminders/settings/switch', { companyId: orderCompany, on: false, version: 1 })
-    expect([stale.status, stale.body.error.issues]).toEqual([409, [{ path: 'body/version', message: 'The current version is 2.' }]])
+    expect([stale.status, stale.body.error.issues]).toMatchObject([409, [{ path: 'body/version', message: 'The current version is 2.' }]])
     expect(await admin(`SELECT "confirmationRemindersEnabled" FROM "PurchasingSettings" WHERE id = $1`, [orderCompany])).toEqual([{ confirmationRemindersEnabled: true }])
     expect((await admin<{ action: string }>(`SELECT action FROM "AuditLog" WHERE "recordType" = 'PurchasingSettings' AND "recordId" = $1 ORDER BY at, id`, [orderCompany])).map((row) => row.action)).toEqual(['purchasing.reminderSettingsCreate', 'purchasing.remindersSwitch'])
     expect(await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'purchasing_settings.changed' AND subject = $1`, [orderCompany])).toEqual([{ payload: { settingsId: orderCompany, companyId: orderCompany, confirmationRemindersEnabled: true } }])

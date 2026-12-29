@@ -18,6 +18,7 @@ import { readRequest } from '../portal-ordering/store'
 import type { DraftWriter } from '../portal-ordering/writer'
 import { partnerOrder, portalReader } from '../portal-orders/access'
 import { assertMay, officeContextOf } from './access'
+import { notFound } from './not-found'
 import { shareDesignsWithFloor } from './floor-designs'
 import type { Reader } from './log'
 import { writeQuietLine, writeQuietLineAfter } from '../../../platform/threads/quiet-lines' // owb- po2.3 (S1, S2's yes 2026-11-28)
@@ -251,7 +252,7 @@ export async function setPortalOrderPicture(app: FastifyInstance, request: Fasti
 export async function setRequestPicture(writer: DraftWriter, requestId: string, body: PictureBody, idempotencyKey?: string): Promise<PictureAnswer> {
   const portal = writer.door === 'portal'
   const row = await writer.scoped((client) => readRequest(client, requestId))
-  if (!row || row.companyId !== writer.companyId || row.partyId !== writer.partyId) throw new NotFoundError('Order request not found.')
+  if (!row || row.companyId !== writer.companyId || row.partyId !== writer.partyId) throw notFound('Order request')
   if (row.status !== 'DRAFT' && row.status !== 'SENT') throw new InvalidStateError(said('DECIDED', writer.locale, portal))
   if (body.fileId !== null) {
     const fileId = body.fileId
@@ -262,7 +263,7 @@ export async function setRequestPicture(writer: DraftWriter, requestId: string, 
   const outcome = await inWords(writer.locale, portal, () =>
     commandOn(writer.app, writer.request, { name: PICTURE_SET_ACTION, idempotencyKey, input: { requestId, ...body }, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: body.version } }, async (tools) => {
       const current = await readRequest(tools.tx, row.id)
-      if (!current || current.partyId !== writer.partyId) throw new NotFoundError('Order request not found.')
+      if (!current || current.partyId !== writer.partyId) throw notFound('Order request')
       if (current.status !== 'DRAFT' && current.status !== 'SENT') throw new InvalidStateError(said('DECIDED', writer.locale, portal))
       const before = await tools.tx.portalOrderRequest.findUniqueOrThrow({ where: { id: row.id }, select: { pictureFileId: true } })
       const after = await tools.tx.portalOrderRequest.update({ where: { id: row.id }, data: columnsOf(body.fileId, tools.now, writer.userId), select: { pictureFileId: true, pictureSetAt: true, version: true } })

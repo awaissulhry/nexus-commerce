@@ -1,0 +1,94 @@
+/* Finance › Money › We must pay › From a file: the files of one press, each on its line. DS tokens only. */
+.fw-iff {
+  display: grid;
+  gap: var(--nds-space-12);
+}
+
+.fw-iff-head {
+  margin: 0 0 var(--nds-space-4);
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* A word under a list keeps off its last line. */
+.fw-iff-rows + .fw-fin-hint {
+  margin-top: var(--nds-space-8);
+}
+
+.fw-iff-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--nds-border);
+}
+
+.fw-iff-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  padding: var(--nds-space-8) 0;
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-iff-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* "becomes a supplier too" with a long name takes two lines, never more room than there is. */
+.fw-iff-who > .nds-pill {
+  border-radius: var(--nds-radius-xl);
+  white-space: normal;
+}
+
+.fw-iff-what {
+  display: grid;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.fw-iff-one {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--nds-space-12);
+  overflow-wrap: anywhere;
+}
+
+.fw-iff-sum {
+  margin-left: auto;
+  color: var(--nds-text-strong);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fw-iff-no {
+  display: grid;
+  gap: var(--nds-space-2);
+  padding: var(--nds-space-8) 0;
+  border-bottom: 1px solid var(--nds-border);
+  overflow-wrap: anywhere;
+}
+
+/* The page while files hang over it: they may be let go anywhere. */
+.fw-iff-over {
+  outline: 2px dashed var(--nds-primary);
+  outline-offset: 4px;
+}
+
+@container fwroom (max-width: 560px) {
+  .fw-iff-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .fw-iff-what {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}

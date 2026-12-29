@@ -5,7 +5,7 @@ import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissio
 import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
-import { addressLine, legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
+import { addressLine, legalName, letterCompany } from '@nexus/factory-domain/documents/legal'
 import { asAddress } from './send-facts'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { dispositionOf, PREVIEW_URL_SECONDS, previewModeOf, type PreviewMode } from '@nexus/factory-domain/files/preview/rules'
@@ -176,7 +176,7 @@ export async function instructionsPdf(request: FastifyRequest, tenantId: string,
   const report = returnInstructions({
     language,
     date: facts.today,
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     number: customerRefOrDash('RETURN', rma.customerSeq),
     customer: { name: facts.party?.legalName ?? '', reference: rma.customerRef },
     sendTo: { name: facts.site?.name ?? legalName(company, language), address: address ? addressLine(address, language) : null },

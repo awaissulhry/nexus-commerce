@@ -9,10 +9,10 @@ import {
   bulkAskProblems,
   NONE_ASKED_WORDS,
   NOTHING_WITHDRAWN_WORDS,
+  NOT_ASKED_WORDS,
   refusalCodeOf,
   WITHDRAW_WORDS,
   withdrawOutcomeOf,
-  wordsOfMessage,
   type BatchAskKind,
   type BulkAskKind,
   type WithdrawOutcome,
@@ -20,6 +20,7 @@ import {
 import { ORDER_NOT_FOUND_WORDS } from '@nexus/factory-domain/production-brand/words'
 import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import type { OrderRequestKind } from '@nexus/factory-domain/sales/change-requests/rules'
+import { saidInBoth } from '../../../core/said-to'
 import { systemCallerOf } from '../../../platform/files/files'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { askInBatch, BatchAskRefused, withdrawOpenInCommand, type AskBody } from '../../sales/change-requests/portal'
@@ -130,7 +131,7 @@ async function askEach(app: FastifyInstance, request: FastifyRequest, reader: Po
       }
       if (!isDomainError(error)) throw error
       // Another rule of the single ask (a date, the impact, one that waits): its own words, which never name another customer.
-      results.set(order.orderId, { requestId: null, code: refusalCodeOf(error.issues), words: wordsOfMessage(error.message) })
+      results.set(order.orderId, { requestId: null, code: refusalCodeOf(error.issues), words: error.message.trim() ? saidInBoth(error) : NOT_ASKED_WORDS })
     }
   }
   return { results, asked, replayed: asked.length > 0 && replayed }

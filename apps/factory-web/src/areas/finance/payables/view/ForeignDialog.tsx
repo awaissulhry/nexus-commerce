@@ -1,11 +1,15 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Copy, FileUp } from 'lucide-react'
+import Link from 'next/link'
+import { Copy, FileUp, Plus } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { money } from '../../_shared/model'
+import { goodsNet, NO_GOODS, otherCurrency, pickedOf, ticked } from '../goods/typed'
+import { TypedGoods } from '../goods/view/TypedGoods'
 import { foreignProblems, PAYABLES_NAMESPACE, type ForeignDraft } from '../model'
 import type { ForeignModel } from './PayablesListView'
 
@@ -19,10 +23,12 @@ import type { ForeignModel } from './PayablesListView'
  */
 export function ForeignDialog({
   model,
+  prefix,
   today,
   actions,
 }: {
   model: ForeignModel
+  prefix: string
   today: string
   actions?: { onChange: (draft: ForeignDraft) => void; onSupplierQuery: (text: string) => void; onFile: (file: File | null) => void; onSubmit: () => void; onClose: () => void }
 }) {
@@ -31,7 +37,11 @@ export function ForeignDialog({
   const file = useRef<HTMLInputElement>(null)
   const draft = model.draft
   const set = (patch: Partial<ForeignDraft>) => actions?.onChange({ ...draft, ...patch })
-  const problems = foreignProblems(draft, today)
+  /** Ticked goods are the invoice's lines: their sum is its net. A credit note bills nothing. */
+  const deliveries = draft.kind === 'INVOICE' ? model.deliveries : []
+  const goods = pickedOf(deliveries, draft.goods)
+  const net = goods.length > 0 ? goodsNet(deliveries, draft.goods) : null
+  const problems = foreignProblems(draft, today, goods.length > 0 ? { net, otherCurrency: otherCurrency(deliveries, draft.goods, draft.currency) } : null)
   const held = model.busy ? t('held.busy') : problems.length > 0 ? t(problems[0]!) : null
   const dateLocale = locale === 'it' ? 'it-IT' : 'en-GB'
   // The law: only the tax office's file is the invoice of an Italian supplier. Said as soon as they are picked, before anything is typed.
@@ -69,7 +79,7 @@ export function ForeignDialog({
               value={draft.partyId ?? ''}
               onChange={(event) => {
                 const picked = model.suppliers?.find((entry) => entry.id === event.target.value) ?? null
-                set({ partyId: picked?.id ?? null, country: picked?.country ?? null, currency: picked?.currency ?? draft.currency })
+                set({ partyId: picked?.id ?? null, country: picked?.country ?? null, currency: picked?.currency ?? draft.currency, goods: NO_GOODS })
               }}
             >
               <option value="">{model.suppliers === null ? t('foreign.supplierFirst') : model.suppliers.length === 0 ? t('foreign.supplierNone') : t('foreign.supplierPick')}</option>
@@ -80,6 +90,25 @@ export function ForeignDialog({
               ))}
             </Select>
           </Field>
+          <div className="fw-fpy-form-wide">
+            <Button size="sm" variant="quiet" asChild>
+              <Link href={`${prefix}/purchasing/suppliers?new=1`} target="_blank" rel="noopener">
+                <Plus size={14} aria-hidden /> {t('foreign.newSupplier')}
+              </Link>
+            </Button>
+          </div>
+          {!italian && deliveries.length > 0 && (
+            <div className="fw-fpy-form-wide">
+              <TypedGoods
+                deliveries={deliveries}
+                picked={draft.goods}
+                currency={draft.currency}
+                disabled={model.busy}
+                onTick={(id) => set({ goods: ticked(deliveries, draft.goods, id, locale === 'it') })}
+                onAmount={(id, text) => set({ goods: { ...draft.goods, amounts: { ...draft.goods.amounts, [id]: text } } })}
+              />
+            </div>
+          )}
           {!italian && (
             <>
               <Field label={t('foreign.kind')}>
@@ -115,12 +144,20 @@ export function ForeignDialog({
               <Field label={t('foreign.currency')} required>
                 <Input size="sm" value={draft.currency} maxLength={3} onChange={(event) => set({ currency: event.target.value.toUpperCase() })} />
               </Field>
-              <Field label={t('foreign.description')} required className="fw-fpy-form-wide">
-                <Input size="sm" value={draft.description} maxLength={1000} onChange={(event) => set({ description: event.target.value })} />
-              </Field>
-              <Field label={t('foreign.net')} required hint={t('foreign.amountHint')}>
-                <Input size="sm" inputMode="decimal" value={draft.net} onChange={(event) => set({ net: event.target.value })} />
-              </Field>
+              {goods.length > 0 ? (
+                <Field label={t('foreign.net')} hint={t('foreign.goods.sum')}>
+                  <output>{net === null ? '–' : money(net, draft.currency, locale)}</output>
+                </Field>
+              ) : (
+                <>
+                  <Field label={t('foreign.description')} required className="fw-fpy-form-wide">
+                    <Input size="sm" value={draft.description} maxLength={1000} onChange={(event) => set({ description: event.target.value })} />
+                  </Field>
+                  <Field label={t('foreign.net')} required hint={t('foreign.amountHint')}>
+                    <Input size="sm" inputMode="decimal" value={draft.net} onChange={(event) => set({ net: event.target.value })} />
+                  </Field>
+                </>
+              )}
               <Field label={t('foreign.vatRate')} required>
                 <Input size="sm" inputMode="decimal" value={draft.vatRate} onChange={(event) => set({ vatRate: event.target.value })} />
               </Field>
@@ -162,15 +199,22 @@ export function ForeignDialog({
             tone="info"
             title={t('foreign.italian.title')}
             action={
-              <Button size="sm" onClick={() => void navigator.clipboard?.writeText(t('foreign.italian.words')).then(() => setCopied(true))}>
-                <Copy size={14} aria-hidden /> {t(copied ? 'foreign.italian.copied' : 'foreign.italian.copy')}
-              </Button>
+              <span className="fw-fpy-inline">
+                <Button size="sm" asChild>
+                  <Link href={`${prefix}/finance/payables?file=1`}>
+                    <FileUp size={14} aria-hidden /> {t('foreign.italian.file')}
+                  </Link>
+                </Button>
+                <Button size="sm" onClick={() => void navigator.clipboard?.writeText(t('foreign.italian.words')).then(() => setCopied(true))}>
+                  <Copy size={14} aria-hidden /> {t(copied ? 'foreign.italian.copied' : 'foreign.italian.copy')}
+                </Button>
+              </span>
             }
           >
             {t('foreign.italian.body')}
           </Banner>
         ) : (
-          <p className="fw-fpy-muted">{t('foreign.after')}</p>
+          <p className="fw-fpy-muted">{goods.length === 0 ? t('foreign.after') : [t('foreign.goods.after'), goods.some((one) => one.waitsForPrice) ? t(model.prices ? 'foreign.goods.price' : 'foreign.goods.priceLater') : null].filter(Boolean).join(' ')}</p>
         )}
       </div>
     </Modal>

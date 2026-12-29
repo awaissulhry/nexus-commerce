@@ -1,5 +1,5 @@
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, NO_ROWS, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -17,6 +17,7 @@ import { officePeopleWho } from '../../../platform/auth/who-may'
 import { NOT_A_PRICE_HOLDER } from '../brand-prices/store'
 import { officeShipment } from '../../shipping/shipments/shipments'
 import { assertSees, officeContextOf } from '../orders/access'
+import { notFound } from '../orders/not-found'
 import { heardInPortal } from './ask'
 import { LEFT_STATUSES, lineOpen, priceFactsOf, priceRecordOf, pricesOpen, type PriceFacts, type PriceRecord, type Reader } from './facts'
 
@@ -30,7 +31,7 @@ export const NAMES_MAX = 2
 export async function seenRecord(caller: CommandCaller, kind: OrderPriceKind, id: string): Promise<{ readonly context: OfficeContext; readonly record: PriceRecord }> {
   const context = officeContextOf(caller)
   const record = isUuid(id) ? await caller.withClient((client) => priceRecordOf(client, kind, id)) : null
-  if (!record) throw new NotFoundError(kind === 'REQUEST' ? 'Order request not found.' : 'Sales order not found.')
+  if (!record) throw notFound(kind === 'REQUEST' ? 'Order request' : 'Sales order')
   await caller.withClient((client) => assertSees(client, context, ORDERS_VIEW, { companyId: record.companyId, partyId: record.partyId }, record.kind === 'REQUEST' ? { requestId: record.id } : { salesOrderId: record.id }, record.kind === 'REQUEST' ? 'Order request' : 'Sales order'))
   return { context, record }
 }

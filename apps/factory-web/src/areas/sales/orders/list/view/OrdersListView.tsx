@@ -12,7 +12,7 @@ import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/
 import { Button, Input, Pill, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
-import { useCardList } from '@nexus/ui/grid/card-list/index' // F-CP-107 (cp-fx16): the phone card keeps a preset's table-wide columns
+import { useListAsCards } from '#table-or-cards' // F-CP-107 (cp-fx16): the phone card keeps a preset's table-wide columns
 import { useListSearch } from '../../../../../list-frame/search/use-list-search' // F-SA-223
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -170,7 +170,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   const [whereShown, setShowsWhere] = useState(() => !!model.preset?.shown.includes('whereItIs'))
   // cw fx5 (walk W-29): and for what waits — the Waiting on column on screen says it, so chip 3 of Where it is does not repeat it.
   const [waitingShown, setShowsWaiting] = useState(() => !!model.preset?.shown.includes('waitingOn'))
-  const phone = useCardList() // the list frame's own rule (cards below 720 px)
+  const phone = useListAsCards() // the list frame's own rule (cards below 720 px)
   // ---- end F-CP-107 (cp-fx16)
   const [viewer, setViewer] = useState<string | null>(model.viewerOpen ?? null)
   const latest = useRef({ model, actions })

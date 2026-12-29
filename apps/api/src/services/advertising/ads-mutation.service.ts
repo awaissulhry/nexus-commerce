@@ -39,7 +39,7 @@ import { bidCostType, marketLimitsOf, marketLimitsRefusal } from '@nexus/shared/
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
 import { BRAIN_STATE_ACTOR, checkAdsWriteGate, entityBoundsDenial, logGateDeny, ownLimitsSentence, sentPastSentence, type EntityBoundsCampaign, type OwnLimit, type OwnLimitKind } from './ads-write-gate.js'
 import { brainLiveCeiling, brainOwnedCampaignIds } from './bid-brain/live.js'
-import { isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
+import { STOP_IS_ON_WORDS, endsBrainFloor, isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { JOB_AFTER_HOLD_MS, PERSON_STOP_WINDOW_MS, type StopWindow } from './stop-window.js'
 import { inPress, personsWindow, type Press, type Yes } from './person-window.js'
@@ -284,14 +284,32 @@ export interface BidMemoryToSave { suppressedFromBidCents?: number; baseBidFromC
  * A bid set on a row a stop holds low is its NORMAL bid: it goes to the memory and is sent when the stop ends. Sent at
  * once, a person's bid raised one keyword in the middle of a stopped campaign, and a bid worked out in the low hour (2¢ and
  * 20 % is 3¢) reached Amazon and became the bid that came back.
+ * Whatever the normal bid is: one no higher than the stop's (2¢ of the person's) was not lowered and nothing was remembered, and a new bid for it went out
+ * in the middle of the stop. Only a bid that the stop could not get down (Amazon refused it) may go lower at once.
+ * Sponsored Brands and Display: only a bid that is held low. A stop marks such a campaign but mostly does not lower it, and would not bring a new bid out.
  * Only while a stop is in force, and not on a campaign the bid brain runs: there
- * the brain reads the person's bid as its hold. `asNormalBid`: an engine's one-off change that must not be lost.
+ * the brain reads the person's bid as its hold. `asNormalBid`: an engine's one-off change that must not be lost (`force` too, when it says so: a campaign that
+ * leaves the bid brain has its old bids back).
  */
-async function goesToMemory(args: { person: boolean; reversal?: boolean; force?: boolean; asNormalBid?: boolean; stop?: boolean }, row: { bidCents: number; suppressedFromBidCents: number | null }, want: number | null | undefined, stops: ReadonlyArray<StopMark | null | undefined>, campaignId: string | undefined): Promise<boolean> {
-  if (want == null || args.reversal || args.force || args.stop || !(args.person || args.asNormalBid)) return false
-  if (!isHeldLow(row) || !stops.some((m) => m?.bidsSuppressedAt != null)) return false
-  return !campaignId || !(await brainOwnedCampaignIds([campaignId])).has(campaignId)
+async function goesToMemory(args: BidWriter, row: { bidCents: number; suppressedFromBidCents: number | null }, want: number | null | undefined, stops: ReadonlyArray<StopMark | null | undefined>, campaign: { id: string; adProduct?: string | null; type?: string | null } | null | undefined): Promise<boolean> {
+  if (want == null || args.reversal || (args.force && !args.asNormalBid) || args.stop || args.lowBid || !(args.person || args.asNormalBid)) return false
+  if (!(isHeldLow(row) || (want > row.bidCents && !isSbSdCampaign(campaign))) || !stops.some((m) => m?.bidsSuppressedAt != null)) return false
+  return !campaign || !(await brainOwnedCampaignIds([campaign.id])).has(campaign.id)
 }
+
+/**
+ * Whatever is no person's change sends no higher bid while a stop is on (a plan's hour, a schedule, a rule, auto-bid, the bid brain): the engines look first and
+ * skip a bid that a stop holds low, but a bid that the stop had left as it was looks free, and of two stops the second may not have been read. Neither does a
+ * forced one of a person, nor their "Take back" of what an engine did (one of their own waits: rollback.service.ts hourWayBack); on a campaign the bid brain
+ * runs a person's goes, see goesToMemory. Not the stop's own bids, nor what gives them back (STOPPED_AGAIN), nor Sponsored Brands and Display.
+ */
+async function raisesInAStop(args: BidWriter, bidCents: number, want: number | null | undefined, stops: ReadonlyArray<StopMark | null | undefined>, campaign: { id: string; adProduct?: string | null; type?: string | null } | null | undefined): Promise<boolean> {
+  if (want == null || want <= bidCents || (args.lowBid && args.lowBid !== 'brain-back') || !stops.some((m) => stopsIt(args, m)) || isSbSdCampaign(campaign)) return false
+  return !args.person || args.force === true || (args.reversal === true && !(campaign && (await brainOwnedCampaignIds([campaign.id])).has(campaign.id)))
+}
+/** No stop was on when this higher bid was looked at. It is written only while none has begun; else it is looked at once more. */
+const goesNow = (args: BidWriter, bidCents: number, want: number | null | undefined, stops: ReadonlyArray<StopMark | null | undefined>): boolean =>
+  want != null && want > bidCents && args.lowBid !== 'stop' && !stops.some((m) => stopsIt(args, m))
 
 /**
  * The memory saved with this bid: the caller's, and — for a bid a stop gave back whose memory still waits for Amazon — the
@@ -328,6 +346,8 @@ const BID_BRAIN_ACTOR = 'automation:bid-brain'
 
 /** The refusal of a give-back's write on a row a stop holds now: the stop came after the give-back looked. */
 const STOPPED_AGAIN: MutationOutcome = { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'stopped_again' }
+/** A higher bid that nothing automatic sends now (raisesInAStop). Its writer asks again, as for one that was not saved (`isNotSent`). */
+const STOP_IS_ON: MutationOutcome = { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: STOP_IS_ON_WORDS }
 const givesBack = (lowBid: LowBidWrite | null | undefined) => lowBid === 'back' || lowBid === 'base-back'
 /**
  * The other way round: a stop's low bid whose stop was lifted between the moment it was decided and the moment it is written.
@@ -337,6 +357,16 @@ const STOP_IS_OVER: MutationOutcome = { ok: false, outboundQueueId: null, bidHis
 export const isStopOver = (o: Pick<MutationOutcome, 'error'>): boolean => o.error === STOP_IS_OVER.error
 /** A stop in force on this ad group, or on its campaign: the condition of a stop's own write. */
 const STILL_STOPPED = { OR: [{ bidsSuppressedAt: { not: null } }, { campaign: { bidsSuppressedAt: { not: null } } }] }
+/** Who writes a bid, and as what. */
+interface BidWriter { actor: string; person: boolean; reversal?: boolean; force?: boolean; asNormalBid?: boolean; stop?: boolean; lowBid?: LowBidWrite | null }
+/** The bid brain carries out the low hours of a plan itself, and takes their mark away when the bids are back: that mark is no stop to it. */
+const PLAN_MARKS = ['automation:rank-defend-', 'automation:rank-plan-', 'automation:dayparting-'], isBrain = (actor: string): boolean => actor.startsWith(BID_BRAIN_ACTOR)
+const stopsIt = (args: { actor: string }, m: StopMark | null | undefined): boolean => m?.bidsSuppressedAt != null && !(isBrain(args.actor) && PLAN_MARKS.some((p) => m.bidsSuppressedBy?.startsWith(p)))
+/** `stopsIt` in the statement that writes the bid. */
+const stoppedFor = (args: { actor: string }) => {
+  const mark = { bidsSuppressedAt: { not: null }, OR: [{ bidsSuppressedBy: null }, { NOT: PLAN_MARKS.map((p) => ({ bidsSuppressedBy: { startsWith: p } })) }] }
+  return isBrain(args.actor) ? { OR: [mark, { campaign: mark }] } : STILL_STOPPED
+}
 
 export type AdEntityType = 'CAMPAIGN' | 'AD_GROUP' | 'AD_TARGET' | 'PRODUCT_AD' | 'PORTFOLIO'
 
@@ -392,6 +422,13 @@ export interface MutationOutcome {
    * Amazon when the stop ends. `nowCents` = the stop's bid, which stays in force until then.
    */
   keptForAfterStop?: { bidCents: number; nowCents: number }
+  /**
+   * The bid was set, and nothing was sent: it is the number that is in force already, by an hour with bids of its own or by a stop. It is the normal bid from
+   * now on, where `wasCents` was it before.
+   */
+  becameNormal?: { bidCents: number; wasCents: number }
+  /** With `no_changes`: in an hour with bids of its own this number is the normal bid already. `by`: who set it ("you", a name); null: not known. */
+  alreadyNormal?: { bidCents: number; by: string | null }
 }
 
 /** Editing correctness (group 3) — a caller's `expected` values: the entity's columns as the caller last saw them. */
@@ -596,6 +633,8 @@ async function gateRefusedNow(args: {
   letsGo?: boolean
   /** ONE BRAIN AB-5 — the written AD_TARGET is a negative: its status is its retire (the negatives lever), as at dispatch. */
   negative?: boolean
+  /** The bid brain ends a floor of its own (low-bid-memory.ts endsBrainFloor), as at dispatch. */
+  endsFloor?: boolean
 }): Promise<MutationOutcome | null> {
   if (!args.askGate) return null
   const cents = (v: string | null | undefined, euros = false): number | null => {
@@ -622,6 +661,7 @@ async function gateRefusedNow(args: {
     // 1e — what the worker hands the gate too (isPersonEdit off the queue row), so the two answers agree.
     manual: isPersonEdit(args.manual, args.actor),
     confirmOwnLimits: args.confirmOwnLimits === true,
+    ...(args.endsFloor ? { endsFloor: true } : {}),
     ...(args.write ? { write: args.write } : {}),
     // ONE BRAIN AB-5 — the lever no field names (a negative's retire, a portfolio's own write), built as the worker builds it.
     ...queuedWriteLever({ entityType: args.entity, entityId: args.entityId, fields: args.changes.map((c) => c.field), negative: args.negative }),
@@ -691,9 +731,9 @@ export async function writeAdvertisingActionLog(args: {
    * W4-5 — a write that is never sent (a Nexus-only record removed: nothing at Amazon to change) is SKIPPED from the
    * start, so it never reads as waiting for a queue row it does not have. Default PENDING.
    */
-  amazonResponseStatus?: 'PENDING' | 'SKIPPED'
-}): Promise<string> {
-  const row = await prisma.advertisingActionLog.create({
+  amazonResponseStatus?: 'PENDING' | 'SKIPPED' | /** Done, and Amazon had nothing to do with it. */ null
+}, db: Pick<Tx, 'advertisingActionLog'> = prisma): Promise<string> {
+  const row = await db.advertisingActionLog.create({
     data: {
       executionId: args.changeSetId ?? null,
       userId: args.actor,
@@ -703,7 +743,7 @@ export async function writeAdvertisingActionLog(args: {
       payloadBefore: args.payloadBefore,
       payloadAfter: args.payloadAfter,
       outboundQueueId: args.outboundQueueId,
-      amazonResponseStatus: args.amazonResponseStatus ?? 'PENDING',
+      amazonResponseStatus: args.amazonResponseStatus === undefined ? 'PENDING' : args.amazonResponseStatus,
       // `as never` matches the existing audit() writer in ads-create.service.ts: AdWriteEvidence
       // is a closed interface and Prisma's InputJsonValue wants an index signature.
       evidence: (packEvidence(args.evidence) ?? undefined) as never,
@@ -760,6 +800,8 @@ interface EnqueueArgs {
    * forgets the remembered bid only when a give-back landed, and keeps asking Amazon while it is busy.
    */
   lowBid?: LowBidWrite | null
+  /** The bid brain ends what it had lowered itself: the bid from before (normal-bid.ts endsBrainFloor). */
+  backTo?: number | null
   /** The person's 20 seconds to stop it (stop-window.ts); who may ask: `leaves`. */
   stopWindow?: StopWindow | null
   /** An Undo: it waits as before, whoever asks. */
@@ -935,6 +977,7 @@ async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date, press:
         // A forced write that is nothing to a stop says so (null): a row without the key is from an older release
         // (low-bid-memory.ts keepLostGiveBack).
         ...(args.lowBid || args.force ? { lowBid: args.lowBid ?? null } : {}),
+        ...(args.backTo != null ? { backTo: args.backTo } : {}),
         ...(args.remembered ? { remembered: args.remembered } : {}),
         ...(args.releasedHold ? { releasedHold: args.releasedHold } : {}),
         ...(args.act ? { act: args.act } : {}),
@@ -2037,10 +2080,10 @@ export async function updateAdGroupWithSync(args: {
       defaultBidCents: true,
       suppressedFromBidCents: true, // 1e (CM-9)
       baseBidFromCents: true,
-      bidsSuppressedAt: true,
+      bidsSuppressedAt: true, bidsSuppressedBy: true,
       status: true,
       orphanedAt: true,
-      campaign: { select: { id: true, marketplace: true, name: true, adProduct: true, type: true, costType: true, bidsSuppressedAt: true, ...BOUNDS_SELECT } },
+      campaign: { select: { id: true, marketplace: true, name: true, adProduct: true, type: true, costType: true, bidsSuppressedAt: true, bidsSuppressedBy: true, ...BOUNDS_SELECT } },
     },
   })
   if (!existing) {
@@ -2071,7 +2114,10 @@ export async function updateAdGroupWithSync(args: {
   }
   if (givesBack(args.lowBid) && [existing, existing.campaign].some((m) => m?.bidsSuppressedAt != null)) return STOPPED_AGAIN
   // A stop holds it low: the bid is the normal bid, for when the stop ends (goesToMemory).
-  const kept = (await goesToMemory({ ...args, person }, { bidCents: existing.defaultBidCents, suppressedFromBidCents: existing.suppressedFromBidCents }, args.patch.defaultBidCents, [existing, existing.campaign], existing.campaign?.id)) ? args.patch.defaultBidCents! : null
+  const kept = (await goesToMemory({ ...args, person }, { bidCents: existing.defaultBidCents, suppressedFromBidCents: existing.suppressedFromBidCents }, args.patch.defaultBidCents, [existing, existing.campaign], existing.campaign)) ? args.patch.defaultBidCents! : null
+  if (kept == null && await raisesInAStop({ ...args, person }, existing.defaultBidCents, args.patch.defaultBidCents, [existing, existing.campaign], existing.campaign)) return STOP_IS_ON
+  const now: BidRow = { id: existing.id, status: existing.status, bidCents: existing.defaultBidCents, suppressedFromBidCents: existing.suppressedFromBidCents, baseBidFromCents: existing.baseBidFromCents }
+  const onlyNormal = kept == null && becomesNormal(args, person, now, args.patch.defaultBidCents)
   const changes: FieldChange[] = []
   let syncType: AdSyncType = 'AD_BID_UPDATE'
   if (kept == null && args.patch.defaultBidCents != null && (args.forceResync || args.patch.defaultBidCents !== existing.defaultBidCents)) {
@@ -2099,9 +2145,10 @@ export async function updateAdGroupWithSync(args: {
     changes.push({ field: 'name', oldValue: existing.name, newValue: newName })
     if (changes.length === 1) syncType = 'AD_ENTITY_STATE_UPDATE'
   }
-  if (changes.length === 0 && kept == null) {
+  if (changes.length === 0 && kept == null && !onlyNormal) {
     // 1e (CM-9) — see keepPersonBidThroughRestore: a person confirming the bid the floor holds keeps it.
     await keepPersonBidThroughRestore('AD_GROUP', args.adGroupId, person && !args.reversal, args.patch.defaultBidCents, existing.suppressedFromBidCents)
+    if (person && now.baseBidFromCents != null && args.patch.defaultBidCents === now.baseBidFromCents) return alreadyNormal('AD_GROUP', args.adGroupId, now.baseBidFromCents, args.actor)
     return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'no_changes' }
   }
 
@@ -2124,7 +2171,7 @@ export async function updateAdGroupWithSync(args: {
   const confirmOwnLimits = person && args.confirmOwnLimits === true
   const past: OwnLimit[] = []
   // 4k — see boundsRefused. W1-5 — with the ads strategy band of this ad group's products.
-  if (kept != null || changes.some((c) => c.field === 'defaultBid')) {
+  if (kept != null || onlyNormal || changes.some((c) => c.field === 'defaultBid')) {
     const refused = await boundsRefused({
       entity: 'AD_GROUP', entityId: args.adGroupId, campaign: existing.campaign, field: 'defaultBid',
       intendedValueCents: args.patch.defaultBidCents as number, isSuppression: isSuppressionWrite(args.force === true, changes),
@@ -2134,6 +2181,7 @@ export async function updateAdGroupWithSync(args: {
   }
   const nowOnly = kept != null && changes.length === 0
   if (nowOnly) return keepForAfterStop('AD_GROUP', args, existing, existing.defaultBidCents, kept!, existing.campaign?.id ?? null, withSentPast(args.evidence, past, args.actor))
+  if (onlyNormal && changes.length === 0) return saveNormal('AD_GROUP', args, now, withSentPast(args.evidence, past, args.actor))
   const atDispatch = await gateRefusedNow({
     askGate: args.askGate, actor: args.actor, entity: 'AD_GROUP', entityId: args.adGroupId,
     campaignId: existing.campaign?.id, marketplace: existing.campaign?.marketplace, changes, force: args.force,
@@ -2143,14 +2191,14 @@ export async function updateAdGroupWithSync(args: {
 
   // 1e (CM-9) — a person's bid on an ad group the no-pause floor holds is the bid the restore puts back. The memory it
   // replaces is kept in the action log (both payloads), so an Undo of this edit puts the memory back too.
-  const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && !args.force)) && args.patch.defaultBidCents != null
-    && existing.suppressedFromBidCents != null && existing.suppressedFromBidCents !== args.patch.defaultBidCents
+  const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && (!args.force || args.asNormalBid === true) && existing.suppressedFromBidCents != null)) && args.patch.defaultBidCents != null
+    && existing.suppressedFromBidCents !== args.patch.defaultBidCents
   const notes = args.patch.defaultBidCents != null && kept == null && notesNormalBid(args, person), lowNow = notes ? lowNowOf({ ...existing, bidCents: existing.defaultBidCents }) : {}
   const payloadBefore = {
     name: existing.name,
     defaultBidCents: existing.defaultBidCents,
     status: existing.status,
-    ...(replacesMemory ? { suppressedFromBidCents: existing.suppressedFromBidCents } : {}),
+    ...(replacesMemory ? { suppressedFromBidCents: existing.suppressedFromBidCents ?? existing.defaultBidCents } : {}),
     ...(notes ? { normalBidCents: existing.baseBidFromCents } : {}),
   }
 
@@ -2160,9 +2208,11 @@ export async function updateAdGroupWithSync(args: {
   if (replacesMemory) data.suppressedFromBidCents = args.patch.defaultBidCents
   Object.assign(data, newBaseline(setsNormalBid(args, person), args, args.patch.defaultBidCents, existing.baseBidFromCents), memoryToSave(args, person, existing.defaultBidCents, args.patch.defaultBidCents, existing.suppressedFromBidCents))
   if (newName) data.name = newName
-  // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
+  // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync). A stop's own bid, and one that is kept
+  // for the end of a stop that had left this row as it was, only while the stop is there.
+  const atStop = args.lowBid === 'stop' || (kept != null && !isHeldLow({ ...existing, bidCents: existing.defaultBidCents })), noStop = goesNow({ ...args, person }, existing.defaultBidCents, args.patch.defaultBidCents, [existing, existing.campaign])
   const local: LocalWrite = async (tx) => {
-    if (args.expected || args.lowBid === 'stop') return (await tx.adGroup.updateMany({ where: { id: args.adGroupId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(args.lowBid === 'stop' ? STILL_STOPPED : {}) }, data })).count > 0
+    if (args.expected || atStop || noStop) return (await tx.adGroup.updateMany({ where: { id: args.adGroupId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(atStop ? STILL_STOPPED : noStop ? { NOT: stoppedFor(args) } : {}) }, data })).count > 0
     await tx.adGroup.update({ where: { id: args.adGroupId }, data })
     return true
   }
@@ -2188,11 +2238,12 @@ export async function updateAdGroupWithSync(args: {
     lowBid: args.lowBid,
   }, local)
   if (notQueued(queued)) return queued.refused
+  if (queued == null && noStop && (await prisma.adGroup.count({ where: { id: args.adGroupId, ...stoppedFor(args) } })) > 0) return args.reversal ? STOPPED_AGAIN : updateAdGroupWithSync(args) // it waits now
   if (queued == null && !args.expected) return STOP_IS_OVER
   if (queued == null) {
     const now = await prisma.adGroup.findUnique({ where: { id: args.adGroupId } })
     const moved = now && movedField(args.expected, now)
-    if (!moved && args.lowBid === 'stop') return STOP_IS_OVER
+    if (!moved && atStop) return STOP_IS_OVER
     const field = moved ?? Object.keys(args.expected!)[0]!
     return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected![field])
   }
@@ -2403,6 +2454,8 @@ export async function updateAdTargetWithSync(args: {
   asNormalBid?: boolean
   /** What this write is to a stop's low bids (EnqueueArgs.lowBid). Set by ads-bid-suppression.service.ts and its engines, and by a "Take back" after an hour (rollback.service.ts). */
   lowBid?: LowBidWrite | null
+  /** The bid brain ends what it had lowered itself: the bid from before (normal-bid.ts endsBrainFloor). */
+  backTo?: number | null
   /** The bid memory saved in the SAME write as the bid, so no crash or concurrent settle can leave one without the other. */
   remember?: BidMemoryToSave | null
   /** Editing correctness (group 3) — the values this write is judged against (see updateCampaignWithSync `expected`). */
@@ -2428,7 +2481,7 @@ export async function updateAdTargetWithSync(args: {
       isNegative: true,   // NEG.3 — the third routing axis; a negative's id is not a /sp/keywords id
       negativeLevel: true,
       adGroup: {
-        select: { id: true, bidsSuppressedAt: true, campaign: { select: { id: true, marketplace: true, dynamicBidding: true, name: true, adProduct: true, type: true, costType: true, bidsSuppressedAt: true, ...BOUNDS_SELECT } } },
+        select: { id: true, bidsSuppressedAt: true, bidsSuppressedBy: true, campaign: { select: { id: true, marketplace: true, dynamicBidding: true, name: true, adProduct: true, type: true, costType: true, bidsSuppressedAt: true, bidsSuppressedBy: true, ...BOUNDS_SELECT } } },
       },
     },
   })
@@ -2519,7 +2572,7 @@ export async function updateAdTargetWithSync(args: {
 
   if (givesBack(args.lowBid) && [existing.adGroup, campaignOfTarget].some((m) => m?.bidsSuppressedAt != null)) return STOPPED_AGAIN
   // A stop holds it low: the bid is the normal bid, for when the stop ends (goesToMemory).
-  const keeps = await goesToMemory({ ...args, person }, existing, args.patch.bidCents, [existing.adGroup, campaignOfTarget], campaignOfTarget?.id)
+  const keeps = await goesToMemory({ ...args, person }, existing, args.patch.bidCents, [existing.adGroup, campaignOfTarget], campaignOfTarget)
   // What a step is measured from. A bid that is the normal bid from now on is a step of the NORMAL bid: measured from the
   // stop's 2¢, 42¢ was cut to 5¢, went into the memory and stayed (stepFrom).
   const from = stepFrom(args, person, existing)
@@ -2556,7 +2609,8 @@ export async function updateAdTargetWithSync(args: {
     }
   }
 
-  const kept = keeps ? args.patch.bidCents! : null
+  if (!keeps && await raisesInAStop({ ...args, person }, existing.bidCents, args.patch.bidCents, [existing.adGroup, campaignOfTarget], campaignOfTarget)) return STOP_IS_ON
+  const kept = keeps ? args.patch.bidCents! : null, onlyNormal = kept == null && becomesNormal(args, person, existing, args.patch.bidCents)
   const changes: FieldChange[] = []
   let syncType: AdSyncType = 'AD_BID_UPDATE'
   if (kept == null && args.patch.bidCents != null && (args.forceResync || args.patch.bidCents !== existing.bidCents)) {
@@ -2575,12 +2629,13 @@ export async function updateAdTargetWithSync(args: {
     })
     syncType = 'AD_ENTITY_STATE_UPDATE'
   }
-  if (changes.length === 0 && kept == null) {
+  if (changes.length === 0 && kept == null && !onlyNormal) {
     // 1e (CM-9) — see keepPersonBidThroughRestore: a person confirming the bid the floor holds keeps it.
     await keepPersonBidThroughRestore('AD_TARGET', args.adTargetId, person && !args.reversal, args.patch.bidCents, existing.suppressedFromBidCents)
     // Negative Targeting — a hold on a target already paused, or a person's release that leaves it paused: Nexus only.
     const holdOnly = await holdWithoutStatusChange(args, existing.status, hold, releasing)
     if (holdOnly) return holdOnly
+    if (person && existing.baseBidFromCents != null && args.patch.bidCents === existing.baseBidFromCents) return alreadyNormal('AD_TARGET', args.adTargetId, existing.baseBidFromCents, args.actor)
     return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'no_changes' }
   }
   // 1e (CM-19) — a person's floor is Amazon's own minimum in the market (bidFloorRefusal); an engine's stays 5¢.
@@ -2601,7 +2656,7 @@ export async function updateAdTargetWithSync(args: {
   const confirmOwnLimits = person && args.confirmOwnLimits === true
   const past: OwnLimit[] = []
   // W1-5 — with the ads strategy band read above (one of his own limits: a person confirms past it, 3A).
-  if (kept != null || changes.some((c) => c.field === 'bid')) {
+  if (kept != null || onlyNormal || changes.some((c) => c.field === 'bid')) {
     const refused = await boundsRefused({
       entity: 'AD_TARGET', entityId: args.adTargetId, campaign: existing.adGroup?.campaign, field: 'bid',
       intendedValueCents: args.patch.bidCents as number, isSuppression: isSuppressionWrite(forcedLowering, changes),
@@ -2609,8 +2664,9 @@ export async function updateAdTargetWithSync(args: {
     })
     if (refused) return refused
   }
-  if (kept != null && changes.length === 0) {
-    const out = await keepForAfterStop('AD_TARGET', args, existing, existing.bidCents, kept, campaignOfTarget?.id ?? null, withStrategyEvidence(withSentPast(args.evidence, past, args.actor), sources, warnings))
+  if ((kept != null || onlyNormal) && changes.length === 0) {
+    const evidence = withStrategyEvidence(withSentPast(args.evidence, past, args.actor), sources, warnings)
+    const out = onlyNormal ? await saveNormal('AD_TARGET', args, existing, evidence) : await keepForAfterStop('AD_TARGET', args, existing, existing.bidCents, kept!, campaignOfTarget?.id ?? null, evidence)
     // Negative Targeting — a hold on a target already paused, or a person's release that leaves it paused: Nexus only.
     await holdWithoutStatusChange(args, existing.status, hold, releasing)
     return { ...out, ...(warnings.length ? { warnings } : {}), ...(stepped ? { stepped } : {}) }
@@ -2620,19 +2676,19 @@ export async function updateAdTargetWithSync(args: {
     campaignId: existing.adGroup?.campaign?.id, marketplace: existing.adGroup?.campaign?.marketplace, changes, force: forcedLowering,
     manual: args.manual, confirmOwnLimits, past, adGroupId: existing.adGroup?.id ?? null, write: sbSdWrite, letsGo: args.letsGo,
     // AB-5 — a negative's status is its retire (the negatives lever), as the worker tells the gate at dispatch.
-    negative: existing.isNegative === true,
+    negative: existing.isNegative === true, endsFloor: args.actor === BID_BRAIN_ACTOR && endsBrainFloor(args, args.patch.bidCents),
   })
   if (atDispatch) return atDispatch
 
   // 1e (CM-9) — a person's bid on a target the no-pause floor holds is the bid the restore puts back. The memory it
   // replaces is kept in the action log (both payloads), so an Undo of this edit puts the memory back too.
-  const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && !args.force)) && args.patch.bidCents != null
-    && existing.suppressedFromBidCents != null && existing.suppressedFromBidCents !== args.patch.bidCents
+  const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && (!args.force || args.asNormalBid === true) && existing.suppressedFromBidCents != null)) && args.patch.bidCents != null
+    && existing.suppressedFromBidCents !== args.patch.bidCents
   const notes = args.patch.bidCents != null && kept == null && notesNormalBid(args, person), lowNow = notes ? lowNowOf(existing) : {}
   const payloadBefore = {
     bidCents: existing.bidCents,
     status: existing.status,
-    ...(replacesMemory ? { suppressedFromBidCents: existing.suppressedFromBidCents } : {}),
+    ...(replacesMemory ? { suppressedFromBidCents: existing.suppressedFromBidCents ?? existing.bidCents } : {}),
     ...(notes ? { normalBidCents: existing.baseBidFromCents } : {}),
   }
 
@@ -2646,9 +2702,10 @@ export async function updateAdTargetWithSync(args: {
   const keeping = args.keepPaused && args.patch.status === 'PAUSED' ? holdData(args.actor, args.keepPaused) : null
   if (keeping) Object.assign(data, keeping)
   if (releasing) Object.assign(data, NO_HOLD)
-  // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
+  // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync). `atStop` as in updateAdGroupWithSync.
+  const atStop = args.lowBid === 'stop' || (kept != null && !isHeldLow(existing)), noStop = goesNow({ ...args, person }, existing.bidCents, args.patch.bidCents, [existing.adGroup, campaignOfTarget])
   const write: LocalWrite = async (tx) => {
-    if (args.expected || args.lowBid === 'stop') return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(args.lowBid === 'stop' ? { adGroup: STILL_STOPPED } : {}) }, data })).count > 0
+    if (args.expected || atStop || noStop) return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(atStop ? { adGroup: STILL_STOPPED } : noStop ? { NOT: { adGroup: stoppedFor(args) } } : {}) }, data })).count > 0
     await tx.adTarget.update({ where: { id: args.adTargetId }, data })
     return true
   }
@@ -2669,7 +2726,7 @@ export async function updateAdTargetWithSync(args: {
     remembered: memoryMoves(args, existing, data, setsNormalBid(args, person) ? args.patch.bidCents : null),
     // D4 — a stop rides the queue row's lowering-only mark, so the worker's gate judges it as one (isSuppressionWrite).
     force: forcedLowering,
-    lowBid: args.lowBid,
+    lowBid: args.lowBid, backTo: args.backTo,
     releasedHold: releasing ? hold : null,
     manual: person,
     confirmOwnLimits,
@@ -2677,11 +2734,12 @@ export async function updateAdTargetWithSync(args: {
     sbSd: sbSdWrite != null && isSbSdCampaign(existing.adGroup?.campaign),
   }, local)
   if (notQueued(queued)) return queued.refused
+  if (queued == null && noStop && (await prisma.adTarget.count({ where: { id: args.adTargetId, adGroup: stoppedFor(args) } })) > 0) return args.reversal ? STOPPED_AGAIN : updateAdTargetWithSync(args) // it waits now
   if (queued == null && !args.expected) return STOP_IS_OVER
   if (queued == null) {
     const now = await prisma.adTarget.findUnique({ where: { id: args.adTargetId } })
     const moved = now && movedField(args.expected, now)
-    if (!moved && args.lowBid === 'stop') return STOP_IS_OVER
+    if (!moved && atStop) return STOP_IS_OVER
     const field = moved ?? Object.keys(args.expected!)[0]!
     return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected![field])
   }
@@ -2735,6 +2793,26 @@ export async function updateAdTargetWithSync(args: {
 }
 
 /**
+ * A bid that stays in Nexus (a stop holds the row low, or this number is in force already) and its line, in one piece. Inside of a person's press it carries
+ * the press and hears of its "Stop" as a line of the queue does: "Stop" means that nothing of the press stands (stop-writes.ts). Null: the row moved meanwhile.
+ */
+async function saveInNexus(save: (tx: Tx) => Promise<{ count: number }>, alongside: ((tx: Tx) => Promise<void>) | null | undefined, line: Parameters<typeof writeAdvertisingActionLog>[0]): Promise<{ id: string } | { refused: MutationOutcome } | null> {
+  const press = personsWindow()?.press
+  if (press?.stopped) return pressStopped(press)
+  try {
+    return await prisma.$transaction(async (tx) => {
+      if (press) await stillOpen(tx, press)
+      if (!(await save(tx)).count) return null
+      await alongside?.(tx)
+      return { id: await writeAdvertisingActionLog(press ? { ...line, evidence: { ...(line.evidence ?? {}), press: press.id } } : line, tx) }
+    })
+  } catch (err) {
+    if (err instanceof PressStopped) return pressStopped(press!)
+    throw err
+  }
+}
+
+/**
  * The normal bid of a row a stop holds low, set and kept (goesToMemory): Nexus only. No queue row and no bid history (the
  * bid at Amazon did not move); the action log keeps both memories, marked as never sent, so the change is listed and an
  * Undo puts the memory back.
@@ -2751,22 +2829,66 @@ async function keepForAfterStop(
     return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'no_changes', keptForAfterStop: kept }
   }
   const data = { suppressedFromBidCents: bidCents, ...(row.baseBidFromCents != null ? { baseBidFromCents: bidCents } : {}) }
-  // On the memory this was decided on: a stop that ended meanwhile gave the bid back, and this one goes the ordinary way.
-  const where = { id: row.id, suppressedFromBidCents: row.suppressedFromBidCents }
-  const save = async (db: Pick<Tx, 'adGroup' | 'adTarget'>) => (entity === 'AD_GROUP'
-    ? db.adGroup.updateMany({ where: { ...where, defaultBidCents: nowCents }, data })
-    : db.adTarget.updateMany({ where: { ...where, bidCents: nowCents }, data }))
-  const n = args.alongside ? await prisma.$transaction(async (tx) => { const saved = await save(tx); if (saved.count) await args.alongside!(tx); return saved }) : await save(prisma)
-  if (n.count === 0) return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'The stop that held this bid low ended a moment ago. Nothing was written: set the bid again and it is sent at once.' }
+  // On the memory this was decided on: a stop that ended meanwhile gave the bid back, and this one goes the ordinary way. A bid that the stop had left as it
+  // was has nothing on its row that says so: there the stop itself is asked for.
+  const where = { id: row.id, suppressedFromBidCents: row.suppressedFromBidCents }, left = !isHeldLow({ ...row, bidCents: nowCents })
+  const save = async (db: Tx) => (entity === 'AD_GROUP'
+    ? db.adGroup.updateMany({ where: { ...where, defaultBidCents: nowCents, ...(left ? STILL_STOPPED : {}) }, data })
+    : db.adTarget.updateMany({ where: { ...where, bidCents: nowCents, ...(left ? { adGroup: STILL_STOPPED } : {}) }, data }))
   const column = entity === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
   const memory = (cents: number | null, base: number | null) => ({ [column]: nowCents, status: row.status, suppressedFromBidCents: cents, ...(row.baseBidFromCents != null ? { baseBidFromCents: base } : {}) })
-  const actionLogId = await writeAdvertisingActionLog({
+  const saved = await saveInNexus(save, args.alongside, {
     changeSetId: args.changeSetId ?? null, actor: args.actor, actionType: 'AD_BID_UPDATE', entityType: entity, entityId: row.id, evidence,
-    payloadBefore: memory(row.suppressedFromBidCents, row.baseBidFromCents), payloadAfter: memory(bidCents, bidCents),
+    payloadBefore: memory(row.suppressedFromBidCents ?? nowCents, row.baseBidFromCents), payloadAfter: memory(bidCents, bidCents), // nothing remembered: the bid now is the one from before
     outboundQueueId: null, amazonResponseStatus: 'SKIPPED',
   })
+  if (!saved) return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'The stop that held this bid low ended a moment ago. Nothing was written: set the bid again and it is sent at once.' }
+  if ('refused' in saved) return saved.refused
+  const actionLogId = saved.id
   logger.info('[ads-mutation] a bid set while a stop holds it low — kept for when the stop ends', { entity, id: row.id, campaignId, bidCents, nowCents, actor: args.actor })
-  return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId, error: null, keptForAfterStop: kept }
+  // The stop's own 2¢, set by hand: nothing waits for its end, it is the normal bid now.
+  return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId, error: null, ...(bidCents === nowCents ? { becameNormal: { bidCents, wasCents: normalBidCents({ bidCents: nowCents, suppressedFromBidCents: row.suppressedFromBidCents, baseBidFromCents: row.baseBidFromCents }) } } : { keptForAfterStop: kept }) }
+}
+
+type BidRow = { id: string; status: unknown; bidCents: number; suppressedFromBidCents: number | null; baseBidFromCents: number | null }
+/**
+ * A person sets the very number that is in force already: an hour with bids of its own had made it (+20 % of 50¢ is 60¢), or a stop left its 2¢ there. It
+ * was read as "no change", and when the hour was over the old bid came back.
+ */
+function becomesNormal(args: { actor: AdsActor; asNormalBid?: boolean; reversal?: boolean; force?: boolean; forceResync?: boolean; stop?: boolean; lowBid?: LowBidWrite | null }, person: boolean, row: BidRow, want: number | null | undefined): boolean {
+  // The Keyword Tracker writes in the name of the person who said yes there, as their normal bid.
+  const sets = person || (args.asNormalBid === true && args.actor.startsWith('user:'))
+  return sets && want != null && want === row.bidCents && normalBidCents(row) !== want && !args.reversal && !args.force && !args.forceResync && !args.stop && !args.lowBid
+}
+/** "No changes", and why: a person who saw another number hears that it is so already, and who set it. */
+async function alreadyNormal(entity: 'AD_GROUP' | 'AD_TARGET', id: string, bidCents: number, actor: AdsActor): Promise<MutationOutcome> {
+  const { normalSetBy } = await import('./take-back-hour.js'), { whoSet } = await import('./who-set.js')
+  let by: string | null = null
+  for (const l of await prisma.advertisingActionLog.findMany({ where: { entityType: entity, entityId: id, actionType: 'AD_BID_UPDATE', rolledBackAt: null }, orderBy: { createdAt: 'desc' }, take: 20 })) if (await normalSetBy(l) === bidCents) { by = await whoSet(l.userId, actor); break }
+  return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'no_changes', alreadyNormal: { bidCents, by } }
+}
+/**
+ * It is the normal bid from now on, in Nexus only: Amazon has this number. The line of the change keeps both normal bids as every line of a person's bid
+ * does, so "Take back" puts the old one back (take-back-hour.ts isNormalEdit).
+ */
+async function saveNormal(entity: 'AD_GROUP' | 'AD_TARGET', args: { actor: AdsActor; changeSetId?: string | null; expected?: ExpectedValues | null; alongside?: ((tx: Tx) => Promise<void>) | null }, row: BidRow, evidence: AdWriteEvidence | null): Promise<MutationOutcome> {
+  const bidCents = row.bidCents, wasCents = normalBidCents(row), hour = row.baseBidFromCents != null, column = entity === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
+  const memory = { suppressedFromBidCents: row.suppressedFromBidCents, baseBidFromCents: row.baseBidFromCents }, where = { ...(args.expected ? casWhere(args.expected, { ...row, [column]: bidCents }) : {}), id: row.id, [column]: bidCents, ...memory }
+  const data = { ...(hour ? { baseBidFromCents: bidCents } : {}), ...(row.suppressedFromBidCents != null ? { suppressedFromBidCents: bidCents } : {}) }
+  const said = (normal: number | null) => ({ [column]: bidCents, status: row.status, normalBidCents: hour ? normal : null, ...(hour ? {} : { suppressedFromBidCents: normal }) })
+  const saved = await saveInNexus(async (db) => (entity === 'AD_GROUP' ? db.adGroup.updateMany({ where, data }) : db.adTarget.updateMany({ where, data })), args.alongside, {
+    changeSetId: args.changeSetId ?? null, actor: args.actor, actionType: 'AD_BID_UPDATE', entityType: entity, entityId: row.id, evidence,
+    payloadBefore: { ...said(hour ? row.baseBidFromCents : row.suppressedFromBidCents), ...(hour ? {} : { lowNowCents: bidCents }) }, payloadAfter: said(bidCents), outboundQueueId: null, amazonResponseStatus: null,
+  })
+  if (!saved) {
+    // Two people, or two tabs, set the same number in one moment: this one came second, and it is as they want it.
+    const { bidNow, normalNow } = await import('./take-back-hour.js'), as = await bidNow(entity, row.id)
+    if (as && as.bid === bidCents && normalNow(as) === bidCents) return alreadyNormal(entity, row.id, bidCents, args.actor)
+    const now = entity === 'AD_GROUP' ? (await prisma.adGroup.findUnique({ where: { id: row.id }, select: { defaultBidCents: true } }))?.defaultBidCents : (await prisma.adTarget.findUnique({ where: { id: row.id }, select: { bidCents: true } }))?.bidCents
+    return changedSinceOutcome(column, now, bidCents)
+  }
+  if ('refused' in saved) return saved.refused
+  return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: saved.id, error: null, becameNormal: { bidCents, wasCents } }
 }
 
 /**
@@ -2885,7 +3007,7 @@ export async function bulkUpdateAdTargetBids(args: {
         ...(entry.expected ? { expected: entry.expected } : {}),
       }))
       out.outcomes.push(outcome)
-      if (outcome.ok && (outcome.outboundQueueId || (outcome.keptForAfterStop && outcome.error !== 'no_changes'))) out.applied += 1
+      if (outcome.ok && (outcome.outboundQueueId || outcome.becameNormal || (outcome.keptForAfterStop && outcome.error !== 'no_changes'))) out.applied += 1
       else if (outcome.ok) out.skipped += 1
       else out.failed += 1
     }

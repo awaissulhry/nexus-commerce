@@ -97,6 +97,24 @@ export function trackingLinkMailValues(input: TrackingLinkMail, url: string | nu
   }
 }
 
+const PAPERS = {
+  it: { list: 'I documenti di questa consegna:', all: (until: string) => `Si leggono e si scaricano qui fino al ${until}:`, none: (until: string) => `I documenti di questa consegna si leggono e si scaricano qui fino al ${until}:`, door: 'I documenti' },
+  en: { list: 'The papers of this delivery:', all: (until: string) => `You can read and download them here until ${until}:`, none: (until: string) => `You can read and download the papers of this delivery here until ${until}:`, door: 'The papers' },
+} as const
+
+/**
+ * The papers' own door in the mail that says that the goods left: their link (`url`; null: the words that stand for it in the record's conversation)
+ * and what lies behind it, by title. The page of the parcel never shows the delivery note and ends soon after the goods arrived. One mail says both,
+ * so nobody gets two for one parcel. It stands under the mail's text, a company's own words too.
+ */
+export function papersBeside(input: { readonly locale: Locale; readonly expiresAt: Date; readonly titles: readonly string[] }, url: string | null): string {
+  const words = PAPERS[input.locale]
+  // The last day it opens on every clock of the world.
+  const until = day(new Date(input.expiresAt.getTime() - 86_400_000), input.locale, 'UTC')
+  const door = `- ${words.door}: ${url ?? `[${TEXT[input.locale].kept}]`}`
+  return input.titles.length === 0 ? `${words.none(until)}\n${door}` : [[words.list, ...input.titles.map((title) => `- ${title}`)].join('\n'), `${words.all(until)}\n${door}`].join('\n\n')
+}
+
 /** The subject and text; `url` null gives the text without the link (never stored with it). */
 export function trackingLinkMail(input: TrackingLinkMail, url: string | null): { readonly subject: string; readonly body: string } {
   const words = TEXT[input.locale]

@@ -19,6 +19,20 @@ describe('a cell somebody else writes while it is open here', () => {
     expect([writtenMeanwhile(opened, cell, '5', '6'), writtenMeanwhile(opened, cell, '6', ' 6 '), writtenMeanwhile(opened, cellKey('l2', 'pieces'), '7', '6'), writtenMeanwhile(null, cell, '7', '6'), writtenMeanwhile({ ...opened, mine: true }, cell, '7', '6')]).toEqual([false, false, false, false, false])
   })
 
+  it('knows one\'s own price when it comes home with another place: two prices typed at once are never "somebody else\'s"', () => {
+    const price = cellKey('l1', 'price:factory')
+    const waiting = waitingCells()
+    // 1280.5 goes; 1290.25 is typed over it before the answer; the line then says 1280.50.
+    waiting.goes(price, ['1270.25'])
+    waiting.goes(price, ['1270.25', '1280.5'])
+    expect(waiting.again(price, '1280.50', '1290.25')).toBe(false)
+    expect(waiting.again(price, '1300.50', '1290.25')).toBe(true)
+    // Both wrote the same price: nothing to ask.
+    expect(writtenMeanwhile({ cell: price, knows: ['1270.25'], mine: false }, price, '1280.50', '1280.5')).toBe(false)
+    // A code is no number.
+    expect(writtenMeanwhile({ cell: price, knows: ['7'], mine: false }, price, '007', '8')).toBe(true)
+  })
+
   it('opened again while one\'s own value is on its way: that value is no surprise, the next one is', () => {
     const waiting = waitingCells()
     expect(waiting.opens(cell, '5', 'going')).toMatchObject({ mine: true })

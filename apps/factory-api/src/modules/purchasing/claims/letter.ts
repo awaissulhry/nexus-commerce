@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { addressLine, legalFooter, legalLines, legalName, legalProblems } from '@nexus/factory-domain/documents/legal'
+import { addressLine, legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal, DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { identityAt } from '@nexus/factory-domain/parties/tax'
 import { claimLetter, letterFingerprintText, type ClaimLetterInput } from '@nexus/factory-domain/purchasing/claims/letter'
@@ -78,7 +78,7 @@ async function letterInputOf(db: Reader, claim: ClaimRow, company: CompanyLegal,
   return {
     language,
     date: today,
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     supplier: { name: party.legalName, address: address ? addressLine(address, language) : null, vatNumber: identity?.vatNumber ?? null },
     number: claim.number,
     kind: claim.kind as ClaimKind,

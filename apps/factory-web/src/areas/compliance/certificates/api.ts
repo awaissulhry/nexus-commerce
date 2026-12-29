@@ -1,3 +1,4 @@
+import { bothWords, readersOwn } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import { GATE_REASON_CODES } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { CERTIFICATE_STATUSES } from '@nexus/factory-domain/compliance/certificates/rules'
@@ -171,7 +172,7 @@ export const gateResultSchema = z.object({
   certificate: gateCertificate.nullable(),
   coverageId: z.string().nullable(),
   message: z.string().nullable(),
-  reasons: z.array(z.object({ code: gateReasonCode, message: z.string(), certificateId: z.string().optional(), point: z.string().optional() })),
+  reasons: z.array(z.object({ code: gateReasonCode, message: z.string(), words: bothWords.optional(), certificateId: z.string().optional(), point: z.string().optional() }).transform(readersOwn)),
 })
 export type GateResult = z.infer<typeof gateResultSchema>
 

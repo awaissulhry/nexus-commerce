@@ -31,7 +31,7 @@ export const notificationSchema = z.object({
   eventType: z.string(),
   record: z.object({ type: z.string(), id: z.string(), label: z.string() }),
   companyId: z.string().nullable(),
-  /** Where it opens on its record: `message:<id>`, `task:<id>`, `today:<row key>`, `approval:<id>`, `alert:<id>`. */
+  /** Where it opens on its record: `message:<id>`, `answer:<order>`, `task:<id>`, `today:<row key>`, `approval:<id>`, `alert:<id>`. */
   anchor: z.string().nullable(),
   messageKey: z.string(),
   /** Grained JSON: an amount is `{ $money: grain, value }`, present only while the reader holds its grain. */
@@ -239,6 +239,8 @@ export function openAddress(notification: Pick<Notification, 'anchor' | 'record'
   const place = record.type === 'Inquiry' && built.has('/sales/incoming') ? `/sales/incoming?open=${encodeURIComponent(record.id)}` : recordAddress(record, built)
   // A login of an organisation (first visit, a new link asked, a login now possible): its people, on its page.
   if (kind === 'people' && record.type === 'Party') return `${place}${place.includes('?') ? '&' : '?'}tab=people`
+  // What the supplier answered to our order: that tab of it.
+  if (kind === 'answer' && record.type === 'PurchaseOrder') return `${place}${place.includes('?') ? '&' : '?'}tab=answer`
   if (kind === 'message' && id) return `${place}${place.includes('?') ? '&' : '?'}message=${encodeURIComponent(id)}`
   return place
   // ── end B-TH-224 ──

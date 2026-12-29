@@ -14,6 +14,7 @@ import { userAgentOf } from '@nexus/factory-domain/links/evidence'
 import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions'
 import { COMMAND_SETTINGS, idempotencyKeyFrom, runCommand, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf, requireContext } from '../../core/context'
+import { saidTo } from '../../core/said-to'
 import type { Clock } from '../../core/time'
 import { portalSessionOf } from '../auth/portal/authenticator'
 import { officeAuthOf } from '../auth/sessions/office-auth'
@@ -568,6 +569,8 @@ async function portalRow(request: FastifyRequest, requestId: string): Promise<Pa
   return row
 }
 
+const READS_ONLY = { en: 'Your access lets you read this request, not answer it: ask your admin for the right to approve.', it: 'Il vostro accesso vi permette di leggere questa richiesta, non di rispondere: chiedete al vostro amministratore il permesso di approvare.' } as const
+
 /** GET /portal/approvals/:requestId. */
 export async function portalApproval(app: FastifyInstance, request: FastifyRequest, requestId: string) {
   const who = portalWho(request)
@@ -589,7 +592,7 @@ export async function portalApproval(app: FastifyInstance, request: FastifyReque
       ...page.may,
       answer: page.may.answer && mine,
       withChanges: page.may.withChanges && mine,
-      held: page.may.held ?? (!mayApprove ? 'Your access lets you read this request, not answer it: ask your admin for the right to approve.' : (named?.held ?? answerer ?? (held ? HOLD_REFUSALS.WAITS_ALREADY[who.locale] : null))),
+      held: page.may.held ?? (!mayApprove ? READS_ONLY[who.locale] : (named?.held ?? answerer ?? (held ? HOLD_REFUSALS.WAITS_ALREADY[who.locale] : null))),
     },
   }
 }
@@ -599,7 +602,7 @@ export async function answerInPortal(app: FastifyInstance, request: FastifyReque
   const who = portalWho(request)
   const row = await portalRow(request, requestId)
   if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.', 'Questa è solo un’anteprima del portale: non risponde per il cliente o il fornitore.')
-  if (!can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError('Your access lets you read this request, not answer it: ask your admin for the right to approve.', 'Il vostro accesso vi permette di leggere questa richiesta, non di rispondere: chiedete al vostro amministratore il permesso di approvare.')
+  if (!can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError(READS_ONLY.en, READS_ONLY.it)
   return answer(app, request, who, requestId, body, (work) => commandOn(app, request, { name: 'approvalsOut.answer', idempotencyKey: idempotencyKeyFrom(request), input: { requestId, ...body } }, work))
 }
 
@@ -683,7 +686,7 @@ export async function answerManyInPortal(
       } catch (error) {
         if (!isDomainError(error)) throw error
         const now = await request.withClient((client) => readPartner(client, row.id))
-        rows.push({ ...base, done: false, replayed: false, status: (now?.status ?? row.status) as ApprovalStatus, refusal: { code: error.code, message: error.message } })
+        rows.push({ ...base, done: false, replayed: false, status: (now?.status ?? row.status) as ApprovalStatus, refusal: { code: error.code, message: saidTo(error, who.locale) } })
         continue
       }
     }

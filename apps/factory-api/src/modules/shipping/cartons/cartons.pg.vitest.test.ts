@@ -413,7 +413,7 @@ describe('box labels (2026-12-22): rows, own rows, logos, the QR code, the value
     const companyB = await picture({ recordType: 'Company', recordId: A.companyB, companyId: A.companyB })
     for (const [template, fileId] of [[ids.otherTemplate, ids.brandLogo], [packingA.markTemplateIds.defaultA, ids.brandLogo], [ids.otherTemplate, pdf], [ids.otherTemplate, companyB], [ids.otherTemplate, newId()]]) {
       const error = await refused('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${template}`, { logos: [{ fileId }] }, 400)
-      expect(error.issues).toEqual([{ path: 'body/logos/0/fileId', message: expect.stringContaining(LOGO) }])
+      expect(error.issues).toMatchObject([{ path: 'body/logos/0/fileId', message: expect.stringContaining(LOGO) }])
     }
     // The database says it too, whoever writes.
     await expect(admin(`UPDATE "ShippingMarkTemplate" SET "logoFileId" = $1 WHERE id = $2`, [ids.brandLogo, ids.otherTemplate])).rejects.toThrow(/its company's own or its own customer's/)

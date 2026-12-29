@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useLiveChanges } from '../../../record-panels/live'
 import type { LiveChange } from '../../../record-panels/model'
 import type { BasketRead } from '../api'
+import { waitsAheadOf } from '../check/model'
 import { homeReadsAgainOn } from '../home/live'
 
 /**
@@ -11,7 +12,8 @@ import { homeReadsAgainOn } from '../home/live'
  * reads it without touching the phone. It reads again
  *   on the live changes the start page (../home/live.ts) and the board read again on, when they are about this basket (or do not say which);
  *   when the phone wakes, or its page comes to the front;
- *   every 30 seconds while a call or a question of the basket is open: a change this phone may not be told, or that got lost.
+ *   every 30 seconds while a call or a question of the basket is open, or its release waits for the office: a change this phone may not be
+ *   told, or that got lost.
  * Never under the person's hands: while they type, while an act is on its way or a window asks them something, it waits, and reads once
  * they are done. A renewing read is quiet: when it fails, the page stays as it is (BasketPage's `read`).
  */
@@ -42,6 +44,9 @@ export function callIsOpen(flags: BasketRead['flags'] | null | undefined): boole
   return waits(flags?.problem) || waits(flags?.ask)
 }
 
+/** A checked basket waits for a paper, a certificate or a label that the office gives: the page says so until it is there. */
+export const releaseWaits = (check: BasketRead['check']): boolean => (check?.standing ? check.standing.release === null && check.standing.waits.length > 0 : waitsAheadOf(check).length > 0)
+
 /** The person writes in a field (its words, or the keyboard under their thumbs, must not jump). */
 export function isTyping(active: Pick<HTMLElement, 'tagName' | 'isContentEditable'> | null | undefined): boolean {
   return Boolean(active) && (active!.tagName === 'TEXTAREA' || active!.tagName === 'INPUT' || active!.tagName === 'SELECT' || active!.isContentEditable === true)
@@ -64,8 +69,8 @@ export function renewGate(input: { readonly held: () => boolean; readonly read: 
   }
 }
 
-export function useRenew(input: { readonly enabled: boolean; readonly basket: RenewBasket | null; readonly callOpen: boolean; readonly held: boolean; readonly read: () => void }): void {
-  const { enabled, basket, callOpen, held } = input
+export function useRenew(input: { readonly enabled: boolean; readonly basket: RenewBasket | null; readonly waits: boolean; readonly held: boolean; readonly read: () => void }): void {
+  const { enabled, basket, waits, held } = input
   const latest = useRef(input)
   latest.current = input
   const gate = useRef(renewGate({ held: () => !latest.current.enabled || latest.current.held || document.visibilityState === 'hidden' || isTyping(document.activeElement as HTMLElement | null), read: () => latest.current.read() }))
@@ -102,10 +107,10 @@ export function useRenew(input: { readonly enabled: boolean; readonly basket: Re
   }, [enabled, soon])
 
   useEffect(() => {
-    if (!enabled || !callOpen) return
+    if (!enabled || !waits) return
     const every = window.setInterval(() => gate.current.ask(), CALL_OPEN_MS)
     return () => window.clearInterval(every)
-  }, [enabled, callOpen])
+  }, [enabled, waits])
 
   // The act went, the window closed: what waited is read now.
   useEffect(() => {

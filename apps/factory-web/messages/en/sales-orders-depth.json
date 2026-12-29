@@ -93,7 +93,7 @@
   },
   "wait": {
     "title": "Waiting for a yes",
-    "REQUEST_PENDING": "A request is open: the person who decides answers in Home › Approvals.",
+    "REQUEST_PENDING": "A request is open: the person who decides answers in Today › Approvals.",
     "NO_REQUEST": "Nobody has been asked yet: ask for a yes.",
     "CREDIT_HOLD": "The customer’s credit holds the order: Finance decides.",
     "MEASUREMENTS": "The factory review of a made-to-measure unit’s measures: the order goes on once they are confirmed.",
@@ -296,12 +296,15 @@
     "freeze": "Version {version} goes as it is; a later change of the order makes a new version.",
     "freezeNew": "A new version is made of the order as it is now, then sent.",
     "can": "Read the confirmation and answer on the order’s thread.",
+    "canMail": "Read the confirmation and answer by mail. The answer comes to the factory's mailbox, not into the app.",
     "check": {
       "confirmed": "The order is confirmed",
       "recipient": "It goes to {email}",
       "noRecipient": "The customer has no orders contact with an e-mail",
       "newVersion": "A new version will be made of the order as it is",
-      "upToDate": "Version {version} prints the order as it is"
+      "upToDate": "Version {version} prints the order as it is",
+      "letterhead": "The company's letterhead is not complete: address, codice fiscale, REA…",
+      "letterheadOpen": "Complete it"
     }
   },
   "tab": {

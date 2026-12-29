@@ -71,7 +71,7 @@ export const TABLE_QUALITY_SETTINGS: QualitySettingsStore = Object.freeze({
       : await tx.qualitySettings
           .create({ data: { id: row.id, companyId: row.companyId, crViEvidenceRule: row.crViEvidenceRule, createdAt: now, updatedAt: now, createdById: row.byId }, select: COLUMNS })
           .catch((error: unknown) => {
-            if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These quality settings were just saved by someone else: reload them.')
+            if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These quality settings were just saved by someone else: reload them.', 'Qualcun altro ha appena salvato queste impostazioni di qualità: ricaricale.')
             throw error
           })
     tools.audit({

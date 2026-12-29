@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { sizesToMake } from '@nexus/factory-domain/product/styles/to-measure'
 import type { GateCover } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { daysToExpiry } from '@nexus/factory-domain/compliance/certificates/rules'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { compositionOf } from '@nexus/factory-domain/compliance/labels/rules'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -133,7 +133,7 @@ type LabelRow = Prisma.LabelTemplateGetPayload<{ select: typeof LABEL_SELECT }>
 export function chosenRevision(revisions: readonly RevisionRow[], askedId: string | undefined): RevisionRow | null {
   if (askedId !== undefined) {
     const asked = revisions.find((revision) => revision.id === askedId)
-    if (!asked) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', message: 'Not a version of the style.' }])
+    if (!asked) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', ...inWords('Not a version of the style.', 'Non è una versione del modello.') }], 'La versione non è valida.')
     return asked
   }
   const newest = [...revisions].sort((a, b) => b.revision - a.revision)

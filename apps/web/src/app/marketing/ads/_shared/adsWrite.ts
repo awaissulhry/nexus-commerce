@@ -114,13 +114,13 @@ export function eachSummary(res: EachResult, noun: string): { tone: 'success' | 
 }
 
 /** What one add (keyword, target, product ad, ad group) did: on Amazon, saved in Nexus only, or not added. */
-export interface AddResult { added: boolean; savedOnly: boolean; reason: string | null }
+export interface AddResult { added: boolean; savedOnly: boolean; reason: string | null; /** A stop holds its place: it started at `nowCents`, and `bidCents` comes when the stop ends. */ kept?: { bidCents: number; nowCents: number } }
 
 /** An add's answer → whether Amazon holds it. 202 = saved in Nexus only (the campaign is not on Amazon yet). Pure. */
 export function readAdd(status: number, body: unknown): AddResult {
-  const b = (body ?? {}) as { ok?: unknown; error?: unknown; reason?: unknown; refusal?: unknown }
+  const b = (body ?? {}) as { ok?: unknown; error?: unknown; reason?: unknown; refusal?: unknown; keptForAfterStop?: { bidCents?: unknown; nowCents?: unknown } | null }, k = b.keptForAfterStop
   if (status === 202) return { added: false, savedOnly: true, reason: reasonText(said(b), status) }
-  if (status >= 200 && status < 300 && b.ok !== false && !b.error && !b.refusal) return { added: true, savedOnly: false, reason: null }
+  if (status >= 200 && status < 300 && b.ok !== false && !b.error && !b.refusal) return { added: true, savedOnly: false, reason: null, ...(typeof k?.bidCents === 'number' && typeof k.nowCents === 'number' ? { kept: { bidCents: k.bidCents, nowCents: k.nowCents } } : {}) }
   return { added: false, savedOnly: false, reason: reasonText(said(b), status) }
 }
 

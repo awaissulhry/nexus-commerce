@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { Decimal } from 'decimal.js'
 import { isToMeasureOnly } from '../../product/styles/to-measure'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
@@ -310,7 +311,7 @@ function coverReasons(cover: GateCover, request: GateRequest): GateReason[] {
     // It has no size to be covered in: the certificate says itself whether it covers what is made to measure.
     if (!cover.allowsMadeToMeasure) reasons.push({ code: 'made_to_measure_not_allowed', certificateId, message: `${named} does not cover made-to-measure units of style ${request.style.code}.`, it: `${namedIt} non copre i capi su misura del modello ${request.style.code}.` })
   } else if (!coveredSizes.includes(request.size)) {
-    reasons.push({ code: 'size_not_covered', certificateId, message: `${named} does not cover size ${sizeShown(request.size)} of style ${request.style.code} (it covers ${sizeShown(coveredSizes.join(', ')) || 'no size'}).` })
+    reasons.push({ code: 'size_not_covered', certificateId, ...inWords(`${named} does not cover size ${sizeShown(request.size)} of style ${request.style.code} (it covers ${sizeShown(coveredSizes.join(', ')) || 'no size'}).`, `${named} non copre la taglia ${sizeShown(request.size)} del modello ${request.style.code} (copre ${sizeShown(coveredSizes.join(', ')) || 'nessuna taglia'}).`) })
   }
   return reasons
 }
@@ -331,7 +332,7 @@ export function certificateGate(request: GateRequest): GateResult {
   const reasons: GateReason[] = []
   // A garment that is made already is asked for what its certificate covers; that its product is not marked says its own check (production/work-orders).
   if (isMadeToMeasure(request) && request.madeToMeasure !== null && !request.madeToMeasure.onlyMeasured && !style.mtmAllowed) {
-    reasons.push({ code: 'style_not_made_to_measure', message: `Style ${style.code} is not made to measure.` })
+    reasons.push({ code: 'style_not_made_to_measure', ...inWords(`Style ${style.code} is not made to measure.`, `Il modello ${style.code} non si fa su misura.`) })
   }
   if (request.covers.length === 0) {
     reasons.push({ code: 'no_certificate', message: `No certificate covers style ${style.code}: a category II or III PPE garment needs a valid EU type-examination certificate (Reg. (EU) 2016/425).`, it: `Nessun certificato copre il modello ${style.code}: un DPI di categoria II o III ha bisogno di un certificato di esame UE del tipo valido (Reg. (UE) 2016/425).` })

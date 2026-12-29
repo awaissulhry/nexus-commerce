@@ -39,6 +39,15 @@ interface KillChange { op: Op; lever: BrainLever; productId: string | null; mark
 
 const OVERRIDE_SELECT = { id: true, productId: true, marketplace: true, scope: true, campaignId: true, kind: true, key: true, ref: true, value: true, by: true, reason: true, createdAt: true, endedAt: true } as const
 
+/** What becomes of what the brain has in force on a lever at the moment of the stop, said before a person approves it. */
+const STAYS: Partial<Record<BrainLever, string>> = {
+  bids: 'What it had lowered itself still comes back, to the bid from before, when the reason is over (the stock is back, the low hour ends). ',
+  placements: 'The places that it had set to 0 % still come back to the percent from before, when the reason is over. ',
+  biddingStrategy: 'A campaign that a stop has on "down only" now stays on "down only" until a person changes it or the lever starts again. ',
+  budgets: 'Every budget stays as it is now, also one that it had raised or lowered for the day. ',
+  state: 'A campaign that it has paused stays paused until a person enables it or the lever starts again. ',
+}
+
 /** The enrolled products a kill of this target reaches, each with the lever's level there (what ending it gives back). */
 async function reached(t: { lever: BrainLever; productId: string | null; market: string | null }): Promise<Array<{ productId: string; market: string; level: string }>> {
   const enrollments = await prisma.adsBrainEnrollment.findMany({
@@ -71,7 +80,7 @@ async function preview(args: Record<string, unknown>): Promise<ToolResult> {
   const where = productId ? `${name ? `"${name}" (${productId})` : `product ${productId}`} in ${t.market}` : killScopeWords(target)
   const acting = products.filter((p) => p.level === 'AUTO' || p.level === 'PROPOSE')
   const effect = op === 'kill'
-    ? `Stops the ${t.lever} lever of the ads brain for ${where}${standing ? ` (it replaces the kill set by ${standing.by} on ${standing.at.slice(0, 10)})` : ''}: the brain writes and asks nothing on it — each lever's run holds and names this kill — and Amazon's write gate refuses the brain's own actor on it, a lowering by the brain included. `
+    ? `Stops the ${t.lever} lever of the ads brain for ${where}${standing ? ` (it replaces the kill set by ${standing.by} on ${standing.at.slice(0, 10)})` : ''}: the brain writes and asks nothing on it — each lever's run holds and names this kill — and Amazon's write gate refuses the brain's own actor on it, a lowering by the brain included. ${STAYS[t.lever] ?? ''}`
       + `${products.length ? `It reaches ${products.length} enrolled product${products.length === 1 ? '' : 's'}${acting.length ? `, ${acting.length} of them with the lever at PROPOSE or AUTO now` : ''}. ` : 'No enrolled product is reached now; the kill holds whatever is enrolled later in its scope. '}`
       + 'The brain\'s other levers, a person\'s own edits, the safety checks and every other engine are as before. Nothing is sent to Amazon by the switch itself.'
     : `Ends the kill switch on the ${t.lever} lever for ${where} (set by ${standing!.by} on ${standing!.at.slice(0, 10)}: "${standing!.reason}"): the brain writes that lever again as its level says`
@@ -107,7 +116,7 @@ const setBrainKillSwitch: AgentTool = {
     + 'state, budgets, portfolioCap, negatives, harvest, structure, biddingStrategy, offAmazon) for one product in one market '
     + '(productId and market), or for every product (leave productId out; with market, in that market; without, in every market) — at '
     + 'once. The brain then writes and asks nothing on that lever (each lever\'s run holds and names the kill) and Amazon\'s write gate '
-    + 'refuses the brain\'s own writer on it, a lowering by the brain included; the brain\'s other levers, a person\'s own edits, the '
+    + 'refuses the brain\'s own writer on it, a lowering by the brain included; what it had lowered itself on bids and placements still comes back when the reason is over; the brain\'s other levers, a person\'s own edits, the '
     + 'safety checks and every other engine are as before. Say why (why): it is kept with who and when, and shown in the ads-brain map. '
     + 'op end: the kill ends and the brain writes that lever again as its level says — a big door, a person\'s normal '
     + 'approval (as a kill itself is). Nothing is sent to Amazon by the switch itself. '

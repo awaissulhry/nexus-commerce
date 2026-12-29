@@ -5,6 +5,7 @@ import type { PortalBand, PortalBandAction, PortalBandChips, PortalBandPicture }
 import type { ProductionHealth, ProductionOrder } from '../production/api'
 import { healthInputOf } from '../production/model'
 import { shares, type ProductionShareLevel } from '@nexus/factory-domain/production-brand/levels'
+import { isLate } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import type { OrderRecord } from './api'
 import { customerStatusTone, lifeOfStatus } from '../../../lib/order-cells/model' // pp-w1 (L4); owb-po5.1: the nine life words
 import { countedLinesOf, depositsDueNow, recordHref, shownLinesOf, type RecordTab } from './model'
@@ -47,6 +48,8 @@ export interface OrderBandFacts {
   ask: { held: string | null }
   /** pp-w1 (w1.2): the order's production read for the health and urgency chips (`bandProductionOf`); null / absent: no chip. */
   production?: BandProduction | null
+  /** The day the promise is held against (YYYY-MM-DD); absent: only the production's own word says late. */
+  today?: string
 }
 
 /** pp-w1 (w1.2): the only part of the order's production read the band draws: its two chips, and the board's word for its stage. */
@@ -80,10 +83,17 @@ export function bandHealthOf(health: ProductionHealth | null): NonNullable<Porta
  * Late. No "At risk", no "Urgent", no "Made from" (the prototype draws none of them; lead decision: the prototype decides). A
  * delivered or cancelled order is never late (pp-fx4, W-20).
  */
-export function bandChipsOf(facts: Pick<OrderBandFacts, 'production'>, status: OrderRecord['order']['status'] | null = null): PortalBandChips | null {
-  const done = status === 'DELIVERED' || status === 'CANCELLED'
-  const health = done ? null : bandHealthOf(facts.production?.health ?? null)
-  return health && health.computed === 'LATE' ? { health: { computed: 'LATE', raised: null } } : null
+export function bandChipsOf(facts: Pick<OrderBandFacts, 'production' | 'today'>, status: OrderRecord['order']['status'] | null = null, promiseDate: string | null = null): PortalBandChips | null {
+  return orderLate({ status, promiseDate }, facts.production?.health ?? null, facts.today) ? { health: { computed: 'LATE', raised: null } } : null
+}
+
+/**
+ * Whether the order is late for its customer: as the production says it, where they may read that, and as the list and Home say it to everybody:
+ * its promise passed and pieces are still to ship. A delivered or cancelled order never is.
+ */
+export function orderLate(order: { readonly status: OrderRecord['order']['status'] | null; readonly promiseDate: string | null }, health: ProductionHealth | null, today: string | undefined): boolean {
+  if (order.status === 'DELIVERED' || order.status === 'CANCELLED') return false
+  return bandHealthOf(health)?.computed === 'LATE' || (today !== undefined && isLate(order.status, order.promiseDate, today))
 }
 
 /**
@@ -168,7 +178,7 @@ export function orderBandOf(input: {
     ...(left && input.onWrong ? [{ id: 'wrong', label: t('band.wrong'), size: 'lg' as const, phone: order.status === 'DELIVERED' && input.onAgain ? ('none' as const) : ('band' as const), icon: icon(TriangleAlert), heldReason: facts.ask.held, onClick: input.onWrong }] : []),
     ...(order.status === 'DELIVERED' && input.onAgain ? [{ id: 'again', label: t('band.again'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: icon(RefreshCw), heldReason: facts.ask.held, onClick: input.onAgain }] : []),
   ]
-  const chips = bandChipsOf(facts, order.status)
+  const chips = bandChipsOf(facts, order.status, order.promiseDate)
   // ---- B-TH-275 (P-CUS-ORD.band; plan §0.5, B-TH-303): "Your order 12" — the customer's own number, never the office's SO- series;
   // their PO first in the band's references. The conversation docks beside the body (no Messages tab, no Ask modal).
   const name = orderNameOf(order, locale, t)

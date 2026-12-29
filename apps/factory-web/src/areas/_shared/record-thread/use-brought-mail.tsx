@@ -1,0 +1,176 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { z } from 'zod'
+import { SKIP_REASONS } from '@nexus/factory-domain/email-in/rules'
+import { BROUGHT_MAIL_ASKS, BROUGHT_MAIL_WORDS } from '@nexus/factory-domain/threads/brought-mail'
+import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import { isApiError, issuePath } from '../../../lib/api/errors'
+import { chatPanelApiOf } from '../../../lib/chat-panel/api'
+import { useLocale } from '../../../lib/i18n/provider'
+import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { readsLists } from '../../../lib/i18n/program-lists'
+import { afterNo, asksWhen, asksWho, BROUGHT_MAIL_NS, changed, emptyWork, heldBy, notKept, tooLarge, withWriters, type BroughtWork, type MailLook, type MailSaid, type Writer } from '../../../lib/record-thread/brought-mail/model'
+import { BroughtMailWindow } from '../../../lib/record-thread/brought-mail/view/BroughtMailWindow'
+import { useUndo } from '../../../lib/undo/use-undo'
+
+readsLists(BROUGHT_MAIL_NS)
+
+/**
+ * "They wrote a mail…" on a record's chat (lib/record-thread/brought-mail): the window, the reading of a dropped mail and the one press that puts it in,
+ * with the app's one Undo. What was pasted and not put in stays when the window is closed, until the page is left.
+ */
+
+const enc = encodeURIComponent
+const leftOut = z.array(z.object({ name: z.string(), reason: z.enum(SKIP_REASONS) }))
+const lookSchema = z.object({
+  from: z.object({ address: z.string(), name: z.string().nullable() }),
+  contactId: z.string().nullable(),
+  at: z.string().nullable(),
+  body: z.string(),
+  cut: z.boolean(),
+  files: z.array(z.object({ name: z.string(), sizeBytes: z.number() })),
+  leftOut,
+  asks: z.array(z.enum(BROUGHT_MAIL_ASKS)),
+})
+const putSchema = z.object({ messageId: z.string(), leftOut, subject: z.string().nullable(), text: z.string() })
+const partySchema = z.object({ party: z.object({ contacts: z.array(z.object({ id: z.string(), name: z.string(), status: z.string() }).passthrough()).default([]) }).passthrough() })
+
+type RecordKey = { readonly type: string; readonly id: string }
+const mailsOf = (record: RecordKey): string => `/threads/${enc(record.type)}/${enc(record.id)}/mails`
+
+const lookAtMail = (api: ApiClient, record: RecordKey, file: File): Promise<MailLook> => api.post(`${mailsOf(record)}/read`, { file, reread: true, schema: lookSchema })
+const writersOf = async (api: ApiClient, partyId: string): Promise<Writer[]> =>
+  (await api.get(`/parties/${enc(partyId)}`, { schema: partySchema })).party.contacts.flatMap((contact) => (contact.status === 'ACTIVE' ? [{ id: contact.id, name: contact.name }] : []))
+
+/** The mail goes as its file, or as pasted words; who and when only where the mail does not say it. */
+function putMail(api: ApiClient, record: RecordKey, work: BroughtWork, file: File | null): Promise<z.infer<typeof putSchema>> {
+  const idempotencyKey = newIdempotencyKey()
+  if (file) {
+    const query = { ...(asksWho(work) ? { contactId: work.contactId } : {}), ...(asksWhen(work) ? { at: work.at } : {}), ...(work.sure ? { sure: true } : {}) }
+    return api.post(`${mailsOf(record)}/file`, { file, query, idempotencyKey, schema: putSchema })
+  }
+  return api.post(mailsOf(record), { body: { text: work.text, contactId: work.contactId, at: work.at, ...(work.sure ? { sure: true } : {}) }, idempotencyKey, schema: putSchema })
+}
+
+const codesOf = (error: unknown): string[] => (isApiError(error) ? error.issues.map(issuePath).flatMap((path) => (path.startsWith('refusal/') ? [path.slice('refusal/'.length)] : [])) : [])
+/** The server's own words for its no; null: it was no answer to the mail (the line, a fault). */
+const saidOf = (error: unknown): string | null => (isApiError(error) && (error.kind === 'conflict' || error.kind === 'forbidden') ? error.message : null)
+
+export interface BroughtMail {
+  /** Opens the window; with a file it reads that mail at once. */
+  readonly open: (file?: File) => void
+  readonly window: ReactNode
+}
+
+export function useBroughtMail({ api, record, party, partyHref, onDone, onPutIn }: { readonly api: ApiClient; readonly record: RecordKey; readonly party: { readonly id: string; readonly name: string } | null; readonly partyHref: string | null; readonly onDone: () => void; /** It went in: the page takes what the mail says; what comes back takes that away again (Undo). */ readonly onPutIn?: (mail: MailSaid) => () => void }): BroughtMail {
+  const locale = useLocale()
+  const it = locale === 'it' ? 'it' : 'en'
+  const t = useMemo(() => createTranslator(locale, messagesFor(locale, [BROUGHT_MAIL_NS])[BROUGHT_MAIL_NS] ?? {}), [locale])
+  const { doneWithUndo } = useUndo()
+  const [shown, setShown] = useState<{ readonly now: string } | null>(null)
+  const [work, setWork] = useState<BroughtWork | null>(null)
+  const [writers, setWriters] = useState<Writer[] | null | undefined>(undefined)
+  const [busy, setBusy] = useState(false)
+  const file = useRef<File | null>(null)
+  const partyId = party?.id ?? null
+  // Another record's chat: nothing typed for the one before goes there.
+  useEffect(() => {
+    file.current = null
+    setWork(null)
+    setShown(null)
+    setWriters(undefined)
+  }, [record.type, record.id, partyId])
+
+  useEffect(() => {
+    if (!shown || !partyId || writers !== undefined) return
+    let gone = false
+    writersOf(api, partyId).then(
+      (found) => {
+        if (gone) return
+        setWriters(found)
+        setWork((now) => now && withWriters(now, found))
+      },
+      () => !gone && setWriters(null),
+    )
+    return () => void (gone = true)
+  }, [api, shown, partyId, writers])
+
+  const read = useCallback(
+    async (mail: File) => {
+      file.current = mail
+      const put = (next: BroughtWork['file'], asks: BroughtWork['asks'] = []) => file.current === mail && setWork((now) => now && { ...now, file: next, asks, sure: false, said: null })
+      if (tooLarge(mail)) return void put({ state: 'refused', name: mail.name, why: BROUGHT_MAIL_WORDS.TOO_BIG[it] })
+      put({ state: 'reading', name: mail.name })
+      try {
+        const look = await lookAtMail(api, record, mail)
+        put({ state: 'read', name: mail.name, look }, look.asks)
+      } catch (error) {
+        put({ state: 'refused', name: mail.name, why: saidOf(error) })
+      }
+    },
+    [api, record, it],
+  )
+
+  const open = useCallback(
+    (mail?: File) => {
+      const now = new Date().toISOString()
+      setShown({ now })
+      setWork((kept) => (kept ? { ...kept, said: null } : emptyWork(now, writers ?? [])))
+      if (mail) void read(mail)
+    },
+    [read, writers],
+  )
+
+  async function put(): Promise<void> {
+    if (!work || busy || heldBy(work, new Date())) return
+    setBusy(true)
+    try {
+      const { messageId, leftOut: out, ...said } = await putMail(api, record, work, file.current)
+      const without = notKept({ leftOut: out })
+      const takeBack = onPutIn?.(said)
+      file.current = null
+      setWork(null)
+      setShown(null)
+      onDone()
+      doneWithUndo({
+        message: without.length > 0 ? t('doneWithout', { count: without.length, files: without.map((part) => part.name).join(', ') }) : t('done'),
+        undo: async () => {
+          await chatPanelApiOf(api, 'office').deleteMessage(messageId, 'EVERYONE')
+          takeBack?.()
+        },
+        undone: t('undone'),
+        onAnswer: onDone,
+      })
+    } catch (error) {
+      setWork((now) => now && afterNo(now, codesOf(error), saidOf(error) ?? t('failed')))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const window = useMemo(() => (shown && work && party ? { shown, work, party } : null), [shown, work, party])
+  return {
+    open,
+    window: window && (
+      <BroughtMailWindow
+        work={window.work}
+        party={window.party.name}
+        writers={writers === undefined ? [] : writers}
+        partyHref={partyHref}
+        busy={busy}
+        now={window.shown.now}
+        onChange={(by) => setWork((now) => now && changed(now, by))}
+        onSure={(sure) => setWork((now) => now && { ...now, sure })}
+        onFile={(mail) => void read(mail)}
+        onAgain={() => file.current && void read(file.current)}
+        onNoFile={() => {
+          file.current = null
+          setWork((now) => now && { ...now, file: null, asks: [], sure: false, said: null })
+        }}
+        onPut={() => void put()}
+        onClose={() => setShown(null)}
+      />
+    ),
+  }
+}

@@ -5,13 +5,14 @@ import { Radio, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useMailNow } from '../../../../../lib/mail-now/context'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { DocumentSendView } from '../../../../_shared/document-send/view/DocumentSendView'
 import type { Order } from '../../api'
 import { dayInstant } from '../../model'
 import { Frame } from '../../record/view/Dialogs'
 import { PRIORITY_LEVELS, type PriorityLevel } from '../api'
-import { confirmationHref, NAMESPACE, urgentReasonProblem, URGENT_REASON_MAX, withdrawWarningsInWords } from '../model'
+import { confirmationChecks, confirmationHref, NAMESPACE, urgentReasonProblem, URGENT_REASON_MAX, withdrawWarningsInWords } from '../model'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
 import type { OrderDepthActions, OrderDepthModel } from '../use-order-depth'
 import { ASK_DAYS } from '../../record/revised-order-ask' // F-OC-203: the ask's own answer-by
@@ -244,8 +245,10 @@ function SendDialog({ order, model, actions, prefix }: { order: Order; model: Or
   if (dialog?.kind !== 'send') return null
   const newest = confirmation?.versions[0] ?? null
   const recipient = send?.recipient
-  const waiting = order.status === 'PENDING_APPROVAL' || order.status === 'CANCELLED'
+  const mail = useMailNow()
   const outdated = !newest || confirmation?.upToDate === false
+  // Without it no paper is made: said before the press, with the way to it.
+  const noLetterhead = confirmation?.letterheadMissing === true
   return (
     <DocumentSendView
       open
@@ -256,20 +259,16 @@ function SendDialog({ order, model, actions, prefix }: { order: Order; model: Or
         language: order.language === 'en' ? 'en' : 'it', // F-OC-203 (L9): the order's language, the one the PDF is made in
         how: { kind: 'pdfOnly' },
         freezeNote: outdated ? d('send.freezeNew') : d('send.freeze', { version: newest?.version ?? 1 }),
-        recipientCan: [d('send.can')],
+        recipientCan: [d(mail?.ownMailbox ? 'send.canMail' : 'send.can')],
         fields: { cc: dialog.cc, subject: dialog.subject, message: dialog.message },
         checks:
           recipient === undefined
             ? { status: 'loading' }
             : {
                 status: 'ready',
-                items: [
-                  { id: 'confirmed', state: waiting ? 'blocks' : 'passes', label: waiting ? d(order.status === 'CANCELLED' ? 'held.confirmationCancelled' : 'held.confirmationWaiting') : d('send.check.confirmed') },
-                  { id: 'recipient', state: recipient ? 'passes' : 'blocks', label: recipient ? d('send.check.recipient', { email: recipient.email }) : d('send.check.noRecipient') },
-                  { id: 'version', state: outdated ? 'warning' : 'passes', label: outdated ? d('send.check.newVersion') : d('send.check.upToDate', { version: newest?.version ?? 1 }) },
-                ],
+                items: confirmationChecks({ status: order.status, confirmation, recipient, companyHref: `${prefix}/admin/companies/${order.companyId}` }, d),
               },
-        preview: { src: send?.pdf ?? null, openHref: confirmationHref(prefix, order.id), problem: null, fileName: `${order.number}-confirmation.pdf` },
+        preview: { src: send?.pdf ?? null, openHref: noLetterhead ? null : confirmationHref(prefix, order.id), problem: noLetterhead ? d('send.check.letterhead') : null, fileName: `${order.number}-confirmation.pdf` },
         sending: model.busy,
         problem: model.problem ? d(model.problem.key, model.problem.params) : null,
         result: send?.result ? { delivery: 'sent', to: send.result.to, at: send.result.at, linkUntil: null } : null,

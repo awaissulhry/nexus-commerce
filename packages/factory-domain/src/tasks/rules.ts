@@ -208,7 +208,7 @@ export const BATCH_SKIPS = ['NOT_FOUND', 'MAY_NOT', 'NO_SUPERVISOR', 'CANNOT_OPE
 export type BatchSkip = (typeof BATCH_SKIPS)[number]
 
 export const BATCH_SKIP_WORDS: Readonly<Record<BatchSkip, { readonly it: string; readonly en: string }>> = Object.freeze({
-  NOT_FOUND: { it: 'Record non trovato.', en: 'Record not found.' },
+  NOT_FOUND: { it: 'Non si trova.', en: 'Record not found.' },
   MAY_NOT: { it: 'Non puoi creare attività su questo record.', en: 'You may not make tasks on this record.' },
   NO_SUPERVISOR: { it: 'Questo record non ha un supervisore di produzione: scegli una persona.', en: 'This record has no production supervisor: pick a person.' },
   CANNOT_OPEN: { it: '{name} non può aprirlo.', en: '{name} cannot open it.' },

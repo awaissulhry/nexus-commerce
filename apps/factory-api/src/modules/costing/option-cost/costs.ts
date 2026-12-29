@@ -54,7 +54,7 @@ async function revisionOf(db: Parameters<typeof findRevision>[0], styleId: strin
   const released = await db.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true }, orderBy: { revision: 'desc' } })
   const draft = released ? null : await db.styleRevision.findFirst({ where: { styleId, status: 'DRAFT' }, select: { id: true }, orderBy: { revision: 'desc' } })
   const id = released?.id ?? draft?.id
-  if (!id) throw new NotFoundError('The style has no revision to cost.')
+  if (!id) throw new NotFoundError('The style has no version to cost.')
   return findRevision(db, styleId, id)
 }
 

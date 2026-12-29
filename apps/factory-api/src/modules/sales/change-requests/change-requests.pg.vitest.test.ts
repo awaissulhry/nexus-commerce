@@ -281,7 +281,7 @@ describe('a change asked, seen in Approvals and accepted as an amendment (SAL-07
     const [shown] = (await officeRecord(office(), request.id, h.clock.now())).request.newAddresses
     expect(shown).toEqual({ id: address.id, version: 1, words: 'Seed waiting dock, Via Esempio 7, 40100 Bologna BO, IT' })
     const unread = await thrown(acceptRequest(office(), request.id, { version: 1 }, undefined, h.clock))
-    expect(unread.issues).toEqual([{ path: `address/${address.id}/1`, message: shown!.words }])
+    expect(unread.issues).toMatchObject([{ path: `address/${address.id}/1`, message: shown!.words }])
     expect(await one('SELECT "approvalStatus"::text AS approval FROM "PartyAddress" WHERE id = $1', [address.id])).toEqual({ approval: 'WAITING' })
     const accepted = await acceptRequest(office(), request.id, { version: 1, addressesRead: [{ id: address.id, version: 1 }], answer: 'Done: the new date holds.' }, undefined, h.clock)
     expect(accepted.request).toMatchObject({ status: 'ACCEPTED', answer: 'Done: the new date holds.', answeredBy: 'Otto Office', amendment: { revision: 1 }, mayAnswer: false })

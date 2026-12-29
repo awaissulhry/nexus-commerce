@@ -6,7 +6,7 @@ vi.mock('../../../db.js', () => ({ default: {} }))
 import { digestWeek } from '../ads-weekly-digest.service.js'
 import { spanOf } from '../../../routes/advertising-today.routes.js'
 import { strongest, troubleOf } from './helpers.js'
-import { fits, goalOf, headOf, inPlaces, makerOf, onlyChanges, romeDay, sortedLog, wentOf, wholeFrom, withHelp, type LogLine, type LogQuery } from './log.js'
+import { amazonLine, fits, goalOf, headOf, inPlaces, makerOf, onlyChanges, romeDay, sortedLog, wentOf, wholeFrom, withHelp, type LogLine, type LogQuery } from './log.js'
 import { movesOf } from './weeks.js'
 
 const job = { source: 'automation', origin: { kind: 'job', id: null, name: null } } as never, rule = { source: 'automation', origin: { kind: 'rule', id: 'r1', name: 'Too dear' } } as never
@@ -24,6 +24,12 @@ describe('who did it', () => {
     expect(makerOf('automation:r1', rule, 'rule')).toBe('rule')
     expect(['automation:rank-defend-s1', 'automation:budget-schedule-b1', 'automation:budget-pacing', 'automation:autopilot-x', 'automation:anything'].map((a) => makerOf(a, job, 'engine'))).toEqual(['plan', 'schedule', 'budget', 'goal', 'engine'])
     expect([makerOf('automation:bid-brain', job, 'brain'), makerOf(null, job, 'claude'), makerOf(null, job, 'shop')]).toEqual(['brain', 'claude', 'shop'])
+  })
+})
+describe('whose line it is', () => {
+  it('🔴 the tax switch of eBay stands in the log of Amazon, and its line belongs to eBay', () => {
+    const of = (id: string) => amazonLine({ source: 'operator', origin: { kind: 'operator' }, actor: 'user:1', entity: { type: 'TAX_SWITCH', id, name: null }, field: 'set_tax_out', marketplace: null, delivery: null } as never, { id: 'a:1', at: '2026-03-10T09:00:00Z', who: { kind: 'person', name: null }, what: 'limit', about: 'the switch', campaign: null, unit: 'word', before: null, after: null, shop: 'nexus', back: { can: 'no', why: '' }, count: 1 } as never, 'Ada', null, null)
+    expect([of('EBAY').channel, of('AMAZON').channel, of('EBAY').went]).toEqual(['ebay', 'amazon', 'nexus'])
   })
 })
 describe('what became of it', () => {

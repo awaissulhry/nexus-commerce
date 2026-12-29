@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { MoreHorizontal, PauseCircle, Plus, Printer, Rocket, Search, Zap } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, ProgressBar } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { useCardList } from '@nexus/ui/grid/card-list/index'
+import { useListAsCards } from '#table-or-cards'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -476,7 +476,7 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
   const groups = useCustomerGroups(model, actions, terms, names)
 
   // The page's own presses. On a phone they stand in the list's first line, beside its search (Release with what sorts and groups).
-  const phone = useCardList()
+  const phone = useListAsCards()
   const release = (
     <Button size="sm" heldReason={releaseWaitWords} onClick={() => actions?.onReleaseMany?.(picked.map((row) => row.id))}>
       <Rocket size={14} aria-hidden /> {picked.length > 0 ? t('bulk.release', { count: picked.length }) : ts('release.open')}

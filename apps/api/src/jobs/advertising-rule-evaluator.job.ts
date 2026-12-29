@@ -2224,6 +2224,10 @@ export async function simulateOneRule(ruleId: string): Promise<{
 export async function runAdvertisingRuleEvaluatorCron(): Promise<void> {
   try {
     await recordCronRun('advertising-rule-evaluator', async () => {
+      // A tax rate that a person changed: what a sale leaves for ads follows it before the rules look. When it fails, the rate of
+      // before goes on counting, and the next tick tries again.
+      const { followTaxRates } = await import('../services/advertising/tax-switch.service.js')
+      await followTaxRates().catch((err: unknown) => logger.error('advertising-rule-evaluator cron: a changed tax rate was not taken over', { error: err instanceof Error ? err.message : String(err) }))
       const summary = await runAdvertisingRuleEvaluatorOnce()
       logger.info('advertising-rule-evaluator cron: completed', { summary })
       return lastSummary ?? 'no-summary'

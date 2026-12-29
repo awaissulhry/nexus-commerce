@@ -4,7 +4,8 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Clock, ShoppingBag, X } from 'lucide-react'
 import { Pill } from '@nexus/ui/primitives'
 import { EmptyState } from '@nexus/ui/components'
-import { GridSheet, LoadedRowsSelectionHeader, gridGeometry, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@nexus/ui/grid'
+import { GridSheet, gridGeometry, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader } from '../../../../lib/i18n/grid-parts'
 import { FitGrid } from '../../../../lib/grid-fit/FitGrid'
 import { onOwnControl } from '../../../../list-frame/model'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -16,6 +17,7 @@ import { fixedDepartments, type Department } from '../../../../lib/department/mo
 import type { OrdersSheetOrder, OrdersSheetProps } from '../../../../lib/orders-sheet/model'
 import { isPhoneRoom, pickable, SHEET_NS, targetOf, type SheetRow } from '../../../../lib/orders-sheet/rows'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
+import { useCardsUntilTable } from '#table-or-cards'
 import { DeptDots } from '../../../../lib/orders-sheet/view/DeptDots'
 import { SheetCards } from '../../../../lib/orders-sheet/view/SheetCards'
 import { dayWords, OrderPictureButton, SubjectLine, UnreadDot, WhereChip } from '../../../../lib/orders-sheet/view/SheetCells'
@@ -104,7 +106,8 @@ function List(props: PortalListViewProps) {
   const lists = useT('lists')
   const log = useChangeLogWords()
   const locale = useLocale()
-  const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
+  const { ref, value: narrow } = useRoomWidth(isPhoneRoom, false)
+  const phone = useCardsUntilTable(narrow)
   const apiRef = useRef<GridApi<ListItem> | null>(null)
   const [selected, setSelected] = useState<readonly string[]>([])
   const propsRef = useRef(props)

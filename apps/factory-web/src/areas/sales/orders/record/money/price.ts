@@ -145,7 +145,7 @@ export function priceCheckOf(input: { readonly check: PriceCheck; readonly order
     if (from) answer.push(from)
   } else if (state === 'partial') {
     tags.push({ word: word('moneyTab.price.tag.partial'), tone: 'neutral' })
-    answer.push(word('priceCheck.card.missing', { params: { missing: total.priceMissingLines, lines: check.lines.length } }))
+    answer.push(word('priceCheck.card.missing', { params: { count: total.priceMissingLines, lines: check.lines.length } }))
     if (total.priceNotEqualLines > 0) answer.push(word('moneyTab.price.answer.differ', { params: { count: total.priceNotEqualLines } }))
   } else {
     tags.push({ word: word('moneyTab.price.tag.notEqual'), tone: 'warning' })

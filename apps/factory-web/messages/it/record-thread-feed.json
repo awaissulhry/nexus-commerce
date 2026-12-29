@@ -48,6 +48,8 @@
       "uploaded_one": "{who} ha aggiunto {count} file",
       "uploaded_other": "{who} ha aggiunto {count} file",
       "setStageByHand_one": "{who} ha impostato la fase a mano {count} volta",
+      "sameFromTaxOffice_one": "{who} ha ricevuto {count} volta la stessa fattura dall’Agenzia delle Entrate",
+      "sameFromTaxOffice_other": "{who} ha ricevuto {count} volte la stessa fattura dall’Agenzia delle Entrate",
       "setStageByHand_other": "{who} ha impostato la fase a mano {count} volte",
       "clearedStageByHand_one": "{who} ha tolto la fase impostata a mano {count} volta",
       "clearedStageByHand_other": "{who} ha tolto la fase impostata a mano {count} volte",
@@ -98,6 +100,7 @@
     "cancelled": "lo ha annullato",
     "changed": "ha modificato il record",
     "setStageByHand": "ha impostato la fase a mano",
+    "sameFromTaxOffice": "ha ricevuto dall’Agenzia delle Entrate la stessa fattura: dice lo stesso",
     "clearedStageByHand": "ha tolto la fase impostata a mano",
     "stageByHandEnded": "ha chiuso la fase impostata a mano: si vede di nuovo la fase del reparto"
   },

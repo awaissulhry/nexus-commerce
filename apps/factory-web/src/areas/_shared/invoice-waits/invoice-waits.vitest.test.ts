@@ -43,8 +43,9 @@ describe('a paid deposit whose invoice waits', () => {
     expect(draw({ ...WAIT, problems: address }, 'it')).toContain('Manca la sede legale')
   })
   it('a closed month is no missing thing: a person makes it', () => {
-    const html = draw({ ...WAIT, byItself: false, daysLeft: -2, problems: [{ code: 'issueDate', path: 'issueDate', message: '' }] })
-    expect(html).toContain('The month is closed')
+    const closed = { ...WAIT, byItself: false, daysLeft: -2, problems: [{ code: 'SOFT_LOCKED', path: 'period/SOFT_LOCKED', message: '' }, { code: 'issueDate', path: 'issueDate', message: '' }] }
+    const html = draw(closed)
+    expect(html).toContain('The month was closed that day')
     expect(html).toContain('Make the invoice')
     expect(html).toContain('Tell your adviser')
   })

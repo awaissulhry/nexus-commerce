@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
@@ -31,7 +32,7 @@ import type { Reader } from '../orders/store'
 /** The price grain as the permission can() reads (money.price): every route of the module asks it over the order. */
 export const PRICE_PERMISSION = grainPermission('price') as Permission
 /** The refusal to a person without the price grain (the web says `orders.json money.noPrice`). */
-export const NOT_A_PRICE_HOLDER = 'Shown to people who see prices.'
+export const NOT_A_PRICE_HOLDER = saidAlways('Shown to people who see prices.', 'Lo vede chi vede i prezzi.')
 
 /** The audit record type of the customer's prices (B-CP-025 hides it from people without the price grain). */
 export const BRAND_PRICE_RECORD = 'OrderBrandPrice' as const

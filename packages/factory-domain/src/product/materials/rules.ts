@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, UNIT_PRICE } from '../../core/money'
 import { LOCALES, type Locale } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
@@ -49,6 +49,7 @@ export const CR6_LEGAL_LIMIT_MG_KG = '3'
 /** Our article code: upper-case letters and digits, with . _ - / inside; 1 to 40 characters. */
 export const MATERIAL_CODE = /^[A-Z0-9](?:[A-Z0-9._/-]{0,38}[A-Z0-9])?$/
 export const MATERIAL_CODE_RULE = '1 to 40 capital letters or digits, with . _ - / inside'
+export const MATERIAL_CODE_RULE_IT = 'da 1 a 40 lettere maiuscole o cifre, anche con . _ - / in mezzo'
 
 /** A code as typed, trimmed and upper-cased. */
 export const normaliseCode = (value: string): string => value.trim().toUpperCase()
@@ -128,53 +129,56 @@ export function kindDefaults(kind: ItemKind): Pick<MaterialFields, 'sourcing' | 
 const D = Decimal.clone({ precision: 40, rounding: Decimal.ROUND_HALF_UP })
 const PLAIN = /^\d+(?:\.\d+)?$/
 
+/** What is wrong, in both languages. */
+type Said = ReturnType<typeof inWords>
+
 /** A positive decimal string of Decimal(precision, scale) above 0, or what is wrong with it. */
-function positiveProblem(value: string, precision: number, scale: number): string | null {
-  if (!PLAIN.test(value) || !fitsDecimal(value, precision, scale)) return `Expected a number above 0 with at most ${precision - scale} digits and ${scale} decimals.`
-  if (new D(value).lte(0)) return 'Expected a number above 0.'
+function positiveProblem(value: string, precision: number, scale: number): Said | null {
+  if (!PLAIN.test(value) || !fitsDecimal(value, precision, scale)) return inWords(`Expected a number above 0 with at most ${precision - scale} digits and ${scale} decimals.`, `Scrivi un numero maggiore di 0, con al massimo ${precision - scale} cifre e ${scale} decimali.`)
+  if (new D(value).lte(0)) return inWords('Expected a number above 0.', 'Scrivi un numero maggiore di 0.')
   return null
 }
 
 /** The Cr VI fields (REACH Annex XVII entry 47): a limit exactly when a test is required, 0 < limit ≤ 3 mg/kg. */
 export function crViProblems(requiresCrViTest: boolean, crViLimitMgKg: string | null): Issue[] {
   if (requiresCrViTest && crViLimitMgKg === null) {
-    return [{ path: 'crViLimitMgKg', message: 'A material whose lots need a Cr VI test has its limit: at most 3 mg/kg (REACH Annex XVII entry 47), or a brand\'s lower one.' }]
+    return [{ path: 'crViLimitMgKg', ...inWords('A material whose lots need a Cr VI test has its limit: at most 3 mg/kg (REACH Annex XVII entry 47), or a brand\'s lower one.', 'Se ogni lotto fa la prova del cromo VI, scrivi il limite: al massimo 3 mg/kg (REACH allegato XVII, voce 47), o quello più basso del marchio.') }]
   }
   if (!requiresCrViTest && crViLimitMgKg !== null) {
-    return [{ path: 'crViLimitMgKg', message: 'A Cr VI limit is set only when the lots need a Cr VI test.' }]
+    return [{ path: 'crViLimitMgKg', ...inWords('A Cr VI limit is set only when the lots need a Cr VI test.', 'Il limite del cromo VI si scrive solo se i lotti fanno la prova.') }]
   }
   if (crViLimitMgKg !== null) {
     if (!PLAIN.test(crViLimitMgKg) || !fitsDecimal(crViLimitMgKg, 8, 3) || new D(crViLimitMgKg).lte(0) || new D(crViLimitMgKg).gt(CR6_LEGAL_LIMIT_MG_KG)) {
-      return [{ path: 'crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.' }]
+      return [{ path: 'crViLimitMgKg', ...inWords('The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.', 'Il limite del cromo VI è maggiore di 0 e al massimo 3 mg/kg (REACH allegato XVII, voce 47), con al massimo 3 decimali.') }]
     }
   }
   return []
 }
 
-function textProblem(value: string | null, max: number): string | null {
+function textProblem(value: string | null, max: number): Said | null {
   if (value === null) return null
-  if (value.trim() !== value || value === '') return 'Expected text without leading or trailing spaces.'
-  return value.length > max ? `At most ${max} characters.` : null
+  if (value.trim() !== value || value === '') return inWords('Expected text without leading or trailing spaces.', 'Scrivi il testo senza spazi all’inizio o alla fine.')
+  return value.length > max ? inWords(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) : null
 }
 
 /** A fibre composition: fibres named once, each above 0 %, adding up to exactly 100 %. */
 export function compositionProblems(composition: readonly FibreShare[] | null): Issue[] {
   if (composition === null) return []
-  if (composition.length === 0) return [{ path: 'composition', message: 'Leave the composition out, or name at least one fibre.' }]
-  if (composition.length > 10) return [{ path: 'composition', message: 'At most 10 fibres.' }]
+  if (composition.length === 0) return [{ path: 'composition', ...inWords('Leave the composition out, or name at least one fibre.', 'Scrivi almeno una fibra, o lascia vuota la composizione.') }]
+  if (composition.length > 10) return [{ path: 'composition', ...inWords('At most 10 fibres.', 'Al massimo 10 fibre.') }]
   const issues: Issue[] = []
   const seen = new Set<string>()
   let sum = new D(0)
   composition.forEach((share, index) => {
     const fibre = share.fibre.trim().toLowerCase()
-    if (fibre === '' || share.fibre.length > 60) issues.push({ path: `composition/${index}/fibre`, message: 'Name the fibre (at most 60 characters).' })
-    else if (seen.has(fibre)) issues.push({ path: `composition/${index}/fibre`, message: 'Each fibre is listed once.' })
+    if (fibre === '' || share.fibre.length > 60) issues.push({ path: `composition/${index}/fibre`, ...inWords('Name the fibre (at most 60 characters).', 'Scrivi il nome della fibra (al massimo 60 caratteri).') })
+    else if (seen.has(fibre)) issues.push({ path: `composition/${index}/fibre`, ...inWords('Each fibre is listed once.', 'Ogni fibra si scrive una volta sola.') })
     seen.add(fibre)
     const problem = positiveProblem(share.percent, 5, 2)
-    if (problem) issues.push({ path: `composition/${index}/percent`, message: problem })
+    if (problem) issues.push({ path: `composition/${index}/percent`, ...problem })
     else sum = sum.plus(share.percent)
   })
-  if (issues.length === 0 && !sum.eq(100)) issues.push({ path: 'composition', message: `The fibres add up to ${decimalText(sum)} %, not 100 %.` })
+  if (issues.length === 0 && !sum.eq(100)) issues.push({ path: 'composition', ...inWords(`The fibres add up to ${decimalText(sum)} %, not 100 %.`, `Le fibre fanno ${decimalText(sum).replace('.', ',')} %, non 100 %.`) })
   return issues
 }
 
@@ -183,10 +187,10 @@ const ATTRIBUTE_KEY = /^[A-Za-z][A-Za-z0-9 _-]{0,59}$/
 function attributeProblems(attributes: Readonly<Record<string, string>> | null): Issue[] {
   if (attributes === null) return []
   const entries = Object.entries(attributes)
-  if (entries.length > 50) return [{ path: 'attributes', message: 'At most 50 attributes.' }]
+  if (entries.length > 50) return [{ path: 'attributes', ...inWords('At most 50 attributes.', 'Al massimo 50 caratteristiche.') }]
   return entries.flatMap(([key, value]) => {
-    if (!ATTRIBUTE_KEY.test(key)) return [{ path: `attributes/${key}`, message: 'An attribute name starts with a letter: letters, digits, spaces, _ or -, at most 60.' }]
-    if (typeof value !== 'string' || value.length > 500) return [{ path: `attributes/${key}`, message: 'An attribute value is text of at most 500 characters.' }]
+    if (!ATTRIBUTE_KEY.test(key)) return [{ path: `attributes/${key}`, ...inWords('An attribute name starts with a letter: letters, digits, spaces, _ or -, at most 60.', 'Il nome di una caratteristica comincia con una lettera: lettere, cifre, spazi, _ o -, al massimo 60.') }]
+    if (typeof value !== 'string' || value.length > 500) return [{ path: `attributes/${key}`, ...inWords('An attribute value is text of at most 500 characters.', 'Il valore di una caratteristica è un testo di al massimo 500 caratteri.') }]
     return []
   })
 }
@@ -212,13 +216,13 @@ export function leatherFactsMissing(material: Pick<MaterialFields, 'kind' | Leat
  */
 function ruleProblems(material: UnresolvedMaterial, later: readonly LeatherFact[] = []): Issue[] {
   const issues: Issue[] = []
-  const add = (path: string, message: string | null) => {
-    if (message) issues.push({ path, message })
+  const add = (path: string, said: Said | null) => {
+    if (said) issues.push({ path, ...said })
   }
-  if (!MATERIAL_CODE.test(material.code)) add('code', `Expected ${MATERIAL_CODE_RULE}.`)
-  add('name', material.name.trim() === '' ? 'Name the material.' : textProblem(material.name, 200))
+  if (!MATERIAL_CODE.test(material.code)) add('code', inWords(`Expected ${MATERIAL_CODE_RULE}.`, `Il codice ha ${MATERIAL_CODE_RULE_IT}.`))
+  add('name', material.name.trim() === '' ? inWords('Name the material.', 'Scrivi il nome del materiale.') : textProblem(material.name, 200))
   for (const [locale, name] of Object.entries(material.nameI18n ?? {})) {
-    if (!(LOCALES as readonly string[]).includes(locale)) add(`nameI18n/${locale}`, `Names are kept in ${LOCALES.join(' and ')}.`)
+    if (!(LOCALES as readonly string[]).includes(locale)) add(`nameI18n/${locale}`, inWords(`Names are kept in ${LOCALES.join(' and ')}.`, `I nomi si scrivono in: ${LOCALES.join(', ')}.`))
     else add(`nameI18n/${locale}`, name === undefined ? null : textProblem(name, 200))
   }
   add('supplierArticleCode', textProblem(material.supplierArticleCode, 64))
@@ -229,14 +233,14 @@ function ruleProblems(material: UnresolvedMaterial, later: readonly LeatherFact[
   // Leather (PRD-028; REACH Annex XVII entry 47 below; Reg. (EU) 1007/2011 art. 12).
   if (material.kind === 'LEATHER') {
     const asks = (fact: LeatherFact): boolean => material[fact] === null && !(material.requiresCrViTest && later.includes(fact))
-    if (asks('animalSpecies')) add('animalSpecies', 'Leather names its animal (bovine, goat, kangaroo …).')
-    if (asks('tannage')) add('tannage', 'Leather names its tannage (chrome tanning is why Cr VI is tested).')
-    if (asks('grade')) add('grade', "Leather names the tannery's selection or grade.")
-    if (asks('thicknessMinMm')) add('thicknessMinMm', 'Leather has its thickness range in millimetres.')
-    if (asks('thicknessMaxMm')) add('thicknessMaxMm', 'Leather has its thickness range in millimetres.')
-    if (dimensionOf(material.baseUom) !== 'AREA') add('baseUom', 'Leather counts in an area unit: m², dm² or ft².')
-    if (material.tracking !== 'LOT' && material.tracking !== 'HIDE') add('tracking', 'Leather is traced by lot or hide by hide.')
-    if (!material.animalOrigin) add('animalOrigin', 'Leather is of animal origin: the garment label says so (Reg. (EU) 1007/2011 art. 12).')
+    if (asks('animalSpecies')) add('animalSpecies', inWords('Leather names its animal (bovine, goat, kangaroo …).', 'Per la pelle scrivi l’animale (bovino, capra, canguro…).'))
+    if (asks('tannage')) add('tannage', inWords('Leather names its tannage (chrome tanning is why Cr VI is tested).', 'Per la pelle scegli la concia (la concia al cromo chiede la prova del cromo VI).'))
+    if (asks('grade')) add('grade', inWords("Leather names the tannery's selection or grade.", 'Per la pelle scrivi la scelta della conceria.'))
+    if (asks('thicknessMinMm')) add('thicknessMinMm', inWords('Leather has its thickness range in millimetres.', 'Per la pelle scrivi lo spessore, da e a, in millimetri.'))
+    if (asks('thicknessMaxMm')) add('thicknessMaxMm', inWords('Leather has its thickness range in millimetres.', 'Per la pelle scrivi lo spessore, da e a, in millimetri.'))
+    if (dimensionOf(material.baseUom) !== 'AREA') add('baseUom', inWords('Leather counts in an area unit: m², dm² or ft².', 'La pelle si conta in m², dm² o ft².'))
+    if (material.tracking !== 'LOT' && material.tracking !== 'HIDE') add('tracking', inWords('Leather is traced by lot or hide by hide.', 'La pelle si segue per lotto o pelle per pelle.'))
+    if (!material.animalOrigin) add('animalOrigin', inWords('Leather is of animal origin: the garment label says so (Reg. (EU) 1007/2011 art. 12).', 'La pelle è di origine animale: l’etichetta del capo lo dice (Reg. (UE) 1007/2011 art. 12).'))
   }
   for (const field of ['thicknessMinMm', 'thicknessMaxMm'] as const) {
     const value = material[field]
@@ -249,21 +253,21 @@ function ruleProblems(material: UnresolvedMaterial, later: readonly LeatherFact[
     positiveProblem(material.thicknessMaxMm, 6, 2) === null &&
     new D(material.thicknessMinMm).gt(material.thicknessMaxMm)
   ) {
-    add('thicknessMaxMm', 'The thickest is at least the thinnest.')
+    add('thicknessMaxMm', inWords('The thickest is at least the thinnest.', 'Lo spessore massimo non può essere sotto il minimo.'))
   }
 
   // Tracking (PRD-025).
-  if (material.tracking === 'HIDE' && material.kind !== 'LEATHER') add('tracking', 'Only leather is traced hide by hide.')
-  if (material.tracking === 'SERIAL' && material.baseUom !== 'PCS') add('tracking', 'A serial number is per piece: count it in pieces (PCS).')
+  if (material.tracking === 'HIDE' && material.kind !== 'LEATHER') add('tracking', inWords('Only leather is traced hide by hide.', 'Solo la pelle si segue pelle per pelle.'))
+  if (material.tracking === 'SERIAL' && material.baseUom !== 'PCS') add('tracking', inWords('A serial number is per piece: count it in pieces.', 'Un numero di serie è di un pezzo: contalo in pezzi.'))
   if (material.isPpeComponent && material.tracking === 'NONE') {
-    add('tracking', 'A PPE component is traced by lot or serial, so the garments that hold one lot can be found (Reg. (EU) 2016/425 art. 8(5)).')
+    add('tracking', inWords('A PPE component is traced by lot or serial, so the garments that hold one lot can be found (Reg. (EU) 2016/425 art. 8(5)).', 'Una parte protettiva si segue per lotto o numero di serie, per ritrovare i capi che la contengono (Reg. (UE) 2016/425 art. 8(5)).'))
   }
 
   // Make or buy (PRD-024).
-  if (material.kind === 'COMPONENT' && material.sourcing === 'BUY') add('sourcing', 'A component is a part we make: MAKE, or MAKE_OR_BUY.')
+  if (material.kind === 'COMPONENT' && material.sourcing === 'BUY') add('sourcing', inWords('A component is a part we make: choose “Made here” or “Made or bought”.', 'Un componente è una parte che facciamo noi: scegli “Prodotto internamente” o “Prodotto o acquistato”.'))
   if (material.sourcing === 'MAKE') {
-    if (material.defaultSupplierId !== null) add('defaultSupplierId', 'A material we only make has no supplier.')
-    if (material.supplierArticleCode !== null) add('supplierArticleCode', 'A material we only make has no supplier article code.')
+    if (material.defaultSupplierId !== null) add('defaultSupplierId', inWords('A material we only make has no supplier.', 'Un materiale che facciamo solo noi non ha un fornitore.'))
+    if (material.supplierArticleCode !== null) add('supplierArticleCode', inWords('A material we only make has no supplier article code.', 'Un materiale che facciamo solo noi non ha un codice del fornitore.'))
   }
 
   issues.push(...crViProblems(material.requiresCrViTest, material.crViLimitMgKg))

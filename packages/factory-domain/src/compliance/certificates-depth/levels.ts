@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * Performance levels a certificate grants beyond its class (B-W2b-255; PRD-290 glove levels per EN 13594; EN 1621
@@ -104,24 +104,24 @@ export function cleanLevels(levels: Readonly<Record<string, string | null | unde
 export function levelsProblems(standard: string, ppeClass: string | null, levels: Levels | null): Issue[] {
   if (levels === null) return []
   const family = levelFamilyOf(standard)
-  if (!family) return [{ path: 'levels', message: `${standard} takes no performance levels here: its class or level on the certificate says it.` }]
+  if (!family) return [{ path: 'levels', ...inWords(`${standard} takes no performance levels here: its class or level on the certificate says it.`, `${standard} qui non ha livelli di prestazione: basta la classe o il livello del certificato.`) }]
   const vocabulary = LEVEL_VOCABULARY[family]
   const problems: Issue[] = []
   for (const [key, value] of Object.entries(levels)) {
     const property = vocabulary.properties.find((entry) => entry.key === key)
-    if (!property) problems.push({ path: `levels/${key}`, message: `${standard} has no property "${key}" (it takes ${vocabulary.properties.map((entry) => entry.key).join(', ')}).` })
-    else if (!property.values.includes(value)) problems.push({ path: `levels/${key}`, message: `"${key}" is ${property.values.join(' or ')} under ${standard}, not "${value}".` })
+    if (!property) problems.push({ path: `levels/${key}`, ...inWords(`${standard} has no property "${key}" (it takes ${vocabulary.properties.map((entry) => entry.key).join(', ')}).`, `${standard} non ha la proprietà "${key}" (ha: ${vocabulary.properties.map((entry) => entry.key).join(', ')}).`) })
+    else if (!property.values.includes(value)) problems.push({ path: `levels/${key}`, ...inWords(`"${key}" is ${property.values.join(' or ')} under ${standard}, not "${value}".`, `Per ${standard} "${key}" è ${property.values.join(' o ')}, non "${value}".`) })
   }
   for (const property of vocabulary.properties) {
-    if (property.required && !(property.key in levels)) problems.push({ path: `levels/${property.key}`, message: `${standard} certifies a "${property.key}" level (${property.values.join(' or ')}).` })
+    if (property.required && !(property.key in levels)) problems.push({ path: `levels/${property.key}`, ...inWords(`${standard} certifies a "${property.key}" level (${property.values.join(' or ')}).`, `${standard} certifica un livello "${property.key}" (${property.values.join(' o ')}).`) })
   }
   if (family === 'EN1621-1' && !vocabulary.properties.some((property) => property.zone && property.key in levels)) {
-    problems.push({ path: 'levels', message: `Give the level of at least one zone the EN 1621-1 protector covers (${vocabulary.properties.filter((entry) => entry.zone).map((entry) => entry.key).join(', ')}).` })
+    problems.push({ path: 'levels', ...inWords(`Give the level of at least one zone the EN 1621-1 protector covers (${vocabulary.properties.filter((entry) => entry.zone).map((entry) => entry.key).join(', ')}).`, `Indica il livello di almeno una zona coperta dalla protezione EN 1621-1 (${vocabulary.properties.filter((entry) => entry.zone).map((entry) => entry.key).join(', ')}).`) })
   }
   const main = family === 'EN13594' ? levels.level : family === 'EN1621-2' ? levels.back : family === 'EN1621-3' ? levels.chest : undefined
   const typedClass = ppeClass?.trim() ?? ''
   if (main && /^[12]$/.test(main) && /^[12]$/.test(typedClass) && typedClass !== main) {
-    problems.push({ path: 'levels', message: `The certificate's class or level is ${typedClass} but its performance level is ${main}: the two must agree.` })
+    problems.push({ path: 'levels', ...inWords(`The certificate's class or level is ${typedClass} but its performance level is ${main}: the two must agree.`, `Nel certificato la classe o il livello è ${typedClass}, ma il livello di prestazione è ${main}: devono essere uguali.`) })
   }
   return problems
 }

@@ -1,7 +1,7 @@
 import { stateMoveRefusal, type TranslationState } from '@nexus/factory-domain/compliance/declarations/rules'
 import { USER_INFORMATION_CHECK } from '@nexus/factory-domain/compliance/user-information/permissions'
 import { checkRefusal, sectionsOf, translationRefusal } from '@nexus/factory-domain/compliance/user-information/rules'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { declarationsCommand, officeOf, refused, STYLE_SELECT, declarationDay } from '../declarations/common'
 import { readRevision } from '../declarations/facts'
@@ -32,16 +32,16 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
   const languages = body.languages ?? []
   const packs = body.packs ?? []
   const problems = languageProblems(languages, 'body/languages')
-  if (languages.length + packs.length < 1) problems.push({ path: 'body/languages', message: 'Name the languages to add, or the markets whose language packs to start.' })
-  if (languages.length > LANGUAGES_MAX) problems.push({ path: 'body/languages', message: `1 to ${LANGUAGES_MAX} languages.` })
-  if (problems.length > 0) throw new ValidationError('The translations are not valid.', problems)
+  if (languages.length + packs.length < 1) problems.push({ path: 'body/languages', ...inWords('Name the languages to add, or the markets whose language packs to start.', 'Indica le lingue da aggiungere, o i mercati di cui servono le lingue.') })
+  if (languages.length > LANGUAGES_MAX) problems.push({ path: 'body/languages', ...inWords(`1 to ${LANGUAGES_MAX} languages.`, `Da 1 a ${LANGUAGES_MAX} lingue.`) })
+  if (problems.length > 0) throw new ValidationError('The translations are not valid.', problems, 'Le traduzioni non sono valide.')
   const prepared = await caller.withClient(async (db) => {
     const row = await writableLeaflet(db, context, documentId)
-    if (row.translationOfId !== null) throw refused('invalid_state', { code: 'TRANSLATION', message: 'This is a translation: translate the original.' })
+    if (row.translationOfId !== null) throw refused('invalid_state', { code: 'TRANSLATION', ...inWords('This is a translation: translate the original.', 'Questa è una traduzione: traduci l’originale.') })
     const taken = await db.complianceDocument.findMany({ where: { styleId: row.styleId, kind: KIND, revision: row.revision, origin: 'GENERATED' }, select: { language: true } })
     const wanted = await wantedTranslations(db, { companyId: row.companyId, originalLanguage: row.language, languages, packs, taken: taken.map((entry) => entry.language) })
-    if (wanted.length === 0) throw refused('conflict', { code: 'NOTHING_TO_ADD', message: 'Every language these markets ask has a leaflet of this version already.' })
-    if (wanted.length > LANGUAGES_MAX) throw new ValidationError('The translations are not valid.', [{ path: 'body/packs', message: `At most ${LANGUAGES_MAX} languages in one go.` }])
+    if (wanted.length === 0) throw refused('conflict', { code: 'NOTHING_TO_ADD', ...inWords('Every language these markets ask has a leaflet of this version already.', 'Per questa versione ci sono già tutte le lingue di questi mercati.') })
+    if (wanted.length > LANGUAGES_MAX) throw new ValidationError('The translations are not valid.', [{ path: 'body/packs', ...inWords(`At most ${LANGUAGES_MAX} languages in one go.`, `Al massimo ${LANGUAGES_MAX} lingue alla volta.`) }], 'Le traduzioni non sono valide.')
     const style = await db.style.findUniqueOrThrow({ where: { id: row.styleId }, select: STYLE_SELECT })
     const revision = await readRevision(db, row.styleId, row.revision)
     const { plans, reads } = await planTranslations(db, { style, revision, companyId: row.companyId, day: await declarationDay(db, row.companyId), citedCertificateId: row.certificateId }, wanted, sectionsOf(row.sections).sections)
@@ -55,7 +55,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
       const { tx } = tools
       await lockStyleDeclarations(tools, row.styleId)
       const original = await tx.complianceDocument.findUniqueOrThrow({ where: { id: documentId }, select: LEAFLET_SELECT })
-      if (original.status !== 'DRAFT') throw refused('invalid_state', { code: 'NOT_DRAFT', message: `The original is ${original.status}.` })
+      if (original.status !== 'DRAFT') throw refused('invalid_state', { code: 'NOT_DRAFT', ...inWords(`The original is ${original.status}.`, 'L’originale non è più una bozza.') })
       const taken = await tx.complianceDocument.findMany({ where: { styleId: row.styleId, kind: KIND, revision: row.revision, origin: 'GENERATED' }, select: { language: true } })
       for (const plan of plans) {
         const refusal = translationRefusal({ originalLanguage: row.language, language: plan.language, taken: taken.map((entry) => entry.language) })
@@ -73,7 +73,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
 export async function moveTranslation(caller: CommandCaller, documentId: string, body: { readonly version: number; readonly state: 'DRAFT' | 'IN_TRANSLATION' }, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const row = await caller.withClient((db) => writableLeaflet(db, context, documentId))
-  if (row.translationOfId === null || row.translationStatus === null) throw refused('invalid_state', { code: 'NOT_A_TRANSLATION', message: 'This is an original: only a translation has a translation state.' })
+  if (row.translationOfId === null || row.translationStatus === null) throw refused('invalid_state', { code: 'NOT_A_TRANSLATION', ...inWords('This is an original: only a translation has a translation state.', 'Questo è un originale: solo una traduzione si controlla.') })
   const from = row.translationStatus as TranslationState
   const refusal = stateMoveRefusal(from, body.state)
   if (refusal) throw refused('conflict', refusal)

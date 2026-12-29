@@ -5,16 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 /** A part whose program comes later, over a bad line: the page around it stays, and it comes in the end. */
 const h = vi.hoisted(() => {
   const heard = new Map<string, Set<() => void>>()
+  const told: string[] = []
   const doc = { nodeType: 9, nodeName: '#document', activeElement: null, defaultView: null as unknown, addEventListener() {}, removeEventListener() {} }
   const win = {
     document: doc,
     HTMLIFrameElement: class {},
     addEventListener: (type: string, listener: () => void) => void heard.set(type, (heard.get(type) ?? new Set()).add(listener)),
+    dispatchEvent: ({ type }: Event) => void told.push(type),
     removeEventListener: (type: string, listener: () => void) => void heard.get(type)?.delete(listener),
   }
   doc.defaultView = win
   Object.assign(globalThis, { window: win, document: doc, IS_REACT_ACT_ENVIRONMENT: true })
-  return { heard, again: null as null | (() => void), container: () => ({ nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc, childNodes: [], textContent: '', addEventListener() {}, removeEventListener() {}, appendChild() {}, removeChild() {}, insertBefore() {} }) }
+  return { heard, told, again: null as null | (() => void), container: () => ({ nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc, childNodes: [], textContent: '', addEventListener() {}, removeEventListener() {}, appendChild() {}, removeChild() {}, insertBefore() {} }) }
 })
 vi.mock('../i18n/provider', () => ({ useT: () => (key: string) => key }))
 vi.mock('@nexus/ui/primitives', () => ({ Button: () => null }))
@@ -74,6 +76,8 @@ describe('a part whose program comes later', () => {
     const { Part } = laterPart(load, () => createElement(Grey))
     await show(Part)
     expect(shown).toEqual(['grey'])
+    // After a new version the file is gone: the page is told, and says that there is a new one (NewVersion.tsx).
+    expect(h.told).toContain('fw:part-gone')
     await act(async () => h.again!())
     expect(asked).toBe(2)
     network = true

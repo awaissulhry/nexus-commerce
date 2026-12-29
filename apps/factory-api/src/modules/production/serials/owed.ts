@@ -23,7 +23,7 @@ import { reachesWorkOrder } from '../work-orders/scope'
 import { scanWorkOrderLock } from '../scans/store'
 import { asTenantSystem, dpiOf, forWhomOf, pressPrinter } from './facts'
 import { CELL_JOBS, countedFrom, FAILED_JOB, labelTallies, recordLabelLog, releaseEvents } from './label-log'
-import { gatedLabel, namedBy, pdfOf, printInCommand, printLines, reprintCellLabels, reprintSerial, type PrintedLine } from './labels'
+import { gatedLabel, namedBy, pdfOf, printInCommand, printLines, reprintCellLabels, reprintSerial, type PrintedLine, once } from './labels'
 import { batchLooks, lookedBackId, lookedBy, saidOf, serialLooks, toLookAt, type LookSubject, type SaidLook, type SerialLook } from './looks'
 import { labelStopOf, labelWhyOf } from './stop'
 import { emptiedOf, GONE, onShipment, partsOf, type Left, type OnShipment } from './parts'
@@ -366,20 +366,23 @@ export async function printOwed(caller: CommandCaller, body: { readonly workOrde
   })
   let printed = 0
   let problem = false
+  let saysOnce = false
   const pdf: string[] = []
   if (printer.printer && result.printed.length > 0) {
     const jobs = await printLines(caller, header, printer.printer, result.printed)
     printed += jobs.filter((line) => line.problem === null).reduce((sum, line) => sum + line.count, 0)
     problem = jobs.some((line) => line.problem !== null)
+    saysOnce = jobs.some((line) => line.saysOnce === true)
     pdf.push(...pdfOf(printer.printer, jobs))
   }
   for (const id of result.serials) {
     const { reprinted, pdf: file } = await reprintSerial(caller, id, { reason: PRINTER_DID_NOT, ...(printer.printer?.id ? { printerId: printer.printer.id } : {}) }, idempotencyKey ? `${idempotencyKey}.${id}` : undefined, { checked: true })
     if (reprinted.serials.every((serial) => serial.problem === null)) printed += 1
     else problem = true
+    saysOnce ||= reprinted.saysOnce === true
     pdf.push(...file)
   }
-  return { printed, problem, waits: result.waits, pdf }
+  return { printed, problem, ...once(saysOnce), waits: result.waits, pdf }
 }
 
 async function lockCells(tools: CommandTools, header: LabelHeader, cellIds: readonly string[]): Promise<void> {
@@ -589,16 +592,18 @@ export async function printNotGood(caller: CommandCaller, body: { readonly workO
   const to = { reason: body.reason, ...(printer.printer.id ? { printerId: printer.printer.id } : {}) }
   if (line.tracking === 'BATCH') {
     const { reprinted, pdf } = await reprintCellLabels(caller, header.id, { workOrderSizeId: body.workOrderSizeId, count: body.quantity, ...to }, idempotencyKey, { checked: true, bundleId })
-    return { printed: reprinted.problem === null ? reprinted.count : 0, problem: reprinted.problem !== null, waits: [], pdf }
+    return { printed: reprinted.problem === null ? reprinted.count : 0, problem: reprinted.problem !== null, ...once(reprinted.saysOnce === true), waits: [], pdf }
   }
   let printed = 0
+  let saysOnce = false
   const pdf: string[] = []
   for (const id of named) {
     const again = await reprintSerial(caller, id, to, idempotencyKey ? `${idempotencyKey}.${id}` : undefined, { checked: true })
     if (again.reprinted.serials.every((serial) => serial.problem === null)) printed += 1
+    saysOnce ||= again.reprinted.saysOnce === true
     pdf.push(...again.pdf)
   }
-  return { printed, problem: printed < named.length, waits: [], pdf }
+  return { printed, problem: printed < named.length, ...once(saysOnce), waits: [], pdf }
 }
 
 /** The undo of it, for what was said at that moment. */

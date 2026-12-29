@@ -553,7 +553,7 @@ describe('at the bench: tick, tick, passed and released', () => {
     const clientEventId = press()
     await later(11)
     const noPin = await bench.send('POST', passUrl(basket), { clientEventId })
-    expect([noPin.status, noPin.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect([noPin.status, noPin.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
     expect(await inspectionsOf(basket)).toEqual([])
     const labels = await labelsOf('floor')
 
@@ -1375,7 +1375,7 @@ describe('the office passes one or several baskets with one code', () => {
     const baskets = [one, two, three].map((basket, index) => ({ bundleId: basket.id, clientEventId: press(), points: index === 1 ? POINTS.filter((code) => code !== 'ARMOUR_FITTED') : POINTS }))
     h.clock.advance(6 * 60_000)
     const noCode = await inspector1.browser.post('/production/baskets/pass-and-release', { baskets })
-    expect([noCode.status, noCode.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect([noCode.status, noCode.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
     expect(await inspectionsOf(one)).toEqual([])
     await stepped(inspector1)
     const { results } = await as(inspector1.browser, 'POST', '/production/baskets/pass-and-release', { baskets })

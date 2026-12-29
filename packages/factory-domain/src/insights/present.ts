@@ -40,6 +40,7 @@ export function presentItem(viewer: Viewer, candidate: AttentionCandidate, why: 
     severityWord: SEVERITY_WORDS[candidate.severity],
     group: groupOf(candidate.severity, days),
     record: candidate.record,
+    ...(candidate.anchor ? { anchor: candidate.anchor } : {}),
     companyId: candidate.scope.companyId,
     siteId: candidate.scope.siteId,
     partyId: candidate.scope.partyId,

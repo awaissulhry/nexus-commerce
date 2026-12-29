@@ -1,3 +1,4 @@
+import { inWords, type BothWords } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { defineMachine } from '../../state/machine'
 import { daysBetween } from '../certificates/rules'
@@ -13,7 +14,8 @@ import { sizeShown } from '../../product/sizes/shown'
  *             and level), the seams (their thread, and what is sewn and assembled, and how) and the lining. Anything that differs opens ONE review per revision and certificate (TypeChangeReview, OPEN).
  *             The approved type is the revision released before, unless that one still waits for (or was refused) an
  *             answer: then the type that review was compared with. A style's first release compares with nothing: the
- *             first revision IS the examined type ("first order changes nothing").
+ *             first revision IS the examined type ("first order changes nothing"). Where that version was a sheet only begun, this is likely wrong
+ *             and not sure: the review opens and holds all the same, and a person says which version was examined (asksExamined).
  *   decided   OPEN → NOTIFIED (the notified body was told; a fact typed in, nothing is sent) or NOT_NEEDED (compliance
  *             decides, with its reason, the change does not touch the approved type); NOTIFIED → APPROVED (an addition
  *             to the certificate) or REFUSED (a new examination is needed), with the answer's day, reference and file.
@@ -231,6 +233,26 @@ export function approvedBaseOf(previousRevisionId: string | null, previousReview
   return holding?.comparedRevisionId ?? previousRevisionId
 }
 
+export interface ExaminedFacts {
+  readonly status: string
+  /** The version the review is about, and whether it is the one in use. */
+  readonly revision: number
+  readonly inUse: boolean
+  readonly comparedRevisionId: string | null
+  /** The lowest version of the product something is on record of here: a garment, a sample, a first piece, a register entry (0: of one that does not say which); null: nothing. */
+  readonly lowestMade: number | null
+  /** The earlier versions of the product whose review for this certificate somebody has answered: told, approved, refused or not needed. */
+  readonly answered: readonly number[]
+}
+
+/**
+ * Is a person asked which version the notified body examined? Only while the app truly does not know: the review of the version in use is open, nothing at all is on
+ * record of any earlier version, and nobody has answered for an earlier one (whoever told the body of version 2, or wrote that it was examined, has said which
+ * one it was). It decides nothing: the review holds the label until somebody answers.
+ */
+export const asksExamined = ({ status, revision, inUse, comparedRevisionId, lowestMade, answered }: ExaminedFacts): boolean =>
+  status === 'OPEN' && inUse && comparedRevisionId !== null && (lowestMade === null || lowestMade >= revision) && !answered.some((earlier) => earlier < revision)
+
 // ---- the label hold ------------------------------------------------------------------------------------------------------------
 
 export interface HoldingReview {
@@ -278,26 +300,27 @@ export type DecisionRefusalCode = (typeof DECISION_REFUSALS)[number]
 export interface DecisionRefusal {
   readonly code: DecisionRefusalCode
   readonly message: string
+  readonly words?: BothWords
 }
 
 /** Told the notified body / not needed: only an OPEN review. */
 export function openRefusal(status: string): DecisionRefusal | null {
-  return status === 'OPEN' ? null : { code: 'NOT_OPEN', message: `The review is ${status}: only an open review is sent to the notified body or decided as not needed.` }
+  return status === 'OPEN' ? null : { code: 'NOT_OPEN', ...inWords(`The review is ${status}: only an open review is sent to the notified body or decided as not needed.`, 'Il riesame non è aperto: solo un riesame aperto si manda all’organismo notificato o si chiude come non necessario.') }
 }
 
 /** Not needed: the reason is required (the database holds it too). */
 export function reasonRefusal(reason: string | null | undefined): DecisionRefusal | null {
   const text = (reason ?? '').trim()
-  if (text === '') return { code: 'REASON', message: 'Say why the change does not touch the approved type: the reason is kept with the technical file.' }
-  if (text.length > NOTE_MAX) return { code: 'REASON', message: `A reason has at most ${NOTE_MAX} characters.` }
+  if (text === '') return { code: 'REASON', ...inWords('Say why the change does not touch the approved type: the reason is kept with the technical file.', 'Scrivi perché la modifica non tocca il tipo approvato: il motivo resta nel fascicolo tecnico.') }
+  if (text.length > NOTE_MAX) return { code: 'REASON', ...inWords(`A reason has at most ${NOTE_MAX} characters.`, `Un motivo ha al massimo ${NOTE_MAX} caratteri.`) }
   return null
 }
 
 /** The notified body's answer: a NOTIFIED review, its letter on file, answered on a day between the telling and today. */
 export function answerRefusal(input: { readonly status: string; readonly hasAnswerFile: boolean; readonly answeredOn: BusinessDate; readonly notifiedOn: BusinessDate | null; readonly today: BusinessDate }): DecisionRefusal | null {
-  if (input.status !== 'NOTIFIED') return { code: 'NOT_NOTIFIED', message: `The review is ${input.status}: an answer is recorded once the notified body was told.` }
-  if (!isBusinessDate(input.answeredOn) || daysBetween(input.today, input.answeredOn) > 0) return { code: 'ANSWER_DAY', message: `The answer's day is a day that has come (today is ${input.today}).` }
-  if (input.notifiedOn !== null && daysBetween(input.notifiedOn, input.answeredOn) < 0) return { code: 'ANSWER_DAY', message: `The answer cannot come before the notified body was told (${input.notifiedOn}).` }
-  if (!input.hasAnswerFile) return { code: 'ANSWER_FILE', message: "Upload the notified body's answer (its letter or the addition) on the review first." }
+  if (input.status !== 'NOTIFIED') return { code: 'NOT_NOTIFIED', ...inWords(`The review is ${input.status}: an answer is recorded once the notified body was told.`, 'La risposta si registra dopo aver avvisato l’organismo notificato.') }
+  if (!isBusinessDate(input.answeredOn) || daysBetween(input.today, input.answeredOn) > 0) return { code: 'ANSWER_DAY', ...inWords(`The answer's day is a day that has come (today is ${input.today}).`, `Il giorno della risposta non può essere nel futuro (oggi è il ${input.today}).`) }
+  if (input.notifiedOn !== null && daysBetween(input.notifiedOn, input.answeredOn) < 0) return { code: 'ANSWER_DAY', ...inWords(`The answer cannot come before the notified body was told (${input.notifiedOn}).`, `La risposta non può venire prima dell’avviso all’organismo notificato (${input.notifiedOn}).`) }
+  if (!input.hasAnswerFile) return { code: 'ANSWER_FILE', ...inWords("Upload the notified body's answer (its letter or the addition) on the review first.", 'Prima carica sul riesame la risposta dell’organismo notificato (la lettera o l’estensione).') }
   return null
 }

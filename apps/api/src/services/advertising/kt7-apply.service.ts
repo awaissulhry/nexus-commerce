@@ -90,6 +90,8 @@ export interface Kt7RowOutcome {
   /** The queued write, and until when it can be stopped (null: it went at once). */
   outboundQueueId?: string
   stopUntil?: string | null
+  /** This number was in force already, by an hour with bids of its own: nothing was sent, and it is the normal bid now. */
+  becameNormal?: true
 }
 
 export interface Kt7ApplyResult {
@@ -256,7 +258,7 @@ async function applyTaken(args: Parameters<typeof applyProposal>[0], p: Proposal
         applied++
         undoHandle = undoHandle ?? r.actionLogId
         // The largest bid change per step: the row says the bid that was written, and why it is not the one asked for.
-        rows.push({ ...rowBase, ...(r.stepped ? { toCents: r.stepped.bidCents, reason: `held to ${(r.stepped.bidCents / 100).toFixed(2)} EUR by the largest bid change per step` } : {}), outcome: 'APPLIED', actionLogId: r.actionLogId, ...(r.outboundQueueId ? { outboundQueueId: r.outboundQueueId, stopUntil: r.stopUntil ?? null } : {}) })
+        rows.push({ ...rowBase, ...(r.stepped ? { toCents: r.stepped.bidCents, reason: `held to ${(r.stepped.bidCents / 100).toFixed(2)} EUR by the largest bid change per step` } : {}), outcome: 'APPLIED', actionLogId: r.actionLogId, ...(r.outboundQueueId ? { outboundQueueId: r.outboundQueueId, stopUntil: r.stopUntil ?? null } : {}), ...(r.becameNormal ? { becameNormal: true as const } : {}) })
       } else {
         // The write gate lives downstream in ads-sync.worker.ts; a refusal there surfaces as an
         // error here rather than a silent success, which is why this is REFUSED and not SKIPPED.

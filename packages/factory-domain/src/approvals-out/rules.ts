@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { inWords, type Issue } from '../core/errors'
+import { said, inWords, type Issue } from '../core/errors'
 import { inBoth, type CheckResult } from '../core/overrides'
 import { inQuoteMarks } from '../core/quotes'
 import { PURPOSE_RULES } from '../links/purposes'
@@ -171,7 +171,7 @@ export const sameFileKnownCheck = (words: { readonly en: string; readonly it: st
 /** Why the office may not withdraw it (null: it may). */
 export function withdrawProblem(status: ApprovalStatus): string | null {
   if (status === 'OPEN') return null
-  return status === 'WITHDRAWN' ? 'This request was withdrawn already.' : `This request is ${status.toLowerCase().replaceAll('_', ' ')}; only an open request is withdrawn.`
+  return status === 'WITHDRAWN' ? said('This request was withdrawn already.', 'Questa richiesta è già stata ritirata.') : said(`This request is ${status.toLowerCase().replaceAll('_', ' ')}; only an open request is withdrawn.`, 'Si ritira solo una richiesta aperta: questa non lo è più.')
 }
 
 export const reasonProblems = (reason: string | null | undefined): Issue[] => (clean(reason).length > APPROVAL_LIMITS.reason ? [{ path: 'body/reason', ...inWords(`At most ${APPROVAL_LIMITS.reason} characters.`, `Al massimo ${APPROVAL_LIMITS.reason} caratteri.`) }] : [])
@@ -388,7 +388,7 @@ export function moneyAnswerWords(names: readonly string[]): { readonly it: strin
   const some = names.slice(0, NAMES_SHOWN).join(', ')
   const more = names.length - NAMES_SHOWN
   return names.length === 0
-    ? { it: 'Questa domanda parla di soldi. Risponde chi legge i prezzi e può decidere per un cliente: oggi nessun altro. Un amministratore dà il diritto (Amministrazione › Ruoli).', en: 'This question speaks of money. Who reads prices and may decide for a customer answers it: nobody else does today. An administrator gives the right (Admin › Roles).' }
+    ? { it: 'Questa domanda parla di soldi. Risponde chi legge i prezzi e può decidere per un cliente: oggi nessun altro. Un amministratore dà il diritto (Sistema › Ruoli e permessi).', en: 'This question speaks of money. Who reads prices and may decide for a customer answers it: nobody else does today. An administrator gives the right (Admin › Roles).' }
     : { it: `Questa domanda parla di soldi. Risponde chi legge i prezzi: ${some}${more > 0 ? ` e altri ${more}` : ''}.`, en: `This question speaks of money. Who reads prices answers it: ${some}${more > 0 ? ` and ${more} more` : ''}.` }
 }
 

@@ -196,10 +196,10 @@ describe('a report the office types from a mail: the SAFETY case, the injury apa
 
   it('refuses in words: the reader, words without the consent tick, an accident without its place', async () => {
     expect((await post(browsers.reader, '/sales/safety-reports', body())).status).toBe(403)
-    expect((await done(await post(browsers.desk, '/sales/safety-reports', { ...body(), injuryConsent: false }), 400)).error.issues).toContainEqual({
+    expect((await done(await post(browsers.desk, '/sales/safety-reports', { ...body(), injuryConsent: false }), 400)).error.issues).toContainEqual(expect.objectContaining({
       path: 'body/injuryConsent',
       message: 'Tick the consent first: the injury words are health data (GDPR art. 9), kept only with an explicit consent.',
-    })
+    }))
     expect((await done(await post(browsers.desk, '/sales/safety-reports', { ...body(), place: null }), 400)).error.issues).toMatchObject([{ path: 'body/place', message: 'Say where it happened (one line): an accident goes in the accident log.' }])
     expect((await admin('SELECT id FROM "ProductSafetyReport" WHERE "tenantId" = $1 AND source = $2', [T, 'MAIL'])).length).toBe(1)
   })
@@ -287,7 +287,7 @@ describe('quality follows it up: seen, assessed, filed in the register, the auth
 
   it('keeps the accident log append-only: a revision says why; the authority told by the person; a rewrite refused by the database', async () => {
     expect((await post(browsers.desk, `/sales/safety-reports/${mailed.id}/accident-log`, { version: mailed.version, outcome: 'MINOR_HARM', note: 'x' })).status).toBe(403)
-    expect((await done(await post(browsers.quality, `/sales/safety-reports/${mailed.id}/accident-log`, { version: mailed.version, outcome: 'MINOR_HARM' }), 400)).error.issues).toEqual([
+    expect((await done(await post(browsers.quality, `/sales/safety-reports/${mailed.id}/accident-log`, { version: mailed.version, outcome: 'MINOR_HARM' }), 400)).error.issues).toMatchObject([
       { path: 'body/note', message: 'Say why this revision corrects or completes the accident log.' },
     ])
     const graded = await done(await post(browsers.quality, `/sales/safety-reports/${mailed.id}/accident-log`, { version: mailed.version, outcome: 'SERIOUS_HARM', note: 'Made-up: graded after the call with the rider.' }), 201)

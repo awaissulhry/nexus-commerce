@@ -519,6 +519,31 @@ export function identitySummary(ask: IdentityAsk): IdentitySummary {
   return { mode: 'SERIAL', target, matched, missing, missingCount, unknown, noNumber, done, ok, later: false, words: `${parts.join(' · ')}.` }
 }
 
+/** The words of `identitySummary` for a paper that leaves the house: a number read that is not of this work order is counted there, never named. */
+export const identityWordsOutside = (words: string): string => words.replace(/(\d+ other number\(s\) read) \(.*\)(?=( · \d+ garment\(s\) without a readable number)?\.$)/su, '$1')
+
+/** The words of `identitySummary` in Italian, for a paper in Italian: they are kept with the signed inspection in English. Others stand as they are. */
+const IDENTITY_IT: readonly (readonly [RegExp, string])[] = Object.freeze([
+  [/^The work order has no batch number yet \(it gets one when released\)/, 'L’ordine di lavoro non ha ancora un numero di lotto (lo riceve al rilascio)'],
+  [/^Batch (.+): checked/, 'Lotto $1: controllato'],
+  [/^Batch (.+): not checked yet/, 'Lotto $1: non ancora controllato'],
+  [/^(\d+) other number\(s\) read/, 'altri numeri letti: $1'],
+  [/^(\d+) garment\(s\) without a readable number/, 'capi senza un numero leggibile: $1'],
+  [/^Expected (\d+)/, 'Attesi $1'],
+  [/^scanned (\d+)/, 'letti $1'],
+  [/^missing (\d+)/, 'mancanti $1'],
+  [/^unknown (\d+)/, 'sconosciuti $1'],
+  [/^no number (\d+)/, 'senza numero $1'],
+])
+export const identityWordsIt = (words: string): string =>
+  words
+    .split(' · ')
+    .map((part) => {
+      const found = IDENTITY_IT.find(([pattern]) => pattern.test(part))
+      return found ? part.replace(found[0], found[1]) : part
+    })
+    .join(' · ')
+
 export interface IdentityChange {
   /** Numbers read (any case; trimmed); null: a garment without a readable number. */
   readonly add?: readonly (string | null)[] | undefined

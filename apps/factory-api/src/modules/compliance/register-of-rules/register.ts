@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { RULES_MANAGE } from '@nexus/factory-domain/compliance/register-of-rules/permissions'
 import { entryProblems, namesEntry, raisedKind, standardLabel, type RegulationKind, type RegulationStatus } from '@nexus/factory-domain/compliance/register-of-rules/rules'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
@@ -95,7 +95,7 @@ const auditOf = (row: Pick<EntryRow, 'code' | 'edition' | 'title' | 'kind' | 'st
 const dateOf = (value: BusinessDate | null | undefined): Date | null | undefined => (value === undefined ? undefined : value === null ? null : new Date(`${value}T00:00:00.000Z`))
 
 function check(problems: ReturnType<typeof entryProblems>): void {
-  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems, 'La voce del registro non è valida.')
 }
 
 export interface CreateBody {
@@ -196,14 +196,14 @@ export async function editEntry(caller: CommandCaller, standardId: string, body:
           const twin = await tx.regulationOrStandard.findFirst({ where: { code, edition, id: { not: standardId } }, select: { id: true } })
           if (twin) throw new ConflictError(takenWords(code, edition))
         }
-        if (supersededById === standardId) throw new ValidationError('The register entry is not valid.', [{ path: 'body/supersededById', message: 'An entry is not superseded by itself.' }])
+        if (supersededById === standardId) throw new ValidationError('The register entry is not valid.', [{ path: 'body/supersededById', ...inWords('An entry is not superseded by itself.', 'Una voce non può sostituire se stessa.') }], 'La voce del registro non è valida.')
         if (supersededById && !(await tx.regulationOrStandard.findUnique({ where: { id: supersededById }, select: { id: true } }))) {
-          throw new ValidationError('The register entry is not valid.', [{ path: 'body/supersededById', message: 'Name an entry of the register (add the new edition first).' }])
+          throw new ValidationError('The register entry is not valid.', [{ path: 'body/supersededById', ...inWords('Name an entry of the register (add the new edition first).', 'Indica una voce del registro (prima aggiungi la nuova edizione).') }], 'La voce del registro non è valida.')
         }
         const raising = raisedKind(before.status as RegulationStatus, status)
         const openChange = raising ? await tx.standardChange.findFirst({ where: { standardId, status: { not: 'CLOSED' } }, select: { id: true } }) : null
         if (raising && !openChange && !body.reason) {
-          throw new ValidationError('Say what changed.', [{ path: 'body/reason', message: `Moving ${standardLabel(before.code, before.edition)} to ${status} raises a change of the watch: say what changed, in words (the Official Journal's notice).` }])
+          throw new ValidationError('Say what changed.', [{ path: 'body/reason', ...inWords(`Moving ${standardLabel(before.code, before.edition)} to ${status} raises a change of the watch: say what changed, in words (the Official Journal's notice).`, `Cambiare lo stato di ${standardLabel(before.code, before.edition)} apre una novità da seguire: scrivi che cosa è cambiato.`) }])
         }
         const row = await tx.regulationOrStandard.update({
           where: { id: standardId },
@@ -259,15 +259,15 @@ export async function deleteEntry(caller: CommandCaller, standardId: string, ver
           await tx.$queryRaw`SELECT id FROM "RegulationOrStandard" WHERE id = ${standardId}::uuid FOR UPDATE`
           const row = await tx.regulationOrStandard.findUnique({ where: { id: standardId }, select: ENTRY_SELECT })
           if (!row) throw new NotFoundError('There is no such entry in the register.')
-          if (row.version !== version) throw new ConflictError(`This entry changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`)
+          if (row.version !== version) throw new ConflictError(`This entry changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, 'Questa voce è cambiata da quando l’hai letta: ricarica la pagina.')
           const label = standardLabel(row.code, row.edition)
           const certificates = (await tx.certificate.findMany({ select: CERTIFICATE_REF })).filter((certificate) => namesEntry(certificate.standard, row))
-          if (certificates.length > 0) throw new ConflictError(`${label} is cited by certificate ${certificates[0]!.number}${certificates.length > 1 ? ` and ${certificates.length - 1} more` : ''}: it stays in the register (mark it superseded or withdrawn instead).`)
+          if (certificates.length > 0) throw new ConflictError(`${label} is cited by certificate ${certificates[0]!.number}${certificates.length > 1 ? ` and ${certificates.length - 1} more` : ''}: it stays in the register (mark it superseded or withdrawn instead).`, `${label} è usata dal certificato ${certificates[0]!.number}${certificates.length > 1 ? ` e da altri ${certificates.length - 1}` : ''}: resta nel registro (segnala come sostituita o ritirata).`)
           const named =
             (await tx.standardChange.count({ where: { OR: [{ standardId }, { newStandardId: standardId }] } })) +
             (await tx.complianceRequirement.count({ where: { regulationId: standardId } })) +
             (await tx.regulationOrStandard.count({ where: { supersededById: standardId } }))
-          if (named > 0) throw new ConflictError(`${label} is named by a change of the watch, a requirement or another entry: it stays in the register (mark it superseded or withdrawn instead).`)
+          if (named > 0) throw new ConflictError(`${label} is named by a change of the watch, a requirement or another entry: it stays in the register (mark it superseded or withdrawn instead).`, `${label} è usata da una novità, da un requisito o da un’altra voce: resta nel registro (segnala come sostituita o ritirata).`)
           await tx.regulationOrStandard.delete({ where: { id: standardId } })
           audit({ recordType: 'RegulationOrStandard', recordId: standardId, companyId: null, before: auditOf(row) })
           emit({ type: 'compliance_rules.standard_changed', subject: standardId, companyId: null, payload: { standardId, code: row.code, edition: row.edition, status: row.status as RegulationStatus, change: 'DELETED' } })

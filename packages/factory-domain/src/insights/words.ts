@@ -126,6 +126,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'QUOTE_APPROVAL.blocks': 'It cannot be sent to the customer until it is decided.',
 
   'PO_PROPOSAL.CHANGES_PROPOSED': '{supplier} proposed changes to purchase order {number}: accept or refuse them.',
+  'PO_PROPOSAL.DECLINED': '{supplier} does not accept purchase order {number}: change it and send it again, or cancel it.',
   'PO_PROPOSAL.blocks': 'Receiving and a new link wait for your answer.',
 
   'PO_NOT_CONFIRMED.DAYS_one': 'Purchase order {number} to {supplier} is not confirmed {count} day after it was sent.',
@@ -207,7 +208,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   // A yes that made no order.
   'QUOTE_ORDER_WAITS.PO_NUMBER_REQUIRED': '{customer} said yes to {number}: the order waits for their number.',
   'QUOTE_ORDER_WAITS.ACCOUNT_ON_HOLD': '{customer} said yes to {number}: the order waits, because they are on hold.',
-  'QUOTE_ORDER_WAITS.NO_SALES_ORDER_SERIES': '{customer} said yes to {number}: the order waits, because our company has no numbers for orders yet.',
+  'QUOTE_ORDER_WAITS.NO_SALES_ORDER_SERIES': '{customer} said yes to {number}: the order waits, because the numbers for orders are closed at our company.',
   'QUOTE_ORDER_WAITS.NOT_MADE': '{customer} said yes to {number}: the order is not made yet.',
   'QUOTE_ORDER_WAITS.SEVERAL_one': '{customer} said yes to {count} quote: the order waits.',
   'QUOTE_ORDER_WAITS.SEVERAL_other': '{customer} said yes to {count} quotes: their orders wait.',
@@ -598,7 +599,8 @@ export function quoteApprovalWords(facts: { readonly number: string; readonly cu
   return { sentence: phrase('QUOTE_APPROVAL.PENDING', { number: facts.number, customer: facts.customer, reasons: facts.reasons }), blocks: phrase('QUOTE_APPROVAL.blocks') }
 }
 
-export function poProposalWords(facts: { readonly number: string; readonly supplier: string }): RowWords {
+export function poProposalWords(facts: { readonly number: string; readonly supplier: string; readonly declined?: boolean }): RowWords {
+  if (facts.declined) return { sentence: phrase('PO_PROPOSAL.DECLINED', { number: facts.number, supplier: facts.supplier }), blocks: null }
   return { sentence: phrase('PO_PROPOSAL.CHANGES_PROPOSED', { number: facts.number, supplier: facts.supplier }), blocks: phrase('PO_PROPOSAL.blocks') }
 }
 

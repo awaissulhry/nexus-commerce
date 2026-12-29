@@ -5,6 +5,7 @@ import { messagesFor } from '../../lib/i18n/messages'
 import { pickLocale } from '../../lib/i18n/locales'
 import { WordListsLater } from '../../lib/i18n/lists'
 import { ProgramLists } from '../../lib/i18n/ProgramLists'
+import { TableLater } from '../../lib/table/TableLater'
 import { OFFICE_SHARED_LISTS } from '../../lib/i18n/shared-lists'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { OfficeSessionProvider } from '../../lib/session/context'
@@ -28,6 +29,7 @@ export default async function OfficeLayout({ children }: { children: ReactNode }
     <I18nProvider locale={locale} messages={messagesFor(locale, ['shell'])}>
       <OfficeSessionProvider session={load.session}>{children}</OfficeSessionProvider>
       <ProgramLists />
+      <TableLater />
       <WordListsLater languages={[locale]} lists={OFFICE_SHARED_LISTS} />
     </I18nProvider>
   )

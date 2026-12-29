@@ -1,7 +1,7 @@
 import type { Uom } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { CLASS_RANK, type DefectClass, type QualityStage } from '@nexus/factory-domain/quality/defects/rules'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { FROM_DEFAULTS, holdDefaults, NCR_LIMITS, NCR_PICKED_DEFECTS_LIMIT, type NcrFromType, type NcrSource, type NcrTitleKey, type NcrTitleParts } from '@nexus/factory-domain/quality/ncr/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { readSiteStock } from '../../inventory/issue/store'
@@ -103,9 +103,9 @@ const READERS: Readonly<Record<NcrFromType, (db: Reader, id: string, options?: R
     if (!row) return null
     // B-W2b-17 ("Create NCR from N defects", design ins-defects): only the picked lines, when lines are picked.
     const picked = options?.defectIds ?? []
-    if (picked.length > NCR_PICKED_DEFECTS_LIMIT) throw new ValidationError(`Pick at most ${NCR_PICKED_DEFECTS_LIMIT} defect lines.`, [{ path: 'defectIds', message: `At most ${NCR_PICKED_DEFECTS_LIMIT}.` }])
+    if (picked.length > NCR_PICKED_DEFECTS_LIMIT) throw new ValidationError(`Pick at most ${NCR_PICKED_DEFECTS_LIMIT} defect lines.`, [{ path: 'defectIds', ...inWords(`At most ${NCR_PICKED_DEFECTS_LIMIT}.`, `Al massimo ${NCR_PICKED_DEFECTS_LIMIT}.`) }], `Scegli al massimo ${NCR_PICKED_DEFECTS_LIMIT} righe di difetti.`)
     const unknown = picked.filter((defectId) => !row.defects.some((defect) => defect.id === defectId))
-    if (unknown.length > 0) throw new NotFoundError(`${unknown.length === 1 ? 'A picked defect line is' : `${unknown.length} picked defect lines are`} not a line of this inspection: read it again.`)
+    if (unknown.length > 0) throw new NotFoundError(`${unknown.length === 1 ? 'A picked defect line is' : `${unknown.length} picked defect lines are`} not a line of this inspection: read it again.`, `${unknown.length === 1 ? 'Una riga scelta non è' : `${unknown.length} righe scelte non sono`} di questa ispezione: ricaricala.`)
     const defects = picked.length > 0 ? row.defects.filter((defect) => picked.includes(defect.id)) : row.defects
     const workOrder = await workOrderOf(db, row.workOrderId)
     const cells = [...new Set(defects.map((defect) => defect.workOrderSizeId).filter((cell): cell is string => cell !== null))]
@@ -440,7 +440,7 @@ export async function customerTextsOf(db: Reader, source: { readonly sourceType:
 /** The prefill of an NCR raised from this record (null: no such record for this caller). */
 export async function prefillFrom(db: Reader, fromType: NcrFromType, fromId: string, options: ReadOptions = {}): Promise<Prefill | null> {
   if (!isUuid(fromId)) return null
-  if ((options.defectIds?.length ?? 0) > 0 && fromType !== 'Inspection') throw new ValidationError('Defect lines are picked on an inspection only.', [{ path: 'defectIds', message: 'Only with an inspection.' }])
+  if ((options.defectIds?.length ?? 0) > 0 && fromType !== 'Inspection') throw new ValidationError('Defect lines are picked on an inspection only.', [{ path: 'defectIds', ...inWords('Only with an inspection.', 'Solo con un’ispezione.') }], 'Le righe dei difetti si scelgono solo da un’ispezione.')
   const draft = await READERS[fromType](db, fromId, options)
   if (!draft) return null
   const defaults = FROM_DEFAULTS[fromType]

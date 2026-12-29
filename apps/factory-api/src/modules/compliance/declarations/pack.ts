@@ -18,7 +18,7 @@ import {
 } from '@nexus/factory-domain/compliance/declarations/pack'
 import { DECLARATIONS_PACK } from '@nexus/factory-domain/compliance/declarations/permissions'
 import { formatPublicDocCode, publicDocAddress, publicDocCodeOf } from '@nexus/factory-domain/compliance/public-doc/code'
-import { ConflictError, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { certificateFor, certificateValidOn } from '@nexus/factory-domain/sales/portal-documents/conformity'
@@ -238,7 +238,7 @@ async function packPdfBytes(caller: CommandCaller, fileId: string, sha256: strin
   const row = await caller.withClient((db) => db.storedFile.findUnique({ where: { id: fileId }, select: { status: true, sizeBytes: true, storeAccountId: true, storageKey: true } }))
   if (!row || row.status !== 'AVAILABLE') throw new NotFoundError('There is no such compliance pack.')
   const body = await readStoredFile(processFiles(), caller, row, row.sizeBytes)
-  if (sha(body) !== sha256) throw new ConflictError('The pack\'s PDF in the store is not the one that was sealed: make the pack again.')
+  if (sha(body) !== sha256) throw new ConflictError('The pack\'s PDF in the store is not the one that was sealed: make the pack again.', 'Il PDF del pacchetto non è quello sigillato: rifai il pacchetto.')
   return body
 }
 // ── end B-W2b-F56 ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -253,7 +253,7 @@ export async function makePack(caller: CommandCaller, shipmentId: string, body: 
   if (refusals.length > 0) throw new DomainError('conflict', refusals.map((problem) => problem.message).join(' '), refusals.map((problem) => ({ path: `refusal/${problem.code}`, message: problem.message })))
   const locale = packLocaleOf(facts.wantedLanguage)
   const contents = packContents(facts, locale)
-  if (contents.length > DOCUMENTS_MAX) throw refused('conflict', { code: 'TOO_MANY', message: `A pack holds at most ${DOCUMENTS_MAX} documents; this one has ${contents.length}.` })
+  if (contents.length > DOCUMENTS_MAX) throw refused('conflict', { code: 'TOO_MANY', ...inWords(`A pack holds at most ${DOCUMENTS_MAX} documents; this one has ${contents.length}.`, `Un pacchetto tiene al massimo ${DOCUMENTS_MAX} documenti; questo ne ha ${contents.length}.`) })
   const fingerprint = packPrint(facts, locale, share)
   const saysTheSame = (row: VersionRow): boolean => row.fingerprint === packPrint(facts, locale, share, row.layout)
   const before = await caller.withClient((db) => readVersions(db, shipment.id))
@@ -268,10 +268,10 @@ export async function makePack(caller: CommandCaller, shipmentId: string, body: 
   let total = 0
   for (const entry of contents) {
     const bytes = await bytesOf(caller, entry.fileId, entry.sha256)
-    if (!bytes) throw refused('conflict', { code: 'FILE_UNREADABLE', message: `${entry.title}: its file could not be read from the store, or it changed. Try again; if it stays, upload the signed PDF again.` })
+    if (!bytes) throw refused('conflict', { code: 'FILE_UNREADABLE', ...inWords(`${entry.title}: its file could not be read from the store, or it changed. Try again; if it stays, upload the signed PDF again.`, `${entry.title}: il file non si legge, o è cambiato. Riprova; se non basta, carica di nuovo il PDF firmato.`) })
     total += bytes.length
   }
-  if (total > ZIP_MAX_BYTES) throw refused('conflict', { code: 'TOO_LARGE', message: `The pack's documents hold ${Math.ceil(total / 1024 / 1024)} MiB; a pack holds at most 25 MiB.` })
+  if (total > ZIP_MAX_BYTES) throw refused('conflict', { code: 'TOO_LARGE', ...inWords(`The pack's documents hold ${Math.ceil(total / 1024 / 1024)} MiB; a pack holds at most 25 MiB.`, `I documenti del pacchetto sono ${Math.ceil(total / 1024 / 1024)} MB; il massimo è 25 MB.`) })
 
   const version = (before[0]?.version ?? 0) + 1
   const number = `${shipment.number}/CP${version}`
@@ -295,7 +295,7 @@ export async function makePack(caller: CommandCaller, shipmentId: string, body: 
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.compliance-pack', ${tenantOf(context)}::uuid, ${shipment.id}::uuid), 0))`
     const versions = await readVersions(tx, shipment.id)
     if (versions[0] && saysTheSame(versions[0])) return { id: versions[0].id, made: false }
-    if ((versions[0]?.version ?? 0) + 1 !== version) throw new ConflictError(`Another compliance pack of shipment ${shipment.number} was made meanwhile: build it again.`)
+    if ((versions[0]?.version ?? 0) + 1 !== version) throw new ConflictError(`Another compliance pack of shipment ${shipment.number} was made meanwhile: build it again.`, `Intanto è stato fatto un altro pacchetto della spedizione ${shipment.number}: rifallo.`)
     const stored = await recordGeneratedFile(tools, file, { details: { documentType: KIND, number, language: locale, layout: LAYOUT } })
     const id = newId()
     await tx.generatedDocument.create({
@@ -348,7 +348,7 @@ export async function packZip(caller: CommandCaller, shipmentId: string, documen
   const entries: { path: string; bytes: Uint8Array; sha256: string }[] = [{ path: pdfPath, bytes: pdf, sha256: file.sha256 }]
   for (const entry of contents) {
     const bytes = await bytesOf(caller, entry.fileId, entry.sha256)
-    if (!bytes) throw refused('conflict', { code: 'FILE_UNREADABLE', message: `${entry.title}: its file could not be read from the store, or it changed since the pack was made.` })
+    if (!bytes) throw refused('conflict', { code: 'FILE_UNREADABLE', ...inWords(`${entry.title}: its file could not be read from the store, or it changed since the pack was made.`, `${entry.title}: il file non si legge, o è cambiato da quando è stato fatto il pacchetto.`) })
     entries.push({ path: entry.path, bytes, sha256: entry.sha256 })
   }
   const sums = Buffer.from(sumsText(entries), 'utf8')

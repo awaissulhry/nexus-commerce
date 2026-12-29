@@ -18,7 +18,8 @@ import { pdfPageCount } from '../../../platform/documents/testing/pdf-text'
 import { renderLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { personsOnLabels } from './cell'
 import { garmentLabelFor, labelView } from './preview'
-import { useLabelsClock } from './store'
+import { nextVersion } from './plan'
+import { findStyle, TEMPLATE_SELECT, useLabelsClock, type TemplateRow } from './store'
 
 /**
  * The PPE garment label builder (B-W1-19) on the local stack, with the app's real routes: a throwaway PostgreSQL 17
@@ -161,7 +162,7 @@ describe('a preview of the seed jacket (PRD-331)', () => {
     })
     expect(blockOf(label, 'standard')).toMatchObject({ value: 'EN 17092-3:2020', source: { kind: 'STYLE', words: 'From style SEED-JKT-01: EN 17092 part 3, edition 2020.', recordId: jacket } })
     expect(blockOf(label, 'size')).toMatchObject({ value: '52', source: { kind: 'SIZE_SCALE', words: 'From size scale SEED-EU-JKT: size 52.', recordType: 'SizeScale', recordId: scale } })
-    expect(blockOf(label, 'bodyMeasures')).toMatchObject({ value: 'chest 100-104 cm, height 176-182 cm', source: { kind: 'SIZE_SCALE' } })
+    expect(blockOf(label, 'bodyMeasures')).toMatchObject({ value: 'petto / chest 100-104 cm, altezza / height 176-182 cm', source: { kind: 'SIZE_SCALE' } })
     expect(blockOf(label, 'batchOrSerial')).toMatchObject({ value: null, placeholder: true, lines: [{ text: 'LOT ________' }], source: { kind: 'SAMPLE' } })
     expect(blockOf(label, 'maker')).toMatchObject({ value: 'Seed Customer One S.r.l.', source: { kind: 'TEMPLATE', recordType: 'Party', recordId: brand } })
     expect(blockOf(label, 'animalOrigin').lines.map((line: Json) => line.language)).toEqual(['it', 'en'])
@@ -191,13 +192,13 @@ describe('a preview of the seed jacket (PRD-331)', () => {
       sample: true,
     })
     expect(again.blocks).toEqual(label.blocks)
-    expect(again.problems).toEqual(label.problems)
+    expect(again.problems).toMatchObject(label.problems)
     expect(again.fit).toEqual(label.fit)
   })
 
   it("names the buyer's missing language, a size outside the range, and a cell no certificate covers that day", async () => {
     const german = await ok('viewer', 'GET', `/compliance/labels/${seedLabel}/preview?colourwayId=${BLK}&size=50&languages=de,it`)
-    expect(german.label.problems).toEqual([{ path: 'languages', message: "The buyer's market needs de; the label prints it, en: add it (Reg. (EU) 1007/2011 art. 16(3); Reg. (EU) 2016/425 art. 8(7))." }])
+    expect(german.label.problems).toMatchObject([{ path: 'languages', message: "The buyer's market needs de; the label prints it, en: add it (Reg. (EU) 1007/2011 art. 16(3); Reg. (EU) 2016/425 art. 8(7))." }])
     const outside = await refused('viewer', 'GET', `/compliance/labels/${seedLabel}/preview?size=56`, undefined, 400)
     expect(outside.issues).toMatchObject([{ path: 'querystring/size', message: 'Size 56 is not in the size range of style SEED-JKT-01 (50, 52, 54).' }])
     // The seed certificate's last valid day is 2031-01-14.
@@ -301,6 +302,24 @@ describe('building, activating and revising a label', () => {
     // Text too long for the layout.
     const tiny = (await ok('manager', 'POST', '/compliance/labels', jacketBody({ widthMm: '30', heightMm: '30' }), 201)).template
     expect(paths((await refused('manager', 'POST', `/compliance/labels/${tiny.id}/activate`, { version: tiny.version }, 409)).issues)).toEqual(['heightMm'])
+    // Three fabrics in two languages: the longer lines of a new label are asked before it is in use, whatever a label in use may leave out.
+    const three = [
+      { part: 'outer fabric', fibres: [{ fibre: 'polyamide', percent: '60' }, { fibre: 'polyester', percent: '28' }, { fibre: 'elastane', percent: '12' }] },
+      { part: 'lining', fibres: [{ fibre: 'polyester', percent: '80' }, { fibre: 'cotton', percent: '20' }] },
+      { part: 'padding', fibres: [{ fibre: 'polyester', percent: '100' }] },
+    ]
+    const short = (await ok('manager', 'POST', '/compliance/labels', jacketBody({ composition: three }), 201)).template
+    expect(paths((await refused('manager', 'POST', `/compliance/labels/${short.id}/activate`, { version: short.version }, 409)).issues)).toEqual(['heightMm'])
+    const taller = (await ok('manager', 'PATCH', `/compliance/labels/${short.id}`, { version: short.version, heightMm: '120' })).template
+    expect((await ok('manager', 'POST', `/compliance/labels/${short.id}/activate`, { version: taller.version })).template.status).toBe('ACTIVE')
+    // The next version of an older label that is too short takes the height it needs, by itself.
+    await callerFor(database, { audience: 'office', tenantId: tenant, actorId: newId(), grants: [], requestId: newId() }).withClient(async (client) => {
+      const own = (await client.labelTemplate.findUniqueOrThrow({ where: { id: short.id }, select: TEMPLATE_SELECT })) as TemplateRow
+      const style = (await findStyle(client, jacket))!
+      const old = { ...own, heightMm: own.widthMm.mul('1.6') }
+      expect(await nextVersion(client, style, old, null)).toEqual({ widthMm: '50.00', heightMm: '100.00', problems: [] })
+      expect((await nextVersion(client, style, own, null)).heightMm).toBe('120.00')
+    })
     // Too narrow for the bars of the number that its garments will get: a batch in the company's own pattern, or a serial number for each garment.
     const [{ company }] = (await admin<{ company: string | null }>('SELECT "companyId"::text AS company FROM "Style" WHERE id = $1', [jacket])) as [{ company: string | null }]
     const narrow = async (widthMm: string) => {
@@ -328,7 +347,7 @@ describe('building, activating and revising a label', () => {
     expect(draft).toMatchObject({ code: 'LBL-TEST-VEST-03', makerPartyId: null })
     expect(paths(draft.problems)).toEqual(['layout/notifiedBodyNumber'])
     const error = await refused('manager', 'POST', `/compliance/labels/${draft.id}/activate`, { version: draft.version }, 409)
-    expect(error.issues).toEqual([
+    expect(error.issues).toMatchObject([
       { path: 'layout/notifiedBodyNumber', message: 'Style TEST-VEST-03 is category III PPE: the CE marking is followed by the identification number of the notified body that checks production (Reg. (EU) 2016/425 art. 17(2)). Type it in the label.' },
     ])
     const assign = await refused('manager', 'PUT', `/product/styles/${vest}/revisions/${vestRev}/label`, { labelTemplateId: draft.id, version: 1 }, 409)
@@ -387,7 +406,7 @@ describe('test labels and the garment label at the final operation', () => {
     const [stored] = await admin<{ zpl: string }>('SELECT zpl FROM "PrintJob" WHERE id = $1', [job.id])
     expect(stored!.zpl).toContain('^FDSAMPLE - NOT FOR GARMENTS^FS')
     expect(stored!.zpl).toContain('^PQ2\n^XZ')
-    expect((await refused('manager', 'POST', `/compliance/labels/${seedLabel}/test-print`, { printerId: smallPrinter }, 400)).issues).toEqual([
+    expect((await refused('manager', 'POST', `/compliance/labels/${seedLabel}/test-print`, { printerId: smallPrinter }, 400)).issues).toMatchObject([
       { path: 'body/printerId', message: 'This printer holds 76 × 48 mm labels; label SEED-LBL-JKT-01 is 50.00 × 80.00 mm.' },
     ])
     // print.labels is the print service's own check on the printer.
@@ -453,7 +472,7 @@ describe('test labels and the garment label at the final operation', () => {
     await admin(`UPDATE "MeasurementProfile" SET "reviewStatus" = 'CONFIRMED', "reviewedAt" = now(), "reviewedById" = $2 WHERE id = $1`, [again, newId()])
     const ready = await label()
     expect(ready.problems.map((problem) => problem.path).filter((path) => path.startsWith('person'))).toEqual([])
-    expect([field(ready, 'size').lines.map((line) => line.text).join(' '), field(ready, 'bodyMeasures').value]).toEqual(['Su misura / Made to measure', 'chest 102.5 cm, height 179 cm, waist 88 cm'])
+    expect([field(ready, 'size').lines.map((line) => line.text).join(' '), field(ready, 'bodyMeasures').value]).toEqual(['Su misura / Made to measure', 'petto / chest 102.5 cm, altezza / height 179 cm, vita / waist 88 cm'])
     // What is read, on the paper and on a screen (the ids beside it may hold any digits).
     const read = (of: { readonly blocks: readonly { readonly value: string | null; readonly lines: readonly { readonly text: string }[] }[] }) => of.blocks.flatMap((block) => [block.value ?? '', ...block.lines.map((line) => line.text)]).join('\n')
     expect(read(labelView(ready))).not.toMatch(/102\.5|179|Seed Rider/)
@@ -473,7 +492,7 @@ describe('walls: tenant, company, audience', () => {
     const own = (await ok('companyB', 'POST', '/compliance/labels', { code: 'LBL-B-SHARED', name: 'Company B shared label', companyId: companyB, makerName: 'Seed Company B', makerAddress: 'Via Esempio 2, 00000 Seedville, IT' }, 201)).template
     expect(own).toMatchObject({ companyId: companyB, styleId: null, status: 'DRAFT' })
     // A style's own label belongs to the style's company (the seed jacket: every company).
-    expect((await refused('companyB', 'POST', '/compliance/labels', jacketBody({ companyId: companyB }), 400)).issues).toEqual([
+    expect((await refused('companyB', 'POST', '/compliance/labels', jacketBody({ companyId: companyB }), 400)).issues).toMatchObject([
       { path: 'body/companyId', message: 'Style SEED-JKT-01 belongs to every company: its own label belongs to the same.' },
     ])
     // A shared label is previewed on a style named for it.

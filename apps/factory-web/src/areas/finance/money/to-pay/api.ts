@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SAYS_OTHER } from '@nexus/factory-domain/payables/from-file/same'
 import { TO_PAY_PARTS, TO_PAY_STATES } from '@nexus/factory-domain/payables/to-pay/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 
@@ -26,6 +27,8 @@ const rowSchema = z.object({
   yes: person.nullable(),
   mine: z.boolean(),
   account: z.object({ id: z.string(), masked: z.string(), holder: z.string() }).nullable(),
+  /** It came from a file, and the tax office's own copy says something else. */
+  taxOffice: z.object({ why: z.enum(SAYS_OTHER), amount: z.number().optional(), currency: z.string() }).nullable().optional(),
   inList: z.object({ id: z.string(), weekStart: z.string(), approved: z.boolean() }).nullable(),
   creditNotes: z.array(z.object({ id: z.string(), number: z.string(), amount: z.number().optional(), currency: z.string().optional(), hasYes: z.boolean(), named: z.boolean().optional() })),
   /** What is transferred now: the amount less the credit notes with a yes. */

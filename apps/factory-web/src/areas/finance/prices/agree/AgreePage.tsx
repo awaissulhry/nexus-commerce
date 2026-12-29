@@ -95,7 +95,7 @@ export function AgreePage() {
   const onPrice = async (row: AgreeRow, text: string): Promise<boolean> => {
     const typed = priceTyped(text)
     if (typed.kind === 'unclear') {
-      toast(unclearIn(numbers, typed), 'warning')
+      toast(unclearIn(numbers, typed, locale), 'warning')
       return false
     }
     const why = typed.kind === 'empty' ? 'price' : typedRefusalOf(typed)

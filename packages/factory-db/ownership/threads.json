@@ -16,7 +16,7 @@
       "keyColumns": { "tenant": "tenantId", "party": "partyId" },
       "access": {
         "factory_runtime": { "privileges": ["select", "insert"] },
-        "factory_partner_runtime": { "privileges": ["select", "insert"], "scopedBy": ["party"], "hiddenColumns": ["authorId", "mentionedUserIds", "forFloor", "amount", "amountCurrency", "floorMention", "floorKind"], "onlyValues": { "held": ["false"] } }
+        "factory_partner_runtime": { "privileges": ["select", "insert"], "scopedBy": ["party"], "hiddenColumns": ["authorId", "mentionedUserIds", "forFloor", "amount", "amountCurrency", "floorMention", "floorKind", "broughtById"], "onlyValues": { "held": ["false"] } }
       }
     },
     "ThreadRead": {

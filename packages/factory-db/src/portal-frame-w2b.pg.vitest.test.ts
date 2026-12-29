@@ -82,7 +82,7 @@ async function newTask(changes: Record<string, unknown> = {}): Promise<string> {
  * typed amount with its currency). owr-f1-s1: and the floor chat's @ role (Message.floorMention, hidden from the partner since
  * owr-s5-w1 #2279) — without it the partner's copy named a column it may not write, and every guard case failed before its guard.
  * Session 5 N24 (#3255): and what a floor post is (Message.floorKind, "Update" or "Question"; the portal reads it through the tenant). */
-const NOT_THE_PARTNERS = ['authorId', 'mentionedUserIds', 'forFloor', 'amount', 'amountCurrency', 'floorMention', 'floorKind']
+const NOT_THE_PARTNERS = ['authorId', 'mentionedUserIds', 'forFloor', 'amount', 'amountCurrency', 'floorMention', 'floorKind', 'broughtById']
 /** A portal post of the buyer, made from the seed's post with `changes`. */
 const post = (changes: Record<string, unknown> = {}, scope: FactoryScope = portal()) =>
   copyAs(scope, 'Message', seeded.postId, { id: randomUUID(), bodyText: 'Test portal post.', ...changes }, NOT_THE_PARTNERS)

@@ -89,6 +89,8 @@ const message = output({
   body: z.string(),
   attachments: z.array(attachment),
   at: instant(),
+  /** A mail of theirs that the factory put into the conversation by hand (never who did). */
+  byHand: z.literal(true).optional(),
 })
 const held = z.enum(SHARE_HELD_REASONS).nullable()
 

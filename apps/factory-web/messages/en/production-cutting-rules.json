@@ -73,7 +73,7 @@
         "DEFAULT": "Now: {percent} % either way, the default (no company sets one)."
       },
       "own": "This company has its own figure",
-      "ownHint": "From 0 to 100 percent, up to two decimals: the incoming area check and the re-measure read it from now on.",
+      "ownHint": "From 0 to 100 percent, up to two decimals: the incoming area check and the re-measure read it from now on. An order that is complete by it is received within a quarter of an hour; with the old number back, it waits again.",
       "fromTenant": "Off: the company follows every company's {percent} %.",
       "fromDefault": "Off: the company follows the default, 2 %.",
       "percent": "Percent",

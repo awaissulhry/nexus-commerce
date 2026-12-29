@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permissions'
 import { isFinal, STATUS_WORDS, typeWords, type CapaStatus, type CapaType } from '@nexus/factory-domain/quality/capa/rules'
@@ -49,13 +49,13 @@ export async function officeCapa(caller: CommandCaller, capaId: string, permissi
   // B-PR-10: and every record it answers (another customer's NCR or complaint): as an unknown CAPA.
   const hidden = capa ? await caller.withClient((client) => capasOfHiddenSources(client, actorOf(context))) : []
   if (!capa || !mayOn(context, QUALITY_CAPA_VIEW, capa) || hidden.includes(capa.id)) throw new NotFoundError('CAPA not found.')
-  if (!mayOn(context, permission, capa)) throw new ForbiddenError(`This needs a right your role does not hold over the CAPA's company${capa.customerId ? ' and customer' : ''}.`)
+  if (!mayOn(context, permission, capa)) throw new ForbiddenError(`This needs a right your role does not hold over the CAPA's company${capa.customerId ? ' and customer' : ''}.`, `Per questo serve un permesso che il tuo ruolo non ha per la società${capa.customerId ? ' e il cliente' : ''} di questa CAPA.`)
   return { context, capa }
 }
 
 /** A step its state holds: 409 invalid_state, the code in `held/<CODE>`, the words here. */
-export function held(code: HeldCode, words: string, more: readonly Issue[] = []): DomainError {
-  return new DomainError('invalid_state', words, [{ path: `held/${code}`, message: words }, ...more])
+export function held(code: HeldCode, words: string, more: readonly Issue[] = [], it?: string): DomainError {
+  return new DomainError('invalid_state', words, [{ path: `held/${code}`, ...(it === undefined ? { message: words } : inWords(words, it)) }, ...more])
 }
 
 /** A CLOSED or CANCELLED CAPA never changes (refused in words before the database says the same). */
@@ -65,6 +65,6 @@ export function assertOpen(row: Pick<CapaRow, 'status' | 'type'>): void {
 }
 
 /** A 400 with the problems at their fields (`body/<field>`). */
-export function refuse(problems: readonly Issue[], words: string): never {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') || problem.path.startsWith('query/') ? problem.path : `body/${problem.path}` })))
+export function refuse(problems: readonly Issue[], words: string, it?: string): never {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') || problem.path.startsWith('query/') ? problem.path : `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }

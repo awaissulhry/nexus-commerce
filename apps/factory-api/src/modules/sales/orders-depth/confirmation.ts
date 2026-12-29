@@ -26,6 +26,7 @@ import { putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } fro
 import type { FilesRuntime } from '../../../platform/files/service'
 import { ORDER_DEPOSIT_ONLY } from '../deposits/deposits'
 import { priceYesOpen } from './approval'
+import { wordsSaidFor } from '../../../platform/portal/product-name'
 import { officeContextOf } from '../orders/access'
 import { officeOrder } from '../orders/moves'
 import { readLines, readOrder, type OrderRow, type Reader } from '../orders/store'
@@ -100,6 +101,8 @@ async function customerOrderOf(db: Reader, order: OrderRow, version: number, dat
   const first = lines[0]
   // B-W2b-374 (XF3:03): the lines' options as printed (a line without any leaves the fingerprint as it was).
   const options = await orderLinesPrinted(db, lines.map((line) => line.id), language)
+  // Words nobody typed (the product, its colour) in the paper's language; what a person typed stays as it is.
+  const said = await wordsSaidFor(db, lines, language)
   return {
     // Q2b = A (next round PR-12, D6): the paper names the order and its quote by the customer's own numbers ("#12 v2", "#3 v1");
     // the office's SO-… stays on its record (GeneratedDocument.number) and its screens.
@@ -126,7 +129,7 @@ async function customerOrderOf(db: Reader, order: OrderRow, version: number, dat
       return {
         seq: line.seq,
         code: [style?.code, colourways.get(line.colourwayId)].filter(Boolean).join(' '),
-        description: line.description ?? style?.name ?? '',
+        description: said(line) ?? style?.name ?? '',
         // owr-s2-fx4: never the line's note (the office's floor note, "For the floor — no prices"): the customer reads its description.
         ppe: style ? ppeWords(style, language) : null,
         quantity: line.quantity,
@@ -136,6 +139,7 @@ async function customerOrderOf(db: Reader, order: OrderRow, version: number, dat
         netAmount: line.netAmount,
         vatAmount: line.vatAmount,
         sizes: [...line.sizes].sort((a, b) => range.indexOf(a.size) - range.indexOf(b.size)).map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: size.unitPrice === null ? null : priceText(size.unitPrice.toString()) })),
+        ...(line.sizes.length === 0 && line.sizeText?.trim() ? { sizeAsked: line.sizeText.trim() } : {}),
         deliveries: deliveries.filter((row) => row.lineId === line.id).map((row) => ({ date: dayOf(row.deliveryDate), quantity: row.quantity })),
         ...(options.get(line.id)?.length ? { options: options.get(line.id)! } : {}),
       }
@@ -263,6 +267,8 @@ export async function confirmationStands(db: Parameters<typeof readOrder>[0], or
 }
 
 async function readState(caller: CommandCaller, order: OrderRow) {
+  // Said before somebody presses Send: without a complete letterhead no paper is made (prepare).
+  const letterheadMissing = legalProblems(await companyLegalOf(caller, order.companyId)).length > 0
   return caller.withClient(async (db) => {
     const rows = await db.generatedDocument.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, kind: CONFIRMATION_KIND }, select: VERSION_COLUMNS, orderBy: { version: 'desc' } })
     const sent = await db.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { confirmationSentAt: true, confirmationVersion: true, status: true, version: true } })
@@ -282,6 +288,7 @@ async function readState(caller: CommandCaller, order: OrderRow) {
       number: order.number,
       status: sent.status,
       orderVersion: sent.version,
+      letterheadMissing,
       sentAt: sent.confirmationSentAt ? toUtcIso(sent.confirmationSentAt) : null,
       sentVersion: sent.confirmationVersion,
       upToDate,
@@ -350,7 +357,7 @@ export async function sendConfirmation(files: FilesRuntime, caller: CommandCalle
     const kept = await keepInCommand(tools, order, prepared)
     // Q2b = A: the mail names the paper as it prints ("#12 v2"), never the office's SO-….
     const number = customerPaperNumber('ORDER', order.customerSeq, kept.version)
-    const mail = confirmationMail({ language: prepared.language, number, recipientName: body.to && body.to.length > 0 ? null : (recipient.contact?.name ?? null), message: body.message ?? null })
+    const mail = confirmationMail({ language: prepared.language, number, theirs: order.customerRef, recipientName: body.to && body.to.length > 0 ? null : (recipient.contact?.name ?? null), message: body.message ?? null })
     const sent = await sendEmail(tools, {
       record: { type: 'SalesOrder', id: order.id },
       sender: { userId: recipient.sender!.id, name: recipient.sender!.displayName, email: recipient.sender!.email },

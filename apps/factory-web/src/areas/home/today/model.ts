@@ -89,6 +89,8 @@ export const todayItemSchema = z.object({
   severityWord: z.string(),
   group,
   record: z.object({ type: z.string(), id: z.string(), label: z.string() }),
+  /** Where it opens on its record, as a notification says it (`message:<id>`); absent: the record itself. */
+  anchor: z.string().optional(),
   companyId: z.string().nullable(),
   siteId: z.string().nullable(),
   partyId: z.string().nullable(),

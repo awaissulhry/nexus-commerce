@@ -143,7 +143,7 @@ describe('DS-1: an order the designer is not on is not found', () => {
     for (const who of ['designer', 'designerProduction']) {
       const page = await get(who, `/sales/orders/${seeded.so3}`)
       expect(page.statusCode, `${who}: ${page.body.slice(0, 200)}`).toBe(403)
-      expect(page.json().error.issues).toEqual([{ path: 'order/notOnIt', message: 'This order is with sales.' }])
+      expect(page.json().error.issues).toMatchObject([{ path: 'order/notOnIt', message: 'This order is with sales.' }])
       expect(page.body).not.toContain('SEED-SO-0003')
       expect(page.body).not.toContain(seeded.party)
     }

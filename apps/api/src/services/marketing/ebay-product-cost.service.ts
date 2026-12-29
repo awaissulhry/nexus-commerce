@@ -33,5 +33,5 @@ export async function saveListingCost(b: { itemId?: unknown; marketplace?: unkno
   }).catch(() => {})
   await rebuildEbayListingEconomics()
   const eco = await prisma.ebayListingEconomics.findUnique({ where: { marketplace_itemId: workspaceKey({ marketplace, itemId }) } })
-  return done({ ok: true, updatedProducts: write.map((p) => p.sku), keptProducts: keep.map((p) => p.sku), economicsStatus: eco?.dataStatus ?? null, breakEvenAdRatePct: eco?.breakEvenAdRatePct != null ? Number(eco.breakEvenAdRatePct) : null })
+  return done({ ok: true, updatedProducts: write.map((p) => p.sku), keptProducts: keep.map((p) => p.sku), economicsStatus: eco?.dataStatus ?? null, breakEvenAdRatePct: eco?.breakEvenAdRatePct != null && eco.dataStatus !== 'MISSING_RATE' ? Number(eco.breakEvenAdRatePct) : null })
 }

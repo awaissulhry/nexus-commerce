@@ -218,7 +218,7 @@ describe('the floor takes goods without a PO in: a holding place, no stock, a bu
     const detail = await ok('buyer', 'GET', `/inventory/unplanned/${goods.receipt.id}`)
     const wrong = await call('buyer', 'POST', `/inventory/unplanned/${goods.receipt.id}/order`, { version: detail.receipt.version, purchaseOrderId: order.id, lines: [{ receiptLineId: detail.lines[0].id, purchaseOrderLineId: order.lines[0] }] }, freshKey())
     expect(wrong.statusCode).toBe(400)
-    expect(wrong.json().error.issues).toEqual([expect.objectContaining({ path: 'body/lines/0/purchaseOrderLineId', message: expect.stringMatching(/another material or colour/) })])
+    expect(wrong.json().error.issues).toMatchObject([expect.objectContaining({ path: 'body/lines/0/purchaseOrderLineId', message: expect.stringMatching(/another material or colour/) })])
     expect((await call('buyer', 'POST', `/inventory/unplanned/${goods.receipt.id}/return`, { version: detail.receipt.version, reason: ' ' }, freshKey())).statusCode).toBe(400)
     const back = await ok('buyer', 'POST', `/inventory/unplanned/${goods.receipt.id}/return`, { version: detail.receipt.version, reason: 'Not ours: another customer\'s delivery' })
     expect(back.status).toBe('CANCELLED')

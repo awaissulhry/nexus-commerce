@@ -455,7 +455,7 @@ export function RecordDialogs({ model, view, actions }: { model: InquiryRecordMo
     return (
       <StyleDraftDialog
         model={{ subject, customer: view.party?.name ?? fromLine(view, t), draft: dialog.draft, scales: dialog.scales, files: carriableFiles(view), held: styleDraftDialogHeld(view, dialog.draft, model.can, offline), busy: dialog.busy, notice: dialog.notice }}
-        actions={{ onDraft: actions?.dialog?.onStyleDraft, onSubmit: actions?.dialog?.onSubmit, onClose: close }}
+        actions={{ onDraft: actions?.dialog?.onStyleDraft, onScales: actions?.dialog?.onScales, onSubmit: actions?.dialog?.onSubmit, onClose: close }}
       />
     )
   // ---- end B-TH-228

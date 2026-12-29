@@ -448,7 +448,7 @@ describe('the release gate (QHS-051, QHS-058, PLT-097)', () => {
     // three characters is no reason (the kit's contract: 400).
     const warned = await inspector1.browser.post('/quality/releases', body)
     expect(warned.status, JSON.stringify(warned.body)).toBe(409)
-    expect(warned.body.error.issues).toEqual([{ path: `override/${papers}`, message: expect.stringMatching(/Declaration of Conformity/), words: { en: 'The EU Declaration of Conformity for version 1 is not on file in it, en (Reg. (EU) 2016/425 art. 8(8), art. 15): 2 of 2 language(s). The user information leaflet for version 1 is not on file in it, en (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4): 2 of 2 language(s).', it: 'Un DPI parte solo con le sue carte. Manca: la dichiarazione di conformità UE firmata (it, en); la nota informativa (it, en).' } }])
+    expect(warned.body.error.issues).toMatchObject([{ path: `override/${papers}`, message: expect.stringMatching(/Declaration of Conformity/), words: { en: 'The EU Declaration of Conformity for version 1 is not on file in it, en (Reg. (EU) 2016/425 art. 8(8), art. 15): 2 of 2 language(s). The user information leaflet for version 1 is not on file in it, en (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4): 2 of 2 language(s).', it: 'Un DPI parte solo con le sue carte. Manca: la dichiarazione di conformità UE firmata (it, en); la nota informativa (it, en).' } }])
     const short = await inspector1.browser.post('/quality/releases', { ...body, override: { reason: 'ok', codes: [papers] } })
     expect([short.status, short.body.error.issues[0].path]).toEqual([400, 'body/override/reason'])
     // With the reason the papers stop nothing more: it goes on to the signature (a fresh code: none here, so nothing is written).
@@ -1063,7 +1063,7 @@ describe('owr-ov-d1 (BLOCKS D1 + D2): the lot against the garments scanned as fi
     const body = { workOrderId: WO.unscanned.id, lotSize: 2, sampleSize: 2, ...PLAN }
     const warned = await inspector2.browser.post('/quality/inspections', body)
     expect(warned.status, JSON.stringify(warned.body)).toBe(409)
-    expect(warned.body.error.issues).toEqual([{ path: `override/${code}`, message: 'The lot of 2 is more than the 0 garment(s) scanned as finished: 2 made but not scanned as finished.', words: { en: 'The lot of 2 is more than the 0 garment(s) scanned as finished: 2 made but not scanned as finished.', it: 'Il lotto di 2 è più dei 0 capi letti come finiti: 2 sono fatti ma non letti come finiti.' } }])
+    expect(warned.body.error.issues).toMatchObject([{ path: `override/${code}`, message: 'The lot of 2 is more than the 0 garment(s) scanned as finished: 2 made but not scanned as finished.', words: { en: 'The lot of 2 is more than the 0 garment(s) scanned as finished: 2 made but not scanned as finished.', it: 'Il lotto di 2 è più dei 0 capi letti come finiti: 2 sono fatti ma non letti come finiti.' } }])
     // A reason under three characters is no reason (the kit's contract: 400).
     const short = await inspector2.browser.post('/quality/inspections', { ...body, override: { reason: 'ok', codes: [code] } })
     expect([short.status, short.body.error.issues[0].path]).toEqual([400, 'body/override/reason'])
@@ -1115,7 +1115,7 @@ describe('owr-ov-d1 (BLOCKS D1 + D2): the lot against the garments scanned as fi
     const before = (await releasesOf(WO.unscanned.id)).length
     // Who releases without the gate right is asked too (it is the release's own warning): the labels, and why.
     const warned = await refused('releaser', 'POST', '/quality/releases', body, 409)
-    expect(warned.issues).toEqual([{ path: 'override/GARMENT_LABELS_OUTSIDE', message: expect.stringContaining('more label(s) are printed'), words: { en: 'BLK 50 has 0 garment label(s) printed and 0 garment(s) released: 1 can be released until 1 more label(s) are printed.', it: 'BLK 50: manca l’etichetta di 1 capo.' } }])
+    expect(warned.issues).toMatchObject([{ path: 'override/GARMENT_LABELS_OUTSIDE', message: expect.stringContaining('more label(s) are printed'), words: { en: 'BLK 50 has 0 garment label(s) printed and 0 garment(s) released: 1 can be released until 1 more label(s) are printed.', it: 'BLK 50: manca l’etichetta di 1 capo.' } }])
     await stepped(inspector2)
     const reason = 'The labels were sewn in at the subcontractor, printed on their own machine (made-up).'
     const answer = await release(inspector2, { ...body, override: { reason, codes: ['GARMENT_LABELS_OUTSIDE'] } })
@@ -1161,7 +1161,7 @@ describe('owr-ov-d (BLOCKS D8, D9, D11): a PASS over soft checks, a release befo
     SESSIONS.recorder = office(A.tenant, [grant(['quality.inspections.view', 'quality.inspections.record'])])
     const theirs = (await ok('recorder', 'POST', '/quality/inspections', { workOrderId: WO.dmig.id, lotSize: 2, sampleSize: 2, ...PLAN }, 201)).inspection
     const without = await refused('recorder', 'POST', `/quality/inspections/${theirs.id}/decide`, { version: theirs.version, result: 'PASS', checklist: zipsFailed(), overrideReason: reason }, 400)
-    expect(without.issues[0]).toEqual({ path: 'body/result', message: expect.stringMatching(/^A PASS over this FAIL is never signed: Checks not ok: Zips\./) })
+    expect(without.issues[0]).toMatchObject({ path: 'body/result', message: expect.stringMatching(/^A PASS over this FAIL is never signed: Checks not ok: Zips\./) })
     await ok('recorder', 'POST', `/quality/inspections/${theirs.id}/cancel`, { version: theirs.version, reason: 'Opened for the test (made-up).' })
 
     const opened = (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.dmig.id, lotSize: 2, sampleSize: 2, ...PLAN }, 201)).inspection

@@ -266,6 +266,26 @@
   max-width: 360px;
 }
 
+.fw-adm-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
+}
+
+/* The pin stays beside the first word of a long address. */
+.fw-adm-where-line {
+  display: flex;
+  gap: var(--nds-space-8);
+  align-items: baseline;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fw-adm-where-line > svg {
+  flex: none;
+}
+
 .fw-adm-guards {
   display: flex;
   flex-direction: column;

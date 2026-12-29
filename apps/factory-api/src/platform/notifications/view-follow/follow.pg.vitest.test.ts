@@ -143,7 +143,7 @@ describe('follow a saved view (PLT-151)', () => {
     const elsewhere = (await ok('ada', 'POST', '/views', { listKey: 'test.unfollowable', name: 'Nothing to count', state: { query: '' } }, 201)).view.id
     const refused = await call('ada', 'PUT', `/notifications/following/views/${elsewhere}`)
     expect(refused.status).toBe(409)
-    expect(refused.body.error.issues[0]).toEqual({ path: 'views/NOT_FOLLOWABLE', message: 'This list cannot be followed yet: a view is counted through the list’s export, and this list has none.' })
+    expect(refused.body.error.issues[0]).toMatchObject({ path: 'views/NOT_FOLLOWABLE', message: 'This list cannot be followed yet: a view is counted through the list’s export, and this list has none.' })
     // A view only its owner sees is not there for another person.
     expect((await call('bruno', 'PUT', `/notifications/following/views/${viewId}`)).status).toBe(404)
   })

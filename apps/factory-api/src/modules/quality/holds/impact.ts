@@ -197,7 +197,7 @@ export type GroupView = NonNullable<Awaited<ReturnType<typeof groupViewOf>>>
 /** The suspect record a genealogy starts from, visible to the caller with quality.holds.view (else not found). */
 export async function genealogyStart(db: Reader, actor: Actor, type: GenealogyStartType, id: string): Promise<StartRecord> {
   const start = isUuid(id) ? await readStart(db as unknown as FactoryClient, TRACE_START_OF[type]!, id) : null
-  if (!start || !can(actor, QUALITY_HOLDS_VIEW, start)) throw new NotFoundError(`${type === 'Lot' ? 'Lot' : 'Hide'} not found.`)
+  if (!start || !can(actor, QUALITY_HOLDS_VIEW, start)) throw new NotFoundError(`${type === 'Lot' ? 'Lot' : 'Hide'} not found.`, `${type === 'Lot' ? 'Lotto non trovato' : 'Pelle non trovata'}.`)
   return start
 }
 
@@ -230,7 +230,7 @@ export async function readGenealogy(caller: CommandCaller, query: { readonly typ
   const actor = actorOf(context)
   return caller.withClient(async (client) => {
     const start = await genealogyStart(client, actor, query.type, query.id)
-    if (!can(actor, QUALITY_HOLDS_PLACE, start)) throw new ForbiddenError("A hold by genealogy needs the right to put goods on hold at the suspect record's site.")
+    if (!can(actor, QUALITY_HOLDS_PLACE, start)) throw new ForbiddenError("A hold by genealogy needs the right to put goods on hold at the suspect record's site.", 'Per un blocco a catena serve il permesso di bloccare la merce nello stabilimento del documento sospetto.')
     // B-PR-06: a trace runs through every customer's work orders and shipments: it needs every customer.
     assertEveryParty(actor, QUALITY_HOLDS_PLACE, start)
     const extending = query.holdId ? await seenHold(client, actor, query.holdId) : null

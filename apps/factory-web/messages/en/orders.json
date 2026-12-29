@@ -539,7 +539,8 @@
       "charges": "Charges",
       "total": "Total"
     },
-    "asksUnread": "We could not read the new lines this customer asked for."
+    "asksUnread": "We could not read the new lines this customer asked for.",
+    "ownDay": "for {day}"
   },
   "orderFacts": {
     "ref": {
@@ -555,7 +556,8 @@
       "go": "Ship here",
       "pick": "Pick an address",
       "same": "The order ships there already",
-      "none": "No other delivery address of {customer}: add one on the customer.",
+      "none": "{customer} has no other delivery address.",
+      "add": "Add it to the customer",
       "only": "{customer}'s own delivery addresses only"
     }
   },
@@ -650,7 +652,7 @@
   },
   "lineMenu": {
     "options": "Options and artwork…",
-    "readyBy": "Ready-by date…",
+    "readyBy": "Promised date…",
     "close": "Close with fewer pieces…",
     "reopen": "Reopen this line…",
     "split": "Move to a new order…",
@@ -793,7 +795,7 @@
       "held": {
         "noRight": "Making a shipment needs the warehouse's shipping right",
         "nothing": "No released garment waits to ship: quality releases the garments first",
-        "shipToFollows": "The delivery address is still to follow: give it under Order facts › Ship to first, then the shipment takes it"
+        "shipToFollows": "The delivery address is still to follow: press Ship… and type it there."
       }
     },
     "alsoCarries": "Also carries {number}",
@@ -992,7 +994,8 @@
     "healthRaised": "Raised to At risk: the customer reads it with its reason.",
     "healthCleared": "The raise is cleared: the dates speak again.",
     "amendedNotTold": "Amendment {revision} applied; the words were not written in the order's conversation: write them there.",
-    "amendedNotReached": "Amendment {revision} applied; no way to reach {customer}: add a contact."
+    "amendedNotReached": "Amendment {revision} applied; no way to reach {customer}: add a contact.",
+    "promiseLines": "The promised date of the lines you chose has changed: the others stay."
   },
   "stepUp": {
     "title": "Confirm it's you",
@@ -1154,7 +1157,7 @@
     "requestedDate": "The requested date is today or later.",
     "customerRef": "The customer's order number is too long.",
     "deposit": "The deposit is above 0 and at most 100 percent, or none.",
-    "number": "The company has no number series for orders: an administrator adds one under Numbering.",
+    "number": "The numbers for orders are closed at the company: an administrator adds a new series under Numbering.",
     "terms": "The payment terms are not in force.",
     "text": "A text is too long.",
     "other": "Something is not accepted: check the order.",
@@ -2217,7 +2220,8 @@
         "check": "Check",
         "diff": "Difference"
       },
-      "missing": "{missing} of {lines} lines without the customer's price",
+      "missing_one": "{count} of {lines} lines without the customer's price",
+      "missing_other": "{count} of {lines} lines without the customer's price",
       "notChecked": "Not checked: a line without pieces or without a price",
       "linesOf_one": "line {list}",
       "linesOf_other": "lines {list}",

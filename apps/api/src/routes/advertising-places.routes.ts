@@ -38,6 +38,8 @@ export const ADS_PLACES_MONEY: MoneyKeys = {
   knownSalesCents: FIELDS.financialsRevenueView,
   profitBeforeAdsCents: FIELDS.financialsMarginsView,
   profitAfterAdsCents: FIELDS.financialsMarginsView,
+  // The two profits, with the tax and without it: their difference is the tax, and from that everybody counts the sales. Both rights.
+  profitAfterAdsTax: [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView],
   // What a sale leaves, beside the profit, says how much was sold; so do the costs and the tax of a market that loses money. Both rights.
   leavesPct: [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView],
   leavesTax: [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView],

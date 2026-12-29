@@ -1,3 +1,4 @@
+import { serverClock } from '../../../core/time'
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import type { AttentionCandidate } from '@nexus/factory-domain/insights/attention'
@@ -8,6 +9,7 @@ import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { LEFT } from '../../sales/orders/store'
+import { costHeldFor } from '../../sales/quotes/asked-cost'
 import { orderLatesOf } from '../../production/order-teams/late'
 import { asDay, capped, dayOrNull, partyNames, SOURCE_LIMIT, type Source } from './common'
 // B-OP-045 (order page N6, lines-derived): pieces by the order of each line.
@@ -83,7 +85,7 @@ export const quoteApproval: Source = async ({ caller, viewer }) => {
     })
     const approvals = await db.quoteApproval.findMany({
       where: { versionId: { in: versions.map((version) => version.id) }, status: 'PENDING' },
-      select: { id: true, versionId: true, reasons: true, createdAt: true, createdById: true },
+      select: { id: true, versionId: true, reasons: true, details: true, createdAt: true, createdById: true },
     })
     const names = await partyNames(db, quotes.map((quote) => quote.partyId))
     const candidates: AttentionCandidate[] = []
@@ -100,7 +102,8 @@ export const quoteApproval: Source = async ({ caller, viewer }) => {
         ...quoteApprovalWords({ number: quote.number, customer: names.get(quote.partyId) ?? 'the customer', reasons: approval.reasons }),
         due: dayOrNull(version.validUntil),
         since: approval.createdAt,
-        notBy: approval.createdById ? [approval.createdById] : [],
+        // Nor who wrote the cost it asks about, while somebody else may decide.
+        notBy: [...(approval.createdById ? [approval.createdById] : []), ...(await costHeldFor(db, approval, quote, serverClock.now()))],
         ...(margin ? { needsGrain: 'margin' as const } : {}),
         amounts: {
           currency: version.currency,

@@ -1,5 +1,6 @@
 'use client'
 
+import { partMail } from './brought-mail/model'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Banner } from '@nexus/ui/components'
 import { useT } from '../i18n/provider'
@@ -83,6 +84,8 @@ export interface RecordThreadActions extends FeedActions {
   onVoice?: (take: VoiceTake, audience: VoiceAudience) => void
   onReopen?: () => void
   onMakeCustomer?: () => void
+  /** "They wrote a mail…": the window, with the dropped mail when there is one. Absent: not offered here. */
+  onTheirMail?: ((file?: File) => void) | undefined
   onFiles: (files: File[]) => void
   /** B-TH-283: files that go up as measurement sheets (the paper clip's "Measurement sheet…", the box's measurement side). */
   onSheets?: (files: File[]) => void
@@ -169,6 +172,12 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
   const tray = trayHeld(composer.files, trayMode)
   const lines = mode === 'reply' ? recipientsHeld(composer.to, composer.cc, composer.subject) : null
   // Own files that cannot go to the customer: said here before Send, never by the server after it.
+  // A dropped mail is what they wrote, not a file of ours: it opens its own window. The rest goes into the box.
+  const takeFiles = (files: File[]) => {
+    const { mail, rest } = actions.onTheirMail ? partMail(files) : { mail: null, rest: files }
+    if (rest.length > 0) actions.onFiles(rest)
+    if (mail) actions.onTheirMail?.(mail)
+  }
   const stay = filesStay(composer.draft, composer.context)
   const ownOnly = ownFilesOnly(composer.draft, composer.context)
   const staying = composer.files.find((file) => file.phase === 'done' && file.audience === 'OFFICE' && (stay || (ownOnly && (file.source === 'record' || file.sheet === true))))
@@ -278,13 +287,14 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             tray={<AttachmentTray files={composer.files} partyName={party} mode={trayMode} onRemove={actions.onRemoveFile} onRetry={actions.onRetryFile} />}
             lines={<AttachmentLines files={composer.files} mode={trayMode} partyName={party} canShare={composer.canShare} overMailLimit={mailBytes(composer.files) > MAIL_MAX} onShare={actions.onShareFile} onRemove={actions.onRemoveFile} />}
             // tw- W2.3: the "+" — the files' rows, then the composer's own (Saved replies · Amount · For the floor).
-            plus={(more) => <ClipMenu canUpload={composer.canUpload} stay={stay} ownOnly={ownOnly} canPick={composer.canPick} onFiles={actions.onFiles} onPick={() => actions.onPicker(true)} onSheets={actions.onSheets} more={more} />}
+            plus={(more) => <ClipMenu canUpload={composer.canUpload} stay={stay} ownOnly={ownOnly} canPick={composer.canPick} onFiles={takeFiles} onPick={() => actions.onPicker(true)} onSheets={actions.onSheets} more={more} />}
             onDraft={actions.onDraft}
             onSend={actions.onSend}
             onReopen={actions.onReopen}
             onMakeCustomer={actions.onMakeCustomer}
             onEscape={() => column.current?.querySelector<HTMLElement>('.fw-rt-feed')?.focus()}
-            onFiles={composer.canUpload ? actions.onFiles : undefined}
+            onFiles={composer.canUpload ? takeFiles : undefined}
+            {...(actions.onTheirMail ? { onTheirMail: () => actions.onTheirMail?.() } : {})}
             {...(actions.onVoice ? { onVoice: actions.onVoice } : {}) /* owr-s1-5 (5.2) */}
             onSheets={composer.canUpload ? actions.onSheets : undefined}
             hint={<DraftLine draft={model.kept ?? null} saved={model.saved ?? null} onRetry={actions.onRetryDraft} /* B-TH-287 */ />}

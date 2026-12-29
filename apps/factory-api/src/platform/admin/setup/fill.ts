@@ -1,4 +1,5 @@
 import { FLOOR_SESSION, timingProblems } from '@nexus/factory-domain/auth/floor/session'
+import { SITES_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { NUMBERING_MANAGE } from '@nexus/factory-domain/numbering/permissions'
@@ -26,6 +27,7 @@ import { basketsAtPrintOnInCommand } from '../../../modules/production/settings/
 import { usualCartonsInCommand } from '../../../modules/shipping/usual-cartons'
 import { shiftEndsInCommand } from '../../auth/floor/shift-ends'
 import { missingSeriesInCommand } from '../../numbering/start'
+import { addressFromCompanyInCommand } from '../org/site-address'
 import type { FillBody, FillPart, FillResult } from './contract'
 import { DEVICES_MANAGE, mayKeepPlaces, missingMachines, missingScales, officeContextOf } from './read'
 
@@ -36,6 +38,7 @@ import { DEVICES_MANAGE, mayKeepPlaces, missingMachines, missingScales, officeCo
  * is what the person saw in the list; each part is made by its own module's code, only where it is missing, with its own history rows
  * and events, so a second press makes nothing. Rights, per part and asked here:
  *
+ *   addresses    sites.manage at the site (the only place of a company that has none gets the company's)
  *   numbers      numbering.manage for the company
  *   sizes        product.styles.manage over every company (the lists are the whole factory's)
  *   departments  production.departments.manage over every company; the work centres and the stations they need come with them
@@ -60,7 +63,7 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
       return false
     })
 
-  const wantedSites = [...new Set([...(body.baskets ?? []), ...(body.places ?? []), ...(body.morningRun ?? []), ...(body.helpCalls ?? []), ...(body.shiftEnds ?? []).map((entry) => entry.siteId)])]
+  const wantedSites = [...new Set([...(body.addresses ?? []), ...(body.baskets ?? []), ...(body.places ?? []), ...(body.morningRun ?? []), ...(body.helpCalls ?? []), ...(body.shiftEnds ?? []).map((entry) => entry.siteId)])]
   const sites = wantedSites.length === 0 ? [] : await caller.withClient((client) => client.site.findMany({ where: { id: { in: wantedSites }, status: 'ACTIVE' }, orderBy: { id: 'asc' }, select: { id: true, companyId: true, name: true } }))
   if (sites.length !== wantedSites.length) throw new NotFoundError('Site not found.')
 
@@ -76,6 +79,7 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
   const stations = allowed('departments', body.stations ? [true] : [], () => keepsDepartments).length > 0
   const at = (ids: readonly string[] | undefined) => sites.filter((site) => ids?.includes(site.id))
   const mayAt = (right: Permission) => (site: { readonly id: string; readonly companyId: string }) => can(actor, right, { companyId: site.companyId, siteId: site.id })
+  const addresses = allowed('addresses', at(body.addresses), mayAt(SITES_MANAGE))
   const baskets = allowed('baskets', at(body.baskets), mayAt(PRODUCTION_SETTINGS_MANAGE))
   const places = allowed('places', at(body.places), (site) => mayKeepPlaces(actor, site))
   const morningRun = allowed('morningRun', at(body.morningRun), mayAt(PLANNING_SETTINGS_MANAGE))
@@ -86,13 +90,15 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
   const shiftEnds = allowed('shiftEnds', at([...endsAt.keys()]), mayAt(DEVICES_MANAGE))
   const machines = allowed('machines', body.machines ? [true] : [], () => mayManageLists(office)).length > 0
   const cartons = allowed('cartons', companies, (company) => can(actor, SHIPPING_PACKAGING_MANAGE, { companyId: company.id }))
-  if (left.size > 0 && numbers.length === 0 && !sizes && ticked.length === 0 && !centres && !stations && [baskets, places, morningRun, helpCalls, shiftEnds, cartons].every((part) => part.length === 0) && !machines) {
-    throw new ForbiddenError('Filling in needs the right to keep the number series, the products, the departments, the floor rules, the places, the plan, the help calls, the devices, the machines or the packaging.')
+  if (left.size > 0 && numbers.length === 0 && !sizes && ticked.length === 0 && !centres && !stations && [addresses, baskets, places, morningRun, helpCalls, shiftEnds, cartons].every((part) => part.length === 0) && !machines) {
+    throw new ForbiddenError('Filling in needs the right to keep the sites, the number series, the products, the departments, the floor rules, the places, the plan, the help calls, the devices, the machines or the packaging.')
   }
 
   const { result } = await command(caller, { name: 'setup.fill', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
-    const made = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, shiftEnds: 0, helpCalls: 0, machines: 0, cartons: 0 }
+    const made = { addresses: 0, numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, shiftEnds: 0, helpCalls: 0, machines: 0, cartons: 0 }
+
+    for (const site of addresses) if (await addressFromCompanyInCommand(tools, site)) made.addresses++
 
     for (const { companyId, starts } of [...numbers].sort((a, b) => (a.companyId < b.companyId ? -1 : 1))) {
       if (!(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
