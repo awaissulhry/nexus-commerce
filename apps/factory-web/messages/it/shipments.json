@@ -239,6 +239,10 @@
     "all": "Tutto il rilasciato",
     "size": "Taglia {size}",
     "cap": "Fino a {count} · {batch}",
+    "apart": {
+      "SITE": "parte da un altro stabilimento: fai una spedizione a parte",
+      "ADDRESS": "va a un altro indirizzo: {place}"
+    },
     "beforeRelease_one": "{count} non ancora rilasciato",
     "beforeRelease_other": "{count} non ancora rilasciati",
     "capNoteBefore": "Ogni taglia può prendere ciò che la qualità ha rilasciato e nessuna spedizione tiene ancora e, dove la taglia lo dice, capi non ancora rilasciati: Crea spedizione chiede allora il motivo.",

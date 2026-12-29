@@ -263,7 +263,7 @@
     "intro": "Le società del gruppo con i loro dati fiscali e di fatturazione elettronica, e i loro reparti produttivi, magazzini e uffici. Apri uno stabilimento per costruirne linee e postazioni.",
     "newCompany": "Nuova società",
     "newSite": "Nuovo stabilimento",
-    "companyToo": "È anche l’indirizzo di {name}",
+    "companyToo": "Anche la sede legale di {name} è qui: si stampa su ogni documento",
     "newSiteHint": "Un reparto produttivo, un magazzino o un ufficio di una società.",
     "createSite": "Crea lo stabilimento",
     "held": {
@@ -451,6 +451,7 @@
     }
   },
   "site": {
+    "companyWaits": "Lo stabilimento c’è. La sede legale della società non è stata salvata: scrivila nella pagina della società.",
     "tab": {
       "structure": "Struttura",
       "centres": "Centri di lavoro",

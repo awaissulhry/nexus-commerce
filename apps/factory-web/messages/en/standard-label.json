@@ -5,7 +5,7 @@
   "open": "Open Labels & marking",
   "maker": {
     "company": "Write the company’s address…",
-    "party": "Write the customer’s address…"
+    "party": "Write the customer’s registered office…"
   },
   "problem": {
     "intro": "The label cannot be made yet.",

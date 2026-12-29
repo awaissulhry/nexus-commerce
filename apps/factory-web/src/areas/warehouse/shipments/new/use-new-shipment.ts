@@ -6,7 +6,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { addLines, createShipment, getShipment, readyToShip, type Shipment, type TransportBy } from '../api'
 import { readyToShipPage, type ReadyOrder } from '../api' // F-CW-301
 import type { NewShipmentModel } from '../list/list-model'
-import { newShipmentLines, ordersOfNew, readProblem, togetherRows, writeProblem } from '../model'
+import { newShipmentLines, ordersOfNew, readProblem, takenByItself, togetherRows, writeProblem } from '../model'
 import { askedMissing, firstReadyOf, othersOfAsked, READY_PAGES_MAX, SHIP_TOGETHER_MAX } from '../model' // F-CW-301
 // owr-b-68 (BLOCKS D22): ship a batch style's garments before their release — the read asks them, a refusal that may be passed asks why.
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -45,10 +45,10 @@ export interface NewShipmentActions {
 
 const CLOSED: NewShipmentModel = { step: 1, orders: null, problem: null, salesOrderId: null, quantities: {}, transportBy: 'CARRIER', carrierCode: '', serviceCode: '', busy: false, refused: null }
 
-/** Step 2 starts with everything that is released: who sends less takes it off. A number a person typed stays, a 0 too. */
+/** Step 2 starts with everything that is released and goes with the rest (../model apartOf): who sends less takes it off. A number a person typed stays, a 0 too. */
 export const withReleased = (model: NewShipmentModel): NewShipmentModel => ({
   ...model,
-  quantities: { ...Object.fromEntries(ordersOfNew(model).flatMap((order) => order.cells.map((cell) => [cell.workOrderSizeId, cell.shippable]))), ...model.quantities },
+  quantities: { ...takenByItself(ordersOfNew(model).flatMap((order) => order.cells)), ...model.quantities },
 })
 
 /** What the write made: a new DRAFT, or this order's garments added to a DRAFT already there (F-OP-122). */
@@ -214,7 +214,7 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
         setModel((current) => {
           if (!current) return current
           const cells = ordersOfNew(current).flatMap((order) => order.cells)
-          return cells.length > 0 ? { ...current, quantities: Object.fromEntries(cells.map((cell) => [cell.workOrderSizeId, cell.shippable])) } : current
+          return cells.length > 0 ? { ...current, quantities: takenByItself(cells) } : current
         }),
       onNewDelivery: (next) => setModel((current) => (current ? { ...current, ...next } : current)),
       onNewCreate: () => void submit(),

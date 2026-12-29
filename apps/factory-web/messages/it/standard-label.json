@@ -5,7 +5,7 @@
   "open": "Apri Etichette e marcatura",
   "maker": {
     "company": "Scrivi l’indirizzo dell’azienda…",
-    "party": "Scrivi l’indirizzo del cliente…"
+    "party": "Scrivi la sede legale del cliente…"
   },
   "problem": {
     "intro": "L'etichetta non si può ancora creare.",

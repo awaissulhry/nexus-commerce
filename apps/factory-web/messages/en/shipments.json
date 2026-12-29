@@ -239,6 +239,10 @@
     "all": "All released",
     "size": "Size {size}",
     "cap": "Up to {count} · {batch}",
+    "apart": {
+      "SITE": "from another site: make a shipment of its own",
+      "ADDRESS": "goes to another address: {place}"
+    },
     "beforeRelease_one": "{count} not released yet",
     "beforeRelease_other": "{count} not released yet",
     "capNoteBefore": "Each size can take what quality released and no shipment holds yet, and — where a size says so — garments not released yet: Create shipment then asks why.",

@@ -115,6 +115,14 @@ export interface NewSiteDraft {
   companyToo: boolean
 }
 
+/** A link names what a paper needs ("the address"): the field to type is the first one of it that is empty. */
+export function fieldToType(company: { readonly address: { readonly line1?: string | null; readonly city?: string | null; readonly country?: string | null; readonly postalCode?: string | null } | null; readonly reaOffice?: string | null }, asked: string): string {
+  const empty = (value: string | null | undefined): boolean => (value ?? '').trim() === ''
+  if (asked === 'reaNumber' && empty(company.reaOffice)) return 'reaOffice'
+  if (asked !== 'address' || empty(company.address?.line1)) return asked
+  return empty(company.address?.city) ? 'city' : empty(company.address?.country) ? 'addressCountry' : empty(company.address?.postalCode) ? 'postalCode' : asked
+}
+
 /** The address of the site is also the company's: asked only while the company has none, in its own country. */
 export const asksCompanyToo = (draft: Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province' | 'country'>, company: SiteCompany | undefined): boolean =>
   company !== undefined && company.address === null && companyCountry(company) === draft.country && siteAddress(draft) !== null

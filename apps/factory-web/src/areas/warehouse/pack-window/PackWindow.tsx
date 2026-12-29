@@ -325,7 +325,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   return (
     <>
       <PackWindowView
-        model={{ target, facts, readFailed, draft, other, held, busy, problem, file: file?.name ?? null, prefix: session.company ? companyPrefix(session.company.code) : '', ...(session.company && session.permissions.includes('companies.manage') ? { companyHref: (needs) => companyNeedHref(companyPrefix(session.company!.code), session.company!.id, needs) } : {}), asking: asking.busy }}
+        model={{ target, facts, readFailed, draft, other, held, busy, problem, file: file?.name ?? null, prefix: session.company ? companyPrefix(session.company.code) : '', ...(session.company && session.permissions.includes('companies.manage') ? { companyHref: (needs) => companyNeedHref(companyPrefix(session.company!.code), facts?.companyId ?? session.company!.id, needs) } : {}), asking: asking.busy }}
         actions={{
           onClose: () => (busy ? undefined : onClose()),
           onRetry: () => void read(draft?.way ?? 'TOGETHER', draft?.warehouseId ?? null, draft),

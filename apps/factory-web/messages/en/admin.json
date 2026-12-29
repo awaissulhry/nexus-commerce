@@ -263,7 +263,7 @@
     "intro": "The legal companies of the group with their tax and e-invoicing data, and their plants, warehouses and offices. Open a site to build its lines and stations.",
     "newCompany": "New company",
     "newSite": "New site",
-    "companyToo": "This is also the address of {name}",
+    "companyToo": "The registered office of {name} is here too: it is printed on every paper",
     "newSiteHint": "A plant, a warehouse or an office of a company.",
     "createSite": "Create site",
     "held": {
@@ -451,6 +451,7 @@
     }
   },
   "site": {
+    "companyWaits": "The site is made. The registered office of the company was not saved: write it on the company’s page.",
     "tab": {
       "structure": "Structure",
       "centres": "Work centres",

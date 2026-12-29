@@ -224,6 +224,8 @@ export const readyCellSchema = z.object({
    */
   beforeRelease: z.number().optional(),
   serialTracked: z.boolean(),
+  /** The line's own delivery address: a shipment goes to the order's. */
+  lineShipTo: z.object({ name: z.string().nullish(), city: z.string().nullish() }).nullish(),
 })
 export type ReadyCell = z.infer<typeof readyCellSchema>
 
