@@ -24,7 +24,7 @@ import { localKeyProvider } from '../../secrets/local'
 import { completeUpload, requestUpload } from '../files'
 import { createFilesRuntime, processFiles, useFiles } from '../service'
 import { EICAR, FAKE_SCAN_FAIL, fakeScanner, type FakeScanner } from './fake'
-import { ScanNotFinishedError, type ScanVerdict, type VirusScanner } from './port'
+import { ScannerBrokeError, ScanNotFinishedError, type ScanVerdict, type VirusScanner } from './port'
 import { scanningOn, useScanner } from './service'
 import { scanSweepCron, sweepPendingScans } from './sweep'
 import { watchScanner } from './watch'
@@ -306,6 +306,31 @@ describe('with a scanner, an upload waits until the scan says clean', () => {
 })
 
 describe('the sweep (files.scanPending)', () => {
+  it('a file that the scanner does not survive lets the others pass, and after three such ends it is put aside', async () => {
+    const seen: string[] = []
+    const fragile: VirusScanner = {
+      kind: 'fake',
+      async scan(bytes) {
+        const text = Buffer.from(bytes).toString()
+        seen.push(text.includes('breaks it') ? 'bad' : 'good')
+        if (text.includes('breaks it')) throw new ScannerBrokeError('closed')
+        return { verdict: 'CLEAN', engine: 'Fragile 1' }
+      },
+    }
+    scanner.down()
+    const bad = (await upload(pdf('breaks it'))).file
+    const good = (await upload(pdf('behind it'))).file
+    const night = (minutes: number) => sweepPendingScans({ database, log: { info() {}, warn() {}, error() {} }, scanner: fragile, clock: { now: () => new Date(Date.now() + minutes * 60_000) } })
+    // The first time it stands in front, for it came first.
+    expect(await night(5)).toMatchObject({ scanned: 0, scanner_broke: 1 })
+    expect(await night(10)).toMatchObject({ scanned: 1, scanner_broke: 1 })
+    expect(await night(15)).toMatchObject({ scanned: 0, scanner_broke: 1 })
+    expect(await night(20)).toMatchObject({ scanned: 1, scanner_broke: 0 })
+    expect(seen).toEqual(['bad', 'good', 'bad', 'bad'])
+    expect((await call('admin', 'GET', `/files/${good.id}`)).json().file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'CLEAN' })
+    expect((await call('admin', 'GET', `/files/${bad.id}`)).json().file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'FAILED', scanFinding: 'The virus scanner ended each time it read this file.' })
+  })
+
   it('files that wait for more than an hour make the job fail, in words; before that it only tries again', async () => {
     scanner.down()
     const { file } = await upload(pdf('waits'))

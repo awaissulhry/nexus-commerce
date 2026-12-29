@@ -7,7 +7,7 @@ import { processGateway } from '../../gateway/service'
 import type { FileView } from '../contract'
 import { tenantOf, viewOf } from '../files' // B-SA-002: tenantOf
 import type { FilesRuntime } from '../service'
-import { ScanNotFinishedError, ScannerUnavailableError, type ScanVerdict, type VirusScanner } from './port'
+import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError, type ScanVerdict, type VirusScanner } from './port'
 import { turns } from '../opens'
 import { retryChange, scansLater, verdictChange, waitsForScan, type ScanStatus } from './rules'
 import { supersedeEarlierVersions } from '../versions/supersede'
@@ -26,22 +26,28 @@ import { fileLivePartyId } from '../record-scope' // B-SA-002
  * default. The same when the scan did not finish while a person waited: the sweep gives it more time, and says FAILED when that is not enough.
  */
 
-export type ScanOutcome = 'scanned' | 'scanner_unavailable' | 'store_unavailable' | 'not_waiting'
+/** `scanner_broke`: the scanner took this file and ended without an answer. */
+export type ScanOutcome = 'scanned' | 'scanner_unavailable' | 'scanner_broke' | 'store_unavailable' | 'not_waiting'
 
 export interface ScanPatience {
   /** The last look: a scan that does not finish in this time is FAILED, and a person decides. Without it the file goes on waiting. */
   readonly lastMs?: number
+  /** The scanner is not asked again about this file: it is FAILED, with these words. */
+  readonly putAside?: string
 }
 
 /** A large file stands in memory while it is scanned, so one of them at a time; a photo waits for nobody. */
 const LARGE_SCAN = 25 * 1_048_576
 const oneLarge = turns()
 
-async function judge(scanner: VirusScanner, bytes: Buffer, { lastMs }: ScanPatience): Promise<ScanVerdict> {
+const failed = (scanner: VirusScanner, finding: string): ScanVerdict => ({ verdict: 'FAILED', engine: scanner.kind === 'clamav' ? 'ClamAV' : 'Fake scanner', finding })
+
+async function judge(scanner: VirusScanner, bytes: Buffer, { lastMs, putAside }: ScanPatience): Promise<ScanVerdict> {
+  if (putAside) return failed(scanner, putAside)
   try {
     return await scanner.scan(bytes, lastMs)
   } catch (error) {
-    if (lastMs !== undefined && error instanceof ScanNotFinishedError) return { verdict: 'FAILED', engine: scanner.kind === 'clamav' ? 'ClamAV' : 'Fake scanner', finding: error.message }
+    if (lastMs !== undefined && error instanceof ScanNotFinishedError) return failed(scanner, error.message)
     throw error
   }
 }
@@ -207,6 +213,7 @@ async function scanRow(files: FilesRuntime, scanner: VirusScanner, caller: Comma
     const accountId = await scannerAccountOf(caller, row.companyId)
     verdict = accountId === null ? await judge(scanner, bytes, patience) : await ledgeredScan(caller, accountId, scanner, row, bytes, patience)
   } catch (error) {
+    if (error instanceof ScannerBrokeError) return { file: viewOf(row), outcome: 'scanner_broke' }
     if (error instanceof ScannerUnavailableError || error instanceof ScanNotFinishedError || error instanceof GatewayRefusal || error instanceof GatewayCallFailed) return { file: viewOf(row), outcome: 'scanner_unavailable' }
     throw error
   }

@@ -1,5 +1,6 @@
 import { createConnection, type Socket } from 'node:net'
-import { ScanNotFinishedError, ScannerUnavailableError, type ScanVerdict, type VirusScanner } from '../../platform/files/scan/port'
+import { largestInside, MOST_INSIDE } from '../../platform/files/scan/packed'
+import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError, type ScanVerdict, type VirusScanner } from '../../platform/files/scan/port'
 
 /**
  * The ClamAV adapter (PLT-245; B-W2a-42): clamd's own protocol over TCP, with no npm package (node:net only).
@@ -32,6 +33,8 @@ export interface ClamdOptions {
 const CHUNK = 64 * 1024
 const VERSION_TTL_MS = 10 * 60_000
 const MAX_REPLY = 4096
+/** Never clean: a part of it was not read. */
+const TOO_MUCH_INSIDE = 'The file holds more than the scanner can read to its end.'
 
 /** One command on a fresh connection: the reply up to its NUL (or the end of the stream). */
 function exchange(options: ClamdOptions, write: (socket: Socket) => void, patienceMs?: number): Promise<string> {
@@ -72,9 +75,10 @@ function exchange(options: ClamdOptions, write: (socket: Socket) => void, patien
       if (end >= 0) done(null, all.subarray(0, end).toString('utf8').trim())
       else if (size > MAX_REPLY) done(new ScannerUnavailableError('The virus scanner gave an answer it should not.'))
     })
-    socket.on('end', () => done(chunks.length > 0 ? null : new ScannerUnavailableError('The virus scanner closed the connection without an answer.'), Buffer.concat(chunks).toString('utf8').replace(/\0+$/, '').trim()))
+    socket.on('end', () => done(chunks.length > 0 ? null : new ScannerBrokeError('The virus scanner closed the connection without an answer.'), Buffer.concat(chunks).toString('utf8').replace(/\0+$/, '').trim()))
     socket.on('error', (error: NodeJS.ErrnoException) => {
-      done(connected && chunks.length > 0 ? null : new ScannerUnavailableError(`The virus scanner is not reachable (${error.code ?? error.name}).`), Buffer.concat(chunks).toString('utf8').trim())
+      const said = `The virus scanner is not reachable (${error.code ?? error.name}).`
+      done(connected && chunks.length > 0 ? null : connected ? new ScannerBrokeError(said) : new ScannerUnavailableError(said), Buffer.concat(chunks).toString('utf8').trim())
     })
   })
 }
@@ -91,7 +95,7 @@ export function verdictOf(reply: string, engine: string): ScanVerdict {
   const text = reply.trim()
   if (/^stream: OK$/i.test(text)) return { verdict: 'CLEAN', engine }
   const found = /^stream: (.+) FOUND$/i.exec(text)
-  if (found && /^Heuristics\.Limits\.Exceeded/i.test(found[1]!)) return { verdict: 'FAILED', engine, finding: 'The file holds more than the scanner can read to its end.' }
+  if (found && /^Heuristics\.Limits\.Exceeded/i.test(found[1]!)) return { verdict: 'FAILED', engine, finding: TOO_MUCH_INSIDE }
   if (found) return { verdict: 'INFECTED', engine, finding: found[1]!.trim().slice(0, 200) }
   if (/size limit exceeded/i.test(text)) return { verdict: 'FAILED', engine, finding: 'The file is larger than the scanner takes.' }
   return { verdict: 'FAILED', engine, finding: `The scanner could not read this file (${text.replace(/\s*ERROR$/i, '').slice(0, 160) || 'no answer'}).` }
@@ -118,7 +122,8 @@ export function clamdScanner(options: ClamdOptions): VirusScanner {
     try {
       version = { engine: engineOf(await exchange(options, (socket) => socket.write('zVERSION\0'), patienceMs)), at: now() }
     } catch (error) {
-      throw error instanceof ScannerUnavailableError ? error : new ScannerUnavailableError('The virus scanner did not say its version.')
+      // It has no file yet, so no file is why.
+      throw error instanceof ScannerUnavailableError && !(error instanceof ScannerBrokeError) ? error : new ScannerUnavailableError('The virus scanner did not say its version.')
     }
     return version.engine
   }
@@ -126,6 +131,7 @@ export function clamdScanner(options: ClamdOptions): VirusScanner {
     kind: 'clamav',
     async scan(bytes, patienceMs) {
       const name = await engine(patienceMs)
+      if ((largestInside(bytes) ?? 0) > MOST_INSIDE) return { verdict: 'FAILED', engine: name, finding: TOO_MUCH_INSIDE }
       const reply = await exchange(
         options,
         (socket) => {

@@ -2,7 +2,7 @@ import { EICAR } from './fake'
 import type { VirusScanner } from './port'
 
 /**
- * Whether the virus scanner works NOW, asked once a minute by the API (src/index.ts). Nobody switches anything: the doors for files from outside
+ * Whether the virus scanner works NOW, asked once a minute by each program (src/index.ts, src/background.ts). Nobody switches anything: the doors for files from outside
  * (multipart/outside.ts) open when it works and close when it has been silent for too long.
  *
  *   it works        it finds the test virus and passes a few plain letters. Only then has it its signatures: a program that answers is not enough
@@ -10,7 +10,7 @@ import type { VirusScanner } from './port'
  *                   outside waits, held, and the sweep (sweep.ts) asks for it again
  *   the door shuts  after PATIENCE_MS of silence, and before its first answer. What waits goes on waiting; nothing is ever let through unscanned
  *
- * A process that does not watch (the worker, the scheduler, a test) takes a scanner that is set as one that works.
+ * A process that does not watch (a test) takes a scanner that is set as one that works.
  */
 
 /** A scanner that starts again, or loads new signatures, is back long before this: nobody outside sees that it was away. */

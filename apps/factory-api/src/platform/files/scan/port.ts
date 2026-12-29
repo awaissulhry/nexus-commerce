@@ -35,3 +35,8 @@ export class ScanNotFinishedError extends Error {
 export class ScannerUnavailableError extends Error {
   override name = 'ScannerUnavailableError'
 }
+
+/** It took the file and ended without an answer. Once, it was stopped; again and again with the same file, the file is why (sweep.ts). */
+export class ScannerBrokeError extends ScannerUnavailableError {
+  override name = 'ScannerBrokeError'
+}

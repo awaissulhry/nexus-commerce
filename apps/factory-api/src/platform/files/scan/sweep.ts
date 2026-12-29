@@ -22,6 +22,9 @@ import { processScanner } from './service'
  * After them, while the scanner answers: what our own people sent while it was silent (AVAILABLE, scan PENDING: rules.ts SCANNED_LATER). These stop nobody, so
  * they are never overdue; one that holds a virus is put into quarantine now.
  *
+ * A file that the scanner took and did not survive waits behind all others the next time, and after BREAKS such ends it is FAILED: else one bad file would
+ * keep the scanner dead for ever.
+ *
  * A file gets more time here than while a person waits; what does not finish in it is FAILED, so one bad file never stands before all others. Files that have
  * waited for an hour make the job fail, in words: Jobs and integrations and Security & health show it, so somebody hears that the scanner is dead.
  */
@@ -43,11 +46,15 @@ const WAIT_MS = 60_000
 const OVERDUE_MS = 60 * 60_000
 /** One file's last look: longer than the scanner's own limit for a file and a renewal of its signatures together. */
 const LAST_LOOK_MS = 150_000
+const BREAKS = 3
+const PUT_ASIDE = 'The virus scanner ended each time it read this file.'
+/** How often the scanner ended with each file, as long as this process lives. */
+const broke = new Map<string, number>()
 /** After this no new file begins, so a tick ends before the next one may start. */
 const TICK_MS = 80_000
 
 export async function sweepPendingScans(options: SweepOptions): Promise<SweepResult> {
-  const counts: Record<ScanOutcome | 'failed' | 'overdue', number> = { scanned: 0, scanner_unavailable: 0, store_unavailable: 0, not_waiting: 0, failed: 0, overdue: 0 }
+  const counts: Record<ScanOutcome | 'failed' | 'overdue', number> = { scanned: 0, scanner_unavailable: 0, scanner_broke: 0, store_unavailable: 0, not_waiting: 0, failed: 0, overdue: 0 }
   const scanner = options.scanner === undefined ? processScanner() : options.scanner
   if (!scanner) return counts
   const now = (options.clock ?? serverClock).now()
@@ -65,15 +72,17 @@ export async function sweepPendingScans(options: SweepOptions): Promise<SweepRes
           }),
         )
       const held = await waiting({ status: 'QUARANTINED', quarantineReason: SCAN_REASONS.pending })
-      const pending = [...held, ...(await waiting({ status: 'AVAILABLE' }))]
+      const pending = [...held, ...(await waiting({ status: 'AVAILABLE' }))].sort((a, b) => (broke.get(a.id) ?? 0) - (broke.get(b.id) ?? 0))
       const caller = callerFor(options.database, systemContext(tenantId, requestId))
       for (const file of pending) {
         if (Date.now() - began > TICK_MS) break
         try {
-          const { outcome } = await scanFile(options.files ?? processFiles(), scanner, caller, file.id, { lastMs: LAST_LOOK_MS })
+          const { outcome } = await scanFile(options.files ?? processFiles(), scanner, caller, file.id, { lastMs: LAST_LOOK_MS, ...((broke.get(file.id) ?? 0) >= BREAKS ? { putAside: PUT_ASIDE } : {}) })
           counts[outcome]++
+          if (outcome === 'scanner_broke') broke.set(file.id, (broke.get(file.id) ?? 0) + 1)
+          else if (outcome !== 'scanner_unavailable' && outcome !== 'store_unavailable') broke.delete(file.id)
           // The scanner is still down: the rest of the tenant's files wait for the next tick.
-          if (outcome === 'scanner_unavailable') {
+          if (outcome === 'scanner_unavailable' || outcome === 'scanner_broke') {
             counts.overdue += held.filter((one) => one.updatedAt.getTime() < now.getTime() - OVERDUE_MS).length
             break
           }
@@ -87,8 +96,8 @@ export async function sweepPendingScans(options: SweepOptions): Promise<SweepRes
       options.log.error({ err: error, tenantId }, 'the held uploads of a tenant could not be swept')
     }
   }
-  if (counts.scanned + counts.failed + counts.scanner_unavailable + counts.store_unavailable > 0) options.log.info({ ...counts }, 'held uploads swept')
-  if (counts.scanner_unavailable > 0) options.log.warn({ tenants: counts.scanner_unavailable }, 'the virus scanner is not answering: uploads stay held')
+  if (counts.scanned + counts.failed + counts.scanner_unavailable + counts.scanner_broke + counts.store_unavailable > 0) options.log.info({ ...counts }, 'held uploads swept')
+  if (counts.scanner_unavailable + counts.scanner_broke > 0) options.log.warn({ tenants: counts.scanner_unavailable + counts.scanner_broke }, 'the virus scanner is not answering: uploads stay held')
   return counts
 }
 
