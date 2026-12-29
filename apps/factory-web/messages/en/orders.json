@@ -177,6 +177,8 @@
     "net": "Net",
     "margin": "Margin %",
     "marginHint": "As estimated now",
+    "marginToday": "today",
+    "marginTodayWhy": "The order kept no cost: it counts at what its products cost today.",
     "quote": "From quote",
     "more": "More"
   },
