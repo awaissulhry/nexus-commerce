@@ -253,8 +253,15 @@
   border-top: 1px solid var(--nds-border);
 }
 
-.fw-cst-pane-foot .grow {
-  flex: 1;
+.fw-cst-pane-more {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.fw-cst-pane-more > :last-child {
+  margin-inline-start: auto;
 }
 
 .fw-cst-pair {
