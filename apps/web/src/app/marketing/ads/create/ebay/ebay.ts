@@ -87,6 +87,8 @@ const round1 = (n: number) => Math.round(n * 10) / 10
 export const comesAlong = (f: Pick<EbayForm, 'moves'>, l: Listing): boolean => !l.conflict || f.moves.includes(l.itemId)
 /** What a sale of it leaves for ads, both numbers; null: no cost is known. */
 export const leavesOf = (l: Pick<Listing, 'breakEvenPct' | 'breakEvenTax'>): Limits | null => limitsFrom(l.breakEvenPct, l.breakEvenTax)
+/** It has its cost, but there is no exchange rate for the money of the listing: to add a cost would not help. */
+export const noRate = (l: Pick<Listing, 'breakEvenPct' | 'economicsStatus'>): boolean => l.breakEvenPct == null && l.economicsStatus === 'MISSING_RATE'
 /** The rate of a listing whose limit Nexus does not know. */
 const plainRate = (f: Pick<EbayForm, 'tpl'>): number => (f.tpl ? TPL[f.tpl].noCost : 5)
 /**
@@ -140,7 +142,7 @@ export function ebayStops(kind: Kind, f: EbayForm, picked: readonly Listing[], a
     if (f.way === 'dyn' && rateWhy(f.cap)) say('cap', 'rates', 'The limit is a number from 2 to 100')
     if (f.way === 'own' && s.mine.some((l) => rateWhy(rateText(f, l)))) say('rates', 'rates', 'A rate is not right: from 2 to 100%')
     if (f.way === 'own' && f.find && !ladderOf(f.ladder)) say('ladder', 'rates', 'The rate finder: from 2 up to 100, a step over 0, at least 1 day')
-    if (s.blind.length && !f.ack) say('blind', 'rates', `${s.blind.length} ${s.blind.length === 1 ? 'listing has' : 'listings have'} no cost: tick “I know” under the rates`)
+    if (s.blind.length && !f.ack) say('blind', 'rates', `Nexus does not know what a sale of ${s.blind.length === 1 ? '1 listing' : `${s.blind.length} listings`} earns: tick “I know” under the rates`)
   } else {
     if (!picked.length) say('listings', 'listings', 'No listings yet. Add at least one')
     if (dayWhy(f.day, cur)) say('day', 'budget', `eBay takes ${dayWhy(f.day, cur)!.toLowerCase()}`)
@@ -161,7 +163,7 @@ export function readyOf(kind: Kind, f: EbayForm, picked: readonly Listing[], sto
   const s = sumOf(f, picked), hand = kind === 'general' && f.by === 'hand', todo: string[] = []
   let score = 100
   if (stops) { score -= 40; todo.push('Repair the red lines') }
-  if (hand && s.mine.length && s.blind.length) { score -= Math.round((s.blind.length / s.mine.length) * 30); todo.push('Add the missing cost') }
+  if (hand && s.mine.length && s.blind.length) { score -= Math.round((s.blind.length / s.mine.length) * 30); todo.push(s.blind.every(noRate) ? 'An exchange rate is missing' : 'Add the missing cost') }
   if (PACKS[kind].length && !f.packs.length) { score -= 15; todo.push('Take a rule along') }
   if (hand && s.over.length) { score -= 15; todo.push('Bring the rates under what a sale earns') }
   return { score: Math.max(0, score), todo }
