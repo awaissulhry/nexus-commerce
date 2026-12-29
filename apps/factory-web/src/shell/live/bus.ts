@@ -285,13 +285,25 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
     const said = isOwn(act) ? { ...change, own: true } : change
     for (const listener of [...listeners]) listener.onChange?.(said)
   }
+  /** Each on its own, as when each came as an event of its own: a page that falls over takes nobody else's hint with it, and its fault is still seen. */
+  const tellHeld = () => {
+    for (const change of held.splice(0)) {
+      try {
+        tell(change)
+      } catch (error) {
+        setTimeout(() => {
+          throw error
+        }, 0)
+      }
+    }
+  }
   const onChange = (event: MessageEvent<string>) => {
     const change = parseLiveData(event.data)
     if (!change) return
     if (change.type.startsWith('help_call.')) return tell(change)
     held.push(change)
     // The first of them waits for all: they are told in their order.
-    if (held.length === 1) onceAnswered(() => held.splice(0).forEach(tell))
+    if (held.length === 1) onceAnswered(tellHeld)
   }
   // The browser reconnects by itself (`retry: 5000`); until `ready` comes again the fallback poll keeps the screens fresh.
   const onError = () => {

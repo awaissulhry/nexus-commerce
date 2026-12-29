@@ -4,7 +4,8 @@ import { actMark } from '@nexus/factory-domain/events/act-mark'
  * "Somebody else changed this": never said of a person's own save. The live line tells every page of a change, also the page that made it, and it is quick: its
  * hint may come before the answer, or a second after it, when the person already types the next thing. So the one client of all pages (./client.ts) tells here:
  *
- *   an act is on its way         what the line says waits until the answer is there (`onceAnswered`); not longer than a few seconds, for others work too
+ *   an act is on its way         what the line says waits until the answer is there (`onceAnswered`); not longer than a few seconds, for others work too, also while
+ *                                the page sends one act after the other. An act that takes longer may be what the line speaks of, so nobody is named then
  *   its answer came              the number of its request is known, and the line's hints carry a mark of it (factory-domain events/act-mark.ts): `isOwn`
  *   its answer was lost          nobody knows whether it was done. For some seconds a change may be the person's own: then the page does not say that it was
  *                                somebody else. If it was, the next save is refused by its version, and the page says so then
@@ -59,11 +60,16 @@ export function noteLost(now: number = Date.now()): void {
 
 /** Whether a hint of the live line is about what this page did itself, or may be. */
 export function isOwn(mark: string | undefined, now: number = Date.now()): boolean {
-  return (mark !== undefined && now - (own.get(mark) ?? Number.NEGATIVE_INFINITY) < KEPT_MS) || now - lostAt < MAYBE_OWN_MS
+  if (mark !== undefined && now - (own.get(mark) ?? Number.NEGATIVE_INFINITY) < KEPT_MS) return true
+  return now - lostAt < MAYBE_OWN_MS || [...going].some((act) => now - act.since >= WAITS_AT_MOST_MS)
 }
 
 /** Runs it when no answer of this page is awaited: at once, or as soon as the last one is there. */
 export function onceAnswered(run: () => void): void {
-  if (answersAwaited(Date.now())) waiting.add(run)
-  else run()
+  if (!answersAwaited(Date.now())) return run()
+  waiting.add(run)
+  // A list of a hundred acts, one after the other: there is always one on its way.
+  setTimeout(() => {
+    if (waiting.delete(run)) run()
+  }, WAITS_AT_MOST_MS)
 }

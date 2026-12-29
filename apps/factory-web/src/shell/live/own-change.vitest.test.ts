@@ -109,7 +109,8 @@ describe('a change of the live line, and whose it is', () => {
     await vi.advanceTimersByTimeAsync(WAITS_AT_MOST_MS - 1)
     expect(live.told()).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(1)
-    expect(live.told()).toEqual(['help_call.opened', 'a.changed', 'b.changed'])
+    // The act is still on its way: they may be its own, so nobody is named.
+    expect(live.told()).toEqual(['help_call.opened', 'a.changed own', 'b.changed own'])
     // A long act (a file, a big print) holds nothing up any more.
     live.says('c.changed', 'x')
     expect(live.told()).toHaveLength(4)
@@ -122,6 +123,67 @@ describe('a change of the live line, and whose it is', () => {
     expect(live.told()).toHaveLength(4)
     await answer('r-8')
     expect(live.told().at(-1)).toBe('d.changed')
+  })
+
+  it('a list of acts, one after the other: a colleague’s change is told in a few seconds, as a colleague’s; a call for help at once', async () => {
+    const { save, answer } = page()
+    const began = Date.now()
+    const at: Record<string, number> = {}
+    const seen = () => live.heard.forEach((change) => (at[change.type] ??= Date.now() - began))
+    // As a page does it: the next one is out before anything else has its turn.
+    const list = (async () => {
+      for (let act = 0; act < 40; act += 1) await save()
+    })()
+    for (let act = 0; act < 40; act += 1) {
+      if (act === 1) live.says('settings.changed', 'r-of-a-colleague')
+      if (act === 10) live.says('help_call.opened', 'r-of-the-floor')
+      seen()
+      await vi.advanceTimersByTimeAsync(299)
+      seen()
+      await answer(`r-list-${act}`)
+    }
+    await list
+    await vi.advanceTimersByTimeAsync(5)
+    seen()
+    expect(at['settings.changed']).toBeLessThanOrEqual(WAITS_AT_MOST_MS + 700)
+    expect(at['help_call.opened']).toBe(3_000)
+    expect(live.told()).toEqual(['help_call.opened', 'settings.changed'])
+  })
+
+  it('a page that falls over takes nobody else’s hint with it, and its fault is seen', async () => {
+    const seen: unknown[] = []
+    const catches = (error: unknown) => void seen.push(error)
+    process.on('uncaughtException', catches)
+    const falls = line()
+    let first = true
+    falls.stop()
+    const source = new Map<string, (event: MessageEvent<string>) => void>()
+    const bus = createLiveBus({ open: () => ({ readyState: 1, addEventListener: (type, hear) => void source.set(type, hear), removeEventListener: () => undefined, close: () => undefined }) })
+    const heard: string[] = []
+    const stop = bus.subscribe({
+      onChange: (change) => {
+        heard.push(change.type)
+        if (first) {
+          first = false
+          throw new Error('made-up: a page fell over')
+        }
+      },
+    })
+    const { save, answer } = page()
+    void save()
+    for (const type of ['a', 'b', 'c']) source.get('change')!({ data: JSON.stringify({ type, fields: {} }) } as MessageEvent<string>)
+    let thrown: unknown = null
+    try {
+      await answer('r-10')
+      await vi.advanceTimersByTimeAsync(5)
+    } catch (error) {
+      thrown = error
+    }
+    await vi.advanceTimersByTimeAsync(5)
+    stop()
+    process.off('uncaughtException', catches)
+    expect(heard).toEqual(['a', 'b', 'c'])
+    expect([thrown, ...seen].some((error) => (error as Error | null)?.message === 'made-up: a page fell over')).toBe(true)
   })
 
   it('a question holds nothing up', async () => {
