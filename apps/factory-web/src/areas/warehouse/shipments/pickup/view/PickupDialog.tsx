@@ -1,5 +1,6 @@
 'use client'
 
+import { Truck } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Pill, RadioCard, Tag, Textarea } from '@nexus/ui/primitives'
 import { DateTimeField } from '../../../../../lib/i18n/ds-parts'
@@ -41,7 +42,7 @@ function Dialog({ model, actions }: { model: PickupDialogModel; actions?: Pickup
   const close = () => actions?.onClose?.()
   if (model.draft.state !== 'ready' || !model.form) {
     return (
-      <DepthDialog title={t('pickup.title')} held={t('pickup.held.reading')} onGo={() => undefined} goLabel={t('pickup.go')} onClose={close} problem={null}>
+      <DepthDialog icon={Truck} iconTone="emerald" title={t('pickup.title')} held={t('pickup.held.reading')} onGo={() => undefined} goLabel={t('pickup.go')} onClose={close} problem={null}>
         <PartRead problem={model.draft.state === 'error' ? model.draft.problem : null} onRetry={actions?.onRetry} label={t('pickup.title')} />
       </DepthDialog>
     )
@@ -53,6 +54,8 @@ function Dialog({ model, actions }: { model: PickupDialogModel; actions?: Pickup
   const done = model.booked ? <Booked row={model.booked} weightKg={form.weightKg} /> : undefined
   return (
     <DepthDialog
+      icon={Truck}
+      iconTone="emerald"
       title={t('pickup.titleAt', { site: draft.site.code })}
       subtitle={draft.site.name}
       held={say(bookHeld(form, draft, model.can, model.busy))}

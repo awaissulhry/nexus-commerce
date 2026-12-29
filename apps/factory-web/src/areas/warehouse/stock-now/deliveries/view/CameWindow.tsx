@@ -5,6 +5,7 @@ import { Banner, Disclosure, Field } from '@nexus/ui/components'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { Button, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import type { DeliveryTell } from '@nexus/factory-domain/inventory/deliveries/came'
+import { useDsLabels } from '../../../../../lib/i18n/ds-labels'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
@@ -219,6 +220,7 @@ const WAYS: readonly LeatherWay[] = ['EACH', 'LIST', 'SUM', 'NONE']
 /** Leather: did it come? Each hide with its own number and area, their list read for you, only the sum, or none of it. */
 function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts; readonly line: DueLine; readonly own: CameLineDraft; readonly actions: CameWindowActions }) {
   const t = useStockWords()
+  const ds = useDsLabels()
   const uom = t(`uom.${line.uom}`)
   const set = (key: string, next: Partial<HideDraft>) => actions.onLine(own.id, { hides: own.hides.map((hide) => (hide.key === key ? { ...hide, ...next } : hide)) })
   return (
@@ -226,7 +228,7 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
       <b>{t('leather.did')}</b>
       <div className="fw-bn-three" role="radiogroup" aria-label={t('leather.did')}>
         {WAYS.map((way) => (
-          <SelectableCard key={way} role="radio" title={t(`leather.${way}`)} selected={own.way === way} onSelect={() => actions.onLine(own.id, { way })}>
+          <SelectableCard labels={ds.selectableCard} key={way} role="radio" title={t(`leather.${way}`)} selected={own.way === way} onSelect={() => actions.onLine(own.id, { way })}>
             {t(`leather.${way}hint`, { uom })}
           </SelectableCard>
         ))}
@@ -315,6 +317,7 @@ const TELLS: readonly DeliveryTell[] = ['MAIL', 'OUTSIDE', 'LATER']
 
 function Wrong({ model, facts, draft, actions }: { readonly model: CameWindowModel; readonly facts: DeliveryFacts; readonly draft: CameDraft; readonly actions: CameWindowActions }) {
   const t = useStockWords()
+  const ds = useDsLabels()
   const locale = useLocale()
   const trouble = troubleOf(facts, draft)
   const says = [
@@ -339,7 +342,7 @@ function Wrong({ model, facts, draft, actions }: { readonly model: CameWindowMod
         <>
           <div className="fw-bn-three" role="radiogroup" aria-label={t('wrong.tell')}>
             {TELLS.map((tell) => (
-              <SelectableCard key={tell} role="radio" title={t(`wrong.${tell}`, { supplier: facts.supplier.name })} selected={draft.tell === tell} heldReason={tell === 'MAIL' && !facts.mail.ready ? t(`wrong.why.${facts.mail.why ?? 'NO_MAILBOX'}`) : null} onSelect={() => actions.onDraft({ tell })}>
+              <SelectableCard labels={ds.selectableCard} key={tell} role="radio" title={t(`wrong.${tell}`, { supplier: facts.supplier.name })} selected={draft.tell === tell} heldReason={tell === 'MAIL' && !facts.mail.ready ? t(`wrong.why.${facts.mail.why ?? 'NO_MAILBOX'}`) : null} onSelect={() => actions.onDraft({ tell })}>
                 {tell === 'MAIL' ? (facts.mail.ready ? (facts.contact?.email ?? '') : t(`wrong.why.${facts.mail.why ?? 'NO_MAILBOX'}`)) : t(`wrong.${tell}hint`)}
               </SelectableCard>
             ))}

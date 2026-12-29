@@ -158,8 +158,8 @@
   font-size: var(--nds-font-size-sm);
 }
 
-/* On a phone the days stand under the quick choices: side by side the last days and the arrow to the next month were out of the screen. */
-@media (max-width: 760px) {
+/* On a phone and a tablet the days stand under the quick choices: side by side the last days and the arrow to the next month were out of the screen. */
+@media (max-width: 1000px) {
   .fw-wr-scope .nds-dp-pop {
     flex-direction: column;
     max-width: calc(100vw - 2 * var(--nds-space-16));

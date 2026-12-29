@@ -10,7 +10,7 @@ import { PDF_CREATOR } from '../../../platform/documents/pdf'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { assertMay, officeContextOf } from '../access'
-import { marksPdfOf } from '../cartons/marks'
+import { marksPdfOf, marksPrintable } from '../cartons/marks'
 import { readBench } from '../cartons/store'
 import type { PackCallers } from '../cells'
 import { storedDdtPdf } from '../ddt/ddt'
@@ -103,7 +103,8 @@ async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: st
   const ours: Uint8Array[] = []
   const bench = await caller.withClient((client) => readBench(client, shipment!.id))
   const filled = bench.parcels.filter((parcel) => bench.lines.some((line) => line.parcelId === parcel.id) && (typeof withLabels === 'boolean' ? withLabels : withLabels.includes(parcel.id)))
-  if (filled.length > 0) ours.push((await marksPdfOf(callers, shipment!.id, { parcelIds: filled.map((parcel) => parcel.id) }, idempotencyKey ? `${idempotencyKey}.labels` : undefined)).pdf)
+  // Where the goods arrived, or came back, a box needs no label: the delivery note prints alone.
+  if (filled.length > 0 && marksPrintable({ status: shipment!.status, office: true })) ours.push((await marksPdfOf(callers, shipment!.id, { parcelIds: filled.map((parcel) => parcel.id) }, idempotencyKey ? `${idempotencyKey}.labels` : undefined)).pdf)
   const live = await caller.withClient((client) => liveDdtOf(client, shipment!.id))
   if (live) {
     ours.push(...(await notePages(files, caller, live)))

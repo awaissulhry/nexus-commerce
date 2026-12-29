@@ -112,7 +112,7 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
             </div>
             {shown === 0 ? <EmptyState title={t('noMatch')} /> : null}
             {shown > 0 ? (
-              <table className="fw-bn-table fw-bn-rows">
+              <table className="fw-bn-table fw-bn-rows fw-sn-rows">
                 <thead>
                   <tr>
                     <th scope="col">{t('deliveries.col.from')}</th>

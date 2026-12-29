@@ -875,7 +875,7 @@
     "shipUndone": "{number} is packed again.",
     "deliveryUndone": "{number} is on its way again.",
     "packTakenBack": "The delivery note is annulled and the boxes are open again.",
-    "printFailed": "The papers could not be opened"
+    "printFailed": "The papers could not be opened."
   },
   "problem": {
     "read": {

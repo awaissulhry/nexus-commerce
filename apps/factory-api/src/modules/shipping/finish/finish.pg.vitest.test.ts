@@ -342,6 +342,12 @@ describe('what the Shipping page reads of a packed shipment', () => {
     expect(printed).toHaveLength(2)
     expect(printed.every((box) => box.marksPrintedAt !== null)).toBe(true)
     expect((await post('warehouse', path(one.id, 'papers'), { and: [newId()] })).status).toBe(404)
+    // The goods arrived: the note is printed again, and no box gets a label any more.
+    await w.force(`UPDATE "Shipment" SET status = 'DELIVERED', "deliveredAt" = now() WHERE id = $1`, [one.id])
+    await w.force(`UPDATE "Parcel" SET "marksPrintedAt" = NULL WHERE "shipmentId" = $1`, [one.id])
+    const later = await post('warehouse', path(one.id, 'papers'), {})
+    expect([later.status, later.text.slice(0, 5)], later.text.slice(0, 300)).toEqual([200, '%PDF-'])
+    expect(await w.admin<Json>(`SELECT 1 FROM "Parcel" WHERE "shipmentId" = $1 AND "marksPrintedAt" IS NOT NULL`, [one.id])).toEqual([])
   })
 })
 

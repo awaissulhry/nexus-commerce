@@ -875,7 +875,7 @@
     "shipUndone": "{number} è di nuovo imballata.",
     "deliveryUndone": "{number} è di nuovo in viaggio.",
     "packTakenBack": "Il documento di trasporto è annullato e le scatole sono di nuovo aperte.",
-    "printFailed": "Non è stato possibile aprire i documenti"
+    "printFailed": "Non è stato possibile aprire i documenti."
   },
   "problem": {
     "read": {
