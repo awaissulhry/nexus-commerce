@@ -119,6 +119,19 @@ describe('did you do it?', () => {
     expect([await end(act(api)), done.size]).toEqual(['act 2', 2])
   })
 
+  it('pressed once more while the page waits, on the second try too: the id that the page gave then is known as well as the one it went under', async () => {
+    const { api, done } = office(['lost', 'lost', 'lost', 'ok'])
+    let id = newIdempotencyKey()
+    const press = () => api.request('POST', '/reminders', { body: { to: 'made-up' }, idempotencyKey: id }).then(() => 'there', () => (id = newIdempotencyKey()) && 'try again')
+    expect(await end(press())).toBe('try again')
+    await vi.advanceTimersByTimeAsync(4_000)
+    const waits = press()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(await press()).toBe('there')
+    await end(waits)
+    expect(done.size).toBe(1)
+  })
+
   it('the question waits five seconds at most: the person reads something, on a network that swallows everything too', async () => {
     const { api } = office(['lost', 'swallowed'])
     let read = ''

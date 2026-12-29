@@ -42,6 +42,8 @@ interface Lost {
   readonly press: string
   readonly record: string | null
   readonly key: string
+  /** The id the page gave for it: pressed once more while the page still waits, it gives the same one. */
+  readonly given: string
   /** When it was pressed first. */
   readonly since: number
   /** When its answer was lost, the last time. */
@@ -108,7 +110,7 @@ export class SamePress {
     this.open = this.open.filter((one) => pressed - one.at < REMEMBERS_MS)
     const sets = (method === 'PUT' || method === 'PATCH') && !VERSION.test(whole)
     // Several like it may be open (three rows alike): each try takes one; its own id first.
-    const mine = this.open.find((one) => one.press === whole && one.key === given) ?? this.open.find((one) => one.press === whole && !sets && this.mayBe(given, one, pressed))
+    const mine = this.open.find((one) => one.press === whole && (one.key === given || one.given === given)) ?? this.open.find((one) => one.press === whole && !sets && this.mayBe(given, one, pressed))
     if (mine) this.open = this.open.filter((one) => one !== mine)
     const key = mine?.key ?? given
     const record = recordOf(method, path)
@@ -118,7 +120,7 @@ export class SamePress {
     }
     return {
       key,
-      lost: () => keep({ press: whole, record, key, since: mine?.since ?? pressed, at: this.now() }),
+      lost: () => keep({ press: whole, record, key, given, since: mine?.since ?? pressed, at: this.now() }),
       // Its breath begins now: a page that takes a new id after every error takes it now. Not lost once more: who pressed meanwhile has taken it.
       stillLost: () => {
         this.open = this.open.map((one) => (one.key === key && one.press === whole ? { ...one, at: this.now() } : one))
